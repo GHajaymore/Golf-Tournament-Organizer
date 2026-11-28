@@ -46,7 +46,7 @@ export function statusWhenSettled(failed: boolean): SaveStatus {
  * reports through it without anybody remembering to. The same reason the tee
  * sheet reads the nav for its routes instead of listing them.
  */
-export function useSaveStatus(pending: boolean, failed: boolean | string | null | undefined = false): SaveStatus {
+export function useSaveStatus(pending: boolean, failed: unknown = false): SaveStatus {
   const [status, setStatus] = useState<SaveStatus>("idle");
   const wasPending = useRef(false);
   // Read at the falling edge: a press that was refused or errored saved nothing, so it never says "Saved"
