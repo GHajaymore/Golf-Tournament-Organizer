@@ -153,7 +153,7 @@ export function TeamsClient({
   const caughtUp = useCaughtUp();
   /** A side's rename refused, said under that side's name. */
   const [nameSaid, setNameSaid] = useState<{ id: string; text: string } | null>(null);
-  const saveStatus = useSaveStatus(pending, error);
+  const saveStatus = useSaveStatus(pending, error || nameSaid);
   /** Anything that changes a side: waiting on a save, or setup locked. */
   const busy = pending || locked;
   const [newName, setNewName] = useState("");
@@ -417,6 +417,7 @@ export function TeamsClient({
                     const box = e.target;
                     const next = box.value.trim();
                     setNameSaid(null);
+                    setError("");
                     if (!next || next === t.name) {
                       box.value = t.name;
                       return;

@@ -222,7 +222,7 @@ export function ContestsClient({
   contestsApply?: boolean;
 }) {
   const { money, plain, parse } = useMoney();
-  const { pending, error, run, startTransition } = useAction();
+  const { pending, error, setError, run, startTransition } = useAction();
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the definitions are shut. Entrants, payments and winners ask only `pending`. */
   const offerBusy = pending || locked;
@@ -230,7 +230,7 @@ export function ContestsClient({
   const [stakeSaid, setStakeSaid] = useState<{ kind: string; error: string } | null>(null);
   /** "Start this game" refused, said beside it. */
   const [createSaid, setCreateSaid] = useState("");
-  const saveStatus = useSaveStatus(pending, error);
+  const saveStatus = useSaveStatus(pending, error || createSaid || stakeSaid);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<ContestKind>("closest-pin");
   const [name, setName] = useState("");
@@ -330,6 +330,7 @@ export function ContestsClient({
     // test to start a bet (2026-10-13).
     // Said beside "Start this game", where it was pressed — not at the foot of the card.
     setCreateSaid("");
+    setError("");
     if (!/\d/.test(stake) || !Number.isFinite(cents) || cents < 0) {
       setCreateSaid("Enter a stake per player, or zero for a free contest.");
       return;
@@ -538,6 +539,7 @@ export function ContestsClient({
                         return;
                       }
                       setStakeSaid(null);
+                      setError("");
                       if (game && cents === game.buyInCents) return;
                       startTransition(async () => {
                         const res = caughtUp(await saveSideGame(stageId, row.kind, cents, groupKey));

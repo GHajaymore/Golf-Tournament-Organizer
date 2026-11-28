@@ -128,6 +128,18 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
 
   await test.step("the two sides, picked by the committee", async () => {
     await open(page, "/teams");
+    // A refused press says so and never says Saved beside it (B137). The box stops typing at the limit, so the
+    // too-long name is set the way a paste past it would arrive.
+    await page.getByLabel("Add a team").evaluate((el: HTMLInputElement) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "Z".repeat(200));
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.getByRole("button", { name: "Add team" }).click();
+    await expect(page.getByText(/Keep the team's name to \d+ characters/), "the refusal is not said").toBeVisible({ timeout: 20_000 });
+    // Settled first (the button is pressable again), so the absence below is not read before the press ends.
+    await expect(page.getByRole("button", { name: "Add team" })).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByText("Saved", { exact: true }), "a refused press says Saved").toHaveCount(0);
+    await page.getByLabel("Add a team").fill("");
     for (const side of SIDES) {
       await page.getByLabel("Add a team").fill(side.name);
       await page.getByRole("button", { name: "Add team" }).click();
