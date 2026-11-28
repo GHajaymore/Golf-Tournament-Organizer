@@ -290,6 +290,8 @@ export interface StatusRound {
    * Never holds `draw` or `teeSheet`: they belong to the Tee times stop. Empty for a closed or played round.
    */
   asked: RoundNeedKey[];
+  /** Which words its play speaks (B139): a round of matches has no card to wait for (`closingKind`'s "match"). */
+  kind: "stroke" | "match";
 }
 
 export interface TournamentStatus {
@@ -1260,6 +1262,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         state: r.closed ? "closed" : r.hasResult ? "under-way" : "not-started",
         needs: needsByRound.get(r.id)?.needs ?? [],
         asked: needsByRound.get(r.id)?.asked ?? [],
+        kind: isKnockoutRound(r.type) || r.matches > 0 ? "match" : "stroke",
       })),
     nextAction,
     locks: locksOf(f, family),
