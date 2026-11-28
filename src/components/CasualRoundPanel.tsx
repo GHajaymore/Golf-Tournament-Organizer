@@ -74,8 +74,8 @@ export function CasualRoundPanel({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const saveStatus = useSaveStatus(pending);
   const [error, setError] = useState("");
+  const saveStatus = useSaveStatus(pending, error);
   // A handicap that was refused, said BESIDE the boxes. The line above is drawn
   // at the top of the panel, above the switches and every player's row: with a
   // full field of eight, far from the last boxes, and off a small phone's

@@ -230,7 +230,7 @@ export function ContestsClient({
   const [stakeSaid, setStakeSaid] = useState<{ kind: string; error: string } | null>(null);
   /** "Start this game" refused, said beside it. */
   const [createSaid, setCreateSaid] = useState("");
-  const saveStatus = useSaveStatus(pending);
+  const saveStatus = useSaveStatus(pending, error);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<ContestKind>("closest-pin");
   const [name, setName] = useState("");
