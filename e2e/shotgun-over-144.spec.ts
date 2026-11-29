@@ -51,7 +51,8 @@ test.describe("shotgun over 144", () => {
         const draw = await screen.openSection("draw");
 
         await test.step("choosing Shotgun, the secretary is told the field is larger than a shotgun usually holds", async () => {
-          await draw.getByLabel("Shotgun").check();
+          await draw.getByText("Shotgun", { exact: true }).click();
+          await expect(draw.getByLabel("Shotgun")).toBeChecked();
           await expect(draw.getByTestId("shotgun-over-warning")).toContainText(
             `${FIELD} players is more than a shotgun usually holds (144 on 18 holes); some holes will have a third group.`,
           );
@@ -89,7 +90,8 @@ test.describe("shotgun over 144", () => {
           await page.reload();
           await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
           const again = await screen.openSection("draw");
-          await again.getByLabel("Shotgun").check();
+          await again.getByText("Shotgun", { exact: true }).click();
+          await expect(again.getByLabel("Shotgun")).toBeChecked();
           await expect(again.getByTestId("shotgun-over-warning")).toHaveCount(0);
         });
       });
