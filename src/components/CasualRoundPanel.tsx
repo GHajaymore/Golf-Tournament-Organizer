@@ -74,7 +74,6 @@ export function CasualRoundPanel({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const saveStatus = useSaveStatus(pending);
   const [error, setError] = useState("");
   // A handicap that was refused, said BESIDE the boxes. The line above is drawn
   // at the top of the panel, above the switches and every player's row: with a
@@ -82,6 +81,7 @@ export function CasualRoundPanel({
   // screen — a box that seems to ignore what was typed. (With two players it
   // is close enough not to matter; the browser test plays eight.)
   const [handicapRefusal, setHandicapRefusal] = useState("");
+  const saveStatus = useSaveStatus(pending, error || handicapRefusal);
   const [edits, setEdits] = useState<Record<string, string>>({});
 
   /**

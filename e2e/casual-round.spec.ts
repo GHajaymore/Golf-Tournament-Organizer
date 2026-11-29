@@ -1018,6 +1018,7 @@ test.describe("a casual round at the course", () => {
       await box.fill(typed);
       await box.press("Tab");
       await expect(refusal, `"${typed}" was not refused in words`).toContainText(why);
+      await expect(page.getByText("Saved", { exact: true }), `"${typed}" was refused and the panel says Saved (B137)`).toHaveCount(0);
       await expect(box, `"${typed}" was left in the box`).toHaveValue("12.4");
       // BESIDE the box, measured as a distance: "both on screen after a scroll"
       // depends on where the scroll lands, and failed on a small phone with the
