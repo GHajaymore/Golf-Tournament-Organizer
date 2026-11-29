@@ -8,7 +8,7 @@ import { GROUP_MOST, parseTeeSheet, placeInGroup, validateTeeSheet, type TeeShee
 import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, settleSheet, SIDES_NOTE, type SheetMove } from "@/lib/domain/tee-sheet-moves";
 import { sheetFieldFor } from "@/lib/services/sheet-field";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
-import { lockEventFirst } from "@/lib/services/round-cards";
+import { lockEventFirst, redrawBusy, REDRAW_BUSY_REFUSAL, reportBusy } from "@/lib/services/round-cards";
 import { needsTeams } from "@/lib/formats";
 import { teamsForStage } from "@/lib/services/teams";
 import { sidesByMatch } from "@/lib/domain/draw";
@@ -739,9 +739,14 @@ export async function replaceInTeeSheet(
     })
     .catch((e: unknown) => {
       if (e instanceof ReplaceRefused) return e;
+      if (redrawBusy(e)) {
+        reportBusy(e);
+        return { busy: true as const };
+      }
       throw e;
     });
   if (result instanceof ReplaceRefused) return { ok: false, error: result.says };
+  if ("busy" in result) return { ok: false, error: REDRAW_BUSY_REFUSAL };
 
   // A published sheet tells the one who stepped in their time, and nobody else: the notice is the diff.
   if (stage.teeSheetPublished) {
