@@ -134,6 +134,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await card.getByLabel("Stake per player").fill("ten");
     await card.getByRole("button", { name: "Start this game" }).click();
     await expect(card, "a stake that is not an amount is not refused in words").toContainText("Enter a stake per player");
+    await expect(card.getByText("Saved", { exact: true }), "a refused start says Saved (B137)").toHaveCount(0);
     expect(await theBet(), "CONTROL: a bet with no stake was started").toBeNull();
 
     // ── started ─────────────────────────────────────────────────────────────

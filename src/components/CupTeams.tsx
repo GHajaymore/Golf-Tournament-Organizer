@@ -111,7 +111,7 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
   // the captain is the day's work and stays open.
   const pending = acting || locked;
   // Saving… then Saved for every press on this card (rename, captain, add, take off), as the other screens do.
-  const saveStatus = useSaveStatus(acting);
+  const saveStatus = useSaveStatus(acting, error);
   const [name, setName] = useState(team.name);
   const renamed = name.trim() !== team.name && name.trim() !== "";
   return (
@@ -146,7 +146,7 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
         </button>
         {locked && <ScopeLockMark />}
         {/* A refused press says so in the alert and never "Saved" beside it. */}
-        <SaveState status={error ? "idle" : saveStatus} />
+        <SaveState status={saveStatus} />
         {!name.trim() && (
           <p role="alert" className="form-error" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
             A team needs a name. Type one to save it.
