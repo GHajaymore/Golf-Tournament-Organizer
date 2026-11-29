@@ -58,7 +58,7 @@ const { generateTeamMatches, autoDrawTeams } = await import("@/app/actions/teams
 const EMPTY = JSON.stringify(new Array(18).fill(null));
 const TAPPED = JSON.stringify(["A", ...new Array(17).fill(null)]);
 const ONE_STROKE = JSON.stringify([4, ...new Array(17).fill(null)]);
-const REFUSAL = /^Round [0-9]+ has scores — clear them on Score entry first[.]$/;
+const REFUSAL = /^(Round|Week) [0-9]+ has scores — clear them on Score entry first[.]$/;
 
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
