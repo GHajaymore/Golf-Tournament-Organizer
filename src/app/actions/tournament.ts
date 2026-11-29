@@ -845,8 +845,13 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   );
   const codesOn = !cleanEmail && (await codesOnForAnEntryWithoutEmail(eventId, `${clean} was added without an email`));
   await refresh();
-  const late = reserve ? reserveWords(clean) : lateEntryWords(event.status, clean, status, verdict.ok ? verdict.warn : null, flightName);
-  const said = [late, notDrawn ? `${clean} was added to the field but not placed in a flight: the tournament was busy. Place them in a flight from Entries.` : "", codesOn ? CODES_TURNED_ON : ""].filter(Boolean).join(" ");
+  // ONE TRUE SENTENCE when the flight could not be taken (busy): the verdict's "matches are drawn" and the flight are not said.
+  const late = notDrawn
+    ? `${clean} is in the field but not placed in a flight yet: the tournament was busy. Place them in a flight from Entries (or from Flights once matches are scored)${isLaunched(event.status) ? ", then in a group on the Tee sheet" : ""}.`
+    : reserve
+      ? reserveWords(clean)
+      : lateEntryWords(event.status, clean, status, verdict.ok ? verdict.warn : null, flightName);
+  const said = [late, codesOn ? CODES_TURNED_ON : ""].filter(Boolean).join(" ");
   return { ok: true, said: said || undefined };
 }
 

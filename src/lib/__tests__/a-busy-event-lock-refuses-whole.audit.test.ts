@@ -49,11 +49,11 @@ async function cleanup() {
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
 }
 
-async function makeEvent() {
+async function makeEvent(status = "draft") {
   const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" }, select: { id: true } });
   const event = await prisma.event.create({
     data: {
-      organizationId: org.id, name: `${TAG} event`, status: "draft", shape: "tournament", format: "stroke",
+      organizationId: org.id, name: `${TAG} event`, status, shape: "tournament", format: "stroke",
       formationRule: "balanced", dates: "", course: "", city: "", address: "", regDeadline: "", capacity: 0,
       shareToken: randomBytes(12).toString("hex"), registrationToken: randomBytes(8).toString("hex"),
     },
@@ -134,7 +134,7 @@ describe("a busy Event lock refuses the whole press (B145)", () => {
       inject.busy = true;
       const busy = await addSignup({ name: `${TAG} late`, handicap: 10, flightId: f.flightB }).finally(() => (inject.busy = false));
       expect(busy).toMatchObject({ ok: true });
-      expect((busy as { said?: string }).said).toMatch(/not placed in a flight/);
+      expect((busy as { said?: string }).said).toMatch(/not placed in a flight yet/);
       const late = await prisma.player.findFirstOrThrow({ where: { eventId: f.eventId, name: `${TAG} late` } });
       expect(late.groupId).toBeNull();
       expect(await prisma.match.count({ where: { eventId: f.eventId, OR: [{ playerAId: late.id }, { playerBId: late.id }] } })).toBe(0);
@@ -143,6 +143,26 @@ describe("a busy Event lock refuses the whole press (B145)", () => {
       const { placeInFlight } = await import("@/app/actions/tournament");
       expect(await placeInFlight(late.id, f.flightB)).toEqual({ ok: true });
       expect(await prisma.match.count({ where: { eventId: f.eventId, OR: [{ playerAId: late.id }, { playerBId: late.id }] } })).toBe(1);
+    } finally {
+      await cleanup();
+    }
+  }, 40000);
+
+  it("a LAUNCHED round robin: the busy add says one true sentence, never 'matches are drawn'", async () => {
+    await cleanup();
+    const f = await makeEvent("live");
+    session.eventId = f.eventId;
+    try {
+      inject.busy = true;
+      const busy = await addSignup({ name: `${TAG} late`, handicap: 10, flightId: f.flightB }).finally(() => (inject.busy = false));
+      // (An entry with no email also hears that round codes are on: a separate sentence, said after.)
+      const sentence = `${TAG} late is in the field but not placed in a flight yet: the tournament was busy. Place them in a flight from Entries (or from Flights once matches are scored), then in a group on the Tee sheet.`;
+      expect(busy).toMatchObject({ ok: true });
+      expect((busy as { said: string }).said.startsWith(sentence)).toBe(true);
+      expect((busy as { said: string }).said).not.toMatch(/Put them in a group on the Tee sheet\./);
+      expect((busy as { said: string }).said).not.toMatch(/are drawn/);
+      const late = await prisma.player.findFirstOrThrow({ where: { eventId: f.eventId, name: `${TAG} late` } });
+      expect(late.groupId).toBeNull();
     } finally {
       await cleanup();
     }
