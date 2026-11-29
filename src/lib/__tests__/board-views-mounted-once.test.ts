@@ -77,17 +77,17 @@ describe("the bracket's draw is mounted read-only in one place", () => {
   const mounting = files.filter((f) => /<BracketView[\s>]/.test(readSource(...relative(f))));
 
   it("is mounted by the Bracket page and the leaderboard, and nowhere else", () => {
-    expect(mounting.map((f) => relative(f).join("/")).sort()).toEqual(["src/app/(app)/bracket/page.tsx", "src/app/(app)/leaderboard/page.tsx"]);
+    expect(mounting.map((f) => relative(f).join("/")).sort()).toEqual(["src/app/(app)/bracket/page.tsx", "src/app/(app)/leaderboard/views/page.tsx"]);
   });
 
   it("only the leaderboard mounts it with `readOnly` true; the Bracket page asks `!isStaff`", () => {
     const readOnlyTrue = mounting.filter((f) => /<BracketView[^>]*\sreadOnly(\s|\/|>)/.test(readSource(...relative(f))));
-    expect(readOnlyTrue.map((f) => relative(f).join("/"))).toEqual(["src/app/(app)/leaderboard/page.tsx"]);
+    expect(readOnlyTrue.map((f) => relative(f).join("/"))).toEqual(["src/app/(app)/leaderboard/views/page.tsx"]);
     expect(readSource("src", "app", "(app)", "bracket", "page.tsx")).toMatch(/readOnly=\{!isStaff\}/);
   });
 
   it("the leaderboard reads `?view=` only while it is shown, and the bracket view loads no staff-only audit", () => {
-    const page = readSource("src", "app", "(app)", "leaderboard", "page.tsx");
+    const page = readSource("src", "app", "(app)", "leaderboard", "views", "page.tsx");
     // Switched off, the page is the default board alone: `defaultBoard` is returned before `view` is looked at.
     expect(page.indexOf('if (!shown.has("leaderboard")) return defaultBoard(')).toBeGreaterThan(-1);
     expect(page.indexOf('if (!shown.has("leaderboard")) return defaultBoard(')).toBeLessThan(page.indexOf("params.view"));
@@ -97,6 +97,6 @@ describe("the bracket's draw is mounted read-only in one place", () => {
     expect(page).not.toMatch(/bracketViewFor\([^)]*isStaff: true/);
     expect(readSource("src", "lib", "services", "bracket-view.ts")).toMatch(/who\.isStaff && !straight/);
     // A straight knockout's default board and the Bracket view are ONE body.
-    expect(page.match(/await bracketBoard\(session, loaded\)/g)?.length).toBe(2);
+    expect(page.match(/(?<!function )bracketBoard\(session, loaded\)/g)?.length).toBe(2);
   });
 });
