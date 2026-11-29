@@ -290,11 +290,37 @@ async function redrawRefusalOn(db: LockDb, eventId: string, stageId: string): Pr
 /** Said when a redraw cannot get the round's rows because scores are being written to them this instant (B134). */
 export const REDRAW_BUSY_REFUSAL = "Scores are being entered on this round right now. Try the redraw again in a moment.";
 
-/** A lock wait that ran out (55P03), a deadlock (40P01) or a transaction that could not start (P2034) — told in words. */
+/** A lock wait that ran out (55P03), a deadlock (40P01), a transaction that could not start (P2034) or one that timed out (P2028) — told in words. */
 export function redrawBusy(e: unknown): boolean {
   const err = e as { code?: string; message?: string; meta?: { code?: string } } | null;
   const text = `${err?.code ?? ""} ${err?.meta?.code ?? ""} ${err?.message ?? ""}`;
-  return /55P03|40P01|P2034|lock timeout|deadlock detected/i.test(text);
+  return /55P03|40P01|P2034|P2028|lock timeout|deadlock detected/i.test(text);
+}
+
+/**
+ * B145: run a staff write that takes `lockEventFirst`; a busy lock (`redrawBusy`) comes back as the refusal in words, said
+ * where the press was, instead of a raw error. Anything else is rethrown. The one place the mapping is applied outside the redraws.
+ */
+export async function refusedIfBusy<T>(run: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  try {
+    return await run();
+  } catch (e) {
+    if (redrawBusy(e)) {
+      reportBusy(e);
+      return { ok: false, error: REDRAW_BUSY_REFUSAL };
+    }
+    throw e;
+  }
+}
+
+/**
+ * A transaction that TIMED OUT (P2028) may be slow rather than contended (a large field written one match at a time), and
+ * would be told as "busy" for ever. It is told in words AND logged, so it can be found; a lock wait or deadlock is the
+ * ordinary busy and is not logged.
+ */
+export function reportBusy(e: unknown): void {
+  const err = e as { code?: string; message?: string } | null;
+  if (err?.code === "P2028" || /P2028/.test(err?.message ?? "")) console.error("[event-lock] transaction timed out (P2028), told as busy:", err?.message);
 }
 
 /**
