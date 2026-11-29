@@ -10,6 +10,7 @@ import { CARD_PARS } from "./rounds-fixture";
 import { openScreen } from "./console";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { LeaderboardPage } from "./console/leaderboard";
+import { consoleUrl as previewUrl } from "../src/lib/console-url";
 import { watchPageErrors } from "./page-errors";
 
 const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8"));
@@ -429,6 +430,30 @@ test.describe("@redesign the league week on the leaderboard", () => {
       await expect(rows.first()).toContainText(gross.toString());
       await expect(rows.first()).toContainText("1st");
       expect(await rows.count(), "the member is in the results but not in the standing").toBeGreaterThanOrEqual(2);
+
+      // THE WEEK STRIP IS PRESSED: the other week opens, and the view and the preview are still in the address.
+      const second = made.stages[1].id;
+      await board.region().locator("button[data-reads]:not([aria-current])").first().click();
+      await expect(page, "the week strip dropped the round").toHaveURL(new RegExp(`round=${second}`));
+      await expect(page, "the week strip dropped view=week").toHaveURL(/view=week/);
+      await expect(page, "the week strip dropped the preview").toHaveURL(/stepper=1&build=1/);
+      await expect(board.tab("This week")).toHaveAttribute("aria-current", "page");
+
+      // EVERY TAB IS PRESSED: Board, then This week again.
+      await board.tab("Board").click();
+      await expect(page).toHaveURL(/stepper=1&build=1/);
+      await expect(page).not.toHaveURL(/view=week/);
+      await expect(board.tab("Board")).toHaveAttribute("aria-current", "page");
+
+      // THE ROUND PICKER IS PRESSED on the default board: the tabs are still drawn after it.
+      await board.region().getByLabel("Which round the leaderboard shows").selectOption(second);
+      await expect(page, "the round picker dropped the preview").toHaveURL(/stepper=1&build=1/);
+      await expect(board.tabs(), "the tabs vanished after a round was picked").toBeVisible();
+      await board.tab("This week").click();
+      await expect(page).toHaveURL(/view=week/);
+      await expect(board.tab("This week")).toHaveAttribute("aria-current", "page");
+      await page.goto(previewUrl("/leaderboard", "build"));
+      await board.region().waitFor({ state: "visible" });
     } finally {
       await context.close();
       await dropClub(mark);

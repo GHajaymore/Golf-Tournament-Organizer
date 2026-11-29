@@ -5,7 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { makeClub as fixtureClub, makeEvent as fixtureEvent, dropClub as fixtureDrop, signIn as fixtureSignIn, signInWith as fixtureSignInWith, memberSession as fixtureMember } from "./rounds-fixture";
 import { consoleUrl } from "../src/lib/console-url";
-import { LeaderboardPage } from "./console/leaderboard";
+import { LeaderboardPage, openMenu } from "./console/leaderboard";
 
 /**
  * A FINISHED TEAM CUP SHOWS ITS POINTS, NEVER ZEROS — AND EVERY READER NAMES THE
@@ -223,6 +223,9 @@ test.describe("@redesign the cup on the leaderboard", () => {
       await theirs.open("cup");
       await expect(theirs.region().getByRole("region", { name: "The cup" }).getByRole("list", { name: "Other points" })).toContainText("Team net total");
       await expect(theirs.region().getByRole("link", { name: "Print…" })).toHaveCount(0);
+      // Their menu's Team cup door leads to the board while the event is open to them.
+      await (await openMenu(phone)).getByRole("link", { name: "Team cup", exact: true }).click();
+      await expect(phone, "a player's Team cup door did not lead to the board").toHaveURL(/\/leaderboard\?view=cup/);
 
       // 4. A blind event: the player has no leaderboard, so the board is not theirs, and the cup is still read on the cup's screen.
       await prisma.event.update({ where: { id: event.id }, data: { leaderboardVisibility: "staff" } });
@@ -230,6 +233,10 @@ test.describe("@redesign the cup on the leaderboard", () => {
       await expect(phone, "a blind event's player was shown the board").not.toHaveURL(/\/leaderboard/);
       await phone.goto(consoleUrl("/cup", "build"));
       await expect(phone, "a blind event's player was moved off the cup's own screen").toHaveURL(/\/cup\?/);
+      // Pressing the menu's Team cup door on a blind event stays on the cup, where the press was.
+      await (await openMenu(phone)).getByRole("link", { name: "Team cup", exact: true }).click();
+      await expect(phone, "the blind event's Team cup door left the cup's own screen").toHaveURL(/\/cup\?/);
+      await expect(phone).not.toHaveURL(/\/leaderboard/);
       await expect(phone.getByRole("region", { name: "The cup" })).toBeVisible();
     } finally {
       await secretary.close();

@@ -25,6 +25,7 @@ export async function BracketView({
   readOnly,
   isStaff,
   setupMoved,
+  playOffOnTeeTimes,
   lead,
   toPlay,
 }: {
@@ -32,6 +33,8 @@ export async function BracketView({
   readOnly: boolean;
   isStaff: boolean;
   setupMoved: boolean;
+  /** Whether the play-off note names Tee times & draw; defaults to `setupMoved`. The board draws no pointer but still names the right screen. */
+  playOffOnTeeTimes?: boolean;
   lead?: ReactNode;
   toPlay?: ReactNode;
 }) {
@@ -80,7 +83,7 @@ export async function BracketView({
             {third.made
               ? "The play-off is made. Its result goes in on Score entry."
               : third.pairing
-                ? `Make the play-off on ${setupMoved ? "Tee times & draw" : "the knockout's card on Rounds & formats"}, then enter its result on Score entry.`
+                ? `Make the play-off on ${(playOffOnTeeTimes ?? setupMoved) ? "Tee times & draw" : "the knockout's card on Rounds & formats"}, then enter its result on Score entry.`
                 : "They play off for third once both semi-finals have a winner."}
           </p>
         </div>

@@ -34,12 +34,15 @@ import { isBracketMode, drawBrackets, type BracketMode } from "@/lib/domain";
 import type { ReactNode } from "react";
 import type { Session } from "@/lib/auth";
 import type { EventState } from "@/lib/services/tournament";
-import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
+import { screensShownFor, keepingPreview, previewModeNow } from "@/lib/services/screens-shown";
+import { previewQuery } from "@/lib/console-url";
 import { weekViewFor } from "@/lib/services/week-view";
 import { bracketViewFor } from "@/lib/services/bracket-view";
 import { BracketView } from "@/components/boards/BracketView";
 import { CupView } from "@/components/boards/CupView";
 import { WeekView } from "@/components/boards/WeekView";
+import { tournamentStatusFor } from "@/lib/services/tournament-status";
+import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
 import { BOARD_VIEW_LABEL, boardViews, navFlagsOf, viewAsked, type BoardView } from "@/lib/domain/board-views";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { drawsSeeded } from "@/lib/domain/draw-seeding";
@@ -56,6 +59,39 @@ function ago(d: Date): string {
 export const metadata = screenMetadata("/leaderboard");
 
 /**
+ * THE BRACKET AS THE BOARD DRAWS IT (R11): one body for the Bracket view and for a straight knockout's default board, so there is
+ * ONE copy. The draw is read-only for everybody. Staff are given the way to where results are entered ("Record a result") and the
+ * qualification audit their Bracket door used to open; a player's loader is asked with `isStaff: false`, so the audit is never theirs.
+ * The play-off note names the screen the play-off is made on, as `/bracket` works it out (`knockoutSetupPlace`).
+ */
+async function bracketBoard(session: Session, loaded: EventState): Promise<ReactNode> {
+  const isStaff = session.viewRole === "admin" || session.viewRole === "assistant";
+  const view = await bracketViewFor(loaded, { isStaff });
+  const shown = await screensShownFor(session);
+  const told = view.koStage && isStaff ? await tournamentStatusFor(loaded.event.id, loaded.today) : null;
+  const playOffOnTeeTimes =
+    !!view.koStage &&
+    !!told &&
+    knockoutSetupPlace({ type: view.koStage.type, format: view.koStage.format, hasSavedSheet: false }, told.status.family, shown.has("teeTimes")) === "teeTimes";
+  return (
+    <>
+      {isStaff && view.koStage && (
+        <p style={{ margin: "0 0 12px" }}>
+          <Link
+            href={await keepingPreview(`/entry?round=${view.koStage.id}`)}
+            className="btn btn-secondary"
+            style={{ minHeight: 48, display: "inline-flex", alignItems: "center" }}
+          >
+            Record a result
+          </Link>
+        </p>
+      )}
+      <BracketView view={view} readOnly isStaff={isStaff} setupMoved={false} playOffOnTeeTimes={playOffOnTeeTimes} />
+    </>
+  );
+}
+
+/**
  * THE BOARD, AND THE BOARDS BESIDE IT (R11). While the redesign shows the leaderboard, `?view=` asks for the bracket or the
  * week, and tabs above the board name the views this event has (`boardViews`, the one place that decides). Switched off, the
  * page is the default board alone and `?view=` is not read.
@@ -68,6 +104,7 @@ export default async function LeaderboardPage({
   const { session, state: loaded } = await requireState();
   const params = await searchParams;
   const shown = await screensShownFor(session);
+  const mode = await previewModeNow();
   if (!shown.has("leaderboard")) return defaultBoard(session, loaded, params, false);
 
   // A blind event hides every board from players until the organizer publishes, views included.
@@ -86,26 +123,9 @@ export default async function LeaderboardPage({
 
   let body: ReactNode;
   if (asked === "bracket") {
-    // The board's bracket is read-only for everybody; staff record a result where results are entered.
-    const view = await bracketViewFor(loaded, { isStaff: false });
-    body = (
-      <>
-        {isStaff && view.koStage && (
-          <p style={{ margin: "0 0 12px" }}>
-            <Link
-              href={await keepingPreview(`/entry?round=${view.koStage.id}`)}
-              className="btn btn-secondary"
-              style={{ minHeight: 48, display: "inline-flex", alignItems: "center" }}
-            >
-              Record a result
-            </Link>
-          </p>
-        )}
-        <BracketView view={view} readOnly isStaff={false} setupMoved={false} />
-      </>
-    );
+    body = await bracketBoard(session, loaded);
   } else if (asked === "week" && week) {
-    body = <WeekView eventId={loaded.event.id} view={week} canManageMoney={isStaff} />;
+    body = <WeekView eventId={loaded.event.id} view={week} canManageMoney={isStaff} carry={["view=week", mode ? previewQuery(mode) : ""].filter(Boolean).join("&")} />;
   } else {
     body = await defaultBoard(session, loaded, params, true);
   }
@@ -155,6 +175,8 @@ export default async function LeaderboardPage({
  * while the redesign shows the leaderboard; with the redesign off it is the whole page, as it was.
  */
 async function defaultBoard(session: Session, loaded: EventState, params: { round?: string }, viewsOn: boolean) {
+  const previewMode = viewsOn ? await previewModeNow() : null;
+  const previewCarry = previewMode ? previewQuery(previewMode) : undefined;
   /**
    * WHICH ROUND — the picked one, or the board's own (Ajay, 2026-09-26).
    *
@@ -175,6 +197,8 @@ async function defaultBoard(session: Session, loaded: EventState, params: { roun
           rounds={choices}
           activeStageId={state.boardStage?.id ?? ""}
           label="Which round the leaderboard shows"
+          // The redesign's preview survives a round change, or the tabs vanish with it (the board asks nothing of `?view=` here).
+          carry={previewCarry}
           style={{ minWidth: 0, maxWidth: "100%" }}
         />
       </div>
@@ -267,6 +291,8 @@ async function defaultBoard(session: Session, loaded: EventState, params: { roun
    * the leaderboard of a knockout; this shows it, read-only.
    */
   if (activeStage && isKnockoutRound(activeStage.type) && isStraightKnockout(state.stages)) {
+    // The redesigned board draws it as the Bracket view does: the staff's way to Score entry, the audit, the play-off note.
+    if (viewsOn) return withPicker(await bracketBoard(session, loaded));
     const mode: BracketMode = isBracketMode(event.bracketMode) ? event.bracketMode : "split";
     const { mainLabel, secondLabel } = drawBrackets([], mode);
     const results: Record<string, string> = {};

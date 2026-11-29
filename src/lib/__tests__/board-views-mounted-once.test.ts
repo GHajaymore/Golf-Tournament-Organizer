@@ -91,6 +91,12 @@ describe("the bracket's draw is mounted read-only in one place", () => {
     // Switched off, the page is the default board alone: `defaultBoard` is returned before `view` is looked at.
     expect(page.indexOf('if (!shown.has("leaderboard")) return defaultBoard(')).toBeGreaterThan(-1);
     expect(page.indexOf('if (!shown.has("leaderboard")) return defaultBoard(')).toBeLessThan(page.indexOf("params.view"));
-    expect(page).toMatch(/bracketViewFor\(loaded, \{ isStaff: false \}\)/);
+    // The audit is the staff's: the board asks the loader for the viewer's OWN staff-ness (never a literal true), the loader builds the
+    // audit only `who.isStaff`, and staff-ness is the role being admin or assistant, so a player's view carries no `qualification`.
+    expect(page).toMatch(/async function bracketBoard[\s\S]*?const isStaff = session\.viewRole === "admin" \|\| session\.viewRole === "assistant";[\s\S]*?bracketViewFor\(loaded, \{ isStaff \}\)/);
+    expect(page).not.toMatch(/bracketViewFor\([^)]*isStaff: true/);
+    expect(readSource("src", "lib", "services", "bracket-view.ts")).toMatch(/who\.isStaff && !straight/);
+    // A straight knockout's default board and the Bracket view are ONE body.
+    expect(page.match(/await bracketBoard\(session, loaded\)/g)?.length).toBe(2);
   });
 });

@@ -1,6 +1,26 @@
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { consoleUrl } from "../../src/lib/console-url";
 import { SCREENS_BUILT } from "./index";
+
+/**
+ * THE CONSOLE'S MENU as a person reaches it: the sidebar on a wide screen, the drawer behind "Open menu" on a phone. A spec presses
+ * a menu door through it (`getByRole("link", { name })` on what this returns), never by writing the address.
+ */
+export async function openMenu(page: Page): Promise<Locator> {
+  const opener = page.getByRole("button", { name: "Open menu" });
+  if (await opener.isVisible().catch(() => false)) {
+    await opener.click();
+    const drawer = page.locator(".m-drawer");
+    await expect(drawer).toBeVisible();
+    // The drawer slides in over 220ms; a press inside that window lands on the backdrop.
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined)).catch(() => undefined);
+    return drawer;
+  }
+  const side = page.locator("aside.app-sidebar nav");
+  await expect(side).toBeVisible();
+  return side;
+}
 
 /**
  * THE REDESIGNED LEADERBOARD, AS A PERSON READS IT (R11): one place to read who is winning, with a view for each board the

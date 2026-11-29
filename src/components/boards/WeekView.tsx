@@ -10,10 +10,10 @@ import type { WeekView as WeekViewData } from "@/lib/services/week-view";
  * Deliberately read-only. Everything here is entered somewhere it belongs — scores on Score entry, the pot on Prizes &
  * payouts — and `canManageMoney` only decides whether the pot's own link is offered.
  */
-export function WeekView({ eventId, view, canManageMoney }: { eventId: string; view: WeekViewData; canManageMoney: boolean }) {
+export function WeekView({ eventId, view, canManageMoney, carry }: { eventId: string; view: WeekViewData; canManageMoney: boolean; carry?: string }) {
   return (
     <>
-      <WeekClient view={view} canManageMoney={canManageMoney} />
+      <WeekClient view={view} canManageMoney={canManageMoney} carry={carry} />
       {/* THE CLUB LEAGUE, WHERE THERE IS ONE. Everything above is the
           PLAYER's week — their result, the player standings, the pot. An
           interclub league is a different competition running on the same

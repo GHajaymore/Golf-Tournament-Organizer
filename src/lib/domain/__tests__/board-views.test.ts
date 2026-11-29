@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BOARD_VIEW_LABEL, boardViews, defaultBoardIs, navFlagsOf, viewAsked, type BoardView, type BoardViewFacts } from "../board-views";
+import { BOARD_VIEW_LABEL, boardRoundHref, boardViews, defaultBoardIs, navFlagsOf, viewAsked, type BoardView, type BoardViewFacts } from "../board-views";
 import { isStraightKnockout } from "../../stage-types";
 import { FAMILIES, FAMILY_FIXTURES } from "./tournament-facts-fixtures";
 
@@ -129,6 +129,14 @@ describe("the view asked for", () => {
 
   it("every view has its tab's words", () => {
     expect(BOARD_VIEW_LABEL).toEqual({ board: "Board", bracket: "Bracket", cup: "Team cup", week: "This week" });
+  });
+});
+
+describe("a round change inside a board keeps the view and the preview", () => {
+  it("is one function: the path, the round, then what must survive", () => {
+    expect(boardRoundHref("/leaderboard", "r2")).toBe("/leaderboard?round=r2");
+    expect(boardRoundHref("/leaderboard", "r2", "stepper=1&build=1")).toBe("/leaderboard?round=r2&stepper=1&build=1");
+    expect(boardRoundHref("/leaderboard", "r2", "view=week&stepper=1&build=1")).toBe("/leaderboard?round=r2&view=week&stepper=1&build=1");
   });
 });
 

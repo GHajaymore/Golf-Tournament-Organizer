@@ -72,6 +72,15 @@ export function boardViews(f: BoardViewFacts): BoardView[] {
   return out;
 }
 
+/**
+ * WHERE A ROUND CHANGE INSIDE A BOARD GOES: the path it is on, the round, and the query that must survive the press (`view=week`,
+ * the redesign preview's own). ONE function for every in-board navigation (the round picker, the week strip), so none builds its own
+ * address and drops the view or the preview.
+ */
+export function boardRoundHref(path: string, roundId: string, carry?: string): string {
+  return `${path}?round=${roundId}${carry ? `&${carry}` : ""}`;
+}
+
 /** The view to draw for `?view=`: the one asked for when the event has it, else the default. */
 export function viewAsked(asked: string | undefined, views: readonly BoardView[]): BoardView {
   return (views as readonly string[]).includes(asked ?? "") ? (asked as BoardView) : views[0];
