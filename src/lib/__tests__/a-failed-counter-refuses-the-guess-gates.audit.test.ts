@@ -42,13 +42,15 @@ vi.mock("@sentry/nextjs", () => sentry);
 import { prisma as appPrisma } from "@/lib/db";
 import { clientGuessGate, clientKeyFor, checkRateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS, unavailableDecision, type RateLimitKind } from "@/lib/domain/rate-limit";
+import { pinTheLimiterClock } from "./limiter-clock";
 import { guessGate, openAnyCode } from "@/lib/services/code-door";
 import { mintDevice } from "@/lib/services/known-device";
 
 const db = new PrismaClient();
 const SENTENCE = "We couldn't check that just now. Wait 30 seconds and try again.";
-/** Pinned mid-window: 10:37 on a Sunday, so no window edge is within seven minutes. */
-const NOW = new Date("2026-11-29T10:37:00Z");
+/** The limiter's clock, frozen for each test by the one helper (B162); later windows are reached by moving `Date.now` itself. */
+const pin = pinTheLimiterClock();
+const touched = new Set<string>();
 
 /** Documentation-range addresses, never real; the gates key on their HMAC. */
 const CLIENT = "203.0.113.77";
@@ -69,14 +71,16 @@ function breakCounter(only?: string[]): void {
 }
 
 const rowsFor = (keys: string[]) => db.rateLimitHit.count({ where: { key: { in: keys } } });
-const key = (kind: RateLimitKind, who: string) => clientKeyFor(kind, who, NOW.getTime());
+const key = (kind: RateLimitKind, who: string) => {
+  const k = clientKeyFor(kind, who, pin.now());
+  touched.add(k);
+  return k;
+};
 
 beforeAll(() => {
   realQueryRaw = appPrisma.$queryRaw.bind(appPrisma) as typeof appPrisma.$queryRaw;
 });
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOW);
   process.env.SENTRY_DSN = "https://zz@example.invalid/1";
   sentry.captureMessage.mockClear();
   jar.clear();
@@ -86,14 +90,13 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.useRealTimers();
   delete process.env.SENTRY_DSN;
 });
 afterAll(async () => {
   // Nothing is written by a failing counter; a stray row for this run's keys (should one exist) is removed.
   try {
-    const kinds: RateLimitKind[] = ["player-link-client", "player-link-alarm", "player-link-slow", "guest-mint-alarm", "guest-mint-slow", "eight-char-alarm", "round-code-client", "signin-client"];
-    await db.rateLimitHit.deleteMany({ where: { key: { in: kinds.flatMap((k) => [key(k, CLIENT), key(k, "no-client-address")]) } } });
+    // The rows the gates did count (a client's own, handed back) are removed by the keys this run touched.
+    await db.rateLimitHit.deleteMany({ where: { key: { in: [...touched] } } });
   } finally {
     await db.$disconnect();
   }
@@ -144,14 +147,16 @@ describe("the platform alarms: a counter that cannot be read is not 'over the th
   ] as const)("guessGate(%s) refuses with the sentence, logs no alarm line, asks no slow lane", async (shape, alarm, client) => {
     // Only the alarm's own bucket fails: the client's own count worked, so the gate got as far as the alarm.
     breakCounter([key(alarm, shape === "eight" ? "eight-char-platform" : "player-link-platform")]);
+    const countOf = async () => (await db.rateLimitHit.findUnique({ where: { key: key(client, CLIENT) } }))?.count ?? 0;
+    const spent = await countOf();
     const slowRows = await rowsFor([key(shape === "eight" ? "eight-char-slow" : "player-link-slow", CLIENT)]);
     const gate = await guessGate(shape, CLIENT);
     expect(gate.refused).toBe(SENTENCE);
     const lines = vi.mocked(console.error).mock.calls.map((c) => String(c[0]));
     expect(lines.some((l) => /platform alarm/.test(l)), "no alarm line for an unreadable alarm").toBe(false);
     expect(await rowsFor([key(shape === "eight" ? "eight-char-slow" : "player-link-slow", CLIENT)])).toBe(slowRows);
-    // And the attempt the client's own gate counted is handed back, not left spent.
-    void client;
+    // The attempt the client's own gate counted is handed back exactly: the count is where it started.
+    expect(await countOf(), "the client's own attempt is given back").toBe(spent);
   });
 });
 
@@ -190,8 +195,8 @@ describe("checkRateLimit over every kind (one place: a kind added later cannot b
 describe("the report: at most once a window per kind, and never an identifier", () => {
   it("one report for a hundred refusals in a window, a second when the next hour begins", async () => {
     // A window of its own (six hours on): earlier cases in this file have already reported this kind in NOW's.
-    const start = NOW.getTime() + 6 * 60 * 60 * 1000;
-    vi.setSystemTime(start);
+    const start = pin.now() + 6 * 60 * 60 * 1000;
+    vi.spyOn(Date, "now").mockReturnValue(start);
     breakCounter();
     for (let i = 0; i < 100; i += 1) await clientGuessGate("signin-client", CLIENT);
     const reports = () => sentry.captureMessage.mock.calls.filter((c) => (c[1] as { tags: { kind: string } }).tags.kind === "signin-client");
@@ -206,14 +211,14 @@ describe("the report: at most once a window per kind, and never an identifier", 
     expect(everything).not.toContain("zz-b163");
     expect(everything).not.toContain(clientKeyFor("signin-client", CLIENT, start));
 
-    vi.setSystemTime(start + 60 * 60 * 1000);
+    vi.spyOn(Date, "now").mockReturnValue(start + 60 * 60 * 1000);
     await clientGuessGate("signin-client", CLIENT);
     expect(reports()).toHaveLength(2);
   });
 
   it("sends nothing when error reporting is off", async () => {
     delete process.env.SENTRY_DSN;
-    vi.setSystemTime(NOW.getTime() + 12 * 60 * 60 * 1000); // a fresh window, so only the DSN check can stop the report
+    vi.spyOn(Date, "now").mockReturnValue(pin.now() + 12 * 60 * 60 * 1000); // a fresh window, so only the DSN check can stop the report
     breakCounter();
     await clientGuessGate("code-send-client", CLIENT);
     expect(sentry.captureMessage).not.toHaveBeenCalled();
