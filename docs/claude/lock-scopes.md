@@ -74,6 +74,12 @@ never silently lost). Keep the order: another order can deadlock two redraws. Th
 that locks Match and then Team or Event in a multi-statement transaction breaks it (a deadlock or lock timeout is told as
 `REDRAW_BUSY_REFUSAL`, not lost). Held by `a-redraw-and-a-tap-meet.audit.test.ts`.
 
+**B140 (28 Nov 2026): the other multi-statement staff transactions follow the same order.** Event is the first lock, through the one
+helper `lockEventFirst(tx, eventId)` (`services/round-cards.ts`, which `redrawRefusalUnderLock` also calls): `setEventCourses`
+(`actions/courses.ts`), the three transactions of `services/regroup.ts` (`repairPlayerPairings`, `regenerateGroupsAndSchedule`,
+`generateCutRound`) and the tee sheet's substitute (`actions/tee-sheet.ts`). A new transaction that writes Match or Team rows takes it
+before its first write. Held by `a-staff-write-takes-the-event-lock-first.audit.test.ts`.
+
 ## On screen
 
 A screen that draws a locked control reads `screenLocksFor(eventId, [scope…])`, mounts `ScopeLockBanner`, and hands the control

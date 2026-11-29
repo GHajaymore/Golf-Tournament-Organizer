@@ -3,7 +3,7 @@ import { playedOnBy } from "./courses";
 import { roundTeeId, flightTeeByPlayer } from "./handicaps";
 import "server-only";
 import { prisma } from "../db";
-import { enteredCardCount } from "./round-cards";
+import { enteredCardCount, lockEventFirst } from "./round-cards";
 import { formGroups, roundRobinSchedule } from "../domain";
 import { nextRoundFlights, roundHasSomethingToCutOn, roundRobinCutOutcome, type CutOutcome, type CutTie } from "../domain/cut";
 import type { Stage as DbStage, Match as DbMatch } from "@prisma/client";
@@ -105,6 +105,7 @@ export async function repairPlayerPairings(eventId: string, playerId: string): P
       : [];
 
   await prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
     for (const stage of drawable) {
       await tx.match.deleteMany({
         where: {
@@ -293,6 +294,7 @@ export async function regenerateGroupsAndSchedule(eventId: string): Promise<void
   });
 
   await prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
     if (rrStages.length) {
       await tx.match.deleteMany({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });
     }
@@ -626,6 +628,7 @@ export async function generateCutRound(
   const emptyHoles = JSON.stringify(new Array(holeCount).fill(null));
 
   await prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
     await tx.match.deleteMany({ where: { eventId, stageId: stage.id } });
 
     if (reformed && flights.length) {

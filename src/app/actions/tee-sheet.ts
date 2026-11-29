@@ -8,6 +8,7 @@ import { GROUP_MOST, parseTeeSheet, placeInGroup, validateTeeSheet, type TeeShee
 import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, settleSheet, SIDES_NOTE, type SheetMove } from "@/lib/domain/tee-sheet-moves";
 import { sheetFieldFor } from "@/lib/services/sheet-field";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
+import { lockEventFirst } from "@/lib/services/round-cards";
 import { needsTeams } from "@/lib/formats";
 import { teamsForStage } from "@/lib/services/teams";
 import { sidesByMatch } from "@/lib/domain/draw";
@@ -601,6 +602,8 @@ export async function replaceInTeeSheet(
 
   const result = await prisma
     .$transaction(async (tx) => {
+      // LOCK ORDER (B140): Event first, like the redraws, before the Team rename below locks a Team row.
+      await lockEventFirst(tx, session.eventId);
       // THE GROUP HAS NOT STARTED — asked again, here, on this transaction's own reads, so a card or a hole
       // that arrived since the checks above is not written over (and a refusal leaves nothing behind).
       const lateRefusal = replaceRefusal(sheet, absenteeId, await slotLocksFor(session.eventId, stageId, sheet, tx));
