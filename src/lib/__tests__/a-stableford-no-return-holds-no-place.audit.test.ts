@@ -193,6 +193,26 @@ describe("a non-league Stableford with a closed Round 1 (B152-c)", () => {
     }
   }, 60000);
 
+  it("F-a: a card of ALL PICK-UPS (0 points on every hole) is a RETURN and keeps its place; no card at all is not", async () => {
+    await cleanup();
+    const b = await build({ name: "pickup", withLate: true });
+    try {
+      // `e`'s Round 1 is eighteen sixes on par 4 at scratch: net double bogey, the figure a Stableford pick-up is recorded as, 0 points a hole.
+      await prisma.stage.update({ where: { id: b.stages[0] }, data: { closedAt: new Date() } });
+      const state = (await loadEventState(b.eventId))!;
+      const e = state.strokeStandings.find((s) => s.player.id === b.id.e)!;
+      const l = state.strokeStandings.find((s) => s.player.id === b.id.L)!;
+      // e: 0 points in Round 1 + 18 in Round 2, thirty-six holes returned; ranked 5th of the five who returned a card.
+      expect([e.points, e.thru, e.ranked, e.rank, e.missedRound]).toEqual([18, 36, true, 5, ""]);
+      // L: no card at all in Round 1, so no total and no place.
+      expect([l.ranked, l.rank, l.missedRound]).toEqual([false, 0, "Round 1"]);
+      const missed = await closedRoundsMissedBy(b.eventId, [b.id.e, b.id.L]);
+      expect([missed.get(b.id.e), missed.get(b.id.L)]).toEqual([[], ["Round 1"]]);
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
   it("while Round 1 is still OPEN a player with no card yet is simply not in: nothing is unranked", async () => {
     await cleanup();
     const b = await build({ name: "open", withLate: true });
