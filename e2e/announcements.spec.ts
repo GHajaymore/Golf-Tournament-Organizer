@@ -172,6 +172,7 @@ test.describe("@redesign messages: a notice on the Messages tab", () => {
       await screen.getByLabel("Title").fill(TITLE);
       await post.click();
       await expect.poll(notice, { timeout: 20_000, message: "the notice was not stored" }).not.toBeNull();
+      await expect(screen.getByText(TITLE, { exact: true }), "the notice is not listed at once, before any reload").toBeVisible();
       await desk.reload();
       screen = messages.region(desk);
       await expect(screen.getByText(TITLE, { exact: true }), "the notice is not listed after a reload").toBeVisible();
