@@ -184,11 +184,11 @@ describe("the needs ring, worked by hand", () => {
     const done = s(completed(FAMILY_FIXTURES.stroke())).rounds[0];
     expect(done.asked).toEqual([]);
     expect(roundRing(done)).toBeNull();
-    const played: StatusRound = { id: "x", label: "Round 1", state: "under-way", needs: [], asked: ["course", "format"] };
+    const played: StatusRound = { id: "x", label: "Round 1", state: "under-way", needs: [], asked: ["course", "format"], kind: "stroke" };
     expect(roundRing(played)).toBeNull();
   });
 
   it("a round asked nothing has no ring", () => {
-    expect(roundRing({ id: "x", label: "Round 1", state: "not-started", needs: [], asked: [] })).toBeNull();
+    expect(roundRing({ id: "x", label: "Round 1", state: "not-started", needs: [], asked: [], kind: "stroke" })).toBeNull();
   });
 });

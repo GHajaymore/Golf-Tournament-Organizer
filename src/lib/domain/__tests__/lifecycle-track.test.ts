@@ -511,3 +511,31 @@ describe("the card always has the press the tournament needs (found by #1081's r
     expect(tournamentJob(one, TODAY, day)!.moves).toBe(false);
   });
 });
+
+describe("an under-way round says what it waits for in its own kind's words (B139)", () => {
+  /**
+   * The reason on round 2's Play stop. Round 1 is under way too and holds the current stop (the job's own words go there),
+   * so round 2 is an under-way stop the track words itself.
+   */
+  function underWayReason(over: Partial<RoundFacts>): string {
+    const t = jobFacts(launched(facts({ startOn: "2026-11-28", endOn: "2026-11-29", confirmed: 24, groups: 0, rounds: [r1({ hasResult: true, ...over }), r2({ hasResult: true, ...over })] })));
+    const track = lifecycleTrack(t.status, tournamentJob(t, TODAY, day))!;
+    return track.steps.find((s) => s.key === "round-r2")!.reason;
+  }
+
+  it("a stroke round waits for its last card", () => {
+    expect(underWayReason({})).toBe("Under way. Close Round 2 when the last card is in.");
+  });
+
+  it("a round of matches waits for its last match, not a card", () => {
+    expect(underWayReason({ matches: 4, matchesOver: 1, type: "Match Play Round", format: "Match Play" })).toBe(
+      "Under way. Close Round 2 when the last match is finished.",
+    );
+  });
+
+  it("a knockout round waits for its last match, not a card", () => {
+    expect(underWayReason({ type: "Bracket Stage", format: "Match Play", teeSheetSaved: null })).toBe(
+      "Under way. Close Round 2 when the last match is finished.",
+    );
+  });
+});
