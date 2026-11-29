@@ -75,7 +75,8 @@ test("a refused add says why under the form and never Saved, and the next add th
   const nameBox = page.getByLabel("Player name");
   await expect(nameBox, "Entries has no Add form").toBeVisible({ timeout: 20_000 });
   const add = page.getByRole("button", { name: /Add to field/ });
-  const saved = page.getByText("Saved", { exact: true });
+  // The badge only (a live region), never other words on the page that happen to be "Saved".
+  const saved = page.locator('span[aria-live="polite"]').filter({ hasText: /^\s*Saved\s*$/ });
 
   // A name past the limit, set as a paste past maxLength would arrive.
   await nameBox.evaluate((el: HTMLInputElement) => {

@@ -325,6 +325,8 @@ export function RegistrationClient({
   const [switchRefused, setSwitchRefused] = useState("");
   // What a field change (or a remove that withdrew somebody) left to say: a note, never a refusal.
   const [fieldSaid, setFieldSaid] = useState("");
+  // What a remove that WORKED left to say (somebody withdrawn, not deleted), said at the head of the lists where Delete was pressed.
+  const [removeNote, setRemoveNote] = useState("");
   // B137-b: every press of the table starts here. It clears the refusals the screen holds (the row's, the add form's,
   // the switches', a refused import) so a stale one cannot hide a true "Saved", and the badge is told whether the
   // press that just finished ended in a refusal, never "Saved" beside one.
@@ -333,6 +335,7 @@ export function RegistrationClient({
     setRowError("");
     setAddError("");
     setSwitchRefused("");
+    setRemoveNote("");
     setImportResult((r) => (r?.error ? null : r));
     startRawTransition(work);
   };
@@ -493,7 +496,7 @@ export function RegistrationClient({
       }
       // It WORKED, so the note is not a refusal: said as a note, and the badge says Saved.
       setRowError("");
-      setFieldSaid(
+      setRemoveNote(
         res.withdrawn
           ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
           : "",
@@ -1694,6 +1697,11 @@ export function RegistrationClient({
           {rowError && !rowSaid.at && (
             <p className="form-error" role="alert">
               <Icon name="warning-circle" /> {rowError}
+            </p>
+          )}
+          {removeNote && (
+            <p className="text-muted" role="status" style={{ fontSize: 13, margin: 0 }}>
+              <Icon name="info" /> {removeNote}
             </p>
           )}
           {/* CHECK THE LIST (no-email player identity, PR 1): every row of the file,
