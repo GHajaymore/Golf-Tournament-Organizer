@@ -73,23 +73,36 @@ export function CutControl({
   const allTied = tiesGoThrough && ties === "ties";
 
   const commitTies = (next: CutTieRule) => {
+    const before = ties;
     setTies(next);
+    setRefused("");
     startTransition(async () => {
       const stageId = await getStageId();
-      caughtUp(await setStageCutTies(stageId, next));
+      const res = caughtUp(await setStageCutTies(stageId, next));
+      // A refusal (the setup lock) was caught up with and never said, and "Saved" showed beside it (B137-b).
+      if (res && !res.ok) {
+        setTies(before);
+        setRefused(res.error ?? "That could not be changed.");
+      }
     });
   };
   // The number saves when its box is left — said beside it, as every other
   // control that saves itself does (`SaveState`).
-  const saveStatus = useSaveStatus(saving);
+  const saveStatus = useSaveStatus(saving, refused);
   // Every control below is disabled on this, so the lock rides along with it.
   const pending = saving || locked;
 
   const commitScope = (next: string) => {
+    const before = sc;
     setSc(next);
+    setRefused("");
     startTransition(async () => {
       const stageId = await getStageId();
-      caughtUp(await setStageCutScope(stageId, next));
+      const res = caughtUp(await setStageCutScope(stageId, next));
+      if (res && !res.ok) {
+        setSc(before);
+        setRefused(res.error ?? "That could not be changed.");
+      }
     });
   };
 

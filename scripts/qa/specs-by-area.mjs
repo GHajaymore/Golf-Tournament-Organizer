@@ -204,6 +204,8 @@ export const AREAS = {
       "e2e/members.spec.ts",
       // The no-email player identity, PR 1: Member or Guest (not a club member) on Add and in the CSV.
       "e2e/add-a-member-or-guest.spec.ts",
+      // B137-b: a refused add says why and never "Saved"; the next one that works says Saved.
+      "e2e/refused-entry-never-says-saved.spec.ts",
       "e2e/import-marks-member-or-guest.spec.ts",
     ],
     // Members enter from their own phones in the society's Stableford.
