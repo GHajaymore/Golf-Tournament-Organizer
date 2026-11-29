@@ -90,6 +90,39 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     expect(offenders, "call lockEventFirst(tx, eventId) before the first write").toEqual([]);
   });
 
+  it("no Match or Team write is made on a handle other than `prisma` outside a guarded transaction (a helper handed `tx`)", () => {
+    // What the body walk cannot see: a write made inside a helper that is handed the transaction (`db.match.update`, or a
+    // handle not called `tx`). Such a write would sit outside every body above, so it is found here by its handle instead.
+    const found: string[] = [];
+    for (const f of [...files("src/app/actions"), ...files("src/lib/services")]) {
+      let src = readSource(f);
+      for (const body of transactionBodies(src)) src = src.replace(body, "");
+      for (const m of src.matchAll(/\b(\w+)\.(match|team)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/g)) {
+        if (m[1] !== "prisma") found.push(`${f}: ${m[0]}`);
+      }
+    }
+    expect(found, "name the helper in the lock order, or call it only inside a body that locks first").toEqual([]);
+    const planted = "async function h(db: X) { await db.match.deleteMany({}); } await prisma.match.count();";
+    expect([...planted.matchAll(/\b(\w+)\.(match|team)\.(deleteMany)\b/g)].filter((m) => m[1] !== "prisma")).toHaveLength(1);
+  });
+
+  it("every caller of the three regroup writers, and the tee sheet's substitute, tells a busy lock in words (B145)", () => {
+    const callers = [...files("src/app/actions")];
+    const calls: string[] = [];
+    for (const f of callers) {
+      const src = readSource(f);
+      for (const m of src.matchAll(/(?<!function )\b(repairPlayerPairings|regenerateGroupsAndSchedule|generateCutRound)\(/g)) {
+        // An import line holds the name without a call; a call is wrapped as `refusedIfBusy(() => name(`.
+        const before = src.slice(Math.max(0, m.index! - 40), m.index!);
+        if (!/refusedIfBusy\(\(\) => $/.test(before)) calls.push(`${f}: ${m[1]}`);
+      }
+    }
+    expect(calls, "wrap the call in refusedIfBusy(() => …)").toEqual([]);
+    expect(readSource("src/app/actions/tournament.ts").match(/refusedIfBusy\(\(\) =>/g)?.length).toBeGreaterThanOrEqual(5);
+    expect(readSource("src/app/actions/courses.ts")).toMatch(/refusedIfBusy\(\(\) => prisma\.\$transaction/);
+    expect(readSource("src/app/actions/tee-sheet.ts")).toMatch(/redrawBusy\(e\)/);
+  });
+
   it("the Event lock has one spelling: lockEventFirst, and the redraw helper that calls it", () => {
     const inline = [...files("src/app/actions"), ...files("src/lib/services")].filter(
       (f) => f !== "src/lib/services/round-cards.ts" && /FROM "Event" WHERE id = .* FOR UPDATE/.test(readSource(f)),

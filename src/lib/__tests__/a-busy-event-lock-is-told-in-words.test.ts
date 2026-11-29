@@ -59,6 +59,22 @@ describe("a busy Event lock", () => {
     },
   );
 
+  it("logs a transaction timeout (P2028) when it tells it as busy, and says nothing for a plain lock wait", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      lockFails = { code: "P2028", message: "Transaction already closed" };
+      expect(await setEventCourses([])).toEqual({ ok: false, error: REDRAW_BUSY_REFUSAL });
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(String(log.mock.calls[0][0])).toMatch(/P2028/);
+      log.mockClear();
+      lockFails = { code: "P2010", meta: { code: "55P03" } };
+      await setEventCourses([]);
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("still throws what is not a busy lock", async () => {
     lockFails = new Error("connection reset");
     await expect(setEventCourses([])).rejects.toThrow("connection reset");

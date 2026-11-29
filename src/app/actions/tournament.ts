@@ -815,7 +815,8 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   });
   if (placed.status === null) return duplicateRefusal(placed.duplicate);
   const status = placed.status;
-  const inFlight = !!flightId && status === "confirmed";
+  let inFlight = !!flightId && status === "confirmed";
+  let notDrawn = false;
   /**
    * THEIR MATCHES, DRAWN (the re-draw, panel Q3): in a round robin the flight
    * decides who they play, so a late entrant placed in one is given a match
@@ -825,7 +826,13 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   if (inFlight && placed.id) {
     const placedId = placed.id;
     const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, placedId));
-    if (busy) return busy;
+    if (busy) {
+      // The player IS added (the intake lock's transaction committed). Leave them unplaced rather than in a flight with no
+      // matches, and say so; "Place in flight" on Entries (atomic with its repair) finishes it.
+      await prisma.player.update({ where: { id: placedId }, data: { groupId: null } });
+      inFlight = false;
+      notDrawn = true;
+    }
   }
   await syncPlayerAccount(eventId, clean, cleanEmail);
   // On the record ("Recent changes to the field"), whoever added them.
@@ -839,7 +846,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   const codesOn = !cleanEmail && (await codesOnForAnEntryWithoutEmail(eventId, `${clean} was added without an email`));
   await refresh();
   const late = reserve ? reserveWords(clean) : lateEntryWords(event.status, clean, status, verdict.ok ? verdict.warn : null, flightName);
-  const said = [late, codesOn ? CODES_TURNED_ON : ""].filter(Boolean).join(" ");
+  const said = [late, notDrawn ? `${clean} was added to the field but not placed in a flight: the tournament was busy. Place them in a flight from Entries.` : "", codesOn ? CODES_TURNED_ON : ""].filter(Boolean).join(" ");
   return { ok: true, said: said || undefined };
 }
 
@@ -1820,11 +1827,11 @@ export async function applyManualCount(target: number, force = false): Promise<R
     where: { id: eventId },
     data: { playerCountMode: "manual", manualPlayerCount: t },
   });
+  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
+  if (busy) return busy;
   if (scored > 0) {
     await logAudit(eventId, "resize-field", `Resized field to ${t}, discarding ${scored} scored matches`);
   }
-  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
-  if (busy) return busy;
   await refresh();
   return { ok: true };
 }
@@ -1917,8 +1924,10 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
     return { ok: false, needsConfirm: true, scoredMatches: scored };
   }
 
-  await prisma.player.update({ where: { id: playerId }, data: { groupId } });
   /**
+   * THE MOVE AND ITS REPAIR ARE ONE TRANSACTION (B145): `repairPlayerPairings` writes `Player.groupId` and clears the captaincy
+   * inside the locked transaction, so a busy refusal means NOTHING was written and the retry is the same press.
+   *
    * They cannot captain a flight they have left.
    *
    * `setFlightCaptain` refuses to appoint somebody who is not a member; this
@@ -1931,21 +1940,11 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
    * captain is not a resignation, and `player.groupId === groupId` returned
    * early above anyway.
    */
-  if (player.groupId) {
-    await prisma.group.updateMany({
-      where: { id: player.groupId, eventId, captainId: playerId },
-      data: { captainId: null },
-    });
-    await prisma.group.updateMany({
-      where: { id: player.groupId, eventId, viceCaptainId: playerId },
-      data: { viceCaptainId: null },
-    });
-  }
   // The flight decides who they play. Without this the move changed a foreign
   // key and nothing else: the player kept a full card of matches against their
   // old flight and had none against their new one, and the standings showed
   // them under a flight they had never played anybody in.
-  const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, playerId));
+  const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, playerId, { groupId, from: player.groupId }));
   if (busy) return busy;
   revalidatePath("/", "layout");
   return { ok: true };
@@ -2012,11 +2011,11 @@ export async function regenGroups(
       flightValue: Math.max(0, Math.round(value)),
     },
   });
+  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
+  if (busy) return busy;
   if (scored > 0) {
     await logAudit(eventId, "regenerate-flights", `Rebuilt flights, discarding ${scored} scored matches`);
   }
-  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
-  if (busy) return busy;
   await refresh();
   return { ok: true };
 }

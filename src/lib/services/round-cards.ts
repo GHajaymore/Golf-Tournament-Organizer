@@ -302,9 +302,22 @@ export async function refusedIfBusy<T>(run: () => Promise<T>): Promise<T | { ok:
   try {
     return await run();
   } catch (e) {
-    if (redrawBusy(e)) return { ok: false, error: REDRAW_BUSY_REFUSAL };
+    if (redrawBusy(e)) {
+      reportBusy(e);
+      return { ok: false, error: REDRAW_BUSY_REFUSAL };
+    }
     throw e;
   }
+}
+
+/**
+ * A transaction that TIMED OUT (P2028) may be slow rather than contended (a large field written one match at a time), and
+ * would be told as "busy" for ever. It is told in words AND logged, so it can be found; a lock wait or deadlock is the
+ * ordinary busy and is not logged.
+ */
+export function reportBusy(e: unknown): void {
+  const err = e as { code?: string; message?: string } | null;
+  if (err?.code === "P2028" || /P2028/.test(err?.message ?? "")) console.error("[event-lock] transaction timed out (P2028), told as busy:", err?.message);
 }
 
 /**
