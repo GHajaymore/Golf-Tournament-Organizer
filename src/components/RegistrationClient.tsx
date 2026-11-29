@@ -323,6 +323,8 @@ export function RegistrationClient({
   const [requirePhoneShown, showRequirePhone] = useOptimistic(event.requirePhone);
   /** A refused switch, said beside the switches — see the handlers. */
   const [switchRefused, setSwitchRefused] = useState("");
+  // What a field change (or a remove that withdrew somebody) left to say: a note, never a refusal.
+  const [fieldSaid, setFieldSaid] = useState("");
   // B137-b: every press of the table starts here. It clears the refusals the screen holds (the row's, the add form's,
   // the switches', a refused import) so a stale one cannot hide a true "Saved", and the badge is told whether the
   // press that just finished ended in a refusal, never "Saved" beside one.
@@ -509,7 +511,6 @@ export function RegistrationClient({
    * changes, PR A): "Pat moved in from the waiting list. Pat has no tee time
    * yet", "Sam is in no flight". A refusal is said the same way, in the rule's words.
    */
-  const [fieldSaid, setFieldSaid] = useState("");
   const withdraw = (p: Signup) =>
     startTransition(async () => {
       const res = await removeSignup(p.id);
