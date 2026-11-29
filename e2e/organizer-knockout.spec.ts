@@ -6,6 +6,7 @@ import { expectLaunched } from "./end-early";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, signInWith, memberSession } from "./rounds-fixture";
 import { openScreen } from "./console";
 import { consoleUrl } from "../src/lib/console-url";
+import { planFlights, serializeFlightPlan } from "../src/lib/domain/bracket-flights";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { LeaderboardPage, openMenu } from "./console/leaderboard";
 
@@ -229,6 +230,19 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       const page = await secretary.newPage();
       watchPageErrors(page, errors, "secretary");
 
+      // BEFORE ANY RESULT the draw is made from a qualifier that is still open (cards in, no round closed), and says so: staff and a
+      // player alike. It freezes at the first recorded result (`qualifyingSettled`), so the note is gone once a tie is decided.
+      const { session } = await memberSession(event.id, `${mark}-p0@example.invalid`, players[0].name);
+      await signInWith(guest, baseURL!, session, event.id);
+      const phone = await guest.newPage();
+      watchPageErrors(phone, errors, "player");
+      const early = new LeaderboardPage(page);
+      await early.open("bracket");
+      await expect(early.region().locator("[data-bracket-provisional]"), "a draw made while qualifying is open does not say so").toContainText("Provisional: qualifying is still being played");
+      const earlyTheirs = new LeaderboardPage(phone);
+      await earlyTheirs.open("bracket");
+      await expect(earlyTheirs.region().locator("[data-bracket-provisional]"), "a player is not told the draw is provisional").toContainText("changes with every score");
+
       // 1. Score entry: the first tie, and its first name pressed. The names are the draw's, read off the page.
       await openScreen(page, ScoreEntryPage.path(koRound));
       const row = page.locator('[data-tie="winners-0-0"]');
@@ -260,9 +274,8 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       await expect(board.tie("winners-1-0"), "the winner is not in the Final").toContainText(winner);
       await expect(board.region().getByRole("heading", { name: "How this draw was seeded" }), "staff lost the qualification audit").toBeVisible();
       // The draw says it is made from part of the qualifying (every card is in, no round is closed), and staff are told where the play-off is made.
-      await expect(board.region().locator("[data-bracket-provisional]"), "a draw made while qualifying is open says nothing about it").toContainText("Provisional: qualifying is still being played");
+      await expect(board.region().locator("[data-bracket-provisional]"), "the draw froze at the first result but still says provisional").toHaveCount(0);
       await expect(board.region().locator("[data-third-place]")).toContainText("Score entry");
-      await expect(board.region().locator("[data-bracket-provisional]")).not.toContainText("Manage");
       await expect(board.region().getByText("Manage", { exact: true }), "a read-only board is kicked Manage").toHaveCount(0);
       await expect(board.region().locator("button.bracket-seat"), "the board's bracket offers a winner to press").toHaveCount(0);
       await expect(board.region().getByRole("textbox", { name: /^Result of / }), "the board's bracket offers a margin box").toHaveCount(0);
@@ -298,17 +311,35 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       await page.waitForURL(new RegExp(`/entry\\?.*round=${koRound}`));
       await expect(page.locator('[data-tie="winners-0-0"]'), "Score entry did not open on the knockout round").toBeVisible({ timeout: 30_000 });
 
+      // THE PLAY-OFF FOR THIRD, PLAYED (set-up: the match the secretary makes on Tee times & draw and scores): the board says who beat
+      // whom and who is third, to staff and to a player alike, and a player is told nothing about screens.
+      // Before it is played: a player reads the pairing and that it is to be played, and not one word about where it is made or entered.
+      await earlyTheirs.open("bracket");
+      await expect(earlyTheirs.region().locator("[data-third-place]")).toContainText("Play-off for third, to be played.");
+      for (const staffWord of ["Score entry", "Rounds & formats", "Tee times", "Make the play-off"]) {
+        await expect(earlyTheirs.region().locator("[data-third-place]"), `a player was told "${staffWord}"`).not.toContainText(staffWord);
+      }
+      const winnersOf = (await prisma.bracketWinner.findMany({ where: { eventId: event.id } })).map((w) => w.winnerId);
+      const beaten = players.filter((p) => !winnersOf.includes(p.id));
+      expect(beaten, "the two beaten semi-finalists are not two").toHaveLength(2);
+      const carrier = await prisma.group.create({ data: { eventId: event.id, stageId: koRound, isCarrier: true, name: "Play-off for third", position: 10 } });
+      await prisma.match.create({
+        data: {
+          eventId: event.id, stageId: koRound, groupId: carrier.id, round: 0, playerAId: beaten[0].id, playerBId: beaten[1].id, teamAId: "", teamBId: "",
+          holes: JSON.stringify([...Array(3).fill("A"), ...Array(13).fill("H"), null, null]), scoreStatus: "confirmed",
+        },
+      });
+      await board.open("bracket");
+      await expect(board.region().locator("[data-third-place]"), "the board does not say who beat whom for third").toContainText(`${beaten[0].name} beat ${beaten[1].name}`);
+      await expect(board.region().locator("[data-third-place]"), "the board does not say who is third").toContainText(`Third: ${beaten[0].name}`);
+
       // 4. A player reads the same draw, with nothing to press and no way to record.
-      const { session } = await memberSession(event.id, `${mark}-p0@example.invalid`, players[0].name);
-      await signInWith(guest, baseURL!, session, event.id);
-      const phone = await guest.newPage();
-      watchPageErrors(phone, errors, "player");
       const theirs = new LeaderboardPage(phone);
       await theirs.open("bracket");
       await expect(theirs.tie("winners-1-0")).toContainText(winner);
       // A player reads the golf and nothing about where results are entered or set-up is made (the Golf Pro, B150-D3b).
-      await expect(theirs.region().locator("[data-bracket-provisional]")).toContainText("Provisional: qualifying is still being played");
-      await expect(theirs.region().locator("[data-third-place]")).toContainText("Play-off for third, to be played.");
+      await expect(theirs.region().locator("[data-bracket-provisional]"), "the draw froze at the first result but still says provisional").toHaveCount(0);
+      await expect(theirs.region().locator("[data-third-place]")).toContainText(`Third: ${beaten[0].name}`);
       for (const staffWord of ["Score entry", "Rounds & formats", "Tee times & draw", "Make the play-off"]) {
         await expect(theirs.region(), `a player was told "${staffWord}"`).not.toContainText(staffWord);
       }
@@ -392,4 +423,51 @@ test.describe("@redesign a straight knockout on the leaderboard", () => {
     }
     expect(errors, errors.join("\n")).toEqual([]);
   });
+});
+
+/**
+ * THE BRACKET SCREEN'S OWN WORDS, SWITCH OFF (B150-GP G3 and G5): the plain `/bracket` page, with no preview parameter. Flights divided
+ * "Evenly, at random" are drawn by lot, so the line under the heading says so rather than "seeded in order", and a player reading the
+ * draw is not under a "Manage" heading while the organizer is. Six players in two flights of three, the division stored as the app
+ * stores it (`serializeFlightPlan`), in a throwaway club dropped in `finally`. Reads; nothing is pressed, so it is not a `@redesign` block.
+ */
+test("the plain bracket page says a flight draw by lot is by lot, and kicks a player's view Overview and the organizer's Manage", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const mark = `zz-ko-words-${testInfo.project.name}`;
+  const club = await makeClub(mark);
+  const secretary = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+  const guest = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+  try {
+    const { event, players } = await makeEvent(club, "Flights By Lot", {
+      status: "live",
+      stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+      players: 6,
+      event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 6, bracketMode: "flights", leaderboardVisibility: "public" },
+    });
+    const plan = planFlights(players.map((p) => ({ id: p.id, name: p.name, handicapIndex: p.handicap })), "random", [3, 3], "zz-lot");
+    if (!plan.ok) throw new Error(plan.error);
+    await prisma.event.update({ where: { id: event.id }, data: { bracketDraw: serializeFlightPlan(plan.plan) } });
+
+    await signIn(secretary, baseURL!, club, event.id);
+    const staff = await secretary.newPage();
+    watchPageErrors(staff, errors, "secretary");
+    await staff.goto(`/bracket?bust=${Date.now()}`);
+    await expect(staff.locator("main").getByText("Each flight is its own knockout, drawn by lot."), "a draw by lot is said to be seeded").toBeVisible({ timeout: 30_000 });
+    await expect(staff.locator("main")).not.toContainText("seeded in order");
+    await expect(staff.locator("main .page-kicker").first(), "the organizer's bracket is not kicked Manage").toHaveText("Manage");
+
+    const { session } = await memberSession(event.id, `${mark}-p0@example.invalid`, players[0].name);
+    await signInWith(guest, baseURL!, session, event.id);
+    const phone = await guest.newPage();
+    watchPageErrors(phone, errors, "player");
+    await phone.goto(`/bracket?bust=${Date.now()}`);
+    await expect(phone.locator("main").getByText("Each flight is its own knockout, drawn by lot.")).toBeVisible({ timeout: 30_000 });
+    await expect(phone.locator("main .page-kicker").first(), "a player's read-only bracket is kicked Manage").toHaveText("Overview");
+  } finally {
+    await secretary.close();
+    await guest.close();
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
 });

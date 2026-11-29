@@ -52,6 +52,8 @@ describe("a tie for the last qualifying place (B150-GP G2)", () => {
     expect(levelAtTheLine(rows([1, 2, 3, 3, 3, 6]), 3)).toEqual(["P3", "P4", "P5"]);
     expect(levelAtTheLine(rows([1, 2, 3, 4, 5]), 3)).toEqual([]);
     expect(levelAtTheLine(rows([1, 2, 2, 4]), 3)).toEqual([]);
+    // Rank 0 is no place at all (no card): two unplaced players are not level.
+    expect(levelAtTheLine(rows([1, 2, 0, 0]), 3)).toEqual([]);
     // Everybody goes through, or nobody is asked for: no line to be level at.
     expect(levelAtTheLine(rows([1, 2, 3]), 3)).toEqual([]);
     expect(levelAtTheLine(rows([1, 1]), 0)).toEqual([]);

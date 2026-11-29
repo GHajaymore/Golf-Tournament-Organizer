@@ -27,7 +27,8 @@ export function levelAtTheLine(rows: ReadonlyArray<{ name: string; rank: number 
   if (places <= 0 || rows.length <= places) return [];
   const last = rows[places - 1];
   const next = rows[places];
-  if (last.rank == null || last.rank !== next.rank) return [];
+  // A rank of 0 is "no place" (nobody handed in a card): two of them are not level, they are both unplaced.
+  if (last.rank == null || last.rank <= 0 || last.rank !== next.rank) return [];
   return rows.filter((r) => r.rank === last.rank).map((r) => r.name);
 }
 
