@@ -53,7 +53,7 @@ const FORMAT_SHUT = "Round 1 was scored as Stableford; its cards would mean some
 const HOLES_SHUT = "Round 1 has scores; at another length its cards would mean something else. Clear its scores on Score entry first.";
 const TEES_FROZEN = "Round 1’s handicaps were frozen off its tees at its first card. Clear Round 1’s scores on Score entry first.";
 const LATE_CLOSED =
-  "The first card of Round 1 is in, so late entries are closed. To add someone anyway, an Organizer can make a committee correction to the field on the dashboard.";
+  "Late entries are closed. Round 1 is finished, so no round is left. An Organizer can open the field with a committee correction.";
 
 test("a Stableford says the same thing on every panel through setup and launch (D1, D4, J04)", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(600_000);
@@ -172,9 +172,18 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await expectTournamentSays(page, { chip: "Live", lock: "live", chipDetail: null, nextAction: END_EARLY, refused: null, home: null, setup: null, journey: "Play" });
     await expectRoundDoors(page, round1, "Round 1", { format: FORMAT_SHUT, holes: HOLES_SHUT });
     await expectTeesDoor(page, round1, TEES_FROZEN);
-    // Late entries close at the first card (no sheet is published), and the way out is the correction.
+    // The first card closes nothing (no sheet is published; B152-b): the entry stays open while Round 1 is in play.
     await entries();
-    await expect(page.getByRole("button", { name: "Add late entry" }), "a late entry is offered after the first card").toBeDisabled();
+    await page.getByLabel("Player name").fill("Maren Holloway");
+    await page.getByLabel(/^Email ·/).fill(`${f.mark}-card@example.invalid`);
+    await expect(page.getByRole("button", { name: "Add late entry" }), "the first card shut the late entry").toBeEnabled();
+    await expect(page.getByText(LATE_CLOSED, { exact: false })).toHaveCount(0);
+    // Closing the round shuts it, and the way out is the correction.
+    await prisma.stage.update({ where: { id: round1 }, data: { closedAt: new Date() } });
+    await entries();
+    await page.getByLabel("Player name").fill("Maren Holloway");
+    await page.getByLabel(/^Email ·/).fill(`${f.mark}-card@example.invalid`);
+    await expect(page.getByRole("button", { name: "Add late entry" }), "a late entry is offered after the round closed").toBeDisabled();
     await expect(page.getByText(LATE_CLOSED, { exact: false }).first()).toBeVisible();
 
     // ── every card in (the late entrant's too) and the round closed: play over ──
