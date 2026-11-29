@@ -8,7 +8,7 @@ import { afterEach, beforeEach, vi } from "vitest";
  * hour, quarter-hour): the later requests land in a fresh window and are allowed. Seen 29 Nov at 20:00:00.6Z
  * (`a-whole-field-enters-on-one-network`, "the fourth entry").
  *
- * `usePinnedLimiterClock()` freezes `Date.now()` at the instant each test starts. A frozen clock cannot cross an
+ * `pinTheLimiterClock()` freezes `Date.now()` at the instant each test starts. A frozen clock cannot cross an
  * edge, wherever it starts: 1 ms before the top of an hour it still counts every request into one window. It is
  * frozen AT the real instant, never moved, so nothing a test sets up from `Date.now()` (an expiry a second ago, a
  * code good for ten minutes) means anything different to the real clock. Only `Date.now()` is pinned: `new Date()`
@@ -23,7 +23,7 @@ import { afterEach, beforeEach, vi } from "vitest";
  * Freeze `Date.now()` for each test in this file (or describe) at the moment the test starts. Call once, at the
  * top level, after the imports. Returns the instant the running test is pinned to.
  */
-export function usePinnedLimiterClock(): { now: () => number } {
+export function pinTheLimiterClock(): { now: () => number } {
   let pinned = 0;
   let spy: { mockRestore: () => void } | null = null;
   beforeEach(() => {

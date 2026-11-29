@@ -1,10 +1,10 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { usePinnedLimiterClock } from "./limiter-clock";
+import { pinTheLimiterClock } from "./limiter-clock";
 
 // First hook of the file, so it runs before any hook below that counts or clears the limiter.
-usePinnedLimiterClock();
+pinTheLimiterClock();
 
 
 /**

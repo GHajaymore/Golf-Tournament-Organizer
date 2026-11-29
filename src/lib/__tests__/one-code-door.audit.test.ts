@@ -59,10 +59,10 @@ import { claimPlayerSlot, claimPlayerSlotForm } from "@/app/actions/play";
 import { clientKeyFor } from "@/lib/rate-limit";
 import { CODE_WORDS } from "@/lib/domain/code-shape";
 import { generateAccessCode } from "@/lib/codes";
-import { usePinnedLimiterClock } from "./limiter-clock";
+import { pinTheLimiterClock } from "./limiter-clock";
 
 // First hook of the file, so it runs before any hook below that counts or clears the limiter.
-usePinnedLimiterClock();
+pinTheLimiterClock();
 
 
 const prisma = new PrismaClient();

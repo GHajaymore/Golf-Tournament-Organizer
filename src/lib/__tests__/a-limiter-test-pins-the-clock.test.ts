@@ -3,14 +3,14 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readSource, stripComments } from "./source";
 import { RATE_LIMITS, windowFor } from "@/lib/domain/rate-limit";
-import { usePinnedLimiterClock } from "./limiter-clock";
+import { pinTheLimiterClock } from "./limiter-clock";
 
 /**
  * A TEST THAT COUNTS AGAINST A FIXED-WINDOW LIMITER PINS THE CLOCK (B162).
  *
  * The limiter counts in fixed windows and reads `Date.now()` itself. A test that makes N requests and expects the
  * N+1th refused goes red when its run crosses a window edge (29 Nov, 20:00:00.6Z, CI run 46302802792). The one
- * fix is `usePinnedLimiterClock()` in `limiter-clock.ts`; this guard refuses a test file that counts against the
+ * fix is `pinTheLimiterClock()` in `limiter-clock.ts`; this guard refuses a test file that counts against the
  * REAL limiter (a real database, the limiter not mocked) and asserts a refusal without it. A pure test that passes
  * its own `now` to `decideRateLimit` / `windowFor` touches no database and is not asked for it.
  */
@@ -27,7 +27,7 @@ function countsAgainstTheRealLimiter(code: string): boolean {
 }
 
 function pinsTheLimiterClock(code: string): boolean {
-  return /from "\.\/limiter-clock"/.test(code) && /usePinnedLimiterClock\(\)/.test(code);
+  return /from "\.\/limiter-clock"/.test(code) && /pinTheLimiterClock\(\)/.test(code);
 }
 
 
@@ -41,7 +41,7 @@ describe("a limiter test pins the clock", () => {
     });
     expect(
       offenders,
-      "these count against the fixed-window limiter without usePinnedLimiterClock() from ./limiter-clock",
+      "these count against the fixed-window limiter without pinTheLimiterClock() from ./limiter-clock",
     ).toEqual([]);
   });
 
@@ -65,10 +65,10 @@ describe("a limiter test pins the clock", () => {
     ].join("\n");
     expect(countsAgainstTheRealLimiter(bare)).toBe(true);
     expect(pinsTheLimiterClock(bare)).toBe(false);
-    const pinned = `import { usePinnedLimiterClock } from "./limiter-clock";\nusePinnedLimiterClock();\n${bare}`;
+    const pinned = `import { pinTheLimiterClock } from "./limiter-clock";\npinTheLimiterClock();\n${bare}`;
     expect(pinsTheLimiterClock(pinned)).toBe(true);
     // a comment that names the helper does not count: the guard reads code, not prose
-    expect(pinsTheLimiterClock(stripComments(`// usePinnedLimiterClock() from "./limiter-clock"\n${bare}`))).toBe(false);
+    expect(pinsTheLimiterClock(stripComments(`// pinTheLimiterClock() from "./limiter-clock"\n${bare}`))).toBe(false);
     // a pure test of the policy, with no database, is not asked for it
     expect(countsAgainstTheRealLimiter("expect(decideRateLimit('signin', 6, now).allowed).toBe(false); // Too many")).toBe(false);
   });
@@ -76,7 +76,7 @@ describe("a limiter test pins the clock", () => {
 
 describe("a pinned clock cannot cross a window edge", () => {
   const HOUR = 3_600_000;
-  const pin = usePinnedLimiterClock();
+  const pin = pinTheLimiterClock();
 
   it("the clock stands still for the whole test, wherever it started", async () => {
     const first = Date.now();

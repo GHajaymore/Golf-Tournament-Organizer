@@ -58,10 +58,10 @@ import { membershipFor, threadsFor, threadView, messageableField, composableScop
 import { readThread, sendMessage, markThreadRead, startDirectThread, setMyMessagesOptOut, broadcastToScope } from "@/app/actions/messaging";
 import { muteGuestInMessages } from "@/app/actions/player-link";
 import { guestWhoKey } from "@/lib/domain/messaging";
-import { usePinnedLimiterClock } from "./limiter-clock";
+import { pinTheLimiterClock } from "./limiter-clock";
 
 // First hook of the file, so it runs before any hook below that counts or clears the limiter.
-usePinnedLimiterClock();
+pinTheLimiterClock();
 
 import { clearRateLimit } from "@/lib/rate-limit";
 

@@ -64,10 +64,10 @@ import { readSource } from "./source";
 import { claimPassword, signInWithPassword, signUp, verifyEmailCode } from "@/app/actions/auth";
 import { confirmEntryCode, registerForEvent } from "@/app/actions/register";
 import { RATE_LIMITS } from "@/lib/domain/rate-limit";
-import { usePinnedLimiterClock } from "./limiter-clock";
+import { pinTheLimiterClock } from "./limiter-clock";
 
 // First hook of the file, so it runs before any hook below that counts or clears the limiter.
-usePinnedLimiterClock();
+pinTheLimiterClock();
 
 
 const prisma = new PrismaClient();

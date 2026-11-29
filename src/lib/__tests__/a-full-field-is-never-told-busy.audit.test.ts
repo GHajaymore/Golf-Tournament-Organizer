@@ -14,10 +14,10 @@ import { enterOnTheLink as registerForEvent } from "./enter-on-the-link";
 import { entryLinkBudgetFor } from "@/lib/services/registration";
 import { RATE_LIMITS, entryLinkBudget } from "@/lib/domain/rate-limit";
 import { fieldCapFor } from "@/lib/services/limits";
-import { usePinnedLimiterClock } from "./limiter-clock";
+import { pinTheLimiterClock } from "./limiter-clock";
 
 // First hook of the file, so it runs before any hook below that counts or clears the limiter.
-usePinnedLimiterClock();
+pinTheLimiterClock();
 
 
 /**
