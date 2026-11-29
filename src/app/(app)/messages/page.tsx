@@ -4,7 +4,11 @@ import { redirect } from "next/navigation";
 import { membershipFor, threadsFor, composableScopes, messageableField, messagesOptOutFor } from "@/lib/services/messaging";
 import { prisma } from "@/lib/db";
 import { MessagesClient } from "@/components/MessagesClient";
+import { AnnouncementsPanel } from "@/components/messages/AnnouncementsPanel";
+import { ScreenTabs } from "@/components/setup/ScreenTabs";
 import { golfTermsForEvent } from "@/lib/services/organization";
+import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
+import { announcementsPlace, messageTabAsked, messageTabPath, messageTabsFor } from "@/lib/domain/messages-tabs";
 
 /**
  * Messages.
@@ -13,11 +17,15 @@ import { golfTermsForEvent } from "@/lib/services/organization";
  * tournament — see domain/messaging.ts. The page never passes an id it was
  * given; it builds the membership from the session and asks for what that
  * membership can see.
+ *
+ * R13: while Messages is shown (`screensShownFor`) it has a second tab, Announcements, for the people who may
+ * post a notice (`messageTabsFor`). Switched off the page is exactly what it was: `?tab=` is not even read.
  */
 export const metadata = screenMetadata("/messages");
 
-export default async function MessagesPage() {
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const session = await requireScreen("messages");
+  const shown = await screensShownFor(session);
 
   // `session.role`, not viewRole: an organizer previewing as a player should
   // see the app as a player does, but hiding their own staff conversation from
@@ -25,33 +33,24 @@ export default async function MessagesPage() {
   const ctx = await membershipFor(session, session.eventId);
   if (!ctx) redirect("/");
 
-  const [threads, composable, people, optedOut, rosterRow] = await Promise.all([
-    threadsFor(ctx),
-    composableScopes(ctx),
-    // The address book: this tournament's field, minus anyone who has turned
-    // direct messages off — exactly who `openDirectThread` will accept, so the
-    // picker cannot offer somebody the endpoint will refuse.
-    messageableField(ctx),
-    messagesOptOutFor(ctx),
-    prisma.member.findFirst({
-      where: { organizationId: ctx.organizationId, email: { equals: ctx.whoKey, mode: "insensitive" } },
-      select: { smsOptIn: true },
-    }),
-  ]);
-
   const isStaff = session.role === "admin" || session.role === "assistant";
 
-  return (
-    <>
-      <div style={{ marginBottom: 20 }}>
-        <div className="page-kicker">Talk</div>
-        <h1 className="page-title">Messages</h1>
-        <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
-          {isStaff
-            ? `Reach the whole ${ctx.orgNoun ?? "club"}, one flight, one round, or one player.`
-            : "Your group, your flight, your match, and anyone in the field."}
-        </p>
-      </div>
+  /** The threads and everything the Conversations tab needs: five reads, made only when it is drawn. */
+  const conversations = async () => {
+    const [threads, composable, people, optedOut, rosterRow] = await Promise.all([
+      threadsFor(ctx),
+      composableScopes(ctx),
+      // The address book: this tournament's field, minus anyone who has turned
+      // direct messages off — exactly who `openDirectThread` will accept, so the
+      // picker cannot offer somebody the endpoint will refuse.
+      messageableField(ctx),
+      messagesOptOutFor(ctx),
+      prisma.member.findFirst({
+        where: { organizationId: ctx.organizationId, email: { equals: ctx.whoKey, mode: "insensitive" } },
+        select: { smsOptIn: true },
+      }),
+    ]);
+    return (
       <MessagesClient
         threads={threads}
         composable={composable}
@@ -61,6 +60,42 @@ export default async function MessagesPage() {
         smsOptIn={rosterRow?.smsOptIn ?? false}
         organizer={(await golfTermsForEvent(session.eventId)).organizer}
       />
-    </>
+    );
+  };
+
+  const heading = (note: string) => (
+    <div style={{ marginBottom: 20 }}>
+      <div className="page-kicker">Talk</div>
+      <h1 className="page-title">Messages</h1>
+      <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
+        {note}
+      </p>
+    </div>
+  );
+  const talkingNote = isStaff
+    ? `Reach the whole ${ctx.orgNoun ?? "club"}, one flight, one round, or one player.`
+    : "Your group, your flight, your match, and anyone in the field.";
+
+  // Switched off: today's page, before `?tab=` is read.
+  if (announcementsPlace(shown.has("messages")) !== "messages") {
+    return (
+      <>
+        {heading(talkingNote)}
+        {await conversations()}
+      </>
+    );
+  }
+
+  const viewRole = session.viewRole;
+  const tabs = messageTabsFor(viewRole);
+  const asked = messageTabAsked(viewRole, (await searchParams).tab);
+  const strip = await Promise.all(tabs.map(async (t) => ({ key: t.key, label: t.label, href: await keepingPreview(messageTabPath(t)) })));
+
+  return (
+    <div data-messages-screen="">
+      {heading(asked === "announcements" ? "Post notices to the players, and pin the ones they must not miss." : talkingNote)}
+      {tabs.length > 1 && <ScreenTabs label="Messages" tabs={strip} active={asked} />}
+      {asked === "announcements" ? <AnnouncementsPanel eventId={session.eventId} /> : await conversations()}
+    </div>
   );
 }

@@ -279,6 +279,32 @@ describe("a door moves only when every job behind it has a home its people may o
   });
 });
 
+describe("the announcements door moves into Messages' tab (R13)", () => {
+  const MESSAGES = new Set<ScreenKey>(["messages"]);
+  const move = MOVES.find((m) => m.from === "/announcements");
+
+  it("staff are sent to the tab, and with nothing shown the door is exactly as it was", () => {
+    for (const role of ["admin", "assistant"] as const) {
+      expect(relocate({ href: "/announcements", role }, MESSAGES), role).toBe("/messages?tab=announcements");
+      expect(relocate({ href: "/announcements", role }, NO_MERGES), role).toBe("/announcements");
+      // Every other screen shown but not Messages: the door still stays (it needs ITS room).
+      expect(relocate({ href: "/announcements", role }, new Set<ScreenKey>(["home", "event"])), role).toBe("/announcements");
+    }
+  });
+
+  it("a player has no such door: nobody may relocate it for them", () => {
+    expect(DOOR_JOBS["/announcements"].player).toBeUndefined();
+    expect(relocate({ href: "/announcements", role: "player" }, ALL)).toBe("/announcements");
+  });
+
+  it("the move houses the one job the door holds and leads into a room its roles may open", () => {
+    expect(move, "no move for /announcements").toBeDefined();
+    expect(unhousedJobs(move!)).toEqual([]);
+    expect(roomRefusals(move!)).toEqual([]);
+    expect(roomOf("/messages?tab=announcements")).toBe("messages");
+  });
+});
+
 /** Files under `src` (tests left out), as paths from the repository root. */
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const f of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {

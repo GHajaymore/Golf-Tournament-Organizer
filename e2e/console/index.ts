@@ -35,7 +35,7 @@ export const SCREENS_BUILT: Readonly<Record<ScreenKey, string | null>> = {
   members: "/roster",
   courses: "/courses",
   clubSettings: "/organization",
-  messages: null,
+  messages: "/messages",
 };
 
 /** The built screens' paths, in key order. */
