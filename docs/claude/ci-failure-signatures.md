@@ -368,15 +368,24 @@ renderer whose JS thread froze inside the Bracket click, with no crash. So when 
 wrapped, so it cannot hang the test). The lines are indented under the same `[stalled-click]` report and
 attachment; the pure formatting is `e2e/stall-cdp-format.ts`:
 
-| The `stall-cdp:` line says | It means |
-| --- | --- |
-| `JS is running: paused in N frame(s)` then `#0 <function> <url>:<line>:<col>` | `Debugger.pause` interrupted running JS: the top frame names the loop. App code: fix that function |
-| `Debugger.pause: no answer in 3000 ms (no JS was interrupted ...)` | no JS to interrupt: the thread is in native layout/style/paint, or the renderer process is frozen |
-| `LayoutCount` / `RecalcStyleCount` climbing a lot between the two samples (1 s apart) | a layout or style loop (suspect the auto-fit grids and the scroll-into-view in `StagesClient`) |
-| only `ScriptDuration` / `TaskDuration` climbing | JS is busy (read the frames) |
-| nothing climbing, or `Performance.getMetrics: no answer` | the renderer is not running at all |
-| `renderer pid N: ... (~100% of one core)` | a renderer is spinning (loop); `~0%` is a frozen or starved process (browser or runner, not the app). Process ids are the runner's, not the page's: with several renderers read the busiest |
-| no `stall-cdp:` lines at all | not Chromium (WebKit, Firefox), or the CDP session itself could not open |
+What it does: `Debugger.pause`, and while paused reads the call frames and `Performance.getMetrics` (a paused
+page answers); resumes, waits 1 s, pauses again for sample 2. `Performance.getMetrics` is answered by the page's
+main thread, so on a spinning page a missing sample 2 is DATA ("blocked again after resuming"), not a failure.
+`SystemInfo.getProcessInfo` comes from the browser process, never the page, so it answers on a frozen page: it is
+the one reading that survives. It prints the busiest renderer's CPU as a percentage of one core, and a final
+`VERDICT:` line combines the signals as this matrix (`stallVerdict` in `e2e/stall-cdp-format.ts`):
+
+| `Debugger.pause` | Renderer CPU (browser-level) | Reading |
+| --- | --- | --- |
+| answered, frames listed | any | JS spin. The top frame (function, url, line) names the loop: fix that function. LayoutCount flat, ScriptDuration climbing between the two pauses agrees |
+| no answer | ~100% (50 or more) | native loop: layout / style / paint spinning with no JS to interrupt. `LayoutCount` / `RecalcStyleCount` in a sample that did answer climbing a lot confirms it (suspect the auto-fit grids and the scroll-into-view in `StagesClient`) |
+| no answer | ~0% (10 or less) | blocked or frozen renderer: hung or starved process, not a loop. Browser or runner, not the app |
+| no answer | between | inconclusive; read the other lines |
+| no answer | unreadable | inconclusive |
+
+A page-level `Performance.getMetrics` that does not answer says nothing on its own: pair it with the CPU
+column. Process ids are the runner's, not the page's, so with several renderers the verdict uses the busiest.
+No `stall-cdp:` lines at all: not Chromium (WebKit, Firefox), or the CDP session itself could not open.
 
 **Quarantine: not yet.** Two occurrences on different branches, and the instrumentation has not yet run in
 CI. If it fails again BEFORE this lands, add the entry to `e2e/quarantine.json` (spec

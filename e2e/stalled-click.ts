@@ -1,5 +1,5 @@
 import type { CDPSession, Locator, Page, TestInfo } from "@playwright/test";
-import { formatCdpFailure, formatFrames, formatMetricsDelta, formatProcessCpu, STALL_CDP_PREFIX, type CdpMetric, type PausedFrame, type ProcessInfoRow } from "./stall-cdp-format";
+import { busiestRendererPct, formatCdpFailure, formatFrames, formatMetricsDelta, formatProcessCpu, stallVerdict, STALL_CDP_PREFIX, type CdpMetric, type PausedFrame, type ProcessInfoRow } from "./stall-cdp-format";
 
 /**
  * A CLICK THAT NEVER RETURNS, MADE TO EXPLAIN ITSELF (2026-11-14).
@@ -57,53 +57,68 @@ async function stallCdp(page: Page): Promise<string[]> {
     session = await step(page.context().newCDPSession(page));
 
     // 3. Renderer CPU, sampled from the browser process in the background (two samples ~1 s apart).
+    // The browser-level session does not go through the page's main thread, so it still answers on a frozen page.
     const cpu = (async () => {
       try {
         browserSession = await step(browser.newBrowserCDPSession());
         const read = async () => ((await step(browserSession!.send("SystemInfo.getProcessInfo" as never))) as { processInfo?: ProcessInfoRow[] }).processInfo ?? [];
         const a = await read();
         await sleep(1_000);
-        return formatProcessCpu(a, await read(), 1_000);
+        const b = await read();
+        return { lines: formatProcessCpu(a, b, 1_000), pct: busiestRendererPct(a, b, 1_000) };
       } catch (e) {
-        return [formatCdpFailure("SystemInfo.getProcessInfo", String(e))];
+        return { lines: [formatCdpFailure("SystemInfo.getProcessInfo", String(e))], pct: null };
       }
     })();
 
-    // 2. Layout / style / script counters, twice.
-    const metrics = (async () => {
-      try {
-        await step(session!.send("Performance.enable"));
-        const read = async () => ((await step(session!.send("Performance.getMetrics"))) as { metrics: CdpMetric[] }).metrics;
-        const a = await read();
-        await sleep(1_000);
-        return formatMetricsDelta(a, await read(), 1_000);
-      } catch (e) {
-        return [formatCdpFailure("Performance.getMetrics", String(e))];
-      }
-    })();
-
-    // 1. Pause the JS thread and name the frames. A running loop is interrupted; no pause means native work or a frozen process.
-    const frames = (async () => {
+    // Page-level: one pause, read the frames AND the metrics while paused (a paused page answers), resume, wait ~1 s,
+    // pause again for sample 2. Sample 2 timing out is data: the page went back to being blocked.
+    const metrics: CdpMetric[][] = [];
+    let firstFrames: PausedFrame[] | null = null;
+    let secondFrames: PausedFrame[] | null = null;
+    const pausedOnce = async (): Promise<PausedFrame[] | null> => {
       try {
         const paused = new Promise<PausedFrame[]>((resolve) =>
           session!.once("Debugger.paused", (e: { callFrames: Array<{ functionName: string; url: string; location: { lineNumber: number; columnNumber?: number } }> }) =>
             resolve(e.callFrames.map((f) => ({ functionName: f.functionName, url: f.url, lineNumber: f.location.lineNumber, columnNumber: f.location.columnNumber }))),
           ),
         );
-        await step(session!.send("Debugger.enable"));
         await step(session!.send("Debugger.pause"));
         const got = await step(paused);
+        try {
+          metrics.push(((await step(session!.send("Performance.getMetrics"))) as { metrics: CdpMetric[] }).metrics);
+        } catch (e) {
+          lines.push(formatCdpFailure("Performance.getMetrics (while paused)", String(e)));
+        }
         await step(session!.send("Debugger.resume")).catch(() => undefined);
-        return formatFrames(got);
+        return got;
       } catch (e) {
-        return [formatCdpFailure("Debugger.pause", `${String(e)} (no JS was interrupted: native layout/style work, or the renderer process is frozen)`)];
+        lines.push(formatCdpFailure("Debugger.pause", `${String(e)} (no JS was interrupted: native layout/style work, or the renderer process is frozen)`));
+        return null;
       }
-    })();
+    };
+    try {
+      await step(session.send("Debugger.enable"));
+      await step(session.send("Performance.enable"));
+      firstFrames = await pausedOnce();
+      if (firstFrames) {
+        lines.push(...formatFrames(firstFrames));
+        await sleep(1_000);
+        secondFrames = await pausedOnce();
+        if (secondFrames) lines.push(`${STALL_CDP_PREFIX} second pause ~1 s later, top frame: ${formatFrames(secondFrames, 1)[1]?.trim() ?? "none"}`);
+        else lines.push(`${STALL_CDP_PREFIX} second pause got no answer: the page is blocked again after resuming`);
+        if (metrics.length >= 1) lines.push(...formatMetricsDelta(metrics[0], metrics[1] ?? [], 1_000));
+      }
+    } catch (e) {
+      lines.push(formatCdpFailure("Debugger.enable", String(e)));
+    }
 
-    lines.push(...(await frames), ...(await metrics), ...(await cpu));
+    const cpuResult = await cpu;
+    lines.push(...cpuResult.lines, stallVerdict({ frames: firstFrames, busiestRendererPct: cpuResult.pct }));
   } catch (e) {
     lines.push(formatCdpFailure("CDP session", String(e)));
   } finally {
+    await Promise.race([session?.send("Debugger.disable").catch(() => undefined), new Promise((r) => setTimeout(r, 1_500))]);
     await Promise.race([session?.detach().catch(() => undefined), new Promise((r) => setTimeout(r, 2_000))]);
     await Promise.race([browserSession?.detach().catch(() => undefined), new Promise((r) => setTimeout(r, 2_000))]);
   }

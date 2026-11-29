@@ -39,6 +39,10 @@ export function formatMetricsDelta(first: CdpMetric[], second: CdpMetric[], gapM
   const b = pick(second);
   const lines = [`${STALL_CDP_PREFIX} Performance.getMetrics, two samples ${gapMs} ms apart (counts climbing = a layout/style loop; only ScriptDuration climbing = JS)`];
   for (const name of WATCHED_METRICS) {
+    if (name in a && !(name in b)) {
+      lines.push(`${STALL_CDP_PREFIX}   ${name}: ${round(a[name])} -> no answer (the page was blocked again after resuming)`);
+      continue;
+    }
     if (!(name in a) || !(name in b)) {
       lines.push(`${STALL_CDP_PREFIX}   ${name}: not reported`);
       continue;
@@ -66,4 +70,24 @@ export function formatProcessCpu(first: ProcessInfoRow[], second: ProcessInfoRow
     });
   if (rows.length === 0) return [`${STALL_CDP_PREFIX} SystemInfo.getProcessInfo: no renderer rows`];
   return [`${STALL_CDP_PREFIX} renderer CPU (SystemInfo.getProcessInfo)`, ...rows];
+}
+
+/** The busiest renderer's CPU as a percentage of one core between two samples, or null when unreadable. */
+export function busiestRendererPct(first: ProcessInfoRow[], second: ProcessInfoRow[], gapMs: number): number | null {
+  const before = new Map(first.map((p) => [p.id, p.cpuTime ?? 0]));
+  const pcts = second.filter((p) => p.type === "renderer" && before.has(p.id)).map((p) => (((p.cpuTime ?? 0) - (before.get(p.id) ?? 0)) * 100000) / gapMs);
+  return pcts.length === 0 ? null : Math.round(Math.max(...pcts));
+}
+
+/** What the signals together say. Frames from Debugger.pause win; otherwise CPU tells a busy native loop from a hang. */
+export function stallVerdict(input: { frames: PausedFrame[] | null; busiestRendererPct: number | null }): string {
+  const { frames, busiestRendererPct: pct } = input;
+  if (frames && frames.length > 0) {
+    const top = frames[0];
+    return `${STALL_CDP_PREFIX} VERDICT: JS spin. Debugger.pause interrupted it; top frame ${top.functionName || "(anonymous)"} ${top.url ?? ""}:${typeof top.lineNumber === "number" ? top.lineNumber + 1 : "?"}`;
+  }
+  if (pct === null) return `${STALL_CDP_PREFIX} VERDICT: inconclusive. No pause, and renderer CPU could not be read`;
+  if (pct >= 50) return `${STALL_CDP_PREFIX} VERDICT: native loop. No JS to pause but the renderer burns ${pct}% of a core: layout/style/paint spinning`;
+  if (pct <= 10) return `${STALL_CDP_PREFIX} VERDICT: blocked or frozen. No JS to pause and the renderer is idle (${pct}%): hung or starved process, not a loop`;
+  return `${STALL_CDP_PREFIX} VERDICT: inconclusive. No pause and renderer CPU ${pct}% is between idle and spinning`;
 }
