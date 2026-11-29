@@ -132,10 +132,34 @@ for (const script of ["blocked", "stalled", "answering"] as const) {
     await page.getByPlaceholder("you@email.com").fill(email);
     await page.getByPlaceholder("Your password").fill(PASSWORD);
     const signingIn = Date.now();
+    /**
+     * WHAT THIS STEP IS ABOUT IS WHETHER THE CHECK HOLDS SIGN-IN BACK, NOT HOW FAST A BUSY MACHINE
+     * ANSWERS IT (B147, 29 Nov 2026). It used to wait five seconds for /choose. On the nightly of
+     * cf92ae7b (run 46219591783, Firefox) the press went out 15 ms after the click, no server line in the
+     * slow-request log, and the button still read "Logging in…" at 5119 ms: a request that was never held
+     * by the script (the "stalled" script never answers, so a sign-in waiting on it would wait for ever,
+     * at any timeout) but a machine that answered a little late. The proof that it is not held is below
+     * and does not depend on the clock: the request went out plain, and the script was not asked for.
+     * The wait is for the ANSWER, with the sign-in's own timing said if it is missed.
+     */
+    let signInSentAt = 0;
+    let signInAnsweredAt = 0;
+    const noteSent = (r: { method(): string; url(): string }) => {
+      if (r.method() === "POST" && new URL(r.url()).pathname === "/" && !signInSentAt) signInSentAt = Date.now();
+    };
+    const noteAnswered = (r: { request(): { method(): string; url(): string } }) => {
+      const q = r.request();
+      if (q.method() === "POST" && new URL(q.url()).pathname === "/" && !signInAnsweredAt) signInAnsweredAt = Date.now();
+    };
+    page.on("request", noteSent);
+    page.on("response", noteAnswered);
     await page.getByRole("button", { name: "Log in", exact: true }).click();
-    await page.waitForURL((u) => u.pathname === "/choose", { timeout: 5_000 }).catch(() => {});
+    await page.waitForURL((u) => u.pathname === "/choose", { timeout: 30_000 }).catch(() => {});
+    page.off("request", noteSent);
+    page.off("response", noteAnswered);
     await noErrorScreen("signing in");
-    expect(new URL(page.url()).pathname, `signing in did not get in within five seconds with the script ${script} (${Date.now() - signingIn}ms)`).toBe("/choose");
+    const timing = `press to request ${signInSentAt ? signInSentAt - signingIn : "never sent"} ms, request to answer ${signInAnsweredAt ? signInAnsweredAt - signInSentAt : "no answer"} ms`;
+    expect(new URL(page.url()).pathname, `signing in did not get in with the script ${script} (${Date.now() - signingIn} ms: ${timing})`).toBe("/choose");
     expect(sent, "signing in was held for the check, or sent twice").toEqual(["plain"]);
     expect(askedForScript, "signing in asked for the bot-check script, which it has no use for").toBe(0);
 
