@@ -482,7 +482,7 @@ describe("moving a player between flights", () => {
     // and `a-late-changes-after-launch.audit.test.ts`.
     const asked = body.search(/const refused = await fieldRefusal\(eventId, player\.groupId \? "move-flight" : "place-in-flight"\);\s*if \(refused\) return \{ ok: false, error: refused \}/);
     expect(asked).toBeGreaterThan(-1);
-    expect(asked).toBeLessThan(body.indexOf("prisma.player.update("));
+    expect(asked).toBeLessThan(body.indexOf("repairPlayerPairings("));
   });
 
   it("scopes BOTH ids to the caller's tournament", () => {

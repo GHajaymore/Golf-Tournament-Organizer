@@ -21,7 +21,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { cardRefusal } from "@/lib/domain/scorecard-parse";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
-import { enteredCardCount } from "@/lib/services/round-cards";
+import { enteredCardCount, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
 import { oneCardPerSide, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
 // No `createSession` or `destroySession` here on purpose: deleting a
@@ -160,7 +160,6 @@ import {
   correctionOpenedLine,
   correctionClosedLine,
   openCorrectionOf,
-  redrawRefusal,
   LOCK_SCOPES,
   type LockScope,
   type ScopeLock,
@@ -815,14 +814,29 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   });
   if (placed.status === null) return duplicateRefusal(placed.duplicate);
   const status = placed.status;
-  const inFlight = !!flightId && status === "confirmed";
+  let inFlight = !!flightId && status === "confirmed";
+  let notDrawn = false;
+  let scoredAlready = false;
   /**
    * THEIR MATCHES, DRAWN (the re-draw, panel Q3): in a round robin the flight
    * decides who they play, so a late entrant placed in one is given a match
    * against each player in it — and nobody else's pairing changes
    * (`repairPlayerPairings`, the same repair a move makes).
    */
-  if (inFlight && placed.id) await repairPlayerPairings(eventId, placed.id);
+  if (inFlight && placed.id) {
+    const placedId = placed.id;
+    const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, placedId));
+    if (busy) {
+      // The player IS added (the intake lock's transaction committed). Leave them unplaced rather than in a flight with no
+      // matches, and say so; "Place in flight" on Entries (atomic with its repair) finishes it.
+      await prisma.player.update({ where: { id: placedId }, data: { groupId: null } });
+      inFlight = false;
+      notDrawn = true;
+      // Once any score is in, Entries refuses to place them (`placeInFlight`) and the Flights board lists no unplaced
+      // entrant, so the words must not send anybody there: see the sentence below.
+      scoredAlready = (await scoredMatchCount(eventId)) > 0;
+    }
+  }
   await syncPlayerAccount(eventId, clean, cleanEmail);
   // On the record ("Recent changes to the field"), whoever added them.
   await logAudit(
@@ -834,7 +848,14 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   );
   const codesOn = !cleanEmail && (await codesOnForAnEntryWithoutEmail(eventId, `${clean} was added without an email`));
   await refresh();
-  const late = reserve ? reserveWords(clean) : lateEntryWords(event.status, clean, status, verdict.ok ? verdict.warn : null, flightName);
+  // ONE TRUE SENTENCE when the flight could not be taken (busy): the verdict's "matches are drawn" and the flight are not said.
+  const late = notDrawn
+    ? scoredAlready
+      ? `${clean} is in the field, but the tournament was busy and scores are now in, so they cannot be placed in a flight: they have no matches drawn and no place in a flight's standings until the flights are made again, which discards the scored matches.`
+      : `${clean} is in the field but not placed in a flight yet: the tournament was busy. Place them in a flight from Entries${isLaunched(event.status) ? ", then in a group on the Tee sheet" : ""}.`
+    : reserve
+      ? reserveWords(clean)
+      : lateEntryWords(event.status, clean, status, verdict.ok ? verdict.warn : null, flightName);
   const said = [late, codesOn ? CODES_TURNED_ON : ""].filter(Boolean).join(" ");
   return { ok: true, said: said || undefined };
 }
@@ -1816,10 +1837,11 @@ export async function applyManualCount(target: number, force = false): Promise<R
     where: { id: eventId },
     data: { playerCountMode: "manual", manualPlayerCount: t },
   });
+  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
+  if (busy) return busy;
   if (scored > 0) {
     await logAudit(eventId, "resize-field", `Resized field to ${t}, discarding ${scored} scored matches`);
   }
-  await regenerateGroupsAndSchedule(eventId);
   await refresh();
   return { ok: true };
 }
@@ -1912,8 +1934,10 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
     return { ok: false, needsConfirm: true, scoredMatches: scored };
   }
 
-  await prisma.player.update({ where: { id: playerId }, data: { groupId } });
   /**
+   * THE MOVE AND ITS REPAIR ARE ONE TRANSACTION (B145): `repairPlayerPairings` writes `Player.groupId` and clears the captaincy
+   * inside the locked transaction, so a busy refusal means NOTHING was written and the retry is the same press.
+   *
    * They cannot captain a flight they have left.
    *
    * `setFlightCaptain` refuses to appoint somebody who is not a member; this
@@ -1926,21 +1950,12 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
    * captain is not a resignation, and `player.groupId === groupId` returned
    * early above anyway.
    */
-  if (player.groupId) {
-    await prisma.group.updateMany({
-      where: { id: player.groupId, eventId, captainId: playerId },
-      data: { captainId: null },
-    });
-    await prisma.group.updateMany({
-      where: { id: player.groupId, eventId, viceCaptainId: playerId },
-      data: { viceCaptainId: null },
-    });
-  }
   // The flight decides who they play. Without this the move changed a foreign
   // key and nothing else: the player kept a full card of matches against their
   // old flight and had none against their new one, and the standings showed
   // them under a flight they had never played anybody in.
-  await repairPlayerPairings(eventId, playerId);
+  const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, playerId, { groupId, from: player.groupId }));
+  if (busy) return busy;
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -2006,10 +2021,11 @@ export async function regenGroups(
       flightValue: Math.max(0, Math.round(value)),
     },
   });
+  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
+  if (busy) return busy;
   if (scored > 0) {
     await logAudit(eventId, "regenerate-flights", `Rebuilt flights, discarding ${scored} scored matches`);
   }
-  await regenerateGroupsAndSchedule(eventId);
   await refresh();
   return { ok: true };
 }
@@ -2042,10 +2058,10 @@ export async function generateNextRound(stageId: string) {
    * over recorded scores". The way out is Clear scores on Score entry, which
    * refuses an approved card and leaves a line. Refused in words, never thrown.
    */
-  const stages = await prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true } });
-  const refused = redrawRefusal(roundLabel(stages, stageId), await enteredCardCount(eventId, stageId));
+  const refused = await redrawRefusalFor(eventId, stageId);
   if (refused) return { ok: false as const, error: refused };
-  const result = await generateCutRound(eventId, stageId);
+  const result = await refusedIfBusy(() => generateCutRound(eventId, stageId));
+  if ("error" in result) return { ok: false as const, error: result.error };
   /**
    * A refusal has to reach the screen, or it is the same silence as before.
    *

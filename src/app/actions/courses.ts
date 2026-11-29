@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
-import { enteredCardCount, lockEventFirst } from "@/lib/services/round-cards";
+import { enteredCardCount, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
@@ -577,7 +577,7 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
   });
   const keep = new Set(valid.map((c) => c.id));
 
-  await prisma.$transaction(async (tx) => {
+  const busy = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     // LOCK ORDER (B140): Event first, like the redraws, before the Match rows below are locked.
     await lockEventFirst(tx, eventId);
     // Rounds and matches pointing at a course that's no longer on the event
@@ -586,11 +586,11 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
     // says for every other venue write: a set left behind belongs to a course
     // the round is no longer at.
     await tx.stage.updateMany({
-      where: { eventId, courseId: { notIn: [...keep] } },
+      where: { eventId, courseId: { not: null, notIn: [...keep] } },
       data: { courseId: null, teeId: null },
     });
     await tx.match.updateMany({
-      where: { eventId, courseId: { notIn: [...keep] } },
+      where: { eventId, courseId: { not: null, notIn: [...keep] } },
       data: { courseId: null, teeId: null },
     });
     await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: [...keep] } } });
@@ -601,7 +601,8 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
         create: { eventId, courseId: id },
       });
     }
-  });
+  }));
+  if (busy) return busy;
 
   await refresh();
   return { ok: true };

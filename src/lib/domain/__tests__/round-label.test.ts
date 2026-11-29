@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { roundNumber, roundLabel, roundLabelWith, type NumberedStage } from "../round-label";
+import { roundNumber, roundLabel, roundLabelWith, roundOrWeekLabel, type NumberedStage } from "../round-label";
+import { redrawRefusal } from "../tournament-status";
 import { isPlayingRound } from "@/lib/stage-types";
 
 /**
@@ -170,5 +171,24 @@ describe("a round's number does not depend on the order its rows arrived in", ()
     const list = [r2, r1];
     roundLabel(list, "r1");
     expect(list.map((s) => s.id)).toEqual(["r2", "r1"]);
+  });
+});
+
+describe("roundOrWeekLabel: a league's rounds are weeks (B133)", () => {
+  const season: NumberedStage[] = [stage("a", "Stroke Play Round"), stage("b", "Stroke Play Round"), stage("c", "Stroke Play Round")];
+
+  it("a league stage reads Week N, and the refusal says it", () => {
+    expect(roundOrWeekLabel(season, "c", true)).toBe("Week 3");
+    expect(redrawRefusal(roundOrWeekLabel(season, "c", true), 2)).toBe("Week 3 has scores — clear them on Score entry first.");
+  });
+
+  it("any other stage reads Round N, as before", () => {
+    expect(roundOrWeekLabel(season, "c", false)).toBe("Round 3");
+    expect(roundOrWeekLabel(season, "c", false)).toBe(roundLabel(season, "c"));
+    expect(redrawRefusal(roundOrWeekLabel(season, "c", false), 2)).toBe("Round 3 has scores — clear them on Score entry first.");
+  });
+
+  it("a stage nobody plays has no name in either word", () => {
+    expect(roundOrWeekLabel(season, "zz", true)).toBe("");
   });
 });

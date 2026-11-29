@@ -259,7 +259,7 @@ export function useRoundCtx(props: RoundCardProps) {
   useEffect(() => {
     if (removeCost && asPanel) removeWarningRef.current?.scrollIntoView({ block: "nearest" });
   }, [removeCost, asPanel]);
-  const [pending, startTransition] = useTransition();
+  const [pending, startRawTransition] = useTransition();
   /**
    * One badge for the whole card, derived from the transition every control
    * already shares.
@@ -269,7 +269,7 @@ export function useRoundCtx(props: RoundCardProps) {
    * confirmation somebody has to remember to add is a confirmation that will
    * be missing exactly on the control nobody thought about.
    */
-  const saveStatus = useSaveStatus(pending);
+  // (`saveStatus` is drawn below, after every refusal this card can hold is declared: B137-b.)
   /**
    * A REFUSED SAVE IS SAID BESIDE ITS CONTROL, AND THE CONTROL GOES BACK
    * (2026-11-09). An archived tournament's refusal — and a lock's — came back
@@ -283,6 +283,31 @@ export function useRoundCtx(props: RoundCardProps) {
     setRefused((r) => ({ ...r, [at]: no ? (res?.error ?? "Couldn't save that.") : "" }));
     return no;
   };
+
+  // B137-b: every control of the card (and the sub-components, through the ctx) starts a press here. A press
+  // clears every refusal the card holds before it runs, so a stale one cannot hide a true "Saved", and the
+  // badge is told whether the press that just finished ended in a refusal, never "Saved" beside one.
+  // How players keep the matches, and the scoring choices, say a refusal beside their control (below).
+  const [keptByRefusal, setKeptByRefusal] = useState("");
+  const [scoringRefusal, setScoringRefusal] = useState("");
+  const refusalHeld =
+    Object.values(refused).some(Boolean) ||
+    Boolean(formatSaid?.refused) ||
+    Boolean(dueError || optError || dateRefused || removeRefused || keptByRefusal || scoringRefusal) ||
+    // "Confirm first" saved nothing: the warning opens and the badge stays quiet (cleared by confirm or cancel).
+    Boolean(rescore || removeCost);
+  const startTransition = (work: () => Promise<void>) => {
+    setRefused({});
+    setFormatSaid((f) => (f?.refused ? null : f));
+    setDueError("");
+    setOptError("");
+    setDateRefused("");
+    setRemoveRefused("");
+    setKeptByRefusal("");
+    setScoringRefusal("");
+    startRawTransition(work);
+  };
+  const saveStatus = useSaveStatus(pending, refusalHeld);
 
   // Put a control back to what is actually stored, or it keeps showing a
   // value the round does not have — the same trap the format warning names.
@@ -406,7 +431,6 @@ export function useRoundCtx(props: RoundCardProps) {
   // How players keep the matches (`matchKeptBy`). A refusal — a round with
   // scores already in — is said beside the choice and the radio goes back.
   const [keptBy, setKeptBy] = useState(stage.matchKeptBy);
-  const [keptByRefusal, setKeptByRefusal] = useState("");
   const commitKeptBy = (next: MatchKeptBy) => {
     const before = keptBy;
     setKeptBy(next);
@@ -427,7 +451,6 @@ export function useRoundCtx(props: RoundCardProps) {
     roundScoring({ scoreKeeping: stage.scoreKeeping ?? null, endCheck: stage.endCheck ?? null }),
   );
   const [scoringOpen, setScoringOpen] = useState(false);
-  const [scoringRefusal, setScoringRefusal] = useState("");
   const commitScoring = (next: { scoreKeeping?: ScoreKeeping; endCheck?: EndCheck }) => {
     const before = scoringNow;
     setScoringNow({ ...scoringNow, ...next });

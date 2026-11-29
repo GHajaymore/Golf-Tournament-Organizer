@@ -156,9 +156,10 @@ describe("the scoped locks return, never throw", () => {
   it("generateNextRound asks the round's cards, not a lock, and refuses before it draws", () => {
     const b = body(TOURNAMENT, "generateNextRound");
     expect(b).not.toMatch(/refuseIfLocked\(/);
-    const refused = b.indexOf("redrawRefusal(");
+    // The one redraw rule, with its words (a league's rounds are "Week 3", B133): `redrawRefusalFor` asks the cards.
+    const refused = b.indexOf("redrawRefusalFor(");
     expect(refused, "the redraw rule is not asked").toBeGreaterThan(-1);
-    expect(b).toMatch(/redrawRefusal\(roundLabel\(stages, stageId\), await enteredCardCount\(eventId, stageId\)\);\s*if \(refused\) return \{ ok: false as const, error: refused \};/);
+    expect(b).toMatch(/const refused = await redrawRefusalFor\(eventId, stageId\);\s*if \(refused\) return \{ ok: false as const, error: refused \};/);
     expect(refused).toBeLessThan(b.indexOf("generateCutRound("));
   });
 
@@ -204,7 +205,7 @@ describe("drawing a league week is refused only once completed (B115)", () => {
     expect(b.indexOf("refuseIfCompleted("), "asked after a write").toBeLessThan(firstWrite);
     expect(b.indexOf("refuseIfCompleted("), "asked after the transaction opened").toBeLessThan(b.indexOf("$transaction("));
     // And again INSIDE the transaction, on the locked row, read fresh (B124): a completion between the check and the write.
-    expect(b).toMatch(/FOR UPDATE[\s\S]*refuseIfCompleted\(eventId, "sides", "draw a league week", tx\)[\s\S]*tx\.match\.count[\s\S]*tx\.match\.deleteMany/);
+    expect(b).toMatch(/lockEventFirst\(tx, eventId\)[\s\S]*refuseIfCompleted\(eventId, "sides", "draw a league week", tx\)[\s\S]*tx\.match\.count[\s\S]*tx\.match\.deleteMany/);
     expect(b, "a second spelling of the completion rule").not.toMatch(/isFinished|refuseIfCompletedFresh/);
   });
 

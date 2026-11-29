@@ -39,7 +39,8 @@ const { prisma: appPrisma } = await import("@/lib/db");
 const EMPTY = JSON.stringify(new Array(18).fill(null));
 const TAPPED = JSON.stringify(["A", ...new Array(17).fill(null)]);
 const ONE_STROKE = JSON.stringify([4, ...new Array(17).fill(null)]);
-const REFUSAL = /^Round [0-9]+ has scores — clear them on Score entry first[.]$/;
+// The word each fixture deserves: the league week says Week, the plain team round Round (B133).
+const refusalIn = (word: "Week" | "Round") => new RegExp(`^${word} [0-9]+ has scores — clear them on Score entry first[.]$`);
 
 let leagueEvent = "";
 let leagueWeek = "";
@@ -162,7 +163,7 @@ for (const c of cases) {
       try {
         const before = await matches();
         const res = await c.draw(true);
-        expect(res).toEqual({ ok: false, error: expect.stringMatching(REFUSAL) });
+        expect(res).toEqual({ ok: false, error: expect.stringMatching(refusalIn(c.door === "drawLeagueWeek" ? "Week" : "Round")) });
         expect(await matches()).toEqual(before);
         expect(before.find((m) => m.id === first.id)?.holes).toBe(TAPPED);
       } finally {
@@ -185,7 +186,7 @@ for (const c of cases) {
       try {
         const before = (await matches()).map((m) => m.id);
         const res = await c.draw(true);
-        expect(res).toEqual({ ok: false, error: expect.stringMatching(REFUSAL) });
+        expect(res).toEqual({ ok: false, error: expect.stringMatching(refusalIn(c.door === "drawLeagueWeek" ? "Week" : "Round")) });
         expect((await matches()).map((m) => m.id)).toEqual(before);
         expect((await matches()).find((m) => m.id === first.id)?.holes).toBe(TAPPED);
       } finally {
@@ -204,7 +205,7 @@ for (const c of cases) {
       });
       try {
         const before = await matches();
-        expect(await c.draw(true)).toEqual({ ok: false, error: expect.stringMatching(REFUSAL) });
+        expect(await c.draw(true)).toEqual({ ok: false, error: expect.stringMatching(refusalIn(c.door === "drawLeagueWeek" ? "Week" : "Round")) });
         expect(await matches()).toEqual(before);
       } finally {
         await prisma.matchScorecard.delete({ where: { id: card.id } });
@@ -243,7 +244,7 @@ describe("autoDrawTeams: replacing a round's sides over a recorded result", () =
     session.eventId = plainEvent;
     const before = await sideIds();
     expect(before).toHaveLength(2);
-    expect(await autoDrawTeams(stageId, true)).toEqual({ ok: false, error: expect.stringMatching(REFUSAL) });
+    expect(await autoDrawTeams(stageId, true)).toEqual({ ok: false, error: expect.stringMatching(refusalIn("Round")) });
     expect(await sideIds()).toEqual(before);
   });
 
