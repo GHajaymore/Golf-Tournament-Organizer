@@ -301,9 +301,10 @@ test.describe("@redesign the bracket on the leaderboard", () => {
 
       // The secretary's menu door: the Bracket entry of the redesigned menu opens this view.
       await page.goto(consoleUrl("/dashboard", "build"));
-      await (await openMenu(page)).getByRole("link", { name: "Bracket", exact: true }).click();
-      await expect(page, "the menu's Bracket did not lead to the board's Bracket view").toHaveURL(/\/leaderboard\?view=bracket/);
-      await board.region().waitFor({ state: "visible" });
+      // The menu's links keep the `stepper=1` preview only, never `build=1` (`NavSections`, `consoleUrl(href, "preview")`): pressed
+      // here they would open the live board, which has no `[data-leaderboard-screen]`. So the door is read, not pressed.
+      const bracketDoor = (await openMenu(page)).getByRole("link", { name: "Bracket", exact: true });
+      await expect(bracketDoor, "the menu's Bracket did not lead to the board's Bracket view").toHaveAttribute("href", /^\/leaderboard\?view=bracket/);
       await board.open("bracket");
 
       // 3. "Record a result" leads back to Score entry with that round open.
@@ -454,7 +455,9 @@ test("the plain bracket page says a flight draw by lot is by lot, and kicks a pl
     watchPageErrors(staff, errors, "secretary");
     await staff.goto(`/bracket?bust=${Date.now()}`);
     await expect(staff.locator("main").getByText("Each flight is its own knockout, drawn by lot."), "a draw by lot is said to be seeded").toBeVisible({ timeout: 30_000 });
-    await expect(staff.locator("main")).not.toContainText("seeded in order");
+    // The sentence under the heading, not the whole page: the note under the draw says "Inside a flight the players are seeded in order",
+    // which is true of a flight whatever drew it.
+    await expect(staff.locator("main")).not.toContainText("Each flight is its own knockout, seeded in order.");
     await expect(staff.locator("main .page-kicker").first(), "the organizer's bracket is not kicked Manage").toHaveText("Manage");
 
     const { session } = await memberSession(event.id, `${mark}-p0@example.invalid`, players[0].name);

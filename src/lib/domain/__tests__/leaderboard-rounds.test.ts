@@ -37,6 +37,12 @@ describe("which rounds the leaderboard offers", () => {
     expect(leaderboardRounds([s("a", "Skins")])).toEqual([]);
   });
 
+  it("offers a league's two weeks only when one of them is a board of its own (a stroke week and a Skins night), never two stroke weeks", () => {
+    // The league spec on the redesigned board presses this picker, so its second week is a Skins night.
+    expect(leaderboardRounds([s("w1", "Stroke Play"), s("w2", "Skins")]).map((r) => r.stageId)).toEqual(["w1", "w2"]);
+    expect(leaderboardRounds([s("w1", "Stroke Play"), s("w2", "Stroke Play")])).toEqual([]);
+  });
+
   it("does not offer a stage nobody plays", () => {
     const rounds = leaderboardRounds([s("a", "Skins"), s("cut", "", "Retired Stage Type"), s("b", "Four-Ball")]);
     expect(rounds.map((r) => r.stageId)).toEqual(["a", "b"]);

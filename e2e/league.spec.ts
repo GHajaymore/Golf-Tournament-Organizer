@@ -392,7 +392,8 @@ test.describe("@redesign the league week on the leaderboard", () => {
         status: "live",
         stages: [
           { playedOn: today, format: "Stroke Play", scoringBasis: "gross" },
-          { playedOn: addDays(today, 7), format: "Stroke Play", scoringBasis: "gross" },
+          // A Skins night: the board offers its round picker only when the rounds' boards differ (`leaderboardRounds`), and two stroke weeks share one.
+          { playedOn: addDays(today, 7), format: "Skins", scoringBasis: "gross" },
         ],
         players: 4,
         event: { attendanceMode: "opt-out", leaderboardVisibility: "public" },

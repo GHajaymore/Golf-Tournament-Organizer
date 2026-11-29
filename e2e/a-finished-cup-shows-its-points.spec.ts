@@ -229,9 +229,12 @@ test.describe("@redesign the cup on the leaderboard", () => {
       await theirs.open("cup");
       await expect(theirs.region().getByRole("region", { name: "The cup" }).getByRole("list", { name: "Other points" })).toContainText("Team net total");
       await expect(theirs.region().getByRole("link", { name: "Print…" })).toHaveCount(0);
-      // Their menu's Team cup door leads to the board while the event is open to them.
-      await (await openMenu(phone)).getByRole("link", { name: "Team cup", exact: true }).click();
-      await expect(phone, "a player's Team cup door did not lead to the board").toHaveURL(/\/leaderboard\?view=cup/);
+      // Their menu has no Team cup door of its own while the board is open to them: the door is retired into Leaderboard
+      // (`nav-lifecycle.test.ts`, "a player on a blind event keeps the cup's board where it is"), and a cup's default board IS the cup.
+      // The menu's links keep the `stepper=1` preview only, so the door is read, not pressed.
+      const theirMenu = await openMenu(phone);
+      await expect(theirMenu.getByRole("link", { name: "Team cup", exact: true }), "a player's menu still lists a Team cup door beside the board").toHaveCount(0);
+      await expect(theirMenu.getByRole("link", { name: "Leaderboard", exact: true }), "a player's Leaderboard door is not in the menu").toHaveAttribute("href", /^\/leaderboard/);
 
       // 4. A blind event: the player has no leaderboard, so the board is not theirs, and the cup is still read on the cup's screen.
       await prisma.event.update({ where: { id: event.id }, data: { leaderboardVisibility: "staff" } });
