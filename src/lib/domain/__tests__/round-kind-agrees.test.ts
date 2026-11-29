@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { tournamentStatus, type RoundFacts } from "../tournament-status";
 import { closingKind } from "../closing-words";
-import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
+import { FAMILIES, FAMILY_FIXTURES, facts, launched, round } from "./tournament-facts-fixtures";
 
 /**
  * "A ROUND OF MATCHES" HAS TWO DERIVATIONS, HELD TO ONE ANSWER (B142).
@@ -20,12 +20,14 @@ function stageOf(r: RoundFacts) {
 }
 
 /**
- * FINDING (B142): a cup session with no match drawn yet is `closingKind` "match" (a cup is tapped) but `StatusRound.kind`
- * "stroke" (`matches > 0` is false). It only shows in words for an UNDER-WAY round and one under way has a match row, so
- * no screen says it today; it is held out of the sweep and pinned here so the day it is closed this test says so.
+ * KNOWN STATUS-TRACK BUG (B148): the track derives `kind` from `matches > 0` (a knockout aside), so a round played as
+ * matches that has no match drawn yet (a cup session, a round robin, a single match) reads "stroke" while `closingKind`
+ * rightly says "match". `FAMILY_FIXTURES` hides it: its round robin and single match are drawn. The first sweep skips
+ * these rounds; the `it.fails` tests below assert the CORRECT answer and go red the day the track is fixed, which is
+ * the reminder to flip them to plain `it`.
  */
-function isUndrawnCupSession(r: RoundFacts): boolean {
-  return r.type === "Team Session" && r.matches === 0;
+function isUndrawnMatchRound(r: RoundFacts): boolean {
+  return r.matches === 0 && (r.type === "Team Session" || r.type === "Round Robin" || r.type === "Single Match Stage");
 }
 
 describe("the status track and the scoring window agree on which rounds are rounds of matches (B142)", () => {
@@ -40,7 +42,7 @@ describe("the status track and the scoring window agree on which rounds are roun
         expect(st.rounds.length).toBe(rounds.length);
         for (const sr of st.rounds) {
           const r = rounds.find((x) => x.id === sr.id)!;
-          if (isUndrawnCupSession(r)) continue; // the one known divergence, pinned below
+          if (isUndrawnMatchRound(r)) continue; // B148, asserted below
           expect(sr.kind === "match", `${family} ${r.label} (${r.type}, ${r.format}, matches ${r.matches})`).toBe(closingKind(stageOf(r)) === "match");
         }
       });
@@ -48,13 +50,25 @@ describe("the status track and the scoring window agree on which rounds are roun
   }
 });
 
-describe("the one known divergence is exactly the undrawn cup session (B142 finding)", () => {
-  it("a Team Session with no match drawn: closingKind says match, the track says stroke", () => {
-    const f = launched(FAMILY_FIXTURES.teamCup());
-    const st = tournamentStatus(f);
-    const r = f.rounds[0];
-    expect(isUndrawnCupSession(r)).toBe(true);
-    expect(closingKind(stageOf(r))).toBe("match");
-    expect(st.rounds[0].kind).toBe("stroke");
-  });
+describe("a round of matches with no match drawn yet is still a round of matches (B142; the status-track bug is B148)", () => {
+  const UNDRAWN: Array<{ name: string; type: string; format: string; buggy: boolean }> = [
+    { name: "cup session", type: "Team Session", format: "Four-Ball", buggy: true },
+    { name: "round robin", type: "Round Robin", format: "Match Play", buggy: true },
+    { name: "single match", type: "Single Match Stage", format: "Match Play", buggy: true },
+    { name: "knockout before the draw", type: "Bracket Stage", format: "Match Play", buggy: false },
+  ];
+  for (const u of UNDRAWN) {
+    const kindOf = () => {
+      const f = launched(facts({ rounds: [round({ id: "r1", position: 0, type: u.type, format: u.format, matches: 0, teeSheetSaved: null })] }));
+      expect(isUndrawnMatchRound(f.rounds[0]) || u.type === "Bracket Stage").toBe(true);
+      expect(closingKind(stageOf(f.rounds[0]))).toBe("match");
+      return tournamentStatus(f).rounds[0].kind;
+    };
+    // The correct answer, asserted. For the three the track gets wrong it is `it.fails`: green while the bug stands,
+    // red the day B148 fixes the track (then change `it.fails` to `it` and drop `buggy`).
+    const run = u.buggy ? it.fails : it;
+    run(`${u.name}, none drawn: StatusRound.kind is match${u.buggy ? " (KNOWN STATUS-TRACK BUG B148: the track reads matches > 0)" : ""}`, () => {
+      expect(kindOf()).toBe("match");
+    });
+  }
 });
