@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -103,7 +103,50 @@ export function stripComments(src: string): string {
  * that read source already build their paths.
  */
 export function readSource(...parts: string[]): string {
-  return stripComments(readFileSync(join(process.cwd(), ...parts), "utf8"));
+  const path = join(process.cwd(), ...parts);
+  return cached(SOURCE, path, () => stripComments(readFileSync(path, "utf8")));
+}
+
+/**
+ * One read per file per worker (B111). The whole-source sweeps each walk the tree, and a full parallel
+ * run on a busy machine took the repeated walks past the 30 s deadline. An entry is kept only while the
+ * file's size and modified time are unchanged, so a test that rewrites a file (a planted violation, a
+ * temp copy) is always shown the file as it is now: what a guard SEES is what the uncached read returned.
+ */
+type Entry = { size: number; mtimeMs: number; text: string };
+const SOURCE = new Map<string, Entry>();
+const VERBATIM = new Map<string, Entry>();
+function cached(store: Map<string, Entry>, path: string, make: () => string): string {
+  const st = statSync(path);
+  const hit = store.get(path);
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.text;
+  const text = make();
+  store.set(path, { size: st.size, mtimeMs: st.mtimeMs, text });
+  return text;
+}
+
+/**
+ * Every .ts/.tsx file under the given roots (repository-relative, forward slashes, sorted), walked
+ * once per worker and remembered. For a sweep that needs the list; read each file with readSource.
+ */
+const WALKS = new Map<string, string[]>();
+export function allSources(...roots: string[]): string[] {
+  const key = roots.join("|");
+  const hit = WALKS.get(key);
+  if (hit) return hit;
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name === ".next") continue;
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) walk(rel);
+      else if (/\.(ts|tsx)$/.test(e.name)) out.push(rel);
+    }
+  };
+  for (const r of roots) walk(r);
+  out.sort();
+  WALKS.set(key, out);
+  return out;
 }
 
 /**
@@ -114,5 +157,6 @@ export function readSource(...parts: string[]): string {
  * test that reaches for this is saying it means to see the prose.
  */
 export function readVerbatim(...parts: string[]): string {
-  return readFileSync(join(process.cwd(), ...parts), "utf8");
+  const path = join(process.cwd(), ...parts);
+  return cached(VERBATIM, path, () => readFileSync(path, "utf8"));
 }
