@@ -136,7 +136,18 @@ export function PrizesClient({
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the table is shut. The winner picker asks only `pending`. */
   const offerBusy = pending || locked;
-  const saveStatus = useSaveStatus(pending);
+  // One press, one verdict (B137-b): a press clears every refusal this screen holds before it runs, so a stale
+  // one from another control can never hide a true "Saved"; the badge is told whether THIS press ended refused.
+  const refusalHeld = Boolean(structureRefused || ruleRefused || addRefused || rowRefused || amountRefused);
+  const press = (work: () => Promise<void>) => {
+    setStructureRefused("");
+    setRuleRefused("");
+    setAddRefused("");
+    setRowRefused(null);
+    setAmountRefused(null);
+    startTransition(work);
+  };
+  const saveStatus = useSaveStatus(pending, refusalHeld);
   /**
    * The rule and each line's switch, shown as pressed while the press is on its
    * way — and back to what is stored the moment it is refused, which is what
@@ -169,7 +180,7 @@ export function PrizesClient({
           onChange={(e) => {
             const want = e.target.checked;
             setRowRefused(null);
-            startTransition(async () => {
+            press(async () => {
               showCounts({ id: p.id, counts: want });
               const result = caughtUp(await setPrizeCounts(p.id, want));
               if (!result.ok) setRowRefused({ prizeId: p.id, text: result.error ?? "That could not be saved." });
@@ -218,7 +229,7 @@ export function PrizesClient({
           }
           setAmountRefused(null);
           if (typed !== p.amount) {
-            startTransition(async () => {
+            press(async () => {
               const result = caughtUp(await updatePrize(p.id, { amount: typed }));
               if (!result.ok) setAmountRefused({ id: p.id, error: result.error ?? "That amount didn't save." });
             });
@@ -242,7 +253,7 @@ export function PrizesClient({
         onChange={(e) => {
           const chosen = e.target.value;
           setRowRefused(null);
-          startTransition(async () => {
+          press(async () => {
             const result = await setPrizeWinner(p.id, chosen);
             if (result.ok) return;
             const said = result.error ?? "That award could not be recorded.";
@@ -280,7 +291,7 @@ export function PrizesClient({
         confirmLabel="Remove it"
         disabled={offerBusy}
         onConfirm={() =>
-          startTransition(async () => {
+          press(async () => {
             setRowRefused(null);
             // `removePrize` answers nothing when it removed; an answer is a refusal, said on the line.
             const refused = await removePrize(p.id);
@@ -342,7 +353,7 @@ export function PrizesClient({
       setAddRefused(refused);
       return;
     }
-    startTransition(async () => {
+    press(async () => {
       const result = caughtUp(await addPrize(category, amt, detail));
       if (!result.ok) {
         setAddRefused(result.error ?? "That prize wasn't added.");
@@ -397,7 +408,7 @@ export function PrizesClient({
                 title={s.blurb}
                 onClick={() => {
                   setStructureRefused("");
-                  startTransition(async () => {
+                  press(async () => {
                     const res = caughtUp(await applyPrizeStructure(s.key));
                     // "Flight winners" on a field with no flights adds
                     // nothing; it used to say nothing too.
@@ -495,7 +506,7 @@ export function PrizesClient({
                 const want = e.target.checked;
                 setRuleRefused("");
                 setRowRefused(null);
-                startTransition(async () => {
+                press(async () => {
                   showRule(want);
                   const result = caughtUp(await setOnePrizePerPlayer(want));
                   if (!result.ok) setRuleRefused(result.error ?? "That could not be saved.");

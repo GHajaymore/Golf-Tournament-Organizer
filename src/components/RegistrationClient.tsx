@@ -305,13 +305,12 @@ export function RegistrationClient({
   const [rowSaid, setRowSaid] = useState<{ text: string; at: string }>({ text: "", at: "" });
   const rowError = rowSaid.text;
   const setRowError = (text: string, at = "") => setRowSaid({ text, at: text ? at : "" });
-  const [pending, startTransition] = useTransition();
+  const [pending, startRawTransition] = useTransition();
   const caughtUp = useCaughtUp();
-  const tableSaveStatus = useSaveStatus(pending);
   // The invite message saves when it is left, on its own transition so its
   // "Saved" does not light up for a change made somewhere else on the screen.
   const [invitePending, startInviteSave] = useTransition();
-  const inviteSaveStatus = useSaveStatus(invitePending);
+  const inviteSaveStatus = useSaveStatus(invitePending, false /* setInviteMessage never answers a refusal; it throws or saves */);
   const savedInvite = useRef(event.inviteMessage);
   /**
    * A TAP SHOWS AT ONCE. Both switches were drawn straight from the server's
@@ -324,6 +323,18 @@ export function RegistrationClient({
   const [requirePhoneShown, showRequirePhone] = useOptimistic(event.requirePhone);
   /** A refused switch, said beside the switches — see the handlers. */
   const [switchRefused, setSwitchRefused] = useState("");
+  // B137-b: every press of the table starts here. It clears the refusals the screen holds (the row's, the add form's,
+  // the switches', a refused import) so a stale one cannot hide a true "Saved", and the badge is told whether the
+  // press that just finished ended in a refusal, never "Saved" beside one.
+  const refusalHeld = Boolean(rowError || addError || switchRefused || importResult?.error);
+  const startTransition = (work: () => Promise<void>) => {
+    setRowError("");
+    setAddError("");
+    setSwitchRefused("");
+    setImportResult((r) => (r?.error ? null : r));
+    startRawTransition(work);
+  };
+  const tableSaveStatus = useSaveStatus(pending, refusalHeld);
   const [approvalShown, showApproval] = useOptimistic(event.registrationApproval);
   // What the import and the public form will actually insist on — the page
   // hands down `phoneRequiredFor`'s answer, so the hint can't promise something

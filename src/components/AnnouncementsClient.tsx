@@ -29,7 +29,7 @@ export function AnnouncementsClient({
   const [pinned, setPinned] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const saveStatus = useSaveStatus(pending);
+  const saveStatus = useSaveStatus(pending, refusal);
   const titleRef = useRef<HTMLInputElement>(null);
 
   const submit = () => {
