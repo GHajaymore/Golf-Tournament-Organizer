@@ -452,8 +452,15 @@ test.describe("@redesign the league week on the leaderboard", () => {
       await board.tab("This week").click();
       await expect(page).toHaveURL(/view=week/);
       await expect(board.tab("This week")).toHaveAttribute("aria-current", "page");
-      await page.goto(previewUrl("/leaderboard", "build"));
+      await page.goto(previewUrl("/leaderboard?view=week", "build"));
       await board.region().waitFor({ state: "visible" });
+
+      // AT 320px: the week view does not scroll the page sideways and its tabs and heading are inside the viewport.
+      await board.expectFitsAt320("the board's This week view", [
+        board.tab("Board"),
+        board.tab("This week"),
+        board.region().getByRole("heading", { level: 1 }),
+      ]);
     } finally {
       await context.close();
       await dropClub(mark);

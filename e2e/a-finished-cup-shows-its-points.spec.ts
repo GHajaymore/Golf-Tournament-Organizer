@@ -214,6 +214,12 @@ test.describe("@redesign the cup on the leaderboard", () => {
       await expect(board.region().getByRole("link", { name: /^(The report so far|Final report)$/ })).toBeVisible();
       await expect(board.region().getByRole("link", { name: "Print…" }), "staff are not offered the cup's print kit").toBeVisible();
 
+      // AT 320px: the cup view does not scroll the page sideways and the report and print links are inside the viewport.
+      await board.expectFitsAt320("the board's cup view", [
+        board.region().getByRole("link", { name: /^(The report so far|Final report)$/ }),
+        board.region().getByRole("link", { name: "Print…" }),
+      ]);
+
       // 3. A player reads the same cup, without the print kit.
       const { session } = await fixtureMember(event.id, `${mark}-p0@example.invalid`, players[0].name);
       await fixtureSignInWith(member, baseURL!, session, event.id);

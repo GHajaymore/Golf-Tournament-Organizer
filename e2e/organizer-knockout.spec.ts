@@ -264,6 +264,14 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       await expect(board.tab("Bracket")).toHaveAttribute("aria-current", "page");
       await expect(board.tie("winners-1-0")).toContainText(winner);
 
+      // AT 320px (the sweep's width): the Bracket view does not scroll the page sideways and its controls are inside the viewport.
+      await board.expectFitsAt320("the board's Bracket view", [
+        board.tab("Board"),
+        board.tab("Bracket"),
+        board.region().getByRole("link", { name: "Record a result" }),
+        board.region().getByRole("heading", { level: 1 }),
+      ]);
+
       // The secretary's menu door: the Bracket entry of the redesigned menu opens this view.
       await page.goto(consoleUrl("/dashboard", "build"));
       await (await openMenu(page)).getByRole("link", { name: "Bracket", exact: true }).click();

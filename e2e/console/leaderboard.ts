@@ -64,6 +64,26 @@ export class LeaderboardPage {
     return this.tabs().getByRole("link", { name, exact: true });
   }
 
+  /**
+   * THE VIEW AT 320 PIXELS, the width the console sweep holds every screen to: reloads at that width, then asserts the page does not
+   * scroll sideways and that every control named lies inside the viewport (a control cut off at the edge cannot be pressed).
+   * `controls` are found by the caller, by role, inside this screen's region.
+   */
+  async expectFitsAt320(where: string, controls: Locator[]): Promise<void> {
+    await this.page.setViewportSize({ width: 320, height: 568 });
+    await this.page.reload();
+    await this.region().waitFor({ state: "visible" });
+    const over = await this.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over, `${where}: the page scrolls sideways by ${over}px at 320px`).toBeLessThanOrEqual(0);
+    for (const [i, control] of controls.entries()) {
+      await expect(control, `${where}: control ${i + 1} is not drawn at 320px`).toBeVisible();
+      const box = await control.boundingBox();
+      expect(box, `${where}: control ${i + 1} has no box`).not.toBeNull();
+      expect(box!.x, `${where}: control ${i + 1} starts left of the viewport`).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width, `${where}: control ${i + 1} runs past the right edge (320px)`).toBeLessThanOrEqual(321);
+    }
+  }
+
   /** One tie of the bracket drawn here, by its key (`winners-<round>-<n>`). */
   tie(key: string): Locator {
     return this.region().locator(`[data-tie="${key}"]`);
