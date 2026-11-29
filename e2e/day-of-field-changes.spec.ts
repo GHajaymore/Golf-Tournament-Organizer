@@ -208,6 +208,12 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     expect(placedLine?.detail ?? "").toContain("for the remaining rounds (did not play Round 1)");
     // The board gives him no total and no place, said as stroke play always says it: never DQ.
     await desk.goto(`/leaderboard?bust=${Date.now()}`);
+    // With no card at all (thru 0) the board says it plainly (`unrankedNote`)...
+    await expect(desk.locator("tr", { hasText: LATE_THIRD }).first()).toContainText("Didn't play Round 1");
+    await expect(desk.locator("tr", { hasText: LATE_THIRD }).first()).not.toContainText("Not ranked");
+    // ...and once he returns a Round 2 card, the line a real late player shows.
+    await returnCard(eventId, roundTwo.id, third.id);
+    await desk.goto(`/leaderboard?bust=${Date.now()}`);
     await expect(desk.locator("tr", { hasText: LATE_THIRD }).first()).toContainText("Not ranked — didn't play Round 1");
 
     // ── every round closed: nobody can be placed, and the page says why where the press was ─────────
