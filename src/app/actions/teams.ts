@@ -405,7 +405,7 @@ export async function generateTeamMatches(stageId: string, replace = false): Pro
       // Pre-column carrier — claims neither axis, so the name is the only
       // evidence it is one. Adopted onto both. See `matchCarrierGroup`.
       const byName = await tx.group.findFirst({
-        where: { eventId, name: { in: [groupName, carrierName.legacy] }, stageId: null, isCarrier: false },
+        where: { eventId, name: carrierName.legacy, stageId: null, isCarrier: false },
       });
       if (byName) {
         group = await tx.group.update({

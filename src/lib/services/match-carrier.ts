@@ -82,7 +82,7 @@ export async function matchCarrierGroup(
    * per-round flight or a carrier already belonging to another round.
    */
   const byName = await prisma.group.findFirst({
-    where: { eventId, name: legacyName ? { in: [name, legacyName] } : name, stageId: null, isCarrier: false },
+    where: { eventId, name: legacyName ?? name, stageId: null, isCarrier: false },
     select: { id: true },
   });
   if (byName) {
