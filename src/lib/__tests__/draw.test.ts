@@ -5,6 +5,8 @@ import {
   groupPosition,
   positionLookup,
   startSlots,
+  startLetter,
+  shotgunOverWarning,
   addMinutes,
   DRAW_ORDERS,
   type Standing,
@@ -255,6 +257,29 @@ describe("start times and tees", () => {
     expect(slots[0]).toMatchObject({ startHole: 1, half: "A" });
     expect(slots[18]).toMatchObject({ startHole: 1, half: "B" });
     expect(slots[19]).toMatchObject({ startHole: 2, half: "B" });
+  });
+
+  it("B103: 148 players on 18 holes (37 groups) — every start label is unique, the 37th group is 1C", () => {
+    const players = Array.from({ length: 148 }, (_, i) => ({ id: `p${i}`, name: `Zed ${i}`, handicap: 10 })) as Player[];
+    const groups = formGroups(players, "random", { mode: "perFlight", value: 4 });
+    expect(groups.length).toBe(37);
+    const slots = startSlots(groups, "shotgun");
+    const labels = slots.map((s) => `${s.startHole}${s.half ?? ""}`);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels[36]).toBe("1C");
+    expect(labels[35]).toBe("18B");
+    expect(labels[18]).toBe("1B");
+  });
+
+  it("names the letters A, B, C … Z, AA", () => {
+    expect([0, 1, 2, 3, 25, 26, 27].map(startLetter)).toEqual(["A", "B", "C", "D", "Z", "AA", "AB"]);
+  });
+
+  it("warns, in words with the count, of a field past what a shotgun usually holds, and never otherwise", () => {
+    expect(shotgunOverWarning(144, 18)).toBe("");
+    expect(shotgunOverWarning(72, 9)).toBe("");
+    expect(shotgunOverWarning(148, 18)).toBe("148 players is more than a shotgun usually holds (144 on 18 holes); some holes will have a third group.");
+    expect(shotgunOverWarning(73, 9)).toContain("(72 on 9 holes)");
   });
 
   it("wraps a shotgun round nine holes on a nine-hole course", () => {

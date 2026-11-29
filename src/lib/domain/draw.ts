@@ -271,8 +271,37 @@ export interface StartSlot {
   time: string;
   /** The hole this group starts on. */
   startHole: number;
-  /** Shotgun only, and only when the field outgrows the course: "A" or "B". */
-  half?: "A" | "B";
+  /** Shotgun only, and only when the field outgrows the course: "A", "B", then "C" … (`startLetter`). */
+  half?: string;
+}
+
+/**
+ * The letter after a shotgun start hole for its `wave`-th group (0-based): A, B, C … Z, AA, AB …
+ * ONE function, so no two groups on a hole can share a label ("1B" twice was B103).
+ */
+export function startLetter(wave: number): string {
+  let n = Math.max(0, Math.floor(wave));
+  let out = "";
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+}
+
+/** What a shotgun usually holds: two groups of four on every hole. Past it, a hole gets a third group. */
+export function shotgunUsualMost(holes?: number | null): number {
+  return holesPlayed(holes) * 2 * 4;
+}
+
+/**
+ * The warning for a field bigger than a shotgun usually holds, or "" when it fits. A WARNING, never a
+ * refusal (Golf Pro, 22 Nov): the draw goes ahead and the extra groups are labelled C, D ….
+ */
+export function shotgunOverWarning(players: number, holes?: number | null): string {
+  const most = shotgunUsualMost(holes);
+  if (players <= most) return "";
+  return `${players} players is more than a shotgun usually holds (${most} on ${holesPlayed(holes)} holes); some holes will have a third group.`;
 }
 
 /**
@@ -305,7 +334,7 @@ export function addMinutes(clock: string, mins: number, hour24 = false): string 
  *             time to get a field away, which is why most club events use it.
  *  - shotgun: everyone starts at once, one group per hole. Past the course's
  *             hole count groups double up as 1A/1B — a real and common
- *             arrangement, not an error.
+ *             arrangement, not an error — and past two a hole, 1C, 1D … (B103).
  */
 export function startSlots(
   groups: Group[],
@@ -325,7 +354,7 @@ export function startSlots(
         groupId: g.id,
         time: clock(0),
         startHole,
-        ...(groups.length > holes ? { half: (wave === 0 ? "A" : "B") as "A" | "B" } : {}),
+        ...(groups.length > holes ? { half: startLetter(wave) } : {}),
       };
     });
   }
