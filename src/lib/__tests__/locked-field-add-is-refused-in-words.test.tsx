@@ -137,10 +137,10 @@ describe("Entries under way in a knockout: the draw is the field", () => {
     expect(isDisabled(tagBefore(html, 'title="Withdraw zz-Ann Doyle"'))).toBe(false);
   });
 
-  it("after the first card a stroke field refuses Add, naming the round and who can unlock", async () => {
-    const html = await reg({ locked: true, doors: liveDoors("stroke", "Round 1"), underWay: ["x"] });
+  it("once a round is finished a stroke field refuses Add, naming the round and who can open it (the first card closes nothing, B152-b)", async () => {
+    const html = await reg({ locked: true, doors: liveDoors("stroke", "Round 1", false, { lastTee: null }, { roundClosed: true }), underWay: ["x"] });
     expect(html).toContain(
-      "The first card of Round 1 is in, so late entries are closed. To add someone anyway, an Organizer can make a committee correction to the field on the dashboard.",
+      "Late entries are closed. Round 1 is finished, so no round is left. An Organizer can open the field with a committee correction.",
     );
   });
 });
@@ -174,7 +174,7 @@ describe("Entries under way with a confirmed draw: a late entrant can still be g
     const doors = liveDoors("stroke", "Round 1", true, { lastTee: null }, { roundClosed: true });
     const over = await reg({ locked: true, doors, underWay: ["x"], flights });
     expect(over).not.toContain(chooser);
-    expect(over).toContain("Round 1 is finished, so the flights are fixed.");
+    expect(over).toContain("Round 1 is finished, so no round is left to play. Reopen it on Score entry to place them.");
   });
 });
 

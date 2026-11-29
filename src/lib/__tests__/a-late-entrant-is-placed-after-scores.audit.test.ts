@@ -17,7 +17,10 @@ import { randomBytes } from "node:crypto";
  *   (e) a knockout with a result refuses;
  *   (f) another event's flight is not found; a round robin player whose own matches hold results is not placed (that
  *       would discard them) and the match survives;
- *   (g) a card already in an open round on tees a flight would change is never moved onto them.
+ *   (g) a card already in an open round on tees a flight would change is never moved onto them;
+ *   (b) B152-b: a closed Round 1 refuses the ordinary press and places him for the remaining rounds on the deliberate
+ *       one (only the boolean true), the record names the round, and the board gives him no total and no place while
+ *       everybody else keeps theirs; (b2) every round closed, or a single round closed, places nobody, correction or not.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-late-entrant-is-placed-after-scores.audit.test.ts
  */
@@ -31,6 +34,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { placeInFlight } = await import("@/app/actions/tournament");
+const { loadEventState } = await import("@/lib/services/tournament");
 
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -38,6 +42,13 @@ async function cleanup() {
 }
 
 const STROKES = JSON.stringify([4, 5, 4, ...new Array(15).fill(null)]);
+
+/** The Golf Pro's sentences, written out as a secretary reads them (never taken from the code under test). */
+const REMAINING_ONLY =
+  "Round 1 is finished. A late entrant has missed it. They can play the rounds left, for each round’s own result. They have no total, so no cut or overall place.";
+const CUT_MADE = "The cut after Round 1 is made. Nobody can be placed now. They stay in the field with no flight.";
+/** A full card of `total` strokes on a par 72: fours, with the strokes over spread from the first hole on. */
+const fullCard = (total: number) => JSON.stringify(Array.from({ length: 18 }, (_, i) => 4 + (i < total - 72 ? 1 : 0)));
 
 interface Made {
   orgId: string;
@@ -129,19 +140,15 @@ describe("a late entrant placed in a flight after the first cards (B152-a)", () 
       await prisma.group.update({ where: { id: f.flightB }, data: { teeId: t.homeBlues } });
       await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageIds[0], playerId: f.late, strokes: STROKES } });
       await prisma.stage.update({ where: { id: f.stageIds[0] }, data: { closedAt: new Date() } });
-      // The Organizer's committee correction to the field lets a placement through the window...
-      await prisma.event.update({
-        where: { id: f.eventId },
-        data: { correctionScope: "field", correctionReason: "A walk-in after Round 1 closed", correctionBy: `${TAG} organizer`, correctionUntil: new Date(Date.now() + 3_600_000) },
-      });
-      // ...but never onto other tees than the closed round's card was played from.
-      const refused = await placeInFlight(f.late, f.flightB);
+      // The Round 1 card is closed, so the way in is the remaining-rounds press (a correction no longer opens the ordinary one, B152-b)...
+      // ...and even that never moves a card onto other tees than the closed round's card was played from.
+      const refused = await placeInFlight(f.late, f.flightB, true);
       expect(refused.ok).toBe(false);
       expect(refused.error).toMatch(/Round 1 card is off other tees/);
       expect(await groupOf(f.late)).toBeNull();
       // CONTROL: a flight on the tees he already plays (the round's own set) moves nothing.
       await prisma.group.update({ where: { id: f.flightB }, data: { teeId: t.homeWhites } });
-      expect(await placeInFlight(f.late, f.flightB)).toMatchObject({ ok: true });
+      expect(await placeInFlight(f.late, f.flightB, true)).toMatchObject({ ok: true });
     } finally {
       await cleanup();
     }
@@ -170,14 +177,15 @@ describe("a late entrant placed in a flight after the first cards (B152-a)", () 
     try {
       await prisma.stage.update({ where: { id: f.stageIds[0] }, data: { closedAt: new Date() } });
       const over = await placeInFlight(f.late, f.flightB);
-      expect(over).toEqual({ ok: false, error: "Round 1 is finished, so the flights are fixed. An Organizer can open the field with a committee correction." });
+      expect(over).toEqual({ ok: false, error: REMAINING_ONLY });
       expect(await groupOf(f.late)).toBeNull();
       expect(await audits(f.eventId, "placed")).toHaveLength(0);
 
-      // (c) Round 2 is fed by a cut and Round 1 is closed: the cut is made.
+      // (c) Round 2 is fed by a cut and Round 1 is closed: the cut is made. Neither press places him.
       await prisma.stage.update({ where: { id: f.stageIds[1] }, data: { cutEnabled: true } });
       const cut = await placeInFlight(f.late, f.flightB);
-      expect(cut).toEqual({ ok: false, error: "The cut after Round 1 is made, so nobody can be placed now." });
+      expect(cut).toEqual({ ok: false, error: CUT_MADE });
+      expect(await placeInFlight(f.late, f.flightB, true)).toEqual({ ok: false, error: CUT_MADE });
       expect(await groupOf(f.late)).toBeNull();
     } finally {
       await cleanup();
@@ -265,4 +273,122 @@ describe("a late entrant placed in a flight after the first cards (B152-a)", () 
       await cleanup();
     }
   }, 40000);
+});
+
+const INDIVIDUAL = { type: "Stroke Play Round", format: "Individual Stroke Play" };
+
+/** Round 1 complete for the three placed players (full cards, approved), the way a closed round is. */
+async function closedRoundOne(f: Made) {
+  const totals = [72, 75, 78];
+  await prisma.scorecard.deleteMany({ where: { eventId: f.eventId } });
+  for (const [i, playerId] of f.inA.entries()) {
+    await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageIds[0], playerId, strokes: fullCard(totals[i]), status: "approved" } });
+  }
+  await prisma.stage.update({ where: { id: f.stageIds[0] }, data: { closedAt: new Date() } });
+}
+
+const rowOf = async (eventId: string, playerId: string) => (await loadEventState(eventId))!.strokeStandings.find((s) => s.player.id === playerId);
+
+describe("a late entrant placed for the REMAINING rounds (B152-b)", () => {
+  it("(b) Round 1 closed: the ordinary press is refused, the remaining-rounds press places him, and the board gives him no total and no place", async () => {
+    await cleanup();
+    const f = await medal({ stages: [INDIVIDUAL, INDIVIDUAL, INDIVIDUAL] });
+    try {
+      await closedRoundOne(f);
+      // The ordinary press is refused in words, nothing written, even under the Organizer's committee correction (F2).
+      expect(await placeInFlight(f.late, f.flightB)).toEqual({ ok: false, error: REMAINING_ONLY });
+      await prisma.event.update({
+        where: { id: f.eventId },
+        data: { correctionScope: "field", correctionReason: "A walk-in after Round 1 closed", correctionBy: `${TAG} organizer`, correctionUntil: new Date(Date.now() + 3_600_000) },
+      });
+      expect(await placeInFlight(f.late, f.flightB)).toEqual({ ok: false, error: REMAINING_ONLY });
+      // Only the boolean true is the other press: the string "true" is the ordinary one, and is refused the same way.
+      expect(await placeInFlight(f.late, f.flightB, "true")).toEqual({ ok: false, error: REMAINING_ONLY });
+      expect(await groupOf(f.late)).toBeNull();
+      expect(await audits(f.eventId, "placed")).toHaveLength(0);
+
+      const before = await Promise.all(f.inA.map(groupOf));
+      const res = await placeInFlight(f.late, f.flightB, true);
+      expect(res).toEqual({ ok: true, said: `${TAG} late is in ${TAG} flight B for the rounds left. Put them in a group on the Tee sheet.` });
+      expect(await groupOf(f.late)).toBe(f.flightB);
+      expect(await Promise.all(f.inA.map(groupOf)), "nobody else moves").toEqual(before);
+      expect((await audits(f.eventId, "placed")).map((l) => l.detail)).toEqual([`${TAG} late was placed in ${TAG} flight B for the remaining rounds (did not play Round 1).`]);
+      expect(await prisma.scorecard.count({ where: { eventId: f.eventId } }), "no card was written").toBe(3);
+
+      // Round 2: the three play it, and so does he. By the Rules (3.3a) he holds no total and no place; the others' standing is unchanged by him.
+      const r2 = [73, 74, 79];
+      for (const [i, playerId] of f.inA.entries()) {
+        await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageIds[1], playerId, strokes: fullCard(r2[i]), status: "approved" } });
+      }
+      const others = async () => Promise.all(f.inA.map(async (id) => { const r = await rowOf(f.eventId, id); return [r?.rank, r?.gross, r?.ranked]; }));
+      const without = await others();
+      expect(without, "gross totals by hand: 72+73, 75+74, 78+79").toEqual([[1, 145, true], [2, 149, true], [3, 157, true]]);
+      await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageIds[1], playerId: f.late, strokes: fullCard(70), status: "approved" } });
+      expect(await others(), "his Round 2 card changes nobody else's place or total").toEqual(without);
+      const him = await rowOf(f.eventId, f.late);
+      expect(him, "he is on the sheet").toBeTruthy();
+      // 70 would lead Round 2 on its own, and still holds no place in the tournament: no total, never a disqualification.
+      expect([him!.ranked, him!.rank, him!.missedRound]).toEqual([false, 0, "Round 1"]);
+      expect(him!.withdrew ?? false).toBe(false);
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
+  it("(b2) F2: with EVERY round closed, or a single round closed, nobody is placed, a correction or not", async () => {
+    await cleanup();
+    const every = await medal({ stages: [INDIVIDUAL, INDIVIDUAL] });
+    try {
+      await closedRoundOne(every);
+      await prisma.stage.update({ where: { id: every.stageIds[1] }, data: { closedAt: new Date() } });
+      const SAYS = "Round 2 is finished, so no round is left to play. Reopen it on Score entry to place them.";
+      for (const press of [undefined, true] as const) {
+        expect(await placeInFlight(every.late, every.flightB, press)).toEqual({ ok: false, error: SAYS });
+      }
+      await prisma.event.update({
+        where: { id: every.eventId },
+        data: { correctionScope: "field", correctionReason: "A walk-in after the last round", correctionBy: `${TAG} organizer`, correctionUntil: new Date(Date.now() + 3_600_000) },
+      });
+      for (const press of [undefined, true] as const) {
+        expect(await placeInFlight(every.late, every.flightB, press), `correction open, press ${String(press)}`).toEqual({ ok: false, error: SAYS });
+      }
+      expect(await groupOf(every.late)).toBeNull();
+    } finally {
+      await cleanup();
+    }
+    const single = await medal({ stages: [INDIVIDUAL] });
+    try {
+      await closedRoundOne(single);
+      const SAYS = "Round 1 is finished, so no round is left to play. Reopen it on Score entry to place them.";
+      expect(await placeInFlight(single.late, single.flightB)).toEqual({ ok: false, error: SAYS });
+      expect(await placeInFlight(single.late, single.flightB, true)).toEqual({ ok: false, error: SAYS });
+      // CONTROL (the way out is real): reopening the round makes the ordinary press work again, in full.
+      await prisma.stage.update({ where: { id: single.stageIds[0] }, data: { closedAt: null } });
+      expect(await placeInFlight(single.late, single.flightB)).toMatchObject({ ok: true });
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
+  it("(b3) the remaining-rounds press is refused where nobody has missed a round, and in Stableford until its sink is ready", async () => {
+    await cleanup();
+    const open = await medal({ stages: [INDIVIDUAL, INDIVIDUAL] });
+    try {
+      // Round 1 is in play: the press is "Choose a flight as usual".
+      expect(await placeInFlight(open.late, open.flightB, true)).toEqual({ ok: false, error: "Nobody has missed a round yet. Choose a flight as usual." });
+      expect(await groupOf(open.late)).toBeNull();
+    } finally {
+      await cleanup();
+    }
+    const stableford = await medal({ stages: [{ type: "Stroke Play Round", format: "Stableford" }, { type: "Stroke Play Round", format: "Stableford" }] });
+    try {
+      await closedRoundOne(stableford);
+      const says = "A Stableford late entrant must play every round. Round 1 is finished.";
+      expect(await placeInFlight(stableford.late, stableford.flightB, true)).toEqual({ ok: false, error: says });
+      expect(await placeInFlight(stableford.late, stableford.flightB)).toEqual({ ok: false, error: says });
+      expect(await groupOf(stableford.late)).toBeNull();
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
 });

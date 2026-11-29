@@ -60,7 +60,9 @@ export default async function GroupingPage() {
       : "";
   // Entries is the pointer only while its door is open (B152): a refusal is said, never a link to a door that refuses.
   const placeFacts = unplacedFlag ? await fieldFactsFor(session.eventId) : null;
-  const placeRefusal = placeFacts ? fieldDoors(placeFacts)["place-in-flight"] : null;
+  const placeDoors = placeFacts ? fieldDoors(placeFacts) : null;
+  // "Choose a flight" is the pointer while EITHER press is open (the ordinary one, or the remaining-rounds one on Entries).
+  const placeRefusal = placeDoors && placeDoors["place-remaining"] ? placeDoors["place-in-flight"] : null;
   // A handicap-balanced draw is balanced on Course Handicaps, so unrated tees
   // make it quietly uneven. The scoring warning on Rounds & format is about a
   // different consequence of the same gap and fires on a different trigger.

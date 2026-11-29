@@ -1139,12 +1139,14 @@ describe("the rules since the walks — the lock's words, a round's own settings
           return;
         }
         if (TAKES_LATE.includes(family) && locked) {
-          if (!played) {
-            // No published sheet in these walks: open until the first card, and FLAGGED only where there are flights to be in.
+          // Stroke play and Stableford stay open past the first card until a round is CLOSED (B152-b, Golf Pro Q2).
+          const prizeDivision = family === "stroke" || family === "stableford";
+          if (!played || (prizeDivision && !f.rounds.some((r) => r.closed))) {
+            // No published sheet in these walks: open until the first card (a prize division: until a round is closed), and FLAGGED only where there are flights to be in.
             expect(v).toMatchObject({ ok: true, warn: f.groups > 0 ? "unplaced" : null });
           } else {
-            expect(v.ok, "a late entry after the first card").toBe(false);
-            if (!v.ok) expect(v.says).toContain("an Organizer can make a committee correction to the field");
+            expect(v.ok, "a late entry after the first card (or a finished round)").toBe(false);
+            if (!v.ok) expect(v.says).toMatch(/committee correction to the field|open the field with a committee correction/);
           }
         }
         if (TAKES_LATE.includes(family) && !launched) expect(v).toMatchObject({ ok: true, warn: null });

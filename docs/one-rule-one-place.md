@@ -145,7 +145,11 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `place-in-flight` and `add-to-flight` in a prize division, the Entries row,
   the Flights flag and the busy-add words (`addSignup`) read the same verdict,
   and `late-placement-ruling.test.ts` is worked from the ruling by another
-  route. What a placement discards is `resultsTheRepairDiscards` (`regroup.ts`),
+  route. B152-b: the same window answers "place for the remaining rounds"
+  (`place-remaining`) and the late ENTRY with no published sheet
+  (`lateEntryClosed`); who holds no total after a closed round is
+  `noReturnRound` (`domain/stroke-agg.ts`), the one decision the standings'
+  sink and the matrix both ask. What a placement discards is `resultsTheRepairDiscards` (`regroup.ts`),
   not the event-wide scored count (that still asks a MOVE).
 - **A round's card, and the tees of a member's differential** (step 3):
   `roundCard(stage, event, venue)` in `course-resolution.ts` is the one chain
