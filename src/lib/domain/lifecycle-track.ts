@@ -38,6 +38,7 @@
  * never drew for one either. Pure, so the server works it out once and the
  * tests read the same answer.
  */
+import { lastToComeIn } from "./closing-words";
 import type { TournamentJob } from "./needs-you-now";
 import type { Family, NextAction, RoundNeed, StatusRound, TournamentStatus } from "./tournament-status";
 
@@ -221,7 +222,7 @@ export function lifecycleTrack(st: TournamentStatus, job: TournamentJob | null):
       reason = r.state === "under-way" ? "" : "Not played: play is over.";
     } else if (r.state === "under-way") {
       state = "todo";
-      reason = `Under way. Close ${label} when its last card is in.`;
+      reason = `Under way. Close ${label} when ${lastToComeIn(r.kind)}.`;
     } else {
       state = "todo";
       reason = settingUp || own.length === 0 ? "Not started." : `Not started. ${own.map((n) => needSentence(label, n)).join(" ")}`;

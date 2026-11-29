@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
-import { enteredCardCount } from "@/lib/services/round-cards";
+import { enteredCardCount, lockEventFirst } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
@@ -578,6 +578,8 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
   const keep = new Set(valid.map((c) => c.id));
 
   await prisma.$transaction(async (tx) => {
+    // LOCK ORDER (B140): Event first, like the redraws, before the Match rows below are locked.
+    await lockEventFirst(tx, eventId);
     // Rounds and matches pointing at a course that's no longer on the event
     // fall back to inheriting rather than keeping a venue the organizer just
     // said isn't in use — and their tees go with the course, as `teeAfterVenue`

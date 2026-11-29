@@ -136,7 +136,17 @@ test("a new organizer sets up a team cup", async ({ page }) => {
     await blues.getByRole("button", { name: "Save name" }).click();
     // The refusal first, so the absence of Saved below is not a pass on nothing.
     await expect(blues.locator('p[role="alert"]').filter({ hasText: /already has that name/ }), "the refusal is not said on the card").toBeVisible({ timeout: 20_000 });
+    // The press has settled when the button is pressable again; only then is "no Saved" a statement about the end.
+    await expect(blues.getByRole("button", { name: "Save name" }), "the refused press never settled").toBeEnabled({ timeout: 20_000 });
     await expect(blues.getByText("Saved", { exact: true }), "a refused rename says Saved").toHaveCount(0);
+    // A later press that works says Saved (the hook clears the refusal with the press).
+    await blues.getByLabel("Team name").fill("Blue Birds");
+    await blues.getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByRole("group", { name: "Team Blue Birds" }).getByText("Saved", { exact: true }), "a rename that worked did not say Saved").toBeVisible({ timeout: 20_000 });
+    // Put back, so the steps below still find Team Blues.
+    await page.getByRole("group", { name: "Team Blue Birds" }).getByLabel("Team name").fill("Blues");
+    await page.getByRole("group", { name: "Team Blue Birds" }).getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByRole("group", { name: "Team Blues" })).toBeVisible({ timeout: 20_000 });
   });
 
   await test.step("the guide counts the teams as done, and moves on to the money", async () => {

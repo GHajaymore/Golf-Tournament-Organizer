@@ -33,6 +33,11 @@ export type SaveStatus = "idle" | "saving" | "saved";
  *  the control, short enough not to become part of the furniture. */
 const SAVED_MS = 2400;
 
+/** The status once a press has finished: a refused or errored press saved nothing, so never "saved". */
+export function statusWhenSettled(failed: boolean): SaveStatus {
+  return failed ? "idle" : "saved";
+}
+
 /**
  * Derive the badge's state from a transition's `pending`.
  *
@@ -41,9 +46,13 @@ const SAVED_MS = 2400;
  * reports through it without anybody remembering to. The same reason the tee
  * sheet reads the nav for its routes instead of listing them.
  */
-export function useSaveStatus(pending: boolean): SaveStatus {
+export function useSaveStatus(pending: boolean, failed: unknown = false): SaveStatus {
   const [status, setStatus] = useState<SaveStatus>("idle");
   const wasPending = useRef(false);
+  // Read at the falling edge: a press that was refused or errored saved nothing, so it never says "Saved"
+  // beside the refusal (B137: this lived screen by screen in CupTeams; it is the hook's rule now).
+  const failedNow = useRef(false);
+  failedNow.current = Boolean(failed);
 
   useEffect(() => {
     if (pending) {
@@ -55,7 +64,9 @@ export function useSaveStatus(pending: boolean): SaveStatus {
     // on first render of every card on the screen, having saved nothing.
     if (!wasPending.current) return;
     wasPending.current = false;
-    setStatus("saved");
+    const next = statusWhenSettled(failedNow.current);
+    setStatus(next);
+    if (next !== "saved") return;
     const t = setTimeout(() => setStatus("idle"), SAVED_MS);
     return () => clearTimeout(t);
   }, [pending]);

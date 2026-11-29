@@ -295,6 +295,17 @@ export function redrawBusy(e: unknown): boolean {
 }
 
 /**
+ * THE FIRST LOCK OF EVERY STAFF TRANSACTION THAT WRITES MATCH OR TEAM ROWS (B134, B140): `SET LOCAL lock_timeout = '3s'`,
+ * then the Event row `FOR UPDATE`. The redraws take Event before Team, Match and the card tables, so any other transaction
+ * that locks those rows must take Event FIRST too, or two of them can each hold what the other wants (deadlock 40P01).
+ * Call it before the transaction's first write. `SET LOCAL` is transaction-scoped, so it is safe on a pooled connection.
+ */
+export async function lockEventFirst(tx: LockDb, eventId: string): Promise<void> {
+  await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
+  await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+}
+
+/**
  * THE REDRAW'S RE-CHECK, MADE UNDER LOCK (B134). Asked inside the redraw's transaction: it takes, `FOR UPDATE` and in ONE
  * fixed order, the rows every result hangs from, and only then asks the one redraw rule on `tx`.
  *
@@ -307,8 +318,7 @@ export function redrawBusy(e: unknown): boolean {
  * `SET LOCAL lock_timeout` is transaction-scoped, so it is safe on a pooled connection.
  */
 export async function redrawRefusalUnderLock(tx: LockDb, eventId: string, stageId: string): Promise<string | null> {
-  await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
-  await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+  await lockEventFirst(tx, eventId);
   await tx.$queryRaw`SELECT id FROM "Team" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM "Match" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
   await tx.$queryRaw`SELECT ms.id FROM "MatchScorecard" ms JOIN "Match" m ON m.id = ms."matchId" WHERE m."stageId" = ${stageId} ORDER BY ms.id FOR UPDATE OF ms`;

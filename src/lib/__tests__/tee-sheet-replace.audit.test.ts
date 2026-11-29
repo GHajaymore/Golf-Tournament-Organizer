@@ -49,17 +49,20 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 // A seam for ONE test: the second time the action asks "has this group started" it is inside its transaction
 // (it passes the transaction's client), and this lets the test make a card arrive between the two asks.
 const hook = vi.hoisted(() => ({ beforeTx: null as null | (() => Promise<void>) }));
-vi.mock("@/lib/services/tee-sheet-locks", async (orig) => {
-  const actual = await orig<typeof import("@/lib/services/tee-sheet-locks")>();
+// B140: the transaction now takes the Event row FIRST (`lockEventFirst`), and a card insert needs a share of that row, so
+// the racer must land BEFORE the lock (as it would in life: it committed between the checks and the lock) or it would
+// only wait for the transaction. The seam therefore fires as the transaction asks for its first lock.
+vi.mock("@/lib/services/round-cards", async (orig) => {
+  const actual = await orig<typeof import("@/lib/services/round-cards")>();
   return {
     ...actual,
-    slotLocksFor: async (...a: Parameters<typeof actual.slotLocksFor>) => {
-      if (a[3] && hook.beforeTx) {
+    lockEventFirst: async (...a: Parameters<typeof actual.lockEventFirst>) => {
+      if (hook.beforeTx) {
         const run = hook.beforeTx;
         hook.beforeTx = null;
         await run();
       }
-      return actual.slotLocksFor(...a);
+      return actual.lockEventFirst(...a);
     },
   };
 });
