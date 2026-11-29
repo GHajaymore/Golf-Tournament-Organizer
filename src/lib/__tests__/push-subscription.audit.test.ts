@@ -1,6 +1,11 @@
 import "dotenv/config";
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { usePinnedLimiterClock } from "./limiter-clock";
+
+// First hook of the file, so it runs before any hook below that counts or clears the limiter.
+usePinnedLimiterClock();
+
 
 /**
  * A push subscription belongs to the member who made it, and to no one else.

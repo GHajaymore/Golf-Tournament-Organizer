@@ -4,6 +4,11 @@ import { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { checkRateLimit, clearRateLimit, clientGuessGate, clientKeyFor } from "../rate-limit";
 import { RATE_LIMITS, entryLinkBudget } from "../domain/rate-limit";
+import { usePinnedLimiterClock } from "./limiter-clock";
+
+// First hook of the file, so it runs before any hook below that counts or clears the limiter.
+usePinnedLimiterClock();
+
 
 /**
  * The limiter against the real database.

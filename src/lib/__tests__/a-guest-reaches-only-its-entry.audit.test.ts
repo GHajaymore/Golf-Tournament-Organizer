@@ -57,6 +57,11 @@ import { openCode as openPlayerLink } from "@/app/actions/code-box";
 import { CODE_WORDS } from "@/lib/domain/code-shape";
 import { clientKeyFor } from "@/lib/rate-limit";
 import { createHash } from "node:crypto";
+import { usePinnedLimiterClock } from "./limiter-clock";
+
+// First hook of the file, so it runs before any hook below that counts or clears the limiter.
+usePinnedLimiterClock();
+
 
 const prisma = new PrismaClient();
 const MARK = "zz-guest-audit";
