@@ -96,7 +96,7 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
       wrapper: /const startTransition = [\s\S]*?startRawTransition\(work\);/,
     },
     "rounds/use-round-ctx.tsx": {
-      reads: ["refused", "formatSaid", "dueError", "optError", "dateRefused", "removeRefused", "keptByRefusal", "scoringRefusal"],
+      reads: ["refused", "formatSaid", "dueError", "optError", "dateRefused", "removeRefused", "keptByRefusal", "scoringRefusal", "rescore", "removeCost"],
       wrapper: /const startTransition = [\s\S]*?startRawTransition\(work\);/,
     },
   };
@@ -107,6 +107,7 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
       const wrapper = src.match(w.wrapper)![0];
       for (const n of w.reads) {
         expect(held, `${n} is not in refusalHeld`).toMatch(new RegExp(`\\b${n}\\b`));
+        if (n === "rescore" || n === "removeCost") continue; // a warning waiting on a choice: cleared by confirm or cancel, not by the next press
         const setter = n === "rowError" ? "setRowError" : `set${n[0].toUpperCase()}${n.slice(1)}`;
         expect(wrapper, `${n} is read by the badge but not cleared by the press (a stale one would hide a true Saved)`).toMatch(new RegExp(`\\b${setter}\\b`));
       }
@@ -117,6 +118,29 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
     expect(sourceOf("PrizesClient.tsx")).not.toMatch(/\bstartTransition\(async/);
     expect(sourceOf("RegistrationClient.tsx")).not.toMatch(/startRawTransition\(async/);
     expect(sourceOf("rounds/use-round-ctx.tsx")).not.toMatch(/startRawTransition\(async/);
+  });
+
+  // The guarantees, not the expressions (gate 1 of #1270: a press must never wipe a refusal raised on the client by
+  // the blur it caused, and a "confirm first" answer is not a save).
+  it("a refusal raised on the client survives the next press; only a server one is cleared by it", () => {
+    const src = sourceOf("PrizesClient.tsx");
+    expect(src, "the press must not clear the client's amount refusal unconditionally").not.toMatch(/setAmountRefused\(null\);\s*\n\s*startTransition\(work\)/);
+    expect(src).toMatch(/setAmountRefused\(\(a\) => \(a\?\.server \? null : a\)\)/);
+    expect(src, "the server's refusal must be marked so the press can tell it apart").toMatch(/server: true/);
+    expect(src.match(/const refusalHeld = ([^;]*);/)![1]).toMatch(/amountRefused\?\.server/);
+  });
+  it("a confirm-first answer keeps the badge quiet on the rounds card", () => {
+    expect(sourceOf("rounds/use-round-ctx.tsx").match(/const refusalHeld =([\s\S]*?);/)![1]).toMatch(/rescore \|\| removeCost/);
+  });
+  it("Entries draws the badge once, and a work-note is not stored as an error", () => {
+    const src = sourceOf("RegistrationClient.tsx");
+    expect(src.match(/<SaveState status=\{tableSaveStatus\}/g)).toHaveLength(1);
+    expect(src).not.toMatch(/setRowError\(\s*res\.withdrawn/);
+  });
+  it("Announcements pin and delete clear a stale client refusal", () => {
+    const src = sourceOf("AnnouncementsClient.tsx");
+    expect(src).toMatch(/setRefusal\(null\);\s*startTransition\(\(\) => toggleAnnouncementPin/);
+    expect(src).toMatch(/setRefusal\(null\);\s*startTransition\(\(\) => removeAnnouncement/);
   });
 
   it("CutControl's ties and scope say a refusal instead of dropping it", () => {

@@ -72,7 +72,6 @@ test("a refused add says why under the form and never Saved, and the next add th
   await context.addCookies([{ name: "ng_active_event", value: sign(ids.event), url: baseURL! }]);
 
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const nameBox = page.getByLabel("Player name");
   await expect(nameBox, "Entries has no Add form").toBeVisible({ timeout: 20_000 });
   const add = page.getByRole("button", { name: /Add to field/ });
@@ -83,6 +82,8 @@ test("a refused add says why under the form and never Saved, and the next add th
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "Z".repeat(200));
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await expect(nameBox, "the long name did not reach the box").toHaveValue(/^Z{200}$/);
+  await expect(add, "Add is not pressable with a name in the box").toBeEnabled();
   await add.click();
   // The refusal first, so the absence of Saved below is not a pass on nothing.
   await expect(
@@ -97,8 +98,9 @@ test("a refused add says why under the form and never Saved, and the next add th
   // A press that works: the refusal goes with the press, and the table says Saved.
   await nameBox.fill(`${MARK} Pat Example`);
   await add.click();
-  await expect.poll(() => prisma.player.count({ where: { eventId: ids.event } }), { timeout: 20_000, message: "the add that works was not stored" }).toBe(1);
+  // The badge first: it is up for about two seconds, so nothing slow may sit between the press and this look.
   await expect(saved.first(), "an add that worked did not say Saved").toBeVisible({ timeout: 20_000 });
+  expect(await prisma.player.count({ where: { eventId: ids.event } }), "the add that works was not stored").toBe(1);
   await expect(page.locator('p[role="alert"]').filter({ hasText: /Keep the name to/ }), "the stale refusal is still up").toHaveCount(0);
 
   expect(errors, errors.join("\n")).toEqual([]);

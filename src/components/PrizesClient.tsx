@@ -130,7 +130,7 @@ export function PrizesClient({
   const [ruleRefused, setRuleRefused] = useState("");
   /** A refused Add, said beside it; and a refused amount, said beside that prize's box. */
   const [addRefused, setAddRefused] = useState("");
-  const [amountRefused, setAmountRefused] = useState<{ id: string; error: string } | null>(null);
+  const [amountRefused, setAmountRefused] = useState<{ id: string; error: string; server?: true } | null>(null);
   const amountBoxRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
@@ -138,13 +138,13 @@ export function PrizesClient({
   const offerBusy = pending || locked;
   // One press, one verdict (B137-b): a press clears every refusal this screen holds before it runs, so a stale
   // one from another control can never hide a true "Saved"; the badge is told whether THIS press ended refused.
-  const refusalHeld = Boolean(structureRefused || ruleRefused || addRefused || rowRefused || amountRefused);
+  const refusalHeld = Boolean(structureRefused || ruleRefused || addRefused || rowRefused || amountRefused?.server);
   const press = (work: () => Promise<void>) => {
     setStructureRefused("");
     setRuleRefused("");
     setAddRefused("");
     setRowRefused(null);
-    setAmountRefused(null);
+    setAmountRefused((a) => (a?.server ? null : a)); // a refusal raised on the client survives the press that blurred its box
     startTransition(work);
   };
   const saveStatus = useSaveStatus(pending, refusalHeld);
@@ -231,7 +231,7 @@ export function PrizesClient({
           if (typed !== p.amount) {
             press(async () => {
               const result = caughtUp(await updatePrize(p.id, { amount: typed }));
-              if (!result.ok) setAmountRefused({ id: p.id, error: result.error ?? "That amount didn't save." });
+              if (!result.ok) setAmountRefused({ id: p.id, error: result.error ?? "That amount didn't save.", server: true });
             });
           }
         }}

@@ -293,7 +293,9 @@ export function useRoundCtx(props: RoundCardProps) {
   const refusalHeld =
     Object.values(refused).some(Boolean) ||
     Boolean(formatSaid?.refused) ||
-    Boolean(dueError || optError || dateRefused || removeRefused || keptByRefusal || scoringRefusal);
+    Boolean(dueError || optError || dateRefused || removeRefused || keptByRefusal || scoringRefusal) ||
+    // "Confirm first" saved nothing: the warning opens and the badge stays quiet (cleared by confirm or cancel).
+    Boolean(rescore || removeCost);
   const startTransition = (work: () => Promise<void>) => {
     setRefused({});
     setFormatSaid((f) => (f?.refused ? null : f));

@@ -489,7 +489,9 @@ export function RegistrationClient({
         setRowError(res.error);
         return;
       }
-      setRowError(
+      // It WORKED, so the note is not a refusal: said as a note, and the badge says Saved.
+      setRowError("");
+      setFieldSaid(
         res.withdrawn
           ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
           : "",
@@ -765,7 +767,7 @@ export function RegistrationClient({
           <span className="card-title" style={{ fontSize: 15 }}>{title} ({rows.length})</span>
           {/* A handicap or an email saves when its box is left — said here, as
               self-saving controls do. Failures already say so (`rowError`). */}
-          <SaveState status={tableSaveStatus} />
+          {showFlight && <SaveState status={tableSaveStatus} />}
           {anySelected && (
             <button type="button" className="btn btn-secondary" style={{ fontSize: 13, padding: "4px 10px" }} disabled={pending || !!doors.bulk} onClick={() => deleteSelected(rows)}>
               <Icon name="trash" /> Delete {rows.filter((r) => selected.has(r.id)).length} selected
