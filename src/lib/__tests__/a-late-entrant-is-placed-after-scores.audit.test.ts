@@ -370,7 +370,7 @@ describe("a late entrant placed for the REMAINING rounds (B152-b)", () => {
     }
   }, 60000);
 
-  it("(b3) the remaining-rounds press is refused where nobody has missed a round, and in Stableford until its sink is ready", async () => {
+  it("(b3) the remaining-rounds press is refused where nobody has missed a round, and in Stableford it is open like stroke play (B152-c)", async () => {
     await cleanup();
     const open = await medal({ stages: [INDIVIDUAL, INDIVIDUAL] });
     try {
@@ -383,10 +383,14 @@ describe("a late entrant placed for the REMAINING rounds (B152-b)", () => {
     const stableford = await medal({ stages: [{ type: "Stroke Play Round", format: "Stableford" }, { type: "Stroke Play Round", format: "Stableford" }] });
     try {
       await closedRoundOne(stableford);
-      const says = "A Stableford late entrant must play every round. Round 1 is finished.";
-      expect(await placeInFlight(stableford.late, stableford.flightB, true)).toEqual({ ok: false, error: says });
-      expect(await placeInFlight(stableford.late, stableford.flightB)).toEqual({ ok: false, error: says });
-      expect(await groupOf(stableford.late)).toBeNull();
+      // B152-c lifted the interim refusal: Stableford places for the remaining rounds as stroke play does, the ordinary press
+      // is refused in the same words, and the sink gives him no total and no place (F5: no flight place for a no-return).
+      expect(await placeInFlight(stableford.late, stableford.flightB)).toEqual({ ok: false, error: REMAINING_ONLY });
+      expect(await placeInFlight(stableford.late, stableford.flightB, true)).toMatchObject({ ok: true });
+      expect(await groupOf(stableford.late)).toBe(stableford.flightB);
+      await prisma.scorecard.create({ data: { eventId: stableford.eventId, stageId: stableford.stageIds[1], playerId: stableford.late, strokes: fullCard(72), status: "approved" } });
+      const him = await rowOf(stableford.eventId, stableford.late);
+      expect([him!.ranked, him!.rank, him!.missedRound]).toEqual([false, 0, "Round 1"]);
     } finally {
       await cleanup();
     }

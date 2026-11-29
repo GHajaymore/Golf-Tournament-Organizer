@@ -3389,9 +3389,9 @@ describe("an upstream edit to the field, every family × every step (J12)", () =
           // the case where Round 1 has not finished but a later round has begun (he can still be let out late).
           const withCorrection = { ...facts, correction: { scope: "field" as const } };
           expect(fieldChangeAllowed(withCorrection, "place-in-flight").ok, `${at} (a correction)`).toBe(s.open || /never closed/.test(s.what));
-          // PLACE FOR THE REMAINING ROUNDS: only a finished round with another left, in stroke play (Stableford waits for B152-c),
+          // PLACE FOR THE REMAINING ROUNDS: only a finished round with another left, in stroke play and (B152-c) Stableford,
           // and a made cut or a round not yet finished never.
-          const remainingOpen = family === "stroke" && s.what === "Round 1 closed";
+          const remainingOpen = s.what === "Round 1 closed";
           expect(fieldChangeAllowed(facts, "place-remaining").ok, `${at} (remaining rounds)`).toBe(remainingOpen);
           expect(fieldChangeAllowed(withCorrection, "place-remaining").ok, `${at} (remaining rounds, a correction)`).toBe(remainingOpen);
         }
@@ -3498,6 +3498,97 @@ describe("a late entrant placed for the remaining rounds holds no total and no p
     // A full card is not a no-return.
     const full = aggregateStroke([cardOf(0, "r1", 81)], optionsFor(STROKES)).get("p1")!;
     expect(noReturnRound(full, CLOSED, { stableford: false, league: false })).toBeNull();
+  });
+});
+
+/**
+ * B152-c, THE STABLEFORD CELL (Golf Pro Q1, 29 Nov 2026; the Rules: Rule 21.1, the Stableford winner completes ALL rounds
+ * with the most points, as Rule 3.3a asks of strokes). A multi-round Stableford that is NOT a league: a player with NO card
+ * for a closed round holds no total and no place, whoever he is; a SHORT card stays ranked; a LEAGUE keeps its own rules.
+ *
+ * Worked by ANOTHER ROUTE from decimal indexes (Course Rating 71.4, Slope 128, par 72, 95%: the strokes 8 12 15 18 22 31 of
+ * the stroke cell above). Par 4 on every hole, stroke index 1 to 18. A card of all pars scores 36 + s points, of all bogeys
+ * 18 + s, of all double bogeys s (each stroke received lifts one hole by a point, and a second stroke on a hole lifts it
+ * by another, so the sum is the same for s up to 36). So by hand:
+ *
+ *   R1 (closed): p1 pars 44, p2 pars 48, p3 bogeys 33, p4 bogeys 36, p5 doubles 22; p6 NO CARD.
+ *   R2:          p1 bogeys 26, p2 pars 48, p3 doubles 15, p4 pars 54, p5 bogeys 40 with eight holes taken back to par (+8) = 48,
+ *                p6 pars 67.
+ *   totals: p2 96, p4 90, p1 70 = p5 70 (a TIE at the line), p3 48. p6 holds none. Summing his 67 with a 0 would put him 5th
+ *   above p3: a place he does not hold.
+ */
+describe("a non-league Stableford: a player with no card for a closed round holds no total and no place (B152-c)", () => {
+  const STROKES = [8, 12, 15, 18, 22, 31];
+  const CARD = { pars: new Array(18).fill(4) as number[], holeDifficulty: Array.from({ length: 18 }, (_, i) => i + 1) };
+  const all = (g: number): number[] => new Array(18).fill(g);
+  const optionsFor = {
+    courseFor: () => CARD,
+    handicapFor: (playerId: string) => STROKES[Number(playerId.slice(1)) - 1],
+    holeStrokesReceived,
+    stablefordPointsForHole,
+    allocationHoles,
+  };
+  const card = (n: number, stageId: string, strokes: (number | null)[]): StrokeCard => ({ playerId: `p${n}`, stageId, strokes, finished: true });
+  const p5r2 = [...new Array(8).fill(4), ...new Array(10).fill(5)];
+  const CARDS: StrokeCard[] = [
+    card(1, "r1", all(4)), card(2, "r1", all(4)), card(3, "r1", all(5)), card(4, "r1", all(5)), card(5, "r1", all(6)),
+    card(1, "r2", all(5)), card(2, "r2", all(4)), card(3, "r2", all(6)), card(4, "r2", all(4)), card(5, "r2", p5r2), card(6, "r2", all(4)),
+  ];
+  const CLOSED = [{ id: "r1", holesOwed: 18 }];
+  const stableford = (league: boolean) => ({ stableford: true, league });
+  const agg = aggregateStroke(CARDS, optionsFor);
+  const total = (id: string) => agg.get(id)!.points;
+
+  it("the points are the by-hand totals (par rounds 36 + s, bogey rounds 18 + s, double bogey rounds s)", () => {
+    expect(["p1", "p2", "p3", "p4", "p5", "p6"].map(total)).toEqual([70, 96, 48, 90, 70, 67]);
+  });
+
+  /** The board's rows as the sink builds them: ranked only, in order, with shared places. */
+  const rowsFor = (league: boolean): CutLineRow[] => {
+    const ranked = [...agg.entries()]
+      .filter(([, a]) => isRanked(a) && noReturnRound(a, CLOSED, stableford(league)) === null)
+      .map(([id, a]) => ({ id, score: a.points }))
+      .sort((x, y) => y.score - x.score);
+    return ranked.map((r) => ({ id: r.id, groupId: null, score: r.score, rank: ranked.findIndex((o) => o.score === r.score) + 1 }));
+  };
+
+  it("p6 (no Round 1 card) is a no-return; a short card and a full card are not; a league has none", () => {
+    expect(noReturnRound(agg.get("p6")!, CLOSED, stableford(false))).toBe("r1");
+    for (const id of ["p1", "p2", "p3", "p4", "p5"]) expect(noReturnRound(agg.get(id)!, CLOSED, stableford(false)), id).toBeNull();
+    // A short card: twelve pars, six holes of nothing. Holes not played score nothing and the card stays ranked.
+    const short = aggregateStroke([card(6, "r1", [...all(4).slice(0, 12), ...new Array(6).fill(null)])], optionsFor).get("p6")!;
+    expect(noReturnRound(short, CLOSED, stableford(false))).toBeNull();
+    // CONTROL: a LEAGUE keeps its own rules: the same player with no card is not unranked.
+    expect(noReturnRound(agg.get("p6")!, CLOSED, stableford(true))).toBeNull();
+    // And a STROKE board is unchanged: a short card is still no return there.
+    expect(noReturnRound(short, CLOSED, { stableford: false, league: false })).toBe("r1");
+  });
+
+  it("the order of the five who played Round 1 is the hand totals; p6 is on none (summed with 0 he would be 5th)", () => {
+    expect(rowsFor(false).map((r) => r.id)).toEqual(["p2", "p4", "p1", "p5", "p3"]);
+    expect(rowsFor(false).map((r) => r.rank)).toEqual([1, 2, 3, 3, 5]);
+    // The league control ranks him by his points, as a league does: 67 is between 70 and 48.
+    expect(rowsFor(true).map((r) => r.id)).toEqual(["p2", "p4", "p1", "p5", "p6", "p3"]);
+  });
+
+  it("his Round 2 place among Round 2's own cards is the hand ranking (he wins nothing there but is third: 67 behind 48 and 54)", () => {
+    const r2 = aggregateStroke(CARDS.filter((c) => c.stageId === "r2"), optionsFor);
+    // R2 points by hand: p1 26, p2 48, p3 15, p4 54, p5 48, p6 67.
+    expect([...r2.entries()].sort((x, y) => y[1].points - x[1].points).map(([id]) => id)).toEqual(["p6", "p4", "p2", "p5", "p1", "p3"]);
+  });
+
+  it("the cut is the same with or without him, at a count, a percentage and a tie at the line", () => {
+    const through = (rows: CutLineRow[], rule: CutRule) => [...strokeCutOutcome(rows, rule, "ties", []).through].sort();
+    const naive = [...agg.entries()].filter(([, a]) => isRanked(a)).map(([id, a]) => ({ id, score: a.points })).sort((x, y) => y.score - x.score)
+      .map((r, _i, all2) => ({ id: r.id, groupId: null, score: r.score, rank: all2.findIndex((o) => o.score === r.score) + 1 }) as CutLineRow);
+    // Top 3 and ties: p1 and p5 are level for 3rd, so both go through (the tie at the line): four through, p6 not among them.
+    expect(through(rowsFor(false), { scope: "overall", mode: "count", count: 3, percent: 50 })).toEqual(["p1", "p2", "p4", "p5"]);
+    // Top 2: the line falls in a gap between 90 and 70.
+    expect(through(rowsFor(false), { scope: "overall", mode: "count", count: 2, percent: 50 })).toEqual(["p2", "p4"]);
+    // 40% of the five who completed the rounds is two. Counting him it would be three, the tie at the line comes in, and the answer changes.
+    const pct: CutRule = { scope: "overall", mode: "percent", count: 0, percent: 40 };
+    expect(through(rowsFor(false), pct)).toEqual(["p2", "p4"]);
+    expect(through(naive, pct), "the control: the field with him counted is cut differently").toEqual(["p1", "p2", "p4", "p5"]);
   });
 });
 

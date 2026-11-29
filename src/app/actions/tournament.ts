@@ -110,7 +110,7 @@ import { syncPlayerAccount, revokePlayerAccount } from "@/lib/services/player-ac
 import { notifyFieldChange } from "@/lib/services/field-notify";
 import { drainWaitlist, fieldLimitFor, promoteFromWaitlist } from "@/lib/services/waitlist";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
-import { fieldFactsFor, fieldRefusal, fieldVerdictFor } from "@/lib/services/field-change";
+import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } from "@/lib/services/field-change";
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { storedMatchIsOver } from "@/lib/domain/match";
 import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
@@ -2060,12 +2060,7 @@ export async function placeInFlight(playerId: string, groupId: string, remaining
 
 /** The labels of the playing rounds the Committee has closed that this player holds no card in (B152-b): the rounds he missed. */
 async function closedRoundsWithoutACard(eventId: string, playerId: string): Promise<string[]> {
-  const [stages, cards] = await Promise.all([
-    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, closedAt: true } }),
-    prisma.scorecard.findMany({ where: { eventId, playerId }, select: { stageId: true, strokes: true } }),
-  ]);
-  const played = new Set(cards.filter((c) => /[1-9]/.test(c.strokes)).map((c) => c.stageId));
-  return stages.filter((st) => isPlayingRound(st.type) && st.closedAt && !played.has(st.id)).map((st) => roundLabel(stages, st.id) || "a round");
+  return (await closedRoundsMissedBy(eventId, [playerId])).get(playerId) ?? [];
 }
 
 export async function regenGroups(
@@ -8200,11 +8195,10 @@ export async function setThirdPlace(stageId: string, on: boolean): Promise<{ ok:
  * is ordinary. That is why the column is a timestamp rather than a flag: the
  * useful question afterwards is when it was closed, not merely whether.
  *
- * What it changes: on a STROKE board a player with no card for a closed round
- * holds no position, which is the standard answer for somebody who has not
- * completed the competition. A points board is untouched — a missed week
- * already costs a Stableford player the points it was worth. See
- * `missedAClosedRound` in `services/tournament.ts`.
+ * What it changes: on a STROKE board, and on a Stableford that is not a league (B152-c), a player with no card for a
+ * closed round holds no position, which is the standard answer for somebody who has not completed the competition. A
+ * league's points board is untouched — a missed week already costs a league player the points it was worth. See
+ * `noReturnRound` (domain/stroke-agg.ts), asked by `missedAClosedRound` in `services/tournament.ts`.
  */
 export async function setRoundClosed(
   stageId: string,

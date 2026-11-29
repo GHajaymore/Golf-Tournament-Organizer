@@ -31,7 +31,7 @@ import { indexFigure } from "@/lib/domain/handicap-label";
 import { prisma } from "@/lib/db";
 import { zoneOfEvent } from "@/lib/services/club-clock";
 import { formatClock } from "@/lib/domain/locale";
-import { fieldFactsFor } from "@/lib/services/field-change";
+import { closedRoundsMissedBy, fieldFactsFor } from "@/lib/services/field-change";
 import { FIELD_CHANGES, addFlightPick, fieldBanner, fieldDoors, fieldLockSaid, flagsUnplaced, placementWindow, reserveOffered, unplacedWords } from "@/lib/domain/field-change";
 import { WithdrawnList } from "@/components/WithdrawnList";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
@@ -69,6 +69,13 @@ export default async function RegistrationPage() {
     ? fieldDoors(fieldFacts)
     : (Object.fromEntries(FIELD_CHANGES.map((c) => [c, "This tournament could not be read."])) as ReturnType<typeof fieldDoors>);
   const underWay = fieldFacts ? fieldBanner(fieldFacts) : null;
+  // The rounds each UNPLACED player holds no card in, asked only while the window is "remaining" (B152-c, QA W2): the
+  // question before placing is HIS, not the event's. The same reader the audit line uses (`closedRoundsMissedBy`).
+  const remainingWindow = fieldFacts ? placementWindow(fieldFacts) : null;
+  const missedBy =
+    remainingWindow && remainingWindow.kind === "remaining"
+      ? Object.fromEntries(await closedRoundsMissedBy(session.eventId, state.confirmed.filter((p) => !p.groupId).map((p) => p.id)))
+      : null;
   /**
    * THE UNPLACED FLAG (J04, state machine PR 7a): every confirmed player in no
    * flight, by name, where flights are a division or the pairings — said for as
@@ -244,7 +251,8 @@ export default async function RegistrationPage() {
       underWay={underWay}
       flights={state.groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) }))}
       // The rounds a late entrant has missed while one is finished and another is left (B152-b); null otherwise.
-      remainingMissed={(() => { const w = fieldFacts ? placementWindow(fieldFacts) : null; return w && w.kind === "remaining" ? [...w.missed] : null; })()}
+      remainingMissed={remainingWindow && remainingWindow.kind === "remaining" ? [...remainingWindow.missed] : null}
+      missedBy={missedBy}
       unplacedFlag={unplacedFlag}
       // Where an unplaced player is put in a flight: here, except in a cup while Players is shown (`unplacedPlacedOn`).
       placeUnplacedHere={fieldFacts ? unplacedPlacedOn(room !== null, fieldFacts.family) === "entries" : true}

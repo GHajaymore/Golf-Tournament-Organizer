@@ -149,7 +149,12 @@ handicap readers became one (counted off the diff, not the inventory). The four
   (`place-remaining`) and the late ENTRY with no published sheet
   (`lateEntryClosed`); who holds no total after a closed round is
   `noReturnRound` (`domain/stroke-agg.ts`), the one decision the standings'
-  sink and the matrix both ask. What a placement discards is `resultsTheRepairDiscards` (`regroup.ts`),
+  sink and the matrix both ask. B152-c: a Stableford that is not a league is
+  asked the same, for a round with no card at all (a short card stays ranked;
+  a league keeps its table); "is this a league" is `leagueOf`
+  (`domain/league-of.ts`, re-exported from `tournament-facts`), and the
+  placement's question names the player's OWN missed rounds
+  (`closedRoundsMissedBy`, `services/field-change.ts`). What a placement discards is `resultsTheRepairDiscards` (`regroup.ts`),
   not the event-wide scored count (that still asks a MOVE).
 - **A round's card, and the tees of a member's differential** (step 3):
   `roundCard(stage, event, venue)` in `course-resolution.ts` is the one chain

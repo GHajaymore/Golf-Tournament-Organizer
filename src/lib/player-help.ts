@@ -333,6 +333,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "You can win a round on its own.",
       "You have no total, so no cut and no overall place.",
       "The board shows Not ranked, didn't play Round 1. It is never DQ.",
+      "Stroke play and Stableford are alike: no card, no total.",
+      "In Stableford a card you began still counts, for its points.",
     ],
   },
   {

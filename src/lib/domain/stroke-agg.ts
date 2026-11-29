@@ -323,8 +323,16 @@ export function chargedHoles(
  * holes it owes (`holesOwed`, `holesToComplete`). That is every no-return — a late entrant placed for the remaining rounds,
  * a player ill on day one — and never a disqualification. His played rounds still place him in each round's own result.
  *
- * Stableford and league boards are NOT unranked here (null): a missed week costs the points it was worth (`chargedHoles`).
- * B152-c gives a non-league Stableford the same rule for a round with no card at all.
+ * STABLEFORD, NOT A LEAGUE (B152-c, the Golf Pro's Q1 ruling of 29 Nov 2026): Rule 21.1 makes Stableford a form of stroke
+ * play whose winner completes ALL rounds with the most points, so a player with NO CARD AT ALL for a closed round holds no
+ * total and no place, as in stroke play. A round never started is not a round of zero points: zero belongs to a HOLE that
+ * was played and not holed out. Not only a late entrant: everybody with no card (ill on day one, a no-show). A SHORT card
+ * stays ranked (each hole without a score is a hole of zero points, Rule 21.1), so the line is "no hole with a score", not
+ * "fewer holes than the round owes". No setting.
+ *
+ * A LEAGUE keeps its own rules, stroke or Stableford alike: weeks not played are "not played", the player stays in the
+ * table and Played tells the story (`chargedHoles`). The league flag is `leagueOf(event)`. A STROKE board is unranked by
+ * this for a short card or no card whether or not it is a league (it always was; this changes nothing there).
  *
  * REQUIRED options, no default basis: a caller that forgets says which board it is.
  */
@@ -333,6 +341,9 @@ export function noReturnRound(
   closedRounds: readonly { id: string; holesOwed: number }[],
   opts: { stableford: boolean; league: boolean },
 ): string | null {
-  if (opts.stableford) return null;
+  if (opts.stableford) {
+    if (opts.league) return null;
+    return closedRounds.find((r) => (a.holesPlayedByStage.get(r.id) ?? 0) === 0)?.id ?? null;
+  }
   return closedRounds.find((r) => (a.holesPlayedByStage.get(r.id) ?? 0) < r.holesOwed)?.id ?? null;
 }
