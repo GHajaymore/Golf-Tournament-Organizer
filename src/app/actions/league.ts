@@ -12,8 +12,8 @@ import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { drawMeeting, leagueWeekMeetings } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
-import { matchCarrierGroup } from "@/lib/services/match-carrier";
-import { REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
+import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
+import { REDRAW_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { needsTeams } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -547,11 +547,9 @@ export async function drawLeagueWeek(
     if (scored) return { ok: false, error: scored };
   }
 
-  const groupId = await matchCarrierGroup(
-    eventId,
-    stage.id,
-    `${stage.format} — Round ${stage.position + 1}`,
-  );
+  // A league week's carrier is named in the week's own word (B149); the old "Round N" name still adopts a pre-column carrier.
+  const carrierName = await carrierNamesFor(prisma, eventId, stage, true);
+  const groupId = await matchCarrierGroup(eventId, stage.id, carrierName.name, carrierName.legacy);
   const emptyHoles = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
   /**
    * THE REDRAW IS ONE TRANSACTION (B124). It used to delete the old matches and then create the new ones one by one, so a
@@ -571,7 +569,7 @@ export async function drawLeagueWeek(
   let outcome: LeagueDrawResult | null;
   try {
   outcome = await prisma.$transaction(async (tx): Promise<LeagueDrawResult | null> => {
-    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+    await lockEventFirst(tx, eventId);
     // B134: the rows are locked (in `redrawRefusalUnderLock`'s one order) before the re-check, so a tap in flight is seen.
     const completed = await refuseIfCompleted(eventId, "sides", "draw a league week", tx);
     if (completed) return completed;

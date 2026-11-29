@@ -81,12 +81,12 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
    * tournaments; it would create a second flight beside the first and split a
    * club's matches across the two. Changing it needs a migration, not an edit.
    */
-  "app/actions/teams.ts": { count: 1, reason: "Group name used as a find-or-create key" },
   // Two keys: the round's own match carrier and the play-off for third.
   "app/actions/tournament.ts": { count: 2, reason: "Group name used as a find-or-create key" },
-  // The league week draw hands `matchCarrierGroup` the same name
-  // `generateTeamMatches` uses, so a week drawn either way finds one carrier.
-  "app/actions/league.ts": { count: 1, reason: "Group name used as a find-or-create key" },
+  // B149: the ONE place the old "<format> — Round <n>" spelling lives, offered to `matchCarrierGroup` so a carrier made
+  // before `Group.stageId` is still found and adopted. Every NEW league/team carrier is named by `carrierNamesFor`
+  // from `roundOrWeekLabel` (league.ts and teams.ts no longer hand-count).
+  "lib/services/match-carrier.ts": { count: 1, reason: "Legacy carrier name: a find-and-adopt key for rows made before Group.stageId" },
 };
 
 describe("round numbers come from one place", () => {
@@ -130,6 +130,25 @@ describe("round numbers come from one place", () => {
     // …and not an honest number handed in, or a date.
     expect("Round {n}".match(HAND_COUNTED_ALL)).toBeNull();
     expect("{roundNumber(allStages, stage.id)}".match(HAND_COUNTED_ALL)).toBeNull();
+  });
+
+  it("a league week's name is `roundOrWeekLabel`'s alone: no second 'Week N' template, and the readers call the rule (B149)", () => {
+    const WEEK_TEMPLATE = /`Week \$\{|(?<![A-Za-z])Week \{[^}]*\}/;
+    const second = sourceFiles(SRC)
+      .map((f) => ({ file: relative(SRC, f).split(sep).join("/"), src: stripComments(readFileSync(f, "utf8")) }))
+      .filter(({ file, src }) => file !== "lib/domain/round-label.ts" && WEEK_TEMPLATE.test(src))
+      .map(({ file }) => file);
+    expect(second, second.join(", ")).toEqual([]);
+    // The week view reads the rule for both the strip of weeks and the open week.
+    const view = readSource("src", "lib", "services", "week-view.ts");
+    expect(view.match(/roundOrWeekLabel\(weeks, [^,]+, true\)/g) ?? []).toHaveLength(2);
+    // A new league or team carrier is named by the same rule.
+    for (const file of ["league.ts", "teams.ts"]) {
+      expect(readSource("src", "app", "actions", file), file).toMatch(/carrierNamesFor\(/);
+    }
+    // CONTROL: the pattern sees a second template.
+    expect("label: `Week ${i + 1}`").toMatch(WEEK_TEMPLATE);
+    expect("label: roundOrWeekLabel(weeks, s.id, true)").not.toMatch(WEEK_TEMPLATE);
   });
 
   it("the helper is the one place that formats the words", () => {
