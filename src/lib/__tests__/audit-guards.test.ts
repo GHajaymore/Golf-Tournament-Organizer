@@ -2737,9 +2737,9 @@ describe("the qualification numbers count the draw the tournament will make", ()
    * `bracketMode`, so it described a draw the tournament was not going to make.
    *
    * Moved rather than deleted, and split across the two files the code now
-   * occupies: the page works the numbers out, the panel prints them.
+   * occupies: the bracket's loader works the numbers out (`bracketViewFor`, since R11 lifted them off the page), the panel prints them.
    */
-  const page = readSource("src", "app", "(app)", "bracket", "page.tsx");
+  const page = readSource("src", "lib", "services", "bracket-view.ts");
   const panel = readSource("src", "components", "QualificationPanel.tsx");
 
   it("asks drawBrackets rather than halving the field", () => {

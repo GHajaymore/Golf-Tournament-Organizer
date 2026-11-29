@@ -6,6 +6,11 @@ import { savedBeforeReload } from "./save-settled";
 import { prisma, makeClub, dropClub, makeEvent, addDays, dayIn, signIn } from "./rounds-fixture";
 import { pressComplete, pressReopen } from "./end-early";
 import { withTeeTimesAs } from "./console/teeTimes";
+import { CARD_PARS } from "./rounds-fixture";
+import { openScreen } from "./console";
+import { ScoreEntryPage } from "./console/scoreEntry";
+import { LeaderboardPage } from "./console/leaderboard";
+import { watchPageErrors } from "./page-errors";
 
 const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8"));
 const league = data.league as {
@@ -359,5 +364,75 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       await context.close();
       await dropClub(mark);
     }
+  });
+});
+
+/**
+ * @redesign: THE WEEK AS A VIEW OF THE LEADERBOARD (R11). A league has two boards, the table and the week, so the leaderboard
+ * draws tabs. The secretary enters one member's card for the week on Score entry, then reads the week on the board's This week
+ * view (carrying the round asked for): the member's row in the night's results, with their gross and first place, and the
+ * standing beneath it. A week with no card yet says the member has not played.
+ *
+ * A throwaway weekly league (a zz- club, deleted after), two weeks, four members; the gross is worked from the fixture's own
+ * pars (par plus one on every hole), never assumed. Saves through the app, so the service worker is blocked. One browser
+ * context and one page, about 150 MB.
+ */
+test.describe("@redesign the league week on the leaderboard", () => {
+  test("a card entered on Score entry is read on the board's This week view, in the results and the standing", async ({ browser, baseURL }, testInfo) => {
+    test.skip(!["desktop", "phone"].includes(testInfo.project.name), "two sizes: a third seeding proves nothing more");
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    const mark = `zz-league-board-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    try {
+      const today = dayIn("");
+      const made = await makeEvent(club, "Thursday League", {
+        status: "live",
+        stages: [
+          { playedOn: today, format: "Stroke Play", scoringBasis: "gross" },
+          { playedOn: addDays(today, 7), format: "Stroke Play", scoringBasis: "gross" },
+        ],
+        players: 4,
+        event: { attendanceMode: "opt-out", leaderboardVisibility: "public" },
+      });
+      const week = made.stages[0].id;
+      const member = made.players[0];
+      const gross = CARD_PARS.reduce((sum, par) => sum + par + 1, 0);
+      await signIn(context, baseURL!, club, made.event.id);
+      const page = await context.newPage();
+      watchPageErrors(page, errors, "secretary");
+      const board = new LeaderboardPage(page);
+
+      // Before: the week is there, and the member has no card in it.
+      await board.open("week", week);
+      await expect(board.tab("This week"), "a league's board offers no This week tab").toHaveAttribute("aria-current", "page");
+      await expect(board.region().locator("tr", { hasText: gross.toString() }), "CONTROL: a gross is already in the week").toHaveCount(0);
+
+      // Where it is entered: the member's whole card, hole by hole, on Score entry.
+      await openScreen(page, ScoreEntryPage.path(week));
+      const picker = page.getByLabel("Player", { exact: true });
+      const value = await picker.locator("option", { hasText: member.name }).first().getAttribute("value");
+      await picker.selectOption(value!);
+      const full = page.getByRole("button", { name: "Full card" });
+      if (await full.count()) await full.click();
+      for (const [i, par] of CARD_PARS.entries()) await page.getByLabel(`Hole ${i + 1}, par ${par}`).fill(String(par + 1));
+      await page.getByRole("button", { name: /^Save scorecard/ }).click();
+      await expect(page.getByText(/Saved/).first()).toBeVisible({ timeout: 20_000 });
+
+      // After, on a fresh load of the board: their row in the night's results, and again in the standing.
+      await board.open("week", week);
+      await page.reload();
+      await board.region().waitFor({ state: "visible" });
+      const rows = board.region().locator("tr", { hasText: member.name });
+      await expect(rows.first(), "the member is not in the week's results").toBeVisible({ timeout: 20_000 });
+      await expect(rows.first()).toContainText(gross.toString());
+      await expect(rows.first()).toContainText("1st");
+      expect(await rows.count(), "the member is in the results but not in the standing").toBeGreaterThanOrEqual(2);
+    } finally {
+      await context.close();
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
   });
 });

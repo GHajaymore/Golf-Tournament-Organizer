@@ -31,6 +31,16 @@ import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { boardKindForRound, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
 import { BracketClient } from "@/components/BracketClient";
 import { isBracketMode, drawBrackets, type BracketMode } from "@/lib/domain";
+import type { ReactNode } from "react";
+import type { Session } from "@/lib/auth";
+import type { EventState } from "@/lib/services/tournament";
+import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
+import { weekViewFor } from "@/lib/services/week-view";
+import { bracketViewFor } from "@/lib/services/bracket-view";
+import { BracketView } from "@/components/boards/BracketView";
+import { CupView } from "@/components/boards/CupView";
+import { WeekView } from "@/components/boards/WeekView";
+import { BOARD_VIEW_LABEL, boardViews, navFlagsOf, viewAsked, type BoardView } from "@/lib/domain/board-views";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { drawsSeeded } from "@/lib/domain/draw-seeding";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -45,12 +55,106 @@ function ago(d: Date): string {
 
 export const metadata = screenMetadata("/leaderboard");
 
+/**
+ * THE BOARD, AND THE BOARDS BESIDE IT (R11). While the redesign shows the leaderboard, `?view=` asks for the bracket or the
+ * week, and tabs above the board name the views this event has (`boardViews`, the one place that decides). Switched off, the
+ * page is the default board alone and `?view=` is not read.
+ */
 export default async function LeaderboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ round?: string }>;
+  searchParams: Promise<{ round?: string; view?: string }>;
 }) {
   const { session, state: loaded } = await requireState();
+  const params = await searchParams;
+  const shown = await screensShownFor(session);
+  if (!shown.has("leaderboard")) return defaultBoard(session, loaded, params, false);
+
+  // A blind event hides every board from players until the organizer publishes, views included.
+  if (!canSeeLeaderboard(settingsOf(loaded.event), session.viewRole)) redirect("/dashboard");
+  const isStaff = session.viewRole === "admin" || session.viewRole === "assistant";
+  const flags = navFlagsOf(loaded.stages.map((s) => s.type));
+  const week = flags.isLeague ? await weekViewFor(loaded.event.id, params.round) : null;
+  const cup = flags.hasCup ? await cupBoard(loaded.event.id) : null;
+  const views = boardViews({
+    ...flags,
+    straightKnockout: isStraightKnockout(loaded.stages),
+    weekReady: week !== null,
+    cupReady: cup?.ok === true,
+  });
+  const asked = viewAsked(params.view, views);
+
+  let body: ReactNode;
+  if (asked === "bracket") {
+    // The board's bracket is read-only for everybody; staff record a result where results are entered.
+    const view = await bracketViewFor(loaded, { isStaff: false });
+    body = (
+      <>
+        {isStaff && view.koStage && (
+          <p style={{ margin: "0 0 12px" }}>
+            <Link
+              href={await keepingPreview(`/entry?round=${view.koStage.id}`)}
+              className="btn btn-secondary"
+              style={{ minHeight: 48, display: "inline-flex", alignItems: "center" }}
+            >
+              Record a result
+            </Link>
+          </p>
+        )}
+        <BracketView view={view} readOnly isStaff={false} setupMoved={false} />
+      </>
+    );
+  } else if (asked === "week" && week) {
+    body = <WeekView eventId={loaded.event.id} view={week} canManageMoney={isStaff} />;
+  } else {
+    body = await defaultBoard(session, loaded, params, true);
+  }
+
+  const tabs = await Promise.all(
+    views.map(async (v: BoardView) => {
+      const q = new URLSearchParams();
+      if (v !== "board") q.set("view", v);
+      if (params.round && (v === "board" || v === "week")) q.set("round", params.round);
+      const query = q.toString();
+      return { view: v, href: await keepingPreview(`/leaderboard${query ? `?${query}` : ""}`) };
+    }),
+  );
+
+  return (
+    <div data-leaderboard-screen="" style={{ minWidth: 0 }}>
+      {tabs.length > 1 && (
+        <nav aria-label="Boards" style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "0 0 16px", minWidth: 0 }}>
+          {tabs.map((t) => (
+            <Link
+              key={t.view}
+              href={t.href}
+              data-board-view={t.view}
+              aria-current={t.view === asked ? "page" : undefined}
+              className="btn btn-secondary"
+              style={{
+                minHeight: 48,
+                minWidth: 0,
+                display: "inline-flex",
+                alignItems: "center",
+                // The tab you are on is told by weight and its border (and `aria-current`), not by a second filled button.
+                ...(t.view === asked ? { fontWeight: 700, borderColor: "var(--color-accent-200)" } : {}),
+              }}
+            >
+              {BOARD_VIEW_LABEL[t.view]}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {body}
+    </div>
+  );
+}
+
+/**
+ * THE DEFAULT BOARD: what `/leaderboard` has always drawn, branch by branch. Lifted whole (R11) so the page can draw its tabs above it
+ * while the redesign shows the leaderboard; with the redesign off it is the whole page, as it was.
+ */
+async function defaultBoard(session: Session, loaded: EventState, params: { round?: string }, viewsOn: boolean) {
   /**
    * WHICH ROUND — the picked one, or the board's own (Ajay, 2026-09-26).
    *
@@ -59,7 +163,6 @@ export default async function LeaderboardPage({
    * `?round=` now points the board at any playing round, through the same
    * `RoundPicker` Side games uses; with none given, nothing changes.
    */
-  const params = await searchParams;
   const state = withBoardRound(loaded, params.round);
   const choices = leaderboardRounds(loaded.stages);
   const picker =
@@ -146,7 +249,8 @@ export default async function LeaderboardPage({
         <div className="page-kicker">Overview</div>
         <h1 className="page-title">Leaderboard</h1>
         <div style={{ marginTop: 16 }}>
-          <CupScoreboard board={cupResult.board} />
+          {/* The redesigned board draws the cup as the Team cup screen does: the score, the report, and the staff's Print… link. */}
+          {viewsOn ? <CupView result={cupResult} staff={session.viewRole === "admin" || session.viewRole === "assistant"} /> : <CupScoreboard board={cupResult.board} />}
         </div>
       </>
     );
