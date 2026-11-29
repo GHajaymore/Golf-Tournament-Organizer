@@ -55,6 +55,15 @@ describe("the panel and its client are mounted where the design says, and nowher
     expect("export default function P() { return <AnnouncementsPanel eventId=\"x\" />; }").not.toMatch(/announcementsPlace\(/);
   });
 
+  it("switched off, Messages returns today's page BEFORE `?tab=` is read (the query is ignored, not obeyed)", () => {
+    const src = readSource("src", "app", "(app)", "messages", "page.tsx");
+    const off = src.indexOf('announcementsPlace(shown.has("messages")) !== "messages"');
+    const read = src.indexOf("(await searchParams).tab");
+    expect(off, "the switched-off return is gone").toBeGreaterThan(-1);
+    expect(read, "the tab is no longer read from searchParams").toBeGreaterThan(-1);
+    expect(off, "?tab= is read before the switched-off return").toBeLessThan(read);
+  });
+
   it("the panel draws no heading of its own (layout.spec holds a screen to exactly one h1)", () => {
     expect(readSource("src", "components", "messages", "AnnouncementsPanel.tsx")).not.toMatch(/<h1\b/);
   });
