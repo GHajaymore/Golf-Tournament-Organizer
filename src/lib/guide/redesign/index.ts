@@ -15,6 +15,7 @@ import { EVENTS_GUIDE } from "./events";
 import { MEMBERS_GUIDE } from "./members";
 import { COURSES_GUIDE } from "./courses";
 import { CLUB_SETTINGS_GUIDE } from "./club-settings";
+import { MESSAGES_GUIDE } from "./messages";
 
 /**
  * THE GUIDE'S REDESIGN VARIANTS (R1b): each redesigned screen's PR fills in its ONE file beside this one,
@@ -37,7 +38,7 @@ export interface GuideVariant {
 /**
  * ONE FILE PER SCREEN (G1): `src/lib/guide/redesign/<screen>.ts` exports that screen's variant, or `null` until it
  * is written. A screen's PR fills in its own file and NEVER edits this registry, so no two PRs collide here.
- * The Record is keyed by `ScreenKey`, so a fifteenth screen cannot be added without a line here, and
+ * The Record is keyed by `ScreenKey`, so a sixteenth screen cannot be added without a line here, and
  * `guide-redesign.test.ts` holds every key to a file on disk.
  */
 const VARIANTS: Readonly<Record<ScreenKey, GuideVariant | null>> = {
@@ -55,6 +56,7 @@ const VARIANTS: Readonly<Record<ScreenKey, GuideVariant | null>> = {
   members: MEMBERS_GUIDE,
   courses: COURSES_GUIDE,
   clubSettings: CLUB_SETTINGS_GUIDE,
+  messages: MESSAGES_GUIDE,
 };
 
 // In `SCREEN_KEYS` order; a screen with no variant yet is skipped.

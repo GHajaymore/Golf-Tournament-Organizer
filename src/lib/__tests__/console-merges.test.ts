@@ -83,7 +83,7 @@ describe("which screens show", () => {
   });
 
   it("one key per screen of phase 1's list, and no other", () => {
-    expect([...SCREEN_KEYS]).toEqual(["home", "event", "rounds", "players", "prizes", "teeTimes", "scoreEntry", "leaderboard", "results", "money", "events", "members", "courses", "clubSettings"]);
+    expect([...SCREEN_KEYS]).toEqual(["home", "event", "rounds", "players", "prizes", "teeTimes", "scoreEntry", "leaderboard", "results", "money", "events", "members", "courses", "clubSettings", "messages"]);
     expect(Object.keys(CONSOLE_SCREENS).sort()).toEqual([...SCREEN_KEYS].sort());
     expect(Object.keys(ROOMS).sort()).toEqual([...SCREEN_KEYS].sort());
   });
@@ -213,9 +213,9 @@ describe("a door moves only when every job behind it has a home its people may o
         checked++;
       }
     }
-    // Fifteen doors, 30 role-and-door pairs (R12 added closing a round): a sweep over nothing would pass everything above.
-    expect(Object.keys(DOOR_JOBS)).toHaveLength(15);
-    expect(checked).toBe(30);
+    // Sixteen doors, 32 role-and-door pairs (R12 added closing a round, R13 the announcements): a sweep over nothing would pass everything above.
+    expect(Object.keys(DOOR_JOBS)).toHaveLength(16);
+    expect(checked).toBe(32);
   });
 
   it("the old doors name every role that may open them today (only a player's own group games are kept back)", () => {

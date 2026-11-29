@@ -394,15 +394,16 @@ describe("the redesign's screens in the menu", () => {
     const flat = navForRole("admin", undefined, EVERYTHING);
     const menu = merged("admin", flat);
     expect(menu.flatMap((s) => s.items)).toHaveLength(18);
-    // Three doors retire into rooms the menu already has (This week → Leaderboard, Print kit → Tee times
-    // & draw, Side games → Money); three are re-pointed (Bracket, Helpers, Courses); two rooms are new.
+    // Four doors retire into rooms the menu already has (This week → Leaderboard, Print kit → Tee times
+    // & draw, Side games → Money, Announcements → Messages); three are re-pointed (Bracket, Helpers,
+    // Courses); two rooms are new.
     expect(destinations(flat)).toHaveLength(28);
     expect(destinations(menu)).toEqual(
-      [...destinations(flat).filter((p) => !["/access", "/bracket", "/group-games", "/print", "/week"].includes(p)), "/courses", "/money"].sort(),
+      [...destinations(flat).filter((p) => !["/access", "/announcements", "/bracket", "/group-games", "/print", "/week"].includes(p)), "/courses", "/money"].sort(),
     );
     const beneath = Object.fromEntries(menu.flatMap((s) => s.items).filter((i) => i.children).map((i) => [i.label, i.children!.map((c) => `${c.label} ${c.href}`)]));
     expect(beneath).toEqual({
-      Messages: ["Announcements /announcements"],
+      // Messages holds no child now: its Announcements door moved into it as a tab (R13), so the entry retired.
       // In setup's one order (`SETUP_ORDER`), which puts the cup's teams before Teams & pairs.
       Players: ["Entries /registration", "Team cup /cup", "Teams & pairs /teams", "Flights /grouping"],
       Leaderboard: ["Bracket /leaderboard?view=bracket"],
