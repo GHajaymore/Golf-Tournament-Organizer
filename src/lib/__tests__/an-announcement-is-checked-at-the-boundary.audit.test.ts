@@ -147,17 +147,25 @@ describe("an announcement is checked at the boundary", () => {
 
   it("the post after the hour's budget is refused with a time to wait, and writes no row", async () => {
     const limit = RATE_LIMITS["announcement-post"].limit;
-    for (let i = 0; i < limit; i++) {
-      expect(await addAnnouncement(`${MARK} notice ${i}`, ""), `post ${i + 1}`).toEqual({ ok: true });
+    // THE CLOCK IS PINNED: the budget is a fixed hourly bucket, so a run crossing the top of an hour would put the
+    // last post in a new bucket and go red on the clock, not the app. Every call sees this one instant.
+    const instant = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(instant);
+    try {
+      for (let i = 0; i < limit; i++) {
+        expect(await addAnnouncement(`${MARK} notice ${i}`, ""), `post ${i + 1}`).toEqual({ ok: true });
+      }
+      expect(await rows()).toBe(limit);
+      const refused = await addAnnouncement(`${MARK} one too many`, "");
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) {
+        expect(refused.error).toMatch(/^You have posted several announcements this hour\. Wait \d+ (seconds?|minutes?) before posting another\.$/);
+        expect(refused.error).not.toMatch(/closed/i);
+      }
+      expect(await rows()).toBe(limit);
+    } finally {
+      clock.mockRestore();
     }
-    expect(await rows()).toBe(limit);
-    const refused = await addAnnouncement(`${MARK} one too many`, "");
-    expect(refused.ok).toBe(false);
-    if (!refused.ok) {
-      expect(refused.error).toMatch(/^You have posted several announcements this hour\. Wait \d+ (seconds?|minutes?) before posting another\.$/);
-      expect(refused.error).not.toMatch(/closed/i);
-    }
-    expect(await rows()).toBe(limit);
   });
 
   it("pin and delete take the same id check: a wrong type is refused and touches nothing", async () => {
