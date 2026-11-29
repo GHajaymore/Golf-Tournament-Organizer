@@ -156,13 +156,31 @@ describe("a busy Event lock refuses the whole press (B145)", () => {
       inject.busy = true;
       const busy = await addSignup({ name: `${TAG} late`, handicap: 10, flightId: f.flightB }).finally(() => (inject.busy = false));
       // (An entry with no email also hears that round codes are on: a separate sentence, said after.)
-      const sentence = `${TAG} late is in the field but not placed in a flight yet: the tournament was busy. Place them in a flight from Entries (or from Flights once matches are scored), then in a group on the Tee sheet.`;
+      const sentence = `${TAG} late is in the field but not placed in a flight yet: the tournament was busy. Place them in a flight from Entries, then in a group on the Tee sheet.`;
       expect(busy).toMatchObject({ ok: true });
       expect((busy as { said: string }).said.startsWith(sentence)).toBe(true);
       expect((busy as { said: string }).said).not.toMatch(/Put them in a group on the Tee sheet\./);
       expect((busy as { said: string }).said).not.toMatch(/are drawn/);
       const late = await prisma.player.findFirstOrThrow({ where: { eventId: f.eventId, name: `${TAG} late` } });
       expect(late.groupId).toBeNull();
+    } finally {
+      await cleanup();
+    }
+  }, 40000);
+
+  it("once a score is in, the busy add says plainly that they cannot be placed (no screen can), not 'from Entries' or 'from Flights'", async () => {
+    await cleanup();
+    const f = await makeEvent();
+    session.eventId = f.eventId;
+    try {
+      await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageId, playerId: f.a1, strokes: JSON.stringify([4, ...new Array(17).fill(null)]) } });
+      inject.busy = true;
+      const busy = await addSignup({ name: `${TAG} late`, handicap: 10, flightId: f.flightB }).finally(() => (inject.busy = false));
+      const sentence = `${TAG} late is in the field, but the tournament was busy and scores are now in, so they cannot be placed in a flight: they have no matches drawn and no place in a flight's standings until the flights are made again, which discards the scored matches.`;
+      expect(busy).toMatchObject({ ok: true });
+      expect((busy as { said: string }).said.startsWith(sentence)).toBe(true);
+      expect((busy as { said: string }).said).not.toMatch(/from Entries|from Flights/);
+      expect((await prisma.player.findFirstOrThrow({ where: { eventId: f.eventId, name: `${TAG} late` } })).groupId).toBeNull();
     } finally {
       await cleanup();
     }

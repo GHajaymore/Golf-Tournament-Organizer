@@ -817,6 +817,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   const status = placed.status;
   let inFlight = !!flightId && status === "confirmed";
   let notDrawn = false;
+  let scoredAlready = false;
   /**
    * THEIR MATCHES, DRAWN (the re-draw, panel Q3): in a round robin the flight
    * decides who they play, so a late entrant placed in one is given a match
@@ -832,6 +833,9 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
       await prisma.player.update({ where: { id: placedId }, data: { groupId: null } });
       inFlight = false;
       notDrawn = true;
+      // Once any score is in, Entries refuses to place them (`placeInFlight`) and the Flights board lists no unplaced
+      // entrant, so the words must not send anybody there: see the sentence below.
+      scoredAlready = (await scoredMatchCount(eventId)) > 0;
     }
   }
   await syncPlayerAccount(eventId, clean, cleanEmail);
@@ -847,7 +851,9 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   await refresh();
   // ONE TRUE SENTENCE when the flight could not be taken (busy): the verdict's "matches are drawn" and the flight are not said.
   const late = notDrawn
-    ? `${clean} is in the field but not placed in a flight yet: the tournament was busy. Place them in a flight from Entries (or from Flights once matches are scored)${isLaunched(event.status) ? ", then in a group on the Tee sheet" : ""}.`
+    ? scoredAlready
+      ? `${clean} is in the field, but the tournament was busy and scores are now in, so they cannot be placed in a flight: they have no matches drawn and no place in a flight's standings until the flights are made again, which discards the scored matches.`
+      : `${clean} is in the field but not placed in a flight yet: the tournament was busy. Place them in a flight from Entries${isLaunched(event.status) ? ", then in a group on the Tee sheet" : ""}.`
     : reserve
       ? reserveWords(clean)
       : lateEntryWords(event.status, clean, status, verdict.ok ? verdict.warn : null, flightName);
