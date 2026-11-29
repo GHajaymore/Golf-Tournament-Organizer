@@ -50,7 +50,7 @@ function writers(): string[] {
 
 /** Each writer, and the field change or scope it asks. */
 const ALLOWED: Readonly<Record<string, string>> = {
-  "app/actions/tournament.ts: intoFlight": "move-flight / place-in-flight (the one field rule)",
+  "lib/services/regroup.ts: repairPlayerPairings": "move-flight / place-in-flight (the one field rule, asked in intoFlight): the move is written in the repair's own locked transaction (B145)",
   "app/actions/tournament.ts: addSignup": "add-to-flight (the add form's flight)",
   "app/actions/cup.ts: setCupPlayerTeam": "the cup scope and the lineup check",
   "app/actions/match-setup.ts: createMatch": "a head-to-head match's own carrier flight, for the player it makes",
@@ -62,7 +62,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
 describe("who writes Player.groupId", () => {
   it("the allow-list is not empty and names the flight mover", () => {
     expect(Object.keys(ALLOWED).length).toBeGreaterThan(0);
-    expect(Object.keys(ALLOWED)).toContain("app/actions/tournament.ts: intoFlight");
+    expect(Object.keys(ALLOWED)).toContain("lib/services/regroup.ts: repairPlayerPairings");
   });
 
   it("every writer is one named here, and every name here still writes", () => {
