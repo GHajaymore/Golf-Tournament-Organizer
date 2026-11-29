@@ -268,17 +268,21 @@ describe("late entries close at Round 1's last published tee time, by the club's
     expect(res.ok).toBe(true);
   });
 
-  it("with the sheet unpublished, the first card closes it again (PR A)", async () => {
+  it("with the sheet unpublished, the first card closes nothing: only a CLOSED round does (B152-b, Golf Pro Q2)", async () => {
     await as(assistantId, medal);
     await prisma.stage.update({ where: { id: stageId }, data: { teeSheetPublished: false } });
     try {
-      const res = await addSignup({ name: `${TAG} after-card`, email: at("after-card"), handicap: 20 });
+      const open = await addSignup({ name: `${TAG} after-card`, email: at("after-card"), handicap: 20 });
+      expect(open.ok, open.error).toBe(true);
+      await prisma.player.deleteMany({ where: { eventId: medal, email: at("after-card") } });
+      await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+      const res = await addSignup({ name: `${TAG} after-close`, email: at("after-close"), handicap: 20 });
       expect(res).toEqual({
         ok: false,
-        error: "The first card of Round 1 is in, so late entries are closed. To add someone anyway, an Organizer can make a committee correction to the field on the dashboard.",
+        error: "Late entries are closed. Round 1 is finished, so no round is left. An Organizer can open the field with a committee correction.",
       });
     } finally {
-      await prisma.stage.update({ where: { id: stageId }, data: { teeSheetPublished: true } });
+      await prisma.stage.update({ where: { id: stageId }, data: { teeSheetPublished: true, closedAt: null } });
     }
   });
 });
