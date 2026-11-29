@@ -68,7 +68,7 @@ test.describe("shotgun over 144", () => {
             .poll(
               async () => {
                 const row = await prisma.stage.findUnique({ where: { id: round }, select: { teeSheet: true } });
-                return (JSON.parse(row?.teeSheet ?? "{}").groups ?? []).length;
+                return (JSON.parse(row?.teeSheet || "{}").groups ?? []).length;
               },
               { timeout: 30_000, message: "the sheet was not saved" },
             )
@@ -77,7 +77,7 @@ test.describe("shotgun over 144", () => {
 
         await test.step("every start label on the saved sheet is its own, and the extra groups are C", async () => {
           const row = await prisma.stage.findUnique({ where: { id: round }, select: { teeSheet: true } });
-          const groups = JSON.parse(row?.teeSheet ?? "{}").groups as { startHole: number; half?: string; playerIds: string[] }[];
+          const groups = JSON.parse(row?.teeSheet || "{}").groups as { startHole: number; half?: string; playerIds: string[] }[];
           const labels = groups.map((g) => `${g.startHole}${g.half ?? ""}`);
           expect(new Set(labels).size, "a start label appears twice").toBe(labels.length);
           expect(labels).toContain("1C");
