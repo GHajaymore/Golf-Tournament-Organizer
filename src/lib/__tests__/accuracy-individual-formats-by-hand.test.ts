@@ -117,7 +117,7 @@ describe("Stableford (Rule 21.1b): 0, 1, 2, 3, 4, 5 points for net 2-over-or-wor
   });
 });
 
-describe("Modified Stableford (Rule 21.1b's committee option; the scale the app states: 8/5/2/0/-1/-3)", () => {
+describe("Modified Stableford (Committee Procedures, Section 9A; the scale the app states: 8/5/2/0/-1/-3)", () => {
   it("each step of the table, with no floor", () => {
     expect([1, 2, 3, 4, 5, 6, 9].map((g) => modifiedStablefordForHole(g, 4, 0))).toEqual([8, 5, 2, 0, -1, -3, -3]);
   });
