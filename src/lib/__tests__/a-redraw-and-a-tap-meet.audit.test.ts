@@ -58,7 +58,9 @@ const { generateTeamMatches, autoDrawTeams } = await import("@/app/actions/teams
 const EMPTY = JSON.stringify(new Array(18).fill(null));
 const TAPPED = JSON.stringify(["A", ...new Array(17).fill(null)]);
 const ONE_STROKE = JSON.stringify([4, ...new Array(17).fill(null)]);
-const REFUSAL = /^(Round|Week) [0-9]+ has scores — clear them on Score entry first[.]$/;
+// The word each fixture deserves: a league fixture names its round a Week, every other event a Round (B133).
+const refusalFor = (door: "drawLeagueWeek" | "generateTeamMatches" | "autoDrawTeams") =>
+  new RegExp(`^${door === "drawLeagueWeek" ? "Week" : "Round"} [0-9]+ has scores — clear them on Score entry first[.]$`);
 
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -239,7 +241,7 @@ for (const door of DOORS) {
         expect(await waitBlockedBy(holderPid, /FOR UPDATE/i)).toMatch(/FOR UPDATE/i);
         tap.release();
         await tap.done;
-        expect(await redraw).toEqual({ ok: false, error: expect.stringMatching(REFUSAL) });
+        expect(await redraw).toEqual({ ok: false, error: expect.stringMatching(refusalFor(door)) });
         expect(await s.ids()).toEqual(before);
         expect((await prisma.match.findUniqueOrThrow({ where: { id: s.matchId } })).holes).toBe(TAPPED);
       } finally {
@@ -291,7 +293,7 @@ for (const door of ["drawLeagueWeek", "generateTeamMatches"] as const) {
         expect(await waitBlockedBy(holderPid, /MatchScorecard/)).toMatch(/FOR UPDATE/i);
         write.release();
         await write.done;
-        expect(await redraw).toEqual({ ok: false, error: expect.stringMatching(REFUSAL) });
+        expect(await redraw).toEqual({ ok: false, error: expect.stringMatching(refusalFor(door)) });
         expect(await s.ids()).toEqual(before);
         expect((await prisma.matchScorecard.findUniqueOrThrow({ where: { id: card.id } })).strokes).toBe(ONE_STROKE);
       } finally {
@@ -316,7 +318,7 @@ describe("autoDrawTeams: a team card inserted in flight", () => {
       expect(await waitBlockedBy(holderPid, /"(Event|Team)"/)).toMatch(/FOR UPDATE/i);
       write.release();
       await write.done;
-      expect(await redraw).toEqual({ ok: false, error: expect.stringMatching(REFUSAL) });
+      expect(await redraw).toEqual({ ok: false, error: expect.stringMatching(refusalFor("autoDrawTeams")) });
       expect(await s.ids()).toEqual(before);
     } finally {
       write.release();
