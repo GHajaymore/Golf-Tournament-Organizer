@@ -1,0 +1,56 @@
+/**
+ * THE WORDS THE BOARD'S BRACKET SAYS AROUND THE DRAW (R11; the Golf Pro's ruling B150-GP and B150-D3b, 29 Nov). NO DIRECTIVE: pure, so
+ * `BracketView` draws them and a unit test reads them, and a staff instruction can never reach a player by a second copy of a sentence.
+ *
+ * A player reads only the golf: who plays whom, that it is still to be played, who won. Where a result is entered or where set-up
+ * went is staff's to know, and is said only to staff.
+ */
+
+/** Said over a draw made from a qualifying round that is still being played: the names and pairings change with the next card. */
+export const PROVISIONAL_WORDS = "Provisional: qualifying is still being played, and this draw changes with every score.";
+
+/**
+ * Two or more level for the last qualifying place: the draw cannot say who is through, and the board names neither as through.
+ * `groups` is one list of names per place at the line (per flight, or the one overall line).
+ */
+export function levelAtTheLineWords(groups: readonly (readonly string[])[]): string[] {
+  return groups
+    .filter((g) => g.length > 1)
+    .map(
+      (g) =>
+        `${g.join(", ")} are level for the last qualifying place. Neither is through until the tie is settled, by a play-off or the club's countback, and the draw below may change.`,
+    );
+}
+
+/** The players level at the line, from rows in finishing order: nobody unless the row at the line and the one after it share a place. */
+export function levelAtTheLine(rows: ReadonlyArray<{ name: string; rank: number | null | undefined }>, places: number): string[] {
+  if (places <= 0 || rows.length <= places) return [];
+  const last = rows[places - 1];
+  const next = rows[places];
+  if (last.rank == null || last.rank !== next.rank) return [];
+  return rows.filter((r) => r.rank === last.rank).map((r) => r.name);
+}
+
+export interface ThirdPlaceFacts {
+  /** The two beaten semi-finalists, once both semi-finals have a winner. */
+  pairing: { a: string; b: string } | null;
+  /** The play-off is made as a match. */
+  made: boolean;
+  /** Its state and winner, when it is made (`thirdPlaceCard`). */
+  card: { state: "to-play" | "under-way" | "decided"; winnerName: string; loserName: string } | null;
+}
+
+/**
+ * The play-off for third, in words. `lines[0]` is the pairing (or who plays off), the rest say where it stands. Staff's lines name the
+ * screen to make it on (`makeOn`, the one `/bracket` works out) and the one to enter it on; a player's never do.
+ */
+export function thirdPlaceWords(f: ThirdPlaceFacts, who: { isStaff: boolean; makeOn: string }): { pairing: string; lines: string[] } {
+  const pairing = f.pairing ? `${f.pairing.a} v ${f.pairing.b}` : "The two beaten semi-finalists";
+  if (f.card?.state === "decided" && f.card.winnerName) {
+    return { pairing: `${f.card.winnerName} beat ${f.card.loserName}`, lines: [`Third: ${f.card.winnerName}.`] };
+  }
+  if (!f.pairing) return { pairing, lines: ["They play off for third once both semi-finals have a winner."] };
+  if (!who.isStaff) return { pairing, lines: [f.card?.state === "under-way" ? "Play-off for third, under way." : "Play-off for third, to be played."] };
+  if (f.made) return { pairing, lines: ["The play-off is made. Its result goes in on Score entry."] };
+  return { pairing, lines: [`Make the play-off on ${who.makeOn}, then enter its result on Score entry.`] };
+}

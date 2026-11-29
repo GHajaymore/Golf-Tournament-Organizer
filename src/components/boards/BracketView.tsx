@@ -5,6 +5,7 @@ import { QualificationPanel } from "@/components/QualificationPanel";
 import { byeLine } from "@/lib/domain/bracket";
 import { keepingPreview } from "@/lib/services/screens-shown";
 import type { BracketViewData } from "@/lib/services/bracket-view";
+import { PROVISIONAL_WORDS, levelAtTheLineWords, thirdPlaceWords } from "@/lib/domain/bracket-board-words";
 
 /**
  * THE BRACKET'S READ HALF (R11): the draw, the play-off for third, the two sentences about byes and flights, and the
@@ -51,6 +52,18 @@ export async function BracketView({
         </p>
       )}
       {lead}
+      {/* The draw says what it is: made from part of the qualifying (the names change with every score), and a tie for the last
+          place that nobody has settled. Both are golf, so everybody reads them (the Golf Pro, B150-GP G1 and G2). */}
+      {view.provisional && (
+        <p data-bracket-provisional="" role="note" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, maxWidth: "62ch", fontWeight: 600 }}>
+          {PROVISIONAL_WORDS}
+        </p>
+      )}
+      {levelAtTheLineWords(view.levelAtLine).map((words) => (
+        <p key={words} data-bracket-level="" role="note" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, maxWidth: "62ch" }}>
+          {words}
+        </p>
+      ))}
       <BracketClient
         winners={view.winners}
         consolation={view.consolation}
@@ -73,21 +86,24 @@ export async function BracketView({
         seeded={view.seeded}
         awaitingFlights={view.awaitingFlights}
       />
-      {third && (
-        <div className="card elev-sm" style={{ marginTop: 16, gap: 4 }}>
-          <span className="card-kicker">Third place</span>
-          <p style={{ fontSize: 14, margin: 0 }}>
-            {third.pairing ? `${third.pairing.a.name} v ${third.pairing.b.name}` : "The two beaten semi-finalists"}
-          </p>
-          <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-            {third.made
-              ? "The play-off is made. Its result goes in on Score entry."
-              : third.pairing
-                ? `Make the play-off on ${(playOffOnTeeTimes ?? setupMoved) ? "Tee times & draw" : "the knockout's card on Rounds & formats"}, then enter its result on Score entry.`
-                : "They play off for third once both semi-finals have a winner."}
-          </p>
-        </div>
-      )}
+      {third && (() => {
+        // A player reads only the golf (B150-D3b); staff are told the screen to make the play-off on and the one to enter it on.
+        const words = thirdPlaceWords(
+          { pairing: third.pairing ? { a: third.pairing.a.name, b: third.pairing.b.name } : null, made: third.made, card: third.card },
+          { isStaff, makeOn: (playOffOnTeeTimes ?? setupMoved) ? "Tee times & draw" : "the knockout's card on Rounds & formats" },
+        );
+        return (
+          <div className="card elev-sm" data-third-place="" style={{ marginTop: 16, gap: 4 }}>
+            <span className="card-kicker">Third place</span>
+            <p style={{ fontSize: 14, margin: 0 }}>{words.pairing}</p>
+            {words.lines.map((line) => (
+              <p key={line} className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+                {line}
+              </p>
+            ))}
+          </div>
+        );
+      })()}
       {straight && isStaff && mode !== "flights" && (
         <p className="text-muted" style={{ fontSize: 13, marginTop: 16, maxWidth: "62ch", lineHeight: 1.5 }}>
           No qualifying round comes before this bracket, so everyone in the field is in the draw

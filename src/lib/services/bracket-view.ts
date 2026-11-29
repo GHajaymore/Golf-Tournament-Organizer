@@ -13,6 +13,8 @@ import { resolveThirdPlace } from "@/lib/domain/third-place";
 import { drawsSeeded, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
+import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
+import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
 
 /**
  * WHAT THE BRACKET'S READ HALF DRAWS (R11), loaded once for the two places that draw it: the Bracket screen
@@ -56,8 +58,39 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
       ? {
           ...resolveThirdPlace(state.brackets.winners),
           made: (await prisma.match.count({ where: { eventId, stageId: koStage.id, round: 0 } })) > 0,
+          /** The play-off as a match, once made: its state and, once decided, who won (so the board can say who finished third). */
+          card: (() => {
+            const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? "A player no longer in the field";
+            const c = thirdPlaceCard(state.matches, nameOf);
+            if (!c) return null;
+            const other = c.winnerId === c.a.id ? c.b : c.a;
+            return { state: c.state, winnerName: c.winnerId ? nameOf(c.winnerId) : "", loserName: c.winnerId ? other.name : "" };
+          })(),
         }
       : null;
+  /**
+   * WHILE QUALIFYING IS STILL BEING PLAYED the draw is made from part of it: real names and pairings that change with the next card
+   * (the Golf Pro, B150-GP G1). A straight knockout has nothing before it, and a settled qualifying race is not provisional.
+   */
+  const provisional = !isStraightKnockout(state.stages) && qualifyingWasPlayed(state.stages, state.roundsWithResults) && !state.qualifyingSettled;
+  /**
+   * LEVEL FOR THE LAST QUALIFYING PLACE (G2): the knockout's line is the first N of the standings, and two who share the last place
+   * are not decided by it. Named, one list per line (the one overall line, or each flight's), and only while the draw can still move.
+   */
+  const levelAtLine: string[][] = (() => {
+    if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
+    const named = (s: { player: { name: string }; rank: number | null }) => ({ name: s.player.name, rank: s.rank });
+    if (state.event.qualifyMode === "overall") {
+      const rows = state.qualifiesOnCards ? state.strokeStandings.map(named) : state.overall.map(named);
+      return [levelAtTheLine(rows, state.event.qualifyOverall)];
+    }
+    return state.groups.map((g) => {
+      const rows = state.qualifiesOnCards
+        ? state.strokeStandings.filter((s) => s.player.groupId === g.id).map(named)
+        : (state.groupStandings.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
+      return levelAtTheLine(rows, state.event.qualifyPerGroup);
+    });
+  })();
   /**
    * THE PLAY-BY DATES (the panel, 2026-10-23): each round's date from the knockout's own round, worded the club's way and
    * judged "Overdue" against the club's day.
@@ -198,6 +231,8 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     qualifyingPlayed,
     koStage,
     third,
+    provisional,
+    levelAtLine,
     locale,
     playByDates,
     playBy,

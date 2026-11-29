@@ -222,6 +222,8 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       }
       await prisma.scorecard.updateMany({ where: { stageId: stages[0].id }, data: { status: "approved" } });
       const koRound = stages[1].id;
+      // The play-off for third is on, so the board has a third-place card to word for staff and for a player.
+      await prisma.stage.update({ where: { id: koRound }, data: { thirdPlace: true } });
 
       await signIn(secretary, baseURL!, club, event.id);
       const page = await secretary.newPage();
@@ -239,6 +241,13 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       await expect
         .poll(async () => (await prisma.bracketWinner.findMany({ where: { eventId: event.id } })).length, { message: "the winner was not stored" })
         .toBe(1);
+      // The other semi-final too, so the two beaten semi-finalists are known and the third-place card has a pairing.
+      const row2 = page.locator('[data-tie="winners-0-1"]');
+      await row2.getByRole("button", { name: / won$/ }).first().click();
+      await expect(row2.getByRole("status")).toContainText("goes through", { timeout: 20_000 });
+      await expect
+        .poll(async () => (await prisma.bracketWinner.findMany({ where: { eventId: event.id } })).length, { message: "the second winner was not stored" })
+        .toBe(2);
 
       // 2. The board's Bracket view, on a fresh load: the winner is in the Final's seat, and nothing on it can be pressed.
       const board = new LeaderboardPage(page);
@@ -250,6 +259,11 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       await expect(board.tab("Board")).toBeVisible();
       await expect(board.tie("winners-1-0"), "the winner is not in the Final").toContainText(winner);
       await expect(board.region().getByRole("heading", { name: "How this draw was seeded" }), "staff lost the qualification audit").toBeVisible();
+      // The draw says it is made from part of the qualifying (every card is in, no round is closed), and staff are told where the play-off is made.
+      await expect(board.region().locator("[data-bracket-provisional]"), "a draw made while qualifying is open says nothing about it").toContainText("Provisional: qualifying is still being played");
+      await expect(board.region().locator("[data-third-place]")).toContainText("Score entry");
+      await expect(board.region().locator("[data-bracket-provisional]")).not.toContainText("Manage");
+      await expect(board.region().getByText("Manage", { exact: true }), "a read-only board is kicked Manage").toHaveCount(0);
       await expect(board.region().locator("button.bracket-seat"), "the board's bracket offers a winner to press").toHaveCount(0);
       await expect(board.region().getByRole("textbox", { name: /^Result of / }), "the board's bracket offers a margin box").toHaveCount(0);
 
@@ -292,6 +306,13 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       const theirs = new LeaderboardPage(phone);
       await theirs.open("bracket");
       await expect(theirs.tie("winners-1-0")).toContainText(winner);
+      // A player reads the golf and nothing about where results are entered or set-up is made (the Golf Pro, B150-D3b).
+      await expect(theirs.region().locator("[data-bracket-provisional]")).toContainText("Provisional: qualifying is still being played");
+      await expect(theirs.region().locator("[data-third-place]")).toContainText("Play-off for third, to be played.");
+      for (const staffWord of ["Score entry", "Rounds & formats", "Tee times & draw", "Make the play-off"]) {
+        await expect(theirs.region(), `a player was told "${staffWord}"`).not.toContainText(staffWord);
+      }
+      await expect(theirs.region().getByText("Manage", { exact: true }), "a read-only board is kicked Manage").toHaveCount(0);
       await expect(theirs.region().getByRole("heading", { name: "How this draw was seeded" }), "a player was shown the qualification audit").toHaveCount(0);
       await expect(theirs.region().locator("button.bracket-seat")).toHaveCount(0);
       await expect(theirs.region().getByRole("link", { name: "Record a result" })).toHaveCount(0);
