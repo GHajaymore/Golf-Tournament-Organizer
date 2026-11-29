@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -104,49 +104,29 @@ export function stripComments(src: string): string {
  */
 export function readSource(...parts: string[]): string {
   const path = join(process.cwd(), ...parts);
-  return cached(SOURCE, path, () => stripComments(readFileSync(path, "utf8")));
+  return cached("s:" + path, path, () => stripComments(readFileSync(path, "utf8")));
 }
 
 /**
- * One read per file per worker (B111). The whole-source sweeps each walk the tree, and a full parallel
- * run on a busy machine took the repeated walks past the 30 s deadline. An entry is kept only while the
- * file's size and modified time are unchanged, so a test that rewrites a file (a planted violation, a
- * temp copy) is always shown the file as it is now: what a guard SEES is what the uncached read returned.
+ * One read per file per worker (B111): whole-source sweeps walk src many times, and a loaded full run
+ * took the repeated reads past the 30 s deadline. An entry is served only while the file's size,
+ * modified time and change time (all to the nanosecond) and inode are unchanged, AND only for a file
+ * last written more than two seconds before it was cached: a rewrite inside the clock's resolution
+ * (ext4 stamps in jiffies, so two writes a few ms apart can share a time) is never trusted, the same
+ * "racy" rule git applies to its index. A file that was just written is simply read again.
  */
-type Entry = { size: number; mtimeMs: number; text: string };
-const SOURCE = new Map<string, Entry>();
-const VERBATIM = new Map<string, Entry>();
-function cached(store: Map<string, Entry>, path: string, make: () => string): string {
-  const st = statSync(path);
-  const hit = store.get(path);
-  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.text;
+type Entry = { key: string; text: string };
+const MEMO = new Map<string, Entry>();
+const SETTLED_MS = 2000;
+function cached(id: string, path: string, make: () => string): string {
+  const st = statSync(path, { bigint: true });
+  const key = [st.size, st.mtimeNs, st.ctimeNs, st.ino].join(":");
+  const hit = MEMO.get(id);
+  if (hit && hit.key === key) return hit.text;
   const text = make();
-  store.set(path, { size: st.size, mtimeMs: st.mtimeMs, text });
+  if (Date.now() - Number(st.mtimeMs) > SETTLED_MS) MEMO.set(id, { key, text });
+  else MEMO.delete(id);
   return text;
-}
-
-/**
- * Every .ts/.tsx file under the given roots (repository-relative, forward slashes, sorted), walked
- * once per worker and remembered. For a sweep that needs the list; read each file with readSource.
- */
-const WALKS = new Map<string, string[]>();
-export function allSources(...roots: string[]): string[] {
-  const key = roots.join("|");
-  const hit = WALKS.get(key);
-  if (hit) return hit;
-  const out: string[] = [];
-  const walk = (dir: string) => {
-    for (const e of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {
-      if (e.name === "node_modules" || e.name === ".next") continue;
-      const rel = `${dir}/${e.name}`;
-      if (e.isDirectory()) walk(rel);
-      else if (/\.(ts|tsx)$/.test(e.name)) out.push(rel);
-    }
-  };
-  for (const r of roots) walk(r);
-  out.sort();
-  WALKS.set(key, out);
-  return out;
 }
 
 /**
@@ -158,5 +138,5 @@ export function allSources(...roots: string[]): string[] {
  */
 export function readVerbatim(...parts: string[]): string {
   const path = join(process.cwd(), ...parts);
-  return cached(VERBATIM, path, () => readFileSync(path, "utf8"));
+  return cached("v:" + path, path, () => readFileSync(path, "utf8"));
 }
