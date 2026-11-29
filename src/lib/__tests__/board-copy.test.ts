@@ -100,7 +100,7 @@ describe("what the board says under the table", () => {
   });
 
   it("the console board passes its own net-ness from the unit caption", () => {
-    expect(readSource("src", "app", "(app)", "leaderboard", "page.tsx")).toMatch(
+    expect(readSource("src", "app", "(app)", "leaderboard", "default-board.tsx")).toMatch(
       /netToPar: unitIsNet\(state\.strokeUnitLabel\)/,
     );
   });
@@ -136,7 +136,7 @@ describe("a tournament board says only what this tournament has", () => {
   }
 
   it("the console board passes both from the event's own state", () => {
-    const src = readSource("src", "app", "(app)", "leaderboard", "page.tsx");
+    const src = readSource("src", "app", "(app)", "leaderboard", "default-board.tsx");
     expect(src).toMatch(/flighted: state\.groups\.length > 1/);
     expect(src).toMatch(/advancing: state\.advancingIds\.size > 0/);
   });
@@ -162,7 +162,7 @@ describe("what the board stops printing altogether", () => {
  * thing is decoration.
  */
 describe("where the board gets its answer", () => {
-  const page = () => readSource("src", "app", "(app)", "leaderboard", "page.tsx");
+  const page = () => readSource("src", "app", "(app)", "leaderboard", "default-board.tsx");
 
   it("reads the round's shape, the same way /entry and /dashboard do", () => {
     expect(page()).toMatch(/isMatch\(state\.event\.shape\)/);

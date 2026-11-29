@@ -1495,7 +1495,7 @@ describe("every screen that shows results makes the same branch", () => {
    * screen calling `standingRows` has to have asked.
    */
   const SCREENS = [
-    join("app", "(app)", "leaderboard", "page.tsx"),
+    join("app", "(app)", "leaderboard", "default-board.tsx"),
     join("app", "(app)", "reports", "page.tsx"),
     // The public board CACHES its read, so the branch travels with the
     // computation into the service rather than staying on the page — both
@@ -2221,7 +2221,7 @@ describe("a round's card is narrowed in exactly one place", () => {
    * on this list until it was deleted as unreachable.
    */
   const CARD_RESOLVERS = [
-    "src/app/(app)/leaderboard/page.tsx",
+    "src/app/(app)/leaderboard/default-board.tsx",
     "src/app/(app)/reports/page.tsx",
     "src/lib/services/live-board.ts",
     "src/lib/services/expenses.ts",

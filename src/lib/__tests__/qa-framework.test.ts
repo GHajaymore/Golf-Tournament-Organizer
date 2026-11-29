@@ -513,14 +513,14 @@ describe("the targeted-round manifest is held to the files on disk", () => {
   it("every file an area lists is imported by nothing outside that area — swept over the WHOLE manifest", () => {
     const { files, importers } = importGraph();
     // CONTROL that the graph is real: a file known to be shared is seen with its importers.
-    expect([...(importers.get("src/components/BracketClient.tsx") ?? [])]).toContain("src/app/(app)/leaderboard/page.tsx");
+    expect([...(importers.get("src/components/BracketClient.tsx") ?? [])]).toContain("src/app/(app)/leaderboard/default-board.tsx");
     expect(outsideImporters(AREAS, files, importers)).toEqual([]);
   });
 
   it("CONTROL: an import from outside an area is found", () => {
     const { files, importers } = importGraph();
     const withShared = { ...AREAS, bracket: { ...AREAS.bracket, paths: [...AREAS.bracket.paths, "src/components/BracketClient.tsx"] } };
-    expect(outsideImporters(withShared, files, importers).join("\n")).toContain("bracket: src/components/BracketClient.tsx ← src/app/(app)/leaderboard/page.tsx");
+    expect(outsideImporters(withShared, files, importers).join("\n")).toContain("bracket: src/components/BracketClient.tsx ← src/app/(app)/leaderboard/default-board.tsx");
     // And on a graph made by hand: one importer outside, one inside.
     const fake = new Map([["src/x/a.ts", new Set(["src/x/b.ts", "src/y/c.ts"])]]);
     expect(outsideImporters({ zz: { paths: ["src/x/"] } }, ["src/x/a.ts", "src/x/b.ts", "src/y/c.ts"], fake)).toEqual(["zz: src/x/a.ts ← src/y/c.ts"]);

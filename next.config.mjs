@@ -163,6 +163,29 @@ const nextConfig = {
     ];
   },
 
+  /**
+   * THE REDESIGNED LEADERBOARD IS ITS OWN ROUTE (R11), answered at the same address ONLY for a request that carries both preview
+   * parameters (`?stepper=1&build=1`, `STEPPER_PREVIEW` and `BUILD_PREVIEW`). A page's client chunks are those of everything it
+   * imports, dynamic imports included, so folding the bracket, the week and the cup's report into `/leaderboard` made the plain board
+   * 11% heavier for a player on one bar of signal (`weight.spec.ts`: 344 KB to 381 KB). Everybody else gets `leaderboard/page.tsx`,
+   * which imports none of it. `leaderboard/views/page.tsx` asks `mergesShown` itself, so production (where `build=1` shows nothing)
+   * still draws the plain board there.
+   */
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/leaderboard",
+          has: [
+            { type: "query", key: "stepper", value: "1" },
+            { type: "query", key: "build", value: "1" },
+          ],
+          destination: "/leaderboard/views",
+        },
+      ],
+    };
+  },
+
   async headers() {
     return [
       {
