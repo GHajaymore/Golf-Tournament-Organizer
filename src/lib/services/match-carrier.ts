@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { roundOrWeekLabel } from "@/lib/domain/round-label";
+import { leagueOf, type LockDb } from "./tournament-facts";
 
 /**
  * The group a one-off match goes out in.
@@ -56,7 +58,12 @@ import { prisma } from "@/lib/db";
  * `roundLabel` one day; it is left as it is here because changing it is no
  * longer urgent and an unnecessary rename is an unnecessary risk.
  */
-export async function matchCarrierGroup(eventId: string, stageId: string, name: string): Promise<string> {
+export async function matchCarrierGroup(
+  eventId: string,
+  stageId: string,
+  name: string,
+  legacyName?: string,
+): Promise<string> {
   const byRound = await prisma.group.findFirst({
     where: { eventId, stageId, isCarrier: true },
     select: { id: true },
@@ -75,7 +82,7 @@ export async function matchCarrierGroup(eventId: string, stageId: string, name: 
    * per-round flight or a carrier already belonging to another round.
    */
   const byName = await prisma.group.findFirst({
-    where: { eventId, name, stageId: null, isCarrier: false },
+    where: { eventId, name: legacyName ? { in: [name, legacyName] } : name, stageId: null, isCarrier: false },
     select: { id: true },
   });
   if (byName) {
@@ -88,4 +95,37 @@ export async function matchCarrierGroup(eventId: string, stageId: string, name: 
     data: { eventId, stageId, isCarrier: true, name, position: (maxPos._max.position ?? -1) + 1 },
   });
   return group.id;
+}
+
+/**
+ * WHAT A ROUND'S CARRIER IS CALLED, said once (B149). The name is only a label (the carrier is found by its round), but a
+ * person can read it, and it used to be `<format> — Round <position + 1>`: the wrong word for a club league's week and a
+ * count that includes a cut. Now the round's own label (`roundOrWeekLabel`, the rule every screen reads), so a league
+ * week's carrier is "Match Play — Week 2".
+ *
+ * `legacy` is the OLD name, offered to `matchCarrierGroup` so a carrier made before the `stageId` column, found only by name,
+ * is still adopted. It is the one place the old spelling lives.
+ *
+ * @param league  pass true where the caller IS a league week draw; otherwise the event decides (`leagueOf`).
+ */
+export async function carrierNamesFor(
+  db: LockDb,
+  eventId: string,
+  stage: { id: string; format: string; position: number },
+  league?: boolean,
+): Promise<{ name: string; legacy: string }> {
+  const stages = await db.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true } });
+  let isLeague = league;
+  if (isLeague === undefined) {
+    const event = await db.event.findUnique({
+      where: { id: eventId },
+      select: { playKind: true, leaguePoints: true, attendanceMode: true },
+    });
+    isLeague = event ? leagueOf(event) : false;
+  }
+  const label = roundOrWeekLabel(stages, stage.id, isLeague);
+  return {
+    name: label ? `${stage.format} — ${label}` : stage.format,
+    legacy: `${stage.format} — Round ${stage.position + 1}`,
+  };
 }
