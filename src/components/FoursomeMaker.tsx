@@ -269,7 +269,7 @@ export function FoursomeMaker({
     [groups, startType, firstTee, interval, holes, hour24],
   );
 
-  const shotgunWarning = shotgunOverWarning(players.length, holes);
+  const shotgunWarning = shotgunOverWarning(groups.length, holes, players.length);
 
   /** The draw being made, in the shape a saved sheet has. */
   const previewSheet: TeeSheetGroup[] = groups.map((g, i) => ({

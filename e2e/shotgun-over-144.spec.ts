@@ -54,8 +54,10 @@ test.describe("shotgun over 144", () => {
           await draw.getByText("Shotgun", { exact: true }).click();
           await expect(draw.getByLabel("Shotgun")).toBeChecked();
           await expect(draw.getByTestId("shotgun-over-warning")).toContainText(
-            `${FIELD} players is more than a shotgun usually holds (144 on 18 holes); some holes will have a third group.`,
+            `${FIELD} players in 37 groups is more than a shotgun usually holds (two groups on each of 18 holes); 1 hole will have a third group.`,
           );
+          // The label as written on the screen, not only in the data: the 37th group is Hole 1C.
+          await expect(draw.getByText(/Hole 1C\b/).first()).toBeVisible();
         });
 
         await test.step("it is a warning, not a refusal: she saves the sheet", async () => {

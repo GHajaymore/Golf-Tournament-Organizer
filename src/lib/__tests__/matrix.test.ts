@@ -4150,10 +4150,20 @@ describe("a shotgun, at every field size, hole count and group size", () => {
           // The third group on a hole is C: the label past two is never B again.
           if (groups.length > holes * 2) expect(slots.some((s) => s.half === "C")).toBe(true);
 
-          // The warning is given for exactly the fields past two foursomes a hole, and says the count.
-          const warning = shotgunOverWarning(n, holes);
-          expect(warning !== "").toBe(n > holes * 8);
-          if (warning) expect(warning).toContain(`${n} players`);
+          // Even spread: no hole gets a letter until every hole has the one before it (no C before every hole has A and B).
+          const countOf = (letter: string) => slots.filter((s) => s.half === letter).length;
+          for (const [prev, next] of [["A", "B"], ["B", "C"], ["C", "D"]]) {
+            if (countOf(next) > 0) expect(countOf(prev), `${next} before every hole had its ${prev}`).toBe(holes);
+          }
+
+          // The warning is measured from the groups the draw made: given when any hole gets a third group, and says how many.
+          const warning = shotgunOverWarning(groups.length, holes, n);
+          expect(warning !== "").toBe(groups.length > holes * 2);
+          if (warning) {
+            const thirds = Math.min(holes, groups.length - holes * 2);
+            expect(warning).toContain(`${thirds} ${thirds === 1 ? "hole" : "holes"} will have a third group`);
+            expect(countOf("C") + countOf("D") + countOf("E")).toBeGreaterThanOrEqual(thirds);
+          }
         });
       }
     }

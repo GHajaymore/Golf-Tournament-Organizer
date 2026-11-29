@@ -289,19 +289,18 @@ export function startLetter(wave: number): string {
   return out;
 }
 
-/** What a shotgun usually holds: two groups of four on every hole. Past it, a hole gets a third group. */
-export function shotgunUsualMost(holes?: number | null): number {
-  return holesPlayed(holes) * 2 * 4;
-}
-
 /**
  * The warning for a field bigger than a shotgun usually holds, or "" when it fits. A WARNING, never a
  * refusal (Golf Pro, 22 Nov): the draw goes ahead and the extra groups are labelled C, D ….
  */
-export function shotgunOverWarning(players: number, holes?: number | null): string {
-  const most = shotgunUsualMost(holes);
-  if (players <= most) return "";
-  return `${players} players is more than a shotgun usually holds (${most} on ${holesPlayed(holes)} holes); some holes will have a third group.`;
+export function shotgunOverWarning(groups: number, holes?: number | null, players?: number): string {
+  const n = holesPlayed(holes);
+  const room = n * 2;
+  if (groups <= room) return "";
+  // The groups the draw actually made, the same count `startSlots` labels from: a hole gets a C once both its A and B are taken.
+  const thirds = Math.min(n, groups - room);
+  const who = players === undefined ? `${groups} groups` : `${players} players in ${groups} groups`;
+  return `${who} is more than a shotgun usually holds (two groups on each of ${n} holes); ${thirds} ${thirds === 1 ? "hole" : "holes"} will have a third group.`;
 }
 
 /**

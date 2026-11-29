@@ -276,10 +276,16 @@ describe("start times and tees", () => {
   });
 
   it("warns, in words with the count, of a field past what a shotgun usually holds, and never otherwise", () => {
-    expect(shotgunOverWarning(144, 18)).toBe("");
-    expect(shotgunOverWarning(72, 9)).toBe("");
-    expect(shotgunOverWarning(148, 18)).toBe("148 players is more than a shotgun usually holds (144 on 18 holes); some holes will have a third group.");
-    expect(shotgunOverWarning(73, 9)).toContain("(72 on 9 holes)");
+    // Measured in GROUPS: 36 groups fill 18 holes twice; the 37th is the first 1C, whatever the group size.
+    expect(shotgunOverWarning(36, 18, 144)).toBe("");
+    expect(shotgunOverWarning(18, 9, 72)).toBe("");
+    expect(shotgunOverWarning(37, 18, 148)).toBe(
+      "148 players in 37 groups is more than a shotgun usually holds (two groups on each of 18 holes); 1 hole will have a third group.",
+    );
+    expect(shotgunOverWarning(40, 18)).toContain("4 holes will have a third group");
+    expect(shotgunOverWarning(19, 9)).toContain("1 hole will have a third group");
+    // Threesomes: 109 players is 37 groups, warned though 109 < 144.
+    expect(shotgunOverWarning(Math.ceil(109 / 3), 18, 109)).not.toBe("");
   });
 
   it("wraps a shotgun round nine holes on a nine-hole course", () => {
