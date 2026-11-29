@@ -160,6 +160,12 @@ for (const script of ["blocked", "stalled", "answering"] as const) {
     await noErrorScreen("signing in");
     const timing = `press to request ${signInSentAt ? signInSentAt - signingIn : "never sent"} ms, request to answer ${signInAnsweredAt ? signInAnsweredAt - signInSentAt : "no answer"} ms`;
     expect(new URL(page.url()).pathname, `signing in did not get in with the script ${script} (${Date.now() - signingIn} ms: ${timing})`).toBe("/choose");
+    // THE GUARANTEE, KEPT TIGHT: the check holds a request BEFORE it leaves the page, so the time from the press to
+    // the POST leaving is what it could stretch, and it stays at two seconds. The server's time to answer is not
+    // the check's (it has no part in a sign-in), so it has its own bound, 15 s, only to catch a request that never comes back.
+    expect(signInSentAt, `signing in never sent its request (${timing})`).toBeGreaterThan(0);
+    expect(signInSentAt - signingIn, `signing in was held ${signInSentAt - signingIn} ms before its request left, with the script ${script} (${timing})`).toBeLessThanOrEqual(2_000);
+    expect(signInAnsweredAt - signInSentAt, `the server took too long to answer a sign-in (${timing})`).toBeLessThanOrEqual(15_000);
     expect(sent, "signing in was held for the check, or sent twice").toEqual(["plain"]);
     expect(askedForScript, "signing in asked for the bot-check script, which it has no use for").toBe(0);
 
