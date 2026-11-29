@@ -29,7 +29,7 @@ export function AnnouncementsClient({
   const [pinned, setPinned] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const saveStatus = useSaveStatus(pending);
+  const saveStatus = useSaveStatus(pending, refusal);
   const titleRef = useRef<HTMLInputElement>(null);
 
   const submit = () => {
@@ -140,7 +140,10 @@ export function AnnouncementsClient({
                 aria-label={`${a.pinned ? "Unpin" : "Pin"} “${a.title}”`}
                 aria-pressed={a.pinned}
                 disabled={pending}
-                onClick={() => startTransition(() => toggleAnnouncementPin(a.id, !a.pinned))}
+                onClick={() => {
+                  setRefusal(null);
+                  startTransition(() => toggleAnnouncementPin(a.id, !a.pinned));
+                }}
               >
                 <Icon name={a.pinned ? "ph-fill ph-push-pin" : "ph ph-push-pin"} />
               </button>
@@ -155,7 +158,10 @@ export function AnnouncementsClient({
                 title={`Delete “${a.title}”`}
                 confirmLabel="Delete it"
                 disabled={pending}
-                onConfirm={() => startTransition(() => removeAnnouncement(a.id))}
+                onConfirm={() => {
+                  setRefusal(null);
+                  startTransition(() => removeAnnouncement(a.id));
+                }}
               />
             </div>
             {a.body && <p className="text-muted" style={{ fontSize: 13, margin: 0, whiteSpace: "pre-wrap" }}>{a.body}</p>}
