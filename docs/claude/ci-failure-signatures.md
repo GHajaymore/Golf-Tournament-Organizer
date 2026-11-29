@@ -362,6 +362,22 @@ test gets a text and a PNG attachment (the config also keeps a trace on failure)
 | `took N ms, started <ISO time>` and nothing else | the click or the expect was slow, not stuck: the ISO times line up with the job log |
 | `pageerror` / `request failed` just before | the app threw, or a request dropped, at the press |
 
+**`stall-cdp:` lines (B112, 29 Nov 2026).** The 29 Nov sighting (run 46203687080) showed no slow request and a
+renderer whose JS thread froze inside the Bracket click, with no crash. So when the 5 s probe gets no answer,
+`stalled-click.ts` also asks Chromium from outside the page (Chromium only, each CDP call bounded to 3 s and
+wrapped, so it cannot hang the test). The lines are indented under the same `[stalled-click]` report and
+attachment; the pure formatting is `e2e/stall-cdp-format.ts`:
+
+| The `stall-cdp:` line says | It means |
+| --- | --- |
+| `JS is running: paused in N frame(s)` then `#0 <function> <url>:<line>:<col>` | `Debugger.pause` interrupted running JS: the top frame names the loop. App code: fix that function |
+| `Debugger.pause: no answer in 3000 ms (no JS was interrupted ...)` | no JS to interrupt: the thread is in native layout/style/paint, or the renderer process is frozen |
+| `LayoutCount` / `RecalcStyleCount` climbing a lot between the two samples (1 s apart) | a layout or style loop (suspect the auto-fit grids and the scroll-into-view in `StagesClient`) |
+| only `ScriptDuration` / `TaskDuration` climbing | JS is busy (read the frames) |
+| nothing climbing, or `Performance.getMetrics: no answer` | the renderer is not running at all |
+| `renderer pid N: ... (~100% of one core)` | a renderer is spinning (loop); `~0%` is a frozen or starved process (browser or runner, not the app). Process ids are the runner's, not the page's: with several renderers read the busiest |
+| no `stall-cdp:` lines at all | not Chromium (WebKit, Firefox), or the CDP session itself could not open |
+
 **Quarantine: not yet.** Two occurrences on different branches, and the instrumentation has not yet run in
 CI. If it fails again BEFORE this lands, add the entry to `e2e/quarantine.json` (spec
 `e2e/organizer-rounds-screen.spec.ts`, test "a match-play championship in groups, then a knockout", owner
