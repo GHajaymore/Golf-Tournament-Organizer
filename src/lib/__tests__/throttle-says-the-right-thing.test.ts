@@ -42,6 +42,7 @@ const ABOUT: Record<RateLimitKind, RegExp> = {
   "ai-check": /AI check/i,
   "guest-post": /too many messages/i,
   "push-device": /alert changes/i,
+  "announcement-post": /posted several announcements/i,
 };
 
 describe("throttle messages", () => {
