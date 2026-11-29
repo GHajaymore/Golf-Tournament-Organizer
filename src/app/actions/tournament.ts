@@ -21,7 +21,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { cardRefusal } from "@/lib/domain/scorecard-parse";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
-import { enteredCardCount } from "@/lib/services/round-cards";
+import { enteredCardCount, refusedIfBusy } from "@/lib/services/round-cards";
 import { oneCardPerSide, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
 // No `createSession` or `destroySession` here on purpose: deleting a
@@ -822,7 +822,11 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
    * against each player in it — and nobody else's pairing changes
    * (`repairPlayerPairings`, the same repair a move makes).
    */
-  if (inFlight && placed.id) await repairPlayerPairings(eventId, placed.id);
+  if (inFlight && placed.id) {
+    const placedId = placed.id;
+    const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, placedId));
+    if (busy) return busy;
+  }
   await syncPlayerAccount(eventId, clean, cleanEmail);
   // On the record ("Recent changes to the field"), whoever added them.
   await logAudit(
@@ -1819,7 +1823,8 @@ export async function applyManualCount(target: number, force = false): Promise<R
   if (scored > 0) {
     await logAudit(eventId, "resize-field", `Resized field to ${t}, discarding ${scored} scored matches`);
   }
-  await regenerateGroupsAndSchedule(eventId);
+  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
+  if (busy) return busy;
   await refresh();
   return { ok: true };
 }
@@ -1940,7 +1945,8 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
   // key and nothing else: the player kept a full card of matches against their
   // old flight and had none against their new one, and the standings showed
   // them under a flight they had never played anybody in.
-  await repairPlayerPairings(eventId, playerId);
+  const busy = await refusedIfBusy(() => repairPlayerPairings(eventId, playerId));
+  if (busy) return busy;
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -2009,7 +2015,8 @@ export async function regenGroups(
   if (scored > 0) {
     await logAudit(eventId, "regenerate-flights", `Rebuilt flights, discarding ${scored} scored matches`);
   }
-  await regenerateGroupsAndSchedule(eventId);
+  const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
+  if (busy) return busy;
   await refresh();
   return { ok: true };
 }
@@ -2045,7 +2052,8 @@ export async function generateNextRound(stageId: string) {
   const stages = await prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true } });
   const refused = redrawRefusal(roundLabel(stages, stageId), await enteredCardCount(eventId, stageId));
   if (refused) return { ok: false as const, error: refused };
-  const result = await generateCutRound(eventId, stageId);
+  const result = await refusedIfBusy(() => generateCutRound(eventId, stageId));
+  if ("error" in result) return { ok: false as const, error: result.error };
   /**
    * A refusal has to reach the screen, or it is the same silence as before.
    *

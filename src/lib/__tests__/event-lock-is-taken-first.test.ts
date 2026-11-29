@@ -1,0 +1,100 @@
+import { describe, it, expect } from "vitest";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { readSource } from "./source";
+
+/**
+ * B146: EVENT FIRST IS HELD BY THE CODE, NOT ONLY BY A COMMENT.
+ *
+ * The redraws take Event, then Team, Match and the card tables (`redrawRefusalUnderLock`). An interactive `$transaction`
+ * that writes `tx.match` or `tx.team` must therefore take the Event lock FIRST, through `lockEventFirst` or
+ * `redrawRefusalUnderLock`, or it can hold a Match row a redraw wants while wanting the Event row the redraw holds
+ * (deadlock 40P01). Deleting the call from `regroup.ts` used to leave every test green; now it does not.
+ *
+ * The guard walks every file under `src/app/actions` and `src/lib/services`, finds each `$transaction(async (tx` body and
+ * refuses one whose first `tx.match.<write>` / `tx.team.<write>` comes before any call to the helper.
+ */
+
+const WRITE = /\btx\.(match|team)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/;
+const LOCKED = /\b(lockEventFirst|redrawRefusalUnderLock)\(/;
+
+/** The body of every interactive transaction in `src`: from `$transaction(async (tx` to its matching close. */
+export function transactionBodies(src: string): string[] {
+  const out: string[] = [];
+  const start = /\$transaction\(\s*async\s*\(\s*tx\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = start.exec(src))) {
+    let i = src.indexOf("(", m.index);
+    let depth = 0;
+    const from = i;
+    for (; i < src.length; i += 1) {
+      const c = src[i];
+      if (c === "(") depth += 1;
+      else if (c === ")") {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+    out.push(src.slice(from, i));
+  }
+  return out;
+}
+
+/** A transaction body that writes a Match or Team row before (or without) taking the Event lock first. */
+export function writesBeforeEventLock(body: string): boolean {
+  const w = body.search(WRITE);
+  if (w === -1) return false;
+  const l = body.search(LOCKED);
+  return l === -1 || l > w;
+}
+
+/** Transactions that must stay as they are, by file and the Match/Team write they hold, each with its reason. */
+const ALLOWED: { file: string; contains: string; reason: string }[] = [];
+
+function files(dir: string): string[] {
+  return readdirSync(join(process.cwd(), dir), { withFileTypes: true })
+    .filter((e) => e.isFile() && /\.tsx?$/.test(e.name))
+    .map((e) => `${dir}/${e.name}`);
+}
+
+describe("an interactive transaction that writes Match or Team rows takes the Event lock first (B146)", () => {
+  it("CONTROL: the guard flags a planted transaction that writes a match with no lock, and one that locks too late", () => {
+    const bare = "await prisma.$transaction(async (tx) => { await tx.match.deleteMany({ where: {} }); });";
+    const late = "await prisma.$transaction(async (tx) => { await tx.team.update({ where: {} }); await lockEventFirst(tx, id); });";
+    const good = "await prisma.$transaction(async (tx) => { await lockEventFirst(tx, id); await tx.match.deleteMany({ where: {} }); });";
+    const viaRedraw = "await prisma.$transaction(async (tx) => { await redrawRefusalUnderLock(tx, id, s); await tx.match.createMany({ data: [] }); });";
+    const noWrite = "await prisma.$transaction(async (tx) => { await tx.match.count({ where: {} }); });";
+    expect(transactionBodies(bare).map(writesBeforeEventLock)).toEqual([true]);
+    expect(transactionBodies(late).map(writesBeforeEventLock)).toEqual([true]);
+    expect(transactionBodies(good).map(writesBeforeEventLock)).toEqual([false]);
+    expect(transactionBodies(viaRedraw).map(writesBeforeEventLock)).toEqual([false]);
+    expect(transactionBodies(noWrite).map(writesBeforeEventLock)).toEqual([false]);
+  });
+
+  it("finds the transactions it is meant to guard (not an empty walk)", () => {
+    const all = [...files("src/app/actions"), ...files("src/lib/services")];
+    const guarded = all.flatMap((f) => transactionBodies(readSource(f)).filter((b) => WRITE.test(b)));
+    expect(guarded.length).toBeGreaterThanOrEqual(8);
+    expect(readSource("src/lib/services/regroup.ts")).toMatch(LOCKED);
+  });
+
+  it("every one in src/app/actions and src/lib/services locks Event before its first Match or Team write", () => {
+    const offenders: string[] = [];
+    for (const f of [...files("src/app/actions"), ...files("src/lib/services")]) {
+      for (const body of transactionBodies(readSource(f))) {
+        if (!writesBeforeEventLock(body)) continue;
+        if (ALLOWED.some((a) => a.file === f && body.includes(a.contains))) continue;
+        offenders.push(`${f}: ${body.slice(0, 80).replace(/\s+/g, " ")}`);
+      }
+    }
+    expect(offenders, "call lockEventFirst(tx, eventId) before the first write").toEqual([]);
+  });
+
+  it("the Event lock has one spelling: lockEventFirst, and the redraw helper that calls it", () => {
+    const inline = [...files("src/app/actions"), ...files("src/lib/services")].filter(
+      (f) => f !== "src/lib/services/round-cards.ts" && /FROM "Event" WHERE id = .* FOR UPDATE/.test(readSource(f)),
+    );
+    // `lockEventForPrizes` (tournament.ts) locks Event for the prize writers; it writes no Match or Team row.
+    expect(inline).toEqual(["src/app/actions/tournament.ts"]);
+  });
+});

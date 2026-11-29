@@ -13,7 +13,7 @@ import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { drawMeeting, leagueWeekMeetings } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { matchCarrierGroup } from "@/lib/services/match-carrier";
-import { REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
+import { REDRAW_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { needsTeams } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -571,7 +571,7 @@ export async function drawLeagueWeek(
   let outcome: LeagueDrawResult | null;
   try {
   outcome = await prisma.$transaction(async (tx): Promise<LeagueDrawResult | null> => {
-    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+    await lockEventFirst(tx, eventId);
     // B134: the rows are locked (in `redrawRefusalUnderLock`'s one order) before the re-check, so a tap in flight is seen.
     const completed = await refuseIfCompleted(eventId, "sides", "draw a league week", tx);
     if (completed) return completed;
