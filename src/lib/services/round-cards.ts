@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
 import { redrawRefusal } from "../domain/tournament-status";
-import { roundLabel } from "../domain/round-label";
-import type { LockDb } from "./tournament-facts";
+import { roundOrWeekLabel } from "../domain/round-label";
+import { leagueOf, type LockDb } from "./tournament-facts";
 
 /**
  * How many cards a round already holds.
@@ -281,7 +281,10 @@ export async function redrawRefusalFor(eventId: string, stageId: string): Promis
 
 async function redrawRefusalOn(db: LockDb, eventId: string, stageId: string): Promise<string | null> {
   const stages = await db.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true } });
-  return redrawRefusal(roundLabel(stages, stageId), await enteredCardCount(eventId, stageId, db));
+  // A club league's rounds are weeks: "Week 3 has scores", as every league screen says it.
+  const event = await db.event.findUnique({ where: { id: eventId }, select: { playKind: true, leaguePoints: true, attendanceMode: true } });
+  const league = event ? leagueOf(event) : false;
+  return redrawRefusal(roundOrWeekLabel(stages, stageId, league), await enteredCardCount(eventId, stageId, db));
 }
 
 /** Said when a redraw cannot get the round's rows because scores are being written to them this instant (B134). */

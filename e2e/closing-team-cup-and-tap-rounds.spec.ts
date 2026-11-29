@@ -262,3 +262,58 @@ test.describe("@redesign closing a match kept by tapping on Score entry", () => 
     });
   });
 });
+
+test.describe("@redesign a knockout round's scoring window on Score entry (B138)", () => {
+  const MARK = "zz-rd-close-ko";
+  let day: ScoreEntryDay;
+  let stageId: string;
+  test.beforeAll(async () => {
+    await dropClub(MARK);
+    const club = await makeClub(MARK, { timeZone: ZONE });
+    const today = dayIn(ZONE);
+    const yesterday = addDays(today, -1);
+    // A launched knockout whose only round is today's, with a play-by date that has already gone by.
+    const made = await makeEvent(club, "Club Knockout", {
+      status: "live",
+      stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", playedOn: today, deadline: yesterday }],
+      players: 4,
+      event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single" },
+    });
+    stageId = made.stages[0].id;
+    day = {
+      club, eventId: made.event.id, round1: stageId, round2: stageId,
+      returned: [], missing: { id: made.players[3].id, name: made.players[3].name }, zone: ZONE, today, yesterday,
+    };
+  });
+  test.afterAll(async () => {
+    await dropClub(MARK);
+  });
+
+  test("Keep it open on a knockout round says it waits for its last match, never a card", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await withScoreEntry(browser, baseURL!, testInfo, day, async (screen) => {
+      const section = await screen.openClose();
+      // A bracket has no tick: the section is the scoring window alone, and the date has passed.
+      await expect(screen.closeLine()).toContainText("Scoring window for ");
+      await expect(screen.finishedTick(section), "a knockout offered the tick").toHaveCount(0);
+      await expect(section).toContainText("Closed");
+      await section.getByRole("button", { name: "Keep it open" }).click();
+      await expect
+        .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { deadlineOverride: true } })).deadlineOverride, {
+          message: "Keep it open was not stored before the reload",
+          timeout: 20_000,
+        })
+        .toBe(false);
+
+      await screen.page.reload();
+      await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
+      const again = await screen.openClose();
+      await expect(again).toContainText("Extended past the deadline");
+      // B132: windowWords("match"), the words isKnockoutRound gives a bracket; never the stroke round's "last card is in".
+      await expect(again).toContainText("once the last match is finished");
+      await expect(again).not.toContainText("last card is in");
+      await expect(again.getByRole("button", { name: "Keep it open" })).toBeDisabled();
+      expect(await closedAt(stageId), "the window press closed the round").toBeNull();
+    });
+  });
+});

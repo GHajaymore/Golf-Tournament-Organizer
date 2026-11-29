@@ -156,9 +156,10 @@ describe("the scoped locks return, never throw", () => {
   it("generateNextRound asks the round's cards, not a lock, and refuses before it draws", () => {
     const b = body(TOURNAMENT, "generateNextRound");
     expect(b).not.toMatch(/refuseIfLocked\(/);
-    const refused = b.indexOf("redrawRefusal(");
+    // The one redraw rule, with its words (a league's rounds are "Week 3", B133): `redrawRefusalFor` asks the cards.
+    const refused = b.indexOf("redrawRefusalFor(");
     expect(refused, "the redraw rule is not asked").toBeGreaterThan(-1);
-    expect(b).toMatch(/redrawRefusal\(roundLabel\(stages, stageId\), await enteredCardCount\(eventId, stageId\)\);\s*if \(refused\) return \{ ok: false as const, error: refused \};/);
+    expect(b).toMatch(/const refused = await redrawRefusalFor\(eventId, stageId\);\s*if \(refused\) return \{ ok: false as const, error: refused \};/);
     expect(refused).toBeLessThan(b.indexOf("generateCutRound("));
   });
 

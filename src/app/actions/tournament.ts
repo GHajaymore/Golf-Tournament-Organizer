@@ -21,7 +21,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { cardRefusal } from "@/lib/domain/scorecard-parse";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
-import { enteredCardCount, refusedIfBusy } from "@/lib/services/round-cards";
+import { enteredCardCount, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
 import { oneCardPerSide, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
 // No `createSession` or `destroySession` here on purpose: deleting a
@@ -160,7 +160,6 @@ import {
   correctionOpenedLine,
   correctionClosedLine,
   openCorrectionOf,
-  redrawRefusal,
   LOCK_SCOPES,
   type LockScope,
   type ScopeLock,
@@ -2059,8 +2058,7 @@ export async function generateNextRound(stageId: string) {
    * over recorded scores". The way out is Clear scores on Score entry, which
    * refuses an approved card and leaves a line. Refused in words, never thrown.
    */
-  const stages = await prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true } });
-  const refused = redrawRefusal(roundLabel(stages, stageId), await enteredCardCount(eventId, stageId));
+  const refused = await redrawRefusalFor(eventId, stageId);
   if (refused) return { ok: false as const, error: refused };
   const result = await refusedIfBusy(() => generateCutRound(eventId, stageId));
   if ("error" in result) return { ok: false as const, error: result.error };
