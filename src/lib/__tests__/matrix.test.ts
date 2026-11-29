@@ -3353,6 +3353,43 @@ describe("an upstream edit to the field, every family × every step (J12)", () =
       wayOut: { says: "Add them as a reserve on Entries", href: "/registration" },
     });
   });
+
+  /**
+   * B152-a, THE FIELD CELLS: a late entrant's PLACEMENT in a three-round medal or Stableford, at every field size, asked
+   * of each state the three rounds can be in. Worked by hand from the Golf Pro's ruling (a counting round has finished
+   * without him is the line; the first card is not), never from `placementWindow`: in play = placed; a closed round or
+   * a made cut = refused; and the flights a correction cannot open after the cut.
+   */
+  it("a three-round event's placement, every size: open while Round 1 is in play, shut by a finished round or the cut", () => {
+    const rounds = (states: { closed?: boolean; hasResult?: boolean; cutFed?: boolean }[]) =>
+      states.map((s, i) => ({ id: `r${i + 1}`, position: i, ...s }));
+    const SITUATIONS: { what: string; states: Parameters<typeof rounds>[0]; open: boolean }[] = [
+      { what: "Round 1 in play, no cards", states: [{}, {}, {}], open: true },
+      { what: "Round 1 in play, cards in", states: [{ hasResult: true }, {}, {}], open: true },
+      { what: "Round 1 closed", states: [{ hasResult: true, closed: true }, {}, {}], open: false },
+      { what: "Round 1 closed, cut made into Round 2", states: [{ hasResult: true, closed: true }, { cutFed: true }, {}], open: false },
+      { what: "Round 2 has scores, Round 1 never closed", states: [{ hasResult: true }, { hasResult: true }, {}], open: false },
+    ];
+    for (const family of ["stroke", "stableford"] as const) {
+      for (const n of [1, 2, 6, 28]) {
+        for (const s of SITUATIONS) {
+          const base = launchedFacts({ ...STATUS_FAMILIES[family](), confirmed: n, groups: Math.min(3, n) });
+          const proto = base.rounds[0];
+          const facts = fieldFactsOf({ ...base, rounds: rounds(s.states).map((r) => ({ ...proto, ...r, label: `Round ${r.position + 1}` })) }, CLOCK);
+          const at = `${family} · ${n} entered · ${s.what}`;
+          const placed = fieldChangeAllowed(facts, "place-in-flight");
+          expect(placed.ok, at).toBe(s.open);
+          // A late entry with a flight is an entry AND a placement: with no sheet and a card in, the entry window is shut anyway.
+          if (!s.open) expect(fieldChangeAllowed(facts, "add-to-flight").ok, `${at} (with a flight)`).toBe(false);
+          // Nobody else's flight is a placement's business: moving a placed player stays locked after launch.
+          expect(fieldChangeAllowed(facts, "move-flight").ok, `${at} (a move)`).toBe(false);
+          // After the cut no correction gives a place; every other refusal here is the committee's to open.
+          const withCorrection = { ...facts, correction: { scope: "field" as const } };
+          expect(fieldChangeAllowed(withCorrection, "place-in-flight").ok, `${at} (a correction)`).toBe(s.open || !/cut/.test(s.what));
+        }
+      }
+    }
+  });
 });
 
 /**

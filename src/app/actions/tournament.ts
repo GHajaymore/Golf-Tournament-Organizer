@@ -225,6 +225,8 @@ import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
 import { isCurrencyCode } from "@/lib/domain/money-format";
+import { resultsTheRepairDiscards } from "@/lib/services/regroup";
+import { placementMovesTees, type FieldChange } from "@/lib/domain/field-change";
 
 /**
  * Primary Organizer only (admin) — critical config and access control.
@@ -816,7 +818,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   const status = placed.status;
   let inFlight = !!flightId && status === "confirmed";
   let notDrawn = false;
-  let scoredAlready = false;
+  let placeRefused: string | null = null;
   /**
    * THEIR MATCHES, DRAWN (the re-draw, panel Q3): in a round robin the flight
    * decides who they play, so a late entrant placed in one is given a match
@@ -832,9 +834,8 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
       await prisma.player.update({ where: { id: placedId }, data: { groupId: null } });
       inFlight = false;
       notDrawn = true;
-      // Once any score is in, Entries refuses to place them (`placeInFlight`) and the Flights board lists no unplaced
-      // entrant, so the words must not send anybody there: see the sentence below.
-      scoredAlready = (await scoredMatchCount(eventId)) > 0;
+      // The words must never name a door the rule refuses (B152): ask the rule `placeInFlight` asks, not a copy of it.
+      placeRefused = await fieldRefusal(eventId, "place-in-flight");
     }
   }
   await syncPlayerAccount(eventId, clean, cleanEmail);
@@ -850,8 +851,8 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   await refresh();
   // ONE TRUE SENTENCE when the flight could not be taken (busy): the verdict's "matches are drawn" and the flight are not said.
   const late = notDrawn
-    ? scoredAlready
-      ? `${clean} is in the field, but the tournament was busy and scores are now in, so they cannot be placed in a flight: they have no matches drawn and no place in a flight's standings until the flights are made again, which discards the scored matches.`
+    ? placeRefused
+      ? `${clean} is in the field but in no flight: the tournament was busy. ${placeRefused}`
       : `${clean} is in the field but not placed in a flight yet: the tournament was busy. Place them in a flight from Entries${isLaunched(event.status) ? ", then in a group on the Tee sheet" : ""}.`
     : reserve
       ? reserveWords(clean)
@@ -1875,6 +1876,8 @@ export interface MovePlayerResult {
   /** Set when matches already exist for the flights involved. */
   needsConfirm?: boolean;
   scoredMatches?: number;
+  /** What the person pressing is told once it is done (a placement says where to go next). */
+  said?: string;
 }
 
 /**
@@ -1896,11 +1899,14 @@ export async function movePlayerToGroup(
 ): Promise<MovePlayerResult> {
   const eventId = await requireStaffEvent();
   if (typeof playerId !== "string" || typeof groupId !== "string") return { ok: false, error: "Player not found in this tournament." };
-  return intoFlight(eventId, playerId, groupId, force === true);
+  // An unplaced player is a PLACEMENT whichever door it came through; a placed one is a move.
+  const current = await prisma.player.findFirst({ where: { id: playerId, eventId }, select: { groupId: true } });
+  if (!current) return { ok: false, error: "Player not found in this tournament." };
+  return intoFlight(eventId, playerId, groupId, force === true, current.groupId ? "move-flight" : "place-in-flight");
 }
 
 /** The move itself, once the caller is known to be staff. Not exported: two doors (this and `placeInFlight`), one body. */
-async function intoFlight(eventId: string, playerId: string, groupId: string, force: boolean): Promise<MovePlayerResult> {
+async function intoFlight(eventId: string, playerId: string, groupId: string, force: boolean, change: FieldChange): Promise<MovePlayerResult> {
   // Both ends scoped to the caller's tournament. Either one unscoped would let
   // an organizer of any event move a stranger's player into a stranger's
   // flight by posting two ids.
@@ -1911,8 +1917,8 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
   // taught to hide. Checked here rather than trusted to the UI, because a
   // `"use server"` export is a public HTTP endpoint.
   const [player, group] = await Promise.all([
-    prisma.player.findFirst({ where: { id: playerId, eventId }, select: { id: true, groupId: true } }),
-    prisma.group.findFirst({ where: { id: groupId, eventId, isCarrier: false }, select: { id: true } }),
+    prisma.player.findFirst({ where: { id: playerId, eventId }, select: { id: true, groupId: true, name: true, teeId: true } }),
+    prisma.group.findFirst({ where: { id: groupId, eventId, isCarrier: false }, select: { id: true, name: true, teeId: true } }),
   ]);
   if (!player) return { ok: false, error: "Player not found in this tournament." };
   if (!group) return { ok: false, error: "Flight not found in this tournament." };
@@ -1926,12 +1932,25 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
    * until it is reopened; after launch a placed player stays where they are,
    * and an unplaced one may be placed while the rule allows.
    */
-  const refused = await fieldRefusal(eventId, player.groupId ? "move-flight" : "place-in-flight");
+  const refused = await fieldRefusal(eventId, change);
   if (refused) return { ok: false, error: refused };
 
-  const scored = await scoredMatchCount(eventId);
-  if (scored > 0 && !force) {
-    return { ok: false, needsConfirm: true, scoredMatches: scored };
+  if (change === "place-in-flight") {
+    /**
+     * A PLACEMENT DISCARDS ONLY WHAT THE REPAIR DELETES (B152): this player's own Round Robin matches, and nothing in a
+     * stroke or Stableford event. The event-wide scored count over-asked it into a dead end (Flights lists no unplaced
+     * player), so a placement asks `resultsTheRepairDiscards`; the confirm below stays for a MOVE.
+     */
+    if ((await resultsTheRepairDiscards(eventId, playerId)) > 0) {
+      return { ok: false, error: "Their earlier matches have results. Placing them would discard those. Clear them on Score entry first." };
+    }
+    const held = await cardOnOtherTees(eventId, player, group);
+    if (held) return { ok: false, error: held };
+  } else {
+    const scored = await scoredMatchCount(eventId);
+    if (scored > 0 && !force) {
+      return { ok: false, needsConfirm: true, scoredMatches: scored };
+    }
   }
 
   /**
@@ -1961,6 +1980,28 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
 }
 
 /**
+ * A card already in an open round, and a flight that would put it on other tees (B152): par and stroke index follow the
+ * tee, so the card would change under the player. Said in words; never an invented score. Null when nothing changes.
+ */
+async function cardOnOtherTees(
+  eventId: string,
+  player: { id: string; name: string; teeId: string | null },
+  flight: { name: string; teeId: string | null },
+): Promise<string | null> {
+  if (!flight.teeId) return null;
+  const [event, stages, cards] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { teePolicy: true } }),
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true, closedAt: true } }),
+    prisma.scorecard.findMany({ where: { eventId, playerId: player.id }, select: { stageId: true, strokes: true } }),
+  ]);
+  if (!placementMovesTees(event?.teePolicy ?? "own", player.teeId, flight.teeId)) return null;
+  const open = cards.find((c) => /[1-9]/.test(c.strokes) && stages.find((s) => s.id === c.stageId)?.closedAt == null);
+  if (!open) return null;
+  const round = roundLabel(stages, open.stageId) || "Their";
+  return `${player.name}’s ${round} card is off other tees than ${flight.name.trim() || "that flight"}. Placing them would change it.`;
+}
+
+/**
  * PLACE AN UNPLACED PLAYER IN A FLIGHT — a late entrant, from Entries
  * (day-of field changes, PR A). Only somebody in no flight: moving a placed
  * player is the Flights board's act and stays locked after launch. After
@@ -1977,10 +2018,11 @@ export async function placeInFlight(playerId: string, groupId: string): Promise<
   // A flight of THIS tournament, named for the record ("Flight 2", as the field table names it).
   const flight = await prisma.group.findFirst({ where: { id: groupId, eventId, isCarrier: false }, select: { name: true } });
   if (!flight) return { ok: false, error: "Flight not found in this tournament." };
-  const res = await intoFlight(eventId, playerId, groupId, false);
-  if (res.needsConfirm) return { ok: false, error: "Matches have been scored. Place them on Flights, where the move asks first." };
-  if (res.ok) await logAudit(eventId, "placed", `${player.name} was placed in ${flight.name.trim() || "a flight"}.`);
-  return res;
+  const res = await intoFlight(eventId, playerId, groupId, false, "place-in-flight");
+  if (!res.ok) return res;
+  await logAudit(eventId, "placed", `${player.name} was placed in ${flight.name.trim() || "a flight"}.`);
+  // Placing in a flight is not a tee time (B152): the tee sheet is not touched, so say where they go next.
+  return { ...res, said: `${player.name} is in ${flight.name.trim() || "the flight"}. Put them in a group on the Tee sheet.` };
 }
 
 export async function regenGroups(

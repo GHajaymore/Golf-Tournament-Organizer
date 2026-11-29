@@ -80,7 +80,7 @@ const isDisabled = (tag: string) => /\sdisabled=""/.test(tag);
 
 describe("Entries under way in a stroke field: the day-of doors are open", () => {
   const doors = liveDoors("stroke");
-  const underWay = fieldBanner({ status: "live", correction: null, family: "stroke", playedRound: null, flightsConfirmed: false, flights: 0, knockoutDrawn: false, ...NO_SHEET });
+  const underWay = fieldBanner({ status: "live", correction: null, family: "stroke", playedRound: null, flightsConfirmed: false, flights: 0, knockoutDrawn: false, rounds: [{ label: "Round 1", closed: false, hasResult: false, cutFed: false }], ...NO_SHEET });
 
   it("says it is under way and what is still open, not 'Setup locked'", async () => {
     const html = await reg({ locked: true, doors, underWay });
@@ -163,11 +163,18 @@ describe("Entries under way with a confirmed draw: a late entrant can still be g
     });
   }
 
-  it("CONTROL: a round robin's confirmed draw, or a first card, shuts it", async () => {
+  it("a first card does NOT shut it: Round 1 is still being played (B152)", async () => {
+    const begun = await reg({ locked: true, doors: liveDoors("stroke", "Round 1", true), underWay: ["x"], flights });
+    expect(begun).toContain(chooser);
+  });
+
+  it("CONTROL: a round robin's confirmed draw, or a finished round, shuts it and says why, never a bare dash", async () => {
     const robin = await reg({ locked: true, doors: liveDoors("roundRobinFlights", null, true), underWay: ["x"], flights });
     expect(robin).not.toContain(chooser);
-    const begun = await reg({ locked: true, doors: liveDoors("stroke", "Round 1", true), underWay: ["x"], flights });
-    expect(begun).not.toContain(chooser);
+    const doors = liveDoors("stroke", "Round 1", true, { lastTee: null }, { roundClosed: true });
+    const over = await reg({ locked: true, doors, underWay: ["x"], flights });
+    expect(over).not.toContain(chooser);
+    expect(over).toContain("Round 1 is finished, so the flights are fixed.");
   });
 });
 

@@ -530,7 +530,8 @@ export function RegistrationClient({
     startTransition(async () => {
       const res = await placeInFlight(p.id, groupId);
       setRowError(res.ok ? "" : `${p.name}: ${res.error ?? "That did not save."}`, p.id);
-      if (res.ok) setFieldSaid("");
+      // A placement says where they go next (B152): placing in a flight is not a tee time.
+      if (res.ok) setFieldSaid(res.said ?? "");
     });
 
   /**
@@ -1010,6 +1011,11 @@ export function RegistrationClient({
                             </option>
                           ))}
                         </select>
+                      ) : !p.flight && flights.length > 0 ? (
+                        // Never a bare dash where the rule says why (B152): the door's own sentence, an ⓘ away.
+                        <span>
+                          — <MoreInfo short="Why not?">{doors["place-in-flight"]}</MoreInfo>
+                        </span>
                       ) : (
                         p.flight || "—"
                       )}
