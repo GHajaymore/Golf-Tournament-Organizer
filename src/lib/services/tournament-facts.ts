@@ -173,7 +173,7 @@ export async function setupSideFactsFor(eventId: string): Promise<SetupSideFacts
  * THE ORGANIZER MADE IT A LEAGUE — its kind, its league table or its weekly
  * sign-up (PR 3). One spelling, read by the full batch and by `lockFactsFor`.
  */
-function leagueOf(e: { playKind: string; leaguePoints: string; attendanceMode: string }): boolean {
+export function leagueOf(e: { playKind: string; leaguePoints: string; attendanceMode: string }): boolean {
   return e.playKind === "league" || e.leaguePoints.trim() !== "" || (isAttendanceMode(e.attendanceMode) && tracksPerRound(e.attendanceMode));
 }
 
