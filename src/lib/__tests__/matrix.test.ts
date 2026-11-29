@@ -3571,7 +3571,7 @@ describe("a non-league Stableford: a player with no card for a closed round hold
     expect(rowsFor(true).map((r) => r.id)).toEqual(["p2", "p4", "p1", "p5", "p6", "p3"]);
   });
 
-  it("his Round 2 place among Round 2's own cards is the hand ranking (he wins nothing there but is third: 67 behind 48 and 54)", () => {
+  it("his Round 2 place among Round 2's own cards is the hand ranking (he leads it: 67 ahead of 54, 48, 48, 26 and 15)", () => {
     const r2 = aggregateStroke(CARDS.filter((c) => c.stageId === "r2"), optionsFor);
     // R2 points by hand: p1 26, p2 48, p3 15, p4 54, p5 48, p6 67.
     expect([...r2.entries()].sort((x, y) => y[1].points - x[1].points).map(([id]) => id)).toEqual(["p6", "p4", "p2", "p5", "p1", "p3"]);

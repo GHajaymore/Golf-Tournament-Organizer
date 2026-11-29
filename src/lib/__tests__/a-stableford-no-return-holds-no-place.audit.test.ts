@@ -17,7 +17,7 @@ import { PrismaClient } from "@prisma/client";
  *   R1 (closed):  a 36   b 35 (one bogey)   c 34 (two)   d 18 (all bogeys)   e 0 (all sixes)    L no card
  *   R2:           a 18   b 18   c 18   d 18   e 18        L 54 (eighteen birdies: he wins Round 2 on its own)
  *   after R2:     a 54   b 53   c 52   d 36   e 18        L holds none. Summed with a 0 he would be 54, level with a for 1st.
- *   a cut to the top two into Round 3: a and b. With him counted: a, b and L (level on 54, "and ties").
+ *   a cut to the top two into Round 3: a and b. With him counted: a and L (level on 54, "and ties"; b is third).
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-stableford-no-return-holds-no-place.audit.test.ts
  */
