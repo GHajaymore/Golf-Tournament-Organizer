@@ -1,0 +1,113 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { BracketClient } from "@/components/BracketClient";
+import { QualificationPanel } from "@/components/QualificationPanel";
+import { byeLine } from "@/lib/domain/bracket";
+import { keepingPreview } from "@/lib/services/screens-shown";
+import type { BracketViewData } from "@/lib/services/bracket-view";
+
+/**
+ * THE BRACKET'S READ HALF (R11): the draw, the play-off for third, the two sentences about byes and flights, and the
+ * qualification audit. A server component, mounted by the Bracket screen (which keeps the staff's writes around it) and by
+ * the board's Bracket view (`/leaderboard?view=bracket`, always read-only). Lifted whole from `bracket/page.tsx`; the data
+ * is `bracketViewFor`'s, the one loader for both.
+ *
+ * - `readOnly` is REQUIRED: whether the draw offers to record a winner. The board passes true, always.
+ * - `isStaff` decides the staff sentences and the qualification audit (the audit is drawn only when the loader was asked
+ *   for it, which only a staff viewer's loader is).
+ * - `setupMoved` says the knockout's set-up (flights, play-by dates, the play-off for third) is on Tee times & draw, so the
+ *   pointer is drawn and the play-off note names that screen. The board passes false and draws no pointer.
+ * - `lead` is drawn between the pointer and the draw (the staff's writes on the Bracket screen), `toPlay` is the slot in
+ *   the draw's header.
+ */
+export async function BracketView({
+  view,
+  readOnly,
+  isStaff,
+  setupMoved,
+  lead,
+  toPlay,
+}: {
+  view: BracketViewData;
+  readOnly: boolean;
+  isStaff: boolean;
+  setupMoved: boolean;
+  lead?: ReactNode;
+  toPlay?: ReactNode;
+}) {
+  const { koStage, mode, third, straight, qualification } = view;
+  return (
+    <>
+      {setupMoved && koStage && (
+        <p data-knockout-setup-moved="" className="text-muted" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, maxWidth: "62ch" }}>
+          {mode === "flights" ? "The flights, the" : "The"} play-by dates and the play-off for third are set on{" "}
+          <Link href={await keepingPreview(`/foursomes?round=${koStage.id}`)} style={{ display: "inline-block", minHeight: 48 }}>
+            Tee times &amp; draw
+          </Link>
+          .
+        </p>
+      )}
+      {lead}
+      <BracketClient
+        winners={view.winners}
+        consolation={view.consolation}
+        draws={view.draws}
+        /* The same string the mode picker is given, and the one `drawBrackets`
+           uses to say whether there IS a second bracket and what it is called.
+           Empty in `single` mode, "Consolation" in `split`, "Plate" in
+           `plate`. */
+        mainLabel={view.mainLabel}
+        secondLabel={view.secondLabel}
+        results={view.results}
+        readOnly={readOnly}
+        straight={straight}
+        notYetPlayed={!straight && !view.qualifyingPlayed}
+        seeds={mode === "flights" ? undefined : view.seeds}
+        playBy={view.playBy}
+        toPlay={toPlay}
+        printTitle={view.printTitle}
+        locale={view.locale}
+        seeded={view.seeded}
+        awaitingFlights={view.awaitingFlights}
+      />
+      {third && (
+        <div className="card elev-sm" style={{ marginTop: 16, gap: 4 }}>
+          <span className="card-kicker">Third place</span>
+          <p style={{ fontSize: 14, margin: 0 }}>
+            {third.pairing ? `${third.pairing.a.name} v ${third.pairing.b.name}` : "The two beaten semi-finalists"}
+          </p>
+          <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+            {third.made
+              ? "The play-off is made. Its result goes in on Score entry."
+              : third.pairing
+                ? `Make the play-off on ${setupMoved ? "Tee times & draw" : "the knockout's card on Rounds & formats"}, then enter its result on Score entry.`
+                : "They play off for third once both semi-finals have a winner."}
+          </p>
+        </div>
+      )}
+      {straight && isStaff && mode !== "flights" && (
+        <p className="text-muted" style={{ fontSize: 13, marginTop: 16, maxWidth: "62ch", lineHeight: 1.5 }}>
+          No qualifying round comes before this bracket, so everyone in the field is in the draw
+          ({view.entrants} {view.entrants === 1 ? "player" : "players"}), seeded in order.
+          {" "}{byeLine(view.entrants)}
+        </p>
+      )}
+      {/* In flights that sentence was wrong twice over: nobody is "in the draw" until the field is
+          divided, and afterwards "36 players, seeded in order" describes no bracket on the screen. */}
+      {straight && isStaff && mode === "flights" && view.hasFlights && (
+        <p className="text-muted" style={{ fontSize: 13, marginTop: 16, maxWidth: "62ch", lineHeight: 1.5 }}>
+          No qualifying round comes before these flights, so everyone in the field belongs in one of them
+          ({view.entrants} {view.entrants === 1 ? "player" : "players"}). Inside a flight
+          the players are seeded in order, and where a flight does not fill a draw of 4, 8, 16, 32, 64 or 128 its
+          top seeds get byes.
+        </p>
+      )}
+      {/* Under the draw. Qualification comes first in time, so reading order
+          argues for the top — but this is an `on-course` screen, tapped
+          one-handed to advance a winner, and the audit is read sitting down.
+          Leading with it would bury the thing the screen exists for behind the
+          explanation of it. */}
+      {qualification && <QualificationPanel {...qualification} />}
+    </>
+  );
+}
