@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { fieldChangeAllowed, fieldFactsOf, placementMovesTees, placementWindow, type FieldClock } from "../field-change";
+import { fieldChangeAllowed, fieldFactsOf, placementChangesTee, placementWindow, type FieldClock } from "../field-change";
 import type { RoundFacts, TournamentFacts } from "../tournament-status";
+import { teeIdFor } from "../handicap";
 import { facts, round } from "./tournament-facts-fixtures";
 import { NO_SHEET } from "../../__tests__/field-doors";
 
@@ -127,14 +128,43 @@ describe("the placement window is asked of the prize divisions only", () => {
   });
 });
 
-describe("a card already in an open round is never put on other tees by a placement", () => {
-  // The Rules: the handicap is frozen at the first card, but par and stroke index follow the tee. Worked from what
-  // the tournament's tee policy says each level may override, never from the function.
-  it("one set for everyone: a flight changes nothing", () => expect(placementMovesTees("one", null, "flight-tee")).toBe(false));
-  it("a flight that claims no tees changes nothing", () => expect(placementMovesTees("flight", null, null)).toBe(false));
-  it("by division: the flight's set decides", () => expect(placementMovesTees("flight", "own-tee", "flight-tee")).toBe(true));
-  it("own: a player's own set beats the flight's; one with none is moved", () => {
-    expect(placementMovesTees("own", "own-tee", "flight-tee")).toBe(false);
-    expect(placementMovesTees("own", null, "flight-tee")).toBe(true);
+describe("a card already in ANY round is never put on other tees by a placement", () => {
+  // The Rules: the handicap is frozen at the first card, but par and stroke index follow the tee. The expected answer is
+  // worked by hand from what each tee policy says may override what, and compared with the resolver's own two answers
+  // in the last test, so the helper cannot be a second copy of the rungs.
+  const HERE = new Set(["default-tee", "own-here", "flight-here"]);
+  const ask = (policy: string, own: string | null, flight: string | null) =>
+    placementChangesTee({ policy, playerTeeId: own, flightTeeId: flight, roundTeeId: "default-tee", onThisCourse: (id) => HERE.has(id), ladiesTeeId: null });
+  const OWN: (string | null)[] = [null, "own-here", "own-away"];
+  const FLIGHT: (string | null)[] = [null, "flight-here", "flight-away"];
+
+  const byHand = (policy: string, own: string | null, flight: string | null): boolean => {
+    if (policy === "one") return false; // one set for everyone: no flight, no player
+    if (flight !== "flight-here") return false; // no set, or a set not on this course: nothing to move to
+    if (policy === "flight") return true; // by division the flight decides
+    return own !== "own-here"; // own: a player's own set here beats the flight; none, or one away, does not
+  };
+
+  for (const policy of ["one", "flight", "own"]) {
+    for (const own of OWN) {
+      for (const flight of FLIGHT) {
+        it(`${policy} · own ${own} · flight ${flight}`, () => expect(ask(policy, own, flight)).toBe(byHand(policy, own, flight)));
+      }
+    }
+  }
+
+  it("a player's own set that is not on this course is stepped past, so the flight's set moves the card", () => {
+    expect(ask("own", "own-away", "flight-here")).toBe(true);
+  });
+
+  it("agrees with the one resolver for every combination", () => {
+    for (const policy of ["one", "flight", "own"]) {
+      for (const own of OWN) {
+        for (const flight of FLIGHT) {
+          const r = (f: string | null) => teeIdFor(policy, own, f, "default-tee", (id) => HERE.has(id), null);
+          expect(ask(policy, own, flight)).toBe(r(flight) !== r(null));
+        }
+      }
+    }
   });
 });

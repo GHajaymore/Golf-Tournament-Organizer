@@ -88,7 +88,65 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+/** Two courses of this club, linked to the event; the round is played on `home` off `homeWhites`. Returns the sets. */
+async function twoCourses(f: Made) {
+  const mkCourse = (name: string) => prisma.course.create({ data: { organizationId: f.orgId, name: `${TAG} ${name}`, pars: "[]", yards: "[]", strokeIndex: "[]" }, select: { id: true } });
+  const [home, away] = [await mkCourse("home"), await mkCourse("away")];
+  const mkTee = (courseId: string, name: string) =>
+    prisma.tee.create({ data: { courseId, name: `${TAG} ${name}`, courseRating: 70, slopeRating: 120, par: 72 }, select: { id: true } });
+  const [homeWhites, homeBlues, awayTee] = [await mkTee(home.id, "whites"), await mkTee(home.id, "blues"), await mkTee(away.id, "away")];
+  await prisma.eventCourse.createMany({ data: [{ eventId: f.eventId, courseId: home.id }, { eventId: f.eventId, courseId: away.id }] });
+  await prisma.event.update({ where: { id: f.eventId }, data: { courseId: home.id, defaultTeeId: homeWhites.id } });
+  return { homeWhites: homeWhites.id, homeBlues: homeBlues.id, awayTee: awayTee.id };
+}
+
 describe("a late entrant placed in a flight after the first cards (B152-a)", () => {
+  it("(g2) a player's own set that is NOT on this round's course is stepped past: the flight's set would move the card, so refused", async () => {
+    await cleanup();
+    const f = await medal({ teePolicy: "own" });
+    try {
+      const t = await twoCourses(f);
+      await prisma.group.update({ where: { id: f.flightB }, data: { teeId: t.homeBlues } });
+      await prisma.player.update({ where: { id: f.late }, data: { teeId: t.awayTee } });
+      await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageIds[0], playerId: f.late, strokes: STROKES } });
+      const refused = await placeInFlight(f.late, f.flightB);
+      expect(refused.ok).toBe(false);
+      expect(refused.error).toMatch(/Round 1 card is off other tees/);
+      expect(await groupOf(f.late)).toBeNull();
+      // CONTROL: his own set IS on this course, so it beats the flight's and nothing moves.
+      await prisma.player.update({ where: { id: f.late }, data: { teeId: t.homeWhites } });
+      expect(await placeInFlight(f.late, f.flightB)).toMatchObject({ ok: true });
+    } finally {
+      await cleanup();
+    }
+  }, 40000);
+
+  it("(g3) a card in a CLOSED round is not moved either, correction or not", async () => {
+    await cleanup();
+    const f = await medal({ teePolicy: "flight" });
+    try {
+      const t = await twoCourses(f);
+      await prisma.group.update({ where: { id: f.flightB }, data: { teeId: t.homeBlues } });
+      await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageIds[0], playerId: f.late, strokes: STROKES } });
+      await prisma.stage.update({ where: { id: f.stageIds[0] }, data: { closedAt: new Date() } });
+      // The Organizer's committee correction to the field lets a placement through the window...
+      await prisma.event.update({
+        where: { id: f.eventId },
+        data: { correctionScope: "field", correctionReason: "A walk-in after Round 1 closed", correctionBy: `${TAG} organizer`, correctionUntil: new Date(Date.now() + 3_600_000) },
+      });
+      // ...but never onto other tees than the closed round's card was played from.
+      const refused = await placeInFlight(f.late, f.flightB);
+      expect(refused.ok).toBe(false);
+      expect(refused.error).toMatch(/Round 1 card is off other tees/);
+      expect(await groupOf(f.late)).toBeNull();
+      // CONTROL: a flight on the tees he already plays (the round's own set) moves nothing.
+      await prisma.group.update({ where: { id: f.flightB }, data: { teeId: t.homeWhites } });
+      expect(await placeInFlight(f.late, f.flightB)).toMatchObject({ ok: true });
+    } finally {
+      await cleanup();
+    }
+  }, 40000);
+
   it("(a) Round 1 open with three cards in: placed, only their own row written, the line names them", async () => {
     await cleanup();
     const f = await medal();

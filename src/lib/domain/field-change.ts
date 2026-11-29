@@ -105,6 +105,7 @@
  */
 import { isFinished, isLaunched } from "./lifecycle-state";
 import { minutesOfTeeTime } from "./tee-sheet";
+import { teeIdFor } from "./handicap";
 import { knockoutHasResults, setupLockedByLaunch, tournamentFamily, type Family, type LockScope, type RoundFacts, type ScopeLock, type TournamentFacts, type WayOut } from "./tournament-status";
 
 /**
@@ -368,17 +369,20 @@ export function placementWindow(f: FieldFacts): PlacementWindow {
 /**
  * WOULD PLACING SOMEBODY WHO ALREADY HOLDS A CARD PUT THAT CARD ON OTHER TEES (B152)? Par and stroke index follow the
  * tee (`teeIdFor`), and the handicap is frozen at the first card, so a card read off other tees would change under the
- * player. Never an invented score (the ruling): this is asked of the one resolver's rungs and answered on the safe side.
- *
- *   - one set for everyone: a flight never changes it;
- *   - a flight that claims no tees changes nothing;
- *   - "own": the player's own set beats the flight's, so only a player with none is moved;
- *   - "flight": the flight's set decides.
+ * player. Never an invented score (the ruling). It is asked of the ONE resolver, `teeIdFor`, with the flight's set and
+ * without it, for one round the player holds a card in; no rung is written out again here.
  */
-export function placementMovesTees(policy: string, playerTeeId: string | null, flightTeeId: string | null): boolean {
-  if (policy === "one" || !flightTeeId) return false;
-  if (policy === "flight") return true;
-  return !playerTeeId;
+export function placementChangesTee(r: {
+  policy: string;
+  playerTeeId: string | null;
+  flightTeeId: string | null;
+  /** The round's own set (`teeForPlay`). */
+  roundTeeId: string | null;
+  onThisCourse: (teeId: string) => boolean;
+  ladiesTeeId: string | null;
+}): boolean {
+  const resolved = (flight: string | null) => teeIdFor(r.policy, r.playerTeeId, flight, r.roundTeeId, r.onThisCourse, r.ladiesTeeId);
+  return resolved(r.flightTeeId) !== resolved(null);
 }
 
 /** The way out of a placement no correction opens: leave them unplaced. */

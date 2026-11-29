@@ -226,7 +226,9 @@ import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
 import { isCurrencyCode } from "@/lib/domain/money-format";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
-import { placementMovesTees, type FieldChange } from "@/lib/domain/field-change";
+import { placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
+import { teeForPlay } from "@/lib/services/handicaps";
+import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
 
 /**
  * Primary Organizer only (admin) — critical config and access control.
@@ -1989,15 +1991,33 @@ async function cardOnOtherTees(
   flight: { name: string; teeId: string | null },
 ): Promise<string | null> {
   if (!flight.teeId) return null;
-  const [event, stages, cards] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { teePolicy: true } }),
-    prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true, closedAt: true } }),
+  const [event, stages, cards, tees, gender] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { teePolicy: true, defaultTeeId: true, courseId: true } }),
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true, courseId: true, teeId: true } }),
     prisma.scorecard.findMany({ where: { eventId, playerId: player.id }, select: { stageId: true, strokes: true } }),
+    prisma.tee.findMany({ where: { course: playedOnBy(eventId) } }),
+    prisma.player.findUnique({ where: { id: player.id }, select: { gender: true } }),
   ]);
-  if (!placementMovesTees(event?.teePolicy ?? "own", player.teeId, flight.teeId)) return null;
-  const open = cards.find((c) => /[1-9]/.test(c.strokes) && stages.find((s) => s.id === c.stageId)?.closedAt == null);
-  if (!open) return null;
-  const round = roundLabel(stages, open.stageId) || "Their";
+  const teeById = new Map(tees.map((t) => [t.id, t]));
+  // EVERY card he holds, open or closed: a closed round's card is the last one that should be read off other tees.
+  // Each round resolved as the board resolves it (`teeForPlay`, then `teeIdFor` with the flight's set and without).
+  const moved = cards.find((c) => {
+    if (!/[1-9]/.test(c.strokes)) return false;
+    const stage = stages.find((s) => s.id === c.stageId);
+    if (!stage) return false;
+    const roundTee = teeForPlay(tees, { stageTeeId: stage.teeId, eventDefaultTeeId: event?.defaultTeeId }, stage.courseId ?? event?.courseId ?? null);
+    const roundCourse = roundTee ? teeById.get(roundTee)?.courseId : (stage.courseId ?? event?.courseId ?? undefined);
+    return placementChangesTee({
+      policy: event?.teePolicy ?? "own",
+      playerTeeId: player.teeId,
+      flightTeeId: flight.teeId,
+      roundTeeId: roundTee,
+      onThisCourse: (id) => !roundCourse || teeById.get(id)?.courseId === roundCourse,
+      ladiesTeeId: ladiesTeeFor(gender?.gender, ladiesTeeOn(teeById, roundCourse)),
+    });
+  });
+  if (!moved) return null;
+  const round = roundLabel(stages, moved.stageId) || "Their";
   return `${player.name}’s ${round} card is off other tees than ${flight.name.trim() || "that flight"}. Placing them would change it.`;
 }
 
