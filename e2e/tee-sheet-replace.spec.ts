@@ -29,7 +29,7 @@ const MARK = "zz-sheetreplace";
 type Saved = Array<{ name: string; time: string; startHole: number; playerIds: string[] }>;
 const readSheet = async (stageId: string) => {
   const s = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true, teeSheetPublished: true } });
-  return { groups: (JSON.parse(s?.teeSheet ?? "{}").groups ?? []) as Saved, published: s?.teeSheetPublished ?? false };
+  return { groups: (JSON.parse(s?.teeSheet || "{}").groups ?? []) as Saved, published: s?.teeSheetPublished ?? false };
 };
 
 async function open(page: Page, stageId: string) {

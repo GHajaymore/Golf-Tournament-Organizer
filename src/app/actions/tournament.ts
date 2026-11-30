@@ -32,6 +32,8 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag } from "@/lib/domain/announcement-post";
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, playingStages } from "@/lib/services/tournament";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 import { guestActorFor } from "@/lib/player-viewer";
@@ -6349,26 +6351,45 @@ export async function applyPrizeStructure(key: string): Promise<{ ok: boolean; e
 
 /* ── Announcements (player communications) ────────────────────────────── */
 
-export async function addAnnouncement(title: string, body: string, pinned = false) {
+/**
+ * THE BOUNDARY (B153): the payload is parsed before anything is written (`cleanAnnouncement`, one place for the
+ * lengths and the words), and a post is budgeted per staff member per event (`announcement-post`). A refusal is
+ * `{ ok: false, error }`, never a throw, and the composer shows it where the press was.
+ */
+export async function addAnnouncement(
+  title: unknown,
+  body: unknown,
+  pinned: unknown = false,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const eventId = await requireStaffEvent();
-  const clean = title.trim();
-  if (!clean) return;
-  await prisma.announcement.create({
-    data: { eventId, title: clean, body: body.trim(), pinned },
-  });
+  const clean = cleanAnnouncement(title, body, pinned);
+  if (!clean.ok) return clean;
+  const session = await getSession();
+  const budget = await checkRateLimit("announcement-post", `${session?.userId ?? ""}:${eventId}`);
+  if (!budget.allowed) return { ok: false, error: budget.message };
+  await prisma.announcement.create({ data: { eventId, ...clean.value } });
   await refresh();
+  return { ok: true };
 }
 
-export async function toggleAnnouncementPin(announcementId: string, pinned: boolean) {
+export async function toggleAnnouncementPin(announcementId: unknown, pinned: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   const eventId = await requireStaffEvent();
-  await prisma.announcement.updateMany({ where: { id: announcementId, eventId }, data: { pinned } });
+  const id = cleanAnnouncementId(announcementId);
+  if (!id.ok) return id;
+  const flag = cleanPinFlag(pinned);
+  if (!flag.ok) return flag;
+  await prisma.announcement.updateMany({ where: { id: id.value, eventId }, data: { pinned: flag.value } });
   await refresh();
+  return { ok: true };
 }
 
-export async function removeAnnouncement(announcementId: string) {
+export async function removeAnnouncement(announcementId: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   const eventId = await requireStaffEvent();
-  await prisma.announcement.deleteMany({ where: { id: announcementId, eventId } });
+  const id = cleanAnnouncementId(announcementId);
+  if (!id.ok) return id;
+  await prisma.announcement.deleteMany({ where: { id: id.value, eventId } });
   await refresh();
+  return { ok: true };
 }
 
 /**

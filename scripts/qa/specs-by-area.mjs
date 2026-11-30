@@ -224,6 +224,8 @@ export const AREAS = {
       "e2e/play-with.spec.ts",
       // Day-of field changes (PR B): put one late entry in a group with room, DNS, the late-entry cutoff.
       "e2e/day-of-tee-sheet.spec.ts",
+      // A shotgun for more than 144 is warned about, never refused, and no start label repeats (B103).
+      "e2e/shotgun-over-144.spec.ts",
       // Move one player or a whole group on a saved sheet, and the league week's: a draft, one Save.
       "e2e/tee-sheet-moves.spec.ts",
       // Replace a player in a slot with a member or a guest: a no-show, a cancellation (B43).
@@ -282,7 +284,7 @@ export const AREAS = {
   },
   messages: {
     name: "Messages and announcements (the organizer's screens)",
-    paths: ["src/app/(app)/messages/", "src/app/(app)/announcements/", "src/components/AnnouncementsClient.tsx"],
+    paths: ["src/app/(app)/messages/", "src/app/(app)/announcements/", "src/components/AnnouncementsClient.tsx", "src/components/messages/"],
     specs: ["e2e/messages.spec.ts", "e2e/messages-to-a-flight.spec.ts", "e2e/announcements.spec.ts", "e2e/organizer-announcements.spec.ts"],
     scenarios: [],
     dateSensitive: false,
