@@ -24,15 +24,10 @@ export const ALLOWED: Record<string, number> = {
   "e2e/bracket-sections.spec.ts": 1, // :106
   "e2e/club-course.spec.ts": 1, // :180
   "e2e/club-settings-tabs.spec.ts": 1, // :50
-  "e2e/country-words.spec.ts": 1, // :92
-  "e2e/course-cards-and-venues.spec.ts": 1, // :74
   "e2e/expect-tournament-locks.ts": 1, // :54
-  "e2e/kind-change-asks-about-money.spec.ts": 1, // :44
   "e2e/knockout-opens-on-its-question.spec.ts": 1, // :51
   "e2e/rounds-fixture.ts": 1, // :213
-  "e2e/rounds-panel.spec.ts": 1, // :49
   "e2e/switched-off-services-answer-in-words.spec.ts": 1, // :130
-  "e2e/tees-shut-once-frozen.spec.ts": 2, // :202, :209
   "e2e/the-draw-prints.spec.ts": 1, // :37
 };
 
@@ -85,6 +80,12 @@ export function bareWaits(src: string): number[] {
   return hits;
 }
 
+/** `const x = page.locator(...)` / `getBy...` / a locator helper call: a binding only, no await and no action. */
+function isLocatorOnly(line: string): boolean {
+  const t = line.trim();
+  return /^const\s+\w+\s*=\s*[^=]/.test(t) && t.endsWith(";") && !/\bawait\b/.test(t) && !PRESS.test(t);
+}
+
 function nextIndex(lines: string[], from: number): number {
   for (let k = from; k < lines.length; k++) if (lines[k].trim() !== "") return k;
   return -1;
@@ -124,8 +125,10 @@ function helperIsSafe(lines: string[], at: number): boolean {
     if (k === decl || !call.test(lines[k])) continue;
     calls++;
     // Another bare helper call straight after (`await openPhone(); await openBoard();`) is looked through.
+    // A plain locator declaration (`const x = flightCard(page, "A");`: no await, no action) is looked through too.
     let n = nextIndex(lines, k + 1);
-    for (let hop = 0; hop < 3 && n >= 0 && /^await\s+(?!expect\b)\w+\(/.test(lines[n].trim()); hop++) n = nextIndex(lines, n + 1);
+    for (let hop = 0; hop < 4 && n >= 0 && (/^await\s+(?!expect\b)\w+\(/.test(lines[n].trim()) || isLocatorOnly(lines[n])); hop++)
+      n = nextIndex(lines, n + 1);
     const after = n < 0 ? "" : lines[n].trim();
     if (!/^(?:await\s+)?expect(?:\.poll)?\(/.test(after) || BARE.test(after)) return false;
   }
@@ -185,6 +188,12 @@ describe("no bare landmark wait before a press", () => {
     expect(bareWaits(expecting)).toEqual([]);
     expect(bareWaits(`${expecting}await openToday(p3);\nawait p3.getByRole("button").click();\n`)).toEqual([3]);
     expect(bareWaits(helper), "no caller in the file proves nothing").toEqual([3]);
+    // #1293 3b3ba28c knockout-flights-adjust: a locator-only declaration sits between the call and the expect.
+    const withConst = `${helper}await openToday(page);\nconst after = flightCard(page, "A");\nawait expect(after.locator("summary"), "m").toBeVisible({ timeout: 20_000 });\nawait after.locator("summary").click();\n`;
+    expect(bareWaits(withConst)).toEqual([]);
+    // ...but a declaration that awaits or acts is not looked through.
+    expect(bareWaits(`${helper}await openToday(page);\nconst n = await rows.count();\nawait expect(x).toBeVisible();\n`)).toEqual([3]);
+    expect(bareWaits(`${helper}await openToday(page);\nconst r = await page.getByRole("button").click();\nawait expect(x).toBeVisible();\n`)).toEqual([3]);
   });
 
   it("CONTROL: passes a wait on the enabled control, a named heading, or no press after", () => {
