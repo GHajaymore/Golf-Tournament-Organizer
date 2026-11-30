@@ -38,7 +38,7 @@ test.afterAll(async () => {
 
 async function openToday(page: Page) {
   await page.goto(`/me?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main").first()).toBeVisible();
 }
 
 /** A Sunday four-ball set up by the club's secretary on their own account, with a friend in it. */

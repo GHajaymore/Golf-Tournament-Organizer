@@ -33,7 +33,7 @@ test.afterAll(async () => {
 
 async function openLookup(page: Page) {
   await page.goto(`/event?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByRole("button", { name: "Look up a course" })).toBeVisible();
   await page.getByRole("button", { name: "Look up a course" }).click();
   return page.getByRole("combobox", { name: "Search for a course by name or town" });
 }

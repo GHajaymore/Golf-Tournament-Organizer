@@ -98,7 +98,7 @@ function ranked(strokeIndex: number[]) {
 /** The round's board as drawn: the first line of the player's (or side's) cell → the figures in its row, by heading. */
 async function boardRows(page: Page, path: string, who: "player" | "side" = "player") {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main").first()).toBeVisible();
   const tables = page.locator("main table", { has: page.locator("th", { hasText: /^gross$/i }) });
   const n = await tables.count();
   if (n === 0) return null;

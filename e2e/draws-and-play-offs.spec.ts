@@ -399,7 +399,6 @@ test("a result a player reported is turned down: nothing goes on the draw, and t
     await expect(his.getByText(/you reported it\. Waiting for the organi[sz]er to approve it\./), "the player is not shown his report waiting").toBeVisible({ timeout: 20_000 });
 
     await page.goto(`/bracket?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const reports = page.locator("section", { has: page.getByRole("heading", { name: "A result to approve" }) });
     await expect(reports.getByText(`Reported by ${claimant.name}`)).toBeVisible();
     const turnDown = reports.getByRole("button", { name: /^Turn down the report of / });

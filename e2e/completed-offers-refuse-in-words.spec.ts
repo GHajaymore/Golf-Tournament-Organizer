@@ -148,7 +148,7 @@ test("every offer-side control on a completed tournament is refused in words; th
 
     const open = async (p: Page, path: string) => {
       await p.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-      await p.waitForLoadState("networkidle").catch(() => {});
+      await expect(p.locator("main").first()).toBeVisible();
     };
     const LOCK_LINE = /Locked because the tournament is completed\./;
 

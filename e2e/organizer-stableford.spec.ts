@@ -55,7 +55,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("main").first()).toBeVisible();
 }
 
 test("a new organizer runs a club Stableford to a points board", async ({ page, baseURL }) => {
