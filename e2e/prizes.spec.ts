@@ -204,13 +204,17 @@ test.describe("@redesign", () => {
       const button = page.getByRole("button", { name: /Flight winners/ });
       // Type a refused amount and press the button with NO blur and NO wait: leaving the box is the mousedown's own doing.
       await box.fill("-5");
-      await button.scrollIntoViewIfNeeded();
-      const at = (await button.boundingBox())!;
-      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
-      await page.mouse.down();
-      // Held down long enough for any redraw the blur causes to land before the mouse comes up.
-      await page.waitForTimeout(400);
-      await page.mouse.up();
+      if (testInfo.project.use.hasTouch) {
+        // A FINGER: pointerdown, pointerup, then the compatibility mousedown that blurs the box. The line must not
+        // be drawn between that mousedown and its mouseup. (Playwright's own scroll to the button precedes the press.)
+        await button.tap();
+      } else {
+        await button.hover();
+        await page.mouse.down();
+        // Held down long enough for any redraw the blur causes to land before the mouse comes up.
+        await page.waitForTimeout(400);
+        await page.mouse.up();
+      }
       // The press landed: this field has no flights, so the press is refused in its own words.
       await expect(
         page.getByRole("alert").filter({ hasText: "This field isn't drawn into flights yet" }).locator("visible=true"),
@@ -218,6 +222,15 @@ test.describe("@redesign", () => {
       ).toBeVisible({ timeout: 20_000 });
       // And the amount's refusal is still said, the box shows what is stored.
       await expect(refusal, "the refusal of the amount was not said").toBeVisible({ timeout: 20_000 });
+      await expect(box).toHaveValue("30");
+
+      // The KEYBOARD: type -5 into the box and Tab away. No press is under way, so the refusal is said at once.
+      await page.goto(`/prizes?bust=${Date.now()}`);
+      await expect(refusal, "the reload kept the refusal").toHaveCount(0);
+      await expect(box).toHaveValue("30", { timeout: 20_000 });
+      await box.fill("-5");
+      await box.press("Tab");
+      await expect(refusal, "a Tab away from a refused amount did not say why").toBeVisible({ timeout: 20_000 });
       await expect(box).toHaveValue("30");
     } finally {
       await rf.dropClub(mark);
