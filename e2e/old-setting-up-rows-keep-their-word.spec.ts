@@ -119,7 +119,7 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       // A visitor who is not signed in reaches neither, as before.
       const v = await visitorCtx.newPage();
       watchPageErrors(v, errors, "visitor");
-      await open(v, "/me");
+      await open(v, "/me", v.getByPlaceholder(/^you@/).locator("visible=true").first());
       await expect(v.locator("body")).not.toContainText(moved.event.name);
       await expect(v.locator("body")).not.toContainText(plain.event.name);
     });

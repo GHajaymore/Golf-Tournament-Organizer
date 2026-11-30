@@ -277,7 +277,7 @@ test.describe("tee sheet moves: a league week", () => {
     try {
       const page = await context.newPage();
       watchPageErrors(page, errors, "organizer");
-      await open(page, stageId);
+      await open(page, stageId, page.getByLabel(`Move ${NAMES[3]} to`, { exact: true }));
       // The real gaps show at once: the players marked out are not on the card.
       await expect(page.getByText(NAMES[5], { exact: false })).toHaveCount(0);
       await page.getByLabel(`Move ${NAMES[3]} to`, { exact: true }).selectOption({ label: "Group 1 · 6:30 PM · 3 players" });

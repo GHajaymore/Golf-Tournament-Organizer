@@ -173,7 +173,7 @@ test("Score entry asks for the card, refuses one no course plays beside the butt
       expect(row.customStrokeIndex).toBe(JSON.stringify(SI));
       expect(row.customYards).toBe(JSON.stringify(YARDS));
       expect(row.course).toBe(`${mark} Rowan Hill`);
-      await openEntry(page);
+      await openEntry(page, page.locator("tr.sc-par").first().locator("td").first());
       await expect(page.getByText("Set up this course"), "Score entry still asks for a card it has").toHaveCount(0);
     });
   } finally {
@@ -297,7 +297,7 @@ test("the secretary moves a match to the away course and its card reads the away
       await expect.soft(refused, "a course gone from the library: the refusal is not on the screen").toBeInViewport();
       expect.soft(gap, `a course gone from the library: the refusal is ${Math.round(gap)}px from the picker that was pressed`).toBeLessThanOrEqual(200);
       expect(await stored(), "the refused course was stored").toBe(away.id);
-      await openEntry(page);
+      await openEntry(page, page.locator("tr.sc-par").first().locator("td").first());
       expect(await parRow(page), "the match card moved off the away course").toEqual(AWAY_PARS);
     });
   } finally {
@@ -378,7 +378,7 @@ test("in a league with no fixed course the player names where they played: a car
       expect(made.tees.map((t) => [t.name, t.courseRating, t.slopeRating, t.par]), "the tees played were not kept").toEqual([["Blue", 70.1, 125, 72]]);
       expect(m.teeId, "the match is not pointed at the tees played").toBe(made.tees[0].id);
       expect(await prisma.eventCourse.count({ where: { eventId: event.id, courseId: made.id } }), "the course was not made one of the tournament's venues").toBe(1);
-      await openEntry(page);
+      await openEntry(page, page.locator("tr.sc-par").first().locator("td").first());
       await expect(page.getByText("Where was this played?"), "the player is asked again after answering").toHaveCount(0);
       await expect(page.getByText(NAME, { exact: true }).first()).toBeVisible();
       expect(await parRow(page), "the match card does not read the named course's pars").toEqual(AWAY_PARS);

@@ -115,8 +115,8 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
       // (2026-10-10), so they cannot prove whose phone this is.
       await open(member, "/me/board", member.getByRole("heading", { name: /Prizes/ }));
       await expect(member.locator("main")).toContainText(/Quayle/i);
-      await open(member, "/me");
-      expect(await member.locator("main").innerText()).not.toMatch(/Group \d+ · \d/);
+      await open(member, "/me", member.locator('nav[aria-label="Sections"]'));
+      await expect(member.locator("main")).not.toContainText(/Group \d+ · \d/);
     });
 
     await test.step("the secretary draws threes, balanced on handicap, off two tees, and saves a draft", async () => {
@@ -132,8 +132,8 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
         await expect(page.getByText("Saved as a draft — this is the sheet you saved.")).toBeVisible();
       }).toPass({ timeout: 20_000 });
       // A draft is the secretary's: the member still sees nothing.
-      await open(member, "/me");
-      expect(await member.locator("main").innerText()).not.toMatch(/Group \d+ · \d/);
+      await open(member, "/me", member.locator('nav[aria-label="Sections"]'));
+      await expect(member.locator("main")).not.toContainText(/Group \d+ · \d/);
     });
 
     /**
