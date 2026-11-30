@@ -145,7 +145,8 @@ describe("the boxes that refuse on blur say it through it", () => {
  * EXEMPT, with its reason: TeamsClient's name refusal is the SERVER's answer, set after an await, long after
  * the press that blurred the box was delivered (B165 follow-up, dated 13 Dec 2026).
  */
-const EXEMPT = new Set(["src/components/TeamsClient.tsx"]);
+// RegistrationClient (the staff handicap box, setRowError on blur): B166: route through saidAfterPress after #1285 merges (#1283, #1284 and #1285 change that file, so it is not edited here).
+const EXEMPT = new Set(["src/components/TeamsClient.tsx", "src/components/RegistrationClient.tsx"]);
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -174,8 +175,8 @@ function blurHandlers(src: string): string[] {
 
 describe("no onBlur handler sets a refusal without saidAfterPress", () => {
   const files = sources("src").map((f) => f.replace(/\\/g, "/")).filter((f) => readSource(...f.split("/")).includes("onBlur={"));
-  // A setter that says something refused: setXRefus*, setXSaid, setXRefused.
-  const SETS = /\bset\w*(?:Refus|Said)\w*\(/g;
+  // A setter that says something refused: setXRefus*, setXSaid, setXRefused, setXError, setRowError.
+  const SETS = /\bset\w*(?:Refus|Said|Error)\w*\(/g;
 
   it("finds the handlers (CONTROL)", () => {
     const n = files.reduce((s, f) => s + blurHandlers(readSource(...f.split("/"))).length, 0);
