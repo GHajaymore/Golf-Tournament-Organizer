@@ -25,6 +25,8 @@ export const ALLOWED: Record<string, number> = {
   "e2e/club-course.spec.ts": 1, // :180
   "e2e/club-settings-tabs.spec.ts": 1, // :50
   "e2e/expect-tournament-locks.ts": 1, // :54
+  "e2e/kind-change-asks-about-money.spec.ts": 1, // :44 (caller goes on to press through chooseGolfClub)
+  "e2e/rounds-panel.spec.ts": 1, // :49 (caller presses with head().click())
   "e2e/knockout-opens-on-its-question.spec.ts": 1, // :51
   "e2e/rounds-fixture.ts": 1, // :213
   "e2e/switched-off-services-answer-in-words.spec.ts": 1, // :130
@@ -80,6 +82,24 @@ export function bareWaits(src: string): number[] {
   return hits;
 }
 
+/**
+ * `await name(...)` that may be looked through: a helper declared in this file whose body does not press, on a
+ * statement that does not itself end in a press (`await head().click()` is a press, whatever comes before it).
+ */
+function isQuietHelperCall(lines: string[], line: string): boolean {
+  const t = line.trim();
+  const m = /^await\s+(?!expect\b)(\w+)\(/.exec(t);
+  if (!m || PRESS.test(t)) return false;
+  const decl = lines.findIndex((l) => new RegExp(`(?:function\\s+${m[1]}\\s*\\(|const\\s+${m[1]}\\s*=\\s*(?:async\\s*)?\\()`).test(l));
+  if (decl < 0) return true; // imported (`centre`, a scroll): taken as quiet unless the statement itself presses
+  for (let k = decl + 1; k < lines.length; k++) {
+    const b = lines[k].trim();
+    if (b === "}" || b === "};") return true;
+    if (PRESS.test(b)) return false;
+  }
+  return false;
+}
+
 /** `const x = page.locator(...)` / `getBy...` / a locator helper call: a binding only, no await and no action. */
 function isLocatorOnly(line: string): boolean {
   const t = line.trim();
@@ -127,7 +147,7 @@ function helperIsSafe(lines: string[], at: number): boolean {
     // Another bare helper call straight after (`await openPhone(); await openBoard();`) is looked through.
     // A plain locator declaration (`const x = flightCard(page, "A");`: no await, no action) is looked through too.
     let n = nextIndex(lines, k + 1);
-    for (let hop = 0; hop < 4 && n >= 0 && (/^await\s+(?!expect\b)\w+\(/.test(lines[n].trim()) || isLocatorOnly(lines[n])); hop++)
+    for (let hop = 0; hop < 4 && n >= 0 && (isQuietHelperCall(lines, lines[n]) || isLocatorOnly(lines[n])); hop++)
       n = nextIndex(lines, n + 1);
     const after = n < 0 ? "" : lines[n].trim();
     if (!/^(?:await\s+)?expect(?:\.poll)?\(/.test(after) || BARE.test(after)) return false;
@@ -191,6 +211,11 @@ describe("no bare landmark wait before a press", () => {
     // #1293 3b3ba28c knockout-flights-adjust: a locator-only declaration sits between the call and the expect.
     const withConst = `${helper}await openToday(page);\nconst after = flightCard(page, "A");\nawait expect(after.locator("summary"), "m").toBeVisible({ timeout: 20_000 });\nawait after.locator("summary").click();\n`;
     expect(bareWaits(withConst)).toEqual([]);
+    // A helper called in between that itself presses (kind-change: chooseGolfClub) is never looked through.
+    const pressing = `async function chooseGolfClub(page: Page) {\n  await page.getByRole("radio").click();\n}\n`;
+    expect(bareWaits(`${helper}${pressing}await openToday(page);\nawait chooseGolfClub(page);\nawait expect(x).toBeVisible();\n`)).toEqual([3]);
+    // A statement ending in a press is a press, whatever comes before it (rounds-panel: head().click()).
+    expect(bareWaits(`${helper}const head = () => page.locator("summary");\nawait openToday(page);\nawait head().click();\nawait expect(x).toBeVisible();\n`)).toEqual([3]);
     // ...but a declaration that awaits or acts is not looked through.
     expect(bareWaits(`${helper}await openToday(page);\nconst n = await rows.count();\nawait expect(x).toBeVisible();\n`)).toEqual([3]);
     expect(bareWaits(`${helper}await openToday(page);\nconst r = await page.getByRole("button").click();\nawait expect(x).toBeVisible();\n`)).toEqual([3]);
