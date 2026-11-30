@@ -34,3 +34,7 @@ AND the player app (`themeCss`). Outdoor legibility is a requirement (`SUNLIGHT_
 light). Grid/flex children need `min-width: 0`; anything wide gets its own `overflow-x: auto` wrapper.
 `docs/claude/design.md`.
 
+
+## A refusal said on blur waits for the press (B165)
+
+A box that refuses what was typed when it is left draws its line at the mousedown of the button the organizer pressed to leave it; the redraw and the scroll (`bringIntoView`) moved the button before mouseup and the press was lost. Say such a refusal through `saidAfterPress(() => set...)` (`src/lib/after-the-press.ts`): at once with no pointer down, after the release and the click otherwise. Still `role="alert"`, still beside the box.
