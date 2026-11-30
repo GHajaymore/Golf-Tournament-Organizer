@@ -98,8 +98,9 @@ function ranked(strokeIndex: number[]) {
 /** The round's board as drawn: the first line of the player's (or side's) cell → the figures in its row, by heading. */
 async function boardRows(page: Page, path: string, who: "player" | "side" = "player") {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const tables = page.locator("main table", { has: page.locator("th", { hasText: /^gross$/i }) });
+  // The table the next line counts: waited for, and if it never draws that is the "no table" answer below, not a hang.
+  await tables.first().waitFor({ timeout: 20_000 }).catch(() => {});
   const n = await tables.count();
   if (n === 0) return null;
   // The round's own table is the last with a Gross column: a total over several rounds comes first.
