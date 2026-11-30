@@ -1,4 +1,4 @@
-import { toParCell } from "@/lib/domain/ranked-score";
+import { holdsNoOverallTotal, toParCell } from "@/lib/domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "@/lib/domain/shared-position";
 import { FlipTableBody } from "./FlipList";
 import { todaysThru } from "@/lib/domain/scoreboard";
@@ -376,7 +376,7 @@ export function LeaderboardTable({
                       asks — which `toParCell` now does for every table that
                       prints one. This was the first reader taught to refuse a
                       gross dressed as a to-par and for a while the only one. */}
-                  {r.thru <= 0 ? "—" : isStableford ? r.points : toParCell(r)}
+                  {r.thru <= 0 || (isStableford && holdsNoOverallTotal(r)) ? "—" : isStableford ? r.points : toParCell(r)}
                 </td>
               </tr>
             ))}

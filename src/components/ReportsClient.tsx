@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { LeaderboardTable, resultsLegend, type StandingRow } from "./LeaderboardTable";
-import { toParCell } from "@/lib/domain/ranked-score";
+import { holdsNoOverallTotal, toParCell } from "@/lib/domain/ranked-score";
 import { toCsv, exportStatus, exportRank } from "@/lib/domain/csv-export";
 import { placesWithin } from "@/lib/domain/flight-places";
 import { todaysThru } from "@/lib/domain/scoreboard";
@@ -170,7 +170,7 @@ export function ReportsClient({
     const body = rows.map((r) =>
       isStroke
         ? isStableford
-          ? [rankCell(r), r.name, r.flight, thruCell(r), blankIfNone(r, r.gross), blankIfNone(r, r.points), status(r)]
+          ? [rankCell(r), r.name, r.flight, thruCell(r), blankIfNone(r, r.gross), holdsNoOverallTotal(r) ? "" : blankIfNone(r, r.points), status(r)]
           : [rankCell(r), r.name, r.flight, thruCell(r), blankIfNone(r, r.gross), blankIfNone(r, r.net), parCell(r), status(r)]
         : [String(r.rank), r.name, r.flight, String(r.played), String(r.wins), String(r.ties), String(r.losses), r.diff, r.pts, status(r)],
     );

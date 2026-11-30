@@ -369,7 +369,7 @@ function everyLayer(abroad) {
       name: "Eleven tournaments, played",
       standsFor: "the app doing its job: a full field entered, drawn, scored, cut, ranked and paid, in every kind of competition",
       reallyIs: "eleven tournaments of 110 to 120 invented players each, run phase by phase through the screens, with the results checked against the Rules of Golf and the Rules of Handicapping rather than against the app",
-      cannotSee: "a format or a rule no scenario plays — see SCENARIOS, and add one when the app gains a kind of competition",
+      cannotSee: "a format or a rule no scenario plays — see SCENARIOS, and add one when the app gains a kind of competition; today none plays a one-competition Stableford with a no-return (B152-c: e2e/one-competition-or-a-season.spec.ts plays it with one player, until a scenario does)",
       cookies: "secure",
       minutes: 60,
     },

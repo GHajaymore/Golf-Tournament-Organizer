@@ -102,6 +102,8 @@ import { acrossRounds, handicapMoves, roundChangeAllowed, roundStepOf, teesFroze
 import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
 import { figureRefusal } from "@/lib/domain/committee-figure";
+import { everyRoundCounts } from "@/lib/domain/league-of";
+import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
 
 /**
  * The combination sweep.
@@ -3455,7 +3457,7 @@ describe("a late entrant placed for the remaining rounds holds no total and no p
       ...GROSS_R2.map((g, i) => cardOf(i, "r2", g)),
     ];
     const agg = aggregateStroke(cards, optionsFor(STROKES));
-    const rows = [...agg.entries()].map(([id, a]) => ({ id, a, missed: noReturnRound(a, CLOSED, { stableford: false, league: false }) }));
+    const rows = [...agg.entries()].map(([id, a]) => ({ id, a, missed: noReturnRound(a, CLOSED, { stableford: false, everyRoundCounts: false }) }));
     const p6 = rows.find((r) => r.id === "p6")!;
     expect(p6.missed, "P6 missed Round 1").toBe("r1");
     for (const r of rows.filter((x) => x.id !== "p6")) expect(r.missed, `${r.id} played Round 1`).toBeNull();
@@ -3478,7 +3480,7 @@ describe("a late entrant placed for the remaining rounds holds no total and no p
     it(`the cut line is the same with or without him: top ${size} out of the five who played Round 1`, () => {
       const cards = [...GROSS_R1.map((g, i) => cardOf(i, "r1", g)), ...GROSS_R2.map((g, i) => cardOf(i, "r2", g))];
       const agg = aggregateStroke(cards, optionsFor(STROKES));
-      const order = (ids: string[]) => ids.filter((id) => isRanked(agg.get(id)!) && noReturnRound(agg.get(id)!, CLOSED, { stableford: false, league: false }) === null).sort((x, y) => netOf(agg.get(x)!) - netOf(agg.get(y)!));
+      const order = (ids: string[]) => ids.filter((id) => isRanked(agg.get(id)!) && noReturnRound(agg.get(id)!, CLOSED, { stableford: false, everyRoundCounts: false }) === null).sort((x, y) => netOf(agg.get(x)!) - netOf(agg.get(y)!));
       const rule: CutRule = { scope: "overall", mode: "count", count: size, percent: 50 };
       const without = survivors(order(["p1", "p2", "p3", "p4", "p5"]).map((id) => ({ id })), rule);
       const withHim = survivors(order(["p1", "p2", "p3", "p4", "p5", "p6"]).map((id) => ({ id })), rule);
@@ -3493,18 +3495,18 @@ describe("a late entrant placed for the remaining rounds holds no total and no p
   it("CONTROL: a short card in the closed round is also no return (Rule 3.3c), and a Stableford board is not unranked here", () => {
     const short: StrokeCard = { playerId: "p6", stageId: "r1", strokes: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, null, null, null, null, null, null], finished: true };
     const a = aggregateStroke([short], optionsFor(STROKES)).get("p6")!;
-    expect(noReturnRound(a, CLOSED, { stableford: false, league: false })).toBe("r1");
-    expect(noReturnRound(a, CLOSED, { stableford: true, league: false })).toBeNull();
+    expect(noReturnRound(a, CLOSED, { stableford: false, everyRoundCounts: false })).toBe("r1");
+    expect(noReturnRound(a, CLOSED, { stableford: true, everyRoundCounts: true })).toBeNull();
     // A full card is not a no-return.
     const full = aggregateStroke([cardOf(0, "r1", 81)], optionsFor(STROKES)).get("p1")!;
-    expect(noReturnRound(full, CLOSED, { stableford: false, league: false })).toBeNull();
+    expect(noReturnRound(full, CLOSED, { stableford: false, everyRoundCounts: false })).toBeNull();
   });
 });
 
 /**
  * B152-c, THE STABLEFORD CELL (Golf Pro Q1, 29 Nov 2026; the Rules: Rule 21.1, the Stableford winner completes ALL rounds
- * with the most points, as Rule 3.3a asks of strokes). A multi-round Stableford that is NOT a league: a player with NO card
- * for a closed round holds no total and no place, whoever he is; a SHORT card stays ranked; a LEAGUE keeps its own rules.
+ * with the most points, as Rule 3.3a asks of strokes). A multi-round Stableford the Committee made ONE COMPETITION (`everyRoundCounts`): a player with NO card
+ * for a closed round holds no total and no place, whoever he is; a SHORT card stays ranked; a SEASON, or an event never asked, keeps its table.
  *
  * Worked by ANOTHER ROUTE from decimal indexes (Course Rating 71.4, Slope 128, par 72, 95%: the strokes 8 12 15 18 22 31 of
  * the stroke cell above). Par 4 on every hole, stroke index 1 to 18. A card of all pars scores 36 + s points, of all bogeys
@@ -3517,7 +3519,7 @@ describe("a late entrant placed for the remaining rounds holds no total and no p
  *   totals: p2 96, p4 90, p1 70 = p5 70 (a TIE at the line), p3 48. p6 holds none. Summing his 67 with a 0 would put him 5th
  *   above p3: a place he does not hold.
  */
-describe("a non-league Stableford: a player with no card for a closed round holds no total and no place (B152-c)", () => {
+describe("a one-competition Stableford: a player with no card for a closed round holds no total and no place (B152-c)", () => {
   const STROKES = [8, 12, 15, 18, 22, 31];
   const CARD = { pars: new Array(18).fill(4) as number[], holeDifficulty: Array.from({ length: 18 }, (_, i) => i + 1) };
   const all = (g: number): number[] => new Array(18).fill(g);
@@ -3535,7 +3537,7 @@ describe("a non-league Stableford: a player with no card for a closed round hold
     card(1, "r2", all(5)), card(2, "r2", all(4)), card(3, "r2", all(6)), card(4, "r2", all(4)), card(5, "r2", p5r2), card(6, "r2", all(4)),
   ];
   const CLOSED = [{ id: "r1", holesOwed: 18 }];
-  const stableford = (league: boolean) => ({ stableford: true, league });
+  const stableford = (league: boolean) => ({ stableford: true, everyRoundCounts: !league });
   const agg = aggregateStroke(CARDS, optionsFor);
   const total = (id: string) => agg.get(id)!.points;
 
@@ -3561,7 +3563,7 @@ describe("a non-league Stableford: a player with no card for a closed round hold
     // CONTROL: a LEAGUE keeps its own rules: the same player with no card is not unranked.
     expect(noReturnRound(agg.get("p6")!, CLOSED, stableford(true))).toBeNull();
     // And a STROKE board is unchanged: a short card is still no return there.
-    expect(noReturnRound(short, CLOSED, { stableford: false, league: false })).toBe("r1");
+    expect(noReturnRound(short, CLOSED, { stableford: false, everyRoundCounts: false })).toBe("r1");
   });
 
   it("the order of the five who played Round 1 is the hand totals; p6 is on none (summed with 0 he would be 5th)", () => {
@@ -3589,6 +3591,120 @@ describe("a non-league Stableford: a player with no card for a closed round hold
     const pct: CutRule = { scope: "overall", mode: "percent", count: 0, percent: 40 };
     expect(through(rowsFor(false), pct)).toEqual(["p2", "p4"]);
     expect(through(naive, pct), "the control: the field with him counted is cut differently").toEqual(["p1", "p2", "p4", "p5"]);
+  });
+});
+
+/**
+ * B152-c, THE COMMITTEE'S ANSWER (QA ruling of 30 Nov 2026): ONE COMPETITION OR A SEASON, by what the event stored
+ * (`Event.standingsOver`: "competition", "season" or "" never asked) × what card the player holds for a closed round (none,
+ * short, full). Three rounds, rounds 1 and 2 closed, round 3 in play. Rule 21.1: the Stableford winner completes ALL rounds
+ * with the most points; whether three Thursdays are ONE competition or a season is the Committee's Terms of the Competition,
+ * so the board reads the answer and never the kind word (`play-kind.ts`).
+ *
+ * By hand, from the decimal indexes of the cells above (Rating 71.4, Slope 128, par 72, 95%: the strokes 8 12 15 18 22 31).
+ * Par 4 on every hole, stroke index 1 to 18: a card of all pars is 36 + s points (s strokes received, up to 36), of all bogeys
+ * 18 + s; holes with no score are zero points, and the strokes land on the holes by index, so TWELVE pars (holes 1 to 12)
+ * are 24 + s when s is at most 12.
+ *
+ *   Subject (s = 12): R2 and R3 pars are 48 each; R1 is full pars 48, short (twelve pars) 24 + 12 = 36, or no card.
+ *     full: 144   short: 132   none: 96, the sum of the two rounds he played.
+ *   Other A (s = 22): pars in all three, 58 + 58 + 58 = 174.
+ *   Other B (s = 15): pars R1 and R2 are 51 each, bogeys R3 are 18 + 15 = 33: 135.
+ *
+ * So the order is: full  A 174, subject 144, B 135.   short  A 174, B 135, subject 132.   none  A 174, B 135, subject 96
+ * (a season, or never asked); and one competition with no card: A 174, B 135 and the subject on none, round named.
+ */
+describe("one competition or a season: the Committee's answer decides, never the word (B152-c)", () => {
+  const STROKES: Record<string, number> = { sub: 12, a: 22, b: 15 };
+  const CARD = { pars: new Array(18).fill(4) as number[], holeDifficulty: Array.from({ length: 18 }, (_, i) => i + 1) };
+  const opts = {
+    courseFor: () => CARD,
+    handicapFor: (playerId: string) => STROKES[playerId],
+    holeStrokesReceived,
+    stablefordPointsForHole,
+    allocationHoles,
+  };
+  const pars = new Array(18).fill(4) as (number | null)[];
+  const bogeys = new Array(18).fill(5) as (number | null)[];
+  const twelve: (number | null)[] = [...pars.slice(0, 12), ...new Array(6).fill(null)];
+  const cardOf = (playerId: string, stageId: string, strokes: (number | null)[]): StrokeCard => ({ playerId, stageId, strokes, finished: true });
+  const CLOSED = [{ id: "r1", holesOwed: 18 }, { id: "r2", holesOwed: 18 }];
+  const subjectR1: Record<"none" | "short" | "full", (number | null)[] | null> = { none: null, short: twelve, full: pars };
+
+  const run = (card: "none" | "short" | "full", standingsOver: string, word = "tournament") => {
+    const cards: StrokeCard[] = [
+      ...(subjectR1[card] ? [cardOf("sub", "r1", subjectR1[card]!)] : []),
+      cardOf("sub", "r2", pars), cardOf("sub", "r3", pars),
+      cardOf("a", "r1", pars), cardOf("a", "r2", pars), cardOf("a", "r3", pars),
+      cardOf("b", "r1", pars), cardOf("b", "r2", pars), cardOf("b", "r3", bogeys),
+    ];
+    const agg = aggregateStroke(cards, opts);
+    // The event as the sink reads it: its stored answer (and, for the word rows, a kind word that must change nothing).
+    const event = { standingsOver, playKind: word, leaguePoints: "", attendanceMode: "everyone" };
+    const rows = [...agg.entries()].map(([id, a]) => ({
+      id,
+      points: a.points,
+      played: [...a.holesPlayedByStage.values()].filter((h) => h > 0).length,
+      missed: noReturnRound(a, CLOSED, { stableford: true, everyRoundCounts: everyRoundCounts(event) }),
+    }));
+    const ranked = rows.filter((r) => r.missed === null).sort((x, y) => y.points - x.points).map((r) => r.id);
+    return { rows, ranked, sub: rows.find((r) => r.id === "sub")! };
+  };
+
+  it("the figures are the by-hand totals (full 144, short 132, none 96; A 174, B 135)", () => {
+    expect(Object.fromEntries(run("full", "season").rows.map((r) => [r.id, r.points]))).toEqual({ sub: 144, a: 174, b: 135 });
+    expect(run("short", "season").sub.points).toBe(132);
+    expect(run("none", "season").sub.points).toBe(96);
+  });
+
+  it("one competition, no card for a closed round: unranked, the round named, no total printed", () => {
+    const r = run("none", "competition");
+    expect(r.sub.missed).toBe("r1");
+    expect(r.ranked).toEqual(["a", "b"]);
+    // The board line: no place, no overall figure, the existing words kept elsewhere; his round results stand.
+    const row = { pts: "", points: r.sub.points, thru: 36, holesOwed: 18, started: true, toPar: 0, ranked: false, missedRound: "Round 1" };
+    expect(holdsNoOverallTotal(row)).toBe(true);
+    expect(rankedScore(row, { isStroke: true, isStableford: true }).text).toBe("–");
+    // CONTROL: the same row, ranked, prints its points; and a withdrawn row keeps the figure it returned.
+    expect(rankedScore({ ...row, ranked: true, missedRound: "" }, { isStroke: true, isStableford: true }).text).toBe("96");
+    expect(holdsNoOverallTotal({ ...row, withdrew: true })).toBe(false);
+  });
+
+  for (const answer of ["season", ""]) {
+    it(`standingsOver "${answer}", no card: ranked on the sum of the rounds played (96), Played 2`, () => {
+      const r = run("none", answer);
+      expect(r.sub.missed).toBeNull();
+      expect(r.ranked).toEqual(["a", "b", "sub"]);
+      expect(r.sub.played).toBe(2);
+    });
+  }
+
+  for (const answer of ["competition", "season", ""]) {
+    it(`standingsOver "${answer}", a SHORT card (holes without a score are zero points): ranked, 132, below B`, () => {
+      const r = run("short", answer);
+      expect(r.sub.missed).toBeNull();
+      expect(r.ranked).toEqual(["a", "b", "sub"]);
+    });
+    it(`standingsOver "${answer}", a full card: ranked second on 144`, () => {
+      const r = run("full", answer);
+      expect(r.sub.missed).toBeNull();
+      expect(r.ranked).toEqual(["a", "sub", "b"]);
+    });
+  }
+
+  it("THE WORD IS NOT THE RULE: kind 'league' with one competition is unranked; kind 'championship' with a season is ranked", () => {
+    expect(run("none", "competition", "league").sub.missed).toBe("r1");
+    expect(run("none", "season", "championship").sub.missed).toBeNull();
+    // And the answer never asked is the old table whatever the word.
+    expect(run("none", "", "league").sub.missed).toBeNull();
+    expect(everyRoundCounts({ standingsOver: "" })).toBe(false);
+  });
+
+  it("a STROKE board is unchanged by the answer: no card is no return whatever it says", () => {
+    for (const answer of ["competition", "season", ""]) {
+      const a = aggregateStroke([cardOf("a", "r2", pars)], opts).get("a")!;
+      expect(noReturnRound(a, CLOSED, { stableford: false, everyRoundCounts: everyRoundCounts({ standingsOver: answer }) }), answer).toBe("r1");
+    }
   });
 });
 

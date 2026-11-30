@@ -159,6 +159,7 @@ export function RegistrationClient({
   flights = [],
   remainingMissed = null,
   missedBy = null,
+  staysRanked = false,
   unplacedFlag = "",
   placeUnplacedHere = true,
   cupTeamsHref = null,
@@ -242,6 +243,8 @@ export function RegistrationClient({
   remainingMissed?: readonly string[] | null;
   /** Of those closed rounds, the ones EACH unplaced player holds no card in (B152-c, QA W2), by player id: the question names HIS rounds. */
   missedBy?: Readonly<Record<string, readonly string[]>> | null;
+  /** A Stableford board that keeps a late entrant in its table on the rounds played: a season, or never asked (`everyRoundCounts` is false). */
+  staysRanked?: boolean;
   /** Who is in the field but in no flight, in the panel's words (`unplacedWords`); "" for nobody (J04). */
   unplacedFlag?: string;
   /** Whether an unplaced player is put in a flight on this screen (`unplacedPlacedOn`); false in a cup while Players is shown (R6). */
@@ -1046,7 +1049,7 @@ export function RegistrationClient({
                           </select>
                           {remainingPick?.playerId === p.id && (
                             <div role="group" aria-label={`Place ${p.name} for the remaining rounds`} style={{ fontSize: 13, maxWidth: 260 }}>
-                              <p style={{ margin: "0 0 6px" }}>{remainingRoundsConfirm(p.name, remainingMissed, missedBy?.[p.id] ?? remainingMissed)}</p>
+                              <p style={{ margin: "0 0 6px" }}>{remainingRoundsConfirm(p.name, remainingMissed, missedBy?.[p.id] ?? remainingMissed, staysRanked)}</p>
                               <button type="button" className="btn btn-primary touch-target" style={{ fontSize: 13 }} disabled={pending} onClick={() => place(p, remainingPick.groupId, true)}>
                                 Place for the remaining rounds
                               </button>{" "}

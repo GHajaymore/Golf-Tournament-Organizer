@@ -212,7 +212,8 @@ describe("a closed round takes the place of whoever did not play it", () => {
     expect(row!.rank).toBe(0);
   });
 
-  it("a Stableford that is NOT a league gives the absentee no place either (B152-c: Rule 21.1, the winner completes ALL rounds)", async () => {
+  it("a Stableford the Committee made ONE COMPETITION gives the absentee no place either (B152-c: Rule 21.1, the winner completes ALL rounds)", async () => {
+    await prisma.event.update({ where: { id: points.eventId }, data: { standingsOver: "competition" } });
     await prisma.stage.update({
       where: { id: points.rounds[1] },
       data: { closedAt: new Date() },
@@ -228,7 +229,7 @@ describe("a closed round takes the place of whoever did not play it", () => {
     }
   });
 
-  it("leaves a LEAGUE's points board alone, where a missed round already costs its points", async () => {
+  it("leaves a SEASON's points board alone, where a missed round already costs its points", async () => {
     /**
      * The opposite treatment, on the same shape of fixture, once it is a LEAGUE.
      * `chargedHoles` charges a settled week to everybody, so the absentee is
@@ -236,14 +237,14 @@ describe("a closed round takes the place of whoever did not play it", () => {
      * ranks everybody who turned up at all, and unranking them would be the
      * #565 defect wearing the other face.
      */
-    await prisma.event.update({ where: { id: points.eventId }, data: { playKind: "league" } });
+    await prisma.event.update({ where: { id: points.eventId }, data: { standingsOver: "season", playKind: "tournament" } });
     await setActiveEvent(points.eventId);
     try {
       const ranked = await rankedIds(points.eventId);
       expect(ranked, "closing a week unranked a league player").toContain(points.absentee);
       expect(ranked.sort()).toEqual([...points.everyone].sort());
     } finally {
-      await prisma.event.update({ where: { id: points.eventId }, data: { playKind: "tournament" } });
+      await prisma.event.update({ where: { id: points.eventId }, data: { playKind: "tournament", standingsOver: "" } });
       await setActiveEvent(strokes.eventId);
     }
   });

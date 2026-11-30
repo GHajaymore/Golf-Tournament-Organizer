@@ -27,6 +27,8 @@ import { awaitingApproval, formatDeadline, parseDeadlineIso } from "@/lib/regist
 import { isGuest } from "@/lib/domain/entry-standing";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { isPlayingRound } from "@/lib/stage-types";
+import { isStablefordRound } from "@/lib/domain/week-basis";
+import { everyRoundCounts } from "@/lib/domain/league-of";
 import { indexFigure } from "@/lib/domain/handicap-label";
 import { prisma } from "@/lib/db";
 import { zoneOfEvent } from "@/lib/services/club-clock";
@@ -76,6 +78,10 @@ export default async function RegistrationPage() {
     remainingWindow && remainingWindow.kind === "remaining"
       ? Object.fromEntries(await closedRoundsMissedBy(session.eventId, state.confirmed.filter((p) => !p.groupId).map((p) => p.id)))
       : null;
+  // A Stableford board keeps a late entrant in its table on the rounds played unless the Committee said ONE competition
+  // (`everyRoundCounts`, the stored answer): the question before placing says which of the two he is told.
+  const staysRanked =
+    state.stages.some((s) => isPlayingRound(s.type) && isStablefordRound(s.scoringBasis, s.format)) && !everyRoundCounts(state.event);
   /**
    * THE UNPLACED FLAG (J04, state machine PR 7a): every confirmed player in no
    * flight, by name, where flights are a division or the pairings — said for as
@@ -253,6 +259,7 @@ export default async function RegistrationPage() {
       // The rounds a late entrant has missed while one is finished and another is left (B152-b); null otherwise.
       remainingMissed={remainingWindow && remainingWindow.kind === "remaining" ? [...remainingWindow.missed] : null}
       missedBy={missedBy}
+      staysRanked={staysRanked}
       unplacedFlag={unplacedFlag}
       // Where an unplaced player is put in a flight: here, except in a cup while Players is shown (`unplacedPlacedOn`).
       placeUnplacedHere={fieldFacts ? unplacedPlacedOn(room !== null, fieldFacts.family) === "entries" : true}

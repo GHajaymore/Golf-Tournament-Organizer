@@ -8,6 +8,7 @@ import { deriveNetHoles, matchStrokesGiven, resolveMatch } from "../domain/match
 import { playNassau } from "../domain/nassau";
 import { playSkins } from "../domain/skins";
 import type { HoleResult } from "../domain/types";
+import { aggregateStroke } from "../domain/stroke-agg";
 
 /**
  * THE ACCURACY SWEEP, PART 2: THE INDIVIDUAL FORMATS (2026-11-09).
@@ -238,5 +239,39 @@ describe("Skins: each hole is a skin, a tie carries it to the next", () => {
     const by = new Map(out.standings.map((s) => [s.playerId, s.skins]));
     expect([by.get("zz-p1"), by.get("zz-p2"), by.get("zz-p3")]).toEqual([0, 5, 0]);
     expect(out.unclaimed).toBe(1);
+  });
+});
+
+describe("A SEASON's Stableford total is the sum of the rounds a player played (B152-c; Rule 21.1b, a hole scored by its points)", () => {
+  it("34 + 34 over the two rounds he played, with no zero added for the round he missed", () => {
+    // Round 1: the card above off 14 is 34 (worked hole by hole in the Stableford block). Round 2: he did not play, so he holds
+    // NO card and no points, which is not a round of nought: zero belongs to a HOLE played and not holed out. Round 3: the
+    // same card off 14, 34 again. A season table that ranks him prints the sum of what he played: 68.
+    const rounds = [computeStrokeCard(CARD, PARS, 14, SI).points, null, computeStrokeCard(CARD, PARS, 14, SI).points];
+    expect(rounds).toEqual([34, null, 34]);
+    expect(rounds.reduce<number>((n, p) => n + (p ?? 0), 0)).toBe(68);
+  });
+
+  it("the sink's total for him is that 68, with two rounds played; a short card is its holes' points", () => {
+    const opts = {
+      courseFor: () => ({ pars: PARS, holeDifficulty: SI }),
+      handicapFor: () => 14,
+      holeStrokesReceived: (hcp: number, si: number) => (si <= hcp ? 1 : 0),
+      stablefordPointsForHole: (g: number, par: number, strokes: number) => stablefordPointsForHole(g, par, strokes),
+      allocationHoles: () => 18,
+    };
+    const agg = aggregateStroke(
+      [
+        { playerId: "x", stageId: "r1", strokes: CARD, finished: true },
+        { playerId: "x", stageId: "r3", strokes: CARD, finished: true },
+      ],
+      opts as never,
+    ).get("x")!;
+    expect(agg.points).toBe(68);
+    expect([...agg.holesPlayedByStage.values()].filter((h) => h > 0)).toHaveLength(2);
+    // The short card: the first twelve holes of the same card. Front nine 18 (worked above), holes 10 to 12: 2 1 0 = 3, so 21.
+    const half = [...CARD.slice(0, 12), ...new Array(6).fill(null)];
+    const short = aggregateStroke([{ playerId: "s", stageId: "r1", strokes: half, finished: true }], opts as never).get("s")!;
+    expect(short.points).toBe(21);
   });
 });

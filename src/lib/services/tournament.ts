@@ -43,7 +43,7 @@ import {
 } from "../domain/stroke-agg";
 import { matchStrokeCards, withoutSupersededStrokeCards } from "../domain/match-cards";
 import { roundsWithResultsFrom } from "../domain/rounds-with-results";
-import { leagueOf } from "../domain/league-of";
+import { everyRoundCounts } from "../domain/league-of";
 import {
   // Imported under another name: this file's state also has a
   // `countbackBetween` (the report's "back 9" between two board rows), and a
@@ -2307,11 +2307,11 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
    * `docs/deferred-register.md` and the reason `Stage.closedAt` now exists.
    *
    * POINTS AND STROKES NEED DIFFERENT TREATMENT, which is why this is gated
-   * (`noReturnRound`). A missed week costs a LEAGUE player the points it was
+   * (`noReturnRound`). A missed week costs a SEASON player the points it was
    * worth and they stay on the table — `chargedHoles` does that, and unranking
-   * them would be wrong, because a league ranks everybody who turned up at
-   * all. A tournament's Stableford that is NOT a league is another thing
-   * (B152-c, Golf Pro Q1, Rule 21.1: the winner completes ALL rounds): no card
+   * them would be wrong, because a season ranks everybody who turned up at
+   * all. A Stableford the Committee made ONE COMPETITION is another thing
+   * (`everyRoundCounts`, B152-c, Rule 21.1: the winner completes ALL rounds): no card
    * at all for a closed round holds no total and no place, a short card stays
    * ranked. Strokes
    * cannot express the same thing: charging par with no strokes against it
@@ -2351,13 +2351,13 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   // The decision is `noReturnRound` (domain/stroke-agg.ts), so the matrix holds it and no screen can decide it again.
   const closedWithHolesOwed = closedRoundIds.map((id) => ({ id, holesOwed: holesOwedIn.get(id) ?? 1 }));
   const missedClosedRoundId = (a: StrokeAgg): string | null =>
-    noReturnRound(a, closedWithHolesOwed, { stableford, league: leagueOf(event) });
+    noReturnRound(a, closedWithHolesOwed, { stableford, everyRoundCounts: everyRoundCounts(event) });
   const missedAClosedRound = (a: StrokeAgg): boolean => missedClosedRoundId(a) !== null;
   /**
    * The closed round to NAME, whatever the board ranks on (2026-10-08, grid
    * cell T49). A LEAGUE's points board keeps the missed-week player ranked —
    * the missing points already cost them — so `missedClosedRoundId` is null
-   * for it (a non-league Stableford with no card is unranked, B152-c). But a
+   * for it (a one-competition Stableford with no card is unranked, B152-c). But a
    * player with no card at all for the only closed round still read "not
    * started" under FINAL. The words are not the ranking: this only ever
    * surfaces where the row is unranked or has nothing on it, or a league's.

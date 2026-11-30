@@ -16,6 +16,9 @@ export const CLONED_EVENT_FIELDS = [
   // and re-answering it on every copy would be asking a question the copy has
   // already answered by existing.
   "playKind",
+  // Carried (B152-c): the Committee's answer to "one competition or a season". A copy of a season is a season, and a
+  // copy that dropped it would be unasked again, which keeps today's table but loses what the club decided.
+  "standingsOver",
   "format",
   "course",
   // Carried with the name beside it. A tournament cloned from last year is

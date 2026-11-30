@@ -422,21 +422,26 @@ const PLACE_REMAINING: WayOut = { says: "Place for the remaining rounds", href: 
  * is. Each sentence twelve words or fewer.
  */
 export function remainingOnlyWords(missed: readonly string[]): string {
-  return `${finishedWords(missed)} A late entrant has missed ${missed.length === 1 ? "it" : "them"}. They can play the rounds left, for each round’s own result. They have no total, so no cut or overall place.`;
+  return `${finishedWords(missed)} A late entrant has missed ${missed.length === 1 ? "it" : "them"}. They can play the rounds left, for each round’s own result. The question says what that means for their total.`;
 }
 
 /**
  * The question before a placement for the remaining rounds (B152-b), in short sentences. `closed` is every finished round
  * (the window's); `own` is the rounds THIS player holds no card in (B152-c, QA W2: the question is the player's, not the
  * event's: somebody who played Round 1 and not Round 2 is not told he missed Round 1, and somebody who played every
- * finished round is told he has a total as usual).
+ * finished round is told he has a total as usual). `staysRanked` (REQUIRED) is the Committee's answer for a Stableford board
+ * (`everyRoundCounts`): in a SEASON, or where nobody was asked, he stays in the table on the rounds he plays; in ONE
+ * competition he holds no total and no place.
  */
-export function remainingRoundsConfirm(name: string, closed: readonly string[], own: readonly string[]): string {
+export function remainingRoundsConfirm(name: string, closed: readonly string[], own: readonly string[], staysRanked: boolean): string {
   if (own.length === 0) {
     return `${finishedWords(closed)} ${name} played ${closed.length === 1 ? "it" : "them"}, so ${name} has a total as usual. ${name} can play the rounds that are left.`;
   }
   const said = own.length === closed.length ? (closed.length === 1 ? "it" : "them") : roundsNamed(own);
-  return `${finishedWords(closed)} ${name} did not play ${said}. ${name} can play the rounds that are left. Each counts in that round’s own results. ${name} has no total, so no cut or overall place.`;
+  const after = staysRanked
+    ? `${name} stays in the season table on the rounds played.`
+    : `${name} has no total, so no cut or overall place.`;
+  return `${finishedWords(closed)} ${name} did not play ${said}. ${name} can play the rounds that are left. Each counts in that round’s own results. ${after}`;
 }
 
 /** Nobody has missed a round, so the usual press is the one. */

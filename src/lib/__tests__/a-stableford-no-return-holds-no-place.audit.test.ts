@@ -3,13 +3,13 @@ import { describe, it, expect, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
 /**
- * A MULTI-ROUND STABLEFORD THAT IS NOT A LEAGUE: NO CARD FOR A CLOSED ROUND, NO TOTAL AND NO PLACE (B152-c), against real rows.
+ * A MULTI-ROUND STABLEFORD THE COMMITTEE MADE ONE COMPETITION: NO CARD FOR A CLOSED ROUND, NO TOTAL AND NO PLACE (B152-c), against real rows.
  *
  * The Golf Pro's ruling (Q1, 29 Nov 2026): Rule 21.1 makes the Stableford winner the player who completes ALL rounds with the
  * most points, as Rule 3.3a asks of strokes. A round never started is not a round of zero points (zero belongs to a HOLE that
  * was played), so EVERY player with no card at all for a closed round (a late entrant, ill on day one, a no-show) holds no
  * total, no place, cannot make the cut and cannot take an overall place. His own round results stand. A SHORT card stays
- * ranked on the points it holds. A LEAGUE keeps its own rules. No setting. Never a disqualification.
+ * ranked on the points it holds. A SEASON, or an event nobody asked (`Event.standingsOver` ""), keeps its table. Never the kind word. Never a disqualification.
  *
  * Scratch handicaps, par 4 on every hole, so a card is its own arithmetic: eighteen pars are 36 points, eighteen bogeys 18,
  * eighteen birdies 54, twelve pars and six holes with no score are 24.
@@ -68,11 +68,11 @@ interface Built {
 }
 
 /** Three rounds of Stableford (a cut to the top two into Round 3); `late` is who has no Round 1 card, `r1short` gives him twelve holes of it. */
-async function build(opts: { name: string; league?: boolean; withLate?: boolean; r1short?: boolean }): Promise<Built> {
+async function build(opts: { name: string; standingsOver?: "" | "competition" | "season"; word?: string; withLate?: boolean; r1short?: boolean }): Promise<Built> {
   const org = await prisma.organization.create({ data: { name: `${TAG} ${opts.name} club`, kind: "club" }, select: { id: true } });
   const ev = await prisma.event.create({
     data: {
-      name: `${TAG} ${opts.name}`, organizationId: org.id, status: "live", format: "stroke", playKind: opts.league ? "league" : "tournament",
+      name: `${TAG} ${opts.name}`, organizationId: org.id, status: "live", format: "stroke", playKind: opts.word ?? "tournament", standingsOver: opts.standingsOver ?? "competition",
       dates: "", course: "", city: "", address: "", regDeadline: "", shareToken: `${TAG}-${opts.name}-share`,
       customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
     },
@@ -109,7 +109,7 @@ async function asAdmin(b: Built) {
   await setActiveEvent(b.eventId);
 }
 
-describe("a non-league Stableford with a closed Round 1 (B152-c)", () => {
+describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
   it("a player with no Round 1 card holds no total and no place, and the five who played are placed by their points", async () => {
     await cleanup();
     const b = await build({ name: "plain", withLate: true });
@@ -167,17 +167,36 @@ describe("a non-league Stableford with a closed Round 1 (B152-c)", () => {
     }
   }, 60000);
 
-  it("CONTROL: a LEAGUE keeps its own rules: the player with no card for a closed week stays in the table", async () => {
+  // CONTROLS for the Committee's answer (QA ruling of 30 Nov 2026): "season" and "" (never asked) keep the table, which is
+  // what main did before B152-c. By hand: a 54 (36 + 18), L has Round 2 only: 54, so he is level with a for 1st.
+  for (const answer of ["season", ""] as const) {
+    it(`CONTROL: standingsOver "${answer}" keeps its table: the player with no card for a closed week stays in it on the weeks played`, async () => {
+      await cleanup();
+      const b = await build({ name: `kept${answer || "unasked"}`, withLate: true, standingsOver: answer });
+      try {
+        await prisma.stage.update({ where: { id: b.stages[0] }, data: { closedAt: new Date() } });
+        const late = await rowOf(b, "L");
+        expect([late.ranked, late.missedRound], "a season ranks everybody who turned up at all, and names the round he missed").toEqual([true, "Round 1"]);
+        expect(late.points, "his own Round 2 points are the total: no zero is added for a round he never started").toBe(54);
+        expect(late.rank, "level with a on 54").toBe(1);
+      } finally {
+        await cleanup();
+      }
+    }, 60000);
+  }
+
+  it("THE WORD IS NOT THE RULE: kind 'league' with one competition is unranked, kind 'championship' with a season is ranked", async () => {
     await cleanup();
-    const b = await build({ name: "league", withLate: true, league: true });
+    const asLeague = await build({ name: "wordleague", withLate: true, word: "league", standingsOver: "competition" });
+    const asChampionship = await build({ name: "wordchamp", withLate: true, word: "championship", standingsOver: "season" });
     try {
-      await prisma.stage.update({ where: { id: b.stages[0] }, data: { closedAt: new Date() } });
-      const late = await rowOf(b, "L");
-      expect(late.ranked, "a league ranks everybody who turned up at all").toBe(true);
+      for (const b of [asLeague, asChampionship]) await prisma.stage.update({ where: { id: b.stages[0] }, data: { closedAt: new Date() } });
+      expect((await rowOf(asLeague, "L")).ranked, "the answer decides, not the word league").toBe(false);
+      expect((await rowOf(asChampionship, "L")).ranked, "the answer decides, not the word championship").toBe(true);
     } finally {
       await cleanup();
     }
-  }, 60000);
+  }, 90000);
 
   it("W2: the rounds each player missed are HIS own, so the question before placing him is true of him", async () => {
     await cleanup();

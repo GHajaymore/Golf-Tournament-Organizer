@@ -149,10 +149,16 @@ handicap readers became one (counted off the diff, not the inventory). The four
   (`place-remaining`) and the late ENTRY with no published sheet
   (`lateEntryClosed`); who holds no total after a closed round is
   `noReturnRound` (`domain/stroke-agg.ts`), the one decision the standings'
-  sink and the matrix both ask. B152-c: a Stableford that is not a league is
-  asked the same, for a round with no card at all (a short card stays ranked;
-  a league keeps its table); "is this a league" is `leagueOf`
-  (`domain/league-of.ts`, re-exported from `tournament-facts`), and the
+  sink and the matrix both ask. B152-c (QA ruling of 30 Nov 2026): a Stableford
+  the Committee made ONE COMPETITION is asked the same, for a round with no
+  card at all (a short card stays ranked; a season, or an event never asked,
+  keeps its table); the answer is the stored `Event.standingsOver` ("" /
+  "competition" / "season"), read by ONE function, `everyRoundCounts`
+  (`domain/league-of.ts`), asked of the cadence only to PREFILL the form
+  (`standingsOverFor`, `domain/standings-over.ts`), never of the kind word
+  (`play-kind.ts`); a row it unranks prints no overall total
+  (`holdsNoOverallTotal`, `domain/ranked-score.ts`, one reader for every
+  board and the report). `leagueOf` still answers locks and late joining. The
   placement's question names the player's OWN missed rounds
   (`closedRoundsMissedBy`, `services/field-change.ts`). What a placement discards is `resultsTheRepairDiscards` (`regroup.ts`),
   not the event-wide scored count (that still asks a MOVE).

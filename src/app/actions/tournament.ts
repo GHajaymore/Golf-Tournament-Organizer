@@ -32,6 +32,8 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
+import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
+import { keepsASeason, standingsOverRefusal } from "@/lib/domain/league-of";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag } from "@/lib/domain/announcement-post";
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, playingStages } from "@/lib/services/tournament";
@@ -2238,6 +2240,29 @@ export async function setQualifyPerGroup(n: number): Promise<{ ok: boolean; erro
   return { ok: true };
 }
 
+/**
+ * ONE COMPETITION OR A SEASON, changed on Rounds afterwards (B152-c, QA ruling of 30 Nov 2026): the Committee's answer
+ * that `everyRoundCounts` reads. The `rounds` scope, like the points and who qualifies, so it is refused once play is
+ * under way unless the committee correction is open; the screen says in words that a closed round's board re-ranks.
+ * Validated here, at the boundary: a `"use server"` export is a public endpoint. A league table or a weekly sign-up
+ * keeps a season, so "competition" is refused for it where the press was.
+ */
+export async function setStandingsOver(value: string): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  const gate = await staffEventOrRefusal();
+  if ("refused" in gate) return { ok: false, error: gate.refused };
+  const { eventId } = gate;
+  if (!isStandingsOverChoice(value)) return { ok: false, error: "Choose one competition or a season." };
+  const locked = await refuseIfLocked(eventId, "rounds", "change the overall result");
+  if (locked) return locked;
+  const ev = await prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, attendanceMode: true } });
+  if (!ev) return { ok: false, error: "That tournament could not be found." };
+  const refusal = standingsOverRefusal(value, ev);
+  if (refusal) return { ok: false, error: refusal };
+  await prisma.event.update({ where: { id: eventId }, data: { standingsOver: value } });
+  await refresh();
+  return { ok: true };
+}
+
 /* ── Stages ───────────────────────────────────────────────────────────── */
 
 export async function setStageDeadline(stageId: string, deadline: string): Promise<{ ok: boolean; error?: string }> {
@@ -3024,6 +3049,12 @@ export interface AddStageOptions {
   /** ISO date for the first round; the rest follow at `intervalDays`. */
   startDate?: string;
   intervalDays?: number;
+  /**
+   * ONE COMPETITION OR A SEASON (B152-c): the Committee's answer, asked on the form for rounds a person plays when the
+   * event will hold more than one. "" or absent: not asked here, so the event's own answer stands, or the cadence's
+   * (`standingsOverFor`) is stored where there is none. Validated at the boundary.
+   */
+  standingsOver?: string;
 }
 
 export async function addStage(
@@ -3167,12 +3198,37 @@ export async function addStage(
   const windowRefusal = await parRoundWindowRefusal(eventId, dates);
   if (windowRefusal) return { error: windowRefusal };
 
+  /**
+   * ONE COMPETITION OR A SEASON (B152-c, QA ruling of 30 Nov 2026). A value sent is checked HERE, at the boundary (an
+   * unknown one is refused, and "competition" on an event that keeps a league table too). Where none is sent and the
+   * event was never asked, the answer is the one the form would have PREFILLED from the cadence (`standingsOverFor`: a run
+   * every week or fortnight is a season; a round added singly takes its gap from the round before it), so no multi-round
+   * event made after this is left unasked. A round with no dates to judge by leaves the event unasked, which keeps what the
+   * board always did. What is stored is what a person was shown or a function worked from the days given, never the kind word.
+   */
+  const evFull0 = await prisma.event.findUnique({ where: { id: eventId } });
+  const sentStandings = typeof opts.standingsOver === "string" ? opts.standingsOver : "";
+  if (sentStandings !== "" && !isStandingsOverChoice(sentStandings)) return { error: "Choose one competition or a season." };
+  const standingsRefusal = evFull0 ? standingsOverRefusal(sentStandings, evFull0) : "";
+  if (standingsRefusal) return { error: standingsRefusal };
+  const roundsAfter = (await prisma.stage.count({ where: { eventId } })) + howMany;
+  let standingsToStore: "competition" | "season" | "" = "";
+  if (!isHeadToHead(stageType) && roundsAfter > 1) {
+    if (isStandingsOverChoice(sentStandings)) standingsToStore = sentStandings;
+    else if (evFull0 && evFull0.standingsOver === "") {
+      const prior = await prisma.stage.findFirst({ where: { eventId, playedOn: { not: "" } }, orderBy: { position: "desc" }, select: { playedOn: true } });
+      const derived = howMany > 1 && dates.length > 1 ? standingsOverFor(Number(opts.intervalDays) || 0) : standingsOverForGap(prior?.playedOn ?? "", dates[0] ?? "");
+      // A league table or a weekly sign-up is a season whatever the dates say; the cadence never writes "competition" there.
+      if (derived && !(derived === "competition" && keepsASeason(evFull0))) standingsToStore = derived;
+    }
+  }
+
   // Created one at a time rather than with createMany so the first round's id
   // can be returned — the screen scrolls to and opens the round it just made,
   // and losing that would make adding a round feel like nothing happened.
   // A STAND-IN STAYS OUT OF A WEEK ADDED LATER: where the league asks each week, every player carrying the mark
   // of a stand-in made by Replace (`STAND_IN_MARK`) is written OUT on each new round, in the same transaction.
-  const evFull = await prisma.event.findUnique({ where: { id: eventId } });
+  const evFull = evFull0;
   const asksWeekly = !!evFull && tracksPerRound(settingsOf(evFull).attendanceMode as AttendanceMode);
   const standIns = asksWeekly
     ? [...new Set((await prisma.roundAttendance.findMany({ where: { eventId, decidedBy: { contains: STAND_IN_MARK } }, select: { playerId: true } })).map((r) => r.playerId))]
@@ -3193,6 +3249,8 @@ export async function addStage(
       }
     }
   });
+  // The Committee's answer to "one competition or a season", worked out above (B152-c).
+  if (standingsToStore) await prisma.event.update({ where: { id: eventId }, data: { standingsOver: standingsToStore } });
   // A medal's field divides by handicap unless somebody has chosen otherwise.
   await followFlightDefault(eventId, flightsBefore);
 
@@ -8216,9 +8274,9 @@ export async function setThirdPlace(stageId: string, on: boolean): Promise<{ ok:
  * is ordinary. That is why the column is a timestamp rather than a flag: the
  * useful question afterwards is when it was closed, not merely whether.
  *
- * What it changes: on a STROKE board, and on a Stableford that is not a league (B152-c), a player with no card for a
+ * What it changes: on a STROKE board, and on a Stableford the Committee made ONE COMPETITION (B152-c), a player with no card for a
  * closed round holds no position, which is the standard answer for somebody who has not completed the competition. A
- * league's points board is untouched — a missed week already costs a league player the points it was worth. See
+ * season's points board is untouched — a missed week already costs a season player the points it was worth. See
  * `noReturnRound` (domain/stroke-agg.ts), asked by `missedAClosedRound` in `services/tournament.ts`.
  */
 export async function setRoundClosed(
