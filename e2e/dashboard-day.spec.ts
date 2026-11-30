@@ -1,5 +1,11 @@
 import { test, expect } from "./coverage";
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { consoleUrl } from "../src/lib/console-url";
+import { HomeScreen } from "./console/home";
+import { prisma, makeClub, dropClub, makeEvent, signInWith } from "./rounds-fixture";
+import { assistantFor } from "./state-fixtures";
+import { watchPageErrors } from "./page-errors";
 
 /**
  * THE DASHBOARD ON TOURNAMENT DAY — Ajay, 2026-10-05: "I just want a clean
@@ -84,5 +90,95 @@ test.describe("a member's dashboard", () => {
     await expect(main).toContainText("Marcus Webb");
     // And none of the organizer's to-do list.
     await expect(page.getByRole("region", { name: "Needs you now" })).toHaveCount(0);
+  });
+});
+
+/**
+ * @redesign home: THE SHARE CARD (R10a). Who can see the leaderboard moved from the Event card to Home. The organizer
+ * changes it on Home's Share card, presses Save, and after a RELOAD the choice is kept; the Event card, in the same build
+ * preview, no longer draws the block (one home for it, never two); and an assistant sees the card with its control
+ * disabled and a press changes nothing (`saveTournamentSettings` is `requireOrganizer`, and the card does not offer the
+ * press). The fixture's own visibility is read first and put back after (shared fixture); the assistant is in a club of
+ * its own (`zz-r10a-…`, `@example.invalid`), dropped in a `finally`. Every locator is inside `[data-share-card]`.
+ * Memory: one page for the organizer; one context and one page for the assistant, about 150 MB.
+ */
+test.describe("@redesign home the Share card", () => {
+  test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
+  const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8")) as { eventId: string };
+  let was: string | null = null;
+  test.beforeAll(async () => {
+    was = (await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { leaderboardVisibility: true } })).leaderboardVisibility;
+    // Where the walk starts: the board is public, so its links are drawn.
+    await prisma.event.update({ where: { id: data.eventId }, data: { leaderboardVisibility: "public" } });
+  });
+  test.afterAll(async () => {
+    if (was) await prisma.event.update({ where: { id: data.eventId }, data: { leaderboardVisibility: was } });
+  });
+
+  test("the organizer changes who can see the leaderboard on Home, it is kept after a reload, and the Event card no longer draws it", async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "organizer");
+    const home = new HomeScreen(page);
+    await home.open();
+    let card = await home.openShare();
+    await expect(home.visibility(card, /^Anyone with the link$/), "CONTROL: the fixture's board is not public").toBeChecked();
+
+    await home.visibility(card, /^Organizers and players$/).check();
+    await home.saveAndWait(card);
+    // Kept on the server, not only in the card.
+    await expect
+      .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { leaderboardVisibility: true } })).leaderboardVisibility, { timeout: 20_000 })
+      .toBe("participants");
+
+    await page.reload();
+    await page.locator("[data-home-screen]").waitFor({ state: "attached" });
+    card = await home.openShare();
+    await expect(home.visibility(card, /^Organizers and players$/), "the choice was not kept after a reload").toBeChecked();
+
+    // One home for the block: the Event card, in the same preview, does not draw it.
+    await page.goto(consoleUrl("/event", "build"));
+    await page.locator("h1").first().waitFor({ state: "visible" });
+    await expect(page.getByText("Who can see the leaderboard"), "the Event card still draws the share block").toHaveCount(0);
+    await expect(page.locator(".card-title", { hasText: /^Round Codes$/ }), "the Event card still draws the round codes").toHaveCount(0);
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  test("an assistant sees the card, its choice is disabled, and a press changes nothing", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    const errors: string[] = [];
+    const mark = `zz-r10a-asst-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: undefined });
+    try {
+      const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
+      // Read from the fixture, never assumed: the event's own visibility, and a different choice to press.
+      const before = (await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { leaderboardVisibility: true } })).leaderboardVisibility;
+      const asst = await assistantFor(club, event.id);
+      await signInWith(ctx, baseURL!, asst.session, event.id);
+      const page = await ctx.newPage();
+      watchPageErrors(page, errors, "assistant");
+      const home = new HomeScreen(page);
+      await home.open();
+      let card = await home.openShare();
+      const pressed = before === "staff" ? /^Organizers and players$/ : /^Organizers only$/;
+      await expect(home.visibility(card, pressed), "an assistant can change who sees the board").toBeDisabled();
+      await expect(card.getByText("Only the organizer can change this."), "the reason is not said beside the control").toBeVisible();
+      await expect(home.save(card), "an assistant is offered Save").toHaveCount(0);
+      // Pressed anyway: a disabled control takes no click.
+      await home.visibility(card, pressed).click({ force: true });
+      await expect(home.visibility(card, pressed), "a disabled choice took the press").not.toBeChecked();
+
+      await page.reload();
+      await page.locator("[data-home-screen]").waitFor({ state: "attached" });
+      card = await home.openShare();
+      await expect(home.visibility(card, pressed), "the press was kept after a reload").not.toBeChecked();
+      const after = (await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { leaderboardVisibility: true } })).leaderboardVisibility;
+      expect(after, "the assistant's press changed the board's visibility").toBe(before);
+      expect(errors, errors.join("\n")).toEqual([]);
+    } finally {
+      await ctx.close().catch(() => {});
+      await dropClub(mark);
+    }
   });
 });

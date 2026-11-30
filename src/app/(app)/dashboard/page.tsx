@@ -3,7 +3,10 @@ import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { roundLabel, roundNameFor, roundNumber } from "@/lib/domain/round-label";
+import { roundCodeName, roundLabel, roundNameFor, roundNumber } from "@/lib/domain/round-label";
+import { relocate } from "@/lib/domain/console-merges";
+import { consoleUrl } from "@/lib/console-url";
+import { ShareCard } from "@/components/home/ShareCard";
 import { requireState } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
 import { StatCard, FactCard } from "@/components/PageHeader";
@@ -547,18 +550,17 @@ export default async function DashboardPage() {
           roundsScreen: screenName("/stages"),
         })
       : null;
-  const navHrefs = new Set(
-    navForRole(session.viewRole, settings, {
-      hasTeamRound: state.stages.some((s) => TEAM_FORMAT_NAMES.includes(s.format)),
-      hasKnockout,
-      // The sidebar's own question (layout.tsx), so the Team cup shortcut is
-      // offered exactly where the menu offers the screen.
-      hasCup: state.stages.some((s) => s.type === TEAM_SESSION),
-      isLeague: state.stages.filter((s) => isWeeklyRound(s.type)).length > 1,
-    })
-      .flatMap((section) => section.items)
-      .map((item) => item.href),
-  );
+  const navItems = navForRole(session.viewRole, settings, {
+    hasTeamRound: state.stages.some((s) => TEAM_FORMAT_NAMES.includes(s.format)),
+    hasKnockout,
+    // The sidebar's own question (layout.tsx), so the Team cup shortcut is
+    // offered exactly where the menu offers the screen.
+    hasCup: state.stages.some((s) => s.type === TEAM_SESSION),
+    isLeague: state.stages.filter((s) => isWeeklyRound(s.type)).length > 1,
+  }).flatMap((section) => section.items);
+  const navHrefs = new Set(navItems.map((item) => item.href));
+  /** The screens this person may open here (`navForRole`'s keys): a tile never moves into a room whose screen is withheld (`relocate`). */
+  const navScreens = new Set(navItems.map((item) => item.key));
   /**
    * A TEAM CUP'S DASHBOARD IS THE CUP (2026-10-06). Walked as a new organizer,
    * this screen gave a cup "0 flights · Sides in 0/0", a Flights shortcut and
@@ -573,6 +575,16 @@ export default async function DashboardPage() {
     // In a cup the two flights ARE the teams, made on Team cup.
     (a) => !(a.staff && !isStaff) && navHrefs.has(a.href) && !(cupDash && a.href === "/grouping"),
   );
+
+  /**
+   * THE TILES FOLLOW THEIR ROOMS (R10a, B154 K2). Each shortcut opens the room that holds its job now: `relocate` answers
+   * from the screens shown (the identity while none is, so the old page is unchanged), and while previewing the address
+   * stays inside the preview. The label is still the sidebar's, from the tile's own `href`.
+   */
+  const tileHref = (href: string) => {
+    const to = relocate({ href, role: session.viewRole, screens: navScreens }, shown);
+    return previewMode ? consoleUrl(to, previewMode) : to;
+  };
 
   // A tournament with no field yet has nothing to report: every stat reads
   // zero, the leaderboard is an empty table, and "0/0 matches complete" is
@@ -1011,7 +1023,9 @@ export default async function DashboardPage() {
       )}
 
       {/* Ahead of the shortcuts, because "what next" outranks "where to". */}
-      {settingUp && checklist.some((i) => !i.done && !i.optional) && (
+      {/* HOME SHOWN: THE STEPPER IS THE ONLY PROGRESS (R10a). The shell's stepper answers "what is still to set up", so
+          this card is not drawn beside it. `OrgSetupChecklist` (the club's) and the Launch button stay. */}
+      {settingUp && !shown.has("home") && checklist.some((i) => !i.done && !i.optional) && (
         <div className="card elev-sm" style={{ marginBottom: 16, gap: 10 }}>
           <div>
             <span className="card-kicker">{unstarted ? "Getting started" : "Still to set up"}</span>
@@ -1044,7 +1058,7 @@ export default async function DashboardPage() {
             {quickActions.map((a) => (
               <Link
                 key={a.href}
-                href={a.href}
+                href={tileHref(a.href)}
                 className="link-reset"
                 style={{
                   display: "flex",
@@ -1066,6 +1080,21 @@ export default async function DashboardPage() {
               </Link>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* THE SHARE CARD (R10a): who can see the board, its links and the round codes, drawn here only while Home is shown;
+          the Event card stops drawing them by the same key (`shareHere`, event/page.tsx). Under What's next and the
+          shortcuts, because what is waiting outranks sharing; one folded line on a phone. */}
+      {isStaff && shown.has("home") && (
+        <div data-home-screen style={{ minWidth: 0 }}>
+          <ShareCard
+            settings={settings}
+            shareToken={event.shareToken}
+            rounds={state.stages.map((s) => ({ stageId: s.id, label: roundCodeName(state.stages, s), code: s.accessCode }))}
+            eventName={event.name}
+            canEdit={isAdmin}
+          />
         </div>
       )}
 
