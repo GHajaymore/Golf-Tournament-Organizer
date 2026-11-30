@@ -176,12 +176,12 @@ test("a member enters from the link, signs in, and scores their own card", async
 
     const PAR = MEDAL_PARS.reduce((a: number, b: number) => a + b, 0);
     await test.step("both: the boards have them on 71", async () => {
-      await open(page, "/leaderboard", page.locator("main"));
+      await open(page, "/leaderboard", page.locator("main").getByText(MEMBER).first());
       const board = await page.locator("main").innerText();
       expect(board, `the organizer's board does not show the member's card:\n${board}`)
         .toMatch(new RegExp(`${MEMBER}\\s+18\\s+${PAR - 1}\\b`));
 
-      await open(member, "/me/board", member.locator("main"));
+      await open(member, "/me/board", member.locator("main").getByText(MEMBER).first());
       const own = await member.locator("main").innerText();
       // The player's board reads like a tour board — place, name, F for
       // finished, score to par — so 71 on a par 72 is "−1".

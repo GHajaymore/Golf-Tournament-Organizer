@@ -248,7 +248,7 @@ test("a committee changes a live four-ball's allowance and how many balls count,
   const openRound = async () => {
     await page.goto(`/stages?bust=${Date.now()}`);
     const card = page.locator("main .card", { has: page.locator("button", { hasText: /Round 1/ }) }).first();
-    await expect(card, "Rounds & formats has no card for Round 1").toBeVisible();
+    await expect(card.locator("button", { hasText: /Round 1/ }).first(), "Rounds & formats has no card for Round 1").toBeEnabled({ timeout: 20_000 });
     const allowance = card.locator("p", { hasText: /^Handicap allowance/ });
     if (!(await allowance.isVisible().catch(() => false))) await card.locator("button", { hasText: /Round 1/ }).first().click();
     await expect(allowance, "the round's card does not say its allowance").toBeVisible();
