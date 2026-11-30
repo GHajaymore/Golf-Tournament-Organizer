@@ -230,3 +230,4 @@ put it back; when a mutation stays green suspect your theory of the defect befor
 string column's real values (`groupBy`) before narrowing a test on one. `TypeScript types are erased at
 runtime` — a `"use server"` export is a public endpoint; validate payloads at the boundary (`score-payload.ts`).
 
+- `e2e-no-bare-landmark-wait-before-a-press.test.ts` (2026-11-30, B108) — no `expect(page.locator("main"|"body"|"h1") or an unnamed heading).toBeVisible()` right before a fill/click/press/check/selectOption/type in `e2e/**`: a visible landmark is not hydration; wait on the control pressed (`toBeEnabled`). Has two controls; ratchet empty on main.
