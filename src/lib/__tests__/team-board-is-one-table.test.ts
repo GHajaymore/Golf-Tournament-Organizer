@@ -24,7 +24,7 @@ import { readSource } from "./source";
  */
 
 const BOARD = "src/app/(player)/me/board/page.tsx";
-const LEADERBOARD = "src/app/(app)/leaderboard/page.tsx";
+const LEADERBOARD = "src/app/(app)/leaderboard/default-board.tsx";
 const COMPONENT = "src/components/TeamLeaderboard.tsx";
 const TODAY = "src/app/(player)/me/page.tsx";
 

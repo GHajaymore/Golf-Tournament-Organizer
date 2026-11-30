@@ -64,7 +64,8 @@ describe("changing the round keeps you on the screen you are on", () => {
     // Read through readSource, so the paragraph above the component naming
     // `usePathname` cannot satisfy this on its own after the call is deleted.
     expect(src).toMatch(/usePathname\(\)/);
-    expect(src).toMatch(/\$\{pathname\}\?round=/);
+    // The one helper every in-board round change goes through (R11): the path it is ON, the round, then what must survive.
+    expect(src).toMatch(/boardRoundHref\(pathname, /);
     // And it holds no screen name at all.
     expect(src).not.toMatch(/["'`]\/(prizes|group-games|week|teams)/);
   });

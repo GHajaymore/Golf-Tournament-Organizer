@@ -1,6 +1,8 @@
 import { createRequire } from "node:module";
 import { withBotId } from "botid/next/config";
 
+import { readSwitch, leaderboardRule } from "./scripts/leaderboard-rewrite.mjs";
+
 const require = createRequire(import.meta.url);
 const replayBackport = require("./scripts/react-hydration-replay-backport.cjs");
 
@@ -161,6 +163,23 @@ const nextConfig = {
       { source: "/signup", destination: "/#signup", permanent: false },
       { source: "/sign-up", destination: "/#signup", permanent: false },
     ];
+  },
+
+  /**
+   * THE REDESIGNED LEADERBOARD IS ITS OWN ROUTE (R11), answered at the same address ONLY for a request the ONE switch
+   * (`CONSOLE_SCREENS.leaderboard`) could show it to: both preview parameters while "building", the stepper's while "preview", any
+   * while "on" (`scripts/leaderboard-rewrite.mjs` reads the switch; the route's own `mergesShown` still decides who is shown it). A page's client chunks are those of everything it
+   * imports, dynamic imports included, so folding the bracket, the week and the cup's report into `/leaderboard` made the plain board
+   * 11% heavier for a player on one bar of signal (`weight.spec.ts`: 344 KB to 381 KB). Everybody else gets `leaderboard/page.tsx`,
+   * which imports none of it. `leaderboard/views/page.tsx` asks `mergesShown` itself, so production (where `build=1` shows nothing)
+   * still draws the plain board there.
+   */
+  async rewrites() {
+    return {
+      // Derived from CONSOLE_SCREENS.leaderboard (`scripts/leaderboard-rewrite.mjs`), so the one switch moves it: building asks for
+      // both parameters, preview for the stepper's, on for none.
+      beforeFiles: [leaderboardRule(readSwitch())],
+    };
   },
 
   async headers() {

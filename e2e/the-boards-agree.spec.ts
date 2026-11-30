@@ -3,6 +3,10 @@ import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
+import { makeClub as makeFixtureClub, makeEvent as makeFixtureEvent, dropClub as dropFixtureClub, signIn as signInFixture, dayIn, CARD_PARS } from "./rounds-fixture";
+import { openScreen } from "./console";
+import { ScoreEntryPage } from "./console/scoreEntry";
+import { LeaderboardPage } from "./console/leaderboard";
 
 /**
  * THE ORGANIZER'S BOARD AND THE PUBLIC BOARD GIVE EVERY PLAYER THE SAME PLACE.
@@ -164,4 +168,85 @@ test("every player and side has the same place on the secretary's board and on t
   expect(compared, "no place was compared").toBeGreaterThanOrEqual(20);
   expect(disagree, "the same player in two places").toEqual([]);
   expect(errors).toEqual([]);
+});
+
+/**
+ * @redesign: THE LEADERBOARD'S OWN BOARD AND THE PUBLIC LINK AGREE AFTER A CARD IS ENTERED (R11). The redesigned board draws
+ * the same table as before under its tabs, so the place it gives a player is still the place the public link gives. The
+ * secretary enters two cards on Score entry (par plus one, par plus two), then reads the board's default view after a reload and
+ * the public `/live` link signed out: every player on both carries the same place.
+ *
+ * A throwaway medal (a zz- club, deleted after) with its own public board, so it does not read the seeded club the walk
+ * above compares. Saves through the app, so the service worker is blocked. Two browser contexts, about 250 MB.
+ */
+test.describe("@redesign the board and the public link agree after a card is entered", () => {
+  test("two cards entered on Score entry give the same places on the leaderboard view and on /live", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one size: a place does not depend on the width of the screen");
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    const mark = "zz-boards-agree-rd";
+    const fx = await makeFixtureClub(mark);
+    const secretary = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+      const made = await makeFixtureEvent(fx, "Saturday Medal", {
+        status: "live",
+        stages: [{ playedOn: dayIn(""), format: "Stroke Play", scoringBasis: "net" }],
+        players: 3,
+        event: { leaderboardVisibility: "public" },
+      });
+      const round = made.stages[0].id;
+      await signInFixture(secretary, baseURL!, fx, made.event.id);
+      const page = await secretary.newPage();
+      watchPageErrors(page, errors, "secretary");
+
+      // Two cards, entered where they are entered: the first player at par plus one, the second at par plus two.
+      for (const [i, over] of [1, 2].entries()) {
+        await openScreen(page, ScoreEntryPage.path(round));
+        const picker = page.getByLabel("Player", { exact: true });
+        const value = await picker.locator("option", { hasText: made.players[i].name }).first().getAttribute("value");
+        await picker.selectOption(value!);
+        const full = page.getByRole("button", { name: "Full card" });
+        if (await full.count()) await full.click();
+        for (const [h, par] of CARD_PARS.entries()) await page.getByLabel(`Hole ${h + 1}, par ${par}`).fill(String(par + over));
+        await page.getByRole("button", { name: /^Save scorecard/ }).click();
+        await expect(page.getByText(/Saved/).first()).toBeVisible({ timeout: 20_000 });
+      }
+
+      // The board's default view, on a fresh load.
+      const board = new LeaderboardPage(page);
+      await board.open(undefined, round);
+      await page.reload();
+      await board.region().waitFor({ state: "visible" });
+      await expect(board.tabs(), "a medal drew tabs for one board").toHaveCount(0);
+      await expect(board.region()).toContainText(made.players[0].name, { timeout: 20_000 });
+      const inside = await tablePlaces(page);
+      expect(inside, "the board has no table with places").not.toBeNull();
+
+      // The public link, signed out.
+      const outside = await visitor.newPage();
+      watchPageErrors(outside, errors, "visitor");
+      await outside.goto(`/live/${made.event.shareToken}?round=${round}&bust=${Date.now()}`);
+      await expect(outside.locator("body")).toContainText(made.players[0].name, { timeout: 30_000 });
+      const shown = (await listPlaces(outside)) ?? (await tablePlaces(outside));
+      expect(shown, "the public link has no places").not.toBeNull();
+
+      let compared = 0;
+      const disagree: string[] = [];
+      for (const p of made.players.slice(0, 2)) {
+        const here = inside!.get(p.name);
+        const there = shown!.get(p.name);
+        if (here === undefined || there === undefined) continue;
+        compared += 1;
+        if (norm(here) !== norm(there)) disagree.push(`${p.name} is ${here} on the board and ${there} on the public link`);
+      }
+      expect(compared, "neither player was on both boards").toBe(2);
+      expect(disagree, "the same player in two places").toEqual([]);
+    } finally {
+      await secretary.close();
+      await visitor.close();
+      await dropFixtureClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
 });

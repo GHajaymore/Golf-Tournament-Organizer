@@ -3,7 +3,7 @@ import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
 import { cupBoard, type CupBoard } from "@/lib/services/cup";
-import { CupScoreboard } from "@/components/CupScoreboard";
+import { CupView } from "@/components/boards/CupView";
 import { CupLineup, CupSettingsMoved } from "@/components/CupLineup";
 import { CupTeams, CreateCupTeams } from "@/components/CupTeams";
 import { CupOtherPoints } from "@/components/CupOtherPoints";
@@ -78,55 +78,10 @@ export default async function CupPage() {
             </p>
           </div>
         )
-      ) : !result.ok ? (
-        <div className="card elev-sm" style={{ maxWidth: "62ch" }}>
-          {result.reason === "teams" ? (
-            <p style={{ margin: 0, lineHeight: 1.6 }}>
-              A cup is played between <strong>two teams</strong>, and the teams are this tournament&rsquo;s flights.
-              {isStaff ? (
-                <>
-                  {" "}This one has a different number of flights, so they can&rsquo;t be the two teams. Make it
-                  exactly two on <Link href="/grouping">Flights</Link> and name each after its team.
-                </>
-              ) : (
-                " The organizer hasn't set the two teams up yet."
-              )}
-            </p>
-          ) : (
-            <p style={{ margin: 0, lineHeight: 1.6 }}>
-              No sessions yet.
-              {isStaff ? (
-                <>
-                  {" "}Add a round of type <strong>Team session</strong> on{" "}
-                  <Link href="/stages">Rounds &amp; formats</Link> for each session — Four-Ball, Foursomes, or Match Play
-                  for the singles.
-                </>
-              ) : (
-                " The organizer hasn't added any sessions yet."
-              )}
-            </p>
-          )}
-        </div>
       ) : (
         <>
-          <CupScoreboard board={result.board} />
-          <p style={{ margin: "12px 0 0" }}>
-            <Link href="/cup/report" className="btn" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>
-              {result.board.verdict.kind === "open" ? "The report so far" : "Final report"}
-            </Link>
-            {/* The Print kit with the cup's own sheets ticked: a card per match, both nines on it,
-                and the cart signs. From the session with sides, which carries the singles on its card. */}
-            {isStaff && result.board.sessions.length > 0 && (
-              <Link
-                href={`/print?round=${(result.board.sessions.find((s) => s.sideSize > 1) ?? result.board.sessions[0]).id}&docs=cup,slips,signs,spare`}
-                className="btn btn-secondary"
-                style={{ minHeight: 44, display: "inline-flex", alignItems: "center", marginLeft: 10 }}
-              >
-                Print…
-              </Link>
-            )}
-          </p>
-          {isStaff && <StaffLineup eventId={session.eventId} board={result.board} teamsHere={teamsHere} teamsTabHref={teamsTabHref} teamsLocked={teamsLocked} settingsLocked={settingsLocked} settingsHere={!shown.has("rounds")} settingsLock={locks.locks.find((l) => l.scope === "rounds") ?? null} lineupMoved={lineupMoved} />}
+          <CupView result={result} staff={isStaff} />
+          {result.ok && isStaff && <StaffLineup eventId={session.eventId} board={result.board} teamsHere={teamsHere} teamsTabHref={teamsTabHref} teamsLocked={teamsLocked} settingsLocked={settingsLocked} settingsHere={!shown.has("rounds")} settingsLock={locks.locks.find((l) => l.scope === "rounds") ?? null} lineupMoved={lineupMoved} />}
         </>
       )}
     </>

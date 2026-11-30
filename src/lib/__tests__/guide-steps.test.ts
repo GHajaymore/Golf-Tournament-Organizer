@@ -52,7 +52,7 @@ const PINNED: [label: string, file: string][] = [
   ["Print the signs", "src/components/event/RoundCodes.tsx"],
   ["Share", "src/components/event/RoundCodes.tsx"],
   ["Print…", "src/components/teetimes/PrintDoor.tsx"],
-  ["Print…", "src/app/(app)/cup/page.tsx"],
+  ["Print…", "src/components/boards/CupView.tsx"],
   // Member or guest (the no-email player identity, PR 1): the CSV preview's buttons.
   ["Download template", "src/components/RegistrationClient.tsx"],
   // Cut A (event-first, 15 Nov): the members list asked for at the draw and offered on Entries.

@@ -1,5 +1,6 @@
 "use client";
 import { useRouter, usePathname } from "next/navigation";
+import { boardRoundHref } from "@/lib/domain/board-views";
 
 /**
  * "Which round am I looking at?" — on whichever screen is asking.
@@ -71,7 +72,7 @@ export function RoundPicker({
          judges the choice, instead of guessing how long the screen takes to load (G577-3). */
       data-view-picker="url"
       value={activeStageId}
-      onChange={(e) => router.push(`${pathname}?round=${e.target.value}${carry ? `&${carry}` : ""}`)}
+      onChange={(e) => router.push(boardRoundHref(pathname, e.target.value, carry))}
     >
       {rounds.map((r) => (
         <option key={r.stageId} value={r.stageId}>
