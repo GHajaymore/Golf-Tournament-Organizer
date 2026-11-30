@@ -55,7 +55,7 @@ async function guestContext(browser: Browser, baseURL: string, testInfo: TestInf
 
 async function openEntries(page: Page) {
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByRole("button", { name: `Player link for ${GUEST}`, exact: true }), "Entries has not drawn the guest's player link button").toBeVisible({ timeout: 20_000 });
 }
 
 async function openPanel(page: Page) {
@@ -135,7 +135,7 @@ test.describe("a guest in messages and notices", () => {
 
       // 4. The ORGANIZER reads both: the desk under the guest's name, the round post marked Guest.
       await deskPage.goto(`/messages?bust=${Date.now()}`);
-      await deskPage.waitForLoadState("networkidle").catch(() => {});
+      await expect(deskPage.getByRole("button", { name: new RegExp(`^${GUEST}`) }).first(), "Messages has not drawn the guest's thread").toBeVisible({ timeout: 20_000 });
       await deskPage.getByRole("button", { name: new RegExp(`^${GUEST}`) }).first().click();
       await expect(deskPage.getByText("zz Can I bring a trolley?")).toBeVisible({ timeout: 20_000 });
       await compose(deskPage, "zz Trolleys are fine.");
@@ -182,7 +182,7 @@ test.describe("a guest in messages and notices", () => {
       const PRESS = { timeout: 20_000 };
       const today = async () => {
         await g.goto(`/me?bust=${Date.now()}`);
-        await g.waitForLoadState("networkidle").catch(() => {});
+        await expect(g.getByText("Get tee-time alerts"), "Today has not drawn the tee-time alerts card").toBeAttached({ timeout: 30_000 });
         // Today keeps the toggle behind its ONE "More: …" extender when there is more to show: open
         // that one, by its words (as tee-time-alerts.spec does). Pressing every closed <summary> on the
         // page pressed hidden ones too, and a press on a hidden control never ends.

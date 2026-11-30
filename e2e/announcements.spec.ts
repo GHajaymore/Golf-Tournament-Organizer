@@ -43,7 +43,7 @@ const notice = () => prisma.announcement.findFirst({ where: { eventId: data.even
 /** Where the notice is on a player's Today, against their card: "above", "below", or "absent". */
 async function onToday(page: Page): Promise<"above" | "below" | "absent"> {
   await page.goto(`/me?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main").getByText(/your card/i).first(), "the player's Today has not drawn its card").toBeVisible({ timeout: 20_000 });
   const more = page.locator("summary", { hasText: /^More:/ });
   if (await more.count()) await more.first().click();
   // A notice this player has already read is folded into "N earlier messages": still there, one tap away.
@@ -69,13 +69,13 @@ test("a notice is posted, pinned above a player's round, unpinned and deleted �
     const phone = await member.newPage();
     watchPageErrors(desk, errors);
     watchPageErrors(phone, errors);
-    const board = async () => {
+    const board = async (ready: ReturnType<typeof desk.locator>) => {
       await desk.goto(`/announcements?bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
+      await expect(ready, "Announcements has not drawn the control the next step uses").toBeVisible({ timeout: 20_000 });
     };
 
     // ── no title: nothing is posted ─────────────────────────────────────────
-    await board();
+    await board(desk.getByLabel("Message (optional)"));
     const before = await prisma.announcement.count({ where: { eventId: data.eventId } });
     await desk.getByLabel("Message (optional)").fill("First tee moved to 9:30.");
     await desk.getByRole("button", { name: "Post", exact: true }).click();
@@ -105,19 +105,19 @@ test("a notice is posted, pinned above a player's round, unpinned and deleted �
     expect(await onToday(phone), "a notice that is not pinned is not under the player's round").toBe("below");
 
     // ── pinned: above it ────────────────────────────────────────────────────
-    await board();
+    await board(desk.getByRole("button", { name: `Pin “${TITLE}”` }));
     await desk.getByRole("button", { name: `Pin “${TITLE}”` }).click();
     await expect.poll(async () => (await notice())?.pinned, { timeout: 20_000, message: "the pin was not stored" }).toBe(true);
     expect(await onToday(phone), "a pinned notice is not above the player's round, which is what pinning promises").toBe("above");
 
     // ── unpinned: below again ───────────────────────────────────────────────
-    await board();
+    await board(desk.getByRole("button", { name: `Unpin “${TITLE}”` }));
     await desk.getByRole("button", { name: `Unpin “${TITLE}”` }).click();
     await expect.poll(async () => (await notice())?.pinned, { timeout: 20_000, message: "the unpin was not stored" }).toBe(false);
     expect(await onToday(phone), "an unpinned notice stayed above the round").toBe("below");
 
     // ── deleted: asked first ────────────────────────────────────────────────
-    await board();
+    await board(desk.getByRole("button", { name: `Delete “${TITLE}”` }));
     await desk.getByRole("button", { name: `Delete “${TITLE}”` }).click();
     expect(await notice(), "one press deleted a notice without asking").not.toBeNull();
     await desk.getByRole("button", { name: "Delete it" }).click();

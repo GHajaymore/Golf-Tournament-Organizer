@@ -32,10 +32,10 @@ const readSheet = async (stageId: string) => {
   return { groups: (JSON.parse(s?.teeSheet ?? "{}").groups ?? []) as Saved, published: s?.teeSheetPublished ?? false };
 };
 
-async function open(page: Page, stageId: string) {
+async function open(page: Page, stageId: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`/foursomes?round=${stageId}&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { name: "Tee sheet", exact: true }).first()).toBeVisible();
+  if (ready) await expect(ready, "the tee sheet has not drawn the control the next step uses").toBeVisible({ timeout: 20_000 });
 }
 
 test.describe("tee sheet replace: a league week", () => {
@@ -98,7 +98,7 @@ test.describe("tee sheet replace: a league week", () => {
       try {
         const page = await context.newPage();
         watchPageErrors(page, errors, "organizer");
-        await open(page, stageId);
+        await open(page, stageId, page.getByRole("button", { name: `Replace ${NAMES[0]}`, exact: true }));
         await page.getByRole("button", { name: `Replace ${NAMES[0]}`, exact: true }).click();
         const picker = page.getByLabel(`Who replaces ${NAMES[0]}`, { exact: true });
         // Somebody already playing is listed, greyed, with the reason.
@@ -133,7 +133,7 @@ test.describe("tee sheet replace: a league week", () => {
       try {
         const page = await context.newPage();
         watchPageErrors(page, errors, "assistant");
-        await open(page, stageId);
+        await open(page, stageId, page.getByRole("button", { name: `Replace ${NAMES[5]}`, exact: true }));
         await page.getByRole("button", { name: `Replace ${NAMES[5]}`, exact: true }).click();
         await page.getByLabel(`Who replaces ${NAMES[5]}`, { exact: true }).selectOption({ label: "A guest (not a member)…" });
         await expect(page.getByText("this round is scored net.", { exact: false })).toBeVisible();

@@ -63,7 +63,7 @@ test("the questions page lays out its handicap sum, its formats and its prices",
   const errors: string[] = [];
   watchPageErrors(page, errors, "visitor");
   await page.goto(`/faq?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("details.fq-group#scoring"), "the questions page has not drawn its scoring group").toHaveCount(1, { timeout: 20_000 });
   const viewport = page.viewportSize()!;
   const narrow = viewport.width <= 560;
 

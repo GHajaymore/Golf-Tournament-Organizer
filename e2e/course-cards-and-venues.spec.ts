@@ -68,10 +68,10 @@ function field(scope: Locator, label: RegExp): Locator {
   return scope.locator(".field").filter({ has: scope.page().locator("label", { hasText: label }) }).first();
 }
 
-async function openEntry(page: Page) {
+async function openEntry(page: Page, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`/entry?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1").first()).toBeVisible();
+  if (ready) await expect(ready, "Score entry has not drawn what the next step reads").toBeVisible({ timeout: 20_000 });
 }
 
 /** The pars printed on a match card's Par row, hole by hole (the Out and In totals left out). */
@@ -194,7 +194,7 @@ test("a card pasted into the library: a name it already holds is refused beside 
     await signIn(context, baseURL!, club, event.id);
     const openLibrary = async () => {
       await page.goto(`/event?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await expect(page.getByRole("button", { name: "Paste a card" }), "the course library has not drawn Paste a card").toBeVisible({ timeout: 20_000 });
     };
     await openLibrary();
     await page.getByRole("button", { name: "Paste a card" }).click();
@@ -256,7 +256,7 @@ test("the secretary moves a match to the away course and its card reads the away
     await signIn(context, baseURL!, club, event.id);
     const stored = async () => (await prisma.match.findUniqueOrThrow({ where: { id: match.id }, select: { courseId: true } })).courseId;
 
-    await openEntry(page);
+    await openEntry(page, page.locator("tr.sc-par").first().locator("td").first());
     await expect(page.getByText(home.name, { exact: true }).first(), "the match does not say it is played at the home course").toBeVisible();
     expect(await parRow(page), "the match card does not read the home pars").toEqual(HOME_PARS);
 
