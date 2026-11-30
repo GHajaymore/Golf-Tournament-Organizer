@@ -55,6 +55,12 @@ describe("what carries and what reads it", () => {
     expect(reader).toContain('e.standingsOver === "competition"');
     expect(reader).not.toMatch(/playKind|leaguePoints|attendanceMode/);
   });
+  it("addStage asks and stores the answer only for a Stableford round: a stroke-play round stores nothing, as on main", () => {
+    const actions = readSource("src/app/actions/tournament.ts");
+    const at = actions.indexOf("let standingsToStore");
+    const gate = actions.slice(at, actions.indexOf("standingsToStore = sentStandings", at));
+    expect(gate).toContain("isStablefordFormat(common.format)");
+  });
   it("the actions check the value at the boundary and the lock scope", () => {
     const actions = readSource("src/app/actions/tournament.ts");
     const set = actions.slice(actions.indexOf("export async function setStandingsOver"));

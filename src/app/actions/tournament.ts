@@ -3213,7 +3213,7 @@ export async function addStage(
   if (standingsRefusal) return { error: standingsRefusal };
   const roundsAfter = (await prisma.stage.count({ where: { eventId } })) + howMany;
   let standingsToStore: "competition" | "season" | "" = "";
-  if (!isHeadToHead(stageType) && roundsAfter > 1) {
+  if (!isHeadToHead(stageType) && isStablefordFormat(common.format) && roundsAfter > 1) {
     if (isStandingsOverChoice(sentStandings)) standingsToStore = sentStandings;
     else if (evFull0 && evFull0.standingsOver === "") {
       const prior = await prisma.stage.findFirst({ where: { eventId, playedOn: { not: "" } }, orderBy: { position: "desc" }, select: { playedOn: true } });

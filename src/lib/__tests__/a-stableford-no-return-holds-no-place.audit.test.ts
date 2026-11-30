@@ -36,7 +36,7 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { setRoundClosed } from "@/app/actions/tournament";
+import { addStage, setRoundClosed } from "@/app/actions/tournament";
 import { loadEventState, standingRows } from "@/lib/services/tournament";
 import { prizeFieldFor } from "@/lib/services/prize-field";
 import { closedRoundsMissedBy } from "@/lib/services/field-change";
@@ -227,6 +227,21 @@ describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
       expect([l.ranked, l.rank, l.missedRound]).toEqual([false, 0, "Round 1"]);
       const missed = await closedRoundsMissedBy(b.eventId, [b.id.e, b.id.L]);
       expect([missed.get(b.id.e), missed.get(b.id.L)]).toEqual([[], ["Round 1"]]);
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
+  it("CONTROL (gate): a STROKE-play round added on a weekly cadence stores nothing, as on main; a Stableford one stores a season", async () => {
+    await cleanup();
+    const b = await build({ name: "gate", standingsOver: "" });
+    try {
+      await asAdmin(b);
+      const weekly = { count: 2, startDate: "2031-05-06", intervalDays: 7 };
+      expect(await addStage("Stroke Play Round", { ...weekly, format: "Stroke Play" })).toMatchObject({ id: expect.any(String) });
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: b.eventId } })).standingsOver, "a stroke-play round was never asked about").toBe("");
+      expect(await addStage("Stroke Play Round", { ...weekly, format: "Stableford" })).toMatchObject({ id: expect.any(String) });
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: b.eventId } })).standingsOver).toBe("season");
     } finally {
       await cleanup();
     }

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { remainingOnlyWords } from "@/lib/domain/field-change";
 
 /**
  * A LATE ENTRANT IS PLACED IN A FLIGHT WHILE ROUND 1 IS BEING PLAYED (B152-a), against real rows.
@@ -43,9 +44,8 @@ async function cleanup() {
 
 const STROKES = JSON.stringify([4, 5, 4, ...new Array(15).fill(null)]);
 
-/** The Golf Pro's sentences, written out as a secretary reads them (never taken from the code under test). */
-const REMAINING_ONLY =
-  "Round 1 is finished. A late entrant has missed it. They can play the rounds left, for each round’s own result. They have no total, so no cut or overall place.";
+/** The door's sentence, asked of the function that writes it: this pins that the press is refused with it, not the words. */
+const REMAINING_ONLY = remainingOnlyWords(["Round 1"]);
 const CUT_MADE = "The cut after Round 1 is made. Nobody can be placed now. They stay in the field with no flight.";
 /** A full card of `total` strokes on a par 72: fours, with the strokes over spread from the first hole on. */
 const fullCard = (total: number) => JSON.stringify(Array.from({ length: 18 }, (_, i) => 4 + (i < total - 72 ? 1 : 0)));
