@@ -92,6 +92,8 @@ test.describe("shotgun over 144", () => {
           await page.reload();
           await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
           const again = await screen.openSection("draw");
+          // The sheet is saved, so the draw controls are shut behind "Re-draw this sheet" (no confirmation; it just opens them).
+          await again.getByRole("button", { name: /^Re-draw this sheet/ }).click();
           await again.getByText("Shotgun", { exact: true }).click();
           await expect(again.getByLabel("Shotgun")).toBeChecked();
           await expect(again.getByTestId("shotgun-over-warning")).toHaveCount(0);
