@@ -83,11 +83,7 @@ export async function runSavePlan(
   return { done, error: null };
 }
 
-/**
- * WHAT "PLAYERS & SCORING" SENDS (R3). While Event draws the tees' policy (`teesHere` false on the old card), the old card
- * must not write it back from its own stale copy: the policy is left out of the payload (`saveTournamentSettings` merges a
- * `Partial`, so the stored value stands) and out of its idea of "unsaved".
- */
+/** The three blocks lifted out of `PlaySettings`, each written by one screen per state. */
 export type SettingsBlock = "tees" | "howIn" | "share";
 
 /**
@@ -118,6 +114,11 @@ function leftOut(here: BlocksHere): ReadonlySet<string> {
   return out;
 }
 
+/**
+ * WHAT "PLAYERS & SCORING" SENDS (R3). While Event draws the tees' policy (`teesHere` false on the old card), the old card
+ * must not write it back from its own stale copy: the policy is left out of the payload (`saveTournamentSettings` merges a
+ * `Partial`, so the stored value stands) and out of its idea of "unsaved". The same holds for each block not drawn here.
+ */
 export function playSettingsToSave<T extends object>(form: T, here: BlocksHere): Partial<T> {
   const out = leftOut(here);
   if (out.size === 0) return form;

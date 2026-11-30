@@ -39,7 +39,8 @@ import { cupBoard, TEAM_SESSION } from "@/lib/services/cup";
 import { needsYouNow } from "@/lib/domain/needs-you-now";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { navForRole, screenName } from "@/lib/nav";
-import { hasKnockoutStage, isPlayingRound, isStraightKnockout, isWeeklyRound } from "@/lib/stage-types";
+import { hasKnockoutStage, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
+import { navFlagsOf } from "@/lib/domain/board-views";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { SetupChecklist } from "@/components/SetupChecklist";
@@ -552,11 +553,9 @@ export default async function DashboardPage() {
       : null;
   const navItems = navForRole(session.viewRole, settings, {
     hasTeamRound: state.stages.some((s) => TEAM_FORMAT_NAMES.includes(s.format)),
-    hasKnockout,
-    // The sidebar's own question (layout.tsx), so the Team cup shortcut is
+    // The menu's three questions (a knockout, a cup, a league), asked once (`navFlagsOf`), so the shortcut is
     // offered exactly where the menu offers the screen.
-    hasCup: state.stages.some((s) => s.type === TEAM_SESSION),
-    isLeague: state.stages.filter((s) => isWeeklyRound(s.type)).length > 1,
+    ...navFlagsOf(state.stages.map((s) => s.type)),
   }).flatMap((section) => section.items);
   const navHrefs = new Set(navItems.map((item) => item.href));
   /** The screens this person may open here (`navForRole`'s keys): a tile never moves into a room whose screen is withheld (`relocate`). */

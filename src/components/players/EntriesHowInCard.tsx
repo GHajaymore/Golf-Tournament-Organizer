@@ -10,8 +10,8 @@ import { EntriesHowIn, EntriesWeeklySignUp } from "./EntriesHowIn";
 /**
  * HOW PLAYERS GET IN, ON THE ENTRIES TAB (R6): the two pieces R3-1 lifted out of `PlaySettings`, mounted here while
  * Players is shown (and by `PlaySettings` while it is not: `howInHere`). It holds its own copy of the settings and saves
- * through the same action as the Event card (`saveTournamentSettings`), the whole object, so nothing else is changed by
- * the press. A refusal is said beside the button.
+ * through the same action as the Event card (`saveTournamentSettings`), sending only the `howIn` keys (`blockSave`), so
+ * nothing else is changed by the press. A refusal is said beside the button.
  */
 export function EntriesHowInCard({
   settings,

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { consoleUrl } from "../src/lib/console-url";
 import { HomeScreen } from "./console/home";
+import * as messages from "./console/messages";
 import { prisma, makeClub, dropClub, makeEvent, signInWith } from "./rounds-fixture";
 import { assistantFor } from "./state-fixtures";
 import { watchPageErrors } from "./page-errors";
@@ -141,6 +142,18 @@ test.describe("@redesign home the Share card", () => {
     await page.locator("h1").first().waitFor({ state: "visible" });
     await expect(page.getByText("Who can see the leaderboard"), "the Event card still draws the share block").toHaveCount(0);
     await expect(page.locator(".card-title", { hasText: /^Round Codes$/ }), "the Event card still draws the round codes").toHaveCount(0);
+
+    // The staff Announcements tile follows its room (B154 K2): with Messages shown it opens the Messages room on its
+    // Announcements tab, inside the preview, not the old /announcements page.
+    await home.open();
+    const tile = page.locator('.keep-grid a[href*="/messages"]');
+    await expect(tile, "Home has no shortcut into the Messages room (the Announcements tile did not follow its room)").toHaveCount(1);
+    await tile.click();
+    await messages.expectAt(page, "announcements", "pressing the Announcements tile");
+    await expect(messages.region(page), "the tile did not open the Messages room").toBeVisible();
+    await page.reload();
+    await messages.region(page).waitFor({ state: "visible" });
+    await expect(messages.tab(page, "Announcements"), "the tile did not land on the Announcements tab").toHaveAttribute("aria-current", "page");
     expect(errors, errors.join("\n")).toEqual([]);
   });
 

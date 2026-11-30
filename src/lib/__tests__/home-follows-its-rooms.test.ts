@@ -38,13 +38,13 @@ describe("with Home shown the dashboard mounts no event checklist", () => {
   });
 });
 
-describe("Home's guide words are ready for the day the registry takes them", () => {
-  it("the written variant is well shaped, names Home, and replaces nothing", async () => {
-    const { HOME_GUIDE_WRITTEN } = await import("@/lib/guide/redesign/home");
+describe("Home's guide words are registered", () => {
+  it("the variant is well shaped, names Home, and replaces nothing", async () => {
+    const { HOME_GUIDE } = await import("@/lib/guide/redesign/home");
     const { guideShapeProblems } = await import("./guide-word-checks");
-    expect(guideShapeProblems(HOME_GUIDE_WRITTEN.sections)).toEqual([]);
-    expect(HOME_GUIDE_WRITTEN.screen).toBe("home");
-    expect(HOME_GUIDE_WRITTEN.replaces).toEqual([]);
+    expect(guideShapeProblems(HOME_GUIDE.sections)).toEqual([]);
+    expect(HOME_GUIDE.screen).toBe("home");
+    expect(HOME_GUIDE.replaces).toEqual([]);
   });
 });
 

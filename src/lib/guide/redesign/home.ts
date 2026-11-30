@@ -5,12 +5,8 @@ import type { GuideVariant } from "./index";
  *
  * It replaces nothing: today's guide stays true until the screen goes on. A person looking at the new Home reads this beside
  * it. It covers the Share card: what each choice of who sees the board means, and what a round code opens.
- *
- * WRITTEN, NOT YET REGISTERED. `guide-redesign.test.ts` (held by #1275 and #1280) still asserts that `home` has no variant,
- * so registering this one now would turn that line red. R10a's last commit, after both merge, sets `HOME_GUIDE` to this and
- * changes that assertion. Until then `HOME_GUIDE` is null and the guide is exactly today's.
  */
-export const HOME_GUIDE_WRITTEN: GuideVariant = {
+export const HOME_GUIDE: GuideVariant = {
   screen: "home",
   replaces: [],
   sections: [
@@ -55,6 +51,3 @@ export const HOME_GUIDE_WRITTEN: GuideVariant = {
     },
   ],
 };
-
-/** Null until R10a's last commit registers `HOME_GUIDE_WRITTEN` (see above). The registry reads this name. */
-export const HOME_GUIDE: GuideVariant | null = null;
