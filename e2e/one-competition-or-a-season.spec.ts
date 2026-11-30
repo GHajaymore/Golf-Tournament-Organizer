@@ -47,7 +47,7 @@ test.afterAll(async () => {
 const answerOf = async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { standingsOver: true } })).standingsOver;
 async function board(page: Page) {
   await page.goto(`/leaderboard?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main h1")).toBeVisible();
 }
 
 test("the secretary is asked, the answer is saved, and the board follows it", async ({ browser, baseURL }, testInfo) => {
@@ -124,7 +124,10 @@ test("the secretary is asked, the answer is saved, and the board follows it", as
       await expect(saved).toContainText("changing this re-ranks the board");
       await openCorrectionFor(prisma, eventId, "rounds");
       await gotoStages(page);
-      await page.locator('[data-standings-over="competition"]').getByRole("radio", { name: /^A season/ }).check();
+      // Press what a person presses: the option's words (its label), then read the radio.
+      const choice = page.getByRole("group", { name: "Overall result" });
+      await choice.locator("label").filter({ has: page.getByText("A season", { exact: true }) }).click();
+      await expect(choice.getByRole("radio", { name: /^A season/ })).toBeChecked();
       await expect.poll(answerOf, { timeout: 30_000, message: "the change to a season was not saved" }).toBe("season");
     });
 
