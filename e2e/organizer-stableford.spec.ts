@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./coverage";
+import { test, expect, type Locator, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { makeBoardPublic, readPublicBoard } from "./public-board";
@@ -53,9 +53,20 @@ test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ name: "ng_session", value: process.env.ORGANIZER_SESSION!, url: baseURL! }]);
 });
 
+/** What each screen this spec uses shows only once it is drawn and its script has arrived: the control the next step presses. */
+const READY: Record<string, (page: Page) => Locator> = {
+  "/choose": (p) => p.getByRole("button", { name: "Create tournament" }),
+  "/event": (p) => p.getByLabel("Tournament dates, first day"),
+  "/registration": (p) => p.getByRole("button", { name: "Add to field" }),
+  "/stages": (p) => p.getByRole("button", { name: /^Stroke play round/ }),
+  "/dashboard": (p) => p.getByRole("button", { name: "Launch tournament" }),
+  "/entry": (p) => p.getByLabel("Player", { exact: true }),
+  "/leaderboard": (p) => p.getByText(FIELD[0].name).first(),
+};
+
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await expect(page.locator("main").first()).toBeVisible();
+  await expect(READY[path](page)).toBeVisible({ timeout: 30_000 });
 }
 
 test("a new organizer runs a club Stableford to a points board", async ({ page, baseURL }) => {

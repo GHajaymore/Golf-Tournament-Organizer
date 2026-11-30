@@ -146,9 +146,9 @@ test("every offer-side control on a completed tournament is refused in words; th
     watchPageErrors(page, errors, "organizer");
     watchPageErrors(mine, errors, "member");
 
-    const open = async (p: Page, path: string) => {
+    const open = async (p: Page, path: string, heading: RegExp) => {
       await p.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-      await expect(p.locator("main").first()).toBeVisible();
+      await expect(p.getByRole("heading", { name: heading }).first(), `${path} has not drawn its heading`).toBeVisible();
     };
     const LOCK_LINE = /Locked because the tournament is completed\./;
 
@@ -167,7 +167,7 @@ test("every offer-side control on a completed tournament is refused in words; th
       reopenOnBanner: boolean;
     }) => {
       await setStatus("live");
-      await open(step.on, step.path);
+      await open(step.on, step.path, step.heading);
       await expect(step.on.getByRole("region", { name: "Locked" }), `${step.label}: the screen was drawn locked`).toHaveCount(0);
       const before = await snapshot();
       await setStatus("completed");
@@ -296,7 +296,7 @@ test("every offer-side control on a completed tournament is refused in words; th
 
     // ── THE LEDGER IS NOT BEHIND IT: still completed, a winner is named and a shared cost is added ──
     await setStatus("completed");
-    await open(page, "/prizes");
+    await open(page, "/prizes", /^Prizes & payouts$/);
     const winners = (): Locator => page.locator("div", { has: page.locator(":scope > .card-kicker", { hasText: /^Winner/ }) }).last();
     await winners().getByRole("button", { name: new RegExp(ada.name) }).click();
     await expect
@@ -305,7 +305,7 @@ test("every offer-side control on a completed tournament is refused in words; th
       })
       .toBe(true);
 
-    await open(mine, "/me/money");
+    await open(mine, "/me/money", /^Money$/);
     await mine.getByRole("button", { name: "Add an expense" }).click();
     await mine.getByLabel("What was it for?").fill(`${MARK} minibus`);
     await mine.getByLabel("Amount", { exact: true }).fill("30");
@@ -319,7 +319,7 @@ test("every offer-side control on a completed tournament is refused in words; th
     // ── REOPEN, as the organizer presses it, and the refused control works again ──
     await pressReopen(page);
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status, { message: "Reopen did not make the tournament live" }).toBe("live");
-    await open(page, "/prizes");
+    await open(page, "/prizes", /^Prizes & payouts$/);
     await expect(page.getByRole("region", { name: "Locked" }), "Prizes & payouts is still locked after Reopen").toHaveCount(0);
     await skinsCard().getByLabel(/^Buy-in/).fill("9");
     await skinsCard().getByRole("button", { name: "Save", exact: true }).click();
