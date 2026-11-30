@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { consoleUrl } from "../src/lib/console-url";
+import * as messages from "./console/messages";
 
 /**
  * A NOTICE: POSTED, PINNED ABOVE THE ROUND, UNPINNED, AND TAKEN DOWN.
@@ -128,4 +130,129 @@ test("a notice is posted, pinned above a player's round, unpinned and deleted �
   } finally {
     await closeAll(organizer, member);
   }
+});
+
+/**
+ * THE SAME NOTICES ON MESSAGES' ANNOUNCEMENTS TAB (R13), while the redesign is only previewed (`?stepper=1&build=1`).
+ *
+ * Announcements stop being a screen of their own: staff post, pin and take a notice down on a tab of Messages, and the old
+ * address still opens and says where they are. Every step PRESSES something and then looks again after a load, and the
+ * ADDRESS is asserted after each tab press: R11's gate caught a press that kept the screen but dropped the view and the preview.
+ *
+ *   Announcements tab pressed   the address holds tab=announcements AND stepper=1&build=1; the tab is the current one
+ *   Post, no title              refused beside Post, and no "Saved"/"Posted" beside the refusal (control)
+ *   Post, with a title          listed after a reload; the address still holds the tab
+ *   Pin                         Unpin after a reload; the player's Today has it above their card
+ *   Delete, asked first         gone after a reload, and gone from the player's Today
+ *   Conversations pressed       /messages with the preview kept, and the thread list drawn; Announcements again
+ *   the old door                /announcements answers 200, says where, and its link lands on the tab with the preview
+ *   the menu                    Messages is in it, and Announcements is not
+ *   a player's OWN session      no Announcements tab and no Post (the staff side asserts both VISIBLE above)
+ *   at 320px                    the tab, Title, Post and a notice's Unpin and Delete fit
+ */
+test.describe("@redesign messages: a notice on the Messages tab", () => {
+  test("a notice is posted, pinned and taken down on the Announcements tab, and a player is never offered the tab", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    const device = testInfo.project.use;
+    await sweep();
+    const organizer = await browser.newContext({ ...device, baseURL, storageState: ORGANIZER });
+    const member = await browser.newContext({ ...device, baseURL, storageState: PLAYER });
+    try {
+      const desk = await organizer.newPage();
+      const phone = await member.newPage();
+      watchPageErrors(desk, errors);
+      watchPageErrors(phone, errors);
+
+      // ── the tab is pressed, and the address keeps the tab AND the preview ──────────────────────────
+      let screen = await messages.open(desk);
+      const announcements = messages.tab(desk, "Announcements");
+      await expect(announcements, "STAFF SIDE of the control: the staff's Messages has no Announcements tab").toBeVisible();
+      await expect(messages.tab(desk, "Conversations")).toHaveAttribute("aria-current", "page");
+      await announcements.click();
+      await messages.expectAt(desk, "announcements", "pressing Announcements");
+      await expect(messages.tab(desk, "Announcements"), "the Announcements tab is not marked as the current one").toHaveAttribute("aria-current", "page");
+      const post = screen.getByRole("button", { name: "Post", exact: true });
+      await expect(post, "STAFF SIDE of the control: the staff's Announcements tab has no Post button").toBeVisible();
+
+      // ── no title: refused beside Post, and never "Saved" beside the refusal (#1270) ─────────────────
+      const before = await prisma.announcement.count({ where: { eventId: data.eventId } });
+      await screen.getByLabel("Message (optional)").fill("First tee moved to 9:30.");
+      await post.click();
+      await expect(screen.locator("#announcement-refusal"), "a notice with no title is not refused in words").toBeVisible();
+      await expect(screen.getByText(/^(Saved|Posted)/), "'Saved' is said beside a refusal").toHaveCount(0);
+      expect(await prisma.announcement.count({ where: { eventId: data.eventId } }), "CONTROL: a notice with no title was posted").toBe(before);
+
+      // ── a title: posted, and listed after a reload, on the same tab ───────────────────────────────
+      await screen.getByLabel("Title").fill(TITLE);
+      await post.click();
+      await expect.poll(notice, { timeout: 20_000, message: "the notice was not stored" }).not.toBeNull();
+      await expect(screen.getByText(TITLE, { exact: true }), "the notice is not listed at once, before any reload").toBeVisible();
+      await desk.reload();
+      screen = messages.region(desk);
+      await expect(screen.getByText(TITLE, { exact: true }), "the notice is not listed after a reload").toBeVisible();
+      await messages.expectAt(desk, "announcements", "after posting and reloading");
+
+      // ── pinned: Unpin after a reload, and above the player's card ──────────────────────────────────
+      await screen.getByRole("button", { name: `Pin “${TITLE}”` }).click();
+      await expect.poll(async () => (await notice())?.pinned, { timeout: 20_000, message: "the pin was not stored" }).toBe(true);
+      await desk.reload();
+      await expect(messages.region(desk).getByRole("button", { name: `Unpin “${TITLE}”` }), "the notice is not shown as pinned after a reload").toBeVisible();
+      expect(await onToday(phone), "a pinned notice is not above the player's round").toBe("above");
+
+      // ── 320px: the tab, Title, Post, and a notice's Unpin and Delete ───────────────────────────────
+      screen = messages.region(desk);
+      await messages.expectFitsAt320(desk, "the Messages Announcements tab", [
+        messages.tab(desk, "Announcements"),
+        screen.getByLabel("Title"),
+        screen.getByRole("button", { name: "Post", exact: true }),
+        screen.getByRole("button", { name: `Unpin “${TITLE}”` }),
+        screen.getByRole("button", { name: `Delete “${TITLE}”` }),
+      ]);
+
+      // ── taken down: asked first, then gone after a reload and from the player's Today ───────────────
+      screen = messages.region(desk);
+      await screen.getByRole("button", { name: `Delete “${TITLE}”` }).click();
+      expect(await notice(), "one press deleted a notice without asking").not.toBeNull();
+      await screen.getByRole("button", { name: "Delete it" }).click();
+      await expect.poll(notice, { timeout: 20_000, message: "the notice was not deleted" }).toBeNull();
+      await desk.reload();
+      await expect(messages.region(desk).getByText(TITLE, { exact: true }), "a deleted notice is still listed after a reload").toHaveCount(0);
+      expect(await onToday(phone), "a deleted notice is still on a player's Today").toBe("absent");
+
+      // ── Conversations is pressed and the preview is kept; Announcements again ───────────────────────
+      await messages.tab(desk, "Conversations").click();
+      await messages.expectAt(desk, null, "pressing Conversations");
+      await expect(messages.tab(desk, "Conversations")).toHaveAttribute("aria-current", "page");
+      await expect(messages.region(desk).getByRole("button", { name: "New message" }), "the thread list is not drawn on Conversations").toBeVisible();
+      await messages.tab(desk, "Announcements").click();
+      await messages.expectAt(desk, "announcements", "pressing Announcements again");
+
+      // ── the old door answers 200, says where the notices are, and its link lands on the tab ────────
+      const door = await desk.goto(consoleUrl("/announcements", "build"));
+      expect(door?.status(), "the old Announcements address stopped opening").toBe(200);
+      await expect(desk.getByRole("heading", { level: 1, name: "Announcements" })).toBeVisible();
+      await desk.getByRole("link", { name: "Messages, on the Announcements tab" }).click();
+      await messages.expectAt(desk, "announcements", "following the old door's link");
+      await messages.region(desk).waitFor({ state: "visible" });
+
+      // ── the menu has Messages and no Announcements entry ───────────────────────────────────────────
+      const menu = await messages.openMenu(desk);
+      await expect(menu.getByRole("link", { name: "Messages", exact: true }), "the menu has no Messages").toBeVisible();
+      await expect(menu.getByRole("link", { name: "Announcements", exact: true }), "the build-mode menu still lists Announcements").toHaveCount(0);
+
+      // ── a player's OWN session: no tab, no Post, and the player's own view is drawn ─────────────────
+      await phone.goto(consoleUrl("/messages?tab=announcements", "build"));
+      await messages.region(phone).waitFor({ state: "visible" });
+      expect(new URL(phone.url()).pathname, "a player asking for the Announcements tab was not left on Messages").toBe("/messages");
+      await expect(phone.getByRole("heading", { level: 1, name: "Messages" }), "the player's own Messages is not drawn").toBeVisible();
+      await expect(messages.tab(phone, "Announcements"), "a player was offered the Announcements tab").toHaveCount(0);
+      await expect(messages.region(phone).getByRole("button", { name: "Post", exact: true }), "a player was offered Post").toHaveCount(0);
+      await expect(messages.region(phone).getByLabel("Title"), "a player was offered the notice form").toHaveCount(0);
+
+      expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(organizer, member);
+    }
+  });
 });

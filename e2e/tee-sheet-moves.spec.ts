@@ -34,7 +34,7 @@ const ZONE = "UTC";
 type Saved = Array<{ name: string; time: string; startHole: number; playerIds: string[] }>;
 const readSheet = async (stageId: string) => {
   const s = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true, teeSheetPublished: true } });
-  return { groups: (JSON.parse(s?.teeSheet ?? "{}").groups ?? []) as Saved, published: s?.teeSheetPublished ?? false, raw: s?.teeSheet ?? "" };
+  return { groups: (JSON.parse(s?.teeSheet || "{}").groups ?? []) as Saved, published: s?.teeSheetPublished ?? false, raw: s?.teeSheet ?? "" };
 };
 
 async function open(page: Page, stageId: string) {
@@ -333,7 +333,7 @@ test.describe("@redesign moving a player on Tee times & draw", () => {
       await expect
         .poll(async () => {
             const row = await prisma.stage.findUnique({ where: { id: day.round1 }, select: { teeSheet: true } });
-            const groups = (JSON.parse(row?.teeSheet ?? "{}").groups ?? []) as { playerIds: string[] }[];
+            const groups = (JSON.parse(row?.teeSheet || "{}").groups ?? []) as { playerIds: string[] }[];
             return groups[1]?.playerIds ?? [];
           }, { timeout: 20_000, message: "the move was not saved" })
         .toContain(mover.id);

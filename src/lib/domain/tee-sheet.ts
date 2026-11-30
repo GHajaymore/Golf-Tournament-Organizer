@@ -14,8 +14,8 @@
 export interface TeeSheetGroup {
   name: string;
   startHole: number;
-  /** Shotgun overflow: "A" or "B" when two groups share a start hole. */
-  half?: "A" | "B";
+  /** Shotgun overflow: "A", "B", "C" … when groups share a start hole (`startLetter`). */
+  half?: string;
   /** Display time, e.g. "8:10 AM". */
   time: string;
   playerIds: string[];
@@ -55,7 +55,7 @@ export function parseTeeSheet(json: string): TeeSheet | null {
         .map((g) => ({
           name: String(g.name ?? ""),
           startHole: Number.isInteger(g.startHole) && g.startHole >= 1 ? g.startHole : 1,
-          half: g.half === "A" || g.half === "B" ? g.half : undefined,
+          half: typeof g.half === "string" && /^[A-Z]{1,2}$/.test(g.half) ? g.half : undefined,
           time: String(g.time ?? ""),
           playerIds: g.playerIds.filter((id) => typeof id === "string" && id.length > 0),
         })),
@@ -307,7 +307,7 @@ export interface GroupWithRoom {
   name: string;
   time: string;
   startHole: number;
-  half?: "A" | "B";
+  half?: string;
   /** Players in it who are still in the field. */
   players: number;
   /** Its starting time has come at the club (`markTeedOff`): the group is out on the course. */

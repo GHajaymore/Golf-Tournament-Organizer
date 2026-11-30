@@ -88,7 +88,7 @@ async function open(page: Page, path: string, heading: string) {
   await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
 }
 const sheetGroups = async () =>
-  (JSON.parse((await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } }))?.teeSheet ?? "{}").groups ?? []) as Array<{
+  (JSON.parse((await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } }))?.teeSheet || "{}").groups ?? []) as Array<{
     name: string;
     playerIds: string[];
   }>;
@@ -212,7 +212,7 @@ test.describe("@redesign a late entry on Tee times & draw", () => {
       await expect
         .poll(async () => {
           const row = await prisma.stage.findUnique({ where: { id: day.round1 }, select: { teeSheet: true } });
-          const groups = (JSON.parse(row?.teeSheet ?? "{}").groups ?? []) as { playerIds: string[] }[];
+          const groups = (JSON.parse(row?.teeSheet || "{}").groups ?? []) as { playerIds: string[] }[];
           return groups[1]?.playerIds ?? [];
         }, { timeout: 20_000, message: "the late entry was not put in Group 2" })
         .toContain(day.unplaced.id);

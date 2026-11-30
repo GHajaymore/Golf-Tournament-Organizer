@@ -12,7 +12,7 @@ import { readSource } from "./source";
  * heading it keeps.
  */
 describe("the Leaderboard before any round exists", () => {
-  const src = readSource("src/app/(app)/leaderboard/page.tsx");
+  const src = readSource("src/app/(app)/leaderboard/default-board.tsx");
   const at = src.indexOf("if (!state.stages.some((s) => isPlayingRound(s.type)))");
 
   it("checks for a playing round before building any board", () => {
