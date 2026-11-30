@@ -41,11 +41,11 @@ test.afterAll(async () => {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await expect(page.locator("h1").first(), `${path} has not drawn its heading`).toBeVisible({ timeout: 20_000 });
 }
 
 async function post(page: Page, n: { title: string; body: string }, pinned: boolean) {
   await open(page, "/announcements");
+  await expect(page.getByLabel("Title", { exact: true }), "Announcements has not drawn its Title box").toBeEditable({ timeout: 20_000 });
   await page.getByLabel("Title", { exact: true }).fill(n.title);
   if (n.body) await page.getByLabel("Message (optional)").fill(n.body);
   if (pinned) await page.getByLabel(/^Pin to the top of players/).check();
