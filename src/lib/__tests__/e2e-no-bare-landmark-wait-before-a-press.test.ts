@@ -24,7 +24,6 @@ export const ALLOWED: Record<string, number> = {
   "e2e/bracket-sections.spec.ts": 1, // :106
   "e2e/club-course.spec.ts": 1, // :180
   "e2e/club-settings-tabs.spec.ts": 1, // :50
-  "e2e/commentary.spec.ts": 2, // :67, :71
   "e2e/country-words.spec.ts": 1, // :92
   "e2e/course-cards-and-venues.spec.ts": 1, // :74
   "e2e/expect-tournament-locks.ts": 1, // :54
@@ -32,7 +31,6 @@ export const ALLOWED: Record<string, number> = {
   "e2e/knockout-opens-on-its-question.spec.ts": 1, // :51
   "e2e/rounds-fixture.ts": 1, // :213
   "e2e/rounds-panel.spec.ts": 1, // :49
-  "e2e/rounds-timeline.spec.ts": 1, // :39
   "e2e/switched-off-services-answer-in-words.spec.ts": 1, // :130
   "e2e/tees-shut-once-frozen.spec.ts": 2, // :202, :209
   "e2e/the-draw-prints.spec.ts": 1, // :37
@@ -57,10 +55,16 @@ export function bareWaits(src: string): number[] {
   const lines = src.split("\n");
   const hits: number[] = [];
   for (let i = 0; i < lines.length; i++) {
-    if (!BARE.test(lines[i].trim())) continue;
+    const line = lines[i].trim();
+    // A wait on the URL alone (`waitForURL`, often `.catch`ed) that ends a helper after a pathname check.
+    const e = nextIndex(lines, i + 1);
+    const urlOnly =
+      /^await page\.waitForURL\(/.test(line) && e >= 0 && /^expect\(new URL\(/.test(lines[e].trim()) && endsBlock(lines, e + 1);
+    if (!BARE.test(line) && !urlOnly) continue;
     let j = i + 1;
     while (j < lines.length && lines[j].trim() === "") j++;
-    if (j < lines.length && (lines[j].trim() === "}" || lines[j].trim() === "};")) {
+    if (urlOnly || (j < lines.length && endsBlock(lines, j))) {
+      if (helperIsSafe(lines, i)) continue;
       hits.push(i + 1);
       continue;
     }
@@ -74,9 +78,58 @@ export function bareWaits(src: string): number[] {
       next += t + " ";
       seen++;
     }
-    if (PRESS.test(next)) hits.push(i + 1);
+    // A press, or a `.count()` read (`if (await x.count()) ...`): both act on the page before it is known alive.
+    const firstTwo = [j, nextIndex(lines, j + 1)].map((k) => (k < 0 ? "" : lines[k])).join(" ");
+    if (PRESS.test(next) || /\.count\(\)/.test(firstTwo)) hits.push(i + 1);
   }
   return hits;
+}
+
+function nextIndex(lines: string[], from: number): number {
+  for (let k = from; k < lines.length; k++) if (lines[k].trim() !== "") return k;
+  return -1;
+}
+
+function nextCode(lines: string[], from: number): string {
+  const k = nextIndex(lines, from);
+  return k < 0 ? "" : lines[k].trim();
+}
+
+/** True when the first code line at/after `from` closes a helper body (`}` or `};`). */
+function endsBlock(lines: string[], from: number): boolean {
+  const t = nextCode(lines, from);
+  return t === "}" || t === "};";
+}
+
+/**
+ * The wait ends a helper, so the press is in the caller. The helper is SAFE when it is declared in this file and
+ * EVERY `await name(` call is followed by an `expect` on specific content; a call followed by a press, by anything
+ * else, or no call at all in the file, leaves it a hit.
+ */
+function helperIsSafe(lines: string[], at: number): boolean {
+  let name = "";
+  let decl = -1;
+  for (let k = at; k >= 0; k--) {
+    const m = /(?:function\s+(\w+)\s*\(|const\s+(\w+)\s*=\s*(?:async\s*)?\()/.exec(lines[k]);
+    if (m) {
+      name = m[1] ?? m[2];
+      decl = k;
+      break;
+    }
+  }
+  if (!name) return false;
+  const call = new RegExp(`\\bawait\\s+${name}\\(`);
+  let calls = 0;
+  for (let k = 0; k < lines.length; k++) {
+    if (k === decl || !call.test(lines[k])) continue;
+    calls++;
+    // Another bare helper call straight after (`await openPhone(); await openBoard();`) is looked through.
+    let n = nextIndex(lines, k + 1);
+    for (let hop = 0; hop < 3 && n >= 0 && /^await\s+(?!expect\b)\w+\(/.test(lines[n].trim()); hop++) n = nextIndex(lines, n + 1);
+    const after = n < 0 ? "" : lines[n].trim();
+    if (!/^(?:await\s+)?expect(?:\.poll)?\(/.test(after) || BARE.test(after)) return false;
+  }
+  return calls > 0;
 }
 
 function tsFiles(dir: string): string[] {
@@ -115,8 +168,23 @@ describe("no bare landmark wait before a press", () => {
     expect(
       bareWaits(`  await expect(page.getByRole("heading", { level: 1 }).first(), \`\${path} x\`).toBeVisible({ timeout: 20_000 });\n  expect(new URL(page.url()).pathname, "m").toBe(path);\n  const gotIt = page.getByRole("button", { name: "Got it" });\n  if (await gotIt.count()) await gotIt.click();\n`),
     ).toEqual([1]);
+    // Count-read shape (boards-by-the-rules at 443573a0): the page is read before it is known alive.
+    expect(
+      bareWaits(`  await expect(page.locator("main").first()).toBeVisible();\n  const tables = page.locator("main table");\n  const n = await tables.count();\n  if (n === 0) return null;\n`),
+    ).toEqual([1]);
+    // URL-only wait ending a helper (one-name-in-play at e444ac09), the caller presses.
+    const urlOnly = `async function open(page: Page, path: string) {\n  await page.goto(path);\n  await page.waitForURL((u) => u.pathname === path).catch(() => {});\n  expect(new URL(page.url()).pathname).toBe(path);\n}\nawait open(page, "/a");\nawait page.getByLabel("x").fill("y");\n`;
+    expect(bareWaits(urlOnly)).toEqual([3]);
     // A press well past the wait, behind the end of the block, is not this wait's.
     expect(bareWaits(`await expect(page.locator("main")).toBeVisible();\n});\ntest("b", async () => {\n  await a.click();\n`)).toEqual([]);
+  });
+
+  it("CONTROL: the call-site rule - a helper ending in a landmark wait is safe only when EVERY caller expects", () => {
+    const helper = `async function openToday(page: Page) {\n  await page.goto("/me");\n  await expect(page.locator("main h1").first(), "m").toBeVisible();\n}\n`;
+    const expecting = `${helper}await openToday(page);\nawait expect(page.getByText("Today")).toBeVisible();\nawait openToday(p2);\nawait expect.poll(() => n).toBe(1);\n`;
+    expect(bareWaits(expecting)).toEqual([]);
+    expect(bareWaits(`${expecting}await openToday(p3);\nawait p3.getByRole("button").click();\n`)).toEqual([3]);
+    expect(bareWaits(helper), "no caller in the file proves nothing").toEqual([3]);
   });
 
   it("CONTROL: passes a wait on the enabled control, a named heading, or no press after", () => {
