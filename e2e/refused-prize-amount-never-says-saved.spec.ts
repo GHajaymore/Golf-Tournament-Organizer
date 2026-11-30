@@ -65,6 +65,11 @@ test("a refused prize amount stays said, the box is kept or restored as the scre
     const box = page.getByLabel(`Amount for ${cat}`).locator("visible=true");
     await expect(box, "the prize is not on the screen").toHaveValue("30");
     await box.fill("-5");
+    // Leave the box first and let its refusal draw: the refusal is a line inserted above the structure buttons,
+    // and a click whose mousedown blurs the box lands on a button that has moved by mouseup (no press happens).
+    // The press that follows still has the client's refusal on screen to wipe, which is what F2 was.
+    await box.blur();
+    await expect(refusal, "the box did not refuse -5 on the client").toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: /Flight winners/ }).click();
     // The server's refusal first, so the absence of Saved below is the end of a press and not a pass on nothing.
     await expect(
