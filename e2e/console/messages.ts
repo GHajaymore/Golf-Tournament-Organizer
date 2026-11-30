@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { consoleUrl } from "../../src/lib/console-url";
 import { SCREENS_BUILT } from "./index";
-import { overflowing } from "../overflow";
+import { expectFitsAt320 as fitsAt320 } from "../overflow";
 
 /**
  * MESSAGES (R13), as a person uses it: `/messages`, reached while the redesign is only previewed. Conversations is the
@@ -60,29 +60,9 @@ export async function openMenu(page: Page): Promise<Locator> {
 }
 
 /**
- * NOTHING SIDEWAYS AT 320px (R11's gate-3 condition, for a view the console sweep does not walk). Sets the viewport to
- * 320x568, reloads, and asserts that the region does not scroll sideways, nothing on the page is past the edge
- * (`overflowing`), and every control named is visible and inside 0..321. The viewport is put back after.
- * (R11 writes the same check in `leaderboard.ts`; lifting both into `e2e/overflow.ts` is owed once that merges.)
+ * NOTHING SIDEWAYS AT 320px (R11's gate-3 condition, for a view the console sweep does not walk). The check is the one copy
+ * in `e2e/overflow.ts`; this names the Messages region for it.
  */
-export async function expectFitsAt320(page: Page, where: string, controls: readonly Locator[]): Promise<void> {
-  const before = page.viewportSize();
-  await page.setViewportSize({ width: 320, height: 568 });
-  try {
-    await page.reload();
-    const screen = region(page);
-    await screen.waitFor({ state: "visible" });
-    const sideways = await screen.evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(sideways, `${where}: the screen scrolls sideways at 320px`).toBeLessThanOrEqual(0);
-    expect(await overflowing(page), `${where}: something runs past the edge at 320px`).toEqual([]);
-    for (const control of controls) {
-      await expect(control, `${where}: a control is not visible at 320px`).toBeVisible();
-      const box = await control.boundingBox();
-      expect(box, `${where}: a control has no box at 320px`).not.toBeNull();
-      expect(box!.x, `${where}: a control starts left of the screen`).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width, `${where}: a control ends past the right edge`).toBeLessThanOrEqual(321);
-    }
-  } finally {
-    if (before) await page.setViewportSize(before);
-  }
+export function expectFitsAt320(page: Page, where: string, controls: readonly Locator[]): Promise<void> {
+  return fitsAt320(page, region(page), where, controls);
 }
