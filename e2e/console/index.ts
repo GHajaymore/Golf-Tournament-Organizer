@@ -28,13 +28,14 @@ export const SCREENS_BUILT: Readonly<Record<ScreenKey, string | null>> = {
   prizes: "/prizes",
   teeTimes: "/foursomes",
   scoreEntry: "/entry",
-  leaderboard: null,
+  leaderboard: "/leaderboard",
   results: "/reports",
   money: "/money",
   events: null,
   members: "/roster",
   courses: "/courses",
   clubSettings: "/organization",
+  messages: "/messages",
 };
 
 /** The built screens' paths, in key order. */

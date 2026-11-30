@@ -69,7 +69,7 @@ describe("a posted notice carries its age", () => {
   });
 
   it("the organizer's screen uses the same words, not a private '4h ago'", () => {
-    const src = readSource("src/app/(app)/announcements/page.tsx");
+    const src = readSource("src/components/messages/AnnouncementsPanel.tsx");
     expect(src).toMatch(/when: sinceWords\(a\.createdAt\)/);
     expect(src).not.toMatch(/h ago/);
   });

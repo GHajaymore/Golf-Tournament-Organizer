@@ -26,7 +26,7 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 /**
- * The shape both carrier call sites build: "<something> — Round <n>".
+ * The shape the carrier call sites built BEFORE B149 (and the one the name lookup still adopts a pre-column carrier by): "<something> — Round <n>". New carriers are named "Round <n>" or "Week <n>" by carrierNamesFor; this counts only the old unclaimed rows.
  *
  * Matched with `includes` rather than a regex on purpose. CLAUDE.md records
  * three separate sweeps disarmed by a shell eating a backslash — `\b` reaching
