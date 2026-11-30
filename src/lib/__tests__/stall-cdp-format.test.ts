@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busiestRendererPct, stallVerdict, formatCdpFailure, formatFrames, formatMetricsDelta, formatNavigationState, formatProcessCpu, navigationTimeoutMs, NAVIGATION_TIMEOUT_DEFAULT_MS, probeReason, STALL_CDP_PREFIX } from "../../../e2e/stall-cdp-format";
+import { busiestRendererPct, stallVerdict, formatCdpFailure, formatFrames, formatMetricsDelta, formatNavigationState, formatProcessCpu, isRetryableGotoError, navigationTimeoutMs, noQuery, NAVIGATION_TIMEOUT_DEFAULT_MS, probeReason, STALL_CDP_PREFIX } from "../../../e2e/stall-cdp-format";
 import { readSource } from "./source";
 
 describe("goto hang probe (30 Nov 2026)", () => {
@@ -44,6 +44,25 @@ describe("goto hang probe (30 Nov 2026)", () => {
     expect(out).toContain("pending requests: none");
     expect(out).toContain("service worker: none registered");
     expect(formatNavigationState({ mainFrameUrl: "u", evaluate: "x", evaluateMs: 1, pending: [], workers: null }, "threshold").join("\n")).toContain("service worker: not readable");
+  });
+
+  it("prints no query string or fragment from any URL, keeps the path, and leaves frame numbers alone", () => {
+    expect(noQuery("goto http://localhost:3000/verify?code=482913&email=a@example.invalid#top | 200")).toBe("goto http://localhost:3000/verify | 200");
+    expect(noQuery("page at http://x/dashboard?bust=1")).toBe("page at http://x/dashboard");
+    expect(noQuery("stall-cdp:   #0 spin http://x/a.js:1:5")).toBe("stall-cdp:   #0 spin http://x/a.js:1:5");
+    const out = noQuery(formatNavigationState({ mainFrameUrl: "http://x/stages?token=SECRET", unreachableUrl: "http://x/u?t=SECRET", evaluate: "http://x/s?c=SECRET complete", evaluateMs: 3, pending: [{ url: "http://x/api?k=SECRET", method: "GET", ageMs: 1 }], workers: [] }, "failed").join("\n"));
+    expect(out).not.toContain("SECRET");
+    expect(out).toContain("http://x/stages");
+  });
+
+  it("retries only an interrupted navigation: a timeout and ERR_ABORTED are findings, never retried", () => {
+    expect(isRetryableGotoError(new Error("page.goto: Navigation to x is interrupted by another navigation to y"))).toBe(true);
+    expect(isRetryableGotoError(new Error("page.goto: NS_BINDING_ABORTED"))).toBe(true);
+    expect(isRetryableGotoError(new Error("page.goto: Timeout 30000ms exceeded."))).toBe(false);
+    expect(isRetryableGotoError(new Error("page.goto: net::ERR_ABORTED; maybe frame was detached?"))).toBe(false);
+    expect(isRetryableGotoError(new Error("page.goto: net::ERR_CONNECTION_REFUSED"))).toBe(false);
+    expect(readSource("e2e/coverage.ts")).toContain("isRetryableGotoError(e)");
+    expect(readSource("e2e/goto-watchdog.ts")).toContain("noQuery(");
   });
 
   it("the config sets the bound from that one function, and the watchdog calls the one #1268 probe", () => {

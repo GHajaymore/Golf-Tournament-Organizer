@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { stallCdp } from "./stalled-click";
-import { formatNavigationState, probeReason, STALL_CDP_PREFIX, type PendingRequest, type WorkerVersion } from "./stall-cdp-format";
+import { formatNavigationState, noQuery, probeReason, STALL_CDP_PREFIX, type PendingRequest, type WorkerVersion } from "./stall-cdp-format";
 
 /**
  * A NAVIGATION THAT STALLS SAYS WHERE (B112, 27 Nov 2026).
@@ -149,7 +149,7 @@ export async function watchNavigation<T>(page: Page, what: string, run: () => Pr
     const state = await navigationState(page, pending);
     const lines = formatNavigationState(state, reason);
     if (state.evaluate === null) lines.push(...(await bounded(stallCdp(page), 15_000).then((l) => (l === "no answer" ? [`${STALL_CDP_PREFIX} stall probe: no answer in 15 s`] : l))));
-    console.log(`${new Date().toISOString()} [goto-watchdog] ${what}\n${lines.join("\n")}`);
+    console.log(noQuery(`${new Date().toISOString()} [goto-watchdog] ${what}\n${lines.join("\n")}`));
   }
   const headers: string[] = [];
   const onResponse = (r: { url(): string; status(): number; request(): { isNavigationRequest(): boolean; frame(): unknown } }) => {
@@ -175,7 +175,7 @@ export async function watchNavigation<T>(page: Page, what: string, run: () => Pr
     }
     const server = serverLinesSince(started - 1_000);
     lines.push(server.length ? `  server's own lines since ${new Date(started - 1_000).toISOString()}:\n    ${server.join("\n    ")}` : "  server's own lines in this window: none (a request this slow would have an OPEN line after the server's threshold; none means it was not open there, or the log is off)");
-    console.log(lines.join("\n"));
+    console.log(noQuery(lines.join("\n")));
     await probe(false);
   }
 
@@ -192,6 +192,6 @@ export async function watchNavigation<T>(page: Page, what: string, run: () => Pr
     page.off("requestfinished", onDone);
     page.off("requestfailed", onDone);
     const took = Date.now() - started;
-    if (took >= after()) console.log(`${new Date().toISOString()} [goto-watchdog] ${what} finished after ${took} ms`);
+    if (took >= after()) console.log(`${new Date().toISOString()} [goto-watchdog] ${noQuery(what)} finished after ${took} ms`);
   }
 }

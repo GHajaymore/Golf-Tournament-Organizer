@@ -99,6 +99,20 @@ export function stallVerdict(input: { frames: PausedFrame[] | null; busiestRende
  */
 export const NAVIGATION_TIMEOUT_DEFAULT_MS = 30_000;
 
+/** Only these two are a goto the watchdog may repeat; a timeout or ERR_ABORTED is a finding and is never retried. */
+export const RETRYABLE_GOTO = /interrupted by another navigation|NS_BINDING_ABORTED/;
+export function isRetryableGotoError(e: unknown): boolean {
+  return RETRYABLE_GOTO.test(String(e));
+}
+
+/**
+ * Every URL the watchdog prints loses its query string and fragment (a query can carry a sign-in code or a
+ * token); the path stays. Applied to whole lines, so a URL inside text is cut too.
+ */
+export function noQuery(text: string): string {
+  return text.replace(/([^\s"'<>|?#]+)[?#][^\s"'<>|]*/g, "$1");
+}
+
 /**
  * Playwright's `navigationTimeout`. MEASURED: in six green desktop, phone and small-phone jobs of one ci.yml run
  * (1,724 passing tests, run 46341515387) the goto watchdog, which writes a line for every navigation that takes 10 s
