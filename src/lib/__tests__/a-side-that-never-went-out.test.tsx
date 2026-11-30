@@ -44,7 +44,7 @@ describe("the sides board over a closed round", () => {
 
   it("is told the round is closed by every board that draws it", () => {
     for (const f of [
-      "src/app/(app)/leaderboard/page.tsx",
+      "src/app/(app)/leaderboard/default-board.tsx",
       "src/app/(app)/reports/page.tsx",
       "src/app/(player)/me/board/page.tsx",
       "src/components/PublicBoard.tsx",

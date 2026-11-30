@@ -99,7 +99,10 @@ jobs:
   unit:
     name: Typecheck and unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Measured 30 Nov 2026: five runs took 9.9, 11.0, 12.5, 13.9 and 15.0 min (the
+    # last was cut at the old 15 min limit with every step green). 1.5x the
+    # slowest is 22 min. A hang is still caught; the steps have their own bounds.
+    timeout-minutes: 22
 
     services:
       # Prisma needs a reachable database to generate against, and the audit

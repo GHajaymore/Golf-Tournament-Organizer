@@ -5,6 +5,8 @@ import {
   groupPosition,
   positionLookup,
   startSlots,
+  startLetter,
+  shotgunOverWarning,
   addMinutes,
   DRAW_ORDERS,
   type Standing,
@@ -255,6 +257,35 @@ describe("start times and tees", () => {
     expect(slots[0]).toMatchObject({ startHole: 1, half: "A" });
     expect(slots[18]).toMatchObject({ startHole: 1, half: "B" });
     expect(slots[19]).toMatchObject({ startHole: 2, half: "B" });
+  });
+
+  it("B103: 148 players on 18 holes (37 groups) — every start label is unique, the 37th group is 1C", () => {
+    const players = Array.from({ length: 148 }, (_, i) => ({ id: `p${i}`, name: `Zed ${i}`, handicap: 10 })) as Player[];
+    const groups = formGroups(players, "random", { mode: "perFlight", value: 4 });
+    expect(groups.length).toBe(37);
+    const slots = startSlots(groups, "shotgun");
+    const labels = slots.map((s) => `${s.startHole}${s.half ?? ""}`);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels[36]).toBe("1C");
+    expect(labels[35]).toBe("18B");
+    expect(labels[18]).toBe("1B");
+  });
+
+  it("names the letters A, B, C … Z, AA", () => {
+    expect([0, 1, 2, 3, 25, 26, 27].map(startLetter)).toEqual(["A", "B", "C", "D", "Z", "AA", "AB"]);
+  });
+
+  it("warns, in words with the count, of a field past what a shotgun usually holds, and never otherwise", () => {
+    // Measured in GROUPS: 36 groups fill 18 holes twice; the 37th is the first 1C, whatever the group size.
+    expect(shotgunOverWarning(36, 18, 144)).toBe("");
+    expect(shotgunOverWarning(18, 9, 72)).toBe("");
+    expect(shotgunOverWarning(37, 18, 148)).toBe(
+      "148 players in 37 groups is more than a shotgun usually holds (two groups on each of 18 holes); 1 hole will have a third group.",
+    );
+    expect(shotgunOverWarning(40, 18)).toContain("4 holes will have a third group");
+    expect(shotgunOverWarning(19, 9)).toContain("1 hole will have a third group");
+    // Threesomes: 109 players is 37 groups, warned though 109 < 144.
+    expect(shotgunOverWarning(Math.ceil(109 / 3), 18, 109)).not.toBe("");
   });
 
   it("wraps a shotgun round nine holes on a nine-hole course", () => {

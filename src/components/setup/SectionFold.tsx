@@ -30,6 +30,8 @@ export function SectionFold({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(true);
+  // Set once the mount effect has run and the fold has settled; a browser test waits on it (e2e/console openFold).
+  const [ready, setReady] = useState(false);
   const decided = useRef(false);
   useEffect(() => {
     if (decided.current) return;
@@ -39,6 +41,7 @@ export function SectionFold({
     } catch {
       /* no matchMedia: leave it open */
     }
+    setReady(true);
   }, [openOnPhone]);
   const bodyId = `${id}-body`;
   return (
@@ -47,6 +50,7 @@ export function SectionFold({
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
+        data-fold-ready={ready ? "true" : undefined}
         onClick={() => setOpen((o) => !o)}
         className="btn btn-secondary"
         style={{

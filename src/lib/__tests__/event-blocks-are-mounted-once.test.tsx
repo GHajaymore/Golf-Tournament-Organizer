@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlaySettings } from "@/components/PlaySettings";
+import { ShareCard } from "@/components/home/ShareCard";
 import { cleanSettings } from "@/lib/tournament-settings";
 import { readSource } from "./source";
 
@@ -99,5 +100,47 @@ describe("the page and the club's defaults set the three booleans", () => {
       expect(card.split(`<${name}`).length - 1, `<${name} mounted`).toBe(1);
       expect(card, `<${name} behind ${flag}`).toMatch(new RegExp(`${flag}\\s*(?:&&|\\))[\\s\\S]{0,500}?<${name}\\b`));
     }
+  });
+});
+
+/**
+ * HOME'S HALF OF THE COUNT (R10a). While `home` is shown the Event card stops drawing the share block (`shareHere` false,
+ * above) and Home draws it, once, in `ShareCard`; while it is not, the Event card draws it and Home does not. So for each
+ * answer, exactly ONE of {the Event card's share block, `ShareCard`} carries each mark. `organization/page.tsx` passes
+ * `shareHere` true for the club's own house defaults: that is a different setting (the club's default for new events),
+ * not this block's second mount, and is left out of the count.
+ */
+describe("the share block is on exactly one of the Event card and Home's Share card", () => {
+  const settings = cleanSettings({ scoreEntryBy: "players", playerAccess: "both" });
+  const rounds = [
+    { stageId: "r1", label: "Round 1", code: "AB12CD" },
+    { stageId: "r2", label: "Round 2", code: "EF34GH" },
+  ];
+  const homeCard = () =>
+    renderToStaticMarkup(<ShareCard settings={settings} shareToken="zz-token" rounds={rounds} eventName="Zz Spring Medal" canEdit />);
+  const eventCard = (shareHere: boolean) => draw({ howInHere: true, shareHere, teesHere: true });
+
+  it("CONTROL: the Share card prints every mark, so a count of nothing proves nothing", () => {
+    for (const mark of MARKS.shareHere) expect(count(homeCard(), mark), mark).toBeGreaterThan(0);
+  });
+
+  for (const homeShown of [true, false]) {
+    it(`home ${homeShown ? "shown" : "not shown"}`, () => {
+      // What the pages do with the one key: the Event card's `shareHere` is `!shown.has("home")`; Home mounts the card only when it is shown.
+      const event = eventCard(!homeShown);
+      const home = homeShown ? homeCard() : "";
+      for (const mark of MARKS.shareHere) {
+        const onEvent = count(event, mark) > 0;
+        const onHome = count(home, mark) > 0;
+        expect([onEvent, onHome].filter(Boolean).length, `${mark}: on the Event card ${onEvent}, on Home ${onHome}`).toBe(1);
+      }
+    });
+  }
+
+  it("the dashboard mounts ShareCard once, behind the same key the Event page reads", () => {
+    const page = readSource("src/app/(app)/dashboard/page.tsx");
+    expect(page.split("<ShareCard").length - 1, "<ShareCard mounted").toBe(1);
+    expect(page).toMatch(/shown\.has\("home"\)[\s\S]{0,200}?<ShareCard\b/);
+    expect(readSource("src/app/(app)/event/page.tsx")).toMatch(/shareHere=\{!shown\.has\("home"\)\}/);
   });
 });

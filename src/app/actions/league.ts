@@ -12,7 +12,7 @@ import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { drawMeeting, leagueWeekMeetings } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
-import { matchCarrierGroup } from "@/lib/services/match-carrier";
+import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { REDRAW_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { needsTeams } from "@/lib/formats";
@@ -547,11 +547,9 @@ export async function drawLeagueWeek(
     if (scored) return { ok: false, error: scored };
   }
 
-  const groupId = await matchCarrierGroup(
-    eventId,
-    stage.id,
-    `${stage.format} — Round ${stage.position + 1}`,
-  );
+  // A league week's carrier is named in the week's own word (B149); the old "Round N" name still adopts a pre-column carrier.
+  const carrierName = await carrierNamesFor(prisma, eventId, stage, true);
+  const groupId = await matchCarrierGroup(eventId, stage.id, carrierName.name, carrierName.legacy);
   const emptyHoles = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
   /**
    * THE REDRAW IS ONE TRANSACTION (B124). It used to delete the old matches and then create the new ones one by one, so a

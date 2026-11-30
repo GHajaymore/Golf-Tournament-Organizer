@@ -46,7 +46,7 @@ describe("the warning", () => {
   });
 
   it("is headed as a mismatch, not as nothing being rankable", () => {
-    for (const file of ["src/app/(app)/leaderboard/page.tsx", "src/app/(app)/stages/page.tsx"]) {
+    for (const file of ["src/app/(app)/leaderboard/default-board.tsx", "src/app/(app)/stages/page.tsx"]) {
       const src = readSource(file);
       expect(src, file).not.toMatch(/Nothing here can be ranked|These rounds cannot be scored as set/);
       expect(src, file).toMatch(/The Scoring setting does not match/);

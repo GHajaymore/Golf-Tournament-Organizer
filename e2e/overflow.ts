@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /**
  * Everything on the page whose right edge is past the viewport's.
@@ -35,4 +36,37 @@ export async function overflowing(page: Page) {
     });
     return out;
   });
+}
+
+/**
+ * NOTHING SIDEWAYS AT 320px, the ONE copy (backlog B154 K1; guarded by `src/lib/__tests__/one-320-fit-check.test.ts`).
+ * Sets the viewport to 320x568, reloads, waits for `screen`, and asserts: the document does not scroll sideways, the screen
+ * does not scroll sideways, nothing on the page is past the edge (`overflowing`), and every control named is visible and
+ * inside 0..321. The viewport is put back after. The console page objects (leaderboard, messages) delegate here.
+ * `controls` are found by the caller, by role, inside the screen.
+ */
+export async function expectFitsAt320(page: Page, screen: Locator, where: string, controls: readonly Locator[]): Promise<void> {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  try {
+    await page.reload();
+    await screen.waitFor({ state: "visible" });
+    // Every control drawn BEFORE any one-shot read: the landmark alone is not proof the screen has finished painting.
+    for (const [i, control] of controls.entries()) {
+      await expect(control, `${where}: control ${i + 1} is not drawn at 320px`).toBeVisible();
+    }
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over, `${where}: the page scrolls sideways by ${over}px at 320px`).toBeLessThanOrEqual(0);
+    const sideways = await screen.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(sideways, `${where}: the screen scrolls sideways at 320px`).toBeLessThanOrEqual(0);
+    expect(await overflowing(page), `${where}: something runs past the edge at 320px`).toEqual([]);
+    for (const [i, control] of controls.entries()) {
+      const box = await control.boundingBox();
+      expect(box, `${where}: control ${i + 1} has no box at 320px`).not.toBeNull();
+      expect(box!.x, `${where}: control ${i + 1} starts left of the viewport`).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width, `${where}: control ${i + 1} runs past the right edge (320px)`).toBeLessThanOrEqual(321);
+    }
+  } finally {
+    if (before) await page.setViewportSize(before);
+  }
 }

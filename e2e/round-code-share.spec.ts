@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { roundShareMessage } from "../src/lib/domain/share-message";
+import { HomeScreen } from "./console/home";
 
 /**
  * SHARE A ROUND'S CODE, FROM THE ORGANIZER'S SCREEN (2026-11-05).
@@ -106,4 +107,53 @@ test("without a share sheet the button is Copy message, and copies the same sent
   await expect(copy, "the button did not say the message was copied").toHaveText(/Message copied/);
   expect(await page.evaluate(() => navigator.clipboard.readText()), "the clipboard does not hold the domain's message").toBe(want);
   expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * @redesign home: THE LINKS, ON HOME'S SHARE CARD (R10a). With the board public the card draws the board's links and the
+ * clubhouse link copies the real address; the organizer then makes the board private on the same card, presses Save, and
+ * after a RELOAD the links are gone (the board's visibility is the one writer). The fixture's own visibility is read first
+ * and put back after. Every locator is inside `[data-share-card]`. Chromium only (clipboard permissions). Memory: one page.
+ */
+test.describe("@redesign home the links on the Share card", () => {
+  let visibilityWas: string | null = null;
+  test.beforeAll(async () => {
+    visibilityWas = (await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { leaderboardVisibility: true } })).leaderboardVisibility;
+    await prisma.event.update({ where: { id: data.eventId }, data: { leaderboardVisibility: "public" } });
+  });
+  test.afterAll(async () => {
+    if (visibilityWas) await prisma.event.update({ where: { id: data.eventId }, data: { leaderboardVisibility: visibilityWas } });
+  });
+
+  test("the links are drawn and copy while the board is public, and are gone after it is made private", async ({ page, context, baseURL, browserName }) => {
+    test.skip(browserName !== "chromium", "clipboard permissions are Chromium's to grant");
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(baseURL!).origin });
+    const token = (await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { shareToken: true } })).shareToken;
+    const home = new HomeScreen(page);
+    await home.open();
+    let card = await home.openShare();
+
+    await expect(card.getByText("Public leaderboard link"), "the board is public and Home draws no link").toBeVisible({ timeout: 20_000 });
+    const clubhouse = card.getByRole("button", { name: "Copy the clubhouse screen link" });
+    await clubhouse.click();
+    await expect(clubhouse, "the button did not say the link was copied").toContainText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText()), "the clipboard does not hold the clubhouse link").toBe(`${new URL(baseURL!).origin}/live/${token}?screen=clubhouse`);
+
+    await home.visibility(card, /^Organizers and players$/).check();
+    await home.saveAndWait(card);
+    await expect
+      .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { leaderboardVisibility: true } })).leaderboardVisibility, { timeout: 20_000 })
+      .toBe("participants");
+
+    await page.reload();
+    await page.locator("[data-home-screen]").waitFor({ state: "attached" });
+    card = await home.openShare();
+    await expect(home.visibility(card, /^Organizers and players$/), "the choice was not kept after a reload").toBeChecked();
+    await expect(card.getByText("Public leaderboard link"), "a private board still shows its link").toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Copy the clubhouse screen link" })).toHaveCount(0);
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
 });

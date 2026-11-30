@@ -296,7 +296,7 @@ describe("every board reads the round's answer", () => {
    */
   const BOARDS = [
     ["src", "app", "(player)", "me", "board", "page.tsx"],
-    ["src", "app", "(app)", "leaderboard", "page.tsx"],
+    ["src", "app", "(app)", "leaderboard", "default-board.tsx"],
     ["src", "lib", "services", "live-board.ts"],
     ["src", "lib", "services", "me.ts"],
     /**
