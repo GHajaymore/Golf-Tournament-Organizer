@@ -107,11 +107,15 @@ async function navigationState(page: Page, pending: Map<unknown, PendingRequest 
       }
     } else state.mainFrameUrl = page.url();
     const t = Date.now();
-    const answer = session
-      ? await bounded(session.send("Runtime.evaluate", { expression: "`${location.href} ${document.readyState}`", returnByValue: true }) as Promise<{ result?: { value?: string } }>, 2_000)
-      : await bounded(page.evaluate(() => `${location.href} ${document.readyState}`), 2_000);
+    let value: string | null = null;
+    if (session) {
+      const answer = await bounded(session.send("Runtime.evaluate", { expression: "`${location.href} ${document.readyState}`", returnByValue: true }) as Promise<{ result?: { value?: string } }>, 2_000);
+      value = answer === "no answer" ? null : (answer.result?.value ?? null);
+    } else {
+      const answer = await bounded(page.evaluate(() => `${location.href} ${document.readyState}`), 2_000);
+      value = answer === "no answer" ? null : answer;
+    }
     state.evaluateMs = Date.now() - t;
-    const value = typeof answer === "string" ? answer : answer === "no answer" ? null : (answer.result?.value ?? null);
     state.evaluate = value;
   } catch {
     /* observe only */
