@@ -186,10 +186,10 @@ describe("no bare landmark wait before a press", () => {
     ).toEqual([3]);
     // #1293 first head: message argument with a template string and a timeout.
     expect(
-      bareWaits(`async function open(page: Page, path: string) {\n  await page.goto(path);\n  await expect(page.locator("h1").first(), \`\${path} has not drawn its heading\`).toBeVisible({ timeout: 20_000 });\n}\n`),
+      bareWaits("async function open(page: Page, path: string) {\n  await page.goto(path);\n  await expect(page.locator(\"h1\").first(), `${path} has not drawn its heading`).toBeVisible({ timeout: 20_000 });\n}\n"),
     ).toEqual([3]);
     expect(
-      bareWaits(`  await expect(page.getByRole("heading", { level: 1 }).first(), \`\${path} x\`).toBeVisible({ timeout: 20_000 });\n  expect(new URL(page.url()).pathname, "m").toBe(path);\n  const gotIt = page.getByRole("button", { name: "Got it" });\n  if (await gotIt.count()) await gotIt.click();\n`),
+      bareWaits("  await expect(page.getByRole(\"heading\", { level: 1 }).first(), `${path} x`).toBeVisible({ timeout: 20_000 });\n  expect(new URL(page.url()).pathname, \"m\").toBe(path);\n  const gotIt = page.getByRole(\"button\", { name: \"Got it\" });\n  if (await gotIt.count()) await gotIt.click();\n"),
     ).toEqual([1]);
     // Count-read shape (boards-by-the-rules at 443573a0): the page is read before it is known alive.
     expect(
