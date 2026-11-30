@@ -89,7 +89,7 @@ if (plan.rounds === 0) {
     console.log(`    the area's specs: ${plan.target.specs.join(", ")}`);
     console.log(`    and always: the every-screen walk, the console crawl, the every-text-box crawl, the stranger sweep, a11y, fonts, layout and legibility; the walks abroad and Safari's and the iPad's screen layers as in any round`);
     console.log(`    countries: ${plan.target.countriesBecause}`);
-  } else if (plan.tier === "function") {
+  } else if (plan.tier === "function" || (plan.tier === "tests" && plan.rounds === 1)) {
     console.log(`  a FULL round, not a targeted one: ${plan.fullBecause}`);
   }
   console.log(`  countries: ${plan.countries === "all" ? (plan.tier === "core" ? "all six in each round (a core change)" : "all six (the area reads days, times or zones)") : "the three that round's number picks (the nightly visits all six)"}`);

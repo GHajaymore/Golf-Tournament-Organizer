@@ -3,7 +3,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { readSource, readVerbatim } from "./source";
 // Plain JavaScript on purpose: the framework runs on a bare runner, before anything is installed.
-import { ABROAD, CRAWL_PARTS, SCENARIOS, SCREEN_SPECS, TIER_RULES, TIERS, WALK, findingsSaid, layersFor, partFile, partsFor, targetedSpecs, tierOf } from "../../../scripts/qa/layers.mjs";
+import { ABROAD, CRAWL_PARTS, SCENARIOS, SCREEN_SPECS, TIER_RULES, TIERS, WALK, findingsSaid, isSharedE2eRig, layersFor, partFile, partsFor, roundPlan, targetedSpecs, tierOf } from "../../../scripts/qa/layers.mjs";
 import { ALWAYS_ON, AREAS, FULL_ONLY, manifestProblems, outsideImporters } from "../../../scripts/qa/specs-by-area.mjs";
 import { BASELINE, VERDICTS, applyBreak } from "../../../scripts/qa/breaks.mjs";
 
@@ -554,5 +554,37 @@ describe("the targeted-round manifest is held to the files on disk", () => {
     // The layers that run a fixed list are kept as they are in a full pr round.
     const full = layersFor(1, { schedule: "pr" }) as Array<{ key: string; specs: string[] }>;
     for (const key of ["elsewhere", "us-club", "safari", "text-boxes"]) expect(layers.find((l) => l.key === key)?.specs, key).toEqual(full.find((l) => l.key === key)?.specs);
+  });
+});
+
+describe("B170: a tests-only change asks a round only for the shared e2e rig", () => {
+  it("the shared rig earns ONE full round, three countries, no nightly", () => {
+    for (const path of ["e2e/overflow.ts", "e2e/console/event.ts", "e2e/scenarios/b-better-ball.spec.ts", "playwright.config.ts"]) {
+      expect(isSharedE2eRig(path), path).toBe(true);
+      const plan = roundPlan([path]);
+      expect(plan.rounds, path).toBe(1);
+      expect(plan.tier, path).toBe("tests");
+    }
+    const plan = roundPlan(["e2e/overflow.ts"]);
+    expect(plan.countries).toBe("trio");
+    expect(plan.nightly).toBe(false);
+    expect(plan.target).toBeNull();
+    expect(plan.fullBecause).toContain("e2e/overflow.ts");
+  });
+
+  it("CONTROLS: a spec, a unit test, the workflows, scripts/qa, JSON and docs ask no round", () => {
+    for (const path of ["e2e/members.spec.ts", "src/lib/__tests__/matrix.test.ts", ".github/workflows/ci.yml", "scripts/qa/deploy-gate.mjs", "e2e/quarantine.json", "docs/testing.md"]) {
+      expect(isSharedE2eRig(path), path).toBe(false);
+      expect(roundPlan([path]).rounds, path).toBe(0);
+    }
+  });
+
+  it("mixed: a rig file with words is one round; with a function file the function plan stands", () => {
+    expect(roundPlan(["e2e/overflow.ts", "docs/testing.md"]).rounds).toBe(1);
+    const mixed = roundPlan(["e2e/overflow.ts", "src/components/SectionFold.tsx"]);
+    expect(mixed.tier).toBe("function");
+    expect(mixed.rounds).toBe(1);
+    expect(mixed.nightly).toBe(true);
+    expect(mixed.target).toBeNull();
   });
 });

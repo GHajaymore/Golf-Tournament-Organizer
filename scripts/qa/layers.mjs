@@ -826,14 +826,29 @@ export function crawlNeeded(paths) {
  *   nightly       true: it does not reach production until a clean nightly round contains it
  *   arithmetic    the money and handicap files that keep it at three rounds, if any
  *   target        a function change's round cut to ONE area (`targetFor`), or null: a full round
- *   fullBecause   for a function change that is not targeted, the file that made it full
+ *   fullBecause   for a function change that is not targeted, the file that made it full; for the shared e2e rig, that file
  */
+/**
+ * THE SHARED E2E RIG (B170, QA Director, 2026-11-30): tests-only files that change how EVERY spec runs, in
+ * engines the pull request's own CI does not run (Firefox, WebKit, other countries): a non-spec helper in
+ * `e2e/`, anything in `e2e/console/` or `e2e/scenarios/` (no pull request run executes these), and
+ * `playwright.config.ts`. `e2e/*.json` is data the specs read and stays out. Alone, only the rig earns a round.
+ */
+export function isSharedE2eRig(path) {
+  const p = path.replace(/\\/g, "/");
+  if (p === "playwright.config.ts") return true;
+  if (p.startsWith("e2e/console/") || p.startsWith("e2e/scenarios/")) return true;
+  return /^e2e\/[^/]+\.ts$/.test(p) && !p.endsWith(".spec.ts");
+}
+
 export function roundPlan(paths) {
   const clean = paths.map((p) => p.replace(/\\/g, "/"));
   if (!clean.length) return { tier: "none", rounds: 0, countries: "trio", crawl: false, crawlBecause: [], nightly: false, arithmetic: [], target: null, fullBecause: "" };
   const tier = clean.map(tierOf).sort((a, b) => TIERS[b].rank - TIERS[a].rank)[0];
   const arithmetic = tier === "core" ? clean.filter((p) => ARITHMETIC.includes(p)) : [];
-  const rounds = tier === "core" ? (arithmetic.length && ARITHMETIC_KEEPS_THREE_ROUNDS ? 3 : 1) : tier === "function" ? 1 : 0;
+  // A tests-only change asks no round (the panel's "No round — CI only"), except to the shared rig.
+  const rig = tier === "tests" ? clean.filter(isSharedE2eRig) : [];
+  const rounds = tier === "core" ? (arithmetic.length && ARITHMETIC_KEEPS_THREE_ROUNDS ? 3 : 1) : tier === "function" || rig.length ? 1 : 0;
   const aimed = tier === "function" ? targetFor(clean) : null;
   const target = aimed?.targeted ? aimed : null;
   // A targeted round always runs the console crawl: it is one of the sweeps that saw what the area's specs did not.
@@ -848,7 +863,7 @@ export function roundPlan(paths) {
     nightly: tier === "core" || tier === "function",
     arithmetic,
     target: target ? { area: target.area, name: target.name, specs: target.specs, scenarios: target.scenarios, countries: target.countries, countriesBecause: target.countriesBecause } : null,
-    fullBecause: aimed && !aimed.targeted ? aimed.why : "",
+    fullBecause: rig.length ? `${rig[0]} is a shared e2e helper: the PR's own run is Chromium only, a round runs it in Firefox and WebKit` : aimed && !aimed.targeted ? aimed.why : "",
   };
 }
 
@@ -866,7 +881,8 @@ export function areasOfSpec(path) {
 
 /**
  * WHETHER A CHANGE'S ROUND MAY BE TARGETED, and at which area — FAIL-SAFE: any file that is not
- * plainly inside one area makes it a full round, and the answer says which file.
+ * plainly inside one area makes it a full round, and the answer says which file. This applies WHEN a function
+ * file rides along; alone, only the shared rig earns a round (isSharedE2eRig).
  *
  *   words (docs, the guide's and Help's text)       ride along: they cannot change what a screen does
  *   a unit test, or a helper of the unit tests      ride along: it ships to nobody
