@@ -46,9 +46,9 @@ test.afterAll(async () => {
   await teardownOrganizer();
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeEnabled({ timeout: 20_000 });
 }
 
 test("a member enters from the link, signs in, and scores their own card", async ({ page, browser, baseURL }, testInfo) => {
@@ -66,14 +66,14 @@ test("a member enters from the link, signs in, and scores their own card", async
   try {
     let link = "";
     await test.step("organizer: a one-round medal with the sign-up link published", async () => {
-      await open(page, "/choose");
+      await open(page, "/choose", page.getByLabel("Tournament name"));
       await page.getByLabel("Tournament name").fill(TOURNAMENT);
       await page.getByRole("button", { name: /^A single round/ }).click();
       await page.getByRole("button", { name: "Create tournament" }).click();
       await page.waitForURL(/\/registration/, { timeout: 60_000 }); // a new tournament opens on Entries
       await page.goto("/dashboard");
 
-      await open(page, "/event");
+      await open(page, "/event", page.getByLabel("Tournament dates, first day"));
       const today = new Date().toISOString().slice(0, 10);
       await page.getByLabel("Tournament dates, first day").fill(today);
       await page.getByLabel("Tournament dates, last day").fill(today);
@@ -85,7 +85,7 @@ test("a member enters from the link, signs in, and scores their own card", async
       await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
       await expect(course).toHaveValue(MEDAL_COURSE);
 
-      await open(page, "/stages");
+      await open(page, "/stages", page.getByRole("button", { name: /^Stroke play round/ }));
       await page.getByRole("button", { name: /^Stroke play round/ }).click();
       await page.getByLabel("Format for every round added").selectOption("Stroke Play");
       await page.getByRole("button", { name: /^Add stroke play round/ }).click();
@@ -94,7 +94,7 @@ test("a member enters from the link, signs in, and scores their own card", async
       // 2026-10-16, and this walk reads the board's GROSS — 71 on a par 72 is −1.
       await playScratch(page, "Round 1");
 
-      await open(page, "/registration");
+      await open(page, "/registration", page.getByRole("button", { name: /^Open entries/ }));
       // One button opens entries, and the sign-up link it publishes shows itself.
       await page.getByRole("button", { name: /^Open entries/ }).click();
       await expect(page.getByRole("button", { name: "Close entries" })).toBeVisible({ timeout: 20_000 });
@@ -137,7 +137,7 @@ test("a member enters from the link, signs in, and scores their own card", async
       // link's #signin once it has loaded — typed before that, the email went
       // into the form that was then replaced. A person waits for the page.
       await expect(member.getByRole("heading", { name: "Welcome back" })).toBeVisible({ timeout: 20_000 });
-      await member.waitForLoadState("networkidle");
+      await expect(member.getByPlaceholder(/^you@/).locator("visible=true").first(), "the sign-in form has not drawn its email field").toBeEditable({ timeout: 20_000 });
       await member.getByPlaceholder("you@email.com").locator("visible=true").first().fill(MEMBER_EMAIL);
       await member.getByPlaceholder("Your password").locator("visible=true").first().fill(MEMBER_PASSWORD);
       await member.locator('button[type="submit"]', { hasText: "Log in" }).locator("visible=true").first().click();
@@ -157,14 +157,14 @@ test("a member enters from the link, signs in, and scores their own card", async
     });
 
     await test.step("organizer: launch", async () => {
-      await open(page, "/dashboard");
+      await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
       await page.getByRole("button", { name: "Launch tournament" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
       await expectLaunched(page);
     });
 
     await test.step("member: keeps their own card, hole by hole, and certifies it", async () => {
-      await open(member, "/me/card");
+      await open(member, "/me/card", member.getByLabel("Strokes on hole 1"));
       for (let hole = 1; hole <= 18; hole += 1) {
         await expect(member.getByLabel(`Strokes on hole ${hole}`)).toBeVisible({ timeout: 20_000 });
         await member.getByRole("button", { name: hole === BIRDIE_ON ? /Birdie$/ : /Par$/ }).click();
@@ -176,12 +176,12 @@ test("a member enters from the link, signs in, and scores their own card", async
 
     const PAR = MEDAL_PARS.reduce((a: number, b: number) => a + b, 0);
     await test.step("both: the boards have them on 71", async () => {
-      await open(page, "/leaderboard");
+      await open(page, "/leaderboard", page.locator("main"));
       const board = await page.locator("main").innerText();
       expect(board, `the organizer's board does not show the member's card:\n${board}`)
         .toMatch(new RegExp(`${MEMBER}\\s+18\\s+${PAR - 1}\\b`));
 
-      await open(member, "/me/board");
+      await open(member, "/me/board", member.locator("main"));
       const own = await member.locator("main").innerText();
       // The player's board reads like a tour board — place, name, F for
       // finished, score to par — so 71 on a par 72 is "−1".

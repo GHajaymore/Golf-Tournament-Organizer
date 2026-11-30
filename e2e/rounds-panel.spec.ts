@@ -45,7 +45,6 @@ test.afterAll(async () => {
 
 async function open(page: Page, timeline: boolean) {
   await page.goto(`/stages?${timeline ? "view=timeline&" : ""}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1")).toBeVisible();
 }
 const head = (page: Page, stageId: string) => page.locator(`[id="round-${stageId}"] button[aria-expanded]`).first();

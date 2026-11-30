@@ -32,7 +32,7 @@ test.describe("the availability calendar", () => {
     test(`draws a week seven across at ${name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto("/me");
-      await page.waitForLoadState("networkidle");
+      await page.locator('[role="row"]').first().waitFor({ timeout: 20_000 }).catch(() => {});
       expect(new URL(page.url()).pathname, "not signed in as a player").toBe("/me");
 
       const rows = page.locator('[role="row"]');
@@ -72,7 +72,7 @@ test.describe("the availability calendar", () => {
      */
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/me");
-    await page.waitForLoadState("networkidle");
+    await page.locator('[role="row"]').first().waitFor({ timeout: 20_000 }).catch(() => {});
     expect(new URL(page.url()).pathname).toBe("/me");
 
     const screens = await page.evaluate(

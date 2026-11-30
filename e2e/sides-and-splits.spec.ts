@@ -43,9 +43,9 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-async function openTeams(page: Page, stageId: string) {
+async function openTeams(page: Page, stageId: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`/teams?round=${stageId}&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (ready) await expect(ready, "Teams has not drawn the control the next step uses").toBeVisible({ timeout: 20_000 });
   expect(new URL(page.url()).pathname, "sent away from Teams — not signed in?").toBe("/teams");
 }
 
@@ -75,7 +75,7 @@ test("a round robin of four sides is drawn as six matches, and is not redrawn ov
     const matches = () => prisma.match.findMany({ where: { eventId: event.id, stageId: round.id }, orderBy: [{ round: "asc" }, { id: "asc" }] });
     expect(await matches()).toHaveLength(0);
 
-    await openTeams(page, round.id);
+    await openTeams(page, round.id, page.getByRole("button", { name: "Generate matches", exact: true }));
     const generate = page.getByRole("button", { name: "Generate matches", exact: true });
     await centre(generate);
     await generate.click();
@@ -104,7 +104,7 @@ test("a round robin of four sides is drawn as six matches, and is not redrawn ov
     }
     expect(drawn.every((m) => m.playerAId === "" && m.playerBId === ""), "a side's match was filed against players").toBe(true);
 
-    await openTeams(page, round.id);
+    await openTeams(page, round.id, page.getByRole("button", { name: "Regenerate matches", exact: true }));
     const regenerate = page.getByRole("button", { name: "Regenerate matches", exact: true });
     await expect(regenerate, "after a reload the round does not know it has its matches").toBeVisible();
 
@@ -115,7 +115,7 @@ test("a round robin of four sides is drawn as six matches, and is not redrawn ov
     await prisma.teamScorecard.create({
       data: { eventId: event.id, stageId: round.id, teamId: teams[0].id, matchId: drawn[0].id, strokes: JSON.stringify([4, 5, 3]) },
     });
-    await openTeams(page, round.id);
+    await openTeams(page, round.id, regenerate);
     await centre(regenerate);
     await regenerate.click();
     const ask = page.locator(".card", { has: page.getByText("Replace this round's matches?", { exact: true }) });
