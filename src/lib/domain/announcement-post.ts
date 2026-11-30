@@ -28,7 +28,7 @@
  * so saying that is the whole fix.
  */
 export function postRefusal(title: string, body: string): string | null {
-  if (title.trim()) return null;
+  if (title.trim()) return lengthRefusal(title, body);
   if (body.trim()) {
     return "Give this a title — it's the line players see on their dashboard.";
   }
@@ -38,4 +38,56 @@ export function postRefusal(title: string, body: string): string | null {
 /** Whether the composer holds a postable announcement. */
 export function canPost(title: string, body: string): boolean {
   return postRefusal(title, body) === null;
+}
+
+/**
+ * THE BOUNDARY (B153). `addAnnouncement` is a `"use server"` export, so a public endpoint whose TypeScript types are
+ * erased: what arrives is whatever the caller sent, and until now a title or message of any length, or no string at
+ * all, went straight into a row every player's Today then draws.
+ *
+ * WHY THESE NUMBERS. The title is the ONE line players see on Today (`AnnouncementCard`), and the notices that matter
+ * ("Frost delay — first tee moved to 9:30") run to about 40 characters, so 120 is three times that and still a line
+ * and a half on a phone. The message opens under it and is the place for a schedule or directions: 2,000 characters
+ * is roughly a printed page, far past any notice and far below a row that bloats the page. The message stays
+ * OPTIONAL, as the screen says: a title alone is a whole notice.
+ */
+export const ANNOUNCEMENT_TITLE_MAX = 120;
+export const ANNOUNCEMENT_BODY_MAX = 2000;
+
+const NOT_UNDERSTOOD = "That request was not understood. Reload the page and try again.";
+
+function lengthRefusal(title: string, body: string): string | null {
+  const t = title.trim().length;
+  if (t > ANNOUNCEMENT_TITLE_MAX) {
+    return `The title is at most ${ANNOUNCEMENT_TITLE_MAX} characters; this one is ${t}. Move the detail into the message.`;
+  }
+  const b = body.trim().length;
+  if (b > ANNOUNCEMENT_BODY_MAX) {
+    return `The message is at most ${ANNOUNCEMENT_BODY_MAX} characters; this one is ${b}. Shorten it, or post it as two notices.`;
+  }
+  return null;
+}
+
+export type CleanAnnouncement =
+  | { ok: true; value: { title: string; body: string; pinned: boolean } }
+  | { ok: false; error: string };
+
+/** A post as it arrives from a browser: strings and a boolean, or a refusal in words. Never throws. */
+export function cleanAnnouncement(title: unknown, body: unknown, pinned: unknown): CleanAnnouncement {
+  if (typeof title !== "string" || typeof body !== "string" || (pinned !== undefined && typeof pinned !== "boolean")) {
+    return { ok: false, error: NOT_UNDERSTOOD };
+  }
+  const why = postRefusal(title, body);
+  if (why) return { ok: false, error: why };
+  return { ok: true, value: { title: title.trim(), body: body.trim(), pinned: pinned === true } };
+}
+
+/** An announcement's id and, for a pin, its flag: the shapes `toggleAnnouncementPin` and `removeAnnouncement` accept. */
+export function cleanAnnouncementId(id: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof id !== "string" || id.trim() === "" || id.length > 64) return { ok: false, error: NOT_UNDERSTOOD };
+  return { ok: true, value: id };
+}
+
+export function cleanPinFlag(pinned: unknown): { ok: true; value: boolean } | { ok: false; error: string } {
+  return typeof pinned === "boolean" ? { ok: true, value: pinned } : { ok: false, error: NOT_UNDERSTOOD };
 }
