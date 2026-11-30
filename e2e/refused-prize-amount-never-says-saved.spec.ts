@@ -61,6 +61,10 @@ test("a refused prize amount stays said, the box is kept or restored as the scre
     expect(await prizeCount(), "CONTROL: the refused Add stored a prize").toBe(1);
 
     // ── 2. -5 in a line's box, then a press: the client's refusal survives the press that blurred its box ──
+    // A fresh screen: step 1's refusal beside Add is held until the next press (by design), so while it is up two
+    // alerts carry these words and the amount's own is not the only one. Step 2 is about the line's refusal alone.
+    await page.goto(`/prizes?bust=${Date.now()}`);
+    await expect(refusal, "the reload kept step 1's refusal").toHaveCount(0);
     // The row is drawn twice (a table and a list); one is on screen.
     const box = page.getByLabel(`Amount for ${cat}`).locator("visible=true");
     await expect(box, "the prize is not on the screen").toHaveValue("30");
