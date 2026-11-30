@@ -4,13 +4,14 @@ import { saveTournamentSettings } from "@/app/actions/settings";
 import type { TournamentSettings } from "@/lib/tournament-settings";
 import { Icon } from "../Icon";
 import { StickySave } from "../StickySave";
+import { blockSave } from "../event/event-save-plan";
 import { EntriesHowIn, EntriesWeeklySignUp } from "./EntriesHowIn";
 
 /**
  * HOW PLAYERS GET IN, ON THE ENTRIES TAB (R6): the two pieces R3-1 lifted out of `PlaySettings`, mounted here while
  * Players is shown (and by `PlaySettings` while it is not: `howInHere`). It holds its own copy of the settings and saves
- * through the same action as the Event card (`saveTournamentSettings`), the whole object, so nothing else is changed by
- * the press. A refusal is said beside the button.
+ * through the same action as the Event card (`saveTournamentSettings`), sending only the `howIn` keys (`blockSave`), so
+ * nothing else is changed by the press. A refusal is said beside the button.
  */
 export function EntriesHowInCard({
   settings,
@@ -33,7 +34,7 @@ export function EntriesHowInCard({
   const save = () => {
     setError("");
     startTransition(async () => {
-      const result = await saveTournamentSettings(form);
+      const result = await saveTournamentSettings(blockSave(form, "howIn"));
       if (!result.ok) {
         setError(result.error ?? "Couldn't save.");
         return;

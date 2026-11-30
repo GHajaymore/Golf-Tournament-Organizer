@@ -115,7 +115,7 @@ export function PlaySettings({
   // half of it kept.
   // Only while this card draws the tees: Event's own Save keeps them when it does, and a stale copy here would write them back.
   const teeDirty = isTournament && teesHere && teeId !== defaultTeeId;
-  const dirty = playSettingsDirty(form, settings, teesHere) || teeDirty;
+  const dirty = playSettingsDirty(form, settings, { teesHere, howInHere, shareHere }) || teeDirty;
 
   const set = <K extends keyof TournamentSettings>(key: K, value: TournamentSettings[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -126,7 +126,7 @@ export function PlaySettings({
     setError("");
     startTransition(async () => {
       const result = isTournament
-        ? await saveTournamentSettings(playSettingsToSave(form, teesHere))
+        ? await saveTournamentSettings(playSettingsToSave(form, { teesHere, howInHere, shareHere }))
         : await saveOrganizationDefaults(form);
       if (!result.ok) {
         setError(result.error ?? "Couldn't save.");

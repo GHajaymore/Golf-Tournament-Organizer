@@ -141,7 +141,7 @@ describe("a busy Event lock refuses the whole press (B145)", () => {
       expect(await audits(f.eventId, "added")).toBe(1);
 
       const { placeInFlight } = await import("@/app/actions/tournament");
-      expect(await placeInFlight(late.id, f.flightB)).toEqual({ ok: true });
+      expect(await placeInFlight(late.id, f.flightB)).toMatchObject({ ok: true });
       expect(await prisma.match.count({ where: { eventId: f.eventId, OR: [{ playerAId: late.id }, { playerBId: late.id }] } })).toBe(1);
     } finally {
       await cleanup();
@@ -168,19 +168,24 @@ describe("a busy Event lock refuses the whole press (B145)", () => {
     }
   }, 40000);
 
-  it("once a score is in, the busy add says plainly that they cannot be placed (no screen can), not 'from Entries' or 'from Flights'", async () => {
+  it("once a score is in, the busy add's words follow the placement rule: it names Entries only because Entries WILL place them (B152)", async () => {
     await cleanup();
     const f = await makeEvent();
     session.eventId = f.eventId;
     try {
+      // A score elsewhere in the event no longer shuts the door: placing discards only THEIR OWN matches (none), so the
+      // words may send the secretary to Entries, and the press there must work. The guarantee is that the two agree.
       await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageId, playerId: f.a1, strokes: JSON.stringify([4, ...new Array(17).fill(null)]) } });
       inject.busy = true;
       const busy = await addSignup({ name: `${TAG} late`, handicap: 10, flightId: f.flightB }).finally(() => (inject.busy = false));
-      const sentence = `${TAG} late is in the field, but the tournament was busy and scores are now in, so they cannot be placed in a flight: they have no matches drawn and no place in a flight's standings until the flights are made again, which discards the scored matches.`;
       expect(busy).toMatchObject({ ok: true });
-      expect((busy as { said: string }).said.startsWith(sentence)).toBe(true);
-      expect((busy as { said: string }).said).not.toMatch(/from Entries|from Flights/);
-      expect((await prisma.player.findFirstOrThrow({ where: { eventId: f.eventId, name: `${TAG} late` } })).groupId).toBeNull();
+      const said = (busy as { said: string }).said;
+      const late = await prisma.player.findFirstOrThrow({ where: { eventId: f.eventId, name: `${TAG} late` } });
+      expect(late.groupId).toBeNull();
+      expect(said).toMatch(/Place them in a flight from Entries/);
+      expect(said).not.toMatch(/scores are now in|discards the scored matches/);
+      const { placeInFlight } = await import("@/app/actions/tournament");
+      expect(await placeInFlight(late.id, f.flightB)).toMatchObject({ ok: true });
     } finally {
       await cleanup();
     }

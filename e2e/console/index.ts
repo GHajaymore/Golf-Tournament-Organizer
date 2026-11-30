@@ -21,20 +21,21 @@ export async function openScreen(page: Page, path: string): Promise<void> {
  * line is set and no lane edits the sweep. One line per key, so three lanes never collide.
  */
 export const SCREENS_BUILT: Readonly<Record<ScreenKey, string | null>> = {
-  home: null,
+  home: "/dashboard",
   event: "/event",
   rounds: "/stages",
   players: "/registration",
   prizes: "/prizes",
   teeTimes: "/foursomes",
   scoreEntry: "/entry",
-  leaderboard: null,
+  leaderboard: "/leaderboard",
   results: "/reports",
   money: "/money",
   events: null,
   members: "/roster",
   courses: "/courses",
   clubSettings: "/organization",
+  messages: "/messages",
 };
 
 /** The built screens' paths, in key order. */
@@ -49,6 +50,13 @@ export function builtScreenPaths(): string[] {
  * control INSIDE the section it returns, never from `page`.
  */
 export async function openFold(line: Locator): Promise<void> {
-  if ((await line.getAttribute("aria-expanded")) === "false") await line.click();
-  await expect(line).toHaveAttribute("aria-expanded", "true");
+  // A SectionFold is server-rendered open and folds in a mount effect, which then sets `data-fold-ready`. Reading or
+  // pressing it before then reads the server's "true" or loses the click. A plain toggle (a bare `aria-expanded`
+  // button) has no such signal; the retry below, by state, covers a click React had not yet caught.
+  const isSectionFold = await line.evaluate((el) => el.parentElement?.hasAttribute("data-section") === true);
+  if (isSectionFold) await expect(line).toHaveAttribute("data-fold-ready", "true");
+  await expect(async () => {
+    if ((await line.getAttribute("aria-expanded")) === "false") await line.click();
+    await expect(line).toHaveAttribute("aria-expanded", "true", { timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
 }

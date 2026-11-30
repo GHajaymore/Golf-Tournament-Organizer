@@ -61,16 +61,19 @@ describe("runSavePlan: a thrown or refused call is words, never an escape, and a
   });
 });
 
+/** Switched off: every block is drawn on the old card. */
+const ALL_HERE = { teesHere: true, howInHere: true, shareHere: true };
+
 describe("Players & scoring does not write back the policy Event keeps", () => {
   const form = { teePolicy: "one", scoreEntryBy: "players" };
   const stored = { teePolicy: "flight", scoreEntryBy: "players" };
   it("with the tees on Event the payload leaves the policy out and the card is not 'unsaved' for it", () => {
-    expect(playSettingsToSave(form, false)).toEqual({ scoreEntryBy: "players" });
-    expect(playSettingsDirty(form, stored, false)).toBe(false);
+    expect(playSettingsToSave(form, { ...ALL_HERE, teesHere: false })).toEqual({ scoreEntryBy: "players" });
+    expect(playSettingsDirty(form, stored, { ...ALL_HERE, teesHere: false })).toBe(false);
   });
   it("CONTROL: with the tees drawn here the policy is sent and counts", () => {
-    expect(playSettingsToSave(form, true)).toEqual(form);
-    expect(playSettingsDirty(form, stored, true)).toBe(true);
-    expect(playSettingsDirty({ ...form, scoreEntryBy: "staff" }, stored, false)).toBe(true);
+    expect(playSettingsToSave(form, ALL_HERE)).toEqual(form);
+    expect(playSettingsDirty(form, stored, ALL_HERE)).toBe(true);
+    expect(playSettingsDirty({ ...form, scoreEntryBy: "staff" }, stored, { ...ALL_HERE, teesHere: false })).toBe(true);
   });
 });

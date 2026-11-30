@@ -313,3 +313,26 @@ export function chargedHoles(
     0,
   );
 }
+
+/**
+ * THE FIRST CLOSED ROUND THAT LEAVES A PLAYER WITH NO TOTAL, or null (B152-b: the decision moved here from the standings'
+ * closure in `services/tournament.ts`, so the matrix can hold it and nothing else can decide it again).
+ *
+ * On a STROKE board a player who has not completed a closed round has not completed the competition (Rule 3.3a: the winner
+ * completes ALL rounds in the fewest strokes), so he holds no total and no place: no card for it, or a card short of the
+ * holes it owes (`holesOwed`, `holesToComplete`). That is every no-return — a late entrant placed for the remaining rounds,
+ * a player ill on day one — and never a disqualification. His played rounds still place him in each round's own result.
+ *
+ * Stableford and league boards are NOT unranked here (null): a missed week costs the points it was worth (`chargedHoles`).
+ * B152-c gives a non-league Stableford the same rule for a round with no card at all.
+ *
+ * REQUIRED options, no default basis: a caller that forgets says which board it is.
+ */
+export function noReturnRound(
+  a: Pick<StrokeAgg, "holesPlayedByStage">,
+  closedRounds: readonly { id: string; holesOwed: number }[],
+  opts: { stableford: boolean; league: boolean },
+): string | null {
+  if (opts.stableford) return null;
+  return closedRounds.find((r) => (a.holesPlayedByStage.get(r.id) ?? 0) < r.holesOwed)?.id ?? null;
+}

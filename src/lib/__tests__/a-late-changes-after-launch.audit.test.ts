@@ -208,7 +208,7 @@ describe("a launched stroke medal, before anybody has played", () => {
     // prize division moves nobody, so the confirmed draw does not hold it in a stroke medal.
     await prisma.event.update({ where: { id: medal }, data: { flightsConfirmed: true } });
     try {
-      expect(await placeInFlight(ids.lee, flightB)).toEqual({ ok: true });
+      expect(await placeInFlight(ids.lee, flightB)).toEqual({ ok: true, said: `${TAG} lee is in Flight B. Put them in a group on the Tee sheet.` });
     } finally {
       await prisma.event.update({ where: { id: medal }, data: { flightsConfirmed: false } });
     }
@@ -259,15 +259,34 @@ describe("a launched stroke medal, before anybody has played", () => {
   });
 });
 
+/**
+ * ONCE ROUND 1 HAS A CARD AND IS CLOSED. The first card closes nothing in stroke play (B152-b, the Golf Pro's Q2: with no
+ * published sheet the late entry stays open until a round is CLOSED), so these walk-ins are refused because the Committee
+ * has closed the only round. The medal here has one round: nothing is left to play, so no correction places anybody
+ * either (F2), though a correction still takes the entry.
+ */
 describe("once Round 1 has a card", () => {
   beforeAll(async () => {
     // One card, as a scorer would leave it: entered, not yet approved — play has begun.
     await prisma.scorecard.create({ data: { eventId: medal, stageId, playerId: ids.cat, strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
     await player(medal, "pam", 9, "pending");
+    // The Committee closes the round: a late entry has no round left to play.
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+  });
+
+  it("with the card in and the round still in play, a walk-in is taken (the first card closes nothing)", async () => {
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null } });
+    try {
+      const res = await addSignup({ name: `${TAG} in-play`, email: at("in-play"), handicap: 9 });
+      expect(res.ok, res.error).toBe(true);
+      await prisma.player.deleteMany({ where: { eventId: medal, email: at("in-play") } });
+    } finally {
+      await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    }
   });
 
   it("a late entry and an approval are refused, naming the round", async () => {
-    const begun = "The first card of Round 1 is in, so late entries are closed. To add someone anyway, an Organizer can make a committee correction to the field on the dashboard.";
+    const begun = "Late entries are closed. Round 1 is finished, so no round is left. An Organizer can open the field with a committee correction.";
     expect(await addSignup({ name: `${TAG} too-late`, email: at("too-late"), handicap: 9 })).toEqual({ ok: false, error: begun });
     expect(await prisma.player.count({ where: { eventId: medal, email: at("too-late") } })).toBe(0);
     expect(await approveSignup(ids.pam)).toEqual({ ok: false, error: begun });
@@ -284,9 +303,7 @@ describe("once Round 1 has a card", () => {
     try {
       const res = await addSignup({ name: `${TAG} walk-in`, email: at("walk-in"), handicap: 20 });
       expect(res.ok).toBe(false);
-      expect(res.error).toBe(
-        "The first card of Round 1 is in, so late entries are closed. To add someone anyway, an Organizer can make a committee correction to the field on the dashboard.",
-      );
+      expect(res.error).toBe("Late entries are closed. Round 1 is finished, so no round is left. An Organizer can open the field with a committee correction.");
       // The reason the words matter: the Assistant cannot open a correction of their own.
       await expect(openCorrection("field", "A walk-in after the first card")).rejects.toThrow();
       expect((await prisma.event.findUniqueOrThrow({ where: { id: medal } })).correctionScope).toBeNull();
@@ -306,11 +323,25 @@ describe("once Round 1 has a card", () => {
     await prisma.player.delete({ where: { id: ids.zed } });
   });
 
-  it("an unplaced player can no longer be placed", async () => {
+  it("an unplaced player CAN still be placed while Round 1 is being played, and not once it is closed (B152)", async () => {
     await reinstateWithdrawn(ids.lee);
     await prisma.player.update({ where: { id: ids.lee }, data: { groupId: null } });
-    const res = await placeInFlight(ids.lee, flightA);
-    expect(res).toEqual({ ok: false, error: "The first card of Round 1 is in, so the flights are fixed. To place a player, an Organizer can make a committee correction to the field on the dashboard." });
+    // The first card closes nothing: Round 1 is still in play and he goes out in a later group.
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null } });
+    expect(await placeInFlight(ids.lee, flightA)).toMatchObject({ ok: true });
+    expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.lee } })).groupId).toBe(flightA);
+    await prisma.player.update({ where: { id: ids.lee }, data: { groupId: null } });
+    // A round the Committee has closed is over: he has missed it.
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    try {
+      const res = await placeInFlight(ids.lee, flightA);
+      // The only round is closed: nobody is placed, a correction or not (B152-b, F2).
+      expect(res).toEqual({ ok: false, error: "Round 1 is finished, so no round is left to play. Reopen it on Score entry to place them." });
+      expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.lee } })).groupId).toBeNull();
+    } finally {
+      // Back to the state the rest of this block runs in: the round closed.
+      await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    }
   });
 
   /**
@@ -331,11 +362,10 @@ describe("once Round 1 has a card", () => {
       expect(res.ok, res.error).toBe(true);
       const walkIn = await prisma.player.findFirstOrThrow({ where: { eventId: medal, email: at("walk-in") } });
       expect(walkIn.status).toBe("confirmed");
-      // Placed in a prize division: part of the late entry, so the field's correction covers it. With a
-      // card in, Entries' own door sends the placement to Flights, where the move asks first (`force`).
-      expect(await placeInFlight(walkIn.id, flightA)).toEqual({ ok: false, error: "Matches have been scored. Place them on Flights, where the move asks first." });
-      expect(await movePlayerToGroup(walkIn.id, flightA, true)).toMatchObject({ ok: true });
-      expect((await prisma.player.findUniqueOrThrow({ where: { id: walkIn.id } })).groupId).toBe(flightA);
+      // The correction takes the ENTRY, but never a place in a closed round's flights (B152-b, F2): the only round is
+      // closed, so he has no round to play and nobody is placed.
+      expect(await placeInFlight(walkIn.id, flightA)).toEqual({ ok: false, error: "Round 1 is finished, so no round is left to play. Reopen it on Score entry to place them." });
+      expect((await prisma.player.findUniqueOrThrow({ where: { id: walkIn.id } })).groupId).toBeNull();
       expect(await approveSignup(ids.pam)).toMatchObject({ ok: true });
       expect(await statusOf("pam")).toBe("confirmed");
       expect(await updateSignup(ids.cat, { name: `${TAG} catherine` })).toMatchObject({ ok: true });

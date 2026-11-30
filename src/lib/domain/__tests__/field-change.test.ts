@@ -88,6 +88,8 @@ const WITH_RESULT: Stage[] = ["liveWithResult", "completed", "fieldCorrection", 
 /** The desk's answer, worked by hand — see the header. True = allowed. */
 function expected(family: Family, stage: Stage, change: FieldChange): boolean {
   if (stage === "completed") return false;
+  // B152-b: placing for the remaining rounds asks for a closed round; none of these cells has one, so it is shut in all.
+  if (change === "place-remaining") return false;
   /**
    * A KNOCKOUT'S DRAW IS MADE AT ITS FIRST RESULT (panel Q3, J12): a bracket
    * has fixed places, so nobody enters after it — launched or not, and no
@@ -114,7 +116,8 @@ function expected(family: Family, stage: Stage, change: FieldChange): boolean {
   }
   if (stage === "flightsCorrection") {
     if (change === "move-flight") return true;
-    if (change === "place-in-flight") return !PRIZE_DIVISIONS.includes(family);
+    // A prize division's placement is open with a card in (B152) and a round robin's is the flights' to open: yes either way.
+    if (change === "place-in-flight") return true;
     // The rest is the day-of table with a card in, below.
   }
   const begun = stage === "liveWithResult" || stage === "flightsCorrection";
@@ -130,6 +133,8 @@ function expected(family: Family, stage: Stage, change: FieldChange): boolean {
       if (family === "roundRobinFlights") return false;
       if (DRAW_IS_THE_FIELD.includes(family)) return false;
       if (family === "league") return true;
+      // B152-b (Golf Pro Q2): stroke play and Stableford with no published sheet stay open until a round is CLOSED, never at the first card.
+      if (PRIZE_DIVISIONS.includes(family)) return true;
       return !begun;
     case "add-to-flight":
       // A round robin's late entry IS one with a flight; the window is its only question.
@@ -137,8 +142,10 @@ function expected(family: Family, stage: Stage, change: FieldChange): boolean {
       // In a prize division: an entry and a placement, both. Elsewhere flights are not joined once launched.
       return PRIZE_DIVISIONS.includes(family) && expected(family, stage, "add") && expected(family, stage, "place-in-flight");
     case "place-in-flight":
-      // A round robin's unplaced player is put in one as a late entrant is (J04), in the same window.
-      return (PRIZE_DIVISIONS.includes(family) || family === "roundRobinFlights") && !begun;
+      // B152: in a prize division the first card closes nothing (Round 1 is still being played): placement stays open.
+      if (PRIZE_DIVISIONS.includes(family)) return true;
+      // A round robin's unplaced player is put in one as a late entrant is (J04), in the same window as a late entry.
+      return family === "roundRobinFlights" && !begun;
     case "edit":
     case "bulk":
     case "move-flight":
@@ -158,9 +165,9 @@ describe("fieldChangeAllowed: every family × stage × change", () => {
     }
   }
 
-  it("covers all nine families and all eleven changes", () => {
+  it("covers all nine families and all twelve changes", () => {
     expect(FAMILIES).toHaveLength(9);
-    expect([...FIELD_CHANGES].sort()).toEqual(["add", "add-to-flight", "approve", "bulk", "edit", "move-flight", "place-in-flight", "place-in-group", "reinstate", "reserve", "withdraw"]);
+    expect([...FIELD_CHANGES].sort()).toEqual(["add", "add-to-flight", "approve", "bulk", "edit", "move-flight", "place-in-flight", "place-in-group", "place-remaining", "reinstate", "reserve", "withdraw"]);
   });
 
   it("the facts name the family the machine names, not a second reading of it", () => {
@@ -206,8 +213,9 @@ describe("the words", () => {
     return v.ok ? "" : v.says;
   };
 
-  it("a late entry after the first card names the round, and who can unlock", () => {
-    expect(says("stroke", "liveWithResult", "add")).toBe(
+  it("a late entry after the first card names the round, and who can unlock (a round robin: stroke play and Stableford keep the entry open, B152-b)", () => {
+    expect(says("stroke", "liveWithResult", "add")).toBe("");
+    expect(says("roundRobinFlights", "liveWithResult", "add")).toBe(
       "The first card of Round 1 is in, so late entries are closed. To add someone anyway, an Organizer can make a committee correction to the field on the dashboard.",
     );
   });
@@ -318,12 +326,15 @@ describe("a confirmed draw holds moves, not a late entrant's placement in a priz
   const withDraw = (family: Family, stage: Stage) => ({ ...fieldFactsOf(at(family, stage), NO_SHEET), flightsConfirmed: true });
 
   for (const family of ["stroke", "stableford"] as Family[]) {
-    it(`${family}: placement open before and after launch, shut by the first card; a move refused`, () => {
+    it(`${family}: placement open before and after launch and after the first card, shut by a finished round; a move refused`, () => {
       expect(fieldChangeAllowed(withDraw(family, "draft"), "place-in-flight").ok).toBe(true);
       expect(fieldChangeAllowed(withDraw(family, "live"), "place-in-flight").ok).toBe(true);
-      const begun = fieldChangeAllowed(withDraw(family, "liveWithResult"), "place-in-flight");
+      // B152: the first card closes nothing, Round 1 is still being played (the full table is `late-placement-ruling.test.ts`).
+      expect(fieldChangeAllowed(withDraw(family, "liveWithResult"), "place-in-flight").ok).toBe(true);
+      const over = withDraw(family, "liveWithResult");
+      const begun = fieldChangeAllowed({ ...over, rounds: over.rounds.map((r, i) => (i === 0 ? { ...r, closed: true } : r)) }, "place-in-flight");
       expect(begun.ok ? "" : begun.says).toBe(
-        "The first card of Round 1 is in, so the flights are fixed. To place a player, an Organizer can make a committee correction to the field on the dashboard.",
+        "Round 1 is finished, so no round is left to play. Reopen it on Score entry to place them.",
       );
       const move = fieldChangeAllowed(withDraw(family, "live"), "move-flight");
       expect(move.ok ? "" : move.says).toBe(
@@ -369,13 +380,16 @@ describe("a committee correction opens exactly the changes whose refusal named i
   };
 
   it("a walk-in after the first card: refused, then taken through a correction to the field — and placed in a division", () => {
-    expect(fieldChangeAllowed(walkIn("stroke", null), "add").ok).toBe(false);
+    // B152-b (Golf Pro Q2): with no published sheet the first card closes nothing in stroke play; a round robin's still does.
+    expect(fieldChangeAllowed(walkIn("stroke", null), "add").ok).toBe(true);
+    expect(fieldChangeAllowed(walkIn("roundRobinFlights", null), "add").ok).toBe(false);
+    expect(fieldChangeAllowed(walkIn("roundRobinFlights", "field"), "add-to-flight").ok).toBe(true);
     expect(fieldChangeAllowed(walkIn("stroke", "field"), "add").ok).toBe(true);
     expect(fieldChangeAllowed(walkIn("stroke", "field"), "approve").ok).toBe(true);
     expect(fieldChangeAllowed(walkIn("stroke", "field"), "place-in-flight").ok).toBe(true);
     expect(fieldChangeAllowed(walkIn("stableford", "field"), "place-in-flight").ok).toBe(true);
     // The flights' correction is not the field's.
-    expect(fieldChangeAllowed(walkIn("stroke", "flights"), "add").ok).toBe(false);
+    expect(fieldChangeAllowed(walkIn("roundRobinFlights", "flights"), "add").ok).toBe(false);
   });
 
   it("a walk-in after the last tee time, the same", () => {
@@ -465,7 +479,8 @@ describe("the screen's doors and banner come from the same rule", () => {
     expect((fieldBanner(fieldFactsOf(at("roundRobinFlights", "live"), NO_SHEET)) ?? [])[0]).toBe(
       "You can withdraw a player, put one back or add a late entry with a flight.",
     );
-    const begun = fieldBanner(fieldFactsOf(at("stroke", "liveWithResult"), NO_SHEET)) ?? [];
+    // A round robin keeps the first card as its line; stroke play and Stableford do not (B152-b).
+    const begun = fieldBanner(fieldFactsOf(at("roundRobinFlights", "liveWithResult"), NO_SHEET)) ?? [];
     expect(begun[1]).toContain("The first card of Round 1 is in");
     // Short: no line of the banner runs past twenty words.
     for (const lines of [fieldBanner(fieldFactsOf(at("stroke", "live"), NO_SHEET)) ?? []]) {
@@ -535,18 +550,24 @@ describe("late entries close at Round 1's last published tee time, by the club's
     );
   });
 
-  it("no published sheet: the first card closes it, whatever the clock says (PR A)", () => {
+  it("no published sheet: a round robin's first card closes it; stroke play and Stableford wait for a CLOSED round (B152-b, Golf Pro Q2)", () => {
     const morning = WHEN[1];
     expect(fieldChangeAllowed(facts("stroke", "live", morning, null), "add").ok).toBe(true);
-    expect(fieldChangeAllowed(facts("stroke", "liveWithResult", morning, null), "add").ok).toBe(false);
+    expect(fieldChangeAllowed(facts("roundRobinFlights", "liveWithResult", morning, null), "add-to-flight").ok).toBe(false);
+    const withCard = facts("stroke", "liveWithResult", morning, null);
+    expect(fieldChangeAllowed(withCard, "add").ok).toBe(true);
+    const closedR1 = { ...withCard, rounds: withCard.rounds.map((r, i) => (i === 0 ? { ...r, closed: true } : r)) };
+    const v = fieldChangeAllowed(closedR1, "add");
+    expect(v.ok ? "" : v.says).toBe("Late entries are closed. Round 1 is finished, so no round is left. An Organizer can open the field with a committee correction.");
     // Without a sheet the clock alone closes nothing: no card, still open in the afternoon.
     expect(fieldChangeAllowed(facts("stroke", "live", WHEN[4], null), "add").ok).toBe(true);
   });
 
   it("a result in a LATER round shuts it whatever Round 1's sheet says (no score for a round already played)", () => {
-    const f = { ...facts("stroke", "live", WHEN[1]), playedRound: "Round 2" };
+    const base = facts("stroke", "live", WHEN[1]);
+    const f = { ...base, playedRound: "Round 2", rounds: [{ ...base.rounds[0], hasResult: false }, { label: "Round 2", closed: false, hasResult: true, cutFed: false }] };
     const v = fieldChangeAllowed(f, "add");
-    expect(v.ok ? "" : v.says).toMatch(/^The first card of Round 2 is in, so late entries are closed\./);
+    expect(v.ok ? "" : v.says).toMatch(/^Late entries are closed\. Round 2 has scores, so Round 1 is over\./);
   });
 
   it("a league or a casual round is not held to a tee time; a drawn field stays shut before it", () => {

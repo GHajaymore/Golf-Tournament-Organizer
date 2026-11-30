@@ -29,7 +29,7 @@ import {
   standingHint,
   type EntryStanding,
 } from "@/lib/domain/entry-standing";
-import { withdrawConfirmation, type FieldChange } from "@/lib/domain/field-change";
+import { remainingRoundsConfirm, withdrawConfirmation, type FieldChange } from "@/lib/domain/field-change";
 import { setNameWithheld } from "@/app/actions/report-settings";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { ScopeLockBanner } from "./ScopeLockBanner";
@@ -157,6 +157,7 @@ export function RegistrationClient({
   doors,
   underWay = null,
   flights = [],
+  remainingMissed = null,
   unplacedFlag = "",
   placeUnplacedHere = true,
   cupTeamsHref = null,
@@ -236,6 +237,8 @@ export function RegistrationClient({
   underWay?: string[] | null;
   /** The flights a late entrant may be placed in, labelled as the field table labels them. */
   flights?: Array<{ id: string; label: string }>;
+  /** The closed rounds a late entrant has missed while another round is left (`placementWindow`, B152-b); null when none, or none to place for. */
+  remainingMissed?: readonly string[] | null;
   /** Who is in the field but in no flight, in the panel's words (`unplacedWords`); "" for nobody (J04). */
   unplacedFlag?: string;
   /** Whether an unplaced player is put in a flight on this screen (`unplacedPlacedOn`); false in a cup while Players is shown (R6). */
@@ -526,11 +529,21 @@ export function RegistrationClient({
       setRowError("");
       setFieldSaid(res.said);
     });
-  const place = (p: Signup, groupId: string) =>
+  /**
+   * PLACE FOR THE REMAINING ROUNDS (B152-b). While a round is finished and another is left, "Choose a flight" is not the
+   * press (`doors["place-in-flight"]` says why) and this is: the flight is chosen, then the Committee's act is confirmed in
+   * the sentence the Golf Pro ruled, and only then written. Nothing is written by choosing.
+   */
+  const [remainingPick, setRemainingPick] = useState<{ playerId: string; groupId: string } | null>(null);
+  const place = (p: Signup, groupId: string, remaining = false) =>
     startTransition(async () => {
-      const res = await placeInFlight(p.id, groupId);
+      const res = await placeInFlight(p.id, groupId, remaining ? true : undefined);
       setRowError(res.ok ? "" : `${p.name}: ${res.error ?? "That did not save."}`, p.id);
-      if (res.ok) setFieldSaid("");
+      // A placement says where they go next (B152): placing in a flight is not a tee time.
+      if (res.ok) {
+        setFieldSaid(res.said ?? "");
+        setRemainingPick(null);
+      }
     });
 
   /**
@@ -1010,6 +1023,41 @@ export function RegistrationClient({
                             </option>
                           ))}
                         </select>
+                      ) : !p.flight && flights.length > 0 && remainingMissed && !doors["place-remaining"] ? (
+                        // A round is finished (B152-b): the flight, then the confirm that says what it means for them.
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+                          <select
+                            className="input"
+                            aria-label={`Flight for ${p.name}`}
+                            value={remainingPick?.playerId === p.id ? remainingPick.groupId : ""}
+                            disabled={pending}
+                            style={{ width: 130, padding: "3px 4px", fontSize: 13 }}
+                            onChange={(e) => setRemainingPick(e.target.value ? { playerId: p.id, groupId: e.target.value } : null)}
+                          >
+                            <option value="">Choose a flight</option>
+                            {flights.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.label}
+                              </option>
+                            ))}
+                          </select>
+                          {remainingPick?.playerId === p.id && (
+                            <div role="group" aria-label={`Place ${p.name} for the remaining rounds`} style={{ fontSize: 13, maxWidth: 260 }}>
+                              <p style={{ margin: "0 0 6px" }}>{remainingRoundsConfirm(p.name, remainingMissed)}</p>
+                              <button type="button" className="btn btn-primary touch-target" style={{ fontSize: 13 }} disabled={pending} onClick={() => place(p, remainingPick.groupId, true)}>
+                                Place for the remaining rounds
+                              </button>{" "}
+                              <button type="button" className="btn touch-target" style={{ fontSize: 13 }} disabled={pending} onClick={() => setRemainingPick(null)}>
+                                Keep
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ) : !p.flight && flights.length > 0 ? (
+                        // Never a bare dash where the rule says why (B152): the door's own sentence, an ⓘ away.
+                        <span>
+                          — <MoreInfo short="Why not?">{doors["place-in-flight"]}</MoreInfo>
+                        </span>
                       ) : (
                         p.flight || "—"
                       )}

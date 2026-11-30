@@ -91,7 +91,8 @@ export type RateLimitKind =
   | "course-search-staff"
   | "ai-check"
   | "guest-post"
-  | "push-device";
+  | "push-device"
+  | "announcement-post";
 
 export interface RateLimitPolicy {
   /** Attempts allowed inside one window. The (limit + 1)th is refused. */
@@ -295,6 +296,11 @@ export const RATE_LIMITS: Record<RateLimitKind, RateLimitPolicy> = {
    *  hosts of their choosing on every organizer press. Ten in fifteen minutes is a person turning
    *  alerts on and off five times over; counted on every press, never cleared. */
   "push-device": { limit: 10, windowMs: 15 * MINUTE },
+  /** A STAFF MEMBER POSTING AN ANNOUNCEMENT (B153), keyed on the staff user + the event. Thirty an hour: a busy day
+   *  (frost delay, tee times, buggies, results, the dinner) is a dozen notices at the most, so a secretary never meets
+   *  it, while a stolen session or a stuck loop cannot fill a tournament with rows. Counted on every post that passes
+   *  the payload check, never cleared. */
+  "announcement-post": { limit: 30, windowMs: 60 * MINUTE },
 };
 
 /**
@@ -513,6 +519,8 @@ export function throttleMessage(kind: RateLimitKind, retryAfterSeconds: number):
       return `One AI check a minute. Try again in ${wait}.`;
     case "guest-post":
       return `Too many messages just now. Wait ${wait} and try again.`;
+    case "announcement-post":
+      return `You have posted several announcements this hour. Wait ${wait} before posting another.`;
     case "push-device":
       return `Too many alert changes just now. Wait ${wait} and try again.`;
     case "interest":

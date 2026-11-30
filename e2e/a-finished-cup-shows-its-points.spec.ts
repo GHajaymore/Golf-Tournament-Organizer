@@ -3,6 +3,9 @@ import { test, expect } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { makeClub as fixtureClub, makeEvent as fixtureEvent, dropClub as fixtureDrop, signIn as fixtureSignIn, signInWith as fixtureSignInWith, memberSession as fixtureMember } from "./rounds-fixture";
+import { consoleUrl } from "../src/lib/console-url";
+import { LeaderboardPage, openMenu } from "./console/leaderboard";
 
 /**
  * A FINISHED TEAM CUP SHOWS ITS POINTS, NEVER ZEROS — AND EVERY READER NAMES THE
@@ -155,4 +158,100 @@ test("a completed team cup: the report, the season and the honours board name th
     if (ids.user) await prisma.user.deleteMany({ where: { id: ids.user } });
     await prisma.$disconnect();
   }
+});
+
+/**
+ * @redesign: THE CUP AS THE LEADERBOARD'S OWN BOARD (R11). A team cup's default board IS the cup, so it has no tab of its own:
+ * `?view=cup` draws the cup. The secretary adds a point outside the matches on the Team cup screen, where it is entered, then
+ * reads it on the board; staff are offered the Print kit under the score and a player is not. On a blind event the player has
+ * no Leaderboard, and the cup's own screen is where they still read it (asserted at the address the press was made at).
+ *
+ * The teams are the fixture's two flights, one session with one decided match (set-up by Prisma; the point is the thing
+ * pressed). A throwaway club, dropped in `finally`. Saves through the app, so the service worker is blocked. Two browser
+ * contexts, about 250 MB.
+ */
+test.describe("@redesign the cup on the leaderboard", () => {
+  test("a point added on the Team cup screen is read on the board's cup view; staff are offered Print, a player is not, and a blind event keeps the cup on its own screen", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    const mark = `zz-cup-board-${testInfo.project.name}`;
+    const club = await fixtureClub(mark);
+    const secretary = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    const member = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    try {
+      const { event, stages, players } = await fixtureEvent(club, "Autumn Cup", {
+        status: "live",
+        stages: [{ type: "Team Session", format: "Match Play", scoringBasis: "net" }],
+        players: 4,
+        flights: 2,
+        event: { format: "match", leaderboardVisibility: "public" },
+      });
+      // Set-up: the session's lineup announced, with one decided match (the first of each flight, read from the fixture).
+      await prisma.stage.update({ where: { id: stages[0].id }, data: { lineupPublished: true } });
+      const carrier = await prisma.group.create({ data: { eventId: event.id, stageId: stages[0].id, isCarrier: true, name: "Match Play — cup session", position: 10 } });
+      await prisma.match.create({
+        data: { eventId: event.id, stageId: stages[0].id, groupId: carrier.id, round: 1, playerAId: players[0].id, playerBId: players[2].id, teamAId: "", teamBId: "", holes: card("A"), scoreStatus: "confirmed" },
+      });
+
+      await fixtureSignIn(secretary, baseURL!, club, event.id);
+      const page = await secretary.newPage();
+      watchPageErrors(page, errors, "secretary");
+
+      // 1. Where it is entered: a point outside the matches, on the Team cup screen.
+      await page.goto(consoleUrl("/cup", "build"));
+      const other = page.getByRole("region", { name: "Other points" });
+      await other.getByLabel("Add a point").fill("Team net total");
+      await other.getByLabel("Worth").fill("1");
+      await other.getByRole("button", { name: "Add point" }).click();
+      await expect(other.getByText("Team net total · 1 point")).toBeVisible({ timeout: 20_000 });
+
+      // 2. The board, on a fresh load: the cup is the default board, so there are no tabs, and the point is on it.
+      const board = new LeaderboardPage(page);
+      await board.open("cup");
+      await expect(board.tabs(), "a team cup drew tabs for its own board").toHaveCount(0);
+      const cup = board.region().getByRole("region", { name: "The cup" });
+      await expect(cup.getByRole("list", { name: "Other points" })).toContainText("Team net total");
+      await expect(board.region().getByRole("link", { name: /^(The report so far|Final report)$/ })).toBeVisible();
+      await expect(board.region().getByRole("link", { name: "Print…" }), "staff are not offered the cup's print kit").toBeVisible();
+
+      // AT 320px: the cup view does not scroll the page sideways and the report and print links are inside the viewport.
+      await board.expectFitsAt320("the board's cup view", [
+        board.region().getByRole("link", { name: /^(The report so far|Final report)$/ }),
+        board.region().getByRole("link", { name: "Print…" }),
+      ]);
+
+      // 3. A player reads the same cup, without the print kit.
+      const { session } = await fixtureMember(event.id, `${mark}-p0@example.invalid`, players[0].name);
+      await fixtureSignInWith(member, baseURL!, session, event.id);
+      const phone = await member.newPage();
+      watchPageErrors(phone, errors, "player");
+      const theirs = new LeaderboardPage(phone);
+      await theirs.open("cup");
+      await expect(theirs.region().getByRole("region", { name: "The cup" }).getByRole("list", { name: "Other points" })).toContainText("Team net total");
+      await expect(theirs.region().getByRole("link", { name: "Print…" })).toHaveCount(0);
+      // Their menu has no Team cup door of its own while the board is open to them: the door is retired into Leaderboard
+      // (`nav-lifecycle.test.ts`, "a player on a blind event keeps the cup's board where it is"), and a cup's default board IS the cup.
+      // The menu's links keep the `stepper=1` preview only, so the door is read, not pressed.
+      const theirMenu = await openMenu(phone);
+      await expect(theirMenu.getByRole("link", { name: "Team cup", exact: true }), "a player's menu still lists a Team cup door beside the board").toHaveCount(0);
+      await expect(theirMenu.getByRole("link", { name: "Leaderboard", exact: true }), "a player's Leaderboard door is not in the menu").toHaveAttribute("href", /^\/leaderboard/);
+
+      // 4. A blind event: the player has no leaderboard, so the board is not theirs, and the cup is still read on the cup's screen.
+      await prisma.event.update({ where: { id: event.id }, data: { leaderboardVisibility: "staff" } });
+      await phone.goto(consoleUrl("/leaderboard?view=cup", "build"));
+      await expect(phone, "a blind event's player was shown the board").not.toHaveURL(/\/leaderboard/);
+      await phone.goto(consoleUrl("/cup", "build"));
+      await expect(phone, "a blind event's player was moved off the cup's own screen").toHaveURL(/\/cup\?/);
+      // Pressing the menu's Team cup door on a blind event stays on the cup, where the press was.
+      await (await openMenu(phone)).getByRole("link", { name: "Team cup", exact: true }).click();
+      await expect(phone, "the blind event's Team cup door left the cup's own screen").toHaveURL(/\/cup\?/);
+      await expect(phone).not.toHaveURL(/\/leaderboard/);
+      await expect(phone.getByRole("region", { name: "The cup" })).toBeVisible();
+    } finally {
+      await secretary.close();
+      await member.close();
+      await fixtureDrop(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
 });
