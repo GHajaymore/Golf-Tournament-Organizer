@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { carrierNamesFor } from "@/lib/services/match-carrier";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
@@ -397,13 +398,14 @@ export async function generateTeamMatches(stageId: string, replace = false): Pro
      * once and adopted. Scoped to `stageId: null` so it can never take a carrier
      * that already belongs to a different round.
      */
-    const groupName = `${stage.format} — Round ${stage.position + 1}`;
+    const carrierName = await carrierNamesFor(tx, eventId, stage);
+    const groupName = carrierName.name;
     let group = await tx.group.findFirst({ where: { eventId, stageId, isCarrier: true } });
     if (!group) {
       // Pre-column carrier — claims neither axis, so the name is the only
       // evidence it is one. Adopted onto both. See `matchCarrierGroup`.
       const byName = await tx.group.findFirst({
-        where: { eventId, name: groupName, stageId: null, isCarrier: false },
+        where: { eventId, name: carrierName.legacy, stageId: null, isCarrier: false },
       });
       if (byName) {
         group = await tx.group.update({

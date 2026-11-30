@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { CODE_WORDS } from "../src/lib/domain/code-shape";
+import { HomeScreen } from "./console/home";
 
 /**
  * A ROUND CODE THAT HAS TRAVELLED IS REISSUED — AND THE OLD ONE STOPS WORKING.
@@ -115,4 +116,60 @@ test("a round code is reissued, the old one is refused at the door and the new o
   expect(await atTheDoor(browser, baseURL!, fresh, somebody), "the reissued code is not taken at the door").toBe("in");
 
   expect(errors, "a screen threw").toEqual([]);
+});
+
+/**
+ * @redesign home: THE SAME REISSUE, ON HOME'S SHARE CARD (R10a). Round codes moved from the Event card to Home. The
+ * organizer reissues the round's code on the card, answers the ask-first confirm, and after a RELOAD the card shows the new
+ * code and not the old; then the old code is refused at the door and the new one is let in. The row is found by the code
+ * read from the fixture, inside `[data-share-card]`. Memory: one page for the organizer and one context at the door.
+ */
+test.describe("@redesign home reissuing a round code on the Share card", () => {
+  test("the new code is on the card after a reload, the old one is refused and the new one is let in", async ({ page, browser, baseURL }) => {
+    test.setTimeout(150_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    const home = new HomeScreen(page);
+    /** Home, opened afresh each time (a goto), and its Share card. */
+    const card = async () => {
+      await home.open();
+      return home.openShare();
+    };
+
+    let share = await card();
+    // A code to start from: the fixture's round may have none.
+    if (!(await code())) {
+      await home.roundCodes(share).getByRole("button", { name: "Reissue" }).first().click();
+      await home.roundCodes(share).getByRole("button", { name: "Make a code" }).first().click();
+      await expect.poll(code, { timeout: 20_000, message: "the round was not given a code" }).not.toBe("");
+      share = await card();
+    }
+    const old = await code();
+    expect(old, "the round's code is not eight characters").toMatch(/^[A-Z0-9]{8}$/);
+    const oldShown = `${old.slice(0, 4)}-${old.slice(4)}`;
+    const somebody = (await prisma.player.findFirstOrThrow({ where: { eventId: data.eventId, status: "confirmed" }, orderBy: { name: "asc" }, select: { name: true } })).name;
+    expect(await atTheDoor(browser, baseURL!, old, somebody), "CONTROL: the round's own code is not taken at the door").toBe("in");
+
+    // ASKED FIRST: one tap arms it and says who will be refused; nothing has changed until the second.
+    const row = home.codeRow(share, oldShown);
+    await expect(row, "the card has no row for the round's code").toHaveCount(1, { timeout: 20_000 });
+    await row.getByRole("button", { name: "Reissue" }).click();
+    await expect(row.getByText(`Players holding ${oldShown} will be refused, and its printed signs stop working.`)).toBeVisible();
+    expect(await code(), "one tap on Reissue changed the code without asking").toBe(old);
+    await row.getByRole("button", { name: `Stop ${oldShown}` }).click();
+    await expect.poll(code, { timeout: 20_000, message: "reissuing did not change the code" }).not.toBe(old);
+    const fresh = await code();
+    expect(fresh).toMatch(/^[A-Z0-9]{8}$/);
+
+    // The kept value, on a fresh load.
+    await page.reload();
+    await page.locator("[data-home-screen]").waitFor({ state: "attached" });
+    share = await home.openShare();
+    await expect(home.roundCodes(share), "the card does not show the new code").toContainText(`${fresh.slice(0, 4)}-${fresh.slice(4)}`);
+    await expect(home.roundCodes(share), "the card still shows the old code").not.toContainText(oldShown);
+
+    expect(await atTheDoor(browser, baseURL!, old, somebody), "a code that was reissued still lets somebody in").toContain(CODE_WORDS.opensNothing);
+    expect(await atTheDoor(browser, baseURL!, fresh, somebody), "the reissued code is not taken at the door").toBe("in");
+    expect(errors, "a screen threw").toEqual([]);
+  });
 });

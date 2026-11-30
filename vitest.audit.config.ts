@@ -28,5 +28,7 @@ export default defineConfig({
     // Loads .env before any test module is imported, so no audit file has to
     // remember to do it. See the doc block in that file.
     setupFiles: ["./vitest.audit.setup.ts"],
+    // One audit run per database at a time (B151): a session advisory lock held until teardown.
+    globalSetup: ["./vitest.audit.global-setup.ts"],
   },
 });

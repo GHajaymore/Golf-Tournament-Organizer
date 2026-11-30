@@ -45,7 +45,12 @@ export function AnnouncementsClient({
     }
     setRefusal(null);
     startTransition(async () => {
-      await addAnnouncement(title, body, pinned);
+      const res = await addAnnouncement(title, body, pinned);
+      // Said where the press was, and the words kept: a refused post must not be wiped.
+      if (!res.ok) {
+        setRefusal(res.error);
+        return;
+      }
       setTitle("");
       setBody("");
       setPinned(false);
@@ -142,7 +147,7 @@ export function AnnouncementsClient({
                 disabled={pending}
                 onClick={() => {
                   setRefusal(null);
-                  startTransition(() => toggleAnnouncementPin(a.id, !a.pinned));
+                  startTransition(() => toggleAnnouncementPin(a.id, !a.pinned).then((r) => { if (!r.ok) setRefusal(r.error); }));
                 }}
               >
                 <Icon name={a.pinned ? "ph-fill ph-push-pin" : "ph ph-push-pin"} />
@@ -160,7 +165,7 @@ export function AnnouncementsClient({
                 disabled={pending}
                 onConfirm={() => {
                   setRefusal(null);
-                  startTransition(() => removeAnnouncement(a.id));
+                  startTransition(() => removeAnnouncement(a.id).then((r) => { if (!r.ok) setRefusal(r.error); }));
                 }}
               />
             </div>

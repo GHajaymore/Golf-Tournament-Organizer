@@ -83,7 +83,9 @@ describe("the play-by dates and the flights are on exactly one of the Bracket an
     expect(page).toMatch(/knockoutSetupPlace\(\{ type: koStage\.type, format: koStage\.format, hasSavedSheet: false \}, told\.status\.family, shown\.has\("teeTimes"\)\) === "teeTimes"/);
     expect(page).toMatch(/\{!setupMoved && <KnockoutPlayByForm /);
     expect(page).toMatch(/mode === "flights" && !setupMoved && <BracketFlights /);
-    expect(page).toMatch(/data-knockout-setup-moved/);
+    // The pointer is drawn by the bracket's read half (R11: `BracketView`), which the page gives the same `setupMoved`.
+    expect(page).toMatch(/<BracketView[\s\S]*?setupMoved=\{setupMoved\}/);
+    expect(readSource("src", "components", "boards", "BracketView.tsx")).toMatch(/setupMoved && koStage && \(\s*<p data-knockout-setup-moved/);
   });
 
   it("a PLAYER keeps the Bracket's read-only flights: only staff move", () => {

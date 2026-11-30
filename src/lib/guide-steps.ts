@@ -442,7 +442,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "**Who plays together**: Random, Balanced handicap, Balanced skill, Seeded, or By position (once a round has been played). In a pairs event By position follows the pairs' own board, and partners always go out together.",
           "Choose the order off the tee and the group size (2, 3 or 4).",
-          "**Start**: One tee, **Split** (1st and 10th) or **Shotgun** (a group on every hole). Set **First tee** and **Interval**.",
+          "**Start**: One tee, **Split** (1st and 10th) or **Shotgun** (a group on every hole; a second group on a hole is 1A, 1B, and a third 1C). When any hole would get a third group (more than 36 groups on 18 holes, 18 on 9) the screen says how many holes do; it warns, it does not refuse. Set **First tee** and **Interval**.",
           "Players' pairing requests are kept together where possible (not in a draw by position); any that couldn't fit are listed.",
           "In a team round partners always go out together, and where sides play a match — a cup's four-balls or foursomes — both sides of each match share a group, so every group is one match.",
           "[[Save sheet]] keeps a draft. [[Save & publish]], then confirm [[Publish the tee sheet]]. Beside the confirm, a line such as **3 players have notices off. Tell them in person.** counts the players this round's alert cannot reach: nobody in their name has turned alerts on (a guest with no email, or a member with no email, can only be told on Today or in person). It is a count, never names.",

@@ -34,7 +34,7 @@ export interface FindGroup {
   /** Display time, "9:20 AM". */
   time: string;
   startHole: number;
-  half?: "A" | "B";
+  half?: string;
   playerIds: readonly string[];
 }
 

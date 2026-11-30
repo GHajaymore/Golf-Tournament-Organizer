@@ -50,7 +50,7 @@ import { laterTieHold, type Draws } from "@/lib/domain/knockout-ties";
 const laterTieRefusal = (...a: Parameters<typeof laterTieHold>) => laterTieHold(...a)?.said ?? null;
 import { resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
-import { groupByStandings, positionLookup } from "@/lib/domain/draw";
+import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
 import {
   survivorCount,
   survivors,
@@ -4341,5 +4341,68 @@ describe("taking a knockout result back, with a play-off for third, at every fie
       }
       if (n >= 4) expect(heldSeen, "no semi-final was ever held for the play-off: the cell never reached the case").toBeGreaterThan(0);
     });
+  }
+});
+
+/**
+ * A SHOTGUN, AT EVERY FIELD SIZE, HOLE COUNT AND GROUP SIZE — INCLUDING THE FIELDS PAST WHAT ONE HOLDS (B103).
+ *
+ * `startSlots` doubled the groups on a hole as A and B and nothing more, so a field of 148 on eighteen holes (37
+ * groups) put the 37th on "1B" with the 19th: two groups, one label, and a starter sending two foursomes to
+ * the same tee as if they were one. The Golf Pro's ruling (22 Nov): past 144 is not normal play, so a further
+ * group takes the next letter (C, D …) and the secretary is WARNED, never refused.
+ *
+ * Invariants, true in every cell (Rule 5.3a: a group starts at its own place and time, so a place that names two
+ * groups names neither):
+ *  - every label (hole + letter) is unique;
+ *  - every player is in exactly one group;
+ *  - holes used are 1..n, and a letter appears only where the field outgrows the course;
+ *  - the warning is given exactly when the field is more than two groups of four a hole.
+ */
+describe("a shotgun, at every field size, hole count and group size", () => {
+  const fields = [1, 2, 8, 18, 19, 36, 37, 72, 73, 144, 145, 148, 150, 288, 289];
+  for (const holes of [9, 18] as const) {
+    for (const size of [2, 3, 4]) {
+      for (const n of fields) {
+        it(`${n} players in groups of ${size} on ${holes} holes: every label is its own, every player in one group`, () => {
+          const players = Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Zed ${i + 1}`, handicap: i % 30 })) as Player[];
+          const groups = formGroups(players, "random", { mode: "perFlight", value: size });
+          const slots = startSlots(groups, "shotgun", { holes });
+
+          expect(slots.length).toBe(groups.length);
+          const labels = slots.map((s) => `${s.startHole}${s.half ?? ""}`);
+          expect(new Set(labels).size, `a start label appears twice with ${groups.length} groups on ${holes} holes`).toBe(labels.length);
+
+          const placed = groups.flatMap((g) => g.playerIds);
+          expect(placed.length).toBe(n);
+          expect(new Set(placed).size, "a player is in two groups").toBe(n);
+
+          for (const s of slots) {
+            expect(s.startHole).toBeGreaterThanOrEqual(1);
+            expect(s.startHole).toBeLessThanOrEqual(holes);
+          }
+          // A letter only where the course is outgrown, and then on every group (so "1" is never confused with "1A").
+          expect(slots.some((s) => s.half !== undefined)).toBe(groups.length > holes);
+          if (groups.length > holes) expect(slots.every((s) => s.half !== undefined)).toBe(true);
+          // The third group on a hole is C: the label past two is never B again.
+          if (groups.length > holes * 2) expect(slots.some((s) => s.half === "C")).toBe(true);
+
+          // Even spread: no hole gets a letter until every hole has the one before it (no C before every hole has A and B).
+          const countOf = (letter: string) => slots.filter((s) => s.half === letter).length;
+          for (const [prev, next] of [["A", "B"], ["B", "C"], ["C", "D"]]) {
+            if (countOf(next) > 0) expect(countOf(prev), `${next} before every hole had its ${prev}`).toBe(holes);
+          }
+
+          // The warning is measured from the groups the draw made: given when any hole gets a third group, and says how many.
+          const warning = shotgunOverWarning(groups.length, holes, n);
+          expect(warning !== "").toBe(groups.length > holes * 2);
+          if (warning) {
+            const thirds = Math.min(holes, groups.length - holes * 2);
+            expect(warning).toContain(`${thirds} ${thirds === 1 ? "hole" : "holes"} will have a third group`);
+            expect(countOf("C") + countOf("D") + countOf("E")).toBeGreaterThanOrEqual(thirds);
+          }
+        });
+      }
+    }
   }
 });

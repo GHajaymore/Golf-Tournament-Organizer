@@ -731,7 +731,9 @@ export function BracketClient({
   // for — the bracket was the tournament's first round.
   const inFlights = !!draws && draws.length > 0;
   const seededFrom = inFlights
-    ? "Each flight is its own knockout, seeded in order."
+    ? seeded.every((x) => !x)
+      ? "Each flight is its own knockout, drawn by lot."
+      : "Each flight is its own knockout, seeded in order."
     : straight
       ? "The whole field, seeded in order."
       : notYetPlayed
@@ -802,7 +804,7 @@ export function BracketClient({
     <>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <div>
-          <div className="page-kicker">Manage</div>
+          <div className="page-kicker">{readOnly ? "Overview" : "Manage"}</div>
           <h1 className="page-title">{bracketScreenName(readOnly)}</h1>
           <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
             {awaitingFlights

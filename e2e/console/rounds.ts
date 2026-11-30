@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { openScreen } from "./index";
+import { openFold, openScreen } from "./index";
 
 /**
  * ROUNDS & FORMATS, THE REDESIGNED SCREEN (R4), as a person drives it: a page object so every spec that ports a Rounds
@@ -51,6 +51,6 @@ export class RoundsScreen {
   /** Opens a round's More (the rest of its settings); they are in the page while it is closed. */
   async openMore(round: string): Promise<void> {
     const button = this.column(round).getByRole("button", { name: `More about ${round}` });
-    if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+    await openFold(button);
   }
 }

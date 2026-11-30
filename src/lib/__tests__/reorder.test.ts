@@ -122,7 +122,7 @@ describe("motion stays on data, not on chrome", () => {
    * previous board to have moved from.
    *
    * It is no longer correct, because the console leaderboard now polls — see
-   * `(app)/leaderboard/page.tsx`, where a static badge reading "Updating live"
+   * `(app)/leaderboard/default-board.tsx`, where a static badge reading "Updating live"
    * was replaced by the component that actually does it. So the table now
    * satisfies the same condition the list always did, and the motion belongs
    * there for exactly the same reason.
@@ -144,7 +144,7 @@ describe("motion stays on data, not on chrome", () => {
     // And the two pages that render them both mount the poller. Without this
     // the pair above is satisfied by animation on a board nothing refreshes,
     // which is the failure the original version of this test was guarding.
-    for (const page of ["src/app/(app)/leaderboard/page.tsx", "src/components/PublicBoard.tsx"]) {
+    for (const page of ["src/app/(app)/leaderboard/default-board.tsx", "src/components/PublicBoard.tsx"]) {
       expect(
         readSource(page),
         `${page} renders an animated board but nothing updates it in place`,
