@@ -69,7 +69,7 @@ import { cutFeederOf, cutAfterRound } from "@/lib/domain/cut-ready";
 import { countbackCardsFor } from "@/lib/services/course-resolution";
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/domain/match-cards";
-import { aggregateStroke, isRanked, type StrokeCard } from "@/lib/domain/stroke-agg";
+import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from "@/lib/domain/stroke-agg";
 import { resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn } from "@/lib/domain/stroke-countback";
@@ -3202,7 +3202,7 @@ describe("an upstream edit to the field, every family × every step (J12)", () =
   type Want = "open" | "warn" | "redraw" | "refuse";
   const STEPS: FieldStep[] = ["before-draw", "after-draw", "after-scores", "completed"];
   const FAMILIES = Object.keys(STATUS_FAMILIES) as Family[];
-  /** No published sheet: Round 1's first card closes late entries (PR A's rule). */
+  /** No published sheet: Round 1's first card closes a round robin's late entries (PR A); a medal's wait for a closed round (B152-b). */
   const CLOCK = { lastTee: null, now: { day: "2026-11-29", minutes: 8 * 60 } };
   const FLIGHTED: Family[] = ["stroke", "stableford", "roundRobinFlights"];
 
@@ -3222,7 +3222,9 @@ describe("an upstream edit to the field, every family × every step (J12)", () =
             }
           : base.knockout,
     };
-    const played = (x: TournamentFacts): TournamentFacts => ({ ...x, rounds: x.rounds.map((r, i) => (i === 0 ? { ...r, hasResult: true } : r)) });
+    // Stroke play and Stableford leave the day-of window only when a round is CLOSED (B152-b, Golf Pro Q2): the first card closes nothing there.
+    const prize = family === "stroke" || family === "stableford";
+    const played = (x: TournamentFacts): TournamentFacts => ({ ...x, rounds: x.rounds.map((r, i) => (i === 0 ? { ...r, hasResult: true, closed: prize ? true : r.closed } : r)) });
     switch (step) {
       case "before-draw":
         // A casual round is created live, and never locked (8.2); everything else is still being set up.
@@ -3383,12 +3385,119 @@ describe("an upstream edit to the field, every family × every step (J12)", () =
           if (!s.open) expect(fieldChangeAllowed(facts, "add-to-flight").ok, `${at} (with a flight)`).toBe(false);
           // Nobody else's flight is a placement's business: moving a placed player stays locked after launch.
           expect(fieldChangeAllowed(facts, "move-flight").ok, `${at} (a move)`).toBe(false);
-          // After the cut no correction gives a place; every other refusal here is the committee's to open.
+          // After the cut, or a finished round, no correction gives a place (B152-b, F2); the committee's correction opens only
+          // the case where Round 1 has not finished but a later round has begun (he can still be let out late).
           const withCorrection = { ...facts, correction: { scope: "field" as const } };
-          expect(fieldChangeAllowed(withCorrection, "place-in-flight").ok, `${at} (a correction)`).toBe(s.open || !/cut/.test(s.what));
+          expect(fieldChangeAllowed(withCorrection, "place-in-flight").ok, `${at} (a correction)`).toBe(s.open || /never closed/.test(s.what));
+          // PLACE FOR THE REMAINING ROUNDS: only a finished round with another left, in stroke play (Stableford waits for B152-c),
+          // and a made cut or a round not yet finished never.
+          const remainingOpen = family === "stroke" && s.what === "Round 1 closed";
+          expect(fieldChangeAllowed(facts, "place-remaining").ok, `${at} (remaining rounds)`).toBe(remainingOpen);
+          expect(fieldChangeAllowed(withCorrection, "place-remaining").ok, `${at} (remaining rounds, a correction)`).toBe(remainingOpen);
         }
       }
     }
+  });
+});
+
+/**
+ * B152-b, THE SINK CELL: a late entrant placed for the remaining rounds of a three-round medal, asked of the standings'
+ * own decision (`aggregateStroke` → `noReturnRound` → `isRanked`). Held to "no total, no place, round places intact,
+ * cut unaffected" (the Golf Pro's cell, 29 Nov 2026) and worked by ANOTHER ROUTE: the expected figures below are hand
+ * arithmetic from decimal indexes (Rules of Golf, Rule 3.3a: the winner completes ALL rounds in the fewest strokes; the
+ * allowance is taken of the EXACT course handicap and rounded once), never read off the code under test.
+ *
+ * Tees: Course Rating 71.4, Slope 128, par 72. Course handicap exact = index × 128/113 + (71.4 − 72); × 0.95; rounded once.
+ *
+ *   index   exact     × 0.95    strokes
+ *   8.4     8.915     8.469     8
+ *   11.9    12.880    12.236    12
+ *   14.7    16.051    15.249    15
+ *   17.6    19.336    18.369    18
+ *   21.3    23.527    22.351    22
+ *   28.9    32.136    30.529    31      (rounding the course handicap first would give 30: the control)
+ *
+ * Round 1 is CLOSED; P6 has no card for it (placed for the remaining rounds) and plays Round 2.
+ */
+describe("a late entrant placed for the remaining rounds holds no total and no place, at every cut size", () => {
+  const INDEX = [8.4, 11.9, 14.7, 17.6, 21.3, 28.9];
+  /** By hand, from the table above. */
+  const STROKES = [8, 12, 15, 18, 22, 31];
+  const GROSS_R1 = [81, 84, 90, 90, 99];
+  const GROSS_R2 = [80, 88, 86, 95, 95, 100];
+  /** Net by hand: gross − strokes. R1: 73 72 75 72 77. R2: 72 76 71 77 73 69. */
+  const NET_TOTAL = [145, 148, 146, 149, 150];
+  const CARD = { pars: new Array(18).fill(4) as number[], holeDifficulty: Array.from({ length: 18 }, (_, i) => i + 1) };
+  /** Eighteen holes of four, with the strokes over par 72 spread from the first hole on. */
+  const holes = (total: number): number[] => Array.from({ length: 18 }, (_, i) => 4 + Math.floor((total - 72) / 18) + (i < (total - 72) % 18 ? 1 : 0));
+  const cardOf = (i: number, stageId: string, gross: number): StrokeCard => ({ playerId: `p${i + 1}`, stageId, strokes: holes(gross), finished: true });
+  const optionsFor = (strokes: number[]) => ({
+    courseFor: () => CARD,
+    handicapFor: (playerId: string) => strokes[Number(playerId.slice(1)) - 1],
+    holeStrokesReceived,
+    stablefordPointsForHole,
+    allocationHoles,
+  });
+  const CLOSED = [{ id: "r1", holesOwed: 18 }];
+
+  it("the figures worked from the decimal indexes are the strokes the sink is given (the by-hand table)", () => {
+    INDEX.forEach((idx, i) => {
+      const exact = (idx * 128) / 113 + (71.4 - 72);
+      expect(Math.round(exact * 0.95), `index ${idx}`).toBe(STROKES[i]);
+    });
+    // The control: rounding the course handicap first (32 × 0.95 = 30.4) would give the 28.9 player 30, not 31.
+    expect(Math.round(Math.round((28.9 * 128) / 113 + (71.4 - 72)) * 0.95)).toBe(30);
+  });
+
+  it("P6 has no total and no place; the other five's order is the strokes summed by hand", () => {
+    const cards = [
+      ...GROSS_R1.map((g, i) => cardOf(i, "r1", g)),
+      ...GROSS_R2.map((g, i) => cardOf(i, "r2", g)),
+    ];
+    const agg = aggregateStroke(cards, optionsFor(STROKES));
+    const rows = [...agg.entries()].map(([id, a]) => ({ id, a, missed: noReturnRound(a, CLOSED, { stableford: false, league: false }) }));
+    const p6 = rows.find((r) => r.id === "p6")!;
+    expect(p6.missed, "P6 missed Round 1").toBe("r1");
+    for (const r of rows.filter((x) => x.id !== "p6")) expect(r.missed, `${r.id} played Round 1`).toBeNull();
+    const ranked = rows.filter((r) => isRanked(r.a) && r.missed === null).sort((x, y) => netOf(x.a) - netOf(y.a));
+    expect(ranked.map((r) => r.id)).toEqual(["p1", "p3", "p2", "p4", "p5"]);
+    expect(ranked.map((r) => netOf(r.a))).toEqual([145, 146, 148, 149, 150]);
+    expect(ranked.map((r) => netOf(r.a))).toEqual([...NET_TOTAL].sort((a, b) => a - b));
+    // His own played round is a normal card: Round 2 net 69 by hand.
+    expect(100 - STROKES[5]).toBe(69);
+  });
+
+  it("his Round 2 place among Round 2's own cards is the hand ranking (he wins the round)", () => {
+    const r2 = aggregateStroke(GROSS_R2.map((g, i) => cardOf(i, "r2", g)), optionsFor(STROKES));
+    const order = [...r2.entries()].sort((x, y) => netOf(x[1]) - netOf(y[1])).map(([id]) => id);
+    // By hand: R2 nets p1 72, p2 76, p3 71, p4 77, p5 73, p6 69.
+    expect(order).toEqual(["p6", "p3", "p1", "p5", "p2", "p4"]);
+  });
+
+  for (const size of [1, 2, 3, 5]) {
+    it(`the cut line is the same with or without him: top ${size} out of the five who played Round 1`, () => {
+      const cards = [...GROSS_R1.map((g, i) => cardOf(i, "r1", g)), ...GROSS_R2.map((g, i) => cardOf(i, "r2", g))];
+      const agg = aggregateStroke(cards, optionsFor(STROKES));
+      const order = (ids: string[]) => ids.filter((id) => isRanked(agg.get(id)!) && noReturnRound(agg.get(id)!, CLOSED, { stableford: false, league: false }) === null).sort((x, y) => netOf(agg.get(x)!) - netOf(agg.get(y)!));
+      const rule: CutRule = { scope: "overall", mode: "count", count: size, percent: 50 };
+      const without = survivors(order(["p1", "p2", "p3", "p4", "p5"]).map((id) => ({ id })), rule);
+      const withHim = survivors(order(["p1", "p2", "p3", "p4", "p5", "p6"]).map((id) => ({ id })), rule);
+      expect([...withHim].sort(), `count ${size}`).toEqual([...without].sort());
+      expect(withHim.has("p6")).toBe(false);
+      // And a percentage cut is the same: the line is sized against ranked rows only.
+      const pct: CutRule = { scope: "overall", mode: "percent", count: 0, percent: 40 };
+      expect([...survivors(order(["p1", "p2", "p3", "p4", "p5", "p6"]).map((id) => ({ id })), pct)].sort()).toEqual([...survivors(order(["p1", "p2", "p3", "p4", "p5"]).map((id) => ({ id })), pct)].sort());
+    });
+  }
+
+  it("CONTROL: a short card in the closed round is also no return (Rule 3.3c), and a Stableford board is not unranked here", () => {
+    const short: StrokeCard = { playerId: "p6", stageId: "r1", strokes: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, null, null, null, null, null, null], finished: true };
+    const a = aggregateStroke([short], optionsFor(STROKES)).get("p6")!;
+    expect(noReturnRound(a, CLOSED, { stableford: false, league: false })).toBe("r1");
+    expect(noReturnRound(a, CLOSED, { stableford: true, league: false })).toBeNull();
+    // A full card is not a no-return.
+    const full = aggregateStroke([cardOf(0, "r1", 81)], optionsFor(STROKES)).get("p1")!;
+    expect(noReturnRound(full, CLOSED, { stableford: false, league: false })).toBeNull();
   });
 });
 

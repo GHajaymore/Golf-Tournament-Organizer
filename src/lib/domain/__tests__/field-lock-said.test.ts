@@ -47,9 +47,9 @@ const EXPECTED: Record<string, string> = {
   // A league's field changes week to week by nature. (A casual round's field is not locked at all:
   // "Casual: locks none", 8.2 — state machine PR 9b, asserted below.)
   "league live": OPEN,
-  // The first card is in and no sheet gives a closing time: late entries are closed, the lock stands as it is.
-  "stroke liveWithResult": LIVE,
-  "stableford liveWithResult": LIVE,
+  // The first card is in and no sheet gives a closing time: in stroke play and Stableford late entries stay open until a round is closed (B152-b, Golf Pro Q2).
+  "stroke liveWithResult": OPEN,
+  "stableford liveWithResult": OPEN,
   // A round robin takes a late entrant only with a flight.
   "roundRobinFlights live": OPEN_WITH_FLIGHT,
   // The draw IS the field: nobody is added, so the lock stays as it was.

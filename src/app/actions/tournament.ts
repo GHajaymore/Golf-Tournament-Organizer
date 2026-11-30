@@ -1939,7 +1939,7 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
   const refused = await fieldRefusal(eventId, change);
   if (refused) return { ok: false, error: refused };
 
-  if (change === "place-in-flight") {
+  if (change === "place-in-flight" || change === "place-remaining") {
     /**
      * A PLACEMENT DISCARDS ONLY WHAT THE REPAIR DELETES (B152): this player's own Round Robin matches, and nothing in a
      * stroke or Stableford event. The event-wide scored count over-asked it into a dead end (Flights lists no unplaced
@@ -2029,10 +2029,16 @@ async function cardOnOtherTees(
  * player is the Flights board's act and stays locked after launch. After
  * launch it is open in stroke play and Stableford until play has begun, and it
  * moves nobody else (the one field rule, "place-in-flight", asked in `intoFlight`).
+ *
+ * `remainingRounds === true` is the OTHER press (B152-b): "Place for the remaining rounds", for somebody who missed a round
+ * the Committee has closed. It is a different change to the one rule ("place-remaining"), open only while a round is finished
+ * and another is left; the ordinary press is refused in those words and never reaches it. A public endpoint, so anything but
+ * the boolean `true` (the string "true" included) is the ordinary press.
  */
-export async function placeInFlight(playerId: string, groupId: string): Promise<MovePlayerResult> {
+export async function placeInFlight(playerId: string, groupId: string, remainingRounds?: unknown): Promise<MovePlayerResult> {
   const eventId = await requireStaffEvent();
   if (typeof playerId !== "string" || typeof groupId !== "string") return { ok: false, error: "Choose a player and a flight." };
+  const remaining = remainingRounds === true;
   const player = await prisma.player.findFirst({ where: { id: playerId, eventId }, select: { groupId: true, status: true, name: true } });
   if (!player) return { ok: false, error: "Player not found in this tournament." };
   if (player.status !== "confirmed") return { ok: false, error: `${player.name} isn’t in the field.` };
@@ -2040,11 +2046,28 @@ export async function placeInFlight(playerId: string, groupId: string): Promise<
   // A flight of THIS tournament, named for the record ("Flight 2", as the field table names it).
   const flight = await prisma.group.findFirst({ where: { id: groupId, eventId, isCarrier: false }, select: { name: true } });
   if (!flight) return { ok: false, error: "Flight not found in this tournament." };
-  const res = await intoFlight(eventId, playerId, groupId, false, "place-in-flight");
+  const res = await intoFlight(eventId, playerId, groupId, false, remaining ? "place-remaining" : "place-in-flight");
   if (!res.ok) return res;
-  await logAudit(eventId, "placed", `${player.name} was placed in ${flight.name.trim() || "a flight"}.`);
+  const where = flight.name.trim() || "a flight";
+  if (remaining) {
+    // The record names the rounds he did not play, so the Committee's discretion is on the page (B152-b).
+    const missed = await closedRoundsWithoutACard(eventId, playerId);
+    await logAudit(eventId, "placed", `${player.name} was placed in ${where} for the remaining rounds${missed.length ? ` (did not play ${missed.join(", ")})` : ""}.`);
+    return { ...res, said: `${player.name} is in ${flight.name.trim() || "the flight"} for the rounds left. Put them in a group on the Tee sheet.` };
+  }
+  await logAudit(eventId, "placed", `${player.name} was placed in ${where}.`);
   // Placing in a flight is not a tee time (B152): the tee sheet is not touched, so say where they go next.
   return { ...res, said: `${player.name} is in ${flight.name.trim() || "the flight"}. Put them in a group on the Tee sheet.` };
+}
+
+/** The labels of the playing rounds the Committee has closed that this player holds no card in (B152-b): the rounds he missed. */
+async function closedRoundsWithoutACard(eventId: string, playerId: string): Promise<string[]> {
+  const [stages, cards] = await Promise.all([
+    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, closedAt: true } }),
+    prisma.scorecard.findMany({ where: { eventId, playerId }, select: { stageId: true, strokes: true } }),
+  ]);
+  const played = new Set(cards.filter((c) => /[1-9]/.test(c.strokes)).map((c) => c.stageId));
+  return stages.filter((st) => isPlayingRound(st.type) && st.closedAt && !played.has(st.id)).map((st) => roundLabel(stages, st.id) || "a round");
 }
 
 export async function regenGroups(

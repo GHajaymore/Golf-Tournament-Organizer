@@ -324,6 +324,18 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     ],
   },
   {
+    id: "joined-late",
+    question: "I joined after a round was finished. What counts?",
+    href: "/me/events",
+    steps: [
+      "Your {organizer} can put you in for the rounds left.",
+      "Each round you play counts in that round's own results.",
+      "You can win a round on its own.",
+      "You have no total, so no cut and no overall place.",
+      "The board shows Not ranked, didn't play Round 1. It is never DQ.",
+    ],
+  },
+  {
     id: "weeks",
     question: "How do I say which league weeks I'm playing?",
     href: "/me/calendar",

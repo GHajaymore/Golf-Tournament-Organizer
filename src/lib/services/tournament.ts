@@ -35,6 +35,7 @@ import {
   aggregateStroke,
   chargedHoles,
   emptyAgg,
+  noReturnRound,
   isRanked,
   netOf,
   type StrokeAgg,
@@ -2342,10 +2343,10 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
    * hole (`a-short-card-is-judged-by-its-own-format.audit.test.ts`).
    */
   const holesOwedIn = new Map(strokeRounds.map((s) => [s.id, holesToComplete(s)]));
+  // The decision is `noReturnRound` (domain/stroke-agg.ts), so the matrix holds it and no screen can decide it again.
+  const closedWithHolesOwed = closedRoundIds.map((id) => ({ id, holesOwed: holesOwedIn.get(id) ?? 1 }));
   const missedClosedRoundId = (a: StrokeAgg): string | null =>
-    stableford
-      ? null
-      : (closedRoundIds.find((id) => (a.holesPlayedByStage.get(id) ?? 0) < (holesOwedIn.get(id) ?? 1)) ?? null);
+    noReturnRound(a, closedWithHolesOwed, { stableford, league: event.playKind === "league" });
   const missedAClosedRound = (a: StrokeAgg): boolean => missedClosedRoundId(a) !== null;
   /**
    * The closed round to NAME, whatever the board ranks on (2026-10-08, grid
