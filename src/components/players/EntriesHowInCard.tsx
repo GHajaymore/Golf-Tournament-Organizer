@@ -4,6 +4,7 @@ import { saveTournamentSettings } from "@/app/actions/settings";
 import type { TournamentSettings } from "@/lib/tournament-settings";
 import { Icon } from "../Icon";
 import { StickySave } from "../StickySave";
+import { blockSave } from "../event/event-save-plan";
 import { EntriesHowIn, EntriesWeeklySignUp } from "./EntriesHowIn";
 
 /**
@@ -33,7 +34,7 @@ export function EntriesHowInCard({
   const save = () => {
     setError("");
     startTransition(async () => {
-      const result = await saveTournamentSettings(form);
+      const result = await saveTournamentSettings(blockSave(form, "howIn"));
       if (!result.ok) {
         setError(result.error ?? "Couldn't save.");
         return;
