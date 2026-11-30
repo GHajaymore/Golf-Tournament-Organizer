@@ -182,7 +182,8 @@ test.describe("a guest in messages and notices", () => {
       const PRESS = { timeout: 20_000 };
       const today = async () => {
         await g.goto(`/me?bust=${Date.now()}`);
-        await expect(g.getByText("Get tee-time alerts"), "Today has not drawn the tee-time alerts card").toBeAttached({ timeout: 30_000 });
+        // The card reads "Get tee-time alerts" while off and "Tee-time alerts are on." while on: a reload after Turn on shows the second.
+        await expect(g.getByText(/Get tee-time alerts|Tee-time alerts are on\./).first(), "Today has not drawn the tee-time alerts card or its on line").toBeAttached({ timeout: 30_000 });
         // Today keeps the toggle behind its ONE "More: …" extender when there is more to show: open
         // that one, by its words (as tee-time-alerts.spec does). Pressing every closed <summary> on the
         // page pressed hidden ones too, and a press on a hidden control never ends.

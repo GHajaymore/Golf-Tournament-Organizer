@@ -169,7 +169,7 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
 
   await test.step("each side's card", async () => {
     for (const side of SIDES) {
-      await open(page, "/entry", page.getByRole("button", { name: "Full card" }).or(page.getByLabel(`${side.name}, hole 1, par ${MEDAL_PARS[0]}`)));
+      await open(page, "/entry", page.getByRole("button", { name: "Full card" }).or(page.getByLabel(`${side.name}, hole 1, par ${MEDAL_PARS[0]}`)).first());
       const full = page.getByRole("button", { name: "Full card" });
       if (await full.count()) await full.click();
       for (const [i, strokes] of card(side.gross - PAR).entries()) {

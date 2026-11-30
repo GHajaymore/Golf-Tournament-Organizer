@@ -173,7 +173,8 @@ test("Score entry asks for the card, refuses one no course plays beside the butt
       expect(row.customStrokeIndex).toBe(JSON.stringify(SI));
       expect(row.customYards).toBe(JSON.stringify(YARDS));
       expect(row.course).toBe(`${mark} Rowan Hill`);
-      await openEntry(page, page.locator("tr.sc-par").first().locator("td").first());
+      // A net medal, not a match: its entry draws the Hole by hole / Full card switch (the Par row is a match card's).
+      await openEntry(page, page.getByRole("button", { name: "Hole by hole" }).or(page.locator("tr.sc-par").first().locator("td").first()).first());
       await expect(page.getByText("Set up this course"), "Score entry still asks for a card it has").toHaveCount(0);
     });
   } finally {

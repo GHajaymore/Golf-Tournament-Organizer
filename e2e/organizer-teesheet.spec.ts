@@ -113,7 +113,7 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
       // Signed in as her: her Board tab marks her own row. Not Today's leaders
       // tiles — before anybody has a place Today hangs no leaders at all
       // (2026-10-10), so they cannot prove whose phone this is.
-      await open(member, "/me/board", member.getByRole("heading", { name: /Prizes/ }));
+      await open(member, "/me/board", member.locator("main").getByText(/Quayle/i).first());
       await expect(member.locator("main")).toContainText(/Quayle/i);
       await open(member, "/me", member.locator('nav[aria-label="Sections"]'));
       await expect(member.locator("main")).not.toContainText(/Group \d+ · \d/);
