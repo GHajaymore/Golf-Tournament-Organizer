@@ -83,7 +83,7 @@ describe("which screens show", () => {
   });
 
   it("one key per screen of phase 1's list, and no other", () => {
-    expect([...SCREEN_KEYS]).toEqual(["home", "event", "rounds", "players", "prizes", "teeTimes", "scoreEntry", "leaderboard", "results", "money", "events", "members", "courses", "clubSettings"]);
+    expect([...SCREEN_KEYS]).toEqual(["home", "event", "rounds", "players", "prizes", "teeTimes", "scoreEntry", "leaderboard", "results", "money", "events", "members", "courses", "clubSettings", "messages"]);
     expect(Object.keys(CONSOLE_SCREENS).sort()).toEqual([...SCREEN_KEYS].sort());
     expect(Object.keys(ROOMS).sort()).toEqual([...SCREEN_KEYS].sort());
   });
@@ -213,9 +213,9 @@ describe("a door moves only when every job behind it has a home its people may o
         checked++;
       }
     }
-    // Fifteen doors, 30 role-and-door pairs (R12 added closing a round): a sweep over nothing would pass everything above.
-    expect(Object.keys(DOOR_JOBS)).toHaveLength(15);
-    expect(checked).toBe(30);
+    // Sixteen doors, 32 role-and-door pairs (R12 added closing a round, R13 the announcements): a sweep over nothing would pass everything above.
+    expect(Object.keys(DOOR_JOBS)).toHaveLength(16);
+    expect(checked).toBe(32);
   });
 
   it("the old doors name every role that may open them today (only a player's own group games are kept back)", () => {
@@ -276,6 +276,32 @@ describe("a door moves only when every job behind it has a home its people may o
   it("a player's own door to their group's games is not a door any row may take (step 3 §4.4)", () => {
     expect(DOOR_JOBS["/group-games"].player).toBeUndefined();
     expect(relocate({ href: "/group-games", role: "player" }, ALL)).toBe("/group-games");
+  });
+});
+
+describe("the announcements door moves into Messages' tab (R13)", () => {
+  const MESSAGES = new Set<ScreenKey>(["messages"]);
+  const move = MOVES.find((m) => m.from === "/announcements");
+
+  it("staff are sent to the tab, and with nothing shown the door is exactly as it was", () => {
+    for (const role of ["admin", "assistant"] as const) {
+      expect(relocate({ href: "/announcements", role }, MESSAGES), role).toBe("/messages?tab=announcements");
+      expect(relocate({ href: "/announcements", role }, NO_MERGES), role).toBe("/announcements");
+      // Every other screen shown but not Messages: the door still stays (it needs ITS room).
+      expect(relocate({ href: "/announcements", role }, new Set<ScreenKey>(["home", "event"])), role).toBe("/announcements");
+    }
+  });
+
+  it("a player has no such door: nobody may relocate it for them", () => {
+    expect(DOOR_JOBS["/announcements"].player).toBeUndefined();
+    expect(relocate({ href: "/announcements", role: "player" }, ALL)).toBe("/announcements");
+  });
+
+  it("the move houses the one job the door holds and leads into a room its roles may open", () => {
+    expect(move, "no move for /announcements").toBeDefined();
+    expect(unhousedJobs(move!)).toEqual([]);
+    expect(roomRefusals(move!)).toEqual([]);
+    expect(roomOf("/messages?tab=announcements")).toBe("messages");
   });
 });
 
