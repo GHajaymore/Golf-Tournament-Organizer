@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { postRefusal, canPost } from "../announcement-post";
+import {
+  postRefusal,
+  canPost,
+  cleanAnnouncement,
+  cleanAnnouncementId,
+  cleanPinFlag,
+  ANNOUNCEMENT_BODY_MAX,
+  ANNOUNCEMENT_TITLE_MAX,
+} from "../announcement-post";
 
 describe("when an announcement can be posted", () => {
   it("lets a titled post through, with or without a message", () => {
@@ -58,5 +66,49 @@ describe("what it says when it refuses", () => {
       expect(why, `refused ${JSON.stringify({ title, body })} with no reason`).toBeTruthy();
       expect(why!.length).toBeGreaterThan(10);
     }
+  });
+});
+
+describe("the boundary: what arrives from a browser (B153)", () => {
+  const NOT_UNDERSTOOD = "That request was not understood. Reload the page and try again.";
+
+  it("accepts a good post, trimmed, with the pin defaulting to off", () => {
+    expect(cleanAnnouncement("  Frost delay ", " First tee 9:30 ", undefined)).toEqual({
+      ok: true,
+      value: { title: "Frost delay", body: "First tee 9:30", pinned: false },
+    });
+    expect(cleanAnnouncement("Frost delay", "", true)).toEqual({ ok: true, value: { title: "Frost delay", body: "", pinned: true } });
+  });
+
+  it("holds the title to 120 and the message to 2000 characters, counted after trimming", () => {
+    expect(ANNOUNCEMENT_TITLE_MAX).toBe(120);
+    expect(ANNOUNCEMENT_BODY_MAX).toBe(2000);
+    expect(cleanAnnouncement("t".repeat(120), "b".repeat(2000), false).ok).toBe(true);
+    expect(cleanAnnouncement(`  ${"t".repeat(120)}  `, "", false).ok).toBe(true);
+    expect(cleanAnnouncement("t".repeat(121), "", false)).toEqual({
+      ok: false,
+      error: "The title is at most 120 characters; this one is 121. Move the detail into the message.",
+    });
+    expect(cleanAnnouncement("Frost delay", "b".repeat(2001), false)).toEqual({
+      ok: false,
+      error: "The message is at most 2000 characters; this one is 2001. Shorten it, or post it as two notices.",
+    });
+    // The composer asks the same question, so it says the same thing before the press goes anywhere.
+    expect(postRefusal("t".repeat(121), "")).toBe("The title is at most 120 characters; this one is 121. Move the detail into the message.");
+  });
+
+  it("refuses anything that is not a string title, a string message and a boolean pin, in words", () => {
+    for (const args of [[undefined, "", false], [null, "", false], [5, "", false], [{}, "", false], ["T", null, false], ["T", ["x"], false], ["T", "", "true"], ["T", "", 0]] as unknown[][]) {
+      expect(cleanAnnouncement(args[0], args[1], args[2]), JSON.stringify(args)).toEqual({ ok: false, error: NOT_UNDERSTOOD });
+    }
+  });
+
+  it("checks an id and a pin flag for pinning and taking down", () => {
+    expect(cleanAnnouncementId("cabc123")).toEqual({ ok: true, value: "cabc123" });
+    for (const bad of [undefined, null, 7, {}, "", "  ", "x".repeat(65)]) {
+      expect(cleanAnnouncementId(bad), String(bad)).toEqual({ ok: false, error: NOT_UNDERSTOOD });
+    }
+    expect(cleanPinFlag(true)).toEqual({ ok: true, value: true });
+    expect(cleanPinFlag("true")).toEqual({ ok: false, error: NOT_UNDERSTOOD });
   });
 });

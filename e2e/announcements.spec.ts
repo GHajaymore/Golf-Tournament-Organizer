@@ -82,6 +82,21 @@ test("a notice is posted, pinned above a player's round, unpinned and deleted �
     await expect(desk.locator("#announcement-refusal"), "a notice with no title is not refused in words").toBeVisible();
     expect(await prisma.announcement.count({ where: { eventId: data.eventId } }), "CONTROL: a notice with no title was posted").toBe(before);
 
+    // ── a title past 120 characters: refused in words, the words kept, nothing posted (B153) ──
+    // Written without a local Playwright run (none on the desktop); the round's CI is its first run.
+    const longTitle = `${MARK} ${"x".repeat(121 - MARK.length - 1)}`;
+    expect(longTitle).toHaveLength(121);
+    await desk.getByLabel("Title").fill(longTitle);
+    await desk.getByRole("button", { name: "Post", exact: true }).click();
+    await expect(
+      desk.locator("#announcement-refusal"),
+      "a title of 121 characters is not refused in words",
+    ).toHaveText("The title is at most 120 characters; this one is 121. Move the detail into the message.");
+    await expect(desk.getByLabel("Title"), "the refused title was wiped").toHaveValue(longTitle);
+    await expect(desk.getByText("Posted", { exact: true }), "Posted is said beside a refusal").toHaveCount(0);
+    await expect(desk.getByText(longTitle, { exact: true }), "the refused notice is in the list").toHaveCount(0);
+    expect(await prisma.announcement.count({ where: { eventId: data.eventId } }), "CONTROL: a 121-character title was posted").toBe(before);
+
     // ── posted, not pinned: below the card ──────────────────────────────────
     await desk.getByLabel("Title").fill(TITLE);
     await desk.getByRole("button", { name: "Post", exact: true }).click();
