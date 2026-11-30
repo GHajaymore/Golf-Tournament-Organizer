@@ -115,7 +115,7 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
       // (2026-10-10), so they cannot prove whose phone this is.
       await open(member, "/me/board", member.locator("main").getByText(/Quayle/i).first());
       await expect(member.locator("main")).toContainText(/Quayle/i);
-      await open(member, "/me", member.locator('nav[aria-label="Sections"]'));
+      await open(member, "/me", member.locator("main").getByText(/your card|start my card/i).first());
       await expect(member.locator("main")).not.toContainText(/Group \d+ · \d/);
     });
 
@@ -132,7 +132,7 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
         await expect(page.getByText("Saved as a draft — this is the sheet you saved.")).toBeVisible();
       }).toPass({ timeout: 20_000 });
       // A draft is the secretary's: the member still sees nothing.
-      await open(member, "/me", member.locator('nav[aria-label="Sections"]'));
+      await open(member, "/me", member.locator("main").getByText(/your card|start my card/i).first());
       await expect(member.locator("main")).not.toContainText(/Group \d+ · \d/);
     });
 
