@@ -97,6 +97,17 @@ export function roundLabel(stages: readonly NumberedStage[], stageId: string): s
 }
 
 /**
+ * A ROUND'S NAME IN ITS OWN SEASON'S WORD: a club league's rounds are weeks, so
+ * "Week 3"; everything else "Round 3". The same count as `roundLabel` (and so the
+ * same number the league's own screens show), only the word differs. Empty for a
+ * stage the field does not play, as `roundLabel` is.
+ */
+export function roundOrWeekLabel(stages: readonly NumberedStage[], stageId: string, league: boolean): string {
+  const n = roundNumber(stages, stageId);
+  return n > 0 ? `${league ? "Week" : "Round"} ${n}` : "";
+}
+
+/**
  * "Round 3 — Match Play", with whatever the screen wants after the number.
  *
  * The suffix is dropped when it is empty, so a round with no format set reads

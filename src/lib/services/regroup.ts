@@ -76,12 +76,30 @@ export async function scoredMatchCount(eventId: string): Promise<number> {
  * Round numbers are chosen per stage as the first round in which neither side
  * is already playing, so nobody ends up in two matches at once.
  */
-export async function repairPlayerPairings(eventId: string, playerId: string): Promise<void> {
-  const player = await prisma.player.findFirst({
+export async function repairPlayerPairings(
+  eventId: string,
+  playerId: string,
+  /**
+   * B145: a MOVE made in the same transaction as the repair, so a busy lock refuses it whole: nothing is written and the
+   * retry starts from the same place. `from` is the flight they leave (its captaincy is cleared); null when they had none.
+   */
+  move?: { groupId: string; from: string | null },
+): Promise<void> {
+  const found = await prisma.player.findFirst({
     where: { id: playerId, eventId },
     select: { id: true, groupId: true, status: true },
   });
-  if (!player) return;
+  if (!found) return;
+  const player = move ? { ...found, groupId: move.groupId } : found;
+  const applyMove = async (db: Pick<typeof prisma, "player" | "group">) => {
+    if (!move) return;
+    await db.player.update({ where: { id: playerId }, data: { groupId: move.groupId } });
+    // They cannot captain a flight they have left (scoped to the flight they came FROM).
+    if (move.from) {
+      await db.group.updateMany({ where: { id: move.from, eventId, captainId: playerId }, data: { captainId: null } });
+      await db.group.updateMany({ where: { id: move.from, eventId, viceCaptainId: playerId }, data: { viceCaptainId: null } });
+    }
+  };
 
   const stages = await prisma.stage.findMany({
     where: { eventId, type: "Round Robin" },
@@ -93,7 +111,10 @@ export async function repairPlayerPairings(eventId: string, playerId: string): P
   const drawable = stages.filter(
     (s) => !s.cutEnabled && !needsTeams(s.format) && generatesPairings(s.type),
   );
-  if (drawable.length === 0) return;
+  if (drawable.length === 0) {
+    await applyMove(prisma);
+    return;
+  }
 
   const flightMates =
     player.groupId && player.status === "confirmed"
@@ -106,6 +127,7 @@ export async function repairPlayerPairings(eventId: string, playerId: string): P
 
   await prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId); // LOCK ORDER (B140): Event before any Match row, as the redraws do.
+    await applyMove(tx);
     for (const stage of drawable) {
       await tx.match.deleteMany({
         where: {
