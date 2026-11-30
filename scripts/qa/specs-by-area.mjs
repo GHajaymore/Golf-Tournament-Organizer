@@ -204,6 +204,8 @@ export const AREAS = {
       "e2e/members.spec.ts",
       // The no-email player identity, PR 1: Member or Guest (not a club member) on Add and in the CSV.
       "e2e/add-a-member-or-guest.spec.ts",
+      // B137-b: a refused add says why and never "Saved"; the next one that works says Saved.
+      "e2e/refused-entry-never-says-saved.spec.ts",
       "e2e/import-marks-member-or-guest.spec.ts",
     ],
     // Members enter from their own phones in the society's Stableford.
@@ -282,7 +284,7 @@ export const AREAS = {
   },
   messages: {
     name: "Messages and announcements (the organizer's screens)",
-    paths: ["src/app/(app)/messages/", "src/app/(app)/announcements/", "src/components/AnnouncementsClient.tsx"],
+    paths: ["src/app/(app)/messages/", "src/app/(app)/announcements/", "src/components/AnnouncementsClient.tsx", "src/components/messages/"],
     specs: ["e2e/messages.spec.ts", "e2e/messages-to-a-flight.spec.ts", "e2e/announcements.spec.ts", "e2e/organizer-announcements.spec.ts"],
     scenarios: [],
     dateSensitive: false,

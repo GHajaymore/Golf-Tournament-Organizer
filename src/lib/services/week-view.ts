@@ -27,6 +27,7 @@ import {
   nightLevel,
   type WeekBasis,
 } from "../domain/week-basis";
+import { roundOrWeekLabel } from "../domain/round-label";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { formattingForEvent } from "./organization";
 import { standingsThroughRound } from "./standings-through";
@@ -604,9 +605,9 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   const { locale } = await formattingForEvent(eventId);
 
   return {
-    weeks: weeks.map((s, i) => ({
+    weeks: weeks.map((s) => ({
       stageId: s.id,
-      label: `Week ${i + 1}`,
+      label: roundOrWeekLabel(weeks, s.id, true),
       // The date a member recognises the night by. A league is "Tuesday the
       // 19th" long before it is "week 4".
       date: shortDate(cleanIsoDate(s.playedOn), locale),
@@ -623,7 +624,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
       played: wasPlayed(s),
     })),
     stageId: stage.id,
-    label: `Week ${idx + 1}`,
+    label: roundOrWeekLabel(weeks, stage.id, true),
     date: shortDate(cleanIsoDate(stage.playedOn), locale),
     format: stage.format,
     holes: stage.holes,
