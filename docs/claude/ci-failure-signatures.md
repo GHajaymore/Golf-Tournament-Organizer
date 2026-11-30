@@ -387,6 +387,8 @@ A page-level `Performance.getMetrics` that does not answer says nothing on its o
 column. Process ids are the runner's, not the page's, so with several renderers the verdict uses the busiest.
 No `stall-cdp:` lines at all: not Chromium (WebKit, Firefox), or the CDP session itself could not open.
 
+**`page.goto: Timeout 30000ms exceeded` with `[goto-watchdog]` and `stall-cdp: navigation probe` lines (30 Nov 2026).** Two gotos (organizer-stableford:61, play-with:106) hung a whole test timeout, 6 to 7 minutes, with an unresponsive old document and no navigation timeout; the config now sets `navigationTimeout` to 30 s (measured: no goto in six green jobs reached 10 s), so a hang fails in 30 s, still red. Read the probe: `old document: NOT alive` plus `VERDICT: blocked or frozen` is a frozen renderer (browser or runner), `JS spin` names the function, `alive` with `pending requests` lists what the browser still waited for, and `service worker:` shows whether one was mid-update (`e2e/stall-cdp-format.ts`, `formatNavigationState`).
+
 **Quarantine: not yet.** Two occurrences on different branches, and the instrumentation has not yet run in
 CI. If it fails again BEFORE this lands, add the entry to `e2e/quarantine.json` (spec
 `e2e/organizer-rounds-screen.spec.ts`, test "a match-play championship in groups, then a knockout", owner

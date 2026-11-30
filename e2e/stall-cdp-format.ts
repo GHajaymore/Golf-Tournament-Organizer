@@ -91,3 +91,66 @@ export function stallVerdict(input: { frames: PausedFrame[] | null; busiestRende
   if (pct <= 10) return `${STALL_CDP_PREFIX} VERDICT: blocked or frozen. No JS to pause and the renderer is idle (${pct}%): hung or starved process, not a loop`;
   return `${STALL_CDP_PREFIX} VERDICT: inconclusive. No pause and renderer CPU ${pct}% is between idle and spinning`;
 }
+
+/**
+ * GOTO HANGS (30 Nov 2026): a `page.goto` whose old document stopped answering after the new one's headers
+ * came back, then waited the whole test timeout (6-7 minutes). Two pure pieces for the goto watchdog
+ * (`e2e/goto-watchdog.ts`): the bound on a navigation, and what the state lines say.
+ */
+export const NAVIGATION_TIMEOUT_DEFAULT_MS = 30_000;
+
+/**
+ * Playwright's `navigationTimeout`. MEASURED: in six green desktop, phone and small-phone jobs of one ci.yml run
+ * (1,724 passing tests, run 46341515387) the goto watchdog, which writes a line for every navigation that takes 10 s
+ * or more, wrote none, so the p99 of a goto there is under 10 s (a healthy one is under 2 s). 3 x 10 s = 30 s.
+ * `E2E_NAVIGATION_TIMEOUT_MS` overrides it; a figure that is not a positive number is ignored.
+ */
+export function navigationTimeoutMs(env: string | undefined): number {
+  const n = Number(env);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : NAVIGATION_TIMEOUT_DEFAULT_MS;
+}
+
+/** Why to probe now: the navigation failed (a timeout), or it is past the watchdog threshold. Once per navigation. */
+export function probeReason(input: { waitedMs: number; thresholdMs: number; failed: boolean; alreadyProbed: boolean }): "threshold" | "failed" | null {
+  if (input.alreadyProbed) return null;
+  if (input.failed) return "failed";
+  return input.waitedMs >= input.thresholdMs ? "threshold" : null;
+}
+
+export type PendingRequest = { url: string; method: string; ageMs: number };
+export type WorkerVersion = { url?: string; status?: string; runningStatus?: string };
+export type NavigationState = {
+  /** Page.getFrameTree: the main frame's URL, or null when it gave no answer. */
+  mainFrameUrl: string | null;
+  unreachableUrl?: string;
+  /** Runtime.evaluate on the page, bounded: its answer, or null for no answer. */
+  evaluate: string | null;
+  evaluateMs: number;
+  pending: PendingRequest[];
+  workers: WorkerVersion[] | null;
+};
+
+/** The "stall-cdp:" lines saying what the page is doing during a navigation that did not finish. */
+export function formatNavigationState(s: NavigationState, reason: "threshold" | "failed"): string[] {
+  const out = [`${STALL_CDP_PREFIX} navigation probe, taken because ${reason === "failed" ? "the navigation failed or timed out" : "it was still pending past the watchdog threshold"}`];
+  out.push(
+    s.mainFrameUrl === null
+      ? `${STALL_CDP_PREFIX}   main frame: not readable (Page.getFrameTree gave no answer)`
+      : `${STALL_CDP_PREFIX}   main frame: ${s.mainFrameUrl.slice(0, 160)}${s.unreachableUrl ? ` (unreachable: ${s.unreachableUrl.slice(0, 120)})` : ""}`,
+  );
+  out.push(
+    s.evaluate === null
+      ? `${STALL_CDP_PREFIX}   old document: NOT alive, Runtime.evaluate gave no answer in ${s.evaluateMs} ms (frozen or busy)`
+      : `${STALL_CDP_PREFIX}   old document: alive, Runtime.evaluate answered in ${s.evaluateMs} ms: ${s.evaluate.slice(0, 160)}`,
+  );
+  if (s.pending.length === 0) out.push(`${STALL_CDP_PREFIX}   pending requests: none (nothing the browser is still waiting for)`);
+  else {
+    out.push(`${STALL_CDP_PREFIX}   pending requests: ${s.pending.length}, oldest first`);
+    for (const r of [...s.pending].sort((a, b) => b.ageMs - a.ageMs).slice(0, 8)) out.push(`${STALL_CDP_PREFIX}     ${r.method} ${r.url.slice(0, 140)} open ${r.ageMs} ms`);
+    if (s.pending.length > 8) out.push(`${STALL_CDP_PREFIX}     ... ${s.pending.length - 8} more`);
+  }
+  if (s.workers === null) out.push(`${STALL_CDP_PREFIX}   service worker: not readable`);
+  else if (s.workers.length === 0) out.push(`${STALL_CDP_PREFIX}   service worker: none registered`);
+  else for (const w of s.workers) out.push(`${STALL_CDP_PREFIX}   service worker: ${(w.url ?? "(no url)").slice(0, 120)} status=${w.status ?? "?"} running=${w.runningStatus ?? "?"}`);
+  return out;
+}

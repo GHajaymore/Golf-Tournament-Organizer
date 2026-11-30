@@ -1,6 +1,8 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import { stallCdp } from "./stalled-click";
+import { formatNavigationState, probeReason, STALL_CDP_PREFIX, type PendingRequest, type WorkerVersion } from "./stall-cdp-format";
 
 /**
  * A NAVIGATION THAT STALLS SAYS WHERE (B112, 27 Nov 2026).
@@ -71,11 +73,80 @@ async function bytesForTwoSeconds(page: Page): Promise<string> {
 }
 
 /**
+ * The page's state from OUTSIDE its main thread (30 Nov 2026: two gotos hung a whole test timeout with an
+ * unresponsive old document). Page.getFrameTree and ServiceWorker are answered by the browser process, so
+ * they still answer on a frozen renderer; Runtime.evaluate is the one that does not, and is bounded at 2 s.
+ * Every step is bounded and wrapped: it can never hang or fail the test.
+ */
+async function navigationState(page: Page, pending: Map<unknown, PendingRequest & { startedAt: number }>): Promise<Parameters<typeof formatNavigationState>[0]> {
+  const now = Date.now();
+  const state: Parameters<typeof formatNavigationState>[0] = {
+    mainFrameUrl: null,
+    evaluate: null,
+    evaluateMs: 2_000,
+    pending: [...pending.values()].map((r) => ({ url: r.url, method: r.method, ageMs: now - r.startedAt })),
+    workers: null,
+  };
+  const chromium = page.context().browser()?.browserType().name() === "chromium";
+  let session: Awaited<ReturnType<ReturnType<Page["context"]>["newCDPSession"]>> | undefined;
+  try {
+    if (chromium) session = await bounded(page.context().newCDPSession(page), 3_000).then((s) => (s === "no answer" ? undefined : s));
+    if (session) {
+      const tree = await bounded(session.send("Page.getFrameTree") as Promise<{ frameTree: { frame: { url: string; unreachableUrl?: string } } }>, 3_000);
+      if (tree !== "no answer") {
+        state.mainFrameUrl = tree.frameTree.frame.url;
+        state.unreachableUrl = tree.frameTree.frame.unreachableUrl;
+      }
+      const versions: WorkerVersion[] = [];
+      session.on("ServiceWorker.workerVersionUpdated", (e: { versions: Array<{ scriptURL?: string; status?: string; runningStatus?: string }> }) => {
+        for (const v of e.versions) versions.push({ url: v.scriptURL, status: v.status, runningStatus: v.runningStatus });
+      });
+      if ((await bounded(session.send("ServiceWorker.enable"), 2_000)) !== "no answer") {
+        await new Promise((r) => setTimeout(r, 500));
+        state.workers = versions;
+      }
+    } else state.mainFrameUrl = page.url();
+    const t = Date.now();
+    const answer = session
+      ? await bounded(session.send("Runtime.evaluate", { expression: "`${location.href} ${document.readyState}`", returnByValue: true }) as Promise<{ result?: { value?: string } }>, 2_000)
+      : await bounded(page.evaluate(() => `${location.href} ${document.readyState}`), 2_000);
+    state.evaluateMs = Date.now() - t;
+    const value = typeof answer === "string" ? answer : answer === "no answer" ? null : (answer.result?.value ?? null);
+    state.evaluate = value;
+  } catch {
+    /* observe only */
+  } finally {
+    await Promise.race([session?.detach().catch(() => undefined), new Promise((r) => setTimeout(r, 2_000))]);
+  }
+  return state;
+}
+
+/**
  * Run `run` (a `goto` or a `reload`) and, if it is still pending after the threshold, say what is
  * going on. Returns whatever `run` returns; rethrows whatever it throws.
+ *
+ * Since 30 Nov 2026 the same look, plus the CDP probe (`navigationState`, and `stallCdp` when the
+ * old document does not answer), is taken once at the threshold and once more if the navigation FAILS
+ * (the config's `navigationTimeout`, `e2e/stall-cdp-format.ts`), then the error is rethrown unchanged.
  */
 export async function watchNavigation<T>(page: Page, what: string, run: () => Promise<T>): Promise<T> {
   const started = Date.now();
+  const pending = new Map<unknown, PendingRequest & { startedAt: number }>();
+  const onRequest = (r: { url(): string; method(): string }) => pending.set(r, { url: r.url(), method: r.method(), ageMs: 0, startedAt: Date.now() });
+  const onDone = (r: unknown) => void pending.delete(r);
+  page.on("request", onRequest);
+  page.on("requestfinished", onDone);
+  page.on("requestfailed", onDone);
+  const probed = { threshold: false, failed: false };
+  async function probe(failed: boolean): Promise<void> {
+    const reason = probeReason({ waitedMs: Date.now() - started, thresholdMs: after(), failed, alreadyProbed: failed ? probed.failed : probed.threshold });
+    if (!reason || page.isClosed()) return;
+    probed[reason] = true;
+    const state = await navigationState(page, pending);
+    const lines = formatNavigationState(state, reason);
+    if (state.evaluate === null) lines.push(...(await bounded(stallCdp(page), 15_000).then((l) => (l === "no answer" ? [`${STALL_CDP_PREFIX} stall probe: no answer in 15 s`] : l))));
+    console.log(`${new Date().toISOString()} [goto-watchdog] ${what}\n${lines.join("\n")}`);
+  }
   const headers: string[] = [];
   const onResponse = (r: { url(): string; status(): number; request(): { isNavigationRequest(): boolean; frame(): unknown } }) => {
     try {
@@ -101,13 +172,21 @@ export async function watchNavigation<T>(page: Page, what: string, run: () => Pr
     const server = serverLinesSince(started - 1_000);
     lines.push(server.length ? `  server's own lines since ${new Date(started - 1_000).toISOString()}:\n    ${server.join("\n    ")}` : "  server's own lines in this window: none (a request this slow would have an OPEN line after the server's threshold; none means it was not open there, or the log is off)");
     console.log(lines.join("\n"));
+    await probe(false);
   }
 
   try {
     return await run();
+  } catch (e) {
+    // The navigation failed (the config's navigationTimeout, a hang cut short): say what the page is doing, then rethrow it untouched.
+    await bounded(probe(true), 20_000);
+    throw e;
   } finally {
     clearTimeout(timer);
     page.off("response", onResponse);
+    page.off("request", onRequest);
+    page.off("requestfinished", onDone);
+    page.off("requestfailed", onDone);
     const took = Date.now() - started;
     if (took >= after()) console.log(`${new Date().toISOString()} [goto-watchdog] ${what} finished after ${took} ms`);
   }
