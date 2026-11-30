@@ -105,6 +105,7 @@
  */
 import { isFinished, isLaunched } from "./lifecycle-state";
 import { minutesOfTeeTime } from "./tee-sheet";
+import { teeIdFor } from "./handicap";
 import { knockoutHasResults, setupLockedByLaunch, tournamentFamily, type Family, type LockScope, type RoundFacts, type ScopeLock, type TournamentFacts, type WayOut } from "./tournament-status";
 
 /**
@@ -180,6 +181,22 @@ export interface FieldFacts extends FieldClock {
   flights: number;
   /** A knockout round has a result: the knockout's draw is made (`knockoutHasResults`, the lock's own reading). */
   knockoutDrawn: boolean;
+  /**
+   * The PLAYING rounds in order (`RoundFacts.playing`), with what the placement window asks of each (`placementWindow`, B152).
+   * REQUIRED, so a hand-built fact is listed by the compiler the day the window asks a new question of a round.
+   */
+  rounds: readonly PlacementRound[];
+}
+
+/** One playing round, as the placement window reads it. */
+export interface PlacementRound {
+  label: string;
+  /** The committee has closed it (`Stage.closedAt`): "over" is the organizer closing a round. */
+  closed: boolean;
+  /** A card or a result is on it (`RoundFacts.hasResult`). */
+  hasResult: boolean;
+  /** Its field is the survivors of a cut. */
+  cutFed: boolean;
 }
 
 /**
@@ -240,6 +257,7 @@ export function fieldFactsOf(f: TournamentFacts, clock: FieldClock): FieldFacts 
     flightsConfirmed: f.flightsConfirmed,
     flights: f.groups,
     knockoutDrawn: knockoutHasResults(f.rounds),
+    rounds: f.rounds.filter((r) => r.playing).map((r) => ({ label: r.label, closed: r.closed, hasResult: r.hasResult, cutFed: r.cutFed })),
     lastTee: clock.lastTee,
     now: clock.now,
   };
@@ -307,6 +325,69 @@ function closedWords(c: { tee: LastTeeTime } | { card: string }, what: "add" | "
     : `The first card of ${c.card} is in, so the flights are fixed. ${byOrganizer("place a player", part)}`;
 }
 
+/**
+ * WHEN A LATE ENTRANT MAY BE PLACED IN A FLIGHT — the one rule (B152, the Golf Pro's ruling of 29 Nov 2026).
+ *
+ * The line is "a counting round has finished without him", never "a round has scores": in stroke play and Stableford a
+ * name added while Round 1 is still being played goes out in a later group and counts in full (Committee Procedures,
+ * entries are the Committee's terms); the first card in the book closes nothing. What closes the placement:
+ *
+ *   - a cut is made (a cut-fed round whose feeder is closed): nobody can be placed, and no correction gives a place
+ *     after the cut;
+ *   - a playing round is closed: he has missed it. `correctable: true` for now — B152-b gives that case its own way
+ *     (place for the remaining rounds) and takes the correction away;
+ *   - Round 1's published last tee time has passed, or a LATER round has scores while Round 1 is not closed: a
+ *     committee correction lets him go out late.
+ *
+ * Asked only of the prize-division families (stroke, Stableford), launched. Placing in a flight is not a tee time and
+ * touches no card (the ruling); money and places are the standings' sink, never this door.
+ */
+export type PlacementWindow = { kind: "in-full" } | { kind: "shut"; says: string; correctable: boolean };
+
+export function placementWindow(f: FieldFacts): PlacementWindow {
+  if (!PRIZE_DIVISIONS.includes(f.family) || !setupLockedByLaunch(f.status, f.family) || isFinished(f.status)) return { kind: "in-full" };
+  const rounds = f.rounds;
+  const made = rounds.findIndex((r, i) => r.cutFed && i > 0 && rounds[i - 1].closed);
+  if (made > 0) {
+    return { kind: "shut", correctable: false, says: `The cut after ${rounds[made - 1].label} is made, so nobody can be placed now.` };
+  }
+  const closed = rounds.find((r) => r.closed);
+  if (closed) {
+    return { kind: "shut", correctable: true, says: `${closed.label} is finished, so the flights are fixed. An Organizer can open the field with a committee correction.` };
+  }
+  const first = rounds[0];
+  const later = rounds.slice(1).find((r) => r.hasResult);
+  if (first && later) {
+    return { kind: "shut", correctable: true, says: `${later.label} has scores, so ${first.label} is over. Close it on Score entry first. An Organizer can open the field with a committee correction.` };
+  }
+  // The tee branch of the add window, unchanged: the sheet's last time has passed. The first-card branch is gone for placement.
+  const tee = lateEntryClosed(f);
+  if (tee && "tee" in tee) return { kind: "shut", correctable: true, says: closedWords(tee, "place", "field") };
+  return { kind: "in-full" };
+}
+
+/**
+ * WOULD PLACING SOMEBODY WHO ALREADY HOLDS A CARD PUT THAT CARD ON OTHER TEES (B152)? Par and stroke index follow the
+ * tee (`teeIdFor`), and the handicap is frozen at the first card, so a card read off other tees would change under the
+ * player. Never an invented score (the ruling). It is asked of the ONE resolver, `teeIdFor`, with the flight's set and
+ * without it, for one round the player holds a card in; no rung is written out again here.
+ */
+export function placementChangesTee(r: {
+  policy: string;
+  playerTeeId: string | null;
+  flightTeeId: string | null;
+  /** The round's own set (`teeForPlay`). */
+  roundTeeId: string | null;
+  onThisCourse: (teeId: string) => boolean;
+  ladiesTeeId: string | null;
+}): boolean {
+  const resolved = (flight: string | null) => teeIdFor(r.policy, r.playerTeeId, flight, r.roundTeeId, r.onThisCourse, r.ladiesTeeId);
+  return resolved(r.flightTeeId) !== resolved(null);
+}
+
+/** The way out of a placement no correction opens: leave them unplaced. */
+const BACK_TO_ENTRIES: WayOut = { says: "Back to Entries", href: "/registration" };
+
 /** The two scopes the field rule's changes fall under — the part a correction must be opened on. */
 type FieldPart = Extract<LockScope, "field" | "flights">;
 
@@ -365,6 +446,14 @@ export function fieldChangeAllowed(facts: FieldFacts, change: FieldChange): Fiel
   if (knockout && step === "after-scores" && ENTERS.includes(change)) return no(KNOCKOUT_DRAWN, RESERVE);
 
   const locked = setupLockedByLaunch(facts.status, facts.family);
+  /**
+   * A PLACEMENT NO CORRECTION OPENS (B152): once the cut is made nobody can be placed, whatever a correction says. Asked
+   * before the correction check below, as the made knockout draw is, so a correction cannot give a place the cut took.
+   */
+  if (locked && PRIZE_DIVISIONS.includes(facts.family) && (change === "place-in-flight" || change === "add-to-flight")) {
+    const w = placementWindow(facts);
+    if (w.kind === "shut" && !w.correctable) return no(w.says, BACK_TO_ENTRIES);
+  }
   /**
    * THE CORRECTION OPENS WHAT NAMED IT (panel review of 5b, must-fix 1). Only
    * while locked: before launch nothing is locked and none can be opened
@@ -437,7 +526,12 @@ export function fieldChangeAllowed(facts: FieldFacts, change: FieldChange): Fiel
       if (!PRIZE_DIVISIONS.includes(facts.family) && facts.family !== "roundRobinFlights") {
         return no(`Flights are fixed once the tournament is launched. ${byOrganizer("place a player", "flights")}`, UNLOCK);
       }
-      // The same window as a late entry: a walk-in taken before the last tee time is placed in one.
+      // A prize division asks the placement window (B152): the first card closes nothing, a finished round does.
+      if (PRIZE_DIVISIONS.includes(facts.family)) {
+        const w = placementWindow(facts);
+        return w.kind === "in-full" ? yes() : no(w.says, UNLOCK);
+      }
+      // A round robin keeps the late entry's window: a walk-in taken before the last tee time is placed in one.
       if (closed) return no(closedWords(closed, "place", scope), UNLOCK);
       return yes();
     case "move-flight":

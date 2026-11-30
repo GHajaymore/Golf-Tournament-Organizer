@@ -126,7 +126,9 @@ describe("what locked means is written once", () => {
         expect(args, `${f}: setupLockedByLaunch(${args}) — a literal family is the rule written again`).not.toMatch(/["']/);
       }
     }
-    expect(readSource("src/lib/domain/field-change.ts").match(/\bsetupLockedByLaunch\(/g) ?? []).toHaveLength(4);
+    // Five readings (B152-a added `placementWindow`'s, which asks the same predicate: launched, never casual). The
+    // GUARANTEE is the loop above — each passes both arguments and none a literal family — so the count only notices a sixth.
+    expect(readSource("src/lib/domain/field-change.ts").match(/\bsetupLockedByLaunch\(/g) ?? []).toHaveLength(5);
   });
 
   it("the deleted readers hold no copy of the question (PR 5b), and LifecycleBar reads the machine's lock", () => {

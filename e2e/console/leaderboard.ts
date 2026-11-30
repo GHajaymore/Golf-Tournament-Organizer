@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { consoleUrl } from "../../src/lib/console-url";
 import { SCREENS_BUILT } from "./index";
+import { expectFitsAt320 as fitsAt320 } from "../overflow";
 
 /**
  * THE CONSOLE'S MENU as a person reaches it: the sidebar on a wide screen, the drawer behind "Open menu" on a phone. A spec presses
@@ -70,18 +71,7 @@ export class LeaderboardPage {
    * `controls` are found by the caller, by role, inside this screen's region.
    */
   async expectFitsAt320(where: string, controls: Locator[]): Promise<void> {
-    await this.page.setViewportSize({ width: 320, height: 568 });
-    await this.page.reload();
-    await this.region().waitFor({ state: "visible" });
-    const over = await this.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(over, `${where}: the page scrolls sideways by ${over}px at 320px`).toBeLessThanOrEqual(0);
-    for (const [i, control] of controls.entries()) {
-      await expect(control, `${where}: control ${i + 1} is not drawn at 320px`).toBeVisible();
-      const box = await control.boundingBox();
-      expect(box, `${where}: control ${i + 1} has no box`).not.toBeNull();
-      expect(box!.x, `${where}: control ${i + 1} starts left of the viewport`).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width, `${where}: control ${i + 1} runs past the right edge (320px)`).toBeLessThanOrEqual(321);
-    }
+    await fitsAt320(this.page, this.region(), where, controls);
   }
 
   /** One tie of the bracket drawn here, by its key (`winners-<round>-<n>`). */

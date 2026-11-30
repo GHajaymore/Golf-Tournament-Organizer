@@ -138,6 +138,15 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `left-the-field-is-asked-one-way.test.ts` refuses a fourth. Places that say
   something different to each (which way back there is) are a different
   question and were left.
+- **When a late entrant may be placed in a flight** (B152-a, 29 Nov 2026):
+  `placementWindow(facts)` in `domain/field-change.ts`, with REQUIRED
+  `FieldFacts.rounds`; the Golf Pro's line is "a counting round has finished
+  without him", never "a round has scores". `fieldChangeAllowed` asks it for
+  `place-in-flight` and `add-to-flight` in a prize division, the Entries row,
+  the Flights flag and the busy-add words (`addSignup`) read the same verdict,
+  and `late-placement-ruling.test.ts` is worked from the ruling by another
+  route. What a placement discards is `resultsTheRepairDiscards` (`regroup.ts`),
+  not the event-wide scored count (that still asks a MOVE).
 - **A round's card, and the tees of a member's differential** (step 3):
   `roundCard(stage, event, venue)` in `course-resolution.ts` is the one chain
   from a round to its card — nine readers wrote it out

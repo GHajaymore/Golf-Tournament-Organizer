@@ -36,6 +36,7 @@ const live = (minutes: number): FieldFacts => ({
   flightsConfirmed: false,
   flights: 0,
   knockoutDrawn: false,
+  rounds: [{ label: "Round 1", closed: false, hasResult: true, cutFed: false }],
   lastTee: { round: "Round 1", day: "2026-11-29", time: "10:40 AM" },
   now: { day: "2026-11-29", minutes },
 });
