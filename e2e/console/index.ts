@@ -21,7 +21,7 @@ export async function openScreen(page: Page, path: string): Promise<void> {
  * line is set and no lane edits the sweep. One line per key, so three lanes never collide.
  */
 export const SCREENS_BUILT: Readonly<Record<ScreenKey, string | null>> = {
-  home: null,
+  home: "/dashboard",
   event: "/event",
   rounds: "/stages",
   players: "/registration",

@@ -23,3 +23,5 @@ PLAY (held under ten minutes), copy last event, a member's and a guest's first h
 a whole card on one bar — print one `JOURNEY {…}` line each, and fail CI over OR under their ceilings in
 `e2e/journey-budgets.ts`. Read `docs/claude/journeys.md` before touching one or answering a breach.
 
+
+**Home and the redesign (R10a, 30 Nov 2026):** while `home` is shown, Home holds the Share card (who can see the board, its links, the Round Codes; `components/home/ShareCard.tsx`) and drops the event checklist (`SetupChecklist`; the stepper is the only progress), and its shortcut tiles follow their rooms (`relocate`).

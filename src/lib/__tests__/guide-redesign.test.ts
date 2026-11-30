@@ -135,8 +135,10 @@ describe("one guide file per screen (G1)", () => {
     const all = guideFor(GUIDE_STEPS, [...SCREEN_KEYS], US);
     expect(all.length).toBeGreaterThanOrEqual(GUIDE_STEPS.length);
     expect(REDESIGN_GUIDE.map((v) => v.screen)).toEqual(SCREEN_KEYS.filter((k) => REDESIGN_GUIDE.some((v) => v.screen === k)));
-    // A key with no variant is drawn as today's guide (home is not built).
-    expect(guideFor(GUIDE_STEPS, ["home"], US)).toEqual(GUIDE_STEPS);
+    // R10a: Home adds its own section after the base (the Share card), and edits none of it.
+    const home = guideFor(GUIDE_STEPS, ["home"], US);
+    expect(home.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "homeshare"]);
+    expect(home.slice(0, GUIDE_STEPS.length)).toEqual(GUIDE_STEPS);
   });
 });
 
