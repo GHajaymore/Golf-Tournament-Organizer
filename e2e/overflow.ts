@@ -51,13 +51,16 @@ export async function expectFitsAt320(page: Page, screen: Locator, where: string
   try {
     await page.reload();
     await screen.waitFor({ state: "visible" });
+    // Every control drawn BEFORE any one-shot read: the landmark alone is not proof the screen has finished painting.
+    for (const [i, control] of controls.entries()) {
+      await expect(control, `${where}: control ${i + 1} is not drawn at 320px`).toBeVisible();
+    }
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(over, `${where}: the page scrolls sideways by ${over}px at 320px`).toBeLessThanOrEqual(0);
     const sideways = await screen.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(sideways, `${where}: the screen scrolls sideways at 320px`).toBeLessThanOrEqual(0);
     expect(await overflowing(page), `${where}: something runs past the edge at 320px`).toEqual([]);
     for (const [i, control] of controls.entries()) {
-      await expect(control, `${where}: control ${i + 1} is not drawn at 320px`).toBeVisible();
       const box = await control.boundingBox();
       expect(box, `${where}: control ${i + 1} has no box at 320px`).not.toBeNull();
       expect(box!.x, `${where}: control ${i + 1} starts left of the viewport`).toBeGreaterThanOrEqual(0);
