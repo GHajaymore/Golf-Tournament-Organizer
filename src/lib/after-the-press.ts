@@ -59,7 +59,13 @@ if (typeof document !== "undefined") {
   on(document, "mouseup", endSoon);
   on(document, "pointercancel", flush);
   for (const type of ["keydown", "visibilitychange", "dragend", "contextmenu"]) on(document, type, flush);
-  if (typeof window !== "undefined") on(window, "blur", flush);
+  // THE WINDOW's blur only. A capture listener here would hear EVERY element's blur (focus events do not bubble but
+  // do capture): the box's own blur, the very one being held, ended the hold (CI run 46343971443, prizes.spec.ts:188).
+  if (typeof window !== "undefined") {
+    window.addEventListener("blur", (e) => {
+      if (e.target === window) flush();
+    });
+  }
 }
 
 /** Run `say` now, or once the press that is under way has been delivered. */

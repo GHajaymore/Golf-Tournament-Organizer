@@ -10,17 +10,19 @@ import { readSource } from "./source";
  * lost. `saidAfterPress` holds the line until the press is delivered, on the mouse sequence AND the finger's
  * (whose pointerup comes BEFORE the mousedown that blurs the box), and never leaves it unsaid.
  */
-type Listener = (e?: { pointerType?: string }) => void;
+type Ev = { pointerType?: string; target?: unknown };
+type Listener = (e?: Ev) => void;
 
 async function load() {
   vi.resetModules();
-  const listeners: Record<string, Listener[]> = {};
-  const stub = { addEventListener: (type: string, fn: Listener) => { (listeners[type] ??= []).push(fn); } };
+  const listeners: Record<string, Array<{ fn: Listener; capture: boolean }>> = {};
+  const stub = { addEventListener: (type: string, fn: Listener, capture?: boolean) => { (listeners[type] ??= []).push({ fn, capture: capture === true }); } };
   const g = globalThis as unknown as { document: unknown; window: unknown };
   g.document = stub;
   g.window = stub;
   const mod = await import("@/lib/after-the-press");
-  const fire = (type: string, e?: { pointerType?: string }) => (listeners[type] ?? []).forEach((fn) => fn(e));
+  /** `fromElement`: an element's event reaching the window, which only a CAPTURE listener hears (focus does not bubble). */
+  const fire = (type: string, e?: Ev, fromElement = false) => (listeners[type] ?? []).filter((l) => !fromElement || l.capture).forEach((l) => l.fn(e ?? { target: stub }));
   return { saidAfterPress: mod.saidAfterPress, CEILING_MS: mod.CEILING_MS, fire };
 }
 
@@ -98,6 +100,18 @@ describe("saidAfterPress", () => {
       expect(next, "the hold was left stuck").toHaveBeenCalledTimes(1);
     },
   );
+
+  it("the box's OWN blur (an element's, reaching the window in capture) does not end the hold (CI 46343971443)", async () => {
+    vi.useFakeTimers();
+    const { saidAfterPress, fire } = await load();
+    const say = vi.fn();
+    fire("pointerdown", { pointerType: "mouse" });
+    fire("blur", { target: {} }, true); // the box loses focus at the mousedown
+    saidAfterPress(say);
+    expect(say, "an element's blur ended the hold").not.toHaveBeenCalled();
+    vi.advanceTimersByTime(400);
+    expect(say).not.toHaveBeenCalled();
+  });
 
   it("a press that never ends is given up on at the ceiling", async () => {
     vi.useFakeTimers();
