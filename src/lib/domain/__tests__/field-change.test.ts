@@ -114,7 +114,8 @@ function expected(family: Family, stage: Stage, change: FieldChange): boolean {
   }
   if (stage === "flightsCorrection") {
     if (change === "move-flight") return true;
-    if (change === "place-in-flight") return !PRIZE_DIVISIONS.includes(family);
+    // A prize division's placement is open with a card in (B152) and a round robin's is the flights' to open: yes either way.
+    if (change === "place-in-flight") return true;
     // The rest is the day-of table with a card in, below.
   }
   const begun = stage === "liveWithResult" || stage === "flightsCorrection";
@@ -137,8 +138,10 @@ function expected(family: Family, stage: Stage, change: FieldChange): boolean {
       // In a prize division: an entry and a placement, both. Elsewhere flights are not joined once launched.
       return PRIZE_DIVISIONS.includes(family) && expected(family, stage, "add") && expected(family, stage, "place-in-flight");
     case "place-in-flight":
-      // A round robin's unplaced player is put in one as a late entrant is (J04), in the same window.
-      return (PRIZE_DIVISIONS.includes(family) || family === "roundRobinFlights") && !begun;
+      // B152: in a prize division the first card closes nothing (Round 1 is still being played): placement stays open.
+      if (PRIZE_DIVISIONS.includes(family)) return true;
+      // A round robin's unplaced player is put in one as a late entrant is (J04), in the same window as a late entry.
+      return family === "roundRobinFlights" && !begun;
     case "edit":
     case "bulk":
     case "move-flight":
@@ -318,12 +321,15 @@ describe("a confirmed draw holds moves, not a late entrant's placement in a priz
   const withDraw = (family: Family, stage: Stage) => ({ ...fieldFactsOf(at(family, stage), NO_SHEET), flightsConfirmed: true });
 
   for (const family of ["stroke", "stableford"] as Family[]) {
-    it(`${family}: placement open before and after launch, shut by the first card; a move refused`, () => {
+    it(`${family}: placement open before and after launch and after the first card, shut by a finished round; a move refused`, () => {
       expect(fieldChangeAllowed(withDraw(family, "draft"), "place-in-flight").ok).toBe(true);
       expect(fieldChangeAllowed(withDraw(family, "live"), "place-in-flight").ok).toBe(true);
-      const begun = fieldChangeAllowed(withDraw(family, "liveWithResult"), "place-in-flight");
+      // B152: the first card closes nothing, Round 1 is still being played (the full table is `late-placement-ruling.test.ts`).
+      expect(fieldChangeAllowed(withDraw(family, "liveWithResult"), "place-in-flight").ok).toBe(true);
+      const over = withDraw(family, "liveWithResult");
+      const begun = fieldChangeAllowed({ ...over, rounds: over.rounds.map((r, i) => (i === 0 ? { ...r, closed: true } : r)) }, "place-in-flight");
       expect(begun.ok ? "" : begun.says).toBe(
-        "The first card of Round 1 is in, so the flights are fixed. To place a player, an Organizer can make a committee correction to the field on the dashboard.",
+        "Round 1 is finished, so the flights are fixed. An Organizer can open the field with a committee correction.",
       );
       const move = fieldChangeAllowed(withDraw(family, "live"), "move-flight");
       expect(move.ok ? "" : move.says).toBe(
