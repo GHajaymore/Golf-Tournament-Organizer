@@ -847,7 +847,7 @@ export function roundPlan(paths) {
   const tier = clean.map(tierOf).sort((a, b) => TIERS[b].rank - TIERS[a].rank)[0];
   const arithmetic = tier === "core" ? clean.filter((p) => ARITHMETIC.includes(p)) : [];
   // A tests-only change asks no round (the panel's "No round — CI only"), except to the shared rig.
-  const rig = tier === "tests" ? clean.filter(isSharedE2eRig) : [];
+  const rig = TIERS[tier].rank <= TIERS.words.rank ? clean.filter(isSharedE2eRig) : [];
   const rounds = tier === "core" ? (arithmetic.length && ARITHMETIC_KEEPS_THREE_ROUNDS ? 3 : 1) : tier === "function" || rig.length ? 1 : 0;
   const aimed = tier === "function" ? targetFor(clean) : null;
   const target = aimed?.targeted ? aimed : null;
