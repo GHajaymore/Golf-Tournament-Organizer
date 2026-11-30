@@ -54,7 +54,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("h1").first(), `${path} has not drawn its heading`).toBeVisible({ timeout: 20_000 });
 }
 
 /**

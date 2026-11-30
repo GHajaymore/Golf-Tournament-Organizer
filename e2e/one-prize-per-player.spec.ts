@@ -73,7 +73,7 @@ test("one prize per player: ticked, the net refused to the gross winner beside t
   });
 
   await page.goto(`/prizes?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("One prize per player", { exact: true }), "Prizes has not drawn its box").toBeEnabled({ timeout: 20_000 });
 
   // ── the box ticked ──────────────────────────────────────────────────────
   const box = page.getByLabel("One prize per player", { exact: true });

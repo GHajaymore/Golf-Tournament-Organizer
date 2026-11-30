@@ -121,7 +121,7 @@ async function phone(browser: Browser, baseURL: string | undefined, use: { viewp
 /** The round code typed and the player's own name tapped, as on the first tee — then the card. */
 async function enter(page: Page, name: string) {
   await page.goto("/play");
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("Your code"), "/play has not drawn its code box").toBeEnabled({ timeout: 20_000 });
   await page.getByLabel("Your code").fill(CODE);
   await page.getByRole("button", { name: "Continue" }).click();
   // Their group, or their name where the round has none, confirmed once (2026-11-04).

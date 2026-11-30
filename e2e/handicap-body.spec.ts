@@ -54,7 +54,7 @@ test.afterAll(async () => {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("h1").first(), `${path} has not drawn its heading`).toBeVisible({ timeout: 20_000 });
 }
 
 /** An invented visitor, marked, and removed in the test's `finally`. */

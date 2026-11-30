@@ -36,7 +36,7 @@ test.afterAll(async () => {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForURL((u) => u.pathname === path, { timeout: 20_000 }).catch(() => {}); // the pathname check below says where it went instead
   expect(new URL(page.url()).pathname, `sent away from ${path} — not signed in?`).toBe(path);
 }
 

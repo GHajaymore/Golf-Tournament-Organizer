@@ -51,7 +51,7 @@ test.describe("the form-control inventory, wider", () => {
         let reached = 0;
         for (const path of screens) {
           const response = await page.goto(`${path}?bust=${Date.now()}`);
-          await page.waitForLoadState("networkidle").catch(() => {});
+          await page.locator("h1").first().waitFor({ timeout: 15_000 }).catch(() => {});
           // ON the screen before anything about it: a redirect is a 200 that measures nothing.
           if ((response?.status() ?? 0) !== 200 || new URL(page.url()).pathname !== path) continue;
           if ((await page.locator("#__next_error__").count()) > 0 || !(await page.locator("h1").first().isVisible().catch(() => false))) continue;

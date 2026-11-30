@@ -55,7 +55,6 @@ test.afterAll(async () => {
 
 async function entries(page: Page) {
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { name: "Entries" })).toBeVisible();
 }
 

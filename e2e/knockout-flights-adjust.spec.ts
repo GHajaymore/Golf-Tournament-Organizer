@@ -106,7 +106,7 @@ async function storedFlights(): Promise<string[][] | null> {
 
 async function open(page: Page) {
   await page.goto(`/bracket?view=draw&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("h1").first(), "the bracket screen has not drawn its heading").toBeVisible({ timeout: 30_000 });
 }
 
 /** One flight's card in the flights panel, by the name on it. */
