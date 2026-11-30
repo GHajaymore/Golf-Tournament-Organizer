@@ -480,9 +480,14 @@ describe("moving a player between flights", () => {
     // unplaced one "place-in-flight". The guarantee is the refusal, asked before the write; the
     // behaviour itself is held against real rows in `a-confirmed-draw-moves-nobody.audit.test.ts`
     // and `a-late-changes-after-launch.audit.test.ts`.
-    const asked = body.search(/const refused = await fieldRefusal\(eventId, player\.groupId \? "move-flight" : "place-in-flight"\);\s*if \(refused\) return \{ ok: false, error: refused \}/);
+    // B152: the GUARANTEE is the refusal for the CALLER'S change (`change` is a required argument of the move, and the
+    // door says which: a placed player is a move, an unplaced one a placement), asked before any write.
+    const asked = body.search(/const refused = await fieldRefusal\(eventId, change\);\s*if \(refused\) return \{ ok: false, error: refused \}/);
     expect(asked).toBeGreaterThan(-1);
     expect(asked).toBeLessThan(body.indexOf("repairPlayerPairings("));
+    expect(asked).toBeLessThan(body.indexOf("resultsTheRepairDiscards("));
+    expect(body).toMatch(/current\.groupId \? "move-flight" : "place-in-flight"/);
+    expect(body).toMatch(/force: boolean, change: FieldChange\)/);
   });
 
   it("scopes BOTH ids to the caller's tournament", () => {

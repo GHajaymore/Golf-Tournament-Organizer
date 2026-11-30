@@ -347,10 +347,15 @@ describe("the doors", () => {
     const callers = files.filter((f) => /(?<![A-Za-z])teeIdFor\(/.test(codeOf.get(f)!.replace("export function teeIdFor(", ""))).sort();
     expect(callers).toEqual([
       "src/app/(app)/registration/page.tsx",
+      "src/lib/domain/field-change.ts",
       "src/lib/domain/handicap.ts",
       "src/lib/services/handicap-record.ts",
       "src/lib/services/handicaps.ts",
     ]);
-    for (const f of callers) expect(codeOf.get(f), f).toMatch(/ladiesTeeFor\(/);
+    // B152-a: `placementChangesTee` asks the resolver twice (with the flight's set, without) and is HANDED the ladies' rung as a
+    // REQUIRED argument by its one caller (`cardOnOtherTees`, which computes it with `ladiesTeeFor`): the guarantee is the same.
+    for (const f of callers.filter((c) => c !== "src/lib/domain/field-change.ts")) expect(codeOf.get(f), f).toMatch(/ladiesTeeFor\(/);
+    expect(codeOf.get("src/lib/domain/field-change.ts")).toMatch(/ladiesTeeId: string \| null;/);
+    expect(codeOf.get("src/app/actions/tournament.ts")).toMatch(/ladiesTeeId: ladiesTeeFor\(/);
   });
 });

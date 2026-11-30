@@ -208,7 +208,7 @@ describe("a launched stroke medal, before anybody has played", () => {
     // prize division moves nobody, so the confirmed draw does not hold it in a stroke medal.
     await prisma.event.update({ where: { id: medal }, data: { flightsConfirmed: true } });
     try {
-      expect(await placeInFlight(ids.lee, flightB)).toEqual({ ok: true });
+      expect(await placeInFlight(ids.lee, flightB)).toEqual({ ok: true, said: `${TAG} lee is in Flight B. Put them in a group on the Tee sheet.` });
     } finally {
       await prisma.event.update({ where: { id: medal }, data: { flightsConfirmed: false } });
     }
@@ -306,11 +306,22 @@ describe("once Round 1 has a card", () => {
     await prisma.player.delete({ where: { id: ids.zed } });
   });
 
-  it("an unplaced player can no longer be placed", async () => {
+  it("an unplaced player CAN still be placed while Round 1 is being played, and not once it is closed (B152)", async () => {
     await reinstateWithdrawn(ids.lee);
     await prisma.player.update({ where: { id: ids.lee }, data: { groupId: null } });
-    const res = await placeInFlight(ids.lee, flightA);
-    expect(res).toEqual({ ok: false, error: "The first card of Round 1 is in, so the flights are fixed. To place a player, an Organizer can make a committee correction to the field on the dashboard." });
+    // The first card closes nothing: Round 1 is still in play and he goes out in a later group.
+    expect(await placeInFlight(ids.lee, flightA)).toMatchObject({ ok: true });
+    expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.lee } })).groupId).toBe(flightA);
+    await prisma.player.update({ where: { id: ids.lee }, data: { groupId: null } });
+    // A round the Committee has closed is over: he has missed it.
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    try {
+      const res = await placeInFlight(ids.lee, flightA);
+      expect(res).toEqual({ ok: false, error: "Round 1 is finished, so the flights are fixed. An Organizer can open the field with a committee correction." });
+      expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.lee } })).groupId).toBeNull();
+    } finally {
+      await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null } });
+    }
   });
 
   /**
@@ -331,10 +342,9 @@ describe("once Round 1 has a card", () => {
       expect(res.ok, res.error).toBe(true);
       const walkIn = await prisma.player.findFirstOrThrow({ where: { eventId: medal, email: at("walk-in") } });
       expect(walkIn.status).toBe("confirmed");
-      // Placed in a prize division: part of the late entry, so the field's correction covers it. With a
-      // card in, Entries' own door sends the placement to Flights, where the move asks first (`force`).
-      expect(await placeInFlight(walkIn.id, flightA)).toEqual({ ok: false, error: "Matches have been scored. Place them on Flights, where the move asks first." });
-      expect(await movePlayerToGroup(walkIn.id, flightA, true)).toMatchObject({ ok: true });
+      // Placed in a prize division: part of the late entry, so the field's correction covers it; and with Round 1 still
+      // open a card in is no reason to send the placement anywhere else (B152: Entries places, nothing is discarded).
+      expect(await placeInFlight(walkIn.id, flightA)).toMatchObject({ ok: true });
       expect((await prisma.player.findUniqueOrThrow({ where: { id: walkIn.id } })).groupId).toBe(flightA);
       expect(await approveSignup(ids.pam)).toMatchObject({ ok: true });
       expect(await statusOf("pam")).toBe("confirmed");

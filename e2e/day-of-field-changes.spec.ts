@@ -38,6 +38,8 @@ import { watchPageErrors } from "./page-errors";
 
 const MARK = "zz-dayof";
 const LATE = "Isolde Ravensworth";
+const LATE_SECOND = "Thessaly Brandybuck";
+const LATE_THIRD = "Ottoline Fairweather";
 let club: Club;
 let eventId = "";
 let stageId = "";
@@ -160,6 +162,35 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     ).toBeVisible();
     // Withdrawing is still open: it never reopens anything.
     await expect(desk.locator("tr", { hasText: NAMES[1] }).first().getByRole("button", { name: `Withdraw ${NAMES[1]}` })).toBeEnabled();
+
+    // ── B152: a card is in, Round 1 is still being played: a flight can still be chosen ──────────────
+    // An entrant taken before the card and left in no flight (a row, as the add form leaves them).
+    const second = await prisma.player.create({
+      data: { eventId, name: LATE_SECOND, email: `${MARK}-second@example.invalid`, handicap: 12, seed: 90, status: "confirmed", groupId: null },
+      select: { id: true },
+    });
+    await entries(desk);
+    await desk.getByLabel(`Flight for ${LATE_SECOND}`).selectOption({ index: 1 });
+    await expect
+      .poll(async () => (await prisma.player.findUnique({ where: { id: second.id }, select: { groupId: true } }))?.groupId ?? null, { timeout: 20_000, message: "the first card shut the flight chooser: Round 1 is still in play" })
+      .not.toBeNull();
+    await expect(desk.getByRole("status").filter({ hasText: `${LATE_SECOND} is in` }).filter({ hasText: "Put them in a group on the Tee sheet." })).toBeVisible();
+
+    // The Committee closes Round 1 (the fixture closes it): a round has finished without a late entrant.
+    const third = await prisma.player.create({
+      data: { eventId, name: LATE_THIRD, email: `${MARK}-third@example.invalid`, handicap: 15, seed: 91, status: "confirmed", groupId: null },
+      select: { id: true },
+    });
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    await entries(desk);
+    const thirdRow = desk.locator("tr", { hasText: LATE_THIRD }).first();
+    await expect(thirdRow.getByLabel(`Flight for ${LATE_THIRD}`), "a finished round still offers a flight").toHaveCount(0);
+    await expect(thirdRow.getByText("Why not?")).toBeVisible();
+    // Flights says why, and does not point at the door that refuses.
+    await desk.goto(`/grouping?bust=${Date.now()}`);
+    await expect(desk.getByTestId("unplaced-flag")).toContainText("Round 1 is finished, so the flights are fixed.");
+    await expect(desk.getByTestId("unplaced-flag").getByRole("link", { name: /Choose a flight/ })).toHaveCount(0);
+    expect(await prisma.player.findUnique({ where: { id: third.id }, select: { groupId: true } }), "a refused placement wrote nothing").toMatchObject({ groupId: null });
 
     expect(errors, "the page threw").toEqual([]);
   } finally {
