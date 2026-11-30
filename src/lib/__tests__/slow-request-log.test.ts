@@ -162,7 +162,7 @@ describe("the navigation watchdog only logs", () => {
     });
     await new Promise((r) => setTimeout(r, 50));
     const text = said(spy);
-    expect(text).toContain("[goto-watchdog] goto /stages?bust=1 still pending after");
+    expect(text).toContain("[goto-watchdog] goto /stages still pending after");
     expect(text).toContain("document responses: none yet");
     expect(text).toContain("page.evaluate answers: loading");
     expect(text).toContain("server's own lines");
