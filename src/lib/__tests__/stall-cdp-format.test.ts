@@ -1,5 +1,77 @@
 import { describe, expect, it } from "vitest";
-import { busiestRendererPct, stallVerdict, formatCdpFailure, formatFrames, formatMetricsDelta, formatProcessCpu, STALL_CDP_PREFIX } from "../../../e2e/stall-cdp-format";
+import { busiestRendererPct, stallVerdict, formatCdpFailure, formatFrames, formatMetricsDelta, formatNavigationState, formatProcessCpu, isRetryableGotoError, navigationTimeoutMs, noQuery, NAVIGATION_TIMEOUT_DEFAULT_MS, probeReason, STALL_CDP_PREFIX } from "../../../e2e/stall-cdp-format";
+import { readSource } from "./source";
+
+describe("goto hang probe (30 Nov 2026)", () => {
+  it("bounds a navigation at 30 s unless told otherwise, and ignores a nonsense override", () => {
+    expect(NAVIGATION_TIMEOUT_DEFAULT_MS).toBe(30_000);
+    expect(navigationTimeoutMs(undefined)).toBe(30_000);
+    expect(navigationTimeoutMs("45000")).toBe(45_000);
+    for (const bad of ["", "0", "-5", "abc", "NaN"]) expect(navigationTimeoutMs(bad)).toBe(30_000);
+  });
+
+  it("probes once past the threshold, and on failure, never twice for the same reason", () => {
+    const base = { thresholdMs: 10_000, failed: false, alreadyProbed: false };
+    expect(probeReason({ ...base, waitedMs: 9_999 })).toBeNull();
+    expect(probeReason({ ...base, waitedMs: 10_000 })).toBe("threshold");
+    expect(probeReason({ ...base, waitedMs: 300, failed: true })).toBe("failed");
+    expect(probeReason({ ...base, waitedMs: 20_000, alreadyProbed: true })).toBeNull();
+    expect(probeReason({ ...base, waitedMs: 20_000, failed: true, alreadyProbed: true })).toBeNull();
+  });
+
+  it("says a frozen old document, the oldest pending request first, and the worker", () => {
+    const out = formatNavigationState(
+      {
+        mainFrameUrl: "http://localhost:3000/stages",
+        evaluate: null,
+        evaluateMs: 2000,
+        pending: [{ url: "http://x/new", method: "GET", ageMs: 5 }, { url: "http://x/old", method: "POST", ageMs: 9000 }],
+        workers: [{ url: "http://x/sw.js", status: "activated", runningStatus: "running" }],
+      },
+      "failed",
+    ).join("\n");
+    expect(out).toContain("the navigation failed or timed out");
+    expect(out).toContain("main frame: http://localhost:3000/stages");
+    expect(out).toContain("old document: NOT alive");
+    expect(out.indexOf("POST http://x/old open 9000 ms")).toBeLessThan(out.indexOf("GET http://x/new"));
+    expect(out).toContain("service worker: http://x/sw.js status=activated running=running");
+  });
+
+  it("says alive, no pending requests and no worker when that is so", () => {
+    const out = formatNavigationState({ mainFrameUrl: null, evaluate: "http://x/ complete", evaluateMs: 12, pending: [], workers: [] }, "threshold").join("\n");
+    expect(out).toContain("main frame: not readable");
+    expect(out).toContain("old document: alive, Runtime.evaluate answered in 12 ms");
+    expect(out).toContain("pending requests: none");
+    expect(out).toContain("service worker: none registered");
+    expect(formatNavigationState({ mainFrameUrl: "u", evaluate: "x", evaluateMs: 1, pending: [], workers: null }, "threshold").join("\n")).toContain("service worker: not readable");
+  });
+
+  it("prints no query string or fragment from any URL, keeps the path, and leaves frame numbers alone", () => {
+    expect(noQuery("goto http://localhost:3000/verify?code=482913&email=a@example.invalid#top | 200")).toBe("goto http://localhost:3000/verify | 200");
+    expect(noQuery("page at http://x/dashboard?bust=1")).toBe("page at http://x/dashboard");
+    expect(noQuery("stall-cdp:   #0 spin http://x/a.js:1:5")).toBe("stall-cdp:   #0 spin http://x/a.js:1:5");
+    const out = noQuery(formatNavigationState({ mainFrameUrl: "http://x/stages?token=SECRET", unreachableUrl: "http://x/u?t=SECRET", evaluate: "http://x/s?c=SECRET complete", evaluateMs: 3, pending: [{ url: "http://x/api?k=SECRET", method: "GET", ageMs: 1 }], workers: [] }, "failed").join("\n"));
+    expect(out).not.toContain("SECRET");
+    expect(out).toContain("http://x/stages");
+  });
+
+  it("retries only an interrupted navigation: a timeout and ERR_ABORTED are findings, never retried", () => {
+    expect(isRetryableGotoError(new Error("page.goto: Navigation to x is interrupted by another navigation to y"))).toBe(true);
+    expect(isRetryableGotoError(new Error("page.goto: NS_BINDING_ABORTED"))).toBe(true);
+    expect(isRetryableGotoError(new Error("page.goto: Timeout 30000ms exceeded."))).toBe(false);
+    expect(isRetryableGotoError(new Error("page.goto: net::ERR_ABORTED; maybe frame was detached?"))).toBe(false);
+    expect(isRetryableGotoError(new Error("page.goto: net::ERR_CONNECTION_REFUSED"))).toBe(false);
+    expect(readSource("e2e/coverage.ts")).toContain("isRetryableGotoError(e)");
+    expect(readSource("e2e/goto-watchdog.ts")).toContain("noQuery(");
+  });
+
+  it("the config sets the bound from that one function, and the watchdog calls the one #1268 probe", () => {
+    expect(readSource("playwright.config.ts")).toContain("navigationTimeout: navigationTimeoutMs(");
+    const watchdog = readSource("e2e/goto-watchdog.ts");
+    expect(watchdog).toContain("stallCdp(page)");
+    expect(watchdog).toContain("probe(true)");
+  });
+});
 
 describe("stall-cdp formatting (B112)", () => {
   it("names the top frames, 1-based, and caps the list", () => {

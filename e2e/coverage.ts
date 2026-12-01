@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { explainHydration, keepWhatTheServerSent } from "./page-errors";
 import { actionsInFormPost } from "./form-post-action";
 import { watchNavigation } from "./goto-watchdog";
+import { isRetryableGotoError } from "./stall-cdp-format";
 import { CONTROL_CHANGED, changeLine, watchControls } from "./form-controls";
 
 /**
@@ -181,7 +182,7 @@ function waitsItsTurn(page: Page): void {
       try {
         return await watchNavigation(page, `goto ${String(args[0])}`, () => goto(...args));
       } catch (e) {
-        if (attempt >= 2 || !/interrupted by another navigation|NS_BINDING_ABORTED/.test(String(e))) throw e;
+        if (attempt >= 2 || !isRetryableGotoError(e)) throw e;
         await page.waitForLoadState("networkidle").catch(() => {});
       }
     }

@@ -44,7 +44,7 @@ export function watchForStalls(page: Page, label: string): void {
  * doing. Chromium only; every CDP call is bounded (3 s) and wrapped, so this can never hang the test.
  * Lines carry the "stall-cdp:" prefix (read them with docs/claude/ci-failure-signatures.md).
  */
-async function stallCdp(page: Page): Promise<string[]> {
+export async function stallCdp(page: Page): Promise<string[]> {
   const lines: string[] = [];
   const step = <T,>(p: Promise<T>, ms = 3_000): Promise<T> =>
     Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`no answer in ${ms} ms`)), ms))]);
