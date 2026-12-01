@@ -114,7 +114,6 @@ const field = async () =>
 
 async function card(page: Page) {
   await page.goto(`/me/events?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const c = page.locator("article", { hasText: NAME }).first();
   await expect(c, "the tournament is not on the member's list of what their club is running").toBeVisible();
   return c;
@@ -142,7 +141,6 @@ test("an entry the committee must accept is asked, accepted and declined, and th
     watchPageErrors(desk, errors, "organizer");
     const entries = async () => {
       await desk.goto(`/registration?bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
       await expect(desk.getByRole("heading", { level: 1 }), "the organizer cannot open this tournament's entries").toBeVisible();
       // CONTROL: it is THIS tournament's entries on the screen.
       await expect(desk.locator("body"), "the organizer is looking at another tournament").toContainText(NAME);

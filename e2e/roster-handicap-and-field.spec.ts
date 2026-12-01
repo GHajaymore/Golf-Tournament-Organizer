@@ -41,7 +41,6 @@ test.afterAll(async () => {
 
 async function openMembers(page: Page) {
   await page.goto(`/roster?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   expect(new URL(page.url()).pathname, "sent away from Members — not signed in?").toBe("/roster");
   await expect(page.locator("main h1")).toHaveText("Members");
 }

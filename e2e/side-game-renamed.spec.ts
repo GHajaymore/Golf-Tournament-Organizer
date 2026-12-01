@@ -37,7 +37,6 @@ test.afterAll(async () => {
 
 async function openSideGames(page: Page) {
   await page.goto(`/group-games?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   expect(new URL(page.url()).pathname, "sent away from Side games — not signed in?").toBe("/group-games");
 }
 

@@ -56,7 +56,6 @@ test.afterAll(async ({}, testInfo) => {
 /** The Rounds screen, with the first round nobody has played opened to its list of players. */
 async function openEditor(page: Page) {
   await page.goto(`/stages?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   // A round is a row until it is opened. The weeks still to come carry no tag
   // since 2026-10-16 (a tag was "Upcoming" on every one); played and active ones do.
   const round = page
@@ -221,7 +220,6 @@ test("the secretary changes a member's index from the round, and Members shows i
 
   await test.step("Members shows the new index", async () => {
     await page.goto(`/roster?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const row = page.locator("tr, li, div").filter({ hasText: name }).filter({ hasText: "7.3" }).last();
     await expect(row, "Members does not show 7.3 for the player").toBeVisible({ timeout: 20_000 });
   });

@@ -43,10 +43,9 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-async function open(page: Page, timeline: boolean) {
+async function open(page: Page, timeline: boolean, ready: ReturnType<Page["locator"]>) {
   await page.goto(`/stages?${timeline ? "view=timeline&" : ""}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await expect(page.locator("main h1")).toBeVisible();
+  await expect(ready, "Rounds has not drawn the round the next step presses").toBeEnabled({ timeout: 20_000 });
 }
 const head = (page: Page, stageId: string) => page.locator(`[id="round-${stageId}"] button[aria-expanded]`).first();
 // The round's panel, either way it is drawn: a modal dialog below 1280, a named region docked
@@ -73,7 +72,7 @@ test("the timeline opens one round at a time in a named panel that fits the scre
     const [r1, r2] = stages;
 
     // ── the switch is OFF by default: today's screen, no panel ──
-    await open(page, false);
+    await open(page, false, head(page, r1.id));
     await head(page, r1.id).click();
     await expect(head(page, r1.id)).toHaveAttribute("aria-expanded", "true");
     await expect(visibleDialogs(page), "a panel opened with the switch off").toHaveCount(0);
@@ -81,7 +80,7 @@ test("the timeline opens one round at a time in a named panel that fits the scre
     expect(await duplicateIds(page), "ids on today's /stages more than once").toEqual([]);
 
     // ── the timeline: nothing open on arrival ──
-    await open(page, true);
+    await open(page, true, head(page, r1.id));
     await expect(visibleDialogs(page)).toHaveCount(0);
     await centre(head(page, r1.id));
     await head(page, r1.id).click();
@@ -193,7 +192,7 @@ test("the timeline opens one round at a time in a named panel that fits the scre
     const holes = panel.getByRole("radiogroup", { name: "Holes for Round 1" });
     await holes.getByText("9", { exact: true }).click();
     await expect.poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: r1.id } })).holes, { message: "nine holes was not stored" }).toBe(9);
-    await open(page, true);
+    await open(page, true, head(page, r1.id));
     await head(page, r1.id).click();
     await expect(page.getByRole(panelRole(page), { name: "Round 1" }).getByRole("radiogroup", { name: "Holes for Round 1" }).getByRole("radio").nth(1)).toBeChecked();
   } finally {
@@ -213,7 +212,7 @@ test("deleting a round with a card in it is refused in the panel, and the refusa
     await returnCard(event.id, r1.id, players[0].id);
     await signIn(context, baseURL!, club, event.id);
 
-    await open(page, true);
+    await open(page, true, head(page, r1.id));
     await centre(head(page, r1.id));
     await head(page, r1.id).click();
     const panel = page.getByRole(panelRole(page), { name: "Round 1" });

@@ -52,7 +52,7 @@ const saved = () => prisma.organization.findUniqueOrThrow({ where: { id: clubId 
 /** What a screen is wearing: the ground behind everything, whether that ground is light, and the accent. */
 async function wearing(page: Page, url: string) {
   await page.goto(`${url}${url.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main").first(), `${url} has not drawn its content`).toBeVisible({ timeout: 20_000 });
   return page.evaluate(() => {
     // Read where the page's content is, not off <body>: the club's look is hung on the screen's own
     // wrapper, and the document underneath keeps the app's default — the first draft of this read
@@ -92,7 +92,6 @@ test("the club's look, changed twice, is worn the same by the console, the publi
     /** Open the picker, choose a ground and a scheme that is not the one on, and say which scheme it was. */
     const choose = async (ground: "Light" | "Dark") => {
       await desk.goto(`/organization?bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
       await openSettingsTab(desk, "Colour");
       const card = desk.locator(".card", { has: desk.locator(".card-title", { hasText: /^Colour & appearance$/ }) }).first();
       await expect(card, "Club settings has no place to choose the club's look").toBeVisible();

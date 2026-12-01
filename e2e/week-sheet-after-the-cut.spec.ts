@@ -55,7 +55,6 @@ const sum = (strokes: string) => (JSON.parse(strokes) as (number | null)[]).redu
 /** The table under "Standings after this week", as [place, name, total]. */
 async function table(page: Page, stageId: string): Promise<Array<[number, string, number]>> {
   await page.goto(`/week?round=${stageId}&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const card = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Standings after this week$/ }) });
   await expect(card, "the week sheet has no standings after this week").toBeVisible();
   const rows = card.locator("table tbody tr");

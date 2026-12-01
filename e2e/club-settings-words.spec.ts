@@ -41,7 +41,6 @@ test.afterAll(async () => {
 /** Club settings, and the tab a control is on (it opens on Name & branding, where the society's word is). */
 async function openSettings(page: Page, tab?: string) {
   await page.goto(`/organization?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   expect(new URL(page.url()).pathname, "sent away from Club settings — not signed in?").toBe("/organization");
   await expect(page.locator("main h1")).toBeVisible();
   if (tab) await openSettingsTab(page, tab);
@@ -133,7 +132,6 @@ test("a season from April to March is kept as month and day, worded 2026–27, a
 
     // What the season is FOR: the club's list of tournaments, grouped by it.
     await page.goto(`/me/events?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const thisSeason = page.getByText("2026–27 · this season");
     await expect(thisSeason, "the club's list is not grouped into the 2026–27 season").toBeVisible();
     await expect(page.getByText("2025–26", { exact: false }).first(), "the March round was not filed in the season before").toBeVisible();
