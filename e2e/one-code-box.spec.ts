@@ -280,6 +280,8 @@ test.describe("one code box: either code in either box", () => {
       const posted = postsCarrying(page, personal);
       await page.goto(`/play#${personal.replace(/-/g, "")}`);
       await expect(page.getByLabel(CODE_WORDS.boxLabel)).toBeVisible({ timeout: 20_000 });
+      // The whole prompt, button and all: a fragment read after the box drew would have moved the page by now.
+      await expect(page.getByRole("button", { name: "Continue" }), "the code prompt has not finished drawing").toBeVisible();
       await expect(page.getByLabel(CODE_WORDS.boxLabel)).toHaveValue("");
       expect(posted(), "a personal code in /play's fragment was posted without a press").toBe(0);
       expect(page.url()).not.toMatch(/\/me$/);
