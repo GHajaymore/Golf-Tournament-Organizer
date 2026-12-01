@@ -49,6 +49,9 @@ export function NavSections({
     <Link
       key={it.key}
       href={preview ? consoleUrl(it.href, "preview") : it.href}
+      // No automatic prefetch (B112 experiment): every save revalidates the layout and each visible link
+      // re-fetched its screen at once, the burst that coincides with the stall. A press still loads it.
+      prefetch={false}
       className="side-link"
       aria-current={here === it.key ? "page" : undefined}
       onClick={onNavigate}
