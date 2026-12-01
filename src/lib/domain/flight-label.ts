@@ -1,5 +1,3 @@
-import { teeIdFor } from "./handicap";
-
 /**
  * WHAT A FLIGHT IS CALLED, ON EVERY SCREEN (2026-10-08).
  *
@@ -27,25 +25,6 @@ export function flightLabel(name: string | null | undefined, index: number): str
   if (!n) return `Flight ${index + 1}`;
   if (/^[A-Za-z0-9]{1,2}$/.test(n)) return `Flight ${n}`;
   return n;
-}
-
-/**
- * WHICH TEES A FLIGHT PLAYS, FOR THE FLIGHT PICKER (B174).
- *
- * The refusal to move a player onto a flight on other tees says "choose a flight on the same tees"; the picker has to
- * show which flight is on which. Asked of `teeIdFor` — the one resolver the boards use — with no set of a player's own
- * and no ladies' set (a flight is not a woman), so the name here is the set every player placed in it would play, a
- * flight claiming none falling to the tournament's, as on the card. Null where no set resolves.
- */
-export function flightTeeName(args: {
-  policy: string;
-  flightTeeId: string | null | undefined;
-  roundTeeId: string | null;
-  tees: ReadonlyMap<string, { name: string; courseId?: string | null }>;
-  playingAt: string | null | undefined;
-}): string | null {
-  const id = teeIdFor(args.policy, null, args.flightTeeId, args.roundTeeId, (t) => !args.playingAt || args.tees.get(t)?.courseId === args.playingAt, null);
-  return args.tees.get(id)?.name ?? null;
 }
 
 /** "Flight B · White tees"; just the flight's name where no tee set is known. */

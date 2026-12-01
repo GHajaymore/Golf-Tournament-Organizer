@@ -66,7 +66,6 @@ test("the organizer opens the flight picker on Entries and sees each flight's te
     const tournaments = await prisma.tee.findUniqueOrThrow({ where: { id: dflt.defaultTeeId! }, select: { name: true } });
 
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.getByRole("heading", { name: "Entries" })).toBeVisible();
 
     const picker = page.getByLabel(`Flight for ${LATE}`);
