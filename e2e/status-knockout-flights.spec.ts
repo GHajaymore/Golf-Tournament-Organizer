@@ -80,10 +80,11 @@ test("a knockout in flights is over only when all three Finals are decided (J13)
     // are fixed; the draw scope's banner says the same lock, with its way out.
     const expectDraw = async (stage: string, open: boolean, by: "results" | "completed" = "results") => {
       await page.goto(`/bracket?view=draw&bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.locator("main h1").first(), `${stage}: the Bracket did not draw`).toBeVisible({ timeout: 30_000 });
       const mover = page.getByLabel("Move or add a player", { exact: true });
       const line = page.locator("main p").filter({ hasText: /Each is its own knockout\./ });
+      // The page's own content, positively, before any "no banner" check: the line it says the flights are separate.
+      await expect(line.first(), `${stage}: the Bracket's flights line did not draw`).toBeVisible({ timeout: 30_000 });
       // The draw scope's banner (`locks.draw`, the same answer the panel's line is picked by): none while open;
       // by results, the Bracket's own way out; by completion, Reopen. Sentences written by hand.
       const banner = page.getByRole("region", { name: "Locked", exact: true });

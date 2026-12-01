@@ -209,7 +209,6 @@ test("a round robin in flights says the same thing at every stage, and takes a l
     expect(after.length).toBe(21);
     // Placed with the entry: never flagged as in no flight. And a late entrant is not a step.
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.getByRole("heading", { name: "Entries" })).toBeVisible();
     await expect(page.getByTestId("unplaced-flag")).toHaveCount(0);
     await expectTournamentSays(page, {

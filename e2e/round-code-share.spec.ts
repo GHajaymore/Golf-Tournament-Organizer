@@ -49,7 +49,6 @@ async function codesRow(page: import("@playwright/test").Page) {
   const code = (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { accessCode: true } })).accessCode;
   const shown = `${code.slice(0, 4)}-${code.slice(4)}`;
   await page.goto(`/event?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const panel = page.locator("div", { has: page.locator(".card-title", { hasText: /^Round Codes$/ }) }).last();
   const row = panel.locator("tr", { hasText: shown });
   await expect(row, "the codes panel has no row for the round's code").toHaveCount(1, { timeout: 20_000 });

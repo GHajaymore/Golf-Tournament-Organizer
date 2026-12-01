@@ -138,7 +138,6 @@ test("a Stableford says the same thing on every panel through setup and launch (
     // ── a late entrant after the flights are made: taken, and flagged in no flight (J04, PR 7a) ──
     const entries = async () => {
       await page.goto(`/registration?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.getByRole("heading", { name: "Entries" })).toBeVisible();
     };
     // The one the walk left out of the flight, by the name the fixture gave them.

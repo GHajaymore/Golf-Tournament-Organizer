@@ -116,8 +116,8 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
 
     // THE SAME WITH THE SWITCH OFF (the PM, 10 Nov): the dashboard's button follows the job for everyone.
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await expect(page.getByRole("region", { name: "Where this tournament is" }), "the stepper is drawn without its switch").toHaveCount(0);
     await expect(page.getByRole("link", { name: /Open score entry/ }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Where this tournament is" }), "the stepper is drawn without its switch").toHaveCount(0);
     await noCompleteButMore(page);
 
     // Folded on another screen: one line, and a quiet link to where the job is done.

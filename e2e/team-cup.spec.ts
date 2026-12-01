@@ -221,8 +221,8 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     await open(page, `/live/${f.shareToken}`);
     // Not Edda, who is on the board anyway as the Whites' captain.
     const pub = page.getByRole("region", { name: "The cup" });
-    await expect(pub).not.toContainText("Finn White");
     await expect(pub).toContainText("No lineup has been announced yet.");
+    await expect(pub).not.toContainText("Finn White");
   });
 
   await test.step("the organizer announces Saturday, both teams' pairings at once", async () => {
@@ -323,8 +323,8 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     await open(page, `/live/${f.shareToken}`);
     const board = page.getByRole("region", { name: "The cup" });
     await expect(board).toContainText("2 of 2 matches decided");
-    await expect(board).not.toContainText("win the cup");
     await expect(board).toContainText("Points to win: set once every lineup is out.");
+    await expect(board).not.toContainText("win the cup");
     // The cup is the whole board: no pairs table under it.
     await expect(page.getByText(/Match play — 1 point a win/)).toHaveCount(0);
   });

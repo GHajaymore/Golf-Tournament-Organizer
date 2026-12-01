@@ -66,7 +66,7 @@ test("CONTROL: a page that hydrates keeps nothing, and throws nothing", async ({
   const thrown: string[] = [];
   page.on("pageerror", (e) => thrown.push(String(e)));
   await page.goto("/faq");
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("heading", { level: 1, name: /Everything organizers/ })).toBeVisible();
   // Give it the same seconds the other test gives a page that is being redrawn, and move down it
   // (by script: a phone on WebKit has no mouse wheel to turn).
   await page.evaluate(() => window.scrollTo(0, 1200));
