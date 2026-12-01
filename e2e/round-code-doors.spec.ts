@@ -91,7 +91,6 @@ test("a group link skips the list and asks the one question; a link that is not 
     for (const bad of [`${groupLink(round(0).code)}.x9`, `${groupLink(round(0).code)}.t`, `${groupLink(round(0).code)}.m../x`, `${groupLink(round(0).code)}.t1.t2`]) {
       await p.goto("about:blank");
       await p.goto(bad);
-      await p.waitForLoadState("networkidle").catch(() => {});
       await expect(p.getByLabel("Your code"), `${bad}: the page left the code prompt`).toBeVisible();
       await expect(p.getByLabel("Your code"), `${bad}: the code was typed in from a fragment that is not a sign's`).toHaveValue("");
       await expect(p.getByText("Tap your group to start scoring.")).toHaveCount(0);
@@ -125,7 +124,7 @@ test("a phone is offered the group it kept last time, in the next round of the t
   watchPageErrors(page, errors, "a scorer across rounds");
   const typeCode = async (code: string) => {
     await page.goto("/play");
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel("Your code")).toBeEnabled();
     await page.getByLabel("Your code").fill(code);
     await page.getByRole("button", { name: "Continue" }).click();
   };
@@ -185,7 +184,7 @@ test("a phone is offered the group it kept last time, in the next round of the t
     const p = await other.newPage();
     watchPageErrors(p, errors, "another phone");
     await p.goto("/play");
-    await p.waitForLoadState("networkidle").catch(() => {});
+    await expect(p.getByLabel("Your code")).toBeEnabled();
     await p.getByLabel("Your code").fill(round(1).code);
     await p.getByRole("button", { name: "Continue" }).click();
     await expect(playGroups(p)).toHaveCount(1, { timeout: 20_000 });

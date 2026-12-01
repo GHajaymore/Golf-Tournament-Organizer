@@ -90,7 +90,7 @@ test("a second club takes the name; the first club's Commissioner is told in the
   await test.step("the newcomer names the club, is asked, and carries on with a separate one", async () => {
     await signIn(page, baseURL!, cookies.newcomer);
     await page.goto(`/choose?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel("Tournament name")).toBeEnabled();
     await page.getByLabel("Tournament name").fill(`${MARK} Spring Cup`);
     await page.getByRole("button", { name: /^A single round/ }).click();
     await page.getByLabel(/Who.s running this\?/).fill(CLUB);
@@ -106,7 +106,6 @@ test("a second club takes the name; the first club's Commissioner is told in the
   await test.step("the Commissioner sees it on Staff & access, worded with a name and no email", async () => {
     await signIn(page, baseURL!, cookies.owner, ids.event);
     await page.goto(`/organization?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.getByRole("tab", { name: /^Staff & access \(1 waiting\)/ }), "the tab does not say one is waiting").toBeVisible();
     await openSettingsTab(page, "Staff & access");
     const card = page.getByTestId("namesake-notices");
@@ -122,7 +121,7 @@ test("a second club takes the name; the first club's Commissioner is told in the
     await expect(page.getByTestId("namesake-notices")).toHaveCount(0, { timeout: 20_000 });
     expect((await prisma.namesakeNotice.findFirst({ where: { organizationId: ids.org } }))?.status).toBe("dismissed");
     await page.goto(`/organization?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByRole("tab", { name: /^Staff & access/ })).toBeVisible();
     await openSettingsTab(page, "Staff & access");
     // The section's own content (the invite form's email box), not the tab that was just pressed.
     await expect(page.getByLabel("Email", { exact: true }), "Staff & access has not drawn its form").toBeVisible();
