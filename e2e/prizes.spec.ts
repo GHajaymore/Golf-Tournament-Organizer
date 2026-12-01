@@ -184,6 +184,60 @@ test.describe("@redesign", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
+  // B165: a refusal said on blur must not move the control the organizer is pressing.
+  test("a refused amount is said after the press, not under it: 'Flight winners' pressed straight from the box still lands", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    const mark = `zz-b165-${testInfo.project.name}`;
+    const club = await rf.makeClub(mark);
+    try {
+      const { event } = await rf.makeEvent(club, "Spring Medal", { stages: [{}] });
+      const cat = `${mark} Nearest the pin`;
+      await rf.prisma.prize.create({ data: { eventId: event.id, category: cat, amount: 30 } });
+      await rf.signIn(context, baseURL!, club, event.id);
+      await page.goto(`/prizes?bust=${Date.now()}`);
+      const box = page.getByLabel(`Amount for ${cat}`).locator("visible=true");
+      await expect(box, "the prize is not on the screen").toHaveValue("30", { timeout: 20_000 });
+      const refusal = page.getByRole("alert").filter({ hasText: "A prize can't be less than nothing." }).locator("visible=true");
+      const button = page.getByRole("button", { name: /Flight winners/ });
+      // Type a refused amount and press the button with NO blur and NO wait: leaving the box is the mousedown's own doing.
+      await box.fill("-5");
+      if (testInfo.project.use.hasTouch) {
+        // A FINGER: pointerdown, pointerup, then the compatibility mousedown that blurs the box. The line must not
+        // be drawn between that mousedown and its mouseup. (Playwright's own scroll to the button precedes the press.)
+        await button.tap();
+      } else {
+        await button.hover();
+        await page.mouse.down();
+        // Held down long enough for any redraw the blur causes to land before the mouse comes up.
+        await page.waitForTimeout(400);
+        await page.mouse.up();
+      }
+      // The press landed: this field has no flights, so the press is refused in its own words.
+      await expect(
+        page.getByRole("alert").filter({ hasText: "This field isn't drawn into flights yet" }).locator("visible=true"),
+        "the press from the box was lost: nothing answered it",
+      ).toBeVisible({ timeout: 20_000 });
+      // And the amount's refusal is still said, the box shows what is stored.
+      await expect(refusal, "the refusal of the amount was not said").toBeVisible({ timeout: 20_000 });
+      await expect(box).toHaveValue("30");
+
+      // The KEYBOARD: type -5 into the box and Tab away. No press is under way, so the refusal is said at once.
+      await page.goto(`/prizes?bust=${Date.now()}`);
+      await expect(refusal, "the reload kept the refusal").toHaveCount(0);
+      await expect(box).toHaveValue("30", { timeout: 20_000 });
+      await box.fill("-5");
+      await box.press("Tab");
+      await expect(refusal, "a Tab away from a refused amount did not say why").toBeVisible({ timeout: 20_000 });
+      await expect(box).toHaveValue("30");
+    } finally {
+      await rf.dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
   test("how money works is chosen inside the fold, the fold's line says it, and it is kept after a reload", async ({ page, context, baseURL }, testInfo) => {
     test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
     const errors: string[] = [];
