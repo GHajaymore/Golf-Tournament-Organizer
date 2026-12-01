@@ -198,8 +198,8 @@ test("a practice tournament is deleted only when asked twice, with every row of 
     expect(await prisma.organization.count({ where: { id: club.orgId } }), "deleting a tournament took the club").toBe(1);
 
     await openTournaments(page);
-    await expect(page.locator("tbody tr").filter({ hasText: name }), "the deleted tournament is still listed").toHaveCount(0);
     await expect(page.locator("tbody tr").filter({ hasText: keep.event.name }), "the other tournament is not listed").toHaveCount(1);
+    await expect(page.locator("tbody tr").filter({ hasText: name }), "the deleted tournament is still listed").toHaveCount(0);
     await expect(page.getByText("1 total", { exact: true })).toBeVisible();
   } finally {
     await dropClub(mark);

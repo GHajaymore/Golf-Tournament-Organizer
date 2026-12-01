@@ -4,6 +4,7 @@ import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { pressRadio } from "./press-radio";
+import { openDisclosure } from "./console/index";
 
 /**
  * WHAT ONE PLAYER PLAYS OFF IN ONE ROUND, AND THEIR INDEX — SET BY HAND.
@@ -63,10 +64,10 @@ async function openEditor(page: Page) {
     .filter({ hasNotText: /Played|In play/ })
     .first();
   await expect(round, "the seeded league has no round still to be played").toBeVisible({ timeout: 20_000 });
-  if ((await round.getAttribute("aria-expanded")) !== "true") await round.click();
+  await openDisclosure(round);
   // The list is under Customize, which starts closed (2026-10-16).
   const customize = page.getByRole("button", { name: /^Customize this round/ }).filter({ visible: true }).first();
-  if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+  await openDisclosure(customize);
   const opener = page.getByRole("button", { name: "Change a player's handicap" }).filter({ visible: true }).first();
   await expect(opener, "an unplayed round does not offer to change a handicap").toBeVisible({ timeout: 20_000 });
   await opener.click();

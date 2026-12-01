@@ -109,7 +109,6 @@ async function signIn(page: Page, baseURL: string) {
 /** The round's card on Rounds & formats, opened, with "Customize this round" open. */
 async function roundCard(page: Page) {
   await page.goto(`/stages?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   // By the heading the card draws ("Round 1 · Stroke Play Round"; the
   // tournament has one round): a round's
   // description sits behind the format's ⓘ, not on the card, so the first

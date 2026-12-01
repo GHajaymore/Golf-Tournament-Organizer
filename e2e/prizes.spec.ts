@@ -48,7 +48,7 @@ test.afterAll(async () => {
 /** The three figures over the prize list: the purse in cents, the lines, and how many are awarded. */
 async function head(page: Page) {
   await page.goto(`/prizes?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main").first()).toBeVisible();
   const lines = (await page.locator("main").innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
   const after = (label: string) => {
     const at = lines.findIndex((l) => l.toUpperCase() === label);

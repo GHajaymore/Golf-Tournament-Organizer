@@ -123,7 +123,6 @@ async function open(page: Page, round: string, extra = "") {
   // On paper the page is only its sheets: the heading is looked for on screen.
   await page.emulateMedia({ media: "screen" });
   await page.goto(`/print?round=${round}&docs=cards,cup,slips,signs,spare,start${extra}&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { level: 1, name: "Print kit" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }

@@ -139,7 +139,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     ]);
     const open = async (path: string) => {
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await expect(page.locator("h1, h2, main").first()).toBeVisible();
     };
     const LIVE = (what: string) => `Locked because the tournament is live. Make a committee correction to ${what}.`;
 
