@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { fingerprint } from "@/lib/auth";
+import { reportFault } from "@/lib/error-report";
 import {
   RATE_LIMITS,
   bucketKeyFor,
@@ -208,17 +209,11 @@ export async function reportRateLimitFault(
   const slot = `${tag}:${kind}`;
   if (faultReportedIn.get(slot) === bucket) return;
   faultReportedIn.set(slot, bucket);
-  if (!process.env.SENTRY_DSN?.trim()) return;
-  try {
-    const Sentry = await import("@sentry/nextjs");
-    Sentry.captureMessage(`[rate-limit] ${tag}: ${kind}`, {
-      level: "error",
-      tags: { fault: tag, kind },
-      extra: { kind, errorClass: err instanceof Error ? err.constructor.name : typeof err },
-    });
-  } catch {
-    // Reporting must never refuse or break the request it is about.
-  }
+  // Sent AND flushed before this returns (B164): the one helper awaits `Sentry.flush`, so a frozen function keeps it.
+  await reportFault(`[rate-limit] ${tag}: ${kind}`, {
+    tags: { fault: tag, kind },
+    extra: { kind, errorClass: err instanceof Error ? err.constructor.name : typeof err },
+  });
 }
 
 export type { RateLimitDecision, RateLimitKind };
