@@ -66,11 +66,9 @@ test("a round's sign opens its names on a fresh phone, and asks before moving a 
   // ── the organizer's signs ───────────────────────────────────────────────
   // Printed through the Print kit since 2026-10-23: the codes panel is the door to it.
   await page.goto(`/event?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const panel = page.locator("div", { has: page.locator(".card-title", { hasText: /^Round Codes$/ }) }).last();
   await expect(panel.getByRole("link", { name: /Print the signs/ }), "the codes panel has no way to the signs").toHaveAttribute("href", /^\/print\?/);
   await page.goto(`/print?round=${stageId}&docs=spare&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   // Two spare signs since 30 Oct, the first tee's and the clubhouse's: the same sign twice.
   const signs = page.locator("#pk-pages .pk-sparecard").filter({ hasText: shown });
   await expect(signs, "no sign carries the round's code").toHaveCount(2, { timeout: 20_000 });
@@ -110,7 +108,6 @@ test("a round's sign opens its names on a fresh phone, and asks before moving a 
     // CONTROL: the same round's sign, scanned again, asks nothing.
     await player.goto("about:blank");
     await player.goto(link!);
-    await player.waitForLoadState("networkidle").catch(() => {});
     // Still scoring as them — a phone that had lost its session would pass "nothing asked" too.
     await expect(scoring, "the phone's own round's sign lost its session").toBeVisible({ timeout: 20_000 });
     await expect(asked, "the phone's own round's sign asked to switch").toHaveCount(0);
