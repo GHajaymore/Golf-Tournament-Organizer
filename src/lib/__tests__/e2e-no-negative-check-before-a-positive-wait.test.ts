@@ -186,9 +186,6 @@ export const EXEMPT: Record<string, string[]> = {
   "e2e/roster-handicap-and-field.spec.ts": [
     "await expect(page.getByText(/aren.t on the roster/), \"the banner is still there after the field was added\").to",
   ],
-  "e2e/roster.spec.ts": [
-    "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
-  ],
   "e2e/round-code-certify-and-result.spec.ts": [
     "await expect(sign, \"Certify is offered before the card is finished\").toHaveCount(0);",
   ],
@@ -231,9 +228,6 @@ export const EXEMPT: Record<string, string[]> = {
     "await expect(page.getByRole(\"button\", { name: \"Make a committee correction\" }), `${stage}: a committee correct",
     "await expect(page.getByLabel(\"Locked — see above\"), `${stage}: a control carries a padlock`).toHaveCount(0);",
   ],
-  "e2e/status-knockout-flights.spec.ts": [
-    "await expect(banner, `${stage}: the Bracket says the draw is locked while it is open`).toHaveCount(0);",
-  ],
   "e2e/status-stroke.spec.ts": [
     "await expect(page.locator(\"main\"), \"the dashboard still says flights are missing\").not.toContainText(\"No fligh",
   ],
@@ -249,7 +243,7 @@ export const EXEMPT: Record<string, string[]> = {
   ],
 };
 /** A literal, compared with the measured count: raising it is a visible edit to a constant that says NEVER RAISE. */
-export const NEVER_RAISE_CEILING = 108;
+export const NEVER_RAISE_CEILING = 106;
 
 /** The top-level arguments of the first call on a statement (`open(page, path, ready)` has three). */
 export function splitArgs(t: string): string[] {
