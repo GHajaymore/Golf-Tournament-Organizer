@@ -957,7 +957,7 @@ export function StagesClient({
   const [justAdded, setJustAdded] = useState<string | null>(null);
   useEffect(() => {
     if (!justAdded || !stages.some((s) => s.id === justAdded)) return;
-    // NOT in the commit's own frame (B112 experiment, 2 Dec 2026): the scroll, the card opening and the
+    // NOT in the commit's own frame (B112 experiment, 1 Dec 2026): the scroll, the card opening and the
     // router's re-prefetch landed together and a press arriving then froze the renderer. Next frame, and
     // only if the card is still on the page.
     const frame = requestAnimationFrame(() => {
