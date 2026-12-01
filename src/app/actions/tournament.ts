@@ -33,7 +33,7 @@ import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, sc
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag } from "@/lib/domain/announcement-post";
+import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type AnnouncementField } from "@/lib/domain/announcement-post";
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, playingStages } from "@/lib/services/tournament";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 import { guestActorFor } from "@/lib/player-viewer";
@@ -6445,7 +6445,7 @@ export async function addAnnouncement(
   title: unknown,
   body: unknown,
   pinned: unknown = false,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string; field?: AnnouncementField }> {
   const eventId = await requireStaffEvent();
   const clean = cleanAnnouncement(title, body, pinned);
   if (!clean.ok) return clean;

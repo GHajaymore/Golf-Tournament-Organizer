@@ -107,11 +107,13 @@ describe("an announcement is checked at the boundary", () => {
     expect(longTitle).toEqual({
       ok: false,
       error: `The title is at most ${ANNOUNCEMENT_TITLE_MAX} characters; this one is ${ANNOUNCEMENT_TITLE_MAX + 1}. Move the detail into the message.`,
+      field: "title",
     });
     const longBody = await addAnnouncement("Frost delay", "b".repeat(ANNOUNCEMENT_BODY_MAX + 1), false);
     expect(longBody).toEqual({
       ok: false,
       error: `The message is at most ${ANNOUNCEMENT_BODY_MAX} characters; this one is ${ANNOUNCEMENT_BODY_MAX + 1}. Shorten it, or post it as two notices.`,
+      field: "body",
     });
     expect(await rows()).toBe(0);
     // The edge is allowed: exactly the maximum goes through.
@@ -141,6 +143,7 @@ describe("an announcement is checked at the boundary", () => {
     expect(await addAnnouncement("   ", "A message")).toEqual({
       ok: false,
       error: "Give this a title — it's the line players see on their dashboard.",
+      field: "title",
     });
     expect(await rows()).toBe(0);
   });
