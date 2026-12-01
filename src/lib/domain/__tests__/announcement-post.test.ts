@@ -136,5 +136,9 @@ describe("the boundary: what arrives from a browser (B153)", () => {
     expect(refusalAfterEdit(title, "title")).toBeNull();
     expect(refusalAfterEdit(title, "body")).toBe(title);
     expect(refusalAfterEdit(null, "body")).toBeNull();
+    // No field: about the whole notice, drawn under the title, so the title clears it and the message does not.
+    const whole = { error: "z" };
+    expect(refusalAfterEdit(whole, "title")).toBeNull();
+    expect(refusalAfterEdit(whole, "body")).toBe(whole);
   });
 });

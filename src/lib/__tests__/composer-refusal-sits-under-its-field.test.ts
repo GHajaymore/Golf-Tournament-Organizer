@@ -18,6 +18,8 @@ describe("the announcement composer's refusals", () => {
   it("keeps a title refusal on the title and clears each box's own only", () => {
     expect(src).toMatch(/aria-invalid=\{titleRefusal \? true : undefined\}/);
     expect(src).toContain('refusalAfterEdit(r, "body")');
-    expect(src).toContain('r && r.field !== "body" ? null : r');
+    expect(src).toContain('refusalAfterEdit(r, "title")');
+    // One copy of the clear rule: the component never writes its own comparison inside a setRefusal updater.
+    expect(src).not.toMatch(/setRefusal\(\(r\) => \(?r &&/);
   });
 });

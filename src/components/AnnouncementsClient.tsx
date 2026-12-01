@@ -84,7 +84,7 @@ export function AnnouncementsClient({
               // Clears as soon as they act on it, rather than sitting there
               // still accusing a field that now has a title in it. This box's
               // own refusal only (and a whole-notice one): the message's stays.
-              setRefusal((r) => (r && r.field !== "body" ? null : r));
+              setRefusal((r) => refusalAfterEdit(r, "title"));
             }}
           />
           {titleRefusal && (

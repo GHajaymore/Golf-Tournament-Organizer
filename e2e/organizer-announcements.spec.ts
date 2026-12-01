@@ -125,7 +125,8 @@ test("the secretary posts; a member sees the pinned one always and the rest once
     await expect(title, "the title is marked invalid for a message refusal").not.toHaveAttribute("aria-invalid", "true");
     // Editing the TITLE leaves a message refusal where it is; editing the message clears it.
     await title.fill("Frost delay once more");
-    await expect(refusal).toBeVisible();
+    await expect(refusal, "a title edit cleared the message's refusal").toBeVisible();
+    await expect(message, "a title edit un-marked the message box").toHaveAttribute("aria-invalid", "true");
     await message.fill("m".repeat(10));
     await expect(refusal, "editing the message did not clear its refusal").toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Delete “Frost delay/ }), "a refused post must not be posted").toHaveCount(1);

@@ -46,9 +46,12 @@ export function postRefusalFor(title: string, body: string): FieldRefusal | null
   return { error: "Add a title before posting.", field: "title" };
 }
 
-/** Editing a box clears that box's refusal only: another box's stays until it is acted on. */
-export function refusalAfterEdit<T extends { field?: string }>(refusal: T | null, edited: AnnouncementField): T | null {
-  return refusal && refusal.field === edited ? null : refusal;
+/**
+ * Editing a box clears that box's refusal only: another box's stays until it is acted on. A refusal with no field is
+ * about the notice as a whole and is drawn under the title, so editing the title clears it.
+ */
+export function refusalAfterEdit<T extends { error: string; field?: string }>(refusal: T | null, edited: AnnouncementField): T | null {
+  return refusal && (refusal.field ?? "title") === edited ? null : refusal;
 }
 
 /** Whether the composer holds a postable announcement. */
