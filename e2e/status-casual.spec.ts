@@ -52,18 +52,18 @@ test("a casual round is never offered Launch, Complete or Reopen, at any stage (
       await expect(page, `${stage}: the dashboard did not send a casual round to Score entry`).toHaveURL(/\/entry/, { timeout: 30_000 });
       // Score entry's own heading proves the screen has drawn (the chip is the app layout's, shared by every screen):
       // only then is a button's absence worth asking about.
-      await expect(page.getByRole("heading", { level: 1, name: "Score entry" }), `${stage}: Score entry did not draw its own heading`).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { level: 1, name: "The round" }), `${stage}: the round did not draw its own heading`).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Score entry`).toHaveCount(0);
       await expect(page.getByRole("link", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle link on Score entry`).toHaveCount(0);
       await page.goto(`/event?bust=${Date.now()}`);
-      await expect(page.getByRole("heading", { level: 1, name: "Tournament details" }), `${stage}: Tournament details did not draw its own heading`).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { level: 1, name: "The round" }), `${stage}: the round did not draw its own heading`).toBeVisible({ timeout: 30_000 });
       await expect(page.locator("main"), `${stage}: Tournament details offers launching`).not.toContainText("Ready to launch");
       await expect(page.getByRole("button", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Tournament details`).toHaveCount(0);
       expect(await f.status(), `${stage}: something changed the casual round's status`).toBe("live");
 
       // S: the chip. Always "Live" — never "Setting up", "Play over" or "Completed".
       await page.goto(`/entry?bust=${Date.now()}`);
-      await expect(page.locator("main h1").first(), `${stage}: Score entry did not draw`).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { level: 1, name: "The round" }), `${stage}: the round did not draw`).toBeVisible({ timeout: 30_000 });
       await expect(page.locator(".event-context-bar .tag").first(), `${stage}: the round's chip is not Live`).toHaveText("Live", { timeout: 30_000 });
 
       // L: nothing locked. The screens that would carry a lock's banner are not drawn for a casual
@@ -72,7 +72,7 @@ test("a casual round is never offered Launch, Complete or Reopen, at any stage (
         await page.goto(`${path}?bust=${Date.now()}`);
         await expect(page, `${stage}: ${path} is drawn for a casual round`).toHaveURL(/\/entry/, { timeout: 30_000 });
       }
-      await expect(page.getByRole("heading", { level: 1, name: "Score entry" }), `${stage}: Score entry did not draw its own heading`).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { level: 1, name: "The round" }), `${stage}: the round did not draw its own heading`).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("region", { name: "Locked", exact: true }), `${stage}: Score entry says something is locked`).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Make a committee correction" }), `${stage}: a committee correction is offered with nothing locked`).toHaveCount(0);
       await expect(page.getByLabel("Locked — see above"), `${stage}: a control carries a padlock`).toHaveCount(0);
