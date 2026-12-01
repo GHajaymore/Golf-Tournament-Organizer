@@ -113,7 +113,6 @@ test("a season is started, ruled, given a tournament, finished and reopened — 
   test.skip(others > 0, "the fixture's club already holds a season, so the first-season door cannot be walked");
 
   await page.goto(`/series?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const main = page.locator("main");
   await expect(main, "the club is not offered its first season").toContainText("No seasons yet");
 

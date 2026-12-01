@@ -171,7 +171,7 @@ async function phone(browser: import("@playwright/test").Browser, baseURL: strin
   const page = await ctx.newPage();
   watchPageErrors(page, errors, who);
   await page.goto(`/play?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("Your code")).toBeVisible();
   return { ctx, page };
 }
 

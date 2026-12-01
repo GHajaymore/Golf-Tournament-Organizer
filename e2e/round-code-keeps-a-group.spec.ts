@@ -138,7 +138,7 @@ test("a scorer on side B: the code, the group, one confirmation, a hole to their
   watchPageErrors(page, errors, "a scorer by the code");
   try {
     await page.goto("/play");
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel("Your code")).toBeVisible();
     await page.getByLabel("Your code").fill(CODE);
     await page.getByRole("button", { name: "Continue" }).click();
 

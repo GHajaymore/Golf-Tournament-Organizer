@@ -231,7 +231,7 @@ test.describe("a player's round, measured", () => {
       const d = await desk.newPage();
       watchPageErrors(d, errors, "organizer");
       await d.goto(`/registration?bust=${Date.now()}`);
-      await d.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+      await expect(d.getByRole("button", { name: `Player link for ${GUEST}`, exact: true })).toBeVisible({ timeout: 20_000 });
       const button = d.getByRole("button", { name: `Player link for ${GUEST}`, exact: true });
       await button.scrollIntoViewIfNeeded();
       if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();

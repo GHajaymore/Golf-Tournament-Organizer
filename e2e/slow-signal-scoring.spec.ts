@@ -97,7 +97,6 @@ function neverAsked(page: Page) {
 
 async function openCard(page: Page) {
   await page.goto(`/me/card?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
   await expect(page.getByText("Hole", { exact: true })).toBeVisible();
 }
 
