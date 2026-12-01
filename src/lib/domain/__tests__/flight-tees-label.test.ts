@@ -13,7 +13,8 @@ describe("a flight option names the tees the ONE resolver gives that flight (B17
   it("Entries asks the helper, never a second way, and every picker prints the label", () => {
     const page = readSource("src/app/(app)/registration/page.tsx");
     // The ONE resolver, asked for the flight alone (no player's own set, no ladies' rung): never a second way to compute a tee.
-    expect(page).toMatch(/const flightTee = [\s\S]*?teeIdFor\(teePolicy, null, flightTeeId, roundTee, /);
+    // The WHOLE call is pinned, last argument included: a flight is not a woman, so the ladies' rung is the literal null.
+    expect(page).toContain("teeById.get(teeIdFor(teePolicy, null, flightTeeId, roundTee, (t) => !playingAt || teeById.get(t)?.courseId === playingAt, null))?.name");
     expect(page).toMatch(/tee: flightTee\(g\.teeId\)/);
     const client = readSource("src/components/RegistrationClient.tsx");
     expect(client.match(/flightOptionLabel\(f\.label, f\.tee\)/g)?.length).toBe(3);
