@@ -124,8 +124,8 @@ test("a second club takes the name; the first club's Commissioner is told in the
     await page.goto(`/organization?bust=${Date.now()}`);
     await page.waitForLoadState("networkidle").catch(() => {});
     await openSettingsTab(page, "Staff & access");
-    await expect(page.getByTestId("namesake-notices"), "a dismissed notice came back").toHaveCount(0);
     await expect(page.getByRole("tab", { name: /^Staff & access$/ })).toBeVisible();
+    await expect(page.getByTestId("namesake-notices"), "a dismissed notice came back").toHaveCount(0);
   });
 
   expect(errors, errors.join("\n")).toEqual([]);

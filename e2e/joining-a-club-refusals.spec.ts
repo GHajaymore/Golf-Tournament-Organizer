@@ -165,8 +165,8 @@ test("an ask twice, an Admin the plan has no seat for, an answer from a stale ta
       expect(row?.decidedRole).toBe("member");
       await page.goto(`/organization?bust=${Date.now()}`);
       await openSettingsTab(page, "Staff & access");
-      await expect(page.getByLabel("Role for Zz Pat Asker"), "an answered ask is still offered after a reload").toHaveCount(0);
       await expect(page.locator("td", { hasText: pat.email }).first(), "the new member is not on the roster").toBeVisible();
+      await expect(page.getByLabel("Role for Zz Pat Asker"), "an answered ask is still offered after a reload").toHaveCount(0);
     });
 
     await test.step("Decline pressed in a tab still showing the ask: refused beside the press; the approval stands", async () => {
