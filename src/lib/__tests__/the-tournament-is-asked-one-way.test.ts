@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, readVerbatim } from "./source";
 import { importedNames } from "./imported-names";
 import {
   GONE,
@@ -197,7 +197,7 @@ describe("class A — the deleted readers are gone, in any role, everywhere", ()
 
   it("no file in src, e2e or scripts names a deleted reader", () => {
     const found = everywhere()
-      .map((f) => [f, goneIn(f, readFileSync(f, "utf8"))] as const)
+      .map((f) => [f, goneIn(f, readVerbatim(f))] as const)
       .filter(([, ids]) => ids.length > 0)
       .map(([f, ids]) => `${f}: ${ids.join(", ")}`);
     expect(
@@ -238,7 +238,7 @@ describe("class A — the deleted readers are gone, in any role, everywhere", ()
   it("the column's exceptions still hold, are two, and go with the column (9d)", () => {
     expect(Object.keys(GONE_WITH_THE_COLUMN).length, "a third file naming the retired flag is a decision, not an edit").toBeLessThanOrEqual(2);
     for (const [f, { names }] of Object.entries(GONE_WITH_THE_COLUMN)) {
-      expect(identifiersIn(f, readFileSync(f, "utf8"), names), `${f} no longer names it — delete its line in retired-readers.ts`).toEqual([...names].sort());
+      expect(identifiersIn(f, readVerbatim(f), names), `${f} no longer names it — delete its line in retired-readers.ts`).toEqual([...names].sort());
     }
   });
 });

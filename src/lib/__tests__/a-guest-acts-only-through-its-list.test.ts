@@ -107,9 +107,12 @@ describe("a guest acts only through GUEST_ACTIONS", () => {
       // The messaging resolver is asked by the messaging actions only (PR 2).
       "messagingContextFor(": ["src/lib/messaging-viewer.ts", "src/app/actions/messaging.ts"],
     };
+    // Read every file ONCE (B111): this sweep used to read all of src once per call (5x), which
+    // takes ~3 s alone and passed the 30 s deadline in a full parallel run on a busy machine.
     const files = sources("src");
+    const text = new Map(files.map((f) => [f, readSource(f)] as const));
     for (const [call, where] of Object.entries(allowed)) {
-      const callers = files.filter((f) => readSource(f).includes(call));
+      const callers = files.filter((f) => text.get(f)!.includes(call));
       expect(callers.sort(), call).toEqual([...where].sort());
     }
   });
