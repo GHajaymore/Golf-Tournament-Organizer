@@ -56,7 +56,7 @@ async function visit(browser: Browser, baseURL: string, path: string) {
     const page = await context.newPage();
     const res = await page.goto(`${path}?bust=${Date.now()}`);
     expect(res?.status(), `${path} answered ${res?.status()}`).toBe(200);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.locator("h1, h2, main").first()).toBeVisible();
     const html = await page.content();
     const words = (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, " ");
     return { html, words };

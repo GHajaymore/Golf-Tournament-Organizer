@@ -124,8 +124,9 @@ test("a second club takes the name; the first club's Commissioner is told in the
     await page.goto(`/organization?bust=${Date.now()}`);
     await page.waitForLoadState("networkidle").catch(() => {});
     await openSettingsTab(page, "Staff & access");
+    // The section's own content (the invite form's email box), not the tab that was just pressed.
+    await expect(page.getByLabel("Email", { exact: true }), "Staff & access has not drawn its form").toBeVisible();
     await expect(page.getByTestId("namesake-notices"), "a dismissed notice came back").toHaveCount(0);
-    await expect(page.getByRole("tab", { name: /^Staff & access$/ })).toBeVisible();
   });
 
   expect(errors, errors.join("\n")).toEqual([]);

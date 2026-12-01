@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "./coverage";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
+import { openDisclosure } from "./console/index";
 
 /**
  * COMPLETING, THE WAY AN ORGANIZER NOW DOES IT (the panel, 9 Nov; the PM, 10 Nov).
@@ -38,7 +39,7 @@ export async function completeControl(page: Page): Promise<Locator> {
   await expect(complete.or(more).or(ready).first(), "the dashboard offers neither Complete, More nor a round to close").toBeVisible({ timeout: 30_000 });
   if ((await complete.count()) > 0) return complete.first();
   if ((await more.count()) > 0) {
-    if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+    await openDisclosure(more);
     const early = card.getByRole("button", { name: END_EARLY });
     await expect(early).toBeVisible();
     return early;

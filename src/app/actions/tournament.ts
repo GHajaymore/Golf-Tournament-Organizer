@@ -33,7 +33,7 @@ import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, sc
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag } from "@/lib/domain/announcement-post";
+import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type AnnouncementField } from "@/lib/domain/announcement-post";
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, playingStages } from "@/lib/services/tournament";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 import { guestActorFor } from "@/lib/player-viewer";
@@ -228,7 +228,7 @@ import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
 import { isCurrencyCode } from "@/lib/domain/money-format";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
-import { placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
+import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
 
@@ -1946,7 +1946,7 @@ async function intoFlight(eventId: string, playerId: string, groupId: string, fo
      * player), so a placement asks `resultsTheRepairDiscards`; the confirm below stays for a MOVE.
      */
     if ((await resultsTheRepairDiscards(eventId, playerId)) > 0) {
-      return { ok: false, error: "Their earlier matches have results. Placing them would discard those. Clear them on Score entry first." };
+      return { ok: false, error: PLACEMENT_WOULD_DISCARD };
     }
     const held = await cardOnOtherTees(eventId, player, group);
     if (held) return { ok: false, error: held };
@@ -2020,7 +2020,7 @@ async function cardOnOtherTees(
   });
   if (!moved) return null;
   const round = roundLabel(stages, moved.stageId) || "Their";
-  return `${player.name}’s ${round} card is off other tees than ${flight.name.trim() || "that flight"}. Placing them would change it.`;
+  return cardOnOtherTeesWords(player.name, round, flight.name.trim() || "that flight");
 }
 
 /**
@@ -6445,7 +6445,7 @@ export async function addAnnouncement(
   title: unknown,
   body: unknown,
   pinned: unknown = false,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string; field?: AnnouncementField }> {
   const eventId = await requireStaffEvent();
   const clean = cleanAnnouncement(title, body, pinned);
   if (!clean.ok) return clean;

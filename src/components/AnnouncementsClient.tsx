@@ -2,7 +2,7 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { addAnnouncement, toggleAnnouncementPin, removeAnnouncement } from "@/app/actions/tournament";
 import { DraftAssistant } from "@/components/DraftAssistant";
-import { postRefusal } from "@/lib/domain/announcement-post";
+import { postRefusalFor, refusalAfterEdit, type AnnouncementField } from "@/lib/domain/announcement-post";
 import { ConfirmButton } from "./ConfirmButton";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { Icon } from "./Icon";
@@ -27,20 +27,28 @@ export function AnnouncementsClient({
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [pinned, setPinned] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  // A refusal names its field and is drawn under THAT field (B155). One with no field (a pin that failed, the rate
+  // limit) is about the notice as a whole and stays under the title, where every refusal used to sit.
+  const [refusal, setRefusal] = useState<{ error: string; field?: AnnouncementField } | null>(null);
   const [pending, startTransition] = useTransition();
-  const saveStatus = useSaveStatus(pending, refusal);
+  const saveStatus = useSaveStatus(pending, refusal?.error ?? null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const titleRefusal = refusal && refusal.field !== "body" ? refusal : null;
+  const bodyRefusal = refusal?.field === "body" ? refusal : null;
+  const refuse = (r: { error: string; field?: AnnouncementField }) => {
+    setRefusal(r);
+    (r.field === "body" ? bodyRef : titleRef).current?.focus();
+  };
 
   const submit = () => {
     // The reason, not silence. The button stays ENABLED so that pressing it
     // produces the explanation — a disabled button on a phone gives no
     // feedback at all, which is the fault this replaces rather than a fix
     // for it.
-    const why = postRefusal(title, body);
+    const why = postRefusalFor(title, body);
     if (why) {
-      setRefusal(why);
-      titleRef.current?.focus();
+      refuse(why);
       return;
     }
     setRefusal(null);
@@ -48,7 +56,7 @@ export function AnnouncementsClient({
       const res = await addAnnouncement(title, body, pinned);
       // Said where the press was, and the words kept: a refused post must not be wiped.
       if (!res.ok) {
-        setRefusal(res.error);
+        refuse({ error: res.error, field: res.field });
         return;
       }
       setTitle("");
@@ -69,22 +77,23 @@ export function AnnouncementsClient({
             className="input"
             placeholder="e.g. Round 2 tee times posted"
             value={title}
-            aria-invalid={refusal ? true : undefined}
-            aria-describedby={refusal ? "announcement-refusal" : undefined}
+            aria-invalid={titleRefusal ? true : undefined}
+            aria-describedby={titleRefusal ? "announcement-refusal" : undefined}
             onChange={(e) => {
               setTitle(e.target.value);
               // Clears as soon as they act on it, rather than sitting there
-              // still accusing a field that now has a title in it.
-              if (refusal) setRefusal(null);
+              // still accusing a field that now has a title in it. This box's
+              // own refusal only (and a whole-notice one): the message's stays.
+              setRefusal((r) => refusalAfterEdit(r, "title"));
             }}
           />
-          {refusal && (
+          {titleRefusal && (
             <span
               id="announcement-refusal"
               role="alert"
               style={{ fontSize: 13, color: "var(--color-danger)", marginTop: 4 }}
             >
-              {refusal}
+              {titleRefusal.error}
             </span>
           )}
         </div>
@@ -92,12 +101,27 @@ export function AnnouncementsClient({
           <label htmlFor={`${fid}-body`}>Message (optional)</label>
           <textarea
             id={`${fid}-body`}
+            ref={bodyRef}
             className="input"
             rows={3}
             placeholder="Details players should know…"
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            aria-invalid={bodyRefusal ? true : undefined}
+            aria-describedby={bodyRefusal ? "announcement-body-refusal" : undefined}
+            onChange={(e) => {
+              setBody(e.target.value);
+              setRefusal((r) => refusalAfterEdit(r, "body"));
+            }}
           />
+          {bodyRefusal && (
+            <span
+              id="announcement-body-refusal"
+              role="alert"
+              style={{ fontSize: 13, color: "var(--color-danger)", marginTop: 4 }}
+            >
+              {bodyRefusal.error}
+            </span>
+          )}
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
@@ -147,7 +171,7 @@ export function AnnouncementsClient({
                 disabled={pending}
                 onClick={() => {
                   setRefusal(null);
-                  startTransition(() => toggleAnnouncementPin(a.id, !a.pinned).then((r) => { if (!r.ok) setRefusal(r.error); }));
+                  startTransition(() => toggleAnnouncementPin(a.id, !a.pinned).then((r) => { if (!r.ok) setRefusal({ error: r.error }); }));
                 }}
               >
                 <Icon name={a.pinned ? "ph-fill ph-push-pin" : "ph ph-push-pin"} />
@@ -165,7 +189,7 @@ export function AnnouncementsClient({
                 disabled={pending}
                 onConfirm={() => {
                   setRefusal(null);
-                  startTransition(() => removeAnnouncement(a.id).then((r) => { if (!r.ok) setRefusal(r.error); }));
+                  startTransition(() => removeAnnouncement(a.id).then((r) => { if (!r.ok) setRefusal({ error: r.error }); }));
                 }}
               />
             </div>

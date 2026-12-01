@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { keepCardOf } from "./keep-on-play";
 import { pressRadio } from "./press-radio";
+import { openDisclosure } from "./console/index";
 
 /**
  * THE ORGANIZER CHOOSES HOW PLAYERS KEEP A ROUND'S MATCHES (Ajay, 2026-10-19:
@@ -183,9 +184,9 @@ async function roundCard(page: Page, stageId: string) {
     .filter({ has: page.getByRole("button", { name: /^Customize this round/ }) })
     .last();
   const head = card.locator("button[aria-expanded]").first();
-  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await openDisclosure(head);
   const customize = card.getByRole("button", { name: /^Customize this round/ });
-  if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+  await openDisclosure(customize);
   return { card, customize };
 }
 
