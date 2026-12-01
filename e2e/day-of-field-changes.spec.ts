@@ -83,7 +83,6 @@ test.afterAll(async () => {
 
 async function entries(page: Page) {
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { name: "Entries" })).toBeVisible();
 }
 const statusOf = async (id: string) => (await prisma.player.findUnique({ where: { id }, select: { status: true } }))?.status ?? "deleted";

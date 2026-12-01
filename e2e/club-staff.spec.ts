@@ -174,8 +174,8 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     await arrive();
     expect(await asks(own), "an Admin of the club cannot open one of its tournaments").toBe("in");
     await settings();
-    await expect(row(), "somebody who has been back is still shown as not opened yet").not.toContainText("not opened yet");
     await expect(row(), "the list does not show the person's own name once they have been back").toContainText(THEIR_NAME);
+    await expect(row(), "somebody who has been back is still shown as not opened yet").not.toContainText("not opened yet");
 
     // ── moved down: asked first ─────────────────────────────────────────────
     await row().locator("label.seg-opt", { hasText: /^\s*Member\s*$/ }).click();

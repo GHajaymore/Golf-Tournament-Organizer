@@ -460,6 +460,13 @@ jobs:
           restore-keys: stryker-incremental-
       - name: ${{ matrix.part.id }}
         id: run
+        # B171-b (1 Dec 2026): a stuck part ends HERE, with its evidence, not at the job's 100 minutes (130 for
+        # mutation) where GitHub cancels the job and this step has no log. The limit is per part and is written
+        # into the part by scripts/qa/layers.mjs (`limitsFor`, from the slowest step of each part over five
+        # complete rounds): Playwright's --global-timeout (round.mjs) comes first and names the test in
+        # flight; this is the backstop for a hang that stops the runner answering, and leaves at least ten
+        # minutes of the job for the evidence steps below. ci-e2e-matrix.test.ts holds the order.
+        timeout-minutes: ${{ matrix.part.stepMinutes }}
         run: node scripts/qa/round.mjs ${{ needs.plan.outputs.tag }} --round=${{ needs.plan.outputs.round }} --id=${{ matrix.part.id }} ${{ needs.plan.outputs.planargs }} ${{ matrix.part.args }}
       - name: Keep this night's mutation results
         if: always() && matrix.part.id == 'mutation' && hashFiles('reports/stryker-incremental.json') != ''

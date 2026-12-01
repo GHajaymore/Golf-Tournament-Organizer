@@ -264,7 +264,7 @@ describe("a late entrant placed in a flight after the first cards (B152-a)", () 
       // The late entrant has already been scored once (a card, unplaced): flight B would put that card on other tees.
       await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageIds[0], playerId: f.late, strokes: STROKES } });
       const refused = await placeInFlight(f.late, f.flightB);
-      expect(refused).toEqual({ ok: false, error: `${TAG} late’s Round 1 card is off other tees than ${TAG} flight B. Placing them would change it.` });
+      expect(refused).toEqual({ ok: false, error: `${TAG} late’s Round 1 card is off other tees than ${TAG} flight B. Placing them would change it. Choose a flight on the same tees, on Entries.` });
       expect(await groupOf(f.late)).toBeNull();
       // The control: a flight that claims no tees changes nothing, so the same player is placed.
       expect(await placeInFlight(f.late, f.flightA)).toMatchObject({ ok: true });

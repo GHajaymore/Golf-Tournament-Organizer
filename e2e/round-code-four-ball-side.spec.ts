@@ -137,7 +137,7 @@ test.afterAll(async () => {
 
 async function code(page: import("@playwright/test").Page) {
   await page.goto("/play");
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("Your code")).toBeVisible();
   await page.getByLabel("Your code").fill(CODE);
   await page.getByRole("button", { name: "Continue" }).click();
 }

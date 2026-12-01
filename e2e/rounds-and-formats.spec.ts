@@ -519,7 +519,6 @@ test("choosing Which nine keeps the tees the round was given on Score entry", as
     /** Score entry's Tees box for the round. */
     const entryTees = async () => {
       await page.goto(`/entry?round=${round.id}&bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.locator("main h1")).toBeVisible();
       const tees = page.locator("main label").filter({ hasText: "decides the shots" }).locator("select");
       await expect(tees, "Score entry draws no Tees box for this round").toHaveCount(1);

@@ -257,7 +257,9 @@ ones the caller keeps open. A control inside a folded section is `display: none`
 phone project only (R9a; R4's "More about Round n" the same). Open it through the page object's opener
 (`openSection(key)`, which calls `openFold(line)` in `e2e/console/index.ts`: click only when `aria-expanded="false"`,
 then assert `"true"`), then find the control INSIDE the section the opener returns, never from `page`. A screen's
-phone-folded parts use `SectionFold`, never a home-made toggle. And a `@redesign` block must press something that
+phone-folded parts use `SectionFold`, never a home-made toggle. Any OTHER disclosure (a menu, a round's head, "Customize this round")
+is opened with `openDisclosure(line)` beside it: reading `aria-expanded` and then clicking loses the click before
+hydration, so nothing in `e2e/` does that (B169, `section-fold-ready-and-one-opener.test.tsx`, with an exempt list that may only shrink). And a `@redesign` block must press something that
 writes and look again after (`redesign-specs-press.test.ts`).
 
 ## A test that crosses the club's midnight
