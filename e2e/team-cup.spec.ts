@@ -335,6 +335,7 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     await lineUp(page, "Sunday singles", ["Ailsa Blue"], ["Edda White"]);
     await page.context().clearCookies();
     await open(page, `/live/${f.shareToken}`);
+    await expect(page.getByRole("region", { name: "The cup" }), "the board has not drawn the cup").toBeVisible();
     await expect(page.getByRole("region", { name: "The cup" })).not.toContainText("win the cup");
 
     await as(page, baseURL!, "organizer");

@@ -50,9 +50,12 @@ test("a casual round is never offered Launch, Complete or Reopen, at any stage (
     const expectNoLifecycle = async (stage: string) => {
       await page.goto(`/dashboard?bust=${Date.now()}`);
       await expect(page, `${stage}: the dashboard did not send a casual round to Score entry`).toHaveURL(/\/entry/, { timeout: 30_000 });
+      // The chip proves Score entry has drawn its own content: only then is a button's absence worth asking about.
+      await expect(page.locator(".event-context-bar .tag").first(), `${stage}: Score entry did not draw its chip`).toHaveText("Live", { timeout: 30_000 });
       await expect(page.getByRole("button", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Score entry`).toHaveCount(0);
       await expect(page.getByRole("link", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle link on Score entry`).toHaveCount(0);
       await page.goto(`/event?bust=${Date.now()}`);
+      await expect(page.locator(".event-context-bar .tag").first(), `${stage}: Tournament details did not draw its chip`).toHaveText("Live", { timeout: 30_000 });
       await expect(page.locator("main"), `${stage}: Tournament details offers launching`).not.toContainText("Ready to launch");
       await expect(page.getByRole("button", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Tournament details`).toHaveCount(0);
       expect(await f.status(), `${stage}: something changed the casual round's status`).toBe("live");
@@ -69,6 +72,7 @@ test("a casual round is never offered Launch, Complete or Reopen, at any stage (
         await expect(page, `${stage}: ${path} is drawn for a casual round`).toHaveURL(/\/entry/, { timeout: 30_000 });
       }
       await expect(page.locator("main h1").first(), `${stage}: Score entry did not draw`).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".event-context-bar .tag").first(), `${stage}: Score entry did not draw its chip`).toHaveText("Live", { timeout: 30_000 });
       await expect(page.getByRole("region", { name: "Locked", exact: true }), `${stage}: Score entry says something is locked`).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Make a committee correction" }), `${stage}: a committee correction is offered with nothing locked`).toHaveCount(0);
       await expect(page.getByLabel("Locked — see above"), `${stage}: a control carries a padlock`).toHaveCount(0);

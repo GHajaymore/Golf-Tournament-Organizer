@@ -279,6 +279,7 @@ test("a knockout dated only by its play-by dates no longer has no date", async (
       await open(page, "/stages?view=timeline");
       await expect(page.getByText(ROUND_NO_DATE).first()).toBeVisible();
       await open(page, "/dashboard?stepper=1");
+      await expect(stopOf(), "the stepper has not drawn its Rounds & formats stop").toBeVisible();
       await expect(stopOf()).not.toHaveAttribute("data-state", "done");
     });
 
@@ -292,6 +293,7 @@ test("a knockout dated only by its play-by dates no longer has no date", async (
 
     await test.step("Rounds & formats no longer says it has no date, and its stop reads Done", async () => {
       await open(page, "/stages?view=timeline");
+      await expect(page.getByRole("heading", { level: 1, name: "Rounds & formats" })).toBeVisible();
       await expect(page.getByText(ROUND_NO_DATE)).toHaveCount(0);
       await open(page, "/dashboard?stepper=1");
       await expect(stopOf()).toHaveAttribute("data-state", "done");

@@ -615,6 +615,7 @@ test("a secretary runs a four-club league from its first week to its champion, a
     // ── 11. the season is over: the final is the top two, and says so plainly ──
     const [top, runnerUp] = [...tableOf([played1, played2, played3], "match", 3)].sort((x, y) => y.points - x.points);
     const [X, Y] = [clubs.findIndex((c) => c.name === top.name), clubs.findIndex((c) => c.name === runnerUp.name)];
+    await expect(league.locator("summary", { hasText: "League settings" }), "the league screen has not drawn").toBeVisible();
     await expect(league.getByText("as the table stands"), "a finished season's final is still printed as provisional").toHaveCount(0);
     await expect(league.getByText(/Not settled yet/)).toHaveCount(0);
     await expect(league.locator("li", { hasText: `${top.name} v ${runnerUp.name}` }).filter({ hasText: "(1)" }), "the final is not first against second").toBeVisible();

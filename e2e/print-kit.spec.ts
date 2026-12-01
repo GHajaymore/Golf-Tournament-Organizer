@@ -294,6 +294,7 @@ test("printing stamps the cards; a moved group and a reissued code ask for just 
   expect([...days].some((d) => stamp.includes(`, ${d} ·`)), `"${stamp}" is not today at the club (${[...days].join(" or ")}, ${zone})`).toBe(true);
 
   await open(page, `/print?round=${f.sf.stageId}`);
+  await expect(page.locator("#pk-pages .pk-stamp").first(), "the printed cards' stamp is not on the reopened kit").toBeAttached();
   await expect(page.getByText("Not printed yet")).toHaveCount(0);
   // The warning, not the screen's own explanation of it (which uses the same words).
   await expect(page.getByRole("status").filter({ hasText: "out of date" })).toHaveCount(0);
@@ -328,6 +329,7 @@ test("printing stamps the cards; a moved group and a reissued code ask for just 
   await expect(page.locator(`#pk-pages [data-card][data-key="signs:Group 1:A"] .pk-stamp`)).toContainText("v2");
 
   await open(page, `/print?round=${f.sf.stageId}`);
+  await expect(page.locator("#pk-pages .pk-stamp").first(), "the reprinted cards' stamp is not on the reopened kit").toBeAttached();
   await expect(page.getByRole("status").filter({ hasText: "out of date" })).toHaveCount(0);
   expect((await visible(page)).cards.length).toBe(ticked);
 
