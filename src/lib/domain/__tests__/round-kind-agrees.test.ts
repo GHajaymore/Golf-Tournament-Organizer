@@ -19,17 +19,6 @@ function stageOf(r: RoundFacts) {
   return { type: r.type, format: r.format, scoringBasis: r.stableford ? "stableford" : "gross", scoreInput: null, matchKeptBy: null };
 }
 
-/**
- * KNOWN STATUS-TRACK BUG (B148): the track derives `kind` from `matches > 0` (a knockout aside), so a round played as
- * matches that has no match drawn yet (a cup session, a round robin, a single match) reads "stroke" while `closingKind`
- * rightly says "match". `FAMILY_FIXTURES` hides it: its round robin and single match are drawn. The first sweep skips
- * these rounds; the `it.fails` tests below assert the CORRECT answer and go red the day the track is fixed, which is
- * the reminder to flip them to plain `it`.
- */
-function isUndrawnMatchRound(r: RoundFacts): boolean {
-  return r.matches === 0 && (r.type === "Team Session" || r.type === "Round Robin" || r.type === "Single Match Stage");
-}
-
 describe("the status track and the scoring window agree on which rounds are rounds of matches (B142)", () => {
   for (const family of FAMILIES) {
     for (const drawn of [false, true]) {
@@ -42,7 +31,6 @@ describe("the status track and the scoring window agree on which rounds are roun
         expect(st.rounds.length).toBe(rounds.length);
         for (const sr of st.rounds) {
           const r = rounds.find((x) => x.id === sr.id)!;
-          if (isUndrawnMatchRound(r)) continue; // B148, asserted below
           expect(sr.kind === "match", `${family} ${r.label} (${r.type}, ${r.format}, matches ${r.matches})`).toBe(closingKind(stageOf(r)) === "match");
         }
       });
@@ -50,25 +38,20 @@ describe("the status track and the scoring window agree on which rounds are roun
   }
 });
 
-describe("a round of matches with no match drawn yet is still a round of matches (B142; the status-track bug is B148)", () => {
-  const UNDRAWN: Array<{ name: string; type: string; format: string; buggy: boolean }> = [
-    { name: "cup session", type: "Team Session", format: "Four-Ball", buggy: true },
-    { name: "round robin", type: "Round Robin", format: "Match Play", buggy: true },
-    { name: "single match", type: "Single Match Stage", format: "Match Play", buggy: true },
-    { name: "knockout before the draw", type: "Bracket Stage", format: "Match Play", buggy: false },
+describe("a round's kind is how it is PLAYED, not whether matches are drawn yet (B148)", () => {
+  const CASES: Array<{ name: string; type: string; format: string; matches: number; kind: "match" | "stroke" }> = [
+    { name: "cup session, none drawn", type: "Team Session", format: "Four-Ball", matches: 0, kind: "match" },
+    { name: "round robin, none drawn", type: "Round Robin", format: "Match Play", matches: 0, kind: "match" },
+    { name: "single match, none drawn", type: "Single Match Stage", format: "Match Play", matches: 0, kind: "match" },
+    { name: "knockout before the draw", type: "Bracket Stage", format: "Match Play", matches: 0, kind: "match" },
+    { name: "drawn match round", type: "Round Robin", format: "Match Play", matches: 6, kind: "match" },
+    { name: "stroke round", type: "Stroke Play Round", format: "Stroke Play", matches: 0, kind: "stroke" },
   ];
-  for (const u of UNDRAWN) {
-    const kindOf = () => {
-      const f = launched(facts({ rounds: [round({ id: "r1", position: 0, type: u.type, format: u.format, matches: 0, teeSheetSaved: null })] }));
-      expect(isUndrawnMatchRound(f.rounds[0]) || u.type === "Bracket Stage").toBe(true);
-      expect(closingKind(stageOf(f.rounds[0]))).toBe("match");
-      return tournamentStatus(f).rounds[0].kind;
-    };
-    // The correct answer, asserted. For the three the track gets wrong it is `it.fails`: green while the bug stands,
-    // red the day B148 fixes the track (then change `it.fails` to `it` and drop `buggy`).
-    const run = u.buggy ? it.fails : it;
-    run(`${u.name}, none drawn: StatusRound.kind is match${u.buggy ? " (KNOWN STATUS-TRACK BUG B148: the track reads matches > 0)" : ""}`, () => {
-      expect(kindOf()).toBe("match");
+  for (const c of CASES) {
+    it(`${c.name}: StatusRound.kind is ${c.kind}, and closingKind agrees`, () => {
+      const f = launched(facts({ rounds: [round({ id: "r1", position: 0, type: c.type, format: c.format, matches: c.matches, teeSheetSaved: null })] }));
+      expect(tournamentStatus(f).rounds[0].kind).toBe(c.kind);
+      expect(closingKind(stageOf(f.rounds[0])) === "match").toBe(c.kind === "match");
     });
   }
 });
