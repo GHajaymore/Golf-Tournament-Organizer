@@ -28,11 +28,27 @@
  * so saying that is the whole fix.
  */
 export function postRefusal(title: string, body: string): string | null {
+  return postRefusalFor(title, body)?.error ?? null;
+}
+
+/** The composer's two boxes: a refusal names the one it is about (B155), as `checkInterest` does for its form. */
+export type AnnouncementField = "title" | "body";
+
+/** A refusal in words and the field it is about. */
+export type FieldRefusal = { error: string; field: AnnouncementField };
+
+/** `postRefusal`, with the box it is about named: the title's words sit under the title, the message's under the message. */
+export function postRefusalFor(title: string, body: string): FieldRefusal | null {
   if (title.trim()) return lengthRefusal(title, body);
   if (body.trim()) {
-    return "Give this a title — it's the line players see on their dashboard.";
+    return { error: "Give this a title — it's the line players see on their dashboard.", field: "title" };
   }
-  return "Add a title before posting.";
+  return { error: "Add a title before posting.", field: "title" };
+}
+
+/** Editing a box clears that box's refusal only: another box's stays until it is acted on. */
+export function refusalAfterEdit<T extends { field?: string }>(refusal: T | null, edited: AnnouncementField): T | null {
+  return refusal && refusal.field === edited ? null : refusal;
 }
 
 /** Whether the composer holds a postable announcement. */
@@ -56,29 +72,29 @@ export const ANNOUNCEMENT_BODY_MAX = 2000;
 
 const NOT_UNDERSTOOD = "That request was not understood. Reload the page and try again.";
 
-function lengthRefusal(title: string, body: string): string | null {
+function lengthRefusal(title: string, body: string): FieldRefusal | null {
   const t = title.trim().length;
   if (t > ANNOUNCEMENT_TITLE_MAX) {
-    return `The title is at most ${ANNOUNCEMENT_TITLE_MAX} characters; this one is ${t}. Move the detail into the message.`;
+    return { error: `The title is at most ${ANNOUNCEMENT_TITLE_MAX} characters; this one is ${t}. Move the detail into the message.`, field: "title" };
   }
   const b = body.trim().length;
   if (b > ANNOUNCEMENT_BODY_MAX) {
-    return `The message is at most ${ANNOUNCEMENT_BODY_MAX} characters; this one is ${b}. Shorten it, or post it as two notices.`;
+    return { error: `The message is at most ${ANNOUNCEMENT_BODY_MAX} characters; this one is ${b}. Shorten it, or post it as two notices.`, field: "body" };
   }
   return null;
 }
 
 export type CleanAnnouncement =
   | { ok: true; value: { title: string; body: string; pinned: boolean } }
-  | { ok: false; error: string };
+  | { ok: false; error: string; field?: AnnouncementField };
 
 /** A post as it arrives from a browser: strings and a boolean, or a refusal in words. Never throws. */
 export function cleanAnnouncement(title: unknown, body: unknown, pinned: unknown): CleanAnnouncement {
   if (typeof title !== "string" || typeof body !== "string" || (pinned !== undefined && typeof pinned !== "boolean")) {
     return { ok: false, error: NOT_UNDERSTOOD };
   }
-  const why = postRefusal(title, body);
-  if (why) return { ok: false, error: why };
+  const why = postRefusalFor(title, body);
+  if (why) return { ok: false, ...why };
   return { ok: true, value: { title: title.trim(), body: body.trim(), pinned: pinned === true } };
 }
 

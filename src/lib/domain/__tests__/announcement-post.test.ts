@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   postRefusal,
+  postRefusalFor,
+  refusalAfterEdit,
   canPost,
   cleanAnnouncement,
   cleanAnnouncementId,
@@ -88,10 +90,12 @@ describe("the boundary: what arrives from a browser (B153)", () => {
     expect(cleanAnnouncement("t".repeat(121), "", false)).toEqual({
       ok: false,
       error: "The title is at most 120 characters; this one is 121. Move the detail into the message.",
+      field: "title",
     });
     expect(cleanAnnouncement("Frost delay", "b".repeat(2001), false)).toEqual({
       ok: false,
       error: "The message is at most 2000 characters; this one is 2001. Shorten it, or post it as two notices.",
+      field: "body",
     });
     // The composer asks the same question, so it says the same thing before the press goes anywhere.
     expect(postRefusal("t".repeat(121), "")).toBe("The title is at most 120 characters; this one is 121. Move the detail into the message.");
@@ -110,5 +114,27 @@ describe("the boundary: what arrives from a browser (B153)", () => {
     }
     expect(cleanPinFlag(true)).toEqual({ ok: true, value: true });
     expect(cleanPinFlag("true")).toEqual({ ok: false, error: NOT_UNDERSTOOD });
+  });
+
+  // B155: a refusal names the box it is about, so the screen can draw it under THAT box.
+  it("names the field each refusal is about", () => {
+    expect(postRefusalFor("", "")?.field).toBe("title");
+    expect(postRefusalFor("", "A message and no title")?.field).toBe("title");
+    expect(postRefusalFor("t".repeat(121), "")?.field).toBe("title");
+    expect(postRefusalFor("Frost delay", "b".repeat(2001))).toEqual({
+      error: "The message is at most 2000 characters; this one is 2001. Shorten it, or post it as two notices.",
+      field: "body",
+    });
+    expect(postRefusalFor("Frost delay", "First tee 9:30")).toBeNull();
+  });
+
+  it("editing a box clears that box's refusal only", () => {
+    const message = { error: "x", field: "body" as const };
+    const title = { error: "y", field: "title" as const };
+    expect(refusalAfterEdit(message, "body")).toBeNull();
+    expect(refusalAfterEdit(message, "title")).toBe(message);
+    expect(refusalAfterEdit(title, "title")).toBeNull();
+    expect(refusalAfterEdit(title, "body")).toBe(title);
+    expect(refusalAfterEdit(null, "body")).toBeNull();
   });
 });

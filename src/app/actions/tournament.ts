@@ -6445,7 +6445,7 @@ export async function addAnnouncement(
   title: unknown,
   body: unknown,
   pinned: unknown = false,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string; field?: "title" | "body" }> {
   const eventId = await requireStaffEvent();
   const clean = cleanAnnouncement(title, body, pinned);
   if (!clean.ok) return clean;
