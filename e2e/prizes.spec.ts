@@ -204,6 +204,9 @@ test.describe("@redesign", () => {
       const button = page.getByRole("button", { name: /Flight winners/ });
       // Type a refused amount and press the button with NO blur and NO wait: leaving the box is the mousedown's own doing.
       await box.fill("-5");
+      // Phone leg (B165 lost-press check). A finger's tap has no hold gap between press and release, so on a phone
+      // the lost press of B165 cannot happen. This leg proves only that the press is honoured after the refusal on
+      // blur. The desktop leg is the one that can fail (B167, QA gate 3 of #1291, 1 Dec).
       if (testInfo.project.use.hasTouch) {
         // A FINGER: pointerdown, pointerup, then the compatibility mousedown that blurs the box. The line must not
         // be drawn between that mousedown and its mouseup. (Playwright's own scroll to the button precedes the press.)
