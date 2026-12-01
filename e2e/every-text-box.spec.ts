@@ -491,8 +491,9 @@ const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const short = (s: string) => (s.length > 40 ? `${s.slice(0, 18)}…(${s.length} chars)` : s);
 
 async function settle(page: Page) {
-  // A broken page may draw none of these: fall through so brokenPage() records it instead of this throwing.
-  await expect(page.locator("main, form, h1, h2").first()).toBeVisible({ timeout: 8_000 }).catch(() => {});
+  // every-text-box walk: a per-box visible wait costs ~15 min; the load-state settle is the measured choice (round train14e-1).
+  // A broken page may never finish loading: fall through so brokenPage() records it instead of this throwing.
+  await page.waitForLoadState("load", { timeout: 8_000 }).catch(() => {});
 }
 
 async function open(page: Page, path: string) {
