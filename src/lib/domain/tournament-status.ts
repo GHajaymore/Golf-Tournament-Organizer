@@ -30,6 +30,7 @@
  * a family's play is over, and the lock's reason and way out.
  */
 import { isFinished, isLaunched } from "./lifecycle-state";
+import { playedAsMatches } from "./closing-words";
 import { formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
@@ -1262,7 +1263,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         state: r.closed ? "closed" : r.hasResult ? "under-way" : "not-started",
         needs: needsByRound.get(r.id)?.needs ?? [],
         asked: needsByRound.get(r.id)?.asked ?? [],
-        kind: isKnockoutRound(r.type) || r.matches > 0 ? "match" : "stroke",
+        kind: playedAsMatches(r) ? "match" : "stroke",
       })),
     nextAction,
     locks: locksOf(f, family),
