@@ -40,9 +40,9 @@ test.afterAll(async () => {
   await teardownOrganizer();
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 /** The words of a <select>'s options. */
@@ -55,7 +55,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
   watchPageErrors(page, errors);
 
   await test.step("create a series of rounds", async () => {
-    await open(page, "/choose");
+    await open(page, "/choose", page.getByLabel("Tournament name"));
     await page.getByLabel("Tournament name").fill(TOURNAMENT);
     await page.getByRole("button", { name: /^A series of rounds/ }).click();
     await page.getByRole("button", { name: "Create tournament" }).click();
@@ -64,7 +64,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
   });
 
   await test.step("the format list holds only what the kind of round can be scored in", async () => {
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Add a round/ }).or(page.getByRole("button", { name: /^Stroke play round/ })));
     const add = page.getByRole("button", { name: /^Add a round/ });
     if (await add.count()) await add.click();
     const stroke = page.getByRole("button", { name: /^Stroke play round/ });
@@ -98,7 +98,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
   });
 
   await test.step("nothing about play before there is any", async () => {
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ }));
     const r1 = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
     if ((await r1.getAttribute("aria-expanded")) !== "true") await r1.click();
     const main = page.locator("main");
@@ -122,14 +122,14 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
   });
 
   await test.step("a knockout after the medal takes the top 16 overall", async () => {
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Add a round/ }));
     await page.getByRole("button", { name: /^Add a round/ }).click();
     await page.getByRole("button", { name: /^Bracket/ }).click();
     await page.getByRole("button", { name: /^Add bracket/ }).click();
     const ko = page.getByRole("button", { name: /^Round 3 · Bracket Stage/ });
     await expect(ko).toBeVisible({ timeout: 20_000 });
     await expect(async () => {
-      await open(page, "/stages");
+      await open(page, "/stages", page.getByRole("button", { name: /^Round 3 · Bracket Stage/ }));
       const head = page.getByRole("button", { name: /^Round 3 · Bracket Stage/ });
       if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
       const card = page.locator(".card", { has: head });
@@ -138,7 +138,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
   });
 
   await test.step("delete Round 1, and every count on the screen closes up", async () => {
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ }));
     const r1 = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
     if ((await r1.getAttribute("aria-expanded")) !== "true") await r1.click();
     await page.getByRole("button", { name: "Delete Round 1" }).click();
@@ -185,7 +185,7 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
   const NAME = "Club Match Play — Groups and Knockout";
 
   await test.step("create a series of rounds", async () => {
-    await open(page, "/choose");
+    await open(page, "/choose", page.getByLabel("Tournament name"));
     await page.getByLabel("Tournament name").fill(NAME);
     await page.getByRole("button", { name: /^A series of rounds/ }).click();
     await page.getByRole("button", { name: "Create tournament" }).click();
@@ -194,7 +194,7 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
   });
 
   await test.step("two round robins of match play, then a bracket", async () => {
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Add a round/ }).or(page.getByRole("button", { name: /^Round robin/ })));
     const add = page.getByRole("button", { name: /^Add a round/ });
     if (await add.count()) await add.click();
     await page.getByRole("button", { name: /^Round robin/ }).click();
@@ -254,7 +254,7 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
     await card.getByRole("button", { name: "Change: A match all square after 18" }).click();
     await card.getByRole("button", { name: /Use the standard countback/ }).click();
     await expect(async () => {
-      await open(page, "/stages");
+      await open(page, "/stages", page.getByRole("button", { name: /^Round 1 · Round Robin/ }));
       const head = page.getByRole("button", { name: /^Round 1 · Round Robin/ });
       if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
       const c = page.locator(".card", { has: head });

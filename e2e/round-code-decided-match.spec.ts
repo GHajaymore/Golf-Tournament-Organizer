@@ -92,7 +92,7 @@ test("a match decided 5&4 on a round code is handed in at the fourteenth, not he
   watchPageErrors(page, errors);
   try {
     await page.goto("/play");
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel("Your code"), "/play has not drawn its code box").toBeEnabled({ timeout: 20_000 });
     await page.getByLabel("Your code").fill(CODE);
     await page.getByRole("button", { name: "Continue" }).click();
     // The match is the group (2026-11-04): tapped, then confirmed once.
