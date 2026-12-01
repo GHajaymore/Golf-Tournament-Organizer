@@ -48,7 +48,9 @@ async function tap(page: Page, href: string) {
   await link.click();
   await page.waitForURL((u) => u.pathname === href, { timeout: 15_000 });
   const own = HEADINGS[href];
-  if (own) await expect(page.getByRole("heading", { level: 1, name: own }), `${href} has not drawn its own heading`).toBeVisible();
+  // A player in the field has the scorecard itself (its "Hole" column), nobody else's card has one: they see "My card".
+  if (href === "/me/card") await expect(page.getByRole("heading", { level: 1, name: own }).or(page.getByText("Hole", { exact: true })).first(), "/me/card has drawn neither the card nor its heading").toBeVisible();
+  else if (own) await expect(page.getByRole("heading", { level: 1, name: own }), `${href} has not drawn its own heading`).toBeVisible();
   else await expect(page.locator("main"), `${href} has drawn nothing`).toContainText(/\S/);
 }
 
