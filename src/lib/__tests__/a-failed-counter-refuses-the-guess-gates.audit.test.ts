@@ -22,7 +22,7 @@ import { PrismaClient } from "@prisma/client";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 const head = vi.hoisted(() => new Map<string, string>());
-const sentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
+const sentry = vi.hoisted(() => ({ captureMessage: vi.fn(), flush: vi.fn(async () => true) }));
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
