@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { seed, setPlanFor, names, indexes, memberSession, eventFacts, eachKeepsTheirOwn, roundCards, rng, card, MARK, COURSE, COURSE_CITY, becomesEnabled } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
 import { addDays, dayIn } from "../rounds-fixture";
+import { openDisclosure } from "../console/index";
 
 /**
  * SCENARIO — tournament C: a 36-hole Club Championship at an Eagle
@@ -611,7 +612,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
       await open(page, "/stages");
       const header = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
       const box = page.getByRole("checkbox", { name: /^This round is finished/ });
-      if (!(await box.isVisible()) || (await header.getAttribute("aria-expanded")) !== "true") await header.click();
+      await openDisclosure(header);
       await box.click();
       await page.waitForTimeout(3000);
       const t = (await page.locator("main").innerText()).replace(/\s+/g, " ");

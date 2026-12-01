@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext, type Browser, type TestInfo } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, dayIn, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { openDisclosure } from "./console/index";
 
 /**
  * A GUEST IN MESSAGES AND NOTICES, WITH NO EMAIL (J39/J40 PR 2).
@@ -61,7 +62,7 @@ async function openEntries(page: Page) {
 async function openPanel(page: Page) {
   const button = page.getByRole("button", { name: `Player link for ${GUEST}`, exact: true });
   await button.scrollIntoViewIfNeeded();
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  await openDisclosure(button);
   const panel = page.locator("[data-player-link]");
   await expect(panel.getByTestId("player-link-status")).not.toHaveText("Checking…", { timeout: 20_000 });
   return panel;

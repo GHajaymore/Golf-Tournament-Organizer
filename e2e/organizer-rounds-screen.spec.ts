@@ -4,6 +4,7 @@ import { clickAndExplain, whileWatching } from "./stalled-click";
 import { seedOrganizer, teardownOrganizer, organizerEvent, returnACard } from "./organizer-fixture.mjs";
 import { prisma as rrPrisma, makeClub as rrMakeClub, dropClub as rrDropClub, makeEvent as rrMakeEvent, signIn as rrSignIn } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
+import { openDisclosure } from "./console/index";
 
 /**
  * ROUNDS & FORMATS, AS A NEW ORGANIZER BUILDS THEM — the walk of 2026-10-16.
@@ -90,7 +91,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
     await page.getByRole("button", { name: /^Add 2 stroke play rounds/ }).click();
     const r1 = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
     await expect(r1).toBeVisible({ timeout: 20_000 });
-    if ((await r1.getAttribute("aria-expanded")) !== "true") await r1.click();
+    await openDisclosure(r1);
     const card = page.locator(".card", { has: r1 });
     await expect(card.locator("label.seg-opt", { hasText: /^\s*Net\s*$/ }).locator("input")).toBeChecked();
     // The line itself, not the heading above it that carries the same words.
@@ -100,7 +101,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
   await test.step("nothing about play before there is any", async () => {
     await open(page, "/stages", page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ }));
     const r1 = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
-    if ((await r1.getAttribute("aria-expanded")) !== "true") await r1.click();
+    await openDisclosure(r1);
     const main = page.locator("main");
     await expect(main.getByRole("checkbox", { name: /^This round is finished/ })).toHaveCount(0);
     await expect(main.getByText("Scoring window")).toHaveCount(0);
@@ -131,7 +132,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
     await expect(async () => {
       await open(page, "/stages", page.getByRole("button", { name: /^Round 3 · Bracket Stage/ }));
       const head = page.getByRole("button", { name: /^Round 3 · Bracket Stage/ });
-      if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+      await openDisclosure(head);
       const card = page.locator(".card", { has: head });
       await expect(card.locator("label.seg-opt", { hasText: /^\s*Overall\s*$/ }).locator("input")).toBeChecked();
     }).toPass({ timeout: 20_000 });
@@ -140,7 +141,7 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
   await test.step("delete Round 1, and every count on the screen closes up", async () => {
     await open(page, "/stages", page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ }));
     const r1 = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
-    if ((await r1.getAttribute("aria-expanded")) !== "true") await r1.click();
+    await openDisclosure(r1);
     await page.getByRole("button", { name: "Delete Round 1" }).click();
     await expect(async () => {
       await open(page, "/stages");
@@ -152,12 +153,12 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
 
   await test.step("Customize says what is changed, and how a tie is broken", async () => {
     const r1 = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
-    if ((await r1.getAttribute("aria-expanded")) !== "true") await r1.click();
+    await openDisclosure(r1);
     const customize = page.getByRole("button", { name: /^Customize this round/ });
     // Closed, the bar names what is inside it and nothing was changed: "Ties",
     // with no list of changes after it (the panel's redundancy sweep, 2026-10-16).
     await expect(customize).toHaveText(/^Customize this round\s*Ties$/);
-    if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+    await openDisclosure(customize);
     // First under Customize since 2026-10-16, as one line: the question and the rule in use.
     await expect(page.getByText(/countback on the card — the better last nine, then the last six, the last three and the last hole; anybody still level shares the place/)).toBeVisible();
   });
@@ -228,7 +229,7 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
 
   await test.step("Round 1 says what carries into Round 2, on its face", async () => {
     const r1 = page.getByRole("button", { name: /^Round 1 · Round Robin/ });
-    if ((await r1.getAttribute("aria-expanded")) !== "true") await r1.click();
+    await openDisclosure(r1);
     const card = page.locator(".card", { has: r1 });
     await expect(card.getByText("Before the next round")).toBeVisible();
     await expect(card.getByRole("radiogroup", { name: "Points into Round 2" })).toBeVisible();
@@ -246,7 +247,7 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
     const card = page.locator(".card", { has: r1 });
     const customize = card.getByRole("button", { name: /^Customize this round/ });
     await expect(customize, "the closed bar does not say the ties are inside").toContainText("Ties");
-    if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+    await openDisclosure(customize);
     await expect(card.getByText("A match all square after 18")).toBeVisible();
     await expect(card.getByText("→ stays halved", { exact: true })).toBeVisible();
     await expect(card.getByText("Level in the table")).toBeVisible();
@@ -256,17 +257,17 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
     await expect(async () => {
       await open(page, "/stages", page.getByRole("button", { name: /^Round 1 · Round Robin/ }));
       const head = page.getByRole("button", { name: /^Round 1 · Round Robin/ });
-      if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+      await openDisclosure(head);
       const c = page.locator(".card", { has: head });
       const cz = c.getByRole("button", { name: /^Customize this round/ });
-      if ((await cz.getAttribute("aria-expanded")) !== "true") await cz.click();
+      await openDisclosure(cz);
       await expect(c.getByText("→ card countback: last 9, 6, 3, then the last hole")).toBeVisible();
     }).toPass({ timeout: 20_000 });
   });
 
   await test.step("the knockout after groups takes the top players per flight", async () => {
     const ko = page.getByRole("button", { name: /^Round 3 · Bracket Stage/ });
-    if ((await ko.getAttribute("aria-expanded")) !== "true") await ko.click();
+    await openDisclosure(ko);
     const card = page.locator(".card", { has: ko });
     await expect(card.locator("label.seg-opt", { hasText: /^\s*Per flight\s*$/ }).locator("input")).toBeChecked();
   });
@@ -299,7 +300,7 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
     await expect(async () => {
       await open(page, "/stages");
       const head = page.getByRole("button", { name: /^Round 3 · Bracket Stage/ });
-      if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+      await openDisclosure(head);
       const c = page.locator(".card", { has: head });
       await expect(c.getByText(/^Draw: Main \+ plate$/)).toBeVisible();
       await expect(c.getByText(/Lose in the first round and you go into the plate, a knockout of its own/)).toBeVisible();
@@ -319,7 +320,7 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
    */
   await test.step("the bracket says what is true before anybody has played", async () => {
     const ko = page.getByRole("button", { name: /^Round 3 · Bracket Stage/ });
-    if ((await ko.getAttribute("aria-expanded")) !== "true") await ko.click();
+    await openDisclosure(ko);
     const card = page.locator(".card", { has: ko });
     // The tick follows the press, without waiting for the server.
     const third = card.getByRole("checkbox", { name: /Play-off for third place/ });

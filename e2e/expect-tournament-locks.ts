@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { openDisclosure } from "./console/index";
 
 /**
  * WHAT IS SHUT, WHY, AND THE WAY OUT — the lock half of J13, asked of the
@@ -55,7 +56,7 @@ async function roundCard(page: Page, stageId: string): Promise<Locator> {
   const card = page.locator(`[id="round-${stageId}"]`);
   await expect(card, "Rounds & formats has no card for this round").toBeVisible();
   const head = card.locator("button[aria-expanded]").first();
-  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await openDisclosure(head);
   await expect(head).toHaveAttribute("aria-expanded", "true");
   return card;
 }

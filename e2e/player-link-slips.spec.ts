@@ -2,6 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Browser, type TestIn
 import { prisma, makeClub, dropClub, makeEvent, signIn, dayIn, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 import { CODE_WORDS } from "../src/lib/domain/code-shape";
+import { openDisclosure } from "./console/index";
 
 /**
  * PLAYER LINK SLIPS, PRINTED AT THE DESK (J39/J40 PR 3; design §3.1, A10 to A12).
@@ -159,7 +160,7 @@ test.describe("player link slips at the desk", () => {
     await deskPage.waitForLoadState("networkidle").catch(() => {});
     const open = deskPage.getByRole("button", { name: `Player link for ${GUESTS[1]}`, exact: true });
     await open.scrollIntoViewIfNeeded();
-    if ((await open.getAttribute("aria-expanded")) !== "true") await open.click();
+    await openDisclosure(open);
     const panel = deskPage.locator(`[data-player-link="${ids.get(GUESTS[1])}"]`);
     await expect(panel.getByTestId("player-link-slip")).toContainText("Slip printed on", { timeout: 20_000 });
     await panel.getByRole("button", { name: "New link", exact: true }).click();

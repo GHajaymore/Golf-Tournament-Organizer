@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { seed, eventFacts, rng, card, MARK, COURSE, COURSE_CITY, createTournament, becomesEnabled } from "./kit.mjs";
 import { expectLaunched } from "../end-early";
+import { openDisclosure } from "../console/index";
 
 /**
  * SCENARIO — tournament J: the Eagle club's Flighted Net Medal, tees by
@@ -161,9 +162,9 @@ test("five J", async ({ page, context, baseURL }, testInfo) => {
       }
       await open(page, "/stages");
       const header = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
-      if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
+      await openDisclosure(header);
       const customize = page.getByRole("button", { name: /^Customize this round/ }).first();
-      if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+      await openDisclosure(customize);
       await page.locator("label.seg-opt", { hasText: /^\s*Net\s*$/ }).first().click();
       await page.waitForTimeout(2500);
     });
