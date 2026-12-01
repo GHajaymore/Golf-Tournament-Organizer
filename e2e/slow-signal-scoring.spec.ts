@@ -97,8 +97,7 @@ function neverAsked(page: Page) {
 
 async function openCard(page: Page) {
   await page.goto(`/me/card?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByText("Hole", { exact: true })).toBeVisible();
+  await expect(page.locator(".hole-nav-btn").first()).toBeVisible();
 }
 
 /** Enter par on one hole, by its number. */

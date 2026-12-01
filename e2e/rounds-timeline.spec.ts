@@ -35,7 +35,6 @@ test.afterAll(async () => {
 
 async function open(page: Page) {
   await page.goto(`/stages?view=timeline&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1")).toBeVisible();
 }
 

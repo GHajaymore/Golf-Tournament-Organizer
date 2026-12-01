@@ -203,7 +203,7 @@ async function newPhone(browser: import("@playwright/test").Browser, baseURL: st
 /** The round code, typed, and this player's group confirmed — as on the first tee. */
 async function openRound(page: Page, roundCode: string, name: string) {
   await page.goto(`/play?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("Your code")).toBeVisible();
   await page.getByLabel("Your code").fill(roundCode);
   await page.getByRole("button", { name: "Continue" }).click();
   await keepCardOf(page, name);
