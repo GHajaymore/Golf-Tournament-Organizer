@@ -125,6 +125,7 @@ test.describe("the organizer's money screens", () => {
     await navigateTo(page, /side games/i);
     await expect(page).toHaveURL(/\/group-games/);
     await rendersCleanly(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Side games" })).toBeVisible();
     await expect(page.locator("body")).not.toContainText(money.prizeLabel);
   });
 

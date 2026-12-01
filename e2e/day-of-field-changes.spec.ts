@@ -151,6 +151,7 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     expect(after, "placing the late entrant moved somebody else").toEqual(before);
     // Placed, the flag goes.
     await entries(desk);
+    await expect(desk.getByLabel("Player name"), "Entries did not draw its add-a-player form").toBeVisible();
     await expect(desk.getByTestId("unplaced-flag")).toHaveCount(0);
 
     // ── a card comes in: the first card closes nothing (B152-b, the Golf Pro's Q2) ───────────────

@@ -125,6 +125,7 @@ test("a round robin takes a late entrant only with a flight, and draws their mat
     await expect(desk.getByRole("status").filter({ hasText: `${LATE_RR}’s matches against Flight A are drawn. Each player in it has one more to play.` })).toBeVisible();
     // Placed with the entry: never flagged as in no flight.
     await entries(desk);
+    await expect(desk.getByLabel("Player name"), "Entries did not draw its add-a-player form").toBeVisible();
     await expect(desk.getByTestId("unplaced-flag")).toHaveCount(0);
 
     expect(errors, "the page threw").toEqual([]);

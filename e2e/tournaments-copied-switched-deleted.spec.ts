@@ -109,6 +109,7 @@ test("last year's medal is copied without its field, cards or money, and Manage 
     await page.goto(`/registration?bust=${Date.now()}`);
     await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.locator("main h1"), "the copy's Entries screen did not open").toBeVisible();
+    await expect(page.getByLabel("Player name"), "the copy's Entries screen did not draw its add-a-player form").toBeVisible();
     await expect(page.locator("main").getByText(NAMES[0]), "the copy's entries show last year's field").toHaveCount(0);
 
     // ── Manage: back into the medal ──

@@ -138,6 +138,7 @@ test("the secretary writes to a flight she is not in, in the app and as a text; 
     await inbox(memberB, "/me/messages");
     await expect(row(memberB, TO_B), "a member of Flight B was not shown the message to Flight B").toHaveCount(1, { timeout: 20_000 });
     await inbox(memberA, "/me/messages");
+    await expect(row(memberA, TO_A), "Flight A's own inbox did not draw the message it was sent first").toHaveCount(1, { timeout: 20_000 });
     await expect(row(memberA, TO_B), "a member of Flight A was shown the message to Flight B").toHaveCount(0);
   } finally {
     await ctxA.close();
