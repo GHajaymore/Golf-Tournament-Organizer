@@ -84,6 +84,7 @@ test("the secretary suspends play; an open phone, a phone opened later and the p
     // ── the secretary stops play ────────────────────────────────────────────
     await console_.goto(`/dashboard?bust=${Date.now()}`);
     await console_.waitForLoadState("networkidle").catch(() => {});
+    await expect(console_.getByRole("button", { name: "Suspend play" }), "the dashboard has not drawn its Suspend play button").toBeEnabled({ timeout: 30_000 });
     await console_.getByRole("button", { name: "Suspend play" }).click();
     await console_.getByLabel("Reason (optional)").fill(REASON);
     await console_.getByRole("button", { name: "Suspend play now" }).click();
