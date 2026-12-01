@@ -38,10 +38,6 @@ export const EXEMPT: Record<string, string[]> = {
   "e2e/a-new-device-is-confirmed.spec.ts": [
     "await expect(a.getByRole(\"heading\", { name: \"Confirm it's you\" })).toBeHidden();",
   ],
-  "e2e/a-tie-at-the-cut.spec.ts": [
-    "await expect(page.getByText(\"The cut is waiting on a tie\")).toHaveCount(0);",
-    "await expect(phone.locator(\"main\")).not.toContainText(\"nobody in the tie has missed the cut\");",
-  ],
   "e2e/account.spec.ts": [
     "await expect(onClubhouse.getByRole(\"heading\", { level: 1, name: \"Your account\" })).toHaveCount(0);",
     "await expect(page.getByText(/You aren.t entered|not in this tournament/i)).toHaveCount(0);",
@@ -57,15 +53,6 @@ export const EXEMPT: Record<string, string[]> = {
     "expect(text).not.toMatch(/awaiting review|confirm (the )?card|dispute/i);",
     "expect(text, \"the pot is still provisional with every card in\").not.toMatch(/Provisional/);",
     "await expect(page.getByRole(\"columnheader\", { name: \"Net\", exact: true })).toHaveCount(0);",
-  ],
-  "e2e/commentary.spec.ts": [
-    "await expect(strip(phone), \"CONTROL: a player's Board has a commentary strip with nothing said\").toHaveCount(0",
-    "await expect(strip(board), \"CONTROL: the public board has a commentary strip with nothing said\").toHaveCount(0",
-    "await expect(strip(phone), \"a player's Board still shows a line that was taken down\").toHaveCount(0);",
-    "await expect(strip(board), \"the public board still shows a line that was taken down\").toHaveCount(0);",
-  ],
-  "e2e/day-of-field-changes.spec.ts": [
-    "await expect(fourthRow.getByLabel(`Flight for ${LATE_FOURTH}`), \"every round is closed, so no flight is offere",
   ],
   "e2e/draws-and-play-offs.spec.ts": [
     "await expect(page.getByRole(\"heading\", { name: \"A result to approve\" }), \"the turned-down report is still wait",
@@ -83,14 +70,6 @@ export const EXEMPT: Record<string, string[]> = {
   "e2e/locked-setup-refuses-in-words.spec.ts": [
     "if (step.drawnWithout) await expect(drawn.filter({ hasText: step.drawnWithout }), `${step.label}: the screen w",
     "else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);",
-  ],
-  "e2e/match-kept-by.spec.ts": [
-    "await expect(page.getByRole(\"navigation\", { name: \"Matches in this round\" })).not.toContainText(\"Awaiting appr",
-    "await expect(page.getByRole(\"group\", { name: \"Sign off this result\" })).toHaveCount(0);",
-  ],
-  "e2e/messages-to-a-flight.spec.ts": [
-    "await expect(row(memberB, TO_A), \"a member of Flight B was shown the message to Flight A\").toHaveCount(0);",
-    "await expect(row(memberB, TO_A), \"a member of Flight B was shown the message to Flight A\").toHaveCount(0);",
   ],
   "e2e/old-setting-up-rows-keep-their-word.spec.ts": [
     "await expect(m.getByRole(\"heading\", { name: /hasn.t opened yet/ }), \"a row A045 moved is shut to a member it w",
@@ -111,23 +90,6 @@ export const EXEMPT: Record<string, string[]> = {
     "await expect(banner(late), \"a member opening the app is still told play is suspended\").toHaveCount(0);",
     "await expect(banner(board), \"the public board still says play is suspended\").toHaveCount(0);",
   ],
-  "e2e/player.spec.ts": [
-    "await expect(page.locator('[data-sync=\"phone\"]'), \"the card is still sending\").toHaveCount(0);",
-  ],
-  "e2e/pot-on-the-scores.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(\"Birdie pot\"), \"a game taken off is still on a player's screen\").",
-  ],
-  "e2e/round-code-certify-and-result.spec.ts": [
-    "await expect(sign, \"Certify is offered before the card is finished\").toHaveCount(0);",
-  ],
-  "e2e/round-day.spec.ts": [
-    "await expect(pinOnPhone, \"a player's card shows a pin before anybody set one\").toHaveCount(0);",
-    "await expect(pinOnPhone, \"CONTROL: a hole nobody set shows a pin on the player's card\").toHaveCount(0);",
-    "await expect(pinOnPhone, \"a player's card still shows a pin after the sheet was cleared\").toHaveCount(0);",
-  ],
-  "e2e/rounds-and-formats.spec.ts": [
-    "await expect(page.getByRole(\"button\", { name: /rounds? (has|have) no date/ }), \"the notice is still there with",
-  ],
   "e2e/scenarios/c-club-championship.spec.ts": [
     "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
     "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
@@ -135,19 +97,9 @@ export const EXEMPT: Record<string, string[]> = {
   "e2e/setup-checklist-outlives-the-field.spec.ts": [
     "await expect(page.locator(\".card-kicker\", { hasText: /Still to set up|Getting started/ }), \"a launched tournam",
   ],
-  "e2e/side-bet-named-winner.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(BET), \"a removed bet is still on a player's screen\").toHaveCount(",
-  ],
-  "e2e/skins-pot.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(/\\$15\\.00 pot/), \"a removed pot is still on a player's screen\").t",
-  ],
-  "e2e/tournament-access.spec.ts": [
-    "await expect(row(), \"a removed helper is still listed\").toHaveCount(0);",
-    "await expect(row(section, helperEmail), \"a removed helper is still listed after a reload\").toHaveCount(0);",
-  ],
 };
 /** A literal, compared with the measured count: raising it is a visible edit to a constant that says NEVER RAISE. */
-export const NEVER_RAISE_CEILING = 57;
+export const NEVER_RAISE_CEILING = 35;
 
 /** The top-level arguments of the first call on a statement (`open(page, path, ready)` has three). */
 export function splitArgs(t: string): string[] {

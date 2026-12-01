@@ -140,6 +140,8 @@ test("the organizer lets a helper in, makes them a player, lets them back in and
     await expect.poll(account, { timeout: 20_000, message: "the access was not removed" }).toBeNull();
     expect(await asks(theirs), "somebody whose access was removed can still open the console").not.toBe("in");
     await access();
+    const addCardTitle = desk.locator(".card-title", { hasText: "Add account" }).first();
+    await expect(addCardTitle, "the Access screen has not drawn its Add account card").toBeVisible();
     await expect(row(), "a removed helper is still listed").toHaveCount(0);
 
     expect(errors, "a screen threw").toEqual([]);
@@ -249,6 +251,7 @@ test.describe("@redesign", () => {
       await desk.waitForLoadState("networkidle").catch(() => {});
       await openStaffAndAccess(desk);
       section = await openAccessSection(desk, "event");
+      await expect(section, "Staff & access has not drawn its event section after the reload").toBeVisible();
       await expect(row(section, helperEmail), "a removed helper is still listed after a reload").toHaveCount(0);
 
       expect(errors, "a screen threw").toEqual([]);

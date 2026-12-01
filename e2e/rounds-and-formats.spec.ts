@@ -254,6 +254,7 @@ test("every undated round is dated in one go, in running order, and the free pla
     await expect(said).toHaveCount(0);
 
     await gotoStages(page);
+    await expect(page.locator(`[id="round-${stages[0].id}"]`), "Rounds & formats has not drawn Round 1's card").toBeAttached();
     await expect(page.getByRole("button", { name: /rounds? (has|have) no date/ }), "the notice is still there with every round dated").toHaveCount(0);
     const r3 = await openRound(page, stages[2].id);
     await expect(r3.getByLabel("Date Round 3 is played"), "Round 3's day did not survive a reload").toHaveValue(addDays(start, 7));
