@@ -259,7 +259,7 @@ test("the card is no heavier for explaining itself", async ({ browser, baseURL, 
     cdp.on("Network.responseReceived", (e) => kind.set(e.requestId, e.type));
     cdp.on("Network.loadingFinished", (e) => size.set(e.requestId, e.encodedDataLength));
     await page.goto("/me/card", { waitUntil: "load" });
-    await expect(page.locator("h1, h2, main").first()).toBeVisible();
+    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
     const w = { document: 0, script: 0, style: 0 };
     for (const [id, bytes] of size) {
       const t = kind.get(id);

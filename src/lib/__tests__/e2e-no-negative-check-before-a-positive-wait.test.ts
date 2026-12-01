@@ -240,7 +240,7 @@ export const EXEMPT: Record<string, string[]> = {
   ],
 };
 /** A literal, compared with the measured count: raising it is a visible edit to a constant that says NEVER RAISE. */
-export const NEVER_RAISE_CEILING = 106;
+export const NEVER_RAISE_CEILING = 105;
 
 /** The top-level arguments of the first call on a statement (`open(page, path, ready)` has three). */
 export function splitArgs(t: string): string[] {

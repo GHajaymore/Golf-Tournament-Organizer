@@ -491,7 +491,8 @@ const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const short = (s: string) => (s.length > 40 ? `${s.slice(0, 18)}…(${s.length} chars)` : s);
 
 async function settle(page: Page) {
-  await expect(page.locator("main, form, h1, h2").first()).toBeVisible();
+  // A broken page may draw none of these: fall through so brokenPage() records it instead of this throwing.
+  await expect(page.locator("main, form, h1, h2").first()).toBeVisible({ timeout: 8_000 }).catch(() => {});
 }
 
 async function open(page: Page, path: string) {
