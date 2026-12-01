@@ -586,7 +586,44 @@ export function partsFor(round, plan = {}) {
   // `image`: the part runs in Playwright's container image (round.yml), which holds exactly its
   // own three engines. Said ONCE here so the workflow reads a field and not four copies of a list;
   // a part that drives the installed Chrome or Edge ("chromium chrome") or no browser stays on the runner.
-  return parts.map((p) => ({ ...p, image: IMAGE_ENGINES.includes(p.browsers) }));
+  return parts.map((p) => ({ ...p, image: IMAGE_ENGINES.includes(p.browsers), ...limitsFor(p) }));
+}
+
+/**
+ * B171-b (2026-12-01): a part that hangs must end INSIDE its job with its evidence, as ci.yml's shards now do.
+ * Two numbers per part, both written into the part so round.yml (the step's `timeout-minutes`) and round.mjs
+ * (Playwright's `--global-timeout`) read the same figure:
+ *   globalMinutes: Playwright stops itself, interrupts the test in flight and names it in its summary;
+ *   stepMinutes:   the workflow step's own limit, the backstop for a hang the global timeout cannot cut, and
+ *                  at least ten minutes under the job's (100, mutation 130) so the evidence steps still run.
+ * MEASURED: the slowest `run` step of each part over five complete rounds (runs 46473436578, 46495871115,
+ * 46538990934, 46565136345, 46579412120; 1 Dec 2026), in minutes. The global limit is about 1.4x that, rounded
+ * up to five. A part with no row here has not been in a recent round (the weekly's engines, the tablet and
+ * Chrome/Edge layers): 60 for Playwright, until a round measures it.
+ */
+export const PART_LIMITS = [
+  { match: /^iphone-phone/, slowest: 52.4, global: 75 },
+  { match: /^suite-phone/, slowest: 49.3, global: 70 },
+  { match: /^suite-desktop-crawl/, slowest: 24.3, global: 35 },
+  { match: /^suite-desktop/, slowest: 41.6, global: 60 },
+  { match: /^suite-small-phone/, slowest: 34.4, global: 50 },
+  { match: /^text-boxes/, slowest: 24.4, global: 35 },
+  { match: /^safari/, slowest: 21.5, global: 30 },
+  { match: /^(elsewhere|us-club|abroad-)/, slowest: 14.8, global: 25 },
+];
+/** The unmeasured parts' Playwright limit, in minutes. */
+export const UNMEASURED_GLOBAL_MINUTES = 60;
+/** The workflow job's limit for a part (round.yml `part`), mutation's longer. */
+export const jobMinutes = (id) => (id === "mutation" ? 130 : 100);
+export function limitsFor(part) {
+  const job = jobMinutes(part.id);
+  // Not Playwright: Stryker, whose own `minutes` (115) already stops it, and the registry question.
+  if (part.id === "mutation") return { globalMinutes: 0, stepMinutes: job - 10 };
+  if (part.layer === "dependencies") return { globalMinutes: 0, stepMinutes: 15 };
+  // A tournament-scenario part already gives every phase its own --global-timeout (round.mjs, 24 minutes).
+  if (part.layer === "scenarios") return { globalMinutes: 0, stepMinutes: 60 };
+  const global = PART_LIMITS.find((l) => l.match.test(part.id))?.global ?? UNMEASURED_GLOBAL_MINUTES;
+  return { globalMinutes: global, stepMinutes: Math.min(global + 10, job - 10) };
 }
 
 /** Flags every scenario's own log is read for, whatever else that scenario adds. */
