@@ -171,7 +171,7 @@ test.describe("the console sweep", () => {
         ];
         for (const { path, at, url } of targets) {
           const response = await page.goto(url);
-          await page.waitForLoadState("networkidle").catch(() => {});
+          await page.locator("h1").first().waitFor({ timeout: 15_000 }).catch(() => {});
           // ON the screen before anything about it: a redirect to the front door is a 200 that measures nothing.
           const status = response?.status() ?? 0;
           const landed = new URL(page.url()).pathname;

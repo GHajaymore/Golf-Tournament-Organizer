@@ -106,7 +106,7 @@ async function storedFlights(): Promise<string[][] | null> {
 
 async function open(page: Page) {
   await page.goto(`/bracket?view=draw&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("h1").first(), "the bracket screen has not drawn its heading").toBeVisible({ timeout: 30_000 });
 }
 
 /** One flight's card in the flights panel, by the name on it. */
@@ -153,6 +153,7 @@ test("a flight reseeded by hand is stored in that order, and the bye goes with t
 
   await open(page);
   const after = flightCard(page, "Championship flight");
+  await expect(after.locator("summary"), "the flight's card has not drawn its summary").toBeVisible({ timeout: 20_000 });
   await after.locator("summary").click();
   await expect(after.locator("ol > li"), "after a reload the seeding is not kept").toHaveText([/Briar Marsh/, /Alder Marsh/, /Cedar Marsh/]);
   // A flight of three is a bracket of four: its top seed has the bye — Briar now, not Alder.

@@ -35,7 +35,6 @@ test.afterAll(async () => {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
 }
 
 const SECTIONS = [
