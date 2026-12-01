@@ -38,7 +38,7 @@ test.afterAll(async () => {
 
 async function openToday(page: Page) {
   await page.goto(`/me?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main h1").first(), "/me has not drawn its heading").toBeVisible();
 }
 
 /** A Sunday four-ball set up by the club's secretary on their own account, with a friend in it. */
@@ -82,6 +82,7 @@ test("whoever set up a quick round keeps it in one press; their partner is told 
     await expect(page.getByText("Deleted after a day.", { exact: true }), "the host is not told the round is temporary").toBeVisible();
     const keep = page.getByRole("button", { name: "Keep round", exact: true });
     await centre(keep);
+    await expect(keep).toBeEnabled();
     await keep.click();
     await expect.poll(expiry, { message: "Keep round did not take the round's expiry away" }).toBeNull();
     await expect(page.getByText("Deleted after a day.", { exact: true })).toHaveCount(0);
