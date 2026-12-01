@@ -4,16 +4,16 @@ import { closingKind } from "../closing-words";
 import { FAMILIES, FAMILY_FIXTURES, facts, launched, round } from "./tournament-facts-fixtures";
 
 /**
- * "A ROUND OF MATCHES" HAS TWO DERIVATIONS, HELD TO ONE ANSWER (B142).
+ * "A ROUND OF MATCHES" IS ONE ANSWER, ASKED OF THE STAGE (B142, B148).
  *
- * The status track words a round's wait from `StatusRound.kind` (a knockout round, or a round with matches drawn);
- * the scoring window and the close section word it from `closingKind(stage)` (a knockout round, or `matchKeptBy`).
- * They agree today and nothing held them together, so a change to one would put "the last card is in" under a round
- * the window calls a round of matches. Worked here from the Rules' own split: a round decided hole by hole between
- * sides (match play, a knockout tie, a cup session) is matches; a medal or Stableford round is cards.
+ * The status track's `StatusRound.kind` and the scoring window's `closingKind(stage)` both call `playedAsMatches`,
+ * so they cannot disagree, and a round's kind is how it is PLAYED, never whether fixtures are drawn yet. Worked here
+ * from the Rules' own split: a round decided hole by hole between sides (match play, a knockout tie, a cup session)
+ * is matches; a medal or Stableford round is cards.
  *
- * Each fixture round is asked both ways, in the shape the fixture holds it and again with its fixtures drawn
- * (a round of matches that has been drawn is the case the track reads `matches > 0` for).
+ * Asserted: every fixture family, in the shape it is held and again with its fixtures drawn, agrees with
+ * `closingKind`; and the cases that matter singly: the four match kinds with nothing drawn (cup session, round robin,
+ * single match, knockout), a drawn match round, a stroke round, and a stroke round that has match rows (still stroke).
  */
 function stageOf(r: RoundFacts) {
   return { type: r.type, format: r.format, scoringBasis: r.stableford ? "stableford" : "gross", scoreInput: null, matchKeptBy: null };
@@ -46,6 +46,7 @@ describe("a round's kind is how it is PLAYED, not whether matches are drawn yet 
     { name: "knockout before the draw", type: "Bracket Stage", format: "Match Play", matches: 0, kind: "match" },
     { name: "drawn match round", type: "Round Robin", format: "Match Play", matches: 6, kind: "match" },
     { name: "stroke round", type: "Stroke Play Round", format: "Stroke Play", matches: 0, kind: "stroke" },
+    { name: "stroke round that has match rows", type: "Stroke Play Round", format: "Stroke Play", matches: 4, kind: "stroke" },
   ];
   for (const c of CASES) {
     it(`${c.name}: StatusRound.kind is ${c.kind}, and closingKind agrees`, () => {
