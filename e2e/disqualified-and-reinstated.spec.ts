@@ -46,8 +46,8 @@ const status = async () => (await prisma.player.findUniqueOrThrow({ where: { id:
 /** The player's line on a board, as text — or "" when they are not on it. */
 async function lineOn(page: Page, url: string, name: string): Promise<string> {
   await page.goto(`${url}${url.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await expect(page.locator("main").first()).toContainText(/\S/);
   const row = page.locator("tr, li", { hasText: name }).first();
+  await expect(row, `${name} is not on the board at ${url}`).toBeVisible();
   return (await row.count()) ? (await row.innerText()).replace(/\s+/g, " ").trim() : "";
 }
 
@@ -74,7 +74,7 @@ test("a player is disqualified and reinstated, and the committee, the board and 
     };
     const today = async () => {
       await phone.goto(`/me?bust=${Date.now()}`);
-      await expect(phone.locator("main").first()).toBeVisible();
+      await expect(phone.locator("main").first(), "the player's Today has drawn neither the ruling nor their card").toContainText(/You were disqualified from this tournament|your card/i);
       return (await phone.locator("main").innerText()).replace(/\s+/g, " ");
     };
 
