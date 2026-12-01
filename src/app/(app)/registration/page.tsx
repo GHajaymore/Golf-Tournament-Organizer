@@ -22,7 +22,7 @@ import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { recentChanges } from "@/lib/services/recent-changes";
 import { RecentChanges } from "@/components/RecentChanges";
-import { flightLabel } from "@/lib/domain/flight-label";
+import { flightLabel, flightTeeName } from "@/lib/domain/flight-label";
 import { awaitingApproval, formatDeadline, parseDeadlineIso } from "@/lib/registration";
 import { isGuest } from "@/lib/domain/entry-standing";
 import { figureRefusal } from "@/lib/domain/committee-figure";
@@ -242,7 +242,7 @@ export default async function RegistrationPage() {
       correction={field.correction}
       doors={doors}
       underWay={underWay}
-      flights={state.groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) }))}
+      flights={state.groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i), tee: flightTeeName({ policy: teePolicy, flightTeeId: g.teeId, roundTeeId: roundTee, tees: teeById, playingAt }) }))}
       // The rounds a late entrant has missed while one is finished and another is left (B152-b); null otherwise.
       remainingMissed={(() => { const w = fieldFacts ? placementWindow(fieldFacts) : null; return w && w.kind === "remaining" ? [...w.missed] : null; })()}
       unplacedFlag={unplacedFlag}
