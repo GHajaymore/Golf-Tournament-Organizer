@@ -2,11 +2,14 @@ import { describe, it, expect } from "vitest";
 import {
   KNOCKOUT_DRAWN,
   KNOCKOUT_LAUNCHED,
+  NOBODY_MISSED,
   ROUND_ROBIN_APPROVAL_NEEDS_A_FLIGHT,
   ROUND_ROBIN_NEEDS_A_FLIGHT,
   fieldBanner,
   fieldChangeAllowed,
   matchesDrawnWords,
+  remainingOnlyWords,
+  remainingRoundsConfirm,
   reserveWords,
   resultsLine,
   unplacedWords,
@@ -36,6 +39,7 @@ const live = (minutes: number): FieldFacts => ({
   flightsConfirmed: false,
   flights: 0,
   knockoutDrawn: false,
+  rounds: [{ label: "Round 1", closed: false, hasResult: true, cutFed: false }],
   lastTee: { round: "Round 1", day: "2026-11-29", time: "10:40 AM" },
   now: { day: "2026-11-29", minutes },
 });
@@ -44,7 +48,32 @@ const said = (f: FieldFacts, change: FieldChange) => {
   return v.ok ? "" : v.says;
 };
 
+/** Rounds of a launched stroke event, as the placement window reads them (B152-b). */
+const withRounds = (rounds: Array<Partial<FieldFacts["rounds"][number]> & { label: string }>, family: FieldFacts["family"] = "stroke"): FieldFacts => ({
+  ...live(9 * 60),
+  family,
+  rounds: rounds.map((r) => ({ closed: false, hasResult: false, cutFed: false, ...r })),
+  lastTee: null,
+});
+const THREE_ROUNDS = (a: Partial<FieldFacts["rounds"][number]>, b: Partial<FieldFacts["rounds"][number]> = {}) =>
+  [{ label: "Round 1", ...a }, { label: "Round 2", ...b }, { label: "Round 3" }];
+
 const LINES: Record<string, string> = {
+  // B152-b: a late entrant after a round is finished. Every refusal names a way out; none leads to a second refusal.
+  "the door's sentence while a round is finished": remainingOnlyWords(["Round 1"]),
+  "the door's sentence, two rounds finished": remainingOnlyWords(["Round 1", "Round 2"]),
+  "the confirm before placing for the remaining rounds": remainingRoundsConfirm("Sam", ["Round 1"]),
+  "the confirm, two rounds missed": remainingRoundsConfirm("Sam", ["Round 1", "Round 2"]),
+  "nobody has missed a round": NOBODY_MISSED,
+  "the remaining-rounds press where no round is finished": said(withRounds(THREE_ROUNDS({ hasResult: true })), "place-remaining"),
+  "the ordinary press while a round is finished": said(withRounds(THREE_ROUNDS({ closed: true, hasResult: true })), "place-in-flight"),
+  "an entry with a flight while a round is finished (corrected)": said({ ...withRounds(THREE_ROUNDS({ closed: true, hasResult: true })), correction: { scope: "field" } }, "add-to-flight"),
+  "a late entry once a round is finished": said(withRounds(THREE_ROUNDS({ closed: true, hasResult: true })), "add"),
+  "a placement after the cut": said(withRounds(THREE_ROUNDS({ closed: true, hasResult: true }, { cutFed: true })), "place-in-flight"),
+  "a placement with every round finished": said(withRounds([{ label: "Round 1", closed: true, hasResult: true }]), "place-in-flight"),
+  "a placement in Stableford while a round is finished": said(withRounds(THREE_ROUNDS({ closed: true, hasResult: true }), "stableford"), "place-in-flight"),
+  "a placement when a later round has scores": said(withRounds(THREE_ROUNDS({ hasResult: true }, { hasResult: true })), "place-in-flight"),
+  "a late entry when a later round has scores": said(withRounds(THREE_ROUNDS({ hasResult: true }, { hasResult: true })), "add"),
   "late entries closed at the tee time": said(live(11 * 60), "add"),
   "flights fixed at the tee time": said(live(11 * 60), "place-in-flight"),
   "the banner's close line": (fieldBanner(live(9 * 60)) ?? []).find((l) => l.startsWith("Late entries close")) ?? "",

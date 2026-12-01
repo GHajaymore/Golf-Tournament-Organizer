@@ -26,6 +26,7 @@ import {
   positionLookup,
   sidesByStandings,
   startSlots,
+  shotgunOverWarning,
   type DrawOrder,
   type Standing,
   type StartStyle,
@@ -267,6 +268,8 @@ export function FoursomeMaker({
     () => startSlots(groups, startType, { firstTee, interval, holes, hour24 }),
     [groups, startType, firstTee, interval, holes, hour24],
   );
+
+  const shotgunWarning = shotgunOverWarning(groups.length, holes, players.length);
 
   /** The draw being made, in the shape a saved sheet has. */
   const previewSheet: TeeSheetGroup[] = groups.map((g, i) => ({
@@ -731,6 +734,14 @@ export function FoursomeMaker({
             </>
           )}
         </div>
+
+        {/* B103: a shotgun over what the course usually holds is a WARNING, never a refusal — the draw goes ahead and
+            the extra groups are labelled C, D … `shotgunOverWarning` is the one place the words and the count live. */}
+        {startType === "shotgun" && shotgunWarning && (
+          <p role="status" data-testid="shotgun-over-warning" className="text-muted" style={{ fontSize: 13, margin: "10px 0 0", lineHeight: 1.5 }}>
+            <Icon name="warning" /> {shotgunWarning}
+          </p>
+        )}
 
         {/* What the draw did with the pairing requests — kept, not kept, or
             deliberately not applied — so nobody has to check the groups by

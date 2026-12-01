@@ -178,6 +178,31 @@ export async function repairPlayerPairings(
   });
 }
 
+/**
+ * WHAT PLACING THIS ONE PLAYER WOULD DISCARD (B152): the results on their own matches in the Round Robin stages
+ * `repairPlayerPairings` redraws. The repair deletes only THIS player's matches there, so this is the one place that knows
+ * what a placement throws away. Zero for every stroke or Stableford event (no drawable Round Robin stage: the repair writes
+ * `groupId` and nothing else), which is why a placement there asks nothing of the event's other cards.
+ */
+export async function resultsTheRepairDiscards(eventId: string, playerId: string): Promise<number> {
+  const stages = await prisma.stage.findMany({ where: { eventId, type: "Round Robin" }, select: { id: true, cutEnabled: true, format: true, type: true } });
+  const drawable = stages.filter((s) => !s.cutEnabled && !needsTeams(s.format) && generatesPairings(s.type)).map((s) => s.id);
+  if (drawable.length === 0) return 0;
+  const mine = await prisma.match.findMany({
+    where: { eventId, stageId: { in: drawable }, OR: [{ playerAId: playerId }, { playerBId: playerId }] },
+    select: { holes: true, forfeitedBy: true, _count: { select: { matchScorecards: true } } },
+  });
+  const holed = (json: string) => {
+    try {
+      const arr = JSON.parse(json) as unknown;
+      return Array.isArray(arr) && arr.some((v) => typeof v === "string" && v.trim() !== "");
+    } catch {
+      return false;
+    }
+  };
+  return mine.filter((m) => holed(m.holes) || m.forfeitedBy.trim() !== "" || m._count.matchScorecards > 0).length;
+}
+
 export async function regenerateGroupsAndSchedule(eventId: string): Promise<void> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
   if (!event) return;

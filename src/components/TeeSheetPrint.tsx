@@ -6,7 +6,7 @@ import { holeNumber, startHoleNumber } from "@/lib/domain/hole-number";
 export interface PrintGroup {
   name: string;
   startHole: number;
-  half?: "A" | "B";
+  half?: string;
   time: string;
   /**
    * Each player with the tee they are playing from.

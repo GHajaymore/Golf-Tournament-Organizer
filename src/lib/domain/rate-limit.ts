@@ -360,6 +360,8 @@ export interface RateLimitDecision {
   /** What to show the caller. Empty when allowed. Never mentions whether the
    *  account or code exists — see `throttleMessage`. */
   message: string;
+  /** True only for `unavailableDecision()`: the counter could not be read or written, so this refusal is not a limit being reached (B163). */
+  unavailable?: true;
 }
 
 const ALLOWED: RateLimitDecision = { allowed: true, retryAfterSeconds: 0, message: "" };
@@ -407,6 +409,7 @@ export function unavailableDecision(): RateLimitDecision {
     allowed: false,
     retryAfterSeconds: 30,
     message: "We couldn't check that just now. Wait 30 seconds and try again.",
+    unavailable: true,
   };
 }
 

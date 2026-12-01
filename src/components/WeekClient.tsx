@@ -5,6 +5,7 @@ import { namedAfterPlayers } from "@/lib/domain/side-name";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
+import { boardRoundHref } from "@/lib/domain/board-views";
 import type { WeekView } from "@/lib/services/week-view";
 import { useMoney } from "@/components/CurrencyProvider";
 import { nightPurse, stakesGoBack } from "@/lib/domain/skins-pot";
@@ -193,7 +194,7 @@ function Section({
   );
 }
 
-export function WeekClient({ view, canManageMoney }: { view: WeekView; canManageMoney: boolean }) {
+export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; canManageMoney: boolean; carry?: string }) {
   // A society is not a club, and this screen says so. See OrgProfileProvider.
   const org = useOrgProfile();
   const { money } = useMoney();
@@ -262,7 +263,7 @@ export function WeekClient({ view, canManageMoney }: { view: WeekView; canManage
             <button
               key={w.stageId}
               type="button"
-              onClick={() => router.push(`${pathname}?round=${w.stageId}`)}
+              onClick={() => router.push(boardRoundHref(pathname, w.stageId, carry))}
               // Changes which week is SHOWN, never a record: live in an archived tournament.
               data-reads=""
               className={active ? "btn btn-primary" : "btn btn-ghost"}

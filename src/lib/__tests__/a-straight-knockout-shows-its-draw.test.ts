@@ -23,7 +23,7 @@ import { readSource } from "./source";
 const STRAIGHT = /isStraightKnockout\(state\.stages\)/;
 
 describe("the Leaderboard", () => {
-  const src = readSource("src/app/(app)/leaderboard/page.tsx");
+  const src = readSource("src/app/(app)/leaderboard/default-board.tsx");
 
   it("shows the draw, read-only, for a straight knockout", () => {
     expect(src).toMatch(STRAIGHT);

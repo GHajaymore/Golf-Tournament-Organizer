@@ -32,7 +32,7 @@ import { prisma } from "@/lib/db";
 import { zoneOfEvent } from "@/lib/services/club-clock";
 import { formatClock } from "@/lib/domain/locale";
 import { fieldFactsFor } from "@/lib/services/field-change";
-import { FIELD_CHANGES, addFlightPick, fieldBanner, fieldDoors, fieldLockSaid, flagsUnplaced, reserveOffered, unplacedWords } from "@/lib/domain/field-change";
+import { FIELD_CHANGES, addFlightPick, fieldBanner, fieldDoors, fieldLockSaid, flagsUnplaced, placementWindow, reserveOffered, unplacedWords } from "@/lib/domain/field-change";
 import { WithdrawnList } from "@/components/WithdrawnList";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
 import { playersRoomFor } from "@/lib/services/players-room";
@@ -243,6 +243,8 @@ export default async function RegistrationPage() {
       doors={doors}
       underWay={underWay}
       flights={state.groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) }))}
+      // The rounds a late entrant has missed while one is finished and another is left (B152-b); null otherwise.
+      remainingMissed={(() => { const w = fieldFacts ? placementWindow(fieldFacts) : null; return w && w.kind === "remaining" ? [...w.missed] : null; })()}
       unplacedFlag={unplacedFlag}
       // Where an unplaced player is put in a flight: here, except in a cup while Players is shown (`unplacedPlacedOn`).
       placeUnplacedHere={fieldFacts ? unplacedPlacedOn(room !== null, fieldFacts.family) === "entries" : true}

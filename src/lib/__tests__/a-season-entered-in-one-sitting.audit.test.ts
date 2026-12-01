@@ -11,6 +11,11 @@ vi.mock("next/cache", () => ({
 }));
 
 import { enterOnTheLink as registerForEvent } from "./enter-on-the-link";
+import { pinTheLimiterClock } from "./limiter-clock";
+
+// First hook of the file, so it runs before any hook below that counts or clears the limiter.
+pinTheLimiterClock();
+
 
 /**
  * A MEMBER ENTERS THE SEASON IN ONE SITTING (2026-10-10).

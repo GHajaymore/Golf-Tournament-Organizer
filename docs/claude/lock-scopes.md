@@ -23,6 +23,21 @@ open: `nameCupSession`, `addCupMatch`, `publishCupLineup`, `hideCupLineup`, `rem
 `removeCupPoint`, `saveReportRecap`. A captain replacing a player on the morning goes through the field rule
 (`field-change.ts`), not through an open cup scope.
 
+## A late entrant's placement in a prize division (B152-a, 29 Nov 2026)
+
+Placing an unplaced player in a stroke or Stableford flight is the **`field`** scope (`partOf`), asked through the one field
+rule (`fieldRefusal` in `intoFlight`, with the change the door names), not `refuseIfLocked`. Its window is
+`placementWindow`: open while Round 1 is in play (a first card closes nothing). **B152-b (29 Nov 2026):** once a round is
+closed and another is left, "Choose a flight" is shut and the other press is `place-remaining` ("Place for the remaining
+rounds", stroke play; Stableford is refused in words until B152-c): the same `field` scope, asked through the same rule, and
+NO committee correction opens a closed round to placement (asked before the correction check, like the made cut). With every
+round closed, or the only round closed, and after a made cut, nobody is placed at all. Round 1's last published tee time,
+or a later round with scores while Round 1 is open, stay correctable. The late ENTRY with no published sheet asks the same
+window (`lateEntryClosed`), so an entry and its flight never disagree (the Golf Pro's Q2). No new database lock: the
+stroke placement writes one column (`Player.groupId`, no transaction); a Round Robin placement keeps `lockEventFirst`
+inside `repairPlayerPairings` (B140). Accepted race: a round closed or a cut made between the door and the write leaves
+the player placed; the standings stay right because places and money are the sink's, never the door's.
+
 ## Money (Ajay, 19 Nov 2026)
 
 At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT`; a committee correction cannot open it).

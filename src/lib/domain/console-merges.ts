@@ -5,7 +5,7 @@ import { LIFECYCLE_STEPPER_ON, STEPPER_PREVIEW } from "./lifecycle-track";
  * THE CONSOLE REDESIGN'S SWITCH, AND THE ONE MAP FROM AN OLD DOOR TO ITS NEW ROOM (redesign phase 2,
  * PR R0; the step 3 design of 13 Nov, amended 14 Nov, §7; phase 1's screen list, §2).
  *
- * The redesign rebuilds the console as fourteen screens, one per job (phase 1, §2.1–2.2). Each is
+ * The redesign rebuilds the console as fifteen screens, one per job (phase 1, §2.1–2.2; R13 added Messages, which R0 had carried as it is). Each is
  * built SWITCHED OFF, and Ajay previews it before any of it goes on. This file is the switch for
  * each, and nothing else knows one exists:
  *
@@ -42,6 +42,7 @@ export const SCREEN_KEYS = [
   "members",
   "courses",
   "clubSettings",
+  "messages",
 ] as const;
 export type ScreenKey = (typeof SCREEN_KEYS)[number];
 
@@ -72,6 +73,7 @@ export const CONSOLE_SCREENS: Readonly<Record<ScreenKey, ScreenState>> = {
   members: "building",
   courses: "building",
   clubSettings: "building",
+  messages: "building",
 };
 
 /** The engineer's query, beside the preview's own (`STEPPER_PREVIEW`). */
@@ -149,9 +151,11 @@ export const ROOMS: Readonly<Record<ScreenKey, { paths: readonly string[]; acces
   members: { paths: ["/roster", "/member"], access: "roster" },
   courses: { paths: ["/courses"], access: "event" },
   clubSettings: { paths: ["/organization"], access: "organization" },
+  // R13: Announcements are a tab of Messages. R0 carried Messages as it is, so this key is the one added since.
+  messages: { paths: ["/messages"], access: "messages" },
 };
 
-/** The room an address is in, or null for a screen carried as it is (Messages, Help, …). */
+/** The room an address is in, or null for a screen carried as it is (Help, …). */
 export function roomOf(href: string): ScreenKey | null {
   const path = doorOf(href).path;
   return SCREEN_KEYS.find((k) => ROOMS[k].paths.includes(path)) ?? null;
@@ -184,7 +188,8 @@ export type DoorJob =
   | "draw-a-round"
   | "close-a-round"
   | "print-the-days-paper"
-  | "read-a-members-history";
+  | "read-a-members-history"
+  | "post-an-announcement";
 
 const BRACKET_STAFF: readonly DoorJob[] = ["read-the-bracket", "arrange-the-knockout", "record-a-knockout-result", "approve-a-reported-result"];
 const CUP_STAFF: readonly DoorJob[] = ["read-the-cup-board", "set-up-cup-teams", "set-a-lineup", "award-another-point"];
@@ -218,6 +223,7 @@ export const DOOR_JOBS: Readonly<Record<string, Partial<Record<Role, readonly Do
   "/stages@close": { admin: ["close-a-round"], assistant: ["close-a-round"] },
   "/print": { admin: ["print-the-days-paper"], assistant: ["print-the-days-paper"] },
   "/member": { admin: ["read-a-members-history"], assistant: ["read-a-members-history"] },
+  "/announcements": { admin: ["post-an-announcement"], assistant: ["post-an-announcement"] },
 };
 
 /** A link as the machine or the menu made it, and who is about to press it. */
@@ -324,6 +330,8 @@ export const MOVES: readonly Move[] = [
   { from: "/event?course", roles: ["admin"], homes: { "keep-the-clubs-courses": "courses" }, room: "courses", to: (l) => withQuery("/courses", l.href) },
   // The morning's paper is printed from Tee times & draw (phase 1 §2.1 row 6).
   { from: "/print", roles: ["admin", "assistant"], homes: { "print-the-days-paper": "teeTimes" }, room: "teeTimes", to: (l) => withQuery("/foursomes", l.href, "#print") },
+  // A notice is posted on Messages' Announcements tab (R13; phase 1 §2, the row for Messages).
+  { from: "/announcements", roles: ["admin", "assistant"], homes: { "post-an-announcement": "messages" }, room: "messages", to: () => "/messages?tab=announcements" },
 ];
 
 interface Door {

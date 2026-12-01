@@ -480,9 +480,14 @@ describe("moving a player between flights", () => {
     // unplaced one "place-in-flight". The guarantee is the refusal, asked before the write; the
     // behaviour itself is held against real rows in `a-confirmed-draw-moves-nobody.audit.test.ts`
     // and `a-late-changes-after-launch.audit.test.ts`.
-    const asked = body.search(/const refused = await fieldRefusal\(eventId, player\.groupId \? "move-flight" : "place-in-flight"\);\s*if \(refused\) return \{ ok: false, error: refused \}/);
+    // B152: the GUARANTEE is the refusal for the CALLER'S change (`change` is a required argument of the move, and the
+    // door says which: a placed player is a move, an unplaced one a placement), asked before any write.
+    const asked = body.search(/const refused = await fieldRefusal\(eventId, change\);\s*if \(refused\) return \{ ok: false, error: refused \}/);
     expect(asked).toBeGreaterThan(-1);
     expect(asked).toBeLessThan(body.indexOf("repairPlayerPairings("));
+    expect(asked).toBeLessThan(body.indexOf("resultsTheRepairDiscards("));
+    expect(body).toMatch(/current\.groupId \? "move-flight" : "place-in-flight"/);
+    expect(body).toMatch(/force: boolean, change: FieldChange\)/);
   });
 
   it("scopes BOTH ids to the caller's tournament", () => {
@@ -1495,7 +1500,7 @@ describe("every screen that shows results makes the same branch", () => {
    * screen calling `standingRows` has to have asked.
    */
   const SCREENS = [
-    join("app", "(app)", "leaderboard", "page.tsx"),
+    join("app", "(app)", "leaderboard", "default-board.tsx"),
     join("app", "(app)", "reports", "page.tsx"),
     // The public board CACHES its read, so the branch travels with the
     // computation into the service rather than staying on the page — both
@@ -2221,7 +2226,7 @@ describe("a round's card is narrowed in exactly one place", () => {
    * on this list until it was deleted as unreachable.
    */
   const CARD_RESOLVERS = [
-    "src/app/(app)/leaderboard/page.tsx",
+    "src/app/(app)/leaderboard/default-board.tsx",
     "src/app/(app)/reports/page.tsx",
     "src/lib/services/live-board.ts",
     "src/lib/services/expenses.ts",
@@ -2737,9 +2742,9 @@ describe("the qualification numbers count the draw the tournament will make", ()
    * `bracketMode`, so it described a draw the tournament was not going to make.
    *
    * Moved rather than deleted, and split across the two files the code now
-   * occupies: the page works the numbers out, the panel prints them.
+   * occupies: the bracket's loader works the numbers out (`bracketViewFor`, since R11 lifted them off the page), the panel prints them.
    */
-  const page = readSource("src", "app", "(app)", "bracket", "page.tsx");
+  const page = readSource("src", "lib", "services", "bracket-view.ts");
   const panel = readSource("src", "components", "QualificationPanel.tsx");
 
   it("asks drawBrackets rather than halving the field", () => {

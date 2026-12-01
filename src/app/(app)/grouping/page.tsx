@@ -20,7 +20,8 @@ import { indexLabel } from "@/lib/domain/handicap-label";
 import Link from "next/link";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
 import { tournamentFamily } from "@/lib/domain/tournament-status";
-import { flagsUnplaced, unplacedWords } from "@/lib/domain/field-change";
+import { fieldDoors, flagsUnplaced, unplacedWords } from "@/lib/domain/field-change";
+import { fieldFactsFor } from "@/lib/services/field-change";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
 import { playersRoomFor } from "@/lib/services/players-room";
 import { PLAYER_TABS, playerTabHref } from "@/lib/domain/players-tabs";
@@ -57,6 +58,11 @@ export default async function GroupingPage() {
     lockFacts && flagsUnplaced(tournamentFamily(lockFacts), state.groups.length)
       ? unplacedWords(state.confirmed.filter((p) => !p.groupId).map((p) => p.name))
       : "";
+  // Entries is the pointer only while its door is open (B152): a refusal is said, never a link to a door that refuses.
+  const placeFacts = unplacedFlag ? await fieldFactsFor(session.eventId) : null;
+  const placeDoors = placeFacts ? fieldDoors(placeFacts) : null;
+  // "Choose a flight" is the pointer while EITHER press is open (the ordinary one, or the remaining-rounds one on Entries).
+  const placeRefusal = placeDoors && placeDoors["place-remaining"] ? placeDoors["place-in-flight"] : null;
   // A handicap-balanced draw is balanced on Course Handicaps, so unrated tees
   // make it quietly uneven. The scoring warning on Rounds & format is about a
   // different consequence of the same gap and fires on a different trigger.
@@ -126,7 +132,11 @@ export default async function GroupingPage() {
         <p className="card elev-sm" style={{ margin: "0 0 14px", fontSize: 13, lineHeight: 1.5 }} data-testid="unplaced-flag">
           <span>
             <Icon name="warning" /> {unplacedFlag}{" "}
-            <Link href={room ? playerTabHref(PLAYER_TABS.find((t) => t.key === "entries")!, room.search) : "/registration"}>Choose a flight beside their name on Entries</Link>
+            {placeRefusal ? (
+              placeRefusal
+            ) : (
+              <Link href={room ? playerTabHref(PLAYER_TABS.find((t) => t.key === "entries")!, room.search) : "/registration"}>Choose a flight beside their name on Entries</Link>
+            )}
           </span>
         </p>
       )}

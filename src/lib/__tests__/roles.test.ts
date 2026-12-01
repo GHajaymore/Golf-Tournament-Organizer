@@ -278,8 +278,12 @@ describe("qualification is not a screen of its own", () => {
     // The panel's data is built only for staff. Pinned on the guard rather than
     // on the line ending there: since 2026-09-26 it is `isStaff && !straight`
     // (a straight knockout has no qualification to audit), still staff-only.
-    expect(page).toMatch(/const qualification = isStaff\b/);
-    expect(page).toMatch(/qualification && <QualificationPanel/);
+    // Since R11 the data is built by the loader (`who.isStaff && !straight`) and drawn by the bracket's read half, which the
+    // board mounts with a loader asked for a NON-staff viewer, so a player is never handed the audit either way.
+    const loader = readSource("src", "lib", "services", "bracket-view.ts");
+    expect(loader).toMatch(/const qualification =\s*who\.isStaff\b/);
+    expect(page).toMatch(/bracketViewFor\(state, \{ isStaff \}\)/);
+    expect(readSource("src", "components", "boards", "BracketView.tsx")).toMatch(/qualification && <QualificationPanel/);
   });
 });
 
