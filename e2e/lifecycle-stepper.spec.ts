@@ -184,3 +184,45 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await prisma.$disconnect();
   }
 });
+
+/**
+ * A KNOCKOUT ROUND UNDER WAY WAITS FOR ITS LAST MATCH, NOT A CARD (B139, B143).
+ *
+ * `lifecycle-track.test.ts` holds the sentence for a round's kind; no browser read it. A knockout has no scorecard, so
+ * "Close Round 2 when the last card is in" under it is a promise nobody can keep. Two bracket rounds and one recorded
+ * winner (`BracketWinner` is keyed by slot, not stage, and any one puts every knockout round under way, so no bracket
+ * need be drawn): Round 1 holds the current stop, Round 2 is an under-way stop the track words itself, and "Every step,
+ * with its reason" lists it. Read as the organizer reads it: open that list, find Round 2's row.
+ */
+test("a knockout round under way says it closes when the last match is finished, never a card", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const today = clubToday(ZONE);
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "stepper-ko",
+    event: { dates: "A knockout", startOn: today, endOn: addDays(today, 1) },
+    rounds: [
+      { type: "Bracket Stage", format: "Match Play", playedOn: today },
+      { type: "Bracket Stage", format: "Match Play", playedOn: addDays(today, 1) },
+    ],
+  });
+  try {
+    await prisma.organization.update({ where: { id: f.orgId }, data: { timeZone: ZONE } });
+    await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
+    await prisma.bracketWinner.create({ data: { eventId: f.eventId, key: "winners-0-0", winnerId: f.playerIds[0], result: "2&1" } });
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+
+    const d = await dashboard(page);
+    await expect(d.current, "Round 2 is not the current stop, so its row holds the track's own words").not.toContainText("Round 2");
+    await d.stepper.getByText("Every step, with its reason").click();
+    const row = d.stepper.locator(".ls-row").filter({ hasText: "Round 2" });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("Under way. Close Round 2 when the last match is finished.");
+    await expect(row, "a knockout has no card to wait for").not.toContainText("card");
+    expect(errors).toEqual([]);
+  } finally {
+    await f.done();
+    await prisma.$disconnect();
+  }
+});
