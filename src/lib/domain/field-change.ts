@@ -408,7 +408,9 @@ export function placementWindow(f: FieldFacts): PlacementWindow {
   const later = rounds.slice(1).find((r) => r.hasResult);
   if (first && later) {
     const why = `${later.label} has scores, so ${first.label} is over.`;
-    return { kind: "shut", correctable: true, why, says: `${why} Close it on Score entry first. An Organizer can open the field with a committee correction.` };
+    // Closing Round 1 on Score entry opens the placement for the rounds left, except in Stableford (B152-c), where it would only lead to a second refusal.
+    const next = f.family === "stableford" ? "A Stableford late entrant must play every round." : "Close it on Score entry first.";
+    return { kind: "shut", correctable: true, why, says: `${why} ${next} An Organizer can open the field with a committee correction.` };
   }
   // The tee branch of the add window, unchanged: the sheet's last time has passed. The first-card branch is gone for placement.
   const tee = sheetClosed(f);
@@ -453,6 +455,14 @@ export function placementChangesTee(r: {
   const resolved = (flight: string | null) => teeIdFor(r.policy, r.playerTeeId, flight, r.roundTeeId, r.onThisCourse, r.ladiesTeeId);
   return resolved(r.flightTeeId) !== resolved(null);
 }
+
+/** The tees refusal's words (B158): what is wrong, then the way out (a flight on the same tees, chosen on Entries). Each sentence twelve words or fewer. */
+export function cardOnOtherTeesWords(name: string, round: string, flight: string): string {
+  return `${name}’s ${round} card is off other tees than ${flight}. Placing them would change it. Choose a flight on the same tees, on Entries.`;
+}
+
+/** A placement that would discard the player's own earlier matches (B152-a): what, and the way out. */
+export const PLACEMENT_WOULD_DISCARD = "Their earlier matches have results. Placing them would discard those. Clear them on Score entry first.";
 
 /** The way out of a placement no correction opens: leave them unplaced. */
 const BACK_TO_ENTRIES: WayOut = { says: "Back to Entries", href: "/registration" };
