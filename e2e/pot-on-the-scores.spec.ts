@@ -62,7 +62,6 @@ test("a birdie pot is staked, asked into, paid into, refused removal with money 
 
     const sideBets = async () => {
       await desk.goto(`/prizes?round=${stageId}&bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
       const c = desk.locator("section.card", { has: desk.locator(".card-kicker", { hasText: "You name the winner" }) }).first();
       await expect(c, "the prizes screen has no side-bets card").toBeVisible();
       return c;
@@ -79,7 +78,7 @@ test("a birdie pot is staked, asked into, paid into, refused removal with money 
     };
     const line = async (p: Page) => {
       await p.goto(`/me/money?bust=${Date.now()}`);
-      await p.waitForLoadState("networkidle").catch(() => {});
+      await expect(p.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
       const more = p.locator("summary", { hasText: /^More:/ });
       if (await more.count()) await more.first().click();
       return p.locator("section", { hasText: "Pots on the scores" }).locator("div", { hasText: /Birdie pot/ }).filter({ has: p.getByRole("button") }).last();
@@ -133,7 +132,6 @@ test("a birdie pot is staked, asked into, paid into, refused removal with money 
     await block.getByRole("button", { name: "Take it off" }).click();
     await expect.poll(async () => (await newGames()).length, { timeout: 20_000, message: "the game was not taken off" }).toBe(0);
     await phone.goto(`/me/money?bust=${Date.now()}`);
-    await phone.waitForLoadState("networkidle").catch(() => {});
     await expect(phone.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
     await expect(phone.locator("main").getByText("Birdie pot"), "a game taken off is still on a player's screen").toHaveCount(0);
 

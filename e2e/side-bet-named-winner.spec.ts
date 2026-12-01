@@ -74,7 +74,7 @@ const cents = (text: string) => {
 /** The one number the Money screen leads with, signed: owed is positive, owing negative. */
 async function standing(page: Page): Promise<number> {
   await page.goto(`/me/money?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
   const head = (await page.locator("main").innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
   const at = head.findIndex((l) => /^You(’|')re owed$|^You owe$|^All square$|^You(’|')re square$/.test(l));
   expect(at, `the Money screen does not lead with where I stand:\n${head.slice(0, 8).join("\n")}`).toBeGreaterThanOrEqual(0);
@@ -102,7 +102,6 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     /** The side-bets card on the prizes screen. */
     const sideBets = async () => {
       await desk.goto(`/prizes?round=${stageId}&bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
       const c = desk.locator("section.card", { has: desk.locator(".card-kicker", { hasText: "You name the winner" }) }).first();
       await expect(c, "the prizes screen has no side-bets card").toBeVisible();
       return c;
@@ -119,7 +118,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     /** The bet's line on the player's Money screen. */
     const line = async () => {
       await phone.goto(`/me/money?bust=${Date.now()}`);
-      await phone.waitForLoadState("networkidle").catch(() => {});
+      await expect(phone.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
       const more = phone.locator("summary", { hasText: /^More:/ });
       if (await more.count()) await more.first().click();
       return phone.locator("section", { hasText: "Decided on the day" }).locator("div", { hasText: BET }).last();
@@ -243,7 +242,6 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect.poll(theBet, { timeout: 20_000, message: "the bet was not removed" }).toBeNull();
     expect(await prisma.contestEntry.count({ where: { contest: { eventId: data.eventId, name: BET } } })).toBe(0);
     await phone.goto(`/me/money?bust=${Date.now()}`);
-    await phone.waitForLoadState("networkidle").catch(() => {});
     await expect(phone.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
     await expect(phone.locator("main").getByText(BET), "a removed bet is still on a player's screen").toHaveCount(0);
 
@@ -291,7 +289,6 @@ test("a club that writes a decimal comma has its stakes read as it wrote them", 
     watchPageErrors(desk, errors);
     const sideBets = async () => {
       await desk.goto(`/prizes?round=${stageId}&bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
       const c = desk.locator("section.card", { has: desk.locator(".card-kicker", { hasText: "You name the winner" }) }).first();
       await expect(c, "the prizes screen has no side-bets card").toBeVisible();
       return c;

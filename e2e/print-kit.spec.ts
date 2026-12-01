@@ -73,7 +73,6 @@ async function as(page: Page, baseURL: string, which: "cup" | "sf") {
 async function open(page: Page, path: string) {
   await page.emulateMedia({ media: "screen" });
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { level: 1, name: "Print kit" })).toBeVisible();
 }
 
@@ -317,7 +316,6 @@ test("printing stamps the cards; a moved group and a reissued code ask for just 
   await page.goto(`/foursomes?round=${f.sf.stageId}&bust=${Date.now()}`);
   await expect(page.getByRole("status").filter({ hasText: staleSentence(2 + 2 * buggiesPerGroup + 1) })).toBeVisible();
   await page.getByRole("link", { name: /Reprint them in the Print kit/ }).click();
-  await page.waitForLoadState("networkidle").catch(() => {});
 
   // "Reprint these" lays out those and nothing else: 2 cards on 1 sheet, 4 signs on 2, the starting sheet.
   await page.getByRole("button", { name: "Reprint these" }).click();
@@ -356,7 +354,6 @@ test("the team cup: one fold-out card per match with both nines on it, and a sig
   // From the Team cup screen's own door.
   await page.goto(`/cup?bust=${Date.now()}`);
   await page.getByRole("link", { name: "Print…" }).click();
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { level: 1, name: "Print kit" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("round")).toBe(f.cup.fourball);
 

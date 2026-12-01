@@ -18,7 +18,7 @@ import { readSource } from "./source";
  */
 
 /** Uses of `networkidle` in e2e code (comments stripped), measured 23 Nov 2026. NEVER RAISE: lower it as uses go. */
-export const NETWORKIDLE_CAP = 199;
+export const NETWORKIDLE_CAP = 157;
 
 const E2E = join(process.cwd(), "e2e");
 
@@ -68,7 +68,7 @@ const inRedesign = () => sources.filter((s) => redesignBodies(s.src).some((b) =>
  * Specs whose `@redesign` block already holds one on 23 Nov 2026 (all `.catch(() => {})`-wrapped). Found when this
  * guard was written; converting them is the later ratchet work. OWNER: Test Engineer. Capped at 3; it may only shrink.
  */
-const KNOWN_IN_REDESIGN: readonly string[] = ["e2e/access.spec.ts", "e2e/club-staff.spec.ts", "e2e/tournament-access.spec.ts"];
+const KNOWN_IN_REDESIGN: readonly string[] = ["e2e/access.spec.ts", "e2e/tournament-access.spec.ts"];
 
 const count = sources.reduce((n, s) => n + (s.src.match(/networkidle/g)?.length ?? 0), 0);
 

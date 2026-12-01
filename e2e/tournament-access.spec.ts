@@ -209,7 +209,6 @@ test.describe("@redesign", () => {
       // The confirm button reads "Saving…" until the refresh is back (AccessClient).
       await savedBeforeReload(row(section, helperEmail));
       await desk.reload();
-      await desk.waitForLoadState("networkidle").catch(() => {});
       await openStaffAndAccess(desk);
       section = await openAccessSection(desk, "event");
       await expect(
@@ -248,7 +247,6 @@ test.describe("@redesign", () => {
       await expect.poll(account, { timeout: 20_000, message: "the access was not removed" }).toBeNull();
       await expect(row(section, helperEmail), "the removed helper is still listed before the reload").toHaveCount(0);
       await desk.reload();
-      await desk.waitForLoadState("networkidle").catch(() => {});
       await openStaffAndAccess(desk);
       section = await openAccessSection(desk, "event");
       await expect(section, "Staff & access has not drawn its event section after the reload").toBeVisible();

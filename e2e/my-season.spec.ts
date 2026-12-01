@@ -59,7 +59,6 @@ async function signIn(page: Page, baseURL: string, who: "fenella" | "oswin" | "s
 /** Today → Events → My season, by thumb. */
 async function tapToSeason(page: Page) {
   await page.goto(bust("/me"));
-  await page.waitForLoadState("networkidle");
   expect(new URL(page.url()).pathname, "not signed in as a member").toBe("/me");
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Events" }).click();
   await page.waitForURL(/\/me\/events$/);
@@ -79,7 +78,6 @@ async function signedOut(browser: Browser, testInfo: TestInfo, errors: string[])
 /** The public board's place for a player: the first line of their row. */
 async function boardPlace(page: Page, token: string, name: string): Promise<{ place: string; chip: string }> {
   await page.goto(bust(`/live/${token}`));
-  await page.waitForLoadState("networkidle");
   const row = page.getByRole("main").locator("li", { hasText: name }).first();
   await expect(row, `${name} is not on the board`).toBeVisible();
   const place = (await row.innerText()).split("\n").map((s) => s.trim()).filter(Boolean)[0];

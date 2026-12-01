@@ -40,7 +40,6 @@ test.afterAll(async () => {
 
 async function openTournaments(page: Page) {
   await page.goto(`/tournaments?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   expect(new URL(page.url()).pathname, "sent away from Your tournaments — not signed in?").toBe("/tournaments");
 }
 
@@ -107,7 +106,6 @@ test("last year's medal is copied without its field, cards or money, and Manage 
 
     // The secretary is IN the copy: its field is empty, its rounds are the medal's.
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.locator("main h1"), "the copy's Entries screen did not open").toBeVisible();
     await expect(page.getByLabel("Player name"), "the copy's Entries screen did not draw its add-a-player form").toBeVisible();
     await expect(page.locator("main").getByText(NAMES[0]), "the copy's entries show last year's field").toHaveCount(0);
@@ -122,7 +120,6 @@ test("last year's medal is copied without its field, cards or money, and Manage 
     const springRow = page.locator("tbody tr").filter({ hasText: springName });
     await expect(springRow.getByText("Managing", { exact: true }), "Manage did not make the medal the tournament being run").toBeVisible();
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     // The control for the empty field above: the same words find the medal's entry here.
     await expect(page.locator("main").getByText(NAMES[0]).first(), "after Manage, the medal's field is not the one shown").toBeVisible();
   } finally {

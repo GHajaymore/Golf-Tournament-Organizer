@@ -76,7 +76,6 @@ test("a player asks into the skins, the organizer takes the money, two more are 
     /** The club's skins card on the prizes screen: the one with a buy-in box. */
     const card = async () => {
       await desk.goto(`/prizes?round=${stageId}&bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
       const c = desk.locator(".card", { has: desk.getByLabel(/^Buy-in \(/) }).first();
       await expect(c, "the prizes screen has no skins pot to set up").toBeVisible();
       return c;
@@ -84,7 +83,7 @@ test("a player asks into the skins, the organizer takes the money, two more are 
     /** The pot's line on the player's Money screen: its words, and its button. */
     const line = async (p: Page) => {
       await p.goto(`/me/money?bust=${Date.now()}`);
-      await p.waitForLoadState("networkidle").catch(() => {});
+      await expect(p.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
       // The pots are below the one number this screen leads with, behind its "More".
       const more = p.locator("summary", { hasText: /^More:/ });
       if (await more.count()) await more.first().click();
@@ -156,7 +155,6 @@ test("a player asks into the skins, the organizer takes the money, two more are 
     await pot.getByRole("button", { name: "Remove the pot" }).click();
     await expect.poll(async () => (await thePot()) ?? null, { timeout: 20_000, message: "the pot was not removed" }).toBeNull();
     await phone.goto(`/me/money?bust=${Date.now()}`);
-    await phone.waitForLoadState("networkidle").catch(() => {});
     await expect(phone.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
     await expect(phone.locator("main").getByText(/\$15\.00 pot/), "a removed pot is still on a player's screen").toHaveCount(0);
 
