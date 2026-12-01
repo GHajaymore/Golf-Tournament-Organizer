@@ -26,11 +26,9 @@ export const ALLOWED: Record<string, number> = {
   "e2e/club-settings-tabs.spec.ts": 1, // :50
   "e2e/expect-tournament-locks.ts": 1, // :54
   "e2e/kind-change-asks-about-money.spec.ts": 1, // :44 (caller goes on to press through chooseGolfClub)
-  "e2e/rounds-panel.spec.ts": 1, // :49 (caller presses with head().click())
   "e2e/knockout-opens-on-its-question.spec.ts": 1, // :51
   "e2e/rounds-fixture.ts": 1, // :213
   "e2e/switched-off-services-answer-in-words.spec.ts": 1, // :130
-  "e2e/the-draw-prints.spec.ts": 1, // :37
 };
 
 const PRESS = /\.(fill|click|dblclick|press|pressSequentially|check|uncheck|selectOption|type)\(/;
