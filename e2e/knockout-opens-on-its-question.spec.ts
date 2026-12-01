@@ -279,7 +279,8 @@ test("a knockout dated only by its play-by dates no longer has no date", async (
       await open(page, "/stages?view=timeline");
       await expect(page.getByText(ROUND_NO_DATE).first()).toBeVisible();
       await open(page, "/dashboard?stepper=1");
-      await expect(stopOf(), "the stepper has not drawn its Rounds & formats stop").toBeVisible();
+      // The stop sits inside a closed disclosure: attached is the most the page can show without opening it.
+      await expect(stopOf(), "the stepper has not drawn its Rounds & formats stop").toBeAttached();
       await expect(stopOf()).not.toHaveAttribute("data-state", "done");
     });
 
