@@ -24,7 +24,6 @@ test.describe("the organizer's dashboard", () => {
 
   test("puts what needs them first, each with the button that does it", async ({ page }) => {
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
 
     const needs = page.getByRole("region", { name: "Needs you now" });
     await expect(needs).toBeVisible();
@@ -49,7 +48,6 @@ test.describe("the organizer's dashboard", () => {
 
   test("shows the tee sheet in one line, not every group and name", async ({ page }) => {
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
 
     const main = page.locator("main");
     await expect(main.getByText("Round 1 tee sheet · 1 group · first group 08:10")).toBeVisible();
@@ -61,7 +59,6 @@ test.describe("the organizer's dashboard", () => {
 
   test("names the tournament once, in the bar above, and keeps its one heading", async ({ page }) => {
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
     const main = page.locator("main");
     await expect(main.getByRole("heading", { level: 1 })).toHaveText("Tournament dashboard");
     await expect(main.locator(".page-kicker")).toHaveCount(0);
@@ -69,7 +66,7 @@ test.describe("the organizer's dashboard", () => {
 
   test("lays the shortcuts side by side, on a phone too", async ({ page }) => {
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("main").getByText("Quick actions", { exact: true }), "the dashboard has not drawn Quick actions").toBeVisible();
     const tiles = page.locator("main").getByText("Quick actions", { exact: true }).locator("..").getByRole("link");
     expect(await tiles.count()).toBeGreaterThan(2);
     const [a, b] = [await tiles.nth(0).boundingBox(), await tiles.nth(1).boundingBox()];
@@ -84,7 +81,6 @@ test.describe("a member's dashboard", () => {
     // The organizer's one-line sheet must not take the member's answer away:
     // "when do I go, and with whom" is the reason they open this screen.
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
     const main = page.locator("main");
     await expect(main.getByText("Tee sheet — Round 1", { exact: true })).toBeVisible();
     await expect(main).toContainText("You're in Group 1 — hole 1 at 08:10.");

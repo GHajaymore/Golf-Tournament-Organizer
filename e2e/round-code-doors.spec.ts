@@ -92,6 +92,8 @@ test("a group link skips the list and asks the one question; a link that is not 
       await p.goto("about:blank");
       await p.goto(bad);
       await expect(p.getByLabel("Your code"), `${bad}: the page left the code prompt`).toBeVisible();
+      // The whole prompt, button and all: a fragment read after the box drew would have moved the page by now.
+      await expect(p.getByRole("button", { name: "Continue" }), `${bad}: the code prompt has not finished drawing`).toBeVisible();
       await expect(p.getByLabel("Your code"), `${bad}: the code was typed in from a fragment that is not a sign's`).toHaveValue("");
       await expect(p.getByText("Tap your group to start scoring.")).toHaveCount(0);
       await expect(p.getByRole("heading", { name: /^You're keeping / })).toHaveCount(0);

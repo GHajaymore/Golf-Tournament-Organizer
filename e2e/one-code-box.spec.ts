@@ -68,14 +68,14 @@ const refusal = (page: Page) => page.locator('main [role="alert"]');
 
 async function atPlay(page: Page, typed: string) {
   await page.goto(`/play?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel(CODE_WORDS.boxLabel), "/play has not drawn its code box").toBeVisible();
   await page.getByLabel(CODE_WORDS.boxLabel).fill(typed);
   await page.getByRole("button", { name: "Continue" }).click();
 }
 
 async function atP(page: Page, typed: string) {
   await page.goto(`/p?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("Or type the code from your organizer"), "/p has not drawn its code box").toBeVisible();
   await page.getByLabel("Or type the code from your organizer").fill(typed);
   await page.getByRole("button", { name: "Open", exact: true }).click();
 }
@@ -145,7 +145,6 @@ test.describe("one code box: either code in either box", () => {
     const deskPage = await desk.newPage();
     watchPageErrors(deskPage, errors, "organizer");
     await deskPage.goto(`/registration?bust=${Date.now()}`);
-    await deskPage.waitForLoadState("networkidle").catch(() => {});
     const linkButton = deskPage.getByRole("button", { name: `Player link for ${GUEST}`, exact: true });
     await linkButton.scrollIntoViewIfNeeded();
     await linkButton.click();
@@ -173,7 +172,6 @@ test.describe("one code box: either code in either box", () => {
       // No play session was made: the link is not a round code.
       expect((await phone.cookies()).map((c) => c.name)).not.toContain("ng_play");
       await page.goto(`/me/card?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.getByText("Hole", { exact: true })).toBeVisible({ timeout: 20_000 });
       await page.getByRole("button", { name: /Par$/ }).first().click();
       await expect.poll(cardHas(guestId), { timeout: 30_000, message: "the guest's hole never reached the server" }).toBe(true);
@@ -202,7 +200,7 @@ test.describe("one code box: either code in either box", () => {
       watchPageErrors(page, errors, "installed app");
       await page.goto("/start");
       await page.waitForURL(/\/p(\?|$)/, { timeout: 30_000 });
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await expect(page.getByLabel("Or type the code from your organizer"), "/p has not drawn its code box").toBeVisible();
       await page.getByLabel("Or type the code from your organizer").fill(ROUND_CODE.toLowerCase());
       await page.getByRole("button", { name: "Open", exact: true }).click();
       await page.waitForURL(/\/play/, { timeout: 30_000 });
@@ -281,7 +279,6 @@ test.describe("one code box: either code in either box", () => {
       watchPageErrors(page, errors, "fragment");
       const posted = postsCarrying(page, personal);
       await page.goto(`/play#${personal.replace(/-/g, "")}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.getByLabel(CODE_WORDS.boxLabel)).toBeVisible({ timeout: 20_000 });
       await expect(page.getByLabel(CODE_WORDS.boxLabel)).toHaveValue("");
       expect(posted(), "a personal code in /play's fragment was posted without a press").toBe(0);
