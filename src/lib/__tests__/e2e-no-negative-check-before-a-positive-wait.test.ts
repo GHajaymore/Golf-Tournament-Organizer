@@ -433,7 +433,8 @@ export function vacuousSites(src: string): { line: number; site: string }[] {
   const hits: number[] = [];
   const anyStale = () => stale.size > 0;
   for (const { line, text } of stmts) {
-    if (/^(?:test|it)(?:\.\w+)*\(/.test(text)) {
+    // A test starts afresh; so does a helper's body (a navigation inside one helper says nothing of the next function).
+    if (/^(?:test|it)(?:\.\w+)*\(/.test(text) || /^(?:export\s+)?(?:async\s+)?function\s+\w+/.test(text) || /^(?:export\s+)?const\s+\w+\s*=\s*(?:async\s*)?\([^)]*\)[^=]*=>\s*\{$/.test(text)) {
       stale.clear();
       taint.clear();
       continue;
@@ -637,6 +638,29 @@ describe("no negative check straight after a navigation", () => {
     // The same for a visibility wait and a waitFor.
     expect(vacuousNegatives(`await page.goto("/a");\nawait expect(page.locator("main").getByText("x")).toBeVisible();\n${neg}`)).toEqual([]);
     expect(vacuousNegatives(`await page.goto("/a");\nawait page.locator("main").getByText("x").waitFor();\n${neg}`)).toEqual([]);
+  });
+
+  it("CONTROL (train 14): the three forms the combined tree showed - hasText locator, a filtered variable with a message, a disclosure helper", () => {
+    // roster.spec.ts after #1306: a `{ hasText }` locator with `.first()` is a real positive wait.
+    expect(
+      vacuousNegatives(
+        `await page.goto("/roster");\nawait expect(page.locator("tr", { hasText: "Ned Calloway" }).first()).toBeVisible();\nawait expect(page.locator("#__next_error__")).toHaveCount(0);\n`,
+      ),
+    ).toEqual([]);
+    // status-knockout-flights.spec.ts after #1306: a variable built with `.filter({ hasText })`, then `.first()` and a message.
+    expect(
+      vacuousNegatives(
+        `await page.goto("/bracket");\nconst line = page.locator("main p").filter({ hasText: /Each is its own knockout\\./ });\nawait expect(line.first(), \`\${stage}: the line\`).toBeVisible({ timeout: 30_000 });\nawait expect(banner, "no lock").toHaveCount(0);\n`,
+      ),
+    ).toEqual([]);
+    // a-guest-takes-full-part.spec.ts after #1309: `openDisclosure(button)` opens a panel, it does not navigate, and a
+    // navigation inside ANOTHER helper (openEntries) is not this helper's.
+    const guest =
+      `async function openEntries(page: Page) {\n  await page.goto("/registration");\n}\n` +
+      `async function openPanel(page: Page) {\n  await openDisclosure(button);\n  const panel = page.locator("[data-player-link]");\n  await expect(panel.getByTestId("status")).not.toHaveText("Checking", { timeout: 20_000 });\n}\n`;
+    expect(vacuousNegatives(guest)).toEqual([]);
+    // CONTROL: the same negative straight after a real navigation inside the same function is still refused.
+    expect(vacuousNegatives(`async function openPanel(page: Page) {\n  await page.goto("/x");\n  await expect(page.getByTestId("status")).not.toHaveText("Checking");\n}\n`)).toEqual([3]);
   });
 
   it("e2e/** holds no negative check straight after a navigation beyond the exempt list (per SITE)", () => {
