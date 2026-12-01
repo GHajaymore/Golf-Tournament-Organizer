@@ -31,9 +31,9 @@ export async function AnnouncementsPanel({ eventId }: { eventId: string }) {
             The landing place stays in the short line (2026-10-05); the rest is
             an ⓘ away. */}
         <MoreInfo short="Shown on each player's Today screen — not sent to phones." style={{ marginTop: 6 }}>
-          Post notices to players — schedule changes, weather, results. They appear on each
-          player&rsquo;s Today screen when they open it: pinned posts at the top, the rest at the foot.
-          Nothing is sent to their phones — a post in Messages also shows them an unread count.
+          For schedule changes, weather and results. A notice appears on each player&rsquo;s Today
+          screen when they open it: pinned ones at the top, the rest at the foot. Nothing is sent to
+          their phones. To reach someone now, send them a message instead.
         </MoreInfo>
       </div>
       <AnnouncementsClient
