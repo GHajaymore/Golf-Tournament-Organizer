@@ -52,9 +52,9 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeEnabled({ timeout: 20_000 });
 }
 
 /** An invented visitor, marked, and removed in the test's `finally`. */
@@ -80,7 +80,7 @@ test("a club's handicap body follows its country on Club settings, Members and E
       await test.step(`${place.country || "no country yet"} → ${place.name}`, async () => {
         await prisma.organization.update({ where: { id: clubId }, data: { country: place.country, handicapPolicy: "club", handicapAuthorityId: "ghin" } });
 
-        await open(page, "/organization");
+        await open(page, "/organization", page.locator("main").getByRole("tab", { name: /^Handicaps\b/ }));
         await openSettingsTab(page, "Handicaps");
         const panel = page.locator("section.card", { has: page.locator(".card-title", { hasText: /^Handicaps$/ }) }).first();
         await expect(panel, "Club settings has no Handicaps panel").toBeVisible();
@@ -99,7 +99,7 @@ test("a club's handicap body follows its country on Club settings, Members and E
         await expect(panel).toContainText(`A live link that fetches indexes from ${place.prose} is coming.`);
         if (place.id !== "ghin") await expect(panel).not.toContainText("GHIN");
 
-        await open(page, "/roster");
+        await open(page, "/roster", page.getByRole("button", { name: /Add member/ }).first());
         await page.getByRole("button", { name: /Add member/ }).first().click();
         await expect(page.getByLabel(new RegExp(`^${place.number.replace(/[()]/g, "\\$&")}`, "i"))).toBeVisible();
 

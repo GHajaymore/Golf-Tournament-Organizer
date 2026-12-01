@@ -112,7 +112,6 @@ function sideTotals(side: Side, strokeIndex: number[], pct: number, count: numbe
 /** The round's board as drawn: side name → the figures in its row, by column heading. */
 async function boardRows(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const table = page.locator("main table", { has: page.locator("th", { hasText: /^net$/i }) }).first();
   await expect(table, `no table with a Net column at ${path}`).toBeVisible();
   const heads = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim().toLowerCase());
@@ -248,9 +247,8 @@ test("a committee changes a live four-ball's allowance and how many balls count,
   // ── the round's card: locked while the tournament is live ──────────────────
   const openRound = async () => {
     await page.goto(`/stages?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const card = page.locator("main .card", { has: page.locator("button", { hasText: /Round 1/ }) }).first();
-    await expect(card, "Rounds & formats has no card for Round 1").toBeVisible();
+    await expect(card.locator("button", { hasText: /Round 1/ }).first(), "Rounds & formats has no card for Round 1").toBeEnabled({ timeout: 20_000 });
     const allowance = card.locator("p", { hasText: /^Handicap allowance/ });
     if (!(await allowance.isVisible().catch(() => false))) await card.locator("button", { hasText: /Round 1/ }).first().click();
     await expect(allowance, "the round's card does not say its allowance").toBeVisible();

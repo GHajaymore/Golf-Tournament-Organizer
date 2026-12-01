@@ -63,9 +63,9 @@ test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ name: "ng_session", value: process.env.ORGANIZER_SESSION!, url: baseURL! }]);
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 /** A side's card: birdies on the first holes until it is `toPar` under, pars after. */
@@ -77,14 +77,14 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
   watchPageErrors(page, errors);
 
   await test.step("create, date and course", async () => {
-    await open(page, "/choose");
+    await open(page, "/choose", page.getByLabel("Tournament name"));
     await page.getByLabel("Tournament name").fill(TOURNAMENT);
     await page.getByRole("button", { name: /^A single round/ }).click();
     await page.getByRole("button", { name: "Create tournament" }).click();
     await page.waitForURL(/\/registration/, { timeout: 60_000 }); // a new tournament opens on Entries
     await page.goto("/dashboard");
 
-    await open(page, "/event");
+    await open(page, "/event", page.getByLabel("Tournament dates, first day"));
     const today = new Date().toISOString().slice(0, 10);
     await page.getByLabel("Tournament dates, first day").fill(today);
     await page.getByLabel("Tournament dates, last day").fill(today);
@@ -98,7 +98,7 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
   });
 
   await test.step("enter the eight players", async () => {
-    await open(page, "/registration");
+    await open(page, "/registration", page.getByLabel("Player name", { exact: true }));
     const everyone = SIDES.flatMap((s) => s.members);
     for (const [i, p] of everyone.entries()) {
       await page.getByLabel("Player name", { exact: true }).fill(p.name);
@@ -112,7 +112,7 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
   });
 
   await test.step("one Texas Scramble round, on net", async () => {
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Stroke play round/ }));
     await page.getByRole("button", { name: /^Stroke play round/ }).click();
     await page.getByLabel("Format for every round added").selectOption("Texas Scramble");
     await page.getByRole("button", { name: /^Add stroke play round/ }).click();
@@ -127,7 +127,7 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
   });
 
   await test.step("the two sides, picked by the committee", async () => {
-    await open(page, "/teams");
+    await open(page, "/teams", page.getByLabel("Add a team"));
     // A refused press says so and never says Saved beside it (B137). The box stops typing at the limit, so the
     // too-long name is set the way a paste past it would arrive.
     await page.getByLabel("Add a team").evaluate((el: HTMLInputElement) => {
@@ -161,7 +161,7 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
 
   await test.step("launch", async () => {
     await makeBoardPublic(page);
-    await open(page, "/dashboard");
+    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
     await page.getByRole("button", { name: "Launch tournament" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
     await expectLaunched(page);
@@ -169,7 +169,7 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
 
   await test.step("each side's card", async () => {
     for (const side of SIDES) {
-      await open(page, "/entry");
+      await open(page, "/entry", page.getByRole("button", { name: "Full card" }).or(page.getByLabel(`${side.name}, hole 1, par ${MEDAL_PARS[0]}`)).first());
       const full = page.getByRole("button", { name: "Full card" });
       if (await full.count()) await full.click();
       for (const [i, strokes] of card(side.gross - PAR).entries()) {
@@ -182,7 +182,7 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
   });
 
   await test.step("the team board, on net", async () => {
-    await open(page, "/leaderboard");
+    await open(page, "/leaderboard", page.locator("main").getByText(/Texas Scramble · 2 sides · lowest net wins/));
     const board = await page.locator("main").innerText();
     expect(board).toMatch(/Texas Scramble · 2 sides · lowest net wins/);
     // A row: side, its players, plays off, holes, gross, net.

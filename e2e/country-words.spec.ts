@@ -85,7 +85,6 @@ test.afterAll(async () => {
 
 async function go(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   // A refused cookie answers every screen with the sign-in page, which reads
   // like the app working: ask where we are before reading a word.
   expect(new URL(page.url()).pathname, `sent away from ${path} — not signed in?`).toBe(path.split("?")[0]);

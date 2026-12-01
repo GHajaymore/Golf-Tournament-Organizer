@@ -58,7 +58,6 @@ test.afterAll(async () => {
 
 async function openToday(page: Page) {
   await page.goto(`/me?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   expect(new URL(page.url()).pathname, "the member was sent away from Today — not signed in?").toBe("/me");
 }
 
@@ -138,7 +137,6 @@ test("a member is out for next week, is refused a late change of mind, and the s
 
     // ── the secretary, whom the deadline does not bind, puts them back ──
     await page.goto(`/foursomes?round=${round.id}&bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const list = page.locator(".card", { has: page.getByText("Who is playing Round 1", { exact: true }) });
     await expect(list.getByText(/3 in \(3 by default\) · 1 out/), "the tee sheet's list does not have the member out").toBeVisible();
     await list.getByRole("button", { name: /Edit the list/ }).click();

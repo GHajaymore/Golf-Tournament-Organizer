@@ -362,6 +362,33 @@ test gets a text and a PNG attachment (the config also keeps a trace on failure)
 | `took N ms, started <ISO time>` and nothing else | the click or the expect was slow, not stuck: the ISO times line up with the job log |
 | `pageerror` / `request failed` just before | the app threw, or a request dropped, at the press |
 
+**`stall-cdp:` lines (B112, 29 Nov 2026).** The 29 Nov sighting (run 46203687080) showed no slow request and a
+renderer whose JS thread froze inside the Bracket click, with no crash. So when the 5 s probe gets no answer,
+`stalled-click.ts` also asks Chromium from outside the page (Chromium only, each CDP call bounded to 3 s and
+wrapped, so it cannot hang the test). The lines are indented under the same `[stalled-click]` report and
+attachment; the pure formatting is `e2e/stall-cdp-format.ts`:
+
+What it does: `Debugger.pause`, and while paused reads the call frames and `Performance.getMetrics` (a paused
+page answers); resumes, waits 1 s, pauses again for sample 2. `Performance.getMetrics` is answered by the page's
+main thread, so on a spinning page a missing sample 2 is DATA ("blocked again after resuming"), not a failure.
+`SystemInfo.getProcessInfo` comes from the browser process, never the page, so it answers on a frozen page: it is
+the one reading that survives. It prints the busiest renderer's CPU as a percentage of one core, and a final
+`VERDICT:` line combines the signals as this matrix (`stallVerdict` in `e2e/stall-cdp-format.ts`):
+
+| `Debugger.pause` | Renderer CPU (browser-level) | Reading |
+| --- | --- | --- |
+| answered, frames listed | any | JS spin. The top frame (function, url, line) names the loop: fix that function. LayoutCount flat, ScriptDuration climbing between the two pauses agrees |
+| no answer | ~100% (50 or more) | native loop: layout / style / paint spinning with no JS to interrupt. `LayoutCount` / `RecalcStyleCount` in a sample that did answer climbing a lot confirms it (suspect the auto-fit grids and the scroll-into-view in `StagesClient`) |
+| no answer | ~0% (10 or less) | blocked or frozen renderer: hung or starved process, not a loop. Browser or runner, not the app |
+| no answer | between | inconclusive; read the other lines |
+| no answer | unreadable | inconclusive |
+
+A page-level `Performance.getMetrics` that does not answer says nothing on its own: pair it with the CPU
+column. Process ids are the runner's, not the page's, so with several renderers the verdict uses the busiest.
+No `stall-cdp:` lines at all: not Chromium (WebKit, Firefox), or the CDP session itself could not open.
+
+**`page.goto: Timeout 30000ms exceeded` with `[goto-watchdog]` and `stall-cdp: navigation probe` lines (30 Nov 2026).** Two gotos (organizer-stableford:61, play-with:106) hung a whole test timeout, 6 to 7 minutes, with an unresponsive old document and no navigation timeout; the config now sets `navigationTimeout` to 30 s (measured: no goto in six green jobs reached 10 s), so a hang fails in 30 s, still red. Read the probe: `old document: NOT alive` plus `VERDICT: blocked or frozen` is a frozen renderer (browser or runner), `JS spin` names the function, `alive` with `pending requests` lists what the browser still waited for, and `service worker:` shows whether one was mid-update (`e2e/stall-cdp-format.ts`, `formatNavigationState`).
+
 **Quarantine: not yet.** Two occurrences on different branches, and the instrumentation has not yet run in
 CI. If it fails again BEFORE this lands, add the entry to `e2e/quarantine.json` (spec
 `e2e/organizer-rounds-screen.spec.ts`, test "a match-play championship in groups, then a knockout", owner

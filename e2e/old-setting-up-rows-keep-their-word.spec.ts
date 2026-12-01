@@ -34,9 +34,9 @@ import { expectScopeLock, LOCKED_LIVE } from "./expect-tournament-locks";
 const WALKED = ["desktop", "phone"];
 const ZONE = "Europe/London";
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 /** The cards on a member's list of what their club is running, by name. */
@@ -119,7 +119,7 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       // A visitor who is not signed in reaches neither, as before.
       const v = await visitorCtx.newPage();
       watchPageErrors(v, errors, "visitor");
-      await open(v, "/me");
+      await open(v, "/me", v.getByPlaceholder(/^you@/).locator("visible=true").first());
       await expect(v.locator("body")).not.toContainText(moved.event.name);
       await expect(v.locator("body")).not.toContainText(plain.event.name);
     });
@@ -148,7 +148,7 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       for (const [i, name] of ["Ottilie Breck", "Caspian Rowe"].entries()) {
         await prisma.player.create({ data: { eventId: wasReady.event.id, name, email: `${mark}-ready-${i}@example.invalid`, handicap: 12, seed: i + 1, status: "confirmed" } });
       }
-      await open(s, "/dashboard");
+      await open(s, "/dashboard", launch);
       await expect(launch).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
       await centre(launch);
       await launch.click();

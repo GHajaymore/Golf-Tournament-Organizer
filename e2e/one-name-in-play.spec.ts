@@ -34,9 +34,9 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeEnabled({ timeout: 20_000 });
   expect(new URL(page.url()).pathname, `sent away from ${path} — not signed in?`).toBe(path);
 }
 
@@ -85,7 +85,7 @@ test("a name in play is the club's once: create, copy, rename and reopen are ref
 
     let free = "";
     await test.step("copy: last year's under its own name is refused, and the offered free name is taken", async () => {
-      await open(page, "/tournaments");
+      await open(page, "/tournaments", page.getByLabel("Create a new tournament", { exact: true }));
       await box.fill(held);
       const from = page.getByLabel("Start from", { exact: true });
       await from.selectOption(`copy:${last.event.id}`);
@@ -106,7 +106,7 @@ test("a name in play is the club's once: create, copy, rename and reopen are ref
     });
 
     await test.step("rename: the copy renamed to the held name is refused beside Save event", async () => {
-      await open(page, "/event");
+      await open(page, "/event", page.getByLabel(/^Tournament name/));
       const name = page.getByLabel(/^Tournament name/);
       await expect(name).toHaveValue(free);
       await name.fill(`  ${held.toLowerCase()} `);

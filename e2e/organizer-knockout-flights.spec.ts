@@ -53,9 +53,9 @@ test.afterAll(async () => {
   await teardownOrganizer();
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 /** A player's own phone, signed in as them. */
@@ -96,21 +96,21 @@ test("a new organizer divides a field of ten into three flights and plays them t
   watchPageErrors(page, errors);
 
   await test.step("a knockout, dated, with a field of ten and one bracket round", async () => {
-    await open(page, "/choose");
+    await open(page, "/choose", page.getByLabel("Tournament name"));
     await page.getByLabel("Tournament name").fill(TOURNAMENT);
     await page.getByRole("button", { name: /^A knockout/ }).click();
     await page.getByRole("button", { name: "Create tournament" }).click();
     await page.waitForURL(/\/registration/, { timeout: 60_000 }); // a new tournament opens on Entries
     await page.goto("/dashboard");
 
-    await open(page, "/event");
+    await open(page, "/event", page.getByLabel("Tournament dates, first day"));
     const today = new Date().toISOString().slice(0, 10);
     await page.getByLabel("Tournament dates, first day").fill(today);
     await page.getByLabel("Tournament dates, last day").fill(today);
     await page.getByRole("button", { name: "Save event" }).click();
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
 
-    await open(page, "/registration");
+    await open(page, "/registration", page.getByLabel("Player name", { exact: true }));
     for (const [i, p] of FIELD.entries()) {
       await page.getByLabel("Player name", { exact: true }).fill(p.name);
       await page.getByRole("textbox", { name: /^Email · optional/ }).fill(medalEmail(i));
@@ -125,7 +125,7 @@ test("a new organizer divides a field of ten into three flights and plays them t
     await open(page, "/registration");
     for (const p of FIELD) await expect(page.locator("main").getByText(p.name).first(), `${p.name} is not in the field`).toBeVisible();
 
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Bracket/ }));
     await page.getByRole("button", { name: /^Bracket/ }).click();
     await page.getByLabel("Format for every round added").selectOption("Match Play");
     await page.getByRole("button", { name: /^Add bracket/ }).click();
@@ -137,7 +137,7 @@ test("a new organizer divides a field of ten into three flights and plays them t
   });
 
   await test.step("arranged in several flights: nothing is drawn until the field is divided", async () => {
-    await open(page, "/bracket?view=draw");
+    await open(page, "/bracket?view=draw", page.getByRole("button", { name: "Change", exact: true }));
     await page.getByRole("button", { name: "Change", exact: true }).click();
     await page.getByRole("button", { name: /^Several flights/ }).click();
     await expect(page.getByRole("heading", { name: "Divide the field of 10" })).toBeVisible({ timeout: 20_000 });
@@ -152,13 +152,13 @@ test("a new organizer divides a field of ten into three flights and plays them t
     await expect(page.getByText("6 byes")).toBeVisible();
     await expect(page.getByText("This knockout has no qualifying round before it.")).toBeVisible();
 
-    await open(page, "/dashboard");
+    await open(page, "/dashboard", page.locator("main").getByText("The field is not divided into flights yet"));
     const dash = await page.locator("main").innerText();
     expect(dash, `the dashboard lists a draw before there is one:\n${dash}`).toContain("The field is not divided into flights yet");
   });
 
   await test.step("divided by handicap into the organizer's own sizes", async () => {
-    await open(page, "/bracket?view=draw");
+    await open(page, "/bracket?view=draw", page.getByRole("radio", { name: "Your own sizes" }));
     await pressRadio(page.getByRole("radio", { name: "Your own sizes" }));
     const own = page.getByLabel("Players in each flight, top flight first, separated by commas");
     // Sizes that do not hold the field are answered before the button is.
@@ -208,7 +208,7 @@ test("a new organizer divides a field of ten into three flights and plays them t
   });
 
   await test.step("launching locks the arrangement and leaves the division open", async () => {
-    await open(page, "/dashboard");
+    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
     await page.getByRole("button", { name: "Launch tournament" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
     await expectLaunched(page);
@@ -238,20 +238,20 @@ test("a new organizer divides a field of ten into three flights and plays them t
     });
 
     await test.step("the Championship flight, with an upset, to its champion", async () => {
-      await open(page, "/bracket?view=draw");
+      await open(page, "/bracket?view=draw", page.locator(".seg").getByText("Championship flight", { exact: true }));
       await showFlight(page, "Championship flight");
       await decide(page, "Dune Marsh", "Alder Marsh", "Semi-finals", "2&1");
       // The first result fixes the flights, in every flight.
       await expect(page.getByText("Results are in, so the flights are fixed.")).toBeVisible({ timeout: 20_000 });
       await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0);
       await decide(page, "Briar Marsh", "Cedar Marsh", "Semi-finals", "4&3");
-      await open(page, "/bracket?view=draw");
+      await open(page, "/bracket?view=draw", page.locator(".seg").getByText("Championship flight", { exact: true }));
       await showFlight(page, "Championship flight");
       await decide(page, "Dune Marsh", "Briar Marsh", "Final", "1 UP");
     });
 
     await test.step("the third flight to its champion; the middle one a single tie", async () => {
-      await open(page, "/bracket?view=draw");
+      await open(page, "/bracket?view=draw", page.locator(".seg").getByText("Second flight", { exact: true }));
       await showFlight(page, "Second flight");
       // Nobody from another flight is in this one, and nothing played above has landed here.
       const before = await page.locator("main").innerText();
@@ -261,11 +261,11 @@ test("a new organizer divides a field of ten into three flights and plays them t
       const drawn = before.slice(before.indexOf("Bracket manager"));
       expect(drawn, `the third flight's bye is not its top seed's:\n${drawn}`).toMatch(/Hazel Marsh\s+bye\s+1/);
       await decide(page, "Juniper Marsh", "Iris Marsh", "Semi-finals", "19th");
-      await open(page, "/bracket?view=draw");
+      await open(page, "/bracket?view=draw", page.locator(".seg").getByText("Second flight", { exact: true }));
       await showFlight(page, "Second flight");
       await decide(page, "Juniper Marsh", "Hazel Marsh", "Final", "2 UP");
 
-      await open(page, "/bracket?view=draw");
+      await open(page, "/bracket?view=draw", page.locator(".seg").getByText("Seniors", { exact: true }));
       await showFlight(page, "Seniors");
       // Elm, moved by hand, is the last seed: no bye for him, and drawn against the second.
       await decide(page, "Elm Marsh", "Gorse Marsh", "Semi-finals", "5&4");
@@ -277,7 +277,7 @@ test("a new organizer divides a field of ten into three flights and plays them t
         ["Second flight", "Juniper Marsh", ["19th", "2 UP"], ["2&1", "4&3", "1 UP", "5&4"]],
         ["Seniors", null, ["5&4"], ["2&1", "4&3", "1 UP", "19th", "2 UP"]],
       ] as const) {
-        await open(page, "/bracket?view=draw");
+        await open(page, "/bracket?view=draw", page.locator(".seg").getByText(flight, { exact: true }));
         await showFlight(page, flight);
         const text = await page.locator("main").innerText();
         const board = text.slice(text.indexOf("Bracket manager"));
@@ -290,7 +290,7 @@ test("a new organizer divides a field of ten into three flights and plays them t
     });
 
     await test.step("the dashboard: three flights, six of seven ties, two champions and a flight still playing", async () => {
-      await open(page, "/dashboard");
+      await open(page, "/dashboard", page.locator("main").getByText("3 flights, each its own knockout"));
       const dash = await page.locator("main").innerText();
       expect(dash, `the Players tile does not count the knockout's flights:\n${dash}`).toMatch(/Players\s+10\s+3 flights/i);
       // A draw of n players is n − 1 ties, a bye being nobody's: 3 + 2 + 2, of which 3 + 1 + 2 are played.
@@ -305,7 +305,7 @@ test("a new organizer divides a field of ten into three flights and plays them t
     });
 
     await test.step("the third flight's champion reads it on their own phone", async () => {
-      await open(juniper, "/me/board");
+      await open(juniper, "/me/board", juniper.locator("main").getByText(/Second flight/i).first());
       const board = await juniper.locator("main").innerText();
       const mine = board.slice(board.toUpperCase().indexOf("SECOND FLIGHT"));
       expect(mine, `the player's board has no third flight:\n${board}`).toMatch(/CHAMPION[\s\S]{0,40}Juniper Marsh/i);
