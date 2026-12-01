@@ -219,9 +219,12 @@ test.describe("@redesign", () => {
 
       // ── the only organizer cannot be moved down: told before, refused after, beside the press ─
       const own = row(section, owner.email);
+      await expect(own.locator("label.seg-opt", { hasText: /^\s*Player\s*$/ }), "the organizer's row has not drawn its role choice").toBeVisible();
       await own.locator("label.seg-opt", { hasText: /^\s*Player\s*$/ }).click();
       await expect(own, "the only organizer is not warned that this will be refused").toContainText(/This is the only .+ on the event — promote someone else first/);
-      await own.getByRole("button", { name: /^Yes — make / }).click();
+      const yes = own.getByRole("button", { name: /^Yes — make / });
+      await expect(yes, "the confirm button is not ready to press").toBeEnabled();
+      await yes.click();
       const refusal = section.getByText(/This is the only .+ on this event — promote someone else first\./);
       await expect(refusal, "the refusal is not said in words").toBeVisible({ timeout: 20_000 });
       await expect(refusal, "the refusal is printed where the person who pressed cannot see it").toBeInViewport();
