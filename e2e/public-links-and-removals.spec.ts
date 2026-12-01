@@ -96,7 +96,7 @@ async function asOrganizer(page: Page, baseURL: string | undefined, eventId: str
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("load").catch(() => {});
+  await expect(page.locator("h1, h2, main").first()).toBeVisible();
 }
 
 /** A stranger with the address and nothing else. */

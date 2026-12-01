@@ -114,9 +114,6 @@ export const EXEMPT: Record<string, string[]> = {
     "if (step.drawnWithout) await expect(drawn.filter({ hasText: step.drawnWithout }), `${step.label}: the screen w",
     "else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);",
   ],
-  "e2e/locked-sides-refuse-in-words.spec.ts": [
-    "await expect(page.getByRole(\"region\", { name: \"Locked\" }), `${label}: the screen was drawn locked`).toHaveCoun",
-  ],
   "e2e/match-kept-by.spec.ts": [
     "await expect(page.getByRole(\"navigation\", { name: \"Matches in this round\" })).not.toContainText(\"Awaiting appr",
     "await expect(page.getByRole(\"group\", { name: \"Sign off this result\" })).toHaveCount(0);",

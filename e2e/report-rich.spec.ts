@@ -34,7 +34,7 @@ test.afterAll(async () => {
 async function open(page: Page, token: string) {
   const res = await page.goto(`/live/${token}/report?bust=${Date.now()}`);
   expect(res?.status()).toBe(200);
-  await page.waitForLoadState("load");
+  await expect(page.locator("h1, h2, main").first()).toBeVisible();
 }
 
 /** The table inside a figure, row by row, as text. */

@@ -302,8 +302,7 @@ test.describe("a round code on slow 3G", () => {
       const pad = page.getByRole("button", { name: /Par$/ }).first();
       await expect(pad).toBeEnabled({ timeout: 60_000 });
       const cardLive = Date.now() - t;
-      // The claim's answer can still be closing when the pad wakes; weigh it once it has.
-      await page.waitForLoadState("load", { timeout: 10_000 }).catch(() => {});
+      // The pad being enabled (above) is the signal that the card is drawn; weigh what has come down by then.
       const w = net.weighed();
 
       console.log(

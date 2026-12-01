@@ -491,7 +491,7 @@ const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const short = (s: string) => (s.length > 40 ? `${s.slice(0, 18)}…(${s.length} chars)` : s);
 
 async function settle(page: Page) {
-  await page.waitForLoadState("load", { timeout: 8_000 }).catch(() => {});
+  await expect(page.locator("main, form, h1, h2").first()).toBeVisible();
 }
 
 async function open(page: Page, path: string) {
