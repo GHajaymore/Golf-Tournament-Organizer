@@ -64,7 +64,7 @@ const cents = (text: string) => {
 /** The one number the screen leads with, signed: owed is positive, owing negative. */
 async function standing(page: Page): Promise<number> {
   await page.goto(`/me/money?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main").getByText(/^You(’|')re owed$|^You owe$|^All square$|^You(’|')re square$/).first(), "the Money screen has not drawn where I stand").toBeVisible({ timeout: 20_000 });
   const head = (await page.locator("main").innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
   const at = head.findIndex((l) => /^You(’|')re owed$|^You owe$|^All square$|^You(’|')re square$/.test(l));
   expect(at, `the Money screen does not lead with where I stand:\n${head.slice(0, 8).join("\n")}`).toBeGreaterThanOrEqual(0);

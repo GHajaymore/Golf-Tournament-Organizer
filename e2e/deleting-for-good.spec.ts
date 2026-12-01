@@ -70,9 +70,9 @@ test("a member deletes their account: asked first, refused a wrong address, and 
     expect(await snapshot()).toEqual(before);
 
     await me.goto(`/account?bust=${Date.now()}`);
-    await me.waitForLoadState("networkidle").catch(() => {});
     const section = me.locator("section", { has: me.getByRole("heading", { name: "Delete my account" }) });
     const box = section.getByLabel(/Type .* to confirm/);
+    await expect(box, "Account has not drawn the confirm box").toBeEditable({ timeout: 20_000 });
     const del = section.getByRole("button", { name: "Delete my account", exact: true });
 
     // ── a wrong address: refused where they pressed, nothing gone ──
@@ -153,9 +153,9 @@ test("a secretary deletes their club: asked against its name, and their other cl
     await signIn(context, baseURL!, club, doomed.event.id);
 
     await page.goto(`/organization?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const section = page.locator("section", { has: page.getByRole("heading", { name: "Delete this club" }) });
     const box = section.getByLabel(/Type .* to confirm/);
+    await expect(box, "Club settings has not drawn the confirm box").toBeEditable({ timeout: 20_000 });
     const del = section.getByRole("button", { name: "Delete club", exact: true });
 
     await box.fill(`${mark} Golf Societ`);

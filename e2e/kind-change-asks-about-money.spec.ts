@@ -39,7 +39,7 @@ test.afterAll(async () => {
 
 async function openSettings(page: Page) {
   await page.goto(`/organization?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page, "sent away from Club settings — not signed in?").toHaveURL(/\/organization/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname, "sent away from Club settings — not signed in?").toBe("/organization");
   await expect(page.locator("main h1")).toBeVisible();
 }

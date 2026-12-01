@@ -85,6 +85,13 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
   `needsCode` for every address; only an address that can use a code is mailed one (an account that already
   exists is sent a `device` code, a roster address a `claim` code). A spec that expects "invited" on the
   code step must now expect "If … was invited … we've emailed it a 6-digit code".
+- **Every limit fails CLOSED (B163, 29 Nov 2026).** `checkRateLimit` always did; `clientGuessGate` answered "allowed" on a
+  counter error, which for the guest's player link and the device mint (no other limit) was no limit. Now a counter that
+  cannot be written or read refuses in `unavailableDecision()`'s one sentence ("We couldn't check that just now. Wait 30
+  seconds and try again."), flagged `unavailable`; `guessGate` and `mintDevice` return it at once (no alarm log line, no slow
+  lane, no cookie). Only a NULL address still allows (sign-in and code sending keep their per-address limit; the door and
+  the mint never pass null). `reportRateLimitFault` sends one Sentry report per kind per window, never an identifier; the
+  two platform alarms use it too. Pinned by `a-failed-counter-refuses-the-guess-gates.audit.test.ts`.
 - **Two sign-in limits.** `signin`: 5 per address in 15 minutes, counted before the lookup; over it the
   RIGHT password from a browser this person already signed in on still gets in (the cookie is not something a
   stranger holds), every other browser is refused and its password is not compared. `signin-client`: 20 FAILED

@@ -52,9 +52,9 @@ test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ name: "ng_session", value: process.env.ORGANIZER_SESSION!, url: baseURL! }]);
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeEnabled({ timeout: 20_000 });
 }
 
 /**
@@ -66,7 +66,7 @@ const card = (toPar: number) =>
   MEDAL_PARS.map((par: number, i: number) => par + (i < Math.abs(toPar) ? Math.sign(toPar) : 0));
 
 async function typeCard(page: Page, round: string, name: string, toPar: number) {
-  await open(page, "/entry");
+  await open(page, "/entry", page.getByLabel("Round to enter scores for"));
   const roundPicker = page.getByLabel("Round to enter scores for");
   await roundPicker.selectOption({ label: round });
   const picker = page.getByLabel("Player", { exact: true });
@@ -83,7 +83,7 @@ async function typeCard(page: Page, round: string, name: string, toPar: number) 
 
 /** Mark a round finished on Rounds & formats — which, for Round 1, makes the cut. */
 async function finish(page: Page, round: string) {
-  await open(page, "/stages");
+  await open(page, "/stages", page.getByRole("button", { name: new RegExp(`^${round} · Stroke Play Round`) }));
   const header = page.getByRole("button", { name: new RegExp(`^${round} · Stroke Play Round`) });
   const box = page.getByRole("checkbox", { name: /^This round is finished/ });
   if (!(await box.isVisible()) || (await header.getAttribute("aria-expanded")) !== "true") await header.click();
@@ -113,7 +113,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
   watchPageErrors(page, errors);
 
   await test.step("create the tournament: a series of rounds", async () => {
-    await open(page, "/choose");
+    await open(page, "/choose", page.getByLabel("Tournament name"));
     await page.getByLabel("Tournament name").fill(TOURNAMENT);
     await page.getByRole("button", { name: /^A series of rounds/ }).click();
     await page.getByRole("button", { name: "Create tournament" }).click();
@@ -122,7 +122,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
   });
 
   await test.step("date and course", async () => {
-    await open(page, "/event");
+    await open(page, "/event", page.getByLabel("Tournament dates, first day"));
     const today = new Date().toISOString().slice(0, 10);
     await page.getByLabel("Tournament dates, first day").fill(today);
     await page.getByLabel("Tournament dates, last day").fill(today);
@@ -136,7 +136,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
   });
 
   await test.step("enter the field", async () => {
-    await open(page, "/registration");
+    await open(page, "/registration", page.getByLabel("Player name", { exact: true }));
     for (const [i, p] of FIELD.entries()) {
       await page.getByLabel("Player name", { exact: true }).fill(p.name);
       await page.getByRole("textbox", { name: /^Email · optional/ }).fill(medalEmail(i));
@@ -149,7 +149,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
   });
 
   await test.step("two rounds of stroke play, cut to the top 2 and ties", async () => {
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Stroke play round/ }));
     await page.getByRole("button", { name: /^Stroke play round/ }).click();
     await page.getByLabel("How many rounds to add").fill("2");
     await page.getByLabel("Format for every round added").selectOption("Stroke Play");
@@ -168,7 +168,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     // Kept: read back from a fresh load, one round at a time.
     for (const round of ["Round 1", "Round 2"]) {
       await expect(async () => {
-        await open(page, "/stages");
+        await open(page, "/stages", page.getByRole("button", { name: new RegExp(`^${round} · Stroke Play Round`) }));
         const head = page.getByRole("button", { name: new RegExp(`^${round} · Stroke Play Round`) });
         if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
         await expect(gross(round).locator("input")).toBeChecked();
@@ -196,7 +196,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
 
   await test.step("launch", async () => {
     await makeBoardPublic(page);
-    await open(page, "/dashboard");
+    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
     await page.getByRole("button", { name: "Launch tournament" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
     await expectLaunched(page);
@@ -222,7 +222,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     // and approve the Cut." The organizer typed these five in, so they are
     // entered, not approved: closing Round 1 — which makes the cut — is refused
     // and says why, and the dashboard does not ask for the cut yet.
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ }));
     const header = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
     const box = page.getByRole("checkbox", { name: /^This round is finished/ });
     if (!(await box.isVisible()) || (await header.getAttribute("aria-expanded")) !== "true") await header.click();
@@ -234,7 +234,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
   });
 
   await test.step("the organizer approves every round 1 card", async () => {
-    await open(page, "/entry");
+    await open(page, "/entry", page.getByLabel("Round to enter scores for"));
     await page.getByLabel("Round to enter scores for").selectOption({ label: "Round 1" });
     const anyway = page.getByRole("button", { name: "Approve anyway" });
     await expect(anyway).toHaveCount(FIELD.length, { timeout: 20_000 });
@@ -271,7 +271,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
       `Player,${MEDAL_PARS.map((_: number, i: number) => i + 1).join(",")}`,
       ...made.map((p) => `${p.name},${card(p.r2!).join(",")}`),
     ].join("\n");
-    await open(page, "/entry");
+    await open(page, "/entry", page.getByLabel("Round to enter scores for"));
     await page.getByLabel("Round to enter scores for").selectOption({ label: "Round 2" });
     await page.getByRole("button", { name: "Import scores" }).click();
     await page.locator("textarea").first().fill(csv);

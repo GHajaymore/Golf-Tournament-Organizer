@@ -136,7 +136,6 @@ async function reset() {
 
 async function open(page: Page) {
   await page.goto(`/grouping?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { level: 1, name: "Flights" })).toBeVisible({ timeout: 30_000 });
 }
 

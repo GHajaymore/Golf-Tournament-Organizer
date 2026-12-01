@@ -120,6 +120,22 @@ test("a new organizer comes in by the front door, and the door closes behind the
   // No single step may wait out the whole test: the first run sat three
   // minutes on one button it could not find, three times over.
   page.setDefaultTimeout(15_000);
+  /**
+   * THIS WALK COUNTS ITS WRONG PASSWORDS AGAINST A NETWORK OF ITS OWN (B147, 29 Nov 2026).
+   *
+   * Every failed sign-in is counted against the CLIENT up front (`signin-client`: 20 in one fixed
+   * quarter-hour) and given back only when the password is right. Every browser in a round reaches the
+   * server from the same loopback address, so they all share ONE counter, and this walk spends nine of
+   * the twenty (2 + 1 + 6 wrong ones, and each wrong one stays counted) on each of its three
+   * viewports. When the phone, the small phone and the desktop fell in the same quarter-hour (weekly
+   * ab84e89e, motion layer, run 46257070612) the desktop's RIGHT password, at the `next` step below, was
+   * the twenty-first count and was answered "Too many failed sign-ins from this connection. Try again
+   * in 9 minutes.", and the page stayed on "/". The limiter was right; the spec spent a budget it
+   * does not own. A made-up client address, sent as `x-forwarded-for` (the way `guest-mint-refused`
+   * does), gives each run its own counter and touches nobody else's.
+   */
+  const octet = () => Math.floor(Math.random() * 250) + 1;
+  await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.${octet()}.${octet()}.${octet()}` });
   mark = `zz-door-${process.pid}-${testInfo.project.name}`;
   const email = `${mark}@example.invalid`;
   const errors: string[] = [];
@@ -237,7 +253,10 @@ test("a new organizer comes in by the front door, and the door closes behind the
   // ── the right password, and a `next` that points off the site ──────────
   await page.goto("/?next=https%3A%2F%2Fexample.invalid%2Fphish");
   await logIn(page, email, PASSWORD);
-  await page.waitForURL((u) => u.pathname !== "/", { timeout: 20_000 });
+  // If the page stays on "/", say what the form said: a refusal is an answer, not a timeout.
+  await page.waitForURL((u) => u.pathname !== "/", { timeout: 20_000 }).catch(async (e) => {
+    throw new Error(`the right password did not leave "/": the form said "${(await refusal(page).allInnerTexts()).join(" | ")}" (${e.message.split("\n")[0]})`);
+  });
   expect(new URL(page.url()).origin, "signing in followed a link off the site").toBe(new URL(baseURL!).origin);
   expect(path()).toBe("/choose");
   expect(page.url()).not.toContain("example.invalid");

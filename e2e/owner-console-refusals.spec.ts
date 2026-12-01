@@ -86,9 +86,9 @@ test.afterAll(async () => {
   }
 });
 
-async function open(page: Page, tab = "plans") {
+async function open(page: Page, tab = "plans", ready?: ReturnType<Page["locator"]>) {
   await page.goto(`/owner?tab=${tab}&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (ready) await expect(ready, `${tab} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 test("the owner console refuses beside the press, and what it saved is on the screen after a reload", async ({ page, baseURL }) => {
@@ -98,7 +98,7 @@ test("the owner console refuses beside the press, and what it saved is on the sc
   await page.context().addCookies([{ name: "ng_session", value: ownerCookie, url: baseURL! }]);
 
   await test.step("a tier for a name two clubs share: refused beside Set tier, and neither club moves", async () => {
-    await open(page);
+    await open(page, "plans", page.locator("#owner-club-plan-name"));
     await page.locator("#owner-club-plan-name").fill(TWIN);
     await page.locator("#owner-club-plan-tier").selectOption("club");
     const setTier = page.getByRole("button", { name: "Set tier" });
@@ -119,7 +119,7 @@ test("the owner console refuses beside the press, and what it saved is on the sc
     const sub = await prisma.subscription.findUnique({ where: { organizationId: ids.own } });
     expect(sub?.plan, "the tier was not stored").toBe("club");
     expect(sub?.planTermsApply, "a club with no subscription was put on the published terms").toBe(false);
-    await open(page, "overview");
+    await open(page, "overview", page.locator("tr", { hasText: OWN }));
     const row = page.locator("tr", { hasText: OWN });
     await expect(row, "the club is not on Newest organizations").toBeVisible();
     // By the tier's NAME, as the line above it ("is now on Eagle") and the Tier mix table name it —
@@ -130,7 +130,7 @@ test("the owner console refuses beside the press, and what it saved is on the sc
 
   await test.step("an emptied price box: refused beside Save prices, naming the tier; nothing stored", async () => {
     const before = (await prisma.platformSetting.findUnique({ where: { key: "pricing" } }))?.value ?? null;
-    await open(page);
+    await open(page, "plans", page.getByLabel("Rest of world Birdie price per month in USD"));
     await page.getByLabel("Rest of world Birdie price per month in USD").fill("");
     const save = page.getByRole("button", { name: "Save prices" });
     await centre(save);
@@ -143,7 +143,7 @@ test("the owner console refuses beside the press, and what it saved is on the sc
   });
 
   await test.step("a limit: stored, and in its box after a reload", async () => {
-    await open(page);
+    await open(page, "plans", page.getByLabel("Eagle Staff seats (blank for no cap)"));
     await page.getByLabel("Eagle Staff seats (blank for no cap)").fill("12");
     await page.getByRole("button", { name: "Save limits" }).click();
     await expect(page.getByText("Saved — live everywhere.")).toBeVisible({ timeout: 20_000 });
@@ -154,7 +154,7 @@ test("the owner console refuses beside the press, and what it saved is on the sc
   });
 
   await test.step("a discount of 0%: refused beside Generate; no code made", async () => {
-    await open(page);
+    await open(page, "plans", page.getByLabel("Percent off"));
     await page.getByLabel("Percent off").fill("0");
     await page.locator("#disc-label").fill(`${MARK} nothing off`);
     const generate = page.getByRole("button", { name: "Generate" });

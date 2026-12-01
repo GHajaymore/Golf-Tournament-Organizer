@@ -96,7 +96,7 @@ test.describe("a guest whose device mint is refused", () => {
       const before = await prisma.player.count({ where: { eventId } });
 
       await page.goto(`/register/${TOKEN}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await expect(page.getByTestId("guest-entry")).toBeVisible({ timeout: 30_000 });
       const section = page.getByTestId("guest-entry");
       const name = section.getByLabel("Your name");
       const refusal = section.getByRole("alert").filter({ hasText: GUEST_WORDS.limit });

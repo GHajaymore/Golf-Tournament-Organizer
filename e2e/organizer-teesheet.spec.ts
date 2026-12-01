@@ -45,9 +45,9 @@ test.afterAll(async () => {
   await teardownOrganizer();
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 test("the secretary draws and publishes the tee sheet; a member sees their time and partners", async ({ page, browser, baseURL }, testInfo) => {
@@ -57,14 +57,14 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
   watchPageErrors(page, errors);
 
   await test.step("a one-round medal with six players, launched", async () => {
-    await open(page, "/choose");
+    await open(page, "/choose", page.getByLabel("Tournament name"));
     await page.getByLabel("Tournament name").fill(TOURNAMENT);
     await page.getByRole("button", { name: /^A single round/ }).click();
     await page.getByRole("button", { name: "Create tournament" }).click();
     await page.waitForURL(/\/registration/, { timeout: 60_000 }); // a new tournament opens on Entries
     await page.goto("/dashboard");
 
-    await open(page, "/event");
+    await open(page, "/event", page.getByLabel("Tournament dates, first day"));
     // Two days ahead, on the CLUB's clock (the club takes E2E_TZ): the sheet is saved at 07:30 and drawn again, and a group
     // that has teed off is never redrawn (the tee-sheet rule, PR 7c) — today's 07:30 may have gone by where the club is.
     const today = addDays(dayIn(process.env.E2E_TZ ?? ""), 2);
@@ -78,7 +78,7 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(course).toHaveValue(MEDAL_COURSE);
 
-    await open(page, "/registration");
+    await open(page, "/registration", page.getByLabel("Player name", { exact: true }));
     for (const [i, p] of FIELD.entries()) {
       await page.getByLabel("Player name", { exact: true }).fill(p.name);
       await page.getByRole("textbox", { name: /^Email · optional/ }).fill(medalEmail(i));
@@ -89,13 +89,13 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
       await expect(page.getByText(p.name).first()).toBeVisible({ timeout: 20_000 });
     }
 
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Stroke play round/ }));
     await page.getByRole("button", { name: /^Stroke play round/ }).click();
     await page.getByLabel("Format for every round added").selectOption("Stroke Play");
     await page.getByRole("button", { name: /^Add stroke play round/ }).click();
     await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
 
-    await open(page, "/dashboard");
+    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
     await page.getByRole("button", { name: "Launch tournament" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
     await expectLaunched(page);
@@ -113,14 +113,14 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
       // Signed in as her: her Board tab marks her own row. Not Today's leaders
       // tiles — before anybody has a place Today hangs no leaders at all
       // (2026-10-10), so they cannot prove whose phone this is.
-      await open(member, "/me/board");
+      await open(member, "/me/board", member.locator("main").getByText(/Quayle/i).first());
       await expect(member.locator("main")).toContainText(/Quayle/i);
-      await open(member, "/me");
-      expect(await member.locator("main").innerText()).not.toMatch(/Group \d+ · \d/);
+      await open(member, "/me", member.locator("main").getByText(/your card|start my card/i).first());
+      await expect(member.locator("main")).not.toContainText(/Group \d+ · \d/);
     });
 
     await test.step("the secretary draws threes, balanced on handicap, off two tees, and saves a draft", async () => {
-      await open(page, "/foursomes");
+      await open(page, "/foursomes", page.getByRole("button", { name: /^Balanced handicap/ }));
       await expect(page.getByRole("heading", { level: 1, name: "Tee sheet" })).toBeVisible();
       await page.getByRole("button", { name: /^Balanced handicap/ }).click();
       await page.locator("label.seg-opt", { hasText: /^\s*3\s*$/ }).click();
@@ -132,8 +132,8 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
         await expect(page.getByText("Saved as a draft — this is the sheet you saved.")).toBeVisible();
       }).toPass({ timeout: 20_000 });
       // A draft is the secretary's: the member still sees nothing.
-      await open(member, "/me");
-      expect(await member.locator("main").innerText()).not.toMatch(/Group \d+ · \d/);
+      await open(member, "/me", member.locator("main").getByText(/your card|start my card/i).first());
+      await expect(member.locator("main")).not.toContainText(/Group \d+ · \d/);
     });
 
     /**
@@ -168,20 +168,20 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
     });
 
     await test.step("the member sees their group, time, tee and partners", async () => {
-      await open(member, "/me");
+      await open(member, "/me", member.locator("main").getByText(/Group 2 · 7:30 AM/));
       const me = await member.locator("main").innerText();
       expect(me, `the member's page does not give their tee time:\n${me}`).toMatch(/Group 2 · 7:30 AM/);
       expect(me).toMatch(/With Briar Quayle, Cedar Quayle/);
       expect(me).toMatch(/starting on hole 10/);
 
-      await open(member, "/dashboard");
+      await open(member, "/dashboard", member.locator("main").getByText(/You're in Group 2 — hole 10 at 7:30 AM\./));
       const dash = await member.locator("main").innerText();
       expect(dash, `the member's dashboard does not place them:\n${dash}`).toMatch(/You're in Group 2 — hole 10 at 7:30 AM\./);
     });
 
     await test.step("the prizes she is playing for are on her Board", async () => {
       // Ajay, 2026-10-05: players see the prizes of the tournament they are in.
-      await open(page, "/prizes");
+      await open(page, "/prizes", page.getByLabel("Category"));
       for (const [category, amount] of [["Winner", "50"], ["Nearest the pin", "15"]] as const) {
         await page.getByLabel("Category").fill(category);
         // The add form's box ("Amount ($)"), not a prize already in the list.

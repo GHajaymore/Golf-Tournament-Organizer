@@ -64,7 +64,6 @@ test("the committee sets the pins and the time allowed, and a player's card show
       // The round is named: left to itself this screen opens on the next round nobody has started, which
       // is the right default for drawing a sheet and is not the round the member's card is in.
       await sheet.goto(`/foursomes?round=${stageId}&bust=${Date.now()}`);
-      await sheet.waitForLoadState("networkidle").catch(() => {});
       const panel = sheet.locator(`section[aria-labelledby="${stageId}-roundday"]`);
       await expect(panel, "the tee sheet screen has no round-day panel for the round the member is playing").toBeVisible();
       return panel;
@@ -72,7 +71,7 @@ test("the committee sets the pins and the time allowed, and a player's card show
     /** The member's card, one hole at a time, on the hole asked for. */
     const onHole = async (n: number) => {
       await phone.goto(`/me/card?bust=${Date.now()}`);
-      await phone.waitForLoadState("networkidle").catch(() => {});
+      await expect(phone.locator("label.seg-opt", { hasText: "By hole" }), "the card has not drawn its By hole choice").toBeVisible({ timeout: 20_000 });
       await phone.locator("label.seg-opt", { hasText: "By hole" }).click();
       await phone.getByRole("button", { name: new RegExp(`^Hole ${n},`) }).click();
     };

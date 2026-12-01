@@ -34,3 +34,7 @@ AND the player app (`themeCss`). Outdoor legibility is a requirement (`SUNLIGHT_
 light). Grid/flex children need `min-width: 0`; anything wide gets its own `overflow-x: auto` wrapper.
 `docs/claude/design.md`.
 
+
+## A refusal said on blur waits for the press (B165)
+
+A box that refuses what was typed when it is left draws its line at the mousedown of the button the organizer pressed to leave it; the redraw and the scroll (`bringIntoView`) moved the button before mouseup and the press was lost. Say such a refusal through `saidAfterPress(() => set...)` (`src/lib/after-the-press.ts`): at once when no press is under way (a Tab), otherwise one task after the press's mouseup and click. A finger is NOT "no press": its pointerup comes BEFORE the compatibility mousedown that blurs the box, so the hold starts on pointerdown or mousedown and a touch pointerup does not end it. It is never stuck: keydown, window blur, visibilitychange, dragend, contextmenu, pointercancel and a ceiling timer all say what is held. Still `role="alert"`, still beside the box. `a-refusal-on-blur-waits-for-the-press.test.ts` sweeps every `onBlur` so a new one cannot bypass it.

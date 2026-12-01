@@ -62,7 +62,6 @@ test("a club's Commissioner applies a discount code on the plan panel and is tol
     const page = await ctx.newPage();
     watchPageErrors(page, errors);
     await page.goto(`/organization?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await openSettingsTab(page, "Plan");
     const box = page.getByLabel(/^Discount code/);
     await expect(box, "the plan panel has no discount box for the club's Commissioner").toBeVisible({ timeout: 20_000 });
