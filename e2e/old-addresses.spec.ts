@@ -30,7 +30,7 @@ test.describe("as the organizer", () => {
       const errors: string[] = [];
       watchPageErrors(page, errors);
       const answer = await page.goto(`${old}?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await page.waitForURL((u) => u.pathname === now, { timeout: 20_000 }).catch(() => {}); // the pathname check below says where it went instead
       expect(answer?.status(), `${old} answered with an error`).toBeLessThan(400);
       expect(new URL(page.url()).pathname, `${old} no longer forwards to where the screen went`).toBe(now);
       await expect(page.getByRole("heading", { level: 1 }), `${now} drew no heading`).toHaveCount(1);

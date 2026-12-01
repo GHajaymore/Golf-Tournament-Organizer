@@ -60,7 +60,6 @@ const lines = () => prisma.tournamentFund.findMany({ where: { eventId: data.even
 /** The kitty card, freshly loaded. */
 async function kitty(page: Page) {
   await page.goto(`/prizes?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const card = page.locator("section.card", { has: page.locator(".card-title", { hasText: /^The kitty$/ }) }).first();
   await expect(card, "a tournament that keeps a kitty does not show it").toBeVisible();
   return card;

@@ -87,9 +87,9 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
   test.setTimeout(180_000);
   const errors: string[] = [];
   watchPageErrors(page, errors, "owner");
-  const open = async (tab = "overview") => {
+  const open = async (tab = "overview", ready?: ReturnType<typeof page.locator>) => {
     await page.goto(`/owner?tab=${tab}&bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    if (ready) await expect(ready, `${tab} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
   };
 
   await test.step("somebody who is not the owner finds nothing there", async () => {
@@ -110,7 +110,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
   // What each held page then SAYS, both ways, is walked by `go-live-switch.spec.ts` on a server that holds.
   await test.step("the go-live switch: live, then held again — each asked first in a dialog, each said", async () => {
     await prisma.platformSetting.deleteMany({ where: { key: "signins" } });
-    await open("accounts");
+    await open("accounts", page.locator("#accounts"));
     const card = page.locator("#accounts");
     await expect(card).toContainText(OWNER_CARD.held);
     await expect(card, "the card does not say this server never holds accounts").toContainText("never holds accounts");
@@ -120,7 +120,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     await page.getByRole("dialog", { name: OWNER_CARD.goLiveTitle }).getByRole("button", { name: OWNER_CARD.goLiveConfirm }).click();
     await expect(card.getByRole("status")).toContainText(OWNER_CARD.wentLive);
     await expect.poll(async () => (await prisma.platformSetting.findUnique({ where: { key: "signins" } }))?.value).toBe("open");
-    await open("accounts");
+    await open("accounts", page.locator("#accounts"));
     await expect(page.locator("#accounts")).toContainText("Live since ");
     await page.locator("#accounts").getByRole("button", { name: OWNER_CARD.holdAgain }).click();
     await page.getByRole("dialog", { name: OWNER_CARD.holdTitle }).getByRole("button", { name: OWNER_CARD.holdConfirm }).click();
@@ -135,7 +135,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
    * job, with a key, is the owner's press on the preview (`docs/ai-account.md`).
    */
   await test.step("Check AI: one line per job, each saying why it is off when there is no key", async () => {
-    await open("accounts");
+    await open("accounts", page.getByRole("region", { name: "AI account" }));
     const card = page.getByRole("region", { name: "AI account" });
     await expect(card).toContainText("Sends each AI job one tiny real request.");
     await card.getByRole("button", { name: "Check AI" }).click();
@@ -162,7 +162,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     const KEY = "ai-budget-cents";
     const row = async () => (await prisma.platformSetting.findUnique({ where: { key: KEY } }))?.value ?? null;
     await prisma.platformSetting.deleteMany({ where: { key: KEY } });
-    await open("accounts");
+    await open("accounts", page.getByRole("region", { name: "AI account" }));
     let card = page.getByRole("region", { name: "AI account" });
     await expect(card.locator("p", { hasText: "spent of" })).toContainText("spent of $20.00");
     let box = card.getByLabel("Monthly AI budget (US dollars)");
@@ -178,7 +178,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     await card.getByRole("button", { name: "Save budget" }).click();
     await expect(card.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
     await expect.poll(row).toBe("1234");
-    await open("accounts");
+    await open("accounts", page.getByRole("region", { name: "AI account" }));
     card = page.getByRole("region", { name: "AI account" });
     await expect(card.locator("p", { hasText: "spent of" })).toContainText("spent of $12.34");
     box = card.getByLabel("Monthly AI budget (US dollars)");
@@ -210,7 +210,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     await prisma.platformSetting.upsert({ where: { key: "signins" }, update: { value: "open" }, create: { key: "signins", value: "open" } });
     await prisma.$executeRaw`UPDATE "PlatformSetting" SET "updatedAt" = ${new Date("2000-01-01T00:00:00Z")} WHERE "key" = 'signins'`;
 
-    await open("accounts");
+    await open("accounts", page.locator("#early-list"));
     const section = page.locator("#early-list");
     await expect(section, "somebody is owed a code, so the section is drawn").toBeVisible();
     await expect(section).toContainText("2 on the early list are waiting for their code");
@@ -229,12 +229,12 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     expect(made[0]).toMatchObject({ percentOff: EARLY_LIST.percentOff, maxRedemptions: 1, active: false });
 
     // Still owed, both of them: nothing was spent on a refusal.
-    await open("accounts");
+    await open("accounts", page.locator("#early-list"));
     await expect(page.locator("#early-list")).toContainText("2 on the early list are waiting for their code");
   });
 
   await test.step("a club's tier: refused for a name nobody has, then set", async () => {
-    await open("plans");
+    await open("plans", page.locator("#owner-club-plan-name"));
     await page.locator("#owner-club-plan-name").fill(`${MARK} No Such Club`);
     await page.locator("#owner-club-plan-tier").selectOption("society");
     const setTier = page.getByRole("button", { name: "Set tier" });
@@ -256,7 +256,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
   });
 
   await test.step("Birdie's monthly price is stored and read back", async () => {
-    await open("plans");
+    await open("plans", page.getByLabel("Rest of world Birdie price per month in USD"));
     const price = page.getByLabel("Rest of world Birdie price per month in USD");
     await price.fill("51");
     await page.getByRole("button", { name: "Save prices" }).click();
@@ -270,12 +270,12 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     const world = overrides.regions?.find((r) => r.id === WORLD_REGION_ID);
     expect(world?.monthly.society, "the price was not stored as Rest of world's").toBe(51);
     expect(effectivePrice(PLANS.society, overrides, "BR"), "a club in a country of no region is not quoted it").toBe(51);
-    await open("plans");
+    await open("plans", page.getByLabel("Rest of world Birdie price per month in USD"));
     await expect(page.getByLabel("Rest of world Birdie price per month in USD")).toHaveValue("51");
   });
 
   await test.step("a region is added with its own currency and prices, and the months billed for a year change", async () => {
-    await open("plans");
+    await open("plans", page.getByRole("button", { name: "Add a region" }));
     await page.getByRole("button", { name: "Add a region" }).click();
     await page.getByLabel(/^Region \d+ name$/).last().fill(`${MARK} India`);
     await page.getByLabel(/ currency$/).last().fill("INR");
@@ -289,14 +289,14 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     expect(stored?.value ?? "", "the region was not stored").toMatch(/"currency":"INR"/);
     expect(stored?.value ?? "", "the months billed were not stored").toMatch(/"annualMonths":9/);
     // A country already in a region is refused, beside the press, naming where it is.
-    await open("plans");
+    await open("plans", page.getByLabel(/ countries$/).last());
     await page.getByLabel(/ countries$/).last().fill("IN, GB");
     await page.getByRole("button", { name: "Save prices" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "is already in" })).toBeVisible({ timeout: 20_000 });
   });
 
   await test.step("event passes and the seasonal plan are saved, still not on sale, and shown nowhere public", async () => {
-    await open("plans");
+    await open("plans", page.getByLabel("Seasonal plan price in Rest of world"));
     await page.getByLabel("Seasonal plan price in Rest of world").fill("250");
     await page.getByRole("button", { name: "Save passes and season" }).click();
     await expect(page.getByText("Saved — still not on sale.")).toBeVisible({ timeout: 20_000 });

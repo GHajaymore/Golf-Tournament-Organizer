@@ -119,7 +119,6 @@ function readTheScreen(page: Page): Promise<{ long: Long[]; small: Small[] }> {
 async function sweep(page: Page, who: string, routes = ROUTES) {
   for (const route of routes) {
     const res = await page.goto(`${route}?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
     // A screen that did not render cannot be short: assert it arrived first.
     expect(res?.status(), `${who} ${route}`).toBe(200);
     await expect(page.locator("h1").first(), `${who} ${route} has a heading`).toBeVisible();
@@ -146,7 +145,7 @@ function asStored(page: Page, file: string) {
 test("the scan sees a long paragraph when there is one (control)", async ({ page }) => {
   await asStored(page, "player.json");
   await page.goto(`/me?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("h1").first(), "Today has no heading").toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => {
     const p = document.createElement("p");
     p.textContent = "This sentence has been planted here to prove that the scan is able to see a long one.";

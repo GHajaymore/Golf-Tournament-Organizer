@@ -241,7 +241,7 @@ test("in an archive the board's flights and a knockout's flights can still be sw
       ]);
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
       // Pressed only once the screen is alive: a radio pressed before its script has arrived proves nothing.
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await expect(page.locator("main").first()).toBeVisible();
     };
     const page = await ctx.newPage();
     watchPageErrors(page, errors);

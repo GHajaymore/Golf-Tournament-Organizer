@@ -98,7 +98,6 @@ test("a mixed list is checked, two rows are switched, and the import stores each
   expect((await prisma.member.findFirstOrThrow({ where: { organizationId: ids.org, name: n("Cleo Roster") } })).email).toBe("");
 
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("button", { name: "Download template" })).toBeVisible({ timeout: 20_000 });
   // The hint beside the import, and on Add above it.
   await expect(page.getByTestId("standing-hint")).toHaveCount(2);

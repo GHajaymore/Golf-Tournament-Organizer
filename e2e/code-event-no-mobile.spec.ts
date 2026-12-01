@@ -97,7 +97,7 @@ async function as(page: import("@playwright/test").Page, baseURL: string, eventI
 
 async function fillNew(page: import("@playwright/test").Page, name: string, email = "") {
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("Player name"), "Entries has not drawn the Player name field").toBeEditable({ timeout: 20_000 });
   await page.getByLabel("Player name").fill(name);
   if (email) await page.getByLabel(/^Email/).fill(email);
   await page.getByLabel("Handicap", { exact: true }).fill("12");
@@ -154,7 +154,6 @@ test("rounds are numbered down the screen, not by the gap a removed round left",
   test.setTimeout(90_000);
   await as(page, baseURL!, ids.code);
   await page.goto(`/stages?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   // The round cards' own headings: "Round N · <type>" while a round has no day.
   await expect(page.getByText("Round 1 · Team Session", { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Round 2 · Team Session", { exact: true })).toBeVisible();

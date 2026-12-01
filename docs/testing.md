@@ -56,7 +56,7 @@ small the change is or what it is called. The first rule that matches a file dec
 
 | Tier | What it is | Before production |
 |---|---|---|
-| **Tests and tooling** | `e2e/`, `scripts/qa/`, workflows, test files | The tests it changes, run. Nothing ships to anybody. |
+| **Tests and tooling** | `e2e/`, `scripts/qa/`, workflows, test files | The tests it changes, run. Nothing ships to anybody. The panel's row is "No round — CI only" (`docs/testing-panel-2026-10-23.md`, section A), with ONE exception (B170, 30 Nov 2026): a change to the shared e2e rig — a non-spec helper in `e2e/`, anything in `e2e/console/` or `e2e/scenarios/`, or `playwright.config.ts` (`isSharedE2eRig`) — is **one full round**, three countries, no wait for the nightly, because the pull request's own run is Chromium only and runs no scenario. Spec edits, `.github/`, `scripts/qa`, JSON and unit tests stay at no round. |
 | **Words and documents** | The guide, the player's Help, `docs/`, `CLAUDE.md` | Its own tests and CI. No round. |
 | **The front door** | The landing page, FAQ, privacy, terms | The landing specs on three sizes, and CI. No round: its stylesheet cannot reach an app screen. |
 | **Function in one area** | How a form reads what is typed, one action, one flow, one screen | A browser test for it, proven by breaking the code; CI; and **one round** (`round/<name>-1`) on the commit that will be production, before it merges. When every file is in ONE area of `scripts/qa/specs-by-area.mjs` that round is **targeted**. Since 2026-11-01 every function commit, targeted or full, then waits for a clean nightly before production — see "Targeted rounds". |

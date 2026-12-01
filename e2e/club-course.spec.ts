@@ -120,7 +120,6 @@ const venues = async () => (await prisma.eventCourse.findMany({ where: { eventId
 
 async function open(page: Page): Promise<Locator> {
   await page.goto(`/event?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const card = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Courses$/ }) }).first();
   await expect(card, "Tournament details has no list of courses").toBeVisible();
   return card;

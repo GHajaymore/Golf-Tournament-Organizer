@@ -438,6 +438,8 @@ export const FULL_ONLY = [
   "e2e/player-journey.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
   "e2e/prizes.spec.ts",
+  // B137-c: a refused prize amount stays said and never has Saved beside it (F2 of #1270).
+  "e2e/refused-prize-amount-never-says-saved.spec.ts",
   "e2e/roster-handicap-and-field.spec.ts",
   "e2e/roster.spec.ts",
   "e2e/round-code-before-the-script.spec.ts",

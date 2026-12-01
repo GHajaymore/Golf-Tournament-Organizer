@@ -79,7 +79,7 @@ test("the organizer posts a line; a player and the public board read it, unsigne
 
     // ── an empty line cannot be posted ──────────────────────────────────────
     await page.goto(`/leaderboard?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel("Commentary update")).toBeVisible();
     const box = page.getByLabel("Commentary update");
     const post = page.getByRole("button", { name: "Post", exact: true });
     await expect(post, "an empty line can be posted").toBeDisabled();

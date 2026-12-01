@@ -65,7 +65,7 @@ async function device(browser: Browser, testInfo: TestInfo, baseURL: string, ses
 /** Open the messages screen fresh, and put away the one-time notice about data rates if it is up. */
 async function inbox(page: Page, path: string) {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByRole("button", { name: /^(New message|Message settings)$/ }).first(), `${path} has not drawn the buttons the next step presses`).toBeEnabled({ timeout: 20_000 });
   expect(new URL(page.url()).pathname, `${path} was not opened`).toBe(path);
   const gotIt = page.getByRole("button", { name: "Got it" });
   if (await gotIt.count()) await gotIt.click();

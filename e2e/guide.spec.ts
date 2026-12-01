@@ -33,7 +33,8 @@ test("an organizer opens the guide, searches it, jumps to a step, and is offered
   const errors: string[] = [];
   watchPageErrors(page, errors);
   await page.goto(`/guide/steps?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page, "sent away from the guide — not signed in?").toHaveURL(/\/guide\/steps/, { timeout: 20_000 });
+  await expect(page.locator("main h2, main h3").first(), "the guide has drawn no steps").toBeVisible({ timeout: 20_000 });
   expect(new URL(page.url()).pathname, "sent away from the guide — not signed in?").toBe("/guide/steps");
   await expect(page.locator("h1")).toHaveCount(1);
   // CONTROL: it is the guide, with steps in it — not an empty frame with a search box.

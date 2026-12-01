@@ -1,4 +1,5 @@
-import type { Locator, Page, TestInfo } from "@playwright/test";
+import type { CDPSession, Locator, Page, TestInfo } from "@playwright/test";
+import { busiestRendererPct, formatCdpFailure, formatFrames, formatMetricsDelta, formatProcessCpu, stallVerdict, STALL_CDP_PREFIX, type CdpMetric, type PausedFrame, type ProcessInfoRow } from "./stall-cdp-format";
 
 /**
  * A CLICK THAT NEVER RETURNS, MADE TO EXPLAIN ITSELF (2026-11-14).
@@ -38,6 +39,92 @@ export function watchForStalls(page: Page, label: string): void {
   page.on("requestfailed", (r) => pending.get(page) && console.log(`${new Date().toISOString()} [stalled-click] ${label}: request failed ${r.method()} ${r.url().slice(0, 120)} ${r.failure()?.errorText ?? ""}`));
 }
 
+/**
+ * B112 (2026-11-29): when the main thread does not answer, ask Chromium from outside the page what it is
+ * doing. Chromium only; every CDP call is bounded (3 s) and wrapped, so this can never hang the test.
+ * Lines carry the "stall-cdp:" prefix (read them with docs/claude/ci-failure-signatures.md).
+ */
+export async function stallCdp(page: Page): Promise<string[]> {
+  const lines: string[] = [];
+  const step = <T,>(p: Promise<T>, ms = 3_000): Promise<T> =>
+    Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`no answer in ${ms} ms`)), ms))]);
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  let session: CDPSession | undefined;
+  let browserSession: CDPSession | undefined;
+  try {
+    const browser = page.context().browser();
+    if (!browser || browser.browserType().name() !== "chromium") return lines;
+    session = await step(page.context().newCDPSession(page));
+
+    // 3. Renderer CPU, sampled from the browser process in the background (two samples ~1 s apart).
+    // The browser-level session does not go through the page's main thread, so it still answers on a frozen page.
+    const cpu = (async () => {
+      try {
+        browserSession = await step(browser.newBrowserCDPSession());
+        const read = async () => ((await step(browserSession!.send("SystemInfo.getProcessInfo" as never))) as { processInfo?: ProcessInfoRow[] }).processInfo ?? [];
+        const a = await read();
+        await sleep(1_000);
+        const b = await read();
+        return { lines: formatProcessCpu(a, b, 1_000), pct: busiestRendererPct(a, b, 1_000) };
+      } catch (e) {
+        return { lines: [formatCdpFailure("SystemInfo.getProcessInfo", String(e))], pct: null };
+      }
+    })();
+
+    // Page-level: one pause, read the frames AND the metrics while paused (a paused page answers), resume, wait ~1 s,
+    // pause again for sample 2. Sample 2 timing out is data: the page went back to being blocked.
+    const metrics: CdpMetric[][] = [];
+    let firstFrames: PausedFrame[] | null = null;
+    let secondFrames: PausedFrame[] | null = null;
+    const pausedOnce = async (): Promise<PausedFrame[] | null> => {
+      try {
+        const paused = new Promise<PausedFrame[]>((resolve) =>
+          session!.once("Debugger.paused", (e: { callFrames: Array<{ functionName: string; url: string; location: { lineNumber: number; columnNumber?: number } }> }) =>
+            resolve(e.callFrames.map((f) => ({ functionName: f.functionName, url: f.url, lineNumber: f.location.lineNumber, columnNumber: f.location.columnNumber }))),
+          ),
+        );
+        await step(session!.send("Debugger.pause"));
+        const got = await step(paused);
+        try {
+          metrics.push(((await step(session!.send("Performance.getMetrics"))) as { metrics: CdpMetric[] }).metrics);
+        } catch (e) {
+          lines.push(formatCdpFailure("Performance.getMetrics (while paused)", String(e)));
+        }
+        await step(session!.send("Debugger.resume")).catch(() => undefined);
+        return got;
+      } catch (e) {
+        lines.push(formatCdpFailure("Debugger.pause", `${String(e)} (no JS was interrupted: native layout/style work, or the renderer process is frozen)`));
+        return null;
+      }
+    };
+    try {
+      await step(session.send("Debugger.enable"));
+      await step(session.send("Performance.enable"));
+      firstFrames = await pausedOnce();
+      if (firstFrames) {
+        lines.push(...formatFrames(firstFrames));
+        await sleep(1_000);
+        secondFrames = await pausedOnce();
+        if (secondFrames) lines.push(`${STALL_CDP_PREFIX} second pause ~1 s later, top frame: ${formatFrames(secondFrames, 1)[1]?.trim() ?? "none"}`);
+        else lines.push(`${STALL_CDP_PREFIX} second pause got no answer: the page is blocked again after resuming`);
+        if (metrics.length >= 1) lines.push(...formatMetricsDelta(metrics[0], metrics[1] ?? [], 1_000));
+      }
+    } catch (e) {
+      lines.push(formatCdpFailure("Debugger.enable", String(e)));
+    }
+
+    const cpuResult = await cpu;
+    lines.push(...cpuResult.lines, stallVerdict({ frames: firstFrames, busiestRendererPct: cpuResult.pct }));
+  } catch (e) {
+    lines.push(formatCdpFailure("CDP session", String(e)));
+  } finally {
+    await Promise.race([session?.send("Debugger.disable").catch(() => undefined), new Promise((r) => setTimeout(r, 1_500))]);
+    await Promise.race([session?.detach().catch(() => undefined), new Promise((r) => setTimeout(r, 2_000))]);
+    await Promise.race([browserSession?.detach().catch(() => undefined), new Promise((r) => setTimeout(r, 2_000))]);
+  }
+  return lines.length > 0 ? [`${STALL_CDP_PREFIX} taken because the main thread did not answer`, ...lines] : lines;
+}
+
 /** Say, in a bounded time, what the page is doing. Never throws, never waits more than a few seconds. */
 async function lookAt(page: Page, target: Locator, label: string, testInfo: TestInfo | undefined, waited: number): Promise<void> {
   const lines: string[] = [`[stalled-click] ${label}: still pressing after ${waited} ms, at ${page.url()}`];
@@ -47,6 +134,7 @@ async function lookAt(page: Page, target: Locator, label: string, testInfo: Test
   const alive = await bounded(page.evaluate(() => performance.now()));
   lines.push(alive === "no answer" ? "  main thread unresponsive: page.evaluate did not answer in 5 s (busy loop, or the renderer is hung)" : `  main thread answers (page clock ${Math.round(alive as number)} ms)`);
   lines.push(`  page.isClosed=${page.isClosed()}`);
+  if (alive === "no answer") lines.push(...(await stallCdp(page)).map((l) => `  ${l}`));
 
   if (alive !== "no answer") {
     const state = await bounded(

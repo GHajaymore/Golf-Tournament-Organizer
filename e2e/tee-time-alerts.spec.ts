@@ -100,7 +100,7 @@ test("a member turns tee-time alerts on from Today, and off again: the server ke
       const kept = () => prisma.pushSubscription.findMany({ where: { endpoint } });
 
       await page.goto(`/me?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await expect(page.getByText("Get tee-time alerts"), "Today has not drawn the tee-time alerts card").toBeAttached({ timeout: 30_000 });
       // What a player only sometimes wants sits behind one extender on Today.
       const more = page.locator("summary", { hasText: /^More:/ });
       if (await more.count()) await more.first().click();

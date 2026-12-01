@@ -58,7 +58,6 @@ test.afterAll(async ({}, testInfo) => {
 
 async function open(page: Page) {
   await page.goto(`/roster?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
 }
 const row = (page: Page, name: string) => page.locator("tbody tr").filter({ hasText: name });
@@ -200,7 +199,6 @@ test("the secretary adds, corrects, retires, imports and enters members from the
     await expect(row(page, cy)).not.toContainText("in field");
     // And the tournament's own screen agrees about who is in it.
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     // By the field's own rows — each has a handicap box named for its player. A name alone is on
     // this screen for anybody the club could still add.
     await expect(page.getByLabel(`Handicap for ${bo}`)).toHaveCount(1);
@@ -220,7 +218,6 @@ test("the secretary adds, corrects, retires, imports and enters members from the
     await box.press("Enter");
     await expect(page.getByLabel(`Handicap for ${bo}`)).toHaveValue("+3.1", { timeout: 20_000 });
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.getByLabel(`Handicap for ${bo}`), "kept, and still 3.1 better than scratch").toHaveValue("+3.1");
 
     // Nonsense is refused in words, by name, and nothing is saved.
@@ -235,7 +232,6 @@ test("the secretary adds, corrects, retires, imports and enters members from the
     await page.getByLabel(`Handicap for ${bo}`).blur();
     await expect(page.getByLabel(`Handicap for ${bo}`)).toHaveValue("+3.1");
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.getByLabel(`Handicap for ${bo}`), "none of the three refusals saved anything").toHaveValue("+3.1");
 
     // And somebody new, added from this screen as a plus handicap.
@@ -250,7 +246,6 @@ test("the secretary adds, corrects, retires, imports and enters members from the
     await page.getByRole("button", { name: "Add to field" }).click();
     await expect(page.getByLabel(`Handicap for ${dee}`)).toHaveValue("+1.5", { timeout: 20_000 });
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.getByLabel(`Handicap for ${dee}`), "added 1.5 BETTER than scratch, not with no handicap at all").toHaveValue("+1.5");
   });
 

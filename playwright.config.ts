@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { E2E_OWNER_EMAIL } from "./e2e/owner-email.mjs";
 import { demoTestMark, E2E_DEMO_REPLAY_TOKEN } from "./e2e/demo-fixture.mjs";
 import { slowRequestEnv } from "./scripts/ci/slow-request-env.mjs";
+import { navigationTimeoutMs } from "./e2e/stall-cdp-format";
 
 // When this run began, for e2e/global-setup.ts: the server this run starts must print its slow-request
 // control line AFTER this. Set once; the workers that load this file again inherit it.
@@ -151,6 +152,10 @@ export default defineConfig({
 
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // A goto/reload that hangs fails in 30 s, RED, with the goto watchdog's probe lines beside it, instead of
+    // costing the whole test timeout (6-7 min on 30 Nov 2026). Not a retry: nothing is caught. Measured, see
+    // navigationTimeoutMs in e2e/stall-cdp-format.ts.
+    navigationTimeout: navigationTimeoutMs(process.env.E2E_NAVIGATION_TIMEOUT_MS),
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     /**
