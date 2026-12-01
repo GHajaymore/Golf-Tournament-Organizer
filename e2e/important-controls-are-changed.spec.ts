@@ -77,6 +77,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     await page.goto(`/registration?bust=${Date.now()}`);
     await page.waitForLoadState("networkidle").catch(() => {});
     const tick = (name: string) => page.getByLabel(`Select ${name}`, { exact: true });
+    await expect(tick(second.name), "the roster has not drawn its rows").toBeVisible();
     await expect(page.getByRole("button", { name: /Delete \d+ selected/ })).toHaveCount(0);
     await tick(second.name).check();
     await expect(page.getByRole("button", { name: "Delete 1 selected" })).toBeVisible();
