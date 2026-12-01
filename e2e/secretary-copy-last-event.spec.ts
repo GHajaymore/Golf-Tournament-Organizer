@@ -231,6 +231,7 @@ test("what's next opens the right tournament on the right screen, and copy last 
         await expect(v.getByRole("button", { name: "Register" })).toBeVisible();
         // Last year's address still names last year's tournament, never the copy.
         await v.goto(`/register/${source.registrationToken}`);
+        await expect(v.locator("body"), "last year's registration page did not draw its own tournament").toContainText(source.name);
         await expect(v.locator("body")).not.toContainText(copyName);
       } finally {
         await visitor.close();

@@ -140,6 +140,7 @@ test("a member's season: every place and figure is the one her tournaments' own 
   await tapToSeason(page);
 
   // ── What the screen says, read once, before any board is opened ──────────
+  await expect(page.locator(`[data-season-event="${E.spring.id}"]`), "the season did not draw her spring tournament").toHaveCount(1);
   const spring = await seasonLine(page, E.spring.id);
   const summer = await seasonLine(page, E.summer.id);
   const pairs = await seasonLine(page, E.pairs.id);

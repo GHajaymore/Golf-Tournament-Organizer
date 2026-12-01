@@ -208,6 +208,7 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     await expect.poll(membership, { timeout: 20_000, message: "the person was not removed" }).toBeNull();
     expect(await asks(own), "somebody removed from the club can still open its tournaments as an organizer").not.toBe("in");
     await settings();
+    await expect(addCard(), "Staff & access did not draw its Add staff card").toBeVisible();
     await expect(row(), "somebody removed is still on the list").toHaveCount(0);
 
     // ── the only Commissioner is kept ───────────────────────────────────────

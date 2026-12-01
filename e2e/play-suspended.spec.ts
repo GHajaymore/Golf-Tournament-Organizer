@@ -439,6 +439,7 @@ test("a second staff device sees a suspension and a resume after moving by the m
     // would clear the banner without the frame. Entries has none, so this half discriminates too.
     await menu("/registration").click();
     await starter.waitForURL(/\/registration/, { timeout: 20_000 });
+    await expect(starter.getByLabel("Player name"), "Entries did not draw its add-a-player form").toBeVisible({ timeout: 20_000 });
     await expect(bannerOn(starter), "device B still shows a banner (and a Resume) after play resumed").toHaveCount(0, { timeout: 30_000 });
     await expect(starter.getByRole("button", { name: "Suspend play", exact: true })).toBeVisible();
     expect(await stillTheSamePage(), "B's page was reloaded").toBe(true);

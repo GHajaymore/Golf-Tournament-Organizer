@@ -258,6 +258,7 @@ test("the secretary adds, corrects, retires, imports and enters members from the
     await page.getByRole("button", { name: `Remove ${cy} from the roster` }).click();
     await expect(row(page, cy)).toHaveCount(0, { timeout: 20_000 });
     await open(page);
+    await expect(row(page, bo), "the roster did not draw its rows after the reload").toBeVisible();
     await expect(row(page, cy)).toHaveCount(0);
     await page.getByLabel("Show inactive").check();
     await expect(row(page, cy), "removed is removed, not set aside").toHaveCount(0);
