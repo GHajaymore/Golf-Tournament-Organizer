@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { completeControl } from "./end-early";
+import { openDisclosure } from "./console/index";
 
 /**
  * THE ACTIONS ASK THE STATE MACHINE (proposal 3 Nov, PR 4) — each changed
@@ -126,7 +127,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await page.goto(`/stages?bust=${Date.now()}`);
       const header = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
       const box = page.getByRole("checkbox", { name: /^This round is finished/ });
-      if (!(await box.isVisible()) || (await header.getAttribute("aria-expanded")) !== "true") await header.click();
+      await openDisclosure(header);
       await expect(box).toBeVisible({ timeout: 20_000 });
 
       // ASKED, naming whose card — and Keep it open leaves it open.
