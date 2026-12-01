@@ -53,14 +53,11 @@ export const EXEMPT: Record<string, string[]> = {
     "expect(text, \"the pot is still provisional with every card in\").not.toMatch(/Provisional/);",
     "await expect(page.getByRole(\"columnheader\", { name: \"Net\", exact: true })).toHaveCount(0);",
   ],
-  "e2e/closing-a-round-nobody-has-played.spec.ts": [
-    "await expect(question(section)).toHaveCount(0);",
-    "await expect(question(closed)).toHaveCount(0);",
-  ],
   "e2e/club-staff.spec.ts": [
     "await expect(row(), \"somebody removed is still on the list\").toHaveCount(0);",
   ],
   "e2e/code-event-no-mobile.spec.ts": [
+    "await expect(page.getByText(/Mobile\\s*·\\s*required/)).toHaveCount(0);",
     "await expect(page.getByText(/Mobile\\s*·\\s*required/)).toHaveCount(0);",
   ],
   "e2e/commentary.spec.ts": [
@@ -155,16 +152,9 @@ export const EXEMPT: Record<string, string[]> = {
     "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
     "expect(board).not.toMatch(/didn't play Round 2/);",
   ],
-  "e2e/organizer-knockout.spec.ts": [
-    "await expect(staff.locator(\"main\")).not.toContainText(\"Each flight is its own knockout, seeded in order.\");",
-  ],
   "e2e/organizer-stableford.spec.ts": [
     "expect(board).not.toMatch(/across all flights/);",
     "expect(board).not.toMatch(/Advancing rows/);",
-  ],
-  "e2e/organizer-teesheet.spec.ts": [
-    "await expect(member.locator(\"main\")).not.toContainText(/Group \\d+ · \\d/);",
-    "await expect(member.locator(\"main\")).not.toContainText(/Group \\d+ · \\d/);",
   ],
   "e2e/organizer.spec.ts": [
     "await expect(page.getByText(\"Unsaved changes to players & scoring\")).toHaveCount(0);",
@@ -198,6 +188,9 @@ export const EXEMPT: Record<string, string[]> = {
   ],
   "e2e/roster.spec.ts": [
     "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
+  ],
+  "e2e/round-code-certify-and-result.spec.ts": [
+    "await expect(sign, \"Certify is offered before the card is finished\").toHaveCount(0);",
   ],
   "e2e/round-day.spec.ts": [
     "await expect(pinOnPhone, \"a player's card shows a pin before anybody set one\").toHaveCount(0);",
@@ -247,12 +240,16 @@ export const EXEMPT: Record<string, string[]> = {
   "e2e/team-cup.spec.ts": [
     "await expect(page.getByRole(\"region\", { name: \"The cup\" })).not.toContainText(\"win the cup\");",
   ],
+  "e2e/tournament-access.spec.ts": [
+    "await expect(row(), \"a removed helper is still listed\").toHaveCount(0);",
+    "await expect(row(section, helperEmail), \"a removed helper is still listed after a reload\").toHaveCount(0);",
+  ],
   "e2e/tournaments-copied-switched-deleted.spec.ts": [
     "await expect(page.locator(\"main\").getByText(NAMES[0]), \"the copy's entries show last year's field\").toHaveCoun",
   ],
 };
 /** A literal, compared with the measured count: raising it is a visible edit to a constant that says NEVER RAISE. */
-export const NEVER_RAISE_CEILING = 109;
+export const NEVER_RAISE_CEILING = 108;
 
 /** The top-level arguments of the first call on a statement (`open(page, path, ready)` has three). */
 export function splitArgs(t: string): string[] {
@@ -288,6 +285,19 @@ export function splitArgs(t: string): string[] {
   return out;
 }
 
+const BARE_LOC = /(?:locator\(\s*["'`](?:main|body|html|nav[^)]*|h1|main h[1-3])["'`]\s*\)|getByRole\(\s*["'`](?:heading|navigation|main)["'`]\s*(?:,\s*\{\s*level:\s*\d\s*\}\s*)?\))/;
+
+/**
+ * True only when the WHOLE expression is a landmark (`page.locator("main")`, `.first()` allowed). A landmark that is
+ * merely the start of a chain (`member.locator("main").getByText(/your card/)`) is content, not bare.
+ */
+export function isBareChain(expr: string): boolean {
+  const m = BARE_LOC.exec(expr.trim());
+  if (!m) return false;
+  const e = expr.trim();
+  return /^(?:[\w.]*\.)?$/.test(e.slice(0, m.index)) && /^(?:\.(?:first|last)\(\))?$/.test(e.slice(m.index + m[0].length));
+}
+
 /**
  * The third argument of `open(page, url, ready)` counts only when it names CONTENT: a getBy* (a role WITH a name, text,
  * label, test id...), a locator that is not a landmark, a regex or string naming a heading, or a variable holding one.
@@ -296,14 +306,13 @@ export function isContentReady(arg: string | undefined): boolean {
   if (!arg) return false;
   const a = arg.trim();
   if (/^(?:undefined|null|false|true|0)$/.test(a)) return false;
-  if (/\bgetByRole\(/.test(a)) return /\bname\s*:/.test(a); // a role needs its name: an unnamed heading is every screen's
-  if (BARE_LOC.test(a)) return false;
+  if (isBareChain(a)) return false;
+  if (/\bgetByRole\(/.test(a) && !/\.(?:getBy\w+|locator)\(/.test(a.replace(/^.*?getByRole\(/, ""))) return /\bname\s*:/.test(a); // a role needs its name
   return true;
 }
 
 const PRESS = /\.(fill|click|dblclick|press|pressSequentially|check|uncheck|selectOption|type|setInputFiles)\(/;
 const NAV = /\.(goto|reload|goBack|goForward)\(/;
-const BARE_LOC = /(?:locator\(\s*["'`](?:main|body|html|nav[^)]*|h1|main h[1-3])["'`]\s*\)|getByRole\(\s*["'`](?:heading|navigation|main)["'`]\s*(?:,\s*\{\s*level:\s*\d\s*\}\s*)?\))/;
 const POSITIVE_MATCHER =
   /\.(toBeVisible|toBeEnabled|toBeAttached|toContainText|toHaveText|toHaveValue|toBeChecked|toBeEditable|toHaveAttribute|toHaveClass|toHaveCSS|toBeFocused|toHaveJSProperty)\(/;
 
@@ -362,8 +371,8 @@ function isNegative(t: string): boolean {
 function isPositive(t: string): boolean {
   if (/\.waitFor(?:Selector|Function)?\(/.test(t) && !/waitForURL|waitForLoadState|waitForTimeout/.test(t)) {
     // `page.locator("main").waitFor()` is the bare landmark again.
-    const tgt = t.slice(0, t.search(/\.waitFor/));
-    return !(BARE_LOC.test(tgt) && !/\bname\s*:/.test(tgt));
+    const tgt = t.slice(0, t.search(/\.waitFor/)).replace(/^await\s+/, "");
+    return !isBareChain(tgt);
   }
   if (PRESS.test(t) && /\bawait\b/.test(t)) return true;
   if (/^await\s+expect[A-Z]\w*\(/.test(t)) return true; // expectNamesWhole(page): an assertion helper looks at the page
@@ -373,10 +382,9 @@ function isPositive(t: string): boolean {
   const count = /\.toHaveCount\(\s*([1-9]\d*)\s*\)/.test(t);
   if (!count && !POSITIVE_MATCHER.test(t) && !/^await\s+expect\.poll\(/.test(t)) return false;
   // A landmark every screen has proves the page is up, not that its content is: not a positive wait here.
-  const arg = t.slice(t.indexOf("(") + 1);
   // Only a visibility/attachment wait can be bare: a text, value or count wait on `main` is about its content.
-  const target = arg.split(/\)\s*\.to[A-Z]/)[0] ?? arg;
-  if (/\.(?:toBeVisible|toBeAttached)\(/.test(t) && BARE_LOC.test(target) && !/\bname\s*:/.test(target)) return false;
+  const target = splitArgs(t.replace(/^await\s+/, ""))[0] ?? "";
+  if (/\.(?:toBeVisible|toBeAttached)\(/.test(t) && isBareChain(target)) return false;
   return true;
 }
 
@@ -392,12 +400,18 @@ export function vacuousNegatives(src: string): number[] {
 export function vacuousSites(src: string): { line: number; site: string }[] {
   const stmts = statements(src);
   const helpers = new Set<string>(["open"]);
+  // Helpers whose third argument is documented as the ready locator: `open`, and any declared here with a `ready` third parameter.
+  const readyThird = new Set<string>(["open"]);
   // A function declared in this file whose body goes to a URL is a navigation at its call sites.
   const lines = src.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const m = /(?:function\s+(\w+)\s*\(|const\s+(\w+)\s*=\s*(?:async\s*)?\()/.exec(lines[i]);
     if (!m) continue;
     const name = m[1] ?? m[2];
+    // A helper whose THIRD parameter is named `ready` takes the locator that proves the page drew.
+    if (/^\s*(?:async\s+)?(?:function\s+\w+\s*|const\s+\w+\s*=\s*(?:async\s*)?)\(\s*[^,)]+,\s*[^,)]+,\s*ready\b/.test(lines[i])) readyThird.add(name);
+    // A one-line arrow (`const q = (s) => s.getByRole(...)`) has no body to scan: it is not a navigation.
+    if (/=>/.test(lines[i]) && !/[{(]\s*$/.test(lines[i].trim())) continue;
     const indent = /^\s*/.exec(lines[i])![0].length;
     for (let k = i + 1; k < lines.length; k++) {
       const ind = /^\s*/.exec(lines[k])![0].length;
@@ -432,11 +446,12 @@ export function vacuousSites(src: string): { line: number; site: string }[] {
     }
     if (call.test(text) && !/^(?:await\s+)?(?:function|async)/.test(text)) {
       // A `ready` locator handed to the helper is the positive wait.
-      const args = text.slice(text.indexOf("(") + 1);
       known.add(who);
       const a = splitArgs(text);
-      // `open(page, "/me", ready)`: the third argument; `openEntry(page, ready)`: a second one that is a locator.
-      if (isContentReady(a[2]) || (/\b(?:getBy\w+|locator|ready)\b/.test(a[1] ?? "") && isContentReady(a[1]))) stale.delete(who);
+      const callee = /^(?:await\s+)?(\w+)\(/.exec(text)?.[1] ?? "";
+      // `open(page, "/me", ready)`: the third argument, only for a helper that documents it; `openEntry(page, ready)`:
+      // a second one that is a locator.
+      if ((readyThird.has(callee) && isContentReady(a[2])) || (/\b(?:getBy\w+|locator|ready)\b/.test(a[1] ?? "") && isContentReady(a[1]))) stale.delete(who);
       else stale.set(who, line);
       continue;
     }
@@ -596,6 +611,32 @@ describe("no negative check straight after a navigation", () => {
     // Word boundaries: `locator` inside a longer name is not a locator; a heading named in a regex is.
     expect(/\b(?:getBy\w+|locator|ready)\b/.test("abclocatorxyz")).toBe(false);
     expect(/\b(?:getBy\w+|locator|ready)\b/.test("page.getByText")).toBe(true);
+  });
+
+  it("CONTROL (second re-gate of #1310): only open() and a declared `ready` helper take a ready third argument; a one-line arrow is no navigation; a chain from a landmark is content", () => {
+    const neg = `await expect(page.getByText("x")).toHaveCount(0);\n`;
+    // code-event-no-mobile:127 and round-code-certify:167 - ANOTHER helper's third argument is not a ready.
+    expect(vacuousNegatives(`async function visit(page: Page, path: string) {\n  await page.goto(path);\n}\nawait visit(page, "/a", page.getByText("Prizes"));\n${neg}`)).toEqual([5]);
+    expect(vacuousNegatives(`async function as(page: Page, base: string, ids: string) {\n  await page.goto(base);\n}\nawait as(page, baseURL!, ids.code);\n${neg}`)).toEqual([5]);
+    // ...but a helper that DECLARES a third parameter named ready is one.
+    expect(vacuousNegatives(`async function visit(page: Page, path: string, ready: Locator) {\n  await page.goto(path);\n  await expect(ready).toBeVisible();\n}\nawait visit(page, "/a", page.getByText("Prizes"));\n${neg}`)).toEqual([]);
+    // closing-a-round: a one-line arrow that only builds a locator is not a navigation, whatever follows it.
+    expect(
+      vacuousNegatives(`const question = (section: Locator) => section.getByRole("group", { name: "Close?" });\nawait page.goto("/a");\nawait expect(page.getByText("y")).toBeVisible();\nawait expect(question(section)).toHaveCount(0);\nawait question(section).click();\nawait open(page, "/b");\n`),
+    ).toEqual([]);
+    // ...and the arrow is not mistaken for a helper that navigates: a call to it is no navigation.
+    expect(
+      vacuousNegatives(`const question = (s: Locator) => s.getByRole("group");\nawait page.goto("/a");\nawait expect(page.getByText("y")).toBeVisible();\nawait question(section).hover();\nawait expect(page.getByText("x")).toHaveCount(0);\n`),
+    ).toEqual([]);
+    // organizer-teesheet:118,135 - a ready that CHAINS from main is content, a bare main is not.
+    expect(vacuousNegatives(`await open(member, "/me", member.locator("main").getByText(/your card/i).first());\nawait expect(member.locator("main")).not.toContainText(/Group/);\n`)).toEqual([]);
+    expect(vacuousNegatives(`await open(member, "/me", member.locator("main").first());\nawait expect(member.locator("main")).not.toContainText(/Group/);\n`)).toEqual([2]);
+    expect(isBareChain('page.locator("main")')).toBe(true);
+    expect(isBareChain('page.locator("main").first()')).toBe(true);
+    expect(isBareChain('page.locator("main").getByText("x")')).toBe(false);
+    // The same for a visibility wait and a waitFor.
+    expect(vacuousNegatives(`await page.goto("/a");\nawait expect(page.locator("main").getByText("x")).toBeVisible();\n${neg}`)).toEqual([]);
+    expect(vacuousNegatives(`await page.goto("/a");\nawait page.locator("main").getByText("x").waitFor();\n${neg}`)).toEqual([]);
   });
 
   it("e2e/** holds no negative check straight after a navigation beyond the exempt list (per SITE)", () => {
