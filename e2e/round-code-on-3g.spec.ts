@@ -303,7 +303,7 @@ test.describe("a round code on slow 3G", () => {
       await expect(pad).toBeEnabled({ timeout: 60_000 });
       const cardLive = Date.now() - t;
       // The claim's answer can still be closing when the pad wakes; weigh it once it has.
-      await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+      await page.waitForLoadState("load", { timeout: 10_000 }).catch(() => {});
       const w = net.weighed();
 
       console.log(

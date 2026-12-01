@@ -56,7 +56,7 @@ type Head = {
 
 async function head(page: Page, path: string): Promise<Head> {
   const res = await page.goto(path, { waitUntil: "domcontentloaded" });
-  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+  await page.waitForLoadState("load", { timeout: 15_000 }).catch(() => {});
   const read = await page.evaluate(() => {
     const meta = (sel: string) => document.querySelector<HTMLMetaElement>(sel)?.content?.trim() ?? "";
     const og: Record<string, string> = {};

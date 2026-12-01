@@ -30,7 +30,7 @@ function asStored(page: Page, file: string) {
 async function open(page: Page, path: string, width: number, height: number) {
   await page.setViewportSize({ width, height });
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  await page.waitForLoadState("load");
 }
 
 /** Where the fixed tab bar starts — the bottom of the first screen. */

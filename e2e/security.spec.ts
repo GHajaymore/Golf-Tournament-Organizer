@@ -265,7 +265,7 @@ test("what a person types is text wherever it is drawn — a name, a title, a cl
     const trail: string[] = [];
     for (const path of paths) {
       const res = await page.goto(path, { waitUntil: "domcontentloaded" }).catch(() => null);
-      await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+      await page.waitForLoadState("load", { timeout: 15_000 }).catch(() => {});
       if (!res || res.status() >= 500) faults.push(`${who} ${path}: answered ${res?.status() ?? "nothing"} — a hostile name broke the screen`);
       const seen = await page.evaluate((mark) => ({
         ran: (window as unknown as { __xss?: string }).__xss ?? "",

@@ -129,7 +129,7 @@ test("Viewing as a player takes the organizer screens away and keeps the switch 
     await signIn(context, baseURL!, club, event.id);
     const open = async (path: string) => {
       await page.goto(`${path}?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await page.waitForLoadState("load").catch(() => {});
     };
     const preview = async () => (await context.cookies()).find((c) => c.name === "ng_preview_player")?.value ?? null;
 

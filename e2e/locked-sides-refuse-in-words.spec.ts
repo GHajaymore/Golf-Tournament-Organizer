@@ -95,7 +95,7 @@ test("each control behind a locked side, pressed on a screen drawn before the lo
     ]);
     const open = async (path: string) => {
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await page.waitForLoadState("load").catch(() => {});
     };
     const teamsPath = `/teams?round=${stage.id}`;
     const REFUSED = "Locked because the tournament is live. Make a committee correction to change teams.";

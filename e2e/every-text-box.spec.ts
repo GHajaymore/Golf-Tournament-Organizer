@@ -491,7 +491,7 @@ const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const short = (s: string) => (s.length > 40 ? `${s.slice(0, 18)}…(${s.length} chars)` : s);
 
 async function settle(page: Page) {
-  await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+  await page.waitForLoadState("load", { timeout: 8_000 }).catch(() => {});
 }
 
 async function open(page: Page, path: string) {

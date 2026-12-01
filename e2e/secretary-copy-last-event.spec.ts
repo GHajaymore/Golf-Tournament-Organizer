@@ -34,7 +34,7 @@ const WALKED = ["desktop", "phone"];
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForLoadState("load").catch(() => {});
 }
 
 test.describe.configure({ timeout: 240_000 });

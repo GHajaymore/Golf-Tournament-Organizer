@@ -96,7 +96,7 @@ async function asOrganizer(page: Page, baseURL: string | undefined, eventId: str
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForLoadState("load").catch(() => {});
 }
 
 /** A stranger with the address and nothing else. */

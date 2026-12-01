@@ -135,7 +135,6 @@ test.describe("the secretary approves and declines guests who entered themselves
     const askedA = await prisma.player.findFirstOrThrow({ where: { eventId: netEventId, name: lower } });
     expect(askedA, "a guest entry in an auto-mode event").toMatchObject({ status: "pending", standing: "guest" });
     await guestA.page.getByRole("button", { name: GUEST_WORDS.checkNow }).click();
-    await guestA.page.waitForLoadState("networkidle").catch(() => {});
     await expect(guestA.page.getByTestId("guest-waiting"), "still waiting after Check now in auto mode").toBeVisible();
     expect((await prisma.player.findUniqueOrThrow({ where: { id: askedA.id } })).status, "auto mode confirmed a guest").toBe("pending");
 

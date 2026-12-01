@@ -40,7 +40,7 @@ test.afterAll(async () => {
 
 async function inbox(page: Page, path: string) {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForLoadState("load").catch(() => {});
   expect(new URL(page.url()).pathname, `${path} was not opened — not signed in?`).toBe(path);
   const gotIt = page.getByRole("button", { name: "Got it" });
   if (await gotIt.count()) await gotIt.click();
