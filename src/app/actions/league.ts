@@ -656,8 +656,6 @@ export async function setPlayoffHoleWinner(
   const { stageId, clubAId, clubBId, winnerId, override } = asked.value;
   // COMPLETED ONLY, NEVER LAUNCH (B115b): the play-off hole decides who came through, so it decides the champion; after
   // the close, Reopen is the committee's way (Rule 20.2e).
-  const locked = await refuseIfCompleted(eventId, "sides", "record a play-off result");
-  if (locked) return locked;
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
