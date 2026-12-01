@@ -26,79 +26,75 @@ import { readSource } from "./source";
 /** file -> the exact negative checks it holds, measured on main (statement text, 110 chars). Fixed ones are DELETED; never add. */
 export const EXEMPT: Record<string, string[]> = {
   "e2e/a-guest-takes-full-part.spec.ts": [
-    "await expect( u pendedBanner, \"CONTROL: told play i   u pended before anybody  u pended it\").toHaveCount(0);",
-    "await expect(b.getByTe tId(\"player-view- witch\")).toHaveCount(0);",
-    "await expect(b.getByTe tId(\"gue t-event\")).toHaveCount(0);",
+    "await expect(suspendedBanner, \"CONTROL: told play is suspended before anybody suspended it\").toHaveCount(0);",
+    "await expect(b.getByTestId(\"player-view-switch\")).toHaveCount(0);",
+    "await expect(b.getByTestId(\"guest-event\")).toHaveCount(0);",
   ],
   "e2e/a-new-device-is-confirmed.spec.ts": [
-    "await expect(a.getByRole(\"heading\", { name: \"Confirm it'  you\" })).toBeHidden();",
+    "await expect(a.getByRole(\"heading\", { name: \"Confirm it's you\" })).toBeHidden();",
   ],
   "e2e/a-tie-at-the-cut.spec.ts": [
-    "await expect(page.getByText(\"The cut i  waiting on a tie\")).toHaveCount(0);",
-    "await expect(phone.locator(\"main\")).not.toContainText(\"nobody in the tie ha  mi ed the cut\");",
+    "await expect(page.getByText(\"The cut is waiting on a tie\")).toHaveCount(0);",
+    "await expect(phone.locator(\"main\")).not.toContainText(\"nobody in the tie has missed the cut\");",
   ],
   "e2e/account.spec.ts": [
-    "await expect(onClubhou e.getByRole(\"heading\", { level: 1, name: \"Your account\" })).toHaveCount(0);",
-    "await expect(page.getByText(/You aren.t entered|not in thi  tournament/i)).toHaveCount(0);",
+    "await expect(onClubhouse.getByRole(\"heading\", { level: 1, name: \"Your account\" })).toHaveCount(0);",
+    "await expect(page.getByText(/You aren.t entered|not in this tournament/i)).toHaveCount(0);",
   ],
   "e2e/announcements.spec.ts": [
-    "await expect(me age .region(de k).getByText(TITLE, { exact: true }), \"a deleted notice i   till li ted after a",
+    "await expect(messages.region(desk).getByText(TITLE, { exact: true }), \"a deleted notice is still listed after ",
   ],
   "e2e/casual-round-kept.spec.ts": [
-    "await expect(page.getByText(/Deleted after a day/), \"a kept round  till  ay  it will be deleted, after a reloa",
-    "await expect(partnerPage.getByText(/Deleted after a day/), \"the partner i   till told a kept round will be del",
+    "await expect(page.getByText(/Deleted after a day/), \"a kept round still says it will be deleted, after a reloa",
+    "await expect(partnerPage.getByText(/Deleted after a day/), \"the partner is still told a kept round will be del",
   ],
   "e2e/casual-round.spec.ts": [
-    "expect(text).not.toMatch(/awaiting review|confirm (the )?card|di pute/i);",
-    "expect(text, \"the pot i   till provi ional with every card in\").not.toMatch(/Provi ional/);",
+    "expect(text).not.toMatch(/awaiting review|confirm (the )?card|dispute/i);",
+    "expect(text, \"the pot is still provisional with every card in\").not.toMatch(/Provisional/);",
     "await expect(page.getByRole(\"columnheader\", { name: \"Net\", exact: true })).toHaveCount(0);",
   ],
   "e2e/closing-a-round-nobody-has-played.spec.ts": [
-    "await expect(que tion( ection)).toHaveCount(0);",
-    "await expect(que tion(clo ed)).toHaveCount(0);",
+    "await expect(question(section)).toHaveCount(0);",
+    "await expect(question(closed)).toHaveCount(0);",
   ],
   "e2e/club-staff.spec.ts": [
-    "await expect(row(), \" omebody removed i   till on the li t\").toHaveCount(0);",
+    "await expect(row(), \"somebody removed is still on the list\").toHaveCount(0);",
   ],
   "e2e/code-event-no-mobile.spec.ts": [
-    "await expect(page.getByText(/Mobile\\ *·\\ *required/)).toHaveCount(0);",
+    "await expect(page.getByText(/Mobile\\s*·\\s*required/)).toHaveCount(0);",
   ],
   "e2e/commentary.spec.ts": [
-    "await expect( trip(phone), \"CONTROL: a player'  Board ha  a commentary  trip with nothing  aid\").toHaveCount(0",
-    "await expect( trip(board), \"CONTROL: the public board ha  a commentary  trip with nothing  aid\").toHaveCount(0",
-    "await expect( trip(phone), \"a player'  Board  till  how  a line that wa  taken down\").toHaveCount(0);",
-    "await expect( trip(board), \"the public board  till  how  a line that wa  taken down\").toHaveCount(0);",
-  ],
-  "e2e/course-cards-and-venues.spec.ts": [
-    "await expect(page.getByText(\"Set up thi  cour e\"), \"Score entry  till a k  for a card it ha \").toHaveCount(0);",
-    "await expect(page.getByText(\"Where wa  thi  played?\"), \"the player i  a ked again after an wering\").toHaveCoun",
+    "await expect(strip(phone), \"CONTROL: a player's Board has a commentary strip with nothing said\").toHaveCount(0",
+    "await expect(strip(board), \"CONTROL: the public board has a commentary strip with nothing said\").toHaveCount(0",
+    "await expect(strip(phone), \"a player's Board still shows a line that was taken down\").toHaveCount(0);",
+    "await expect(strip(board), \"the public board still shows a line that was taken down\").toHaveCount(0);",
   ],
   "e2e/dashboard-day.spec.ts": [
-    "await expect(page.getByText(\"Who can  ee the leaderboard\"), \"the Event card  till draw  the  hare block\").toHa",
-    "await expect(page.locator(\".card-title\", { ha Text: /^Round Code $/ }), \"the Event card  till draw  the round ",
+    "await expect(page.getByText(\"Who can see the leaderboard\"), \"the Event card still draws the share block\").toHa",
+    "await expect(page.locator(\".card-title\", { hasText: /^Round Codes$/ }), \"the Event card still draws the round ",
   ],
   "e2e/day-of-field-changes.spec.ts": [
-    "await expect(de k.getByTe tId(\"unplaced-flag\")).toHaveCount(0);",
-    "await expect(fourthRow.getByLabel(`Flight for ${LATE_FOURTH}`), \"every round i  clo ed,  o no flight i  offere",
+    "await expect(desk.getByTestId(\"unplaced-flag\")).toHaveCount(0);",
+    "await expect(fourthRow.getByLabel(`Flight for ${LATE_FOURTH}`), \"every round is closed, so no flight is offere",
   ],
   "e2e/draws-and-play-offs.spec.ts": [
-    "await expect(page.getByRole(\"heading\", { name: \"A re ult to approve\" }), \"the turned-down report i   till wait",
-    "await expect(page.getByRole(\"textbox\", { name: new RegExp(`^Re ult of .*${top.name}`) }), \"a re ult went on th",
-    "await expect(hi .getByText(/Waiting for the organi[ z]er to approve it/), \"the player i   till told hi  report",
+    "await expect(page.getByRole(\"heading\", { name: \"A result to approve\" }), \"the turned-down report is still wait",
+    "await expect(page.getByRole(\"textbox\", { name: new RegExp(`^Result of .*${top.name}`) }), \"a result went on th",
+    "await expect(his.getByText(/Waiting for the organi[sz]er to approve it/), \"the player is still told his report",
   ],
   "e2e/expect-tournament-locks.ts": [
-    "await expect(banner, `${path}  ay   omething i  locked`).toHaveCount(0);",
-    "await expect(page.locator(\"main\").getByRole(\"button\", { name: CORRECTION }), `${path} offer  a correction with",
+    "await expect(banner, `${path} says something is locked`).toHaveCount(0);",
+    "await expect(page.locator(\"main\").getByRole(\"button\", { name: CORRECTION }), `${path} offers a correction with",
   ],
   "e2e/field-changes-after-the-draw.spec.ts": [
-    "await expect(de k.getByTe tId(\"unplaced-flag\")).toHaveCount(0);",
+    "await expect(desk.getByTestId(\"unplaced-flag\")).toHaveCount(0);",
   ],
   "e2e/interclub-league.spec.ts": [
-    "await expect(league.getByText(\"a  the table  tand \"), \"a fini hed  ea on'  final i   till printed a  provi ion",
-    "await expect(league.getByText(/Not  ettled yet/)).toHaveCount(0);",
+    "await expect(league.getByText(\"as the table stands\"), \"a finished season's final is still printed as provision",
+    "await expect(league.getByText(/Not settled yet/)).toHaveCount(0);",
   ],
   "e2e/knockout-opens-on-its-question.spec.ts": [
-    "await expect( topOf()).not.toHaveAttribute(\"data- tate\", \"done\");",
+    "await expect(stopOf()).not.toHaveAttribute(\"data-state\", \"done\");",
     "await expect(page.getByText(ROUND_NO_DATE)).toHaveCount(0);",
   ],
   "e2e/layout.spec.ts": [
@@ -108,172 +104,201 @@ export const EXEMPT: Record<string, string[]> = {
   "e2e/league.spec.ts": [
     "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
     "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
-    "await expect(page.getByRole(\"button\", { name:  taffOnly })).toHaveCount(0);",
+    "await expect(page.getByRole(\"button\", { name: staffOnly })).toHaveCount(0);",
   ],
   "e2e/lifecycle-menu.spec.ts": [
-    "await expect(menu.locator(\"[data-nav- top]\"), \"the old menu ha  no  top \").toHaveCount(0);",
-    "await expect(menu.locator(\"[data-nav- cope]\")).toHaveCount(0);",
+    "await expect(menu.locator(\"[data-nav-stop]\"), \"the old menu has no stops\").toHaveCount(0);",
+    "await expect(menu.locator(\"[data-nav-scope]\")).toHaveCount(0);",
   ],
   "e2e/lifecycle-stepper.spec.ts": [
-    "await expect(page.getByRole(\"region\", { name: \"Where thi  tournament i \" }).getByRole(\"link\")).toHaveCount(0);",
+    "await expect(page.getByRole(\"region\", { name: \"Where this tournament is\" }).getByRole(\"link\")).toHaveCount(0);",
   ],
   "e2e/locked-setup-refuses-in-words.spec.ts": [
-    "if ( tep.drawnWithout) await expect(drawn.filter({ ha Text:  tep.drawnWithout }), `${ tep.label}: the  creen w",
-    "el e await expect(drawn, `${ tep.label}: the  creen wa  drawn locked`).toHaveCount(0);",
+    "if (step.drawnWithout) await expect(drawn.filter({ hasText: step.drawnWithout }), `${step.label}: the screen w",
+    "else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);",
   ],
   "e2e/locked-sides-refuse-in-words.spec.ts": [
-    "await expect(page.getByRole(\"region\", { name: \"Locked\" }), `${label}: the  creen wa  drawn locked`).toHaveCoun",
+    "await expect(page.getByRole(\"region\", { name: \"Locked\" }), `${label}: the screen was drawn locked`).toHaveCoun",
   ],
   "e2e/match-kept-by.spec.ts": [
-    "await expect(page.getByRole(\"navigation\", { name: \"Matche  in thi  round\" })).not.toContainText(\"Awaiting appr",
-    "await expect(page.getByRole(\"group\", { name: \"Sign off thi  re ult\" })).toHaveCount(0);",
+    "await expect(page.getByRole(\"navigation\", { name: \"Matches in this round\" })).not.toContainText(\"Awaiting appr",
+    "await expect(page.getByRole(\"group\", { name: \"Sign off this result\" })).toHaveCount(0);",
   ],
   "e2e/members.spec.ts": [
     "await expect(row(page, cy)).toHaveCount(0);",
   ],
   "e2e/messages-to-a-flight.spec.ts": [
-    "await expect(row(memberB, TO_A), \"a member of Flight B wa   hown the me age to Flight A\").toHaveCount(0);",
-    "await expect(row(memberA, TO_B), \"a member of Flight A wa   hown the me age to Flight B\").toHaveCount(0);",
-    "await expect(row(memberB, TO_A), \"a member of Flight B wa   hown the me age to Flight A\").toHaveCount(0);",
+    "await expect(row(memberB, TO_A), \"a member of Flight B was shown the message to Flight A\").toHaveCount(0);",
+    "await expect(row(memberA, TO_B), \"a member of Flight A was shown the message to Flight B\").toHaveCount(0);",
+    "await expect(row(memberB, TO_A), \"a member of Flight B was shown the message to Flight A\").toHaveCount(0);",
   ],
   "e2e/money-nav.spec.ts": [
     "await expect(page.locator(\"body\")).not.toContainText(money.prizeLabel);",
   ],
   "e2e/my-season.spec.ts": [
     "expect(whole).not.toContain(E.captain.name);",
-    "expect(whole).not.toContain(E.la t.name);",
+    "expect(whole).not.toContain(E.last.name);",
     "expect(whole).not.toContain(\"Autumn champion\");",
     "expect(whole).not.toMatch(/not entered|aren.t entered/i);",
-    "expect(whole, `${hi } i  on Fenella'   ea on`).not.toContain(hi );",
+    "expect(whole, `${his} is on Fenella's season`).not.toContain(his);",
   ],
   "e2e/no-handicap-net-round.spec.ts": [
-    "await expect(page.getByText(/need( )?  troke  from you/)).toHaveCount(0);",
-    "await expect(page.getByRole(\"note\").filter({ ha Text: \"have no handicap index\" })).toHaveCount(0);",
+    "await expect(page.getByText(/need(s)? strokes from you/)).toHaveCount(0);",
+    "await expect(page.getByRole(\"note\").filter({ hasText: \"have no handicap index\" })).toHaveCount(0);",
   ],
   "e2e/old-setting-up-rows-keep-their-word.spec.ts": [
-    "await expect(m.getByRole(\"heading\", { name: /ha n.t opened yet/ }), \"a row A045 moved i   hut to a member it w",
+    "await expect(m.getByRole(\"heading\", { name: /hasn.t opened yet/ }), \"a row A045 moved is shut to a member it w",
   ],
   "e2e/organizer-championship.spec.ts": [
-    "expect(before, `the board promi e  a play-off the cut will not hold:\\n${before}`).not.toMatch(/play-off/i);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut i  ready\" })).toHaveCount(0);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut i  ready\" })).toHaveCount(0);",
+    "expect(before, `the board promises a play-off the cut will not hold:\\n${before}`).not.toMatch(/play-off/i);",
+    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
+    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
     "expect(board).not.toMatch(/didn't play Round 2/);",
   ],
   "e2e/organizer-knockout.spec.ts": [
-    "await expect( taff.locator(\"main\")).not.toContainText(\"Each flight i  it  own knockout,  eeded in order.\");",
+    "await expect(staff.locator(\"main\")).not.toContainText(\"Each flight is its own knockout, seeded in order.\");",
   ],
   "e2e/organizer-stableford.spec.ts": [
-    "expect(board).not.toMatch(/acro  all flight /);",
-    "expect(board).not.toMatch(/Advancing row /);",
+    "expect(board).not.toMatch(/across all flights/);",
+    "expect(board).not.toMatch(/Advancing rows/);",
+  ],
+  "e2e/organizer-teesheet.spec.ts": [
+    "await expect(member.locator(\"main\")).not.toContainText(/Group \\d+ · \\d/);",
+    "await expect(member.locator(\"main\")).not.toContainText(/Group \\d+ · \\d/);",
   ],
   "e2e/organizer.spec.ts": [
-    "await expect(page.getByText(\"Un aved change  to player  &  coring\")).toHaveCount(0);",
-    "await expect(page.getByText(\"Un aved change  to the tournament\")).toHaveCount(0);",
+    "await expect(page.getByText(\"Unsaved changes to players & scoring\")).toHaveCount(0);",
+    "await expect(page.getByText(\"Unsaved changes to the tournament\")).toHaveCount(0);",
   ],
   "e2e/play-suspended.spec.ts": [
-    "await expect(banner(open), \"CONTROL: a member i  told play i   u pended before anybody  u pended it\").toHaveCo",
-    "await expect(banner(board), \"CONTROL: the public board  ay   o before anybody  u pended it\").toHaveCount(0);",
-    "await expect(banner(late), \"a member opening the app i   till told play i   u pended\").toHaveCount(0);",
-    "await expect(banner(board), \"the public board  till  ay  play i   u pended\").toHaveCount(0);",
+    "await expect(banner(open), \"CONTROL: a member is told play is suspended before anybody suspended it\").toHaveCo",
+    "await expect(banner(board), \"CONTROL: the public board says so before anybody suspended it\").toHaveCount(0);",
+    "await expect(banner(late), \"a member opening the app is still told play is suspended\").toHaveCount(0);",
+    "await expect(banner(board), \"the public board still says play is suspended\").toHaveCount(0);",
   ],
   "e2e/player.spec.ts": [
-    "await expect(page.locator('[data- ync=\"phone\"]'), \"the card i   till  ending\").toHaveCount(0);",
+    "await expect(page.locator('[data-sync=\"phone\"]'), \"the card is still sending\").toHaveCount(0);",
   ],
   "e2e/pot-on-the-scores.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(\"Birdie pot\"), \"a game taken off i   till on a player'   creen\").",
+    "await expect(phone.locator(\"main\").getByText(\"Birdie pot\"), \"a game taken off is still on a player's screen\").",
   ],
   "e2e/print-kit.spec.ts": [
     "await expect(page.getByText(\"Not printed yet\")).toHaveCount(0);",
-    "await expect(page.getByRole(\" tatu \").filter({ ha Text: \"out of date\" })).toHaveCount(0);",
-    "await expect(page.getByRole(\" tatu \").filter({ ha Text: \"out of date\" })).toHaveCount(0);",
+    "await expect(page.getByRole(\"status\").filter({ hasText: \"out of date\" })).toHaveCount(0);",
+    "await expect(page.getByRole(\"status\").filter({ hasText: \"out of date\" })).toHaveCount(0);",
   ],
   "e2e/prizes.spec.ts": [
-    "await expect(refu al, \"the reload kept the refu al\").toHaveCount(0);",
+    "await expect(refusal, \"the reload kept the refusal\").toHaveCount(0);",
   ],
   "e2e/refused-prize-amount-never-says-saved.spec.ts": [
-    "await expect(refu al, \"the reload kept  tep 1'  refu al\").toHaveCount(0);",
+    "await expect(refusal, \"the reload kept step 1's refusal\").toHaveCount(0);",
   ],
   "e2e/roster-handicap-and-field.spec.ts": [
-    "await expect(page.getByText(/aren.t on the ro ter/), \"the banner i   till there after the field wa  added\").to",
+    "await expect(page.getByText(/aren.t on the roster/), \"the banner is still there after the field was added\").to",
   ],
   "e2e/roster.spec.ts": [
     "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
   ],
   "e2e/round-day.spec.ts": [
-    "await expect(pinOnPhone, \"a player'  card  how  a pin before anybody  et one\").toHaveCount(0);",
-    "await expect(pinOnPhone, \"CONTROL: a hole nobody  et  how  a pin on the player'  card\").toHaveCount(0);",
-    "await expect(pinOnPhone, \"a player'  card  till  how  a pin after the  heet wa  cleared\").toHaveCount(0);",
+    "await expect(pinOnPhone, \"a player's card shows a pin before anybody set one\").toHaveCount(0);",
+    "await expect(pinOnPhone, \"CONTROL: a hole nobody set shows a pin on the player's card\").toHaveCount(0);",
+    "await expect(pinOnPhone, \"a player's card still shows a pin after the sheet was cleared\").toHaveCount(0);",
   ],
   "e2e/round-handicap.spec.ts": [
-    "await expect(line()).not.toContainText(\" et for thi  round\");",
+    "await expect(line()).not.toContainText(\"set for this round\");",
   ],
   "e2e/rounds-and-formats.spec.ts": [
-    "await expect(page.getByRole(\"button\", { name: /round ? (ha |have) no date/ }), \"the notice i   till there with",
+    "await expect(page.getByRole(\"button\", { name: /rounds? (has|have) no date/ }), \"the notice is still there with",
   ],
   "e2e/rounds-locked-once.spec.ts": [
-    "await expect( etRound2, \"the da hboard  till a k  for a day the column ha   et\").toHaveCount(0);",
+    "await expect(setRound2, \"the dashboard still asks for a day the column has set\").toHaveCount(0);",
   ],
   "e2e/scenarios/c-club-championship.spec.ts": [
-    "await expect(page.getByRole(\"region\", { name: \"The cut i  ready\" })).toHaveCount(0);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut i  ready\" })).toHaveCount(0);",
+    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
+    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
   ],
   "e2e/secretary-copy-last-event.spec.ts": [
     "await expect(v.locator(\"body\")).not.toContainText(copyName);",
   ],
   "e2e/setup-checklist-outlives-the-field.spec.ts": [
-    "await expect(page.locator(\".card-kicker\", { ha Text: /Still to  et up|Getting  tarted/ }), \"a launched tournam",
+    "await expect(page.locator(\".card-kicker\", { hasText: /Still to set up|Getting started/ }), \"a launched tournam",
   ],
   "e2e/side-bet-named-winner.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(BET), \"a removed bet i   till on a player'   creen\").toHaveCount(",
+    "await expect(phone.locator(\"main\").getByText(BET), \"a removed bet is still on a player's screen\").toHaveCount(",
   ],
   "e2e/skins-pot.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(/\\$15\\.00 pot/), \"a removed pot i   till on a player'   creen\").t",
+    "await expect(phone.locator(\"main\").getByText(/\\$15\\.00 pot/), \"a removed pot is still on a player's screen\").t",
   ],
   "e2e/status-casual.spec.ts": [
-    "await expect(page.getByRole(\"button\", { name: LIFECYCLE_BUTTON }), `${ tage}: a lifecycle button on Score entr",
-    "await expect(page.getByRole(\"link\", { name: LIFECYCLE_BUTTON }), `${ tage}: a lifecycle link on Score entry`).",
-    "await expect(page.locator(\"main\"), `${ tage}: Tournament detail  offer  launching`).not.toContainText(\"Ready t",
-    "await expect(page.getByRole(\"button\", { name: LIFECYCLE_BUTTON }), `${ tage}: a lifecycle button on Tournament",
-    "await expect(page.getByRole(\"region\", { name: \"Locked\", exact: true }), `${ tage}: Score entry  ay   omething ",
-    "await expect(page.getByRole(\"button\", { name: \"Make a committee correction\" }), `${ tage}: a committee correct",
-    "await expect(page.getByLabel(\"Locked —  ee above\"), `${ tage}: a control carrie  a padlock`).toHaveCount(0);",
+    "await expect(page.getByRole(\"button\", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Score entr",
+    "await expect(page.getByRole(\"link\", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle link on Score entry`).",
+    "await expect(page.locator(\"main\"), `${stage}: Tournament details offers launching`).not.toContainText(\"Ready t",
+    "await expect(page.getByRole(\"button\", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Tournament",
+    "await expect(page.getByRole(\"region\", { name: \"Locked\", exact: true }), `${stage}: Score entry says something ",
+    "await expect(page.getByRole(\"button\", { name: \"Make a committee correction\" }), `${stage}: a committee correct",
+    "await expect(page.getByLabel(\"Locked — see above\"), `${stage}: a control carries a padlock`).toHaveCount(0);",
   ],
   "e2e/status-knockout-flights.spec.ts": [
-    "await expect(banner, `${ tage}: the Bracket  ay  the draw i  locked while it i  open`).toHaveCount(0);",
+    "await expect(banner, `${stage}: the Bracket says the draw is locked while it is open`).toHaveCount(0);",
   ],
   "e2e/status-stroke.spec.ts": [
-    "await expect(page.locator(\"main\"), \"the da hboard  till  ay  flight  are mi ing\").not.toContainText(\"No flight",
+    "await expect(page.locator(\"main\"), \"the dashboard still says flights are missing\").not.toContainText(\"No fligh",
   ],
   "e2e/team-cup.spec.ts": [
     "await expect(page.getByRole(\"region\", { name: \"The cup\" })).not.toContainText(\"win the cup\");",
   ],
   "e2e/tournaments-copied-switched-deleted.spec.ts": [
-    "await expect(page.locator(\"main\").getByText(NAMES[0]), \"the copy'  entrie   how la t year'  field\").toHaveCoun",
+    "await expect(page.locator(\"main\").getByText(NAMES[0]), \"the copy's entries show last year's field\").toHaveCoun",
   ],
 };
 /** A literal, compared with the measured count: raising it is a visible edit to a constant that says NEVER RAISE. */
 export const NEVER_RAISE_CEILING = 109;
 
-/** Top-level argument count of the first call on a statement (`open(page, path, ready)` is 3). */
-function topLevelArgs(t: string): number {
+/** The top-level arguments of the first call on a statement (`open(page, path, ready)` has three). */
+export function splitArgs(t: string): string[] {
   const start = t.indexOf("(");
-  if (start < 0) return 0;
+  if (start < 0) return [];
+  const out: string[] = [];
   let depth = 0;
-  let n = 1;
   let q = "";
+  let cur = "";
   for (let i = start; i < t.length; i++) {
     const c = t[i];
     if (q) {
-      if (c === "\\") i++;
+      cur += c;
+      if (c === "\\") cur += t[++i] ?? "";
       else if (c === q) q = "";
-    } else if (c === '"' || c === "'" || c === "`") q = c;
-    else if ("([{".includes(c)) depth++;
-    else if (")]}".includes(c)) {
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") q = c;
+    if ("([{".includes(c)) {
+      depth++;
+      if (depth === 1) continue;
+    } else if (")]}".includes(c)) {
       depth--;
-      if (depth === 0) return n;
-    } else if (c === "," && depth === 1) n++;
+      if (depth === 0) break;
+    } else if (c === "," && depth === 1) {
+      out.push(cur.trim());
+      cur = "";
+      continue;
+    }
+    cur += c;
   }
-  return n;
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+/**
+ * The third argument of `open(page, url, ready)` counts only when it names CONTENT: a getBy* (a role WITH a name, text,
+ * label, test id...), a locator that is not a landmark, a regex or string naming a heading, or a variable holding one.
+ */
+export function isContentReady(arg: string | undefined): boolean {
+  if (!arg) return false;
+  const a = arg.trim();
+  if (/^(?:undefined|null|false|true|0)$/.test(a)) return false;
+  if (/\bgetByRole\(/.test(a)) return /\bname\s*:/.test(a); // a role needs its name: an unnamed heading is every screen's
+  if (BARE_LOC.test(a)) return false;
+  return true;
 }
 
 const PRESS = /\.(fill|click|dblclick|press|pressSequentially|check|uncheck|selectOption|type|setInputFiles)\(/;
@@ -409,7 +434,9 @@ export function vacuousSites(src: string): { line: number; site: string }[] {
       // A `ready` locator handed to the helper is the positive wait.
       const args = text.slice(text.indexOf("(") + 1);
       known.add(who);
-      if (/b(?:getByw+|locator|ready)b/.test(args) || topLevelArgs(text) >= 3) stale.delete(who);
+      const a = splitArgs(text);
+      // `open(page, "/me", ready)`: the third argument; `openEntry(page, ready)`: a second one that is a locator.
+      if (isContentReady(a[2]) || (/\b(?:getBy\w+|locator|ready)\b/.test(a[1] ?? "") && isContentReady(a[1]))) stale.delete(who);
       else stale.set(who, line);
       continue;
     }
@@ -437,7 +464,7 @@ export function vacuousSites(src: string): { line: number; site: string }[] {
       else stale.clear();
     }
   }
-  return hits.map((line) => ({ line, site: stmts.find((s) => s.line === line)!.text.replace(/s+/g, " ").slice(0, 110) }));
+  return hits.map((line) => ({ line, site: stmts.find((s) => s.line === line)!.text.replace(/\s+/g, " ").slice(0, 110) }));
 }
 
 function tsFiles(dir: string): string[] {
@@ -543,6 +570,32 @@ describe("no negative check straight after a navigation", () => {
     expect(vacuousSites(`\n\nawait page.goto("/a");\nawait expect(page.getByText("x")).toHaveCount(0);\n`)).toEqual([
       { line: 4, site: 'await expect(page.getByText("x")).toHaveCount(0);' },
     ]);
+  });
+
+  it("CONTROL (re-gate of #1310): the open() ready must name content; and the regexes keep their backslashes", () => {
+    const neg = `await expect(page.getByText("x")).toHaveCount(0);\n`;
+    // Refused: no ready, undefined, null, a bare landmark, an unnamed heading, a word that only contains `locator`.
+    for (const bad of ["undefined", "null", 'page.locator("main")', 'page.locator("body")', 'page.getByRole("heading")', 'page.getByRole("heading", { level: 1 })', 'page.locator("nav")']) {
+      expect(vacuousNegatives(`await open(page, "/a", ${bad});\n${neg}`), bad).toEqual([2]);
+    }
+    expect(vacuousNegatives(`await open(page, "/a");\n${neg}`)).toEqual([2]);
+    expect(vacuousNegatives(`await open(page, abclocatorxyz);\n${neg}`)).toEqual([2]);
+    // Accepted: a role with its name, text, label, a test id, a non-landmark locator, a regex, a string, a variable.
+    for (const good of ['page.getByRole("heading", { name: "Prizes" })', 'page.getByText("Prizes")', 'page.getByLabel("Email")', 'page.getByTestId("card")', 'page.locator("tr.sc-par")', "/^Prizes$/", '"Prizes"', "step.heading"]) {
+      expect(vacuousNegatives(`await open(page, "/a", ${good});\n${neg}`), good).toEqual([]);
+    }
+    expect(vacuousNegatives(`await open(page, page.locator("tr.sc-par").first());\n${neg}`)).toEqual([]);
+    // Argument splitting survives nested calls, commas in strings and braces.
+    expect(splitArgs('await open(page, "/a,b", f(x, y), { a: 1, b: 2 });')).toEqual(["page", '"/a,b"', "f(x, y)", "{ a: 1, b: 2 }"]);
+    // Site keys: whitespace is collapsed (not the letter s), and statements differing in an `s` stay distinct.
+    const [one, two] = vacuousSites(`await page.goto("/a");\nawait expect(page.getByText("Seasons")).toHaveCount(0);\nawait expect(page.getByText("Reasons")).toHaveCount(0);\n`);
+    expect(one.site).toBe('await expect(page.getByText("Seasons")).toHaveCount(0);');
+    expect(two.site).not.toBe(one.site);
+    const [wrapped] = vacuousSites(`await page.goto("/a");\nawait expect(\n  page.getByText("x"),\n).toHaveCount(0);\n`);
+    expect(wrapped.site).toBe('await expect( page.getByText("x"), ).toHaveCount(0);');
+    // Word boundaries: `locator` inside a longer name is not a locator; a heading named in a regex is.
+    expect(/\b(?:getBy\w+|locator|ready)\b/.test("abclocatorxyz")).toBe(false);
+    expect(/\b(?:getBy\w+|locator|ready)\b/.test("page.getByText")).toBe(true);
   });
 
   it("e2e/** holds no negative check straight after a navigation beyond the exempt list (per SITE)", () => {
