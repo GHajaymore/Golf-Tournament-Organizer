@@ -157,6 +157,7 @@ test("a player asks into the skins, the organizer takes the money, two more are 
     await expect.poll(async () => (await thePot()) ?? null, { timeout: 20_000, message: "the pot was not removed" }).toBeNull();
     await phone.goto(`/me/money?bust=${Date.now()}`);
     await phone.waitForLoadState("networkidle").catch(() => {});
+    await expect(phone.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
     await expect(phone.locator("main").getByText(/\$15\.00 pot/), "a removed pot is still on a player's screen").toHaveCount(0);
 
     expect(errors, "a screen threw").toEqual([]);

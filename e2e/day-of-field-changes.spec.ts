@@ -224,6 +224,7 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     await prisma.stage.update({ where: { id: roundTwo.id }, data: { closedAt: new Date() } });
     await entries(desk);
     const fourthRow = desk.locator("tr", { hasText: LATE_FOURTH }).first();
+    await expect(fourthRow, "the late fourth entry is not on the Entries screen").toBeVisible();
     await expect(fourthRow.getByLabel(`Flight for ${LATE_FOURTH}`), "every round is closed, so no flight is offered").toHaveCount(0);
     await expect(fourthRow.getByText("Why not?")).toBeVisible();
     // Flights says why, and does not point at the door that refuses.
