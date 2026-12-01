@@ -58,6 +58,12 @@ import { membershipFor, threadsFor, threadView, messageableField, composableScop
 import { readThread, sendMessage, markThreadRead, startDirectThread, setMyMessagesOptOut, broadcastToScope } from "@/app/actions/messaging";
 import { muteGuestInMessages } from "@/app/actions/player-link";
 import { guestWhoKey } from "@/lib/domain/messaging";
+import { pinTheLimiterClock } from "./limiter-clock";
+
+// First hook of the file, so it runs before any hook below that counts or clears the limiter.
+pinTheLimiterClock();
+
+import { clearRateLimit } from "@/lib/rate-limit";
 
 const prisma = new PrismaClient();
 const MARK = "zz-guest-msg";
@@ -181,7 +187,8 @@ describe("a guest is in messages by who-key", () => {
   beforeEach(async () => {
     fresh();
     await prisma.playerPass.updateMany({ where: { playerId: guest }, data: { mutedAt: null, mutedBy: "", messagesOptOut: false } });
-    await prisma.rateLimitHit.deleteMany({});
+    // B151: only this file's own guests' budgets, never the whole table.
+    for (const pass of await prisma.playerPass.findMany({ where: { playerId: { in: [guest, waiting] } }, select: { id: true } })) await clearRateLimit("guest-post", pass.id);
   });
 
   it("A1: the organizer posts to the round; the guest sees it unread, reads it, replies, and is marked Guest", async () => {

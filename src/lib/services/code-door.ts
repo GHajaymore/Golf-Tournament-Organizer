@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth";
 import { looksLikeAccessCode } from "@/lib/code-format";
 import { CODE_WORDS, codeShapeOf } from "@/lib/domain/code-shape";
 import { RATE_LIMITS, windowFor } from "@/lib/domain/rate-limit";
-import { checkRateLimit, clearRateLimit, clientGuessGate } from "@/lib/rate-limit";
+import { checkRateLimit, clearRateLimit, clientGuessGate, reportRateLimitFault } from "@/lib/rate-limit";
 import { settingsOf } from "@/lib/services/tournament";
 import { usesAccessCodes } from "@/lib/tournament-settings";
 import { roundScoring } from "@/lib/domain/round-scoring";
@@ -111,12 +111,19 @@ export async function guessGate(
   if (!guess.decision.allowed) return { refused: guess.decision.message, opened: nothingToGiveBack };
 
   const alarm = await clientGuessGate(lane.alarm, lane.platform);
+  // B163: an alarm that could not be COUNTED is not an alarm that stands. Refuse at once with the one sentence
+  // (already reported by the limiter), without the alarm log line and without asking the slow lane.
+  if (alarm.decision.unavailable) {
+    await guess.succeeded();
+    return { refused: alarm.decision.message, opened: nothingToGiveBack };
+  }
   const slow = alarm.decision.allowed ? null : await clientGuessGate(lane.slow, who);
   if (!alarm.decision.allowed) {
     const window = windowFor(RATE_LIMITS[lane.alarm], Date.now()).bucket;
     if (window !== alarmReportedIn[shape]) {
       alarmReportedIn[shape] = window;
       console.error(`[${lane.alarm}] platform alarm: failed opens are above the hourly threshold; opens are slowed`);
+      await reportRateLimitFault("rate-limit-alarm", lane.alarm);
     }
     if (slow && !slow.decision.allowed) {
       // Refused by the slow limit: it neither counts toward the alarm nor spends the client's budget twice.

@@ -63,6 +63,8 @@ export type DeviceMint = { ok: true; value: string } | { ok: false; error: strin
 export async function mintDevice(): Promise<DeviceMint> {
   const client = (await clientAddress()) ?? "no-client-address";
   const alarm = await clientGuessGate("guest-mint-alarm", "guest-mint-platform");
+  // B163: a counter that could not be read refuses the mint (the one sentence), with no cookie set.
+  if (alarm.decision.unavailable) return { ok: false, error: alarm.decision.message };
   if (!alarm.decision.allowed) {
     const slow = await clientGuessGate("guest-mint-slow", client);
     if (!slow.decision.allowed) return { ok: false, error: slow.decision.message };

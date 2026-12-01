@@ -41,6 +41,11 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 import { registerAsGuest } from "@/app/actions/guest-entry";
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { arrive, dropClub, makeClub, newNonce, randomAddress, type Club } from "./guest-entry-fixture";
+import { pinTheLimiterClock } from "./limiter-clock";
+
+// First hook of the file, so it runs before any hook below that counts or clears the limiter.
+pinTheLimiterClock();
+
 
 const prisma = new PrismaClient();
 const MARK = "zz-guest-entry-network";

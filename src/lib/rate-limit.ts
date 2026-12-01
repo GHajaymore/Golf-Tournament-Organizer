@@ -135,6 +135,7 @@ export async function checkRateLimit(
   } catch (err) {
     // Fail closed. See unavailableDecision() for why this costs no uptime.
     console.error("[rate-limit] could not record an attempt:", err);
+    await reportRateLimitFault("rate-limit-unavailable", kind, err);
     return unavailableDecision();
   }
 
@@ -147,6 +148,7 @@ export async function checkRateLimit(
   } catch (err) {
     // Fail closed, like the count itself: a budget nobody could read is no budget.
     console.error(`[rate-limit] could not read the "${kind}" budget:`, err);
+    await reportRateLimitFault("rate-limit-unavailable", kind, err);
     return unavailableDecision();
   }
   // Never below the floor, whatever a budget says.
@@ -187,6 +189,38 @@ async function prune(now: number): Promise<void> {
   }
 }
 
+/** The window each fault was last reported in, per tag and kind, on this instance: one report a window, not one a request. */
+const faultReportedIn = new Map<string, number>();
+
+/**
+ * TELL THE OWNERS A LIMITER IS DOWN, OR A PLATFORM ALARM STANDS (B163). These failures are caught (the person is
+ * refused, calmly), so `onRequestError` never sees them and a club-wide refusal was visible only in the Vercel logs.
+ * AT MOST ONE REPORT PER TAG AND KIND PER WINDOW PER INSTANCE, so a database outage is one report, not one per
+ * request. It names the kind and the error's class, NEVER an identifier, address, code, token or hashed key. Off
+ * without `SENTRY_DSN`; goes through `scrubReport` like every report; never throws.
+ */
+export async function reportRateLimitFault(
+  tag: "rate-limit-unavailable" | "rate-limit-alarm",
+  kind: RateLimitKind,
+  err?: unknown,
+): Promise<void> {
+  const bucket = windowFor(RATE_LIMITS[kind], Date.now()).bucket;
+  const slot = `${tag}:${kind}`;
+  if (faultReportedIn.get(slot) === bucket) return;
+  faultReportedIn.set(slot, bucket);
+  if (!process.env.SENTRY_DSN?.trim()) return;
+  try {
+    const Sentry = await import("@sentry/nextjs");
+    Sentry.captureMessage(`[rate-limit] ${tag}: ${kind}`, {
+      level: "error",
+      tags: { fault: tag, kind },
+      extra: { kind, errorClass: err instanceof Error ? err.constructor.name : typeof err },
+    });
+  } catch {
+    // Reporting must never refuse or break the request it is about.
+  }
+}
+
 export type { RateLimitDecision, RateLimitKind };
 
 /**
@@ -202,10 +236,12 @@ export type { RateLimitDecision, RateLimitKind };
  * success then GIVES THE ATTEMPT BACK (`succeeded()`), so only failed lookups
  * stay counted: forty players on one wifi entering the real code cost nothing.
  * Call it before the lookup, `succeeded()` on a found code. The guest player
- * link (J39/J40) uses the same function. No address (no header, no request) or
- * an unreadable counter: no per-client limit HERE. The code door never passes a
- * null: it counts an address-less caller in one shared bucket (`NO_ADDRESS`,
- * `services/code-door.ts`), so a code guess is never uncounted.
+ * link (J39/J40) uses the same function. No address (no header, no request): no
+ * per-client limit HERE, by design (sign-in and code sending keep their per-address
+ * limit). The code door and the device mint never pass a null: they count an
+ * address-less caller in one shared bucket (`NO_ADDRESS`, `services/code-door.ts`),
+ * so a code guess is never uncounted. AN UNREADABLE COUNTER FAILS CLOSED (B163):
+ * `unavailableDecision()`, flagged `unavailable`, reported once a window.
  */
 export function clientKeyFor(kind: RateLimitKind, clientAddress: string, now: number): string {
   return bucketKeyFor(kind, fingerprint(`client:${clientAddress.trim().toLowerCase()}`), now);
@@ -259,7 +295,10 @@ export async function clientGuessGate(
       },
     };
   } catch (err) {
+    // FAIL CLOSED (B163). The player link and the device mint have no other limit, and a counter an attacker can
+    // make fail must not wave them through. Nothing was written; the one calm sentence, for thirty seconds.
     console.error("[rate-limit] could not count a client attempt:", err);
-    return none;
+    await reportRateLimitFault("rate-limit-unavailable", kind, err);
+    return { decision: unavailableDecision(), succeeded: async () => {} };
   }
 }
