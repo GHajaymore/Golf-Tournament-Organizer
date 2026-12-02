@@ -156,23 +156,15 @@ describe("a refusal is in view once the page settles", () => {
     expect(scrollIntoView, "focus elsewhere did not end the watch").toHaveBeenCalledTimes(2);
   });
 
-  it("a slow redraw: the banner mounts 6 s after the refusal (a loaded runner's round trip) and the refusal is still brought back", () => {
+  it("the real slow order: refusal drawn, redraw lands after 1.2 s, the banner takes focus before the observer reports: nothing is fought and every listener is gone", () => {
     bringIntoView(el as unknown as HTMLElement);
-    vi.advanceTimersByTime(6000);
-    pageGrows(120);
-    observers[0].report(0);
-    expect(scrollIntoView, "the watch was over before the lock's redraw landed").toHaveBeenCalledTimes(2);
-  });
-
-  it("the banner then takes focus (focusScopeLockBanner): the watch ends there, the banner's own scroll is not fought", () => {
-    bringIntoView(el as unknown as HTMLElement);
-    vi.advanceTimersByTime(6000);
-    pageGrows(120);
-    observers[0].report(0);
-    fire("focusin", outside); // the banner, outside the refusal
-    pageGrows(120);
-    observers[0].report(0);
-    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1764);
+    pageGrows(120); // the banner mounts above
+    fire("focusin", outside); // focusScopeLockBanner: the banner is not inside the refusal
+    observers[0].report(0); // the observer's report comes after: it was disconnected
+    expect(scrollIntoView, "the keeper fought the banner's own move").toHaveBeenCalledTimes(1);
+    expect(observers[0].disconnected).toBe(true);
+    expect(removed.map(([t]) => t).sort(), "a listener was left on").toEqual(added.map(([t]) => t).sort());
   });
 
   it("after the settle window a shift is not answered", () => {

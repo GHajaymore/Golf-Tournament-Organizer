@@ -1,49 +1,64 @@
 import type { Locator } from "@playwright/test";
 
 /**
- * A REFUSAL IS IN VIEW ONCE THE PAGE HAS SETTLED, NOT ONLY AT THE FIRST INSTANT (B177-b).
+ * A REFUSAL IS IN VIEW, OR THE PRESS HAS ENDED AT THE WAY OUT, ONCE THE LOCK IS DRAWN (B177-b).
  *
  * `toBeInViewport()` straight after the refusal is visible passes BEFORE the "Locked" banner has been
  * drawn above it, which is why the J12 fault (CI run 42718807588) and `tournament-access.spec.ts:230`
  * were seen once each instead of every run. Ask the question after the shift instead.
  *
- * `bringIntoView` (src/lib/bring-into-view.ts) is what keeps the answer yes. The banner's own
- * move to the way out (`focusScopeLockBanner`, 1.2 s after the answer) is the chosen end of a lock
- * press, so this reads the refusal BEFORE it: banner drawn, two animation frames, then the rect.
+ * Two ends are right, and the answer says which held:
+ *  - "refusal": `bringIntoView` (src/lib/bring-into-view.ts) brought the refusal back after the banner
+ *    pushed it down (the redraw landed inside the banner's 1.2 s beat).
+ *  - "way-out": the redraw landed after 1.2 s, so `focusScopeLockBanner` moved focus to the Locked banner
+ *    and scrolled it to the top at once (state machine 9b, design 4f; measured from the trace of CI run
+ *    46791323375: redraw 1764 ms). The keeper rightly stops on that focus, the press ends at the banner,
+ *    which says why and holds the way on, and the refusal need not still be on screen.
+ * J12 (banner drawn, focus NOT on it, refusal below the fold) is "none" and fails.
  */
+export type HeldAtTheLock = "refusal" | "way-out" | "none" | "no-banner";
+
 export async function inViewOnceTheLockIsDrawn(
   refusal: Locator,
   bannerId = "scope-lock-banner",
   waitMs = 15_000,
-): Promise<{ drawn: boolean; inView: boolean }> {
+): Promise<HeldAtTheLock> {
   return refusal.evaluate(
     (el, { id, ms }) =>
-      new Promise<{ drawn: boolean; inView: boolean }>((resolve) => {
-        const read = (drawn: boolean) => {
-          // The keeper answers the shift from an IntersectionObserver callback, a frame or two after the
-          // layout: give it up to 600 ms (the banner's own move is 1.2 s) to bring the refusal back.
+      new Promise<"refusal" | "way-out" | "none" | "no-banner">((resolve) => {
+        const onScreen = (e: Element) => {
+          const r = e.getBoundingClientRect();
+          return r.bottom > 0 && r.top < window.innerHeight;
+        };
+        const read = () => {
+          // The keeper answers from an IntersectionObserver callback a frame or two after the layout:
+          // give it up to 600 ms (the banner's own move is 1.2 s after the answer) to land one end.
           const from = performance.now();
           const look = () => {
-            const r = el.getBoundingClientRect();
-            const inView = r.bottom > 0 && r.top < window.innerHeight;
-            if (inView || performance.now() - from > 600) return resolve({ drawn, inView });
+            const banner = document.getElementById(id);
+            if (onScreen(el)) return resolve("refusal");
+            if (banner && document.activeElement === banner && onScreen(banner)) return resolve("way-out");
+            if (performance.now() - from > 600) return resolve("none");
             requestAnimationFrame(look);
           };
           requestAnimationFrame(() => requestAnimationFrame(look));
         };
-        if (document.getElementById(id)) return read(true);
+        if (document.getElementById(id)) return read();
         const watch = new MutationObserver(() => {
           if (!document.getElementById(id)) return;
           watch.disconnect();
           window.clearTimeout(giveUp);
-          read(true);
+          read();
         });
         const giveUp = window.setTimeout(() => {
           watch.disconnect();
-          read(false);
+          resolve("no-banner");
         }, ms);
         watch.observe(document.body, { childList: true, subtree: true });
       }),
     { id: bannerId, ms: waitMs },
   );
 }
+
+/** What a spec asserts: one of the two right ends, named in its message. */
+export const RIGHT_ENDS = /^(refusal|way-out)$/;

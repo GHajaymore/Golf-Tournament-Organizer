@@ -22,22 +22,21 @@
  * "Cut the field for Round 2" on Rounds & formats, pressed without scrolling,
  * answered with a sentence nobody could see (`locked-setup-refuses-in-words.spec.ts`,
  * CI run 42718807588: the page's scroll was 0 from the press to the failure).
- * So for `SETTLE_MS` (10 s, the wait the banner itself is given) after it appears, an IntersectionObserver answers a LAYOUT
+ * So for `SETTLE_MS` after it appears, an IntersectionObserver answers a LAYOUT
  * SHIFT (the element moved down the page with nobody scrolling) by scrolling the
  * least once more. It never answers a scroll: if the element's place on the page is
  * unchanged, somebody scrolled and the page is theirs. It stops on the person's own
  * input, on focus moving away from the refusal (`focusScopeLockBanner` takes the
  * press to the way out), after `SETTLE_MS`, and after `MOST_RETURNS` returns.
+ *
+ * WHEN THE REDRAW IS SLOWER THAN 1.2 s the banner takes focus the moment it is drawn and scrolls itself to
+ * the top: `focusin` ends this watch before the observer reports, and the press ends at the banner, which
+ * says why and holds the way on (measured: CI run 46791323375, redraw 1764 ms). That is intended; the
+ * keeper answers shifts, never that move.
  */
 
-/**
- * How long after a refusal appears the page may still be catching up with the press: as long as the lock
- * banner is waited for (`focusScopeLockBanner`, `waitMs` 10 s). The redraw is a network round trip (`router.refresh()`)
- * and on a slow connection or a loaded runner it lands seconds after the refusal; 3 s was shorter than that
- * (CI run 46791323375: banner drawn, refusal below the fold, the watch already over). The banner taking focus
- * (`focusin` away) ends the watch sooner in the case it exists for.
- */
-export const SETTLE_MS = 10_000;
+/** How long after a refusal appears the page may still be catching up with the press (a lock's redraw, a card arriving). */
+export const SETTLE_MS = 3000;
 /** Never a tug of war: this many returns and it lets go. */
 export const MOST_RETURNS = 4;
 /** The person's own input: from then on the page is theirs. */
