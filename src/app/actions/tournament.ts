@@ -2729,7 +2729,7 @@ export async function setEventScoreKeeping(value: string): Promise<{ ok: boolean
     prisma.stage.findMany({ where: { eventId }, select: { id: true, scoreKeeping: true, endCheck: true } }),
     roundsWithResultIn(eventId),
   ]);
-  const candidates = roundsToMoveWith(event, stages.map((s) => ({ ...s, hasResult: withResult.has(s.id) })));
+  const candidates = roundsToMoveWith(event, stages.map((s) => ({ ...s, hasResult: false })));
   const moving: string[] = [];
   for (const s of stages.filter((x) => candidates.includes(x.id))) {
     if (!(await lateGroupSwitchRefusal(eventId, s, keeping))) moving.push(s.id);
@@ -3289,7 +3289,7 @@ export async function addStage(
     for (let i = 0; i < howMany; i += 1) {
       const created = await tx.stage.create({
         // Who keeps the card and who checks it, for a new round (`scoringForNewRound`: the event's answer).
-        data: { ...common, scoringBasis, position: position + i, playedOn: dates[i] ?? "", ...scoringForNewRound({ scoreKeeping: ev?.scoreKeeping ?? null, shape: ev?.shape }) },
+        data: { ...common, scoringBasis, position: position + i, playedOn: dates[i] ?? "", ...scoringForNewRound({ scoreKeeping: null, shape: ev?.shape }) },
       });
       if (i === 0) firstId = created.id;
       if (standIns.length > 0) {
