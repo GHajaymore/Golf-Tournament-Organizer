@@ -6,6 +6,7 @@ import { templateFor, DEFAULT_TEMPLATE_KEY } from "@/lib/tournament-templates";
 import { startFromGroups, copiedEventId } from "@/lib/domain/start-from";
 import { TOURNAMENT_SHAPES, type TournamentShape } from "@/lib/tournament-shape";
 import { Icon } from "./Icon";
+import { CopyThisEvent } from "./create/CopyThisEvent";
 import { CopyDayFields } from "./CopyDayFields";
 import { useOrgProfile } from "./OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -214,6 +215,8 @@ export function EventSwitcher({
                     <div className="text-muted" style={{ fontSize: 13 }}>
                       {e.toldApart || e.dates || "No dates set"}
                     </div>
+                    {/* With the one create drawn, each tournament its organizer may copy carries its own Copy press (R5b). */}
+                    {createSlot && e.isOrganizer && <CopyThisEvent eventId={e.id} eventName={e.name} />}
                     {whyId === e.id && (
                       // Information, not an error (the panel, 30 Oct): said politely, in the muted style.
                       <div className="text-muted" role="status" style={{ fontSize: 13, fontWeight: 400, marginTop: 4 }}>

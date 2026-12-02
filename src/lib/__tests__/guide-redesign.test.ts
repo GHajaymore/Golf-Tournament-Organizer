@@ -62,6 +62,11 @@ describe("the guide with the redesign's registry", () => {
     const event = guideFor(GUIDE_STEPS, ["event"], US);
     expect(event.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "eventscreen"]);
     expect(event.slice(0, GUIDE_STEPS.length)).toEqual(GUIDE_STEPS);
+    // R5: Events adds Start an event after the base, and edits none of it, only while it is shown.
+    const events = guideFor(GUIDE_STEPS, ["events"], US);
+    expect(events.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "startevent"]);
+    expect(events.slice(0, GUIDE_STEPS.length)).toEqual(GUIDE_STEPS);
+    expect(guideFor(GUIDE_STEPS, ["courses"], US).map((s) => s.id)).not.toContain("startevent");
     // R11: the leaderboard adds its own section after the base, and edits none of it.
     const leaderboard = guideFor(GUIDE_STEPS, ["leaderboard"], US);
     expect(leaderboard.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "leaderboardviews"]);

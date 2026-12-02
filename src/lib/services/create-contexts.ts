@@ -26,6 +26,7 @@ export async function createContextsFor(email: string, country: string): Promise
         locale: resolveLocale(null),
         register: golfRegister(country),
         home: null,
+        courses: [],
         plan: "free",
         termsApply: true,
       },
@@ -41,6 +42,13 @@ export async function createContextsFor(email: string, country: string): Promise
     select: { id: true, name: true, organizationId: true },
   });
   const home = new Map(homes.map((c) => [c.id, c]));
+  // Every course of each club, for "two or more courses". This and `/new`'s own loader (`SetupOrg`) read the same facts
+  // twice while both doors exist; the duplicate dies with `SetupQuestions` at R17.
+  const all = await prisma.course.findMany({
+    where: { organizationId: { in: orgs.map((o) => o.id) } },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, organizationId: true },
+  });
   return orgs.map((o) => {
     const row = byId.get(o.id);
     const course = row?.defaultCourseId ? home.get(row.defaultCourseId) : undefined;
@@ -52,6 +60,7 @@ export async function createContextsFor(email: string, country: string): Promise
       register: golfRegister(row?.country ?? o.country, row?.golfTerms),
       // Only a course of THIS club: the writer links the home course through the same test.
       home: course && course.organizationId === o.id ? { id: course.id, name: course.name } : null,
+      courses: all.filter((c) => c.organizationId === o.id).map((c) => ({ id: c.id, name: c.name })),
       plan: o.plan,
       termsApply: o.termsApply,
     };

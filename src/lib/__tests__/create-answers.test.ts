@@ -102,8 +102,9 @@ describe("WHERE: the answers map to stored facts through whereOf, and only throu
     expect(src).not.toMatch(/courseModeOf\(|courseMode\s*===/);
   });
 
-  it("offers only what the writer stores today: the one course (R5's last commit adds the others)", () => {
-    expect(WHERE_STORED_AT_CREATE).toEqual(["one"]);
+  it("offers exactly the answers the writer stores: all four, one list", () => {
+    expect(WHERE_STORED_AT_CREATE).toEqual(["one", "several", "open", "unset"]);
+    expect([...WHERE_STORED_AT_CREATE].sort()).toEqual([...EVERY_WHERE].sort());
     for (const w of EVERY_WHERE) expect(WHERE_WORDS[w], `${w} has no words`).toBeTruthy();
     // "Decide later" is Create's word alone: Event says "Required before launch".
     expect(WHERE_WORDS.unset).toBe("Decide later");
@@ -138,9 +139,10 @@ describe("Set for you: printed from the records the create path writes", () => {
     expect(lines.join("\n")).not.toContain("Larchmere");
   });
 
-  it("the round-scoring line is omitted until the writer that owns it lands, not invented", () => {
-    const text = setForYou(mk(), "us", TODAY, HOME, "en-US").join("\n").toLowerCase();
-    expect(text).not.toMatch(/who keeps|keeps the card|scoring/);
+  it("says who keeps the card, from scoringForNewRound's answer in its own words", () => {
+    const lines = setForYou(mk(), "us", TODAY, HOME, "en-US");
+    // A new tournament's round starts with one scorer per group (`scoringDefaults`), said as the Scoring tile says it.
+    expect(lines).toContain("Who keeps the card: One scorer per group");
   });
 
 });
@@ -158,8 +160,7 @@ describe("createAnswersRefusal: the payload is checked at the boundary", () => {
     ["a day that is not a date", { ...ok, firstDay: "next saturday" }, /Choose the first day/],
     ["the 31st of February", { ...ok, firstDay: "2027-02-31" }, /Choose the first day/],
     ["a day with the time on it", { ...ok, firstDay: "2026-12-05T10:00" }, /Choose the first day/],
-    ["a Where outside whereOf's answers", { ...ok, where: "somewhere" }, /Say where it is played\.$/],
-    ["a Where the writer does not store yet", { ...ok, where: "several" }, /Say where it is played\.$/],
+    ["a Where outside whereOf's answers", { ...ok, where: "somewhere" }, /Say where it is played, or choose Decide later\.$/],
     ["no Where", { ...ok, where: undefined }, /Say where/],
     ["zero days", { ...ok, days: 0 }, /Between 1 and 3/],
     ["four days", { ...ok, days: 4 }, /Between 1 and 3/],
@@ -174,6 +175,16 @@ describe("createAnswersRefusal: the payload is checked at the boundary", () => {
     expect(createAnswersRefusal({ ...ok, kind: "league", days: 27 })).toMatch(/How many weeks\? Between 2 and 26/);
     // A one-week league is not one: it used to be accepted and quietly made ten weeks (`reconcile`).
     expect(createAnswersRefusal({ ...ok, kind: "league", days: 1 })).toMatch(/How many weeks\? Between 2 and 26/);
+  });
+
+  it("two or more courses needs two or more of the club's, each named once", () => {
+    const several = { ...ok, where: "several" };
+    expect(createAnswersRefusal({ ...several, courseIds: ["a", "b"] })).toBeNull();
+    for (const courseIds of [undefined, [], ["a"], ["a", "a"], ["a", 2], "a,b", Array.from({ length: 11 }, (_, i) => `c${i}`)]) {
+      expect(createAnswersRefusal({ ...several, courseIds }), JSON.stringify(courseIds)).toBe("Choose two or more of the club's courses.");
+    }
+    // The other answers ask for no courses.
+    for (const where of ["one", "open", "unset"]) expect(createAnswersRefusal({ ...ok, where })).toBeNull();
   });
 
   it("a payload that is not an object is refused rather than thrown on", () => {

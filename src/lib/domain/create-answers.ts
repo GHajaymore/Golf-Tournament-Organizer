@@ -1,5 +1,6 @@
 import { whereOf, type Where } from "./event-where";
 import { formatDay, formatDayRange } from "./locale";
+import { SCORE_KEEPING, scoringForNewRound } from "./round-scoring";
 import { isPlayKind, playKindsFor, type PlayKind, type PlayKindOption } from "./play-kind";
 import { cleanIsoDate } from "./round-dates";
 import type { GolfRegister } from "./golf-terms";
@@ -33,6 +34,8 @@ export interface CreateAnswers {
   days: number;
   where: Where;
   name: string;
+  /** The courses chosen for "two or more courses": ids of the club's own. Empty for every other answer. */
+  courseIds?: string[];
 }
 
 /** The home course the club plays at, or null: a society, an outing and a new club have none. */
@@ -42,12 +45,15 @@ export interface HomeCourse {
 }
 
 /**
- * WHERE ANSWERS A CREATE CAN STORE TODAY: the one course. The writer links the club's home course to every new event,
- * so "decide later" (which must NOT link it), "two or more courses" and "the players arrange their own" are offered
- * only once the writer stores them (R5's last commit, after R4b-2 lands): the screen never offers an answer the
- * create would drop. `create-answers.test.ts` pins this list.
+ * THE WHERE ANSWERS A CREATE STORES: the one course (the club's home course, which the writer links), two or more
+ * courses (the ones chosen), the players arrange their own (`courseMode: "open"`), and decide later (no course linked).
+ * The ONE list: the screen offers it, the boundary (`createAnswersRefusal`) accepts it and the writer stores it, so an
+ * answer is never offered that the create would drop (`one-door-creates-an-event.audit.test.ts`).
  */
-export const WHERE_STORED_AT_CREATE: readonly Where[] = ["one"];
+export const WHERE_STORED_AT_CREATE: readonly Where[] = ["one", "several", "open", "unset"];
+
+/** The most courses "two or more" takes at create. */
+export const CREATE_MAX_COURSES = 10;
 
 /** What each Where answer is called on the screen. "Decide later" is Create's word alone (`event-where.ts`). */
 export const WHERE_WORDS: Readonly<Record<Where, string>> = {
@@ -150,7 +156,7 @@ export function oneCourseFace(home: HomeCourse | null): string {
  *
  * Days are 1..max for a day-kind (1 is the unticked "More than one day") and `min..max` for a league (its weeks).
  */
-export function createAnswersRefusal(input: { kind?: unknown; firstDay?: unknown; days?: unknown; where?: unknown }): string | null {
+export function createAnswersRefusal(input: { kind?: unknown; firstDay?: unknown; days?: unknown; where?: unknown; courseIds?: unknown }): string | null {
   const o = input && typeof input === "object" ? input : {};
   if (typeof o.kind !== "string" || !isPlayKind(o.kind)) return "Say what you are running first.";
   if (typeof o.firstDay !== "string" || cleanIsoDate(o.firstDay) === "" || cleanIsoDate(o.firstDay) !== o.firstDay) {
@@ -162,16 +168,25 @@ export function createAnswersRefusal(input: { kind?: unknown; firstDay?: unknown
     return `${q.label} Between ${min} and ${q.max}.`;
   }
   if (typeof o.where !== "string" || !(WHERE_STORED_AT_CREATE as readonly string[]).includes(o.where)) {
-    return "Say where it is played.";
+    return "Say where it is played, or choose Decide later.";
+  }
+  if (o.where === "several") {
+    const ids = o.courseIds;
+    const ok =
+      Array.isArray(ids) &&
+      ids.length >= 2 &&
+      ids.length <= CREATE_MAX_COURSES &&
+      ids.every((id) => typeof id === "string" && id.length > 0 && id.length <= 64) &&
+      new Set(ids).size === ids.length;
+    if (!ok) return "Choose two or more of the club's courses.";
   }
   return null;
 }
 
 /**
  * "SET FOR YOU: …" — the lines Create prints under the three questions, each read from what the create path writes:
- * the draft's rounds and their days (`draftFromAnswers`, the same draft `createEventFromAnswers` stores), the bracket
- * `newEventDefaults` gives a new event, and the Where read back through `whereOf`. Until R5's last commit the
- * round-scoring line is OMITTED, not invented: it is read from `scoringForNewRound`, which R4b-2 adds.
+ * the draft's rounds and their days (`draftFromAnswers`, the same draft `createEventFromAnswers` stores), the Where read
+ * back through `whereOf`, and who keeps the card from `scoringForNewRound`, R4b-2's one reader.
  */
 export function setForYou(
   a: CreateAnswers,
@@ -199,6 +214,9 @@ export function setForYou(
   lines.push(
     read === "one" ? `At ${home?.name ?? "the course"}` : read === "unset" ? "Course to be confirmed" : WHERE_WORDS[read],
   );
+  // Who keeps the card: the event's own answer for a new round (`scoringForNewRound`, R4b-2), said in its words.
+  const keeping = scoringForNewRound({ scoreKeeping: null, shape: draft.shape }).scoreKeeping;
+  lines.push(`Who keeps the card: ${SCORE_KEEPING.find((k) => k.key === keeping)?.label ?? keeping}`);
   lines.push("A draft: nothing is published and nobody is invited");
   return lines;
 }

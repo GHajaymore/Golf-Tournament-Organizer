@@ -91,6 +91,7 @@ export function CreateEvent({
   const [days, setDays] = useState(2);
   const [where, setWhere] = useState<Where>(whereAnswers[0] ?? "one");
   const [moreWhere, setMoreWhere] = useState(false);
+  const [courseIds, setCourseIds] = useState<string[]>([]);
   const [nameTouched, setNameTouched] = useState(false);
   const [typedName, setTypedName] = useState("");
   const [orgName, setOrgName] = useState("");
@@ -104,13 +105,17 @@ export function CreateEvent({
 
   const clubNameRequired = clubSteps.some((s) => s.key === "profile");
   const elsewhere = clubSteps.filter((s) => s.key !== "profile");
-  const asksClubName = door === "gate" && (first || clubNameRequired) && !organizationNamed;
+  // Every door asks it where it is owed (one rule): the first tournament of a club whose name nobody chose.
+  const asksClubName = (first || clubNameRequired) && !organizationNamed;
 
   const league = kind === "league";
   const many = league || more;
+  // "Two or more courses" needs two courses of this club to choose from.
+  const answers_ = whereAnswers.filter((w) => w !== "several" || ctx.courses.length >= 2);
   const q = daysQuestion(kind);
   const count = many ? Math.min(q.max, Math.max(q.min, days)) : 1;
-  const answers = { kind, firstDay, days: count, where, name: "" };
+  const chosen = where === "several" ? courseIds.filter((id) => ctx.courses.some((c) => c.id === id)) : [];
+  const answers = { kind, firstDay, days: count, where, name: "", courseIds: chosen };
   const basis = setupAnswersFor(answers, register, ctx.today);
   const name = nameTouched ? typedName : startingName(answers, register, basis.scoring);
   const lines = firstDay ? setForYou({ ...answers, name }, register, ctx.today, ctx.home, ctx.locale) : [];
@@ -118,13 +123,14 @@ export function CreateEvent({
   const retention = retentionNotice(ctx.plan, ctx.termsApply);
   const planName = planFor(ctx.plan).name;
 
-  const waiting = !name.trim() || !firstDay || (asksClubName && clubNameRequired && !orgName.trim());
+  const waiting =
+    !name.trim() || !firstDay || (asksClubName && clubNameRequired && !orgName.trim()) || (where === "several" && chosen.length < 2);
   const disabled = pending || waiting || elsewhere.length > 0;
 
   const submit = (confirmedClubName: boolean) => {
     if (waiting) return;
     // The boundary's own check (`createAnswersRefusal`), said here before anything is sent, in the same words.
-    const said = createAnswersRefusal({ kind, firstDay, days: count, where });
+    const said = createAnswersRefusal({ kind, firstDay, days: count, where, courseIds: chosen });
     if (said) {
       setRefusal(said);
       return;
@@ -132,7 +138,8 @@ export function CreateEvent({
     setRefusal("");
     startTransition(async () => {
       const res = await createEventFromAnswers({
-        answers: setupAnswersFor({ ...answers, name }, register, ctx.today),
+        // The three answers only: the server builds the questionnaire's answers in the club's own day and golf.
+        create: { kind, firstDay, days: count, where, courseIds: chosen, name },
         orgName,
         orgKind: orgName.trim() ? kindChoice : undefined,
         organizationId: ctx.organizationId || undefined,
@@ -272,25 +279,35 @@ export function CreateEvent({
       <div className="field">
         <span id={`${fid}-where`} style={questionStyle}>Where is it played?</span>
         <div role="group" aria-labelledby={`${fid}-where`} style={{ display: "grid", gap: 8, marginTop: 6 }}>
-          {!moreWhere || whereAnswers.length < 2 ? (
-            <div style={choice(true)} data-where="one">
-              <b>{WHERE_WORDS.one}</b> · {oneCourseFace(ctx.home)}
+          {!moreWhere || answers_.length < 2 ? (
+            <div style={choice(true)} data-where={where}>
+              <b>{WHERE_WORDS[where]}</b>
+              {where === "one" ? ` · ${oneCourseFace(ctx.home)}` : ""}
             </div>
           ) : (
-            whereAnswers.map((w) => (
-              <button
-                key={w}
-                type="button"
-                aria-pressed={w === where}
-                onClick={() => setWhere(w)}
-                style={choice(w === where)}
-              >
+            answers_.map((w) => (
+              <button key={w} type="button" aria-pressed={w === where} onClick={() => setWhere(w)} style={choice(w === where)}>
                 {WHERE_WORDS[w]}
                 {w === "one" ? ` · ${oneCourseFace(ctx.home)}` : ""}
               </button>
             ))
           )}
-          {whereAnswers.length > 1 && (
+          {where === "several" && (
+            <fieldset style={{ border: "none", padding: 0, margin: 0, display: "grid", gap: 6 }}>
+              <legend style={{ fontSize: 13, marginBottom: 4 }}>Which courses?</legend>
+              {ctx.courses.map((c) => (
+                <label key={c.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+                  <input
+                    type="checkbox"
+                    checked={courseIds.includes(c.id)}
+                    onChange={(e) => setCourseIds((ids) => (e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id)))}
+                  />
+                  {c.name}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {answers_.length > 1 && (
             <button
               type="button"
               className="btn btn-secondary"
@@ -376,7 +393,9 @@ export function CreateEvent({
             ? "Give it a name."
             : !firstDay
               ? "Choose the first day."
-              : `Name your ${outfit.noun} above: it is set once, for every tournament you will ever run.`}
+              : where === "several" && chosen.length < 2
+                ? "Choose two or more of the club's courses."
+                : `Name your ${outfit.noun} above: it is set once, for every tournament you will ever run.`}
         </p>
       )}
       {!pending && elsewhere.length > 0 && (

@@ -71,7 +71,7 @@ import type { Session } from "@/lib/auth";
 
 /** Who writes a score: an account session, or a guest's player link wearing its shape (J39/J40). */
 type ScoreActor = Session & { guest?: GuestIdentity | null };
-import { clubNameClash, golfTermsForEvent, organizationForNewEvent, settingsForNewEvent } from "@/lib/services/organization";
+import { clubNameClash, golfTermsForEvent, organizationForNewEvent, organizationsForOrganizer, settingsForNewEvent } from "@/lib/services/organization";
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { effectiveAccess } from "@/lib/services/access";
@@ -81,6 +81,9 @@ import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, w
 import { dayAtClubForEvent, clubDayForEvent } from "@/lib/services/club-clock";
 import { entriesChange } from "@/lib/registration";
 import { parseSetupAnswers, draftFromAnswers } from "@/lib/domain/setup-questions";
+import { createAnswersRefusal, setupAnswersFor } from "@/lib/domain/create-answers";
+import type { Where } from "@/lib/domain/event-where";
+import { golfRegister } from "@/lib/domain/golf-terms";
 import { markCourseCardChecked } from "@/lib/services/course-card-checked";
 import { tournamentNameRefusal, nameOrFree, withNameBackstop } from "@/lib/services/tournament-name";
 import { holdsItsName, UNNAMED_TOURNAMENT } from "@/lib/domain/tournament-name";
@@ -5426,7 +5429,14 @@ export async function createEvent(
  * own the tournament, inside `createTournament`.
  */
 export async function createEventFromAnswers(input: {
-  answers: unknown;
+  /** The questionnaire's answers (`/new`'s `SetupQuestions`). Ignored when `create` is sent. */
+  answers?: unknown;
+  /**
+   * THE ONE CREATE'S THREE QUESTIONS (R5, `CreateEvent`): `{ kind, firstDay, days, where, courseIds?, name }`. Checked here
+   * first (`createAnswersRefusal`), then turned into the questionnaire's answers ON THE SERVER, in the chosen club's own day
+   * and golf words, never the browser's: the same `parseSetupAnswers` then checks the result like any other.
+   */
+  create?: unknown;
   orgName?: unknown;
   orgKind?: unknown;
   organizationId?: unknown;
@@ -5437,9 +5447,38 @@ export async function createEventFromAnswers(input: {
   const raw = input && typeof input === "object" ? input : { answers: null };
   const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : undefined);
   const chosenOrganizationId = text(raw.organizationId, 64) || undefined;
+  let answers: unknown = raw.answers;
+  let playKind: string | undefined;
+  let where: { answer: Where; courseIds: string[] } | undefined;
+  if (raw.create !== undefined && raw.create !== null) {
+    const c = typeof raw.create === "object" ? (raw.create as Record<string, unknown>) : {};
+    const refused = createAnswersRefusal(c);
+    if (refused) return { ok: false, error: refused };
+    // The club it will be filed under, for its day and its golf. A club that is not this person's is refused inside
+    // `createTournament` (`organizationForNewEvent`); here it only decides which words and which "today".
+    const mine = await organizationsForOrganizer(session.email);
+    const clubId = chosenOrganizationId ? mine.find((o) => o.id === chosenOrganizationId)?.id : mine[0]?.id;
+    const club = clubId
+      ? await prisma.organization.findUnique({ where: { id: clubId }, select: { timeZone: true, country: true, golfTerms: true } })
+      : null;
+    const register = golfRegister(club?.country ?? "", club?.golfTerms);
+    answers = setupAnswersFor(
+      {
+        kind: c.kind as never,
+        firstDay: String(c.firstDay),
+        days: Number(c.days),
+        where: c.where as Where,
+        name: typeof c.name === "string" ? c.name : "",
+      },
+      register,
+      clubToday(club?.timeZone ?? ""),
+    );
+    playKind = String(c.kind);
+    where = { answer: c.where as Where, courseIds: c.where === "several" ? (c.courseIds as string[]) : [] };
+  }
   // The club's country only decides which format is offered FIRST; the set of
   // choices is the same in every register, so any register validates it.
-  const parsed = parseSetupAnswers(raw.answers, "us");
+  const parsed = parseSetupAnswers(answers, "us");
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const a = parsed.answers;
   const draft = draftFromAnswers(a);
@@ -5454,6 +5493,9 @@ export async function createEventFromAnswers(input: {
     rounds: draft.rounds,
     dates: { startOn: draft.startOn, endOn: draft.endOn },
     course: a.courseId ? { courseId: a.courseId, teeId: a.teeId, cardChecked: a.cardChecked, fixCard: a.fixCard } : null,
+    playKind,
+    where,
+    weeklyRounds: a.running === "league",
   });
 }
 
@@ -5472,6 +5514,16 @@ interface NewTournament {
   dates?: { startOn: string; endOn: string };
   /** The course and tees chosen, with the organizer's word that the card matches. */
   course?: { courseId: string; teeId: string; cardChecked: boolean; fixCard: boolean } | null;
+  /** The kind of event, in its own word (`play-kind.ts`): copy only, no rule reads it. Only the one create sends it. */
+  playKind?: string;
+  /**
+   * WHERE IT IS PLAYED, as the one create asked it (R5): `one` links the club's home course as every create always has;
+   * `several` the courses chosen (the club's own, checked below); `open` the players arrange their own; `unset` links
+   * nothing ("Decide later"). Absent: `one`, the old doors' behaviour exactly.
+   */
+  where?: { answer: Where; courseIds: string[] };
+  /** The rounds are a week apart (a league), for the day a round with none is given (`proposedRoundDays`). */
+  weeklyRounds?: boolean;
 }
 
 /**
@@ -5644,6 +5696,22 @@ async function createTournament(
     }
     chosenCourse = { id: course.id, name: course.name, city: course.city, teeId };
   }
+  /**
+   * "TWO OR MORE COURSES", checked against THIS club before anything is made: a `"use server"` export is a public endpoint,
+   * and an id that is another club's must not become a venue of this one.
+   */
+  let severalCourses: Array<{ id: string; name: string; city: string }> = [];
+  if (input.where?.answer === "several") {
+    severalCourses = await prisma.course.findMany({
+      where: { id: { in: input.where.courseIds }, organizationId },
+      select: { id: true, name: true, city: true },
+    });
+    if (severalCourses.length !== input.where.courseIds.length) {
+      return { ok: false, error: "Those are not all courses of your club." };
+    }
+    // In the order they were chosen: the first is the event's own course.
+    severalCourses.sort((x, y) => input.where!.courseIds.indexOf(x.id) - input.where!.courseIds.indexOf(y.id));
+  }
   const datesLabel = startOn ? formatDayRange(startOn, endOn, resolveLocale(owner ?? null)) : "";
   /**
    * ONE NAME IN PLAY PER CLUB (Ajay, 2026-11-01) — `tournamentNameRefusal`. A name the organizer
@@ -5689,6 +5757,9 @@ async function createTournament(
       shape,
       // What a new event starts with (the bracket mode, 28 Sep ruling): `event-defaults.ts`.
       ...newEventDefaults(),
+      // The kind and "the players arrange their own", where the one create said so (`whereFacts` is the forward map).
+      ...(input.playKind && isPlayKind(input.playKind) ? { playKind: input.playKind } : {}),
+      ...(input.where?.answer === "open" ? { courseMode: "open" } : {}),
       // Start from the club's house defaults, then own them outright.
       ...(await settingsForNewEvent(organizationId)),
       ...(input.settings ?? {}),
@@ -5707,18 +5778,27 @@ async function createTournament(
     select: { defaultCourseId: true },
   });
   // The course the organizer CHOSE (the questionnaire's card step) wins over the home course.
-  const home = chosenCourse
-    ? chosenCourse
-    : org?.defaultCourseId
-      ? await prisma.course.findFirst({
-          where: { id: org.defaultCourseId, organizationId },
-          select: { id: true, name: true, city: true },
-        })
-      : null;
+  const answer = input.where?.answer ?? "one";
+  // "Decide later" and "the players arrange their own" link no course, whatever the club's home is.
+  const home = answer === "unset" || answer === "open"
+    ? null
+    : answer === "several"
+      ? severalCourses[0]
+      : chosenCourse
+        ? chosenCourse
+        : org?.defaultCourseId
+          ? await prisma.course.findFirst({
+              where: { id: org.defaultCourseId, organizationId },
+              select: { id: true, name: true, city: true },
+            })
+          : null;
   if (home) {
-    await prisma.eventCourse.create({
-      data: { eventId: event.id, courseId: home.id },
-    });
+    // Every venue the answer names: the one course, or each of the chosen several.
+    for (const venue of answer === "several" ? severalCourses : [home]) {
+      await prisma.eventCourse.create({
+        data: { eventId: event.id, courseId: venue.id },
+      });
+    }
     /**
      * AND THE TOURNAMENT'S OWN COURSE, not only a venue — the same three
      * fields `saveEvent` writes when the course is picked on Tournament
@@ -5766,6 +5846,20 @@ async function createTournament(
 
   const plannedRounds = input.rounds;
   if (plannedRounds.length > 0) {
+    /**
+     * A ROUND WITH NO DAY TAKES THE ONE THE APP PROPOSES (R5, the same rule as R4c's add): `proposedRoundDays` at its place
+     * among the playing rounds, written HERE and never at read, and only where the event has a first day. A round the caller
+     * dated keeps its day; a knockout round has no day field and is left as it was. Calendar days only, so no clock moves it.
+     */
+    const playing = plannedRounds.filter((r) => isPlayingRound(r.type)).length;
+    const proposed = startOn ? proposedRoundDays(startOn, endOn, playing, input.weeklyRounds === true) : [];
+    let playingSoFar = 0;
+    const dayOf = (r: (typeof plannedRounds)[number]) => {
+      const given = cleanIsoDate(r.playedOn);
+      if (!isPlayingRound(r.type)) return given;
+      const proposedDay = proposed[playingSoFar++] ?? "";
+      return given || proposedDay;
+    };
     await prisma.stage.createMany({
       data: plannedRounds.map((r, position) => ({
         eventId: event.id,
@@ -5774,7 +5868,7 @@ async function createTournament(
         type: r.type,
         format: r.format,
         holes: r.holes,
-        playedOn: cleanIsoDate(r.playedOn),
+        playedOn: dayOf(r),
         scoringBasis: basisFor(r.format, r.scoringBasis),
         // Who keeps the card and who checks it, for a new round (`scoringForNewRound`: the event's answer).
         ...scoringForNewRound(event),

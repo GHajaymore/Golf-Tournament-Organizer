@@ -11,6 +11,8 @@ export interface CreateContext {
   locale: string;
   register: GolfRegister;
   home: HomeCourse | null;
+  /** Every course of the club, by name: what "two or more courses" is chosen from. */
+  courses: HomeCourse[];
   plan: string;
   termsApply: boolean;
 }

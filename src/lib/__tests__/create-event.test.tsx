@@ -30,6 +30,7 @@ const ctx = (over: Partial<CreateContext> = {}): CreateContext => ({
   locale: "en-US",
   register: "us",
   home: { id: "c1", name: "Larchmere Links" },
+  courses: [{ id: "c1", name: "Larchmere Links" }, { id: "c2", name: "Hollins Moss" }],
   plan: "club",
   termsApply: true,
   ...over,
@@ -72,9 +73,15 @@ describe("the one create: three questions, each already answered", () => {
   });
 
   it("offers no 'More' while there is no other answer to give, and gives it once there is", () => {
-    expect(draw()).not.toMatch(/>More</);
-    const html = draw({ whereAnswers: ["one", "several", "open", "unset"] });
-    expect(html).toMatch(/aria-expanded="false"[^>]*>More</);
+    expect(draw({ whereAnswers: ["one"] })).not.toMatch(/>More</);
+    expect(draw()).toMatch(/aria-expanded="false"[^>]*>More</);
+    // "Two or more courses" is only offered where the club has two: a club with one has nothing to choose from.
+    const one = draw({ contexts: [ctx({ courses: [{ id: "c1", name: "Larchmere Links" }] })], whereAnswers: ["one", "several"] });
+    expect(one).not.toMatch(/>More</);
+  });
+
+  it("says who keeps the card, and says nothing it has not been told to keep", () => {
+    expect(draw()).toContain("Who keeps the card: One scorer per group");
   });
 
   it("uses the club's country's words for the kinds", () => {
@@ -87,12 +94,15 @@ describe("the one create: three questions, each already answered", () => {
     expect(draw({ contexts: [ctx(), ctx({ organizationId: "o2", name: "Another" })] })).toContain("Who is this for?");
   });
 
-  it("asks the club's name only at the gate, and only while it is still a question", () => {
+  it("asks the club's name wherever it is owed, and only while it is still a question", () => {
     expect(draw({ door: "gate", first: true })).toContain("running this?");
     expect(draw({ door: "gate", first: true })).toContain("run it under your own name");
     expect(draw({ door: "gate", first: true, organizationNamed: true })).not.toContain("running this");
-    expect(draw({ door: "events", first: true })).not.toContain("running this");
-    expect(draw({ door: "new", first: true })).not.toContain("running this");
+    // Every door asks it where it is owed (one rule), and none where the name is already a chosen one.
+    expect(draw({ door: "events", first: true })).toContain("running this?");
+    expect(draw({ door: "new", first: true })).toContain("running this?");
+    expect(draw({ door: "events", first: true, organizationNamed: true })).not.toContain("running this");
+    expect(draw({ door: "new", organizationNamed: true })).not.toContain("running this");
   });
 
   it("when the gate waits on the club's name the button waits, and the screen says why", () => {
