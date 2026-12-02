@@ -78,11 +78,6 @@ const NO_CALLER_YET: Record<string, string> = {
    * capability is built and nobody can use it, which is the state that
    * produced every one of those four.
    */
-  /**
-   * `setEventScoreKeeping` (redesign R4b-2): built with its column, rule and create path; its button is the Scoring tile
-   * of R4 (Rounds & formats, behind the redesign switch). Leaves this list in R4's PR.
-   */
-  setEventScoreKeeping: "waiting for the Scoring tile of the redesigned Rounds & formats screen (redesign R4), whose button presses it",
   // The five round-code actions of sprint 2 part B (keepGroup, handOverGroup,
   // confirmPlayMatch, disputePlayMatch, disputePlayCard) came off on
   // 2026-11-05: phase 2 draws their buttons on /play (`PlayGroupKeeping.tsx`).

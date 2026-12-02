@@ -33,7 +33,7 @@ import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, sc
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
-import { keepsASeason, standingsOverRefusal } from "@/lib/domain/league-of";
+import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type AnnouncementField } from "@/lib/domain/announcement-post";
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, playingStages } from "@/lib/services/tournament";
@@ -88,7 +88,7 @@ import { templateFor, type TemplateRound } from "@/lib/tournament-templates";
 import { defaultFormatFor } from "@/lib/side-style";
 import { formatFitsRound, naturalFormatFor, newRoundBasis } from "@/lib/domain/round-choices";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
-import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates } from "@/lib/domain/round-dates";
+import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
@@ -3153,7 +3153,7 @@ export async function addStage(
    */
   const ev = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { format: true, shape: true, scoreKeeping: true },
+    select: { format: true, shape: true, scoreKeeping: true, startOn: true, endOn: true, playKind: true, leaguePoints: true, attendanceMode: true },
   });
   // A CASUAL ROUND IS ONE ROUND (Ajay, 2026-09-08). Its creator — any member —
   // is its organizer, so this endpoint accepted them, and a round that never
@@ -3246,6 +3246,20 @@ export async function addStage(
   // RETURNED, before a single round is created — not thrown, because Next
   // strips a thrown server-action message in production and the organizer would
   // read "an error occurred" instead of why.
+  /**
+   * A ROUND ADDED WITH NO DAY TAKES THE ONE THE APP PROPOSES (R4c): `proposedRoundDays` at its position among the event's
+   * playing rounds, written HERE, never at read. With no first day on the event there is no proposal and the round stores
+   * "". Calendar days only (a function of the event's own first and last day), so no clock and no zone can move it
+   * (`docs/claude/club-clock.md`). A knockout round has no day field, so it is left as it was. The days the person GAVE
+   * (`dates`) still drive the Par plan's window and the season's cadence below; a day the app chose is neither.
+   */
+  const existingPlaying = isPlayingRound(stageType)
+    ? (await prisma.stage.findMany({ where: { eventId }, select: { type: true } })).filter((s) => isPlayingRound(s.type)).length
+    : 0;
+  const storedDays =
+    dates.length === 0 && ev && isPlayingRound(stageType)
+      ? proposedRoundDays(ev.startOn, ev.endOn, existingPlaying + howMany, leagueOf(ev)).slice(existingPlaying)
+      : dates;
   const windowRefusal = await parRoundWindowRefusal(eventId, dates);
   if (windowRefusal) return { error: windowRefusal };
 
@@ -3289,7 +3303,7 @@ export async function addStage(
     for (let i = 0; i < howMany; i += 1) {
       const created = await tx.stage.create({
         // Who keeps the card and who checks it, for a new round (`scoringForNewRound`: the event's answer).
-        data: { ...common, scoringBasis, position: position + i, playedOn: dates[i] ?? "", ...scoringForNewRound({ scoreKeeping: ev?.scoreKeeping ?? null, shape: ev?.shape }) },
+        data: { ...common, scoringBasis, position: position + i, playedOn: storedDays[i] ?? "", ...scoringForNewRound({ scoreKeeping: ev?.scoreKeeping ?? null, shape: ev?.shape }) },
       });
       if (i === 0) firstId = created.id;
       if (standIns.length > 0) {

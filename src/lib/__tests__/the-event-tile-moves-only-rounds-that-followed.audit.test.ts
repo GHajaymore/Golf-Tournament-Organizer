@@ -125,4 +125,53 @@ describe("the event's who-keeps-the-card (R4b-2)", () => {
       await cleanup();
     }
   }, 60000);
+
+  // R4c (QA gate, item 4). Staff only: the gate THROWS for anybody else, like every staff action, and nothing is written.
+  it("refuses a player and a signed-out caller, and writes nothing", async () => {
+    await cleanup();
+    const b = await build("nonstaff", "group");
+    try {
+      const email = `${lower}-nonstaff-player@example.invalid`;
+      const user = await prisma.user.create({ data: { email, name: `${TAG} player`, password: "x:unusable", emailVerifiedAt: new Date() }, select: { id: true } });
+      await prisma.account.create({ data: { eventId: b.eventId, name: `${TAG} player`, email, role: "player" } });
+      jar.clear();
+      await createSession(user.id);
+      await setActiveEvent(b.eventId);
+      await expect(setEventScoreKeeping("each")).rejects.toThrow();
+      jar.clear();
+      await expect(setEventScoreKeeping("each")).rejects.toThrow();
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: b.eventId }, select: { scoreKeeping: true } })).scoreKeeping).toBe("group");
+      expect(await keepingOf(b.stages[0])).toBe("group");
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
+  // The late-switch rule is SHARED with setStageScoring: a round that followed, with no result yet but two players who have
+  // entered their own scores, is not handed to one scorer per group, and the event's answer still changes.
+  it("leaves a round alone where two players have already entered their own scores, when the answer is one scorer per group", async () => {
+    await cleanup();
+    const b = await build("late", "each");
+    try {
+      // Round 1 and Round 3 follow "each"; Round 1 is the one two players have entered on (matches filed by two players, no hole yet).
+      await prisma.stage.update({ where: { id: b.stages[0] }, data: { scoreKeeping: "each" } });
+      await prisma.stage.update({ where: { id: b.stages[2] }, data: { scoreKeeping: "each" } });
+      await prisma.scorecard.deleteMany({ where: { eventId: b.eventId } });
+      const players = [];
+      for (const n of ["b", "c", "d", "e"]) {
+        players.push(
+          (await prisma.player.create({ data: { eventId: b.eventId, name: `${TAG} late ${n}`, email: `${lower}-late-${n}@example.invalid`, seed: 2, status: "confirmed", handicap: 0 }, select: { id: true } })).id,
+        );
+      }
+      await prisma.match.create({ data: { eventId: b.eventId, stageId: b.stages[0], groupId: "", round: 1, playerAId: players[0], playerBId: players[1], holes: "[]", enteredById: players[0] } });
+      await prisma.match.create({ data: { eventId: b.eventId, stageId: b.stages[0], groupId: "", round: 1, playerAId: players[2], playerBId: players[3], holes: "[]", enteredById: players[2] } });
+      expect(await setEventScoreKeeping("group")).toEqual({ ok: true, moved: 1 });
+      expect(await keepingOf(b.stages[0]), "the round two players entered on keeps its own").toBe("each");
+      expect(await keepingOf(b.stages[2]), "a round nobody has entered on follows").toBe("group");
+      expect(await keepingOf(b.stages[1])).toBe("organizer");
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: b.eventId }, select: { scoreKeeping: true } })).scoreKeeping).toBe("group");
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
 });

@@ -93,8 +93,14 @@ describe("the redesigned Rounds & formats draws the machine's answers", () => {
   });
 
   it("a round with scores on a live event is text with one line, and no format picker", () => {
-    const html = render(screen({ roundsWithResults: ["r1"], launched: true, locked: true, lock: { locks: [lock("launch")], correction: null, isAdmin: true, open: null } }));
-    expect(html).toContain("This round has scores, so its settings are locked.");
+    // The line is the rounds rule's own sentence (`roundDoors`), never a literal of the screen's (finding 26).
+    const said = "Round 1 was scored as Stroke Play; its cards would mean something else. Clear its scores on Score entry first.";
+    const html = render(screen({
+      roundsWithResults: ["r1"], launched: true, locked: true, lock: { locks: [lock("launch")], correction: null, isAdmin: true, open: null },
+      stages: [stage({ id: "r1", position: 0, doors: { format: said } as never }), stage({ id: "r2", position: 1 })],
+    }));
+    expect(html).toContain(said);
+    expect(html).not.toContain("settings are locked");
     expect(count(html, "Format for Round 1")).toBe(0);
     expect(count(html, "Format for Round 2")).toBeGreaterThan(0);
   });
@@ -110,7 +116,7 @@ describe("the redesigned Rounds & formats draws the machine's answers", () => {
   it("says who keeps the card from keepingShown: the committee's rule wins over a round's own", () => {
     const keeping = (scoreEntryBy: string) =>
       render(screen({ eventScoring: { scoreEntryBy }, stages: [stage({ id: "r1", scoreKeeping: "group" }), stage({ id: "r2", position: 1, scoreKeeping: "group" })] }));
-    expect(keeping("players")).toContain("every round");
+    expect(keeping("players")).toContain("One scorer per group, every round");
     expect(keeping("staff")).toContain("Organizer only");
     expect(keeping("players")).not.toContain("Organizer only");
   });

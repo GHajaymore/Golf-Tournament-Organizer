@@ -485,6 +485,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           allowanceSources,
           inheritedTees,
           eventScoring: { scoreEntryBy: settingsOf(state.event).scoreEntryBy as string },
+          // The event's own answer, from the row `loadEventState` already holds (no second query); the tile reads it through `eventScoring`.
+          eventKeeping: { scoreKeeping: state.event.scoreKeeping, shape: state.event.shape },
           lock: {
             locks: rounds.locks,
             correction: rounds.correction,
