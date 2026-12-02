@@ -71,6 +71,13 @@ export interface RankedRow {
    */
   gross?: number;
   net?: number;
+  /** What `holdsNoOverallTotal` reads: the sink's own answer on the row, so a board never decides it again. */
+  ranked?: boolean;
+  missedRound?: string;
+  missedCut?: string;
+  withdrew?: boolean;
+  disqualified?: boolean;
+  didNotStart?: boolean;
 }
 
 /**
@@ -204,7 +211,7 @@ export function rankedScore(
   // a wrong one — and LEVEL PAR IS A REAL ANSWER, so the question is whether
   // par is known, never whether the number is falsy.
   if (!opts.isStableford && row.parKnown === false) return { text: "–", label };
-  if (opts.isStableford) return { text: String(row.points), label };
+  if (opts.isStableford) return { text: holdsNoOverallTotal(row) ? "–" : String(row.points), label };
 
   /**
    * A NET BOARD SHOWS A NET TO-PAR, because `toPar` is a gross figure.
@@ -246,4 +253,25 @@ export function rankedScore(
    * they are drawing, but it no longer does arithmetic with it.
    */
   return { text: toParText(row.toPar), label };
+}
+
+/**
+ * A ROW THAT HOLDS NO OVERALL TOTAL (B152-c, QA ruling of 30 Nov 2026): the sink unranked it for a closed round it has no
+ * card for (`noReturnRound`), so its board line reads "Not ranked, didn't play Round N" and prints NO overall figure: "no
+ * total and no place" means the total cell is empty, as stroke play's unranked row. The rounds it did play keep their own
+ * points on each round's result. A withdrawn, disqualified or cut row is not this: it keeps the figures it returned.
+ *
+ * ONE reader for every screen that prints a Stableford total (the console board, the player and public boards, Reports, the
+ * report page and the figure on the player's own card), so none decides it again. A row that does not say it was unranked
+ * (`ranked` undefined) holds its total as before.
+ */
+export function holdsNoOverallTotal(row: {
+  ranked?: boolean;
+  missedRound?: string;
+  missedCut?: string;
+  withdrew?: boolean;
+  disqualified?: boolean;
+  didNotStart?: boolean;
+}): boolean {
+  return row.ranked === false && !!row.missedRound && !row.missedCut && !row.withdrew && !row.disqualified && !row.didNotStart;
 }

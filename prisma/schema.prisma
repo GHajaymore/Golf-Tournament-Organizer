@@ -1094,6 +1094,15 @@ model Event {
    */
   playKind          String  @default("tournament")
   /**
+   * ARE THE ROUNDS ONE COMPETITION OR A SEASON (B152-c, QA ruling of 30 Nov 2026) — the Committee's Terms of the
+   * Competition, asked where the rounds are made (`AddRoundPanel`) and read by ONE function (`everyRoundCounts`,
+   * `domain/league-of.ts`). "" = never asked (every row made before this column, and a single-round event): the board
+   * keeps what it always did. "competition" = one competition, every round counts (Rule 21.1: a Stableford player
+   * with no card for a closed round holds no total and no place). "season" = each round stands alone and a player who
+   * missed one stays in the table. NEVER the kind word (`playKind` is copy only) and never inferred from dates.
+   */
+  standingsOver     String  @default("")
+  /**
    * The dates as a screen shows them — derived from `startOn`/`endOn` in the
    * club's own date order, never typed. Kept as a column rather than formatted
    * at each of its fourteen readers, because the formatting depends on the

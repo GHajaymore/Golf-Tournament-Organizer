@@ -10,7 +10,7 @@ import { PrismaClient } from "@prisma/client";
  * round at +4 then out-ranks two rounds at +6, which is the defect in
  * `docs/deferred-register.md` and the reason `Stage.closedAt` exists.
  *
- * POINTS AND STROKES GET OPPOSITE TREATMENT, and that is the half most likely
+ * A LEAGUE'S POINTS AND STROKES GET OPPOSITE TREATMENT (a tournament's Stableford is unranked as strokes are, B152-c), the half most likely
  * to be broken by a later tidy-up, so both are asserted here against the same
  * shape of fixture:
  *
@@ -212,14 +212,8 @@ describe("a closed round takes the place of whoever did not play it", () => {
     expect(row!.rank).toBe(0);
   });
 
-  it("leaves a POINTS board alone, where a missed round already costs its points", async () => {
-    /**
-     * The opposite treatment, on the same shape of fixture. `chargedHoles`
-     * charges a settled week to everybody, so the absentee is behind by the
-     * points it was worth and stays ON the board — a league ranks everybody
-     * who turned up at all, and unranking them would be the #565 defect
-     * wearing the other face.
-     */
+  it("a Stableford the Committee made ONE COMPETITION gives the absentee no place either (B152-c: Rule 21.1, the winner completes ALL rounds)", async () => {
+    await prisma.event.update({ where: { id: points.eventId }, data: { standingsOver: "competition" } });
     await prisma.stage.update({
       where: { id: points.rounds[1] },
       data: { closedAt: new Date() },
@@ -227,9 +221,30 @@ describe("a closed round takes the place of whoever did not play it", () => {
     await setActiveEvent(points.eventId);
     try {
       const ranked = await rankedIds(points.eventId);
-      expect(ranked, "closing a week unranked a Stableford player").toContain(points.absentee);
+      expect(ranked, "a Stableford player with no card for a closed round held a place").not.toContain(points.absentee);
+      // The control: the two who played both rounds are untouched.
+      expect(ranked.sort()).toEqual(points.everyone.slice(0, 2).sort());
+    } finally {
+      await setActiveEvent(strokes.eventId);
+    }
+  });
+
+  it("leaves a SEASON's points board alone, where a missed round already costs its points", async () => {
+    /**
+     * The opposite treatment, on the same shape of fixture, once it is a LEAGUE.
+     * `chargedHoles` charges a settled week to everybody, so the absentee is
+     * behind by the points it was worth and stays ON the table — a league
+     * ranks everybody who turned up at all, and unranking them would be the
+     * #565 defect wearing the other face.
+     */
+    await prisma.event.update({ where: { id: points.eventId }, data: { standingsOver: "season", playKind: "tournament" } });
+    await setActiveEvent(points.eventId);
+    try {
+      const ranked = await rankedIds(points.eventId);
+      expect(ranked, "closing a week unranked a league player").toContain(points.absentee);
       expect(ranked.sort()).toEqual([...points.everyone].sort());
     } finally {
+      await prisma.event.update({ where: { id: points.eventId }, data: { playKind: "tournament", standingsOver: "" } });
       await setActiveEvent(strokes.eventId);
     }
   });
