@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, useTransition, type CSSProperties } from "react";
+import { useEffect, useId, useState, useTransition, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { createEventFromAnswers } from "@/app/actions/tournament";
 import { retentionNotice, planFor } from "@/lib/plans";
@@ -97,6 +97,9 @@ export function CreateEvent({
   const [refusal, setRefusal] = useState("");
   const [sameName, setSameName] = useState(false);
   const [pending, startTransition] = useTransition();
+  // Set once React has the page, so a spec (or a fast thumb) never presses a form that is only markup: `data-create-live`.
+  const [live, setLive] = useState(false);
+  useEffect(() => setLive(true), []);
 
   const clubNameRequired = clubSteps.some((s) => s.key === "profile");
   const elsewhere = clubSteps.filter((s) => s.key !== "profile");
@@ -159,7 +162,7 @@ export function CreateEvent({
   const questionStyle = { fontSize: 15, fontWeight: 600 } as const;
 
   return (
-    <div className="card elev-sm" data-create-event={door} style={{ gap: 14, marginTop: door === "gate" && first ? 0 : 18 }}>
+    <div className="card elev-sm" data-create-event={door} data-create-live={live ? "true" : "false"} style={{ gap: 14, marginTop: door === "gate" && first ? 0 : 18 }}>
       <div>
         <span className="card-title" style={{ fontSize: 15 }}>
           {first ? "Organizing an event?" : "Start an event"}

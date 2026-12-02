@@ -468,6 +468,7 @@ test.describe("@redesign", () => {
         await page.goto(consoleUrl("/choose", "build"));
         const create = events.form(page, "gate");
         await create.waitFor({ state: "visible", timeout: 30_000 });
+        await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
         await walk.settle();
         // CONTROL: no members step stands between the code and the first event (the old gate's link).
         await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);

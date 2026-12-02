@@ -23,10 +23,15 @@ const PATHS: Record<Door, string> = { gate: "/choose", events: EVENTS_PATH, new:
 /** The form, wherever its door draws it. */
 export const form = (page: Page, door: Door): Locator => page.locator(`[data-create-event="${door}"]`);
 
-/** Opens a door as a building screen and waits for the form. */
+/**
+ * Opens a door as a building screen and waits for the form to be LIVE, not only visible: the form is server-drawn markup
+ * until React has the page, and a press made before then is lost and a box filled before then is reset
+ * (`docs/claude/e2e-traps.md`). `data-create-live` is set by the component once mounted; never `networkidle`.
+ */
 export async function open(page: Page, door: Door): Promise<Locator> {
   await page.goto(consoleUrl(PATHS[door], "build"));
   await form(page, door).waitFor({ state: "visible", timeout: 30_000 });
+  await page.locator(`[data-create-event="${door}"][data-create-live="true"]`).waitFor({ state: "attached", timeout: 30_000 });
   return form(page, door);
 }
 
