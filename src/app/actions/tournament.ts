@@ -28,7 +28,7 @@ import { prisma } from "@/lib/db";
 // tournament moves the active event and must never re-sign or drop the
 // session — see deleteEvent.
 import { getSession, setActiveEvent } from "@/lib/auth";
-import { screensShownFor } from "@/lib/services/screens-shown";
+import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
@@ -3095,22 +3095,6 @@ export async function setQualifyMode(mode: string, overall: number): Promise<{ o
  * the ordinary per-round edit, which is the point: same format by default,
  * overridable individually.
  */
-/**
- * WHETHER THE REDESIGNED ROUNDS & FORMATS IS SHOWN TO THIS REQUEST, for an action that may only change what is stored where the
- * screen is. Read on the SERVER from the request itself (`screensShownFor`: the query the middleware copied from the real URL,
- * judged by `mergesShown` for this viewer, never in production for anybody but its owner), so nothing a caller sends as an
- * argument can switch it on. Where there is no request (a script, a test calling the action directly) or no session, it is
- * OFF, which is what every caller did before the screen existed.
- */
-async function roundsScreenShownNow(): Promise<boolean> {
-  try {
-    const session = await getSession();
-    return session ? (await screensShownFor(session)).has("rounds") : false;
-  } catch {
-    return false;
-  }
-}
-
 export interface AddStageOptions {
   count?: number;
   /** Applies to every round created. Ignored if the app cannot run it. */
@@ -3277,7 +3261,8 @@ export async function addStage(
     : 0;
   // Only where the redesigned Rounds screen is shown to this request (`rounds`): with the switch off a round added with no
   // day stays undated, as the old screen and its guide say (launch asks for it, the dashboard lists it).
-  const roundsShown = await roundsScreenShownNow();
+  const session = await getSession();
+  const roundsShown = session ? (await screensShownForAction(session)).has("rounds") : false;
   const storedDays =
     roundsShown && dates.length === 0 && ev && isPlayingRound(stageType)
       ? proposedRoundDays(ev.startOn, ev.endOn, existingPlaying + howMany, leagueOf(ev)).slice(existingPlaying)
