@@ -356,7 +356,7 @@ function closedWords(c: { tee: LastTeeTime } | { card: string } | { window: stri
  *
  *   - a cut is made (a cut-fed round whose feeder is closed): nobody can be placed, and no correction gives a place
  *     after the cut;
- *   - a playing round is closed: he has missed it. With a round left (stroke play) the way is "Place for the remaining
+ *   - a playing round is closed: he has missed it. With a round left (stroke play and Stableford) the way is "Place for the remaining
  *     rounds" (`kind: "remaining"`), a deliberate act with no total for him; with EVERY round closed nobody can be placed.
  *     No committee correction turns a closed round into a played one (the QA gate on #1283, F2);
  *   - Round 1's published last tee time has passed, or a LATER round has scores while Round 1 is not closed: a
@@ -398,18 +398,16 @@ export function placementWindow(f: FieldFacts): PlacementWindow {
       const why = `${closed[closed.length - 1]} is finished, so no round is left.`;
       return { kind: "shut", correctable: false, why, says: `${closed[closed.length - 1]} is finished, so no round is left to play. Reopen it on Score entry to place them.` };
     }
-    // B152-c lifts this for Stableford (its no-return is not yet held at the sink); until then it is refused in words.
-    if (f.family === "stableford") {
-      return { kind: "shut", correctable: false, why: finishedWords(closed), says: `A Stableford late entrant must play every round. ${finishedWords(closed)}` };
-    }
+    // Stroke play and Stableford alike (B152-c): a player with no card for a closed round holds no total at the sink
+    // (`noReturnRound`), so placing a late entrant for the rounds left can never print a place he does not hold.
     return { kind: "remaining", missed: closed, why: finishedWords(closed) };
   }
   const first = rounds[0];
   const later = rounds.slice(1).find((r) => r.hasResult);
   if (first && later) {
     const why = `${later.label} has scores, so ${first.label} is over.`;
-    // Closing Round 1 on Score entry opens the placement for the rounds left, except in Stableford (B152-c), where it would only lead to a second refusal.
-    const next = f.family === "stableford" ? "A Stableford late entrant must play every round." : "Close it on Score entry first.";
+    // Closing Round 1 on Score entry opens the placement for the rounds left, in Stableford as in stroke play (B152-c).
+    const next = "Close it on Score entry first.";
     return { kind: "shut", correctable: true, why, says: `${why} ${next} An Organizer can open the field with a committee correction.` };
   }
   // The tee branch of the add window, unchanged: the sheet's last time has passed. The first-card branch is gone for placement.
@@ -426,12 +424,26 @@ const PLACE_REMAINING: WayOut = { says: "Place for the remaining rounds", href: 
  * is. Each sentence twelve words or fewer.
  */
 export function remainingOnlyWords(missed: readonly string[]): string {
-  return `${finishedWords(missed)} A late entrant has missed ${missed.length === 1 ? "it" : "them"}. They can play the rounds left, for each round’s own result. They have no total, so no cut or overall place.`;
+  return `${finishedWords(missed)} A late entrant has missed ${missed.length === 1 ? "it" : "them"}. They can play the rounds left, for each round’s own result. The question says what that means for their total.`;
 }
 
-/** The question before a placement for the remaining rounds (B152-b), in short sentences. */
-export function remainingRoundsConfirm(name: string, missed: readonly string[]): string {
-  return `${finishedWords(missed)} ${name} did not play ${missed.length === 1 ? "it" : "them"}. ${name} can play the rounds that are left. Each counts in that round’s own results. ${name} has no total, so no cut or overall place.`;
+/**
+ * The question before a placement for the remaining rounds (B152-b), in short sentences. `closed` is every finished round
+ * (the window's); `own` is the rounds THIS player holds no card in (B152-c, QA W2: the question is the player's, not the
+ * event's: somebody who played Round 1 and not Round 2 is not told he missed Round 1, and somebody who played every
+ * finished round is told he has a total as usual). `staysRanked` (REQUIRED) is the Committee's answer for a Stableford board
+ * (`everyRoundCounts`): in a SEASON, or where nobody was asked, he stays in the table on the rounds he plays; in ONE
+ * competition he holds no total and no place.
+ */
+export function remainingRoundsConfirm(name: string, closed: readonly string[], own: readonly string[], staysRanked: boolean): string {
+  if (own.length === 0) {
+    return `${finishedWords(closed)} ${name} played ${closed.length === 1 ? "it" : "them"}, so ${name} has a total as usual. ${name} can play the rounds that are left.`;
+  }
+  const said = own.length === closed.length ? (closed.length === 1 ? "it" : "them") : roundsNamed(own);
+  const after = staysRanked
+    ? `${name} stays in the season table on the rounds played.`
+    : `${name} has no total, so no cut or overall place.`;
+  return `${finishedWords(closed)} ${name} did not play ${said}. ${name} can play the rounds that are left. Each counts in that round’s own results. ${after}`;
 }
 
 /** Nobody has missed a round, so the usual press is the one. */
@@ -534,7 +546,7 @@ export function fieldChangeAllowed(facts: FieldFacts, change: FieldChange): Fiel
   if (change === "place-remaining") {
     /**
      * PLACE FOR THE REMAINING ROUNDS (B152-b): a deliberate act, open only while a round is finished and another is left
-     * (stroke play). A field correction never opens it: a correction does not turn a closed round into a played one.
+     * (stroke play and Stableford). A field correction never opens it: a correction does not turn a closed round into a played one.
      * Asked before the correction check, so a correction cannot make it open anywhere else.
      */
     if (!locked || !prize) return no(NOBODY_MISSED, CHOOSE_AS_USUAL);

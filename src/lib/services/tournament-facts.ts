@@ -31,7 +31,7 @@ import {
   type TournamentFacts,
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
-import { isAttendanceMode, tracksPerRound } from "../domain/attendance";
+import { leagueOf } from "../domain/league-of";
 import { generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
@@ -169,13 +169,8 @@ export async function setupSideFactsFor(eventId: string): Promise<SetupSideFacts
   return (await readOne(eventId))?.facts ?? null;
 }
 
-/**
- * THE ORGANIZER MADE IT A LEAGUE — its kind, its league table or its weekly
- * sign-up (PR 3). One spelling, read by the full batch and by `lockFactsFor`.
- */
-export function leagueOf(e: { playKind: string; leaguePoints: string; attendanceMode: string }): boolean {
-  return e.playKind === "league" || e.leaguePoints.trim() !== "" || (isAttendanceMode(e.attendanceMode) && tracksPerRound(e.attendanceMode));
-}
+/** THE ORGANIZER MADE IT A LEAGUE: the one spelling lives in `domain/league-of.ts` (B152-c); re-exported for its callers. */
+export { leagueOf };
 
 /**
  * THE FACTS A LOCK IS DECIDED ON, READ NARROWLY (PR 5b; the panel's cost ruling

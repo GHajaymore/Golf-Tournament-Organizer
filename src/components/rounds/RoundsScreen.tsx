@@ -155,7 +155,7 @@ export function RoundsScreen(p: RoundsScreenProps) {
                 </>
               )}
             </LockedOnce>
-            {!completed && <AddRoundPanel redesign roundCount={stages.length} onAdded={(id) => setJustAdded(id)} />}
+            {!completed && <AddRoundPanel redesign roundCount={stages.length} standingsOver={p.standingsOver} onAdded={(id) => setJustAdded(id)} />}
           </div>
         </SetupLocked.Provider>
       </Launched.Provider>
