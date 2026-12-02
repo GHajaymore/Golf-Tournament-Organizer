@@ -372,7 +372,7 @@ jobs:
     # the INSTALLED Chrome or Edge (browsers "chromium chrome" / "chromium msedge"), or no browser
     # at all (the dependency check, the mutation ratchet on Node 22), stays on the runner and
     # installs as before: the image holds neither Chrome nor Edge.
-    container: ${{ matrix.part.image && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e","options":"--ipc=host --user 1001"}') || '' }}
+    container: ${{ matrix.part.image && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579","options":"--ipc=host --user 1001"}') || '' }}
     services:
       postgres:
         image: postgres:16-alpine
