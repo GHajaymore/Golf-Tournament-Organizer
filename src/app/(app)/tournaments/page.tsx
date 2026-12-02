@@ -4,6 +4,9 @@ import { prisma } from "@/lib/db";
 import { accessibleEvents } from "@/lib/services/access";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EventSwitcher } from "@/components/EventSwitcher";
+import { CreateEvent } from "@/components/create/CreateEvent";
+import { createContextsFor } from "@/lib/services/create-contexts";
+import { screensShownFor } from "@/lib/services/screens-shown";
 import { isMatch } from "@/lib/tournament-shape";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { clubToday } from "@/lib/domain/club-clock";
@@ -154,7 +157,16 @@ export default async function TournamentsPage() {
           have run before.
         </p>
       </div>
-      <EventSwitcher events={events} organizations={organizations} />
+      {/* THE ONE CREATE, while the Events screen is shown (R5), in place of the switcher's own form. Switched off, the switcher is drawn unchanged. */}
+      <EventSwitcher
+        events={events}
+        organizations={organizations}
+        createSlot={
+          (await screensShownFor(session)).has("events") ? (
+            <CreateEvent door="events" contexts={await createContextsFor(session.email, "")} />
+          ) : undefined
+        }
+      />
     </>
   );
 }

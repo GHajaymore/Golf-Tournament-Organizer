@@ -4,6 +4,7 @@ import { templateFor, type TemplateRound } from "../tournament-templates";
 import type { TournamentSettings } from "../tournament-settings";
 import { recommendedAllowance } from "../round-allowance";
 import type { GolfRegister } from "./golf-terms";
+import { isPlayKind } from "./play-kind";
 
 /**
  * THE SETUP QUESTIONNAIRE (Ajay, 26 Oct and 2 Nov): "a questioner or form
@@ -399,4 +400,39 @@ export function choiceLabel(question: "running" | "sides" | "scoring" | "basis" 
     keeper: KEEPER_CHOICES,
   };
   return lists[question].find((c) => c.value === value)?.label ?? value;
+}
+
+/* ------------------------------------------------------------------ Create's three questions (R5) */
+
+/**
+ * THE ANSWERS TO "WHERE IS IT PLAYED?" the create's payload may carry: the answers `whereOf` (`event-where.ts`) reads
+ * back from what is stored, in the same words. `unset` is "Decide later", the one answer only Create may say.
+ */
+export const CREATE_WHERE_ANSWERS = ["one", "several", "open", "unset"] as const;
+
+/** The most days a one-event create asks for ("More than one day": 2 or 3); a league's weeks are `countQuestion`'s. */
+export const CREATE_MAX_DAYS = 3;
+
+/**
+ * THE BOUNDARY FOR THE THREE QUESTIONS' PAYLOAD (R5, last commit). A `"use server"` export is a public endpoint and
+ * its argument is whatever the caller sent, so each part is checked against the list the screen offers: the kind
+ * against the kinds this app has ever stored, the first day as an ISO calendar day, the Where against `whereOf`'s
+ * answers, and the day count inside 1..N. A refusal is words, never a coerced plausible value. Null is "accepted".
+ *
+ * A league's count is weeks, not days, so its bound is `countQuestion("league")`'s.
+ */
+export function createAnswersRefusal(input: { kind?: unknown; firstDay?: unknown; days?: unknown; where?: unknown }): string | null {
+  const o = input && typeof input === "object" ? input : {};
+  if (typeof o.kind !== "string" || !isPlayKind(o.kind)) return "Say what you are running first.";
+  if (typeof o.firstDay !== "string" || cleanIsoDate(o.firstDay) === "" || cleanIsoDate(o.firstDay) !== o.firstDay) {
+    return "Choose the first day.";
+  }
+  const max = o.kind === "league" ? (countQuestion("league")?.max ?? CREATE_MAX_DAYS) : CREATE_MAX_DAYS;
+  if (typeof o.days !== "number" || !Number.isInteger(o.days) || o.days < 1 || o.days > max) {
+    return `${o.kind === "league" ? "How many weeks?" : "How many days?"} Between 1 and ${max}.`;
+  }
+  if (typeof o.where !== "string" || !(CREATE_WHERE_ANSWERS as readonly string[]).includes(o.where)) {
+    return "Say where it is played, or choose to decide later.";
+  }
+  return null;
 }
