@@ -20,12 +20,16 @@ export async function inViewOnceTheLockIsDrawn(
     (el, { id, ms }) =>
       new Promise<{ drawn: boolean; inView: boolean }>((resolve) => {
         const read = (drawn: boolean) => {
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              const r = el.getBoundingClientRect();
-              resolve({ drawn, inView: r.bottom > 0 && r.top < window.innerHeight });
-            }),
-          );
+          // The keeper answers the shift from an IntersectionObserver callback, a frame or two after the
+          // layout: give it up to 600 ms (the banner's own move is 1.2 s) to bring the refusal back.
+          const from = performance.now();
+          const look = () => {
+            const r = el.getBoundingClientRect();
+            const inView = r.bottom > 0 && r.top < window.innerHeight;
+            if (inView || performance.now() - from > 600) return resolve({ drawn, inView });
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(() => requestAnimationFrame(look));
         };
         if (document.getElementById(id)) return read(true);
         const watch = new MutationObserver(() => {
