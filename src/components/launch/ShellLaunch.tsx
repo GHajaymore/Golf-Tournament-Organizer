@@ -8,6 +8,7 @@ import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "../Icon";
 import { RefusedAction } from "../RefusedAction";
 import dynamic from "next/dynamic";
+import { PanelLoading, orNeedsSignal } from "../LazyPanel";
 import type { LaunchSummary } from "./LaunchConfirm";
 
 /**
@@ -15,7 +16,12 @@ import type { LaunchSummary } from "./LaunchConfirm";
  * the scripts of every client component a layout imports to every page under it: statically imported, the dialog (the state
  * machine's lock words, the launch rows) put 41 KB of script on the leaderboard (`weight.spec`: 344 KB to 382 KB). A press fetches it.
  */
-const LaunchConfirm = dynamic(() => import("./LaunchConfirm").then((m) => m.LaunchConfirm), { ssr: false });
+// Through LazyPanel (`orNeedsSignal`, `PanelLoading`): with no signal, or a tab left across a deploy, the press says it needs a connection
+// instead of throwing to the error boundary, and a slow chunk shows "Opening…".
+const LaunchConfirm = dynamic(() => orNeedsSignal(() => import("./LaunchConfirm").then((m) => m.LaunchConfirm)), {
+  ssr: false,
+  loading: () => <PanelLoading />,
+});
 
 /**
  * LAUNCH, IN THE SHELL (R10b; Q2, the Tournament Director): the one Launch control on every set-up screen while Home is shown,

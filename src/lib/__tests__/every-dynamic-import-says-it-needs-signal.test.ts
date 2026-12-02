@@ -1,0 +1,55 @@
+import { describe, it, expect } from "vitest";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { readSource } from "./source";
+
+/**
+ * EVERY `next/dynamic` IN THE APP GOES THROUGH LAZYPANEL. A bare `dynamic(() => import(...))` throws to the root error boundary
+ * when its chunk cannot be fetched (no signal; a tab left open across a deploy) and shows nothing while a slow chunk arrives, so a
+ * press is a crashed screen or a dead button. `orNeedsSignal` says in words that it needs a connection and retries; `PanelLoading`
+ * fills the wait (src/components/LazyPanel.tsx; found on the shell's Launch, R10b).
+ */
+function files(dir = "src", out: string[] = []): string[] {
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e);
+    if (e === "__tests__" || e === "node_modules") continue;
+    if (statSync(p).isDirectory()) files(p, out);
+    else if (/\.tsx?$/.test(e)) out.push(p.split("\\").join("/"));
+  }
+  return out;
+}
+
+/** The faults in one source: each `dynamic(` call that does not wrap its import in `orNeedsSignal` and give `PanelLoading`. */
+function bareDynamicCalls(src: string): string[] {
+  if (!/from\s+["']next\/dynamic["']/.test(src)) return [];
+  const bad: string[] = [];
+  for (const m of src.matchAll(/\bdynamic\(/g)) {
+    const call = src.slice(m.index!, m.index! + 400);
+    const end = call.search(/\n\}\);|\}\);\n/);
+    const body = end < 0 ? call : call.slice(0, end);
+    if (!/orNeedsSignal\(/.test(body) || !/PanelLoading/.test(body)) bad.push(body.split("\n")[0]);
+  }
+  return bad;
+}
+
+describe("every next/dynamic goes through LazyPanel", () => {
+  const all = files().filter((f) => f !== "src/components/LazyPanel.tsx");
+  const users = all.filter((f) => /from\s+["']next\/dynamic["']/.test(readSource(f)));
+
+  it("CONTROL: the sweep finds the dynamic users it must (Launch, score entry's panels)", () => {
+    expect(users).toContain("src/components/launch/ShellLaunch.tsx");
+    expect(users).toContain("src/components/EntryModes.tsx");
+  });
+
+  it("holds no bare dynamic import", () => {
+    const faults = users.flatMap((f) => bareDynamicCalls(readSource(f)).map((c) => `${f}: ${c}`));
+    expect(faults).toEqual([]);
+  });
+
+  it("CONTROL: a bare import is caught, and the LazyPanel form is not", () => {
+    const bare = `import dynamic from "next/dynamic";\nconst X = dynamic(() => import("./X").then((m) => m.X), { ssr: false });\n`;
+    expect(bareDynamicCalls(bare)).toHaveLength(1);
+    const good = `import dynamic from "next/dynamic";\nconst X = dynamic(() => orNeedsSignal(() => import("./X").then((m) => m.X)), {\n  ssr: false,\n  loading: () => <PanelLoading />,\n});\n`;
+    expect(bareDynamicCalls(good)).toEqual([]);
+  });
+});
