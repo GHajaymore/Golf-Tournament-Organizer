@@ -669,6 +669,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
         await cut.getByRole("button", { name: /Make the cut/ }).click();
         await expect(async () => {
           await open(page, "/dashboard");
+          await expect(page.getByRole("heading", { level: 1, name: "Tournament dashboard" }), "the dashboard has not drawn its heading").toBeVisible();
           await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
         }).toPass({ timeout: 60_000 });
       }
@@ -727,6 +728,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
         await cut.getByRole("button", { name: /Make the cut/ }).click();
         await expect(async () => {
           await open(page, "/dashboard");
+          await expect(page.getByRole("heading", { level: 1, name: "Tournament dashboard" }), "the dashboard has not drawn its heading").toBeVisible();
           await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
         }).toPass({ timeout: 60_000 });
       }

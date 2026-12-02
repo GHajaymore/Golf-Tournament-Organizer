@@ -94,7 +94,6 @@ const totals = (c: Card, strokeIndex: number[], pct: number) => {
 /** The board as drawn: the first line of the player's cell → gross and net. */
 async function boardRows(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const table = page.locator("main table", { has: page.locator("th", { hasText: /^net$/i }) }).first();
   await expect(table, `no table with a Net column at ${path}`).toBeVisible();
   const heads = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim().toLowerCase());
@@ -119,7 +118,6 @@ async function boardRows(page: Page, path: string) {
  */
 async function publicToPar(page: Page, path: string) {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByText("Ranked by net strokes"), `the public board at ${path} is not ranked on net`).toBeVisible();
   const rows = await page.locator("main li").evaluateAll((els) =>
     els.map((el) => ((el as HTMLElement).innerText ?? "").split("\n").join(" ").split(" ").filter(Boolean)),
@@ -275,7 +273,6 @@ test("a committee plays a live medal at 100% and back at 95%, is asked first eac
     // ── the round's card ─────────────────────────────────────────────────────
     const openRound = async () => {
       await page.goto(`/stages?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       const card = page.locator("main .card", { has: page.locator("button", { hasText: /Round 1/ }) }).first();
       await expect(card, "Rounds & formats has no card for Round 1").toBeVisible();
       const allowance = card.locator("p", { hasText: /^Handicap allowance/ });
@@ -368,7 +365,6 @@ test("a committee plays a live medal at 100% and back at 95%, is asked first eac
     expect(grossRound.scoringBasis, "the seeded championship is not gross").toBe("gross");
     await context.addCookies([{ name: "ng_active_event", value: sign(champs.id), url: baseURL! }]);
     await page.goto(`/stages?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const grossCard = page.locator("main .card", { has: page.locator("button", { hasText: /Round 1/ }) }).first();
     await expect(grossCard).toBeVisible();
     // Opened, so that an absent line is absent from an open card.

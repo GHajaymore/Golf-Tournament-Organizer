@@ -572,3 +572,26 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
       : { pendingConfirmations: 0, disputed: 0 },
   };
 }
+
+/**
+ * WHICH ROUNDS HAVE A RESULT, read for one event: the ids `roundsWithResultsFrom` finds (the one rule: a card, a hole,
+ * a forfeit, a recorded bracket winner). Asked when the event's answer to "who keeps the card" is changed, to leave a
+ * round with scores alone (`setEventScoreKeeping`). Not read on a screen's every load.
+ */
+export async function roundsWithResultIn(eventId: string): Promise<Set<string>> {
+  const [stages, cards, teamCards, matches, bracketWinners] = await Promise.all([
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true } }),
+    prisma.scorecard.findMany({ where: { eventId }, select: { stageId: true } }),
+    prisma.teamScorecard.groupBy({ by: ["stageId"], where: { eventId } }),
+    prisma.match.findMany({
+      where: { eventId },
+      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
+    }),
+    prisma.bracketWinner.count({ where: { eventId } }),
+  ]);
+  const matchCards = await prisma.matchScorecard.findMany({
+    where: { matchId: { in: matches.map((m) => m.id) } },
+    select: { eventId: true, matchId: true, slot: true, strokes: true },
+  });
+  return roundsWithResultsFrom({ stages, cards: [...cards, ...teamCards], matchCards, matches, bracketWinners });
+}

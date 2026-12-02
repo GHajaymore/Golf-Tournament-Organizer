@@ -1,3 +1,4 @@
+export { activeEntryKey } from "./nav-active";
 import { EVENT_SCOPE_WORD } from "./domain/event-words";
 import type { LifecycleTrack, PhaseKey } from "./domain/lifecycle-track";
 import { NO_MERGES, relocate, type ScreenKey, type Move } from "./domain/console-merges";
@@ -249,20 +250,4 @@ export function everyEntry(sections: readonly NavSection[]): NavItem[] {
   return sections.flatMap((s) => s.items.flatMap((i) => [i, ...(i.children ?? [])]));
 }
 
-/**
- * WHICH ENTRY IS "HERE". The flat menu has one entry per screen, so it is the one whose address
- * this is. The lifecycle menu has three screens with two doors (Players and Entries; Prizes & side
- * games and Winners & money): the entry BENEATH a group is the screen itself, so it wins over the
- * group's name, and otherwise the first door in the menu's order. One entry, never two.
- */
-export function activeEntryKey(sections: readonly NavSection[], pathname: string | null): string | null {
-  if (!pathname) return null;
-  for (const s of sections) {
-    for (const i of s.items) {
-      const beneath = i.children?.find((c) => c.href === pathname);
-      if (beneath) return beneath.key;
-      if (i.href === pathname) return i.key;
-    }
-  }
-  return null;
-}
+// `activeEntryKey` is written in `nav-active.ts` (B180): the menu's client components draw it without this whole file.

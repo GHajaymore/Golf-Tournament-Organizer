@@ -14,7 +14,7 @@ import { MobileTabBar } from "@/components/MobileTabBar";
 import { EventContextBar } from "@/components/EventContextBar";
 import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
-import { LifecycleStepper } from "@/components/LifecycleStepper";
+import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
 import { ShellLaunch } from "@/components/launch/ShellLaunch";
 import { launchShellFor } from "@/lib/services/launch-shell";
 import { launchBelongsToShell, launchInShell } from "@/lib/domain/launch-in-shell";
@@ -25,7 +25,7 @@ import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
 import { openTournamentJob } from "@/lib/services/whats-next";
-import { navForRole } from "@/lib/nav";
+import { navForRole, deniedScreenNames } from "@/lib/nav";
 import { lifecycleNav } from "@/lib/nav-lifecycle";
 import { loadEventState } from "@/lib/services/tournament";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
@@ -350,7 +350,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* A refused visit says why — see `deniedLanding`. Suspense because it
               reads the search params, which a layout cannot. */}
           <Suspense fallback={null}>
-            <DeniedNotice organizer={organizer} />
+            <DeniedNotice organizer={organizer} names={deniedScreenNames()} />
           </Suspense>
           {/* A lapsed club's tournament is a read-only archive: said on every
               screen, before anything is pressed (`domain/club-archive.ts`). */}
@@ -362,7 +362,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={told?.status.step ?? null} event={event} />
           {casualShell && <BackToTheRound />}
-          <LifecycleStepper track={track} preview={!LIFECYCLE_STEPPER_ON} launchInShell={launchHandedToShell} />
+          {track && <LifecycleStepperLazy track={track} preview={!LIFECYCLE_STEPPER_ON} launchInShell={launchHandedToShell} />}
           {shellLaunch && <ShellLaunch {...shellLaunch} previewMode={previewMode} />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}

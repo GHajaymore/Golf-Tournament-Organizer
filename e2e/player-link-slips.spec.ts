@@ -40,7 +40,6 @@ async function guestContext(browser: Browser, baseURL: string, testInfo: TestInf
 
 async function openPrintKit(page: Page) {
   await page.goto(`/print?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const card = page.getByTestId("link-slips");
   await expect(card.getByRole("heading", { name: "Player link slips" })).toBeVisible({ timeout: 20_000 });
   return card;
@@ -141,7 +140,7 @@ test.describe("player link slips at the desk", () => {
     watchPageErrors(g, errors, "guest");
     const typeCode = async (typed: string) => {
       await g.goto("/p");
-      await g.waitForLoadState("networkidle").catch(() => {});
+      await expect(g.getByLabel("Or type the code from your organizer")).toBeEnabled();
       await g.getByLabel("Or type the code from your organizer").fill(typed);
       await g.getByRole("button", { name: "Open", exact: true }).click();
     };
@@ -157,7 +156,6 @@ test.describe("player link slips at the desk", () => {
 
     // 5. On Entries, the second guest's panel says when the slip was printed; after New link, that it no longer opens.
     await deskPage.goto(`/registration?bust=${Date.now()}`);
-    await deskPage.waitForLoadState("networkidle").catch(() => {});
     const open = deskPage.getByRole("button", { name: `Player link for ${GUESTS[1]}`, exact: true });
     await open.scrollIntoViewIfNeeded();
     await openDisclosure(open);

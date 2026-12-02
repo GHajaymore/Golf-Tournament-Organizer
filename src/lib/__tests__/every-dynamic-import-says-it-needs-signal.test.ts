@@ -27,7 +27,10 @@ function bareDynamicCalls(src: string): string[] {
     const call = src.slice(m.index!, m.index! + 400);
     const end = call.search(/\n\}\);|\}\);\n/);
     const body = end < 0 ? call : call.slice(0, end);
-    if (!/orNeedsSignal\(/.test(body) || !/PanelLoading/.test(body)) bad.push(body.split("\n")[0]);
+    // A failed chunk must say it needs signal. A panel NOT rendered on the server (`ssr: false`) is blank while its chunk comes, so it
+    // must also fill the wait; one that is server-rendered (B180's lazy stepper) has its first paint already.
+    const blankWhileLoading = /ssr:\s*false/.test(body);
+    if (!/orNeedsSignal\(/.test(body) || (blankWhileLoading && !/PanelLoading/.test(body))) bad.push(body.split("\n")[0]);
   }
   return bad;
 }
@@ -56,5 +59,10 @@ describe("every next/dynamic goes through LazyPanel", () => {
     expect(bareDynamicCalls(bare)).toHaveLength(1);
     const good = `import dynamic from "next/dynamic";\nconst X = dynamic(() => orNeedsSignal(() => import("./X").then((m) => m.X)), {\n  ssr: false,\n  loading: () => <PanelLoading />,\n});\n`;
     expect(bareDynamicCalls(good)).toEqual([]);
+    // Server-rendered (no ssr: false): the signal notice is the guarantee, the loading fill is not owed (B180's lazy stepper).
+    const rendered = `import dynamic from "next/dynamic";\nconst X = dynamic(() => orNeedsSignal(() => import("./X").then((m) => m.X)));\n`;
+    expect(bareDynamicCalls(rendered)).toEqual([]);
+    // …and a client-only one with no fill is still a fault.
+    expect(bareDynamicCalls(rendered.replace("m.X)));", `m.X)), { ssr: false });`))).toHaveLength(1);
   });
 });

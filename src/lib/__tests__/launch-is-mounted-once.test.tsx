@@ -158,7 +158,9 @@ describe("the pages are wired to one answer", () => {
 
   it("the layout draws Launch through launchInShell and tells the stepper it has", () => {
     expect(layout).toMatch(/launchInShell\(\{ shown: merges,/);
-    expect(layout).toMatch(/<LifecycleStepper [^>]*launchInShell=\{launchHandedToShell\}/);
+    // The lazy wrapper (B180) forwards the prop to the stepper, which is where the suppression happens.
+    expect(layout).toMatch(/<LifecycleStepperLazy [^>]*launchInShell=\{launchHandedToShell\}/);
+    expect(readSource("src", "components", "LifecycleStepperLazy.tsx")).toMatch(/launchInShell=\{launchInShell\}/);
     expect(layout).toMatch(/launchBelongsToShell\(\{ shown: merges,/);
     expect(layout).toMatch(/\{shellLaunch && <ShellLaunch /);
   });

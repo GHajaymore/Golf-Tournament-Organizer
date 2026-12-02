@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { NavItem, NavSection } from "@/lib/nav";
-import { activeEntryKey } from "@/lib/nav-lifecycle";
-import { STATE_WORD } from "@/lib/domain/lifecycle-track";
+import { activeEntryKey } from "@/lib/nav-active";
+import { STATE_WORD } from "@/lib/domain/lifecycle-words";
 import { consoleUrl } from "@/lib/console-url";
 import { Icon } from "./Icon";
 

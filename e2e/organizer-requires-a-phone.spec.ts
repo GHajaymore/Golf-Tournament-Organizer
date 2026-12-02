@@ -87,7 +87,6 @@ test("the organizer's own invitation is kept, under a box a screen reader can na
   await context.addCookies([{ name: "ng_active_event", value: sign(ids.event), url: baseURL! }]);
   const said = `${MARK}: Spring Open entries are open — sign up by Friday.`;
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const box = page.getByLabel("Message", { exact: true });
   await expect(box, "the invitation box has no name a screen reader can read").toBeVisible({ timeout: 20_000 });
   await box.fill(said);
@@ -113,7 +112,6 @@ test("an organizer on Par turns the mobile number on and off, and the entry form
   /** What somebody entering is shown: the word beside "Mobile", and whether the box insists. */
   const formSays = async () => {
     await form.goto(`/register/${ids.token}?bust=${Date.now()}`);
-    await form.waitForLoadState("networkidle").catch(() => {});
     const label = form.locator("label", { hasText: /^Mobile/ });
     await expect(label, "the entry form has no Mobile field").toBeVisible({ timeout: 20_000 });
     const word = (await label.innerText()).includes("required") ? "required" : "optional";
@@ -126,7 +124,6 @@ test("an organizer on Par turns the mobile number on and off, and the entry form
     expect(await formSays()).toEqual({ word: "optional", insists: false });
 
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const box = page.getByRole("checkbox", { name: /Require a mobile number/ });
     await expect(box, "Registration offers no mobile switch on a Par club").toBeEnabled({ timeout: 20_000 });
     await expect(box, "the switch starts ticked, as the free plan's old lock had it").not.toBeChecked();
@@ -137,7 +134,6 @@ test("an organizer on Par turns the mobile number on and off, and the entry form
     expect(await formSays()).toEqual({ word: "required", insists: true });
 
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(box).toBeChecked({ timeout: 20_000 });
     await box.uncheck();
     await expect.poll(required, { timeout: 15_000, message: "unticking the box stored nothing" }).toBe(false);

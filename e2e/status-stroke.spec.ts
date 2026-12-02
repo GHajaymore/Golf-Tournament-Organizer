@@ -95,6 +95,7 @@ test("a medal says the same thing on every panel at every step (D1, D4)", async 
     });
     await expect(page.locator("main"), "Tournament details still says flights are missing").not.toContainText("No flights yet");
     await page.goto(`/dashboard?bust=${Date.now()}`);
+    await expect(page.locator(".card-kicker", { hasText: "Tournament status" }), "the dashboard did not draw its Tournament status card").toBeVisible();
     await expect(page.locator("main"), "the dashboard still says flights are missing").not.toContainText("No flights yet");
 
     // Launch: the dialog lists the one field as a choice, not a gap — and the press launches.

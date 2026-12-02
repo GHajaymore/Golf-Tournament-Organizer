@@ -38,7 +38,6 @@ const markFor = (what: string, project: string) => `zz-states-${what}-${project}
 /** The accent colour a page is wearing, read as the club-theme spec reads it: off a probe inside <main>. */
 async function accentOf(page: Page, path: string): Promise<string> {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1")).toBeVisible();
   return page.evaluate(() => {
     const at = document.querySelector("main") ?? document.body;
@@ -71,10 +70,10 @@ test("a club on a second theme wears a different accent, and no screen runs side
     const now = await accentOf(page, "/dashboard");
     expect(now, "the second theme's accent is the default theme's").not.toBe(was);
 
+    const HEADINGS: Record<string, string> = { "/dashboard": "Tournament dashboard", "/stages": "Rounds & formats", "/registration": "Entries" };
     for (const path of ["/dashboard", "/stages", "/registration"]) {
       await page.goto(`${path}?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
-      await expect(page.locator("main h1")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: HEADINGS[path] }), `${path} has not drawn its own heading`).toBeVisible();
       expect(await sidewaysBy(page), `${path} runs sideways in ${SECOND_THEME}`).toBeLessThanOrEqual(0);
     }
   } finally {

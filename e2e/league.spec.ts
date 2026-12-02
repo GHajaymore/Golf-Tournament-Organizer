@@ -83,8 +83,8 @@ test.describe("the league secretary's screen", () => {
 
   test("/teams shows twelve clubs and their week, and fits the viewport", async ({ page }) => {
     await page.goto("/teams");
-    await page.waitForLoadState("networkidle");
     expect(new URL(page.url()).pathname, "/teams redirected away — not signed in?").toBe("/teams");
+    await expect(page.getByText("Clubs, pairs and meetings", { exact: true }).first(), "/teams has not drawn the league").toBeVisible();
     await expect(page.locator("#__next_error__")).toHaveCount(0);
 
     await leagueIsOnScreen(page, "Clubs, pairs and meetings");
@@ -110,8 +110,8 @@ test.describe("what a club's member sees", () => {
 
   test("/week shows their league read-only, and fits the viewport", async ({ page }) => {
     await page.goto("/week");
-    await page.waitForLoadState("networkidle");
     expect(new URL(page.url()).pathname, "/week redirected away — not signed in?").toBe("/week");
+    await expect(page.getByText("Clubs and meetings", { exact: true }).first(), "/week has not drawn the league").toBeVisible();
     await expect(page.locator("#__next_error__")).toHaveCount(0);
 
     await leagueIsOnScreen(page, "Clubs and meetings");
