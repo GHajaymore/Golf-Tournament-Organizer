@@ -23,6 +23,7 @@ import { parseHandicapInput, parseHandicapType, contactGap } from "@/lib/domain/
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { fieldAddRefusalUnderLock } from "@/lib/services/limits";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
+import type { Prisma } from "@prisma/client";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
 
@@ -611,6 +612,7 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
     let confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
     const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
     let seed = (agg._max.seed ?? 0) + 1;
+    const rowsToWrite: Prisma.PlayerCreateManyInput[] = [];
     for (const m of members) {
       if (isTaken(m)) {
         skipped += 1;
@@ -631,8 +633,7 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
       const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
       if (status === "confirmed") confirmedCount += 1;
       else waitlisted += 1;
-      await tx.player.create({
-        data: {
+      rowsToWrite.push({
         eventId,
         memberId: m.id,
         name: m.name,
@@ -656,12 +657,13 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
         homeClub: m.homeClub,
         gender: m.gender,
         preferredTee: m.preferredTee,
-        },
       });
       entered.push(m);
       takenIds.add(m.id);
       if (m.email.trim()) takenEmails.add(m.email);
     }
+    // ONE statement, not one per member: a Select-all pick of hundreds must not outlast the lock's 5 s transaction.
+    if (rowsToWrite.length) await tx.player.createMany({ data: rowsToWrite });
     return { refused: null as string | null };
   });
   if (placed.refused) {

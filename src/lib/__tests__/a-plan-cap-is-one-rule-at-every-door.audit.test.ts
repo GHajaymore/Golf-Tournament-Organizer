@@ -301,3 +301,48 @@ describe("a bulk add under the intake lock never takes the field past the plan's
     expect(r.ok || one.ok).toBe(true);
   });
 });
+
+describe("what the lock's own transaction must survive and see (B178-b, QA R1 and R2)", () => {
+  it("R1: a Select-all pick of 300 roster members on a paid tier is entered whole, inside the lock's 5 s", async () => {
+    await setSub({ plan: "club" });
+    await prisma.player.deleteMany({ where: { eventId } });
+    await prisma.member.createMany({
+      data: Array.from({ length: 300 }, (_, i) => ({
+        organizationId: orgId,
+        name: `${TAG} Bulk ${i + 1}`,
+        email: `zz-onecap-bulk-${i + 1}@example.invalid`,
+        phone: `+1 202 555 05${String(i).padStart(2, "0")}`,
+        handicap: 9,
+        handicapSource: "manual",
+      })),
+    });
+    const ids = (await prisma.member.findMany({ where: { organizationId: orgId }, select: { id: true } })).map((m) => m.id);
+    expect(ids.length).toBe(300);
+    const r = await addMembersToEvent(ids);
+    expect(r.ok, String(r.error)).toBe(true);
+    expect(r.added).toBe(300);
+    expect(await everyone()).toBe(300);
+    const seeds = (await prisma.player.findMany({ where: { eventId }, select: { seed: true } })).map((p) => p.seed);
+    expect(new Set(seeds).size, "seeds are one each").toBe(300);
+  }, 60_000);
+
+  it("R2: the same file pressed twice at once ends with each person once", async () => {
+    await setSub({ plan: "club" });
+    await prisma.player.deleteMany({ where: { eventId } });
+    const [a, b] = await Promise.all([importCsvSignups(csv(4)), importCsvSignups(csv(4))]);
+    expect(a.imported + b.imported, "each row is written by one press only").toBe(4);
+    expect(a.skippedDuplicates + b.skippedDuplicates).toBeGreaterThanOrEqual(4);
+    expect(await everyone()).toBe(4);
+    const emails = (await prisma.player.findMany({ where: { eventId }, select: { email: true } })).map((p) => p.email);
+    expect(new Set(emails).size).toBe(4);
+  }, 60_000);
+
+  it("R2: a file racing the same person added by hand ends with that person once", async () => {
+    await setSub({ plan: "club" });
+    await prisma.player.deleteMany({ where: { eventId } });
+    const same = { ...person(40), name: `${TAG} File 1`, email: "zz-onecap-file-1@example.invalid" };
+    await Promise.all([importCsvSignups(csv(3)), addSignup(same)]);
+    expect(await prisma.player.count({ where: { eventId, email: "zz-onecap-file-1@example.invalid" } })).toBe(1);
+    expect(await everyone()).toBe(3);
+  }, 60_000);
+});

@@ -10,7 +10,7 @@ import { readSource } from "./source";
  * row was written, then waitlisted by the cap, so the person was on the Entries list and on no card,
  * tee sheet or scoreboard. Two parts of the app disagreed about one limit.
  *
- * The rule is `fieldAddRefusal` / `fieldCapRefusal` in `services/limits.ts`. This sweep finds every
+ * The rule is `fieldAddRefusal` / `fieldCapRefusalUnderLock` in `services/limits.ts`. This sweep finds every
  * function in the app that creates a `Player` row and refuses one that neither asks it nor appears in
  * EXEMPT below WITH A REASON. A new door has to choose, in review, in writing.
  *
@@ -161,6 +161,31 @@ describe("a door that adds more than one player asks the cap UNDER the intake lo
     for (const key of BULK) {
       expect(bodyOf(key), `${key} writes a player on the shared client`).not.toMatch(/\bprisma\.player\.(create|createMany|upsert)\(/);
     }
+  });
+
+  it("the three bulk doors write their rows in ONE statement, never a create per row (QA R1)", () => {
+    // The lock is a 5 s transaction (no options): a create per member of a Select-all pick of hundreds rolled it back.
+    for (const key of BULK.filter((k) => !k.endsWith("::addSignup"))) {
+      const body = bodyOf(key);
+      expect(body, `${key} creates a player row by row`).not.toMatch(/\.player\.create\(/);
+      expect(body, `${key} does not write with createMany`).toMatch(/\.player\.createMany\(/);
+    }
+  });
+
+  it("the import asks WHO IS IN again under the lock, on tx (QA R2)", () => {
+    const body = bodyOf("app/actions/tournament.ts::importCsvSignups");
+    const lockAt = body.indexOf("withEventIntakeLock(");
+    expect(lockAt).toBeGreaterThan(0);
+    expect(body.slice(lockAt), "the import does not re-read the field on tx").toMatch(/tx\.player\.findMany\(/);
+  });
+
+  it("the manual count PADS before it PROMOTES: insert first, then the Player-row updates (QA R3)", () => {
+    const body = bodyOf("app/actions/tournament.ts::applyManualCount");
+    const pad = body.indexOf("createMany({ data: pad })");
+    const promote = body.indexOf('data: { status: "confirmed", promotedAt');
+    expect(pad, "pad not found").toBeGreaterThan(0);
+    expect(promote, "promotion not found").toBeGreaterThan(0);
+    expect(pad, "promotes the waiting rows before padding (lock order against a regroup)").toBeLessThan(promote);
   });
 
   it("the under-lock rule is typed to the lock's transaction, not the shared client", () => {

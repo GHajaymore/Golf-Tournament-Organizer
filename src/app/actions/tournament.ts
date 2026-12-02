@@ -1478,7 +1478,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   const capacity = await fieldLimitFor(event);
   const unlimited = capacity <= 0;
 
-  const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
+  let skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
   const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
 
   /**
@@ -1548,26 +1548,41 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
    * seeds and every row are one transaction: a refusal writes nothing and a failure part-way leaves nothing.
    */
   const written = await withEventIntakeLock(eventId, async (tx) => {
-    const raced = await fieldAddRefusalUnderLock(event, rows.length, tx);
-    if (raced) return { refused: raced };
+    /**
+     * WHO IS IN, ASKED AGAIN UNDER THE LOCK (QA R2). The duplicates were decided once, before `upsertMember` ran for
+     * every row; a member who entered themselves meanwhile, or the same file pressed twice, would be written
+     * twice (`Player` has no unique index on event and address). Same key as `planCsvSignups`: the address where
+     * the entry has one, the name where it has not (names of entries without an address only).
+     */
+    const inNow = await tx.player.findMany({ where: { eventId }, select: { email: true, name: true } });
+    const seenEmails = new Set(inNow.map((q) => q.email.trim().toLowerCase()).filter(Boolean));
+    const seenNames = new Set(inNow.filter((q) => !q.email.trim()).map((q) => q.name.trim().toLowerCase()).filter(Boolean));
+    const fresh = rows.filter((r) => {
+      const em = (r.data.email ?? "").trim().toLowerCase();
+      return em ? !seenEmails.has(em) : !seenNames.has(r.data.name.trim().toLowerCase());
+    });
+    const raced = await fieldAddRefusalUnderLock(event, fresh.length, tx);
+    if (raced) return { refused: raced, fresh, lateDuplicates: 0 };
     let confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
     const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
     let seed = (agg._max.seed ?? 0) + 1;
-    const data = rows.map((r) => {
+    const data = fresh.map((r) => {
       const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
       if (status === "confirmed") confirmedCount += 1;
       return { ...r.data, eventId, seed: seed++, status };
     });
-    await tx.player.createMany({ data });
-    return { refused: null as string | null };
+    if (data.length) await tx.player.createMany({ data });
+    return { refused: null as string | null, fresh, lateDuplicates: rows.length - fresh.length };
   });
   if (written.refused) return { imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: written.refused };
+  // Rows that arrived while the file was being read are skipped duplicates, said in the same line.
+  skippedDuplicates += written.lateDuplicates;
 
   let imported = 0;
   let members = 0;
   let guests = 0;
   let emailsDropped = 0;
-  for (const { p, data } of rows) {
+  for (const { p, data } of written.fresh) {
     // A no-op for a blank address, which is what makes an email-less entry a
     // Round Code player rather than a broken sign-in.
     await syncPlayerAccount(eventId, data.name, p.entryEmail);
@@ -1862,15 +1877,10 @@ export async function applyManualCount(target: number, force = false): Promise<R
         orderBy: { seed: "asc" },
         take: need,
       });
-      if (wait.length) {
-        await tx.player.updateMany({
-          where: { id: { in: wait.map((p) => p.id) } },
-          data: { status: "confirmed", promotedAt: new Date() },
-        });
-        told.wait = wait;
-        need -= wait.length;
-      }
-      // Then pad with placeholders.
+      need -= wait.length;
+      // Then pad with placeholders. PADDED BEFORE THE PROMOTION (QA R3): an insert takes a share lock on the
+      // Event row, and a regroup holds that row first and then updates every player; promoting first took the
+      // Player row locks and then asked for the Event row, the other way round, and Postgres ended one of the two.
       const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
       let seed = (agg._max.seed ?? 0) + 1;
       const pad: Array<{ eventId: string; name: string; handicap: number; seed: number; status: string }> = [];
@@ -1879,6 +1889,13 @@ export async function applyManualCount(target: number, force = false): Promise<R
         seed += 1;
       }
       if (pad.length) await tx.player.createMany({ data: pad });
+      if (wait.length) {
+        await tx.player.updateMany({
+          where: { id: { in: wait.map((p) => p.id) } },
+          data: { status: "confirmed", promotedAt: new Date() },
+        });
+        told.wait = wait;
+      }
     }
     return null;
   });
