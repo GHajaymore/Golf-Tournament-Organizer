@@ -164,8 +164,10 @@ describe("the event's who-keeps-the-card (R4b-2)", () => {
           (await prisma.player.create({ data: { eventId: b.eventId, name: `${TAG} late ${n}`, email: `${lower}-late-${n}@example.invalid`, seed: 2, status: "confirmed", handicap: 0 }, select: { id: true } })).id,
         );
       }
-      await prisma.match.create({ data: { eventId: b.eventId, stageId: b.stages[0], groupId: "", round: 1, playerAId: players[0], playerBId: players[1], holes: "[]", enteredById: players[0] } });
-      await prisma.match.create({ data: { eventId: b.eventId, stageId: b.stages[0], groupId: "", round: 1, playerAId: players[2], playerBId: players[3], holes: "[]", enteredById: players[2] } });
+      // `Match.groupId` is a real foreign key (a flight or a carrier): the matches sit in one the fixture makes.
+      const flight = await prisma.group.create({ data: { eventId: b.eventId, name: `${TAG} flight`, position: 0 }, select: { id: true } });
+      await prisma.match.create({ data: { eventId: b.eventId, stageId: b.stages[0], groupId: flight.id, round: 1, playerAId: players[0], playerBId: players[1], holes: "[]", enteredById: players[0] } });
+      await prisma.match.create({ data: { eventId: b.eventId, stageId: b.stages[0], groupId: flight.id, round: 1, playerAId: players[2], playerBId: players[3], holes: "[]", enteredById: players[2] } });
       expect(await setEventScoreKeeping("group")).toEqual({ ok: true, moved: 1 });
       expect(await keepingOf(b.stages[0]), "the round two players entered on keeps its own").toBe("each");
       expect(await keepingOf(b.stages[2]), "a round nobody has entered on follows").toBe("group");
