@@ -217,6 +217,7 @@ test.describe("@redesign messages: a notice on the Messages tab", () => {
       await screen.getByRole("button", { name: "Delete it" }).click();
       await expect.poll(notice, { timeout: 20_000, message: "the notice was not deleted" }).toBeNull();
       await desk.reload();
+      await expect(messages.region(desk).getByLabel("Title"), "the Announcements tab has not drawn its compose form after the reload").toBeVisible();
       await expect(messages.region(desk).getByText(TITLE, { exact: true }), "a deleted notice is still listed after a reload").toHaveCount(0);
       expect(await onToday(phone), "a deleted notice is still on a player's Today").toBe("absent");
 

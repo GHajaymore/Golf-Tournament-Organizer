@@ -45,9 +45,8 @@ test.afterAll(async () => {
 
 async function openSettings(page: Page, hash = "") {
   await page.goto(`/organization?bust=${Date.now()}${hash}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByRole("heading", { level: 1, name: /settings/i }), "Club settings has not drawn its heading").toBeVisible();
   expect(new URL(page.url()).pathname, "sent away from Club settings — not signed in?").toBe("/organization");
-  await expect(page.locator("main h1")).toBeVisible();
 }
 
 const tab = (page: Page, label: string) =>
@@ -133,7 +132,7 @@ test("the hash picks the section, a hash it does not know is the first, and a ta
     await openSettingsTab(page, "Handicaps");
     await expect.poll(() => new URL(page.url()).hash, { message: "tapping a tab did not put it in the address" }).toBe("#handicaps");
     await page.reload();
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(tab(page, "Handicaps"), "a reload lost the tab").toHaveAttribute("aria-selected", "true");
     expect(await shownSection(page), "a reload lost the tab").toBe("handicaps");
 
     // AND A SAVE DOES NOT TAKE THE HASH AWAY. A save refreshes the page from
@@ -149,7 +148,7 @@ test("the hash picks the section, a hash it does not know is the first, and a ta
     await expect(tab(page, "Money"), "a save and a click took the person off Money").toHaveAttribute("aria-selected", "true");
     await expect.poll(() => new URL(page.url()).hash, { message: "a save took the section out of the address" }).toBe("#money");
     await page.reload();
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(tab(page, "Money"), "after a save, a reload opened another section").toHaveAttribute("aria-selected", "true");
     expect(await shownSection(page), "after a save, a reload opened another section").toBe("money");
   });
   expect(errors, errors.join("\n")).toEqual([]);
@@ -162,7 +161,6 @@ test("'Upgrade to keep it' on the dashboard lands on Plan", async ({ page, conte
   await withClub(testInfo.project.name, "upgrade", { plan: "free", planTermsApply: true }, async (club, eventId) => {
     await signIn(context, baseURL!, club, eventId);
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const upgrade = page.getByRole("link", { name: "Upgrade to keep it" }).first();
     await expect(upgrade, "CONTROL: the dashboard does not offer this club the upgrade link").toBeVisible();
     await upgrade.click();

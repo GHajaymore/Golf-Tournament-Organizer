@@ -76,12 +76,15 @@ test("the committee sets the pins and the time allowed, and a player's card show
       await phone.getByRole("button", { name: new RegExp(`^Hole ${n},`) }).click();
     };
     const pinOnPhone = phone.getByText(/^Pin: /);
+    /** The score box of the hole `onHole` opened: it is on the card only once the card has drawn. */
+    const scoreBox = (n: number) => phone.getByRole("textbox", { name: `Strokes on hole ${n}` });
     const stored = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { pinSheet: true } })).pinSheet;
 
     // ── CONTROL: no pins yet, on the form or on the phone ───────────────────
     let panel = await openSheet();
     await expect(panel.getByLabel("Hole 1: paces on")).toHaveValue("");
     await onHole(1);
+    await expect(scoreBox(1), "hole 1's score box has not drawn").toBeVisible();
     await expect(pinOnPhone, "a player's card shows a pin before anybody set one").toHaveCount(0);
 
     // ── two holes are set ───────────────────────────────────────────────────
@@ -113,6 +116,7 @@ test("the committee sets the pins and the time allowed, and a player's card show
     await onHole(2);
     await expect(pinOnPhone, "hole 2 shows the wrong pin, or none").toHaveText("Pin: 18 paces on, centre");
     await onHole(3);
+    await expect(scoreBox(3), "hole 3's score box has not drawn").toBeVisible();
     await expect(pinOnPhone, "CONTROL: a hole nobody set shows a pin on the player's card").toHaveCount(0);
 
     // ── a position that cannot be: refused, and nothing changed ─────────────
@@ -131,6 +135,7 @@ test("the committee sets the pins and the time allowed, and a player's card show
     await expect(panel.getByRole("status")).toHaveText("Pin sheet cleared.", { timeout: 20_000 });
     expect(await stored(), "a cleared pin sheet is still stored").toBe("");
     await onHole(1);
+    await expect(scoreBox(1), "hole 1's score box has not drawn").toBeVisible();
     await expect(pinOnPhone, "a player's card still shows a pin after the sheet was cleared").toHaveCount(0);
 
     // ── the time allowed ────────────────────────────────────────────────────

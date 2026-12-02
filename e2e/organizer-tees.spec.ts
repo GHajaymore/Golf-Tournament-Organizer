@@ -168,7 +168,7 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
   /** What Registration says a player plays if nobody moves them: the Tees box's own blank option. */
   const registrationSays = async () => {
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByRole("heading", { name: "Entries", level: 1 }), "Registration has not drawn its own heading").toBeVisible();
     const out: Record<string, string> = {};
     for (const p of FIELD) {
       const box = page.getByLabel(`Tees for ${p.name}`, { exact: true });
@@ -183,7 +183,6 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
   /** The round's own handicap list, opened: each player's line of words. */
   const handicapLines = async () => {
     await page.goto(`/stages?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const card = page.locator("main .card", { has: page.locator("button", { hasText: /Round 1/ }) }).first();
     await expect(card, "Rounds & formats has no card for Round 1").toBeVisible();
     const heading = card.getByText("Handicaps for this round", { exact: true });
@@ -235,7 +234,6 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
 
     // ── a flight is put on the Blues ─────────────────────────────────────────
     await page.goto(`/grouping?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const flightTees = page.locator('main select[aria-label^="Tees for"]').first();
     await expect(flightTees, "Flights & groups offers no Tees box for the flight").toBeVisible();
     await flightTees.selectOption({ label: "Blue" });
@@ -251,7 +249,7 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
 
     // ── one player is moved, by the organizer ────────────────────────────────
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel(`Tees for ${FIELD[0].name}`, { exact: true }).first(), "Registration has no Tees box for the first player").toBeVisible();
     await page.getByLabel(`Tees for ${FIELD[0].name}`, { exact: true }).first().selectOption({ label: "Red" });
     await expect
       .poll(async () => (await prisma.player.findUniqueOrThrow({ where: { id: idOf.ann } })).teeId, { message: "the player's own tees were not stored" })
@@ -262,7 +260,6 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
 
     // ── one set for everyone ─────────────────────────────────────────────────
     await page.goto(`/event?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await expect(page.getByText("Who may play other tees", { exact: true }).first(), "Tournament details does not ask who may play other tees").toBeVisible();
     await expect(page.locator("label", { hasText: /choose their own tees/i }), "a player choosing their own tees is still offered").toHaveCount(0);
     await page.locator("label", { hasText: "Everyone plays the tournament's tees" }).first().click();
