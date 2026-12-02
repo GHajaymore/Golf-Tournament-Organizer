@@ -48,7 +48,9 @@ const DOCKED_MODAL = /aria-modal=\{docked \? undefined : "true"\}/;
 
 function dialogs(): Found[] {
   const out: Found[] = [];
-  for (const entry of readdirSync(COMPONENTS)) {
+  // The launch dialog lives in its own folder since R10b; a folder the sweep did not read would hide it.
+  const entries = [...readdirSync(COMPONENTS), ...readdirSync(join(COMPONENTS, "launch")).map((f) => `launch/${f}`)];
+  for (const entry of entries) {
     if (!entry.endsWith(".tsx")) continue;
     const src = readSource(join(COMPONENTS, entry));
     // `side-panel-backdrop` too (2026-10-30): the redesign's panel is modal, at the side.
@@ -83,6 +85,8 @@ describe("every dialog is accounted for", () => {
       { file: "CardConflict.tsx", modal: false, announced: true },
       // The committee correction's dialog (state machine PR 5b): which part of setup, and why.
       { file: "CommitteeCorrection.tsx", modal: true, announced: true },
+      // The launch dialog, lifted out of LifecycleBar (R10b): the card and the shell press this one.
+      { file: "launch/LaunchConfirm.tsx", modal: true, announced: true },
       { file: "LifecycleBar.tsx", modal: true, announced: true },
       // The confirm before a strokes correction re-scores a card (lane N): in place under its row, not modal.
       { file: "NeedsStrokesBand.tsx", modal: false, announced: true },
@@ -108,7 +112,9 @@ describe("every dialog is accounted for", () => {
      */
     for (const d of found.filter((x) => x.modal)) {
       const src = readSource(join(COMPONENTS, d.file));
-      expect(src.includes('role="dialog"') || DOCKED_ROLE.test(src), `${d.file} has no role="dialog"`).toBe(true);
+      // An alertdialog is a dialog that asks (LifecycleBar's completing questions). The launch dialog, which gave this file its
+      // role="dialog", moved out (R10b); a file must still be announced as one or the other.
+      expect(/role="(?:alert)?dialog"/.test(src) || DOCKED_ROLE.test(src), `${d.file} has no role="dialog"`).toBe(true);
       expect(src.includes('aria-modal="true"') || (DOCKED_ROLE.test(src) && DOCKED_MODAL.test(src)), `${d.file} does not say it is modal`).toBe(true);
       expect(src, `${d.file} is announced without a name`).toContain("aria-labelledby");
     }

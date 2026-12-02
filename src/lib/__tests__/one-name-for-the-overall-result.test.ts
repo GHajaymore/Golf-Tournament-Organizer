@@ -70,7 +70,8 @@ describe("the event's coarse scoring answer has one name", () => {
      */
     expect(FILES.length, "the sweep matched nothing — it is looking at nothing").toBeGreaterThan(0);
     expect(FILES.some((f) => f.includes("EventSetupClient"))).toBe(true);
-    expect(FILES.some((f) => f.includes("LifecycleBar"))).toBe(true);
+    // The launch dialog (R10b: lifted out of LifecycleBar) is where the "Overall result" row now lives.
+    expect(FILES.some((f) => f.includes("LaunchConfirm"))).toBe(true);
   });
 
   it("is worded in one place — no screen spells the pair for itself", () => {
