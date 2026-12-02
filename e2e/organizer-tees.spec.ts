@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { prisma as rfPrisma, makeClub as rfMakeClub, dropClub as rfDropClub, makeEvent as rfMakeEvent, signIn as rfSignIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { openDisclosure } from "./console/index";
 
 /**
  * THE ORGANIZER DECIDES THE TEES — TOURNAMENT, THEN FLIGHT, THEN ONE PLAYER —
@@ -189,7 +190,7 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
     const customize = card.getByRole("button", { name: /^Customize this round/ });
     if (!(await customize.isVisible().catch(() => false))) await card.locator("button", { hasText: /Round 1/ }).first().click();
     // The list is under Customize since 2026-10-16, which starts closed.
-    if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+    await openDisclosure(customize);
     await expect(heading, "the round's card has no handicap list").toBeVisible();
     await card.getByRole("button", { name: "Change a player's handicap", exact: true }).click();
     const out: Record<string, string> = {};

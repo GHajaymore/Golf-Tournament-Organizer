@@ -73,7 +73,7 @@ async function sweep(page: Page, who: string, paths: string[], record: Baseline,
   let looked = 0;
   for (const path of paths) {
     const res = await page.goto(entryUrl(path), { waitUntil: "domcontentloaded" }).catch(() => null);
-    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+    await page.locator("h1").first().waitFor({ timeout: 15_000 }).catch(() => {});
     if (!res || res.status() >= 400) continue;
     // A screen that sent this person elsewhere is audited where it sent them, under its own name, once.
     const landed = new URL(page.url()).pathname;

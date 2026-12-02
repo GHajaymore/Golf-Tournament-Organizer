@@ -68,7 +68,7 @@ test("the owner picks a catalogue file and reads what was loaded, skipped and re
   watchPageErrors(page, errors, "owner-catalogue");
   await page.context().addCookies([{ name: "ng_session", value: ownerCookie, url: baseURL! }]);
   await page.goto(`/owner?tab=content&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("#catalogue-file"), "the Content tab has not drawn the catalogue file box").toBeAttached({ timeout: 20_000 });
 
   await test.step("a first pick: one loaded, one skipped, one refused as GolfCourseAPI's", async () => {
     await page.locator("#catalogue-file").setInputFiles(FILE);

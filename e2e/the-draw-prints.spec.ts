@@ -33,8 +33,7 @@ test.afterAll(async () => {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print the draw" }).first(), `${path} has not drawn Print the draw`).toBeEnabled({ timeout: 20_000 });
 }
 
 /** Pages in a PDF, counted off the PDF: each page object is `/Type /Page` (not `/Pages`). */

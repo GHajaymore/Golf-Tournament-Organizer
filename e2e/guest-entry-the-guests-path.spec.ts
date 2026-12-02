@@ -39,9 +39,9 @@ async function newContext(browser: Browser, baseURL: string, testInfo: TestInfo)
   return browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
 }
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready: ReturnType<Page["locator"]>) {
   await page.goto(path);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 test.describe("a guest's own path on the sign-up link", () => {
@@ -109,7 +109,7 @@ test.describe("a guest's own path on the sign-up link", () => {
   test("an empty name and a handicap that is not a number are each refused beside the press, in view, and make no entry", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     const page = await freshGuest(browser, baseURL!, testInfo, "refused guest");
-    await open(page, `/register/${TOKEN}`);
+    await open(page, `/register/${TOKEN}`, page.getByRole("button", { name: /Enter as a guest/ }));
     const form = page.getByTestId("guest-entry");
     const name = form.getByLabel("Your name");
     // A press made before the page woke is not taken up; press until the form is drawn.
@@ -151,7 +151,7 @@ test.describe("a guest's own path on the sign-up link", () => {
   test("a send whose answer is lost: Try again keeps what was typed and makes ONE entry", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     const page = await freshGuest(browser, baseURL!, testInfo, "weak-signal guest");
-    await open(page, `/register/${TOKEN}`);
+    await open(page, `/register/${TOKEN}`, page.getByRole("button", { name: /Enter as a guest/ }));
     const form = page.getByTestId("guest-entry");
     const name = form.getByLabel("Your name");
     await expect(async () => {

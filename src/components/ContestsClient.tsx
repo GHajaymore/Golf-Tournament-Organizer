@@ -24,6 +24,7 @@ import { SaveState, useSaveStatus } from "./SaveState";
 import { useAction, useCaughtUp } from "./useAction";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { saidAfterPress } from "@/lib/after-the-press";
 import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 
@@ -530,7 +531,7 @@ export function ContestsClient({
                         cents = parse(text);
                         const refused = moneyBoxRefusal(text, cents, MAX_EXPENSE_CENTS);
                         if (refused) {
-                          setStakeSaid({ kind: row.kind, error: refused });
+                          saidAfterPress(() => setStakeSaid({ kind: row.kind, error: refused }));
                           box.value = game ? plain(game.buyInCents) : "";
                           return;
                         }

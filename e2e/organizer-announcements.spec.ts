@@ -41,11 +41,11 @@ test.afterAll(async () => {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
 }
 
 async function post(page: Page, n: { title: string; body: string }, pinned: boolean) {
   await open(page, "/announcements");
+  await expect(page.getByLabel("Title", { exact: true }), "Announcements has not drawn its Title box").toBeEditable({ timeout: 20_000 });
   await page.getByLabel("Title", { exact: true }).fill(n.title);
   if (n.body) await page.getByLabel("Message (optional)").fill(n.body);
   if (pinned) await page.getByLabel(/^Pin to the top of players/).check();
@@ -106,6 +106,30 @@ test("the secretary posts; a member sees the pinned one always and the rest once
   await test.step("the secretary posts a pinned notice and an ordinary one", async () => {
     await post(page, FROST, true);
     await post(page, HALFWAY, false);
+  });
+
+  // B155: a refusal about the MESSAGE sits under the message box, not under the title.
+  await test.step("a too-long message is refused under the message box, and editing the message clears it", async () => {
+    await open(page, "/announcements");
+    const title = page.getByLabel("Title", { exact: true });
+    const message = page.getByLabel("Message (optional)");
+    await expect(title, "Announcements has not drawn its Title box").toBeEditable({ timeout: 20_000 });
+    await title.fill("Frost delay again");
+    await message.fill("m".repeat(2001));
+    await page.getByRole("button", { name: "Post", exact: true }).click();
+    const refusal = page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: /The message is at most 2000 characters/ });
+    await expect(refusal, "the message refusal was not said").toBeVisible({ timeout: 20_000 });
+    await expect(message, "the message box is not marked invalid").toHaveAttribute("aria-invalid", "true");
+    await expect(message, "the message box does not own the refusal").toHaveAttribute("aria-describedby", /.+/);
+    await expect(message, "focus did not go to the message box").toBeFocused();
+    await expect(title, "the title is marked invalid for a message refusal").not.toHaveAttribute("aria-invalid", "true");
+    // Editing the TITLE leaves a message refusal where it is; editing the message clears it.
+    await title.fill("Frost delay once more");
+    await expect(refusal, "a title edit cleared the message's refusal").toBeVisible();
+    await expect(message, "a title edit un-marked the message box").toHaveAttribute("aria-invalid", "true");
+    await message.fill("m".repeat(10));
+    await expect(refusal, "editing the message did not clear its refusal").toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Delete “Frost delay/ }), "a refused post must not be posted").toHaveCount(1);
   });
 
   // The member's own phone, signed in as her.

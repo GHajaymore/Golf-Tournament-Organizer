@@ -99,7 +99,6 @@ test("the secretary sets the entry terms and opens, closes and reopens entries f
     watchPageErrors(page, errors, "organizer");
     const entries = async () => {
       await page.goto(`/registration?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.locator("body"), "the organizer is looking at another tournament").toContainText(NAME);
     };
     const opens = await clubDayPlus(1);
@@ -107,7 +106,6 @@ test("the secretary sets the entry terms and opens, closes and reopens entries f
 
     await test.step("Tournament details no longer asks for the entry window or the places", async () => {
       await page.goto(`/event?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.getByLabel("Tournament name")).toBeVisible();
       await expect(page.getByText("Registration deadline"), "the deadline is still asked on Tournament details").toHaveCount(0);
       await expect(page.getByText("Field capacity"), "the capacity is still asked on Tournament details").toHaveCount(0);

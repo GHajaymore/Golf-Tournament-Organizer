@@ -283,3 +283,125 @@ describe("a round's longest part is not whole", () => {
     expect(SHARDS["iphone:phone"]).toBeGreaterThanOrEqual(2);
   });
 });
+
+/**
+ * B171 (2026-11-30): a shard that hangs must end INSIDE its job with its evidence. PR #1291's "small-phone 2/2"
+ * ran into the 60-minute job limit: GitHub cancelled the job, the End-to-end step had no log and the evidence
+ * steps were skipped, so the stuck test could not be named. The step now has its own, lower limit and
+ * Playwright its own global timeout (below the step's), and the trace is kept on cancellation too.
+ */
+describe("a stuck shard keeps its evidence (B171)", () => {
+  const CODE = yamlCode(WORKFLOW);
+  const jobStart = CODE.indexOf("\n  e2e:\n");
+  const jobEnd = CODE.indexOf("\n  e2e-cover:\n");
+  const job = CODE.slice(jobStart, jobEnd);
+  /** One step's text: from its `- name:` line to the next step. */
+  const step = (name: string): string => {
+    const at = job.indexOf(`- name: ${name}`);
+    expect(at, `step "${name}" exists`).toBeGreaterThan(-1);
+    const next = job.indexOf("\n      - name:", at + 1);
+    return job.slice(at, next === -1 ? undefined : next);
+  };
+
+  it("found the e2e job", () => {
+    expect(jobStart).toBeGreaterThan(-1);
+    expect(jobEnd).toBeGreaterThan(jobStart);
+  });
+
+  it("gives the End-to-end step its own timeout, under the job's, with room left for the evidence", () => {
+    const jobLimit = Number(/^ {4}timeout-minutes:\s*(\d+)/m.exec(job)?.[1]);
+    const stepLimit = Number(/^ {8}timeout-minutes:\s*(\d+)/m.exec(step("End-to-end"))?.[1]);
+    expect(stepLimit, "the End-to-end step has timeout-minutes").toBeGreaterThan(0);
+    expect(stepLimit, "the step ends before the job does").toBeLessThan(jobLimit);
+    expect(jobLimit - stepLimit, "at least ten minutes remain for the evidence steps").toBeGreaterThanOrEqual(10);
+    // Slowest End-to-end step measured 2026-11-30: 1911s (31.9 min). Never below it with margin.
+    expect(stepLimit, "above the slowest measured shard step with margin").toBeGreaterThanOrEqual(40);
+  });
+
+  it("asks Playwright to stop itself first, and name the test in flight", () => {
+    const run = step("End-to-end");
+    const ms = Number(/--global-timeout=(\d+)/.exec(run)?.[1]);
+    const stepLimit = Number(/^ {8}timeout-minutes:\s*(\d+)/m.exec(run)?.[1]);
+    expect(ms, "--global-timeout is on the command line").toBeGreaterThan(0);
+    expect(ms / 60000, "Playwright's limit is under the step's").toBeLessThan(stepLimit);
+    expect(ms / 60000, "and above the slowest measured step").toBeGreaterThan(35);
+    expect(run, "the list reporter prints what was interrupted").toMatch(/--reporter=[^\s]*list/);
+  });
+
+  it("keeps the trace and the shard's proof when the job is cancelled, not only when it fails", () => {
+    expect(step("Keep the trace of a failed run")).toMatch(/if:\s*failure\(\)\s*\|\|\s*cancelled\(\)/);
+    // These run after a step timeout (it fails the job) because they are `!cancelled()`; a bare `success()`
+    // would skip them.
+    for (const name of ["Hand in the ledger of what this shard reached", "Hand in what this shard ran"]) {
+      expect(step(name), name).toMatch(/if:\s*\$\{\{\s*!cancelled\(\)\s*\}\}/);
+    }
+  });
+});
+
+/**
+ * B171-b (2026-12-01): the same protection for the ROUND's parts. A part that hangs ends inside its job with its
+ * log, trace and ledger: Playwright stops itself (`--global-timeout`, from round.mjs), under the step's own
+ * `timeout-minutes`, under the job's. The limits are per part and come from `limitsFor` in layers.mjs, from the
+ * slowest measured step of each part; the order is asserted here for EVERY part a full round plans.
+ */
+describe("a stuck round part keeps its evidence (B171-b)", () => {
+  const ROUND = yamlCode(readVerbatim(".github/workflows/round.yml"));
+  const jobStart = ROUND.indexOf("\n  part:\n");
+  const jobEnd = ROUND.indexOf("\n  verdict:\n");
+  const job = ROUND.slice(jobStart, jobEnd);
+  const step = (name: string): string => {
+    const at = job.indexOf(`- name: ${name}`);
+    expect(at, `step "${name}" exists`).toBeGreaterThan(-1);
+    const next = job.indexOf("\n      - name:", at + 1);
+    return job.slice(at, next === -1 ? undefined : next);
+  };
+  type Part = { id: string; layer: string; stepMinutes: number; globalMinutes: number };
+  const load = async () =>
+    (await import("../../../scripts/qa/layers.mjs")) as unknown as {
+      partsFor: (round: number, plan?: object) => Part[];
+      jobMinutes: (id: string) => number;
+      PART_LIMITS: { match: RegExp; slowest: number; global: number }[];
+    };
+
+  it("the run step reads its timeout from the part, and the job's own limit is the one the numbers assume", async () => {
+    expect(jobStart).toBeGreaterThan(-1);
+    expect(step("${{ matrix.part.id }}")).toMatch(/^ {8}timeout-minutes:\s*\$\{\{\s*matrix\.part\.stepMinutes\s*\}\}/m);
+    expect(job).toMatch(/^ {4}timeout-minutes:\s*\$\{\{\s*matrix\.part\.id == 'mutation' && 130 \|\| 100\s*\}\}/m);
+    const { jobMinutes } = await load();
+    expect([jobMinutes("suite-phone-1of2"), jobMinutes("mutation")]).toEqual([100, 130]);
+  });
+
+  it("every planned part ends its step at least ten minutes before its job, and Playwright before its step", async () => {
+    const { partsFor, jobMinutes } = await load();
+    const parts = [
+      ...partsFor(1, { schedule: "all", countries: "all" }),
+      ...partsFor(1, { schedule: "nightly", countries: "all" }),
+      ...partsFor(1, { schedule: "weekly", countries: "all" }),
+    ];
+    expect(parts.length, "a full round plans parts").toBeGreaterThan(30);
+    for (const p of parts) {
+      expect(p.stepMinutes, `${p.id} has a step limit`).toBeGreaterThan(0);
+      expect(jobMinutes(p.id) - p.stepMinutes, `${p.id}: ten minutes remain for the evidence steps`).toBeGreaterThanOrEqual(10);
+      if (p.globalMinutes) expect(p.globalMinutes, `${p.id}: Playwright stops itself first`).toBeLessThan(p.stepMinutes);
+    }
+    // CONTROL: the browser parts really do get a Playwright limit (not all zero).
+    expect(parts.filter((p) => p.globalMinutes > 0).length).toBeGreaterThan(20);
+  });
+
+  it("no limit sits below 1.3x the slowest measured step of its part", async () => {
+    const { PART_LIMITS } = await load();
+    for (const l of PART_LIMITS) expect(l.global, String(l.match)).toBeGreaterThanOrEqual(Math.ceil(l.slowest * 1.3));
+  });
+
+  it("round.mjs hands the part's global timeout to Playwright, and its own kill never comes first", () => {
+    const round = readVerbatim("scripts/qa/round.mjs");
+    expect(round).toContain("limitsFor({ id: PART, layer: layer.key }).globalMinutes");
+    expect(round).toMatch(/--global-timeout=\$\{globalMinutes \* 60_000\}/);
+    expect(round).toMatch(/Math\.max\(layer\.minutes, globalMinutes \? globalMinutes \+ 3 : 0\)/);
+  });
+
+  it("keeps what it has after a timeout: the evidence steps run whatever happened", () => {
+    for (const name of ["Say what ran", "Hand on what it found"]) expect(step(name), name).toMatch(/if:\s*always\(\)/);
+    expect(step("Keep the trace of what failed")).toMatch(/if:\s*failure\(\)\s*\|\|\s*cancelled\(\)/);
+  });
+});

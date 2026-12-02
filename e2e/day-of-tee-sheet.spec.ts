@@ -82,10 +82,10 @@ test.afterAll(async () => {
   }
 });
 
-async function open(page: Page, path: string, heading: string) {
+async function open(page: Page, path: string, heading: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 const sheetGroups = async () =>
   (JSON.parse((await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } }))?.teeSheet || "{}").groups ?? []) as Array<{
@@ -103,7 +103,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
     watchPageErrors(desk, errors, "assistant");
 
     // ── the banner says when late entries close ─────────────────────────────
-    await open(desk, "/registration", "Entries");
+    await open(desk, "/registration", "Entries", desk.getByLabel("Player name"));
     await expect(desk.getByText("Late entries close at Round 1’s last tee time, 8:10 AM.", { exact: false })).toBeVisible();
 
     // ── a late entry ───────────────────────────────────────────────────────
@@ -116,7 +116,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
     const lateId = (await prisma.player.findFirst({ where: { eventId, name: LATE }, select: { id: true } }))!.id;
 
     // ── Put in group: only the group with room is offered ───────────────────
-    await open(desk, "/foursomes", "Tee sheet");
+    await open(desk, "/foursomes", "Tee sheet", desk.locator('section[aria-label="Put in a group"]'));
     const card = desk.locator('section[aria-label="Put in a group"]');
     await expect(card).toContainText("Not in a group yet (1)");
     const choose = card.getByLabel(`Group for ${LATE}`);
@@ -141,7 +141,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
 
     // ── withdraw a drawn player who has not teed off: DNS, and the short group
     const gone = NAMES[4];
-    await open(desk, "/registration", "Entries");
+    await open(desk, "/registration", "Entries", desk.locator("tr", { hasText: gone }).first().getByRole("button", { name: `Withdraw ${gone}` }));
     const row = desk.locator("tr", { hasText: gone }).first();
     await row.getByRole("button", { name: `Withdraw ${gone}` }).click();
     await expect(desk.getByText("The results show WD if they began, DNS if not.", { exact: false })).toBeVisible();
@@ -161,7 +161,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
 
     // ── the round's day passes at the club: late entries are closed ─────────
     await prisma.stage.update({ where: { id: stageId }, data: { playedOn: addDays(dayIn(ZONE), -1) } });
-    await open(desk, "/registration", "Entries");
+    await open(desk, "/registration", "Entries", desk.getByRole("button", { name: "Add late entry" }));
     await expect(desk.getByRole("button", { name: "Add late entry" })).toBeDisabled();
     await expect(
       desk.getByText("Late entries are closed. Round 1’s last tee time (8:10 AM) has passed. An Organizer can open the field with a committee correction.", { exact: false }).first(),

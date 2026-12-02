@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { setStageHoles, setStageScoringBasis, updateSignup, removeSignup } from "@/app/actions/tournament";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { saidAfterPress } from "@/lib/after-the-press";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { decimalPoint } from "@/lib/domain/decimal-text";
 import { readHandicapIndex } from "@/lib/domain/handicap-label";
@@ -270,7 +271,7 @@ export function CasualRoundPanel({
                   const read = readHandicapIndex(e.target.value);
                   const putBack = (why: string) => {
                     setEdits((m) => ({ ...m, [p.id]: p.handicap }));
-                    setHandicapRefusal(why);
+                    saidAfterPress(() => setHandicapRefusal(why));
                   };
                   // EMPTIED IS NOT NOUGHT. `Number("")` is 0, so clearing this box
                   // and tapping away made the player a scratch golfer without a

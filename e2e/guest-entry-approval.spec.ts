@@ -37,9 +37,9 @@ async function newContext(browser: Browser, baseURL: string, testInfo: TestInfo)
   return browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
 }
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(path);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 test.describe("the secretary approves and declines guests who entered themselves", () => {
@@ -89,7 +89,7 @@ test.describe("the secretary approves and declines guests who entered themselves
     open_.push(context);
     const page = await context.newPage();
     watchPageErrors(page, errors, `guest ${who.name}`);
-    await open(page, `/register/${token}`);
+    await open(page, `/register/${token}`, page.getByTestId("guest-entry"));
     const form = page.getByTestId("guest-entry");
     const name = form.getByLabel("Your name");
     // A press made before the page woke is not taken up; press until the form is drawn.
@@ -111,7 +111,7 @@ test.describe("the secretary approves and declines guests who entered themselves
     await signIn(desk, baseURL, club, eventId);
     const page = await desk.newPage();
     watchPageErrors(page, errors, "desk");
-    await open(page, `/registration?bust=${Date.now()}`);
+    await open(page, `/registration?bust=${Date.now()}`, page.getByRole("button", { name: "Download template" }));
     return page;
   }
 
@@ -135,7 +135,6 @@ test.describe("the secretary approves and declines guests who entered themselves
     const askedA = await prisma.player.findFirstOrThrow({ where: { eventId: netEventId, name: lower } });
     expect(askedA, "a guest entry in an auto-mode event").toMatchObject({ status: "pending", standing: "guest" });
     await guestA.page.getByRole("button", { name: GUEST_WORDS.checkNow }).click();
-    await guestA.page.waitForLoadState("networkidle").catch(() => {});
     await expect(guestA.page.getByTestId("guest-waiting"), "still waiting after Check now in auto mode").toBeVisible();
     expect((await prisma.player.findUniqueOrThrow({ where: { id: askedA.id } })).status, "auto mode confirmed a guest").toBe("pending");
 
@@ -181,7 +180,7 @@ test.describe("the secretary approves and declines guests who entered themselves
     await expect(guestA.page.getByTestId("guest-waiting")).toHaveCount(0, { timeout: 40_000 });
 
     // 5. DECLINE: ALREADY ENTERED. One confirm names them; the entry goes; the member in the field stays.
-    await open(desk, `/registration?bust=${Date.now()}`);
+    await open(desk, `/registration?bust=${Date.now()}`, desk.getByTestId("guests-waiting"));
     const rowB2 = desk.getByTestId("guests-waiting").getByTestId("guest-waiting-row").filter({ hasText: sameAsDeclined.name });
     let confirmed = "";
     desk.once("dialog", (d) => {

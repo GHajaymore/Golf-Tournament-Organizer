@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -103,7 +103,30 @@ export function stripComments(src: string): string {
  * that read source already build their paths.
  */
 export function readSource(...parts: string[]): string {
-  return stripComments(readFileSync(join(process.cwd(), ...parts), "utf8"));
+  const path = join(process.cwd(), ...parts);
+  return cached("s:" + path, path, () => stripComments(readFileSync(path, "utf8")));
+}
+
+/**
+ * One read per file per worker (B111): whole-source sweeps walk src many times, and a loaded full run
+ * took the repeated reads past the 30 s deadline. An entry is served only while the file's size,
+ * modified time and change time (all to the nanosecond) and inode are unchanged, AND only for a file
+ * last written more than two seconds before it was cached: a rewrite inside the clock's resolution
+ * (ext4 stamps in jiffies, so two writes a few ms apart can share a time) is never trusted, the same
+ * "racy" rule git applies to its index. A file that was just written is simply read again.
+ */
+type Entry = { key: string; text: string };
+const MEMO = new Map<string, Entry>();
+const SETTLED_MS = 2000;
+function cached(id: string, path: string, make: () => string): string {
+  const st = statSync(path, { bigint: true });
+  const key = [st.size, st.mtimeNs, st.ctimeNs, st.ino].join(":");
+  const hit = MEMO.get(id);
+  if (hit && hit.key === key) return hit.text;
+  const text = make();
+  if (Date.now() - Number(st.mtimeMs) > SETTLED_MS) MEMO.set(id, { key, text });
+  else MEMO.delete(id);
+  return text;
 }
 
 /**
@@ -114,5 +137,6 @@ export function readSource(...parts: string[]): string {
  * test that reaches for this is saying it means to see the prose.
  */
 export function readVerbatim(...parts: string[]): string {
-  return readFileSync(join(process.cwd(), ...parts), "utf8");
+  const path = join(process.cwd(), ...parts);
+  return cached("v:" + path, path, () => readFileSync(path, "utf8"));
 }

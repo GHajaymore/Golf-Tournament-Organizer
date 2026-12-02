@@ -29,7 +29,7 @@ test.use({ storageState: ".e2e/organizer.json" });
 
 test("a member with no index does not read as a scratch golfer", async ({ page }) => {
   await page.goto("/roster");
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("tr", { hasText: "Ned Calloway" }).first()).toBeVisible();
   expect(new URL(page.url()).pathname, "/roster redirected away — not signed in?").toBe("/roster");
   await expect(page.locator("#__next_error__")).toHaveCount(0);
 

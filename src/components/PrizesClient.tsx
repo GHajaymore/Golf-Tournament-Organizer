@@ -20,6 +20,7 @@ import { SaveState, useSaveStatus } from "./SaveState";
 import { PRIZE_STRUCTURES } from "@/lib/domain/prize-structures";
 import { awardOrder, pickerFor, ONE_PRIZE_LABEL, ONE_PRIZE_HELP, COUNTS_LABEL } from "@/lib/domain/one-prize";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { saidAfterPress } from "@/lib/after-the-press";
 import { useMoney } from "@/components/CurrencyProvider";
 import { usePrizeMoney } from "./usePrizeMoney";
 import { ConfirmButton } from "./ConfirmButton";
@@ -223,7 +224,7 @@ export function PrizesClient({
           const typed = read.kind === "blank" ? 0 : figureOr(read, Number.NaN);
           const refused = prizeAmountRefusal(typed);
           if (refused) {
-            setAmountRefused({ id: p.id, error: refused });
+            saidAfterPress(() => setAmountRefused({ id: p.id, error: refused }));
             box.value = p.amount ? String(p.amount) : "";
             return;
           }

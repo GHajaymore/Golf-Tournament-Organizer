@@ -171,7 +171,8 @@ async function phone(browser: import("@playwright/test").Browser, baseURL: strin
   const page = await ctx.newPage();
   watchPageErrors(page, errors, who);
   await page.goto(`/play?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  // A holder of the play session is past the code box: the screen it draws names the player (or the match) in its heading.
+  await expect(page.getByRole("heading", { level: 1, name: /Zz (Ailsa|Bram)/ })).toBeVisible({ timeout: 20_000 });
   return { ctx, page };
 }
 

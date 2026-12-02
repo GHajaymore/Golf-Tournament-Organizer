@@ -37,9 +37,9 @@ async function newContext(browser: Browser, baseURL: string, testInfo: TestInfo)
   return browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
 }
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready: ReturnType<Page["locator"]>) {
   await page.goto(path);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 /** "ABCD-EFGH", as the poster prints it. */
@@ -78,7 +78,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     const visitor = await newContext(browser, baseURL!, testInfo);
     const visitorPage = await visitor.newPage();
     watchPageErrors(visitorPage, errors, "visitor");
-    await open(visitorPage, `/register/${TOKEN}`);
+    await open(visitorPage, `/register/${TOKEN}`, visitorPage.getByTestId("not-a-member"));
     await expect(visitorPage.getByTestId("not-a-member")).toContainText(/Ask the organi[sz]er: they can add you\./);
     await expect(visitorPage.getByRole("button", { name: /Enter as a guest/ }), "the guest button is drawn with the switch off").toHaveCount(0);
     await visitor.close();
@@ -88,7 +88,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     await signIn(desk, baseURL!, club, eventId);
     const deskPage = await desk.newPage();
     watchPageErrors(deskPage, errors, "desk");
-    await open(deskPage, `/registration?bust=${Date.now()}`);
+    await open(deskPage, `/registration?bust=${Date.now()}`, deskPage.getByRole("checkbox", { name: /Let guests enter themselves/ }));
     const tick = deskPage.getByRole("checkbox", { name: /Let guests enter themselves/ });
     await tick.scrollIntoViewIfNeeded();
     await tick.check();
@@ -106,7 +106,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     const guest = await newContext(browser, baseURL!, testInfo);
     const guestPage = await guest.newPage();
     watchPageErrors(guestPage, errors, "guest");
-    await open(guestPage, `/register/${TOKEN}`);
+    await open(guestPage, `/register/${TOKEN}`, guestPage.getByRole("button", { name: /Enter as a guest/ }));
     const enter = guestPage.getByRole("button", { name: /Enter as a guest/ });
     await expect(enter).toBeVisible();
     await enter.click();
@@ -129,7 +129,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     expect(html, "the waiting page carries a player link code").not.toMatch(/[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/);
 
     // 4. The SECRETARY sees them waiting, with the committee's figure pre-filled, and approves.
-    await open(deskPage, `/registration?bust=${Date.now()}`);
+    await open(deskPage, `/registration?bust=${Date.now()}`, deskPage.getByTestId("guests-waiting"));
     const waiting = deskPage.getByTestId("guests-waiting");
     await expect(waiting).toContainText("Guests asking to play (1)");
     const row = waiting.getByTestId("guest-waiting-row").filter({ hasText: "Robin Vale" });
@@ -159,12 +159,12 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     const second = await newContext(browser, baseURL!, testInfo);
     const secondPage = await second.newPage();
     watchPageErrors(secondPage, errors, "second guest");
-    await open(secondPage, `/register/${TOKEN}`);
+    await open(secondPage, `/register/${TOKEN}`, secondPage.getByRole("button", { name: /Enter as a guest/ }));
     await secondPage.getByRole("button", { name: /Enter as a guest/ }).click();
     await secondPage.getByTestId("guest-entry").getByLabel("Your name").fill("Tamsin Holloway");
     await secondPage.getByRole("button", { name: GUEST_WORDS.askToPlay, exact: true }).click();
     await expect(secondPage.getByTestId("guest-waiting")).toBeVisible({ timeout: 30_000 });
-    await open(deskPage, `/registration?bust=${Date.now()}`);
+    await open(deskPage, `/registration?bust=${Date.now()}`, deskPage.getByTestId("guests-waiting"));
     const tamsin = deskPage.getByTestId("guests-waiting").getByTestId("guest-waiting-row").filter({ hasText: "Tamsin Holloway" });
     await expect(tamsin.getByTestId("figure-hint")).toContainText(GUEST_WORDS.noFigure);
     deskPage.once("dialog", (d) => void d.accept());
@@ -178,7 +178,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     const typist = await newContext(browser, baseURL!, testInfo);
     const typistPage = await typist.newPage();
     watchPageErrors(typistPage, errors, "typist");
-    await open(typistPage, "/register");
+    await open(typistPage, "/register", typistPage.getByLabel("Code from the poster"));
     const box = typistPage.getByLabel("Code from the poster");
     await expect(box, "the code box is focused when the page opens").toBeFocused();
     await box.fill("ZZZZ-ZZZZ");
@@ -191,7 +191,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     await expect(typistPage.getByRole("button", { name: /Enter as a guest/ })).toBeVisible();
 
     // 8. NEW LINK: its confirm says the poster's code stops too; afterwards the old code opens nothing and the link is new.
-    await open(deskPage, `/registration?bust=${Date.now()}`);
+    await open(deskPage, `/registration?bust=${Date.now()}`, deskPage.getByRole("button", { name: "New link" }));
     let confirmed = "";
     deskPage.once("dialog", (d) => {
       confirmed = d.message();
@@ -202,23 +202,23 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     expect(confirmed).toContain(GUEST_WORDS.newLinkConfirm);
     const after = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { registrationToken: true, registrationCode: true } });
     expect(after.registrationCode).not.toBe(code);
-    await open(typistPage, "/register");
+    await open(typistPage, "/register", typistPage.getByLabel("Code from the poster"));
     await typistPage.getByLabel("Code from the poster").fill(printed(code));
     await typistPage.getByRole("button", { name: "Open", exact: true }).click();
     await expect(typistPage.locator(ALERT).filter({ hasText: CODE_WORDS.opensNothing })).toBeVisible({ timeout: 20_000 });
     await expect(typistPage.locator(ALERT).filter({ hasText: CODE_WORDS.opensNothing }), "the refusal is said where the press was, on screen").toBeInViewport();
     // The old link is today's neutral page, and names nobody.
-    await open(typistPage, `/register/${TOKEN}`);
+    await open(typistPage, `/register/${TOKEN}`, typistPage.getByRole("heading", { name: "This registration link isn’t open" }));
     await expect(typistPage.getByRole("heading", { name: "This registration link isn’t open" })).toBeVisible();
     await expect(typistPage.getByText(eventName)).toHaveCount(0);
 
     // 9. ENTRIES CLOSED by the organizer: the LINK names the event and says what to do; the typed CODE says only the neutral sentence.
     await prisma.event.update({ where: { id: eventId }, data: { registrationOverride: true } });
-    await open(typistPage, `/register/${after.registrationToken}`);
+    await open(typistPage, `/register/${after.registrationToken}`, typistPage.getByTestId("entries-closed"));
     await expect(typistPage.getByTestId("entries-closed")).toContainText(`Entries for ${eventName} are closed.`);
     await expect(typistPage.getByTestId("entries-closed")).toContainText("they can add you");
     await expect(typistPage.getByRole("button", { name: /Enter as a guest/ })).toHaveCount(0);
-    await open(typistPage, "/register");
+    await open(typistPage, "/register", typistPage.getByLabel("Code from the poster"));
     await typistPage.getByLabel("Code from the poster").fill(printed(after.registrationCode));
     await typistPage.getByRole("button", { name: "Open", exact: true }).click();
     await expect(typistPage.locator(ALERT).filter({ hasText: CODE_WORDS.opensNothing })).toBeVisible({ timeout: 20_000 });
@@ -229,7 +229,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     // 10. THE MORNING: guests on, entries closed, and today is a day of play: What's next reminds the secretary.
     const today = dayIn(ZONE);
     await prisma.event.update({ where: { id: eventId }, data: { startOn: today, endOn: today } });
-    await open(deskPage, "/dashboard");
+    await open(deskPage, "/dashboard", deskPage.getByRole("region", { name: "What's next" }));
     const next = deskPage.getByRole("region", { name: "What's next" });
     const reminder = next.locator('[data-job="guests-today"]').filter({ hasText: eventName });
     await expect(reminder).toContainText("Guests arriving today?");

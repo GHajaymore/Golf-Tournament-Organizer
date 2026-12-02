@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { keepCardOf } from "./keep-on-play";
 import { pressRadio } from "./press-radio";
+import { openDisclosure } from "./console/index";
 
 /**
  * THE ORGANIZER CHOOSES HOW PLAYERS KEEP A ROUND'S MATCHES (Ajay, 2026-10-19:
@@ -175,17 +176,17 @@ async function signIn(page: Page, baseURL: string, session: string) {
 /** The Saturday round's card on Rounds & formats, opened, with Customize open. */
 async function roundCard(page: Page, stageId: string) {
   await page.goto(`/stages?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const radio = page.locator(`input[name="match-kept-by-${stageId}"]`).first();
+  await expect(radio, "Rounds & formats has not drawn the kept-by choice").toBeAttached({ timeout: 20_000 });
   const card = page
     .locator("div.card")
     .filter({ has: radio })
     .filter({ has: page.getByRole("button", { name: /^Customize this round/ }) })
     .last();
   const head = card.locator("button[aria-expanded]").first();
-  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await openDisclosure(head);
   const customize = card.getByRole("button", { name: /^Customize this round/ });
-  if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+  await openDisclosure(customize);
   return { card, customize };
 }
 
@@ -224,7 +225,7 @@ test("the organizer chooses stroke cards, and each player keeps their own ball w
       const p = await ctx.newPage();
       watchPageErrors(p, errors, "Edda, by the code");
       await p.goto("/play");
-      await p.waitForLoadState("networkidle").catch(() => {});
+      await expect(p.getByLabel("Your code"), "/play has not drawn its code box").toBeEnabled({ timeout: 20_000 });
       await p.getByLabel("Your code").fill(CODE);
       await p.getByRole("button", { name: "Continue" }).click();
       // Her match is the group; on cards, she then picks her own card in it (2026-11-04).

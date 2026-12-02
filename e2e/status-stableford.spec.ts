@@ -4,6 +4,7 @@ import { expectTournamentSays } from "./expect-tournament-says";
 import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { expectRoundDoors, expectScopeLock, expectTeesDoor, FIELD_LOCKED_LATE_ENTRY_OPEN } from "./expect-tournament-locks";
 import { pressComplete, pressReopen } from "./end-early";
+import { ScoreEntryPage } from "./console/scoreEntry";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 
 /**
@@ -137,7 +138,6 @@ test("a Stableford says the same thing on every panel through setup and launch (
     // ── a late entrant after the flights are made: taken, and flagged in no flight (J04, PR 7a) ──
     const entries = async () => {
       await page.goto(`/registration?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.getByRole("heading", { name: "Entries" })).toBeVisible();
     };
     // The one the walk left out of the flight, by the name the fixture gave them.
@@ -178,8 +178,15 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await page.getByLabel(/^Email ·/).fill(`${f.mark}-card@example.invalid`);
     await expect(page.getByRole("button", { name: "Add late entry" }), "the first card shut the late entry").toBeEnabled();
     await expect(page.getByText(LATE_CLOSED, { exact: false })).toHaveCount(0);
-    // Closing the round shuts it, and the way out is the correction.
-    await prisma.stage.update({ where: { id: round1 }, data: { closedAt: new Date() } });
+    // Closing the round shuts it, and the way out is the correction. Closed as the secretary closes it: the tick on Score entry.
+    const scoreEntry = new ScoreEntryPage(page);
+    await scoreEntry.open(round1);
+    const closeSection = await scoreEntry.openClose();
+    await scoreEntry.finishedTick(closeSection).click();
+    await expect(scoreEntry.finishedTick(closeSection)).toBeChecked();
+    await expect
+      .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: round1 }, select: { closedAt: true } })).closedAt, { message: "the tick did not close the round" })
+      .not.toBeNull();
     await entries();
     await page.getByLabel("Player name").fill("Maren Holloway");
     await page.getByLabel(/^Email ·/).fill(`${f.mark}-card@example.invalid`);
@@ -190,7 +197,8 @@ test("a Stableford says the same thing on every panel through setup and launch (
     const others = await prisma.player.findMany({ where: { eventId: f.eventId, status: "confirmed", id: { not: f.playerIds[0] } }, select: { id: true } });
     expect(others.length, "the field is not the six and the late entrant").toBe(6);
     await cardsIn(f, round1, others.map((p) => p.id));
-    await prisma.stage.update({ where: { id: round1 }, data: { closedAt: new Date() } });
+    // Round 1 was closed by the press above, and the late cards do not reopen it.
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: round1 }, select: { closedAt: true } })).closedAt, "Round 1 is not closed").not.toBeNull();
     const over = {
       chip: "Play over",
       lock: "live",

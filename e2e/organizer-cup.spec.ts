@@ -40,9 +40,9 @@ test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ name: "ng_session", value: process.env.ORGANIZER_SESSION!, url: baseURL! }]);
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeEnabled({ timeout: 20_000 });
 }
 
 test("a new organizer sets up a team cup", async ({ page }) => {
@@ -51,7 +51,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   watchPageErrors(page, errors);
 
   await test.step("create it from the team cup starting point", async () => {
-    await open(page, "/choose");
+    await open(page, "/choose", page.getByLabel("Tournament name"));
     await page.getByLabel("Tournament name").fill(TOURNAMENT);
     await page.getByRole("button", { name: /^A series of rounds/ }).click();
     await page.getByLabel("Start from").selectOption("team-cup");
@@ -61,7 +61,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   });
 
   await test.step("date and course", async () => {
-    await open(page, "/event");
+    await open(page, "/event", page.getByLabel("Tournament dates, first day"));
     const today = new Date().toISOString().slice(0, 10);
     await page.getByLabel("Tournament dates, first day").fill(today);
     await page.getByLabel("Tournament dates, last day").fill(today);
@@ -75,7 +75,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   });
 
   await test.step("enter the four players", async () => {
-    await open(page, "/registration");
+    await open(page, "/registration", page.getByLabel("Player name", { exact: true }));
     for (const [i, p] of PLAYERS.entries()) {
       await page.getByLabel("Player name", { exact: true }).fill(p.name);
       // The cup template's players sign in with a Round Code, so neither the
@@ -100,7 +100,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   });
 
   await test.step("make the teams on the Team cup screen, by name", async () => {
-    await open(page, "/cup");
+    await open(page, "/cup", page.getByRole("form", { name: "Make the two teams" }).getByLabel("First team"));
     const make = page.getByRole("form", { name: "Make the two teams" });
     await make.getByLabel("First team").fill("Blues");
     await make.getByLabel("Second team").fill("Whites");
@@ -169,7 +169,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   });
 
   await test.step("line up the four-balls and announce them", async () => {
-    await open(page, "/cup");
+    await open(page, "/cup", page.getByRole("region", { name: "Four-balls lineup" }).getByLabel("Blues player 1, Four-balls"));
     const card = page.getByRole("region", { name: "Four-balls lineup" });
     await card.getByLabel("Blues player 1, Four-balls").selectOption({ label: "Ash Quayle" });
     await card.getByLabel("Blues player 2, Four-balls").selectOption({ label: "Birch Quayle" });
@@ -184,7 +184,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
     await open(page, "/dashboard");
     await expect(page.locator("main")).toContainText("Four-balls lineup is ready to announce");
 
-    await open(page, "/cup");
+    await open(page, "/cup", page.getByRole("region", { name: "Four-balls lineup" }).getByRole("button", { name: "Announce lineup" }));
     const again = page.getByRole("region", { name: "Four-balls lineup" });
     await again.getByRole("button", { name: "Announce lineup" }).click();
     await again.getByRole("button", { name: "Announce to everyone" }).click();
@@ -193,8 +193,8 @@ test("a new organizer sets up a team cup", async ({ page }) => {
     // Announced: the next job is the next session's lineup.
     await open(page, "/dashboard");
     const main = page.locator("main");
-    await expect(main).not.toContainText("Four-balls lineup is ready to announce");
     await expect(main).toContainText("Foursomes has no lineup yet");
+    await expect(main).not.toContainText("Four-balls lineup is ready to announce");
   });
 
   expect(errors, "a screen threw").toEqual([]);

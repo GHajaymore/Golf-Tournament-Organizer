@@ -134,8 +134,8 @@ test("the secretary is asked, the answer is saved, and the board follows it", as
     await test.step("a season: the same player is ranked on the weeks he played", async () => {
       await board(page);
       const late = page.locator("table tbody tr").filter({ hasText: NAMES[2] });
-      await expect(late).not.toContainText("Not ranked");
       await expect(late.locator("td").first(), "a season ranks him").toHaveText(/^T?\d+$/);
+      await expect(late).not.toContainText("Not ranked");
       await expect(late.locator("td").last(), "his total is the sum of the round he played").toHaveText(/^\d+$/);
     });
   } finally {

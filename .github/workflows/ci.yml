@@ -453,7 +453,7 @@ jobs:
     # Playwright's official image, at EXACTLY the @playwright/test version in package-lock.json
     # (browser-image-matches-the-lockfile.test.ts fails when they differ; change both together).
     container:
-      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       # Chromium wants the host's shared memory (Playwright's own advice for CI).
       options: --ipc=host --user 1001
 
@@ -497,6 +497,18 @@ jobs:
           path: .next-e2e
 
       - name: End-to-end
+        # B171 (2026-11-30): a stuck shard ends HERE, with its evidence, not at the job's 60 minutes.
+        # PR #1291 run 46552026662: "small-phone 2/2" hit the job limit, GitHub cancelled the job, this step
+        # had no log and every evidence step below was skipped: the stuck test could not be named.
+        # Measured over the last 14 green runs (112 shard jobs): the slowest End-to-end step was 1911s
+        # (31.9 min, small-phone 1/2); the slowest whole shard 2060s (34.3 min). So:
+        #   --global-timeout 2520s (42 min): Playwright stops itself, interrupts the test in flight and
+        #     PRINTS it by name in its summary ("N interrupted" and the test title), and writes ran.json;
+        #   timeout-minutes 45 (2700s, 1.41x the slowest step): the backstop for a hang that stops the
+        #     runner itself answering, which the global timeout cannot cut;
+        #   job 60: leaves 15 minutes after the step for the evidence steps below.
+        # Raise these only with a new measurement; ci-e2e-matrix.test.ts holds the order of the three.
+        timeout-minutes: 45
         # The one net that was NOT here, and it rotted for eleven days as a
         # result: twelve tests were red and nothing said so, because the suite
         # only ran when somebody remembered. It exists for the class of bug
@@ -519,7 +531,7 @@ jobs:
         run: |
           # A failed deal must stop here: an empty file list would make playwright run the WHOLE project.
           files=$(node scripts/qa/time-shard.mjs ${{ matrix.project }} ${{ matrix.shard }} ${{ matrix.shards }}) || exit 1
-          npx playwright test --project=${{ matrix.project }} $files --reporter=github,list,json
+          npx playwright test --project=${{ matrix.project }} $files --reporter=github,list,json --global-timeout=2520000
 
       - name: List the whole project, for the proof that the shards cover it
         # WITHOUT `--shard`: every test of the project as the config and the
@@ -557,7 +569,10 @@ jobs:
           retention-days: 7
 
       - name: Keep the trace of a failed run
-        if: failure()
+        # `cancelled()` too: a job the platform cancels (the 60-minute limit) keeps what it has.
+        # (The ledger and proof steps above use `!cancelled()`, true after a STEP timeout, which fails the
+        # job rather than cancelling it.)
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           # Named per shard: two jobs uploading one name is an upload
@@ -646,7 +661,7 @@ jobs:
     needs: e2e-build
     timeout-minutes: 15
     container:
-      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --ipc=host --user 1001
     services:
       postgres:

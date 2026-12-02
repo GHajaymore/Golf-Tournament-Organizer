@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeCommitteeCorrection } from "./committee-correction";
+import { openDisclosure } from "./console/index";
 
 /**
  * A COMMITTEE CHANGES A FOUR-BALL'S ALLOWANCE, AND THE BOARD IS RE-SCORED BY
@@ -112,7 +113,6 @@ function sideTotals(side: Side, strokeIndex: number[], pct: number, count: numbe
 /** The round's board as drawn: side name → the figures in its row, by column heading. */
 async function boardRows(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const table = page.locator("main table", { has: page.locator("th", { hasText: /^net$/i }) }).first();
   await expect(table, `no table with a Net column at ${path}`).toBeVisible();
   const heads = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim().toLowerCase());
@@ -248,9 +248,8 @@ test("a committee changes a live four-ball's allowance and how many balls count,
   // ── the round's card: locked while the tournament is live ──────────────────
   const openRound = async () => {
     await page.goto(`/stages?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const card = page.locator("main .card", { has: page.locator("button", { hasText: /Round 1/ }) }).first();
-    await expect(card, "Rounds & formats has no card for Round 1").toBeVisible();
+    await expect(card.locator("button", { hasText: /Round 1/ }).first(), "Rounds & formats has no card for Round 1").toBeEnabled({ timeout: 20_000 });
     const allowance = card.locator("p", { hasText: /^Handicap allowance/ });
     if (!(await allowance.isVisible().catch(() => false))) await card.locator("button", { hasText: /Round 1/ }).first().click();
     await expect(allowance, "the round's card does not say its allowance").toBeVisible();
@@ -369,7 +368,7 @@ test("a committee changes a live four-ball's allowance and how many balls count,
   ({ card } = await openRound());
   // The list is under Customize since 2026-10-16, which starts closed.
   const customize = card.getByRole("button", { name: /^Customize this round/ });
-  if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+  await openDisclosure(customize);
   await card.getByRole("button", { name: /Show what it was scored off|Change a player's handicap/ }).click();
   const all = scored.flatMap((s) => s.balls);
   // Somebody whose course handicap was rounded, and for whom the two methods differ.

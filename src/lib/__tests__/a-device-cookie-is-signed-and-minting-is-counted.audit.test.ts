@@ -43,6 +43,11 @@ import { signUnder, verifyUnder, sign } from "@/lib/auth";
 import { openAnyCode } from "@/lib/services/code-door";
 import { signedDeviceHere } from "@/lib/services/known-device";
 import { arrive, deviceValue, dropClub, makeClub, newNonce, randomAddress, type Club } from "./guest-entry-fixture";
+import { pinTheLimiterClock } from "./limiter-clock";
+
+// First hook of the file, so it runs before any hook below that counts or clears the limiter.
+pinTheLimiterClock();
+
 
 const prisma = new PrismaClient();
 const MARK = "zz-guest-entry-b96";

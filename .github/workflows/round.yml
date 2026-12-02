@@ -372,7 +372,7 @@ jobs:
     # the INSTALLED Chrome or Edge (browsers "chromium chrome" / "chromium msedge"), or no browser
     # at all (the dependency check, the mutation ratchet on Node 22), stays on the runner and
     # installs as before: the image holds neither Chrome nor Edge.
-    container: ${{ matrix.part.image && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e","options":"--ipc=host --user 1001"}') || '' }}
+    container: ${{ matrix.part.image && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579","options":"--ipc=host --user 1001"}') || '' }}
     services:
       postgres:
         image: postgres:16-alpine
@@ -460,6 +460,13 @@ jobs:
           restore-keys: stryker-incremental-
       - name: ${{ matrix.part.id }}
         id: run
+        # B171-b (1 Dec 2026): a stuck part ends HERE, with its evidence, not at the job's 100 minutes (130 for
+        # mutation) where GitHub cancels the job and this step has no log. The limit is per part and is written
+        # into the part by scripts/qa/layers.mjs (`limitsFor`, from the slowest step of each part over five
+        # complete rounds): Playwright's --global-timeout (round.mjs) comes first and names the test in
+        # flight; this is the backstop for a hang that stops the runner answering, and leaves at least ten
+        # minutes of the job for the evidence steps below. ci-e2e-matrix.test.ts holds the order.
+        timeout-minutes: ${{ matrix.part.stepMinutes }}
         run: node scripts/qa/round.mjs ${{ needs.plan.outputs.tag }} --round=${{ needs.plan.outputs.round }} --id=${{ matrix.part.id }} ${{ needs.plan.outputs.planargs }} ${{ matrix.part.args }}
       - name: Keep this night's mutation results
         if: always() && matrix.part.id == 'mutation' && hashFiles('reports/stryker-incremental.json') != ''
@@ -506,7 +513,7 @@ jobs:
           # A re-run of this part replaces what the attempt before it handed on.
           overwrite: true
       - name: Keep the trace of what failed
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: trace-${{ matrix.part.id }}

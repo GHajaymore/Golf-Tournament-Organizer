@@ -137,7 +137,6 @@ const field = async () =>
 /** This tournament's card on a member's list of what their club is running. */
 async function card(page: Page) {
   await page.goto(`/me/events?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const c = page.locator("article", { hasText: NAME }).first();
   await expect(c, "the tournament is not on the member's list of what their club is running").toBeVisible();
   return c;

@@ -62,6 +62,8 @@ codes) and name the test BEFORE the victim.
 
 **22 Nov 2026 (B104) — measured from the logs, and #1197 did not fix it.** It recurred in PR #1210 (job 137134151352, desktop 1/3) after #1197. Read from the three crash logs (jobs 136762692902, 136671009493 and 137134151352): the test BEFORE demo-club:81 is not constant (commentary.spec on 21 Nov; deleting-for-good.spec on 22 Nov, with commentary 11 tests earlier), so commentary was not the cause. What IS constant is the test immediately before the crash: `demo-club.spec.ts:74`, "somebody who is not the owner…" (294 ms and 226 ms), which ends on the `/owner` 404 page and has its context closed within a second; the very next `newContext` finds the browser dead (the SEGV is logged 1 to 2 s later). Browser age is not it (one process for the whole shard: 14 minutes and 38 tests in on 22 Nov, 36 tests in on 21 Nov). No context left open shows in the logs; worker memory is not logged. Fix, chosen over isolating the spec (a new project or shard changes the suite for one test) and over relaunching the browser (a workaround): the 404 test now waits for `networkidle` and goes to `about:blank` before it returns, so its context is never closed on a page still loading; `src/lib/__tests__/demo-club-spec-leaves-its-404-page.test.ts` keeps it (the wait is bounded and caught, so it cannot fail that test). **THIS IS A THEORY, and only 2 of the 3 sightings were read in full (the third, job 136671009493, was never read for stderr). The 404 test always precedes demo-club:81 by file order, so "it came first" proves little.** So the change ALSO gives `demo-club.spec.ts` its own browser whatever the cause: `test.use({ launchOptions: { timeout: 30_001 } })` differs from the project's worker option, so Playwright starts a new worker, and a new browser process, for that file. Still zero retries. What would confirm it: N clean desktop 1/3 runs on `main` after the merge (N as the PE's review sets it; each run that reaches demo-club:81 and passes counts), with the SEGV count on `demo-club.spec.ts:81` still zero. If it recurs even with a fresh browser, the browser's age and the predecessor are both cleared: capture `DEBUG=pw:browser` and look at the 404 page itself.**
 
+**1 Dec 2026 (B176): 10 sightings, one stack in chrome-headless-shell 1.62.1 → bumped to 1.65.1 (B176); a SEGV after this bump reopens B176.** The bump takes Chromium 151 to 159. 1.65.2 (1 Dec) was under two weeks old, so the newest release at least two weeks old was taken; the lockfile and the image tag and digest in the five workflows moved together.
+
 So it wants a reproduction or a Chromium report, NOT a speculative change to this config. In
 particular **do not add `retries`** to make it go away: the `retries: 0` above is deliberate and
 its reasoning still holds — a retry that hides this would hide a real regression on the same
@@ -361,6 +363,33 @@ test gets a text and a PNG attachment (the config also keeps a trace on failure)
 | `moved=true` | it was animating or re-laying out |
 | `took N ms, started <ISO time>` and nothing else | the click or the expect was slow, not stuck: the ISO times line up with the job log |
 | `pageerror` / `request failed` just before | the app threw, or a request dropped, at the press |
+
+**`stall-cdp:` lines (B112, 29 Nov 2026).** The 29 Nov sighting (run 46203687080) showed no slow request and a
+renderer whose JS thread froze inside the Bracket click, with no crash. So when the 5 s probe gets no answer,
+`stalled-click.ts` also asks Chromium from outside the page (Chromium only, each CDP call bounded to 3 s and
+wrapped, so it cannot hang the test). The lines are indented under the same `[stalled-click]` report and
+attachment; the pure formatting is `e2e/stall-cdp-format.ts`:
+
+What it does: `Debugger.pause`, and while paused reads the call frames and `Performance.getMetrics` (a paused
+page answers); resumes, waits 1 s, pauses again for sample 2. `Performance.getMetrics` is answered by the page's
+main thread, so on a spinning page a missing sample 2 is DATA ("blocked again after resuming"), not a failure.
+`SystemInfo.getProcessInfo` comes from the browser process, never the page, so it answers on a frozen page: it is
+the one reading that survives. It prints the busiest renderer's CPU as a percentage of one core, and a final
+`VERDICT:` line combines the signals as this matrix (`stallVerdict` in `e2e/stall-cdp-format.ts`):
+
+| `Debugger.pause` | Renderer CPU (browser-level) | Reading |
+| --- | --- | --- |
+| answered, frames listed | any | JS spin. The top frame (function, url, line) names the loop: fix that function. LayoutCount flat, ScriptDuration climbing between the two pauses agrees |
+| no answer | ~100% (50 or more) | native loop: layout / style / paint spinning with no JS to interrupt. `LayoutCount` / `RecalcStyleCount` in a sample that did answer climbing a lot confirms it (suspect the auto-fit grids and the scroll-into-view in `StagesClient`) |
+| no answer | ~0% (10 or less) | blocked or frozen renderer: hung or starved process, not a loop. Browser or runner, not the app |
+| no answer | between | inconclusive; read the other lines |
+| no answer | unreadable | inconclusive |
+
+A page-level `Performance.getMetrics` that does not answer says nothing on its own: pair it with the CPU
+column. Process ids are the runner's, not the page's, so with several renderers the verdict uses the busiest.
+No `stall-cdp:` lines at all: not Chromium (WebKit, Firefox), or the CDP session itself could not open.
+
+**`page.goto: Timeout 30000ms exceeded` with `[goto-watchdog]` and `stall-cdp: navigation probe` lines (30 Nov 2026).** Two gotos (organizer-stableford:61, play-with:106) hung a whole test timeout, 6 to 7 minutes, with an unresponsive old document and no navigation timeout; the config now sets `navigationTimeout` to 30 s (measured: no goto in six green jobs reached 10 s), so a hang fails in 30 s, still red. Read the probe: `old document: NOT alive` plus `VERDICT: blocked or frozen` is a frozen renderer (browser or runner), `JS spin` names the function, `alive` with `pending requests` lists what the browser still waited for, and `service worker:` shows whether one was mid-update (`e2e/stall-cdp-format.ts`, `formatNavigationState`).
 
 **Quarantine: not yet.** Two occurrences on different branches, and the instrumentation has not yet run in
 CI. If it fails again BEFORE this lands, add the entry to `e2e/quarantine.json` (spec

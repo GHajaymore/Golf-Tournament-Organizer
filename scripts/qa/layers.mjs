@@ -586,7 +586,44 @@ export function partsFor(round, plan = {}) {
   // `image`: the part runs in Playwright's container image (round.yml), which holds exactly its
   // own three engines. Said ONCE here so the workflow reads a field and not four copies of a list;
   // a part that drives the installed Chrome or Edge ("chromium chrome") or no browser stays on the runner.
-  return parts.map((p) => ({ ...p, image: IMAGE_ENGINES.includes(p.browsers) }));
+  return parts.map((p) => ({ ...p, image: IMAGE_ENGINES.includes(p.browsers), ...limitsFor(p) }));
+}
+
+/**
+ * B171-b (2026-12-01): a part that hangs must end INSIDE its job with its evidence, as ci.yml's shards now do.
+ * Two numbers per part, both written into the part so round.yml (the step's `timeout-minutes`) and round.mjs
+ * (Playwright's `--global-timeout`) read the same figure:
+ *   globalMinutes: Playwright stops itself, interrupts the test in flight and names it in its summary;
+ *   stepMinutes:   the workflow step's own limit, the backstop for a hang the global timeout cannot cut, and
+ *                  at least ten minutes under the job's (100, mutation 130) so the evidence steps still run.
+ * MEASURED: the slowest `run` step of each part over five complete rounds (runs 46473436578, 46495871115,
+ * 46538990934, 46565136345, 46579412120; 1 Dec 2026), in minutes. The global limit is about 1.4x that, rounded
+ * up to five. A part with no row here has not been in a recent round (the weekly's engines, the tablet and
+ * Chrome/Edge layers): 60 for Playwright, until a round measures it.
+ */
+export const PART_LIMITS = [
+  { match: /^iphone-phone/, slowest: 52.4, global: 75 },
+  { match: /^suite-phone/, slowest: 49.3, global: 70 },
+  { match: /^suite-desktop-crawl/, slowest: 24.3, global: 35 },
+  { match: /^suite-desktop/, slowest: 41.6, global: 60 },
+  { match: /^suite-small-phone/, slowest: 34.4, global: 50 },
+  { match: /^text-boxes/, slowest: 24.4, global: 35 },
+  { match: /^safari/, slowest: 21.5, global: 30 },
+  { match: /^(elsewhere|us-club|abroad-)/, slowest: 14.8, global: 25 },
+];
+/** The unmeasured parts' Playwright limit, in minutes. */
+export const UNMEASURED_GLOBAL_MINUTES = 60;
+/** The workflow job's limit for a part (round.yml `part`), mutation's longer. */
+export const jobMinutes = (id) => (id === "mutation" ? 130 : 100);
+export function limitsFor(part) {
+  const job = jobMinutes(part.id);
+  // Not Playwright: Stryker, whose own `minutes` (115) already stops it, and the registry question.
+  if (part.id === "mutation") return { globalMinutes: 0, stepMinutes: job - 10 };
+  if (part.layer === "dependencies") return { globalMinutes: 0, stepMinutes: 15 };
+  // A tournament-scenario part already gives every phase its own --global-timeout (round.mjs, 24 minutes).
+  if (part.layer === "scenarios") return { globalMinutes: 0, stepMinutes: 60 };
+  const global = PART_LIMITS.find((l) => l.match.test(part.id))?.global ?? UNMEASURED_GLOBAL_MINUTES;
+  return { globalMinutes: global, stepMinutes: Math.min(global + 10, job - 10) };
 }
 
 /** Flags every scenario's own log is read for, whatever else that scenario adds. */
@@ -826,14 +863,29 @@ export function crawlNeeded(paths) {
  *   nightly       true: it does not reach production until a clean nightly round contains it
  *   arithmetic    the money and handicap files that keep it at three rounds, if any
  *   target        a function change's round cut to ONE area (`targetFor`), or null: a full round
- *   fullBecause   for a function change that is not targeted, the file that made it full
+ *   fullBecause   for a function change that is not targeted, the file that made it full; for the shared e2e rig, that file
  */
+/**
+ * THE SHARED E2E RIG (B170, QA Director, 2026-11-30): tests-only files that change how EVERY spec runs, in
+ * engines the pull request's own CI does not run (Firefox, WebKit, other countries): a non-spec helper in
+ * `e2e/`, anything in `e2e/console/` or `e2e/scenarios/` (no pull request run executes these), and
+ * `playwright.config.ts`. `e2e/*.json` is data the specs read and stays out. Alone, only the rig earns a round.
+ */
+export function isSharedE2eRig(path) {
+  const p = path.replace(/\\/g, "/");
+  if (p === "playwright.config.ts") return true;
+  if (p.startsWith("e2e/console/") || p.startsWith("e2e/scenarios/")) return true;
+  return /^e2e\/[^/]+\.ts$/.test(p) && !p.endsWith(".spec.ts");
+}
+
 export function roundPlan(paths) {
   const clean = paths.map((p) => p.replace(/\\/g, "/"));
   if (!clean.length) return { tier: "none", rounds: 0, countries: "trio", crawl: false, crawlBecause: [], nightly: false, arithmetic: [], target: null, fullBecause: "" };
   const tier = clean.map(tierOf).sort((a, b) => TIERS[b].rank - TIERS[a].rank)[0];
   const arithmetic = tier === "core" ? clean.filter((p) => ARITHMETIC.includes(p)) : [];
-  const rounds = tier === "core" ? (arithmetic.length && ARITHMETIC_KEEPS_THREE_ROUNDS ? 3 : 1) : tier === "function" ? 1 : 0;
+  // A tests-only change asks no round (the panel's "No round — CI only"), except to the shared rig.
+  const rig = TIERS[tier].rank <= TIERS.words.rank ? clean.filter(isSharedE2eRig) : [];
+  const rounds = tier === "core" ? (arithmetic.length && ARITHMETIC_KEEPS_THREE_ROUNDS ? 3 : 1) : tier === "function" || rig.length ? 1 : 0;
   const aimed = tier === "function" ? targetFor(clean) : null;
   const target = aimed?.targeted ? aimed : null;
   // A targeted round always runs the console crawl: it is one of the sweeps that saw what the area's specs did not.
@@ -848,7 +900,7 @@ export function roundPlan(paths) {
     nightly: tier === "core" || tier === "function",
     arithmetic,
     target: target ? { area: target.area, name: target.name, specs: target.specs, scenarios: target.scenarios, countries: target.countries, countriesBecause: target.countriesBecause } : null,
-    fullBecause: aimed && !aimed.targeted ? aimed.why : "",
+    fullBecause: rig.length ? `${rig[0]} is a shared e2e helper: the PR's own run is Chromium only, a round runs it in Firefox and WebKit` : aimed && !aimed.targeted ? aimed.why : "",
   };
 }
 
@@ -866,7 +918,8 @@ export function areasOfSpec(path) {
 
 /**
  * WHETHER A CHANGE'S ROUND MAY BE TARGETED, and at which area — FAIL-SAFE: any file that is not
- * plainly inside one area makes it a full round, and the answer says which file.
+ * plainly inside one area makes it a full round, and the answer says which file. This applies WHEN a function
+ * file rides along; alone, only the shared rig earns a round (isSharedE2eRig).
  *
  *   words (docs, the guide's and Help's text)       ride along: they cannot change what a screen does
  *   a unit test, or a helper of the unit tests      ride along: it ships to nobody

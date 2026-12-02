@@ -74,14 +74,14 @@ test("a secretary renames a side, takes a player out and puts them back, and is 
     { name: "ng_active_event", value: sign(ev.id), url: baseURL! },
   ]);
   const teamsPath = `/teams?round=${stage.id}`;
-  const open = async (path: string) => {
+  const open = async (path: string, ready?: ReturnType<import("@playwright/test").Page["locator"]>) => {
     await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
   };
   /** The side's net on the round's board, read by its row. */
   const boardNet = async (name: string) => {
-    await open(`/leaderboard?round=${stage.id}`);
     const table = page.locator("main table", { has: page.locator("th", { hasText: /^net$/i }) }).first();
+    await open(`/leaderboard?round=${stage.id}`, table);
     const heads = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim().toLowerCase());
     const row = table.locator("tbody tr", { hasText: name }).first();
     await expect(row, `${name} is not on the round's board`).toBeVisible();

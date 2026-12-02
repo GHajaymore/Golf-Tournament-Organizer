@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { stripComments, readSource, readVerbatim } from "./source";
 
 /**
@@ -91,5 +93,28 @@ describe("the two readers differ, and visibly", () => {
     expect(readSource(...target)).not.toContain("Comments out, strings intact");
     // And the code is still all there.
     expect(readSource(...target)).toContain("export function stripComments");
+  });
+});
+
+/**
+ * B111: the strip is remembered so a sweep that walks src many times is cheap. The memory is keyed by
+ * the file's own text, so a file rewritten to the SAME size at once (inside any clock's resolution)
+ * is still read as it now is.
+ */
+describe("a rewritten file is read as it now is", () => {
+  it("the same size, different text, straight away: the new text comes back", () => {
+    const dir = mkdtempSync(join(process.cwd(), "node_modules", ".zz-source-reader-"));
+    const rel = ["node_modules", dir.split(/[\\/]/).pop()!, "zz-file.ts"];
+    const file = join(process.cwd(), ...rel);
+    try {
+      writeFileSync(file, "const aaa = 1; // note\n");
+      expect(readSource(...rel)).toContain("const aaa = 1;");
+      writeFileSync(file, "const bbb = 2; // note\n");
+      expect(readSource(...rel)).toContain("const bbb = 2;");
+      expect(readSource(...rel)).not.toContain("aaa");
+      expect(readSource(...rel)).not.toContain("note");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

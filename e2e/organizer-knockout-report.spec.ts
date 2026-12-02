@@ -38,9 +38,9 @@ test.afterAll(async () => {
   await teardownOrganizer();
 });
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, ready?: ReturnType<Page["locator"]>) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  if (ready) await expect(ready, `${path} has not drawn the control the next step uses`).toBeVisible({ timeout: 20_000 });
 }
 
 /** A player's own phone, signed in as them. */
@@ -58,20 +58,20 @@ test("a player reports their knockout tie; the organizer approves it and the dra
   watchPageErrors(page, errors);
 
   await test.step("a four-player knockout, launched", async () => {
-    await open(page, "/choose");
+    await open(page, "/choose", page.getByLabel("Tournament name"));
     await page.getByLabel("Tournament name").fill(TOURNAMENT);
     await page.getByRole("button", { name: /^A knockout/ }).click();
     await page.getByRole("button", { name: "Create tournament" }).click();
     await page.waitForURL(/\/registration/, { timeout: 60_000 }); // a new tournament opens on Entries
 
-    await open(page, "/event");
+    await open(page, "/event", page.getByLabel("Tournament dates, first day"));
     const today = new Date().toISOString().slice(0, 10);
     await page.getByLabel("Tournament dates, first day").fill(today);
     await page.getByLabel("Tournament dates, last day").fill(today);
     await page.getByRole("button", { name: "Save event" }).click();
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
 
-    await open(page, "/registration");
+    await open(page, "/registration", page.getByLabel("Player name", { exact: true }));
     for (const [i, p] of FIELD.entries()) {
       await page.getByLabel("Player name", { exact: true }).fill(p.name);
       await page.getByRole("textbox", { name: /^Email · optional/ }).fill(medalEmail(i));
@@ -82,7 +82,7 @@ test("a player reports their knockout tie; the organizer approves it and the dra
       await expect(page.getByText(p.name).first()).toBeVisible({ timeout: 20_000 });
     }
 
-    await open(page, "/stages");
+    await open(page, "/stages", page.getByRole("button", { name: /^Bracket/ }));
     await page.getByRole("button", { name: /^Bracket/ }).click();
     await page.getByLabel("Format for every round added").selectOption("Match Play");
     await page.getByRole("button", { name: /^Add bracket/ }).click();
@@ -92,7 +92,7 @@ test("a player reports their knockout tie; the organizer approves it and the dra
     // card before launch, and this walk's course has none.
     await playScratch(page, "Round 1 · Bracket Stage");
 
-    await open(page, "/dashboard");
+    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
     await page.getByRole("button", { name: "Launch tournament" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
     await expectLaunched(page);

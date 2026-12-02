@@ -14,7 +14,6 @@ test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
 test("a launched tournament's setup reads short, and every explanation is one tap away", async ({ page }) => {
   await page.goto(`/event?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
   const main = page.locator("main");
 
   // The checklist is one line once launched, its rows a tap away.

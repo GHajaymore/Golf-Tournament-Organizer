@@ -82,7 +82,6 @@ test("the organizer adds a guest and two members by hand, and each is stored as 
   const accessBefore = (await prisma.event.findUniqueOrThrow({ where: { id: ids.event }, select: { playerAccess: true } })).playerAccess;
 
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const nameBox = page.getByLabel("Player name");
   await expect(nameBox, "Entries has no Add form").toBeVisible({ timeout: 20_000 });
   // The hint, where the list is built.

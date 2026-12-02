@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { openDisclosure } from "./console/index";
 
 /**
  * PLAY A ROUND SCRATCH, as the organizer of a scratch event does on Rounds & formats.
@@ -15,7 +16,7 @@ import { expect, type Page } from "@playwright/test";
 export async function playScratch(page: Page, round: string): Promise<void> {
   const head = page.getByRole("button", { name: new RegExp(`^${round}`) }).first();
   await expect(head, `no round headed ${round}`).toBeVisible({ timeout: 20_000 });
-  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await openDisclosure(head);
   const card = page.locator(".card", { has: head });
   const gross = card.locator("label.seg-opt", { hasText: /^\s*Gross\s*$/ });
   // Already Gross: nothing to choose, and nothing will save.
