@@ -42,8 +42,10 @@ describe("the guide with the redesign's registry", () => {
   it("is IDENTICAL to GUIDE_STEPS for every set of shown screens that holds no registered screen", () => {
     const registered = new Set(REDESIGN_GUIDE.map((v) => v.screen));
     const others = SCREEN_KEYS.filter((k) => !registered.has(k));
-    expect(others.length, "every screen is registered: this test would pass on nothing").toBeGreaterThan(0);
-    const sets: ScreenKey[][] = [[], [...others], ...others.map((k) => [k])];
+    // R5 fills the last null stub (events), so every screen may be registered: then there is no unregistered set to
+    // draw, and the only set that holds no variant is the empty one. The control is that the registry names every key.
+    if (others.length === 0) expect(registered.size, "every screen is registered, so this must say so").toBe(SCREEN_KEYS.length);
+    const sets: ScreenKey[][] = [[], ...(others.length ? [[...others]] : []), ...others.map((k) => [k])];
     for (const shown of sets) expect(guideFor(GUIDE_STEPS, shown, US)).toEqual(GUIDE_STEPS);
     expect(guideFor(GUIDE_STEPS, [...others], US)).toBe(GUIDE_STEPS);
   });

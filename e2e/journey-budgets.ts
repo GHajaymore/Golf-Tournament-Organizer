@@ -109,4 +109,18 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
     target: { presses: 2, screens: 2, visits: 2, returns: 0, boxes: 1, chars: 10 },
     by: "nothing: each press is the job (Enter as a guest, Ask to play); no email, no handicap and no inviter are required",
   },
+
+  // J1 THROUGH THE ONE CREATE (R5, behind the Events switch; `secretary-first-event@redesign`). The kind, the first day and
+  // the course are already answered, so the secretary presses none of them and does not type the name (it is pre-filled):
+  // the 7 presses of J1 less "A single round" is 6 (Sign up, "A golf club or course", Create account, Confirm, Create
+  // tournament, Open entries), the 6 boxes less the tournament's name is 5 (full name, email, password, the code, the
+  // club's name) and the 148 characters less its 36 is 112, over the same 3 screens (/ → /choose → /registration). The
+  // preview's own address of /choose is the same path, so it is not a visit. DESK-COUNTED from the spec, not yet read
+  // off CI's JOURNEY line: the first CI run confirms it, and a mismatch is lowered or raised there, with the figure, in
+  // the same pull request. The seconds are J1's own 120.
+  "secretary-first-event@redesign": {
+    ceiling: { presses: 6, screens: 3, visits: 3, returns: 0, boxes: 5, chars: 112, seconds: 120 },
+    target: { presses: 5, screens: 3, visits: 3, returns: 0, boxes: 5, seconds: 70 },
+    by: "cut D (the code submits itself: no Confirm); the create itself asks nothing more of a first event than a club's name",
+  },
 };
