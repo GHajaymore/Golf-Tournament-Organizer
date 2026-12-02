@@ -102,7 +102,7 @@ describe("the event's who-keeps-the-card (R4b-2)", () => {
 
   it("a round added afterwards starts with the event's answer", async () => {
     await cleanup();
-    const b = await build("adds", "group");
+    await build("adds", "group");
     try {
       expect(await setEventScoreKeeping("organizer")).toMatchObject({ ok: true });
       const made = await addStage("Stroke Play Round", 1);
