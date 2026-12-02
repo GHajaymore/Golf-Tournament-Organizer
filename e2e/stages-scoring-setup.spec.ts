@@ -259,8 +259,7 @@ test.describe("@redesign", () => {
     } finally {
       await ssDropClub(mark);
     }
-    expect(errors, errors.join("
-")).toEqual([]);
+    expect(errors, errors.join("\n")).toEqual([]);
   });
 
   test("an assistant reads the event's answer and is not offered the press", async ({ page, context, baseURL }, testInfo) => {
@@ -282,7 +281,6 @@ test.describe("@redesign", () => {
     } finally {
       await ssDropClub(mark);
     }
-    expect(errors, errors.join("
-")).toEqual([]);
+    expect(errors, errors.join("\n")).toEqual([]);
   });
 });
