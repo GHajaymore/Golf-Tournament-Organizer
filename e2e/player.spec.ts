@@ -25,7 +25,6 @@ test("a player lands in their own app, not the console", async ({ page }) => {
 
 test("Today answers the three questions a player actually has", async ({ page }) => {
   await page.goto("/me");
-  await page.waitForLoadState("networkidle");
 
   // Who I am out with, from the drawn tee sheet. This player is mid-round
   // (thru 9), so since 2026-10-06 their group is under More — a player on the
@@ -44,7 +43,6 @@ test("My card opens on the holes already returned", async ({ page }) => {
   // The regression: it opened blank, and Save would then have erased the
   // nine holes this player had entered at the turn.
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
 
   const scored = page.locator('[aria-label*=", complete"]');
   await expect(scored).toHaveCount(data.partialHolesFilled);
@@ -57,7 +55,6 @@ test("My card opens on the holes already returned", async ({ page }) => {
 
 test("entering a hole advances and updates the running score", async ({ page }) => {
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
 
   // Hole 10 is the first unscored one, so the card opens there.
   await expect(page.getByText("Hole", { exact: true })).toBeVisible();
@@ -196,7 +193,7 @@ test("a second tap just after the card moves on leaves the next hole unscored", 
  */
 test("a 10 typed slowly into Other is a 10, on the hole it was typed on", async ({ page }) => {
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator('input[id^="hbh-other"]')).toBeEnabled();
   const other = page.locator('input[id^="hbh-other"]');
   const label = (await other.getAttribute("aria-label"))!;
   const n = label.replace(/\D+/g, "");
@@ -222,13 +219,13 @@ test("the board a player sees matches the one the share link shows", async ({ pa
   // differ, meFor and standingRows have drifted apart — which is the failure
   // that ends with two screens disagreeing about who is winning.
   await page.goto("/me/board");
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("ol li").first()).toBeVisible();
   const inApp = await page.locator("ol li").allInnerTexts();
 
   const anon = await context.browser()!.newContext();
   const anonPage = await anon.newPage();
   await anonPage.goto(`${page.url().split("/me")[0]}/live/${data.shareToken}`);
-  await anonPage.waitForLoadState("networkidle");
+  await expect(anonPage.locator("ol li").first()).toBeVisible();
   const publicBoard = await anonPage.locator("ol li").allInnerTexts();
   await anon.close();
 
@@ -238,7 +235,7 @@ test("the board a player sees matches the one the share link shows", async ({ pa
 
 test("the rules a player sees lead with this tournament, not the rule book", async ({ page }) => {
   await page.goto("/me/rules");
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByText("This tournament", { exact: true }).first()).toBeVisible();
 
   const headings = await page.locator("h2").allInnerTexts();
   expect(headings[0], "a player asks what THIS event decided first").toBe("This tournament");
@@ -272,7 +269,6 @@ test("a blind tournament hides the board from its players", async ({ page }) => 
   await setVisibility("staff");
   try {
     await page.goto("/me/board");
-    await page.waitForLoadState("networkidle");
     await expect(page.getByText(/hasn.t published standings/i)).toBeVisible();
     // And no standings leaked underneath the message.
     await expect(page.locator("ol li")).toHaveCount(0);
@@ -295,7 +291,7 @@ test("the score pad is a keypad, not a scrolling list", async ({ page }, testInf
    * checked the certify button. None of them looked at where anything WAS.
    */
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("button", { name: /Birdie/ }).first()).toBeVisible();
 
   const tops = await page.evaluate(() => {
     const btn = [...document.querySelectorAll("button")].find((b) => /Birdie/.test(b.textContent ?? ""));
@@ -319,7 +315,6 @@ test("availability is on the player's own screen, grouped and dated", async ({ p
    * every test that touched it was signed in as the organizer.
    */
   await page.goto("/me");
-  await page.waitForLoadState("networkidle");
 
   /**
    * The list view, chosen explicitly.
@@ -381,7 +376,6 @@ test("the next round comes before the future ones on screen", async ({ page }) =
   // Not merely first in the data — first where the eye lands. A flat list is
   // what this replaced.
   await page.goto("/me");
-  await page.waitForLoadState("networkidle");
 
   // Same reason as the test above: the grouped headings live in the list view,
   // and the screen opens on the calendar.
@@ -415,7 +409,7 @@ test("the answer is big enough to hit with a thumb", async ({ page }) => {
  */
 async function openAvailability(page: import("@playwright/test").Page) {
   await page.goto(`/me?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("region", { name: "Your availability" }).or(page.locator("summary", { hasText: /^More:/ })).first()).toBeVisible();
   const card = page.getByRole("region", { name: "Your availability" });
   if (!(await card.isVisible())) await page.locator("summary", { hasText: /^More:/ }).click();
   await expect(card).toBeVisible();
@@ -433,7 +427,6 @@ test("a multi-week league opens on the round played, not the last on the calenda
    * says so, and a rule nobody states is a rule that gets changed back.
    */
   await page.goto("/me");
-  await page.waitForLoadState("networkidle");
   await expect(page.getByText("Round 1", { exact: true }).first()).toBeVisible();
   // Round 1's group, under More mid-round (see the first test in this file).
   await openMore(page);
