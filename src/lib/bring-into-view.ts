@@ -64,27 +64,33 @@ const WHOLE = 0.9;
 
 export function bringIntoView(el: HTMLElement | null): void | (() => void) {
   if (!el) return;
+  const log = (...a: unknown[]) => console.info("[keeper]", Math.round(performance.now()), ...a);
+  log("start", "top", el.getBoundingClientRect().top, "scrollY", window.scrollY, "h", el.getBoundingClientRect().height, "innerH", window.innerHeight);
   el.scrollIntoView(INSTANT);
+  log("after first scroll", "top", el.getBoundingClientRect().top, "scrollY", window.scrollY);
   if (typeof window === "undefined" || typeof IntersectionObserver === "undefined") return;
   // Where it sits on the PAGE, not on the screen: a scroll changes the second, not the first.
   let onPage = el.getBoundingClientRect().top + window.scrollY;
   let returns = 0;
   const away = (e: FocusEvent) => {
-    if (!(e.target instanceof Node && el.contains(e.target))) stop();
+    if (!(e.target instanceof Node && el.contains(e.target))) stop("focus-away: " + (document.activeElement ? document.activeElement.tagName + " " + (document.activeElement.textContent ?? "").slice(0, 30) : "none") + " target " + (e.target instanceof Element ? e.target.tagName : "?"));
   };
   const io = new IntersectionObserver(
     ([entry]) => {
+      log("report", "ratio", entry?.intersectionRatio, "top", el.getBoundingClientRect().top, "scrollY", window.scrollY, "connected", el.isConnected);
       if (!entry || entry.intersectionRatio >= WHOLE) return;
       const now = el.getBoundingClientRect().top + window.scrollY;
-      if (Math.abs(now - onPage) < 1) return stop(); // the page was SCROLLED (by anybody): leave it there
-      if (++returns > MOST_RETURNS) return stop();
+      if (Math.abs(now - onPage) < 1) return stop("done: place on page unchanged (read as scrolled)"); // the page was SCROLLED (by anybody): leave it there
+      if (++returns > MOST_RETURNS) return stop("cap");
       onPage = now;
+      log("re-scroll", returns, "moved by", now - onPage);
       el.scrollIntoView(INSTANT); // the page MOVED under it: bring it back, the least
     },
     { threshold: [0, 0.25, 0.5, WHOLE, 1] },
   );
-  const timer = window.setTimeout(stop, SETTLE_MS);
-  function stop() {
+  const timer = window.setTimeout(() => stop("timer"), SETTLE_MS);
+  function stop(reason: unknown = "input/cleanup") {
+    log("stop", typeof reason === "string" ? reason : "input: " + (reason as Event)?.type);
     io.disconnect();
     window.clearTimeout(timer);
     for (const t of THE_PERSON_MOVES) window.removeEventListener(t, stop, true);
