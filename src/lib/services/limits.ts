@@ -183,10 +183,6 @@ async function fieldCapForOn(organizationId: string, db: Prisma.TransactionClien
  * Uncapped tiers, grandfathered clubs and the demo club have no cap
  * (`fieldCapFor` is null), so this allows them everything, as before.
  */
-export async function fieldCapRefusal(organizationId: string, wouldHold: number, inField: number): Promise<string | null> {
-  return fieldCapRefusalOn(organizationId, wouldHold, inField, prisma);
-}
-
 /** The same rule under the event's intake lock, every read on its transaction (B178-b, F6). */
 export async function fieldCapRefusalUnderLock(organizationId: string, wouldHold: number, inField: number, tx: IntakeTx): Promise<string | null> {
   return fieldCapRefusalOn(organizationId, wouldHold, inField, tx);

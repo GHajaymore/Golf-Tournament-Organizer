@@ -73,7 +73,7 @@ import { clubNameClash, golfTermsForEvent, organizationForNewEvent, settingsForN
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { effectiveAccess } from "@/lib/services/access";
-import { refusalFor, fieldCapFor, fieldAddRefusal, fieldAddRefusalUnderLock, fieldCapRefusal, fieldCapRefusalUnderLock, seatRefusalFor } from "@/lib/services/limits";
+import { refusalFor, fieldCapFor, fieldAddRefusal, fieldAddRefusalUnderLock, fieldCapRefusalUnderLock, seatRefusalFor } from "@/lib/services/limits";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
 import { dayAtClubForEvent, clubDayForEvent } from "@/lib/services/club-clock";
