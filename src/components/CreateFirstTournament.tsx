@@ -6,10 +6,12 @@ import { createEvent, cloneEvent } from "@/app/actions/tournament";
 import { templateFor, DEFAULT_TEMPLATE_KEY } from "@/lib/tournament-templates";
 import { TOURNAMENT_SHAPES, type TournamentShape } from "@/lib/tournament-shape";
 import { retentionNotice, planFor } from "@/lib/plans";
-import { askToJoinNamesake } from "@/app/actions/join";
+import { ClubNameField } from "./create/ClubNameField";
+import { NamesakeAsk } from "./create/NamesakeAsk";
+import { RetentionNotice } from "./create/RetentionNotice";
 import { Icon } from "./Icon";
 import { CopyDayFields } from "./CopyDayFields";
-import { ORG_KINDS, isOrgKind, orgProfile } from "@/lib/domain/org-profile";
+import { isOrgKind, orgProfile } from "@/lib/domain/org-profile";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { startFromGroups, copiedEventId, type CopyableEvent } from "@/lib/domain/start-from";
@@ -156,11 +158,6 @@ export function CreateFirstTournament({
    * rather than leaving somebody pressing a button that keeps refusing.
    */
   const [sameName, setSameName] = useState(false);
-  const [askError, setAskError] = useState("");
-  /** One line they can send with the ask: "I run the Thursday draw with Dana." */
-  const [askNote, setAskNote] = useState("");
-  /** Set once they have asked, so the panel says so instead of offering again. */
-  const [asked, setAsked] = useState("");
   const [open, setOpen] = useState(first);
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE_KEY);
   // Nothing preselected. See the field below.
@@ -462,102 +459,24 @@ export function CreateFirstTournament({
           working through it in the order offered lands here every time. Walked
           on 2026-09-10 as a new society secretary, which is how it was found. */}
       {(first || clubNameRequired) && !organizationNamed && (
-        <div className="field">
-          {/* REQUIRED once the club-first gate applies, and optional otherwise.
-              A club is set up once and its tournaments are many, so naming it
-              comes before the first one — but the name is collected HERE
-              rather than by sending somebody to Club settings and back,
-              because typing it satisfies the rule outright: the organization
-              is named on the way through creation. */}
-          <label htmlFor={`${fid}-org-name`}>
-            Who&rsquo;s running this?{" "}
-            <span className="text-muted" style={{ fontWeight: 400 }}>
-              {clubNameRequired ? `— your club or ${words.golfGroup}, set once for every tournament` : `— club, ${words.golfGroup} or company (optional)`}
-            </span>
-          </label>
-          <input
-            id={`${fid}-org-name`}
-            className="input"
-            value={orgName}
-            onChange={(e) => setOrgName(e.target.value)}
-            placeholder="e.g. Cedar Dunes Golf Club"
-          />
-          <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
-            {/* TWO READERS OF ONE RULE, AND THEY MUST NOT DISAGREE. The label
-                above now says "set once for every tournament" when the gate
-                applies, and this line went on saying "Leave blank" underneath
-                it — the same eyeful telling somebody the field is required and
-                optional at once, which is this codebase's most-repeated
-                defect. Both read `clubNameRequired`.
-
-                The screen is NAMED from the kind rather than hard-coded. It
-                used to say "the organization's own settings" because on a
-                first tournament the organization may not exist yet and is
-                created as `personal`, whose screen is plain "Settings" (it
-                was "Outing settings" until 2026-10-30) and not a club's — `settingsLabel` was written for exactly that
-                case. `orgProfile("")` still answers `personal`, so the
-                fallback is the old wording's meaning, said in the app's own
-                words. */}
-            {clubNameRequired
-              ? `It goes on every scorecard, the console header and the public leaderboard. Change it later on ${outfit.settingsLabel}.`
-              : `Leave blank to run it under your own name. You can set this later on ${outfit.settingsLabel}.`}
-          </p>
-          {/* AND WHAT IT IS (2026-09-28). Without this every name typed here
-              became an "outing" — "Riverside Golf Society" was then told "Name
-              your outing". Shown once a name is typed, because the two are one
-              answer, and worded by the same profiles the settings screen's
-              picker uses. */}
-          {orgName.trim() && (
-            <fieldset style={{ border: "none", padding: 0, margin: "10px 0 0" }}>
-              <legend style={{ fontSize: 13, marginBottom: 6 }}>Which is it?</legend>
-              <div className="seg" role="radiogroup" aria-label="What kind of outfit runs it">
-                {ORG_KINDS.map((k) => (
-                  <label key={k} className="seg-opt">
-                    <input
-                      type="radio"
-                      name={`${fid}-org-kind`}
-                      checked={kindChoice === k}
-                      onChange={() => setKindChoice(k)}
-                    />
-                    {orgProfile(k, orgCountry, orgNoun).label}
-                  </label>
-                ))}
-              </div>
-              {/* Said BEFORE the click. Event-first (Cut A, 15 Nov 2026): the
-                  members list is never asked for before the tournament. It is
-                  asked for at the draw, and offered on Entries. */}
-              {orgProfile(kindChoice, orgCountry, orgNoun).sharedRoster && (
-                <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
-                  A {orgProfile(kindChoice, orgCountry, orgNoun).noun} keeps a members list. You don&rsquo;t need it yet:
-                  import it on Entries, or when you make the draw.
-                </p>
-              )}
-            </fieldset>
-          )}
-        </div>
+        <ClubNameField
+          fid={fid}
+          clubNameRequired={clubNameRequired}
+          golfGroup={words.golfGroup}
+          settingsLabel={outfit.settingsLabel}
+          orgName={orgName}
+          onOrgName={setOrgName}
+          kindChoice={kindChoice}
+          onKindChoice={setKindChoice}
+          orgCountry={orgCountry}
+          orgNoun={orgNoun}
+        />
       )}
       {/* Said before the tournament exists, not after it finishes. A club that
           loses its member-guest results the next morning was not warned
           enough, and burying this in a settings screen would be the same as
           not saying it. */}
-      {retention && (
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            alignItems: "flex-start",
-            padding: "10px 12px",
-            borderRadius: 8,
-            background: "var(--color-danger-bg)",
-            border: "1px solid color-mix(in srgb, var(--color-danger) 40%, transparent)",
-          }}
-        >
-          <Icon name="warning-circle" style={{ color: "var(--color-danger)", fontSize: 15, marginTop: 1 }} />
-          <p style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
-            <b>On the {planName} plan:</b> {retention}
-          </p>
-        </div>
-      )}
+      <RetentionNotice retention={retention} planName={planName} />
 
       {/* THE OUTFIT THAT IS ALREADY HERE, or any other refusal.
           Ajay, 2026-09-17: a big club has one secretary and never meets this.
@@ -622,57 +541,7 @@ export function CreateFirstTournament({
           NOTHING HERE BLOCKS THEM. The Create button below stays live the
           whole time: they came to run a tournament on Thursday, and a
           secretary who reads email on Sunday must not be able to stop them. */}
-      {sameName && (
-        <div className="card" style={{ gap: 8, padding: "10px 12px" }}>
-          {asked ? (
-            <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-              <Icon name="check" /> Asked {asked}. They will see it on their access screen and by
-              email. You can still set up your own below — nothing is waiting on them.
-            </p>
-          ) : (
-            <>
-              <label htmlFor={`${fid}-ask`} style={{ fontSize: 13 }}>
-                Ask them to add you{" "}
-                <span className="text-muted" style={{ fontWeight: 400 }}>
-                  — they see your name and email, you are told nothing about them
-                </span>
-              </label>
-              <input
-                id={`${fid}-ask`}
-                className="input"
-                value={askNote}
-                maxLength={300}
-                onChange={(e) => setAskNote(e.target.value)}
-                placeholder="e.g. I run the Thursday night draw with Dana"
-              />
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ alignSelf: "flex-start" }}
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    setAskError("");
-                    const res = await askToJoinNamesake(orgName, askNote);
-                    if (res.ok) setAsked(res.asked ?? "them");
-                    else setAskError(res.error ?? "That could not be sent.");
-                  })
-                }
-              >
-                <Icon name="user-plus" /> Ask them to add me
-              </button>
-              {/* The ask's own refusal, under its own button and as an ALERT. It used to replace
-                  the "already here" sentence above, which is a question (role status), so
-                  "You have already asked…" was announced as a status (2026-10-21). */}
-              {askError && (
-                <p className="form-error" role="alert" style={{ margin: 0 }}>
-                  {askError}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      {sameName && <NamesakeAsk fid={fid} orgName={orgName} pending={pending} startTransition={startTransition} />}
 
       <div style={{ display: "flex", gap: 8 }}>
         <button
