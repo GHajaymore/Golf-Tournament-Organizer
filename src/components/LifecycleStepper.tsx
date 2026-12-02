@@ -46,12 +46,18 @@ export function LifecycleStepper({
   track,
   here: told,
   preview = false,
+  launchInShell = false,
 }: {
   track: LifecycleTrack | null;
   /** The screen it is drawn on — read from the router; given only by a test. */
   here?: string;
   /** Drawn by `?stepper=1` while the switch is off: links keep the preview on. */
   preview?: boolean;
+  /**
+   * LAUNCH IS PRESSED IN THE SHELL (R10b): the console's layout draws it beside this stepper while Home is shown
+   * (`ShellLaunch`, `launchInShell`), so the stepper offers no second way to it, a link or a refused one. A page holds exactly one.
+   */
+  launchInShell?: boolean;
 }) {
   const path = usePathname();
   const why = useId();
@@ -62,7 +68,7 @@ export function LifecycleStepper({
   const keep = (href: string) => (preview ? consoleUrl(href, "preview") : href);
   const jobScreen = press.href.split("?")[0];
   /** No action where the job is done, and none on the dashboard, whose status card holds the button. */
-  const offered = here !== "/dashboard" && here !== jobScreen;
+  const offered = here !== "/dashboard" && here !== jobScreen && !(launchInShell && press.key === "launch");
   const wayOut = press.wayOut && press.wayOut.href !== here ? press.wayOut : null;
 
   if (!stepperOpenOn(here, track.step)) {

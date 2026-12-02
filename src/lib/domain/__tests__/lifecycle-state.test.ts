@@ -132,7 +132,7 @@ describe("what the app says launching does", () => {
    */
   const LAUNCH_COPY = [
     "src/components/SetupFlowRail.tsx",
-    "src/components/LifecycleBar.tsx",
+    "src/components/launch/LaunchConfirm.tsx",
     "src/lib/domain/lifecycle-state.ts",
   ];
 

@@ -35,8 +35,8 @@ export const KNOWN_READ_ONLY: readonly string[] = [];
 /** The list's size today (0, dated 24 Nov 2026, owner G1b): B105 parts 1 and 2 gave all fourteen blocks a press and a reload. NEVER RAISE: every @redesign block now presses and looks again. */
 export const KNOWN_READ_ONLY_CAP = 0;
 
-/** The least number of `@redesign` blocks there are today (74: 73 on R10a merged with main 7a7da427, where main's own count is 70 and R10a's three blocks are in dashboard-day, round-code-reissued and round-code-share, and R5's one in secretary-first-event). Raise it as screens land, never lower it. */
-export const MIN_BLOCKS = 74;
+/** The least number of `@redesign` blocks there are today (76: 73 on R10a merged with main 7a7da427, where main's own count is 70 and R10a's three blocks are in dashboard-day, round-code-reissued and round-code-share; R5's one in secretary-first-event; R10b's two in launch-reads-setup). Raise it as screens land, never lower it. */
+export const MIN_BLOCKS = 76;
 
 const WRITE_PRESS = /\.(click|fill|check|selectOption|press)\(/;
 const NOT_A_WRITE = /getByRole\(\s*["']link["']|openSection\(|openFold\(|sectionLine\(|aria-expanded|\.locator\(\s*["']a\b/;

@@ -14,6 +14,15 @@ import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
  */
 const Stepper = dynamic(() => orNeedsSignal(() => import("./LifecycleStepper").then(({ LifecycleStepper }) => LifecycleStepper)));
 
-export function LifecycleStepperLazy({ track, preview = false }: { track: LifecycleTrack; preview?: boolean }) {
-  return <Stepper track={track} preview={preview} />;
+export function LifecycleStepperLazy({
+  track,
+  preview = false,
+  launchInShell = false,
+}: {
+  track: LifecycleTrack;
+  preview?: boolean;
+  /** R10b: Launch is the shell's on this page, so the stepper offers no second way to it (`LifecycleStepper`'s own prop). */
+  launchInShell?: boolean;
+}) {
+  return <Stepper track={track} preview={preview} launchInShell={launchInShell} />;
 }
