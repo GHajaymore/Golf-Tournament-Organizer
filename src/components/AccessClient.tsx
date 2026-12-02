@@ -6,7 +6,7 @@ import { roleName } from "@/lib/roles";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { EMAIL_MAX, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
-import { bringIntoView } from "@/lib/bring-into-view";
+import { bringIntoView, useKeptInView } from "@/lib/bring-into-view";
 
 interface AccountRow {
   id: string;
@@ -107,6 +107,8 @@ export function AccessClient({
   // time — picking a role on another row moves the confirmation there.
   const [confirm, setConfirm] = useState<{ accountId: string; next: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  // The row refusal is brought back into view once the press settles: cards above the table (EventHelpers) can arrive after it was said and push it below the fold (`useKeptInView`).
+  const rowRefusalRef = useKeptInView(error, pending);
 
   // Same count the server guards on, so "the only Organizer" reads the same way
   // in the warning as it does in the refusal.
@@ -204,7 +206,7 @@ export function AccessClient({
                       )}
                       {/* A refusal is said in the row of the press (a role change or a removal), where a phone is looking. */}
                       {error && errorRow === a.id && (
-                        <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }} ref={bringIntoView}>
+                        <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }} ref={rowRefusalRef}>
                           <Icon name="warning-circle" /> {error}
                         </p>
                       )}

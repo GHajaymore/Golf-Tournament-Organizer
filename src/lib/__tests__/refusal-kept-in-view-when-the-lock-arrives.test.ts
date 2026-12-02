@@ -71,6 +71,13 @@ describe("a refusal is kept in view when the lock arrives", () => {
     expect(alert, "the cut's refusal is not the element kept in view").toContain("ref={refusedRef}");
   });
 
+  it("the only organizer's refusal on On this event is kept in view when the press settles", () => {
+    const src = readSource("src/components/AccessClient.tsx");
+    expect(src).toContain("const rowRefusalRef = useKeptInView(error, pending);");
+    const alert = src.split(/\r?\n/).find((l) => l.includes("ref={rowRefusalRef}")) ?? "";
+    expect(alert, "the row refusal is not the element kept in view").toContain('role="alert"');
+  });
+
   it("control: the element the hook returns is the one it scrolls", () => {
     const ref = useKeptInView("Refused.", false);
     expect(ref.current).toBe(seen.el);
