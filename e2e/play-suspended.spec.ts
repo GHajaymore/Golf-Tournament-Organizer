@@ -79,6 +79,7 @@ test("the secretary suspends play; an open phone, a phone opened later and the p
     await open.goto(`/me?bust=${Date.now()}`);
     await open.waitForLoadState("networkidle").catch(() => {});
     await expect(open.locator("h1").first()).toBeVisible();
+    await expect(open.getByRole("navigation", { name: "Tournament" }).getByText(eventName).first(), "the player app has not drawn the tournament's name").toBeAttached();
     await expect(banner(open), "CONTROL: a member is told play is suspended before anybody suspended it").toHaveCount(0);
 
     // ── the secretary stops play ────────────────────────────────────────────
@@ -141,6 +142,7 @@ test("the secretary suspends play; an open phone, a phone opened later and the p
     await expect(banner(board), "the public board still says play is suspended").toHaveCount(0);
     await late.goto(`/me?bust=${Date.now()}`);
     await expect(late.locator("h1").first()).toBeVisible();
+    await expect(late.getByRole("navigation", { name: "Tournament" }).getByText(eventName).first(), "the player app has not drawn the tournament's name").toBeAttached();
     await expect(banner(late), "a member opening the app is still told play is suspended").toHaveCount(0);
 
     expect(errors, "a screen threw while play was suspended or resumed").toEqual([]);
