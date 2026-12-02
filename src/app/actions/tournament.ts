@@ -2729,6 +2729,7 @@ export async function setEventScoreKeeping(value: string): Promise<{ ok: boolean
     prisma.stage.findMany({ where: { eventId }, select: { id: true, scoreKeeping: true, endCheck: true } }),
     roundsWithResultIn(eventId),
   ]);
+  void withResult; // MUTATION: the result check is ignored on purpose (never merge)
   const candidates = roundsToMoveWith(event, stages.map((s) => ({ ...s, hasResult: false })));
   const moving: string[] = [];
   for (const s of stages.filter((x) => candidates.includes(x.id))) {
