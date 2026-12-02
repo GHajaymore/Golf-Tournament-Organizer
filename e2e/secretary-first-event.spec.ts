@@ -740,4 +740,69 @@ test.describe("@redesign", () => {
     }
     expect(errors, errors.join("\n")).toEqual([]);
   });
+
+  test("Copy on a tournament's own row: name it, pick the day, create, and the draft is there after a reload; a name in play is refused where the press was", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size, as the other create specs are");
+    test.setTimeout(240_000);
+    const mark = `zz-r5copy-${testInfo.project.name}`;
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const club = await makeClub(mark, { timeZone: "Europe/London" });
+    try {
+      // The club's own facts: last season's event with two rounds, read back from the fixture and never assumed.
+      const last = await makeEvent(club, "Spring Medal", {
+        status: "completed",
+        stages: [{ format: "Stroke Play", holes: 18, scoringBasis: "net", playedOn: "2026-04-11" }, { format: "Stroke Play", holes: 18, scoringBasis: "gross", playedOn: "2026-04-12" }],
+        players: 0,
+        event: { startOn: "2026-04-11", endOn: "2026-04-12", dates: "11-12 Apr 2026" },
+      });
+      await signIn(context, baseURL!, club, last.event.id);
+      const day = addDays(dayIn("Europe/London"), 5);
+      const copyName = `${mark} Spring Medal 2027`;
+      const row = () => page.locator("tbody tr").filter({ hasText: last.event.name }).first();
+
+      await test.step("a name already in play is refused under the Copy press, in words, and nothing is made", async () => {
+        await events.open(page, "events");
+        const copy = row().getByRole("button", { name: `Copy ${last.event.name}` });
+        await expect(copy, "the row carries no Copy").toBeVisible();
+        await copy.click();
+        const box = page.locator(`[data-copy-this="${last.event.id}"]`);
+        await expect(box).toBeVisible();
+        await box.getByLabel("Name of the copy").fill(last.event.name.toUpperCase());
+        await box.getByLabel("First day").fill(day);
+        await box.getByRole("button", { name: "Create the copy" }).click();
+        const said = box.locator("[data-copy-refusal]");
+        await expect(said, "a held name was not refused where the press was").toBeVisible({ timeout: 20_000 });
+        await expect(said).not.toHaveText("");
+        expect(new URL(page.url()).pathname, "a refused copy still moved the secretary on").toBe(events.EVENTS_PATH);
+        expect(await prisma.event.count({ where: { organizationId: club.orgId } }), "a refused copy made an event").toBe(1);
+      });
+
+      await test.step("a free name and a day: the copy is made, a draft on that day, and the original is as it was", async () => {
+        const box = page.locator(`[data-copy-this="${last.event.id}"]`);
+        await box.getByLabel("Name of the copy").fill(copyName);
+        await box.getByLabel("First day").fill(day);
+        await box.getByLabel("Last day (if more than one)").fill(addDays(day, 1));
+        await box.getByRole("button", { name: "Create the copy" }).click();
+        await page.waitForURL(/\/dashboard/, { timeout: 60_000 });
+        await page.reload();
+        await page.getByRole("heading", { level: 1 }).first().waitFor({ state: "visible" });
+        const made = await prisma.event.findFirstOrThrow({
+          where: { organizationId: club.orgId, name: copyName },
+          select: { status: true, startOn: true, endOn: true, stages: { orderBy: { position: "asc" }, select: { format: true, playedOn: true } } },
+        });
+        expect(made.status).toBe("draft");
+        expect([made.startOn, made.endOn]).toEqual([day, addDays(day, 1)]);
+        expect(made.stages.map((s) => [s.format, s.playedOn])).toEqual([["Stroke Play", day], ["Stroke Play", addDays(day, 1)]]);
+        const original = await prisma.event.findUniqueOrThrow({ where: { id: last.event.id }, select: { startOn: true, status: true } });
+        expect(original, "copying changed the original").toEqual({ startOn: "2026-04-11", status: "completed" });
+        // And it is on Tournaments, after a fresh load.
+        await page.goto(consoleUrl(events.EVENTS_PATH, "build"));
+        await expect(page.locator("tbody tr").filter({ hasText: copyName }).first(), "the copy is not listed").toBeVisible();
+      });
+      expect(errors, errors.join("\n")).toEqual([]);
+    } finally {
+      await dropClub(mark);
+    }
+  });
 });

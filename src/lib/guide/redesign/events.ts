@@ -31,6 +31,18 @@ export const EVENTS_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
+          text: "**More** beside the course opens the other answers to **Where is it played?**: **Two or more courses** (you then tick which of the club's courses; at least two), **The players arrange their own** (no course is set, and each player or group chooses theirs), and **Decide later** (no course yet; the event reads **Required before launch** until one is added). Each is kept as you chose it, and Event shows it after a reload.",
+        },
+        {
+          kind: "p",
+          text: "**Set for you** also says **Who keeps the card**, the way a new round will be scored; you change it later on the round, not here. The club's name is asked on every door where it is still owed, and left out where the club already has one.",
+        },
+        {
+          kind: "p",
+          text: "To start from an earlier tournament, press **Copy** on its row on Tournaments (shown for a tournament you organize). Give the copy a name and its first day (and last day if it runs more than one day), then press [[Create the copy]]. The entry window and rounds move with the new day, the field, scores and results are not copied, and you land on the dashboard. A name already in use is refused under the button, in words, and nothing is made.",
+        },
+        {
+          kind: "p",
           text: "A club that has no course yet is not stopped: the course is added on Event, and it reads **Required before launch** until it is. If the club's name is already taken by another, the screen asks whether you meant that one, and lets you ask to be added or carry on with a separate one. A refusal, such as a day that has already passed, is said under the button.",
         },
       ],
