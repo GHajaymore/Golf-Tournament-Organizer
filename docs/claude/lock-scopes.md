@@ -44,7 +44,7 @@ the player placed; the standings stay right because places and money are the sin
 committee correction on the rounds opens it, and the screen says in words that a closed round’s board re-ranks. `addStage` stores
 the answer the form showed (or the cadence’s, `standingsOverFor`) and is not behind the lock (adding is additive). A league table or a
 weekly sign-up is a season: `standingsOverRefusal` refuses "competition" where the press was. Migration `A049_a_standings_over_choice`
-(the redesign’s R4b-2 moves from A049 to A050).
+(the redesign’s R4b-2 is A050, below).
 
 ## Money (Ajay, 19 Nov 2026)
 
@@ -109,3 +109,7 @@ A screen that draws a locked control reads `screenLocksFor(eventId, [scope…])`
 `locked` (`locked-actions-have-gated-controls.test.ts` requires both). A refusal of a press made on a screen drawn before the
 lock is said where the press was (`role="alert"`, `ref={bringIntoView}`) and the screen catches up (`useAction` / `useCaughtUp`).
 Walked in a browser by `e2e/locked-setup-refuses-in-words.spec.ts` (one control per scope).
+
+## Who keeps the card, asked once for the event (R4b-2, A050)
+
+`Event.scoreKeeping` (migration `A050_an_event_says_who_keeps_the_card`) is the answer a NEW round starts with; every round still holds its own (`Stage.scoreKeeping`), so changing the event's answer never moves a round under way. Read only through `eventScoring`; a new round is made with `scoringForNewRound(event)` (`every-stage-create-says-its-scoring.test.ts` refuses a create that spreads the bare shape default). `setEventScoreKeeping` is NOT behind a lock scope, like `setStageScoring` (who may press, never what a score means): it writes the event and, in one transaction, each round that held the previous answer and has no result (`roundsToMoveWith`, results from `roundsWithResultIn`); the late-switch rule is `lateGroupSwitchRefusal`, shared with `setStageScoring`. A round that differs reads as "This round only" (`isRoundException`, derived, never stored). Its button is R4's Scoring tile (listed in `NO_CALLER_YET` until then). Audit: `the-event-tile-moves-only-rounds-that-followed.audit.test.ts`.
