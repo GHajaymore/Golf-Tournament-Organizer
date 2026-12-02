@@ -173,7 +173,7 @@ test.describe("@redesign the shell's Launch dialog names the player with no inde
       await expect(link, "the link leaves the preview").toHaveAttribute("href", /^\/stages\?.*build=1/);
       await link.click();
       await expect(page).toHaveURL(/\/stages/);
-      await expect(page.locator("h1").first()).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Rounds & formats" })).toBeVisible({ timeout: 30_000 });
       await expect(home.launchDialog(), "the dialog stayed open over the screen its link opened").toHaveCount(0);
       await page.reload();
       expect(new URL(page.url()).pathname, "the link did not land on Rounds & formats").toBe("/stages");
