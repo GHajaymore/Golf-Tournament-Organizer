@@ -7,21 +7,18 @@ import type { NextAction } from "@/lib/domain/tournament-status";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "../Icon";
 import { RefusedAction } from "../RefusedAction";
-import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "../LazyPanel";
-import type { LaunchSummary } from "./LaunchConfirm";
+import type { LaunchConfirm as LaunchConfirmType, LaunchSummary } from "./LaunchConfirm";
 
 /**
  * THE DIALOG IS LOADED WHEN IT IS PRESSED, NOT WITH THE SHELL. The layout draws this component on every console screen, and Next sends
  * the scripts of every client component a layout imports to every page under it: statically imported, the dialog (the state
- * machine's lock words, the launch rows) put 41 KB of script on the leaderboard (`weight.spec`: 344 KB to 382 KB). A press fetches it.
+ * machine's lock words, the launch rows) put 41 KB of script on the leaderboard (`weight.spec`). It is fetched by a plain
+ * `import()` through LazyPanel's `orNeedsSignal` (no signal, or a tab left across a deploy, says it needs a connection instead of
+ * throwing to the error boundary) with `PanelLoading` while it comes. Not `next/dynamic`: its runtime is 2 KB more on every screen
+ * and the shell needs none of it.
  */
-// Through LazyPanel (`orNeedsSignal`, `PanelLoading`): with no signal, or a tab left across a deploy, the press says it needs a connection
-// instead of throwing to the error boundary, and a slow chunk shows "Opening…".
-const LaunchConfirm = dynamic(() => orNeedsSignal(() => import("./LaunchConfirm").then((m) => m.LaunchConfirm)), {
-  ssr: false,
-  loading: () => <PanelLoading />,
-});
+const loadDialog = () => orNeedsSignal(() => import("./LaunchConfirm").then((m) => m.LaunchConfirm));
 
 /**
  * LAUNCH, IN THE SHELL (R10b; Q2, the Tournament Director): the one Launch control on every set-up screen while Home is shown,
@@ -52,19 +49,22 @@ export function ShellLaunch({
   const path = usePathname();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const confirming = openOn === path;
+  const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
+  const press = () => {
+    setOpenOn(path);
+    if (!Dialog) void loadDialog().then((C) => setDialog(() => C));
+  };
   const wayOut = action.wayOut && previewMode ? { ...action.wayOut, href: consoleUrl(action.wayOut.href, previewMode) } : action.wayOut;
   return (
     <div data-shell-launch style={{ margin: "0 0 14px" }}>
       {action.enabled ? (
-        <button type="button" className="btn btn-primary" onClick={() => setOpenOn(path)}>
+        <button type="button" className="btn btn-primary" onClick={press}>
           <Icon name="rocket-launch" /> {action.label}
         </button>
       ) : (
         <RefusedAction label={action.label} icon="rocket-launch" reason={action.disabledBecause ?? ""} wayOut={wayOut} />
       )}
-      {confirming && (
-        <LaunchConfirm summary={summary} launchOpen={launchOpen} lists={lists} previewMode={previewMode} onClose={() => setOpenOn(null)} />
-      )}
+      {confirming && (Dialog ? <Dialog summary={summary} launchOpen={launchOpen} lists={lists} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />)}
     </div>
   );
 }

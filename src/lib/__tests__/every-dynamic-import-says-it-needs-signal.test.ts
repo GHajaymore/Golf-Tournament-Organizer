@@ -37,8 +37,13 @@ describe("every next/dynamic goes through LazyPanel", () => {
   const users = all.filter((f) => /from\s+["']next\/dynamic["']/.test(readSource(f)));
 
   it("CONTROL: the sweep finds the dynamic users it must (Launch, score entry's panels)", () => {
-    expect(users).toContain("src/components/launch/ShellLaunch.tsx");
     expect(users).toContain("src/components/EntryModes.tsx");
+  });
+
+  it("the shell's dialog is fetched through orNeedsSignal, whatever it is fetched with", () => {
+    const src = readSource("src", "components", "launch", "ShellLaunch.tsx");
+    expect(src).toMatch(/orNeedsSignal\(\(\) => import\("\.\/LaunchConfirm"\)/);
+    expect(src).toMatch(/PanelLoading/);
   });
 
   it("holds no bare dynamic import", () => {
