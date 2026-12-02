@@ -757,6 +757,8 @@ test.describe("@redesign", () => {
         event: { startOn: "2026-04-11", endOn: "2026-04-12", dates: "11-12 Apr 2026" },
       });
       await signIn(context, baseURL!, club, last.event.id);
+      // A completed tournament does not hold its name (`NAME_HOLDING_STATUSES`: before launch, and live), so the name in play is a draft.
+      const held = await makeEvent(club, "Autumn Foursomes", { status: "draft", stages: [{}], players: 0 });
       const day = addDays(dayIn("Europe/London"), 5);
       const copyName = `${mark} Spring Medal 2027`;
       const row = () => page.locator("tbody tr").filter({ hasText: last.event.name }).first();
@@ -768,14 +770,14 @@ test.describe("@redesign", () => {
         await copy.click();
         const box = page.locator(`[data-copy-this="${last.event.id}"]`);
         await expect(box).toBeVisible();
-        await box.getByLabel("Name of the copy").fill(last.event.name.toUpperCase());
+        await box.getByLabel("Name of the copy").fill(held.event.name.toUpperCase());
         await box.getByLabel("First day").fill(day);
         await box.getByRole("button", { name: "Create the copy" }).click();
         const said = box.locator("[data-copy-refusal]");
         await expect(said, "a held name was not refused where the press was").toBeVisible({ timeout: 20_000 });
         await expect(said).not.toHaveText("");
         expect(new URL(page.url()).pathname, "a refused copy still moved the secretary on").toBe(events.EVENTS_PATH);
-        expect(await prisma.event.count({ where: { organizationId: club.orgId } }), "a refused copy made an event").toBe(1);
+        expect(await prisma.event.count({ where: { organizationId: club.orgId } }), "a refused copy made an event").toBe(2);
       });
 
       await test.step("a free name and a day: the copy is made, a draft on that day, and the original is as it was", async () => {
