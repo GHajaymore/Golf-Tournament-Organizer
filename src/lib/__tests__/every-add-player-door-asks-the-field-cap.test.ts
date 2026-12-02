@@ -36,7 +36,7 @@ function functionsOf(src: string): Array<[string, string]> {
 }
 
 const CREATES = /\.player\.(create|createMany|createManyAndReturn|upsert)\(/;
-const ASKS = /\b(fieldAddRefusal|fieldAddRefusalUnderLock|fieldCapRefusal)\(/;
+const ASKS = /\b(fieldAddRefusal|fieldAddRefusalUnderLock|fieldCapRefusal|fieldCapRefusalUnderLock)\(/;
 
 /** file::function, and why it may add a player without asking the PLAN's cap. */
 const EXEMPT: Record<string, string> = {
@@ -153,7 +153,7 @@ describe("a door that adds more than one player asks the cap UNDER the intake lo
     for (const key of BULK) {
       const body = bodyOf(key);
       expect(body, `${key} does not hold withEventIntakeLock`).toMatch(/withEventIntakeLock\(/);
-      expect(body, `${key} asks the cap outside the lock only`).toMatch(/\b(fieldAddRefusalUnderLock|fieldCapRefusal)\([^)]*\btx\)/);
+      expect(body, `${key} asks the cap outside the lock only`).toMatch(/\b(fieldAddRefusalUnderLock|fieldCapRefusalUnderLock)\([^)]*\btx\)/);
     }
   });
 
@@ -175,12 +175,12 @@ describe("every read the cap ask makes goes through the client it is given (B178
   // hold, and times out (P2028/P2024) under load. The functions the ask is built from read on `db`, never `prisma.`.
   const limits = readSource("src/lib/services/limits.ts");
   const body = (name: string) => functionsOf(limits).find(([n]) => n === name)?.[1] ?? "";
-  for (const name of ["enforcementActive", "fieldCapFor", "fieldCapRefusal", "fieldAddRefusalOn", "fieldAddRefusalUnderLock"]) {
+  for (const name of ["enforcementActiveOn", "fieldCapForOn", "fieldCapRefusalOn", "fieldCapRefusalUnderLock", "fieldAddRefusalOn", "fieldAddRefusalUnderLock"]) {
     it(`${name} reads only through its db argument`, () => {
       const b = body(name);
       expect(b.length, `${name} not found`).toBeGreaterThan(50);
-      const code = b.replace(/db: Prisma\.TransactionClient = prisma/g, "db").replace(/db === prisma \? await storedLimitOverrides\(\)/g, "db");
-      expect(code, `${name} reads on the shared client`).not.toMatch(/\bprisma\b/);
+      expect(b, `${name} reads on the shared client`).not.toMatch(/\bprisma\b/);
+      expect(b, `${name} reads the overrides on the shared cache`).not.toMatch(/storedLimitOverrides/);
     });
   }
 });

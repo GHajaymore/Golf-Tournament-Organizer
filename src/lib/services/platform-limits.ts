@@ -43,12 +43,16 @@ export async function readLimitOverrides(db: Pick<typeof prisma, "platformSettin
     // included, so an explicit "enforcement off, no caps" is honoured rather
     // than falling through to a possibly-on environment value. A malformed
     // value parses to the same safe default, which fails OFF by design.
-    if (row) return parseLimitOverrides(row.value);
+    if (row) {
+      const parsed = parseLimitOverrides(row.value);
+      return parsed;
+    }
   } catch {
     // A database blip must never start refusing entries. Fall back to env,
     // which is off unless an operator set TOURNEYHQ_LIMITS.
   }
-  return limitOverrides();
+  const fallback = limitOverrides();
+  return fallback;
 }
 
 /**

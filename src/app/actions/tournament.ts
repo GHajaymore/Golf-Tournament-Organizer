@@ -73,7 +73,7 @@ import { clubNameClash, golfTermsForEvent, organizationForNewEvent, settingsForN
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { effectiveAccess } from "@/lib/services/access";
-import { refusalFor, fieldCapFor, fieldAddRefusal, fieldAddRefusalUnderLock, fieldCapRefusal, seatRefusalFor } from "@/lib/services/limits";
+import { refusalFor, fieldCapFor, fieldAddRefusal, fieldAddRefusalUnderLock, fieldCapRefusal, fieldCapRefusalUnderLock, seatRefusalFor } from "@/lib/services/limits";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
 import { dayAtClubForEvent, clubDayForEvent } from "@/lib/services/club-clock";
@@ -1826,14 +1826,14 @@ export async function applyManualCount(target: number, force = false): Promise<R
    * once and the placeholders written one by one outside any lock, so a self-entry landing meanwhile took the
    * field past the plan's limit. Messages go out after the lock is released.
    */
-  const told: Array<{ players: Array<{ email: string; name: string }>; change: "waitlisted" | "promoted" }> = [];
+  const told: { excess: Array<{ email: string; name: string }>; wait: Array<{ email: string; name: string }> } = { excess: [], wait: [] };
   const result = await withEventIntakeLock(eventId, async (tx) => {
     const confirmed = await tx.player.findMany({
       where: { eventId, status: "confirmed" },
       orderBy: { seed: "asc" },
     });
     // THE ONE CAP RULE (B178): the field this makes is `t`, whatever it takes to make it.
-    const overCap = owner ? await fieldCapRefusal(owner.organizationId, t, confirmed.length, tx) : null;
+    const overCap = owner ? await fieldCapRefusalUnderLock(owner.organizationId, t, confirmed.length, tx) : null;
     if (overCap) return overCap;
 
     if (confirmed.length > t) {
@@ -1853,7 +1853,7 @@ export async function applyManualCount(target: number, force = false): Promise<R
        * more. Nobody re-checks whether they are still entered, so without this
        * they find out at the course.
        */
-      told.push({ players: excess.map((p) => ({ email: p.email, name: p.name })), change: "waitlisted" });
+      told.excess = excess;
     } else if (confirmed.length < t) {
       let need = t - confirmed.length;
       // Promote waitlist first.
@@ -1867,7 +1867,7 @@ export async function applyManualCount(target: number, force = false): Promise<R
           where: { id: { in: wait.map((p) => p.id) } },
           data: { status: "confirmed", promotedAt: new Date() },
         });
-        told.push({ players: wait.map((p) => ({ email: p.email, name: p.name })), change: "promoted" });
+        told.wait = wait;
         need -= wait.length;
       }
       // Then pad with placeholders.
@@ -1883,7 +1883,20 @@ export async function applyManualCount(target: number, force = false): Promise<R
     return null;
   });
   if (result) return { ok: false, error: result };
-  for (const t2 of told) await notifyFieldChange(eventId, t2.players, t2.change);
+  if (told.excess.length) {
+    await notifyFieldChange(
+      eventId,
+      told.excess.map((p) => ({ email: p.email, name: p.name })),
+      "waitlisted",
+    );
+  }
+  if (told.wait.length) {
+    await notifyFieldChange(
+      eventId,
+      told.wait.map((p) => ({ email: p.email, name: p.name })),
+      "promoted",
+    );
+  }
   await prisma.event.update({
     where: { id: eventId },
     data: { playerCountMode: "manual", manualPlayerCount: t },

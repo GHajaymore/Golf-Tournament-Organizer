@@ -1,5 +1,4 @@
 "use server";
-import type { Prisma } from "@prisma/client";
 import { fieldRefusal } from "@/lib/services/field-change";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -612,7 +611,6 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
     let confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
     const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
     let seed = (agg._max.seed ?? 0) + 1;
-    const data: Prisma.PlayerUncheckedCreateInput[] = [];
     for (const m of members) {
       if (isTaken(m)) {
         skipped += 1;
@@ -633,7 +631,8 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
       const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
       if (status === "confirmed") confirmedCount += 1;
       else waitlisted += 1;
-      data.push({
+      await tx.player.create({
+        data: {
         eventId,
         memberId: m.id,
         name: m.name,
@@ -657,12 +656,12 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
         homeClub: m.homeClub,
         gender: m.gender,
         preferredTee: m.preferredTee,
+        },
       });
       entered.push(m);
       takenIds.add(m.id);
       if (m.email.trim()) takenEmails.add(m.email);
     }
-    await tx.player.createMany({ data });
     return { refused: null as string | null };
   });
   if (placed.refused) {

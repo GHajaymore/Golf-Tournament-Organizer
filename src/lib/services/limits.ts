@@ -125,7 +125,12 @@ export async function staffSeatCount(organizationId: string): Promise<number> {
  * org, which is the future billing path. Off on both means nothing is ever
  * refused, which is the state every organization that predates billing sits in.
  */
-async function enforcementActive(organizationId: string, db: Prisma.TransactionClient = prisma): Promise<boolean> {
+async function enforcementActive(organizationId: string): Promise<boolean> {
+  return enforcementActiveOn(organizationId, prisma);
+}
+
+/** The same question on a given client, never the shared one: `db` is the only client named below (B178-b, F6). */
+async function enforcementActiveOn(organizationId: string, db: Prisma.TransactionClient): Promise<boolean> {
   /**
    * NEVER FOR THE DEMO CLUB (2026-10-24). It is not a customer: it is on no
    * plan, pays nothing and is refused nothing, whatever the master switch says
@@ -133,7 +138,7 @@ async function enforcementActive(organizationId: string, db: Prisma.TransactionC
    */
   const org = await db.organization.findUnique({ where: { id: organizationId }, select: { isDemo: true } });
   if (org?.isDemo) return false;
-  if (enforcementEnabled(db === prisma ? await storedLimitOverrides() : await readLimitOverrides(db))) return true;
+  if (enforcementEnabled(await readLimitOverrides(db))) return true;
   const sub = await db.subscription.findUnique({ where: { organizationId } });
   if (!sub) return false;
   /**
@@ -149,12 +154,17 @@ async function enforcementActive(organizationId: string, db: Prisma.TransactionC
  * The field size this club's plan allows, or null for no cap (uncapped tier,
  * or limits not enforced for it).
  */
-export async function fieldCapFor(organizationId: string, db: Prisma.TransactionClient = prisma): Promise<number | null> {
-  if (!(await enforcementActive(organizationId, db))) return null;
+export async function fieldCapFor(organizationId: string): Promise<number | null> {
+  return fieldCapForOn(organizationId, prisma);
+}
+
+async function fieldCapForOn(organizationId: string, db: Prisma.TransactionClient): Promise<number | null> {
+  if (!(await enforcementActiveOn(organizationId, db))) return null;
   // One statement at a time on a transaction client: it is one connection.
   const sub = await db.subscription.findUnique({ where: { organizationId } });
-  const overrides = db === prisma ? await storedLimitOverrides() : await readLimitOverrides(db);
-  return effectiveLimit(planFor(sub?.plan ?? DEFAULT_PLAN), "playersPerEvent", overrides);
+  const overrides = await readLimitOverrides(db);
+  const limit = effectiveLimit(planFor(sub?.plan ?? DEFAULT_PLAN), "playersPerEvent", overrides);
+  return limit;
 }
 
 /**
@@ -173,13 +183,17 @@ export async function fieldCapFor(organizationId: string, db: Prisma.Transaction
  * Uncapped tiers, grandfathered clubs and the demo club have no cap
  * (`fieldCapFor` is null), so this allows them everything, as before.
  */
-export async function fieldCapRefusal(
-  organizationId: string,
-  wouldHold: number,
-  inField: number,
-  db: Prisma.TransactionClient = prisma,
-): Promise<string | null> {
-  const cap = await fieldCapFor(organizationId, db);
+export async function fieldCapRefusal(organizationId: string, wouldHold: number, inField: number): Promise<string | null> {
+  return fieldCapRefusalOn(organizationId, wouldHold, inField, prisma);
+}
+
+/** The same rule under the event's intake lock, every read on its transaction (B178-b, F6). */
+export async function fieldCapRefusalUnderLock(organizationId: string, wouldHold: number, inField: number, tx: IntakeTx): Promise<string | null> {
+  return fieldCapRefusalOn(organizationId, wouldHold, inField, tx);
+}
+
+async function fieldCapRefusalOn(organizationId: string, wouldHold: number, inField: number, db: Prisma.TransactionClient): Promise<string | null> {
+  const cap = await fieldCapForOn(organizationId, db);
   if (cap === null || wouldHold <= cap) return null;
   const sub = await db.subscription.findUnique({ where: { organizationId }, select: { plan: true } });
   const plan = planFor(sub?.plan ?? DEFAULT_PLAN).name;
@@ -224,12 +238,12 @@ async function fieldAddRefusalOn(
   db: Prisma.TransactionClient,
 ): Promise<string | null> {
   if (adding <= 0) return null;
-  const cap = await fieldCapFor(event.organizationId, db);
+  const cap = await fieldCapForOn(event.organizationId, db);
   if (cap === null) return null;
   const own = fieldLimitOf(event);
   if (own !== null && own < cap) return null;
   const inField = await db.player.count({ where: { eventId: event.id, status: "confirmed" } });
-  return fieldCapRefusal(event.organizationId, inField + adding, inField, db);
+  return fieldCapRefusalOn(event.organizationId, inField + adding, inField, db);
 }
 
 /**
