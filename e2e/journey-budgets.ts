@@ -123,4 +123,14 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
     target: { presses: 5, screens: 3, visits: 3, returns: 0, boxes: 5, seconds: 70 },
     by: "cut D (the code submits itself: no Confirm); the create itself asks nothing more of a first event than a club's name",
   },
+
+  // J3 WITH THE REDESIGN SHOWN (R5b; `secretary-copy-last-event@redesign`): Copy last event from the home in build mode. The
+  // create does not touch the copy, so the walk is J3's own: 3 presses (Create the copy, Entries, Open entries), 2 screens,
+  // 1 box (the day), no characters. DESK-COUNTED from the spec, not yet read off CI's JOURNEY line: the first CI run
+  // confirms it, and a mismatch is lowered or raised there, with the figure, in the same pull request.
+  "secretary-copy-last-event@redesign": {
+    ceiling: { presses: 3, screens: 2, visits: 2, returns: 0, boxes: 1, chars: 0 },
+    target: { presses: 2, screens: 2, visits: 2, returns: 0, boxes: 1, chars: 0 },
+    by: "cut B (open entries where the copy lands: no Entries press)",
+  },
 };

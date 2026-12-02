@@ -443,8 +443,9 @@ test("J3: a returning secretary copies last event to a working entry link", asyn
  * Opened in build mode (`?stepper=1&build=1`): the Events screen is "building". The preview's own address is the same
  * path as the one the sign-up lands on, so it is not a visit (`journey.ts` counts distinct paths in order).
  *
- * The courses ("Two or more", "the players arrange their own") and "Decide later" wait for the writer that stores them
- * (R5's last commit, after R4b-2): the form offers no answer the create would drop, and `create-answers.test.ts` holds it to that.
+ * The Where answers beyond the one course ("Two or more courses", "the players arrange their own", "Decide later") are
+ * stored by the writer (R5b) and held to it by `one-door-creates-an-event.audit.test.ts`; here "Two or more courses" is
+ * pressed and Event shows both after a reload, and `/new` asks the club's name where it is owed.
  */
 test.describe("@redesign", () => {
   test("J1@redesign: a new club secretary names her club and presses Create, and the entry link works", async ({ page, browser, baseURL }, testInfo) => {
@@ -607,5 +608,136 @@ test.describe("@redesign", () => {
     } finally {
       await dropClub(mark);
     }
+  });
+
+  test("a club with two courses makes an event at BOTH: Two or more courses is stored, and Event shows both after a reload", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size, as the other create specs are");
+    test.setTimeout(240_000);
+    const mark = `zz-r5several-${testInfo.project.name}`;
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const club = await makeClub(mark);
+    try {
+      const pars = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
+      const card = { organizationId: club.orgId, city: "Invented Bay", pars: JSON.stringify(pars), yards: JSON.stringify(pars.map((x) => x * 95)), strokeIndex: JSON.stringify([7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14]), source: "manual" };
+      const north = await prisma.course.create({ data: { ...card, name: `${mark} North Links` } });
+      const south = await prisma.course.create({ data: { ...card, name: `${mark} South Links` } });
+      await prisma.organization.update({ where: { id: club.orgId }, data: { defaultCourseId: north.id } });
+      const last = await makeEvent(club, "Spring Medal", { status: "completed", stages: [{}], players: 0, event: { startOn: "2025-04-12", endOn: "2025-04-12", dates: "" } });
+      await signIn(context, baseURL!, club, last.event.id);
+      const fresh = `${mark} Two Courses Open`;
+
+      const create = await events.open(page, "events");
+      await events.name(create).fill(fresh);
+      // "More" gives the other answers; two courses is one of them and asks which.
+      await create.getByRole("button", { name: "More", exact: true }).click();
+      await create.getByRole("button", { name: /^Two or more courses/ }).click();
+      await expect(create.getByRole("button", { name: /^Two or more courses/ })).toHaveAttribute("aria-pressed", "true");
+      // Create waits for two courses to be chosen, and says why.
+      await expect(events.createButton(create, /^Create /)).toBeDisabled();
+      await create.getByLabel(`${mark} North Links`).check();
+      await create.getByLabel(`${mark} South Links`).check();
+      await expect(events.createButton(create, /^Create /)).toBeEnabled();
+      await events.createButton(create, /^Create /).click();
+      await page.waitForURL(/\/registration/, { timeout: 60_000 });
+
+      await expect.poll(async () => (await prisma.eventCourse.count({ where: { event: { name: fresh } } })), { timeout: 30_000, message: "the venues were not stored" }).toBe(2);
+      await page.goto(consoleUrl("/event", "build"));
+      await page.getByRole("heading", { level: 1 }).first().waitFor({ state: "visible" });
+      const main = page.locator("main");
+      await expect(main, "Event does not show the first course after a reload").toContainText(`${mark} North Links`);
+      await expect(main, "Event does not show the second course after a reload").toContainText(`${mark} South Links`);
+      expect(errors, errors.join("\n")).toEqual([]);
+    } finally {
+      await dropClub(mark);
+    }
+  });
+
+  test("on /new an outfit whose name nobody chose is asked its name there, and the event is made under it", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one project: the question is the same on every size");
+    test.setTimeout(240_000);
+    const mark = `zz-r5newdoor-${testInfo.project.name}`;
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    await dropClub(mark);
+    try {
+      // An outfit still called by its person's own name (what sign-up derives), with no event yet: its name is still owed.
+      const person = `${mark} Rowan`;
+      const user = await prisma.user.create({ data: { email: `${mark}@example.invalid`, name: person, password: "x:unusable", emailVerifiedAt: new Date() } });
+      const org = await prisma.organization.create({ data: { name: person, kind: "club" } });
+      await prisma.subscription.create({ data: { organizationId: org.id, plan: "society", planTermsApply: false } });
+      await prisma.organizationMember.create({ data: { organizationId: org.id, userId: user.id, role: "owner" } });
+      await signInWith(context, baseURL!, sessionOf(user.id), "");
+
+      const create = await events.open(page, "new");
+      const clubName = create.getByLabel(/Who.s running this\?/);
+      await expect(clubName, "the club's name is owed and /new does not ask it").toBeVisible();
+      await expect(events.createButton(create, /^Create /), "Create is live while the club's name is owed").toBeDisabled();
+      await clubName.fill(`${mark} Golf Club`);
+      await events.createButton(create, /^Create /).click();
+      await page.waitForURL(/\/registration/, { timeout: 60_000 });
+      await expect.poll(async () => (await prisma.organization.findUnique({ where: { id: org.id }, select: { name: true } }))?.name, { timeout: 30_000, message: "the club was not named" }).toBe(`${mark} Golf Club`);
+      await page.reload();
+      expect(await prisma.event.count({ where: { organizationId: org.id } }), "the event was not made under the club").toBe(1);
+      expect(errors, errors.join("\n")).toEqual([]);
+    } finally {
+      await dropClub(mark);
+    }
+  });
+
+  test("J3@redesign: a returning secretary copies last event to a working entry link, with the redesign shown", async ({ page, context, browser, baseURL }, testInfo) => {
+    test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size, as the copy spec is");
+    test.setTimeout(240_000);
+    const ZONE = "Europe/London";
+    const mark = `zz-sechome-copyr-${projectTag(testInfo.project.name)}`;
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const club = await makeClub(mark, { timeZone: ZONE });
+    const visitor = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: undefined });
+    try {
+      // Last summer's medal, completed: the one tournament there is to copy.
+      const medal = await makeEvent(club, "Summer Medal", {
+        status: "completed",
+        stages: [{ format: "Stroke Play", holes: 18, scoringBasis: "net", playedOn: "2026-06-13" }],
+        players: 2,
+        event: { startOn: "2026-06-13", endOn: "2026-06-13", dates: "13 Jun 2026" },
+      });
+      await signIn(context, baseURL!, club, medal.event.id);
+      // Five days ahead at the club: the day the copy is played.
+      const day = addDays(clubToday(ZONE), 5);
+
+      const walk = journey(page, "secretary-copy-last-event@redesign");
+      walk.start();
+      await page.goto(consoleUrl("/dashboard", "build"));
+      await walk.settle();
+      walk.note("opens the console's home, signed in");
+      const card = page.getByRole("region", { name: "Copy last event" });
+      await expect(card).toBeVisible({ timeout: 20_000 });
+      await walk.pick(card.getByLabel("First day"), (l) => l.fill(day), "the copy's first day");
+      await walk.press(card.getByRole("button", { name: "Create the copy" }), "“Create the copy”");
+      await expect
+        .poll(() => prisma.event.count({ where: { organizationId: club.orgId, status: "draft" } }), { timeout: 30_000, message: "the copy was not made" })
+        .toBe(1);
+      const copy = await prisma.event.findFirstOrThrow({ where: { organizationId: club.orgId, status: "draft" }, select: { id: true, name: true } });
+      await walk.settle();
+      const link = await publishTheLink(walk, page);
+      const token = new URL(link).pathname.split("/").pop();
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: copy.id } })).registrationToken, "the link is not the copy's").toBe(token);
+
+      const v = await visitor.newPage();
+      watchPageErrors(v, errors, "member");
+      await v.goto(new URL(link).pathname);
+      await expect(v.locator("body")).toContainText(copy.name);
+      await expect(v.getByRole("button", { name: "Register" })).toBeVisible();
+      walk.stop();
+      walk.note("the copy's link, opened by a member on another phone, shows the entry form");
+
+      const f = await reportAndHold(walk, testInfo);
+      expect(f.presses, "the counter missed the copy").toBeGreaterThanOrEqual(2);
+    } finally {
+      await visitor.close();
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
   });
 });
