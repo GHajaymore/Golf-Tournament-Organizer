@@ -36,7 +36,7 @@ function functionsOf(src: string): Array<[string, string]> {
 }
 
 const CREATES = /\.player\.(create|createMany|createManyAndReturn|upsert)\(/;
-const ASKS = /\b(fieldAddRefusal|fieldCapRefusal)\(/;
+const ASKS = /\b(fieldAddRefusal|fieldAddRefusalUnderLock|fieldCapRefusal)\(/;
 
 /** file::function, and why it may add a player without asking the PLAN's cap. */
 const EXEMPT: Record<string, string> = {
@@ -129,5 +129,43 @@ describe("the cap is applied in one place after a player is accepted", () => {
       if (/\btake:\s*(?:\w+\.)*(?:fieldCap|planLimit|playersPerEvent|tierCap)\b/.test(src)) offenders.push(rel);
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("a door that adds more than one player asks the cap UNDER the intake lock (B178-b)", () => {
+  const BULK = [
+    "app/actions/tournament.ts::importCsvSignups",
+    "app/actions/tournament.ts::applyManualCount",
+    "app/actions/roster.ts::addMembersToEvent",
+    "app/actions/tournament.ts::addSignup",
+  ];
+  const found = creators();
+  const bodyOf = (key: string) => {
+    const [rel, name] = key.split("::");
+    return functionsOf(readSource(`src/${rel}`)).find(([n]) => n === name)?.[1] ?? "";
+  };
+
+  it("CONTROL: the sweep sees the bulk doors' bodies", () => {
+    for (const key of BULK) expect(bodyOf(key).length, key).toBeGreaterThan(200);
+  });
+
+  it("each takes the lock, and asks the under-lock form of the rule on the lock's own transaction", () => {
+    for (const key of BULK) {
+      const body = bodyOf(key);
+      expect(body, `${key} does not hold withEventIntakeLock`).toMatch(/withEventIntakeLock\(/);
+      expect(body, `${key} asks the cap outside the lock only`).toMatch(/\b(fieldAddRefusalUnderLock|fieldCapRefusal)\([^)]*\btx\)/);
+    }
+  });
+
+  it("no Player row of these is written on the shared client", () => {
+    for (const key of BULK) {
+      expect(bodyOf(key), `${key} writes a player on the shared client`).not.toMatch(/\bprisma\.player\.(create|createMany|upsert)\(/);
+    }
+  });
+
+  it("the under-lock rule is typed to the lock's transaction, not the shared client", () => {
+    const limits = readSource("src/lib/services/limits.ts");
+    expect(limits).toMatch(/fieldAddRefusalUnderLock\([\s\S]*?tx: IntakeTx/);
+    expect(found.length).toBeGreaterThan(0);
   });
 });

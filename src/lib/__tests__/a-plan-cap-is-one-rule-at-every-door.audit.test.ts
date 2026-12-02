@@ -240,3 +240,64 @@ describe("a higher plan, and a club that predates the published terms, take the 
     });
   }
 });
+
+describe("a bulk add under the intake lock never takes the field past the plan's limit (B178-b)", () => {
+  // At eight of ten, two more fit. Whatever order the presses land in, the field ends at ten or fewer and
+  // never has a waiting row the cap queued: a refused press writes nothing, an accepted one writes all its rows.
+  const settled = async () => {
+    expect(await inField(), "the field went past the plan's limit").toBeLessThanOrEqual(10);
+    expect(await prisma.player.count({ where: { eventId, status: "waitlisted" } }), "the cap queued somebody").toBe(0);
+  };
+
+  for (let round = 1; round <= 3; round += 1) {
+    it(`a file of two racing four single adds at eight (round ${round})`, async () => {
+      await entrants(8);
+      const [file, ...singles] = await Promise.all([
+        importCsvSignups(csv(2)),
+        ...[1, 2, 3, 4].map((n) => addSignup(person(20 + n))),
+      ]);
+      await settled();
+      const took = singles.filter((r) => r.ok).length;
+      // The file is whole or nothing: two rows, or none.
+      expect([0, 2]).toContain(file.imported);
+      expect(await inField()).toBe(8 + file.imported + took);
+      for (const r of [file, ...singles].filter((x) => ("ok" in x ? !x.ok : x.imported === 0))) {
+        expect(JSON.stringify(r)).toMatch(/holds up to 10 players/);
+      }
+    });
+  }
+
+  it("two files of two at eight: exactly one is taken, whole; the other is refused in words", async () => {
+    await entrants(8);
+    const [a, b] = await Promise.all([importCsvSignups(csv(2)), importCsvSignups(csv(2).replace(/File/g, "Other").replace(/file-/g, "other-"))]);
+    await settled();
+    expect([a.imported, b.imported].sort()).toEqual([0, 2]);
+    expect(`${a.error ?? ""}${b.error ?? ""}`).toMatch(/holds up to 10 players/);
+    expect(await inField()).toBe(10);
+  });
+
+  it("a roster pick of two racing a file of two at eight: exactly one is taken", async () => {
+    await entrants(8);
+    const ids = await rosterMembers(2);
+    const [pick, file] = await Promise.all([addMembersToEvent(ids), importCsvSignups(csv(2))]);
+    await settled();
+    expect(Number(pick.ok && pick.added === 2) + Number(file.imported === 2)).toBe(1);
+    expect(await inField()).toBe(10);
+  });
+
+  it("a roster pick of two racing a single add at eight never ends above ten", async () => {
+    await entrants(8);
+    const ids = await rosterMembers(2);
+    const [pick, one, two] = await Promise.all([addMembersToEvent(ids), addSignup(person(31)), addSignup(person(32))]);
+    await settled();
+    expect(await inField()).toBe(8 + (pick.ok ? pick.added : 0) + Number(one.ok) + Number(two.ok));
+  });
+
+  it("a manual target racing a single add never ends above ten", async () => {
+    await entrants(8);
+    const [r, one] = await Promise.all([applyManualCount(10), addSignup(person(33))]);
+    await settled();
+    expect(await inField()).toBeLessThanOrEqual(10);
+    expect(r.ok || one.ok).toBe(true);
+  });
+});

@@ -1,4 +1,5 @@
 "use server";
+import type { Prisma } from "@prisma/client";
 import { byAddress } from "@/lib/domain/my-entry";
 import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
 import { COURSE_REF, roundCard } from "@/lib/services/course-resolution";
@@ -72,7 +73,7 @@ import { clubNameClash, golfTermsForEvent, organizationForNewEvent, settingsForN
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { effectiveAccess } from "@/lib/services/access";
-import { refusalFor, fieldCapFor, fieldAddRefusal, fieldCapRefusal, seatRefusalFor } from "@/lib/services/limits";
+import { refusalFor, fieldCapFor, fieldAddRefusal, fieldAddRefusalUnderLock, fieldCapRefusal, seatRefusalFor } from "@/lib/services/limits";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
 import { dayAtClubForEvent, clubDayForEvent } from "@/lib/services/club-clock";
@@ -792,7 +793,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     // THE ONE CAP RULE, asked again under the lock on its own transaction (B178 R1): two presses at nine
     // both passed the early ask above, and the second was written as a waiting entry, said nothing.
     if (!reserve) {
-      const raced = await fieldAddRefusal(event, 1, tx);
+      const raced = await fieldAddRefusalUnderLock(event, 1, tx);
       if (raced) return { duplicate: null, status: null, id: null, refused: raced };
     }
     const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
@@ -1473,20 +1474,19 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     accepted.some((p) => !p.entryEmail) &&
     (await codesOnForAnEntryWithoutEmail(eventId, "the imported list has players without an email address"));
 
-  let confirmedCount = await prisma.player.count({ where: { eventId, status: "confirmed" } });
   // The plan's field cap over the stored number — see `addSignup`.
   const capacity = await fieldLimitFor(event);
   const unlimited = capacity <= 0;
-  const agg = await prisma.player.aggregate({ where: { eventId }, _max: { seed: true } });
-  let seed = (agg._max.seed ?? 0) + 1;
 
-  let imported = 0;
-  let members = 0;
-  let guests = 0;
-  let emailsDropped = 0;
   const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
   const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
 
+  /**
+   * ROWS FIRST, OUTSIDE THE LOCK: each entry's roster member (`upsertMember` takes its own pooled connection and
+   * must never run inside the intake lock's transaction, `register.ts`) and its reading. Nothing here reads the
+   * confirmed count. The players are then written together, under the lock, after the cap is asked again (B178-b).
+   */
+  const rows: Array<{ p: (typeof accepted)[number]; data: Omit<Prisma.PlayerUncheckedCreateInput, "eventId" | "seed" | "status"> }> = [];
   for (const p of accepted) {
     const cols = table.rows[p.row];
     const guest = p.standing === GUEST;
@@ -1503,8 +1503,6 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // to be told which, or a spring CSV without an index column silently
     // rewrites every stored handicap in the club to 0.
     const handicapSource = hcp.ok ? hcp.source : "none";
-    const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
-    if (status === "confirmed") confirmedCount += 1;
     // One reading, shared with the roster importer — see `parseHandicapType`.
     const handicapType = parseHandicapType(cell(table, cols, "handicapType"));
     // A guest is never asked for a mobile, and none is kept (ruled 2026-11-07).
@@ -1525,14 +1523,12 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
       { name, email: emailKey, phone, ghin, homeClub, handicap, handicapType, handicapSource, gender: cell(table, cols, "gender"), guest },
       "staff",
     );
-    await prisma.player.create({
+    rows.push({
+      p,
       data: {
-        eventId,
         memberId,
         name,
         handicap,
-        seed: seed++,
-        status,
         standing: p.standing,
         email: emailKey,
         phone,
@@ -1543,11 +1539,40 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
         gender: (await memberGender(memberId)) || cell(table, cols, "gender"),
       },
     });
+  }
+
+  /**
+   * THE FILE, UNDER THE EVENT'S INTAKE LOCK, ALL OR NOTHING (B178-b). The cap was asked above for a cheap early
+   * answer; it is asked AGAIN here on the lock's own transaction, because a self-entry or a second staff press
+   * landing while this file was being read was not seen, and the field went past the plan's limit. The count, the
+   * seeds and every row are one transaction: a refusal writes nothing and a failure part-way leaves nothing.
+   */
+  const written = await withEventIntakeLock(eventId, async (tx) => {
+    const raced = await fieldAddRefusalUnderLock(event, rows.length, tx);
+    if (raced) return { refused: raced };
+    let confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
+    const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
+    let seed = (agg._max.seed ?? 0) + 1;
+    const data = rows.map((r) => {
+      const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
+      if (status === "confirmed") confirmedCount += 1;
+      return { ...r.data, eventId, seed: seed++, status };
+    });
+    await tx.player.createMany({ data });
+    return { refused: null as string | null };
+  });
+  if (written.refused) return { imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: written.refused };
+
+  let imported = 0;
+  let members = 0;
+  let guests = 0;
+  let emailsDropped = 0;
+  for (const { p, data } of rows) {
     // A no-op for a blank address, which is what makes an email-less entry a
     // Round Code player rather than a broken sign-in.
-    await syncPlayerAccount(eventId, name, emailKey);
+    await syncPlayerAccount(eventId, data.name, p.entryEmail);
     imported += 1;
-    if (guest) guests += 1;
+    if (p.standing === GUEST) guests += 1;
     else members += 1;
     if (p.emailDropped) emailsDropped += 1;
   }
@@ -1796,66 +1821,69 @@ export async function applyManualCount(target: number, force = false): Promise<R
   // this pads the field with placeholder players, and quietly making fewer
   // than asked would leave the organizer counting names to find out why.
   const owner = await prisma.event.findUnique({ where: { id: eventId }, select: { organizationId: true } });
-  const confirmed = await prisma.player.findMany({
-    where: { eventId, status: "confirmed" },
-    orderBy: { seed: "asc" },
-  });
-  // THE ONE CAP RULE (B178): the field this makes is `t`, whatever it takes to make it.
-  const overCap = owner ? await fieldCapRefusal(owner.organizationId, t, confirmed.length) : null;
-  if (overCap) return { ok: false, error: overCap };
-
-  if (confirmed.length > t) {
-    // Trim excess to the waitlist (highest seeds first).
-    const excess = confirmed.slice(t);
-    await prisma.player.updateMany({
-      where: { id: { in: excess.map((p) => p.id) } },
-      // Cleared, or somebody moved back OFF the field would keep a badge
-      // reading "Promoted 2 days ago" — a true statement about a player who is
-      // no longer in it, which is worse than saying nothing.
-      data: { status: "waitlisted", promotedAt: null },
-    });
-    /**
-     * The direction that must never be silent.
-     *
-     * These people were told "You're confirmed in the field" and are not any
-     * more. Nobody re-checks whether they are still entered, so without this
-     * they find out at the course.
-     */
-    await notifyFieldChange(
-      eventId,
-      excess.map((p) => ({ email: p.email, name: p.name })),
-      "waitlisted",
-    );
-  } else if (confirmed.length < t) {
-    let need = t - confirmed.length;
-    // Promote waitlist first.
-    const wait = await prisma.player.findMany({
-      where: { eventId, status: "waitlisted" },
+  /**
+   * COUNT, ASK THE CAP, TRIM OR PAD: ONE TRANSACTION UNDER THE EVENT'S INTAKE LOCK (B178-b). The field was read
+   * once and the placeholders written one by one outside any lock, so a self-entry landing meanwhile took the
+   * field past the plan's limit. Messages go out after the lock is released.
+   */
+  const told: Array<{ players: Array<{ email: string; name: string }>; change: "waitlisted" | "promoted" }> = [];
+  const result = await withEventIntakeLock(eventId, async (tx) => {
+    const confirmed = await tx.player.findMany({
+      where: { eventId, status: "confirmed" },
       orderBy: { seed: "asc" },
-      take: need,
     });
-    if (wait.length) {
-      await prisma.player.updateMany({
-        where: { id: { in: wait.map((p) => p.id) } },
-        data: { status: "confirmed", promotedAt: new Date() },
+    // THE ONE CAP RULE (B178): the field this makes is `t`, whatever it takes to make it.
+    const overCap = owner ? await fieldCapRefusal(owner.organizationId, t, confirmed.length, tx) : null;
+    if (overCap) return overCap;
+
+    if (confirmed.length > t) {
+      // Trim excess to the waitlist (highest seeds first).
+      const excess = confirmed.slice(t);
+      await tx.player.updateMany({
+        where: { id: { in: excess.map((p) => p.id) } },
+        // Cleared, or somebody moved back OFF the field would keep a badge
+        // reading "Promoted 2 days ago" — a true statement about a player who is
+        // no longer in it, which is worse than saying nothing.
+        data: { status: "waitlisted", promotedAt: null },
       });
-      await notifyFieldChange(
-        eventId,
-        wait.map((p) => ({ email: p.email, name: p.name })),
-        "promoted",
-      );
-      need -= wait.length;
-    }
-    // Then pad with placeholders.
-    const agg = await prisma.player.aggregate({ where: { eventId }, _max: { seed: true } });
-    let seed = (agg._max.seed ?? 0) + 1;
-    for (let i = 0; i < need; i += 1) {
-      await prisma.player.create({
-        data: { eventId, name: `Player ${seed}`, handicap: 12, seed: seed, status: "confirmed" },
+      /**
+       * The direction that must never be silent.
+       *
+       * These people were told "You're confirmed in the field" and are not any
+       * more. Nobody re-checks whether they are still entered, so without this
+       * they find out at the course.
+       */
+      told.push({ players: excess.map((p) => ({ email: p.email, name: p.name })), change: "waitlisted" });
+    } else if (confirmed.length < t) {
+      let need = t - confirmed.length;
+      // Promote waitlist first.
+      const wait = await tx.player.findMany({
+        where: { eventId, status: "waitlisted" },
+        orderBy: { seed: "asc" },
+        take: need,
       });
-      seed += 1;
+      if (wait.length) {
+        await tx.player.updateMany({
+          where: { id: { in: wait.map((p) => p.id) } },
+          data: { status: "confirmed", promotedAt: new Date() },
+        });
+        told.push({ players: wait.map((p) => ({ email: p.email, name: p.name })), change: "promoted" });
+        need -= wait.length;
+      }
+      // Then pad with placeholders.
+      const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
+      let seed = (agg._max.seed ?? 0) + 1;
+      const pad: Array<{ eventId: string; name: string; handicap: number; seed: number; status: string }> = [];
+      for (let i = 0; i < need; i += 1) {
+        pad.push({ eventId, name: `Player ${seed}`, handicap: 12, seed, status: "confirmed" });
+        seed += 1;
+      }
+      if (pad.length) await tx.player.createMany({ data: pad });
     }
-  }
+    return null;
+  });
+  if (result) return { ok: false, error: result };
+  for (const t2 of told) await notifyFieldChange(eventId, t2.players, t2.change);
   await prisma.event.update({
     where: { id: eventId },
     data: { playerCountMode: "manual", manualPlayerCount: t },

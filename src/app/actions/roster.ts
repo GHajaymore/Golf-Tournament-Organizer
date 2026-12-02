@@ -1,4 +1,5 @@
 "use server";
+import type { Prisma } from "@prisma/client";
 import { fieldRefusal } from "@/lib/services/field-change";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -21,7 +22,8 @@ import { HONOURS_LOCKED } from "@/lib/plans";
 import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords } from "@/lib/csv";
 import { parseHandicapInput, parseHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
-import { fieldAddRefusal } from "@/lib/services/limits";
+import { fieldAddRefusalUnderLock } from "@/lib/services/limits";
+import { withEventIntakeLock } from "@/lib/services/intake-lock";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
 
@@ -566,16 +568,6 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
     orderBy: { name: "asc" },
   });
 
-  const existing = await prisma.player.findMany({
-    where: { eventId },
-    select: { memberId: true, email: true },
-  });
-  const takenIds = new Set(existing.map((p) => p.memberId).filter(Boolean) as string[]);
-  const takenEmails = new Set(existing.map((p) => p.email.trim().toLowerCase()).filter(Boolean));
-
-  let confirmedCount = await prisma.player.count({ where: { eventId, status: "confirmed" } });
-  const agg = await prisma.player.aggregate({ where: { eventId }, _max: { seed: true } });
-  let seed = (agg._max.seed ?? 0) + 1;
   // The organizer's capacity, tightened to the tier's field cap when the owner
   // has enforcement on (a no-op otherwise). Past the PLAN's cap nothing is entered (`fieldAddRefusal`,
   // below); the waiting list here is the organizer's own limit being full.
@@ -593,76 +585,55 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
   const needs = await entryContactNeeds(event);
 
   /**
+   * WHO IS ALREADY IN, WHO WOULD BE ENTERED, AND THE CAP, ALL UNDER THE EVENT'S INTAKE LOCK (B178-b). This read
+   * the field once, outside any lock, and wrote the rows one by one: a self-entry or a second press landing in
+   * between was not seen and the field went past the plan's limit. Now the picture of the field, the cap and
+   * every row are one transaction. Nothing in it reads the roster again (`members` was read above) and
+   * `upsertMember` is not called (this door never wrote a member).
+   *
    * THE ONE CAP RULE (B178), before a row is written: the members this press would actually enter (not
    * already in, not skipped for a missing mobile) must fit the plan's field. Over it, none are entered and
    * the secretary is told how many fit. This queued the overflow on the waiting list instead, and a member
    * on that list was on Entries and on no card, tee sheet or scoreboard.
    */
-  const wouldEnter = members.filter(
-    (m) => !(takenIds.has(m.id) || (m.email && takenEmails.has(m.email))) && contactGap(m, needs) !== "mobile",
-  ).length;
-  const overCap = await fieldAddRefusal(event, wouldEnter);
-  if (overCap) {
-    return { ok: false, error: overCap, added: 0, waitlisted: 0, skipped: 0, needContact: [], needPhone: [], noEmailYet: [] };
-  }
+  const entered: typeof members = [];
+  const placed = await withEventIntakeLock(eventId, async (tx) => {
+    const existing = await tx.player.findMany({
+      where: { eventId },
+      select: { memberId: true, email: true },
+    });
+    const takenIds = new Set(existing.map((p) => p.memberId).filter(Boolean) as string[]);
+    const takenEmails = new Set(existing.map((p) => p.email.trim().toLowerCase()).filter(Boolean));
+    const isTaken = (m: (typeof members)[number]) => takenIds.has(m.id) || !!(m.email && takenEmails.has(m.email));
+    const wouldEnter = members.filter((m) => !isTaken(m) && contactGap(m, needs) !== "mobile");
+    const raced = await fieldAddRefusalUnderLock(event, wouldEnter.length, tx);
+    if (raced) return { refused: raced };
 
-
-  for (const m of members) {
-    if (takenIds.has(m.id) || (m.email && takenEmails.has(m.email))) {
-      skipped += 1;
-      continue;
-    }
-    /**
-     * An entry needs an email, and this was the one way in that did not ask.
-     *
-     * The roster deliberately keeps members with no address — plenty of clubs
-     * have them, and refusing those rows would stop the roster ever matching
-     * the membership list it was copied from. Entering a tournament is a
-     * different question, and every other route already enforces it: open
-     * registration, addSignup, and the entry CSV import all reject a missing
-     * address. This one carried the blank straight through, and the player it
-     * created never even got a sign-in account (syncPlayerAccount below is
-     * guarded on the same field). They could not sign in, could not be
-     * messaged, could not be sent a thing — a second-class entrant nobody had
-     * decided to create.
-     *
-     * The phone half follows the tournament, not this screen: a mobile is
-     * needed only where its organizer has asked for one, on any plan. See
-     * phoneRequiredFor.
-     *
-     * Skipped and named rather than failing the batch: an organizer picking
-     * forty members off the club list should not have the whole action refused
-     * because two of them have no address on file.
-     */
-    /**
-     * ASKED OF THE TOURNAMENT NOW — see `entryNeedsEmail`.
-     *
-     * The paragraph above is still right about what a blank address costs
-     * under EMAIL sign-in: no account, no message, "a second-class entrant
-     * nobody had decided to create". It was wrong only in assuming every
-     * tournament signs players in that way. Under Round Codes there is no
-     * second class — `createPlaySession` identifies a player by `Player.id`
-     * and never reads an address — and the roster this screen picks from is
-     * deliberately allowed to hold members without one, which is what made
-     * "add from the club roster" refuse the very members it was listing.
-     */
-    /**
-     * AND NOT REFUSED ON AN EMAIL-ONLY TOURNAMENT EITHER (Ajay, 2026-11-07: a
-     * member may enter without one). They are entered, named back to the
-     * organizer ("no email yet"), and Round Codes come on below so they score
-     * from the cart QR. A mobile is still asked where the organizer asks.
-     */
-    if (contactGap(m, needs) === "mobile") {
-      needContact.push(m.name);
-      needPhone.push(m.name);
-      continue;
-    }
-    const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
-    if (status === "confirmed") confirmedCount += 1;
-    else waitlisted += 1;
-
-    await prisma.player.create({
-      data: {
+    let confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
+    const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
+    let seed = (agg._max.seed ?? 0) + 1;
+    const data: Prisma.PlayerUncheckedCreateInput[] = [];
+    for (const m of members) {
+      if (isTaken(m)) {
+        skipped += 1;
+        continue;
+      }
+      /**
+       * An entry needs an email, and this was the one way in that did not ask. ASKED OF THE TOURNAMENT NOW
+       * (see `entryNeedsEmail`): under Round Codes there is no second class, and a member may enter without
+       * one (Ajay, 2026-11-07), entered and named back to the organizer ("no email yet") with Round Codes on
+       * so they score from the cart QR. A mobile is still asked where the organizer asks (`phoneRequiredFor`);
+       * skipped and named rather than failing the batch: forty picked members are not refused for two gaps.
+       */
+      if (contactGap(m, needs) === "mobile") {
+        needContact.push(m.name);
+        needPhone.push(m.name);
+        continue;
+      }
+      const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
+      if (status === "confirmed") confirmedCount += 1;
+      else waitlisted += 1;
+      data.push({
         eventId,
         memberId: m.id,
         name: m.name,
@@ -686,13 +657,21 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
         homeClub: m.homeClub,
         gender: m.gender,
         preferredTee: m.preferredTee,
-      },
-    });
+      });
+      entered.push(m);
+      takenIds.add(m.id);
+      if (m.email.trim()) takenEmails.add(m.email);
+    }
+    await tx.player.createMany({ data });
+    return { refused: null as string | null };
+  });
+  if (placed.refused) {
+    return { ok: false, error: placed.refused, added: 0, waitlisted: 0, skipped: 0, needContact: [], needPhone: [], noEmailYet: [] };
+  }
+  for (const m of entered) {
     // A no-op for a blank address: that member scores with the round code.
     await syncPlayerAccount(eventId, m.name, m.email);
-    takenIds.add(m.id);
-    if (m.email.trim()) takenEmails.add(m.email);
-    else noEmailYet.push(m.name);
+    if (!m.email.trim()) noEmailYet.push(m.name);
     added += 1;
   }
 
