@@ -169,3 +169,18 @@ describe("a door that adds more than one player asks the cap UNDER the intake lo
     expect(found.length).toBeGreaterThan(0);
   });
 });
+
+describe("every read the cap ask makes goes through the client it is given (B178-b, F6)", () => {
+  // Inside the intake lock a read on the SHARED client waits on a pool connection the lock's own transaction may
+  // hold, and times out (P2028/P2024) under load. The functions the ask is built from read on `db`, never `prisma.`.
+  const limits = readSource("src/lib/services/limits.ts");
+  const body = (name: string) => functionsOf(limits).find(([n]) => n === name)?.[1] ?? "";
+  for (const name of ["enforcementActive", "fieldCapFor", "fieldCapRefusal", "fieldAddRefusalOn", "fieldAddRefusalUnderLock"]) {
+    it(`${name} reads only through its db argument`, () => {
+      const b = body(name);
+      expect(b.length, `${name} not found`).toBeGreaterThan(50);
+      const code = b.replace(/db: Prisma\.TransactionClient = prisma/g, "db").replace(/db === prisma \? await storedLimitOverrides\(\)/g, "db");
+      expect(code, `${name} reads on the shared client`).not.toMatch(/\bprisma\b/);
+    });
+  }
+});
