@@ -276,6 +276,7 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       // The draw says it is made from part of the qualifying (every card is in, no round is closed), and staff are told where the play-off is made.
       await expect(board.region().locator("[data-bracket-provisional]"), "the draw froze at the first result but still says provisional").toHaveCount(0);
       await expect(board.region().locator("[data-third-place]")).toContainText("Score entry");
+      await expect(board.region().locator("[data-third-place]"), "staff are not told a level play-off goes on to a winner").toContainText("a hole at a time, until one player wins");
       await expect(board.region().getByText("Manage", { exact: true }), "a read-only board is kicked Manage").toHaveCount(0);
       await expect(board.region().locator("button.bracket-seat"), "the board's bracket offers a winner to press").toHaveCount(0);
       await expect(board.region().getByRole("textbox", { name: /^Result of / }), "the board's bracket offers a margin box").toHaveCount(0);
@@ -317,7 +318,7 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       // Before it is played: a player reads the pairing and that it is to be played, and not one word about where it is made or entered.
       await earlyTheirs.open("bracket");
       await expect(earlyTheirs.region().locator("[data-third-place]")).toContainText("Play-off for third, to be played.");
-      for (const staffWord of ["Score entry", "Rounds & formats", "Tee times", "Make the play-off"]) {
+      for (const staffWord of ["Score entry", "Rounds & formats", "Tee times", "Make the play-off", "a hole at a time"]) {
         await expect(earlyTheirs.region().locator("[data-third-place]"), `a player was told "${staffWord}"`).not.toContainText(staffWord);
       }
       const winnersOf = (await prisma.bracketWinner.findMany({ where: { eventId: event.id } })).map((w) => w.winnerId);
@@ -341,7 +342,7 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       // A player reads the golf and nothing about where results are entered or set-up is made (the Golf Pro, B150-D3b).
       await expect(theirs.region().locator("[data-bracket-provisional]"), "the draw froze at the first result but still says provisional").toHaveCount(0);
       await expect(theirs.region().locator("[data-third-place]")).toContainText(`Third: ${beaten[0].name}`);
-      for (const staffWord of ["Score entry", "Rounds & formats", "Tee times & draw", "Make the play-off"]) {
+      for (const staffWord of ["Score entry", "Rounds & formats", "Tee times & draw", "Make the play-off", "a hole at a time"]) {
         await expect(theirs.region(), `a player was told "${staffWord}"`).not.toContainText(staffWord);
       }
       await expect(theirs.region().getByText("Manage", { exact: true }), "a read-only board is kicked Manage").toHaveCount(0);

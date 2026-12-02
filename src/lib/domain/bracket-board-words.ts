@@ -32,6 +32,15 @@ export function levelAtTheLine(rows: ReadonlyArray<{ name: string; rank: number 
   return rows.filter((r) => r.rank === last.rank).map((r) => r.name);
 }
 
+/**
+ * THE RULES-CORRECT SENTENCE FOR STAFF (R11 gate, 30 Nov): the play-off for third is a match, and a match that is level after the
+ * last hole is not halved, it goes on a hole at a time until one player wins (Rules of Golf, match play: a tied match is extended).
+ * So the result staff enter is a winner, never "halved". Staff only: a player reads the golf, not the procedure, and the unit test
+ * pins that this sentence never reaches a player. This is the one place it is written.
+ */
+export const THIRD_PLACE_LEVEL_WORDS =
+  "It is a match, so if it is level after the last hole it goes on, a hole at a time, until one player wins; enter that player as the winner.";
+
 export interface ThirdPlaceFacts {
   /** The two beaten semi-finalists, once both semi-finals have a winner. */
   pairing: { a: string; b: string } | null;
@@ -52,6 +61,6 @@ export function thirdPlaceWords(f: ThirdPlaceFacts, who: { isStaff: boolean; mak
   }
   if (!f.pairing) return { pairing, lines: ["They play off for third once both semi-finals have a winner."] };
   if (!who.isStaff) return { pairing, lines: [f.card?.state === "under-way" ? "Play-off for third, under way." : "Play-off for third, to be played."] };
-  if (f.made) return { pairing, lines: ["The play-off is made. Its result goes in on Score entry."] };
-  return { pairing, lines: [`Make the play-off on ${who.makeOn}, then enter its result on Score entry.`] };
+  if (f.made) return { pairing, lines: ["The play-off is made. Its result goes in on Score entry.", THIRD_PLACE_LEVEL_WORDS] };
+  return { pairing, lines: [`Make the play-off on ${who.makeOn}, then enter its result on Score entry.`, THIRD_PLACE_LEVEL_WORDS] };
 }
