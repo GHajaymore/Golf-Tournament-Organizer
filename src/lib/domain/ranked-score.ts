@@ -1,4 +1,5 @@
-import { toParText } from "./index";
+// From `./stroke`, not the barrel: `LeaderboardTable` (client) imports this file, and the barrel is every rule in the app (B180).
+import { toParText } from "./stroke";
 
 /**
  * The one number a player is RANKED on, and what to call it.

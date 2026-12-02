@@ -45,13 +45,9 @@ import type { Family, NextAction, RoundNeed, StatusRound, TournamentStatus } fro
 export type TrackState = "done" | "now" | "held" | "todo";
 export type PhaseKey = "setup" | "draw" | "day" | "after";
 
-/** The words beside a stop: the state is said, never only coloured. */
-export const STATE_WORD: Record<TrackState, string> = {
-  done: "Done",
-  now: "Now",
-  held: "Needs you",
-  todo: "To do",
-};
+// `STATE_WORD` is written in `lifecycle-words.ts` (B180) so the menu does not download this state machine to draw it.
+import { STATE_WORD } from "./lifecycle-words";
+export { STATE_WORD };
 
 /**
  * What a golfer calls each phase (the UX Writer, 9 Nov): a knockout is drawn, a cup names its
@@ -382,8 +378,9 @@ export function cardPressOf(next: NextAction | null, job?: TournamentJob | null)
  */
 export const LIFECYCLE_STEPPER_ON = false;
 
-/** The preview's query: its own name, so it never collides with Rounds & formats' `?view=timeline`. */
-export const STEPPER_PREVIEW = "stepper";
+// Written in `preview-params.ts` (B180): `console-url.ts` needs the word without this file.
+import { STEPPER_PREVIEW } from "./preview-params";
+export { STEPPER_PREVIEW };
 
 /**
  * NO PARTIAL PREVIEWS IN PRODUCTION (Ajay, 14 Nov): there the preview's query draws the stepper

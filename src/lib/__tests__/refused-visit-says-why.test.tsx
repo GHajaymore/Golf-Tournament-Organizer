@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { DeniedNotice } from "@/components/DeniedNotice";
+import { deniedScreenNames } from "@/lib/nav";
 import { landingScreenFor } from "@/lib/roles";
 
 /**
@@ -26,7 +27,7 @@ import { landingScreenFor } from "@/lib/roles";
 
 const html = (query: string) => {
   params = new URLSearchParams(query);
-  return renderToStaticMarkup(createElement(DeniedNotice));
+  return renderToStaticMarkup(createElement(DeniedNotice, { names: deniedScreenNames() }));
 };
 
 describe("the landing screen after a refused visit", () => {
