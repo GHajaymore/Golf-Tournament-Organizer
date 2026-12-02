@@ -163,6 +163,7 @@ test("the secretary sets one player's strokes for one round, and a plus handicap
     await expect(line()).toContainText(`course handicap ${roster}`, { timeout: 20_000 });
     await expect(line()).not.toContainText("set for this round");
     await openEditor(page);
+    await expect(line(), "the reopened editor did not draw the roster figure").toContainText(`course handicap ${roster}`, { timeout: 20_000 });
     await expect(line()).not.toContainText("set for this round");
   });
 

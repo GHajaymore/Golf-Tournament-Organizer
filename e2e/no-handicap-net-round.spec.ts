@@ -108,8 +108,10 @@ test.describe("no handicap index in a net round", () => {
 
       // 4. The dashboard's What's next has no line for it.
       await page.goto(`/dashboard?bust=${Date.now()}`);
+      await expect(page.locator(".card-kicker", { hasText: "Tournament status" }), "the dashboard did not draw its Tournament status card").toBeVisible();
       await expect(page.getByText(/need(s)? strokes from you/)).toHaveCount(0);
       await page.goto(`/registration?bust=${Date.now()}`);
+      await expect(page.getByLabel("Player name"), "Entries did not draw its add-a-player form").toBeVisible();
       await expect(page.getByRole("note").filter({ hasText: "have no handicap index" })).toHaveCount(0);
     } finally {
       await context.close();

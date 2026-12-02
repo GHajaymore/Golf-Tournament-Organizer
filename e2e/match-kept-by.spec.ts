@@ -334,6 +334,8 @@ test("the organizer chooses stroke cards, and each player keeps their own ball w
       })
       .toBe("confirmed");
     await page.goto(`/entry?round=${encodeURIComponent(ids.taps)}&bust=${Date.now()}`);
+    // The nav is drawn on this screen only; its name is the wait (attached: a phone may fold it).
+    await expect(page.getByRole("navigation", { name: "Matches in this round" })).toBeAttached();
     await expect(page.getByRole("navigation", { name: "Matches in this round" })).not.toContainText("Awaiting approval");
     await expect(page.getByRole("group", { name: "Sign off this result" })).toHaveCount(0);
   });

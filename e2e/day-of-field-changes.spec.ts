@@ -151,6 +151,7 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     expect(after, "placing the late entrant moved somebody else").toEqual(before);
     // Placed, the flag goes.
     await entries(desk);
+    await expect(desk.getByLabel("Player name"), "Entries did not draw its add-a-player form").toBeVisible();
     await expect(desk.getByTestId("unplaced-flag")).toHaveCount(0);
 
     // ── a card comes in: the first card closes nothing (B152-b, the Golf Pro's Q2) ───────────────
@@ -227,6 +228,7 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     await prisma.stage.update({ where: { id: roundTwo.id }, data: { closedAt: new Date() } });
     await entries(desk);
     const fourthRow = desk.locator("tr", { hasText: LATE_FOURTH }).first();
+    await expect(fourthRow, "the late fourth entry is not on the Entries screen").toBeVisible();
     await expect(fourthRow.getByLabel(`Flight for ${LATE_FOURTH}`), "every round is closed, so no flight is offered").toHaveCount(0);
     await expect(fourthRow.getByText("Why not?")).toBeVisible();
     // Flights says why, and does not point at the door that refuses.

@@ -183,6 +183,7 @@ async function roundScreen(page: Page) {
   await page.goto(`/dashboard?bust=${Date.now()}`);
   await page.waitForURL(/\/entry/, { timeout: 30_000 });
   await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("heading", { level: 1, name: "The round" }), "the round screen has not drawn its heading").toBeVisible();
   const text = await page.locator("main").innerText();
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(wide, "the round screen scrolls sideways").toBeLessThanOrEqual(0);
@@ -553,6 +554,7 @@ test.describe("a casual round at the course", () => {
 
     await page.goto(`/group-games?bust=${Date.now()}`);
     await page.waitForLoadState("networkidle");
+    await expect(page.getByText(/10 skins actually won/).first(), "the money page has not drawn its skins line").toBeVisible();
     const text = await page.locator("main").innerText();
     expect(text, "the pot is still provisional with every card in").not.toMatch(/Provisional/);
     // Headings are capitals on screen — CSS, which innerText reports.
@@ -592,6 +594,7 @@ test.describe("a casual round at the course", () => {
     // The record of what was agreed, as the host reads it back under Export:
     // in dollars, named as the setup named it. It read "Skins at 1000c a head".
     await page.goto(`/reports?bust=${Date.now()}`);
+    await expect(page.getByText("Skins at $10.00 a head, 3 in").first(), "the change log has not drawn the skins line").toBeVisible();
     const log = await page.locator("main").innerText();
     expect(log).toContain("Skins at $10.00 a head, 3 in");
     expect(log, "money in the change log in raw cents").not.toMatch(/\d+c a head/);

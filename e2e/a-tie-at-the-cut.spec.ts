@@ -119,9 +119,11 @@ test("a tie on the cut line is settled the way the secretary chose, and nobody i
     await test.step("the next round's field is the leader and the draw's winner", async () => {
       expect(await roundTwoField(seeded.eventId)).toEqual(["Morven Aird", "Struan Cowie"]);
       await page.goto(`/foursomes?round=${seeded.roundTwo}&bust=${Date.now()}`);
+      await expect(page.getByRole("heading", { level: 1, name: /^Tee (sheet|times & draw)$/ }), "the tee sheet has not drawn").toBeVisible();
       await expect(page.getByText("The cut is waiting on a tie")).toHaveCount(0);
       // And the player the draw left out is now told so — after it was settled.
       await phone.goto(`/me/board?bust=${Date.now()}`);
+      await expect(phone.getByRole("heading", { level: 1, name: "Board", exact: true }), "the player's Board has not drawn").toBeVisible();
       await expect(phone.locator("main")).not.toContainText("nobody in the tie has missed the cut");
     });
 

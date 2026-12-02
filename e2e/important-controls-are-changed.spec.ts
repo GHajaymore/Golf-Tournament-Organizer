@@ -45,7 +45,6 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
 
     // ── Handicaps: Entries, the 9-hole / 18-hole choice beside the index ─────────────────────────
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const kind = page.getByLabel(new RegExp(`^Handicap index for ${first.name} `));
     await expect(kind).toHaveValue("18");
     await kind.selectOption("9");
@@ -59,7 +58,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
 
     // ── Money: the two stakes on Prizes, each saved when its box is left ──────────────────────────
     await page.goto(`/prizes?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel("Stake for Low gross"), "Prizes has not drawn the Low gross stake").toBeVisible();
     const stakeOf = (kindName: string) => prisma.sideGame.findFirst({ where: { eventId: f.eventId, stageId, kind: kindName }, select: { buyInCents: true } });
     expect(await stakeOf("low-gross"), "the fixture has no side game yet").toBeNull();
     const lowGross = page.getByLabel("Stake for Low gross");
@@ -75,7 +74,6 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
 
     // ── Entries: ticking a player selects, and removes nobody ────────────────────────────────────
     await page.goto(`/registration?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const tick = (name: string) => page.getByLabel(`Select ${name}`, { exact: true });
     await expect(tick(second.name), "the roster has not drawn its rows").toBeVisible();
     await expect(page.getByRole("button", { name: /Delete \d+ selected/ })).toHaveCount(0);
@@ -92,7 +90,6 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     const day = dayFromNow(0);
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", dates: "Saturday medal", startOn: day, endOn: day } });
     await page.goto(`/entry?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const picker = page.getByLabel("Player", { exact: true });
     await expect(picker).toBeVisible();
     await picker.selectOption(second.id);
@@ -108,7 +105,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     expect(JSON.parse((await cardOf(second.id))!.strokes)).toEqual(new Array(18).fill(4));
     // Read back: after a reload the picker's player still has the card.
     await page.goto(`/entry?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(picker, "Score entry has not drawn its player picker").toBeVisible();
     await picker.selectOption(second.id);
     if (await full.count()) await full.click();
     await expect(page.getByLabel("Hole 1, par 4")).toHaveValue("4");

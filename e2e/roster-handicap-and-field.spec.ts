@@ -183,6 +183,7 @@ test("a field entered before the club list existed is brought onto it, and nobod
     }
 
     await openMembers(page);
+    await expect(page.locator("tbody tr").filter({ hasText: NAMES[0] }).first(), "Members did not draw its rows").toBeVisible();
     await expect(page.getByText(/aren.t on the roster/), "the banner is still there after the field was added").toHaveCount(0);
     for (const name of NAMES.slice(0, 4)) await expect(page.locator("tbody tr").filter({ hasText: name }), `${name} is not on the roster once`).toHaveCount(1);
   } finally {
