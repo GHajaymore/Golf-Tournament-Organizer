@@ -178,6 +178,7 @@ test("deleting an announcement takes two taps, not one", async ({ page }) => {
   // are up”") — the bare title="Delete" this used to match was the defect.
   const del = posts.first().getByRole("button", { name: /^Delete “/ });
   await expect(del).toBeVisible();
+  await expect(del).toBeEnabled();
   await del.click();
 
   // The first tap ARMS. It must not have deleted anything.
@@ -206,7 +207,9 @@ test("posting without a title says why, rather than doing nothing", async ({ pag
 
   const before = await page.locator(".card").count();
   await page.locator("textarea.input").fill("First tee 9:30 after the frost delay.");
-  await page.getByRole("button", { name: /^post$/i }).click();
+  const post = page.getByRole("button", { name: /^post$/i });
+  await expect(post).toBeEnabled();
+  await post.click();
 
   // The message names what a title is FOR. An organizer who put the notice in
   // the message field has not forgotten a box; they need telling why the app
@@ -292,6 +295,7 @@ test("the settings save follows you once there is something to save", async ({ p
 
   // Change the first thing in the block, which is the furthest from the save.
   const blind = scoring.getByRole("radio", { name: /organizers only/i }).first();
+  await expect(blind).toBeEnabled();
   await pressRadio(blind);
 
   await expect(page.getByText("Unsaved changes to players & scoring")).toBeVisible();
