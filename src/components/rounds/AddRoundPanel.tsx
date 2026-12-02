@@ -4,18 +4,31 @@ import { useState, useTransition } from "react";
 import { addFormatFor, formatChoicesFor } from "@/lib/domain/round-choices";
 import { addStage } from "@/app/actions/tournament";
 import { INTERVAL_OPTIONS, roundDates, shortDate } from "@/lib/domain/round-dates";
-import { STAGE_TYPE_INFO, stageTypeInfo, addRoundConsequence, isStructuralStage, MAX_ROUNDS_AT_ONCE, type StageTypeKey } from "@/lib/stage-types";
+import { STAGE_TYPE_INFO, stageTypeInfo, addRoundConsequence, isStructuralStage, isHeadToHead, MAX_ROUNDS_AT_ONCE, type StageTypeKey } from "@/lib/stage-types";
 import { Icon } from "@/components/Icon";
 import { useFormatting } from "@/components/CurrencyProvider";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { InfoOrFace } from "@/components/setup/InfoOrFace";
+import { StandingsOverPick } from "@/components/rounds/StandingsOverPick";
+import { standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
+import { isStablefordFormat } from "@/lib/domain/week-basis";
 
 /**
  * THE ROUND BUILDER, "Add a round" (R4, the move): what kind of round, how many, the format, the holes and the first day,
  * lifted from `StagesClient` so the redesigned Rounds screen draws the same builder. It owns its own state; the screen
  * hears of a new round through `onAdded`.
  */
-export function AddRoundPanel({ roundCount, onAdded, redesign }: { roundCount: number; onAdded: (stageId: string) => void; redesign: boolean }) {
+/**
+ * `standingsOver` (B152-c): what the event has saved for "one competition or a season" (`saved`, "" when never asked), whether it keeps a
+ * league table (`seasonOnly`) and the last round's day (`lastDay`, for a round added singly). Absent where the page does not say.
+ */
+export interface StandingsAsk {
+  saved: string;
+  seasonOnly: boolean;
+  lastDay: string;
+}
+
+export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: { roundCount: number; onAdded: (stageId: string) => void; redesign: boolean; standingsOver?: StandingsAsk }) {
   const { locale } = useFormatting();
 
   /**
@@ -93,6 +106,20 @@ export function AddRoundPanel({ roundCount, onAdded, redesign }: { roundCount: n
   // What the select shows and Add sends: asked of the kind each render, never read back from
   // `bulkFormat` alone, so a chosen kind cannot be left with a format that is not among its options.
   const addFormat = addFormatFor(newType, bulkFormat);
+
+  /**
+   * ONE COMPETITION OR A SEASON (B152-c, QA ruling of 30 Nov 2026), asked here for Stableford rounds when the event will
+   * hold more than one and has not answered yet. PREFILLED, at no extra press, from the cadence the person has already
+   * given: every week or fortnight is a season, the same or the next day is one competition (`standingsOverFor`); a round
+   * added singly takes the gap from the round before it. Where there is no cadence to read (no first day) nothing is
+   * ticked and the event stays unasked, which is what the board always did. What is stored is what was shown here.
+   */
+  const asks =
+    !!standingsOver && standingsOver.saved === "" && !!newType && !isHeadToHead(newType) && isStablefordFormat(addFormat) && roundCount + howMany > 1;
+  const prefill: "" | "competition" | "season" =
+    !asks ? "" : howMany > 1 ? (startDate ? standingsOverFor(interval) : "") : (standingsOverForGap(standingsOver?.lastDay ?? "", startDate) ?? "");
+  const [standingsPicked, setStandingsPicked] = useState<"" | "competition" | "season">("");
+  const standingsShown = standingsPicked || prefill;
 
   const pickType = (t: StageTypeKey) => {
     setNewType(t);
@@ -382,6 +409,8 @@ export function AddRoundPanel({ roundCount, onAdded, redesign }: { roundCount: n
                   holes: bulkHoles,
                   startDate: startDate || undefined,
                   intervalDays: interval,
+                  // What was SHOWN is what is stored (B152-c); "" says nothing was asked.
+                  standingsOver: asks ? standingsShown : "",
                 });
                 // The Par plan's seven-day window, said beside the button.
                 if (res?.error) {
@@ -390,6 +419,7 @@ export function AddRoundPanel({ roundCount, onAdded, redesign }: { roundCount: n
                 }
                 setHowMany(1);
                 setStartDate("");
+                setStandingsPicked("");
                 if (res?.id) {
                   onAdded(res.id);
                 }
@@ -407,6 +437,15 @@ export function AddRoundPanel({ roundCount, onAdded, redesign }: { roundCount: n
                 : `Add ${howMany} ${stageTypeInfo(newType).label.toLowerCase()}s`}
           </button>
         </div>
+        {asks && (
+          <StandingsOverPick
+            name="standings-over-add"
+            value={standingsShown}
+            seasonOnly={standingsOver?.seasonOnly ?? false}
+            disabled={pending}
+            onChange={setStandingsPicked}
+          />
+        )}
         {addRefused && (
           <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }}>
             {addRefused} <a href="/organization#plan">See plans</a>
