@@ -257,7 +257,7 @@ describe("console form controls are named", () => {
 
   it("Commentary, for staff who can post", async () => {
     const { CommentaryPanel } = await import("@/components/CommentaryPanel");
-    const html = render(<CommentaryPanel items={[]} canPost aiAvailable={false} />);
+    const html = render(<CommentaryPanel items={[]} canPost aiAvailable={false} meteredTier="Eagle" />);
     expect(html).toContain("<textarea");
     expect(unnamedControls(html)).toEqual([]);
   });

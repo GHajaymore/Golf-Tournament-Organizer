@@ -5716,7 +5716,7 @@ describe("locked metered features", () => {
     // Different treatment on purpose: this one is a single button inside a
     // panel that still works, so it greys out rather than replacing anything.
     const { CommentaryPanel } = await import("@/components/CommentaryPanel");
-    const html = render(<CommentaryPanel items={[]} canPost aiAvailable={false} />);
+    const html = render(<CommentaryPanel items={[]} canPost aiAvailable={false} meteredTier="Eagle" />);
     expect(html).toContain("AjAi draft");
     expect(html).toContain("disabled");
     // The whole sentence, including what to do instead — the same standard the
@@ -5742,7 +5742,7 @@ describe("locked metered features", () => {
         />,
       ),
     ).toContain("Read from a photo");
-    expect(render(<CommentaryPanel items={[]} canPost />)).not.toContain("On the paid plan");
+    expect(render(<CommentaryPanel items={[]} canPost meteredTier="Eagle" />)).not.toContain("On the paid plan");
   });
 
   it("offers one reading for the whole card when more than one player is on it", async () => {
