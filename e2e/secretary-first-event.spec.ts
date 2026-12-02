@@ -785,6 +785,9 @@ test.describe("@redesign", () => {
         await box.getByLabel("Last day (if more than one)").fill(addDays(day, 1));
         await box.getByRole("button", { name: "Create the copy" }).click();
         await page.waitForURL(/\/dashboard/, { timeout: 60_000 });
+        await expect
+          .poll(() => prisma.event.count({ where: { organizationId: club.orgId, name: copyName } }), { timeout: 30_000, message: "the copy was not made" })
+          .toBe(1);
         await page.reload();
         await page.getByRole("heading", { level: 1 }).first().waitFor({ state: "visible" });
         const made = await prisma.event.findFirstOrThrow({
