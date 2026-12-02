@@ -72,7 +72,7 @@ import { clubNameClash, golfTermsForEvent, organizationForNewEvent, settingsForN
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { effectiveAccess } from "@/lib/services/access";
-import { refusalFor, fieldCapFor, seatRefusalFor } from "@/lib/services/limits";
+import { refusalFor, fieldCapFor, fieldAddRefusal, fieldCapRefusal, seatRefusalFor } from "@/lib/services/limits";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
 import { dayAtClubForEvent, clubDayForEvent } from "@/lib/services/club-clock";
@@ -767,6 +767,12 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   // and this confirmed an eleventh player past a ten-player cap (2026-09-30).
   const capacity = await fieldLimitFor(event);
   const unlimited = capacity <= 0; // 0 = open / unlimited field
+  // THE ONE CAP RULE (B178), before anything is written: over the plan's field cap the press says so and
+  // makes no entry. A reserve is the deliberate way onto the waiting list and takes no place in the field.
+  if (!reserve) {
+    const overCap = await fieldAddRefusal(event, 1);
+    if (overCap) return { ok: false, error: overCap };
+  }
   // Entering someone in a tournament is also how they join the club roster —
   // so the club list is never a separate chore an organizer has to remember.
   const memberId = await upsertMember(
@@ -1404,6 +1410,9 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
   if (refused) return { ok: false, error: refused };
   const read = await readEntryList(eventId, event, csv, {});
   if ("error" in read) return { ok: false, error: read.error };
+  // Said at Check the list, not only at Import: the same cap rule the import asks (B178).
+  const overCap = await fieldAddRefusal(event, read.plan.filter((p) => !p.skip).length);
+  if (overCap) return { ok: false, error: overCap };
   return {
     ok: true,
     rows: read.plan.map((p) => {
@@ -1441,6 +1450,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   const read = await readEntryList(eventId, event, csv, choices);
   if ("error" in read) return { imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: read.error };
   const { table, plan } = read;
+  // THE ONE CAP RULE (B178): the whole file or none of it, before a row is written.
+  const overCap = await fieldAddRefusal(event, plan.filter((p) => !p.skip).length);
+  if (overCap) return { imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: overCap };
 
   /**
    * AN ENTRY WITHOUT AN EMAIL TURNS ROUND CODES ON, rather than being refused
@@ -1777,14 +1789,13 @@ export async function applyManualCount(target: number, force = false): Promise<R
   // this pads the field with placeholder players, and quietly making fewer
   // than asked would leave the organizer counting names to find out why.
   const owner = await prisma.event.findUnique({ where: { id: eventId }, select: { organizationId: true } });
-  const cap = owner ? await fieldCapFor(owner.organizationId) : null;
-  if (cap !== null && t > cap) {
-    return { ok: false, error: `Your plan holds up to ${cap} players in a tournament. Upgrade for a bigger field.` };
-  }
   const confirmed = await prisma.player.findMany({
     where: { eventId, status: "confirmed" },
     orderBy: { seed: "asc" },
   });
+  // THE ONE CAP RULE (B178): the field this makes is `t`, whatever it takes to make it.
+  const overCap = owner ? await fieldCapRefusal(owner.organizationId, t, confirmed.length) : null;
+  if (overCap) return { ok: false, error: overCap };
 
   if (confirmed.length > t) {
     // Trim excess to the waitlist (highest seeds first).

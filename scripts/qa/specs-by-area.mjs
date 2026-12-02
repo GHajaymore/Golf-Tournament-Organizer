@@ -209,6 +209,8 @@ export const AREAS = {
       // B137-b: a refused add says why and never "Saved"; the next one that works says Saved.
       "e2e/refused-entry-never-says-saved.spec.ts",
       "e2e/import-marks-member-or-guest.spec.ts",
+      // B178: the plan's last place is refused at the press (words, nothing written), not queued.
+      "e2e/the-eleventh-on-par-is-refused-at-the-press.spec.ts",
     ],
     // Members enter from their own phones in the society's Stableford.
     scenarios: ["a"],

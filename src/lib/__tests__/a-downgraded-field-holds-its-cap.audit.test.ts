@@ -64,6 +64,10 @@ async function tenConfirmed() {
 }
 const statusOf = async (email: string) =>
   (await prisma.player.findFirst({ where: { eventId, email }, select: { status: true } }))?.status;
+const waiting = (n: number) =>
+  prisma.player.create({
+    data: { eventId, name: `${TAG} Waiting ${n}`, email: `zz-downgrade-${n}@example.invalid`, phone: `+1 202 555 01${60 + n}`, status: "waitlisted", seed: n },
+  });
 const confirmed = () => prisma.player.count({ where: { eventId, status: "confirmed" } });
 
 beforeAll(async () => {
@@ -110,20 +114,25 @@ describe("a Par field keeps its cap when the stored capacity says unlimited", ()
     expect(view!.spotsLeft).toBe(0);
   });
 
-  it("'Add someone new' waitlists the eleventh", async () => {
+  // B178: a staff add past the plan's cap is REFUSED at the press and writes nothing (it used to waitlist
+  // the person quietly, so they were on Entries and on no card). `a-plan-cap-is-one-rule-at-every-door`
+  // holds every door; these two keep the downgrade case.
+  it("'Add someone new' is refused the eleventh, and writes nothing", async () => {
     const r = await addSignup({ name: `${TAG} Eleventh`, handicap: 12, email: "zz-downgrade-11@example.invalid", phone: "+1 202 555 0171" });
-    expect(r.ok).toBe(true);
-    expect(await statusOf("zz-downgrade-11@example.invalid")).toBe("waitlisted");
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/holds up to 10 players/);
+    expect(await statusOf("zz-downgrade-11@example.invalid")).toBeUndefined();
     expect(await confirmed()).toBe(10);
   });
 
-  it("the entry CSV import waitlists every row past ten", async () => {
+  it("the entry CSV import is refused whole past ten", async () => {
     const r = await importCsvSignups(
       "name,email,phone,handicap\n" +
         `${TAG} Twelfth,zz-downgrade-12@example.invalid,+1 202 555 0172,10\n` +
         `${TAG} Thirteenth,zz-downgrade-13@example.invalid,+1 202 555 0173,20\n`,
     );
-    expect(r.imported).toBe(2);
+    expect(r.imported).toBe(0);
+    expect(r.error).toMatch(/holds up to 10 players/);
     expect(await confirmed()).toBe(10);
   });
 
@@ -152,11 +161,9 @@ describe("a Par field keeps its cap when the stored capacity says unlimited", ()
  */
 describe("a Par field moved up a tier", () => {
   it("lets the waiting list in when the owner moves the club to Eagle", async () => {
-    await importCsvSignups(
-      "name,email,phone,handicap\n" +
-        `${TAG} Twelfth,zz-downgrade-12@example.invalid,+1 202 555 0172,10\n` +
-        `${TAG} Thirteenth,zz-downgrade-13@example.invalid,+1 202 555 0173,20\n`,
-    );
+    // Two who queued behind the ten (a public sign-up waits; only a staff add is refused).
+    await waiting(12);
+    await waiting(13);
     expect(await confirmed(), "Par holds ten").toBe(10);
     const r = await setClubPlan(`${TAG} Society`, "club");
     expect(r.ok).toBe(true);
@@ -167,7 +174,7 @@ describe("a Par field moved up a tier", () => {
   it("CONTROL: a field the organizer chose to keep small stays small", async () => {
     await prisma.event.update({ where: { id: eventId }, data: { capacity: 10 } });
     try {
-      await importCsvSignups(`name,email,phone,handicap\n${TAG} Twelfth,zz-downgrade-12@example.invalid,+1 202 555 0172,10\n`);
+      await waiting(12);
       await setClubPlan(`${TAG} Society`, "club");
       expect(await confirmed()).toBe(10);
     } finally {

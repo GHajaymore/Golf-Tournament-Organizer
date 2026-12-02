@@ -21,6 +21,7 @@ import { HONOURS_LOCKED } from "@/lib/plans";
 import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords } from "@/lib/csv";
 import { parseHandicapInput, parseHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
+import { fieldAddRefusal } from "@/lib/services/limits";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
 
@@ -576,9 +577,8 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
   const agg = await prisma.player.aggregate({ where: { eventId }, _max: { seed: true } });
   let seed = (agg._max.seed ?? 0) + 1;
   // The organizer's capacity, tightened to the tier's field cap when the owner
-  // has enforcement on (a no-op otherwise). Members over the cap waitlist by the
-  // same rule as any full field, so adding the whole club never silently
-  // exceeds the tier — it queues the overflow instead.
+  // has enforcement on (a no-op otherwise). Past the PLAN's cap nothing is entered (`fieldAddRefusal`,
+  // below); the waiting list here is the organizer's own limit being full.
   const capacity = await fieldLimitFor(event);
   const unlimited = capacity <= 0;
 
@@ -591,6 +591,20 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
   // The same answer the roster picker shows beside each member before the tick
   // — see `entryContactNeeds` and `contactGap`.
   const needs = await entryContactNeeds(event);
+
+  /**
+   * THE ONE CAP RULE (B178), before a row is written: the members this press would actually enter (not
+   * already in, not skipped for a missing mobile) must fit the plan's field. Over it, none are entered and
+   * the secretary is told how many fit. This queued the overflow on the waiting list instead, and a member
+   * on that list was on Entries and on no card, tee sheet or scoreboard.
+   */
+  const wouldEnter = members.filter(
+    (m) => !(takenIds.has(m.id) || (m.email && takenEmails.has(m.email))) && contactGap(m, needs) !== "mobile",
+  ).length;
+  const overCap = await fieldAddRefusal(event, wouldEnter);
+  if (overCap) {
+    return { ok: false, error: overCap, added: 0, waitlisted: 0, skipped: 0, needContact: [], needPhone: [], noEmailYet: [] };
+  }
 
 
   for (const m of members) {
