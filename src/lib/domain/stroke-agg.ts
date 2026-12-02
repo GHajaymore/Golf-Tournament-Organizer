@@ -323,16 +323,28 @@ export function chargedHoles(
  * holes it owes (`holesOwed`, `holesToComplete`). That is every no-return — a late entrant placed for the remaining rounds,
  * a player ill on day one — and never a disqualification. His played rounds still place him in each round's own result.
  *
- * Stableford and league boards are NOT unranked here (null): a missed week costs the points it was worth (`chargedHoles`).
- * B152-c gives a non-league Stableford the same rule for a round with no card at all.
+ * STABLEFORD, ONE COMPETITION ONLY (B152-c, the Golf Pro's Q1 ruling of 29 Nov 2026, amended by the QA ruling of 30 Nov):
+ * Rule 21.1 makes Stableford a form of stroke play whose winner completes ALL rounds with the most points, so where the
+ * Committee has said the rounds are ONE competition (`everyRoundCounts`, the stored `Event.standingsOver`), a player with
+ * NO CARD AT ALL for a closed round holds no total and no place, as in stroke play. A round never started is not a round
+ * of zero points: zero belongs to a HOLE that was played and not holed out. A SHORT card stays ranked (each hole without a
+ * score is a hole of zero points, Rule 21.1), so the line is "no hole with a score", not "fewer holes than the round owes".
+ *
+ * A SEASON, OR AN EVENT NEVER ASKED, keeps its table: weeks not played are "not played", the player stays in it and Played
+ * tells the story (`chargedHoles`). This reads NOTHING about the event but that answer: never the kind word (`playKind` is
+ * copy only, `play-kind.ts`), the league table or the weekly sign-up. A STROKE board is unranked by this for a short card
+ * or no card whatever the setting (it always was; strokes cannot be summed over a missed week).
  *
  * REQUIRED options, no default basis: a caller that forgets says which board it is.
  */
 export function noReturnRound(
   a: Pick<StrokeAgg, "holesPlayedByStage">,
   closedRounds: readonly { id: string; holesOwed: number }[],
-  opts: { stableford: boolean; league: boolean },
+  opts: { stableford: boolean; everyRoundCounts: boolean },
 ): string | null {
-  if (opts.stableford) return null;
+  if (opts.stableford) {
+    if (!opts.everyRoundCounts) return null;
+    return closedRounds.find((r) => (a.holesPlayedByStage.get(r.id) ?? 0) === 0)?.id ?? null;
+  }
   return closedRounds.find((r) => (a.holesPlayedByStage.get(r.id) ?? 0) < r.holesOwed)?.id ?? null;
 }

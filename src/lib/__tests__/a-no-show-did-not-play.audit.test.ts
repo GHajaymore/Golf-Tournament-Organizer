@@ -107,7 +107,7 @@ describe("the same no-show on a Stableford round (grid cell T49)", () => {
    * Stableford, and Dan read "not started" under FINAL. The words are named
    * now; the ranking rule is untouched.
    */
-  it("names the round he did not play, and still ranks the players who did", async () => {
+  it("names the round he did not play, and still ranks the players who did (and since B152-c leaves HIM unranked)", async () => {
     await prisma.stage.update({ where: { id: stageId }, data: { format: "Stableford", scoringBasis: "net" } });
     try {
       const rows = standingRows((await loadEventState(eventId))!);

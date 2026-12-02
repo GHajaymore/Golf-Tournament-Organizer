@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { remainingOnlyWords } from "@/lib/domain/field-change";
 
 /**
  * A LATE ENTRANT IS PLACED IN A FLIGHT WHILE ROUND 1 IS BEING PLAYED (B152-a), against real rows.
@@ -43,9 +44,8 @@ async function cleanup() {
 
 const STROKES = JSON.stringify([4, 5, 4, ...new Array(15).fill(null)]);
 
-/** The Golf Pro's sentences, written out as a secretary reads them (never taken from the code under test). */
-const REMAINING_ONLY =
-  "Round 1 is finished. A late entrant has missed it. They can play the rounds left, for each round’s own result. They have no total, so no cut or overall place.";
+/** The door's sentence, asked of the function that writes it: this pins that the press is refused with it, not the words. */
+const REMAINING_ONLY = remainingOnlyWords(["Round 1"]);
 const CUT_MADE = "The cut after Round 1 is made. Nobody can be placed now. They stay in the field with no flight.";
 /** A full card of `total` strokes on a par 72: fours, with the strokes over spread from the first hole on. */
 const fullCard = (total: number) => JSON.stringify(Array.from({ length: 18 }, (_, i) => 4 + (i < total - 72 ? 1 : 0)));
@@ -61,13 +61,14 @@ interface Made {
 }
 
 /** A launched medal: three rounds, two flights, three placed players with a Round 1 card each, one unplaced late entrant. */
-async function medal(over: { status?: string; stages?: { type: string; format: string }[]; teePolicy?: string } = {}): Promise<Made> {
+async function medal(over: { status?: string; stages?: { type: string; format: string }[]; teePolicy?: string; standingsOver?: string } = {}): Promise<Made> {
   const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" }, select: { id: true } });
   const event = await prisma.event.create({
     data: {
       organizationId: org.id, name: `${TAG} event`, status: over.status ?? "live", shape: "tournament", format: "stroke",
       formationRule: "balanced", dates: "", course: "", city: "", address: "", regDeadline: "", capacity: 0,
       teePolicy: over.teePolicy ?? "own",
+      standingsOver: over.standingsOver ?? "",
       shareToken: randomBytes(12).toString("hex"), registrationToken: randomBytes(8).toString("hex"),
     },
     select: { id: true },
@@ -370,7 +371,7 @@ describe("a late entrant placed for the REMAINING rounds (B152-b)", () => {
     }
   }, 60000);
 
-  it("(b3) the remaining-rounds press is refused where nobody has missed a round, and in Stableford until its sink is ready", async () => {
+  it("(b3) the remaining-rounds press is refused where nobody has missed a round, and in Stableford it is open like stroke play (B152-c)", async () => {
     await cleanup();
     const open = await medal({ stages: [INDIVIDUAL, INDIVIDUAL] });
     try {
@@ -380,15 +381,38 @@ describe("a late entrant placed for the REMAINING rounds (B152-b)", () => {
     } finally {
       await cleanup();
     }
-    const stableford = await medal({ stages: [{ type: "Stroke Play Round", format: "Stableford" }, { type: "Stroke Play Round", format: "Stableford" }] });
+    const stableford = await medal({ standingsOver: "competition", stages: [{ type: "Stroke Play Round", format: "Stableford" }, { type: "Stroke Play Round", format: "Stableford" }] });
     try {
       await closedRoundOne(stableford);
-      const says = "A Stableford late entrant must play every round. Round 1 is finished.";
-      expect(await placeInFlight(stableford.late, stableford.flightB, true)).toEqual({ ok: false, error: says });
-      expect(await placeInFlight(stableford.late, stableford.flightB)).toEqual({ ok: false, error: says });
-      expect(await groupOf(stableford.late)).toBeNull();
+      // B152-c lifted the interim refusal: Stableford places for the remaining rounds as stroke play does, the ordinary press
+      // is refused in the same words, and the sink gives him no total and no place (F5: no flight place for a no-return).
+      expect(await placeInFlight(stableford.late, stableford.flightB)).toEqual({ ok: false, error: REMAINING_ONLY });
+      expect(await placeInFlight(stableford.late, stableford.flightB, true)).toMatchObject({ ok: true });
+      expect(await groupOf(stableford.late)).toBe(stableford.flightB);
+      await prisma.scorecard.create({ data: { eventId: stableford.eventId, stageId: stableford.stageIds[1], playerId: stableford.late, strokes: fullCard(72), status: "approved" } });
+      const him = await rowOf(stableford.eventId, stableford.late);
+      expect([him!.ranked, him!.rank, him!.missedRound]).toEqual([false, 0, "Round 1"]);
     } finally {
       await cleanup();
     }
   }, 60000);
+
+  // The same placement under each of the Committee's other answers (QA ruling of 30 Nov 2026): a season, and an event that
+  // was never asked, rank the joiner on the weeks played; one competition (above) does not.
+  for (const answer of ["season", ""] as const) {
+    it(`(b4) a Stableford whose standingsOver is "${answer}": placed for the remaining rounds he is RANKED on the weeks he plays, and the round he missed is named`, async () => {
+      await cleanup();
+      const f = await medal({ standingsOver: answer, stages: [{ type: "Stroke Play Round", format: "Stableford" }, { type: "Stroke Play Round", format: "Stableford" }] });
+      try {
+        await closedRoundOne(f);
+        expect(await placeInFlight(f.late, f.flightB, true)).toMatchObject({ ok: true });
+        await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageIds[1], playerId: f.late, strokes: fullCard(72), status: "approved" } });
+        const him = await rowOf(f.eventId, f.late);
+        expect([him!.ranked, him!.missedRound]).toEqual([true, "Round 1"]);
+        expect(him!.rank, "ranked, so a place").toBeGreaterThan(0);
+      } finally {
+        await cleanup();
+      }
+    }, 60000);
+  }
 });
