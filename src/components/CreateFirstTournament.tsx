@@ -7,6 +7,7 @@ import { templateFor, DEFAULT_TEMPLATE_KEY } from "@/lib/tournament-templates";
 import { TOURNAMENT_SHAPES, type TournamentShape } from "@/lib/tournament-shape";
 import { retentionNotice, planFor } from "@/lib/plans";
 import { ClubNameField } from "./create/ClubNameField";
+import { JoinAsks } from "./create/JoinAsks";
 import { NamesakeAsk } from "./create/NamesakeAsk";
 import { RetentionNotice } from "./create/RetentionNotice";
 import { Icon } from "./Icon";
@@ -509,28 +510,7 @@ export function CreateFirstTournament({
           Never a reason not to carry on: the create form below stays exactly
           as it was. A secretary who reads email on Sunday must not be able to
           stop somebody running a tournament on Thursday. */}
-      {asks.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {asks.map((ask) => (
-            <p key={`${ask.outfit}-${ask.status}`} className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-              {ask.status === "pending" ? (
-                <>
-                  <Icon name="clock" /> You asked <b>{ask.outfit}</b> to add you{" "}
-                  {ask.asked}. No answer yet — you can still set one up of your own below.
-                </>
-              ) : ask.status === "approved" ? (
-                <>
-                  <Icon name="check" /> <b>{ask.outfit}</b> added you. Their tournaments are in the list above.
-                </>
-              ) : (
-                <>
-                  <Icon name="x" /> <b>{ask.outfit}</b> said no. Set up your own below, or ask them directly.
-                </>
-              )}
-            </p>
-          ))}
-        </div>
-      )}
+      <JoinAsks asks={asks} />
 
       {/* ── Asking them to add you ────────────────────────────────────────
           The warning above names who runs the outfit and says "ask them to add
