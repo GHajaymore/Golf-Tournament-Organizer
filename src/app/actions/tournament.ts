@@ -5457,7 +5457,8 @@ export async function createEventFromAnswers(input: {
     // The club it will be filed under, for its day and its golf. A club that is not this person's is refused inside
     // `createTournament` (`organizationForNewEvent`); here it only decides which words and which "today".
     const mine = await organizationsForOrganizer(session.email);
-    const clubId = chosenOrganizationId ? mine.find((o) => o.id === chosenOrganizationId)?.id : mine[0]?.id;
+    // A club that is not theirs falls to their first, which is where the writer files it (`organizationThisEventWouldJoin`).
+    const clubId = (chosenOrganizationId && mine.find((o) => o.id === chosenOrganizationId)?.id) || mine[0]?.id;
     const club = clubId
       ? await prisma.organization.findUnique({ where: { id: clubId }, select: { timeZone: true, country: true, golfTerms: true } })
       : null;
@@ -5849,14 +5850,17 @@ async function createTournament(
     /**
      * A ROUND WITH NO DAY TAKES THE ONE THE APP PROPOSES (R5, the same rule as R4c's add): `proposedRoundDays` at its place
      * among the playing rounds, written HERE and never at read, and only where the event has a first day. A round the caller
-     * dated keeps its day; a knockout round has no day field and is left as it was. Calendar days only, so no clock moves it.
+     * dated keeps its day; a bracket stage is NOT dated here (its matches are arranged over weeks, and "Bracket Stage" is a
+     * playing round to `isPlayingRound`, so it is excluded by name): the old door's knockout stores "" exactly as it always did.
+     * Calendar days only, so no clock moves it.
      */
-    const playing = plannedRounds.filter((r) => isPlayingRound(r.type)).length;
+    const dated = (type: string) => isPlayingRound(type) && !(KNOCKOUT_STAGE_TYPES as readonly string[]).includes(type);
+    const playing = plannedRounds.filter((r) => dated(r.type)).length;
     const proposed = startOn ? proposedRoundDays(startOn, endOn, playing, input.weeklyRounds === true) : [];
     let playingSoFar = 0;
     const dayOf = (r: (typeof plannedRounds)[number]) => {
       const given = cleanIsoDate(r.playedOn);
-      if (!isPlayingRound(r.type)) return given;
+      if (!dated(r.type)) return given;
       const proposedDay = proposed[playingSoFar++] ?? "";
       return given || proposedDay;
     };
