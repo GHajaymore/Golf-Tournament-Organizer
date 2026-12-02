@@ -284,8 +284,11 @@ test.describe("@redesign", () => {
       await page.reload();
       await expect(page.locator("[data-rounds-screen]")).toBeVisible();
       await expect(screen.dayInput("Round 3"), "the stored day did not survive a reload").toHaveValue(last);
-      // The day is stored, so nothing offers to store it: no "Use the default" on Round 3 (the mark beside it, if drawn, is the
-      // mark of a day that equals the proposal, `markOf`; it is not an unset day).
+      // The app proposed this day and the club never chose it, so the mark is true: Default (`markOf`).
+      const dayMark = screen.column("Round 3").locator('[data-setup-field="Day"] [data-mark="default"]');
+      await expect(dayMark, "the day equals the proposal and says so").toBeVisible();
+      await expect(dayMark).toHaveText("Default");
+      // The day is stored, so nothing offers to store it again.
       await expect(screen.column("Round 3").getByRole("button", { name: /Use the default/ })).toHaveCount(0);
     } finally {
       await dropClub(mark);
