@@ -263,4 +263,13 @@ describe("the keeper's own smooth scroll is not mistaken for the person's", () =
     settleScroll();
     expect(visible(), "the refusal was left below the fold after the buttons wrapped").toBe(true);
   });
+
+  it("flush on the fold by a fraction of a pixel (ratio 0.97) is not a person scrolling: the later wrap is still answered", () => {
+    bringIntoView(smoothAware as unknown as HTMLElement);
+    observers[0].report(0.97); // run 46832475155: sub-pixel, not whole, place on the page unchanged
+    expect(observers[0].disconnected, "a refusal flush on the fold ended the watch").toBe(false);
+    pageTop += 40; // "Cancel" wraps
+    observers[0].report(0);
+    expect(visible(), "the refusal was left below the fold after a flush first report").toBe(true);
+  });
 });

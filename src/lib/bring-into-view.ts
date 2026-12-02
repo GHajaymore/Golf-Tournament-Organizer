@@ -53,6 +53,14 @@ export const THE_PERSON_MOVES = ["wheel", "touchstart", "keydown", "pointerdown"
  * value that overrides the page's own, so the keeper's scroll has landed before it listens.
  */
 const INSTANT: ScrollIntoViewOptions = { block: "nearest", behavior: "instant" };
+/**
+ * WHOLE IS 90%, NOT 100% (B177-d, second measurement: run 46832475155, 7 of 20 repeats still red WITH "instant"). A
+ * refusal scrolled to the fold sits flush on it, and its bottom edge is a fraction of a pixel past it (a 13px line is
+ * not a whole number of pixels, scrollY is): ratio 0.97, "not whole", place on the page unchanged, so the first
+ * report read as "somebody scrolled" and ended the watch; and with one threshold at 1 a drop from 0.97 to 0 crosses
+ * none, so the observer would not have reported it at all. Thresholds now sit below 1 too.
+ */
+const WHOLE = 0.9;
 
 export function bringIntoView(el: HTMLElement | null): void | (() => void) {
   if (!el) return;
@@ -66,14 +74,14 @@ export function bringIntoView(el: HTMLElement | null): void | (() => void) {
   };
   const io = new IntersectionObserver(
     ([entry]) => {
-      if (!entry || entry.intersectionRatio >= 1) return;
+      if (!entry || entry.intersectionRatio >= WHOLE) return;
       const now = el.getBoundingClientRect().top + window.scrollY;
       if (Math.abs(now - onPage) < 1) return stop(); // the page was SCROLLED (by anybody): leave it there
       if (++returns > MOST_RETURNS) return stop();
       onPage = now;
       el.scrollIntoView(INSTANT); // the page MOVED under it: bring it back, the least
     },
-    { threshold: [1] },
+    { threshold: [0, 0.25, 0.5, WHOLE, 1] },
   );
   const timer = window.setTimeout(stop, SETTLE_MS);
   function stop() {
