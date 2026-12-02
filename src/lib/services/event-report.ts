@@ -25,7 +25,7 @@ import { finalReport, recapParagraphs, type FinalReport } from "./final-report";
 import { TEAM_SESSION } from "./cup";
 import { isMatch } from "../tournament-shape";
 import { roundLabel } from "../domain/round-label";
-import { rankedScore, unitIsNet } from "../domain/ranked-score";
+import { holdsNoOverallTotal, rankedScore, unitIsNet } from "../domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "../domain/shared-position";
 import { placeTexts } from "../domain/flight-places";
 import { pairTotalPlaces } from "../domain/pair-totals";
@@ -448,7 +448,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       : !basis.isStroke
         ? [String(r.played), r.pts]
         : basis.isStableford
-          ? [String(r.points), String(r.gross), ...thru]
+          ? [holdsNoOverallTotal(r) ? "" : String(r.points), String(r.gross), ...thru]
           : [String(r.gross), String(r.net), rankedScore(r, basis).text, ...thru];
     return {
       place: reportPlace(r, shared),

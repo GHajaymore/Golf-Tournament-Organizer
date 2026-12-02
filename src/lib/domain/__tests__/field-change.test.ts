@@ -570,15 +570,15 @@ describe("late entries close at Round 1's last published tee time, by the club's
     expect(v.ok ? "" : v.says).toMatch(/^Late entries are closed\. Round 2 has scores, so Round 1 is over\./);
   });
 
-  it("a later round with scores names Score entry in stroke play, and not in Stableford, where closing leads to a second refusal (B158)", () => {
+  it("a later round with scores names Score entry in stroke play and in Stableford alike (B152-c)", () => {
     const rounds = [{ label: "Round 1", closed: false, hasResult: true, cutFed: false }, { label: "Round 2", closed: false, hasResult: true, cutFed: false }];
     const said = (family: Family) => {
       const v = fieldChangeAllowed({ ...facts(family, "live", WHEN[1]), playedRound: "Round 2", rounds }, "place-in-flight");
       return v.ok ? "" : v.says;
     };
     expect(said("stroke")).toContain("Close it on Score entry first.");
-    expect(said("stableford")).not.toContain("Score entry");
-    expect(said("stableford")).toContain("A Stableford late entrant must play every round.");
+    expect(said("stableford")).toContain("Close it on Score entry first.");
+    expect(said("stableford")).not.toContain("must play every round");
   });
 
   it("a league or a casual round is not held to a tee time; a drawn field stays shut before it", () => {

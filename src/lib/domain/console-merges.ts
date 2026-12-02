@@ -76,8 +76,9 @@ export const CONSOLE_SCREENS: Readonly<Record<ScreenKey, ScreenState>> = {
   messages: "building",
 };
 
-/** The engineer's query, beside the preview's own (`STEPPER_PREVIEW`). */
-export const BUILD_PREVIEW = "build";
+// Written in `preview-params.ts` (B180): `console-url.ts` needs the word without this file.
+import { BUILD_PREVIEW } from "./preview-params";
+export { BUILD_PREVIEW };
 
 /** Nothing shown: the console as it is. */
 export const NO_MERGES: ReadonlySet<ScreenKey> = new Set();

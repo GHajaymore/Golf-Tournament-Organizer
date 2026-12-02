@@ -23,7 +23,7 @@ const PINNED: [label: string, file: string][] = [
   ["Generate flights", "src/components/GroupingControls.tsx"],
   ["Save & publish", "src/components/FoursomeMaker.tsx"],
   ["Publish the tee sheet", "src/components/FoursomeMaker.tsx"],
-  ["Launch tournament", "src/components/LifecycleBar.tsx"],
+  ["Launch tournament", "src/components/launch/LaunchConfirm.tsx"],
   ["Make results final", "src/components/LifecycleBar.tsx"],
   ["Reopen tournament", "src/components/LifecycleBar.tsx"],
   ["Import scores", "src/components/EntryModes.tsx"],

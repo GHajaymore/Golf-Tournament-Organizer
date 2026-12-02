@@ -63,6 +63,25 @@ describe("a refusal is brought into view by the one stable function", () => {
     }
   });
 
+  it("the retired hook is gone: bringIntoView itself keeps a refusal in view (B177-b)", () => {
+    const bad = all.filter((f) => readSource(f).includes("useKeptInView"));
+    expect(bad, bad.join("\n")).toEqual([]);
+  });
+
+  it("a role=alert element on one line with a ref carries the one function (named exceptions with reasons)", () => {
+    // RemoveWarning's cost panel shares removeWarningRef with a non-refusal panel that use-round-ctx scrolls by an effect.
+    const EXCEPTIONS = ["components/rounds/RemoveWarning.tsx"];
+    const bad = all
+      .filter((f) => !EXCEPTIONS.some((e) => f.split("\\").join("/").endsWith(e)))
+      .flatMap((f) =>
+        readSource(f)
+          .split("\n")
+          .filter((l) => l.includes('role="alert"') && /\bref=\{/.test(l) && !l.includes("ref={bringIntoView}"))
+          .map((l) => `${f}: ${l.trim()}`),
+      );
+    expect(bad, bad.join("\n")).toEqual([]);
+  });
+
   it("control: the line that shipped is caught, and the stable ref is not", () => {
     const shipped = '<p role="alert" ref={(el) => el?.scrollIntoView({ block: "nearest" })}>';
     expect(inlineScrollRefs(shipped)).toHaveLength(1);

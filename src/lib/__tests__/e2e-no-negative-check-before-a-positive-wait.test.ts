@@ -21,226 +21,51 @@ import { readSource } from "./source";
  * `readSource`. It pins the guarantee (something specific was waited for) and not one expression. Helper BODIES are
  * not followed: a helper that ends in a navigation is a navigation at its call sites.
  *
+ * A click that navigates is a navigation too (B173): `await page.waitForURL(...)` after a click, or
+ * `Promise.all([page.waitForURL(...), link.click()])`, leaves the page on a screen that has not been shown to draw.
+ *
+ * So is `await expect(page).toHaveURL(...)` straight after a click (B173 batch 2): the URL says the page arrived, not that it drew.
+ *
  * Existing uses are a RATCHET: EXEMPT lists them by file and may only shrink.
  */
 /** file -> the exact negative checks it holds, measured on main (statement text, 110 chars). Fixed ones are DELETED; never add. */
 export const EXEMPT: Record<string, string[]> = {
+  // Reason: a signed-in member's own /me (here after Forget me) draws no words this fixture names; only the bare h1 and the shared switcher are there.
   "e2e/a-guest-takes-full-part.spec.ts": [
-    "await expect(suspendedBanner, \"CONTROL: told play is suspended before anybody suspended it\").toHaveCount(0);",
     "await expect(b.getByTestId(\"player-view-switch\")).toHaveCount(0);",
     "await expect(b.getByTestId(\"guest-event\")).toHaveCount(0);",
   ],
+  // Reason: a known device lands wherever the secretary's home is, and no heading of that page is fixed by this spec.
   "e2e/a-new-device-is-confirmed.spec.ts": [
     "await expect(a.getByRole(\"heading\", { name: \"Confirm it's you\" })).toBeHidden();",
   ],
-  "e2e/a-tie-at-the-cut.spec.ts": [
-    "await expect(page.getByText(\"The cut is waiting on a tie\")).toHaveCount(0);",
-    "await expect(phone.locator(\"main\")).not.toContainText(\"nobody in the tie has missed the cut\");",
-  ],
+  // Reason: one is a signed-out redirect (the front door, whichever it is), the other a member's /me with no fixed words.
   "e2e/account.spec.ts": [
     "await expect(onClubhouse.getByRole(\"heading\", { level: 1, name: \"Your account\" })).toHaveCount(0);",
     "await expect(page.getByText(/You aren.t entered|not in this tournament/i)).toHaveCount(0);",
   ],
-  "e2e/announcements.spec.ts": [
-    "await expect(messages.region(desk).getByText(TITLE, { exact: true }), \"a deleted notice is still listed after ",
-  ],
+  // Reason: a kept casual round's Today has no words of its own once the temporary notice is gone (the switcher is shared).
   "e2e/casual-round-kept.spec.ts": [
     "await expect(page.getByText(/Deleted after a day/), \"a kept round still says it will be deleted, after a reloa",
     "await expect(partnerPage.getByText(/Deleted after a day/), \"the partner is still told a kept round will be del",
   ],
-  "e2e/casual-round.spec.ts": [
-    "expect(text).not.toMatch(/awaiting review|confirm (the )?card|dispute/i);",
-    "expect(text, \"the pot is still provisional with every card in\").not.toMatch(/Provisional/);",
-    "await expect(page.getByRole(\"columnheader\", { name: \"Net\", exact: true })).toHaveCount(0);",
-  ],
-  "e2e/club-staff.spec.ts": [
-    "await expect(row(), \"somebody removed is still on the list\").toHaveCount(0);",
-  ],
-  "e2e/code-event-no-mobile.spec.ts": [
-    "await expect(page.getByText(/Mobile\\s*·\\s*required/)).toHaveCount(0);",
-    "await expect(page.getByText(/Mobile\\s*·\\s*required/)).toHaveCount(0);",
-  ],
-  "e2e/commentary.spec.ts": [
-    "await expect(strip(phone), \"CONTROL: a player's Board has a commentary strip with nothing said\").toHaveCount(0",
-    "await expect(strip(board), \"CONTROL: the public board has a commentary strip with nothing said\").toHaveCount(0",
-    "await expect(strip(phone), \"a player's Board still shows a line that was taken down\").toHaveCount(0);",
-    "await expect(strip(board), \"the public board still shows a line that was taken down\").toHaveCount(0);",
-  ],
-  "e2e/dashboard-day.spec.ts": [
-    "await expect(page.getByText(\"Who can see the leaderboard\"), \"the Event card still draws the share block\").toHa",
-    "await expect(page.locator(\".card-title\", { hasText: /^Round Codes$/ }), \"the Event card still draws the round ",
-  ],
-  "e2e/day-of-field-changes.spec.ts": [
-    "await expect(desk.getByTestId(\"unplaced-flag\")).toHaveCount(0);",
-    "await expect(fourthRow.getByLabel(`Flight for ${LATE_FOURTH}`), \"every round is closed, so no flight is offere",
-  ],
-  "e2e/draws-and-play-offs.spec.ts": [
-    "await expect(page.getByRole(\"heading\", { name: \"A result to approve\" }), \"the turned-down report is still wait",
-    "await expect(page.getByRole(\"textbox\", { name: new RegExp(`^Result of .*${top.name}`) }), \"a result went on th",
-    "await expect(his.getByText(/Waiting for the organi[sz]er to approve it/), \"the player is still told his report",
-  ],
-  "e2e/expect-tournament-locks.ts": [
-    "await expect(banner, `${path} says something is locked`).toHaveCount(0);",
-    "await expect(page.locator(\"main\").getByRole(\"button\", { name: CORRECTION }), `${path} offers a correction with",
-  ],
-  "e2e/field-changes-after-the-draw.spec.ts": [
-    "await expect(desk.getByTestId(\"unplaced-flag\")).toHaveCount(0);",
-  ],
-  "e2e/interclub-league.spec.ts": [
-    "await expect(league.getByText(\"as the table stands\"), \"a finished season's final is still printed as provision",
-    "await expect(league.getByText(/Not settled yet/)).toHaveCount(0);",
-  ],
-  "e2e/knockout-opens-on-its-question.spec.ts": [
-    "await expect(stopOf()).not.toHaveAttribute(\"data-state\", \"done\");",
-    "await expect(page.getByText(ROUND_NO_DATE)).toHaveCount(0);",
-  ],
+  // Reason: the loop visits every screen of the app, so no single heading can be named; a count of the error shell is the whole point.
   "e2e/layout.spec.ts": [
     "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
     "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
   ],
-  "e2e/league.spec.ts": [
-    "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
-    "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
-    "await expect(page.getByRole(\"button\", { name: staffOnly })).toHaveCount(0);",
-  ],
-  "e2e/lifecycle-menu.spec.ts": [
-    "await expect(menu.locator(\"[data-nav-stop]\"), \"the old menu has no stops\").toHaveCount(0);",
-    "await expect(menu.locator(\"[data-nav-scope]\")).toHaveCount(0);",
-  ],
-  "e2e/lifecycle-stepper.spec.ts": [
-    "await expect(page.getByRole(\"region\", { name: \"Where this tournament is\" }).getByRole(\"link\")).toHaveCount(0);",
-  ],
-  "e2e/locked-setup-refuses-in-words.spec.ts": [
-    "if (step.drawnWithout) await expect(drawn.filter({ hasText: step.drawnWithout }), `${step.label}: the screen w",
-    "else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);",
-  ],
-  "e2e/match-kept-by.spec.ts": [
-    "await expect(page.getByRole(\"navigation\", { name: \"Matches in this round\" })).not.toContainText(\"Awaiting appr",
-    "await expect(page.getByRole(\"group\", { name: \"Sign off this result\" })).toHaveCount(0);",
-  ],
-  "e2e/members.spec.ts": [
-    "await expect(row(page, cy)).toHaveCount(0);",
-  ],
-  "e2e/messages-to-a-flight.spec.ts": [
-    "await expect(row(memberB, TO_A), \"a member of Flight B was shown the message to Flight A\").toHaveCount(0);",
-    "await expect(row(memberA, TO_B), \"a member of Flight A was shown the message to Flight B\").toHaveCount(0);",
-    "await expect(row(memberB, TO_A), \"a member of Flight B was shown the message to Flight A\").toHaveCount(0);",
-  ],
-  "e2e/money-nav.spec.ts": [
-    "await expect(page.locator(\"body\")).not.toContainText(money.prizeLabel);",
-  ],
-  "e2e/my-season.spec.ts": [
-    "expect(whole).not.toContain(E.captain.name);",
-    "expect(whole).not.toContain(E.last.name);",
-    "expect(whole).not.toContain(\"Autumn champion\");",
-    "expect(whole).not.toMatch(/not entered|aren.t entered/i);",
-    "expect(whole, `${his} is on Fenella's season`).not.toContain(his);",
-  ],
-  "e2e/no-handicap-net-round.spec.ts": [
-    "await expect(page.getByText(/need(s)? strokes from you/)).toHaveCount(0);",
-    "await expect(page.getByRole(\"note\").filter({ hasText: \"have no handicap index\" })).toHaveCount(0);",
-  ],
+  // Reason: a member's own /me has no fixed words in this fixture (its h1 is the round's label and venue), so nothing but the bare h1 can be waited for.
   "e2e/old-setting-up-rows-keep-their-word.spec.ts": [
     "await expect(m.getByRole(\"heading\", { name: /hasn.t opened yet/ }), \"a row A045 moved is shut to a member it w",
   ],
-  "e2e/organizer-championship.spec.ts": [
-    "expect(before, `the board promises a play-off the cut will not hold:\\n${before}`).not.toMatch(/play-off/i);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
-    "expect(board).not.toMatch(/didn't play Round 2/);",
-  ],
-  "e2e/organizer-stableford.spec.ts": [
-    "expect(board).not.toMatch(/across all flights/);",
-    "expect(board).not.toMatch(/Advancing rows/);",
-  ],
-  "e2e/organizer.spec.ts": [
-    "await expect(page.getByText(\"Unsaved changes to players & scoring\")).toHaveCount(0);",
-    "await expect(page.getByText(\"Unsaved changes to the tournament\")).toHaveCount(0);",
-  ],
+  // Reason: the same, for the seeded player's /me (the public board's name IS read from the fixture and waited for).
   "e2e/play-suspended.spec.ts": [
     "await expect(banner(open), \"CONTROL: a member is told play is suspended before anybody suspended it\").toHaveCo",
-    "await expect(banner(board), \"CONTROL: the public board says so before anybody suspended it\").toHaveCount(0);",
     "await expect(banner(late), \"a member opening the app is still told play is suspended\").toHaveCount(0);",
-    "await expect(banner(board), \"the public board still says play is suspended\").toHaveCount(0);",
-  ],
-  "e2e/player.spec.ts": [
-    "await expect(page.locator('[data-sync=\"phone\"]'), \"the card is still sending\").toHaveCount(0);",
-  ],
-  "e2e/pot-on-the-scores.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(\"Birdie pot\"), \"a game taken off is still on a player's screen\").",
-  ],
-  "e2e/print-kit.spec.ts": [
-    "await expect(page.getByText(\"Not printed yet\")).toHaveCount(0);",
-    "await expect(page.getByRole(\"status\").filter({ hasText: \"out of date\" })).toHaveCount(0);",
-    "await expect(page.getByRole(\"status\").filter({ hasText: \"out of date\" })).toHaveCount(0);",
-  ],
-  "e2e/prizes.spec.ts": [
-    "await expect(refusal, \"the reload kept the refusal\").toHaveCount(0);",
-  ],
-  "e2e/refused-prize-amount-never-says-saved.spec.ts": [
-    "await expect(refusal, \"the reload kept step 1's refusal\").toHaveCount(0);",
-  ],
-  "e2e/roster-handicap-and-field.spec.ts": [
-    "await expect(page.getByText(/aren.t on the roster/), \"the banner is still there after the field was added\").to",
-  ],
-  "e2e/round-code-certify-and-result.spec.ts": [
-    "await expect(sign, \"Certify is offered before the card is finished\").toHaveCount(0);",
-  ],
-  "e2e/round-day.spec.ts": [
-    "await expect(pinOnPhone, \"a player's card shows a pin before anybody set one\").toHaveCount(0);",
-    "await expect(pinOnPhone, \"CONTROL: a hole nobody set shows a pin on the player's card\").toHaveCount(0);",
-    "await expect(pinOnPhone, \"a player's card still shows a pin after the sheet was cleared\").toHaveCount(0);",
-  ],
-  "e2e/round-handicap.spec.ts": [
-    "await expect(line()).not.toContainText(\"set for this round\");",
-  ],
-  "e2e/rounds-and-formats.spec.ts": [
-    "await expect(page.getByRole(\"button\", { name: /rounds? (has|have) no date/ }), \"the notice is still there with",
-  ],
-  "e2e/rounds-locked-once.spec.ts": [
-    "await expect(setRound2, \"the dashboard still asks for a day the column has set\").toHaveCount(0);",
-  ],
-  "e2e/scenarios/c-club-championship.spec.ts": [
-    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
-  ],
-  "e2e/secretary-copy-last-event.spec.ts": [
-    "await expect(v.locator(\"body\")).not.toContainText(copyName);",
-  ],
-  "e2e/setup-checklist-outlives-the-field.spec.ts": [
-    "await expect(page.locator(\".card-kicker\", { hasText: /Still to set up|Getting started/ }), \"a launched tournam",
-  ],
-  "e2e/side-bet-named-winner.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(BET), \"a removed bet is still on a player's screen\").toHaveCount(",
-  ],
-  "e2e/skins-pot.spec.ts": [
-    "await expect(phone.locator(\"main\").getByText(/\\$15\\.00 pot/), \"a removed pot is still on a player's screen\").t",
-  ],
-  "e2e/status-casual.spec.ts": [
-    "await expect(page.getByRole(\"button\", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Score entr",
-    "await expect(page.getByRole(\"link\", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle link on Score entry`).",
-    "await expect(page.locator(\"main\"), `${stage}: Tournament details offers launching`).not.toContainText(\"Ready t",
-    "await expect(page.getByRole(\"button\", { name: LIFECYCLE_BUTTON }), `${stage}: a lifecycle button on Tournament",
-    "await expect(page.getByRole(\"region\", { name: \"Locked\", exact: true }), `${stage}: Score entry says something ",
-    "await expect(page.getByRole(\"button\", { name: \"Make a committee correction\" }), `${stage}: a committee correct",
-    "await expect(page.getByLabel(\"Locked — see above\"), `${stage}: a control carries a padlock`).toHaveCount(0);",
-  ],
-  "e2e/status-stroke.spec.ts": [
-    "await expect(page.locator(\"main\"), \"the dashboard still says flights are missing\").not.toContainText(\"No fligh",
-  ],
-  "e2e/team-cup.spec.ts": [
-    "await expect(page.getByRole(\"region\", { name: \"The cup\" })).not.toContainText(\"win the cup\");",
-  ],
-  "e2e/tournament-access.spec.ts": [
-    "await expect(row(), \"a removed helper is still listed\").toHaveCount(0);",
-    "await expect(row(section, helperEmail), \"a removed helper is still listed after a reload\").toHaveCount(0);",
-  ],
-  "e2e/tournaments-copied-switched-deleted.spec.ts": [
-    "await expect(page.locator(\"main\").getByText(NAMES[0]), \"the copy's entries show last year's field\").toHaveCoun",
   ],
 };
 /** A literal, compared with the measured count: raising it is a visible edit to a constant that says NEVER RAISE. */
-export const NEVER_RAISE_CEILING = 105;
+export const NEVER_RAISE_CEILING = 12;
 
 /** The top-level arguments of the first call on a statement (`open(page, path, ready)` has three). */
 export function splitArgs(t: string): string[] {
@@ -307,6 +132,23 @@ const NAV = /\.(goto|reload|goBack|goForward)\(/;
 const POSITIVE_MATCHER =
   /\.(toBeVisible|toBeEnabled|toBeAttached|toContainText|toHaveText|toHaveValue|toBeChecked|toBeEditable|toHaveAttribute|toHaveClass|toHaveCSS|toBeFocused|toHaveJSProperty)\(/;
 
+/**
+ * A click that navigates (B173): `await page.waitForURL(...)` straight after a click, or
+ * `await Promise.all([page.waitForURL(...), link.click()])` (also `const [, r] = await Promise.all(...)`).
+ * The page named is on a NEW screen that has not been shown to draw its content, so it is a navigation exactly as a
+ * `goto` is. Returns the page's name, or "" when the statement is not one. A `waitForURL` inside `expect(...)` is not.
+ */
+export function navigatingClickPage(t: string): string {
+  if (!/^(?:await\s+|(?:const|let)\s+[^=]+=\s*await\s+)(?:Promise\.all\(\s*\[|\w+\.waitForURL\(|\w+\.waitForNavigation\()/.test(t)) return "";
+  const m = /\b(\w+)\.(?:waitForURL|waitForNavigation)\(/.exec(t);
+  if (!m) return "";
+  if (/^await\s+Promise\.all/.test(t) || /=\s*await\s+Promise\.all/.test(t)) {
+    // Only when the group also presses something: a bare `Promise.all([page.waitForURL(..)])` is a wait, not a click.
+    if (!/\.(?:click|dblclick|press|check|selectOption)\(/.test(t)) return "";
+  }
+  return m[1];
+}
+
 /** Statements: lines joined until one ends in `;`, `{` or `}`. */
 function statements(src: string): { line: number; text: string }[] {
   const out: { line: number; text: string }[] = [];
@@ -356,7 +198,7 @@ function isNegative(t: string): boolean {
   if (/expect\(\s*await\s+[^;]*\.count\(\)\s*\)\.(?:toBe|toEqual|toStrictEqual|toHaveLength)\(\s*0\s*\)/.test(t)) return true;
   // A value compared (a prisma row, a path, a list) is no page read unless the page text was read inline.
   if (VALUE_NEG.test(t)) return INLINE_READ.test(t);
-  return /\.not\./.test(t) || /\.toHaveCount\(\s*0\s*\)/.test(t) || /\.toBeHidden\(/.test(t);
+  return /\.not\./.test(t) || /\.toHaveCount\(\s*0\s*[,)]/.test(t) || /\.toBeHidden\(/.test(t);
 }
 
 function isPositive(t: string): boolean {
@@ -370,7 +212,7 @@ function isPositive(t: string): boolean {
   if (!/^await\s+expect(?:\.poll)?\(|^expect\.poll\(/.test(t)) return false;
   if (isNegative(t) || /\.not\./.test(t)) return false;
   // `toHaveURL` alone is not a positive wait: the page it names may have arrived and not drawn.
-  const count = /\.toHaveCount\(\s*([1-9]\d*)\s*\)/.test(t);
+  const count = /\.toHaveCount\(\s*([1-9]\d*)\s*[,)]/.test(t); // `toHaveCount(1, { timeout })` is the same wait
   if (!count && !POSITIVE_MATCHER.test(t) && !/^await\s+expect\.poll\(/.test(t)) return false;
   // A landmark every screen has proves the page is up, not that its content is: not a positive wait here.
   // Only a visibility/attachment wait can be bare: a text, value or count wait on `main` is about its content.
@@ -422,6 +264,7 @@ export function vacuousSites(src: string): { line: number; site: string }[] {
   }
   const taint = new Map<string, number>(); // variable holding a one-shot read of a page not yet shown alive
   const hits: number[] = [];
+  let justClicked = false; // the previous statement was a click
   const anyStale = () => stale.size > 0;
   for (const { line, text } of stmts) {
     // A test starts afresh; so does a helper's body (a navigation inside one helper says nothing of the next function).
@@ -431,6 +274,21 @@ export function vacuousSites(src: string): { line: number; site: string }[] {
       continue;
     }
     const who = subject(text);
+    // `await expect(page).toHaveURL(...)` straight after a click is the click's navigation (B173 batch 2).
+    const afterClick = justClicked;
+    justClicked = /^await\s+[^;]*\.(?:click|dblclick|tap)\(/.test(text);
+    const urlWait = /^await\s+expect\(\s*(\w+)\s*(?:,[^)]*)?\)\.toHaveURL\(/.exec(text);
+    if (urlWait && afterClick) {
+      stale.set(urlWait[1], line);
+      known.add(urlWait[1]);
+      continue;
+    }
+    const clicked = navigatingClickPage(text);
+    if (clicked) {
+      stale.set(clicked, line);
+      known.add(clicked);
+      continue;
+    }
     if (NAV.test(text) && /^await\b/.test(text) && !/=\s*await\s+Promise|waitForNavigation/.test(text)) {
       stale.set(who || "page", line);
       known.add(who || "page");
@@ -652,6 +510,53 @@ describe("no negative check straight after a navigation", () => {
     expect(vacuousNegatives(guest)).toEqual([]);
     // CONTROL: the same negative straight after a real navigation inside the same function is still refused.
     expect(vacuousNegatives(`async function openPanel(page: Page) {\n  await page.goto("/x");\n  await expect(page.getByTestId("status")).not.toHaveText("Checking");\n}\n`)).toEqual([3]);
+  });
+
+  it("CONTROL (B173): a click that navigates is a navigation; the same click followed by a content wait is not refused", () => {
+    const neg = `await expect(page.getByText("x")).toHaveCount(0);\n`;
+    // Refused: a link click then waitForURL, then a negative check.
+    expect(vacuousNegatives(`await page.getByRole("link", { name: "Next" }).click();\nawait page.waitForURL(/\\/next/);\n${neg}`)).toEqual([3]);
+    // Refused: the Promise.all form, with and without a result binding.
+    expect(vacuousNegatives(`await Promise.all([page.waitForURL(/\\/next/), page.getByRole("link", { name: "Next" }).click()]);\n${neg}`)).toEqual([2]);
+    expect(vacuousNegatives(`const [, res] = await Promise.all([page.waitForURL(/\\/next/), page.getByText("Go").click()]);\n${neg}`)).toEqual([2]);
+    expect(vacuousNegatives(`await Promise.all([\n  page.waitForURL(/\\/next/),\n  page.getByRole("link", { name: "Next" }).click(),\n]);\n${neg}`)).toEqual([5]);
+    // Accepted: a positive wait on the new page's own content between the navigation and the negative check.
+    expect(
+      vacuousNegatives(
+        `await Promise.all([page.waitForURL(/\\/next/), page.getByText("Go").click()]);\nawait expect(page.getByRole("heading", { name: "Next" })).toBeVisible();\n${neg}`,
+      ),
+    ).toEqual([]);
+    expect(
+      vacuousNegatives(
+        `await page.getByText("Go").click();\nawait page.waitForURL(/\\/next/);\nawait expect(page.getByRole("heading", { name: "Next" })).toBeVisible();\n${neg}`,
+      ),
+    ).toEqual([]);
+    // Not a navigation: a click with no waitForURL, a waitForURL inside expect, a Promise.all with no URL wait.
+    expect(vacuousNegatives(`await page.getByText("Go").click();\n${neg}`)).toEqual([]);
+    expect(vacuousNegatives(`await Promise.all([page.getByText("a").click(), page.getByText("b").click()]);\n${neg}`)).toEqual([]);
+    // Another page's navigation does not stale this page.
+    expect(vacuousNegatives(`await Promise.all([other.waitForURL(/\\/next/), other.getByText("Go").click()]);\n${neg}`)).toEqual([]);
+    expect(navigatingClickPage(`await page.waitForURL(/\\/a/);`)).toBe("page");
+    expect(navigatingClickPage(`await expect(page).toHaveURL(/\\/a/);`)).toBe("");
+  });
+
+  it("CONTROL (B173 batch 2): a toHaveURL straight after a click is the click's navigation", () => {
+    const neg = `await expect(page.getByText("x")).toHaveCount(0);\n`;
+    // Refused: click, toHaveURL, then a negative check with no content wait.
+    expect(vacuousNegatives(`await page.getByRole("link", { name: "Next" }).click();\nawait expect(page).toHaveURL(/\\/next/);\n${neg}`)).toEqual([3]);
+    expect(vacuousNegatives(`await link.click();\nawait expect(page, "lands on next").toHaveURL(/\\/next/);\n${neg}`)).toEqual([3]);
+    // Accepted: a content wait of the new page between the URL and the negative check.
+    expect(
+      vacuousNegatives(
+        `await page.getByRole("link", { name: "Next" }).click();\nawait expect(page).toHaveURL(/\\/next/);\nawait expect(page.getByRole("heading", { name: "Next" })).toBeVisible();\n${neg}`,
+      ),
+    ).toEqual([]);
+    // A count of one or more WITH an options bag is the same positive wait; a count of zero never is.
+    expect(vacuousNegatives(`await page.goto("/a");\nawait expect(page.getByText("y")).toHaveCount(1, { timeout: 20_000 });\n${neg}`)).toEqual([]);
+    expect(vacuousNegatives(`await page.goto("/a");\nawait expect(page.getByText("y")).toHaveCount(0, { timeout: 20_000 });\n${neg}`)).toEqual([2, 3]);
+    // Not a navigation: a toHaveURL with no click before it (a goto is already one), or a click and a later wait.
+    expect(vacuousNegatives(`await expect(page).toHaveURL(/\\/next/);\n${neg}`)).toEqual([]);
+    expect(vacuousNegatives(`await page.getByText("Go").click();\nawait expect(page.getByText("y")).toBeVisible();\nawait expect(page).toHaveURL(/\\/next/);\n${neg}`)).toEqual([]);
   });
 
   it("e2e/** holds no negative check straight after a navigation beyond the exempt list (per SITE)", () => {

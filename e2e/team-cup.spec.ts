@@ -305,7 +305,6 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     await expect(myMatch(page, "Saturday foursomes")).toContainText("You & Dev Blue v Gwen White & Hal White");
     // The side's one card, on Score entry with the session named (see above).
     await open(page, `/entry?round=${(f.sessions as Record<string, string>).foursomes}`);
-    await page.waitForLoadState("networkidle");
     // The hole-by-hole card offers "Picked up" on a match — and fits.
     const byHole = page.getByRole("button", { name: "Hole by hole" });
     await byHole.click();
@@ -335,6 +334,7 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     await lineUp(page, "Sunday singles", ["Ailsa Blue"], ["Edda White"]);
     await page.context().clearCookies();
     await open(page, `/live/${f.shareToken}`);
+    await expect(page.getByRole("region", { name: "The cup" }), "the board has not drawn the cup").toBeVisible();
     await expect(page.getByRole("region", { name: "The cup" })).not.toContainText("win the cup");
 
     await as(page, baseURL!, "organizer");

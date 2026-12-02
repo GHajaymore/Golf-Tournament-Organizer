@@ -39,6 +39,23 @@ describe("SectionFold says when it has settled", () => {
 const READS_ARIA_EXPANDED = /getAttribute\(\s*["']aria-expanded["']\s*\)/g;
 export const countReads = (src: string): number => src.match(READS_ARIA_EXPANDED)?.length ?? 0;
 
+/**
+ * B172. `getAttribute` is one spelling of "read the state, then press". These are the others, each counted per statement
+ * (source cut at `;`), none of them an assertion that merely waits for the state:
+ *  (a) `toHaveAttribute("aria-expanded", ...)` made into a value: in an `if`/`while`/`try`, a ternary, `&&`/`||`/`!`,
+ *      assigned or returned, or followed by `.catch(` / `.then(` / `.finally(`;
+ *  (b) a selector that names the state, `[aria-expanded=false]` or `=true`, quoted or not, in a statement that is not an
+ *      `expect(...)`, which is where a click follows it;
+ *  (c) `ariaExpanded` read as a property (`el.ariaExpanded`, `{ ariaExpanded }`), as in an `evaluate`.
+ */
+const AS_A_VALUE =
+  /(?:\b(?:if|while)\s*\(|\btry\s*\{|\b(?:const|let|var)\s+\w+\s*=|\breturn\b|[?&|!]\s*)[^\n]*\bexpect\b[^\n]*toHaveAttribute\(\s*["']aria-expanded["']/;
+const THEN_OR_CATCH = /toHaveAttribute\(\s*["']aria-expanded["'][^;]*?\)\s*\.(?:catch|then|finally)\s*\(/;
+const STATE_SELECTOR = /\[\s*aria-expanded\s*=\s*\\?["']?(?:true|false)\\?["']?\s*\]/;
+const PROPERTY_READ = /\.ariaExpanded\b|\[\s*["']ariaExpanded["']\s*\]|\{\s*ariaExpanded\b/;
+export const countOtherReads = (src: string): number =>
+  src.split(";").filter((s) => AS_A_VALUE.test(s) || THEN_OR_CATCH.test(s) || (STATE_SELECTOR.test(s) && !/\bexpect\(/.test(s)) || PROPERTY_READ.test(s)).length;
+
 /** The two openers live here and are the only place the attribute is read. */
 const THE_OPENERS = "e2e/console/index.ts";
 
@@ -84,6 +101,58 @@ describe("one opener for a disclosure (B169)", () => {
     for (const line of today) expect(countReads(line), line).toBe(1);
     // an assertion on the attribute decides no press and is not refused
     expect(countReads('await expect(head).toHaveAttribute("aria-expanded", "true");')).toBe(0);
+  });
+
+  it("(a) refuses an aria-expanded assertion read into a branch, accepts the plain wait (control)", () => {
+    const refused = [
+      '  if (await expect(head).not.toHaveAttribute("aria-expanded", "true").then(() => true, () => false)) await head.click();',
+      '  const shut = await expect(head).toHaveAttribute("aria-expanded", "false").then(() => true).catch(() => false);',
+      '  try { await expect(head).toHaveAttribute("aria-expanded", "false", { timeout: 500 }); await head.click(); } catch {}',
+      '  await expect(head).toHaveAttribute("aria-expanded", "false", { timeout: 500 }).catch(() => head.click());',
+    ];
+    for (const line of refused) expect(countOtherReads(line), line).toBe(1);
+    const accepted = [
+      'await expect(head).toHaveAttribute("aria-expanded", "true");',
+      'await expect(head, "the fold stayed shut").toHaveAttribute("aria-expanded", "true", { timeout: 1_500 });',
+      'await expect(page.locator("button[aria-expanded]").first()).toHaveAttribute("aria-expanded", "false");',
+    ];
+    for (const line of accepted) expect(countOtherReads(line), line).toBe(0);
+  });
+
+  it("(b) refuses a selector that names the state, accepts an assertion about it (control)", () => {
+    const refused = [
+      "await page.locator('[aria-expanded=false]').first().click();",
+      'await page.locator("button[aria-expanded=true]").click();',
+      'await page.locator(\'[aria-expanded="false"]\').first().click();',
+      "const shut = card.locator('button[aria-expanded=\"false\"]');",
+    ];
+    for (const line of refused) expect(countOtherReads(line), line).toBe(1);
+    const accepted = [
+      'await expect(page.locator("[aria-expanded=false]")).toHaveCount(0);',
+      'await openFold(card.locator("button[aria-expanded]").first());',
+      'await openDisclosure(page.getByRole("button", { name: "More" }));',
+    ];
+    for (const line of accepted) expect(countOtherReads(line), line).toBe(0);
+  });
+
+  it("(c) refuses an evaluate that reads ariaExpanded, accepts the opener and an assertion (control)", () => {
+    const refused = [
+      "const open = await head.evaluate((el) => (el as HTMLElement).ariaExpanded === \"true\");",
+      "const open = await page.evaluate(() => document.querySelector(\"#x\")!.ariaExpanded);",
+      "const { ariaExpanded } = await head.evaluate((el) => el);",
+    ];
+    for (const line of refused) expect(countOtherReads(line), line).toBe(1);
+    const accepted = [
+      "await openFold(head);",
+      'await expect(head).toHaveJSProperty("ariaExpanded", "true");',
+      'await expect(head).toHaveAttribute("aria-expanded", "true");',
+    ];
+    for (const line of accepted) expect(countOtherReads(line), line).toBe(0);
+  });
+
+  it("nothing in e2e/ reads aria-expanded in those other spellings either, outside the openers", () => {
+    const others = files.filter((f) => f !== THE_OPENERS && countOtherReads(readSource(...f.split("/"))) > 0);
+    expect(others, "open it with openFold / openDisclosure from e2e/console").toEqual([]);
   });
 
   it("nothing in e2e/ reads aria-expanded to decide a press, except the openers and the exempt list", () => {

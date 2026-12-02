@@ -41,7 +41,7 @@ import { RoundSingleMatch } from "@/components/rounds/RoundSingleMatch";
 import { RoundTeamScoringBlock } from "@/components/rounds/RoundTeamScoringBlock";
 import { RoundThirdPlace, roundThirdPlaceShown } from "@/components/rounds/RoundThirdPlace";
 import { RoundTies } from "@/components/rounds/RoundTies";
-import { ScoringTile } from "@/components/rounds/ScoringTile";
+import { ScoringTile, type ScoringTileEvent } from "@/components/rounds/ScoringTile";
 import { Launched, ServerToday, SetupLocked } from "@/components/rounds/shared";
 import { useRoundCtx, type RoundCardProps } from "@/components/rounds/use-round-ctx";
 
@@ -63,6 +63,8 @@ export interface RoundsScreenExtras {
   inheritedTees: Record<string, string>;
   /** The event's own answer to "Can players enter scores?". */
   eventScoring: { scoreEntryBy: string };
+  /** The event's own answer to "who keeps the card" and its shape (`eventScoring`, `isRoundException`); the tile reads no other. */
+  eventKeeping?: ScoringTileEvent;
   /** The rounds scope's lock, drawn once (`LockedOnce`). */
   lock: { locks: ScopeLock[]; correction: CorrectionFacts | null; isAdmin: boolean; open: readonly string[] | null };
   /** The redesigned screens shown to this request (`screensShownFor`). */
@@ -103,8 +105,9 @@ export function RoundsScreen(p: RoundsScreenProps) {
               {() => (
                 <>
                   <ScoringTile
-                    rounds={playing.map((s) => ({ id: s.id, label: roundLabel(stages, s.id) || s.type, scoreKeeping: s.scoreKeeping ?? null, endCheck: s.endCheck ?? null }))}
+                    rounds={playing.map((s) => ({ id: s.id, label: roundLabel(stages, s.id) || s.type, scoreKeeping: s.scoreKeeping ?? null, endCheck: s.endCheck ?? null, hasResult: roundsWithResults.includes(s.id) }))}
                     settings={p.eventScoring}
+                    event={p.eventKeeping}
                     canChange={p.lock.isAdmin && !completed}
                   />
                   {p.cup && <CupSettings cup={p.cup} locks={p.lock.locks} />}
@@ -155,7 +158,7 @@ export function RoundsScreen(p: RoundsScreenProps) {
                 </>
               )}
             </LockedOnce>
-            {!completed && <AddRoundPanel redesign roundCount={stages.length} onAdded={(id) => setJustAdded(id)} />}
+            {!completed && <AddRoundPanel redesign roundCount={stages.length} standingsOver={p.standingsOver} onAdded={(id) => setJustAdded(id)} />}
           </div>
         </SetupLocked.Provider>
       </Launched.Provider>
@@ -205,8 +208,8 @@ function RoundView({
           )}
           {readOnly ? (
             <div data-round-settings-text style={{ minWidth: 0 }}>
-              {completed ? null : (
-                <p style={{ margin: "0 0 4px", fontSize: 13 }}>This round has scores, so its settings are locked.</p>
+              {completed || !doors?.format ? null : (
+                <p style={{ margin: "0 0 4px", fontSize: 13 }}>{doors.format}</p>
               )}
               <p className="text-muted" style={{ margin: 0, fontSize: 13, overflowWrap: "anywhere" }}>
                 {[stage.format, `${stage.holes} holes`, stage.playedOn ? shortDate(stage.playedOn, locale) : "", summaryLine].filter(Boolean).join(" · ")}

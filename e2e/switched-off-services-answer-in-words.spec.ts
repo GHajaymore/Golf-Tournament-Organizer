@@ -68,7 +68,6 @@ test("the plan panel: a refused code stops a plan button, and Manage billing say
     await context.addCookies([{ name: "ng_session", value: club.session, url: baseURL! }]);
     const open = async () => {
       await page.goto(`/organization?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await openSettingsTab(page, "Plan");
     };
 
@@ -126,7 +125,6 @@ test("the AI helpers, pressed by an organizer whose club has them: each says in 
     await signIn(context, baseURL!, club, event.id);
     const open = async (path: string) => {
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.locator("main h1").first()).toBeVisible();
     };
     /** The red line a panel draws for a refusal, found by what it says and never by the page's alerts. */
@@ -240,7 +238,6 @@ test("Check source on a course taken from the directory: told the directory did 
     const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
     await signIn(context, baseURL!, club, event.id);
     await page.goto(`/event?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const check = page.getByRole("button", { name: "Check source" });
     await expect(check, "a course taken from the directory is not offered Check source").toBeVisible({ timeout: 20_000 });
     await centre(check);

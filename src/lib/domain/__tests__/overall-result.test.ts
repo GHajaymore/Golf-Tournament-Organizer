@@ -17,7 +17,7 @@ describe("the overall result, in words", () => {
   });
 
   it("is the one wording both summaries print", () => {
-    for (const file of ["src/components/LifecycleBar.tsx", "src/components/EventSetupClient.tsx"]) {
+    for (const file of ["src/components/LifecycleBar.tsx", "src/components/launch/LaunchConfirm.tsx", "src/components/EventSetupClient.tsx"]) {
       expect(readSource(file), file).not.toMatch(/=== "stroke" \? "Stroke play" : "Match play"/);
     }
   });

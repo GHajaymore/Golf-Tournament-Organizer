@@ -86,7 +86,7 @@ const PRESSED_WITH_WORDS = [
   "setRoundClosed", "settleCutTie", "setEventStatus", "launchTournament",
   "setStageDeadline", "setStageCarry", "setStageScoringBasis", "setStageScoreInput", "setStageMatchKeptBy",
   "setStageScoring", "setStageFormat", "setStageHoles", "setStagePlayedOn", "addStage", "removeStage",
-  "generateNextRound", "setStageOptDeadline", "setStageCourse", "suspendPlay", "resumePlay",
+  "generateNextRound", "setStageOptDeadline", "setStageCourse", "suspendPlay", "resumePlay", "setEventScoreKeeping",
 ];
 
 /** Does the body take a gate that throws, with nothing to catch it? */

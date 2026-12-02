@@ -104,6 +104,7 @@ test("a double-tap on a score keeps it", async ({ page }) => {
     // empty "Other".
     await page.clock.resume();
     await page.goto("/me/card");
+    await expect(page.getByRole("button", { name: /^Hole \d+,/ }).first(), "the card has not drawn its holes").toBeVisible();
     await expect(page.locator('[data-sync="phone"]'), "the card is still sending").toHaveCount(0);
     const extra = await scored.evaluateAll((els, from) => els
       .map((el) => Number(/^Hole (\d+),/.exec(el.getAttribute("aria-label") ?? "")?.[1]))
