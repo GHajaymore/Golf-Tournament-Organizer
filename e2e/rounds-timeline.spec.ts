@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS, dayIn, addDays } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, CARD_PARS, dayIn, addDays } from "./rounds-fixture";
+import { pressRadio } from "./press-radio";
 import { RoundsScreen } from "./console/rounds";
 
 /**
@@ -236,6 +237,86 @@ test.describe("@redesign", () => {
       await page.reload();
       await expect(page.locator("[data-rounds-screen]")).toBeVisible();
       await expect(screen.dayInput("Round 3"), "the proposed day did not survive a reload").toHaveValue(last);
+    } finally {
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  // R4c: a round added with no day takes the day the event proposes, written at add. The control is the SAME press on the old
+  // screen (the switch off), which stores no day, as it always did. Dates are the club's own (rounds-fixture `dayIn`).
+  test("a round added with no day stores the day the event proposes, and it is kept after a reload", async ({ page, context, baseURL }, testInfo) => {
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `${markFor(testInfo.project.name)}-addday`;
+    const club = await makeClub(mark);
+    try {
+      const first = addDays(dayIn(""), 7);
+      const last = addDays(first, 1);
+      // Two rounds, a day each, on a two-day event: the third is proposed the last day (the days run out).
+      const { event } = await makeEvent(club, "Two Day Meeting", {
+        stages: [{ playedOn: first }, { playedOn: last }],
+        players: 4,
+        event: { startOn: first, endOn: last, playerAccess: "both", scoreEntryBy: "players" },
+      });
+      await signIn(context, baseURL!, club, event.id);
+      const screen = new RoundsScreen(page);
+      await screen.open();
+
+      // The event's answer is said on the tile first, so the added round can be seen to start with it.
+      const tile = screen.scoringTile();
+      await tile.getByRole("button", { name: "Change who keeps the card" }).click();
+      await pressRadio(tile.getByRole("radio", { name: "Organizer only (paper cards)" }));
+      await tile.getByRole("button", { name: "Save" }).click();
+      await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).scoreKeeping, { timeout: 15_000, message: "the event's answer was not saved" }).toBe("organizer");
+
+      // Add a stroke play round, one round, the day left empty.
+      await page.getByRole("button", { name: /^Add a round/ }).click();
+      await page.getByRole("button", { name: /Stroke play round/ }).first().click();
+      const add = page.getByRole("button", { name: "Add stroke play round" });
+      await expect(add).toBeEnabled();
+      await add.click();
+      await expect(screen.column("Round 3"), "the new round did not arrive").toBeVisible();
+      const added = () => prisma.stage.findFirstOrThrow({ where: { eventId: event.id, position: 2 } });
+      await expect.poll(async () => (await added()).playedOn, { timeout: 15_000, message: "the proposed day was not stored at add" }).toBe(last);
+      expect((await added()).scoreKeeping, "the new round did not start with the event's answer").toBe("organizer");
+
+      await page.reload();
+      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
+      await expect(screen.dayInput("Round 3"), "the stored day did not survive a reload").toHaveValue(last);
+      // The day is stored, so nothing offers to store it: no "Use the default" on Round 3 (the mark beside it, if drawn, is the
+      // mark of a day that equals the proposal, `markOf`; it is not an unset day).
+      await expect(screen.column("Round 3").getByRole("button", { name: /Use the default/ })).toHaveCount(0);
+    } finally {
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  test("control: with the switch off, the same press stores no day", async ({ page, context, baseURL }, testInfo) => {
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `${markFor(testInfo.project.name)}-addoff`;
+    const club = await makeClub(mark);
+    try {
+      const first = addDays(dayIn(""), 7);
+      const last = addDays(first, 1);
+      const { event } = await makeEvent(club, "Two Day Old Screen", {
+        stages: [{ playedOn: first }, { playedOn: last }],
+        players: 4,
+        event: { startOn: first, endOn: last },
+      });
+      await signIn(context, baseURL!, club, event.id);
+      // The old screen: no preview query, so the redesigned Rounds is not shown to this request.
+      await gotoStages(page);
+      expect(page.url(), "this is the old screen, with no preview query").not.toContain("stepper");
+      await page.getByRole("button", { name: /^Add a round/ }).click();
+      await page.getByRole("button", { name: /Stroke play round/ }).first().click();
+      const add = page.getByRole("button", { name: "Add stroke play round" });
+      await expect(add).toBeEnabled();
+      await add.click();
+      await expect.poll(async () => prisma.stage.count({ where: { eventId: event.id } }), { timeout: 15_000, message: "the round was not added" }).toBe(3);
+      expect((await prisma.stage.findFirstOrThrow({ where: { eventId: event.id, position: 2 } })).playedOn, "the old screen stored a day it never did").toBe("");
     } finally {
       await dropClub(mark);
     }

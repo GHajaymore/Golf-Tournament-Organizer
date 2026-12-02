@@ -25,7 +25,7 @@ export const ROUNDS_GUIDE: GuideVariant = {
           kind: "steps",
           items: [
             "Open [[Add a round]] and pick what the field plays, or a structure: a single match or a bracket.",
-            "Choose how many, the format and the holes, and the first day if you know it. A round added with no day takes the day the event proposes, the next one after the rounds already there (a league, a week later).",
+            "Choose how many, the format and the holes, and the first day if you know it. A round added with no day takes the day the event proposes for its place in the order: the event's first day for the first round, then a round a day, and the last day once the days run out (a league, a week apart). Change it on the round if it is not the right one.",
             "Press **Add**. The round arrives as a column below; every setting on it can be changed.",
           ],
         },
