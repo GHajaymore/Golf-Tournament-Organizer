@@ -103,7 +103,7 @@ describe("a refusal is in view once the page settles", () => {
   it("scrolls the least it can when it appears", () => {
     bringIntoView(el as unknown as HTMLElement);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "instant" });
   });
 
   it("does nothing for no element", () => {
@@ -116,7 +116,7 @@ describe("a refusal is in view once the page settles", () => {
     pageGrows(120);
     observers[0].report(0);
     expect(scrollIntoView, "the refusal was left below the fold").toHaveBeenCalledTimes(2);
-    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest", behavior: "instant" });
   });
 
   it("control, J12: appears at scroll 0, a banner of 120px mounts above, and it ends with two scrolls", () => {
@@ -204,5 +204,63 @@ describe("a refusal is in view once the page settles", () => {
     vi.stubGlobal("IntersectionObserver", undefined);
     expect(bringIntoView(el as unknown as HTMLElement)).toBeUndefined();
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * B177-d, MEASURED FROM THE TRACES of CI run 46829198531 (`tournament-access.spec.ts:230`, 3 of 10 repeats).
+ * The page says `html { scroll-behavior: smooth }`, so a bare `scrollIntoView` is an animation. The order:
+ *   1. the refusal mounts while "Saving…" holds the confirm buttons on one line, its bottom edge 22px below the fold;
+ *   2. the keeper calls scrollIntoView; the observer's first report arrives MID-FLIGHT: not whole, same place on the page;
+ *   3. that reads as "somebody scrolled": the watch ends (the scroll settles at 22, the refusal's bottom on the edge);
+ *   4. the press finishes, "Cancel" wraps to a second line, the refusal is pushed 40px below the fold: unwatched.
+ * The fake below honours `behavior` the way a browser does: only "instant" has landed when the call returns.
+ */
+describe("the keeper's own smooth scroll is not mistaken for the person's", () => {
+  const VIEWPORT = 900;
+  const HEIGHT = 18;
+  let pageTop = 0;
+  let queued: number | null = null;
+  const smoothAware = {
+    scrollIntoView: vi.fn((opts?: { block?: string; behavior?: string }) => {
+      const bottom = pageTop + HEIGHT;
+      const target = Math.max(scrollY, bottom - VIEWPORT); // block: "nearest", the least
+      if (opts?.behavior === "instant") scrollY = target;
+      else queued = target; // `scroll-behavior: smooth` on the page: in flight, not landed
+    }),
+    getBoundingClientRect: () => ({ top: pageTop - scrollY }),
+    contains: () => false,
+  };
+  const visible = () => pageTop - scrollY + HEIGHT <= VIEWPORT && pageTop - scrollY >= 0;
+  const settleScroll = () => {
+    if (queued !== null) scrollY = queued;
+    queued = null;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    observers = [];
+    listeners.clear();
+    scrollY = 0;
+    queued = null;
+    pageTop = 904; // bottom edge at 922: 22px below the fold
+    smoothAware.scrollIntoView.mockClear();
+    install();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("the buttons wrap after the press finishes: the refusal is brought back into view", () => {
+    bringIntoView(smoothAware as unknown as HTMLElement);
+    // The observer's first report, wherever the scroll has got to: mid-flight if it is an animation, whole if it has landed.
+    observers[0].report(visible() ? 1 : 0.4);
+    settleScroll();
+    expect(scrollY, "the first scroll did not bring the refusal's bottom edge to the fold").toBe(22);
+    pageTop += 40; // "Cancel" wraps to a second line
+    observers[0].report(visible() ? 1 : 0);
+    settleScroll();
+    expect(visible(), "the refusal was left below the fold after the buttons wrapped").toBe(true);
   });
 });
