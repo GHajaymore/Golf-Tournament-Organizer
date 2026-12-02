@@ -262,6 +262,36 @@ test.describe("@redesign", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
+  // N2: an event that never said, whose rounds were all set alike on the old screen. The tile calls them the answer; the press moves them.
+  test("an event that never said its answer, over rounds that all agree, moves every round and names none as staying", async ({ page, context, baseURL }, testInfo) => {
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `zz-sss-unsaid-${testInfo.project.name}`;
+    const club = await ssMakeClub(mark);
+    try {
+      const { event, stages } = await ssMakeEvent(club, "Unsaid Medal", { stages: [{}, {}, {}], players: 4, event: { playerAccess: "both", scoreEntryBy: "players", scoreKeeping: "" } });
+      await prisma.stage.updateMany({ where: { eventId: event.id }, data: { scoreKeeping: "each" } });
+      await ssSignIn(context, baseURL!, club, event.id);
+      const screen = new RoundsScreen(page);
+      await screen.open();
+      const tile = screen.scoringTile();
+      await expect(tile.locator("[data-scoring-answer]")).toContainText("Each player enters their own, every round");
+      await tile.getByRole("button", { name: "Change who keeps the card" }).click();
+      await pressRadio(tile.getByRole("radio", { name: "Organizer only (paper cards)" }));
+      await tile.getByRole("button", { name: "Save" }).click();
+      for (const st of stages) {
+        await expect.poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: st.id } })).scoreKeeping, { timeout: 15_000, message: "a round that agreed with the tile did not move" }).toBe("organizer");
+      }
+      await expect(tile.locator("[data-scoring-stayed]"), "no round stayed, so none is named").toHaveCount(0);
+      await page.reload();
+      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
+      await expect(screen.scoringTile().locator("[data-scoring-answer]")).toContainText("Organizer only (paper cards), every round");
+    } finally {
+      await ssDropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
   test("an assistant reads the event's answer and is not offered the press", async ({ page, context, baseURL }, testInfo) => {
     const errors: string[] = [];
     watchPageErrors(page, errors, "assistant");

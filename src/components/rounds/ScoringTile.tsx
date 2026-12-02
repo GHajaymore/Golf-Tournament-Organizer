@@ -4,7 +4,7 @@ import Link from "next/link";
 import FieldInfo from "@/components/FieldInfo";
 import { useAction } from "@/components/useAction";
 import { setEventScoreKeeping } from "@/app/actions/tournament";
-import { SCORE_KEEPING, eventScoring, isRoundException, isScoreKeeping, keepingShown, roundScoring, type ScoreKeeping } from "@/lib/domain/round-scoring";
+import { SCORE_KEEPING, eventAnswerNow, isRoundException, keepingShown, roundScoring, type ScoreKeeping } from "@/lib/domain/round-scoring";
 import { SCORE_ENTRY_BY_LABEL } from "@/lib/tournament-settings";
 
 /**
@@ -32,20 +32,17 @@ export interface ScoringTileEvent {
   shape: string | null | undefined;
 }
 
-/**
- * THE EVENT'S ANSWER AS THE TILE SAYS IT. An event made after migration A050 holds "" until somebody presses Change, while
- * its rounds may all have been set to one value on the old screen: "One scorer per group" over rounds that all say another
- * would call every round an exception. So an unsaid answer over rounds that all agree reads as the value they agree on;
- * otherwise it is `eventScoring`'s (the shape's default). Pure; the stored column is never written by a read.
- */
-export function eventAnswerShown(event: ScoringTileEvent, rounds: ReadonlyArray<{ scoreKeeping: string | null; endCheck: string | null }>): ScoreKeeping {
-  if (isScoreKeeping((event.scoreKeeping ?? "").trim())) return eventScoring({ scoreKeeping: event.scoreKeeping, shape: event.shape });
-  const own = rounds.map((r) => roundScoring(r).scoreKeeping);
-  if (own.length > 0 && own.every((k) => k === own[0])) return own[0];
-  return eventScoring({ scoreKeeping: event.scoreKeeping, shape: event.shape });
-}
-
 const wordsOf = (key: string) => SCORE_KEEPING.find((k) => k.key === key)?.label ?? "";
+
+/**
+ * WHY A ROUND STAYED when the event's answer changed, in words: the only two reasons the press leaves a round that followed
+ * (`setEventScoreKeeping`): it holds a result, or players have already entered their own scores where one scorer per group
+ * was chosen (the late-switch rule). One place, so the tile cannot give a reason the press did not have.
+ */
+export function stayedWords(r: Pick<ScoringTileRound, "label" | "scoreKeeping" | "hasResult">): string {
+  const reason = r.hasResult ? "it already has scores." : "players have already entered their own scores there.";
+  return `${r.label} stays as it was (${wordsOf(roundScoring({ scoreKeeping: r.scoreKeeping, endCheck: null }).scoreKeeping)}): ${reason}`;
+}
 
 export function ScoringTile({
   rounds,
@@ -59,7 +56,7 @@ export function ScoringTile({
   event?: ScoringTileEvent;
 }) {
   const players = settings.scoreEntryBy === "players";
-  const answer = eventAnswerShown(event, rounds);
+  const answer = eventAnswerNow(event, rounds);
   const shownEvent = { scoreKeeping: answer, shape: event.shape };
   const apart = (r: ScoringTileRound) => isRoundException(shownEvent, r);
   const exceptions = rounds.filter(apart);
@@ -185,8 +182,7 @@ export function ScoringTile({
               <ul data-scoring-stayed role="status" style={{ margin: "6px 0 0", paddingLeft: 18 }}>
                 {stayed.map((r) => (
                   <li key={r.id}>
-                    {r.label} stays as it was ({wordsOf(roundScoring(r).scoreKeeping)}):{" "}
-                    {r.hasResult ? "it already has scores." : "players have already entered their own scores there."}
+                    {stayedWords(r)}
                   </li>
                 ))}
               </ul>

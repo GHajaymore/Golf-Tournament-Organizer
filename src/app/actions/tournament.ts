@@ -28,6 +28,7 @@ import { prisma } from "@/lib/db";
 // tournament moves the active event and must never re-sign or drop the
 // session — see deleteEvent.
 import { getSession, setActiveEvent } from "@/lib/auth";
+import { screensShownFor } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
@@ -106,7 +107,7 @@ import {
 } from "@/lib/domain/round-handicap";
 import { overridesAfterFormatChange, playingHandicapInRound } from "@/lib/round-allowance";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
-import { scoringForNewRound, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
+import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
 import { assertOwnMatch, playerRoundRefusal } from "@/lib/services/match-membership";
 import { keeperGate, playersWhoEntered } from "@/lib/services/group-keeping";
 import { QUICK_ROUND_MAX_PLAYERS } from "@/lib/domain/quick-match";
@@ -2729,7 +2730,9 @@ export async function setEventScoreKeeping(value: string): Promise<{ ok: boolean
     prisma.stage.findMany({ where: { eventId }, select: { id: true, scoreKeeping: true, endCheck: true } }),
     roundsWithResultIn(eventId),
   ]);
-  const candidates = roundsToMoveWith(event, stages.map((s) => ({ ...s, hasResult: withResult.has(s.id) })));
+  // The answer the rounds followed: what the tile said (`eventAnswerNow`), so an unsaid answer over alike rounds moves them.
+  const asItStood = { scoreKeeping: eventAnswerNow(event, stages), shape: event.shape };
+  const candidates = roundsToMoveWith(asItStood, stages.map((s) => ({ ...s, hasResult: withResult.has(s.id) })));
   const moving: string[] = [];
   for (const s of stages.filter((x) => candidates.includes(x.id))) {
     if (!(await lateGroupSwitchRefusal(eventId, s, keeping))) moving.push(s.id);
@@ -3256,8 +3259,12 @@ export async function addStage(
   const existingPlaying = isPlayingRound(stageType)
     ? (await prisma.stage.findMany({ where: { eventId }, select: { type: true } })).filter((s) => isPlayingRound(s.type)).length
     : 0;
+  // Only where the redesigned Rounds screen is shown to this request (`rounds`): with the switch off a round added with no
+  // day stays undated, as the old screen and its guide say (launch asks for it, the dashboard lists it).
+  const session = await getSession();
+  const roundsShown = session ? (await screensShownFor(session)).has("rounds") : false;
   const storedDays =
-    dates.length === 0 && ev && isPlayingRound(stageType)
+    roundsShown && dates.length === 0 && ev && isPlayingRound(stageType)
       ? proposedRoundDays(ev.startOn, ev.endOn, existingPlaying + howMany, leagueOf(ev)).slice(existingPlaying)
       : dates;
   const windowRefusal = await parRoundWindowRefusal(eventId, dates);

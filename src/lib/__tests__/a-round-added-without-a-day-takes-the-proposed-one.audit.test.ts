@@ -18,7 +18,9 @@ import { PrismaClient } from "@prisma/client";
  */
 
 const jar = vi.hoisted(() => new Map<string, string>());
+const request = vi.hoisted(() => ({ search: "?stepper=1&build=1" }));
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-search": request.search }),
   cookies: async () => ({
     get: (name: string) => {
       const value = jar.get(name);
@@ -34,6 +36,8 @@ import { createSession, setActiveEvent } from "@/lib/auth";
 import { addStage } from "@/app/actions/tournament";
 
 const prisma = new PrismaClient();
+// The redesigned Rounds & formats is shown to a build preview and to nobody else.
+const SWITCH_ON = "?stepper=1&build=1";
 const TAG = "zz-r4c-day";
 const lower = TAG.toLowerCase();
 
@@ -73,6 +77,7 @@ const dayOf = async (id: string) => (await prisma.stage.findUniqueOrThrow({ wher
 
 describe("a round added with no day takes the proposed one (R4c)", () => {
   it("a two-day event's third round lands on the second day, and the rounds already there are not written", async () => {
+    request.search = SWITCH_ON;
     await cleanup();
     const b = await build("two-day", { startOn: "2031-06-14", endOn: "2031-06-15" }, ["", ""]);
     try {
@@ -86,6 +91,7 @@ describe("a round added with no day takes the proposed one (R4c)", () => {
   }, 60000);
 
   it("a weekly league's week 4 lands 21 days after week 1", async () => {
+    request.search = SWITCH_ON;
     await cleanup();
     const b = await build("league", { startOn: "2031-06-02", endOn: "2031-06-30", playKind: "league" }, ["2031-06-02", "2031-06-09", "2031-06-16"]);
     try {
@@ -98,6 +104,7 @@ describe("a round added with no day takes the proposed one (R4c)", () => {
   }, 60000);
 
   it("three rounds added at once take a day each at their positions", async () => {
+    request.search = SWITCH_ON;
     await cleanup();
     const b = await build("three", { startOn: "2031-06-14", endOn: "2031-06-16" }, []);
     try {
@@ -109,7 +116,20 @@ describe("a round added with no day takes the proposed one (R4c)", () => {
     }
   }, 60000);
 
+  it("with the switch OFF a round added with no day stays undated, as the old screen and its guide say", async () => {
+    request.search = "";
+    await cleanup();
+    await build("off", { startOn: "2031-06-14", endOn: "2031-06-15" }, [""]);
+    try {
+      const made = await addStage("Stroke Play Round", 1);
+      expect(await dayOf(made.id!)).toBe("");
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
   it("control: a day the person gave is kept, and an event with no first day stores no day", async () => {
+    request.search = SWITCH_ON;
     await cleanup();
     await build("given", { startOn: "2031-06-14", endOn: "2031-06-15" }, [""]);
     try {

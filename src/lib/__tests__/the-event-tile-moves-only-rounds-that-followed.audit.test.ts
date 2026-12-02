@@ -18,6 +18,7 @@ import { PrismaClient } from "@prisma/client";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
   cookies: async () => ({
     get: (name: string) => {
       const value = jar.get(name);
@@ -170,6 +171,26 @@ describe("the event's who-keeps-the-card (R4b-2)", () => {
       expect(await keepingOf(b.stages[2]), "a round nobody has entered on follows").toBe("group");
       expect(await keepingOf(b.stages[1])).toBe("organizer");
       expect((await prisma.event.findUniqueOrThrow({ where: { id: b.eventId }, select: { scoreKeeping: true } })).scoreKeeping).toBe("group");
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
+  // R4c, N2: an event that never said, over rounds all set alike on the old screen. The tile reads them as the answer, and the
+  // press moves them (it reads the same answer, `eventAnswerNow`); before, it moved none and the tile gave an untrue reason.
+  it("an unsaid answer over rounds that all agree: pressing a new answer moves every one of them", async () => {
+    await cleanup();
+    const b = await build("unsaid", "");
+    try {
+      await prisma.stage.deleteMany({ where: { eventId: b.eventId, id: { not: b.stages[0] } } });
+      await prisma.scorecard.deleteMany({ where: { eventId: b.eventId } });
+      const more = [];
+      for (const n of [1, 2]) {
+        more.push((await prisma.stage.create({ data: { eventId: b.eventId, type: "Stroke Play Round", format: "Stroke Play", holes: 18, endCheck: "on", position: n, description: `Round ${n + 1}`, scoreKeeping: "each" }, select: { id: true } })).id);
+      }
+      await prisma.stage.update({ where: { id: b.stages[0] }, data: { scoreKeeping: "each" } });
+      expect(await setEventScoreKeeping("organizer")).toEqual({ ok: true, moved: 3 });
+      for (const id of [b.stages[0], ...more]) expect(await keepingOf(id)).toBe("organizer");
     } finally {
       await cleanup();
     }

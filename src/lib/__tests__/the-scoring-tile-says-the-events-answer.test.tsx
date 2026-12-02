@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ScoringTile, eventAnswerShown, type ScoringTileRound } from "@/components/rounds/ScoringTile";
-import { isRoundException } from "@/lib/domain/round-scoring";
+import { ScoringTile, stayedWords, type ScoringTileRound } from "@/components/rounds/ScoringTile";
+import { eventAnswerNow as eventAnswerShown, isRoundException, roundsToMoveWith } from "@/lib/domain/round-scoring";
 
 /**
  * THE SCORING TILE SAYS THE EVENT'S ANSWER, ONCE, AND NAMES THE ROUND THAT KEEPS IT DIFFERENTLY (R4c).
@@ -65,5 +65,21 @@ describe("the Scoring tile's event answer", () => {
     expect(eventAnswerShown({ scoreKeeping: "", shape: "single" }, [round("r1", "R1", "each"), round("r2", "R2", "group")])).toBe("group");
     expect(eventAnswerShown({ scoreKeeping: "organizer", shape: "single" }, [round("r1", "R1", "each")])).toBe("organizer");
     expect(isRoundException({ scoreKeeping: "organizer", shape: "single" }, { scoreKeeping: "each", endCheck: "on" })).toBe(true);
+  });
+
+  it("an unsaid answer over alike rounds: the press moves those rounds, because it reads the same answer the tile said", () => {
+    const rounds = [round("r1", "Round 1", "each"), round("r2", "Round 2", "each"), round("r3", "Round 3", "each")];
+    const standing = { scoreKeeping: eventAnswerShown({ scoreKeeping: "", shape: "single" }, rounds), shape: "single" };
+    const moves = roundsToMoveWith(standing, rounds.map((r) => ({ ...r, endCheck: "on", hasResult: false })));
+    expect(moves).toEqual(["r1", "r2", "r3"]);
+    // The control: read as the bare shape default ("group"), none would have moved, which is the untrue legend this closes.
+    expect(roundsToMoveWith({ scoreKeeping: "", shape: "single" }, rounds.map((r) => ({ ...r, endCheck: "on", hasResult: false })))).toEqual([]);
+  });
+
+  it("says why a round stayed with the only two reasons the press has", () => {
+    expect(stayedWords({ label: "Round 3", scoreKeeping: "group", hasResult: true })).toBe("Round 3 stays as it was (One scorer per group): it already has scores.");
+    expect(stayedWords({ label: "Round 2", scoreKeeping: "each", hasResult: false })).toBe(
+      "Round 2 stays as it was (Each player enters their own): players have already entered their own scores there.",
+    );
   });
 });

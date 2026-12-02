@@ -59,7 +59,9 @@ test("a played round on a live event shows its settings as text and says why", a
     await signIn(context, baseURL!, club, event.id);
     const screen = new RoundsScreen(page);
     await screen.open();
-    await expect(screen.column("Round 1")).toContainText("This round has scores, so its settings are locked.");
+    await expect(screen.column("Round 1")).toContainText("Round 1 was scored as");
+    await expect(screen.column("Round 1")).toContainText("its cards would mean something else. Clear its scores on Score entry first.");
+    await expect(screen.column("Round 1")).not.toContainText("settings are locked");
     await expect(screen.formatSelect("Round 1"), "a played round offers its format").toHaveCount(0);
     await expect(screen.formatSelect("Round 2"), "a round with no scores keeps its format control").toBeVisible();
   } finally {

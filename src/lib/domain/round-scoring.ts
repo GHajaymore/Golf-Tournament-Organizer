@@ -105,6 +105,22 @@ export function eventScoring(event: { scoreKeeping: string | null; shape: string
 }
 
 /**
+ * THE EVENT'S ANSWER AS IT STANDS NOW — the ONE reading the Scoring tile says and `setEventScoreKeeping` moves rounds from (R4c).
+ * A stored answer wins. An event that never said (`""`, as every event made after migration A050 starts) over rounds that ALL
+ * agree on one value reads as that value, so the tile's words and the press's "rounds that followed the old answer" are
+ * the same rounds; otherwise it is `eventScoring`'s (the shape's default). Pure; a read never writes the column.
+ */
+export function eventAnswerNow(
+  event: { scoreKeeping: string | null; shape: string | null | undefined },
+  rounds: ReadonlyArray<{ scoreKeeping: string | null; endCheck: string | null }>,
+): ScoreKeeping {
+  if (isScoreKeeping((event.scoreKeeping ?? "").trim())) return eventScoring(event);
+  const own = rounds.map((r) => roundScoring(r).scoreKeeping);
+  if (own.length > 0 && own.every((k) => k === own[0])) return own[0];
+  return eventScoring(event);
+}
+
+/**
  * WHAT A NEW ROUND STARTS WITH, GIVEN ITS EVENT: the event's answer to who keeps the card, and the end-of-round
  * check that follows the shape (`scoringDefaults`). Every place a Stage is created spreads this
  * (`every-stage-create-says-its-scoring.test.ts`); the casual round overrides `scoreKeeping` with its setup's line.
