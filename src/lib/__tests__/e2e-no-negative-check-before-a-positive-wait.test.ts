@@ -30,76 +30,42 @@ import { readSource } from "./source";
  */
 /** file -> the exact negative checks it holds, measured on main (statement text, 110 chars). Fixed ones are DELETED; never add. */
 export const EXEMPT: Record<string, string[]> = {
+  // Reason: a signed-in member's own /me (here after Forget me) draws no words this fixture names; only the bare h1 and the shared switcher are there.
   "e2e/a-guest-takes-full-part.spec.ts": [
-    "await expect(suspendedBanner, \"CONTROL: told play is suspended before anybody suspended it\").toHaveCount(0);",
     "await expect(b.getByTestId(\"player-view-switch\")).toHaveCount(0);",
     "await expect(b.getByTestId(\"guest-event\")).toHaveCount(0);",
   ],
+  // Reason: a known device lands wherever the secretary's home is, and no heading of that page is fixed by this spec.
   "e2e/a-new-device-is-confirmed.spec.ts": [
     "await expect(a.getByRole(\"heading\", { name: \"Confirm it's you\" })).toBeHidden();",
   ],
+  // Reason: one is a signed-out redirect (the front door, whichever it is), the other a member's /me with no fixed words.
   "e2e/account.spec.ts": [
     "await expect(onClubhouse.getByRole(\"heading\", { level: 1, name: \"Your account\" })).toHaveCount(0);",
     "await expect(page.getByText(/You aren.t entered|not in this tournament/i)).toHaveCount(0);",
   ],
-  "e2e/announcements.spec.ts": [
-    "await expect(messages.region(desk).getByText(TITLE, { exact: true }), \"a deleted notice is still listed after ",
-  ],
+  // Reason: a kept casual round's Today has no words of its own once the temporary notice is gone (the switcher is shared).
   "e2e/casual-round-kept.spec.ts": [
     "await expect(page.getByText(/Deleted after a day/), \"a kept round still says it will be deleted, after a reloa",
     "await expect(partnerPage.getByText(/Deleted after a day/), \"the partner is still told a kept round will be del",
   ],
-  "e2e/casual-round.spec.ts": [
-    "expect(text).not.toMatch(/awaiting review|confirm (the )?card|dispute/i);",
-    "expect(text, \"the pot is still provisional with every card in\").not.toMatch(/Provisional/);",
-    "await expect(page.getByRole(\"columnheader\", { name: \"Net\", exact: true })).toHaveCount(0);",
-  ],
-  "e2e/draws-and-play-offs.spec.ts": [
-    "await expect(page.getByRole(\"heading\", { name: \"A result to approve\" }), \"the turned-down report is still wait",
-    "await expect(page.getByRole(\"textbox\", { name: new RegExp(`^Result of .*${top.name}`) }), \"a result went on th",
-    "await expect(his.getByText(/Waiting for the organi[sz]er to approve it/), \"the player is still told his report",
-  ],
-  "e2e/expect-tournament-locks.ts": [
-    "await expect(banner, `${path} says something is locked`).toHaveCount(0);",
-    "await expect(page.locator(\"main\").getByRole(\"button\", { name: CORRECTION }), `${path} offers a correction with",
-  ],
+  // Reason: the loop visits every screen of the app, so no single heading can be named; a count of the error shell is the whole point.
   "e2e/layout.spec.ts": [
     "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
     "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
   ],
-  "e2e/locked-setup-refuses-in-words.spec.ts": [
-    "if (step.drawnWithout) await expect(drawn.filter({ hasText: step.drawnWithout }), `${step.label}: the screen w",
-    "else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);",
-  ],
+  // Reason: a member's own /me has no fixed words in this fixture (its h1 is the round's label and venue), so nothing but the bare h1 can be waited for.
   "e2e/old-setting-up-rows-keep-their-word.spec.ts": [
     "await expect(m.getByRole(\"heading\", { name: /hasn.t opened yet/ }), \"a row A045 moved is shut to a member it w",
   ],
-  "e2e/organizer-championship.spec.ts": [
-    "expect(before, `the board promises a play-off the cut will not hold:\\n${before}`).not.toMatch(/play-off/i);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
-    "expect(board).not.toMatch(/didn't play Round 2/);",
-  ],
-  "e2e/organizer-stableford.spec.ts": [
-    "expect(board).not.toMatch(/across all flights/);",
-    "expect(board).not.toMatch(/Advancing rows/);",
-  ],
+  // Reason: the same, for the seeded player's /me (the public board's name IS read from the fixture and waited for).
   "e2e/play-suspended.spec.ts": [
     "await expect(banner(open), \"CONTROL: a member is told play is suspended before anybody suspended it\").toHaveCo",
-    "await expect(banner(board), \"CONTROL: the public board says so before anybody suspended it\").toHaveCount(0);",
     "await expect(banner(late), \"a member opening the app is still told play is suspended\").toHaveCount(0);",
-    "await expect(banner(board), \"the public board still says play is suspended\").toHaveCount(0);",
-  ],
-  "e2e/scenarios/c-club-championship.spec.ts": [
-    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
-    "await expect(page.getByRole(\"region\", { name: \"The cut is ready\" })).toHaveCount(0);",
-  ],
-  "e2e/setup-checklist-outlives-the-field.spec.ts": [
-    "await expect(page.locator(\".card-kicker\", { hasText: /Still to set up|Getting started/ }), \"a launched tournam",
   ],
 };
 /** A literal, compared with the measured count: raising it is a visible edit to a constant that says NEVER RAISE. */
-export const NEVER_RAISE_CEILING = 35;
+export const NEVER_RAISE_CEILING = 12;
 
 /** The top-level arguments of the first call on a statement (`open(page, path, ready)` has three). */
 export function splitArgs(t: string): string[] {

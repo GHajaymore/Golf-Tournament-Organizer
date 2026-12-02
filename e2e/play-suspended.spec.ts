@@ -67,21 +67,24 @@ test("the secretary suspends play; an open phone, a phone opened later and the p
     const board = await family.newPage();
     for (const p of [console_, open, board]) watchPageErrors(p, errors);
 
+    // The public board's heading is the tournament's own name: read from the fixture, never assumed.
+    const eventName = (await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { name: true } })).name;
     const banner = (page: typeof open) => page.getByRole("alert").filter({ hasText: "Play is suspended" });
     const stop = `${REASON}. Stop now and don't play another shot until the`;
 
     // ── before: nobody is told anything ─────────────────────────────────────
+    await board.goto(`/live/${data.shareToken}?bust=${Date.now()}`);
+    await expect(board.getByRole("heading", { level: 1, name: eventName }), "the public board has not drawn the tournament's name").toBeVisible();
+    await expect(banner(board), "CONTROL: the public board says so before anybody suspended it").toHaveCount(0);
     await open.goto(`/me?bust=${Date.now()}`);
     await open.waitForLoadState("networkidle").catch(() => {});
     await expect(open.locator("h1").first()).toBeVisible();
-    await board.goto(`/live/${data.shareToken}?bust=${Date.now()}`);
-    await expect(board.locator("h1").first()).toBeVisible();
     await expect(banner(open), "CONTROL: a member is told play is suspended before anybody suspended it").toHaveCount(0);
-    await expect(banner(board), "CONTROL: the public board says so before anybody suspended it").toHaveCount(0);
 
     // ── the secretary stops play ────────────────────────────────────────────
     await console_.goto(`/dashboard?bust=${Date.now()}`);
     await console_.waitForLoadState("networkidle").catch(() => {});
+    await expect(console_.getByRole("button", { name: "Suspend play" }), "the dashboard has not drawn its Suspend play button").toBeEnabled({ timeout: 30_000 });
     await console_.getByRole("button", { name: "Suspend play" }).click();
     await console_.getByLabel("Reason (optional)").fill(REASON);
     await console_.getByRole("button", { name: "Suspend play now" }).click();
@@ -133,12 +136,12 @@ test("the secretary suspends play; an open phone, a phone opened later and the p
     ).toBeGreaterThan(0);
 
     await expect(banner(open), "an open player screen still says play is suspended after it was resumed").toHaveCount(0, { timeout: 45_000 });
+    await board.goto(`/live/${data.shareToken}?bust=${Date.now()}`);
+    await expect(board.getByRole("heading", { level: 1, name: eventName }), "the public board has not drawn the tournament's name").toBeVisible();
+    await expect(banner(board), "the public board still says play is suspended").toHaveCount(0);
     await late.goto(`/me?bust=${Date.now()}`);
     await expect(late.locator("h1").first()).toBeVisible();
     await expect(banner(late), "a member opening the app is still told play is suspended").toHaveCount(0);
-    await board.goto(`/live/${data.shareToken}?bust=${Date.now()}`);
-    await expect(board.locator("h1").first()).toBeVisible();
-    await expect(banner(board), "the public board still says play is suspended").toHaveCount(0);
 
     expect(errors, "a screen threw while play was suspended or resumed").toEqual([]);
   } finally {

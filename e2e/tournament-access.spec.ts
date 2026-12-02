@@ -252,7 +252,8 @@ test.describe("@redesign", () => {
       await desk.reload();
       await openStaffAndAccess(desk);
       section = await openAccessSection(desk, "event");
-      await expect(section, "Staff & access has not drawn its event section after the reload").toBeVisible();
+      // The organizer's own row: a name only this tournament's staff list draws, not the section's frame.
+      await expect(row(section, owner.email), "Staff & access has not drawn this tournament's staff list after the reload").toBeVisible();
       await expect(row(section, helperEmail), "a removed helper is still listed after a reload").toHaveCount(0);
 
       expect(errors, "a screen threw").toEqual([]);
