@@ -94,6 +94,9 @@ test("the last place on the plan is added, the next is refused beside the press 
   await add.click();
   await expect.poll(inField, { timeout: 20_000, message: "the add that fits was not made" }).toBe(CAP);
 
+  // The press SETTLES before the next name is typed: a success clears the name box (`setName("")`) when the action
+  // returns, and a name typed while it was still under way was wiped, leaving Add rightly disabled for an empty name.
+  await expect(nameBox, "the add form did not settle after the press").toHaveValue("", { timeout: 20_000 });
   // The next press: refused where it was made, in the plan's words.
   await nameBox.fill(`${MARK} One Too Many`);
   await expect(add, "Add is not pressable with a name in the box").toBeEnabled();
