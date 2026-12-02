@@ -92,6 +92,48 @@ export function scoringDefaults(shape: string | null | undefined): RoundScoring 
 }
 
 /**
+ * WHO KEEPS THE CARD, AS THE EVENT HAS SAID IT (R4b-2) — the ONE reader of `Event.scoreKeeping`.
+ *
+ * The event's answer is what a NEW round starts with. It is never read for a round that exists: every round holds
+ * its own (`roundScoring`), so changing the event's answer cannot move a round under way. A value the app does not
+ * know, or "" (never said), reads as what a new round of this shape starts with (`scoringDefaults`). Both fields
+ * REQUIRED.
+ */
+export function eventScoring(event: { scoreKeeping: string | null; shape: string | null | undefined }): ScoreKeeping {
+  const stored = (event.scoreKeeping ?? "").trim();
+  return isScoreKeeping(stored) ? stored : scoringDefaults(event.shape).scoreKeeping;
+}
+
+/**
+ * WHAT A NEW ROUND STARTS WITH, GIVEN ITS EVENT: the event's answer to who keeps the card, and the end-of-round
+ * check that follows the shape (`scoringDefaults`). Every place a Stage is created spreads this
+ * (`every-stage-create-says-its-scoring.test.ts`); the casual round overrides `scoreKeeping` with its setup's line.
+ */
+export function scoringForNewRound(event: { scoreKeeping: string | null; shape: string | null | undefined }): RoundScoring {
+  return { scoreKeeping: eventScoring(event), endCheck: scoringDefaults(event.shape).endCheck };
+}
+
+/** Whether a round keeps its card differently from the event's answer: "This round only" is drawn from it. Derived, never stored. */
+export function isRoundException(
+  event: { scoreKeeping: string | null; shape: string | null | undefined },
+  stage: { scoreKeeping: string | null; endCheck: string | null },
+): boolean {
+  return roundScoring(stage).scoreKeeping !== eventScoring(event);
+}
+
+/**
+ * WHICH ROUNDS THE EVENT'S NEW ANSWER MOVES: a round that held the event's previous answer and has no result.
+ * A round with scores keeps its own (and then reads as "This round only", which is true); a round already set apart
+ * stays as it was set. Pure; `setEventScoreKeeping` writes what this returns.
+ */
+export function roundsToMoveWith(
+  event: { scoreKeeping: string | null; shape: string | null | undefined },
+  rounds: ReadonlyArray<{ id: string; scoreKeeping: string | null; endCheck: string | null; hasResult: boolean }>,
+): string[] {
+  return rounds.filter((r) => !r.hasResult && !isRoundException(event, r)).map((r) => r.id);
+}
+
+/**
  * WHETHER A PLAYER MAY ENTER SCORES ON THIS ROUND — the one gate.
  *
  * The tournament's "staff" setting (`scoreEntryBy`) always wins: a committee-

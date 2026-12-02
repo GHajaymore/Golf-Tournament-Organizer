@@ -1103,6 +1103,14 @@ model Event {
    */
   standingsOver     String  @default("")
   /**
+   * WHO KEEPS THE CARD, asked once for the event (redesign R4b-2): "group" | "each" | "organizer", or "" = never said.
+   * It is what a NEW round starts with and nothing more: every round holds its own answer (`Stage.scoreKeeping`), so
+   * pressing the event's answer never moves a round that is under way. Read only through `eventScoring`
+   * (lib/domain/round-scoring.ts); "" or an unknown value reads as `scoringDefaults(shape)`. The column default is the
+   * legacy reading; a new row's value is whatever the create path writes. Backfilled where an event's rounds agree.
+   */
+  scoreKeeping      String  @default("")
+  /**
    * The dates as a screen shows them — derived from `startOn`/`endOn` in the
    * club's own date order, never typed. Kept as a column rather than formatted
    * at each of its fourteen readers, because the formatting depends on the
@@ -1194,6 +1202,7 @@ model Event {
    * because that is what every existing tournament already does — changing the
    * shape of a knockout under a running event would be a silent rule change.
    */
+  // The column default is the legacy reading; a new row's value is "single" (`newEventDefaults`).
   bracketMode      String  @default("split") // single | split | plate
   /**
    * The draw, once it has been made: a JSON array of player ids in qualifying
@@ -2302,7 +2311,8 @@ model Stage {
    *   each       each player enters their own — every round before this field
    *   organizer  the committee enters them from paper cards; players may not
    * Read only through `roundScoring` (lib/domain/round-scoring.ts), which reads
-   * an unknown value as "each". A new round gets `scoringDefaults(shape)`.
+   * an unknown value as "each". A new round gets `scoringForNewRound(event)`.
+   * The column default is the legacy reading; a new row's value is "group".
    * The tournament's own "staff" setting (`Event.scoreEntryBy`) always wins.
    */
   scoreKeeping      String  @default("each")
@@ -2310,7 +2320,8 @@ model Stage {
    * THE END-OF-ROUND CHECK: "on" | "off". On, the other side confirms a match
    * result (each player confirms their own card in stroke play) before it is
    * final, and a disputed one is held off the board (`heldFromBoard`). Read
-   * through `roundScoring`; unknown reads as "off".
+   * through `roundScoring`; unknown reads as "off". The column default is the legacy
+   * reading; a new row's value is "on" for a tournament, "off" for a casual round.
    */
   endCheck          String  @default("off")
 
