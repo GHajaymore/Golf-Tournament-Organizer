@@ -162,6 +162,18 @@ describe("the pages are wired to one answer", () => {
   });
 });
 
+/** A list link leaves the dialog behind it: the shell's layout is not remounted, so an open dialog would cover the screen the link opens. */
+describe("the dialog closes when its own link is followed", () => {
+  const bad = (src: string) => [...src.matchAll(/<Link [^>]*href=\{keep\(w\.href\)\}[^>]*>/g)].filter((m) => !m[0].includes("onClick={onClose}")).length;
+  it("every list link calls onClose, and the shell keys its open state to the screen", () => {
+    expect(bad(readSource("src", "components", "launch", "LaunchConfirm.tsx"))).toBe(0);
+    expect(readSource("src", "components", "launch", "ShellLaunch.tsx")).toMatch(/const confirming = openOn === path;/);
+  });
+  it("CONTROL: a link without onClose is counted", () => {
+    expect(bad("<Link href={keep(w.href)}>x</Link>")).toBe(1);
+  });
+});
+
 /** K4's other half: the layout's three menu questions are `navFlagsOf`, never asked inline again. */
 describe("the layout asks the menu's three questions through navFlagsOf", () => {
   const INLINE = /KNOCKOUT_STAGE_TYPES|WEEKLY_ROUND_TYPES|"Team Session"|\bknockoutRounds\b|\bcupRounds\b|\bplayingRounds\b/;

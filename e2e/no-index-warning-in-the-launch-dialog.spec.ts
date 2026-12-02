@@ -160,7 +160,7 @@ test.describe("@redesign the shell's Launch dialog names the player with no inde
       const { club, event } = await ready(mark, "Spring Medal", [{ scoringBasis: "net", playedOn: PLAYED }], { noIndex: true });
       await signIn(context, baseURL!, club, event.id);
       const home = new HomeScreen(page);
-      await page.goto(consoleUrl("/stages", "build"));
+      await page.goto(consoleUrl("/event", "build"));
       await expect(home.launchButton(), "Launch tournament is not offered in the shell").toBeEnabled({ timeout: 30_000 });
       await home.launchButton().click();
       const dialog = home.launchDialog();
@@ -173,6 +173,7 @@ test.describe("@redesign the shell's Launch dialog names the player with no inde
       await expect(link, "the link leaves the preview").toHaveAttribute("href", /^\/stages\?.*build=1/);
       await link.click();
       await expect(page).toHaveURL(/\/stages/);
+      await expect(home.launchDialog(), "the dialog stayed open over the screen its link opened").toHaveCount(0);
       await page.reload();
       expect(new URL(page.url()).pathname, "the link did not land on Rounds & formats").toBe("/stages");
       await expect(page.locator("h1").first()).toBeVisible();

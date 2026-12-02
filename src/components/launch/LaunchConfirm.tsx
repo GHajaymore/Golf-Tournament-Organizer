@@ -67,7 +67,7 @@ export function LaunchConfirm({
     <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
       {r.rows.map((w) => (
         <li key={w.says} title={warningText(w)}>
-          {w.says} <Link href={keep(w.href)}>{w.fix}</Link>
+          {w.says} <Link href={keep(w.href)} onClick={onClose}>{w.fix}</Link>
           {w.afterLaunch === "unlock" ? " — after launch, this needs a committee correction first." : " — you can still do this after launch."}
         </li>
       ))}
@@ -77,7 +77,7 @@ export function LaunchConfirm({
           {r.alsoOpen.map((w, i) => (
             <span key={w.href}>
               {i > 0 && " · "}
-              <Link href={keep(w.href)} title={warningText(w)}>{w.screen}</Link>
+              <Link href={keep(w.href)} title={warningText(w)} onClick={onClose}>{w.screen}</Link>
             </span>
           ))}
         </li>

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import type { LaunchCheck } from "@/lib/domain/launch-check";
 import type { LaunchLists } from "@/lib/domain/launch-lists";
 import type { NextAction } from "@/lib/domain/tournament-status";
@@ -33,19 +34,22 @@ export function ShellLaunch({
   /** The preview the request is in; the way out stays inside it. */
   previewMode?: ConsoleMode | null;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  // Keyed to the screen: the layout is not remounted as she moves, so a dialog left open would cover the screen its own link opens.
+  const path = usePathname();
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const confirming = openOn === path;
   const wayOut = action.wayOut && previewMode ? { ...action.wayOut, href: consoleUrl(action.wayOut.href, previewMode) } : action.wayOut;
   return (
     <div data-shell-launch style={{ margin: "0 0 14px" }}>
       {action.enabled ? (
-        <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)}>
+        <button type="button" className="btn btn-primary" onClick={() => setOpenOn(path)}>
           <Icon name="rocket-launch" /> {action.label}
         </button>
       ) : (
         <RefusedAction label={action.label} icon="rocket-launch" reason={action.disabledBecause ?? ""} wayOut={wayOut} />
       )}
       {confirming && (
-        <LaunchConfirm summary={summary} launchOpen={launchOpen} lists={lists} previewMode={previewMode} onClose={() => setConfirming(false)} />
+        <LaunchConfirm summary={summary} launchOpen={launchOpen} lists={lists} previewMode={previewMode} onClose={() => setOpenOn(null)} />
       )}
     </div>
   );
