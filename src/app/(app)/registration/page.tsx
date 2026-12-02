@@ -145,6 +145,14 @@ export default async function RegistrationPage() {
   };
 
   /**
+   * THE TEES A FLIGHT PLAYS, FOR THE FLIGHT PICKER (B174): the refusal to move a player onto other tees says "choose a flight on
+   * the same tees", so each option names its flight's. Asked of `teeIdFor` — no set of a player's own, no ladies' rung (a flight is
+   * not a woman) — so a flight claiming none reads as the tournament's, exactly what its players play.
+   */
+  const flightTee = (flightTeeId: string | null): string | null =>
+    teeById.get(teeIdFor(teePolicy, null, flightTeeId, roundTee, (t) => !playingAt || teeById.get(t)?.courseId === playingAt, null))?.name ?? null;
+
+  /**
    * ONE ROW, FOR ALL THREE LISTS (2026-10-11).
    *
    * The table below is drawn three times — the field, the waiting list, the
@@ -242,7 +250,7 @@ export default async function RegistrationPage() {
       correction={field.correction}
       doors={doors}
       underWay={underWay}
-      flights={state.groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) }))}
+      flights={state.groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i), tee: flightTee(g.teeId) }))}
       // The rounds a late entrant has missed while one is finished and another is left (B152-b); null otherwise.
       remainingMissed={(() => { const w = fieldFacts ? placementWindow(fieldFacts) : null; return w && w.kind === "remaining" ? [...w.missed] : null; })()}
       unplacedFlag={unplacedFlag}
