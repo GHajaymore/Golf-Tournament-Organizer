@@ -420,12 +420,13 @@ test("a result a player reported is turned down: nothing goes on the draw, and t
     await saidBeside(refused, turnDown, "turning down a report already dealt with");
 
     await page.goto(`/bracket?view=draw&bust=${Date.now()}`);
+    await expect(page.getByText(top.name).first(), "the draw has not drawn the top seed's name").toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "A result to approve" }), "the turned-down report is still waiting").toHaveCount(0);
     // The tie is open: no result on the draw, and the player may report it again.
     await expect(page.getByRole("textbox", { name: new RegExp(`^Result of .*${top.name}`) }), "a result went on the draw").toHaveCount(0);
     await his.goto(`/me?bust=${Date.now()}`);
+    await expect(his.getByRole("button", { name: "Report the result" }), "the tie is not the player's to report again").toBeVisible({ timeout: 20_000 });
     await expect(his.getByText(/Waiting for the organi[sz]er to approve it/), "the player is still told his report is waiting").toHaveCount(0);
-    await expect(his.getByRole("button", { name: "Report the result" }), "the tie is not the player's to report again").toBeVisible();
     await other.close();
   } finally {
     await phone.close();

@@ -209,7 +209,8 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
     const outsider = await page.context().browser()!.newContext();
     try {
       const pub = await outsider.newPage();
-      await pub.goto(`${path}?bust=${Date.now()}`, { waitUntil: "networkidle" });
+      await pub.goto(`${path}?bust=${Date.now()}`);
+      await expect(pub.getByText(FIELD[0].name).first(), "the public board has not drawn its players").toBeVisible();
       const text = await pub.locator("body").innerText();
       const at = FIELD.map((p) => text.indexOf(p.name));
       expect(at, "a player is missing from the public board").not.toContain(-1);
@@ -263,7 +264,7 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
     const outsider = await page.context().browser()!.newContext();
     try {
       const pub = await outsider.newPage();
-      await pub.goto(`${path}/report?bust=${Date.now()}`, { waitUntil: "networkidle" });
+      await pub.goto(`${path}/report?bust=${Date.now()}`);
       await expect(pub.getByRole("main").getByRole("group", { name: "Leading" })).toContainText("Dune Quayle");
       const over = await pub.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(over, `the public report scrolls sideways by ${over}px`).toBeLessThanOrEqual(1);

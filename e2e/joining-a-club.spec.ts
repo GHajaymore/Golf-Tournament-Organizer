@@ -111,7 +111,7 @@ async function signIn(page: Page, baseURL: string, session: string, eventId?: st
 /** A newcomer's first tournament, run by the club's name — which already exists. */
 async function askToJoin(page: Page, tournament: string, note: string) {
   await page.goto(`/choose?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("Tournament name")).toBeEnabled();
   await page.getByLabel("Tournament name").fill(tournament);
   await page.getByRole("button", { name: /^A single round/ }).click();
   await page.getByLabel(/Who.s running this\?/).fill(CLUB);
@@ -146,7 +146,6 @@ test("two newcomers ask to join a club that exists; the secretary adds one and d
   await test.step("the secretary sees both asks on Club settings, adds one as a Member and declines the other", async () => {
     await signIn(page, baseURL!, cookies.owner, ids.event);
     await page.goto(`/organization?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     // Two people waiting: the Staff & access tab says so before it is opened.
     await expect(page.getByRole("tab", { name: /^Staff & access \(2 waiting\)/ }), "the tab does not say two people are waiting").toBeVisible();
     await openSettingsTab(page, "Staff & access");

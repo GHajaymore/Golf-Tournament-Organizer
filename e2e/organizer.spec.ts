@@ -319,6 +319,7 @@ test("the settings save follows you once there is something to save", async ({ p
    */
   await page.reload();
   await page.waitForLoadState("networkidle");
+  await expect(save, "the scoring form did not draw its save button after the reload").toBeVisible();
   await expect(page.getByText("Unsaved changes to players & scoring")).toHaveCount(0);
 });
 
@@ -366,6 +367,7 @@ test("each form's save follows only its own form", async ({ page }) => {
   // Nothing is saved: this fixture is shared with every test in the file.
   await page.reload();
   await page.waitForLoadState("networkidle");
+  await expect(setupSave, "the event form did not draw its save button after the reload").toBeVisible();
   await expect(page.getByText("Unsaved changes to the tournament")).toHaveCount(0);
 });
 

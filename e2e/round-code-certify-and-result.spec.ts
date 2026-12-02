@@ -164,6 +164,7 @@ test("a round-code player signs their own card, and it is stored and shown as ce
     await enter(page, MEDAL, WREN);
     const sign = page.getByRole("button", { name: "Certify my card" });
     // Never on an unfinished card: certifying one would vouch for holes nobody played.
+    await expect(page.getByRole("heading", { level: 1 }), "the player's card has not drawn").toContainText(WREN);
     await expect(sign, "Certify is offered before the card is finished").toHaveCount(0);
     await ninePars(page);
 

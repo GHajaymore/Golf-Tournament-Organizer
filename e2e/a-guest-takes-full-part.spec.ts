@@ -187,6 +187,7 @@ test.describe("a guest takes full part by a player link", () => {
     const suspendedBanner = a.getByRole("alert").filter({ hasText: "Play is suspended" });
     await a.goto(`/me?bust=${Date.now()}`);
     await a.waitForLoadState("networkidle").catch(() => {});
+    await expect(a.getByTestId("guest-event"), "the guest's Today has not drawn its event line").toHaveText(`${MARK} Spring Outing`);
     await expect(suspendedBanner, "CONTROL: told play is suspended before anybody suspended it").toHaveCount(0);
     try {
       await deskPage.goto(`/dashboard?bust=${Date.now()}`);

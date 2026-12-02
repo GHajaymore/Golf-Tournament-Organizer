@@ -109,7 +109,7 @@ test.describe("the sign-out dialog", () => {
 
   test(`sign out ${FITS}`, async ({ page }) => {
     await page.goto("/me");
-    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("button", { name: /sign out/i }).first(), "Today has not drawn the sign-out button").toBeVisible();
 
     // By its accessible name, which is what a person navigating by assistive
     // tech has too — and which only exists because the trigger was labelled.
@@ -142,7 +142,7 @@ test.describe("the launch dialog", () => {
       await prisma.event.update({ where: { id: data.eventId }, data: { status: "draft" } });
 
       await page.goto("/dashboard");
-      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("button", { name: /^launch tournament$/i }).first(), "the dashboard has not drawn Launch tournament").toBeVisible();
       await page.getByRole("button", { name: /^launch tournament$/i }).first().click();
 
       const dialog = page.getByRole("dialog");
@@ -214,7 +214,7 @@ test.describe("the complete-and-delete dialog", () => {
       await page.context().addCookies([{ name: "ng_active_event", value: signed, url: baseURL!, httpOnly: true, sameSite: "Lax" }]);
 
       await page.goto("/dashboard");
-      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("button", { name: /^make results final$/i }).first(), "the dashboard has not drawn Make results final").toBeVisible();
       await page.getByRole("button", { name: /^make results final$/i }).first().click();
 
       const dialog = page.getByRole("alertdialog");
@@ -251,7 +251,7 @@ test.describe("the round's side panel", () => {
    */
   test(`the round's side panel ${FITS}`, async ({ page }) => {
     await page.goto(`/stages?view=timeline&bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator('[id^="round-"] button[aria-expanded]').first(), "the rounds timeline has not drawn a round").toBeVisible();
     const first = page.locator('[id^="round-"] button[aria-expanded]').first();
     await first.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await first.click();

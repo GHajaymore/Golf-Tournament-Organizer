@@ -113,6 +113,7 @@ test("a launched league's undated week: the dashboard's button lands on its colu
       .toBe(day3);
 
     await page.goto(`/dashboard?bust=${Date.now()}`);
+    await expect(statusCard, "the dashboard did not draw its Tournament status card").toBeVisible();
     await expect(setRound2, "the dashboard still asks for a day the column has set").toHaveCount(0);
   } finally {
     await dropClub(mark);

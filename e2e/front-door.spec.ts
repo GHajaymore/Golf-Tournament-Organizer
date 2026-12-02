@@ -365,7 +365,7 @@ test("a new organizer comes in by the front door, and the door closes behind the
   let last = "";
   for (let i = 0; i < limit + 1; i++) {
     await logIn(page, stranger, `wrong-Guess-number-${i}-of-six`);
-    await expect(refusal(page)).not.toBeEmpty();
+    await expect(refusal(page)).toHaveText(/\S/);
     last = await refusal(page).innerText();
   }
   expect(last, "six wrong passwords in a row were all answered the same").not.toMatch(/Wrong email or password/);

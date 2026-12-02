@@ -108,6 +108,7 @@ test("the secretary writes to a flight she is not in, in the app and as a text; 
     await inbox(memberA, "/me/messages");
     await expect(row(memberA, TO_A), "a member of Flight A was not shown the message to Flight A").toHaveCount(1, { timeout: 20_000 });
     await inbox(memberB, "/me/messages");
+    await expect(memberB.getByRole("heading", { level: 1, name: "Messages", exact: true }), "Flight B's member's inbox has not drawn").toBeVisible();
     await expect(row(memberB, TO_A), "a member of Flight B was shown the message to Flight A").toHaveCount(0);
 
     // ── to Flight B, also as a text: the estimate first, and nobody texted ──
@@ -138,6 +139,7 @@ test("the secretary writes to a flight she is not in, in the app and as a text; 
     await inbox(memberB, "/me/messages");
     await expect(row(memberB, TO_B), "a member of Flight B was not shown the message to Flight B").toHaveCount(1, { timeout: 20_000 });
     await inbox(memberA, "/me/messages");
+    await expect(row(memberA, TO_A), "Flight A's own inbox did not draw the message it was sent first").toHaveCount(1, { timeout: 20_000 });
     await expect(row(memberA, TO_B), "a member of Flight A was shown the message to Flight B").toHaveCount(0);
   } finally {
     await ctxA.close();
@@ -218,6 +220,7 @@ test.describe("@redesign messages: Conversations with the tab strip", () => {
       await inbox(memberA);
       await expect(row(memberA, TO_A), "a member of Flight A was not shown the message to Flight A").toHaveCount(1, { timeout: 20_000 });
       await inbox(memberB);
+      await expect(memberB.getByRole("heading", { level: 1, name: "Messages", exact: true }), "Flight B's member's inbox has not drawn").toBeVisible();
       await expect(row(memberB, TO_A), "a member of Flight B was shown the message to Flight A").toHaveCount(0);
 
       // ── 320px: both tabs and New message fit ──────────────────────────────────────────────────────

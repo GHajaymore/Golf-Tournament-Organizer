@@ -142,6 +142,7 @@ test("an archived tournament's working screens are read-only, say why once, and 
     await page.goto(`/stages?bust=${Date.now()}`);
     await page.locator("[data-archive-banner]").getByRole("link", { name: "Go to Your plan" }).click();
     await expect(page).toHaveURL(/\/organization/, { timeout: 20_000 });
+    await expect(page.locator("main").getByRole("tab", { name: /^Plan\b/ }), "Club settings did not draw its Plan tab").toBeVisible({ timeout: 20_000 });
     await expect(page.locator("[data-archive-read-only]"), "Club settings, where the way out is, was locked").toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {

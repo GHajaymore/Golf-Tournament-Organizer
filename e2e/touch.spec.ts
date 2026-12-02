@@ -25,7 +25,7 @@ test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
 test("controls are thumb-sized on a phone and dense on a desktop", async ({ page }) => {
   await page.goto("/dashboard");
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("main h1").first(), "the dashboard has not drawn its heading").toBeVisible();
 
   const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
   const btn = await page
@@ -158,7 +158,7 @@ for (const route of routesForTier("on-course")) {
     // in the field, and /leaderboard bounces in a blind event. What is not
     // legitimate is a 5xx, and skipping quietly on one would hide it.
     expect(res?.status(), `${route} did not render`).toBeLessThan(500);
-    await page.waitForLoadState("networkidle");
+    await page.locator("main h1").first().waitFor({ timeout: 15_000 }).catch(() => {});
 
     const { small } = await undersizedInEverySection(page);
     expect(small, `${route} has sub-44px targets: ${JSON.stringify(small)}`).toEqual([]);
@@ -183,7 +183,7 @@ test("even an at-desk screen stays tappable on a phone", async ({ page }) => {
   test.skip(!coarse, "a touch-size rule only applies to touch");
 
   await page.goto("/dashboard");
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("main h1").first(), "the dashboard has not drawn its heading").toBeVisible();
 
   const { small } = await undersizedInEverySection(page);
   expect(small, `sub-44px targets: ${JSON.stringify(small)}`).toEqual([]);
@@ -258,7 +258,7 @@ for (const path of standaloneScreens()) {
 
     const res = await page.goto(entryUrl(path));
     expect(res?.status(), `${path} did not render`).toBeLessThan(500);
-    await page.waitForLoadState("networkidle");
+    await page.locator("main h1").first().waitFor({ timeout: 15_000 }).catch(() => {});
 
     // Prove we are ON the screen. These run before a tournament exists, so a
     // redirect means something different here from inside the console — but it
@@ -296,7 +296,7 @@ test("every section of a screen shown in tabs clears the touch minimum", async (
   for (const path of consoleScreens()) {
     const res = await page.goto(path).catch(() => null);
     if (!res || res.status() >= 400) continue;
-    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+    await page.locator("main h1").first().waitFor({ timeout: 15_000 }).catch(() => {});
     if (new URL(page.url()).pathname !== path) continue;
     if ((await page.locator('main [role="tab"][aria-controls]').count()) === 0) continue;
     tabbed.push(path);

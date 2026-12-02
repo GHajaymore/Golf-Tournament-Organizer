@@ -6,6 +6,7 @@ import { seed, teardown } from "../scripts/seed-club.mjs";
 import { openCorrectionFor, endCorrectionFor } from "./committee-correction";
 import { prisma as rounds, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { PlayersPage } from "./console/players";
+import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
 import { savedBeforeReload, teamsBar } from "./save-settled";
 
 /**
@@ -114,6 +115,7 @@ test("each control behind a locked side, pressed on a screen drawn before the lo
       const said = page.getByText(REFUSED);
       await expect(said, `${label}: the refusal was not said`).toBeVisible({ timeout: 20_000 });
       await expect(said, `${label}: the refusal is not in view`).toBeInViewport();
+      expect(await inViewOnceTheLockIsDrawn(said), `${label}: the refusal is neither in view nor ended at the Locked banner once it is drawn`).toMatch(RIGHT_ENDS);
       await expect(page.getByRole("heading", { level: 1, name: "Teams & pairs" }), `${label}: the screen was replaced by an error page`).toBeVisible();
       const banner = page.getByRole("region", { name: "Locked" });
       await expect(banner, `${label}: the screen did not catch up with the lock`).toContainText("Locked because the tournament is live.", { timeout: 20_000 });

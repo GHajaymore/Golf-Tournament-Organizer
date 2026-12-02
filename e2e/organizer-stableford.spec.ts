@@ -143,6 +143,7 @@ test("a new organizer runs a club Stableford to a points board", async ({ page, 
 
   await test.step("the points board, read against the Rules", async () => {
     await open(page, "/leaderboard");
+    await expect(page.getByText(/floored at 0/).first(), "the points board has not drawn its scoring rule").toBeVisible({ timeout: 30_000 });
     const board = await page.locator("main").innerText();
     // A row reads: place, name, holes, gross, points.
     const order = [...FIELD].sort((a, b) => b.points - a.points);
