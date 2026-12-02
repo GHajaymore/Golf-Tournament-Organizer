@@ -621,7 +621,7 @@ test.describe("@redesign", () => {
       const pars = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
       const card = { organizationId: club.orgId, city: "Invented Bay", pars: JSON.stringify(pars), yards: JSON.stringify(pars.map((x) => x * 95)), strokeIndex: JSON.stringify([7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14]), source: "manual" };
       const north = await prisma.course.create({ data: { ...card, name: `${mark} North Links` } });
-      const south = await prisma.course.create({ data: { ...card, name: `${mark} South Links` } });
+      await prisma.course.create({ data: { ...card, name: `${mark} South Links` } });
       await prisma.organization.update({ where: { id: club.orgId }, data: { defaultCourseId: north.id } });
       const last = await makeEvent(club, "Spring Medal", { status: "completed", stages: [{}], players: 0, event: { startOn: "2025-04-12", endOn: "2025-04-12", dates: "" } });
       await signIn(context, baseURL!, club, last.event.id);
