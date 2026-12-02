@@ -164,13 +164,12 @@ describe("on Par terms the eleventh is refused at the press, in words, and nothi
     expect(await everyone()).toBe(9);
   });
 
-  it("two presses at nine at once: exactly one is taken, the other is refused in words, nobody is queued", async () => {
+  it("six presses at nine at once: exactly one is taken, the rest are refused in words, nobody is queued", async () => {
     await entrants(9);
-    const [a, b] = await Promise.all([addSignup(person(5)), addSignup(person(6))]);
-    expect([a.ok, b.ok].filter(Boolean).length, "exactly one press takes the last place").toBe(1);
-    const refused = a.ok ? b : a;
-    expect(refused.error).toMatch(/holds up to 10 players/);
-    expect(await everyone(), "the loser wrote a row").toBe(10);
+    const results = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => addSignup(person(10 + n))));
+    expect(results.filter((r) => r.ok).length, "exactly one press takes the last place").toBe(1);
+    for (const r of results.filter((x) => !x.ok)) expect(r.error).toMatch(/holds up to 10 players/);
+    expect(await everyone(), "a loser wrote a row").toBe(10);
     expect(await prisma.player.count({ where: { eventId, status: "waitlisted" } })).toBe(0);
   });
 
