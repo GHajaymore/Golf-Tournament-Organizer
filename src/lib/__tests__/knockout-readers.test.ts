@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readSource } from "./source";
 import { KNOCKOUT_STAGE_TYPES, hasKnockoutStage, isKnockoutRound } from "../stage-types";
+import { navFlagsOf } from "../domain/board-views";
 
 /**
  * ONE RULE, WRITTEN OUT FOUR TIMES, WITH A FIFTH READER THAT NEVER LEARNED IT.
@@ -192,9 +193,9 @@ describe("who reads it", () => {
     ] as const) {
       expect(readSource(...parts), file).toMatch(/hasKnockoutStage\(/);
     }
-    // And the sidebar, which asks it of the database rather than of a list.
-    expect(readSource("src", "app", "(app)", "layout.tsx")).toMatch(
-      /type:\s*\{\s*in:\s*\[\.\.\.KNOCKOUT_STAGE_TYPES\]\s*\}/,
-    );
+    // And the sidebar, which asks the menu's three questions once (`navFlagsOf`, R10b) where it asked the database three times.
+    expect(readSource("src", "app", "(app)", "layout.tsx")).toMatch(/navFlagsOf\(stageTypes\)/);
+    expect(navFlagsOf(["Bracket Stage"]).hasKnockout, "navFlagsOf does not call a Bracket Stage a knockout").toBe(true);
+    expect(navFlagsOf(["Stroke Play Round"]).hasKnockout).toBe(false);
   });
 });

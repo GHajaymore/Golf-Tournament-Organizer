@@ -7951,7 +7951,7 @@ describe("the lifecycle button names the phase, not the link", () => {
   const bar = async (status: string) => {
     const { LifecycleBar } = await import("@/components/LifecycleBar");
     return render(
-      <LifecycleBar
+      <LifecycleBar launchHere
         status={cardFor(status)}
         isAdmin
         summary={summary}
@@ -8027,7 +8027,7 @@ describe("a Par tournament is offered the upgrade before it is deleted", () => {
   const bar = async (deletes: boolean, status = "live", closesOn?: string) => {
     const { LifecycleBar } = await import("@/components/LifecycleBar");
     return render(
-      <LifecycleBar
+      <LifecycleBar launchHere
         status={cardFor(status, 3, 8)}
         isAdmin
         summary={summary}
@@ -8074,7 +8074,7 @@ describe("a draft that is already being played", () => {
   const bar = async (status: string, played: number, isAdmin = true) => {
     const { LifecycleBar } = await import("@/components/LifecycleBar");
     return render(
-      <LifecycleBar
+      <LifecycleBar launchHere
         status={cardFor(status, played)}
         isAdmin={isAdmin}
         summary={summary}

@@ -9,6 +9,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: str
 const { PLAYER_TABS, playerTabsFor, playerTabHref, previewQuery, cupTeamsHome } = await import("@/lib/domain/players-tabs");
 const { PlayersTabs } = await import("@/components/players/PlayersTabs");
 const { REDESIGN_GUIDE } = await import("@/lib/guide/redesign");
+const { navFlagsOf } = await import("@/lib/domain/board-views");
 
 /**
  * THE PLAYERS ROOM (R6): which tabs a tournament lists, where a tab's link goes, and that the cup's two teams
@@ -55,8 +56,12 @@ describe("the sidebar's stage counts and the tabs' counts are one predicate each
   it("layout.tsx and team-cup-counts.ts count team rounds and cup sessions by the same two predicates", () => {
     for (const file of ["src/app/(app)/layout.tsx", "src/lib/services/team-cup-counts.ts"]) {
       expect(read(file), `${file}: team rounds`).toMatch(TEAM);
-      expect(read(file), `${file}: cup sessions`).toMatch(CUP);
     }
+    expect(read("src/lib/services/team-cup-counts.ts"), "team-cup-counts.ts: cup sessions").toMatch(CUP);
+    // The sidebar's cup flag is `navFlagsOf`'s since R10b (the menu's three questions, asked once): the same type the count above reads.
+    expect(read("src/app/(app)/layout.tsx"), "layout.tsx: cup sessions").toMatch(/navFlagsOf\(stageTypes\)/);
+    expect(navFlagsOf(["Team Session"]).hasCup, "navFlagsOf calls a Team Session a cup").toBe(true);
+    expect(navFlagsOf(["Stroke Play Round"]).hasCup, "navFlagsOf calls a medal a cup").toBe(false);
   });
 
   it("no third file counts stages by either predicate", () => {

@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn } from "./rounds-fixture";
+import { consoleUrl } from "../src/lib/console-url";
+import { HomeScreen } from "./console/home";
 
 /**
  * A PLAYER WITH NO HANDICAP INDEX IN A NET ROUND: THE LAUNCH DIALOG NAMES THEM FIRST (lane N PR A, #1144;
@@ -139,4 +141,44 @@ test("control: everybody has an index, so the dialog draws no such row", async (
   } finally {
     await dropClub(mark).catch(() => {});
   }
+});
+
+/**
+ * @redesign THE SAME PLAYER, NAMED IN THE SHELL'S LAUNCH DIALOG (R10b). Home is shown, so Launch is pressed from the stepper's
+ * area on Rounds & formats and the dialog's third list, "Not done yet, and not stopping you", names the player with no handicap
+ * index first, with the link to where strokes are given. Walked as the secretary does it: press Launch, read the list, follow the
+ * link, and see Rounds & formats again on a fresh load.
+ */
+test.describe("@redesign the shell's Launch dialog names the player with no index", () => {
+  test("list 3 names them first, and the link lands on Rounds & formats", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!WALKED.includes(testInfo.project.name), "walked once, at laptop size");
+    const mark = `zz-r10b-noidx-${testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    await dropClub(mark);
+    try {
+      const { club, event } = await ready(mark, "Spring Medal", [{ scoringBasis: "net", playedOn: PLAYED }], { noIndex: true });
+      await signIn(context, baseURL!, club, event.id);
+      const home = new HomeScreen(page);
+      await page.goto(consoleUrl("/stages", "build"));
+      await expect(home.launchButton(), "Launch tournament is not offered in the shell").toBeEnabled({ timeout: 30_000 });
+      await home.launchButton().click();
+      const dialog = home.launchDialog();
+      await expect(dialog, "the launch dialog did not open").toBeVisible({ timeout: 15_000 });
+      const open = home.launchList(dialog, "open");
+      const first = open.getByRole("listitem").first();
+      await expect(first, "the no-index warning is not the third list's first row").toContainText(SAYS);
+      await expect(first).toContainText("you can still do this after launch");
+      const link = first.getByRole("link", { name: /Give strokes/ });
+      await expect(link, "the link leaves the preview").toHaveAttribute("href", /^\/stages\?.*build=1/);
+      await link.click();
+      await expect(page).toHaveURL(/\/stages/);
+      await page.reload();
+      expect(new URL(page.url()).pathname, "the link did not land on Rounds & formats").toBe("/stages");
+      await expect(page.locator("h1").first()).toBeVisible();
+      expect(errors).toEqual([]);
+    } finally {
+      await dropClub(mark).catch(() => {});
+    }
+  });
 });

@@ -20,6 +20,13 @@ import { LOCK_SCOPES, SCOPE_WORDS, locksFor, tournamentFamily, type Family, type
 import { ROUNDS_UNDER_WAY } from "./round-change";
 import { LEADERBOARD_VISIBILITY_LABEL, type LeaderboardVisibility } from "../tournament-settings";
 
+/** The three headings, once: the dialog draws them and the specs find each list by them. */
+export const LAUNCH_LIST_HEADINGS = {
+  fixed: "What becomes fixed",
+  players: "What players see the moment you launch",
+  open: "Not done yet, and not stopping you",
+} as const;
+
 /** What the launch dialog says about messages, because `launchNow` sends none (`launch-lists.test.ts` reads its body). */
 export const LAUNCH_SENDS_NOTHING = "No message goes out when you launch.";
 

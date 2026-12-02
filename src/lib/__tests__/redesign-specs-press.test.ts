@@ -36,7 +36,7 @@ export const KNOWN_READ_ONLY: readonly string[] = [];
 export const KNOWN_READ_ONLY_CAP = 0;
 
 /** The least number of `@redesign` blocks there are today (73: counted on R10a merged with main 7a7da427, where main's own count is 70 and R10a's three blocks are in dashboard-day, round-code-reissued and round-code-share). Raise it as screens land, never lower it. */
-export const MIN_BLOCKS = 73;
+export const MIN_BLOCKS = 75;
 
 const WRITE_PRESS = /\.(click|fill|check|selectOption|press)\(/;
 const NOT_A_WRITE = /getByRole\(\s*["']link["']|openSection\(|openFold\(|sectionLine\(|aria-expanded|\.locator\(\s*["']a\b/;

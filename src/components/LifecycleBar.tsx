@@ -53,6 +53,7 @@ export function LifecycleBar({
   endEarly,
   shown,
   previewMode = null,
+  launchHere,
 }: {
   /**
    * THE TOURNAMENT'S ONE BUTTON (`tournamentJob`; the panel's ruling on the stepper, 9 Nov; for
@@ -69,6 +70,12 @@ export function LifecycleBar({
   shown?: ReadonlySet<ScreenKey>;
   /** The preview the request is in (`previewModeNow`), so the link stays inside a preview; null once the screen is on. */
   previewMode?: ConsoleMode | null;
+  /**
+   * DOES THIS CARD DRAW LAUNCH (R10b)? Required, so no caller forgets to say. While Home is shown, Launch is pressed in the shell
+   * on every set-up screen (`ShellLaunch`) and the card draws none: the dashboard passes `!shown.has("home")`, and a page holds
+   * exactly one Launch control (`launch-is-mounted-once.test.tsx`).
+   */
+  launchHere: boolean;
   /**
    * ENDING EARLY (`endEarlyOf`, the PM, 10 Nov): the machine's Complete, offered only behind a quiet
    * "More" as "End this event early…", while any round remains to be played. Null otherwise.
@@ -176,7 +183,7 @@ export function LifecycleBar({
   const press = cardPressOf(status.nextAction, job);
   /** Where the job's link leads NOW: the room that holds the job while its screen is shown (`relocate`), the preview kept. */
   const jobLink = (href: string) => (job ? movedDoor({ href, job: job.key, role: "admin", roundId: job.roundId ?? undefined }, shown, previewMode).href : href);
-  const action = press.kind === "move" ? press.action : null;
+  const action = press.kind === "move" && (press.action.kind !== "launch" || launchHere) ? press.action : null;
   /** Ending early, behind "More" (`endEarlyOf`, composed in the page): never a Complete beside the job. */
   const early = press.kind === "move" ? null : (endEarly ?? null);
   /**

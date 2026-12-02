@@ -3,6 +3,10 @@ import { test, expect } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { consoleUrl } from "../src/lib/console-url";
+import { HomeScreen } from "./console/home";
+import { statusCard } from "./end-early";
+import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
 
 /**
  * LAUNCH READS SETUP (gap G3, 2026-10-31), as the organizer meets it.
@@ -130,4 +134,169 @@ test("launch is refused in place for a scramble with no sides, and warns about t
     if (ids.user) await prisma.user.deleteMany({ where: { id: ids.user } });
     await prisma.$disconnect();
   }
+});
+
+/**
+ * @redesign LAUNCH FROM THE SHELL (R10b; Q2, the Tournament Director).
+ *
+ * While Home is shown, Launch is pressed from the stepper's area on EVERY set-up screen, not only the dashboard, and the
+ * dashboard's status card draws none: one Launch per page. Walked as the secretary does it, in a build preview:
+ *
+ *   1. on Rounds & formats, presses Launch; the dialog says three things under their own headings (what becomes fixed, what
+ *      players see the moment it is pressed, what is not done yet and not stopping her), confirms, and after a reload is still
+ *      on Rounds & formats with the stepper saying Live, and the dashboard's card draws no Launch;
+ *   2. an event nobody has entered: Launch is refused under the button, in the machine's words, and its way out opens the screen
+ *      that puts it right;
+ *   3. an assistant is drawn no Launch at all.
+ *
+ * Read from the fixture, never assumed: the board's visibility (the event's own stored value), the flight the dialog says is
+ * still open (the fixture makes none), and the club's day. One club per case, marked zz-r10b, dropped afterwards, `@example.invalid`
+ * addresses and invented names. Service workers blocked. Memory: one browser context and one page, about 150 MB.
+ */
+const R10B = "zz-r10b-launch";
+const SOON = addDays(dayIn(""), 2);
+const LATER = addDays(dayIn(""), 5);
+const END = addDays(dayIn(""), 20);
+
+test.describe("@redesign Launch from the shell", () => {
+  test.afterAll(async () => {
+    await dropClub(R10B);
+    await dropClub(`${R10B}-empty`);
+  });
+
+  /** One draft tournament ready to launch: four entered, a tee sheet saved and money answered, so only flights are still open. */
+  async function readyEvent(mark: string, name: string, players: number) {
+    const club = await makeClub(mark);
+    const made = await makeEvent(club, name, {
+      status: "draft",
+      stages: [{ scoringBasis: "net", playedOn: LATER }],
+      players,
+      event: { dates: "Soon", startOn: SOON, endOn: END, moneyMode: "none" },
+    });
+    await prisma.stage.updateMany({ where: { eventId: made.event.id }, data: { teeSheet: JSON.stringify({ groups: [] }) } });
+    return { club, event: made.event };
+  }
+
+  test("the secretary presses Launch on Rounds & formats, reads the three lists, confirms, and is still there after a reload", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const { club, event } = await readyEvent(R10B, "Spring Medal", 4);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    const errors: string[] = [];
+    try {
+      await signIn(context, baseURL!, club, event.id);
+      const page = await context.newPage();
+      watchPageErrors(page, errors);
+      const home = new HomeScreen(page);
+      const status = async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status;
+      const visibility = (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).leaderboardVisibility;
+
+      // One Launch per page: on the dashboard it is in the shell, and the status card draws none.
+      await page.goto(consoleUrl("/dashboard", "build"));
+      await expect(home.launchButton(), "the shell draws no Launch on the dashboard").toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("button", { name: "Launch tournament" }), "the dashboard holds more than one Launch").toHaveCount(1);
+      await expect(statusCard(page).getByRole("button", { name: /Launch tournament/ }), "the status card still draws Launch").toHaveCount(0);
+
+      // On Rounds & formats, a set-up screen with no Launch of its own before.
+      await page.goto(consoleUrl("/stages", "build"));
+      await expect(home.launchButton(), "Rounds & formats has no Launch").toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("button", { name: "Launch tournament" })).toHaveCount(1);
+      await home.launchButton().click();
+
+      const dialog = home.launchDialog();
+      await expect(dialog).toBeVisible({ timeout: 15_000 });
+      // 1. What becomes fixed: the scopes launch locks, named as their banners name them.
+      const fixed = home.launchList(dialog, "fixed");
+      for (const word of ["Details", "Rounds", "The field", "Flights", "Sides"]) await expect(fixed, `${word} is not named as fixed`).toContainText(word);
+      await expect(fixed, "money is named as fixed though launch does not lock it").not.toContainText("Money");
+      await expect(fixed, "the Rounds line does not say a round stays open until it has scores").toContainText(/Until a round has scores/);
+      // 2. What players see: the board's visibility as the event stores it, no tee times (none published), and no message.
+      const players = home.launchList(dialog, "players");
+      const seen = { staff: "Organizers only", participants: "Organizers and players", public: "Anyone with the link" }[visibility as "staff" | "participants" | "public"];
+      await expect(players).toContainText(seen);
+      await expect(players).not.toContainText("Tee times are published");
+      await expect(players).toContainText("No message goes out");
+      // 3. Not done yet, and not stopping you: the flights the fixture never made, with the way to them.
+      const open = home.launchList(dialog, "open");
+      await expect(open).toContainText("There are no flights");
+      await expect(open.getByRole("link", { name: /Make flights/ })).toHaveAttribute("href", /^\/grouping/);
+      // The three lists come before the summary.
+      const [fixedTop, summaryTop] = await Promise.all([
+        fixed.evaluate((el) => el.getBoundingClientRect().top),
+        dialog.getByText("Registered players").evaluate((el) => el.getBoundingClientRect().top),
+      ]);
+      expect(fixedTop, "the lists are not first in the dialog").toBeLessThan(summaryTop);
+
+      await dialog.getByRole("button", { name: "Launch tournament" }).click();
+      await expect.poll(status, { timeout: 20_000, message: "the same press did not launch it" }).toBe("live");
+
+      // Where the press was: after a fresh load she is still on Rounds & formats, and it reads Live.
+      await page.reload();
+      expect(new URL(page.url()).pathname, "launching moved her off Rounds & formats").toBe("/stages");
+      await expect(page.getByRole("region", { name: "Where this tournament is" })).toContainText("Live", { timeout: 30_000 });
+      await expect(home.shellLaunch(), "the shell still offers Launch once live").toHaveCount(0);
+      await page.goto(consoleUrl("/dashboard", "build"));
+      await expect(statusCard(page)).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("button", { name: /Launch tournament/ }), "a Launch is drawn on a live tournament").toHaveCount(0);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("an event nobody has entered: Launch is refused under the button, and the way out opens the screen that puts it right", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    const { club, event } = await readyEvent(`${R10B}-empty`, "Empty Medal", 0);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    try {
+      await signIn(context, baseURL!, club, event.id);
+      const page = await context.newPage();
+      const home = new HomeScreen(page);
+      await page.goto(consoleUrl("/stages", "build"));
+      const launch = home.launchButton();
+      await expect(launch, "the refused Launch is not drawn").toBeVisible({ timeout: 30_000 });
+      await expect(launch).toHaveAttribute("aria-disabled", "true");
+      const reason = page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`);
+      await expect(reason).toContainText(/Nobody is entered/);
+      // Pressing it does nothing: no dialog, and the tournament is as it was.
+      await launch.click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status, "a refused press changed the tournament").toBe("draft");
+      // The way out, in the same preview, opens where the players are added.
+      const wayOut = reason.getByRole("link", { name: /^Open / });
+      await expect(wayOut).toHaveAttribute("href", /build=1/);
+      await wayOut.click();
+      await expect(page).toHaveURL(/\/registration/);
+      await page.reload();
+      await expect(page.locator("h1").first()).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe("/registration");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("an assistant is drawn no Launch, on the dashboard or on Rounds & formats", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    const { event } = await readyEvent(R10B, "Assistant Medal", 4);
+    const helper = await prisma.user.create({ data: { email: `${R10B}-helper@example.invalid`, name: "Robin Helper", password: "x:unusable", emailVerifiedAt: new Date() } });
+    await prisma.account.create({ data: { eventId: event.id, email: helper.email, name: helper.name, role: "assistant" } });
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    try {
+      await signInWith(context, baseURL!, sessionOf(helper.id), event.id);
+      const page = await context.newPage();
+      const home = new HomeScreen(page);
+      for (const path of ["/stages", "/dashboard"]) {
+        await page.goto(consoleUrl(path, "build"));
+        // CONTROL: the console really is drawn for this person (the stepper is there), so no Launch is a finding and not a blank page.
+        await expect(page.getByRole("region", { name: "Where this tournament is" }), `${path} is not drawn for the assistant`).toBeVisible({ timeout: 30_000 });
+        await expect(home.shellLaunch()).toHaveCount(0);
+        await expect(page.getByRole("button", { name: /Launch tournament/ })).toHaveCount(0);
+        await expect(page.getByRole("link", { name: /Launch tournament/ })).toHaveCount(0);
+      }
+      await page.reload();
+      await expect(page.getByRole("region", { name: "Where this tournament is" })).toBeVisible({ timeout: 30_000 });
+      await expect(home.shellLaunch()).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
 });

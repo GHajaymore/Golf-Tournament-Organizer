@@ -15,6 +15,11 @@ import { EventContextBar } from "@/components/EventContextBar";
 import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepper } from "@/components/LifecycleStepper";
+import { ShellLaunch } from "@/components/launch/ShellLaunch";
+import { launchShellFor } from "@/lib/services/launch-shell";
+import { launchInShell } from "@/lib/domain/launch-in-shell";
+import { navFlagsOf } from "@/lib/domain/board-views";
+import { previewModeOf } from "@/lib/console-url";
 import { LIFECYCLE_STEPPER_ON, lifecycleTrack, stepperShown } from "@/lib/domain/lifecycle-track";
 import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
@@ -50,7 +55,6 @@ import { clubDistanceUnit } from "@/lib/domain/distance-unit";
 import { themeCss, DEFAULT_CLUB_THEME } from "@/lib/themes";
 import { settingsOf } from "@/lib/services/tournament";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
-import { KNOCKOUT_STAGE_TYPES, WEEKLY_ROUND_TYPES } from "@/lib/stage-types";
 import { myPlayerIds } from "@/lib/services/me";
 import { isMatch } from "@/lib/tournament-shape";
 import { isOrgKind, orgProfile } from "@/lib/domain/org-profile";
@@ -81,29 +85,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const teamRounds = event
     ? await prisma.stage.count({ where: { eventId: event.id, format: { in: TEAM_FORMAT_NAMES } } })
     : 0;
-  // Qualification is the preview of who advances to the knockout. Without a
-  // knockout stage there is nothing to advance to, and the screen reports
-  // "0 players qualify" for the many tournaments that simply end at the last
-  // round.
-  const knockoutRounds = event
-    ? await prisma.stage.count({
-        where: { eventId: event.id, type: { in: [...KNOCKOUT_STAGE_TYPES] } },
-      })
-    : 0;
-  // A team cup's screen, only where there is a cup session.
-  const cupRounds = event
-    ? await prisma.stage.count({ where: { eventId: event.id, type: "Team Session" } })
-    : 0;
-  // Screens the tournament governs (leaderboard, score entry) are filtered out
-  // of the sidebar here rather than shown and then bounced.
-  // "This week" earns a slot once there is more than one round to be a week
-  // OF. One round is a medal, and the leaderboard already says everything the
-  // weekly sheet would.
-  const playingRounds = event
-    ? await prisma.stage.count({
-        where: { eventId: event.id, type: { in: [...WEEKLY_ROUND_TYPES] } },
-      })
-    : 0;
+  // THE MENU'S THREE QUESTIONS, ASKED ONCE (R10b; `navFlagsOf`, which the dashboard asks too): is there a knockout (Qualification
+  // previews who advances, so without one it reports "0 players qualify"), is there a cup (a team cup's screen, only where there
+  // is a cup session), is it a league ("This week" earns a slot once there is more than one round to be a week OF; one round is a
+  // medal). Screens the tournament governs (leaderboard, score entry) are filtered out of the sidebar here rather than shown and
+  // then bounced. One read of the rounds' types where there were three counts.
+  const stageTypes = event ? (await prisma.stage.findMany({ where: { eventId: event.id }, select: { type: true } })).map((s) => s.type) : [];
+  const { hasKnockout, hasCup, isLeague } = navFlagsOf(stageTypes);
   // Whether this person is also in the field, which decides whether the play
   // shell is offered. Most club tournaments are run by someone playing in them.
   const ownEntries = event ? (await myPlayerIds(event.id, session.email)).size : 0;
@@ -201,9 +189,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const flatSections = navForRole(session.viewRole, event ? settingsOf(event) : undefined, {
     hasTeamRound: teamRounds > 0,
-    hasKnockout: knockoutRounds > 0,
-    hasCup: cupRounds > 0,
-    isLeague: playingRounds > 1,
+    hasKnockout,
+    hasCup,
+    isLeague,
     isPlayerToo: ownEntries > 0,
     isMatch: isMatch(event?.shape),
     /**
@@ -269,6 +257,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ? await archiveRefusalFor(session.eventId, session.viewRole === "player" ? "player" : "organizer")
     : null;
   const paymentDue = event ? await paymentDueNoticeFor(event.organizationId, session.userId) : null;
+  /**
+   * LAUNCH, IN THE SHELL (R10b; Q2, the Tournament Director): while Home is shown, the Organizer presses Launch from the stepper's area
+   * on every set-up screen, and the dashboard's status card draws none (`launchHere`). The same action, the same machine's refusal
+   * and the same gate as the card's (`launchTournament`); the three lists in its dialog are read from the machine (`launchListsOf`).
+   * The stepper offers no second way to it while this is drawn.
+   */
+  const shellLaunch =
+    event && roundState && told && launchInShell({ shown: merges, viewRole: session.viewRole, step: told.status.step, nextAction: told.status.nextAction, archived: archived !== null || !!event.archivedAt })
+      ? await launchShellFor({ event, state: roundState, told, settings: settingsOf(event) })
+      : null;
+  const previewMode = previewModeOf(asked.get("x-search") ?? "");
 
   return (
     <CurrencyProvider currency={fmt.currency} locale={fmt.locale}>
@@ -360,7 +359,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={told?.status.step ?? null} event={event} />
           {casualShell && <BackToTheRound />}
-          <LifecycleStepper track={track} preview={!LIFECYCLE_STEPPER_ON} />
+          <LifecycleStepper track={track} preview={!LIFECYCLE_STEPPER_ON} launchInShell={shellLaunch !== null} />
+          {shellLaunch && <ShellLaunch {...shellLaunch} previewMode={previewMode} />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}
           {event && event.organization.timeZone === "" && session.role === "admin" && <ClubClockAdopter />}

@@ -963,6 +963,8 @@ export default async function DashboardPage() {
           job={job}
           shown={shown}
           previewMode={previewMode}
+          // Launch is pressed in the shell on every set-up screen while Home is shown, so the card draws none then (R10b).
+          launchHere={!shown.has("home")}
           // Ending early, behind the card's "More" — never a Complete beside the job (the PM, 10 Nov).
           endEarly={endEarlyOf(status, job)}
           isAdmin={isAdmin}

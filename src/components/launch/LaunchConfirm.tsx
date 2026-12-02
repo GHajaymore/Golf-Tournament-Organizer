@@ -4,7 +4,7 @@ import Link from "next/link";
 import { launchTournament } from "@/app/actions/tournament";
 import { LAUNCH_DOES, VISIBILITY_IS_ELSEWHERE } from "@/lib/domain/lifecycle-state";
 import { warningText, launchRows, type LaunchCheck } from "@/lib/domain/launch-check";
-import type { LaunchLists } from "@/lib/domain/launch-lists";
+import { LAUNCH_LIST_HEADINGS, type LaunchLists } from "@/lib/domain/launch-lists";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "../Icon";
 
@@ -106,8 +106,8 @@ export function LaunchConfirm({
           <div data-launch-lists>
             {/* 1. WHAT BECOMES FIXED, from the machine's own locks (`launchListsOf`). */}
             {lists.fixed.length > 0 && (
-              <section aria-label="What becomes fixed" data-launch-list="fixed" style={blockStyle}>
-                <b>What becomes fixed</b>
+              <section aria-label={LAUNCH_LIST_HEADINGS.fixed} data-launch-list="fixed" style={blockStyle}>
+                <b>{LAUNCH_LIST_HEADINGS.fixed}</b>
                 <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
                   {lists.fixed.map((f) => (
                     <li key={f.scope}>
@@ -119,8 +119,8 @@ export function LaunchConfirm({
               </section>
             )}
             {/* 2. WHAT PLAYERS SEE THE MOMENT IT IS PRESSED. */}
-            <section aria-label="What players see the moment you launch" data-launch-list="players" style={blockStyle}>
-              <b>What players see the moment you launch</b>
+            <section aria-label={LAUNCH_LIST_HEADINGS.players} data-launch-list="players" style={blockStyle}>
+              <b>{LAUNCH_LIST_HEADINGS.players}</b>
               <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
                 {lists.players.map((p) => (
                   <li key={p.key}>{p.text}</li>
@@ -129,8 +129,8 @@ export function LaunchConfirm({
             </section>
             {/* 3. NOT DONE YET, AND NOT STOPPING YOU — left out when there is nothing open. */}
             {lists.open && (
-              <section aria-label="Not done yet, and not stopping you" data-launch-list="open" className="launch-warnings" style={blockStyle}>
-                <b>Not done yet, and not stopping you</b>
+              <section aria-label={LAUNCH_LIST_HEADINGS.open} data-launch-list="open" className="launch-warnings" style={blockStyle}>
+                <b>{LAUNCH_LIST_HEADINGS.open}</b>
                 {launchOpen && <div className="text-muted">{openLead}</div>}
                 {openList(lists.open)}
               </section>
