@@ -1,85 +1,197 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readSource } from "./source";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MOST_RETURNS, SETTLE_MS, THE_PERSON_MOVES, bringIntoView } from "@/lib/bring-into-view";
 
 /**
- * A REFUSAL SAID UNDER A CONTROL IS STILL IN VIEW ONCE THE SCREEN HAS CAUGHT UP
- * WITH THE LOCK (J12, PR 7b; 2026-11-09).
+ * A REFUSAL IS IN VIEW ONCE THE PAGE HAS SETTLED (J12, 2026-11-09; B177, 2026-12-01).
  *
- * Found by `e2e/locked-setup-refuses-in-words.spec.ts` on CI (run 42718807588,
- * "Cut the field for Round 2: the refusal is not in view"): the box was pressed
- * at the top of Rounds & formats, the refusal was said under it, and then the
- * "Locked" banner arrived above and pushed the sentence below the fold — the
- * page's scroll was 0 throughout, where a browser does not hold the place.
+ * Found by `e2e/locked-setup-refuses-in-words.spec.ts` on CI (run 42718807588, "Cut the field for
+ * Round 2: the refusal is not in view"): the box was pressed at the top of Rounds & formats, the
+ * refusal was said under it, and then the "Locked" banner arrived above and pushed the sentence
+ * below the fold — the page's scroll was 0 throughout, where a browser does not hold the place.
+ * `tournament-access.spec.ts:230` was the same class with no lock at all: something above arrived
+ * late. So the guarantee is on `bringIntoView` itself, for all 65 sites, and it is about the LAYOUT
+ * moving, never about a scroll.
  *
- * The browser spec is what proves the screen. This holds the two things it
- * rests on, without a browser (this suite has no DOM): the hook scrolls when the
- * sentence appears AND again when the lock arrives, and on nothing else — a hook
- * that scrolled on every render is the keystroke fault `bring-into-view.test.ts`
- * was written against — and the cut's refusal is given to it with the lock.
+ * The browser specs prove the screen. This holds, without a browser (this suite has no DOM), what
+ * they rest on: a fake element, a fake IntersectionObserver and fake timers.
  */
 
-/** What the hook handed React: the effect and what it depends on. */
-const seen: { effect: (() => void) | null; deps: unknown[] | null; el: { scrollIntoView: ReturnType<typeof vi.fn> } } = {
-  effect: null,
-  deps: null,
-  el: { scrollIntoView: vi.fn() },
+type Entry = { intersectionRatio: number };
+let observers: FakeObserver[] = [];
+class FakeObserver {
+  disconnected = false;
+  constructor(public cb: (entries: Entry[]) => void) {
+    observers.push(this);
+  }
+  observe() {}
+  disconnect() {
+    this.disconnected = true;
+  }
+  report(ratio: number) {
+    if (!this.disconnected) this.cb([{ intersectionRatio: ratio }]);
+  }
+}
+
+let rectTop = 0;
+let scrollY = 0;
+let added: Array<[string, unknown]> = [];
+let removed: Array<[string, unknown]> = [];
+const listeners = new Map<string, Array<(e: unknown) => void>>();
+const inside = { name: "a field inside the refusal" };
+const outside = { name: "somewhere else" };
+const scrollIntoView = vi.fn();
+const el = {
+  scrollIntoView,
+  getBoundingClientRect: () => ({ top: rectTop - scrollY }),
+  contains: (n: unknown) => n === inside,
 };
 
-vi.mock("react", async (original) => ({
-  ...(await original<typeof import("react")>()),
-  useRef: () => ({ current: seen.el }),
-  useEffect: (effect: () => void, deps?: unknown[]) => {
-    seen.effect = effect;
-    seen.deps = deps ?? null;
-  },
-}));
+function fire(type: string, target?: unknown) {
+  for (const fn of listeners.get(type) ?? []) fn({ target });
+}
 
-import { useKeptInView } from "@/lib/bring-into-view";
+class FakeNode {}
+function install() {
+  const add = (type: string, fn: (e: unknown) => void) => {
+    added.push([type, fn]);
+    listeners.set(type, [...(listeners.get(type) ?? []), fn]);
+  };
+  const remove = (type: string, fn: (e: unknown) => void) => {
+    removed.push([type, fn]);
+    listeners.set(type, (listeners.get(type) ?? []).filter((f) => f !== fn));
+  };
+  vi.stubGlobal("IntersectionObserver", FakeObserver);
+  vi.stubGlobal("Node", FakeNode);
+  vi.stubGlobal("window", {
+    get scrollY() {
+      return scrollY;
+    },
+    setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+    clearTimeout: (t: ReturnType<typeof setTimeout>) => clearTimeout(t),
+    addEventListener: add,
+    removeEventListener: remove,
+  });
+  vi.stubGlobal("document", { addEventListener: add, removeEventListener: remove });
+}
 
-describe("a refusal is kept in view when the lock arrives", () => {
+// instanceof Node is how the code tells a focus target from nothing: make the fakes pass it.
+Object.setPrototypeOf(inside, FakeNode.prototype);
+Object.setPrototypeOf(outside, FakeNode.prototype);
+
+/** The page grows above the refusal and nobody scrolls: the J12 shape. */
+function pageGrows(by: number) {
+  rectTop += by;
+}
+
+describe("a refusal is in view once the page settles", () => {
   beforeEach(() => {
-    seen.effect = null;
-    seen.deps = null;
-    seen.el = { scrollIntoView: vi.fn() };
+    vi.useFakeTimers();
+    observers = [];
+    added = [];
+    removed = [];
+    listeners.clear();
+    rectTop = 40;
+    scrollY = 0;
+    scrollIntoView.mockClear();
+    install();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
-  it("scrolls the least it can when there is a sentence, and not at all when there is none", () => {
-    useKeptInView("Locked because the tournament is live.", false);
-    seen.effect!();
-    expect(seen.el.scrollIntoView).toHaveBeenCalledTimes(1);
-    expect(seen.el.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
-
-    seen.el = { scrollIntoView: vi.fn() };
-    useKeptInView("", true);
-    seen.effect!();
-    expect(seen.el.scrollIntoView, "nothing was refused, and the page was moved").not.toHaveBeenCalled();
+  it("scrolls the least it can when it appears", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
 
-  it("runs again for the sentence and for the lock, and for nothing else", () => {
-    useKeptInView("Refused.", false);
-    // No list at all would be every render: the page pulled back on each keystroke.
-    expect(seen.deps, "the effect runs on every render").not.toBeNull();
-    expect(seen.deps).toEqual(["Refused.", false]);
-    useKeptInView("Refused.", true);
-    expect(seen.deps, "the lock arriving does not bring the refusal back into view").toEqual(["Refused.", true]);
+  it("does nothing for no element", () => {
+    expect(bringIntoView(null)).toBeUndefined();
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it("the cut's refusal is given to it, with the lock", () => {
-    const src = readSource("src/components/CutControl.tsx");
-    expect(src).toContain("const refusedRef = useKeptInView(refused, locked);");
-    const alert = src.split("\n").find((l) => l.includes('role="alert"')) ?? "";
-    expect(alert, "the cut's refusal is not the element kept in view").toContain("ref={refusedRef}");
+  it("the page moves under it (a banner above, a card arriving): it is brought back", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    pageGrows(120);
+    observers[0].report(0);
+    expect(scrollIntoView, "the refusal was left below the fold").toHaveBeenCalledTimes(2);
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
   });
 
-  it("the only organizer's refusal on On this event is kept in view when the press settles", () => {
-    const src = readSource("src/components/AccessClient.tsx");
-    expect(src).toContain("const rowRefusalRef = useKeptInView(error, pending);");
-    const alert = src.split(/\r?\n/).find((l) => l.includes("ref={rowRefusalRef}")) ?? "";
-    expect(alert, "the row refusal is not the element kept in view").toContain('role="alert"');
+  it("control, J12: appears at scroll 0, a banner of 120px mounts above, and it ends with two scrolls", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    pageGrows(120);
+    observers[0].report(0);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
-  it("control: the element the hook returns is the one it scrolls", () => {
-    const ref = useKeptInView("Refused.", false);
-    expect(ref.current).toBe(seen.el);
+  it("somebody scrolls (its place on the page is unchanged): not answered, and a later shift is not either", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    scrollY = 300; // the viewport moved; the element did not
+    observers[0].report(0);
+    expect(scrollIntoView, "the person's scroll was fought").toHaveBeenCalledTimes(1);
+    pageGrows(120);
+    observers[0].report(0);
+    expect(scrollIntoView, "a shift after the person scrolled was answered").toHaveBeenCalledTimes(1);
+  });
+
+  it.each(THE_PERSON_MOVES.map((t) => [t]))("the person's %s ends the watch", (type) => {
+    bringIntoView(el as unknown as HTMLElement);
+    fire(type);
+    pageGrows(120);
+    observers[0].report(0);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("focus moving away from the refusal ends the watch; focus inside it keeps it", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    fire("focusin", inside);
+    pageGrows(120);
+    observers[0].report(0);
+    expect(scrollIntoView, "focus inside the refusal ended the watch").toHaveBeenCalledTimes(2);
+    fire("focusin", outside);
+    pageGrows(120);
+    observers[0].report(0);
+    expect(scrollIntoView, "focus elsewhere did not end the watch").toHaveBeenCalledTimes(2);
+  });
+
+  it("after the settle window a shift is not answered", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    vi.advanceTimersByTime(SETTLE_MS + 1);
+    pageGrows(120);
+    observers[0].report(0);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("never a tug of war: it lets go after the most returns", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    for (let i = 0; i < MOST_RETURNS + 2; i++) {
+      pageGrows(50);
+      observers[0].report(0);
+    }
+    expect(scrollIntoView).toHaveBeenCalledTimes(1 + MOST_RETURNS);
+  });
+
+  it("a refusal fully in view is left where it is", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    observers[0].report(1);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("the cleanup it returns disconnects the observer and removes every listener it added", () => {
+    const stop = bringIntoView(el as unknown as HTMLElement);
+    expect(typeof stop).toBe("function");
+    expect(added.length).toBe(THE_PERSON_MOVES.length + 1);
+    (stop as () => void)();
+    expect(observers[0].disconnected).toBe(true);
+    expect(removed.map(([t]) => t).sort()).toEqual(added.map(([t]) => t).sort());
+    expect(vi.getTimerCount(), "the settle timer was left running").toBe(0);
+  });
+
+  it("where there is no IntersectionObserver it is the one scroll it always was", () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    expect(bringIntoView(el as unknown as HTMLElement)).toBeUndefined();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 });
