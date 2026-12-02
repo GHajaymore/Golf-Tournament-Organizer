@@ -39,7 +39,7 @@ export function levelAtTheLine(rows: ReadonlyArray<{ name: string; rank: number 
  * pins that this sentence never reaches a player. This is the one place it is written.
  */
 export const THIRD_PLACE_LEVEL_WORDS =
-  "It is a match, so if it is level after the last hole it goes on, a hole at a time, until one player wins; enter that player as the winner.";
+  "If the play-off is level after the last hole, it goes on, a hole at a time, until one player wins. Enter that player as the winner.";
 
 export interface ThirdPlaceFacts {
   /** The two beaten semi-finalists, once both semi-finals have a winner. */

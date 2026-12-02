@@ -90,6 +90,8 @@ test.describe("@redesign a knockout in three flights on the leaderboard", () => 
             await expect.poll(async () => (await seats.allTextContents()).sort(), { timeout: 2_000 }).toEqual(expected);
           }, `flight "${flight.name}" did not open`).toPass({ timeout: 30_000 });
         }
+        // Past the first round there is no bye: no seat is named "Bye" in any flight (a bye is a tag under a name, never a seat).
+        await expect(board.region().locator(".bracket-name", { hasText: /^Bye$/ }), `${flight.name} names a seat "Bye"`).toHaveCount(0);
         // This flight's own players, and nobody else's: the draw is one knockout per flight, not one bracket cut up.
         await expect.poll(async () => (await seats.allTextContents()).sort(), { message: `${flight.name} does not draw its own players` }).toEqual(expected);
 
@@ -263,6 +265,13 @@ test.describe("@redesign the view menu on the leaderboard", () => {
         await expect(board.tab("Board")).toHaveAttribute("aria-current", "page");
         await expect(weekKicker).toHaveCount(0);
       }
+      // A fresh load of the week keeps it: the address names the view and the week's own kicker says so.
+      await expect(board.tab("This week")).toBeEnabled();
+      await board.tab("This week").click();
+      await expect(weekKicker).toBeVisible({ timeout: 30_000 });
+      await page.reload();
+      await expect(weekKicker, "a fresh load lost the This week view").toBeVisible({ timeout: 30_000 });
+      await expect(board.tab("This week")).toHaveAttribute("aria-current", "page");
     } finally {
       await context.close();
       await dropClub(mark);
