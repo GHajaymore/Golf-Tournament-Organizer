@@ -235,3 +235,33 @@ describe("the boundary refuses what the screen never offers, and makes nothing",
     expect(r.equal.playKind, "the old door stores no kind").toBe("tournament");
   });
 });
+
+describe("what the old door's knockout stores, and a picker that has gone stale", () => {
+  it("the old door's knockout leaves the bracket stage with NO day, as it always did (a bracket is arranged over weeks)", async () => {
+    await scrub();
+    await club();
+    const res = await createEventFromAnswers({
+      answers: { running: "knockout", sides: "own", scoring: "match", basis: "net", firstDay: FIRST, count: 1, keeper: "players", courseId: "", teeId: "", cardChecked: false, fixCard: false, name: `${TAG} old knockout` },
+    });
+    expect(res).toMatchObject({ ok: true });
+    const r = await rowsOf(`${TAG} old knockout`);
+    expect(r.equal.stages.map((s) => [s.type, s.playedOn])).toEqual([["Bracket Stage", ""]]);
+    expect(r.equal.startOn, "the event itself starts on the first day").toBe(FIRST);
+  });
+
+  it("a club the caller is not in falls to the caller's first club: the words and the filing are the same club's", async () => {
+    await scrub();
+    const c = await club();
+    // The caller's own club speaks the UK register; a stranger's club (not theirs) speaks the US one.
+    await prisma.organization.update({ where: { id: c.orgId }, data: { country: "GB" } });
+    const stranger = await prisma.organization.create({ data: { name: `${TAG} Stranger Club`, kind: "club", country: "US" }, select: { id: true } });
+    const plain = await createEventFromAnswers({ create: answers(`${TAG} plain`, { kind: "tournament", days: 1 }) });
+    expect(plain).toMatchObject({ ok: true });
+    const stale = await createEventFromAnswers({ create: answers(`${TAG} stale`, { kind: "tournament", days: 1 }), organizationId: stranger.id });
+    expect(stale).toMatchObject({ ok: true });
+    const [p, s] = await Promise.all([rowsOf(`${TAG} plain`), rowsOf(`${TAG} stale`)]);
+    expect(s.equal, "a stale picker built the answers in another club's words").toEqual(p.equal);
+    const filed = await prisma.event.findFirstOrThrow({ where: { name: `${TAG} stale` }, select: { organizationId: true } });
+    expect(filed.organizationId, "filed under the caller's own first club").toBe(c.orgId);
+  });
+});
