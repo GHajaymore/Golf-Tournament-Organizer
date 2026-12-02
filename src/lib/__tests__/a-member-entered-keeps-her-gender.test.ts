@@ -35,23 +35,31 @@ function sources(dir = "src", out: string[] = []): string[] {
   return out;
 }
 
-/** Every `.player.create(` call in a file, as the text of the call. */
+/**
+ * Every call that WRITES an entry, as the text of the call: `.player.create(`, `.player.createMany(` and the two
+ * buffers a bulk door fills before its ONE `createMany` (`rowsToWrite.push(` in the roster pick, `rows.push(` in the
+ * entry import). A bulk door builds its rows in a push, so a sweep that only read the create call would stop seeing the
+ * door the day it went bulk (B178-b R1) and the guarantee, "every door that enters a member carries her gender", would
+ * lapse unseen. A push with no `memberId` in it is not a door and is ignored by `forAMember`.
+ */
+const NEEDLES = [".player.create(", ".player.createMany(", "rowsToWrite.push(", "rows.push("];
 function playerCreates(code: string): string[] {
   const out: string[] = [];
-  const needle = ".player.create(";
-  let at = code.indexOf(needle);
-  while (at >= 0) {
-    let depth = 0;
-    let i = at + needle.length;
-    for (; i < code.length; i += 1) {
-      if (code[i] === "(") depth += 1;
-      else if (code[i] === ")") {
-        if (depth === 0) break;
-        depth -= 1;
+  for (const needle of NEEDLES) {
+    let at = code.indexOf(needle);
+    while (at >= 0) {
+      let depth = 0;
+      let i = at + needle.length;
+      for (; i < code.length; i += 1) {
+        if (code[i] === "(") depth += 1;
+        else if (code[i] === ")") {
+          if (depth === 0) break;
+          depth -= 1;
+        }
       }
+      out.push(code.slice(at, i));
+      at = code.indexOf(needle, i);
     }
-    out.push(code.slice(at, i));
-    at = code.indexOf(needle, i);
   }
   return out;
 }
