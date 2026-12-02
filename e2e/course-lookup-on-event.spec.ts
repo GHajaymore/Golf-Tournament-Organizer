@@ -67,7 +67,7 @@ async function catalogue(id: string, name: string, card: boolean) {
 
 async function openLookup(page: Page) {
   await page.goto(`/event?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByRole("button", { name: "Look up a course" })).toBeEnabled();
   await page.getByRole("button", { name: "Look up a course" }).click();
   return page.getByRole("combobox", { name: "Search for a course by name or town" });
 }
@@ -135,7 +135,6 @@ test("Look up a course: found as you type, added with its card and tees, and eve
       expect(stored!.tees.map((t) => [t.name, t.courseRating, t.slopeRating, t.par])).toEqual([["White", 71.6, 128, 72]]);
       // And on the screen after a fresh load: the club's list holds it, with its par.
       await page.goto(`/event?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       const row = page.getByRole("row").filter({ hasText: withCard });
       await expect(row, "the course is not in the library list").toBeVisible();
       await expect(row).toContainText("72");
@@ -158,7 +157,6 @@ test("Look up a course: found as you type, added with its card and tees, and eve
       expect(stored, "the course should still be added").not.toBeNull();
       expect(stored!.pars, "a placeholder card was stored for a course with none").toBe("");
       await page.goto(`/event?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.getByRole("row").filter({ hasText: withoutCard })).toContainText("No card yet");
     });
 

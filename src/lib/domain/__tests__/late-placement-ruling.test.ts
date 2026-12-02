@@ -13,7 +13,7 @@ import { NO_SHEET } from "../../__tests__/field-doors";
  *     group, and he counts in full. "A round has scores" is too early a line;
  *   - the line is "a counting round has finished without him" (Rule 3.3a: the winner completes ALL rounds). A round is
  *     over when the Committee closes it; once a round is closed, "in full" is gone and (B152-b) he may be placed for
- *     the rounds LEFT, on a deliberate confirm, with no total — in stroke play; Stableford refuses in words until B152-c;
+ *     the rounds LEFT, on a deliberate confirm, with no total — in stroke play and, since B152-c, in Stableford;
  *   - with EVERY round closed (a single round included) nobody can be placed, and no correction gives him a round;
  *   - once the cut is made nobody can be placed, and no correction gives a place after it;
  *   - Round 1's published last tee time passed, or a later round has scores while Round 1 is open: he cannot start
@@ -46,16 +46,16 @@ function stroke(family: "stroke" | "stableford", s: Situation): TournamentFacts 
 const THREE = (a: Situation["rounds"][0], b: Situation["rounds"][0] = {}, c: Situation["rounds"][0] = {}): Situation["rounds"] => [a, b, c];
 
 type Want = "in full" | "remaining" | "refuse";
-/** The ruling's rows. `in full` = he counts in every round; `remaining` = only the rounds left, on the confirm; `refuse` = refused in words. `stableford` where it differs (B152-c lifts it). */
-const ROWS: { what: string; s: Situation; want: Want; stableford?: Want }[] = [
+/** The ruling's rows. `in full` = he counts in every round; `remaining` = only the rounds left, on the confirm; `refuse` = refused in words. Stableford answers the same (B152-c lifted its interim refusal). */
+const ROWS: { what: string; s: Situation; want: Want }[] = [
   { what: "Round 1 open, no cards yet", s: { rounds: THREE({}) }, want: "in full" },
   { what: "Round 1 open WITH cards in (the bug-shaped refusal)", s: { rounds: THREE({ hasResult: true }) }, want: "in full" },
   { what: "Round 1 open with cards, no sheet published", s: { rounds: THREE({ hasResult: true }), clock: NO_SHEET }, want: "in full" },
   { what: "Round 1 open, the last tee time has passed", s: { rounds: THREE({ hasResult: true }), clock: PASSED }, want: "refuse" },
   { what: "Round 1 open, Round 2 already has a result", s: { rounds: THREE({ hasResult: true }, { hasResult: true }) }, want: "refuse" },
-  { what: "Round 1 closed, Round 2 open", s: { rounds: THREE({ hasResult: true, closed: true }, { hasResult: true }) }, want: "remaining", stableford: "refuse" },
-  { what: "Round 1 closed, Round 2 closed, Round 3 open", s: { rounds: THREE({ hasResult: true, closed: true }, { hasResult: true, closed: true }, {}) }, want: "remaining", stableford: "refuse" },
-  { what: "Round 1 closed, nothing else begun", s: { rounds: THREE({ hasResult: true, closed: true }) }, want: "remaining", stableford: "refuse" },
+  { what: "Round 1 closed, Round 2 open", s: { rounds: THREE({ hasResult: true, closed: true }, { hasResult: true }) }, want: "remaining" },
+  { what: "Round 1 closed, Round 2 closed, Round 3 open", s: { rounds: THREE({ hasResult: true, closed: true }, { hasResult: true, closed: true }, {}) }, want: "remaining" },
+  { what: "Round 1 closed, nothing else begun", s: { rounds: THREE({ hasResult: true, closed: true }) }, want: "remaining" },
   { what: "the cut after Round 1 is made (Round 2 is cut-fed, Round 1 closed)", s: { rounds: THREE({ hasResult: true, closed: true }, { cutFed: true }) }, want: "refuse" },
   { what: "every round closed", s: { rounds: THREE({ closed: true, hasResult: true }, { closed: true, hasResult: true }, { closed: true, hasResult: true }) }, want: "refuse" },
   { what: "the event is completed", s: { rounds: THREE({ closed: true, hasResult: true }, { closed: true, hasResult: true }, { closed: true, hasResult: true }), status: "completed" }, want: "refuse" },
@@ -67,7 +67,7 @@ const ROWS: { what: string; s: Situation; want: Want; stableford?: Want }[] = [
 describe("a late entrant's placement in stroke play and Stableford, by the ruling", () => {
   for (const family of ["stroke", "stableford"] as const) {
     for (const row of ROWS) {
-      const want = family === "stableford" && row.stableford ? row.stableford : row.want;
+      const want = row.want;
       it(`${family}: ${row.what} → ${want}`, () => {
         const f = fieldFactsOf(stroke(family, row.s), row.s.clock ?? NO_SHEET);
         const placed = fieldChangeAllowed(f, "place-in-flight");

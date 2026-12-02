@@ -81,6 +81,7 @@ test("with the switch on the menu is the stepper's four stops, and every old des
 
     // SWITCH OFF: the menu as it was.
     await page.goto(`/dashboard?bust=${Date.now()}`);
+    await expect(page.locator(".card-kicker", { hasText: "Tournament status" }), "the dashboard did not draw its Tournament status card").toBeVisible();
     let menu = await menuOf(page);
     await expect(menu.locator("[data-nav-stop]"), "the old menu has no stops").toHaveCount(0);
     await expect(menu.locator("[data-nav-scope]")).toHaveCount(0);

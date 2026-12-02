@@ -8,6 +8,7 @@ import * as rf from "./rounds-fixture";
 import { PrizesScreen } from "./console/prizes";
 import { MoneyScreen } from "./console/money";
 import { savedBeforeReload, prizesCard } from "./save-settled";
+import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
 
 /**
  * WHAT MONEY OFFERED IS REFUSED IN WORDS ONCE THE TOURNAMENT IS COMPLETED; THE LEDGER IS NOT; REOPEN GIVES IT BACK
@@ -175,6 +176,7 @@ test("every offer-side control on a completed tournament is refused in words; th
       const said = step.on.getByText(step.said).first();
       await expect(said, `${step.label}: the refusal was not said`).toBeVisible({ timeout: 20_000 });
       await expect(said, `${step.label}: the refusal was said off screen`).toBeInViewport();
+      expect(await inViewOnceTheLockIsDrawn(said), `${step.label}: the refusal is neither in view nor ended at the Locked banner once it is drawn`).toMatch(RIGHT_ENDS);
       await expect(step.on.getByRole("heading", { level: 1, name: step.heading }), `${step.label}: the screen was replaced by an error page`).toBeVisible();
       const banner = step.on.getByRole("region", { name: "Locked" });
       await expect(banner, `${step.label}: the screen did not catch up with the lock`).toContainText(LOCK_LINE, { timeout: 20_000 });
@@ -388,6 +390,7 @@ test.describe("@redesign", () => {
         const said = page.getByText(`Locked because the tournament is completed. Reopen it on the dashboard to ${what}.`).first();
         await expect(said, `the refusal to ${what} was not said`).toBeVisible({ timeout: 20_000 });
         await expect(said, `the refusal to ${what} was said off screen`).toBeInViewport();
+        expect(await inViewOnceTheLockIsDrawn(said), `the refusal to ${what} is neither in view nor ended at the Locked banner once it is drawn`).toMatch(RIGHT_ENDS);
         await letTheScreenCatchUp();
         await expect(page.getByRole("region", { name: "Locked" }), "the screen did not catch up with the lock").toContainText(LOCK_LINE, { timeout: 20_000 });
         expect(await snapshot(), `written while locked (${what})`).toEqual(before);

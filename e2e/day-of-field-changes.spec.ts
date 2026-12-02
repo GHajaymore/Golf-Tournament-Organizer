@@ -151,6 +151,7 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     expect(after, "placing the late entrant moved somebody else").toEqual(before);
     // Placed, the flag goes.
     await entries(desk);
+    await expect(desk.getByLabel("Player name"), "Entries did not draw its add-a-player form").toBeVisible();
     await expect(desk.getByTestId("unplaced-flag")).toHaveCount(0);
 
     // ── a card comes in: the first card closes nothing (B152-b, the Golf Pro's Q2) ───────────────
@@ -161,6 +162,12 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     await desk.getByLabel(/^Email ·/).fill(`${MARK}-fourth@example.invalid`);
     await expect(desk.getByRole("button", { name: "Add late entry" }), "the first card shut the entry: Round 1 is still in play").toBeEnabled();
     await expect(desk.getByText("The first card of Round 1 is in", { exact: false })).toHaveCount(0);
+    // T1 (QA gate on #1284): PRESS it, as the desk would, after the first card. Taken, not only enabled.
+    await desk.getByRole("button", { name: "Add late entry" }).click();
+    await expect
+      .poll(async () => (await prisma.player.findFirst({ where: { eventId, name: LATE_FOURTH }, select: { status: true } }))?.status ?? "", { timeout: 20_000, message: "the late entry after the first card was refused: the first card closes nothing" })
+      .toBe("confirmed");
+    await expect(desk.getByRole("status").filter({ hasText: `${LATE_FOURTH} is in the field but in no flight.` })).toBeVisible();
     // Withdrawing is still open: it never reopens anything.
     await expect(desk.locator("tr", { hasText: NAMES[1] }).first().getByRole("button", { name: `Withdraw ${NAMES[1]}` })).toBeEnabled();
 
@@ -216,13 +223,12 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     await expect(desk.locator("tr", { hasText: LATE_THIRD }).first()).toContainText("Not ranked — didn't play Round 1");
 
     // ── every round closed: nobody can be placed, and the page says why where the press was ─────────
-    const fourth = await prisma.player.create({
-      data: { eventId, name: LATE_FOURTH, email: `${MARK}-fourth@example.invalid`, handicap: 18, seed: 92, status: "confirmed", groupId: null },
-      select: { id: true },
-    });
+    // The fourth entrant is the one the desk ADDED above, after the first card (T1); still in no flight.
+    const fourth = await prisma.player.findFirstOrThrow({ where: { eventId, name: LATE_FOURTH }, select: { id: true } });
     await prisma.stage.update({ where: { id: roundTwo.id }, data: { closedAt: new Date() } });
     await entries(desk);
     const fourthRow = desk.locator("tr", { hasText: LATE_FOURTH }).first();
+    await expect(fourthRow, "the late fourth entry is not on the Entries screen").toBeVisible();
     await expect(fourthRow.getByLabel(`Flight for ${LATE_FOURTH}`), "every round is closed, so no flight is offered").toHaveCount(0);
     await expect(fourthRow.getByText("Why not?")).toBeVisible();
     // Flights says why, and does not point at the door that refuses.

@@ -463,7 +463,7 @@ export async function seedRich(mark) {
 
     // ── H. A Stableford league of three weeks, uneven attendance ──────────
     {
-      const event = await prisma.event.create({ data: eventData(mark, org, "Thursday League", { shape: "series" }) });
+      const event = await prisma.event.create({ data: eventData(mark, org, "Thursday League", { shape: "series", playKind: "league" }) });
       const stages = [];
       for (const i of [0, 1, 2]) {
         stages.push(

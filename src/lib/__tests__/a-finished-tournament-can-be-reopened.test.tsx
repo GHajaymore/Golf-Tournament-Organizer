@@ -25,7 +25,7 @@ const summary = {
 const played = facts({ rounds: [round({ id: "r1", position: 0, hasResult: true })] });
 const bar = (status: "live" | "completed") =>
   renderToStaticMarkup(
-    <LifecycleBar
+    <LifecycleBar launchHere
       status={statusCardOf(status === "completed" ? completed(played) : launched(played))}
       isAdmin
       summary={summary}

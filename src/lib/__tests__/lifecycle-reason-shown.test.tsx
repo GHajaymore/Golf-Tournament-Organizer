@@ -34,7 +34,7 @@ const played = launched(facts({ rounds: [round({ id: "r1", position: 0, hasResul
 
 const bar = (disputed: number) =>
   renderToStaticMarkup(
-    <LifecycleBar
+    <LifecycleBar launchHere
       status={statusCardOf({ ...played, review: { pendingConfirmations: 0, disputed } })}
       isAdmin
       summary={summary}

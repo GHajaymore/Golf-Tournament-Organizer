@@ -46,7 +46,7 @@ const hrefOf = (html: string, name: RegExp) => decode([...html.matchAll(/<a[^>]*
 const pathOf = (href: string) => href.split("?")[0];
 
 const card = (shown?: ReadonlySet<ScreenKey>, previewMode?: "build" | "preview" | null) =>
-  hrefOf(renderToStaticMarkup(<LifecycleBar status={statusCardOf(f, status)} job={job} isAdmin summary={summary} shown={shown} previewMode={previewMode} />), /Close Round 1/);
+  hrefOf(renderToStaticMarkup(<LifecycleBar launchHere status={statusCardOf(f, status)} job={job} isAdmin summary={summary} shown={shown} previewMode={previewMode} />), /Close Round 1/);
 const next = (shown?: ReadonlySet<ScreenKey>, previewMode?: "build" | "preview" | null) =>
   hrefOf(renderToStaticMarkup(<WhatsNext jobs={club} mayAct openEventId="e1" shown={shown} previewMode={previewMode} />), /Close Round 1/);
 

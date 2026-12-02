@@ -1,5 +1,4 @@
-import { STEPPER_PREVIEW } from "@/lib/domain/lifecycle-track";
-import { BUILD_PREVIEW } from "@/lib/domain/console-merges";
+import { STEPPER_PREVIEW, BUILD_PREVIEW } from "@/lib/domain/preview-params";
 
 /**
  * THE ADDRESS OF A REDESIGNED SCREEN WHILE IT IS ONLY PREVIEWED (R1a).

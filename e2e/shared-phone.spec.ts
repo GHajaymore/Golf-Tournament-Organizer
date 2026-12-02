@@ -47,8 +47,15 @@ async function tap(page: Page, href: string) {
   await expect(link, `no link to ${href} on ${new URL(page.url()).pathname}`).toBeVisible();
   await link.click();
   await page.waitForURL((u) => u.pathname === href, { timeout: 15_000 });
-  await page.waitForLoadState("networkidle").catch(() => {});
+  const own = HEADINGS[href];
+  // A player in the field has the scorecard itself (its "Hole" column), nobody else's card has one: they see "My card".
+  if (href === "/me/card") await expect(page.getByRole("heading", { level: 1, name: own }).or(page.getByText("Hole", { exact: true })).first(), "/me/card has drawn neither the card nor its heading").toBeVisible();
+  else if (own) await expect(page.getByRole("heading", { level: 1, name: own }), `${href} has not drawn its own heading`).toBeVisible();
+  else await expect(page.locator("main"), `${href} has drawn nothing`).toContainText(/\S/);
 }
+
+/** Each screen's own h1 (the player's Today carries the event's name, so it has none to wait on). */
+const HEADINGS: Record<string, string> = { "/me/card": "My card", "/me/board": "Board", "/me/events": "Events" };
 
 /** A signed-in phone whose pages the service worker is answering. */
 async function phoneFor(context: BrowserContext, who: "organizer" | "player"): Promise<Page> {
@@ -58,7 +65,7 @@ async function phoneFor(context: BrowserContext, who: "organizer" | "player"): P
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 20_000 });
   // Once more, now that the worker is in charge of this page's requests.
   await page.goto("/me");
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main h1").first(), "the screen has not drawn its own heading").toBeVisible();
   return page;
 }
 
@@ -77,7 +84,7 @@ test.describe("a phone that changes hands", () => {
     const theirs: Record<string, string> = {};
     for (const screen of SCREENS) {
       await cleanPage.goto(screen);
-      await cleanPage.waitForLoadState("networkidle").catch(() => {});
+      await expect(cleanPage.locator("main h1").first(), "the screen has not drawn its own heading").toBeVisible();
       theirs[screen] = await mainText(cleanPage);
     }
     await clean.close();
@@ -101,7 +108,7 @@ test.describe("a phone that changes hands", () => {
     await page.waitForURL((u) => u.pathname === "/", { timeout: 20_000 });
     await phone.addCookies(cookiesOf("organizer") as never);
     await page.goto("/me");
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.locator("main h1").first(), "the screen has not drawn its own heading").toBeVisible();
 
     for (const screen of SCREENS) {
       await tap(page, screen);
@@ -141,7 +148,7 @@ test.describe("a phone that changes hands", () => {
     await clean.addCookies(cookiesOf("organizer") as never);
     const cleanPage = await clean.newPage();
     await cleanPage.goto("/me/card");
-    await cleanPage.waitForLoadState("networkidle").catch(() => {});
+    await expect(cleanPage.locator("main h1").first(), "the screen has not drawn its own heading").toBeVisible();
     const theirs = await mainText(cleanPage);
     await clean.close();
 
@@ -154,7 +161,7 @@ test.describe("a phone that changes hands", () => {
     await phone.clearCookies();
     await phone.addCookies(cookiesOf("organizer") as never);
     await page.goto("/me");
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.locator("main h1").first(), "the screen has not drawn its own heading").toBeVisible();
     await tap(page, "/me/card");
     expect(await mainText(page)).toBe(theirs);
     await phone.close();
@@ -185,7 +192,7 @@ test.describe("one person, opening the app again", () => {
       // with the copy it filed the LAST time the app was opened.
       await prisma.event.update({ where: { id: data.eventId }, data: { name: after } });
       await page.goto("/me");
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await expect(page.locator("main h1").first(), "the screen has not drawn its own heading").toBeVisible();
       await tap(page, "/me/events");
       // Read once, at once: a copy that corrects itself a moment later was
       // still shown to somebody.

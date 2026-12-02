@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { openScreen, openFold } from "./index";
+import { LAUNCH_LIST_HEADINGS } from "../../src/lib/domain/launch-lists";
 
 /**
  * HOME, THE REDESIGNED SCREEN (R10a), as a person drives it: a page object so every spec that ports a Home job writes it once.
@@ -22,6 +23,29 @@ export class HomeScreen {
     const section = this.page.locator('[data-section="home-share"]');
     await openFold(section.locator(":scope > button"));
     return section.locator("[data-share-card]");
+  }
+
+  /**
+   * LAUNCH, IN THE SHELL (R10b): drawn under the stepper on every set-up screen while Home is shown, and nowhere else. Every
+   * control is found INSIDE it (or inside the dialog it opens), never from `page`: the dashboard's card says Launch too when Home is off.
+   */
+  shellLaunch(): Locator {
+    return this.page.locator("[data-shell-launch]");
+  }
+
+  /** The shell's Launch press: a button while the machine allows it, drawn refused (`aria-disabled`) while it does not. */
+  launchButton(): Locator {
+    return this.shellLaunch().getByRole("button", { name: "Launch tournament" });
+  }
+
+  /** The launch dialog the press opens (the only dialog open). */
+  launchDialog(): Locator {
+    return this.page.getByRole("dialog");
+  }
+
+  /** One of the dialog's three lists, by its heading. */
+  launchList(dialog: Locator, which: keyof typeof LAUNCH_LIST_HEADINGS): Locator {
+    return dialog.getByRole("region", { name: LAUNCH_LIST_HEADINGS[which] });
   }
 
   /** The one Save for who can see the board, inside the card. */

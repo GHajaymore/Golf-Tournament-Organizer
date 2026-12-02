@@ -39,6 +39,8 @@ const SITES: Record<string, { file: string; scope: string; what: string; except?
   // generateNextRound asks NO lock: a round with scores is refused by `redrawRefusal` (below).
   saveScoring: { file: TOURNAMENT, scope: "rounds", what: "change the points" },
   setQualifyPerGroup: { file: TOURNAMENT, scope: "rounds", what: "change who qualifies" },
+  // B152-c: one competition or a season, changed on Rounds (QA ruling of 30 Nov 2026).
+  setStandingsOver: { file: TOURNAMENT, scope: "rounds", what: "change the overall result" },
   setStageCarry: { file: TOURNAMENT, scope: "rounds", what: "change the points carried forward" },
   setStageCut: { file: TOURNAMENT, scope: "rounds", what: "change the cut" },
   // The basis, the format and deleting a round ask the rounds rule instead (J12, PR 7b).
@@ -129,8 +131,8 @@ describe("the scoped locks return, never throw", () => {
     });
   }
 
-  // Thirty-six until PR 7b moved six to the rounds rule (allowance, split, basis, format, delete, and holes on 8 Nov); thirty-six again with PR L's six money sites, thirty-seven with the guest-entry tick box (#1191).
-  it("thirty-seven sites, and no other lock-asking action in the three files goes unlisted", () => {
+  // Thirty-six until PR 7b moved six to the rounds rule (allowance, split, basis, format, delete, and holes on 8 Nov); thirty-six again with PR L's six money sites, thirty-seven with the guest-entry tick box (#1191), thirty-eight with the overall-result answer (B152-c).
+  it("thirty-eight sites, and no other lock-asking action in the three files goes unlisted", () => {
     const listed = new Set(Object.keys(SITES));
     for (const file of FILES) {
       for (const part of readSource(file).split(/export async function /).slice(1)) {
@@ -138,7 +140,7 @@ describe("the scoped locks return, never throw", () => {
         if (/refuseIfLocked\(/.test(part)) expect(listed.has(name), `${name} asks a lock and is not pinned here`).toBe(true);
       }
     }
-    expect(listed.size).toBe(37);
+    expect(listed.size).toBe(38);
   });
 
   it("awarding a prize is the ledger's: setPrizeWinner asks no lock, so a completed tournament's winners can still be named (PR L)", () => {

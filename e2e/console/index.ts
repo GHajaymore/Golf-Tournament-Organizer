@@ -31,7 +31,7 @@ export const SCREENS_BUILT: Readonly<Record<ScreenKey, string | null>> = {
   leaderboard: "/leaderboard",
   results: "/reports",
   money: "/money",
-  events: null,
+  events: "/tournaments",
   members: "/roster",
   courses: "/courses",
   clubSettings: "/organization",

@@ -243,7 +243,6 @@ test("a secretary runs a four-club league from its first week to its champion, a
     const league = page.locator("section", { has: page.locator(".page-kicker", { hasText: "League" }) });
     const open = async (week: number) => {
       await page.goto(`/teams?round=${weeks[week]}&bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(league, "the Teams screen shows no league").toBeVisible();
     };
     const settings = async () => {
@@ -615,6 +614,7 @@ test("a secretary runs a four-club league from its first week to its champion, a
     // ── 11. the season is over: the final is the top two, and says so plainly ──
     const [top, runnerUp] = [...tableOf([played1, played2, played3], "match", 3)].sort((x, y) => y.points - x.points);
     const [X, Y] = [clubs.findIndex((c) => c.name === top.name), clubs.findIndex((c) => c.name === runnerUp.name)];
+    await expect(league.locator("summary", { hasText: "League settings" }), "the league screen has not drawn").toBeVisible();
     await expect(league.getByText("as the table stands"), "a finished season's final is still printed as provisional").toHaveCount(0);
     await expect(league.getByText(/Not settled yet/)).toHaveCount(0);
     await expect(league.locator("li", { hasText: `${top.name} v ${runnerUp.name}` }).filter({ hasText: "(1)" }), "the final is not first against second").toBeVisible();
@@ -672,7 +672,6 @@ test("a secretary runs a four-club league from its first week to its champion, a
       expect((await prisma.leaguePlayoffHole.findFirstOrThrow({ where: { stageId: weeks[3] } })).winnerId, "a completed league's play-off winner was changed").toBe(clubs[Y].id);
       expect(await prisma.leaguePlayoffHole.count({ where: { stageId: weeks[3] } }), "a second play-off row was written").toBe(1);
       await page.reload();
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(league.getByText(`Champions: ${runnerUp.name}`, { exact: true }), "the champion changed after the refused press").toBeVisible();
       await expect(league.getByText(`${runnerUp.name} won the play-off hole (recorded by L. Secretary)`)).toBeVisible();
       await expect(decision.getByRole("button", { name: "Record the play-off hole" }), "a completed league still offers the play-off press").toBeDisabled();
@@ -691,7 +690,6 @@ test("a secretary runs a four-club league from its first week to its champion, a
       const memberErrors: string[] = [];
       watchPageErrors(member, memberErrors, "member");
       await member.goto(`/week?round=${weeks[3]}&bust=${Date.now()}`);
-      await member.waitForLoadState("networkidle").catch(() => {});
       const main = member.locator("main");
       await expect(main.getByText(`Champions: ${runnerUp.name}`, { exact: true })).toBeVisible();
       const seen = await main.locator("table", { has: member.locator("th", { hasText: /^Played$/ }) }).first().locator("tbody tr").evaluateAll((trs) =>
@@ -862,7 +860,6 @@ test("a league week played as foursomes is priced by Appendix C, not at scratch,
     const league = page.locator("section", { has: page.locator(".page-kicker", { hasText: "League" }) });
     const open = async () => {
       await page.goto(`/teams?round=${fx.week}&bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(league, "the Teams screen shows no league").toBeVisible();
     };
 
