@@ -142,7 +142,6 @@ const row = async () => {
 
 async function openEntry(page: Page) {
   await page.goto(`/entry?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
 }
 
 /**
@@ -282,7 +281,6 @@ test("the organizer reopens an approved card and clears one player's scores, and
   const scored = async (playerId: string) => ((JSON.parse((await card(playerId))?.strokes ?? "[]") as unknown[]).filter((s) => typeof s === "number")).length;
 
   await page.goto(`/entry?round=${ids.medal}&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
 
   await test.step("an approved card is reopened, and only that one", async () => {
     await page.getByText(/^Approved \(2\)$/).click();
@@ -306,7 +304,6 @@ test("the organizer reopens an approved card and clears one player's scores, and
 
   await test.step("reopened, one player's scores are cleared, and the other's are kept", async () => {
     await page.goto(`/entry?round=${ids.medal}&bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     await page.getByText(/^Approved \(1\)$/).click();
     await page.locator("details div", { hasText: "Zz Bram" }).last().getByRole("button", { name: "Reopen" }).click();
     await expect.poll(async () => (await card(ids.bram))?.status, { message: "Zz Bram's card was not reopened" }).toBe("entered");

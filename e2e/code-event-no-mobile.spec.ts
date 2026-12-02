@@ -110,6 +110,7 @@ test("a free club's tournaments take a player with no mobile, code or email, unt
 
   await as(page, baseURL!, ids.code);
   await fillNew(page, "Zz Guest Coder");
+  await expect(page.getByLabel("Player name"), "the typed name is not in the form").toHaveValue("Zz Guest Coder");
   // The form does not call the mobile required where the server will not insist.
   await expect(page.getByText(/Mobile\s*·\s*required/)).toHaveCount(0);
   await page.getByRole("button", { name: "Add to field" }).click();
@@ -124,6 +125,7 @@ test("a free club's tournaments take a player with no mobile, code or email, unt
   // not ask either. Given an email, so the mobile is the ONLY thing missing.
   await as(page, baseURL!, ids.email);
   await fillNew(page, "Zz Guest Mailer", `${MARK}-mailer@example.invalid`);
+  await expect(page.getByLabel("Player name"), "the typed name is not in the form").toHaveValue("Zz Guest Mailer");
   await expect(page.getByText(/Mobile\s*·\s*required/)).toHaveCount(0);
   await page.getByRole("button", { name: "Add to field" }).click();
   await expect

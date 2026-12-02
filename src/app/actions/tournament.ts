@@ -28,12 +28,13 @@ import { prisma } from "@/lib/db";
 // tournament moves the active event and must never re-sign or drop the
 // session — see deleteEvent.
 import { getSession, setActiveEvent } from "@/lib/auth";
+import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { regenerateGroupsAndSchedule, generateCutRound, repairPlayerPairings, scoredMatchCount, roundRobinCutAfter } from "@/lib/services/regroup";
 import { applyStrokeCut, applyCutLeftOwing, applyCutOwedInto, strokeCutField, strokeCutRefusal, strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
 import { STAND_IN_MARK, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { isStandingsOverChoice, standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
-import { keepsASeason, standingsOverRefusal } from "@/lib/domain/league-of";
+import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/league-of";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type AnnouncementField } from "@/lib/domain/announcement-post";
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, playingStages } from "@/lib/services/tournament";
@@ -88,7 +89,7 @@ import { templateFor, type TemplateRound } from "@/lib/tournament-templates";
 import { defaultFormatFor } from "@/lib/side-style";
 import { formatFitsRound, naturalFormatFor, newRoundBasis } from "@/lib/domain/round-choices";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
-import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates } from "@/lib/domain/round-dates";
+import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
@@ -106,7 +107,7 @@ import {
 } from "@/lib/domain/round-handicap";
 import { overridesAfterFormatChange, playingHandicapInRound } from "@/lib/round-allowance";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
-import { scoringDefaults, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
+import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
 import { assertOwnMatch, playerRoundRefusal } from "@/lib/services/match-membership";
 import { keeperGate, playersWhoEntered } from "@/lib/services/group-keeping";
 import { QUICK_ROUND_MAX_PLAYERS } from "@/lib/domain/quick-match";
@@ -170,7 +171,7 @@ import {
 } from "@/lib/domain/tournament-status";
 import { endOfClubDay } from "@/lib/domain/club-clock";
 import { zoneOfEvent } from "@/lib/services/club-clock";
-import { roundCloseFactsFor } from "@/lib/services/tournament-facts";
+import { roundCloseFactsFor, roundsWithResultIn } from "@/lib/services/tournament-facts";
 import { basisFor, isStablefordFormat } from "@/lib/domain/week-basis";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { bracketDraws, tieByKey, tieReportRefusal, marginWords } from "@/lib/domain/my-tie";
@@ -2676,14 +2677,8 @@ export async function setStageScoring(
     return { ok: false, error: "Choose one scorer per group, each player, or the organizer." };
   }
   if (check !== undefined && !isEndCheck(check)) return { ok: false, error: "Turn the end-of-round check on or off." };
-  const now = roundScoring(stage);
-  if (keeping === "group" && now.scoreKeeping !== "group" && (await playersWhoEntered(eventId, stage.id)) >= 2) {
-    return {
-      ok: false,
-      error:
-        "Players have already entered their own scores on this round, so it stays that way. Choose one scorer per group before anyone scores.",
-    };
-  }
+  const lateSwitch = await lateGroupSwitchRefusal(eventId, stage, keeping);
+  if (lateSwitch) return { ok: false, error: lateSwitch };
   const data = { ...(keeping !== undefined ? { scoreKeeping: keeping } : {}), ...(check !== undefined ? { endCheck: check } : {}) };
   if (Object.keys(data).length === 0) return { ok: true };
   await prisma.stage.updateMany({ where: { id: stage.id, eventId }, data });
@@ -2694,6 +2689,65 @@ export async function setStageScoring(
   );
   await refresh();
   return { ok: true };
+}
+
+/**
+ * THE LATE-SWITCH RULE, in one place: a round where two players have already entered their own scores is not handed
+ * to one scorer per group. The sentence, or null when the switch is open. `setStageScoring` asks it of one round and
+ * `setEventScoreKeeping` of each round it would move.
+ */
+async function lateGroupSwitchRefusal(
+  eventId: string,
+  stage: { id: string; scoreKeeping: string | null; endCheck: string | null },
+  keeping: string | undefined,
+): Promise<string | null> {
+  if (keeping === "group" && roundScoring(stage).scoreKeeping !== "group" && (await playersWhoEntered(eventId, stage.id)) >= 2) {
+    return "Players have already entered their own scores on this round, so it stays that way. Choose one scorer per group before anyone scores.";
+  }
+  return null;
+}
+
+/**
+ * WHO KEEPS THE CARD, ASKED ONCE FOR THE EVENT (redesign R4b-2; the screen is R4's Scoring tile).
+ *
+ * The event holds the answer a NEW round starts with (`eventScoring`). Pressing it also moves each round that still
+ * held the event's previous answer and has no result, in the same transaction; a round set apart, a round with
+ * scores and a round the late-switch rule refuses all keep their own, and read as "This round only"
+ * (`isRoundException`). Staff only; not behind the setup lock, like `setStageScoring` (it changes who may press,
+ * never what a score means). The value is checked at the boundary: a `"use server"` export is a public endpoint.
+ */
+export async function setEventScoreKeeping(value: string): Promise<{ ok: boolean; error?: string; moved?: number }> {
+  const gate = await staffEventOrRefusal();
+  if ("refused" in gate) return { ok: false, error: gate.refused };
+  const { eventId } = gate;
+  const keeping = String(value ?? "").trim();
+  if (!isScoreKeeping(keeping)) {
+    return { ok: false, error: "Choose one scorer per group, each player, or the organizer." };
+  }
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { scoreKeeping: true, shape: true } });
+  if (!event) return { ok: false, error: "That tournament could not be found." };
+  const [stages, withResult] = await Promise.all([
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, scoreKeeping: true, endCheck: true } }),
+    roundsWithResultIn(eventId),
+  ]);
+  // The answer the rounds followed: what the tile said (`eventAnswerNow`), so an unsaid answer over alike rounds moves them.
+  const asItStood = { scoreKeeping: eventAnswerNow(event, stages), shape: event.shape };
+  const candidates = roundsToMoveWith(asItStood, stages.map((s) => ({ ...s, hasResult: withResult.has(s.id) })));
+  const moving: string[] = [];
+  for (const s of stages.filter((x) => candidates.includes(x.id))) {
+    if (!(await lateGroupSwitchRefusal(eventId, s, keeping))) moving.push(s.id);
+  }
+  await prisma.$transaction([
+    prisma.event.update({ where: { id: eventId }, data: { scoreKeeping: keeping } }),
+    ...(moving.length > 0 ? [prisma.stage.updateMany({ where: { id: { in: moving }, eventId }, data: { scoreKeeping: keeping } })] : []),
+  ]);
+  await logAudit(
+    eventId,
+    "event.scoring",
+    `Who keeps the card ${keeping}${moving.length > 0 ? ` (${moving.length} round${moving.length === 1 ? "" : "s"} moved with it)` : ""}`,
+  );
+  await refresh();
+  return { ok: true, moved: moving.length };
 }
 
 /** Whether any match in this round holds a hole, a result or a card. */
@@ -3102,7 +3156,7 @@ export async function addStage(
    */
   const ev = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { format: true, shape: true },
+    select: { format: true, shape: true, scoreKeeping: true, startOn: true, endOn: true, playKind: true, leaguePoints: true, attendanceMode: true },
   });
   // A CASUAL ROUND IS ONE ROUND (Ajay, 2026-09-08). Its creator — any member —
   // is its organizer, so this endpoint accepted them, and a round that never
@@ -3195,6 +3249,24 @@ export async function addStage(
   // RETURNED, before a single round is created — not thrown, because Next
   // strips a thrown server-action message in production and the organizer would
   // read "an error occurred" instead of why.
+  /**
+   * A ROUND ADDED WITH NO DAY TAKES THE ONE THE APP PROPOSES (R4c): `proposedRoundDays` at its position among the event's
+   * playing rounds, written HERE, never at read. With no first day on the event there is no proposal and the round stores
+   * "". Calendar days only (a function of the event's own first and last day), so no clock and no zone can move it
+   * (`docs/claude/club-clock.md`). A knockout round has no day field, so it is left as it was. The days the person GAVE
+   * (`dates`) still drive the Par plan's window and the season's cadence below; a day the app chose is neither.
+   */
+  const existingPlaying = isPlayingRound(stageType)
+    ? (await prisma.stage.findMany({ where: { eventId }, select: { type: true } })).filter((s) => isPlayingRound(s.type)).length
+    : 0;
+  // Only where the redesigned Rounds screen is shown to this request (`rounds`): with the switch off a round added with no
+  // day stays undated, as the old screen and its guide say (launch asks for it, the dashboard lists it).
+  const session = await getSession();
+  const roundsShown = session ? (await screensShownForAction(session)).has("rounds") : false;
+  const storedDays =
+    roundsShown && dates.length === 0 && ev && isPlayingRound(stageType)
+      ? proposedRoundDays(ev.startOn, ev.endOn, existingPlaying + howMany, leagueOf(ev)).slice(existingPlaying)
+      : dates;
   const windowRefusal = await parRoundWindowRefusal(eventId, dates);
   if (windowRefusal) return { error: windowRefusal };
 
@@ -3237,8 +3309,8 @@ export async function addStage(
   await prisma.$transaction(async (tx) => {
     for (let i = 0; i < howMany; i += 1) {
       const created = await tx.stage.create({
-        // Who keeps the card and who checks it, for a new round (`scoringDefaults`).
-        data: { ...common, scoringBasis, position: position + i, playedOn: dates[i] ?? "", ...scoringDefaults(ev?.shape) },
+        // Who keeps the card and who checks it, for a new round (`scoringForNewRound`: the event's answer).
+        data: { ...common, scoringBasis, position: position + i, playedOn: storedDays[i] ?? "", ...scoringForNewRound({ scoreKeeping: ev?.scoreKeeping ?? null, shape: ev?.shape }) },
       });
       if (i === 0) firstId = created.id;
       if (standIns.length > 0) {
@@ -5704,8 +5776,8 @@ async function createTournament(
         holes: r.holes,
         playedOn: cleanIsoDate(r.playedOn),
         scoringBasis: basisFor(r.format, r.scoringBasis),
-        // Who keeps the card and who checks it, for a new round (`scoringDefaults`).
-        ...scoringDefaults(event.shape),
+        // Who keeps the card and who checks it, for a new round (`scoringForNewRound`: the event's answer).
+        ...scoringForNewRound(event),
         // How the template keeps its matches, where it says (`TemplateRound.kept`).
         ...(r.kept
           ? keptByScoreInput(r.format)
