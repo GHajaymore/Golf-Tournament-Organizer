@@ -26,6 +26,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { addSignup, importCsvSignups, previewCsvSignups, applyManualCount } = await import("@/app/actions/tournament");
 const { addMembersToEvent } = await import("@/app/actions/roster");
+const { fieldFullNote } = await import("@/lib/services/limits");
 const { openRegistrationView } = await import("@/lib/services/registration");
 
 let orgId = "";
@@ -163,6 +164,16 @@ describe("on Par terms the eleventh is refused at the press, in words, and nothi
     expect(await everyone()).toBe(9);
   });
 
+  it("two presses at nine at once: exactly one is taken, the other is refused in words, nobody is queued", async () => {
+    await entrants(9);
+    const [a, b] = await Promise.all([addSignup(person(5)), addSignup(person(6))]);
+    expect([a.ok, b.ok].filter(Boolean).length, "exactly one press takes the last place").toBe(1);
+    const refused = a.ok ? b : a;
+    expect(refused.error).toMatch(/holds up to 10 players/);
+    expect(await everyone(), "the loser wrote a row").toBe(10);
+    expect(await prisma.player.count({ where: { eventId, status: "waitlisted" } })).toBe(0);
+  });
+
   it("CONTROL: the tenth is accepted and is in the field", async () => {
     await entrants(9);
     const r = await addSignup(person(2));
@@ -175,6 +186,36 @@ describe("on Par terms the eleventh is refused at the press, in words, and nothi
     expect(r.ok, String(r.error)).toBe(true);
     expect(await inField()).toBe(10);
     expect(await everyone()).toBe(11);
+  });
+});
+
+describe("Entries says the plan is why people wait", () => {
+  const event = () => prisma.event.findUniqueOrThrow({ where: { id: eventId } });
+  const queue = (n: number) =>
+    prisma.player.create({ data: { eventId, name: `${TAG} Queued ${n}`, email: `zz-onecap-q${n}@example.invalid`, status: "waitlisted", seed: 20 + n } });
+
+  it("a full Par field with two waiting says so, with the way out", async () => {
+    await queue(1);
+    await queue(2);
+    expect(await fieldFullNote(await event())).toBe(
+      "Field full: the Par plan holds 10 players in a tournament; 2 waiting. A higher plan lets them in.",
+    );
+  });
+
+  it("CONTROL: nobody waiting, a paid tier, a grandfathered club, or the organizer's own tighter limit: nothing said", async () => {
+    expect(await fieldFullNote(await event()), "nobody waiting").toBeNull();
+    await queue(1);
+    await setSub({ plan: "club" });
+    expect(await fieldFullNote(await event()), "paid tier").toBeNull();
+    await setSub({ plan: "free", planTermsApply: false });
+    expect(await fieldFullNote(await event()), "grandfathered").toBeNull();
+    await setSub({ plan: "free", planTermsApply: true });
+    await prisma.event.update({ where: { id: eventId }, data: { capacity: 8 } });
+    try {
+      expect(await fieldFullNote(await event()), "own limit is tighter").toBeNull();
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { capacity: 0 } });
+    }
   });
 });
 

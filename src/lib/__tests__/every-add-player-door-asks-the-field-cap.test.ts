@@ -49,7 +49,7 @@ const EXEMPT: Record<string, string> = {
   "app/actions/match-setup.ts::createMatch":
     "A casual round is not a tournament and holds at most eight (`QUICK_ROUND_MAX_PLAYERS`); the plan's field cap is about tournaments (`limits.ts`, activeEventCount).",
   "app/actions/tee-sheet.ts::replaceInTeeSheet":
-    "A stand-in takes the absentee's place in the group and the field stays the size it was (the absentee is withdrawn in the same press, or sits the week out); nobody is added to the field.",
+    "A stand-in takes the absentee's place in the group and every ROUND keeps the size it had. Where nothing is asked each week the absentee is withdrawn in the same press; in a weekly league the absentee stays confirmed and sits that week out, so the event's confirmed count DOES grow by one (the guest is a new confirmed row): that is finding F2 (does a stand-in take a plan place), not an exemption of the rule.",
   "lib/services/demo-club.ts::enterField":
     "The demo club is on no plan and is refused nothing (`enforcementActive`).",
 };

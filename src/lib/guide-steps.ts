@@ -374,7 +374,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           "Whoever uses the link is emailed a 6-digit code and types it back before they are entered, so nobody can enter somebody else, or an address that is not theirs. Nothing is entered, and no place is taken, until the code is right. Somebody who is already signed in as that address is entered at once. A player you add yourself needs no code.",
           "Share it from **Invite players**: edit the message, then [[WhatsApp]], [[SMS]], [[Share…]], [[Copy message]] or [[Copy link]].",
           "Under **Pending approval**, press [[Accept]] or [[Decline]]. Beyond capacity, entries go to the **Waitlist** and are promoted automatically when a place frees up.",
-          "Your plan may hold a number of players in a tournament (Par: up to 10). Adding past it by hand, from a file or from the club list is refused with a sentence under the button that says so, and nobody is entered; a file is taken whole or not at all, and the sentence says how many more fit. A higher plan lifts the limit. Players who sign themselves up past it still join the **Waitlist**.",
+          "Your plan may hold a number of players in a tournament (Par: up to 10). Adding past it by hand, from a file or from the club list is refused with a sentence under the button that says so, and nobody is entered; a file is taken whole or not at all, and the sentence says how many more fit. A higher plan lifts the limit. Players who sign themselves up past it still join the **Waitlist**, and Entries says why beside it (**Field full: the plan holds N players…**).",
         ],
       },
       {

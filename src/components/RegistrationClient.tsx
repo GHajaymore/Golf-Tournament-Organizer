@@ -101,6 +101,8 @@ interface EventInfo {
   storedCapacity?: number;
   /** The plan's field limit where one is enforced, else null. */
   planLimit?: number | null;
+  /** The sentence saying the plan is why people wait (`fieldFullNote`), or null. */
+  planFullNote?: string | null;
   /** draft | registration | ready | live | completed — a finished tournament
    *  takes no more entries, whatever the switch and the deadline say. */
   status: string;
@@ -1229,7 +1231,9 @@ export function RegistrationClient({
         <div className="card elev-sm" style={{ gap: 2 }}>
           <span className="card-kicker">Waitlisted</span>
           <div style={{ fontFamily: "var(--font-heading)", fontSize: 24 }}>{waitlist.length}</div>
-          <div className="text-muted" style={{ fontSize: 13 }}>bumped in if a spot opens</div>
+          <div className="text-muted" data-testid="plan-full-note" style={{ fontSize: 13 }}>
+            {event.planFullNote ?? "bumped in if a spot opens"}
+          </div>
         </div>
       </div>
 
@@ -1922,6 +1926,9 @@ export function RegistrationClient({
             </div>
           )}
           {table(confirmed, "Confirmed field", true)}
+          {event.planFullNote && waitlist.length > 0 && (
+            <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>{event.planFullNote}</p>
+          )}
           {table(waitlist, "Waitlist", false)}
         </div>
       </div>

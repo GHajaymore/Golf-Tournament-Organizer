@@ -8,6 +8,7 @@ import {
   DEFAULT_PLAN,
   type LimitKey,
   type LimitResult,
+  planFullWords,
 } from "../plans";
 import { storedLimitOverrides } from "./platform-limits";
 import { fieldLimitOf } from "../domain/field-limit";
@@ -193,14 +194,37 @@ export async function fieldCapRefusal(organizationId: string, wouldHold: number,
 export async function fieldAddRefusal(
   event: { id: string; organizationId: string; playerCountMode: string; manualPlayerCount: number; capacity: number },
   adding: number,
+  /** The intake lock's own transaction, when asked under it: the count must be read on `tx`. */
+  db: { player: { count: typeof prisma.player.count } } = prisma,
 ): Promise<string | null> {
   if (adding <= 0) return null;
   const cap = await fieldCapFor(event.organizationId);
   if (cap === null) return null;
   const own = fieldLimitOf(event);
   if (own !== null && own < cap) return null;
-  const inField = await prisma.player.count({ where: { eventId: event.id, status: "confirmed" } });
+  const inField = await db.player.count({ where: { eventId: event.id, status: "confirmed" } });
   return fieldCapRefusal(event.organizationId, inField + adding, inField);
+}
+
+/**
+ * WHY PEOPLE ARE WAITING, when the PLAN is what holds the field (B178 R2): the sentence Entries shows beside the
+ * waiting list. Null unless a cap applies, the organizer's own limit is not the tighter one, the field is full and
+ * somebody waits. The words are `planFullWords` (plans.ts); this only decides whether they apply.
+ */
+export async function fieldFullNote(
+  event: { id: string; organizationId: string; playerCountMode: string; manualPlayerCount: number; capacity: number },
+): Promise<string | null> {
+  const cap = await fieldCapFor(event.organizationId);
+  if (cap === null) return null;
+  const own = fieldLimitOf(event);
+  if (own !== null && own < cap) return null;
+  const [inField, waiting, sub] = await Promise.all([
+    prisma.player.count({ where: { eventId: event.id, status: "confirmed" } }),
+    prisma.player.count({ where: { eventId: event.id, status: "waitlisted" } }),
+    prisma.subscription.findUnique({ where: { organizationId: event.organizationId }, select: { plan: true } }),
+  ]);
+  if (waiting === 0 || inField < cap) return null;
+  return planFullWords(planFor(sub?.plan ?? DEFAULT_PLAN).name, cap, waiting);
 }
 
 /** Where an organization stands, whether or not limits are being enforced. */

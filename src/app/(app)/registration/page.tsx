@@ -17,7 +17,7 @@ import { handicapBodyForEvent } from "@/lib/services/integrations";
 import { bodyInProse, bodyShortLabel } from "@/lib/domain/handicap-body";
 import { phoneRequiredFor } from "@/lib/plans";
 import { fieldLimitFor } from "@/lib/services/waitlist";
-import { fieldCapFor } from "@/lib/services/limits";
+import { fieldCapFor, fieldFullNote } from "@/lib/services/limits";
 import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { recentChanges } from "@/lib/services/recent-changes";
@@ -219,6 +219,8 @@ export default async function RegistrationPage() {
         // The terms form edits what the organizer set, not what the plan lets in.
         storedCapacity: state.event.capacity,
         planLimit: await fieldCapFor(state.event.organizationId),
+        // Why people wait, when the plan holds the field (`planFullWords`); null otherwise.
+        planFullNote: await fieldFullNote(state.event),
         status: state.event.status,
         regDeadline: state.event.regDeadline,
         regOpens: state.event.regOpens,

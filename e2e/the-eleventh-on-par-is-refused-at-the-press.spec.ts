@@ -110,5 +110,13 @@ test("the last place on the plan is added, the next is refused beside the press 
   expect(await everyone(), "the refused add wrote a row").toBe(CAP);
   expect(await prisma.player.count({ where: { eventId: ids.event, name: `${MARK} One Too Many` } }), "the refused name is on the list").toBe(0);
 
+  // Self-entries past the limit queue; Entries says the PLAN is why, beside the waiting list, with the way out.
+  await prisma.player.create({ data: { eventId: ids.event, name: `${MARK} Queued`, status: "waitlisted", seed: 99, handicap: 10 } });
+  await page.goto(`/registration?bust=${Date.now()}`);
+  await expect(
+    page.getByTestId("plan-full-note"),
+    "Entries does not say the plan is why they wait",
+  ).toContainText(new RegExp(`Field full: the Par plan holds ${CAP} players in a tournament; 1 waiting. A higher plan lets them in`), { timeout: 20_000 });
+
   expect(errors, errors.join("\n")).toEqual([]);
 });

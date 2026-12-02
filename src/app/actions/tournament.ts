@@ -788,7 +788,13 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   // nobody and both created a row, or both counted the same confirmed total.
   const placed = await withEventIntakeLock(eventId, async (tx) => {
     const again = await findDuplicate(tx);
-    if (again) return { duplicate: again, status: null, id: null };
+    if (again) return { duplicate: again, status: null, id: null, refused: null as string | null };
+    // THE ONE CAP RULE, asked again under the lock on its own transaction (B178 R1): two presses at nine
+    // both passed the early ask above, and the second was written as a waiting entry, said nothing.
+    if (!reserve) {
+      const raced = await fieldAddRefusal(event, 1, tx);
+      if (raced) return { duplicate: null, status: null, id: null, refused: raced };
+    }
     const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
     const maxSeed = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
     // A reserve waits whatever the room: that is what they were added as.
@@ -822,9 +828,10 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
         gender,
       },
     });
-    return { duplicate: null, status, id: created.id };
+    return { duplicate: null, status, id: created.id, refused: null as string | null };
   });
-  if (placed.status === null) return duplicateRefusal(placed.duplicate);
+  if (placed.refused) return { ok: false, error: placed.refused };
+  if (placed.status === null) return duplicateRefusal(placed.duplicate!);
   const status = placed.status;
   let inFlight = !!flightId && status === "confirmed";
   let notDrawn = false;
