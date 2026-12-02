@@ -9,6 +9,19 @@ import type { NextAction, TournamentStatus } from "./tournament-status";
  * THIS, so a page holds exactly one (`launch-is-mounted-once.test.tsx`). Only the Organizer launches, only while setting up, and
  * never on a read-only archive; a casual round has no Launch at all (the machine gives it no next action).
  */
+export function launchBelongsToShell(a: {
+  shown: ReadonlySet<ScreenKey>;
+  step: TournamentStatus["step"] | null;
+  nextAction: Pick<NextAction, "kind"> | null;
+  archived: boolean;
+}): boolean {
+  return a.shown.has("home") && a.step === "setting-up" && a.nextAction?.kind === "launch" && !a.archived;
+}
+
+/**
+ * AND WHO IS OFFERED IT: only the Organizer. The stepper asks `launchBelongsToShell` (no role), so that while Home is shown it
+ * offers NOBODY its own quiet "Launch tournament" link, an assistant included: an assistant is never offered Launch.
+ */
 export function launchInShell(a: {
   shown: ReadonlySet<ScreenKey>;
   viewRole: string;
@@ -16,6 +29,6 @@ export function launchInShell(a: {
   nextAction: Pick<NextAction, "kind"> | null;
   archived: boolean;
 }): boolean {
-  return a.shown.has("home") && a.viewRole === "admin" && a.step === "setting-up" && a.nextAction?.kind === "launch" && !a.archived;
+  return a.viewRole === "admin" && launchBelongsToShell(a);
 }
 

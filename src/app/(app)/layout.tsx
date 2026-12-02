@@ -17,7 +17,7 @@ import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepper } from "@/components/LifecycleStepper";
 import { ShellLaunch } from "@/components/launch/ShellLaunch";
 import { launchShellFor } from "@/lib/services/launch-shell";
-import { launchInShell } from "@/lib/domain/launch-in-shell";
+import { launchBelongsToShell, launchInShell } from "@/lib/domain/launch-in-shell";
 import { navFlagsOf } from "@/lib/domain/board-views";
 import { previewModeOf } from "@/lib/console-url";
 import { LIFECYCLE_STEPPER_ON, lifecycleTrack, stepperShown } from "@/lib/domain/lifecycle-track";
@@ -267,6 +267,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     event && roundState && told && launchInShell({ shown: merges, viewRole: session.viewRole, step: told.status.step, nextAction: told.status.nextAction, archived: archived !== null || !!event.archivedAt })
       ? await launchShellFor({ event, state: roundState, told, settings: settingsOf(event) })
       : null;
+  // The stepper offers no Launch of its own to anybody while Home is shown: the Organizer has the shell's, an assistant none.
+  const launchHandedToShell =
+    !!told && launchBelongsToShell({ shown: merges, step: told.status.step, nextAction: told.status.nextAction, archived: archived !== null || !!event?.archivedAt });
   const previewMode = previewModeOf(asked.get("x-search") ?? "");
 
   return (
@@ -359,7 +362,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={told?.status.step ?? null} event={event} />
           {casualShell && <BackToTheRound />}
-          <LifecycleStepper track={track} preview={!LIFECYCLE_STEPPER_ON} launchInShell={shellLaunch !== null} />
+          <LifecycleStepper track={track} preview={!LIFECYCLE_STEPPER_ON} launchInShell={launchHandedToShell} />
           {shellLaunch && <ShellLaunch {...shellLaunch} previewMode={previewMode} />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}

@@ -258,7 +258,8 @@ test.describe("@redesign Launch from the shell", () => {
       const reason = page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`);
       await expect(reason).toContainText(/Nobody is entered/);
       // Pressing it does nothing: no dialog, and the tournament is as it was.
-      await launch.click();
+      // force: Playwright waits for a control to be enabled, and a refused one is aria-disabled by design; the press is the point.
+      await launch.click({ force: true });
       await expect(page.getByRole("dialog")).toHaveCount(0);
       expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status, "a refused press changed the tournament").toBe("draft");
       // The way out, in the same preview, opens where the players are added.

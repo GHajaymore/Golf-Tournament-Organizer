@@ -19,7 +19,7 @@ const { tournamentJob } = await import("@/lib/domain/needs-you-now");
 const { shortDate } = await import("@/lib/domain/round-dates");
 const { launchDialogOf, lockFactsOf, statusCardOf, tournamentStatus } = await import("@/lib/domain/tournament-status");
 const { launchListsOf } = await import("@/lib/domain/launch-lists");
-const { launchInShell } = await import("@/lib/domain/launch-in-shell");
+const { launchInShell, launchBelongsToShell } = await import("@/lib/domain/launch-in-shell");
 const { facts, round } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
 import type { TournamentJobFacts } from "@/lib/domain/needs-you-now";
 import type { TournamentFacts } from "@/lib/domain/tournament-status";
@@ -113,6 +113,21 @@ describe("exactly one Launch control per page", () => {
   });
 });
 
+describe("an assistant is offered no Launch anywhere while Home is shown", () => {
+  it("the stepper hands Launch to the shell for every role, so its quiet link is drawn for nobody", () => {
+    const f = medal();
+    const status = tournamentStatus(f);
+    const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
+    const track = lifecycleTrack(status, tournamentJob(t, TODAY, day));
+    const belongs = launchBelongsToShell({ shown: new Set<ScreenKey>(["home"]), step: status.step, nextAction: status.nextAction, archived: false });
+    expect(belongs).toBe(true);
+    // CONTROL: handed back to the stepper (Home off) it does draw the link, so the count below is of something.
+    expect(launchControls(renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" launchInShell={false} />))).toBe(1);
+    expect(launchControls(renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" launchInShell={belongs} />))).toBe(0);
+    expect(launchInShell({ shown: new Set<ScreenKey>(["home"]), viewRole: "assistant", step: status.step, nextAction: status.nextAction, archived: false })).toBe(false);
+  });
+});
+
 describe("who is offered Launch in the shell", () => {
   const status = tournamentStatus(medal());
   const ask = (over: Partial<Parameters<typeof launchInShell>[0]> = {}) =>
@@ -143,7 +158,8 @@ describe("the pages are wired to one answer", () => {
 
   it("the layout draws Launch through launchInShell and tells the stepper it has", () => {
     expect(layout).toMatch(/launchInShell\(\{ shown: merges,/);
-    expect(layout).toMatch(/<LifecycleStepper [^>]*launchInShell=\{shellLaunch !== null\}/);
+    expect(layout).toMatch(/<LifecycleStepper [^>]*launchInShell=\{launchHandedToShell\}/);
+    expect(layout).toMatch(/launchBelongsToShell\(\{ shown: merges,/);
     expect(layout).toMatch(/\{shellLaunch && <ShellLaunch /);
   });
 

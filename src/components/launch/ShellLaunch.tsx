@@ -7,7 +7,15 @@ import type { NextAction } from "@/lib/domain/tournament-status";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "../Icon";
 import { RefusedAction } from "../RefusedAction";
-import { LaunchConfirm, type LaunchSummary } from "./LaunchConfirm";
+import dynamic from "next/dynamic";
+import type { LaunchSummary } from "./LaunchConfirm";
+
+/**
+ * THE DIALOG IS LOADED WHEN IT IS PRESSED, NOT WITH THE SHELL. The layout draws this component on every console screen, and Next sends
+ * the scripts of every client component a layout imports to every page under it: statically imported, the dialog (the state
+ * machine's lock words, the launch rows) put 41 KB of script on the leaderboard (`weight.spec`: 344 KB to 382 KB). A press fetches it.
+ */
+const LaunchConfirm = dynamic(() => import("./LaunchConfirm").then((m) => m.LaunchConfirm), { ssr: false });
 
 /**
  * LAUNCH, IN THE SHELL (R10b; Q2, the Tournament Director): the one Launch control on every set-up screen while Home is shown,
