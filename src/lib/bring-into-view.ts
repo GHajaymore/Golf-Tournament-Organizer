@@ -42,9 +42,29 @@ export const MOST_RETURNS = 4;
 /** The person's own input: from then on the page is theirs. */
 export const THE_PERSON_MOVES = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
+/**
+ * THE SCROLL IS NEVER SMOOTH (B177-d, 2026-12-02). `html { scroll-behavior: smooth }` (globals.css) makes a bare
+ * `scrollIntoView` an ANIMATION: `scrollY` has not moved when the call returns, and the observer's first report
+ * comes mid-flight with the element not yet whole and its place on the page unchanged, which reads exactly like
+ * "somebody scrolled" and ended the watch on the keeper's OWN scroll. Measured in the traces of CI run 46829198531
+ * (`tournament-access.spec.ts:230`, 3 of 10 repeats): the refusal mounted while "Saving…" held the buttons on one
+ * line, scrolled 22px to its bottom edge and stopped; the press then finished, "Cancel" wrapped to a second
+ * line, the refusal fell about 40px below the fold and nothing was watching. `behavior: "instant"` is the one
+ * value that overrides the page's own, so the keeper's scroll has landed before it listens.
+ */
+const INSTANT: ScrollIntoViewOptions = { block: "nearest", behavior: "instant" };
+/**
+ * WHOLE IS 90%, NOT 100% (B177-d, second measurement: run 46832475155, 7 of 20 repeats still red WITH "instant"). A
+ * refusal scrolled to the fold sits flush on it, and its bottom edge is a fraction of a pixel past it (a 13px line is
+ * not a whole number of pixels, scrollY is): ratio 0.97, "not whole", place on the page unchanged, so the first
+ * report read as "somebody scrolled" and ended the watch; and with one threshold at 1 a drop from 0.97 to 0 crosses
+ * none, so the observer would not have reported it at all. Thresholds now sit below 1 too.
+ */
+const WHOLE = 0.9;
+
 export function bringIntoView(el: HTMLElement | null): void | (() => void) {
   if (!el) return;
-  el.scrollIntoView({ block: "nearest" });
+  el.scrollIntoView(INSTANT);
   if (typeof window === "undefined" || typeof IntersectionObserver === "undefined") return;
   // Where it sits on the PAGE, not on the screen: a scroll changes the second, not the first.
   let onPage = el.getBoundingClientRect().top + window.scrollY;
@@ -54,14 +74,14 @@ export function bringIntoView(el: HTMLElement | null): void | (() => void) {
   };
   const io = new IntersectionObserver(
     ([entry]) => {
-      if (!entry || entry.intersectionRatio >= 1) return;
+      if (!entry || entry.intersectionRatio >= WHOLE) return;
       const now = el.getBoundingClientRect().top + window.scrollY;
       if (Math.abs(now - onPage) < 1) return stop(); // the page was SCROLLED (by anybody): leave it there
       if (++returns > MOST_RETURNS) return stop();
       onPage = now;
-      el.scrollIntoView({ block: "nearest" }); // the page MOVED under it: bring it back, the least
+      el.scrollIntoView(INSTANT); // the page MOVED under it: bring it back, the least
     },
-    { threshold: [1] },
+    { threshold: [0, 0.25, 0.5, WHOLE, 1] },
   );
   const timer = window.setTimeout(stop, SETTLE_MS);
   function stop() {
