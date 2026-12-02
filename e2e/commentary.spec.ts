@@ -62,6 +62,10 @@ test("the organizer posts a line; a player and the public board read it, unsigne
 
     /** The strip on a board the field reads: a section named "From the …". */
     const strip = (p: typeof page) => p.getByRole("region", { name: /^From the / });
+    /** What each screen draws that the strip is not: a player's Board is headed "Board"; the public board, by the tournament's own name (read from the fixture). */
+    const eventName = (await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { name: true } })).name;
+    const phoneDrawn = phone.getByRole("heading", { level: 1, name: "Board", exact: true });
+    const boardDrawn = board.getByRole("heading", { level: 1, name: eventName, exact: true });
     const openPhone = async () => {
       await phone.goto(`/me/board?bust=${Date.now()}`);
       await expect(phone.locator("h1").first()).toBeVisible();
@@ -74,6 +78,8 @@ test("the organizer posts a line; a player and the public board read it, unsigne
     // ── before: no strip anywhere ───────────────────────────────────────────
     await openPhone();
     await openBoard();
+    await expect(phoneDrawn, "a player's Board has not drawn").toBeVisible();
+    await expect(boardDrawn, "the public board has not drawn its tournament's name").toBeVisible();
     await expect(strip(phone), "CONTROL: a player's Board has a commentary strip with nothing said").toHaveCount(0);
     await expect(strip(board), "CONTROL: the public board has a commentary strip with nothing said").toHaveCount(0);
 
@@ -141,8 +147,10 @@ test("the organizer posts a line; a player and the public board read it, unsigne
     await expect(page.getByText(LINE, { exact: true }), "the line is still on the organizer's board after it was deleted").toHaveCount(0, { timeout: 20_000 });
     expect(await prisma.commentary.count({ where: { eventId: data.eventId, text: LINE } }), "the line is still stored").toBe(0);
     await openPhone();
+    await expect(phoneDrawn, "a player's Board has not drawn").toBeVisible();
     await expect(strip(phone), "a player's Board still shows a line that was taken down").toHaveCount(0);
     await openBoard();
+    await expect(boardDrawn, "the public board has not drawn its tournament's name").toBeVisible();
     await expect(strip(board), "the public board still shows a line that was taken down").toHaveCount(0);
 
     expect(errors, "a screen threw").toEqual([]);

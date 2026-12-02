@@ -103,7 +103,6 @@ async function medalAt(c: Club, name: string, status: string, at: Awaited<Return
 /** Score entry, opened on one round. */
 async function entryOn(page: Page, stageId: string) {
   await page.goto(`/entry?round=${stageId}&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1")).toBeVisible();
   // The Tees box sits in a label with the words beside it; the venue picker above is a combobox, not a select.
   const tees = page.locator("main label").filter({ hasText: "decides the shots" }).locator("select");
@@ -115,7 +114,6 @@ async function entryOn(page: Page, stageId: string) {
 /** Tournament details, scrolled to Played from. */
 async function playedFrom(page: Page) {
   await page.goto(`/event?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const box = page.locator("#default-tee");
   await expect(box, "Tournament details draws no Played from").toHaveCount(1);
   await centre(box);
@@ -198,14 +196,12 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
 /** Flights, opened. */
 async function gotoFlights(page: Page) {
   await page.goto(`/grouping?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1")).toBeVisible();
 }
 
 /** Entries, opened. */
 async function gotoEntries(page: Page) {
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1")).toBeVisible();
 }
 

@@ -52,7 +52,6 @@ test.afterAll(async ({}, testInfo) => {
 
 async function open(page: Page) {
   await page.goto(`/series?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   // "Honors board" to a US club (or one with no country), "Honours board" in Britain — golf-terms.ts.
   const board = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Honou?rs board$/ }) }).last();
   await expect(board, "the season screen has no honours board").toBeVisible();
@@ -86,7 +85,8 @@ test("a champion is put on the honours board from the standings and taken off ag
   const outsider = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
   try {
     const pub = await outsider.newPage();
-    await pub.goto(`/live/${club.shareTokens.champs}?bust=${Date.now()}`, { waitUntil: "networkidle" });
+    await pub.goto(`/live/${club.shareTokens.champs}?bust=${Date.now()}`);
+    await expect(pub.locator("main, body").first(), "the public board has not drawn the honours board's first name").toContainText(first);
     const text = await pub.locator("main, body").first().innerText();
     const at = [first, second, third].map((name) => text.indexOf(name));
     expect(at.every((i) => i >= 0), `the public board does not name the three the honours board does (${first}, ${second}, ${third})`).toBe(true);
@@ -184,7 +184,6 @@ test("the season table holds who finished, in the board's order, on the season's
   /** The table as drawn: place, name, tournaments played, points. */
   const table = async () => {
     await page.goto(`/series?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const main = page.locator("main");
     await expect(main.locator(".card-title", { hasText: club.season.name }), "the seeded club's season is not on the screen").toBeVisible();
     const rows = await main.locator("table tbody tr").evaluateAll((trs) =>
@@ -208,7 +207,8 @@ test("the season table holds who finished, in the board's order, on the season's
   const outsider = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
   try {
     const pub = await outsider.newPage();
-    await pub.goto(`/live/${club.shareTokens.champs}?bust=${Date.now()}`, { waitUntil: "networkidle" });
+    await pub.goto(`/live/${club.shareTokens.champs}?bust=${Date.now()}`);
+    await expect(pub.locator("body"), "the public board has not drawn the season table's first name").toContainText(rows[0].name);
     const text = await pub.locator("body").innerText();
     const at = rows.map((r) => text.indexOf(r.name));
     expect(at.every((i) => i >= 0), "somebody in the season table is not on the championship's board").toBe(true);

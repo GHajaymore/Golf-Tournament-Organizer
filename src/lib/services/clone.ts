@@ -19,6 +19,9 @@ export const CLONED_EVENT_FIELDS = [
   // Carried (B152-c): the Committee's answer to "one competition or a season". A copy of a season is a season, and a
   // copy that dropped it would be unasked again, which keeps today's table but loses what the club decided.
   "standingsOver",
+  // Carried (R4b-2): the club's answer to "who keeps the card" is what the copy's new rounds start with. The copied
+  // rounds carry their own (`CLONED_STAGE_FIELDS`), so a round the source set apart stays set apart.
+  "scoreKeeping",
   "format",
   "course",
   // Carried with the name beside it. A tournament cloned from last year is

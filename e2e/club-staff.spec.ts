@@ -118,7 +118,6 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     watchPageErrors(own, errors, "the person added");
     const settings = async () => {
       await desk.goto(`/organization?bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
       // The club's staff are on their own tab: Club settings shows one section at a time.
       await openSettingsTab(desk, "Staff & access");
     };
@@ -208,6 +207,7 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     await expect.poll(membership, { timeout: 20_000, message: "the person was not removed" }).toBeNull();
     expect(await asks(own), "somebody removed from the club can still open its tournaments as an organizer").not.toBe("in");
     await settings();
+    await expect(addCard(), "Staff & access did not draw its Add staff card").toBeVisible();
     await expect(row(), "somebody removed is still on the list").toHaveCount(0);
 
     // ── the only Commissioner is kept ───────────────────────────────────────
@@ -281,7 +281,6 @@ test.describe("@redesign", () => {
       await expect.poll(async () => (await membership())?.role, { timeout: 20_000, message: "the person was not added" }).toBe("member");
       await expect(staff.locator("tbody tr", { hasText: email }).first(), "the person added is not listed before the reload").toBeVisible();
       await page.reload();
-      await page.waitForLoadState("networkidle").catch(() => {});
       await openStaffAndAccess(page);
       staff = await openAccessSection(page, "club");
       await expect(staff.locator("tbody tr", { hasText: email }).first(), "the person added is not listed after a reload").toBeVisible();
@@ -304,7 +303,6 @@ test.describe("@redesign", () => {
         .toBe("EUR");
       await expect(money.getByText("Saved.").first(), "the currency does not say it was saved").toBeVisible();
       await page.reload();
-      await page.waitForLoadState("networkidle").catch(() => {});
       const again = await openSettingsTab(page, "Money");
       await expect(again.getByLabel("Currency", { exact: true }), "the club default is not kept after a reload").toHaveValue("EUR");
 
@@ -357,7 +355,6 @@ test.describe("@redesign", () => {
       ).toBe(0);
 
       await page.reload();
-      await page.waitForLoadState("networkidle").catch(() => {});
       await openStaffAndAccess(page);
       staff = await openAccessSection(page, "club");
       const button = staff.getByRole("button", { name: "Add staff" });
