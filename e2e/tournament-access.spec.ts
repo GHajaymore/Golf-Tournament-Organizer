@@ -140,6 +140,8 @@ test("the organizer lets a helper in, makes them a player, lets them back in and
     await expect.poll(account, { timeout: 20_000, message: "the access was not removed" }).toBeNull();
     expect(await asks(theirs), "somebody whose access was removed can still open the console").not.toBe("in");
     await access();
+    const addCardTitle = desk.locator(".card-title", { hasText: "Add account" }).first();
+    await expect(addCardTitle, "the Access screen has not drawn its Add account card").toBeVisible();
     await expect(row(), "a removed helper is still listed").toHaveCount(0);
 
     expect(errors, "a screen threw").toEqual([]);
@@ -207,7 +209,6 @@ test.describe("@redesign", () => {
       // The confirm button reads "Saving…" until the refresh is back (AccessClient).
       await savedBeforeReload(row(section, helperEmail));
       await desk.reload();
-      await desk.waitForLoadState("networkidle").catch(() => {});
       await openStaffAndAccess(desk);
       section = await openAccessSection(desk, "event");
       await expect(
@@ -218,9 +219,12 @@ test.describe("@redesign", () => {
 
       // ── the only organizer cannot be moved down: told before, refused after, beside the press ─
       const own = row(section, owner.email);
+      await expect(own.locator("label.seg-opt", { hasText: /^\s*Player\s*$/ }), "the organizer's row has not drawn its role choice").toBeVisible();
       await own.locator("label.seg-opt", { hasText: /^\s*Player\s*$/ }).click();
       await expect(own, "the only organizer is not warned that this will be refused").toContainText(/This is the only .+ on the event — promote someone else first/);
-      await own.getByRole("button", { name: /^Yes — make / }).click();
+      const yes = own.getByRole("button", { name: /^Yes — make / });
+      await expect(yes, "the confirm button is not ready to press").toBeEnabled();
+      await yes.click();
       const refusal = section.getByText(/This is the only .+ on this event — promote someone else first\./);
       await expect(refusal, "the refusal is not said in words").toBeVisible({ timeout: 20_000 });
       await expect(refusal, "the refusal is printed where the person who pressed cannot see it").toBeInViewport();
@@ -246,9 +250,10 @@ test.describe("@redesign", () => {
       await expect.poll(account, { timeout: 20_000, message: "the access was not removed" }).toBeNull();
       await expect(row(section, helperEmail), "the removed helper is still listed before the reload").toHaveCount(0);
       await desk.reload();
-      await desk.waitForLoadState("networkidle").catch(() => {});
       await openStaffAndAccess(desk);
       section = await openAccessSection(desk, "event");
+      // The organizer's own row: a name only this tournament's staff list draws, not the section's frame.
+      await expect(row(section, owner.email), "Staff & access has not drawn this tournament's staff list after the reload").toBeVisible();
       await expect(row(section, helperEmail), "a removed helper is still listed after a reload").toHaveCount(0);
 
       expect(errors, "a screen threw").toEqual([]);

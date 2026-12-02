@@ -46,8 +46,8 @@ const status = async () => (await prisma.player.findUniqueOrThrow({ where: { id:
 /** The player's line on a board, as text — or "" when they are not on it. */
 async function lineOn(page: Page, url: string, name: string): Promise<string> {
   await page.goto(`${url}${url.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   const row = page.locator("tr, li", { hasText: name }).first();
+  await expect(row, `${name} is not on the board at ${url}`).toBeVisible();
   return (await row.count()) ? (await row.innerText()).replace(/\s+/g, " ").trim() : "";
 }
 
@@ -68,14 +68,13 @@ test("a player is disqualified and reinstated, and the committee, the board and 
     watchPageErrors(world, errors, "public");
     const panel = async () => {
       await desk.goto(`/registration?bust=${Date.now()}`);
-      await desk.waitForLoadState("networkidle").catch(() => {});
       const p = desk.locator("section", { has: desk.locator(".card-title", { hasText: /^\s*Disqualification\s*$/ }) }).first();
       await expect(p, "the committee has nowhere to rule somebody out").toBeVisible();
       return p;
     };
     const today = async () => {
       await phone.goto(`/me?bust=${Date.now()}`);
-      await phone.waitForLoadState("networkidle").catch(() => {});
+      await expect(phone.locator("main").first(), "the player's Today has drawn neither the ruling nor their card").toContainText(/You were disqualified from this tournament|your card/i);
       return (await phone.locator("main").innerText()).replace(/\s+/g, " ");
     };
 

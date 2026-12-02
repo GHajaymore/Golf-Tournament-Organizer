@@ -57,7 +57,7 @@ async function atTheDoor(browser: Browser, baseURL: string, typed: string, someb
   try {
     const page = await ctx.newPage();
     await page.goto("/play");
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel("Your code")).toBeEnabled();
     await page.getByLabel("Your code").fill(typed);
     await page.getByRole("button", { name: "Continue" }).click();
     // Let in is being shown the field to pick your own name from. (A search box sits over it only for a long field.)
@@ -77,7 +77,6 @@ test("a round code is reissued, the old one is refused at the door and the new o
   watchPageErrors(page, errors);
   const codes = async () => {
     await page.goto(`/event?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const table = page.locator("div", { has: page.locator(".card-title", { hasText: /^Round Codes$/ }) }).last();
     await expect(table, "a tournament that uses round codes does not show them to its organizer").toBeVisible();
     return table;

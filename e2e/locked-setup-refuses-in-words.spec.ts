@@ -137,9 +137,10 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       { name: "ng_session", value: club.organizer.session, url: baseURL! },
       { name: "ng_active_event", value: sign(ev.id), url: baseURL! },
     ]);
-    const open = async (path: string) => {
+    const open = async (path: string, ready?: ReturnType<Page["locator"]>) => {
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-      await expect(page.locator("h1, h2, main").first()).toBeVisible();
+      // `ready`: the screen's own heading, when the caller knows it; else any heading or the main landmark.
+      await expect(ready ?? page.locator("h1, h2, main").first()).toBeVisible({ timeout: 30_000 });
     };
     const LIVE = (what: string) => `Locked because the tournament is live. Make a committee correction to ${what}.`;
 
@@ -163,7 +164,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       },
     ) => {
       await opened(step.scope, step.eventId);
-      await open(step.path);
+      await open(step.path, page.getByRole("heading", { level: 1, name: step.heading }));
       const drawn = page.getByRole("region", { name: "Locked" });
       if (step.drawnWithout) await expect(drawn.filter({ hasText: step.drawnWithout }), `${step.label}: the screen was drawn locked`).toHaveCount(0);
       else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);
