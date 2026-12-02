@@ -11,6 +11,9 @@ import { teeViewsOf } from "@/lib/services/handicaps";
 import { Lockup } from "@/components/Lockup";
 import { LOGO_SIZE } from "@/components/Logo";
 import { SetupQuestions, type SetupCourse, type SetupOrg } from "@/components/SetupQuestions";
+import { CreateEvent } from "@/components/create/CreateEvent";
+import { createContextsFor } from "@/lib/services/create-contexts";
+import { screensShownFor } from "@/lib/services/screens-shown";
 
 // Behind a session; it reads the club's own courses.
 export const metadata = { title: "Set up a tournament", robots: NOINDEX };
@@ -121,6 +124,18 @@ export default async function NewTournamentPage() {
             Set it up yourself
           </Link>
         </div>
+        {/* THE ONE CREATE, while the Events screen is shown (R5): the same three questions every door asks. Switched off, the questionnaire below is drawn unchanged. */}
+        {(await screensShownFor(session)).has("events") ? (
+          <CreateEvent
+            door="new"
+            contexts={await createContextsFor(session.email, facts?.country ?? "")}
+            organizationNamed={facts?.named ?? false}
+            clubSteps={(setup?.outstanding ?? []).map((s) => ({ key: s.key, title: s.title, href: s.href }))}
+            orgKind={facts?.kind ?? ""}
+            orgCountry={facts?.country ?? ""}
+            orgNoun={facts?.communityNoun ?? ""}
+          />
+        ) : (
         <SetupQuestions
           orgs={orgs.length ? orgs : [fallback]}
           courses={courses}
@@ -130,6 +145,7 @@ export default async function NewTournamentPage() {
           orgCountry={facts?.country ?? ""}
           orgNoun={facts?.communityNoun ?? ""}
         />
+        )}
       </div>
     </main>
   );
