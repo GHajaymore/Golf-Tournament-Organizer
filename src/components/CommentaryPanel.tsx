@@ -3,7 +3,6 @@ import { useState, useTransition } from "react";
 import { postCommentary, deleteCommentary, suggestCommentary } from "@/app/actions/commentary";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
-import { METERED_TIER } from "@/lib/plans";
 import { commentarySource } from "@/lib/domain/commentary-source";
 
 export interface CommentaryItem {
@@ -18,11 +17,17 @@ export function CommentaryPanel({
   items,
   canPost,
   aiAvailable = true,
+  meteredTier,
 }: {
   items: CommentaryItem[];
   canPost: boolean;
   /** False when this club's plan doesn't include drafting. */
   aiAvailable?: boolean;
+  /**
+   * The plan the drafting comes with (`METERED_TIER`), handed in by the server page: this file is a client component and
+   * `lib/plans` is 70 KB of plan copy a phone on the leaderboard would otherwise download to read one word (B180).
+   */
+  meteredTier: string;
 }) {
   const [text, setText] = useState("");
   // The line as the assistant drafted it, kept so the post can say whether
@@ -84,7 +89,7 @@ export function CommentaryPanel({
             </button>
             {!aiAvailable && (
               <span className="text-muted" style={{ fontSize: 13, alignSelf: "center" }}>
-                Drafting is coming with {METERED_TIER} — write your own line for now.
+                Drafting is coming with {meteredTier} — write your own line for now.
               </span>
             )}
             <div style={{ flex: 1 }} />
