@@ -10,6 +10,7 @@ import type { Where } from "@/lib/domain/event-where";
 import type { PlayKind } from "@/lib/domain/play-kind";
 import {
   WHERE_STORED_AT_CREATE,
+  createAnswersRefusal,
   WHERE_WORDS,
   createButtonWord,
   createKinds,
@@ -20,7 +21,7 @@ import {
   startingName,
 } from "@/lib/domain/create-answers";
 import type { CreateContext } from "@/lib/domain/create-context";
-import { createAnswersRefusal, nextSaturday } from "@/lib/domain/setup-questions";
+import { nextSaturday } from "@/lib/domain/setup-questions";
 import { readWhole } from "@/lib/domain/decimal-text";
 import { Icon } from "../Icon";
 import { ClubNameField } from "./ClubNameField";
@@ -260,9 +261,11 @@ export function CreateEvent({
             />
           </div>
         )}
-        <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
-          The next Saturday is chosen for you, as most events are played on one.
-        </p>
+        {firstDay === nextSaturday(ctx.today) && (
+          <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
+            The next Saturday is chosen for you, as most events are played on one.
+          </p>
+        )}
       </div>
 
       {/* 3 ── where */}
@@ -372,7 +375,7 @@ export function CreateEvent({
           {!name.trim()
             ? "Give it a name."
             : !firstDay
-              ? "Pick the first day."
+              ? "Choose the first day."
               : `Name your ${outfit.noun} above: it is set once, for every tournament you will ever run.`}
         </p>
       )}
@@ -380,7 +383,7 @@ export function CreateEvent({
         <div style={{ fontSize: 13, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
           <Icon name="warning-circle" style={{ color: "var(--color-accent-200)" }} />
           <span className="text-muted">
-            Set up your {outfit.noun} first: it is answered once, and every tournament you run is built on it:
+            Set up your {outfit.noun} first. It is answered once, and every tournament you run is built on it:
           </span>
           {elsewhere.map((s) => (
             <a key={s.key} className="btn btn-secondary" style={{ fontSize: 13, padding: "3px 10px" }} href={s.href}>

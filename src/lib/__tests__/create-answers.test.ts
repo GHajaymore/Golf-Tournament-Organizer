@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   WHERE_STORED_AT_CREATE,
   WHERE_WORDS,
+  createAnswersRefusal,
   createButtonWord,
   createKinds,
   daysQuestion,
@@ -13,12 +14,16 @@ import {
   whereFacts,
   type CreateAnswers,
 } from "@/lib/domain/create-answers";
-import { CREATE_MAX_DAYS, CREATE_WHERE_ANSWERS, createAnswersRefusal } from "@/lib/domain/setup-questions";
+import { countQuestion } from "@/lib/domain/setup-questions";
+import { formatDayRange } from "@/lib/domain/locale";
+import type { Where } from "@/lib/domain/event-where";
 import { whereOf } from "@/lib/domain/event-where";
 import { playKindsFor } from "@/lib/domain/play-kind";
-import { newEventDefaults } from "@/lib/domain/event-defaults";
 import { draftFromAnswers } from "@/lib/domain/setup-questions";
 import { readSource } from "./source";
+
+/** Every answer `whereOf` can read back: the whole union, so a new one cannot be forgotten here. */
+const EVERY_WHERE: readonly Where[] = ["one", "several", "open", "unset"];
 
 /** Worked by hand from a Wednesday, 2 Dec 2026: the next Saturday is the 5th. */
 const TODAY = "2026-12-02";
@@ -62,7 +67,9 @@ describe("the three questions become the questionnaire's answers", () => {
   });
 
   it("the count's bounds are the questionnaire's: 2 or 3 days, a league's weeks", () => {
-    expect(daysQuestion("outing")).toMatchObject({ unit: "days", min: 2, max: CREATE_MAX_DAYS });
+    expect(daysQuestion("outing")).toMatchObject({ unit: "days", min: 2, max: countQuestion("days")!.max });
+    // The bounds ARE countQuestion's, not a copy: a league's lowest is 2.
+    expect(daysQuestion("league")).toMatchObject({ min: countQuestion("league")!.min, max: countQuestion("league")!.max });
     expect(daysQuestion("league")).toMatchObject({ unit: "weeks", min: 2, max: 26 });
   });
 
@@ -78,7 +85,7 @@ describe("the three questions become the questionnaire's answers", () => {
 });
 
 describe("WHERE: the answers map to stored facts through whereOf, and only through it", () => {
-  it.each(CREATE_WHERE_ANSWERS.map((w) => [w]))("%s: what Create writes for it reads back as the same answer", (w) => {
+  it.each(EVERY_WHERE.map((w) => [w]))("%s: what Create writes for it reads back as the same answer", (w) => {
     const f = whereFacts(w, HOME);
     expect(whereOf(f.event, f.venueCount)).toBe(w);
   });
@@ -97,7 +104,7 @@ describe("WHERE: the answers map to stored facts through whereOf, and only throu
 
   it("offers only what the writer stores today: the one course (R5's last commit adds the others)", () => {
     expect(WHERE_STORED_AT_CREATE).toEqual(["one"]);
-    for (const w of CREATE_WHERE_ANSWERS) expect(WHERE_WORDS[w], `${w} has no words`).toBeTruthy();
+    for (const w of EVERY_WHERE) expect(WHERE_WORDS[w], `${w} has no words`).toBeTruthy();
     // "Decide later" is Create's word alone: Event says "Required before launch".
     expect(WHERE_WORDS.unset).toBe("Decide later");
   });
@@ -114,7 +121,7 @@ describe("Set for you: printed from the records the create path writes", () => {
   it("a two-day event says two rounds and the two days, from the draft the writer stores", () => {
     const lines = setForYou(mk({ kind: "championship", days: 2 }), "us", TODAY, HOME, "en-US");
     expect(lines[0]).toMatch(/^2 rounds, /);
-    expect(lines[0]).toContain(" to ");
+    expect(lines[0]).toContain(formatDayRange("2026-12-05", "2026-12-06", "en-US"));
   });
 
   it("a league's weeks are a week apart (the days are the draft's own, not a second reading)", () => {
@@ -136,9 +143,6 @@ describe("Set for you: printed from the records the create path writes", () => {
     expect(text).not.toMatch(/who keeps|keeps the card|scoring/);
   });
 
-  it("a knockout prints the bracket the new-event defaults give, from `newEventDefaults`", () => {
-    expect(newEventDefaults().bracketMode).toBe("single");
-  });
 });
 
 describe("createAnswersRefusal: the payload is checked at the boundary", () => {
@@ -154,7 +158,8 @@ describe("createAnswersRefusal: the payload is checked at the boundary", () => {
     ["a day that is not a date", { ...ok, firstDay: "next saturday" }, /Choose the first day/],
     ["the 31st of February", { ...ok, firstDay: "2027-02-31" }, /Choose the first day/],
     ["a day with the time on it", { ...ok, firstDay: "2026-12-05T10:00" }, /Choose the first day/],
-    ["a Where outside whereOf's answers", { ...ok, where: "somewhere" }, /Say where/],
+    ["a Where outside whereOf's answers", { ...ok, where: "somewhere" }, /Say where it is played\.$/],
+    ["a Where the writer does not store yet", { ...ok, where: "several" }, /Say where it is played\.$/],
     ["no Where", { ...ok, where: undefined }, /Say where/],
     ["zero days", { ...ok, days: 0 }, /Between 1 and 3/],
     ["four days", { ...ok, days: 4 }, /Between 1 and 3/],
@@ -166,7 +171,9 @@ describe("createAnswersRefusal: the payload is checked at the boundary", () => {
 
   it("a league's count is weeks, and its bound is the questionnaire's", () => {
     expect(createAnswersRefusal({ ...ok, kind: "league", days: 10 })).toBeNull();
-    expect(createAnswersRefusal({ ...ok, kind: "league", days: 27 })).toMatch(/How many weeks\? Between 1 and 26/);
+    expect(createAnswersRefusal({ ...ok, kind: "league", days: 27 })).toMatch(/How many weeks\? Between 2 and 26/);
+    // A one-week league is not one: it used to be accepted and quietly made ten weeks (`reconcile`).
+    expect(createAnswersRefusal({ ...ok, kind: "league", days: 1 })).toMatch(/How many weeks\? Between 2 and 26/);
   });
 
   it("a payload that is not an object is refused rather than thrown on", () => {

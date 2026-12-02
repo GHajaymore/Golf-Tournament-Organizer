@@ -1,10 +1,9 @@
-import { newEventDefaults } from "./event-defaults";
 import { whereOf, type Where } from "./event-where";
-import { formatDay } from "./locale";
-import { playKindsFor, type PlayKind, type PlayKindOption } from "./play-kind";
+import { formatDay, formatDayRange } from "./locale";
+import { isPlayKind, playKindsFor, type PlayKind, type PlayKindOption } from "./play-kind";
+import { cleanIsoDate } from "./round-dates";
 import type { GolfRegister } from "./golf-terms";
 import {
-  CREATE_MAX_DAYS,
   countQuestion,
   defaultAnswers,
   draftFromAnswers,
@@ -69,13 +68,14 @@ export function runningFor(kind: PlayKind, days: number): Running {
   return days > 1 ? "days" : "day";
 }
 
-/** The bounds of the "how many" box for a kind: days (2..3) or a league's weeks. Null: not asked. */
+/**
+ * The bounds of the "how many" box for a kind: days or a league's weeks. They are `countQuestion`'s, the questionnaire's
+ * one list of bounds, and not a copy of them (a league's lowest is 2: a one-week league is not one).
+ */
 export function daysQuestion(kind: PlayKind): { label: string; unit: "days" | "weeks"; min: number; max: number; fallback: number } {
-  if (kind === "league") {
-    const q = countQuestion("league");
-    return { label: "How many weeks?", unit: "weeks", min: q?.min ?? 2, max: q?.max ?? 26, fallback: q?.fallback ?? 10 };
-  }
-  return { label: "How many days?", unit: "days", min: 2, max: CREATE_MAX_DAYS, fallback: 2 };
+  const league = kind === "league";
+  const q = countQuestion(league ? "league" : "days")!;
+  return { ...q, unit: league ? "weeks" : "days" };
 }
 
 /** The button's word: "Create tournament", "Create charity day". The kind's own label, lower case. */
@@ -142,6 +142,32 @@ export function oneCourseFace(home: HomeCourse | null): string {
 }
 
 /**
+ * THE BOUNDARY FOR THE THREE QUESTIONS' PAYLOAD (R5, last commit). A `"use server"` export is a public endpoint and
+ * its argument is whatever the caller sent, so each part is checked against the list the screen offers: the kind
+ * against the kinds this app has ever stored, the first day as an ISO calendar day, the Where against the answers the
+ * writer STORES (`WHERE_STORED_AT_CREATE`: R5b widens that one list as the writer learns each answer), and the day
+ * count inside `countQuestion`'s bounds. A refusal is words, never a coerced plausible value. Null is "accepted".
+ *
+ * Days are 1..max for a day-kind (1 is the unticked "More than one day") and `min..max` for a league (its weeks).
+ */
+export function createAnswersRefusal(input: { kind?: unknown; firstDay?: unknown; days?: unknown; where?: unknown }): string | null {
+  const o = input && typeof input === "object" ? input : {};
+  if (typeof o.kind !== "string" || !isPlayKind(o.kind)) return "Say what you are running first.";
+  if (typeof o.firstDay !== "string" || cleanIsoDate(o.firstDay) === "" || cleanIsoDate(o.firstDay) !== o.firstDay) {
+    return "Choose the first day.";
+  }
+  const q = daysQuestion(o.kind);
+  const min = o.kind === "league" ? q.min : 1;
+  if (typeof o.days !== "number" || !Number.isInteger(o.days) || o.days < min || o.days > q.max) {
+    return `${q.label} Between ${min} and ${q.max}.`;
+  }
+  if (typeof o.where !== "string" || !(WHERE_STORED_AT_CREATE as readonly string[]).includes(o.where)) {
+    return "Say where it is played.";
+  }
+  return null;
+}
+
+/**
  * "SET FOR YOU: …" — the lines Create prints under the three questions, each read from what the create path writes:
  * the draft's rounds and their days (`draftFromAnswers`, the same draft `createEventFromAnswers` stores), the bracket
  * `newEventDefaults` gives a new event, and the Where read back through `whereOf`. Until R5's last commit the
@@ -165,10 +191,9 @@ export function setForYou(
         ? "no fixed day"
         : days.length === 1
           ? formatDay(days[0], locale)
-          : `${formatDay(days[0], locale)} to ${formatDay(days[days.length - 1], locale)}`;
+          : formatDayRange(days[0], days[days.length - 1], locale);
     lines.push(`${n === 1 ? "One round" : `${n} rounds`}, ${first.format}, ${first.holes} holes · ${when}`);
   }
-  if (draft.shape === "knockout") lines.push(`One bracket (${newEventDefaults().bracketMode})`);
   const facts = whereFacts(a.where, home);
   const read = whereOf(facts.event, facts.venueCount);
   lines.push(
