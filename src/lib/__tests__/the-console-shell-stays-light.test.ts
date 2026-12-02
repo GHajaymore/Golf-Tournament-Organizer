@@ -33,6 +33,16 @@ describe("the console shell and the leaderboard import only the leaf they need",
     });
   }
 
+  /**
+   * THE GUARANTEE BEHIND THE ROWS ABOVE: a leaf has no VALUE imports at all (type-only imports are erased and allowed), so nothing
+   * added to one later can pull nav, the domain or a server module back into the browser through it.
+   */
+  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts"]) {
+    it(`${leaf} is a leaf: no value imports`, () => {
+      expect(valueImports(readSource(leaf))).toEqual([]);
+    });
+  }
+
   it("the control: the matcher does see a heavy import when there is one", () => {
     expect(valueImports(`import { primaryTabs } from "@/lib/nav";\nimport type { NavSection } from "@/lib/nav";`)).toEqual(["@/lib/nav"]);
   });
