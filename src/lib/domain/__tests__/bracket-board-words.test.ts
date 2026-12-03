@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { PROVISIONAL_WORDS, levelAtTheLine, levelAtTheLineWords, thirdPlaceWords } from "../bracket-board-words";
+import { PROVISIONAL_WORDS, THIRD_PLACE_LEVEL_WORDS, levelAtTheLine, levelAtTheLineWords, thirdPlaceWords } from "../bracket-board-words";
 
 /** The Golf Pro's rulings B150-GP and B150-D3b, as the words a golfer reads. */
 
 const pairing = { a: "Alder Quayle", b: "Cedar Quayle" };
-const STAFF_WORDS = /Score entry|Rounds & formats|Tee times|Make the play-off|set-up/i;
+const STAFF_WORDS = /Score entry|Rounds & formats|Tee times|Make the play-off|set-up|hole at a time|enter that player/i;
 
 describe("the third place, in a player's words (B150-D3b)", () => {
   const player = { isStaff: false, makeOn: "Tee times & draw" };
@@ -38,8 +38,8 @@ describe("the third place, in a player's words (B150-D3b)", () => {
 describe("the third place, in staff's words", () => {
   it("names the screen to make it on and the one to enter it on, and still says who finished third", () => {
     const staff = { isStaff: true, makeOn: "Tee times & draw" };
-    expect(thirdPlaceWords({ pairing, made: false, card: null }, staff).lines).toEqual(["Make the play-off on Tee times & draw, then enter its result on Score entry."]);
-    expect(thirdPlaceWords({ pairing, made: true, card: { state: "to-play", winnerName: "", loserName: "" } }, staff).lines).toEqual(["The play-off is made. Its result goes in on Score entry."]);
+    expect(thirdPlaceWords({ pairing, made: false, card: null }, staff).lines).toEqual(["Make the play-off on Tee times & draw, then enter its result on Score entry.", THIRD_PLACE_LEVEL_WORDS]);
+    expect(thirdPlaceWords({ pairing, made: true, card: { state: "to-play", winnerName: "", loserName: "" } }, staff).lines).toEqual(["The play-off is made. Its result goes in on Score entry.", THIRD_PLACE_LEVEL_WORDS]);
     expect(thirdPlaceWords({ pairing, made: true, card: { state: "decided", winnerName: "Cedar Quayle", loserName: "Alder Quayle" } }, staff).lines).toEqual(["Third: Cedar Quayle."]);
   });
 });
@@ -71,5 +71,35 @@ describe("a draw made from part of the qualifying", () => {
   it("says it changes with every score", () => {
     expect(PROVISIONAL_WORDS).toMatch(/Provisional: qualifying is still being played/);
     expect(PROVISIONAL_WORDS).toMatch(/changes with every score/);
+  });
+});
+
+describe("the level play-off, in staff's words only (R11 gate)", () => {
+  const staff = { isStaff: true, makeOn: "Tee times & draw" };
+  const player = { isStaff: false, makeOn: "Tee times & draw" };
+
+  it("tells staff a level play-off goes on a hole at a time to a winner, never to a half", () => {
+    expect(THIRD_PLACE_LEVEL_WORDS).toMatch(/level after the last hole/);
+    expect(THIRD_PLACE_LEVEL_WORDS).toMatch(/a hole at a time, until one player wins/);
+    expect(THIRD_PLACE_LEVEL_WORDS).not.toMatch(/halved|half/i);
+  });
+
+  it("is said before and after the play-off is made, and not once it is decided", () => {
+    const decided = { state: "decided" as const, winnerName: "Cedar Quayle", loserName: "Alder Quayle" };
+    expect(thirdPlaceWords({ pairing, made: false, card: null }, staff).lines).toContain(THIRD_PLACE_LEVEL_WORDS);
+    expect(thirdPlaceWords({ pairing, made: true, card: null }, staff).lines).toContain(THIRD_PLACE_LEVEL_WORDS);
+    expect(thirdPlaceWords({ pairing, made: true, card: decided }, staff).lines).not.toContain(THIRD_PLACE_LEVEL_WORDS);
+  });
+
+  it("never reaches a player, in any state", () => {
+    const states = [null, { state: "to-play" as const, winnerName: "", loserName: "" }, { state: "under-way" as const, winnerName: "", loserName: "" }, { state: "decided" as const, winnerName: "Cedar Quayle", loserName: "Alder Quayle" }];
+    for (const card of states) {
+      for (const made of [false, true]) {
+        for (const p of [pairing, null]) {
+          const w = thirdPlaceWords({ pairing: p, made, card }, player);
+          expect([w.pairing, ...w.lines].join(" ")).not.toContain("a hole at a time");
+        }
+      }
+    }
   });
 });
