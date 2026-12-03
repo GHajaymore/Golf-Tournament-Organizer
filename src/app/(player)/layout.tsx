@@ -2,6 +2,7 @@ import { byAddress } from "@/lib/domain/my-entry";
 import Link from "next/link";
 import { Suspense } from "react";
 import { DeniedNotice } from "@/components/DeniedNotice";
+import { deniedScreenNames } from "@/lib/nav";
 import { ArchiveBanner } from "@/components/ArchiveBanner";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { requirePlayerViewer, guestIsWaiting } from "@/lib/page-helpers";
@@ -324,7 +325,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             {/* A console screen a member followed a link to says why it did not
                 open — see `deniedLanding`. */}
             <Suspense fallback={null}>
-              <DeniedNotice organizer={organizer} />
+              <DeniedNotice organizer={organizer} names={deniedScreenNames()} />
             </Suspense>
             {/* Above everything, on every screen: a player scoring on the 14th
                 is looking at their card, not at Today. */}

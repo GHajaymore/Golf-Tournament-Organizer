@@ -17,7 +17,6 @@ import { prisma, type StatusFixture } from "./status-fixture";
 /** Entries, loaded and settled. */
 export async function openEntries(page: Page): Promise<void> {
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.getByRole("heading", { name: "Entries" })).toBeVisible();
 }
 

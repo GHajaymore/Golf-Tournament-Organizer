@@ -254,6 +254,7 @@ test("every undated round is dated in one go, in running order, and the free pla
     await expect(said).toHaveCount(0);
 
     await gotoStages(page);
+    await expect(page.locator(`[id="round-${stages[0].id}"]`), "Rounds & formats has not drawn Round 1's card").toBeAttached();
     await expect(page.getByRole("button", { name: /rounds? (has|have) no date/ }), "the notice is still there with every round dated").toHaveCount(0);
     const r3 = await openRound(page, stages[2].id);
     await expect(r3.getByLabel("Date Round 3 is played"), "Round 3's day did not survive a reload").toHaveValue(addDays(start, 7));
@@ -519,7 +520,6 @@ test("choosing Which nine keeps the tees the round was given on Score entry", as
     /** Score entry's Tees box for the round. */
     const entryTees = async () => {
       await page.goto(`/entry?round=${round.id}&bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.locator("main h1")).toBeVisible();
       const tees = page.locator("main label").filter({ hasText: "decides the shots" }).locator("select");
       await expect(tees, "Score entry draws no Tees box for this round").toHaveCount(1);

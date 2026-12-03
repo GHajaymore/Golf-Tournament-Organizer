@@ -42,7 +42,6 @@ async function sharpWholeStill(page: import("@playwright/test").Page) {
   // Waiting for each picture to come to rest is real time: a second or more for one that arrives with a flourish.
   test.setTimeout(120_000);
   await page.goto("/");
-  await page.waitForLoadState("networkidle");
   await expect(page.locator(".thq h1")).toHaveCount(1);
 
   // EVERY PICTURE IS ASKED FOR NOW, NOT WHEN IT IS SCROLLED TO. A picture not yet loaded is passed over
@@ -564,7 +563,6 @@ test("with its motion on, every part of the front door that waits to arrive does
   test.skip(process.env.E2E_MOTION !== "full", "nothing is held back when a visitor asks for less motion: run with E2E_MOTION=full");
   test.setTimeout(120_000);
   await page.goto("/");
-  await page.waitForLoadState("networkidle");
   await expect(page.locator(".thq h1")).toHaveCount(1);
   // CONTROL: the motion really is on, and parts really are being held back.
   const armed = await page.locator(".m-armed").count();

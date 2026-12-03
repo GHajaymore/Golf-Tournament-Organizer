@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeCommitteeCorrection } from "./committee-correction";
+import { openDisclosure } from "./console/index";
 
 /**
  * A COMMITTEE CHANGES A FOUR-BALL'S ALLOWANCE, AND THE BOARD IS RE-SCORED BY
@@ -367,7 +368,7 @@ test("a committee changes a live four-ball's allowance and how many balls count,
   ({ card } = await openRound());
   // The list is under Customize since 2026-10-16, which starts closed.
   const customize = card.getByRole("button", { name: /^Customize this round/ });
-  if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+  await openDisclosure(customize);
   await card.getByRole("button", { name: /Show what it was scored off|Change a player's handicap/ }).click();
   const all = scored.flatMap((s) => s.balls);
   // Somebody whose course handicap was rounded, and for whom the two methods differ.

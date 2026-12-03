@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { seed, memberSession, eventFacts, eachKeepsTheirOwn, rng, MARK, COURSE, COURSE_CITY, PARS, createTournament, becomesEnabled } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
+import { openDisclosure } from "../console/index";
 
 /**
  * SCENARIO — tournament F: the Eagle club's Foursomes & Four-Ball Day. The
@@ -175,7 +176,7 @@ test("five F", async ({ page, context, baseURL }, testInfo) => {
       await open(page, "/stages");
       // Round 2's card, opened, and its customisations shown.
       const head = page.getByRole("button", { name: /^Round 2 · / }).first();
-      if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+      await openDisclosure(head);
       const pick = page.locator("select").filter({ has: page.locator("option", { hasText: "One card for the side" }) });
       if (!(await pick.first().isVisible().catch(() => false))) {
         const custom = page.getByRole("button", { name: /^Customize this round/ });

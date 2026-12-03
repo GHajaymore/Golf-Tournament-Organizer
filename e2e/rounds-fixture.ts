@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { expect, type BrowserContext, type Locator, type Page } from "./coverage";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { clubZoneFor } from "./club-zone";
+import { openDisclosure } from "./console/index";
 
 /**
  * A THROWAWAY CLUB FOR ONE TEST, BUILT IN THE STATE THE TEST NEEDS.
@@ -209,7 +210,6 @@ export const sessionOf = (userId: string) => sign(signedInNow(userId));
 
 export async function gotoStages(page: Page) {
   await page.goto(`/stages?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1")).toBeVisible();
 }
 
@@ -218,7 +218,7 @@ export async function openRound(page: Page, stageId: string): Promise<Locator> {
   const card = page.locator(`[id="round-${stageId}"]`);
   await expect(card, "Rounds & formats has no card for this round").toBeVisible();
   const head = card.locator("button[aria-expanded]").first();
-  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await openDisclosure(head);
   await expect(head).toHaveAttribute("aria-expanded", "true");
   return card;
 }
@@ -226,7 +226,7 @@ export async function openRound(page: Page, stageId: string): Promise<Locator> {
 /** "Customize this round", opened. */
 export async function openCustomize(card: Locator) {
   const b = card.getByRole("button", { name: /^Customize this round/ });
-  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+  await openDisclosure(b);
   await expect(b).toHaveAttribute("aria-expanded", "true");
 }
 

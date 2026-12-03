@@ -257,7 +257,9 @@ ones the caller keeps open. A control inside a folded section is `display: none`
 phone project only (R9a; R4's "More about Round n" the same). Open it through the page object's opener
 (`openSection(key)`, which calls `openFold(line)` in `e2e/console/index.ts`: click only when `aria-expanded="false"`,
 then assert `"true"`), then find the control INSIDE the section the opener returns, never from `page`. A screen's
-phone-folded parts use `SectionFold`, never a home-made toggle. And a `@redesign` block must press something that
+phone-folded parts use `SectionFold`, never a home-made toggle. Any OTHER disclosure (a menu, a round's head, "Customize this round")
+is opened with `openDisclosure(line)` beside it: reading `aria-expanded` and then clicking loses the click before
+hydration, so nothing in `e2e/` does that (B169, `section-fold-ready-and-one-opener.test.tsx`, with an exempt list that may only shrink). And a `@redesign` block must press something that
 writes and look again after (`redesign-specs-press.test.ts`).
 
 ## A test that crosses the club's midnight
@@ -267,3 +269,13 @@ A spec that opens a committee correction (`makeCommitteeCorrection`) near the cl
 ## Never `networkidle`
 
 Never `page.waitForLoadState("networkidle")`: the service worker (sw.js) keeps the network busy, so it never settles (four CI failures on 23 Nov 2026). Wait on a visible element or `expect(page).toHaveURL(...)`. Held by `no-networkidle.test.ts`: none in a `@redesign` block, and a ratchet (`NETWORKIDLE_CAP`) on the rest.
+
+## A refusal is in view when the page has SETTLED, not at the first instant
+
+`toBeInViewport()` straight after a refusal is visible passes before the "Locked" banner (or a late card) is drawn above it, so a refusal pushed below the fold was seen once instead of every run (J12; `tournament-access.spec.ts:230`). Ask after the shift: `inViewOnceTheLockIsDrawn(refusal)` in `e2e/refusal-in-view.ts` waits for `#scope-lock-banner`, two frames, then reads the rect, before the banner's own move 1.2 s later. `bringIntoView` (`src/lib/bring-into-view.ts`) is what keeps the answer yes; the unit guard is `a-refusal-is-in-view-when-the-page-settles.test.ts`.
+
+**`window.scrollY` MAY BE FRACTIONAL; `scrollHeight` IS ROUNDED (2 Dec 2026).** Firefox 159 clamped the bottom of a 30947.816 px page to `scrollY` 27947.816, so `top + 3000 >= scrollHeight` never became true and the slice loop in `e2e/landing-legible.spec.ts` ran until the 30 s timeout (nightly G91-1, five tests). A loop that scrolls to the end must also stop when the browser refused to go as far as asked (`top < want`), and must fail in words, not time out, if it passes the page height.
+
+## Firefox 159 "Page crashed" on a second world's read of a named element (B183, 2 Dec 2026)
+
+Playwright 1.65.x's Firefox (build 1572) dies with signal 11 when one element is read through `ariaLabelledByElements` from the utility world and then the main world, which is what a name-based `getByRole` or `getByLabel` does on a page holding any `aria-labelledby`. The main-world calls are `allInnerTexts`, `allTextContents`, `evaluateAll`, `locator.evaluate` and `toHaveJSProperty`. Read such a locator with `innerTextsOf(locator)` (`e2e/firefox-two-worlds.ts`) or `toHaveAttribute`; drop the helper when Playwright is on 1.66 (Firefox 1575+). Mozilla bug 2090055; Playwright issues 43967 and 44135. Not a retry, not a quarantine: the nightly's 9 "Page crashed" were this, in `owner-console`, `rounds-timeline` and `tee-sheet-replace`.

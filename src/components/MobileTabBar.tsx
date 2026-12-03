@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
-import { primaryTabs, type NavSection } from "@/lib/nav";
+import { primaryTabs } from "@/lib/nav-tabs";
+import type { NavSection } from "@/lib/nav";
 import { signOutAction, setPreviewAction } from "@/app/actions/auth";
 import { releaseThisDevicesPush } from "@/lib/push-client";
 import { OrgBrand, type Brand } from "./OrgBrand";

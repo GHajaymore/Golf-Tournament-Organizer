@@ -1,0 +1,55 @@
+import { describe, it, expect } from "vitest";
+import { readSource } from "./source";
+
+/**
+ * WHAT A PHONE ON THE LEADERBOARD MUST NOT DOWNLOAD TO READ A WORD (B180).
+ *
+ * `weight.spec.ts` measured the leaderboard at 378 KB against a ceiling of 378.4 KB. The growth was never the board: it was client
+ * components on EVERY console screen (the menu, the tab bar, the refused-visit notice) and on the board itself importing whole
+ * modules (`lib/nav.ts`, `lib/plans.ts`, the domain barrel, the state machine) for a name, a constant or three tabs. A client
+ * module's imports are the browser's downloads, so each of these files may import only the leaf it names.
+ *
+ * Each row is a client file and the specifiers it may NOT import (a type import is erased and is fine).
+ */
+const LIGHT: Array<{ file: string; never: string[] }> = [
+  { file: "src/components/MobileTabBar.tsx", never: ["@/lib/nav", "@/lib/nav-lifecycle"] },
+  { file: "src/components/NavSections.tsx", never: ["@/lib/nav", "@/lib/nav-lifecycle", "@/lib/domain/lifecycle-track"] },
+  { file: "src/components/DeniedNotice.tsx", never: ["@/lib/nav", "@/lib/roles"] },
+  { file: "src/components/CommentaryPanel.tsx", never: ["@/lib/plans"] },
+  { file: "src/lib/console-url.ts", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/console-merges"] },
+  { file: "src/lib/domain/ranked-score.ts", never: ["./index", "@/lib/domain"] },
+];
+
+function valueImports(src: string): string[] {
+  return [...src.matchAll(/^\s*import\s+(?!type\s)[^;]*?from\s*["']([^"']+)["']/gm)].map((m) => m[1]);
+}
+
+describe("the console shell and the leaderboard import only the leaf they need", () => {
+  for (const { file, never } of LIGHT) {
+    it(`${file} imports none of ${never.join(", ")}`, () => {
+      const got = valueImports(readSource(file));
+      expect(got.length, "the sweep read no imports at all").toBeGreaterThan(0);
+      expect(got.filter((s) => never.includes(s))).toEqual([]);
+    });
+  }
+
+  /**
+   * THE GUARANTEE BEHIND THE ROWS ABOVE: a leaf has no VALUE imports at all (type-only imports are erased and allowed), so nothing
+   * added to one later can pull nav, the domain or a server module back into the browser through it.
+   */
+  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts"]) {
+    it(`${leaf} is a leaf: no value imports`, () => {
+      expect(valueImports(readSource(leaf))).toEqual([]);
+    });
+  }
+
+  it("the control: the matcher does see a heavy import when there is one", () => {
+    expect(valueImports(`import { primaryTabs } from "@/lib/nav";\nimport type { NavSection } from "@/lib/nav";`)).toEqual(["@/lib/nav"]);
+  });
+
+  it("the stepper reaches the console only through its lazy wrapper", () => {
+    const layout = readSource("src/app/(app)/layout.tsx");
+    expect(valueImports(layout)).not.toContain("@/components/LifecycleStepper");
+    expect(valueImports(layout)).toContain("@/components/LifecycleStepperLazy");
+  });
+});

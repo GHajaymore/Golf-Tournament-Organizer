@@ -193,8 +193,8 @@ test("a new organizer sets up a team cup", async ({ page }) => {
     // Announced: the next job is the next session's lineup.
     await open(page, "/dashboard");
     const main = page.locator("main");
-    await expect(main).not.toContainText("Four-balls lineup is ready to announce");
     await expect(main).toContainText("Foursomes has no lineup yet");
+    await expect(main).not.toContainText("Four-balls lineup is ready to announce");
   });
 
   expect(errors, "a screen threw").toEqual([]);

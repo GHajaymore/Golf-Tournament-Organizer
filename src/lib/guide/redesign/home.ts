@@ -4,12 +4,46 @@ import type { GuideVariant } from "./index";
  * THE GUIDE'S WORDS FOR HOME AS REDESIGNED (R10a), drawn only while the screen is shown (`guideFor`).
  *
  * It replaces nothing: today's guide stays true until the screen goes on. A person looking at the new Home reads this beside
- * it. It covers the Share card: what each choice of who sees the board means, and what a round code opens.
+ * it. It covers the Share card (what each choice of who sees the board means, and what a round code opens) and Launch in the
+ * shell (R10b): where it is pressed from, and the three lists its dialog reads.
  */
 export const HOME_GUIDE: GuideVariant = {
   screen: "home",
   replaces: [],
   sections: [
+    {
+      id: "homelaunch",
+      part: "Set up",
+      title: "Home: launching from any set-up screen",
+      blocks: [
+        { kind: "where", text: "Any set-up screen → Launch tournament" },
+        {
+          kind: "p",
+          text: "While you are setting an event up, **Launch tournament** sits under the steps on every set-up screen, not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, and the steps then read **Live**.",
+        },
+        {
+          kind: "steps",
+          items: [
+            "Press [[Launch tournament]]. If something stops it, the reason is said under the button, with a link to the screen that puts it right.",
+            "Read the three lists in the box that opens.",
+            "Press [[Launch tournament]] again to confirm, or **Cancel** to go back and change something first.",
+          ],
+        },
+        { kind: "h", text: "What the three lists say" },
+        {
+          kind: "p",
+          text: "**What becomes fixed** names the parts of the event that lock the moment you launch (details, rounds, the field, flights, sides, cup teams). After that, an organizer changes one part at a time with a committee correction. A round's format, holes, allowance, tees and day stay open until it has scores.",
+        },
+        {
+          kind: "p",
+          text: "**What players see the moment you launch** says who can see the leaderboard (launching does not change that; you set it under Share on Home), says when tee times are already published, and says that no message goes out.",
+        },
+        {
+          kind: "p",
+          text: "**Not done yet, and not stopping you** lists what is still open: no flights, no tee sheet, a player with no handicap index in a net round. Each line links to the screen where it is done, and none of them stops you launching. The list is left out when nothing is open.",
+        },
+      ],
+    },
     {
       id: "homeshare",
       part: "Run the day",

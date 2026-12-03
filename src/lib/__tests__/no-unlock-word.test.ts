@@ -102,7 +102,7 @@ describe("no screen, refusal, guide or Help says “unlock” (PR 9b, amendment 
   it("CONTROL: the sweep reads the screens and the word modules", () => {
     const files = swept();
     expect(files.length, "too few files — the sweep reads nothing").toBeGreaterThan(300);
-    for (const f of ["src/components/LifecycleBar.tsx", "src/components/ScopeLockBanner.tsx", "src/app/actions/tournament.ts", ...WORD_MODULES]) {
+    for (const f of ["src/components/LifecycleBar.tsx", "src/components/launch/LaunchConfirm.tsx", "src/components/ScopeLockBanner.tsx", "src/app/actions/tournament.ts", ...WORD_MODULES]) {
       expect(files, f).toContain(f);
     }
     // And what it reads is text: the guide's correction step is found.

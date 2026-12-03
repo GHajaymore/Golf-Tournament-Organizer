@@ -16,7 +16,7 @@ import { refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { ensureRoundCodes } from "@/lib/services/round-codes";
 import { askClaude } from "@/lib/services/claude";
-import { scoringDefaults } from "@/lib/domain/round-scoring";
+import { scoringForNewRound } from "@/lib/domain/round-scoring";
 
 /**
  * Everything on this screen changed — and so did the public board.
@@ -184,8 +184,8 @@ export async function applySetupProposal(rounds: unknown): Promise<SetupSuggestR
   const agg = await prisma.stage.aggregate({ where: { eventId }, _max: { position: true } });
   const from = (agg._max.position ?? -1) + 1;
   const flightsBefore = await flightDefaultFor(eventId);
-  // Who keeps each new round's card and who checks it (`scoringDefaults`).
-  const shape = (await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } }))?.shape ?? "";
+  // Who keeps each new round's card and who checks it (`scoringForNewRound`: the event's answer).
+  const eventScoringRow = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true, scoreKeeping: true } });
 
   await prisma.stage.createMany({
     data: checked.rounds.map((r, i) => ({
@@ -197,7 +197,7 @@ export async function applySetupProposal(rounds: unknown): Promise<SetupSuggestR
       // A Stableford round is net — `basisFor` (2026-09-28).
       scoringBasis: basisFor(r.format, r.scoringBasis),
       description: r.description,
-      ...scoringDefaults(shape),
+      ...scoringForNewRound({ scoreKeeping: eventScoringRow?.scoreKeeping ?? null, shape: eventScoringRow?.shape }),
     })),
   });
   await followFlightDefault(eventId, flightsBefore);

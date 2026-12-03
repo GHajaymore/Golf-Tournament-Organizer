@@ -1,6 +1,7 @@
 import { test, expect, type Page, type BrowserContext, type Browser, type TestInfo } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, dayIn, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { openDisclosure } from "./console/index";
 
 /**
  * A GUEST IN MESSAGES AND NOTICES, WITH NO EMAIL (J39/J40 PR 2).
@@ -61,7 +62,7 @@ async function openEntries(page: Page) {
 async function openPanel(page: Page) {
   const button = page.getByRole("button", { name: `Player link for ${GUEST}`, exact: true });
   await button.scrollIntoViewIfNeeded();
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  await openDisclosure(button);
   const panel = page.locator("[data-player-link]");
   await expect(panel.getByTestId("player-link-status")).not.toHaveText("Checking…", { timeout: 20_000 });
   return panel;
@@ -120,6 +121,7 @@ test.describe("a guest in messages and notices", () => {
       // 3. Messages, from the header: a post to their round, and Message the organizer.
       await g.getByRole("link", { name: /^Messages/ }).click();
       await g.waitForURL(/\/me\/messages/, { timeout: 30_000 });
+      await expect(g.getByRole("button", { name: "New message" }), "Messages has not drawn").toBeVisible();
       await expect(g.getByRole("combobox", { name: "…or send to one person" }), "a link starts no direct thread (D7): no picker").toHaveCount(0);
       await g.getByRole("button", { name: "New message" }).click();
       await compose(g, "zz Is the range open before we tee off?");

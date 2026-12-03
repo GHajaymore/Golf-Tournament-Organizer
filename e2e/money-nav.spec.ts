@@ -87,7 +87,6 @@ async function navigateTo(page: Page, label: RegExp) {
   // its real scroll parent rather than the page.
   await link.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await link.click();
-  await page.waitForLoadState("networkidle");
 }
 
 /** Nothing on screen may be an error, and the screen may not be blank. */
@@ -125,6 +124,7 @@ test.describe("the organizer's money screens", () => {
     await navigateTo(page, /side games/i);
     await expect(page).toHaveURL(/\/group-games/);
     await rendersCleanly(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Side games" })).toBeVisible();
     await expect(page.locator("body")).not.toContainText(money.prizeLabel);
   });
 
@@ -168,12 +168,10 @@ test.describe("the player's money screen", () => {
      * of navigation entirely and had never been clicked in this suite.
      */
     await page.goto("/me");
-    await page.waitForLoadState("networkidle");
 
     const tab = page.getByRole("link", { name: /money/i }).first();
     await expect(tab, "the player has no Money tab").toBeVisible();
     await tab.click();
-    await page.waitForLoadState("networkidle");
 
     await expect(page).toHaveURL(/\/me\/money/);
     await rendersCleanly(page);

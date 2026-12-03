@@ -109,6 +109,7 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       await signInWith(memberCtx, baseURL!, memberSession, moved.event.id);
       await open(m, "/me");
       await expect(m.locator("main h1").first(), "the player app did not draw").toBeVisible({ timeout: 30_000 });
+      await expect(m.getByRole("navigation", { name: "Tournament" }).getByText(moved.event.name).first(), "the player app has not drawn the tournament's name").toBeAttached();
       await expect(m.getByRole("heading", { name: /hasn.t opened yet/ }), "a row A045 moved is shut to a member it was open to").toHaveCount(0);
 
       // CONTROL: the plain draft, shut the same way, is shut.

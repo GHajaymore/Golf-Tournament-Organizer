@@ -66,7 +66,7 @@ async function asSomebody(page: Page, baseURL: string, userId: string) {
 /** A newcomer's first tournament, run by the club's name — which already exists — up to the ask. */
 async function upToTheAsk(page: Page, club: Club, tournament: string) {
   await page.goto(`/choose?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.getByLabel("Tournament name"), "/choose has not drawn its tournament name box").toBeVisible();
   await page.getByLabel("Tournament name").fill(tournament);
   await page.getByRole("button", { name: /^A single round/ }).click();
   await page.getByLabel(/Who.s running this\?/).fill(`${club.mark} Golf Society`);
@@ -137,7 +137,6 @@ test("an ask twice, an Admin the plan has no seat for, an answer from a stale ta
       await signIn(context, baseURL!, club, event.id);
       for (const p of [page, stale]) {
         await p.goto(`/organization?bust=${Date.now()}`);
-        await p.waitForLoadState("networkidle").catch(() => {});
         await openSettingsTab(p, "Staff & access");
         await expect(p.getByLabel("Role for Zz Pat Asker"), "the ask is not on Club settings").toBeVisible({ timeout: 20_000 });
       }
@@ -165,8 +164,8 @@ test("an ask twice, an Admin the plan has no seat for, an answer from a stale ta
       expect(row?.decidedRole).toBe("member");
       await page.goto(`/organization?bust=${Date.now()}`);
       await openSettingsTab(page, "Staff & access");
-      await expect(page.getByLabel("Role for Zz Pat Asker"), "an answered ask is still offered after a reload").toHaveCount(0);
       await expect(page.locator("td", { hasText: pat.email }).first(), "the new member is not on the roster").toBeVisible();
+      await expect(page.getByLabel("Role for Zz Pat Asker"), "an answered ask is still offered after a reload").toHaveCount(0);
     });
 
     await test.step("Decline pressed in a tab still showing the ask: refused beside the press; the approval stands", async () => {
@@ -195,14 +194,12 @@ test("an ask twice, an Admin the plan has no seat for, an answer from a stale ta
     await test.step("each asker, back on their own screen, is told the answer", async () => {
       await asSomebody(page, baseURL!, pat.id);
       await page.goto(`/choose?stay=1&bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.getByText(event.name, { exact: false }).first(), "the club's tournament is not in the new member's list").toBeVisible({ timeout: 20_000 });
       await page.getByRole("button", { name: /Create another tournament/ }).click();
       await expect(page.getByText(`${CLUB} added you.`, { exact: false }), "the new member is not told they were added").toBeVisible();
 
       await asSomebody(page, baseURL!, lee.id);
       await page.goto(`/choose?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(page.getByText(`${CLUB} said no.`, { exact: false }), "the declined asker is not told").toBeVisible({ timeout: 20_000 });
       await expect(page.getByText(event.name, { exact: false }), "a declined asker sees the club's tournament").toHaveCount(0);
     });

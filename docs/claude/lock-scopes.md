@@ -29,7 +29,7 @@ Placing an unplaced player in a stroke or Stableford flight is the **`field`** s
 rule (`fieldRefusal` in `intoFlight`, with the change the door names), not `refuseIfLocked`. Its window is
 `placementWindow`: open while Round 1 is in play (a first card closes nothing). **B152-b (29 Nov 2026):** once a round is
 closed and another is left, "Choose a flight" is shut and the other press is `place-remaining` ("Place for the remaining
-rounds", stroke play; Stableford is refused in words until B152-c): the same `field` scope, asked through the same rule, and
+rounds", stroke play and Stableford; in Stableford whether he is ranked on the weeks he plays is the Committee's answer, `Event.standingsOver`): the same `field` scope, asked through the same rule, and
 NO committee correction opens a closed round to placement (asked before the correction check, like the made cut). With every
 round closed, or the only round closed, and after a made cut, nobody is placed at all. Round 1's last published tee time,
 or a later round with scores while Round 1 is open, stay correctable. The late ENTRY with no published sheet asks the same
@@ -37,6 +37,14 @@ window (`lateEntryClosed`), so an entry and its flight never disagree (the Golf 
 stroke placement writes one column (`Player.groupId`, no transaction); a Round Robin placement keeps `lockEventFirst`
 inside `repairPlayerPairings` (B140). Accepted race: a round closed or a cut made between the door and the write leaves
 the player placed; the standings stay right because places and money are the sink's, never the door's.
+
+## One competition or a season (B152-c, 30 Nov 2026)
+
+`setStandingsOver` (the saved answer, changed on Rounds) is the **`rounds`** scope like the points and who qualifies: refused at launch, a
+committee correction on the rounds opens it, and the screen says in words that a closed round’s board re-ranks. `addStage` stores
+the answer the form showed (or the cadence’s, `standingsOverFor`) and is not behind the lock (adding is additive). A league table or a
+weekly sign-up is a season: `standingsOverRefusal` refuses "competition" where the press was. Migration `A049_a_standings_over_choice`
+(the redesign’s R4b-2 is A050, below).
 
 ## Money (Ajay, 19 Nov 2026)
 
@@ -101,3 +109,7 @@ A screen that draws a locked control reads `screenLocksFor(eventId, [scope…])`
 `locked` (`locked-actions-have-gated-controls.test.ts` requires both). A refusal of a press made on a screen drawn before the
 lock is said where the press was (`role="alert"`, `ref={bringIntoView}`) and the screen catches up (`useAction` / `useCaughtUp`).
 Walked in a browser by `e2e/locked-setup-refuses-in-words.spec.ts` (one control per scope).
+
+## Who keeps the card, asked once for the event (R4b-2, A050)
+
+`Event.scoreKeeping` (migration `A050_an_event_says_who_keeps_the_card`) is the answer a NEW round starts with; every round still holds its own (`Stage.scoreKeeping`), so changing the event's answer never moves a round under way. Read only through `eventScoring`; a new round is made with `scoringForNewRound(event)` (`every-stage-create-says-its-scoring.test.ts` refuses a create that spreads the bare shape default). `setEventScoreKeeping` is NOT behind a lock scope, like `setStageScoring` (who may press, never what a score means): it writes the event and, in one transaction, each round that held the previous answer and has no result (`roundsToMoveWith`, results from `roundsWithResultIn`); the late-switch rule is `lateGroupSwitchRefusal`, shared with `setStageScoring`. A round that differs reads as "This round only" (`isRoundException`, derived, never stored). Its button is R4's Scoring tile (listed in `NO_CALLER_YET` until then). Audit: `the-event-tile-moves-only-rounds-that-followed.audit.test.ts`.

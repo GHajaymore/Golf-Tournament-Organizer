@@ -40,7 +40,6 @@ test.describe("the player's own round", () => {
     test(`does not hide the card's action behind the tab bar at ${name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto("/me");
-      await page.waitForLoadState("networkidle");
       expect(new URL(page.url()).pathname, "not signed in as a player").toBe("/me");
 
       const action = page.getByRole("link", { name: /finish my card/i }).first();
@@ -77,7 +76,6 @@ test.describe("the player's own round", () => {
      */
     await page.setViewportSize({ width: 393, height: 852 });
     await page.goto("/me");
-    await page.waitForLoadState("networkidle");
 
     const body = page.locator("body");
     await expect(body, "the pinned notice is gone").toContainText(/tee times are up/i);

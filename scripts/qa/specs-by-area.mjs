@@ -93,6 +93,7 @@ export const AREAS = {
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
+      "e2e/leaderboard-views.spec.ts",
       "e2e/draws-and-play-offs.spec.ts",
       "e2e/knockout-opens-on-its-question.spec.ts",
       "e2e/the-draw-prints.spec.ts",
@@ -147,6 +148,8 @@ export const AREAS = {
     paths: ["src/app/(app)/stages/", "src/components/StagesClient.tsx", "src/components/rounds/", "src/components/RoundTeamScoring.tsx", "src/components/SidePanel.tsx", "src/components/RoundsTimeline.tsx", "src/lib/rounds-timeline.ts"],
     specs: [
       "e2e/organizer-rounds-screen.spec.ts",
+      // B152-c: one competition or a season, asked where the rounds are made, changed on Rounds, followed by the board.
+      "e2e/one-competition-or-a-season.spec.ts",
       "e2e/stages-scoring-setup.spec.ts",
       // R4: the redesigned Rounds & formats says its lock once, and draws no control a lock would refuse.
       "e2e/rounds-locked-once.spec.ts",
@@ -192,6 +195,8 @@ export const AREAS = {
     specs: [
       // Day-of field changes (PR A): withdraw, put back, a late entry and its flight, after launch.
       "e2e/day-of-field-changes.spec.ts",
+      // B174: the flight picker on Entries names each flight's tees.
+      "e2e/entries-flight-tees.spec.ts",
       // State machine PR 7a (J12): a late entrant after the draw — a round robin's needs a flight, a knockout's is a reserve.
       "e2e/field-changes-after-the-draw.spec.ts",
       "e2e/entry-needs-approval.spec.ts",

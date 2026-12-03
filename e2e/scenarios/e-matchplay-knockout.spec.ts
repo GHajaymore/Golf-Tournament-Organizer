@@ -4,6 +4,7 @@ import { appendFileSync, writeFileSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path";
 import { seed, memberSession, eventFacts, roundCards, rng, card, MARK, COURSE, COURSE_CITY, createTournament } from "./kit.mjs";
 import { expectLaunched } from "../end-early";
+import { openDisclosure } from "../console/index";
 
 /**
  * SCENARIO — tournament E: the Eagle club's Matchplay Championship. The
@@ -99,7 +100,7 @@ test("five E", async ({ page, context, baseURL }, testInfo) => {
       await playScratch(page, "Round 1 · Stroke Play Round");
       await playScratch(page, "Round 2 · Bracket Stage");
       const bracketHeader = page.getByRole("button", { name: /Bracket Stage/ }).first();
-      if ((await bracketHeader.getAttribute("aria-expanded")) !== "true") await bracketHeader.click();
+      await openDisclosure(bracketHeader);
       await page.locator("label.seg-opt", { hasText: /^\s*Overall\s*$/ }).first().click();
       await page.waitForTimeout(1500);
       const top = page.locator('input[type="number"]').last();

@@ -14,7 +14,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { planMatch, casualScoreKeeping, type MatchSetupInput } from "@/lib/domain/quick-match";
 import { expiryFrom } from "@/lib/domain/round-expiry";
 import { generateAccessCode } from "@/lib/codes";
-import { scoringDefaults } from "@/lib/domain/round-scoring";
+import { scoringForNewRound } from "@/lib/domain/round-scoring";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
 
 /**
@@ -152,6 +152,8 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
        */
       status: "live",
       shape: "match",
+      // The event's answer to "who keeps the card" is the setup's one line, so the round it makes is no exception.
+      scoreKeeping: casualScoreKeeping(input),
       // Where the round is being played decides what its stake is counted in
       // — see `local-currency.ts`. "" follows the organization, as before.
       currencyOverride: plan.currency,
@@ -357,10 +359,10 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
        */
       accessCode: await issueCode(),
       // Who keeps the card and who checks it — a casual round signs nothing,
-      // so its check starts off (`scoringDefaults`). Who keeps the card is the
+      // so its check starts off (`scoringForNewRound`). Who keeps the card is the
       // setup's one line: one phone for the group unless they each keep their
       // own (`casualScoreKeeping`, 2026-11-05).
-      ...scoringDefaults(event.shape),
+      ...scoringForNewRound(event),
       scoreKeeping: casualScoreKeeping(input),
     },
   });

@@ -11,6 +11,7 @@ import { canSeeLeaderboard } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { prisma } from "@/lib/db";
+import { METERED_TIER } from "@/lib/plans";
 import { CommentaryPanel } from "@/components/CommentaryPanel";
 import { LeaderboardBoard } from "@/components/LeaderboardBoard";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -449,6 +450,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
             items={commentaryItems}
             canPost={isStaff}
             aiAvailable={(await entitlementForEvent(session.eventId, "aiAssist")).allowed}
+            meteredTier={METERED_TIER}
           />
         </div>
       )}

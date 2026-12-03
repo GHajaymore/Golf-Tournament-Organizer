@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { openDisclosure } from "./console";
 
 /**
  * WHAT IS SHUT, WHY, AND THE WAY OUT — the lock half of J13, asked of the
@@ -50,13 +51,11 @@ async function centre(control: Locator): Promise<void> {
 /** A round's card on Rounds & formats, opened: the screen opens one of one or two rounds and none of three. */
 async function roundCard(page: Page, stageId: string): Promise<Locator> {
   await page.goto(`/stages?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1").first(), "Rounds & formats did not draw").toBeVisible({ timeout: 30_000 });
   const card = page.locator(`[id="round-${stageId}"]`);
   await expect(card, "Rounds & formats has no card for this round").toBeVisible();
   const head = card.locator("button[aria-expanded]").first();
-  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
-  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await openDisclosure(head);
   return card;
 }
 
@@ -73,15 +72,24 @@ export interface ScopeLockSays {
   wayOut: "correction" | { says: string; href: string };
 }
 
+/** The h1 each screen `expectScopeLock` visits draws (the words of its page title, as locked-setup-refuses-in-words.spec.ts holds them). */
+const SCREEN_HEADING: Record<string, RegExp> = {
+  "/event": /^Tournament details$/,
+  "/stages": /^Rounds & formats$/,
+  "/registration": /^Entries$/,
+  "/grouping": /^Flights$/,
+};
+
 /**
  * The screen at `path` (`/stages`, `/event`, `/registration`, `/grouping`) says
  * this lock on its banner — or, for `null`, draws no "Locked" banner at all.
  */
 export async function expectScopeLock(page: Page, path: string, says: ScopeLockSays | null): Promise<void> {
   await page.goto(`${path}?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   // The screen itself first: a count of nothing on a page that has not drawn is not an answer.
   await expect(page.locator("main h1").first(), `${path} did not draw`).toBeVisible({ timeout: 30_000 });
+  // And its OWN heading, so the answer below is asked of the screen that was asked for, not of any page with an h1.
+  await expect(page.getByRole("heading", { level: 1, name: SCREEN_HEADING[path] ?? /./ }), `${path} did not draw its own heading`).toBeVisible({ timeout: 30_000 });
   const banner = page.getByRole("region", { name: "Locked", exact: true });
   if (says === null) {
     await expect(banner, `${path} says something is locked`).toHaveCount(0);
@@ -142,7 +150,6 @@ export async function expectRoundDoors(
  */
 export async function expectTeesDoor(page: Page, stageId: string, says: string | null): Promise<void> {
   await page.goto(`/entry?round=${stageId}&bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1").first(), "Score entry did not draw").toBeVisible({ timeout: 30_000 });
   // The Tees box sits in a label with these words beside it; the venue picker above it is a combobox, not a select.
   const tees = page.locator("main label").filter({ hasText: "decides the shots" }).locator("select");

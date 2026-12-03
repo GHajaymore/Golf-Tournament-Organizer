@@ -63,7 +63,6 @@ test("an organizer lands in the console, not the player app", async ({ page }) =
 
 test("the leaderboard shows the whole field, not just who has scored", async ({ page }) => {
   await page.goto("/leaderboard");
-  await page.waitForLoadState("networkidle");
 
   // Every confirmed entrant appears, including the one whose card is only
   // part-filled. A board that quietly drops players who have not finished is
@@ -75,7 +74,7 @@ test("the leaderboard shows the whole field, not just who has scored", async ({ 
 
 test("the score-entry screen shows every player in the field", async ({ page }) => {
   await page.goto("/entry");
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("select[id$='-entry-player'] option").first()).toBeAttached();
 
   // The fixture deliberately holds one card entered, one certified, one
   // approved and one disputed. If the screen renders only some of them, the
@@ -110,7 +109,7 @@ test("prizes renders its arithmetic rather than 500-ing", async ({ page }) => {
 test("group games shows the fourballs the draw actually made", async ({ page }) => {
   const res = await page.goto("/group-games");
   expect(res?.status()).toBeLessThan(400);
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(/Group\s*\d/i).first()).toBeVisible();
 
   // The tee sheet is published in the fixture, so the groups it names must be
   // the ones offered a game. A page that renders no groups here means the
@@ -130,12 +129,12 @@ test("the public board and the console agree on the field", async ({ page, conte
    * stop trusting the board.
    */
   await page.goto("/leaderboard");
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(FIELD[0]).first()).toBeVisible();
   const console_ = await page.locator("body").innerText();
 
   const spectator = await context.newPage();
   await spectator.goto(`/live/${data.shareToken}`);
-  await spectator.waitForLoadState("networkidle");
+  await expect(spectator.getByText(FIELD[0]).first()).toBeVisible();
   const board = await spectator.locator("body").innerText();
 
   for (const name of FIELD) {
@@ -150,7 +149,6 @@ test("the public board says how fresh it is, and it is fresh", async ({ page }) 
   // spectator whether they are looking at the current standings, so a board
   // that renders without it is one nobody can calibrate.
   await page.goto(`/live/${data.shareToken}`);
-  await page.waitForLoadState("networkidle");
   await expect(page.locator("body")).toContainText(/updated|updates on its own/i);
 });
 
@@ -172,7 +170,6 @@ test("the public board says how fresh it is, and it is fresh", async ({ page }) 
  */
 test("deleting an announcement takes two taps, not one", async ({ page }) => {
   await page.goto("/announcements");
-  await page.waitForLoadState("networkidle");
 
   const posts = page.locator(".card", { hasText: "Round 2 tee times are up" });
   await expect(posts.first()).toBeVisible();
@@ -181,6 +178,7 @@ test("deleting an announcement takes two taps, not one", async ({ page }) => {
   // are up”") — the bare title="Delete" this used to match was the defect.
   const del = posts.first().getByRole("button", { name: /^Delete “/ });
   await expect(del).toBeVisible();
+  await expect(del).toBeEnabled();
   await del.click();
 
   // The first tap ARMS. It must not have deleted anything.
@@ -205,11 +203,13 @@ test("deleting an announcement takes two taps, not one", async ({ page }) => {
  */
 test("posting without a title says why, rather than doing nothing", async ({ page }) => {
   await page.goto("/announcements");
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("textarea.input")).toBeEnabled();
 
   const before = await page.locator(".card").count();
   await page.locator("textarea.input").fill("First tee 9:30 after the frost delay.");
-  await page.getByRole("button", { name: /^post$/i }).click();
+  const post = page.getByRole("button", { name: /^post$/i });
+  await expect(post).toBeEnabled();
+  await post.click();
 
   // The message names what a title is FOR. An organizer who put the notice in
   // the message field has not forgotten a box; they need telling why the app
@@ -243,12 +243,12 @@ test("posting without a title says why, rather than doing nothing", async ({ pag
  */
 test("the public board and the player's board label the column the same way", async ({ page, context }) => {
   await page.goto("/me/board");
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(/ranked by/i).first()).toBeVisible();
   const player = await page.locator("body").innerText();
 
   const spectator = await context.newPage();
   await spectator.goto(`/live/${data.shareToken}`);
-  await spectator.waitForLoadState("networkidle");
+  await expect(spectator.getByText(/ranked by/i).first()).toBeVisible();
   const board = await spectator.locator("body").innerText();
   await spectator.close();
 
@@ -279,7 +279,6 @@ test("the public board and the player's board label the column the same way", as
  */
 test("the settings save follows you once there is something to save", async ({ page }) => {
   await page.goto("/event");
-  await page.waitForLoadState("networkidle");
 
   /* Scoped to the section: the setup form above has its own Save, and an
      unscoped locator resolves to both. Two save buttons on one screen is a
@@ -296,6 +295,7 @@ test("the settings save follows you once there is something to save", async ({ p
 
   // Change the first thing in the block, which is the furthest from the save.
   const blind = scoring.getByRole("radio", { name: /organizers only/i }).first();
+  await expect(blind).toBeEnabled();
   await pressRadio(blind);
 
   await expect(page.getByText("Unsaved changes to players & scoring")).toBeVisible();
@@ -318,7 +318,7 @@ test("the settings save follows you once there is something to save", async ({ p
    * that the draft really was a draft.
    */
   await page.reload();
-  await page.waitForLoadState("networkidle");
+  await expect(save, "the scoring form did not draw its save button after the reload").toBeVisible();
   await expect(page.getByText("Unsaved changes to players & scoring")).toHaveCount(0);
 });
 
@@ -337,7 +337,6 @@ test("the settings save follows you once there is something to save", async ({ p
  */
 test("each form's save follows only its own form", async ({ page }) => {
   await page.goto("/event");
-  await page.waitForLoadState("networkidle");
 
   const setupSave = page.locator("#details").getByRole("button", { name: /save event|^saved$/i });
   const settingsSave = page
@@ -365,7 +364,7 @@ test("each form's save follows only its own form", async ({ page }) => {
 
   // Nothing is saved: this fixture is shared with every test in the file.
   await page.reload();
-  await page.waitForLoadState("networkidle");
+  await expect(setupSave, "the event form did not draw its save button after the reload").toBeVisible();
   await expect(page.getByText("Unsaved changes to the tournament")).toHaveCount(0);
 });
 
@@ -390,12 +389,10 @@ test("each form's save follows only its own form", async ({ page }) => {
  */
 test("switch event lands on the tournament list, not the top of the form", async ({ page }) => {
   await page.goto("/dashboard");
-  await page.waitForLoadState("networkidle");
 
   const swap = page.getByRole("link", { name: /switch event/i });
   await expect(swap).toHaveAttribute("href", "/tournaments");
   await swap.click();
-  await page.waitForLoadState("networkidle");
   await expect(page).toHaveURL(/\/tournaments$/);
 
   /* By its heading rather than by an id. It had one — the anchor a fragment

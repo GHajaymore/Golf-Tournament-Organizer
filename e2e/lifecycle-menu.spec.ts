@@ -81,6 +81,7 @@ test("with the switch on the menu is the stepper's four stops, and every old des
 
     // SWITCH OFF: the menu as it was.
     await page.goto(`/dashboard?bust=${Date.now()}`);
+    await expect(page.locator(".card-kicker", { hasText: "Tournament status" }), "the dashboard did not draw its Tournament status card").toBeVisible();
     let menu = await menuOf(page);
     await expect(menu.locator("[data-nav-stop]"), "the old menu has no stops").toHaveCount(0);
     await expect(menu.locator("[data-nav-scope]")).toHaveCount(0);
@@ -165,9 +166,9 @@ test("with the switch on the menu is the stepper's four stops, and every old des
     const unreached = before.filter((h) => !buildPaths.has(new URL(relocate({ href: h, role: "admin" }, building), "http://zz.invalid").pathname));
     expect(unreached, "old doors the redesign's menu does not reach").toEqual([]);
     // The event's helpers are "Helpers" beneath Club settings, one press, opening Club settings' Staff & access.
-    await expect(menu.getByRole("link", { name: "Staff & helpers", exact: true })).toHaveCount(0);
     const helpers = menu.getByRole("link", { name: "Helpers", exact: true });
     await expect(helpers).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Staff & helpers", exact: true })).toHaveCount(0);
     await expect(helpers).toHaveAttribute("data-nav-beneath", "");
     expect(plain((await helpers.getAttribute("href")) ?? "")).toBe(relocate({ href: "/access", role: "admin" }, building));
     expect(relocate({ href: "/access", role: "admin" }, building)).toBe("/organization#access");
@@ -249,9 +250,9 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
     const building = mergesShown("?stepper=1&build=1", { owner: false });
     await page.goto("/dashboard?stepper=1&build=1");
     menu = await menuOf(page);
-    await expect(menu.locator('[data-nav-stop="draw"]').getByRole("link", { name: "Bracket", exact: true })).toHaveCount(0);
     const bracket = menu.locator('[data-nav-stop="day"]').getByRole("link", { name: "Bracket", exact: true });
     await expect(bracket).toBeVisible();
+    await expect(menu.locator('[data-nav-stop="draw"]').getByRole("link", { name: "Bracket", exact: true })).toHaveCount(0);
     expect(plain((await bracket.getAttribute("href")) ?? "")).toBe(relocate({ href: "/bracket", role: "admin" }, building));
     expect(relocate({ href: "/bracket", role: "admin" }, building)).toBe("/leaderboard?view=bracket");
     await bracket.click();

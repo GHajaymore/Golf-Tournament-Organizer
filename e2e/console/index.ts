@@ -31,7 +31,7 @@ export const SCREENS_BUILT: Readonly<Record<ScreenKey, string | null>> = {
   leaderboard: "/leaderboard",
   results: "/reports",
   money: "/money",
-  events: null,
+  events: "/tournaments",
   members: "/roster",
   courses: "/courses",
   clubSettings: "/organization",
@@ -57,6 +57,21 @@ export async function openFold(line: Locator): Promise<void> {
   if (isSectionFold) await expect(line).toHaveAttribute("data-fold-ready", "true");
   await expect(async () => {
     if ((await line.getAttribute("aria-expanded")) === "false") await line.click();
+    await expect(line).toHaveAttribute("aria-expanded", "true", { timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
+}
+
+/**
+ * OPEN WHAT IS NOT A SECTION FOLD (B169): a menu, a round's head, a "customize" line, any button that says
+ * `aria-expanded`. Reading the attribute once and then clicking loses the click when it lands before React has
+ * hydrated the button (the class B144 fixed for `openFold`): the press does nothing and the next step runs
+ * against a shut disclosure. This one presses until the page says it is open, as a person would, and leaves an
+ * open one alone. Every e2e file opens a disclosure through this or `openFold`; the guard in
+ * `section-fold-ready-and-one-opener.test.tsx` refuses a second way.
+ */
+export async function openDisclosure(line: Locator): Promise<void> {
+  await expect(async () => {
+    if ((await line.getAttribute("aria-expanded")) !== "true") await line.click();
     await expect(line).toHaveAttribute("aria-expanded", "true", { timeout: 1_500 });
   }).toPass({ timeout: 15_000 });
 }
