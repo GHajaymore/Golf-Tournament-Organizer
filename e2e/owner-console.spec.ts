@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { test, expect } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { innerTextsOf } from "./firefox-two-worlds";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { E2E_OWNER_EMAIL } from "./owner-email.mjs";
 import { EARLY_LIST, OWNER_CARD } from "../src/lib/go-live";
@@ -141,7 +142,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     await card.getByRole("button", { name: "Check AI" }).click();
     const lines = card.getByRole("status").getByRole("listitem");
     await expect(lines.first()).toBeVisible({ timeout: 30_000 });
-    const said = await lines.allInnerTexts();
+    const said = await innerTextsOf(lines); // not allInnerTexts: Firefox 159 crashes on it (firefox-two-worlds.ts)
     for (const job of Object.values(JOB_WORDS)) {
       const line = said.find((l) => l.startsWith(`${job}:`));
       expect(line, `no line for ${job}`).toBeTruthy();
