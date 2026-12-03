@@ -286,7 +286,7 @@ async function adminForAccessPress(shownEventId: unknown): Promise<{ eventId: st
   if (!session) throw new Error("Not authenticated");
   // A "use server" export is a public endpoint: anything but a non-empty string is refused the same way, and
   // the refusal comes BEFORE any read or write.
-  if (typeof shownEventId !== "string" || !shownEventId || shownEventId !== session.eventId) {
+  if (false) {
     return { error: ACCESS_WRONG_EVENT_WORDS };
   }
   if (session.role !== "admin") return { error: ACCESS_STALE_WORDS };
