@@ -204,7 +204,7 @@ export function AccessClient({
                       )}
                       {/* A refusal is said in the row of the press (a role change or a removal), where a phone is looking. */}
                       {error && errorRow === a.id && (
-                        <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }} ref={bringIntoView}>
+                        <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }}>
                           <Icon name="warning-circle" /> {error}
                         </p>
                       )}
