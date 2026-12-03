@@ -275,9 +275,20 @@ async function adminEventOrRefusal(): Promise<{ eventId: string } | { refused: s
  * (B179, S-O2). Anyone with no session is still thrown: that is not a press.
  */
 const ACCESS_STALE_WORDS = "Only an Organizer can change who has access to this tournament.";
-async function adminForAccessPress(): Promise<{ eventId: string } | { error: string }> {
+/**
+ * What a press says when the screen it came from shows a different tournament from the one the session now
+ * resolves to (B184): somebody removed from the tournament on screen whose active-event cookie still names it
+ * is quietly resolved to another they can reach. Names no id, club or tournament.
+ */
+const ACCESS_WRONG_EVENT_WORDS = "This screen is out of date. Reload it and try again.";
+async function adminForAccessPress(shownEventId: unknown): Promise<{ eventId: string } | { error: string }> {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
+  // A "use server" export is a public endpoint: anything but a non-empty string is refused the same way, and
+  // the refusal comes BEFORE any read or write.
+  if (typeof shownEventId !== "string" || !shownEventId || shownEventId !== session.eventId) {
+    return { error: ACCESS_WRONG_EVENT_WORDS };
+  }
   if (session.role !== "admin") return { error: ACCESS_STALE_WORDS };
   try {
     return { eventId: await requireAdminEvent() };
@@ -4976,8 +4987,8 @@ export async function rejectBracketReport(key: string): Promise<{ ok: boolean; e
 const ACCOUNT_ROLES = ["admin", "assistant", "player"];
 const cleanRole = (role: string) => (ACCOUNT_ROLES.includes(role) ? role : "player");
 
-export async function addAccount(name: string, email: string, role: string): Promise<{ ok: boolean; error?: string }> {
-  const gate = await adminForAccessPress();
+export async function addAccount(shownEventId: string, name: string, email: string, role: string): Promise<{ ok: boolean; error?: string }> {
+  const gate = await adminForAccessPress(shownEventId);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
   const clean = String(name ?? "").trim();
@@ -5026,8 +5037,8 @@ async function hasOtherAdmin(eventId: string, accountId: string): Promise<boolea
   return otherAdmins > 0;
 }
 
-export async function setAccountRole(accountId: string, role: string): Promise<{ ok: boolean; error?: string }> {
-  const gate = await adminForAccessPress();
+export async function setAccountRole(shownEventId: string, accountId: string, role: string): Promise<{ ok: boolean; error?: string }> {
+  const gate = await adminForAccessPress(shownEventId);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
   const next = cleanRole(role);
@@ -5049,8 +5060,8 @@ export async function setAccountRole(accountId: string, role: string): Promise<{
   return { ok: true };
 }
 
-export async function removeAccount(accountId: string): Promise<{ ok: boolean; error?: string }> {
-  const gate = await adminForAccessPress();
+export async function removeAccount(shownEventId: string, accountId: string): Promise<{ ok: boolean; error?: string }> {
+  const gate = await adminForAccessPress(shownEventId);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
   const account = await prisma.account.findFirst({ where: { id: accountId, eventId } });

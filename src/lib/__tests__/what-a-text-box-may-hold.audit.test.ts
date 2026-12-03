@@ -92,7 +92,7 @@ describe("Access: Add account", () => {
       ["Zz Viewer", MARKUP],
       [LONG, at("long")],
     ]) {
-      const said = await addAccount(name, email, "player");
+      const said = await addAccount(eventId, name, email, "player");
       expect(said.ok, `${name.slice(0, 12)} / ${email}`).toBe(false);
       expect(said.error).toBeTruthy();
     }
@@ -101,7 +101,7 @@ describe("Access: Add account", () => {
 
   it("CONTROL: a person's name and an address go in", async () => {
     asOwner();
-    expect(await addAccount("Zz Viewer", at("viewer"), "player")).toEqual({ ok: true });
+    expect(await addAccount(eventId, "Zz Viewer", at("viewer"), "player")).toEqual({ ok: true });
   });
 });
 

@@ -262,6 +262,12 @@ const EXEMPT: Record<string, string> = {
   // was all that stood between it and a stranger's id on the row.
   "tournament.ts:setPrizeWinner:winnerId":
     "looked up as prisma.player.findFirst({ where: { id, eventId } }) under another name (id) before anything is written, and refused when it is not in the field — pinned by what-the-every-action-sweep-found.audit.test.ts",
+  "tournament.ts:addAccount:shownEventId":
+    "not a row to look up: the tournament the screen is showing, which adminForAccessPress compares with the session's own resolved event BEFORE any read or write and refuses in words when they differ — the write itself is scoped by the session's eventId, never by this argument. Pinned in a-stale-access-press-writes-nothing.audit.test.ts",
+  "tournament.ts:setAccountRole:shownEventId":
+    "same: compared with the session's resolved event by adminForAccessPress before the lookup, which is itself { id, eventId } — pinned in a-stale-access-press-writes-nothing.audit.test.ts",
+  "tournament.ts:removeAccount:shownEventId":
+    "same: compared with the session's resolved event by adminForAccessPress before the lookup, which is itself { id, eventId } — pinned in a-stale-access-press-writes-nothing.audit.test.ts",
   "messaging.ts:startDirectThread:playerIds":
     "openDirectThreadWithPlayers(ctx, playerIds) re-queries every id as prisma.player.findMany({ id in, eventId: ctx.eventId }) and refuses unless every one came back — the scope check is one frame down, pinned by messaging.audit.test.ts",
 };

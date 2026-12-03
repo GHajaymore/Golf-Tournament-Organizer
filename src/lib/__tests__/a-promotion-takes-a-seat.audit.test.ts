@@ -92,9 +92,9 @@ const roleOn = async (evId: string, email: string) =>
 
 describe("the seat limit holds on a promotion", () => {
   it("adding as a player and promoting to Assistant is refused on Par", async () => {
-    expect((await addAccount(`${TAG} Helper`, "zz-seats-helper@example.invalid", "player")).ok).toBe(true);
+    expect((await addAccount(eventId, `${TAG} Helper`, "zz-seats-helper@example.invalid", "player")).ok).toBe(true);
     const acct = await prisma.account.findFirst({ where: { eventId, email: "zz-seats-helper@example.invalid" } });
-    const r = await setAccountRole(acct!.id, "assistant");
+    const r = await setAccountRole(eventId, acct!.id, "assistant");
     expect(r.ok, "the promotion went round the seat limit").toBe(false);
     expect(r.error).toMatch(/1 staff seat/);
     expect(await roleOn(eventId, "zz-seats-helper@example.invalid")).toBe("player");
@@ -110,16 +110,16 @@ describe("the seat limit holds on a promotion", () => {
 
   it("the secretary, already holding the seat, is made organizer of a second tournament", async () => {
     auth.session = { ...auth.session!, eventId: secondEventId };
-    const r = await addAccount(`${TAG} Secretary`, SECRETARY, "admin");
+    const r = await addAccount(secondEventId, `${TAG} Secretary`, SECRETARY, "admin");
     expect(r.ok, "a seat-holder was refused a seat they already hold").toBe(true);
     expect(await roleOn(secondEventId, SECRETARY)).toBe("admin");
   });
 
   it("CONTROL: on Birdie (three seats) the same promotion goes through", async () => {
     await setPlan("society");
-    await addAccount(`${TAG} Helper`, "zz-seats-helper@example.invalid", "player");
+    await addAccount(eventId, `${TAG} Helper`, "zz-seats-helper@example.invalid", "player");
     const acct = await prisma.account.findFirst({ where: { eventId, email: "zz-seats-helper@example.invalid" } });
-    expect((await setAccountRole(acct!.id, "assistant")).ok).toBe(true);
+    expect((await setAccountRole(eventId, acct!.id, "assistant")).ok).toBe(true);
     expect(await roleOn(eventId, "zz-seats-helper@example.invalid")).toBe("assistant");
   });
 });

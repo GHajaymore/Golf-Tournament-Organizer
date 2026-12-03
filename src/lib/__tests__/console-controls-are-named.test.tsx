@@ -177,7 +177,7 @@ describe("console form controls are named", () => {
   it("Access", async () => {
     const { AccessClient } = await import("@/components/AccessClient");
     const html = render(
-      <AccessClient accounts={[{ id: "a1", name: "zz-Ann Doyle", email: "ann@example.invalid", role: "admin" }]} />,
+      <AccessClient eventId="zz-event" accounts={[{ id: "a1", name: "zz-Ann Doyle", email: "ann@example.invalid", role: "admin" }]} />,
     );
     expect(html).toContain("zz-Ann Doyle");
     expect(unnamedControls(html)).toEqual([]);
