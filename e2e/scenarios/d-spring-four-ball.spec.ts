@@ -4,6 +4,7 @@ import { appendFileSync, writeFileSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path";
 import { seed, memberSession, eventFacts, eachKeepsTheirOwn, roundCards, rng, card, MARK, COURSE, COURSE_CITY, createTournament, becomesEnabled } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
+import { openDisclosure } from "../console/index";
 
 /**
  * SCENARIO — tournament D: the Eagle club's Spring Four-Ball. The
@@ -121,9 +122,9 @@ test("five D", async ({ page, context, baseURL }, testInfo) => {
       }
       await open(page, "/stages");
       const header = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
-      if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
+      await openDisclosure(header);
       const customize = page.getByRole("button", { name: /^Customize this round/ }).first();
-      if ((await customize.getAttribute("aria-expanded")) !== "true") await customize.click();
+      await openDisclosure(customize);
       await page.locator("label.seg-opt", { hasText: /^\s*Net\s*$/ }).first().click();
       await page.waitForTimeout(2500);
       await read(page, "/stages", "stages", 3500);

@@ -116,8 +116,8 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
 
     // THE SAME WITH THE SWITCH OFF (the PM, 10 Nov): the dashboard's button follows the job for everyone.
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    await expect(page.getByRole("region", { name: "Where this tournament is" }), "the stepper is drawn without its switch").toHaveCount(0);
     await expect(page.getByRole("link", { name: /Open score entry/ }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Where this tournament is" }), "the stepper is drawn without its switch").toHaveCount(0);
     await noCompleteButMore(page);
 
     // Folded on another screen: one line, and a quiet link to where the job is done.
@@ -129,6 +129,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await noSidewaysScroll(page, "Entries");
     // And on Score entry itself, where the job is done, no action.
     await page.goto("/entry?stepper=1");
+    await expect(page.getByRole("heading", { level: 1, name: "Score entry" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Where this tournament is" }).getByRole("link")).toHaveCount(0);
 
     // EVERY CARD IN, ROUND OPEN: Close Round 1, which opens that round.

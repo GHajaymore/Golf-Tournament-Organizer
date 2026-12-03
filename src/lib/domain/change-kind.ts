@@ -59,6 +59,8 @@ const ROUND_ACTIONS = [
   "pin-sheet", "pace-set",
   // Who enters a round's scores, and its end-of-round check (2026-11-04).
   "round.scoring",
+  // The event's answer to who keeps the card, which moves the rounds that followed it (R4b-2).
+  "event.scoring",
   // A term of a round changed after play — allowance, split, basis, tees — with what was
   // worked out again; and a drawn round's format changed (J12, state machine PR 7b).
   "round.recomputed", "round.format",

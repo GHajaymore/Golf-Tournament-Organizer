@@ -48,7 +48,7 @@ test.afterAll(async () => {
 /** The three figures over the prize list: the purse in cents, the lines, and how many are awarded. */
 async function head(page: Page) {
   await page.goto(`/prizes?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("main").first()).toBeVisible();
   const lines = (await page.locator("main").innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
   const after = (label: string) => {
     const at = lines.findIndex((l) => l.toUpperCase() === label);
@@ -229,6 +229,7 @@ test.describe("@redesign", () => {
 
       // The KEYBOARD: type -5 into the box and Tab away. No press is under way, so the refusal is said at once.
       await page.goto(`/prizes?bust=${Date.now()}`);
+      await expect(box, "the prizes screen has not drawn after the reload").toBeVisible();
       await expect(refusal, "the reload kept the refusal").toHaveCount(0);
       await expect(box).toHaveValue("30", { timeout: 20_000 });
       await box.fill("-5");

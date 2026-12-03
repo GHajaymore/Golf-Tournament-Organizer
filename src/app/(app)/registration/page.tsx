@@ -27,11 +27,13 @@ import { awaitingApproval, formatDeadline, parseDeadlineIso } from "@/lib/regist
 import { isGuest } from "@/lib/domain/entry-standing";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { isPlayingRound } from "@/lib/stage-types";
+import { isStablefordRound } from "@/lib/domain/week-basis";
+import { everyRoundCounts } from "@/lib/domain/league-of";
 import { indexFigure } from "@/lib/domain/handicap-label";
 import { prisma } from "@/lib/db";
 import { zoneOfEvent } from "@/lib/services/club-clock";
 import { formatClock } from "@/lib/domain/locale";
-import { fieldFactsFor } from "@/lib/services/field-change";
+import { closedRoundsMissedBy, fieldFactsFor } from "@/lib/services/field-change";
 import { FIELD_CHANGES, addFlightPick, fieldBanner, fieldDoors, fieldLockSaid, flagsUnplaced, placementWindow, reserveOffered, unplacedWords } from "@/lib/domain/field-change";
 import { WithdrawnList } from "@/components/WithdrawnList";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
@@ -69,6 +71,17 @@ export default async function RegistrationPage() {
     ? fieldDoors(fieldFacts)
     : (Object.fromEntries(FIELD_CHANGES.map((c) => [c, "This tournament could not be read."])) as ReturnType<typeof fieldDoors>);
   const underWay = fieldFacts ? fieldBanner(fieldFacts) : null;
+  // The rounds each UNPLACED player holds no card in, asked only while the window is "remaining" (B152-c, QA W2): the
+  // question before placing is HIS, not the event's. The same reader the audit line uses (`closedRoundsMissedBy`).
+  const remainingWindow = fieldFacts ? placementWindow(fieldFacts) : null;
+  const missedBy =
+    remainingWindow && remainingWindow.kind === "remaining"
+      ? Object.fromEntries(await closedRoundsMissedBy(session.eventId, state.confirmed.filter((p) => !p.groupId).map((p) => p.id)))
+      : null;
+  // A Stableford board keeps a late entrant in its table on the rounds played unless the Committee said ONE competition
+  // (`everyRoundCounts`, the stored answer): the question before placing says which of the two he is told.
+  const staysRanked =
+    state.stages.some((s) => isPlayingRound(s.type) && isStablefordRound(s.scoringBasis, s.format)) && !everyRoundCounts(state.event);
   /**
    * THE UNPLACED FLAG (J04, state machine PR 7a): every confirmed player in no
    * flight, by name, where flights are a division or the pairings — said for as
@@ -143,6 +156,14 @@ export default async function RegistrationPage() {
     const whose = id === roundTee ? "tournament’s" : id === flights ? "flight’s" : id === hers ? "ladies’" : "tournament’s";
     return `${name} (${whose})`;
   };
+
+  /**
+   * THE TEES A FLIGHT PLAYS, FOR THE FLIGHT PICKER (B174): the refusal to move a player onto other tees says "choose a flight on
+   * the same tees", so each option names its flight's. Asked of `teeIdFor` — no set of a player's own, no ladies' rung (a flight is
+   * not a woman) — so a flight claiming none reads as the tournament's, exactly what its players play.
+   */
+  const flightTee = (flightTeeId: string | null): string | null =>
+    teeById.get(teeIdFor(teePolicy, null, flightTeeId, roundTee, (t) => !playingAt || teeById.get(t)?.courseId === playingAt, null))?.name ?? null;
 
   /**
    * ONE ROW, FOR ALL THREE LISTS (2026-10-11).
@@ -242,9 +263,11 @@ export default async function RegistrationPage() {
       correction={field.correction}
       doors={doors}
       underWay={underWay}
-      flights={state.groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i) }))}
+      flights={state.groups.map((g, i) => ({ id: g.id, label: flightLabel(g.name, i), tee: flightTee(g.teeId) }))}
       // The rounds a late entrant has missed while one is finished and another is left (B152-b); null otherwise.
-      remainingMissed={(() => { const w = fieldFacts ? placementWindow(fieldFacts) : null; return w && w.kind === "remaining" ? [...w.missed] : null; })()}
+      remainingMissed={remainingWindow && remainingWindow.kind === "remaining" ? [...remainingWindow.missed] : null}
+      missedBy={missedBy}
+      staysRanked={staysRanked}
       unplacedFlag={unplacedFlag}
       // Where an unplaced player is put in a flight: here, except in a cup while Players is shown (`unplacedPlacedOn`).
       placeUnplacedHere={fieldFacts ? unplacedPlacedOn(room !== null, fieldFacts.family) === "entries" : true}

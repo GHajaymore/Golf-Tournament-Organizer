@@ -52,7 +52,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { slowLogRefusal as slowLogWhy, slowRequestEnv } from "../ci/slow-request-env.mjs";
 import { join } from "node:path";
-import { findingsSaid, layersFor, partFile, partsFor, SCENARIOS, SCHEDULES, targetLine } from "./layers.mjs";
+import { findingsSaid, layersFor, limitsFor, partFile, partsFor, SCENARIOS, SCHEDULES, targetLine } from "./layers.mjs";
 import { appId } from "./app-id.mjs";
 import { shardFiles } from "./time-shard.mjs";
 import { E2E_OWNER_EMAIL } from "../../e2e/owner-email.mjs";
@@ -241,7 +241,9 @@ function read(log) {
     // How many of the failures are an ASSERTION — an expected and a received value — rather than a
     // timeout or a crash. The retro counts these as defects found (scripts/qa/retro.mjs).
     assertions: (text.match(/^\s+Expected(?: [a-z]+)?:/gm) ?? []).length,
-    stopped: text.includes("[round] stopped after"),
+    // Stopped on time: this script killed it, or Playwright's own --global-timeout ended the run (B171-b).
+    // Playwright names the interrupted test in its summary, which is in the log the part keeps.
+    stopped: text.includes("[round] stopped after") || /Timed out waiting \d+(\.\d+)?s for the test suite to run/.test(text),
   };
 }
 
@@ -376,10 +378,15 @@ for (const layer of layers) {
   const [shardNo, shardOf] = SHARD ? SHARD.split("/").map(Number) : [0, 0];
   const timeCut = Boolean(SHARD) && !CRAWL_ONLY && specs.length === 0 && projects.length === 1 && projects[0] !== "desktop";
   const shardArgs = !SHARD ? [] : timeCut ? shardFiles(projects[0], shardNo, shardOf) : [`--shard=${SHARD}`];
-  const command = ["npx playwright test", ...specs, ...projects.map((p) => `--project=${p}`), ...shardArgs, "--reporter=line"].filter(Boolean).join(" ");
+  // B171-b: Playwright stops itself, naming the test in flight, before this script's own kill and before the
+  // workflow step's timeout (limitsFor in layers.mjs, from measured part durations). A local run has no part id.
+  const globalMinutes = PART ? limitsFor({ id: PART, layer: layer.key }).globalMinutes : 0;
+  const globalArg = globalMinutes ? `--global-timeout=${globalMinutes * 60_000}` : "";
+  const command = ["npx playwright test", ...specs, ...projects.map((p) => `--project=${p}`), ...shardArgs, "--reporter=line", globalArg].filter(Boolean).join(" ");
   // What the layer's spec writes as it goes, emptied first so only this run's is kept.
   if (layer.keeps) rmSync(layer.keeps, { recursive: true, force: true });
-  const code = await run(command, { env, log, minutes: layer.minutes });
+  // This script's own kill stays the last resort: never before the global timeout has had its minutes.
+  const code = await run(command, { env, log, minutes: Math.max(layer.minutes, globalMinutes ? globalMinutes + 3 : 0) });
   if (layer.keeps && existsSync(layer.keeps)) cpSync(layer.keeps, join(OUT, `${partFile(layer.key, PART)}-kept`), { recursive: true });
   const r = read(log);
   const minutes = Math.round((Date.now() - t0) / 60_000);

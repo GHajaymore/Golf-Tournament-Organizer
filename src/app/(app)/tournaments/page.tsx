@@ -2,8 +2,12 @@ import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
 import { accessibleEvents } from "@/lib/services/access";
-import { organizationsForOrganizer } from "@/lib/services/organization";
+import { orgSetupFactsFor, organizationsForOrganizer } from "@/lib/services/organization";
+import { orgSetupState } from "@/lib/domain/org-setup";
 import { EventSwitcher } from "@/components/EventSwitcher";
+import { CreateEvent } from "@/components/create/CreateEvent";
+import { createContextsFor } from "@/lib/services/create-contexts";
+import { screensShownFor } from "@/lib/services/screens-shown";
 import { isMatch } from "@/lib/tournament-shape";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { clubToday } from "@/lib/domain/club-clock";
@@ -45,6 +49,22 @@ const wordOf = (s: TournamentStep | undefined) => (s ? listWordOf(s) : { label: 
  * `CreateFirstTournament` records what happens when two screens answer one
  * question separately: seventeen options for eleven starting points.
  */
+/**
+ * What the one create asks of the club's setup, the same on every door (R5b: the club's name is asked wherever it is owed,
+ * not only at the gate): whether its name is one somebody chose, the steps still waiting, and its kind and country's words.
+ */
+async function createFactsFor(session: { email: string; name: string }) {
+  const facts = await orgSetupFactsFor(session.email, session.name);
+  const setup = facts ? orgSetupState(facts) : null;
+  return {
+    organizationNamed: facts?.named ?? false,
+    clubSteps: (setup?.outstanding ?? []).map((s) => ({ key: s.key, title: s.title, href: s.href })),
+    orgKind: facts?.kind ?? "",
+    orgCountry: facts?.country ?? "",
+    orgNoun: facts?.communityNoun ?? "",
+  };
+}
+
 export default async function TournamentsPage() {
   const session = await requireScreen("tournaments");
 
@@ -154,7 +174,20 @@ export default async function TournamentsPage() {
           have run before.
         </p>
       </div>
-      <EventSwitcher events={events} organizations={organizations} />
+      {/* THE ONE CREATE, while the Events screen is shown (R5), in place of the switcher's own form. Switched off, the switcher is drawn unchanged. */}
+      <EventSwitcher
+        events={events}
+        organizations={organizations}
+        createSlot={
+          (await screensShownFor(session)).has("events") ? (
+            <CreateEvent
+              door="events"
+              contexts={await createContextsFor(session.email, "")}
+              {...(await createFactsFor(session))}
+            />
+          ) : undefined
+        }
+      />
     </>
   );
 }

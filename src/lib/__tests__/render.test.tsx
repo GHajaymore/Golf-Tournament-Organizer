@@ -5716,7 +5716,7 @@ describe("locked metered features", () => {
     // Different treatment on purpose: this one is a single button inside a
     // panel that still works, so it greys out rather than replacing anything.
     const { CommentaryPanel } = await import("@/components/CommentaryPanel");
-    const html = render(<CommentaryPanel items={[]} canPost aiAvailable={false} />);
+    const html = render(<CommentaryPanel items={[]} canPost aiAvailable={false} meteredTier="Eagle" />);
     expect(html).toContain("AjAi draft");
     expect(html).toContain("disabled");
     // The whole sentence, including what to do instead — the same standard the
@@ -5742,7 +5742,7 @@ describe("locked metered features", () => {
         />,
       ),
     ).toContain("Read from a photo");
-    expect(render(<CommentaryPanel items={[]} canPost />)).not.toContain("On the paid plan");
+    expect(render(<CommentaryPanel items={[]} canPost meteredTier="Eagle" />)).not.toContain("On the paid plan");
   });
 
   it("offers one reading for the whole card when more than one player is on it", async () => {
@@ -7951,7 +7951,7 @@ describe("the lifecycle button names the phase, not the link", () => {
   const bar = async (status: string) => {
     const { LifecycleBar } = await import("@/components/LifecycleBar");
     return render(
-      <LifecycleBar
+      <LifecycleBar launchHere
         status={cardFor(status)}
         isAdmin
         summary={summary}
@@ -8027,7 +8027,7 @@ describe("a Par tournament is offered the upgrade before it is deleted", () => {
   const bar = async (deletes: boolean, status = "live", closesOn?: string) => {
     const { LifecycleBar } = await import("@/components/LifecycleBar");
     return render(
-      <LifecycleBar
+      <LifecycleBar launchHere
         status={cardFor(status, 3, 8)}
         isAdmin
         summary={summary}
@@ -8074,7 +8074,7 @@ describe("a draft that is already being played", () => {
   const bar = async (status: string, played: number, isAdmin = true) => {
     const { LifecycleBar } = await import("@/components/LifecycleBar");
     return render(
-      <LifecycleBar
+      <LifecycleBar launchHere
         status={cardFor(status, played)}
         isAdmin={isAdmin}
         summary={summary}

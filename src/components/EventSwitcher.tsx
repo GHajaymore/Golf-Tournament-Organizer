@@ -1,11 +1,12 @@
 "use client";
-import { useId, useState, useTransition } from "react";
+import { useId, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { switchEvent, createEvent, cloneEvent, deleteEvent } from "@/app/actions/tournament";
 import { templateFor, DEFAULT_TEMPLATE_KEY } from "@/lib/tournament-templates";
 import { startFromGroups, copiedEventId } from "@/lib/domain/start-from";
 import { TOURNAMENT_SHAPES, type TournamentShape } from "@/lib/tournament-shape";
 import { Icon } from "./Icon";
+import { CopyThisEvent } from "./create/CopyThisEvent";
 import { CopyDayFields } from "./CopyDayFields";
 import { useOrgProfile } from "./OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -58,6 +59,7 @@ const ONLY_THE_ORGANIZER = "Only an organizer of this tournament can delete it."
 export function EventSwitcher({
   events,
   organizations = [],
+  createSlot,
 }: {
   events: EventRow[];
   /**
@@ -65,6 +67,12 @@ export function EventSwitcher({
    * `organizationsForOrganizer`. Asked only when there is more than one.
    */
   organizations?: Array<{ id: string; name: string; kind: string }>;
+  /**
+   * THE ONE CREATE, while the Events screen is shown (R5): drawn in place of this switcher's own create form (a name, a
+   * starting point, a shape). Absent, the form below is drawn unchanged. Copying a tournament is the dashboard's
+   * "Copy last event" while the slot is there.
+   */
+  createSlot?: ReactNode;
 }) {
   const consoleOutfit = useOrgProfile();
   const [name, setName] = useState("");
@@ -207,6 +215,8 @@ export function EventSwitcher({
                     <div className="text-muted" style={{ fontSize: 13 }}>
                       {e.toldApart || e.dates || "No dates set"}
                     </div>
+                    {/* With the one create drawn, each tournament its organizer may copy carries its own Copy press (R5b). */}
+                    {createSlot && e.isOrganizer && <CopyThisEvent eventId={e.id} eventName={e.name} />}
                     {whyId === e.id && (
                       // Information, not an error (the panel, 30 Oct): said politely, in the muted style.
                       <div className="text-muted" role="status" style={{ fontSize: 13, fontWeight: 400, marginTop: 4 }}>
@@ -367,6 +377,8 @@ export function EventSwitcher({
         </div>
       )}
 
+      {createSlot ?? (
+      <>
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--color-divider)", paddingTop: 12, marginTop: 4 }}>
         <div className="field" style={{ flex: 1, minWidth: 220 }}>
           <label htmlFor={`${fid}-name`}>Create a new tournament</label>
@@ -471,6 +483,8 @@ export function EventSwitcher({
       <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>{blurb}</p>
       {/* A refusal (a name in play, a name too long) is said where the press was. */}
       {error && <p className="form-error" role="alert" ref={bringIntoView}>{error}</p>}
+      </>
+      )}
 
       {/* THE CASUAL ROUND IS NOT AN ORGANIZER FEATURE, and the card that
           used to sit here has gone.

@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { pressRadio } from "./press-radio";
-import { makeClub as ssMakeClub, dropClub as ssDropClub, makeEvent as ssMakeEvent, signIn as ssSignIn } from "./rounds-fixture";
+import { makeClub as ssMakeClub, dropClub as ssDropClub, makeEvent as ssMakeEvent, signIn as ssSignIn, signInWith as ssSignInWith, sessionOf as ssSessionOf, returnCard as ssReturnCard } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
 
 /**
@@ -109,7 +109,6 @@ async function signIn(page: Page, baseURL: string) {
 /** The round's card on Rounds & formats, opened, with "Customize this round" open. */
 async function roundCard(page: Page) {
   await page.goto(`/stages?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   // By the heading the card draws ("Round 1 · Stroke Play Round"; the
   // tournament has one round): a round's
   // description sits behind the format's ⓘ, not on the card, so the first
@@ -209,6 +208,106 @@ test.describe("@redesign", () => {
       await expect(page.locator("[data-rounds-screen]")).toBeVisible();
       await expect.poll(async () => screen.scoringTile().innerText(), { message: "the Scoring tile's line did not keep the change after a reload" }).not.toBe(lineBefore);
       expect(await keeping(), "the choice did not survive a reload").toBe("organizer");
+    } finally {
+      await ssDropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  // R4c: the Scoring tile's Change presses setEventScoreKeeping. PRESSED as the organizer, then reloaded; a round holding a card
+  // (a fixture, not the thing under test) stays and says so; an assistant is not offered the press.
+  test("the organizer changes who keeps the card for the event: the rounds that followed move, a round with a card says 'This round only'", async ({ page, context, baseURL }, testInfo) => {
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `zz-sss-event-${testInfo.project.name}`;
+    const club = await ssMakeClub(mark);
+    try {
+      // The event's answer and every round start as one scorer per group; Round 3 holds a card.
+      const { event, stages, players } = await ssMakeEvent(club, "Event Answer Medal", {
+        stages: [{}, {}, {}],
+        players: 4,
+        event: { playerAccess: "both", scoreEntryBy: "players", scoreKeeping: "group" },
+      });
+      await prisma.stage.updateMany({ where: { eventId: event.id }, data: { scoreKeeping: "group" } });
+      await ssReturnCard(event.id, stages[2].id, players[0].id);
+      await ssSignIn(context, baseURL!, club, event.id);
+      const screen = new RoundsScreen(page);
+      const keepingOf = async (id: string) => (await prisma.stage.findUniqueOrThrow({ where: { id } })).scoreKeeping;
+      await screen.open();
+      const tile = screen.scoringTile();
+      await expect(tile.locator("[data-scoring-answer]")).toContainText("One scorer per group");
+      await expect(tile, "no round is apart yet").not.toContainText("This round only");
+
+      await tile.getByRole("button", { name: "Change who keeps the card" }).click();
+      await pressRadio(tile.getByRole("radio", { name: "Each player enters their own" }));
+      await tile.getByRole("button", { name: "Save" }).click();
+
+      // Said where the press was: the round that stayed, and why.
+      await expect(tile.locator("[data-scoring-stayed]")).toContainText("Round 3 stays as it was");
+      await expect(tile.locator("[data-scoring-stayed]")).toContainText("it already has scores");
+      await expect.poll(() => keepingOf(stages[0].id), { timeout: 15_000, message: "Round 1 followed the event and was not moved" }).toBe("each");
+      expect(await keepingOf(stages[1].id), "Round 2 followed the event").toBe("each");
+      expect(await keepingOf(stages[2].id), "the round with a card keeps its own").toBe("group");
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).scoreKeeping, "the event's answer was not saved").toBe("each");
+
+      await page.reload();
+      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
+      await expect(screen.scoringTile().locator("[data-scoring-answer]")).toContainText("Each player enters their own");
+      await expect(screen.scoringTile().locator("[data-scoring-exceptions] li")).toHaveCount(1);
+      await expect(screen.scoringTile().locator("[data-scoring-exceptions]")).toContainText("Round 3: This round only");
+
+    } finally {
+      await ssDropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  // N2: an event that never said, whose rounds were all set alike on the old screen. The tile calls them the answer; the press moves them.
+  test("an event that never said its answer, over rounds that all agree, moves every round and names none as staying", async ({ page, context, baseURL }, testInfo) => {
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `zz-sss-unsaid-${testInfo.project.name}`;
+    const club = await ssMakeClub(mark);
+    try {
+      const { event, stages } = await ssMakeEvent(club, "Unsaid Medal", { stages: [{}, {}, {}], players: 4, event: { playerAccess: "both", scoreEntryBy: "players", scoreKeeping: "" } });
+      await prisma.stage.updateMany({ where: { eventId: event.id }, data: { scoreKeeping: "each" } });
+      await ssSignIn(context, baseURL!, club, event.id);
+      const screen = new RoundsScreen(page);
+      await screen.open();
+      const tile = screen.scoringTile();
+      await expect(tile.locator("[data-scoring-answer]")).toContainText("Each player enters their own, every round");
+      await tile.getByRole("button", { name: "Change who keeps the card" }).click();
+      await pressRadio(tile.getByRole("radio", { name: "Organizer only (paper cards)" }));
+      await tile.getByRole("button", { name: "Save" }).click();
+      for (const st of stages) {
+        await expect.poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: st.id } })).scoreKeeping, { timeout: 15_000, message: "a round that agreed with the tile did not move" }).toBe("organizer");
+      }
+      await expect(tile.locator("[data-scoring-stayed]"), "no round stayed, so none is named").toHaveCount(0);
+      await page.reload();
+      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
+      await expect(screen.scoringTile().locator("[data-scoring-answer]")).toContainText("Organizer only (paper cards), every round");
+    } finally {
+      await ssDropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  test("an assistant reads the event's answer and is not offered the press", async ({ page, context, baseURL }, testInfo) => {
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "assistant");
+    const mark = `zz-sss-assistant-${testInfo.project.name}`;
+    const club = await ssMakeClub(mark);
+    try {
+      const { event } = await ssMakeEvent(club, "Assistant Medal", { stages: [{}, {}], players: 4, event: { playerAccess: "both", scoreEntryBy: "players", scoreKeeping: "group" } });
+      await prisma.stage.updateMany({ where: { eventId: event.id }, data: { scoreKeeping: "group" } });
+      const email = `${mark}-assistant@example.invalid`;
+      const user = await prisma.user.create({ data: { email, name: "Zz Assistant", password: "x:unusable", emailVerifiedAt: new Date() } });
+      await prisma.account.create({ data: { eventId: event.id, name: "Zz Assistant", email, role: "assistant" } });
+      await ssSignInWith(context, baseURL!, ssSessionOf(user.id), event.id);
+      const screen = new RoundsScreen(page);
+      await screen.open();
+      await expect(screen.scoringTile().locator("[data-scoring-answer]")).toContainText("One scorer per group");
+      await expect(screen.scoringTile().getByRole("button", { name: "Change who keeps the card" }), "the press is the organizer's").toHaveCount(0);
     } finally {
       await ssDropClub(mark);
     }

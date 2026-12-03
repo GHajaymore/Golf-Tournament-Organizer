@@ -74,7 +74,7 @@ const SCREENS: Record<string, { file: string; arg: RegExp }> = {
   cut: { file: "CutControl.tsx", arg: /useSaveStatus\(saving, refused\)/ },
   registration: { file: "RegistrationClient.tsx", arg: /useSaveStatus\(pending, refusalHeld\)/ },
   rounds: { file: "rounds/use-round-ctx.tsx", arg: /useSaveStatus\(pending, refusalHeld\)/ },
-  announcements: { file: "AnnouncementsClient.tsx", arg: /useSaveStatus\(pending, refusal\)/ },
+  announcements: { file: "AnnouncementsClient.tsx", arg: /useSaveStatus\(pending, refusal(\?\.error \?\? null)?\)/ },
 };
 const sourceOf = (file: string) => callers.find((c) => c.name === file)!.src;
 

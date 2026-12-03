@@ -92,6 +92,64 @@ export function scoringDefaults(shape: string | null | undefined): RoundScoring 
 }
 
 /**
+ * WHO KEEPS THE CARD, AS THE EVENT HAS SAID IT (R4b-2) — the ONE reader of `Event.scoreKeeping`.
+ *
+ * The event's answer is what a NEW round starts with. It is never read for a round that exists: every round holds
+ * its own (`roundScoring`), so changing the event's answer cannot move a round under way. A value the app does not
+ * know, or "" (never said), reads as what a new round of this shape starts with (`scoringDefaults`). Both fields
+ * REQUIRED.
+ */
+export function eventScoring(event: { scoreKeeping: string | null; shape: string | null | undefined }): ScoreKeeping {
+  const stored = (event.scoreKeeping ?? "").trim();
+  return isScoreKeeping(stored) ? stored : scoringDefaults(event.shape).scoreKeeping;
+}
+
+/**
+ * THE EVENT'S ANSWER AS IT STANDS NOW — the ONE reading the Scoring tile says and `setEventScoreKeeping` moves rounds from (R4c).
+ * A stored answer wins. An event that never said (`""`, as every event made after migration A050 starts) over rounds that ALL
+ * agree on one value reads as that value, so the tile's words and the press's "rounds that followed the old answer" are
+ * the same rounds; otherwise it is `eventScoring`'s (the shape's default). Pure; a read never writes the column.
+ */
+export function eventAnswerNow(
+  event: { scoreKeeping: string | null; shape: string | null | undefined },
+  rounds: ReadonlyArray<{ scoreKeeping: string | null; endCheck: string | null }>,
+): ScoreKeeping {
+  if (isScoreKeeping((event.scoreKeeping ?? "").trim())) return eventScoring(event);
+  const own = rounds.map((r) => roundScoring(r).scoreKeeping);
+  if (own.length > 0 && own.every((k) => k === own[0])) return own[0];
+  return eventScoring(event);
+}
+
+/**
+ * WHAT A NEW ROUND STARTS WITH, GIVEN ITS EVENT: the event's answer to who keeps the card, and the end-of-round
+ * check that follows the shape (`scoringDefaults`). Every place a Stage is created spreads this
+ * (`every-stage-create-says-its-scoring.test.ts`); the casual round overrides `scoreKeeping` with its setup's line.
+ */
+export function scoringForNewRound(event: { scoreKeeping: string | null; shape: string | null | undefined }): RoundScoring {
+  return { scoreKeeping: eventScoring(event), endCheck: scoringDefaults(event.shape).endCheck };
+}
+
+/** Whether a round keeps its card differently from the event's answer: "This round only" is drawn from it. Derived, never stored. */
+export function isRoundException(
+  event: { scoreKeeping: string | null; shape: string | null | undefined },
+  stage: { scoreKeeping: string | null; endCheck: string | null },
+): boolean {
+  return roundScoring(stage).scoreKeeping !== eventScoring(event);
+}
+
+/**
+ * WHICH ROUNDS THE EVENT'S NEW ANSWER MOVES: a round that held the event's previous answer and has no result.
+ * A round with scores keeps its own (and then reads as "This round only", which is true); a round already set apart
+ * stays as it was set. Pure; `setEventScoreKeeping` writes what this returns.
+ */
+export function roundsToMoveWith(
+  event: { scoreKeeping: string | null; shape: string | null | undefined },
+  rounds: ReadonlyArray<{ id: string; scoreKeeping: string | null; endCheck: string | null; hasResult: boolean }>,
+): string[] {
+  return rounds.filter((r) => !r.hasResult && !isRoundException(event, r)).map((r) => r.id);
+}
+
+/**
  * WHETHER A PLAYER MAY ENTER SCORES ON THIS ROUND — the one gate.
  *
  * The tournament's "staff" setting (`scoreEntryBy`) always wins: a committee-

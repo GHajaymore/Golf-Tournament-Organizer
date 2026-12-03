@@ -26,3 +26,10 @@ export function flightLabel(name: string | null | undefined, index: number): str
   if (/^[A-Za-z0-9]{1,2}$/.test(n)) return `Flight ${n}`;
   return n;
 }
+
+/** "Flight B · White tees"; just the flight's name where no tee set is known. */
+export function flightOptionLabel(label: string, teeName: string | null | undefined): string {
+  const n = (teeName ?? "").trim();
+  if (!n) return label;
+  return `${label} · ${/\btees?$/i.test(n) ? n : `${n} tees`}`;
+}

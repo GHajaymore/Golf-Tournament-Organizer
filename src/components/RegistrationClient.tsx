@@ -30,6 +30,7 @@ import {
   type EntryStanding,
 } from "@/lib/domain/entry-standing";
 import { remainingRoundsConfirm, withdrawConfirmation, type FieldChange } from "@/lib/domain/field-change";
+import { flightOptionLabel } from "@/lib/domain/flight-label";
 import { setNameWithheld } from "@/app/actions/report-settings";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { ScopeLockBanner } from "./ScopeLockBanner";
@@ -158,6 +159,8 @@ export function RegistrationClient({
   underWay = null,
   flights = [],
   remainingMissed = null,
+  missedBy = null,
+  staysRanked = false,
   unplacedFlag = "",
   placeUnplacedHere = true,
   cupTeamsHref = null,
@@ -236,9 +239,13 @@ export function RegistrationClient({
   /** The under-way banner (`fieldBanner`), shown in place of "Setup locked"; null when not under way. */
   underWay?: string[] | null;
   /** The flights a late entrant may be placed in, labelled as the field table labels them. */
-  flights?: Array<{ id: string; label: string }>;
+  flights?: Array<{ id: string; label: string; /** The tees the flight plays (`flightTeeName`), so the picker shows which flight is on which. */ tee?: string | null }>;
   /** The closed rounds a late entrant has missed while another round is left (`placementWindow`, B152-b); null when none, or none to place for. */
   remainingMissed?: readonly string[] | null;
+  /** Of those closed rounds, the ones EACH unplaced player holds no card in (B152-c, QA W2), by player id: the question names HIS rounds. */
+  missedBy?: Readonly<Record<string, readonly string[]>> | null;
+  /** A Stableford board that keeps a late entrant in its table on the rounds played: a season, or never asked (`everyRoundCounts` is false). */
+  staysRanked?: boolean;
   /** Who is in the field but in no flight, in the panel's words (`unplacedWords`); "" for nobody (J04). */
   unplacedFlag?: string;
   /** Whether an unplaced player is put in a flight on this screen (`unplacedPlacedOn`); false in a cup while Players is shown (R6). */
@@ -1019,7 +1026,7 @@ export function RegistrationClient({
                           <option value="">Choose a flight</option>
                           {flights.map((f) => (
                             <option key={f.id} value={f.id}>
-                              {f.label}
+                              {flightOptionLabel(f.label, f.tee)}
                             </option>
                           ))}
                         </select>
@@ -1037,13 +1044,13 @@ export function RegistrationClient({
                             <option value="">Choose a flight</option>
                             {flights.map((f) => (
                               <option key={f.id} value={f.id}>
-                                {f.label}
+                                {flightOptionLabel(f.label, f.tee)}
                               </option>
                             ))}
                           </select>
                           {remainingPick?.playerId === p.id && (
                             <div role="group" aria-label={`Place ${p.name} for the remaining rounds`} style={{ fontSize: 13, maxWidth: 260 }}>
-                              <p style={{ margin: "0 0 6px" }}>{remainingRoundsConfirm(p.name, remainingMissed)}</p>
+                              <p style={{ margin: "0 0 6px" }}>{remainingRoundsConfirm(p.name, remainingMissed, missedBy?.[p.id] ?? remainingMissed, staysRanked)}</p>
                               <button type="button" className="btn btn-primary touch-target" style={{ fontSize: 13 }} disabled={pending} onClick={() => place(p, remainingPick.groupId, true)}>
                                 Place for the remaining rounds
                               </button>{" "}
@@ -1647,7 +1654,7 @@ export function RegistrationClient({
               <select id={`${fid}-flight`} className="input" value={addFlightId} onChange={(e) => setAddFlightId(e.target.value)}>
                 <option value="">{addFlight === "required" ? "Choose a flight" : "No flight yet"}</option>
                 {flights.map((f) => (
-                  <option key={f.id} value={f.id}>{f.label}</option>
+                  <option key={f.id} value={f.id}>{flightOptionLabel(f.label, f.tee)}</option>
                 ))}
               </select>
             </div>

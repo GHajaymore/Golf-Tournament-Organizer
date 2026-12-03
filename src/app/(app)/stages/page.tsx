@@ -63,6 +63,9 @@ import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { shortDate } from "@/lib/domain/round-dates";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { groupsArePublished } from "@/lib/domain/group-keeping";
+import { keepsASeason } from "@/lib/domain/league-of";
+import { isStablefordRound } from "@/lib/domain/week-basis";
+import { StandingsOverCard } from "@/components/rounds/StandingsOverCard";
 
 /**
  * What a team round costs its sides in strokes, or null where the question
@@ -132,6 +135,14 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   const playingRounds = playingStages(state.stages);
   const playingCount = playingRounds.length;
   const seasonUndated = playingRounds.filter((s) => !cleanIsoDate(s.playedOn)).length;
+  // ONE COMPETITION OR A SEASON (B152-c): what the form asks from, and whether Rounds shows the saved answer (a tournament
+  // that plays more than one round of Stableford; nothing else's board changes with it).
+  const standingsAsk = {
+    saved: state.event.standingsOver,
+    seasonOnly: keepsASeason(state.event),
+    lastDay: cleanIsoDate([...playingRounds].reverse().find((s) => cleanIsoDate(s.playedOn))?.playedOn ?? ""),
+  };
+  const standingsShown = playingCount > 1 && playingRounds.some((s) => isStablefordRound(s.scoringBasis, s.format));
   /**
    * Whether the event's Scoring can rank what these rounds produce.
    *
@@ -474,6 +485,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           allowanceSources,
           inheritedTees,
           eventScoring: { scoreEntryBy: settingsOf(state.event).scoreEntryBy as string },
+          // The event's own answer, from the row `loadEventState` already holds (no second query); the tile reads it through `eventScoring`.
+          eventKeeping: { scoreKeeping: state.event.scoreKeeping, shape: state.event.shape },
           lock: {
             locks: rounds.locks,
             correction: rounds.correction,
@@ -745,6 +758,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         }}
         flightCount={state.groups.length}
         confirmedCount={state.confirmed.length}
+        standingsOver={standingsAsk}
       />
         );
         // The same facts, drawn by the redesigned screen while its key is shown; otherwise today's screen, unchanged.
@@ -752,6 +766,16 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         const roundsProps: ComponentProps<typeof StagesClient> = roundsEl.props;
         return screenExtras ? <RoundsScreen {...roundsProps} {...screenExtras} /> : <StagesClient {...roundsProps} />;
       })()}
+      {/* ONE COMPETITION OR A SEASON (B152-c): the saved answer, shown once the tournament plays more than one round of
+          Stableford, and changed here under the `rounds` scope (`setStandingsOver`). */}
+      {standingsShown && (
+        <StandingsOverCard
+          saved={state.event.standingsOver}
+          seasonOnly={standingsAsk.seasonOnly}
+          locked={locked}
+          someRoundClosed={state.stages.some((s) => s.closedAt !== null)}
+        />
+      )}
       {/* The other half of the placement decision above: offered after the
           rounds once there are rounds, so it stays available without leading. */}
       {!locked && stages.length > 0 && describeTournament}

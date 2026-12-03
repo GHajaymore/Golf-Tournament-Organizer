@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 import { expectScopeLock, LOCKED_COMPLETED, LOCKED_LIVE } from "./expect-tournament-locks";
+import { openDisclosure } from "./console/index";
 
 /**
  * WHAT THE TOURNAMENT SAYS, ASKED OF EVERY PANEL THAT SAYS IT (state machine
@@ -110,7 +111,7 @@ export async function expectTournamentSays(page: Page, says: TournamentSays): Pr
     if (says.nextAction === END_EARLY) {
       const more = card.getByRole("button", { name: "More actions", exact: true });
       await expect(more, "the card has no More to end the event early").toBeVisible();
-      if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+      await openDisclosure(more);
     }
     const action = card.getByRole("button", { name: says.nextAction }).or(card.getByRole("link", { name: says.nextAction })).first();
     await expect(action, `the next action is not "${says.nextAction}"`).toBeVisible();

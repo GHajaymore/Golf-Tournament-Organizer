@@ -4,6 +4,7 @@ import { playScratch } from "./round-basis";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { makeBoardPublic, readPublicBoard } from "./public-board";
 import { expectLaunched } from "./end-early";
+import { openDisclosure } from "./console/index";
 
 /**
  * A 36-HOLE CLUB CHAMPIONSHIP WITH A CUT, RUN FROM NOTHING.
@@ -86,7 +87,7 @@ async function finish(page: Page, round: string) {
   await open(page, "/stages", page.getByRole("button", { name: new RegExp(`^${round} · Stroke Play Round`) }));
   const header = page.getByRole("button", { name: new RegExp(`^${round} · Stroke Play Round`) });
   const box = page.getByRole("checkbox", { name: /^This round is finished/ });
-  if (!(await box.isVisible()) || (await header.getAttribute("aria-expanded")) !== "true") await header.click();
+  await openDisclosure(header);
   // Ticked by the server's answer, not the click: one more round says
   // "Closed" when it is done (an earlier round already closed says it too).
   const closedNotes = page.getByText(/Closed\. Untick it/);
@@ -170,13 +171,13 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
       await expect(async () => {
         await open(page, "/stages", page.getByRole("button", { name: new RegExp(`^${round} · Stroke Play Round`) }));
         const head = page.getByRole("button", { name: new RegExp(`^${round} · Stroke Play Round`) });
-        if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+        await openDisclosure(head);
         await expect(gross(round).locator("input")).toBeChecked();
       }).toPass({ timeout: 20_000 });
     }
     // Round 1 open again: the cut is set on it.
     const r1 = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
-    if ((await r1.getAttribute("aria-expanded")) !== "true") await r1.click();
+    await openDisclosure(r1);
 
     // Set on Round 1, where the round that decides it is.
     const cutBox = page.getByRole("checkbox", { name: "Cut the field for Round 2" });
@@ -208,7 +209,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     // Cedar both through on the tie, not a play-off nobody is going to hold.
     // It said "Tied for the last place — play-off to decide" beside both and
     // quoted the last place on NET in a gross championship, until 2026-10-04.
-    await open(page, "/leaderboard");
+    await open(page, "/leaderboard", page.getByText(/The cut is at 72/).first());
     const before = await page.locator("main").innerText();
     expect(before, `the board promises a play-off the cut will not hold:\n${before}`).not.toMatch(/play-off/i);
     // Briar and Cedar are BOTH on 72 and both go through: the line is named,
@@ -225,11 +226,11 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     await open(page, "/stages", page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ }));
     const header = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
     const box = page.getByRole("checkbox", { name: /^This round is finished/ });
-    if (!(await box.isVisible()) || (await header.getAttribute("aria-expanded")) !== "true") await header.click();
+    await openDisclosure(header);
     await box.click();
     await expect(page.getByText(/5 cards need your approval\. Closing Round 1 makes the cut/)).toBeVisible({ timeout: 20_000 });
     await expect(box).not.toBeChecked();
-    await open(page, "/dashboard");
+    await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: "Tournament dashboard" }));
     await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
   });
 
@@ -253,7 +254,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     await cut.getByRole("button", { name: /Approve the cut/ }).click();
     await cut.getByRole("button", { name: /Make the cut/ }).click();
     await expect(async () => {
-      await open(page, "/dashboard");
+      await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: "Tournament dashboard" }));
       await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
     }).toPass({ timeout: 20_000 });
   });
@@ -283,7 +284,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
   });
 
   await test.step("the 36-hole board", async () => {
-    await open(page, "/leaderboard");
+    await open(page, "/leaderboard", page.getByText("Missed the cut after Round 1").first());
     const board = await page.locator("main").innerText();
     const made = FIELD.filter((f) => f.r2 !== undefined)
       .map((f) => ({ ...f, total: 2 * PAR + f.r1 + f.r2! }))

@@ -94,7 +94,7 @@
     "@capacitor/ios": "^8.5.0",
     "@eslint/eslintrc": "^3.3.6",
     "@phosphor-icons/core": "^2.1.1",
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "^1.65.1",
     "@stryker-mutator/core": "10.0.0",
     "@stryker-mutator/vitest-runner": "10.0.0",
     "@types/node": "^22.10.7",

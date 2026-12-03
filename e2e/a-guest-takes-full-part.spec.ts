@@ -2,6 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Browser, type TestIn
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession, dayIn, NAMES, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 import { CODE_WORDS } from "../src/lib/domain/code-shape";
+import { openDisclosure } from "./console/index";
 
 /**
  * A GUEST TAKES FULL PART, WITH NO EMAIL AND NO APP (J39/J40 PR 1; Ajay, 7 Nov).
@@ -55,7 +56,7 @@ async function openEntries(page: Page) {
 async function openPanel(page: Page) {
   const button = page.getByRole("button", { name: `Player link for ${GUEST}`, exact: true });
   await button.scrollIntoViewIfNeeded();
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  await openDisclosure(button);
   const panel = page.locator("[data-player-link]");
   await expect(panel.getByTestId("player-link-status")).not.toHaveText("Checking…", { timeout: 20_000 });
   return panel;
@@ -186,6 +187,7 @@ test.describe("a guest takes full part by a player link", () => {
     const suspendedBanner = a.getByRole("alert").filter({ hasText: "Play is suspended" });
     await a.goto(`/me?bust=${Date.now()}`);
     await a.waitForLoadState("networkidle").catch(() => {});
+    await expect(a.getByTestId("guest-event"), "the guest's Today has not drawn its event line").toHaveText(`${MARK} Spring Outing`);
     await expect(suspendedBanner, "CONTROL: told play is suspended before anybody suspended it").toHaveCount(0);
     try {
       await deskPage.goto(`/dashboard?bust=${Date.now()}`);

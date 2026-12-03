@@ -56,7 +56,7 @@ test("after 'Use a different code' the box is empty, and a code typed key by key
   try {
     watchPageErrors(page, errors);
     await page.goto("/play");
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.getByLabel("Your code")).toBeVisible();
     // The box by its label: the code screen is a real form that posts with no
     // script, so React draws hidden inputs ahead of it, and the first input in
     // `main` is not the one a thumb types into.

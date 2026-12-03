@@ -73,6 +73,14 @@ export interface ScopeLockSays {
   wayOut: "correction" | { says: string; href: string };
 }
 
+/** The h1 each screen `expectScopeLock` visits draws (the words of its page title, as locked-setup-refuses-in-words.spec.ts holds them). */
+const SCREEN_HEADING: Record<string, RegExp> = {
+  "/event": /^Tournament details$/,
+  "/stages": /^Rounds & formats$/,
+  "/registration": /^Entries$/,
+  "/grouping": /^Flights$/,
+};
+
 /**
  * The screen at `path` (`/stages`, `/event`, `/registration`, `/grouping`) says
  * this lock on its banner — or, for `null`, draws no "Locked" banner at all.
@@ -82,6 +90,8 @@ export async function expectScopeLock(page: Page, path: string, says: ScopeLockS
   await page.waitForLoadState("networkidle").catch(() => {});
   // The screen itself first: a count of nothing on a page that has not drawn is not an answer.
   await expect(page.locator("main h1").first(), `${path} did not draw`).toBeVisible({ timeout: 30_000 });
+  // And its OWN heading, so the answer below is asked of the screen that was asked for, not of any page with an h1.
+  await expect(page.getByRole("heading", { level: 1, name: SCREEN_HEADING[path] ?? /./ }), `${path} did not draw its own heading`).toBeVisible({ timeout: 30_000 });
   const banner = page.getByRole("region", { name: "Locked", exact: true });
   if (says === null) {
     await expect(banner, `${path} says something is locked`).toHaveCount(0);

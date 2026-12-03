@@ -31,7 +31,7 @@ import {
   type TournamentFacts,
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
-import { isAttendanceMode, tracksPerRound } from "../domain/attendance";
+import { leagueOf } from "../domain/league-of";
 import { generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
@@ -169,13 +169,8 @@ export async function setupSideFactsFor(eventId: string): Promise<SetupSideFacts
   return (await readOne(eventId))?.facts ?? null;
 }
 
-/**
- * THE ORGANIZER MADE IT A LEAGUE — its kind, its league table or its weekly
- * sign-up (PR 3). One spelling, read by the full batch and by `lockFactsFor`.
- */
-export function leagueOf(e: { playKind: string; leaguePoints: string; attendanceMode: string }): boolean {
-  return e.playKind === "league" || e.leaguePoints.trim() !== "" || (isAttendanceMode(e.attendanceMode) && tracksPerRound(e.attendanceMode));
-}
+/** THE ORGANIZER MADE IT A LEAGUE: the one spelling lives in `domain/league-of.ts` (B152-c); re-exported for its callers. */
+export { leagueOf };
 
 /**
  * THE FACTS A LOCK IS DECIDED ON, READ NARROWLY (PR 5b; the panel's cost ruling
@@ -576,4 +571,27 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },
   };
+}
+
+/**
+ * WHICH ROUNDS HAVE A RESULT, read for one event: the ids `roundsWithResultsFrom` finds (the one rule: a card, a hole,
+ * a forfeit, a recorded bracket winner). Asked when the event's answer to "who keeps the card" is changed, to leave a
+ * round with scores alone (`setEventScoreKeeping`). Not read on a screen's every load.
+ */
+export async function roundsWithResultIn(eventId: string): Promise<Set<string>> {
+  const [stages, cards, teamCards, matches, bracketWinners] = await Promise.all([
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true } }),
+    prisma.scorecard.findMany({ where: { eventId }, select: { stageId: true } }),
+    prisma.teamScorecard.groupBy({ by: ["stageId"], where: { eventId } }),
+    prisma.match.findMany({
+      where: { eventId },
+      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
+    }),
+    prisma.bracketWinner.count({ where: { eventId } }),
+  ]);
+  const matchCards = await prisma.matchScorecard.findMany({
+    where: { matchId: { in: matches.map((m) => m.id) } },
+    select: { eventId: true, matchId: true, slot: true, strokes: true },
+  });
+  return roundsWithResultsFrom({ stages, cards: [...cards, ...teamCards], matchCards, matches, bracketWinners });
 }

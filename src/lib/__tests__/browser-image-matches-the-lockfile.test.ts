@@ -14,7 +14,7 @@ import { jobsOf } from "./workflow-jobs";
  * guarantee pinned here, not the expression: EVERY JOB that names the image names exactly the
  * locked version, pins a digest, runs as user 1001 (Firefox refuses to start as root when $HOME is
  * owned by the runner's uid 1001) and reaches its database through the setup action's forwarder.
- * (package.json says `^1.62.1`, so a bump of the lockfile alone would otherwise drift.)
+ * (package.json says `^1.65.1`, so a bump of the lockfile alone would otherwise drift.)
  */
 
 const WORKFLOWS = readdirSync(".github/workflows").filter((f) => /\.ya?ml$/.test(f));

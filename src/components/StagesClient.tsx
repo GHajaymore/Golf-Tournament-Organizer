@@ -1,5 +1,5 @@
 "use client";
-import { AddRoundPanel } from "@/components/rounds/AddRoundPanel";
+import { AddRoundPanel, type StandingsAsk } from "@/components/rounds/AddRoundPanel";
 import { RoundCardProps, useRoundCtx } from "@/components/rounds/use-round-ctx";
 import { BASIS_CHOICES, SetupLocked, ServerToday, Launched, SettingsGroup } from "@/components/rounds/shared";
 import { DrawRound } from "@/components/rounds/DrawRound";
@@ -849,6 +849,7 @@ export function StagesClient({
   courseDay = null,
   strokesBand = [],
   onTheDayHere = true,
+  standingsOver,
 }: {
   /**
    * Whether each round draws its "On the day" group, the tick that closes it and the scoring window (R12). The page says it,
@@ -862,6 +863,8 @@ export function StagesClient({
    * the band at the top (`NeedsStrokesBand`). Empty for anybody who may not give strokes.
    */
   strokesBand?: BandRound[];
+  /** B152-c: the saved answer to "one competition or a season", whether the event keeps a league table, and the last round's day; the add-rounds form asks from it. */
+  standingsOver?: StandingsAsk;
   /** Step 2: each round's golf facts, worked out on the server from what is stored (timeline only). */
   roundFacts?: Record<string, RoundFacts> | null;
   /**
@@ -1086,7 +1089,7 @@ export function StagesClient({
         </div>
       )}
 
-      <AddRoundPanel redesign={false} roundCount={stages.length} onAdded={(id) => { setOpenRound(id); setJustAdded(id); }} />
+      <AddRoundPanel redesign={false} roundCount={stages.length} standingsOver={standingsOver} onAdded={(id) => { setOpenRound(id); setJustAdded(id); }} />
     </div>
     </SetupLocked.Provider>
     </Launched.Provider>
