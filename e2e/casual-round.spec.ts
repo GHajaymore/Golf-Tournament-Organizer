@@ -182,7 +182,6 @@ async function scoreHoles(page: Page, toPar: (hole: number, card: number) => num
 async function roundScreen(page: Page) {
   await page.goto(`/dashboard?bust=${Date.now()}`);
   await page.waitForURL(/\/entry/, { timeout: 30_000 });
-  await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { level: 1, name: "The round" }), "the round screen has not drawn its heading").toBeVisible();
   const text = await page.locator("main").innerText();
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -553,7 +552,6 @@ test.describe("a casual round at the course", () => {
     await scoreHoles(page, (hole, card) => ((hole === 3 && card === 0) || (hole === 10 && card === 1) ? -1 : 0));
 
     await page.goto(`/group-games?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
     await expect(page.getByText(/10 skins actually won/).first(), "the money page has not drawn its skins line").toBeVisible();
     const text = await page.locator("main").innerText();
     expect(text, "the pot is still provisional with every card in").not.toMatch(/Provisional/);
@@ -958,7 +956,7 @@ test.describe("a casual round at the course", () => {
      */
     await setUp(page, "Stroke Play", true, [ANN, BEA, CAT], { game: "Skins", stake: "2,50" }, ["12,4", "8", "+1,5"]);
     await page.goto(`/group-games?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle");
+    await expect(page.getByText(/3 × \$2\.50/).first()).toBeVisible();
     const text = await page.locator("main").innerText();
     expect(text, `a stake typed 2,50 is not two fifty a head:\n${text.slice(0, 600)}`).toMatch(/3 × \$2\.50 = \$7\.50/);
 
