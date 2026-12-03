@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, CARD_PARS, dayIn, addDays } from "./rounds-fixture";
 import { pressRadio } from "./press-radio";
+import { innerTextsOf } from "./firefox-two-worlds";
 import { RoundsScreen } from "./console/rounds";
 
 /**
@@ -81,7 +82,7 @@ test("the timeline guides: the next thing first with its consequence, opened in 
     await expect(launch, "the lead is not the machine's next action").toHaveAttribute("aria-disabled", "true");
     await expect(lead, "the refusal is not said in the lead").toContainText("This tournament has no dates");
     await expect(lead.getByRole("link", { name: "Open Tournament details" })).toHaveAttribute("href", "/event");
-    const words = (await needs.locator(".rt-need-rest .rt-need-words").allInnerTexts()).filter((w) => w.startsWith("Round"));
+    const words = (await innerTextsOf(needs.locator(".rt-need-rest .rt-need-words"))).filter((w) => w.startsWith("Round"));
     expect(words, "Needs you is not in the order a round is set up").toEqual([
       "Round 2 has no tee times — players cannot see when they start.",
       "Round 3 has no date — players cannot see when they play.",
@@ -120,7 +121,7 @@ test("the timeline guides: the next thing first with its consequence, opened in 
     await expect(panel.locator(".rt-effect")).toContainText("8 players; no tee times yet");
     // The four golf sections, numbered, each saying what it decides.
     await expect(panel.locator(".rt-sect-title")).toHaveText(["Date & course", "Format & scoring", "Groups & pairings", "Extra rules"]);
-    for (const line of await panel.locator(".rt-sect-decides").allInnerTexts()) {
+    for (const line of await innerTextsOf(panel.locator(".rt-sect-decides"))) {
       expect(line.split(/\s+/).length, `a decides-line over 20 words: ${line}`).toBeLessThanOrEqual(20);
     }
     // The course as a scorecard: every hole of the card, par 3s and 5s marked.
