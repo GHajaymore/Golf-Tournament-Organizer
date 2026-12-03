@@ -64,7 +64,6 @@ const THE_OPENERS = "e2e/console/index.ts";
  * when converted, a count falls when a copy goes, nothing is added.
  */
 export const EXEMPT: Readonly<Record<string, { reads: number; why: string }>> = {
-  "e2e/expect-tournament-locks.ts": { reads: 1, why: "its bare landmark wait sits in the #1294 ratchet; converting lowers that ALLOWED entry (B168's guard file), so convert with it" },
   "e2e/player-journey.spec.ts": { reads: 1, why: "an open PR edits this spec; convert it once that PR merges" },
   "e2e/stages-scoring-setup.spec.ts": { reads: 2, why: "an open PR edits this spec; convert it once that PR merges" },
 };

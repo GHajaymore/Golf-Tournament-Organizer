@@ -150,6 +150,10 @@ async function unreadableText(page: Page): Promise<Unreadable[]> {
     await style.evaluate((s) => (s as Element).remove());
     out.push(...(await gradeSlice(page, painted, bare, top, 3000)));
     if (top + 3000 >= height) break;
+    // scrollY can be fractional while scrollHeight is rounded (Firefox 159: 27947.816 + 3000 < 30948), so the sum
+    // above never fires. A browser that stopped short of `want` is at the bottom: this slice was the last.
+    if (top < want - 1) break;
+    if (want > height + 3000) throw new Error(`landing-legible: scrolled to ${want}, past a page ${height}px tall, and never reached the end`);
   }
   // Nothing skipped in silence: a box too tall for any slice is a finding too.
   const missed = await page.evaluate(() =>

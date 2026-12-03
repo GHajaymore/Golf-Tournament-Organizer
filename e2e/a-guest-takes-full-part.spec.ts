@@ -232,6 +232,7 @@ test.describe("a guest takes full part by a player link", () => {
     await b.getByRole("button", { name: "Forget", exact: true }).click();
     await b.waitForURL(/\/p$/, { timeout: 30_000 });
     await b.goto(`/me?bust=${Date.now()}`);
+    await expect(b.getByRole("navigation", { name: "Tournament" }).getByText(`${MARK} Monday Medal`).first(), "the member's own /me has not drawn its tournament switcher").toBeAttached();
     await expect(b.getByTestId("player-view-switch")).toHaveCount(0);
     await expect(b.getByTestId("guest-event")).toHaveCount(0);
     await phoneB.close();

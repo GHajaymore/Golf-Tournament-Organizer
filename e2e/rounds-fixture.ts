@@ -210,7 +210,6 @@ export const sessionOf = (userId: string) => sign(signedInNow(userId));
 
 export async function gotoStages(page: Page) {
   await page.goto(`/stages?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
   await expect(page.locator("main h1")).toBeVisible();
 }
 
