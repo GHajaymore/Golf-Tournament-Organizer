@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { inViewOnceSettled } from "./refusal-in-view";
 import * as rf from "./rounds-fixture";
 import { PrizesScreen } from "./console/prizes";
 import { MoneyScreen } from "./console/money";
@@ -109,6 +110,8 @@ test("one prize per player: ticked, the net refused to the gross winner beside t
   const refused = page.getByRole("alert").filter({ hasText: `${grossName} already has ${GROSS}. This tournament gives one prize per player — choose the next player.` });
   await expect(refused, "the second placing prize was not refused in words").toBeVisible({ timeout: 20_000 });
   await expect(refused, "the refusal is not on the screen of the person who chose").toBeInViewport();
+  // B177-c: and still there once the screen has settled.
+  expect(await inViewOnceSettled(refused), "the refusal left the screen once the page settled").toBe(true);
   expect(await gapBetween(refused, picker(NET)), "the refusal is not said beside the Best net picker").toBeLessThanOrEqual(200);
   expect((await line(NET))?.winnerId, "the refused award was stored").toBeNull();
   await expect(picker(NET), "the picker shows a winner the server refused").toHaveValue("");

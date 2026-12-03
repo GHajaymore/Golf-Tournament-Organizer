@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { test, expect, type Locator } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 
 /**
@@ -669,6 +670,8 @@ test("a secretary runs a four-club league from its first week to its champion, a
       const refused = decision.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: /Locked because the tournament is completed\..* to record a play-off result\./ });
       await expect(refused, "the refusal was not said beside the play-off press").toBeVisible({ timeout: 20_000 });
       await expect(refused, "the refusal was said off screen").toBeInViewport();
+      // B177-c: the play-off decision (PlayoffDecision) is a bringIntoView site the lock refresh can push down; asked again once the banner is drawn.
+      expect(await inViewOnceTheLockIsDrawn(refused), "the play-off refusal is neither in view nor ended at the Locked banner once it is drawn").toMatch(RIGHT_ENDS);
       expect((await prisma.leaguePlayoffHole.findFirstOrThrow({ where: { stageId: weeks[3] } })).winnerId, "a completed league's play-off winner was changed").toBe(clubs[Y].id);
       expect(await prisma.leaguePlayoffHole.count({ where: { stageId: weeks[3] } }), "a second play-off row was written").toBe(1);
       await page.reload();

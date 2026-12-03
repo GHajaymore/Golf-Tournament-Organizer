@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { savedBeforeReload } from "./save-settled";
+import { inViewOnceSettled } from "./refusal-in-view";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { consoleUrl } from "../src/lib/console-url";
@@ -259,6 +260,70 @@ test.describe("@redesign", () => {
       expect(errors, "a screen threw").toEqual([]);
     } finally {
       await closeAll(secretary, helper);
+      await dropClub(mark);
+    }
+  });
+
+  /**
+   * THE REFUSAL STAYS IN VIEW WHEN THE CARDS ARRIVE LATE (B177-c; QA ruling G738-1, gap 1).
+   *
+   * Journey: the only organizer of a tournament, on a short screen, tries to make themselves a player on Staff & access. The
+   * screen refuses in words under the button (AccessClient's `bringIntoView` refusal). THEN the cards above the helpers' list
+   * mount, as they do when the screen is redrawn with mail trouble to report ("N emails were refused"), and push the refusal
+   * down: the fault train 15's `tournament-access.spec.ts` line 230 met on CI when the press landed before the cards had
+   * mounted. Here the cards are held until the refusal is said and then let in on purpose, so the order is the same every run
+   * and not a matter of timing: the press is made with the button at the bottom edge of a 560 px screen (the refusal opens
+   * below the fold and is brought in), a mail-trouble row is written for the club, and the screen is redrawn the way the app
+   * redraws itself (`router.refresh()`). Once the cards are visible and the beat has passed, the refusal is on screen.
+   *
+   * Nothing is locked, so no banner is waited on: the positive waits are the refusal, then the card.
+   */
+  test("the only organizer's refusal is still in view after a card mounts above it", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    const mark = `zz-b177c-access-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const device = testInfo.project.use;
+    const secretary = await browser.newContext({ ...device, baseURL, storageState: undefined });
+    try {
+      const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
+      const owner = await prisma.user.findUniqueOrThrow({ where: { id: club.userId } });
+      const ownerAccount = await prisma.account.create({ data: { eventId: event.id, email: owner.email, name: owner.name, role: "admin" } });
+      await signIn(secretary, baseURL!, club, event.id);
+      const desk = await secretary.newPage();
+      watchPageErrors(desk, errors, "secretary");
+      // A short screen at the project's own width: the refusal and the card cannot both fit above the fold.
+      await desk.setViewportSize({ width: desk.viewportSize()?.width ?? 1280, height: 560 });
+      await openStaffAndAccess(desk);
+      const section = await openAccessSection(desk, "event");
+      const own = section.locator("tr", { hasText: owner.email });
+      await expect(own.locator("label.seg-opt", { hasText: /^s*Players*$/ }), "the organizer's row has not drawn its role choice").toBeVisible();
+      await expect(desk.getByText(/emails? (was|were) (refused|not delivered)/), "CONTROL: a mail card is drawn before the press").toHaveCount(0);
+      await own.locator("label.seg-opt", { hasText: /^s*Players*$/ }).click();
+      const yes = own.getByRole("button", { name: /^Yes — make / });
+      await expect(yes, "the confirm button is not ready to press").toBeEnabled();
+      // The button at the bottom edge of the screen: what the refusal opens under it starts below the fold.
+      await yes.evaluate((el) => el.scrollIntoView({ block: "end" }));
+      await yes.click();
+      const refusal = section.getByText(/This is the only .+ on this event — promote someone else first./);
+      await expect(refusal, "the refusal is not said in words").toBeVisible({ timeout: 20_000 });
+
+      // The cards arrive late: written now, the screen redrawn the way the app redraws itself.
+      await prisma.emailFailure.create({ data: { organizationId: club.orgId, kind: "registration", reason: "quota", toEmail: `${mark}-late@example.invalid`, toName: "Zz Late" } });
+      await desk.evaluate(() => {
+        const next = (window as unknown as { next?: { router?: { refresh: () => void } } }).next;
+        if (!next?.router) throw new Error("the app router is not on window.next: the screen cannot be redrawn from here");
+        next.router.refresh();
+      });
+      const card = desk.getByText(/refused — the mail allowance is used up/);
+      await expect(card, "the late card did not mount above the helpers' list").toBeVisible({ timeout: 20_000 });
+      await expect(refusal, "the redraw replaced the refusal instead of leaving it said").toBeVisible();
+      expect(await inViewOnceSettled(refusal), "the refusal was pushed off screen by the card that mounted above it and not brought back").toBe(true);
+      expect((await prisma.account.findUniqueOrThrow({ where: { id: ownerAccount.id } })).role, "the only organizer was made a player").toBe("admin");
+      expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(secretary);
+      await prisma.emailFailure.deleteMany({ where: { organizationId: club.orgId } });
       await dropClub(mark);
     }
   });

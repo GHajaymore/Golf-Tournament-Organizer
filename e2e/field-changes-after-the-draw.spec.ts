@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, NAMES, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { inViewOnceSettled } from "./refusal-in-view";
 
 /**
  * A LATE ENTRANT AFTER THE DRAW, BY FAMILY — the upstream-change rules for the
@@ -191,5 +192,65 @@ test("a knockout refuses a late entrant once drawn, and takes them as a reserve 
     expect(errors, "the page threw").toEqual([]);
   } finally {
     await context.close();
+  }
+});
+
+/**
+ * A HANDICAP THAT IS NO NUMBER IS REFUSED WHERE THE PRESS WAS, AND STAYS IN VIEW (B177-c; RegistrationClient's two
+ * `bringIntoView` refusals: the Add form's, and the one under a player's row).
+ *
+ * Journey: the secretary at the desk, on a phone or a laptop, types a handicap the way nobody writes one ("abc"):
+ * in the Add form beside the name of a late entrant, and in a player's own box in the field table. Each is refused
+ * in the organizer's words under the press, in an alert, nothing is written, and once the screen has settled the
+ * refusal is still on screen. A refusal said and then left below the fold is a refusal nobody read.
+ *
+ * Neither draws a "Locked" banner (a handicap is not behind the setup lock), so the settled question is asked of
+ * the refusal itself (`inViewOnceSettled`) after it is visible. The row's box is the table's, drawn at laptop width
+ * only (a phone draws the field as a list with its own handler), so the row is walked on the desktop project and
+ * the Add form on both. Reach not covered here: the lock-refresh path of these two sites (neither asks a lock).
+ */
+test("a handicap that is no number is refused under the press, in view once the screen settles, and nothing is written", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const mark = `${MARK}-hcp-${testInfo.project.name}`;
+  const mine = await makeClub(mark);
+  const made = await makeEvent(mine, "Spring Medal", { status: "live", stages: [{}], players: 3 });
+  const eventId = made.event.id;
+  const first = made.players[0];
+  const WORDS = "Enter the handicap as a number, like 12.4 — or +2.4 for a plus handicap.";
+  const errors: string[] = [];
+  const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+  await signIn(context, baseURL!, mine, eventId);
+  try {
+    const desk = await context.newPage();
+    watchPageErrors(desk, errors, "organizer");
+    await entries(desk);
+    const before = await prisma.player.count({ where: { eventId } });
+
+    // ── the Add form: a name and a handicap that is no number ───────────────
+    await desk.getByLabel("Player name").fill("Zz Handicap Probe");
+    await desk.getByLabel("Handicap", { exact: true }).fill("abc");
+    const add = desk.getByRole("button", { name: "Add late entry" });
+    await expect(add, "the Add button is not ready to press").toBeEnabled();
+    await add.click();
+    const formRefusal = desk.getByRole("alert").filter({ hasText: WORDS }).locator("visible=true").first();
+    await expect(formRefusal, "the Add form's handicap refusal was not said").toBeVisible({ timeout: 20_000 });
+    expect(await inViewOnceSettled(formRefusal), "the Add form's refusal left the screen once the page settled").toBe(true);
+    expect(await prisma.player.count({ where: { eventId } }), "a refused add wrote a player").toBe(before);
+
+    // ── a player's own box in the field table (laptop width) ────────────────
+    if (testInfo.project.name === "desktop") {
+      const box = desk.getByLabel(`Handicap for ${first.name}`).locator("visible=true").first();
+      await expect(box, "the player's handicap box is not drawn").toBeEnabled();
+      await box.fill("abc");
+      await box.press("Tab");
+      const rowRefusal = desk.getByRole("alert").filter({ hasText: `${first.name}: ${WORDS}` }).locator("visible=true").first();
+      await expect(rowRefusal, "the row's handicap refusal was not said").toBeVisible({ timeout: 20_000 });
+      expect(await inViewOnceSettled(rowRefusal), "the row's refusal left the screen once the page settled").toBe(true);
+      expect((await prisma.player.findUniqueOrThrow({ where: { id: first.id } })).handicap, "a refused handicap was stored").toBe(first.handicap);
+    }
+    expect(errors, "the page threw").toEqual([]);
+  } finally {
+    await context.close();
+    await dropClub(mark);
   }
 });

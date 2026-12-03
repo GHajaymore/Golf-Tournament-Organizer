@@ -12,6 +12,7 @@ import { ScoreEntryPage } from "./console/scoreEntry";
 import { LeaderboardPage } from "./console/leaderboard";
 import { consoleUrl as previewUrl } from "../src/lib/console-url";
 import { watchPageErrors } from "./page-errors";
+import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
 
 const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8"));
 const league = data.league as {
@@ -340,6 +341,8 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       const said = page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: REFUSED });
       await expect(said, "the refusal was not said beside Nominate").toBeVisible({ timeout: 20_000 });
       await expect(said, "the refusal was said off screen").toBeInViewport();
+      // B177-c: that passes before the Locked banner is drawn above it; asked again once it is.
+      expect(await inViewOnceTheLockIsDrawn(said), "the refusal is neither in view nor ended at the Locked banner once it is drawn").toMatch(RIGHT_ENDS);
       await expect(banner(page), "the screen did not catch up with the lock").toContainText("Locked because the tournament is completed.", { timeout: 20_000 });
       await expect(banner(page).getByRole("link", { name: "Reopen it on the dashboard" }), "Reopen is not offered on the banner").toBeVisible();
       await expect(page.getByRole("button", { name: /Nominate pair/ }).first(), "Nominate stayed live").toBeDisabled();
