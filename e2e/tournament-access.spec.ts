@@ -297,15 +297,15 @@ test.describe("@redesign", () => {
       await openStaffAndAccess(desk);
       const section = await openAccessSection(desk, "event");
       const own = section.locator("tr", { hasText: owner.email });
-      await expect(own.locator("label.seg-opt", { hasText: /^s*Players*$/ }), "the organizer's row has not drawn its role choice").toBeVisible();
+      await expect(own.locator("label.seg-opt", { hasText: /^\s*Player\s*$/ }), "the organizer's row has not drawn its role choice").toBeVisible();
       await expect(desk.getByText(/emails? (was|were) (refused|not delivered)/), "CONTROL: a mail card is drawn before the press").toHaveCount(0);
-      await own.locator("label.seg-opt", { hasText: /^s*Players*$/ }).click();
+      await own.locator("label.seg-opt", { hasText: /^\s*Player\s*$/ }).click();
       const yes = own.getByRole("button", { name: /^Yes — make / });
       await expect(yes, "the confirm button is not ready to press").toBeEnabled();
       // The button at the bottom edge of the screen: what the refusal opens under it starts below the fold.
       await yes.evaluate((el) => el.scrollIntoView({ block: "end" }));
       await yes.click();
-      const refusal = section.getByText(/This is the only .+ on this event — promote someone else first./);
+      const refusal = section.getByText(/This is the only .+ on this event — promote someone else first\./);
       await expect(refusal, "the refusal is not said in words").toBeVisible({ timeout: 20_000 });
 
       // The cards arrive late: written now, the screen redrawn the way the app redraws itself.
