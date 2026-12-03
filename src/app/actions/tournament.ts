@@ -291,7 +291,11 @@ async function adminForAccessPress(shownEventId: unknown): Promise<{ eventId: st
   }
   if (session.role !== "admin") return { error: ACCESS_STALE_WORDS };
   try {
-    return { eventId: await requireAdminEvent() };
+    // requireAdminEvent reads the session again (uncached): the tournament it answers is the one every write
+    // below is scoped to, so it too must be the one on screen (B184 gate 1, should-fix).
+    const eventId = await requireAdminEvent();
+    if (eventId !== shownEventId) return { error: ACCESS_WRONG_EVENT_WORDS };
+    return { eventId };
   } catch (e) {
     const refused = archiveRefusalOf(e);
     if (refused) return { error: refused };
