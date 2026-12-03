@@ -164,6 +164,7 @@ test("a member leaves a club that added them, and keeps the tournament they ente
     await page.goto(bust("/me"));
     await page.waitForLoadState("networkidle").catch(() => {});
     expect(new URL(page.url()).pathname, "leaving the club took her out of a tournament she had entered").toBe("/me");
+    await expect(page.getByRole("navigation", { name: "Tournament" }).getByText(club.landing.name).first(), "her /me has not drawn the tournament she is in").toBeAttached();
     await expect(page.getByText(/You aren.t entered|not in this tournament/i)).toHaveCount(0);
 
     // And the club's list AFTER: she is still a person it can see — she is in its tournaments — with
