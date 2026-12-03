@@ -7,6 +7,19 @@ import { isStablefordRound } from "./week-basis";
 export type ClosingKind = "stroke" | "points" | "match";
 
 /**
+ * IS THIS ROUND PLAYED AS MATCHES: the one answer (B142, B148), asked of the STAGE and never of whether fixtures are
+ * drawn yet (arranged is not happened; the kind of a round is how it is played). A knockout is match play though
+ * `matchKeptBy` answers null for it; any other round is asked of `matchKeptBy`, whose null-or-not depends on the type
+ * and format alone. The status track (`StatusRound.kind`) and `closingKind` both call this.
+ */
+export function playedAsMatches(stage: { type: string; format: string }): boolean {
+  return (
+    isKnockoutRound(stage.type) ||
+    matchKeptBy({ type: stage.type, format: stage.format, scoreInput: null, matchKeptBy: null }) !== null
+  );
+}
+
+/**
  * WHICH WORDS A ROUND'S CLOSE SECTION SPEAKS — decided from how the round is PLAYED, never from the format's engine.
  * Four-Ball's engine is `team-aggregate`, which `standingsUnit` calls "strokes", but a four-ball cup session is a set of
  * matches with no scorecard and no place, tapped or kept on cards (B113). `matchKeptBy` is the one answer to "is this
@@ -22,7 +35,7 @@ export function closingKind(stage: {
   // A knockout is match play too, but `matchKeptBy` answers null for it (its draw files a winner per tie, nobody keeps a
   // match), so it is asked here. Its close words are never drawn (`closingTickShown` is false for a bracket); its scoring
   // window is, and must not wait for a card (B132).
-  if (isKnockoutRound(stage.type) || matchKeptBy(stage) !== null) return "match";
+  if (playedAsMatches(stage)) return "match";
   return isStablefordRound(stage.scoringBasis, stage.format) ? "points" : "stroke";
 }
 

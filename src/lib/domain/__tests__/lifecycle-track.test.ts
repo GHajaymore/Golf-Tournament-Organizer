@@ -528,7 +528,7 @@ describe("an under-way round says what it waits for in its own kind's words (B13
   });
 
   it("a round of matches waits for its last match, not a card", () => {
-    expect(underWayReason({ matches: 4, matchesOver: 1, type: "Match Play Round", format: "Match Play" })).toBe(
+    expect(underWayReason({ matches: 4, matchesOver: 1, type: "Round Robin", format: "Match Play" })).toBe(
       "Under way. Close Round 2 when the last match is finished.",
     );
   });
