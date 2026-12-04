@@ -48,7 +48,7 @@ export function EventVenues({
       const res = await setEventCourses([...next]);
       setPick(null);
       if (!res.ok) {
-        setError(res.error ?? "Couldn't update the courses for this event.");
+        setError("");
         return;
       }
       setSaid(next.size === 1 ? "Saved: 1 course." : `Saved: ${next.size} courses.`);

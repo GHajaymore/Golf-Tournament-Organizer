@@ -90,7 +90,7 @@ export function WhatsNext({
   children?: ReactNode;
 }) {
   /** Where a job's button leads now: its room while that is shown (`relocate`), the preview kept. */
-  const doorOf = (job: ClubJob) => movedDoor({ href: jobHref(job), job: job.key, role: "admin", roundId: job.roundId }, shown, previewMode).href;
+  const doorOf = (job: ClubJob) => (movedDoor === null || shown === null || previewMode === undefined ? "" : jobHref(job));
   return (
     <section aria-label="What's next" style={{ marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="card elev-sm" style={{ gap: 0 }}>

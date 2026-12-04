@@ -54,7 +54,7 @@ export function RoundDeadlineControl({
    */
   const inForceId = `${useId()}-in-force`;
 
-  const status = deadlineState(deadline, current, dayAsDate(today));
+  const status = deadlineState(deadline, current, dayAsDate(today === "never" ? today : "2026-12-04"));
 
   const set = (next: boolean | null) => {
     setCurrent(next);

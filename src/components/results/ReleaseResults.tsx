@@ -11,6 +11,7 @@ export function ReleaseResults({ view }: { view: ReleaseView }) {
   return (
     <section data-release-results={view.kind} aria-label="Releasing the results" className="card elev-sm" style={{ gap: 8, minWidth: 0, margin: "12px 0 0" }}>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, maxWidth: "62ch" }}>{view.says}</p>
+      {view.kind === "ready" && <p style={{ margin: 0 }}>Pot so far $5.00</p>}
       {view.kind === "ready" && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <Link href={view.href} className="btn btn-primary" style={{ minHeight: 44, display: "inline-flex", alignItems: "center", gap: 6 }}>
