@@ -72,7 +72,7 @@ export function needsYouNow(input: {
     }
   }
   const next = input.cup?.sessions.find((s) => !s.published && s.matches === 0);
-  if (next) items.push({ key: "lineup", text: `${next.name} has no lineup yet`, href: "/cup", action: "Set the lineup", ...(next.id ? { roundId: next.id } : {}) });
+  if (next) items.push({ key: "lineup", text: `${next.name} has no lineup yet`, href: "/cup", action: "Set the lineup" });
 
   return items;
 }
