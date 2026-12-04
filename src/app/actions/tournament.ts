@@ -269,6 +269,26 @@ async function adminEventOrRefusal(): Promise<{ eventId: string } | { refused: s
 }
 
 /**
+ * The admin gate for the three presses on "On this event" (add, change a role,
+ * remove). An Admin moved down while the screen is open is refused in WORDS,
+ * which the screen says beside the press, not thrown into the error screen
+ * (B179, S-O2). Anyone with no session is still thrown: that is not a press.
+ */
+const ACCESS_STALE_WORDS = "Only an Organizer can change who has access to this tournament.";
+async function adminForAccessPress(): Promise<{ eventId: string } | { error: string }> {
+  const session = await getSession();
+  if (!session) throw new Error("Not authenticated");
+  if (session.role !== "admin") return { error: ACCESS_STALE_WORDS };
+  try {
+    return { eventId: await requireAdminEvent() };
+  } catch (e) {
+    const refused = archiveRefusalOf(e);
+    if (refused) return { error: refused };
+    throw e;
+  }
+}
+
+/**
  * The staff gate for a press that says its refusals. An archived tournament's
  * refusal comes back as words to show where the press was, never thrown into
  * the error screen ("This screen didn't load").
@@ -4957,7 +4977,9 @@ const ACCOUNT_ROLES = ["admin", "assistant", "player"];
 const cleanRole = (role: string) => (ACCOUNT_ROLES.includes(role) ? role : "player");
 
 export async function addAccount(name: string, email: string, role: string): Promise<{ ok: boolean; error?: string }> {
-  const eventId = await requireAdminEvent();
+  const gate = await adminForAccessPress();
+  if ("error" in gate) return { ok: false, error: gate.error };
+  const eventId = gate.eventId;
   const clean = String(name ?? "").trim();
   const cleanEmail = String(email ?? "").trim().toLowerCase();
   if (!clean || !cleanEmail) return { ok: false, error: "Enter a name and email." };
@@ -5005,7 +5027,9 @@ async function hasOtherAdmin(eventId: string, accountId: string): Promise<boolea
 }
 
 export async function setAccountRole(accountId: string, role: string): Promise<{ ok: boolean; error?: string }> {
-  const eventId = await requireAdminEvent();
+  const gate = await adminForAccessPress();
+  if ("error" in gate) return { ok: false, error: gate.error };
+  const eventId = gate.eventId;
   const next = cleanRole(role);
   const account = await prisma.account.findFirst({ where: { id: accountId, eventId } });
   if (!account) return { ok: false, error: "Account not found." };
@@ -5026,7 +5050,9 @@ export async function setAccountRole(accountId: string, role: string): Promise<{
 }
 
 export async function removeAccount(accountId: string): Promise<{ ok: boolean; error?: string }> {
-  const eventId = await requireAdminEvent();
+  const gate = await adminForAccessPress();
+  if ("error" in gate) return { ok: false, error: gate.error };
+  const eventId = gate.eventId;
   const account = await prisma.account.findFirst({ where: { id: accountId, eventId } });
   if (!account) return { ok: false, error: "Account not found." };
   if (account.role === "admin" && !(await hasOtherAdmin(eventId, accountId))) {
