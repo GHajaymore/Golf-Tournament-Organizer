@@ -39,7 +39,7 @@ import { cupBoard, TEAM_SESSION } from "@/lib/services/cup";
 import { needsYouNow } from "@/lib/domain/needs-you-now";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { navForRole, screenName } from "@/lib/nav";
-import { hasKnockoutStage, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
+import { hasKnockoutStage, isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
 import { navFlagsOf } from "@/lib/domain/board-views";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
@@ -858,11 +858,17 @@ export default async function DashboardPage() {
             reviewing: reviewsScores(state.event.shape)
               ? state.reviewing
               : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 },
+            // The knockout's one round, so its line opens Score entry at that round while that is shown.
+            ...(state.stages.filter((s) => isKnockoutRound(s.type)).length === 1
+              ? { knockoutRoundId: state.stages.find((s) => isKnockoutRound(s.type))!.id }
+              : {}),
             // A cup's next lineup — drafted and waiting, or not picked yet.
             ...(cupDash
               ? { cup: { sessions: cupDash.sessions.map((s) => ({ name: s.name, published: s.published, matches: s.matches.length })) } }
               : {}),
           })}
+          shown={shown}
+          previewMode={previewMode}
         >
           {/* ONE expression, so nothing to show is `null` and not `[null, null]`
               — NeedsYouNow hides itself only when its children are empty. */}

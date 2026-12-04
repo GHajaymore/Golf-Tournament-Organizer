@@ -22,12 +22,16 @@ export interface NeedsYouItem {
   text: string;
   href: string;
   action: string;
+  /** The round the line is about, when the screen knows it (a knockout's only round): its moved door opens at that round. */
+  roundId?: string;
 }
 
-const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+const n =(count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function needsYouNow(input: {
   reviewing: ReviewQueue;
+  /** The event's one knockout round, when it has exactly one: where a reported result is approved (Score entry, at that round). */
+  knockoutRoundId?: string;
   /**
    * A team cup's sessions, in order (2026-10-06). Its job before every
    * session is the lineup — picked, then announced — so a drafted lineup is
@@ -57,6 +61,7 @@ export function needsYouNow(input: {
       text: `${n(q.knockouts, "knockout result", "knockout results")} reported`,
       href: "/bracket",
       action: "Review",
+      ...(input.knockoutRoundId ? { roundId: input.knockoutRoundId } : {}),
     });
   }
 

@@ -26,7 +26,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/actions/auth", () => ({ enterTournament: vi.fn(async () => {}) }));
 vi.mock("@/app/actions/tournament", () => ({ cloneEvent: vi.fn(async () => ({ ok: true })) }));
 
-import { WhatsNext } from "@/components/NeedsYouNow";
+import { WhatsNext, NeedsYouNow } from "@/components/NeedsYouNow";
+import type { ScreenKey } from "@/lib/domain/console-merges";
 import { CopyLastEvent } from "@/components/CopyLastEvent";
 
 const JOBS: ClubJob[] = [
@@ -61,6 +62,18 @@ describe("what's next, drawn", () => {
   it("says plainly when nothing is waiting", () => {
     const html = renderToStaticMarkup(<WhatsNext jobs={[]} mayAct openEventId="open" />);
     expect(html).toContain("Nothing is waiting on you");
+  });
+});
+
+describe("the dashboard's Needs you now follows its rooms (B186)", () => {
+  const KO = [{ key: "knockouts" as const, text: "1 knockout result reported", href: "/bracket", action: "Review", roundId: "zz-round" }];
+  const draw = (shown?: ReadonlySet<ScreenKey>) => renderToStaticMarkup(<NeedsYouNow items={KO} shown={shown} />);
+
+  it("the knockout line opens Score entry at its round while Score entry is shown, and the bracket otherwise", () => {
+    // CONTROL: nothing shown, or Score entry not among what is shown, it is today's /bracket.
+    expect(draw()).toMatch(/<a [^>]*href="\/bracket"[^>]*>Review/);
+    expect(draw(new Set<ScreenKey>())).toMatch(/<a [^>]*href="\/bracket"[^>]*>Review/);
+    expect(draw(new Set<ScreenKey>(["scoreEntry"]))).toMatch(/<a [^>]*href="\/entry\?round=zz-round"[^>]*>Review/);
   });
 });
 

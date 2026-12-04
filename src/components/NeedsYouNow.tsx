@@ -17,8 +17,22 @@ import type { ConsoleMode } from "@/lib/console-url";
  * Renders nothing when there is nothing to do: an empty to-do list is not a
  * card worth a place at the top of the screen.
  */
-export function NeedsYouNow({ items, children }: { items: NeedsYouItem[]; children?: ReactNode }) {
+export function NeedsYouNow({
+  items,
+  shown,
+  previewMode = null,
+  children,
+}: {
+  items: NeedsYouItem[];
+  /** The redesigned screens shown to this request (`screensShownFor`): a line whose door moved (a reported knockout result) follows its room. Absent, every link is today's. */
+  shown?: ReadonlySet<ScreenKey>;
+  /** The preview the request is in (`previewModeNow`): a moved door stays inside it. */
+  previewMode?: ConsoleMode | null;
+  children?: ReactNode;
+}) {
   if (items.length === 0 && !children) return null;
+  /** Where a line's button leads now: its room while that is shown (`relocate`, through `movedDoor`, as What's next asks it), the preview kept. */
+  const doorOf = (item: NeedsYouItem) => movedDoor({ href: item.href, job: item.key, role: "admin", roundId: item.roundId }, shown, previewMode).href;
   return (
     <section aria-label="Needs you now" style={{ marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
       {items.length > 0 && (
@@ -46,7 +60,7 @@ export function NeedsYouNow({ items, children }: { items: NeedsYouItem[]; childr
                 )}
                 {item.text}
               </span>
-              <Link href={item.href} className="btn btn-secondary" style={{ minHeight: 44 }}>
+              <Link href={doorOf(item)} className="btn btn-secondary" style={{ minHeight: 44 }}>
                 {item.action} <Icon name="arrow-right" />
               </Link>
             </div>

@@ -256,6 +256,8 @@ export const AREAS = {
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
       // B106: the dashboard card's Close Round n follows its room to Score entry.
       "e2e/closing-from-the-status-card.spec.ts",
+      // B186: the dashboard's knockout line (a reported result) follows its room to Score entry.
+      "e2e/needs-you-now-knockout-line-follows-score-entry.spec.ts",
     ],
     scenarios: [],
     // A report writes the event's dates.
