@@ -88,7 +88,13 @@ test.describe("@redesign", () => {
       holding = null;
       await page.reload();
       await page.locator("[data-event-screen]").waitFor({ state: "visible" });
-      const again = screen.section("where").locator("[data-event-venues]");
+      // The screen draws the venue list only for an event stored on two courses or more, so a fresh load reads "One course": the
+      // refused tick left one venue. The list is opened again, as the secretary would, to see which one is ticked.
+      const againWhere = screen.section("where");
+      await expect(againWhere.getByLabel("One course", { exact: true }),"the refused tick left the event on more than one course").toBeChecked();
+      await expect(againWhere.locator("[data-event-venues]")).toHaveCount(0);
+      await againWhere.locator("label.seg-opt", { hasText: "More than one course" }).click();
+      const again = againWhere.locator("[data-event-venues]");
       await expect(again.getByLabel(first.name)).toBeChecked();
       await expect(again.getByLabel(second.name), "the refused course is ticked after a reload").not.toBeChecked();
       expect(await prisma.eventCourse.count({ where: { eventId: event.id } }), "a refused press stored a venue").toBe(1);

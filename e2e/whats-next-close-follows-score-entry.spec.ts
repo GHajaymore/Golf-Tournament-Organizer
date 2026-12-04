@@ -71,6 +71,7 @@ test.describe("@redesign What's next closes a round on Score entry", () => {
       await expect(page.getByRole("region", { name: "What's next" })).toBeVisible();
       await expect(page.getByRole("region", { name: "What's next" }).locator('[data-job="close"]')).toHaveCount(0);
       await page.reload();
+      await expect(page.getByRole("region", { name: "What's next" })).toBeVisible();
       await expect(page.getByRole("region", { name: "What's next" }).locator('[data-job="close"]')).toHaveCount(0);
     } finally {
       await context.close();
