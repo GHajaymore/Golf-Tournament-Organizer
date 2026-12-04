@@ -836,12 +836,14 @@ export function RosterClient({
             <thead>
               <tr>
                 <th style={{ width: 34 }}>
-                  <input
-                    type="checkbox"
-                    checked={allVisibleSelected}
-                    onChange={toggleAll}
-                    aria-label="Select all"
-                  />
+                  <label className="tick-cell">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleAll}
+                      aria-label="Select all"
+                    />
+                  </label>
                 </th>
                 <th style={{ minWidth: 190 }}>Name</th>
                 <th style={{ width: 70 }}>Index</th>
@@ -856,12 +858,14 @@ export function RosterClient({
                 <Fragment key={m.id}>
                 <tr style={{ opacity: m.status === "active" ? 1 : 0.55 }}>
                   <td>
-                    <input
-                      type="checkbox"
-                      checked={selected.has(m.id)}
-                      onChange={() => toggle(m.id)}
-                      aria-label={`Select ${m.name}`}
-                    />
+                    <label className="tick-cell">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(m.id)}
+                        onChange={() => toggle(m.id)}
+                        aria-label={`Select ${m.name}`}
+                      />
+                    </label>
                   </td>
                   <td style={{ fontWeight: 500 }}>
                     {history ? <Link href={memberHistoryHref(m.id, "/roster", history.mode)}>{m.name}</Link> : m.name}

@@ -166,6 +166,8 @@ export function CreateEvent({
     border: `1px solid ${active ? "var(--color-accent)" : "var(--color-divider)"}`,
     fontSize: 14,
     minWidth: 0,
+    // B190: a finger-sized target (44px), as every choice on this screen.
+    minHeight: 44,
   });
   const questionStyle = { fontSize: 15, fontWeight: 600 } as const;
 

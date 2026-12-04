@@ -19,7 +19,9 @@ export function RoundFormatControl({ ctx, removeWarningHere = true }: { ctx: Rou
               type="button"
               onClick={() => setFormatInfoOpen((o) => !o)}
               title="About this round"
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--color-neutral-500)", display: "inline-flex" }}
+              aria-label="About this round"
+              // B193: a 44px hit area around a 13px icon; the negative margin keeps the caption row as tall as it was.
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--color-neutral-500)", display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 44, minHeight: 44, margin: "-15px -10px", position: "relative" }}
             >
               <Icon name="info" style={{ fontSize: 13 }} />
             </button>
