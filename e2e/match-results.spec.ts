@@ -255,7 +255,17 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
       const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
       expect(box.x + box.width, `${name} runs off the right edge of a ${screen}px screen`).toBeLessThanOrEqual(screen);
     }
+    // B182: Clear was once pressed on an iPhone while Reopen's save was still settling and the press
+    // never reached its handler (no "Saving…", card unchanged). Reopen's answer is the "Saved" line
+    // (doReopen sets it only after reopenMatch returns), so wait for it, then press.
+    await expect(page.getByRole("status").filter({ hasText: "Saved" }), "Reopen's save never settled").toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Clear", exact: true }).click();
+    // The press landed when the screen answers it: Clear is not optimistic, so the card's holes-won line
+    // reads 0 · 0 only once clearMatch has returned ok. Said in words, apart from the stored row below.
+    await expect(
+      page.getByText(/Holes won — .* 0 · .* 0/),
+      "the press on Clear did not land: the screen never began clearing the card",
+    ).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await row()).played, { message: "Clear did not empty the card" }).toBe(0);
     expect((await row()).status).toBe("pending");
   });
