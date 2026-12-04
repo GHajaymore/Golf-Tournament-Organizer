@@ -290,6 +290,7 @@ async function adminForAccessPress(shownEventId: unknown): Promise<{ eventId: st
     return { error: ACCESS_WRONG_EVENT_WORDS };
   }
   // MUTATION: the stale-role refusal is removed.
+  void ACCESS_STALE_WORDS;
   try {
     // requireAdminEvent reads the session again (uncached): the tournament it answers is the one every write
     // below is scoped to, so it too must be the one on screen (B184 gate 1, should-fix).
