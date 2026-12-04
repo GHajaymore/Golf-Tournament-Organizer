@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { seedScoreEntryDay, dropScoreEntryDay, withScoreEntry, finishPlay, lapseTheClub, type ScoreEntryDay } from "./console/scoreEntry";
 import { ResultsPage } from "./console/results";
+import { statusCard } from "./end-early";
 import { prisma } from "./rounds-fixture";
 
 /**
@@ -50,6 +51,8 @@ test.describe("@redesign Score entry in an archive says why", () => {
 
       await expect(tick).toBeDisabled();
       await tick.click({ force: true });
+      await expect(tick, "a disabled press ticked the round closed").not.toBeChecked();
+      await expect(page.getByText("This screen didn't load"), "the error screen came up").toHaveCount(0);
 
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
@@ -94,6 +97,19 @@ test.describe("@redesign Results before completion holds no currency figure", ()
       await results.releaseCard().waitFor({ state: "visible" });
       await expect(results.releaseCard()).toHaveAttribute("data-release-results", "ready");
       await expect(page.getByRole("main"), "a currency figure is drawn on Results before the results are final").not.toContainText(CURRENCY_FIGURE);
+
+      // THEN the results are made final, as the secretary does it (the card's verb leads to the machine's own press), and
+      // Results reads final after a reload: the state the first half was the "before" of.
+      await results.releaseVerb().click();
+      await page.waitForURL(/\/dashboard/);
+      await statusCard(page).getByRole("button", { name: "Make results final" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Make results final" }).click();
+      await expect
+        .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { status: true } })).status, { timeout: 30_000, message: "the press did not complete the tournament" })
+        .toBe("completed");
+      await results.open();
+      await page.reload();
+      await expect(results.releaseCard()).toHaveAttribute("data-release-results", "final");
     });
   });
 });
