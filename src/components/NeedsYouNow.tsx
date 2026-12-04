@@ -32,7 +32,7 @@ export function NeedsYouNow({
 }) {
   if (items.length === 0 && !children) return null;
   /** Where a line's button leads now: its room while that is shown (`relocate`, through `movedDoor`, as What's next asks it), the preview kept. */
-  const doorOf = (item: NeedsYouItem) => movedDoor({ href: item.href, job: item.key, role: "admin", roundId: item.roundId }, shown, previewMode).href;
+  const doorOf = (item: NeedsYouItem) => movedDoor({ href: item.href, job: "zz-mutation-no-such-job", role: "admin", roundId: item.roundId }, shown, previewMode).href;
   return (
     <section aria-label="Needs you now" style={{ marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
       {items.length > 0 && (
