@@ -74,4 +74,59 @@ test("the knockout line on the dashboard opens Score entry at the round while it
   }
   expect(errors, "a screen threw").toEqual([]);
 });
+
+/**
+ * THE SAME LINE FOR A CUP'S LINEUP (gate 1 on B186). "Set the lineup" names a session; while Tee times & draw is shown its link
+ * opens that session there, not the screen's default round. The fixture's first session is announced already, so the session the
+ * line names is the SECOND, which the default round (the first) is not: a door without the round lands on the wrong session.
+ * The round is read off the fixture. Control first (the preview off: the link is the cup's own page), then the press, then a reload.
+ */
+test("the lineup line opens Tee times & draw at the session it names while it is shown, and the cup's page otherwise", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "cup-line",
+    players: 4,
+    saves: true,
+    event: { format: "match", status: "live" },
+    rounds: [
+      { type: "Team Session", format: "Match Play", scoringBasis: "gross" },
+      { type: "Team Session", format: "Match Play", scoringBasis: "gross" },
+    ],
+  });
+  try {
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    const [first, second] = f.stageIds;
+    await prisma.stage.update({ where: { id: first }, data: { lineupPublished: true } });
+    const set = () => page.getByRole("region", { name: "Needs you now" }).getByRole("link", { name: /^Set the lineup/ });
+
+    await test.step("CONTROL: without the preview the line opens the cup's page", async () => {
+      await page.goto("/dashboard");
+      await expect(set()).toBeVisible({ timeout: 30_000 });
+      await expect(set()).toHaveAttribute("href", "/cup");
+    });
+
+    await test.step("in the preview the line opens Tee times & draw at the second session", async () => {
+      await page.goto(consoleUrl("/dashboard", "build"));
+      await expect(set()).toBeVisible({ timeout: 30_000 });
+      await expect(set()).toHaveAttribute("href", new RegExp(`^/foursomes\\?.*round=${second}`));
+      await expect(set()).toHaveAttribute("href", /build=1/);
+      await set().click();
+      await page.getByRole("heading", { level: 1, name: "Tee times & draw" }).waitFor({ state: "visible", timeout: 30_000 });
+      expect(new URL(page.url()).searchParams.get("round"), "the press opened another session").toBe(second);
+    });
+
+    await test.step("seen again on a fresh load: the same session, and the line still leads there", async () => {
+      await page.reload();
+      await page.getByRole("heading", { level: 1, name: "Tee times & draw" }).waitFor({ state: "visible", timeout: 30_000 });
+      expect(new URL(page.url()).searchParams.get("round")).toBe(second);
+      await page.goto(consoleUrl("/dashboard", "build"));
+      await expect(set()).toHaveAttribute("href", new RegExp(`^/foursomes\\?.*round=${second}`));
+    });
+  } finally {
+    await f.done();
+  }
+  expect(errors, "a screen threw").toEqual([]);
+});
 });

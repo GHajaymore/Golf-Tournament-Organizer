@@ -864,7 +864,7 @@ export default async function DashboardPage() {
               : {}),
             // A cup's next lineup — drafted and waiting, or not picked yet.
             ...(cupDash
-              ? { cup: { sessions: cupDash.sessions.map((s) => ({ name: s.name, published: s.published, matches: s.matches.length })) } }
+              ? { cup: { sessions: cupDash.sessions.map((s) => ({ id: s.id, name: s.name, published: s.published, matches: s.matches.length })) } }
               : {}),
           })}
           shown={shown}

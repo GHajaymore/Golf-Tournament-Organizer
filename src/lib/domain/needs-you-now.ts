@@ -26,7 +26,7 @@ export interface NeedsYouItem {
   roundId?: string;
 }
 
-const n =(count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function needsYouNow(input: {
   reviewing: ReviewQueue;
@@ -38,7 +38,7 @@ export function needsYouNow(input: {
    * waiting on the organizer, and so is the NEXT session with none. Only the
    * next: Sunday's singles are not Saturday morning's problem.
    */
-  cup?: { sessions: { name: string; published: boolean; matches: number }[] };
+  cup?: { sessions: { id?: string; name: string; published: boolean; matches: number }[] };
 }): NeedsYouItem[] {
   const q = input.reviewing;
   const items: NeedsYouItem[] = [];
@@ -68,11 +68,11 @@ export function needsYouNow(input: {
   // After the results: a pairing waits on a person, a result waits on a field.
   for (const s of input.cup?.sessions ?? []) {
     if (!s.published && s.matches > 0) {
-      items.push({ key: "lineup", text: `${s.name} lineup is ready to announce`, href: "/cup", action: "Announce" });
+      items.push({ key: "lineup", text: `${s.name} lineup is ready to announce`, href: "/cup", action: "Announce", ...(s.id ? { roundId: s.id } : {}) });
     }
   }
   const next = input.cup?.sessions.find((s) => !s.published && s.matches === 0);
-  if (next) items.push({ key: "lineup", text: `${next.name} has no lineup yet`, href: "/cup", action: "Set the lineup" });
+  if (next) items.push({ key: "lineup", text: `${next.name} has no lineup yet`, href: "/cup", action: "Set the lineup", ...(next.id ? { roundId: next.id } : {}) });
 
   return items;
 }

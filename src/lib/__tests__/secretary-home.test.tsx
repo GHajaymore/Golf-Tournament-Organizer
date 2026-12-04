@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "./source";
-import type { ClubJob } from "@/lib/domain/needs-you-now";
+import { needsYouNow, type ClubJob } from "@/lib/domain/needs-you-now";
 
 /**
  * THE SECRETARY'S HOME, DRAWN (2026-10-24).
@@ -74,6 +74,17 @@ describe("the dashboard's Needs you now follows its rooms (B186)", () => {
     expect(draw()).toMatch(/<a [^>]*href="\/bracket"[^>]*>Review/);
     expect(draw(new Set<ScreenKey>())).toMatch(/<a [^>]*href="\/bracket"[^>]*>Review/);
     expect(draw(new Set<ScreenKey>(["scoreEntry"]))).toMatch(/<a [^>]*href="\/entry\?round=zz-round"[^>]*>Review/);
+  });
+
+  it("a cup's lineup line opens Tee times & draw at the session it names, and /cup while that is not shown", () => {
+    const items = needsYouNow({
+      reviewing: { matches: 0, cards: 0, knockouts: 0, total: 0, disputed: 0, agreed: 0 },
+      cup: { sessions: [{ id: "zz-s1", name: "Four-balls", published: true, matches: 4 }, { id: "zz-s2", name: "Foursomes", published: false, matches: 0 }] },
+    });
+    expect(items).toEqual([expect.objectContaining({ key: "lineup", text: "Foursomes has no lineup yet", roundId: "zz-s2" })]);
+    const html = (shown?: ReadonlySet<ScreenKey>) => renderToStaticMarkup(<NeedsYouNow items={items} shown={shown} />);
+    expect(html()).toMatch(/<a [^>]*href="\/cup"[^>]*>Set the lineup/);
+    expect(html(new Set<ScreenKey>(["teeTimes"]))).toMatch(/<a [^>]*href="\/foursomes\?round=zz-s2"[^>]*>Set the lineup/);
   });
 });
 
