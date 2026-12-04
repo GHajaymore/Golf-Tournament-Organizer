@@ -88,3 +88,28 @@ export async function inViewOnceSettled(refusal: Locator, settleMs = 1500): Prom
     settleMs,
   );
 }
+
+/**
+ * THE KEEPER RETURNS ON A GROWTH, NOT ONLY ON A SHIFT (B177-e).
+ *
+ * Makes the refusal taller by `extraPx` at once (its top does not move: nothing shifted, nothing was scrolled, and
+ * no input was made, so the keeper's watch is still running) and lets `settleMs` of frames pass. The answer is
+ * whether the refusal is WHOLE on the screen at the end. A keeper that stops on "its place on the page is
+ * unchanged" leaves the new bottom below the fold.
+ */
+export async function wholeOnceItGrows(refusal: Locator, extraPx = 240, settleMs = 1200): Promise<boolean> {
+  return refusal.evaluate(
+    (el, { extra, ms }) =>
+      new Promise<boolean>((resolve) => {
+        (el as HTMLElement).style.paddingBottom = `${extra}px`;
+        const from = performance.now();
+        const tick = () => {
+          if (performance.now() - from < ms) return void requestAnimationFrame(tick);
+          const r = el.getBoundingClientRect();
+          resolve(r.top >= -1 && r.bottom <= window.innerHeight + 1);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { extra: extraPx, ms: settleMs },
+  );
+}

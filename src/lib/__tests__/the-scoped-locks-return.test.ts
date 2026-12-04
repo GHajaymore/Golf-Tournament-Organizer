@@ -302,6 +302,9 @@ describe("the screens draw the lock their actions ask", () => {
     expect(focus).toMatch(/export const SCOPE_LOCK_BANNER_ID = "scope-lock-banner";/);
     expect(focus).toMatch(/banner\.focus\(/);
     expect(focus).toMatch(/scrollIntoView\(/);
+    // B177-f: the page is `scroll-behavior: smooth`, so "auto" is an animation; the move is instant.
+    expect(focus).toMatch(/scrollIntoView\(\{ block: "start", behavior: "instant" \}\)/);
+    expect(focus).not.toMatch(/behavior: "auto"/);
     expect(focus).toMatch(/new MutationObserver\(/);
     // A bespoke body wraps its await; none calls a lock-refusing action bare.
     const BESPOKE: Record<string, string[]> = {
