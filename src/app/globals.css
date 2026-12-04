@@ -1252,3 +1252,6 @@ details[open] > .expense-row .expense-caret {
   text-decoration: none;
   text-transform: uppercase;
 }
+
+/* MUTATION - never merge: X1 proof, a button shrunk to 20px on every screen */
+main .btn { height: 20px !important; min-height: 20px !important; }
