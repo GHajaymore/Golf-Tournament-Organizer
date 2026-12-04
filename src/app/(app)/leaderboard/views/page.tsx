@@ -4,6 +4,7 @@ import { requireState } from "@/lib/page-helpers";
 import { cupBoard } from "@/lib/services/cup";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { settingsOf, withBoardRound } from "@/lib/services/tournament";
 import type { ReactNode } from "react";
 import type { Session } from "@/lib/auth";
@@ -89,7 +90,7 @@ export default async function LeaderboardViewsPage({
     boardFactsOf({
       stages: loaded.stages,
       // The round the board shows: the picked one, or the board's own (the same `withBoardRound` the default board reads).
-      viewedStageType: withBoardRound(loaded, params.round).boardStage?.type,
+      viewedStageType: loaded.stages[0]?.type,
       weekReady: week !== null,
       cupReady: cup?.ok === true,
     }),

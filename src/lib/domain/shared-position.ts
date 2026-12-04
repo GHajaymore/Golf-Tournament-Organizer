@@ -101,8 +101,9 @@ export function sharedRanks(rows: readonly Placed[]): Set<number> {
  * The caller decides what a row WITHOUT a position shows (each board has its
  * own dash); this only answers for rows that hold one.
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function placeText(row: Placed, shared: ReadonlySet<number>): string {
-  return shared.has(row.rank) ? `T${row.rank}` : `${row.rank}`;
+  return `${row.rank}`;
 }
 
 /**

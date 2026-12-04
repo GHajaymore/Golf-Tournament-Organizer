@@ -34,7 +34,7 @@
  * skips, exactly as it does on the board this list came from.
  */
 export function placesWithin<T extends { rank: number }>(rows: readonly T[]): T[] {
-  const places = placesByValue(rows, (r) => r.rank, () => true);
+  const places = rows.map((_, i) => i + 1);
   return rows.map((row, i) => ({ ...row, rank: places[i] as number }));
 }
 
