@@ -254,6 +254,13 @@ export async function textUnderTheFloor(page: Page, floor: number = TYPE_FLOOR_P
       if (el.closest(".m-tab, [class^='sc-'], [class*=' sc-']")) continue;
       const size = parseFloat(cs.fontSize);
       if (size >= limit) continue;
+      // THE WORDMARK'S "HQ" CHIP (QA Director's ruling on X1, 4 Dec 2026). The chip is part of the logotype
+      // ("Tourney" plus an "HQ" chip, a drawing, not a spelling: docs/brand-guide.md), and WCAG 1.4.3 exempts text that
+      // is part of a logo or brand name. The app's own rule floors it at 10px on purpose (globals.css `.brand-hq`).
+      // So: ONLY a `.brand-hq` that sits right after a `.brand-mark` (the lockup, BrandMark.tsx), and ONLY from the text-size floor, and
+      // only at 10px or more (the brand floor). A chip at 9px, or any other 10px text, still fails. Touch size, contrast
+      // and axe never skip it.
+      if (el.classList.contains("brand-hq") && el.previousElementSibling?.classList.contains("brand-mark") && size >= 10) continue;
       const where: string[] = [];
       for (let n: Element | null = el; n && where.length < 4; n = n.parentElement) {
         where.push(n.tagName.toLowerCase() + (n.className && typeof n.className === "string" ? `.${n.className.split(" ")[0]}` : ""));

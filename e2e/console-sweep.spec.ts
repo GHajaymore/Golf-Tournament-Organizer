@@ -301,7 +301,10 @@ test.describe("the console sweep", () => {
  * A RATCHET, as the walk above: `built-screen-checks-known.json` holds what is found today, one line each,
  * "<width> <ground> <screen> :: <check> :: <the element>"; a finding not on it fails and names the screen and the
  * element, a line no longer found fails until it is deleted, so the list only shrinks. It started empty; the first
- * CI run's ten lines (axe `scrollable-region-focusable`, serious, on `.table-scroll`) are listed with their dated note (B187). A screen that does not answer 200 at its own
+ * CI run's lines are listed, each with its backlog id and date (B187 axe `scrollable-region-focusable`; B189 stepper stops;
+ * B190 format chooser; B191 the ZA label; B192 Manage members; B193 13px input and icon button). The wordmark's "HQ" chip is
+ * exempt from the type floor in `textUnderTheFloor`, narrowly (QA Director, 4 Dec 2026). The four kinds are independent and
+ * always run; the walk prints, per width and ground, on how many screens each ran and fails when any is not all of them. A screen that does not answer 200 at its own
  * address, or draws no heading, is "not reached" and fails; it never goes on the list.
  *
  * Chromium's small-phone project only (one engine, a touch profile), the width set by the test.
@@ -319,22 +322,49 @@ interface BuiltFinding {
   detail: string;
 }
 
-/** The four checks on the page as it stands. */
-async function builtFindings(page: Page): Promise<BuiltFinding[]> {
-  const out: BuiltFinding[] = [];
-  for (const f of await seriousAxeFaults(page, AXE_SOURCE)) {
-    out.push({ check: "a11y", sig: `${f.rule} ${f.elements[0] ?? ""}`, detail: `${f.impact}: ${f.help}; ${f.elements.join(" | ")}` });
-  }
-  for (const t of await illegibleText(page)) {
-    out.push({ check: "contrast", sig: `${t.where} "${t.text}"`, detail: `${t.ratio}:1 against ${t.floor}:1, ${t.color}, ${t.size}px` });
-  }
-  for (const t of await textUnderTheFloor(page)) {
-    out.push({ check: "type", sig: `${t.where} "${t.text}"`, detail: `${t.size}px, under ${TYPE_FLOOR_PX}px` });
-  }
-  for (const t of await undersizedTargets(page)) {
-    out.push({ check: "touch", sig: `${t.tag.toLowerCase()}.${t.cls.split(" ")[0]} "${t.text}"`, detail: `${t.h}px tall by ${t.w}px wide; the floor is 44px tall and 24px wide (fails on ${[t.h < 44 ? "height" : "", t.w < 24 ? "width" : ""].filter(Boolean).join(" and ")})` });
-  }
-  return out;
+type BuiltKind = BuiltFinding["check"];
+const BUILT_KINDS: readonly BuiltKind[] = ["a11y", "contrast", "type", "touch"];
+
+/**
+ * The four checks on the page as it stands. THE FOUR ARE INDEPENDENT AND ALWAYS RUN: each is measured in its own
+ * block, a throw in one is kept and does not stop the others, and `ran` names every kind that finished, so the
+ * walk can count its REACH per kind (a check that quietly did not run reads exactly like a clean screen). The
+ * kept errors are thrown only after all four have been tried.
+ */
+async function builtFindings(page: Page): Promise<{ findings: BuiltFinding[]; ran: BuiltKind[] }> {
+  const findings: BuiltFinding[] = [];
+  const ran: BuiltKind[] = [];
+  const errors: string[] = [];
+  const attempt = async (kind: BuiltKind, measure: () => Promise<void>) => {
+    try {
+      await measure();
+      ran.push(kind);
+    } catch (e) {
+      errors.push(`${kind}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  await attempt("a11y", async () => {
+    for (const f of await seriousAxeFaults(page, AXE_SOURCE)) {
+      findings.push({ check: "a11y", sig: `${f.rule} ${f.elements[0] ?? ""}`, detail: `${f.impact}: ${f.help}; ${f.elements.join(" | ")}` });
+    }
+  });
+  await attempt("contrast", async () => {
+    for (const t of await illegibleText(page)) {
+      findings.push({ check: "contrast", sig: `${t.where} "${t.text}"`, detail: `${t.ratio}:1 against ${t.floor}:1, ${t.color}, ${t.size}px` });
+    }
+  });
+  await attempt("type", async () => {
+    for (const t of await textUnderTheFloor(page)) {
+      findings.push({ check: "type", sig: `${t.where} "${t.text}"`, detail: `${t.size}px, under ${TYPE_FLOOR_PX}px` });
+    }
+  });
+  await attempt("touch", async () => {
+    for (const t of await undersizedTargets(page)) {
+      findings.push({ check: "touch", sig: `${t.tag.toLowerCase()}.${t.cls.split(" ")[0]} "${t.text}"`, detail: `${t.h}px tall by ${t.w}px wide; the floor is 44px tall and 24px wide (fails on ${[t.h < 44 ? "height" : "", t.w < 24 ? "width" : ""].filter(Boolean).join(" and ")})` });
+    }
+  });
+  if (errors.length) throw new Error(`a check could not run (the others did):\n${errors.join("\n")}`);
+  return { findings, ran };
 }
 
 test.describe("the built screens: accessible, legible and tappable (X1)", () => {
@@ -342,23 +372,38 @@ test.describe("the built screens: accessible, legible and tappable (X1)", () => 
 
   test("CONTROL: each of the four checks catches the fault it is for, and passes a page without it", async ({ page, browserName }, testInfo) => {
     test.skip(elsewhere(testInfo.project.name, browserName), ONE_PLACE);
-    await page.setViewportSize({ width: 320, height: 568 });
     const doc = (body: string) =>
       `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>t</title></head><body style="margin: 0; background: #fff"><main><h1 style="font-size: 24px">t</h1>${body}</main></body></html>`;
     const checksOf = async (body: string) => {
       await page.setContent(doc(body));
-      return [...new Set((await builtFindings(page)).map((f) => f.check))].sort();
+      const { findings, ran } = await builtFindings(page);
+      // Every kind runs on every page, faulty or clean: a kind that did not run is not a pass.
+      expect([...ran].sort(), "every kind must have run").toEqual([...BUILT_KINDS].sort());
+      return [...new Set(findings.map((f) => f.check))].sort();
     };
-    expect(await checksOf(`<button style="height: 30px; width: 120px; font-size: 14px">Save</button>`)).toEqual(["touch"]);
-    expect(await checksOf(`<p style="font-size: 11px; color: #111">tiny words for reading</p>`)).toEqual(["type"]);
-    expect(await checksOf(`<p style="font-size: 14px; color: #cfcfcf">pale words for reading</p>`)).toEqual(["contrast"]);
-    expect(await checksOf(`<button style="height: 44px; width: 120px"></button>`)).toEqual(["a11y"]);
+    // EACH KIND, AT EACH WIDTH, ON EACH GROUND, by the same function the walk below uses on the real screens.
+    for (const width of BUILT_WIDTHS) {
+      for (const ground of BUILT_GROUNDS) {
+        const at = `at ${width}px on the ${ground} ground`;
+        await page.setViewportSize({ width, height: 568 });
+        await page.emulateMedia({ colorScheme: ground });
+        expect(await checksOf(`<button style="height: 44px; width: 20px; font-size: 14px">S</button>`), `touch ${at}`).toEqual(["touch"]);
+        expect(await checksOf(`<p style="font-size: 9px; color: #111">tiny words for reading</p>`), `type ${at}`).toEqual(["type"]);
+        expect(await checksOf(`<p style="font-size: 14px; color: #cfcfcf">pale words for reading</p>`), `contrast ${at}`).toEqual(["contrast"]);
+        expect(await checksOf(`<button style="height: 44px; width: 120px"></button>`), `a11y ${at}`).toEqual(["a11y"]);
+        // A page that keeps all four, so a green walk is not a measurement that sees nothing at all.
+        expect(await checksOf(`<p style="font-size: 14px; color: #111">words for reading</p><button style="height: 44px; width: 120px; font-size: 14px">Save</button>`), `clean ${at}`).toEqual([]);
+        // THE WORDMARK'S CHIP: exempt from the size floor only inside the lockup and only at its 10px brand floor.
+        const lockup = (chip: number) => `<span data-brand><span class="brand-mark" style="font-size: 20px; color: #111">Tourney</span><span class="brand-hq" style="font-size: ${chip}px; color: #111">HQ</span></span>`;
+        expect(await checksOf(lockup(10)), `the 10px chip in its lockup ${at}`).toEqual([]);
+        expect(await checksOf(lockup(9)), `a 9px chip ${at}`).toEqual(["type"]);
+        expect(await checksOf(`<span style="font-size: 10px; color: #111">plain words</span>`), `a plain 10px span ${at}`).toEqual(["type"]);
+      }
+    }
     // A control that fails on WIDTH only says so, with both figures (it once printed "44px tall; the floor is 44px").
     await page.setContent(doc(`<button style="height: 44px; width: 20px; font-size: 14px">S</button>`));
-    const narrow = (await builtFindings(page)).filter((f) => f.check === "touch");
+    const narrow = (await builtFindings(page)).findings.filter((f) => f.check === "touch");
     expect(narrow.map((f) => f.detail)).toEqual(["44px tall by 20px wide; the floor is 44px tall and 24px wide (fails on width)"]);
-    // And a page that keeps all four, so a green walk is not a measurement that sees nothing at all.
-    expect(await checksOf(`<p style="font-size: 14px; color: #111">words for reading</p><button style="height: 44px; width: 120px; font-size: 14px">Save</button>`)).toEqual([]);
   });
 
   for (const width of BUILT_WIDTHS) {
@@ -377,11 +422,15 @@ test.describe("the built screens: accessible, legible and tappable (X1)", () => 
         const unreached: string[] = [];
         let screens = 0;
         let controls = 0;
+        // REACH, per kind: on how many screens and sections each of the four checks actually ran.
+        const reach: Record<BuiltKind, number> = { a11y: 0, contrast: 0, type: 0, touch: 0 };
 
         const look = async (where: string) => {
           screens += 1;
           controls += await page.locator("button, a, select, input").count();
-          for (const f of await builtFindings(page)) {
+          const { findings, ran } = await builtFindings(page);
+          for (const kind of ran) reach[kind] += 1;
+          for (const f of findings) {
             const key = `${prefix}${where} :: ${f.check} :: ${f.sig}`;
             if (!found.has(key)) found.set(key, f.detail);
           }
@@ -408,6 +457,12 @@ test.describe("the built screens: accessible, legible and tappable (X1)", () => 
         // CONTROL ON THE WALK: it opened the screens and found buttons and links to measure.
         expect(screens, "no built screen was measured").toBeGreaterThan(0);
         expect(controls, "the built screens drew no button, link or field: nothing was measured").toBeGreaterThan(0);
+
+        // REACH LINE, always said, then held: every kind ran on every screen and section, so none is 0.
+        console.log(`[built-screens] ${width}px ${ground}: a11y ${reach.a11y}, contrast ${reach.contrast}, type ${reach.type}, touch ${reach.touch} of ${screens} screens and sections`);
+        for (const kind of BUILT_KINDS) {
+          expect(reach[kind], `the ${kind} check ran on ${reach[kind]} of ${screens} screens and sections at ${width}px on the ${ground} ground: a check that did not run reads as a clean screen`).toBe(screens);
+        }
 
         const known = BUILT_KNOWN.filter((line) => line.startsWith(prefix));
         const { added, gone } = ratchet([...found.keys()], known);
