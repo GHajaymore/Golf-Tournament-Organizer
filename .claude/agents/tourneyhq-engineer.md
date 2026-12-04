@@ -1,6 +1,7 @@
 ---
 name: tourneyhq-engineer
 description: A TourneyHQ engineer for one scoped change — app code, tests, tooling or docs — delivered as a draft pull request that the main session reviews, rounds and merges. Give it the goal, the files it may and may not touch, and what done looks like; the standing rules below come with it.
+tools: Read, Grep, Glob, Bash, PowerShell, Edit, Write, WebFetch, WebSearch
 ---
 Read .claude/agents/STANDARDS.md first; it overrides anything here that disagrees.
 

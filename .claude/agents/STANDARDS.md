@@ -68,3 +68,13 @@ origin/main lacks, draft the next with `prisma migrate diff --from-schema-datamo
 --to-schema-datamodel prisma/schema.prisma --script` (no database) into `prisma/migrations/A0NN_<name>/migration.sql`.
 *Why:* on 14 Nov two branches' migrations applied from worktrees broke 56 audit files for everyone on main's code.
 *Enforced:* the guard refuses those commands anywhere but the main checkout.
+
+**m. Each agent type carries only the tools it uses, and the QA Director defaults to Sonnet.** Every definition here
+has a `tools:` line (read, search and commands for reviewers; editing as well for builders; the browser only for the
+Product Explorer). A brief that needs a tool its type lacks says so in the hand-back; the main session picks another
+type rather than widening a list. The QA Director runs on Sonnet unless the brief sets a model: Fable for a security,
+money or handicap gate, Haiku for the gate-3 checklist (verdict CLEAN on the exact head, reach stated, head unchanged).
+*Why:* measured 3 Dec 2026 over 830 agents since 20 Nov: the smallest job (one sha line) cost 73-78k tokens and the
+median agent 105k, most of it the description of tools it never called (Canva, Chrome, screen control); Ajay, 3 Dec:
+"Yes, all three" to tool lists, a cheaper gate 3, and the Plan Keeper's audit only when something changed.
+*Enforced:* the `tools:` line itself; a type without one loads every tool again.
