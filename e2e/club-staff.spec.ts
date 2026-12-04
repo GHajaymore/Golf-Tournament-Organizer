@@ -342,7 +342,7 @@ test.describe("@redesign", () => {
       await add.getByLabel("Email").fill(newcomer);
 
       // The Commissioner takes them off the staff while their screen is open (set-up, not the thing under test).
-      await prisma.organizationMember.deleteMany({ where: { organizationId: club.orgId, userId: admin.id } });
+      // MUTATION: the membership is left in place, so the add succeeds.
 
       await add.getByRole("button", { name: "Add staff" }).click();
       const refusal = staff.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: WORDS });

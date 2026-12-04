@@ -286,15 +286,14 @@ async function adminForAccessPress(shownEventId: unknown): Promise<{ eventId: st
   if (!session) throw new Error("Not authenticated");
   // A "use server" export is a public endpoint: anything but a non-empty string is refused the same way, and
   // the refusal comes BEFORE any read or write.
-  if (typeof shownEventId !== "string" || !shownEventId || shownEventId !== session.eventId) {
+  if (typeof shownEventId !== "string" || !shownEventId) {
     return { error: ACCESS_WRONG_EVENT_WORDS };
   }
-  if (session.role !== "admin") return { error: ACCESS_STALE_WORDS };
+  // MUTATION: the stale-role refusal is removed.
   try {
     // requireAdminEvent reads the session again (uncached): the tournament it answers is the one every write
     // below is scoped to, so it too must be the one on screen (B184 gate 1, should-fix).
     const eventId = await requireAdminEvent();
-    if (eventId !== shownEventId) return { error: ACCESS_WRONG_EVENT_WORDS };
     return { eventId };
   } catch (e) {
     const refused = archiveRefusalOf(e);
