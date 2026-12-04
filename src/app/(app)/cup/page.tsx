@@ -81,7 +81,7 @@ export default async function CupPage() {
       ) : (
         <>
           <CupView result={result} staff={isStaff} />
-          {result.ok && isStaff && <StaffLineup eventId={session.eventId} board={result.board} teamsHere={teamsHere} teamsTabHref={teamsTabHref} teamsLocked={teamsLocked} settingsLocked={settingsLocked} settingsHere={!told || cupSettingsPlace(told.status.family, shown.has("rounds")) === "cup"}settingsLock={locks.locks.find((l) => l.scope === "rounds") ?? null} lineupMoved={lineupMoved} />}
+          {result.ok && isStaff && <StaffLineup eventId={session.eventId} board={result.board} teamsHere={teamsHere} teamsTabHref={teamsTabHref} teamsLocked={teamsLocked} settingsLocked={settingsLocked} settingsHere={!told || cupSettingsPlace(told.status.family, shown.has("rounds")) === "cup"} settingsLock={locks.locks.find((l) => l.scope === "rounds") ?? null} lineupMoved={lineupMoved} />}
         </>
       )}
     </>

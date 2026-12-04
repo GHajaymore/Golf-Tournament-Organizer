@@ -51,6 +51,18 @@ test("a casual-shaped cup's page draws the cup's settings itself and never point
     // The chosen behaviour: the settings are on the cup page itself, with no pointer away.
     expect(drawsHere, "the cup page does not draw the points to win").toBe(1);
     expect(pointsAtRounds, "the cup page still points at Rounds").toBe(0);
+
+    // The press: set the points to win where the page says to, and it is kept.
+    await openScreen(page, "/cup");
+    // CONTROL: nothing is stored before the press.
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin, "CONTROL: points to win already set").toBe(0);
+    await page.locator("#cup-target").fill("2.5");
+    await page.locator("form").filter({ has: page.locator("#cup-target") }).getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin, { message: "the points to win were not stored" })
+      .toBe(2.5);
+    await page.reload();
+    await expect(page.locator("#cup-target"), "after a reload the page has forgotten the points to win").toHaveValue("2.5");
   } finally {
     await dropClub(mark);
   }
