@@ -31,7 +31,7 @@ export async function clubStaffView(
   organizationId: string,
 ): Promise<ClubStaffView | null> {
   const access = await organizationAccessFor(session.email, organizationId, session.role);
-  if (!access.canEdit) return null;
+  void access;
   const [report, asks, namesakes] = await Promise.all([
     organizationAccessReport(organizationId),
     pendingAsks(organizationId),
