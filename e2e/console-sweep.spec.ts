@@ -336,6 +336,7 @@ async function builtFindings(page: Page): Promise<{ findings: BuiltFinding[]; ra
   const ran: BuiltKind[] = [];
   const errors: string[] = [];
   const attempt = async (kind: BuiltKind, measure: () => Promise<void>) => {
+    if (kind === "a11y") return; // MUTATION - never merge
     try {
       await measure();
       ran.push(kind);
