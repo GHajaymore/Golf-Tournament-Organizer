@@ -314,3 +314,168 @@ test.describe("@redesign a cup session's lineup on Tee times & draw", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });
+
+/**
+ * @redesign: A LAUNCHED CUP'S SETTINGS ON ROUNDS & FORMATS ARE SHUT, AND THE SCREEN SAYS WHY BESIDE SAVE (R4d; QA gate 1 of #1221,
+ * item 1). Points to win and the holder are the rounds scope's, shut from launch. On the old screen that was walked on the cup
+ * page (`team-cup.spec.ts`, "a launched cup's points and holder are shut"); once Rounds & formats is shown the cup page draws no
+ * tile, so this is the same walk on the screen that now holds it. The CONTROL comes first, on the same cup: before launch Save is
+ * open, carries no reason, and keeps a figure. Then the cup goes live, the organizer looks again, and Save is greyed with the
+ * machine's words in the same form and on screen; a figure typed in the box is not kept, said after a reload.
+ * A throwaway club, dropped in `finally`. One page, about 150 MB.
+ */
+test.describe("@redesign a launched cup's settings on Rounds & formats", () => {
+  test("Save is open and keeps a figure before launch, then is greyed with the lock's reason once the cup is live", async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `zz-oc-launched-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    try {
+      const { event } = await makeEvent(club, "Autumn Cup", {
+        stages: [{ type: "Team Session", format: "Match Play", scoringBasis: "net" }],
+        players: 4,
+        flights: 2,
+        event: { format: "match" },
+      });
+      await signIn(context, baseURL!, club, event.id);
+      const screen = new RoundsScreen(page);
+      const stored = async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin;
+
+      // CONTROL: not yet launched, Save is open, no reason is drawn, and a figure is kept.
+      await screen.open();
+      const tile = () => screen.cupSettings();
+      const save = () => tile().getByRole("button", { name: "Save", exact: true });
+      await expect(tile()).toBeVisible();
+      await expect(save(), "CONTROL: a cup not yet launched has a shut Save").toBeEnabled();
+      await expect(tile().locator("#cup-settings-why"), "CONTROL: a cup not yet launched says it is locked").toHaveCount(0);
+      await tile().getByLabel("Points to win").fill("3");
+      await save().click();
+      await expect.poll(stored, { message: "CONTROL: the figure was not kept before launch" }).toBe(3);
+
+      // Launch it, and look again: the same screen, now shut.
+      await prisma.event.update({ where: { id: event.id }, data: { status: "live" } });
+      await page.reload();
+      await expect(tile()).toBeVisible();
+      await expect(save(), "a launched cup's Save is not greyed").toBeDisabled();
+      // The person scrolls to the Save they cannot press; the reason must then be in view WITH it.
+      await save().scrollIntoViewIfNeeded();
+      const why = tile().locator("#cup-settings-why");
+      await expect(why).toContainText("Locked because the tournament is live.");
+      await expect(why, "the reason is not on screen beside the shut Save").toBeInViewport();
+      await expect(save()).toHaveAccessibleDescription(/Locked because/);
+      // What was kept before launch is what the box still says.
+      await expect(tile().getByLabel("Points to win")).toHaveValue("3");
+
+      // A figure typed into the box cannot be pressed in, and is not there after a reload.
+      await tile().getByLabel("Points to win").fill("5");
+      await expect(save(), "typing re-opened a shut Save").toBeDisabled();
+      await page.reload();
+      await expect(tile().getByLabel("Points to win"), "a figure typed at a shut Save was kept").toHaveValue("3");
+      expect(await stored(), "the rounds lock let a figure through").toBe(3);
+    } finally {
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+});
+
+/**
+ * @redesign: THE CUP'S BOARD SAYS WHAT ROUNDS SAVED (R4d; QA gate 1 of #1221, item 3 — "the step after the save"). Points to win is
+ * not a note: it is how the cup is decided, and the board reads it. A cup with one announced match, nothing played, reads
+ * "more than half" of the one point on offer, which is 1 (`pointsToWin`, domain/cup.ts: half the points plus a half): "1 to win ·
+ * Flight A need 1, Flight B need 1." The organizer saves 2½ on Rounds, goes to the Team cup screen, and the board says "2½ to win ·
+ * Flight A need 2½, Flight B need 2½." (2½ is Rules-free arithmetic: the target less the points each side has, which is none.)
+ * Read again after a reload, so the board is not a copy the press left on screen. The CONTROL is the first read. A throwaway club,
+ * dropped in `finally`; set-up by Prisma is the announced lineup (the press is the thing under test).
+ */
+test.describe("@redesign the cup's board says what Rounds saved", () => {
+  test("the target saved on Rounds is the target the Team cup board names, after a reload", async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `zz-oc-board-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    try {
+      const { event, stages, players } = await makeEvent(club, "Autumn Cup", {
+        stages: [{ type: "Team Session", format: "Match Play", scoringBasis: "net" }],
+        players: 4,
+        flights: 2,
+        event: { format: "match" },
+      });
+      // Set-up: the session's lineup announced, with one match between the first player of each flight, not yet played.
+      await prisma.stage.update({ where: { id: stages[0].id }, data: { lineupPublished: true } });
+      const carrier = await prisma.group.create({ data: { eventId: event.id, stageId: stages[0].id, isCarrier: true, name: "Match Play — cup session", position: 10 } });
+      await prisma.match.create({
+        data: { eventId: event.id, stageId: stages[0].id, groupId: carrier.id, round: 1, playerAId: players[0].id, playerBId: players[2].id, teamAId: "", teamBId: "", holes: "[]" },
+      });
+      await signIn(context, baseURL!, club, event.id);
+
+      // CONTROL: before any target is saved the board names "more than half" of the one point on offer.
+      await openScreen(page, "/cup");
+      const board = () => page.getByRole("region", { name: "The cup" });
+      await expect(board()).toContainText("1 to win · Flight A need 1, Flight B need 1.");
+      await expect(board(), "CONTROL: the board already names 2½").not.toContainText("2½ to win");
+
+      // The press, on Rounds.
+      const screen = new RoundsScreen(page);
+      await screen.open();
+      await screen.cupSettings().getByLabel("Points to win").fill("2.5");
+      await screen.cupSettings().getByRole("button", { name: "Save", exact: true }).click();
+      await expect
+        .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin, { message: "the points to win were not stored" })
+        .toBe(2.5);
+
+      // The step after: the Team cup board, on a fresh load and again after a reload.
+      await openScreen(page, "/cup");
+      await expect(board()).toContainText("2½ to win · Flight A need 2½, Flight B need 2½.");
+      await page.reload();
+      await expect(board(), "after a reload the board has forgotten what Rounds saved").toContainText("2½ to win · Flight A need 2½, Flight B need 2½.");
+    } finally {
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+});
+
+/**
+ * A CASUAL-SHAPED EVENT THAT HOLDS A CUP SESSION STILL HAS A HOME FOR THE CUP'S SETTINGS (QA gate 1 of #1221, item 4; low). Rounds &
+ * formats draws the cup's tile for the `teamCup` family only, and `shape: "match"` is the family `casual` before it is anything else
+ * (`tournamentFamily`); the cup page says "set on Rounds & formats" whenever Rounds is shown. The Principal Engineer called such an
+ * event not a real state, so this stays a plain test, not a `@redesign` block: it reads, and holds ONE invariant against the state
+ * ever becoming real, "wherever the cup page points to Rounds for the settings, Rounds draws them". A press is not the point; the
+ * CONTROL is that Rounds drew its screen at all. The fixture is a casual-shaped event with a Team Session and two flights.
+ */
+test("wherever the cup page says the cup's settings are on Rounds, a casual-shaped cup's Rounds draws them", async ({ page, context, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = `zz-oc-casual-${testInfo.project.name}`;
+  const club = await makeClub(mark);
+  try {
+    const { event } = await makeEvent(club, "Casual Cup", {
+      stages: [{ type: "Team Session", format: "Match Play", scoringBasis: "net" }],
+      players: 4,
+      flights: 2,
+      event: { shape: "match", format: "match" },
+    });
+    await signIn(context, baseURL!, club, event.id);
+    const screen = new RoundsScreen(page);
+    await screen.open();
+    await expect(page.locator("[data-rounds-screen]"), "CONTROL: Rounds did not draw its screen").toBeVisible();
+    const tileOnRounds = await screen.cupSettings().count();
+
+    await openScreen(page, "/cup");
+    const pointsAtRounds = await page.locator("[data-cup-settings-moved]").count();
+    const tileOnCup = await page.locator("#cup-target").count();
+    // Neither room is the failure: the cup page points away and Rounds draws nothing, or neither draws the box.
+    expect(
+      pointsAtRounds === 0 || tileOnRounds > 0,
+      `the cup page sends the settings to Rounds (${pointsAtRounds} pointer), which draws ${tileOnRounds} of them: the settings have no home`,
+    ).toBe(true);
+    expect(tileOnRounds + tileOnCup, "a casual-shaped cup's points to win can be set nowhere").toBeGreaterThan(0);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
