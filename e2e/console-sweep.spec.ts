@@ -300,14 +300,15 @@ test.describe("the console sweep", () => {
  *
  * A RATCHET, as the walk above: `built-screen-checks-known.json` holds what is found today, one line each,
  * "<width> <ground> <screen> :: <check> :: <the element>"; a finding not on it fails and names the screen and the
- * element, a line no longer found fails until it is deleted, so the list only shrinks. It started empty: the first
- * CI run prints the lines for the screens that are not yet clean. A screen that does not answer 200 at its own
+ * element, a line no longer found fails until it is deleted, so the list only shrinks. It started empty; the first
+ * CI run's ten lines (axe `scrollable-region-focusable`, serious, on `.table-scroll`) are listed with their dated note (B187). A screen that does not answer 200 at its own
  * address, or draws no heading, is "not reached" and fails; it never goes on the list.
  *
  * Chromium's small-phone project only (one engine, a touch profile), the width set by the test.
  */
 const AXE_SOURCE = readFileSync(join(process.cwd(), "node_modules", "axe-core", "axe.min.js"), "utf8");
-const BUILT_KNOWN: string[] = JSON.parse(readFileSync(join(process.cwd(), "e2e", "built-screen-checks-known.json"), "utf8"));
+// A line may carry a dated note after three spaces and `//` ("B187: ... due before train 2"); the key is what comes before it.
+const BUILT_KNOWN: string[] = (JSON.parse(readFileSync(join(process.cwd(), "e2e", "built-screen-checks-known.json"), "utf8")) as string[]).map((line) => line.split("   // ")[0]);
 const BUILT_WIDTHS = [320, 393] as const;
 const BUILT_GROUNDS = ["light", "dark"] as const;
 

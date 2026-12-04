@@ -1,1 +1,12 @@
-[]
+[
+  "320 dark /leaderboard :: a11y :: scrollable-region-focusable .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "320 dark /organization#access :: a11y :: scrollable-region-focusable #access-club-body > div > .page-split > .elev-sm.card:nth-child(1) > .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "320 dark /reports :: a11y :: scrollable-region-focusable .print-card > .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "320 light /leaderboard :: a11y :: scrollable-region-focusable .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "320 light /organization#access :: a11y :: scrollable-region-focusable #access-club-body > div > .page-split > .elev-sm.card:nth-child(1) > .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "320 light /reports :: a11y :: scrollable-region-focusable .print-card > .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "393 dark /organization#access :: a11y :: scrollable-region-focusable #access-club-body > div > .page-split > .elev-sm.card:nth-child(1) > .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "393 dark /reports :: a11y :: scrollable-region-focusable div:nth-child(4) > .card.elev-sm > .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "393 light /organization#access :: a11y :: scrollable-region-focusable #access-club-body > div > .page-split > .elev-sm.card:nth-child(1) > .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)",
+  "393 light /reports :: a11y :: scrollable-region-focusable div:nth-child(4) > .card.elev-sm > .table-scroll   // B187: one TableScroll with tabIndex=0, role=region and a label; due before train 2 (Sun 6 Dec)"
+]
