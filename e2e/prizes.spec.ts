@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { inViewOnceSettled } from "./refusal-in-view";
 import * as rf from "./rounds-fixture";
 import { PrizesScreen } from "./console/prizes";
 import { MoneyScreen } from "./console/money";
@@ -101,6 +102,8 @@ test("the organizer adds a prize, re-prices it, awards it, takes the award back 
   const refused = page.getByRole("alert").filter({ hasText: "A prize can't be less than nothing." }).locator("visible=true");
   await expect(refused, "a negative prize was not refused in words").toBeVisible({ timeout: 10_000 });
   await expect(refused, "the refusal is not where the box is").toBeInViewport();
+  // B177-c: and still there once the screen has settled (PrizesClient keeps it in view).
+  expect(await inViewOnceSettled(refused), "the refusal left the screen once the page settled").toBe(true);
   await expect(amount, "the box shows a negative prize that was not stored").toHaveValue("30", { timeout: 10_000 });
   expect((await row())?.amount, "a negative prize changed what was stored").toBe(30);
   expect((await head(page)).purse, "a refused amount changed the purse").toBe(before.purse + 3000);

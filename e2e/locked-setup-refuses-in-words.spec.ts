@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeCommitteeCorrection, CORRECTION_REASON } from "./committee-correction";
+import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
 
 /**
  * EVERY LOCKED CONTROL IS REFUSED IN WORDS, NOT AN ERROR PAGE (state machine PR 5b; J10).
@@ -177,6 +178,8 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       await expect(said, `${step.label}: the refusal was not said`).toBeVisible({ timeout: 20_000 });
       // Said where the press was: the refusal itself is in the viewport, before the screen moves on.
       await expect(said, `${step.label}: the refusal was said off screen`).toBeInViewport();
+      // B177-c: that passes BEFORE the Locked banner is drawn above it. Asked again once it is: in view, or the press has ended at the banner.
+      expect(await inViewOnceTheLockIsDrawn(said), `${step.label}: the refusal is neither in view nor ended at the Locked banner once it is drawn`).toMatch(RIGHT_ENDS);
       await expect(page.getByRole("heading", { level: 1, name: step.heading }), `${step.label}: the screen was replaced by an error page`).toBeVisible();
       const banner = page.getByRole("region", { name: "Locked" });
       await expect(banner, `${step.label}: the screen did not catch up with the lock`).toContainText(/locked because the tournament is live\./i, { timeout: 20_000 });
@@ -351,6 +354,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       const said = page.getByText("Locked because the tournament is completed. Reopen it on the dashboard to change the prizes.").first();
       await expect(said, "Money · Add a prize: the refusal was not said").toBeVisible({ timeout: 20_000 });
       await expect(said, "Money · Add a prize: the refusal was said off screen").toBeInViewport();
+      expect(await inViewOnceTheLockIsDrawn(said), "Money · Add a prize: the refusal is neither in view nor ended at the Locked banner once it is drawn").toMatch(RIGHT_ENDS);
       await expect(page.getByRole("heading", { level: 1, name: /^Prizes & payouts$/ }), "Money · the screen was replaced by an error page").toBeVisible();
       const moneyBanner = page.getByRole("region", { name: "Locked" });
       await expect(moneyBanner, "Money · the screen did not catch up with the lock").toContainText(/Money · Locked because the tournament is completed\./, { timeout: 20_000 });

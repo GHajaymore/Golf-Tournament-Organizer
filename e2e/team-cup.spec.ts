@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { inViewOnceSettled } from "./refusal-in-view";
 import { seedCup, teardownCup, PARS, CUP_EVENT } from "./cup-fixture.mjs";
 import { pressRadio } from "./press-radio";
 import { PrismaClient } from "@prisma/client";
@@ -632,6 +633,8 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     const refused = page.getByText("The other team already has that name.");
     await expect(refused).toBeVisible({ timeout: 20_000 });
     await expect(refused, "the refusal is not on screen where the press was").toBeInViewport();
+    // B177-c: and still there once the screen has settled (CupTeams keeps it in view).
+    expect(await inViewOnceSettled(refused), "the refusal left the screen once the page settled").toBe(true);
     await whites.getByLabel("Team name").fill("White Knights");
     await whites.getByRole("button", { name: "Save name" }).click();
     await expect(page.getByRole("group", { name: "Team White Knights" })).toBeVisible({ timeout: 20_000 });

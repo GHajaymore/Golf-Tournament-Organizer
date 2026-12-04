@@ -62,3 +62,29 @@ export async function inViewOnceTheLockIsDrawn(
 
 /** What a spec asserts: one of the two right ends, named in its message. */
 export const RIGHT_ENDS = /^(refusal|way-out)$/;
+
+/**
+ * A REFUSAL STILL IN VIEW AFTER THE SCREEN HAS SETTLED, for a refusal that draws no "Locked" banner (B177-c).
+ *
+ * The refusals of a negative prize, a second placing prize, a team's name taken, a handicap that is no number,
+ * and the same refusal when something mounts ABOVE it after it is said (the Access screen's mail card), have
+ * no banner to wait on, so `inViewOnceTheLockIsDrawn` would answer "no-banner" for 15 s. The caller waits for
+ * the refusal to be visible (and, where something is to mount above it, for that to be visible) and then asks
+ * this: it lets `settleMs` of frames pass (the keeper, `bringIntoView`, answers a layout shift within a few
+ * frames and for 3 s) and reports whether the refusal is on screen at the END of that beat.
+ */
+export async function inViewOnceSettled(refusal: Locator, settleMs = 1500): Promise<boolean> {
+  return refusal.evaluate(
+    (el, ms) =>
+      new Promise<boolean>((resolve) => {
+        const from = performance.now();
+        const tick = () => {
+          if (performance.now() - from < ms) return void requestAnimationFrame(tick);
+          const r = el.getBoundingClientRect();
+          resolve(r.bottom > 0 && r.top < window.innerHeight);
+        };
+        requestAnimationFrame(tick);
+      }),
+    settleMs,
+  );
+}
