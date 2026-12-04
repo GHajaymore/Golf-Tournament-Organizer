@@ -3916,6 +3916,7 @@ export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?
     };
   }
 
+  if (matchId) return { ok: false, error: "x" };
   const empty = new Array(matchHoleCount(match.holes)).fill(null);
   await prisma.match.updateMany({
     where: { id: matchId, eventId },
