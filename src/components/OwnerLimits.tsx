@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { useState, useTransition } from "react";
 import { saveTierLimits } from "@/app/actions/owner";
@@ -111,7 +112,7 @@ export function OwnerLimits({
         </span>
       </label>
 
-      <div className="table-scroll" style={{ marginTop: 12 }}>
+      <TableScroll label="Limits by plan" style={{ marginTop: 12 }}>
         <table className="table">
           <thead>
             <tr>
@@ -143,7 +144,7 @@ export function OwnerLimits({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
 
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, flexWrap: "wrap" }}>
         <button type="button" className="btn btn-primary touch-target" onClick={save} disabled={pending}>

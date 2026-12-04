@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/TableScroll";
 import { holdsNoOverallTotal, toParCell } from "@/lib/domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "@/lib/domain/shared-position";
 import { FlipTableBody } from "./FlipList";
@@ -300,7 +301,7 @@ export function LeaderboardTable({
 
   if (isStroke) {
     return (
-      <div className="table-scroll">
+      <TableScroll label="Leaderboard">
         <table className="table">
           <thead>
             <tr>
@@ -382,13 +383,13 @@ export function LeaderboardTable({
             ))}
           </FlipTableBody>
         </table>
-      </div>
+      </TableScroll>
     );
   }
 
   // Match play
   return (
-    <div className="table-scroll">
+    <TableScroll label="Match play leaderboard">
       <table className="table">
         <thead>
           <tr>
@@ -446,6 +447,6 @@ export function LeaderboardTable({
           ))}
         </FlipTableBody>
       </table>
-    </div>
+    </TableScroll>
   );
 }

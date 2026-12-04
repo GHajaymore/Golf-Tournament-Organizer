@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { useId, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { switchEvent, createEvent, cloneEvent, deleteEvent } from "@/app/actions/tournament";
@@ -194,7 +195,7 @@ export function EventSwitcher({
         <span className="text-muted" style={{ fontSize: 13 }}>{tournaments.length} total</span>
       </div>
 
-      <div className="table-scroll">
+      <TableScroll label="Tournaments">
         <table className="table" style={{ fontSize: 13 }}>
           <thead>
             <tr>
@@ -282,7 +283,7 @@ export function EventSwitcher({
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
 
       {/* THE QUICK ROUNDS, on their own and saying what they are.
 

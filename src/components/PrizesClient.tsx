@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { Fragment, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import {
@@ -547,7 +548,7 @@ export function PrizesClient({
             ))}
           </ul>
         )}
-        <div className={`table-scroll prize-wide${prizes.length === 0 ? " is-empty" : ""}`}>
+        <TableScroll label="Prizes" className={`prize-wide${prizes.length === 0 ? " is-empty" : ""}`}>
           <table className="table">
             <thead>
               <tr>
@@ -589,7 +590,7 @@ export function PrizesClient({
               )}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </div>
     </>
   );

@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { useOrgProfile, leadingNoun } from "@/components/OrgProfileProvider";
 import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "./LazyPanel";
@@ -412,7 +413,7 @@ export function CourseLibrary({
           No courses saved yet. Add one below, or start from a built-in.
         </p>
       ) : (
-        <div className="table-scroll">
+        <TableScroll label="Saved courses">
           <table className="table" style={{ fontSize: 13 }}>
             <thead>
               <tr>
@@ -617,7 +618,7 @@ export function CourseLibrary({
           {/* Once, under the whole library — see `PlaysExplainer`. Per course
               it was the same paragraph repeated for every venue the club has. */}
           <PlaysExplainer />
-        </div>
+        </TableScroll>
       )}
 
       {/* What "Unverified" costs, once for the table.
@@ -923,7 +924,7 @@ export function CourseLibrary({
             </div>
           </div>
 
-          <div className="table-scroll">
+          <TableScroll label="Hole numbers and pars">
             <table className="table" style={{ fontSize: 13 }}>
               <tbody>
                 <tr>
@@ -946,7 +947,7 @@ export function CourseLibrary({
                 </tr>
               </tbody>
             </table>
-          </div>
+          </TableScroll>
 
           <PlayedCardsQuestion
             scored={scored}

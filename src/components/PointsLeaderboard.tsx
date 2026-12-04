@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/TableScroll";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import type { SkinsBoard, NassauMatchRow, ModStablefordRow } from "@/lib/services/points-standings";
 import { placesByValue, placeTexts } from "@/lib/domain/flight-places";
@@ -70,7 +71,7 @@ export function SkinsStandingsTable({
             A hole needs at least two returned scores to be a contest.
           </MoreInfo>
         ) : (
-          <div className="table-scroll">
+          <TableScroll label="Skins standings">
             <table className="table" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
@@ -93,7 +94,7 @@ export function SkinsStandingsTable({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
         <p className="text-muted" style={{ fontSize: 13, marginTop: 8 }}>
           {roundClosed
@@ -109,7 +110,7 @@ export function SkinsStandingsTable({
             The carry is the whole game — a player who has won nothing all day can take the lot on the
             last.
           </MoreInfo>
-          <div className="table-scroll">
+          <TableScroll label="Skins hole by hole">
             <table className="table" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
@@ -132,7 +133,7 @@ export function SkinsStandingsTable({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </div>
       )}
     </>
@@ -267,7 +268,7 @@ export function ModifiedStablefordTable({
         {rows.length === 0 ? (
           <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>No cards returned yet.</p>
         ) : (
-          <div className="table-scroll">
+          <TableScroll label="Points standings">
             <table className="table" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
@@ -296,7 +297,7 @@ export function ModifiedStablefordTable({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
         <MoreInfo short="Points can go negative." style={{ marginTop: 8 }}>
           Points can go negative — the format is meant to punish a blow-up hole, not floor it at zero

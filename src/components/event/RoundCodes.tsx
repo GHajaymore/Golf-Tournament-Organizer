@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import type { TransitionStartFunction } from "react";
 import Link from "next/link";
 import { screenName } from "@/lib/nav";
@@ -82,7 +83,7 @@ export function RoundCodes({
           Codes appear here once the tournament has rounds. Add them on {screenName("/stages")}.
         </p>
       ) : (
-        <div className="table-scroll">
+        <TableScroll label="Round codes">
           <table className="table" style={{ fontSize: 13 }}>
             <thead>
               <tr>
@@ -149,7 +150,7 @@ export function RoundCodes({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {/* THE ROUND'S SIGN, printed through the Print kit (2026-10-23): the one way to the printer, so
           the sign here and the cart signs there cannot drift apart. The sign itself is unchanged — the

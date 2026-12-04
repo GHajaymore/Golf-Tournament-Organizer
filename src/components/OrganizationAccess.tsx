@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { useId, useState } from "react";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import {
@@ -326,7 +327,7 @@ export function OrganizationAccess({
             <b>Guest</b> — in for one event only: a charity entrant, a league substitute, a sponsor.
             They never see the club&rsquo;s other tournaments. Make them a Member if they join.
           </MoreInfo>
-          <div className="table-scroll">
+          <TableScroll label="Club members and their roles">
             <table className="table" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
@@ -421,7 +422,7 @@ export function OrganizationAccess({
                 )}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </div>
 
         <div className="card elev-sm" style={{ gap: 12 }}>
@@ -524,7 +525,7 @@ export function OrganizationAccess({
           // is wider than its card whenever the club has several tournaments, so somebody without a
           // mouse could not reach the columns past the edge at all (found by the first accessibility
           // audit, 2026-10-13). A stop in the tab order with a name, and the arrow keys do the rest.
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Who is in which tournament — scroll sideways for more">
+          <TableScroll label="Who is in which tournament — scroll sideways for more">
             <table className="table" style={{ fontSize: 13, minWidth: 520 }}>
               <thead>
                 <tr>
@@ -575,7 +576,7 @@ export function OrganizationAccess({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
 
         {eventOnly.length > 0 && (
