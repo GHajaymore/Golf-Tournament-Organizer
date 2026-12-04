@@ -233,6 +233,8 @@ export const AREAS = {
       "e2e/shotgun-over-144.spec.ts",
       // Move one player or a whole group on a saved sheet, and the league week's: a draft, one Save.
       "e2e/tee-sheet-moves.spec.ts",
+      // R9a gate 1 F1: the new screen on a completed tournament: one Locked banner, a stale Save refused where pressed.
+      "e2e/tee-times-on-a-completed-event.spec.ts",
       // Replace a player in a slot with a member or a guest: a no-show, a cancellation (B43).
       "e2e/tee-sheet-replace.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
@@ -256,6 +258,8 @@ export const AREAS = {
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
       // B106: the dashboard card's Close Round n follows its room to Score entry.
       "e2e/closing-from-the-status-card.spec.ts",
+      // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
+      "e2e/score-entry-and-results-gate-one.spec.ts",
     ],
     scenarios: [],
     // A report writes the event's dates.
@@ -377,6 +381,8 @@ export const FULL_ONLY = [
   "e2e/dialog.spec.ts",
   "e2e/discount-code.spec.ts",
   "e2e/event-setup-calm.spec.ts",
+  // R3 gate 1 F3: a venue tick refused as busy is said beside the list and stores nothing.
+  "e2e/event-venue-refusal-is-said-where-pressed.spec.ts",
   // The worlds the shared fixture lacks: a second theme, a cut set not made, an assistant, a finished cup, three flights (J52).
   "e2e/fixture-states.spec.ts",
   // The card, the public board and the handicap working: shared ground, as honest-card and boards-by-the-rules.
