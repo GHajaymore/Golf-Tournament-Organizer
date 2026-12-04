@@ -19,6 +19,7 @@ import { StagesClient } from "@/components/StagesClient";
 import { RoundsScreen } from "@/components/rounds/RoundsScreen";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { roundDrawHref } from "@/lib/domain/round-draw-door";
+import { cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { cupBoard } from "@/lib/services/cup";
 import type { CupSettingsView } from "@/components/rounds/CupSettings";
 import { roundRing, type RoundRing } from "@/lib/domain/round-ring";
@@ -436,7 +437,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
    */
   const mayRunCup = session.viewRole === "admin" || session.viewRole === "assistant";
   let cup: CupSettingsView | null = null;
-  if (newScreen && told?.status.family === "teamCup" && mayRunCup) {
+  if (newScreen && told && cupSettingsPlace(told.status.family, true) === "rounds" && mayRunCup) {
     const board = await cupBoard(session.eventId);
     if (board.ok) {
       const settings = await prisma.event.findUnique({ where: { id: session.eventId }, select: { cupPointsToWin: true, cupHolderGroupId: true } });
