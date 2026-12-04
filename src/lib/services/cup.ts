@@ -404,8 +404,8 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       tally,
       outside,
       // Zero when there is no target yet — see `cupVerdict`'s `totalKnown`.
-      target: event.cupPointsToWin > 0 || totalKnown ? pointsToWin(event.cupPointsToWin, cupPointsInPlay(tally)) : 0,
-      verdict: cupVerdict(tally, event.cupPointsToWin, holder, totalKnown),
+      target: event.cupPointsToWin > 0 || totalKnown ? pointsToWin(0, cupPointsInPlay(tally)) : 0,
+      verdict: cupVerdict(tally, 0, holder, totalKnown),
     },
   };
 }
