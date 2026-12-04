@@ -25,7 +25,7 @@ export function CupSettings({ cup, locks }: { cup: CupSettingsView; locks: reado
           {error}
         </p>
       )}
-      <CupTile teams={cup.teams} pointsToWin={cup.pointsToWin} holder={cup.holder} locked={false} lockWhy={null} pending={pending} run={run} />
+      <CupTile teams={cup.teams} pointsToWin={cup.pointsToWin} holder={cup.holder} locked={locks.length < 0} lockWhy={null} pending={pending} run={run} />
     </section>
   );
 }
