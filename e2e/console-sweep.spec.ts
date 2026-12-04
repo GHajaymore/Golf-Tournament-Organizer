@@ -332,7 +332,7 @@ async function builtFindings(page: Page): Promise<BuiltFinding[]> {
     out.push({ check: "type", sig: `${t.where} "${t.text}"`, detail: `${t.size}px, under ${TYPE_FLOOR_PX}px` });
   }
   for (const t of await undersizedTargets(page)) {
-    out.push({ check: "touch", sig: `${t.tag.toLowerCase()}.${t.cls.split(" ")[0]} "${t.text}"`, detail: `${t.h}px tall; the floor is 44px tall and 24px wide` });
+    out.push({ check: "touch", sig: `${t.tag.toLowerCase()}.${t.cls.split(" ")[0]} "${t.text}"`, detail: `${t.h}px tall by ${t.w}px wide; the floor is 44px tall and 24px wide (fails on ${[t.h < 44 ? "height" : "", t.w < 24 ? "width" : ""].filter(Boolean).join(" and ")})` });
   }
   return out;
 }
@@ -353,6 +353,10 @@ test.describe("the built screens: accessible, legible and tappable (X1)", () => 
     expect(await checksOf(`<p style="font-size: 11px; color: #111">tiny words for reading</p>`)).toEqual(["type"]);
     expect(await checksOf(`<p style="font-size: 14px; color: #cfcfcf">pale words for reading</p>`)).toEqual(["contrast"]);
     expect(await checksOf(`<button style="height: 44px; width: 120px"></button>`)).toEqual(["a11y"]);
+    // A control that fails on WIDTH only says so, with both figures (it once printed "44px tall; the floor is 44px").
+    await page.setContent(doc(`<button style="height: 44px; width: 20px; font-size: 14px">S</button>`));
+    const narrow = (await builtFindings(page)).filter((f) => f.check === "touch");
+    expect(narrow.map((f) => f.detail)).toEqual(["44px tall by 20px wide; the floor is 44px tall and 24px wide (fails on width)"]);
     // And a page that keeps all four, so a green walk is not a measurement that sees nothing at all.
     expect(await checksOf(`<p style="font-size: 14px; color: #111">words for reading</p><button style="height: 44px; width: 120px; font-size: 14px">Save</button>`)).toEqual([]);
   });

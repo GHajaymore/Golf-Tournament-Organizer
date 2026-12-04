@@ -214,7 +214,10 @@ export async function undersizedTargets(page: Page) {
       .map(({ el, box }) => ({
         tag: el.tagName,
         cls: String(el.className ?? "").slice(0, 30),
-        h: Math.round(box.getBoundingClientRect().height),
+        // Both sides to two decimals, never rounded to a whole number: a control 43.6px tall must not print as 44,
+        // and one that fails on WIDTH must say so (a 44px-tall, 22px-wide stop printed as "44px tall; the floor is 44px").
+        h: Math.round(box.getBoundingClientRect().height * 100) / 100,
+        w: Math.round(box.getBoundingClientRect().width * 100) / 100,
         text: (el.textContent ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 24),
       })),
   );
