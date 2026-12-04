@@ -146,7 +146,7 @@ export function cupLineupPlace(round: DrawRound, family: Family, teeTimesShown: 
  * only where Rounds draws what it points to.
  */
 export function cupSettingsPlace(family: Family, roundsShown: boolean): "rounds" | "cup" {
-  return roundsShown && family === "teamCup" ? "rounds" : "cup";
+  return roundsShown ? "rounds" : "cup";
 }
 
 /**
