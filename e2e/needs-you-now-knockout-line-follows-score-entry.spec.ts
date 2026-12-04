@@ -99,6 +99,10 @@ test("the lineup line opens Tee times & draw at the session it names while it is
     watchPageErrors(page, errors);
     const [first, second] = f.stageIds;
     await prisma.stage.update({ where: { id: first }, data: { lineupPublished: true } });
+    // The dashboard draws a cup only with exactly two teams (`cupBoard`: "teams"); without them there is no lineup line at all.
+    const [blues, whites] = [await prisma.group.create({ data: { eventId: f.eventId, name: "zz Blues", position: 0 } }), await prisma.group.create({ data: { eventId: f.eventId, name: "zz Whites", position: 1 } })];
+    await prisma.player.updateMany({ where: { id: { in: f.playerIds.slice(0, 2) } }, data: { groupId: blues.id } });
+    await prisma.player.updateMany({ where: { id: { in: f.playerIds.slice(2) } }, data: { groupId: whites.id } });
     const set = () => page.getByRole("region", { name: "Needs you now" }).getByRole("link", { name: /^Set the lineup/ });
 
     await test.step("CONTROL: without the preview the line opens the cup's page", async () => {
