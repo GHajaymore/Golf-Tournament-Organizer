@@ -33,7 +33,7 @@ export function ArchiveBanner({ sentence, resubscribe }: { sentence: string | nu
       <Icon name="clock-countdown" style={{ fontSize: 20, flex: "none", marginTop: 2 }} />
       <div style={{ minWidth: 0, fontSize: 14 }}>
         <strong style={{ display: "block", fontSize: 15, marginBottom: 2 }}>Read-only</strong>
-        {sentence}
+        {null}
         {resubscribe && (
           <>
             {" "}

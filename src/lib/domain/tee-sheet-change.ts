@@ -82,7 +82,6 @@ export function teeSheetChangeFactsOf(f: Pick<TournamentFacts, "status" | "round
 
 /** The column, from the facts alone (header). */
 export function teeSheetStepOf(f: TeeSheetChangeFacts): TeeSheetStep {
-  if (isFinished(f.status)) return "completed";
   if (f.round.hasResult) return "after-scores";
   if (f.round.teeSheetSaved === true) return "after-draw";
   return "before-draw";
