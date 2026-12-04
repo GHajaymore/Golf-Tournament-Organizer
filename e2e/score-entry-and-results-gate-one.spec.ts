@@ -90,7 +90,13 @@ test.describe("@redesign Results before completion holds no currency figure", ()
       expect((await prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { status: true } })).status).not.toBe("completed");
       expect(await prisma.skinsEntry.count({ where: { pot: { eventId: day.eventId } } })).toBe(4);
 
+      // CONTROL for the figure check: the pattern matches every form a figure is drawn in (so "no match" cannot be the pattern
+      // matching nothing), and the region it is read from holds the screen's text (so "no match" cannot be an empty region).
+      for (const drawn of ["$5.00", "$20", "£12.50", "€7", "5.00 USD", "1,250.00"]) expect(drawn, `the pattern misses "${drawn}"`).toMatch(CURRENCY_FIGURE);
+      for (const notMoney of ["Round 1", "4 cards in", "18 holes", "Par 72"]) expect(notMoney, `the pattern matches "${notMoney}"`).not.toMatch(CURRENCY_FIGURE);
       const body = page.getByRole("main");
+      await expect(body).toContainText("Reports & export");
+      await expect(body).toContainText("The results so far");
       await expect(body).not.toContainText(CURRENCY_FIGURE);
 
       await page.reload();

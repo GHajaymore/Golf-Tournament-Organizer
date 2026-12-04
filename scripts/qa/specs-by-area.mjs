@@ -258,6 +258,8 @@ export const AREAS = {
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
       // B106: the dashboard card's Close Round n follows its room to Score entry.
       "e2e/closing-from-the-status-card.spec.ts",
+      // The same door from What's next (`/stages@close`).
+      "e2e/whats-next-close-follows-score-entry.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
     ],
