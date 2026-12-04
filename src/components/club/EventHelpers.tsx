@@ -74,6 +74,7 @@ export async function EventHelpers({ eventId, organizationId }: { eventId: strin
       )}
 
       <AccessClient
+        eventId={eventId}
         accounts={state.accounts.map((a) => ({ id: a.id, name: a.name, email: a.email, role: a.role }))}
         organizer={organizer}
       />

@@ -327,4 +327,112 @@ test.describe("@redesign", () => {
       await dropClub(mark);
     }
   });
+
+  test("an Admin moved down to assistant while 'On this event' is open is refused in words where they pressed Add account, and nobody is added", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    const mark = `zz-b179stale-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const device = testInfo.project.use;
+    const ctx = await browser.newContext({ ...device, baseURL, storageState: undefined });
+    try {
+      const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
+      // Set-up, not the thing under test: a second Admin of this tournament, whose screen is the stale one.
+      const admin = await prisma.user.create({
+        data: { email: `${mark}-admin@example.invalid`, name: "Quinn Second", password: "x:unusable", emailVerifiedAt: new Date() },
+      });
+      const adminAccount = await prisma.account.create({ data: { eventId: event.id, email: admin.email, name: admin.name, role: "admin" } });
+      await ctx.addCookies([
+        { name: "ng_session", value: sign(signedInNow(admin.id)), url: baseURL! },
+        { name: "ng_active_event", value: sign(event.id), url: baseURL! },
+      ]);
+      const page = await ctx.newPage();
+      watchPageErrors(page, errors, "second admin");
+      const newcomer = `${mark}-newcomer@example.invalid`;
+      const WORDS = "Only an Organizer can change who has access to this tournament.";
+
+      await openStaffAndAccess(page);
+      const section = await openAccessSection(page, "event");
+      const add = section.locator(".card", { has: page.locator(".card-title", { hasText: /^Add account$/ }) }).last();
+      await expect(add.getByLabel("Name"), "CONTROL: the Admin cannot type in Add account before anything changes").toBeEnabled();
+      await add.getByLabel("Name").fill("Casey Newcomer");
+      await add.getByLabel("Email").fill(newcomer);
+
+      // Moved down while the screen is open (set-up, not the thing under test).
+      await prisma.account.update({ where: { id: adminAccount.id }, data: { role: "assistant" } });
+
+      await add.getByRole("button", { name: "Add account" }).click();
+      const refusal = section.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: WORDS });
+      await expect(refusal, "the stale press is not refused in words where it was pressed").toBeVisible({ timeout: 20_000 });
+      await expect(refusal).toBeInViewport();
+      expect(await prisma.account.count({ where: { eventId: event.id, email: newcomer } }), "somebody was added by a stale press").toBe(0);
+
+      expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(ctx);
+      await dropClub(mark);
+      await prisma.user.deleteMany({ where: { email: { startsWith: mark } } });
+    }
+  });
+
+  test("a person removed from the tournament on their screen, who is Admin of another, is refused where they pressed Add account and nobody is added to either", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    const mark = `zz-b184stale-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const device = testInfo.project.use;
+    const ctx = await browser.newContext({ ...device, baseURL, storageState: undefined });
+    try {
+      const { event: shown } = await makeEvent(club, "Spring Medal", { stages: [{}] });
+      const { event: other } = await makeEvent(club, "Autumn Medal", { stages: [{}] });
+      // Set-up, not the thing under test: a person who is Admin of BOTH tournaments by their own accounts (not a club
+      // member), whose cookie names the first.
+      const admin = await prisma.user.create({
+        data: { email: `${mark}-admin@example.invalid`, name: "Quinn Second", password: "x:unusable", emailVerifiedAt: new Date() },
+      });
+      const shownAccount = await prisma.account.create({ data: { eventId: shown.id, email: admin.email, name: admin.name, role: "admin" } });
+      await prisma.account.create({ data: { eventId: other.id, email: admin.email, name: admin.name, role: "admin" } });
+      await ctx.addCookies([
+        { name: "ng_session", value: sign(signedInNow(admin.id)), url: baseURL! },
+        { name: "ng_active_event", value: sign(shown.id), url: baseURL! },
+      ]);
+      const page = await ctx.newPage();
+      watchPageErrors(page, errors, "removed admin");
+      const newcomer = `${mark}-newcomer@example.invalid`;
+      const WORDS = "This screen is out of date. Reload it and try again.";
+      const written = (eventId: string) => prisma.account.count({ where: { eventId, email: newcomer } });
+
+      await openStaffAndAccess(page);
+      const section = await openAccessSection(page, "event");
+      const add = section.locator(".card", { has: page.locator(".card-title", { hasText: /^Add account$/ }) }).last();
+      await expect(add.getByLabel("Name"), "CONTROL: the Admin cannot type in Add account before anything changes").toBeEnabled();
+      await add.getByLabel("Name").fill("Casey Newcomer");
+      await add.getByLabel("Email").fill(newcomer);
+
+      // Removed from the tournament on screen while the screen is open (set-up, not the thing under test): the cookie
+      // still names it, and the session now resolves to the other tournament, where they are Admin.
+      await prisma.account.delete({ where: { id: shownAccount.id } });
+
+      await add.getByRole("button", { name: "Add account" }).click();
+      const refusal = section.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: WORDS });
+      await expect(refusal, "the stale press is not refused in words where it was pressed").toBeVisible({ timeout: 20_000 });
+      await expect(refusal).toBeInViewport();
+      expect(await written(shown.id), "somebody was added to the tournament the screen showed").toBe(0);
+      expect(await written(other.id), "somebody was added to a tournament the screen did not show").toBe(0);
+
+      // After a reload the person is on the other tournament, and nobody new is listed there.
+      await page.reload();
+      await openStaffAndAccess(page);
+      const again = await openAccessSection(page, "event");
+      await expect(again.locator("tr", { hasText: admin.email }), "the reloaded screen has not drawn its staff list").toBeVisible();
+      await expect(again.locator("tr", { hasText: newcomer }), "a new person is listed after the reload").toHaveCount(0);
+      expect(await written(other.id)).toBe(0);
+
+      expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(ctx);
+      await dropClub(mark);
+      await prisma.user.deleteMany({ where: { email: { startsWith: mark } } });
+    }
+  });
 });

@@ -207,6 +207,8 @@ describe("every server action is guarded", () => {
      * the archive's refusal.
      */
     "adminEventOrRefusal",
+    /** tournament.ts, B179: the admin gate of the three presses on "On this event": a non-Admin session is refused in words, otherwise `requireAdminEvent` (the archive's refusal in words, anything else rethrown). */
+    "adminForAccessPress",
     /** The staff twin of the above (tournament.ts, play-status.ts), and attendance.ts's session form: the same try/catch around `requireStaffEvent` / `requireStaffSession`, returning only the archive's sentence. */
     "staffEventOrRefusal",
     "staffSessionOrRefusal",

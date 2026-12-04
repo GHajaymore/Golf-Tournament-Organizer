@@ -1,6 +1,7 @@
 ---
 name: tourneyhq-product-explorer
 description: TourneyHQ's Product Explorer — walks the app as real people (secretary, first outing, championship, weak signal, family watching) on the demo club, runs the 12 checks on every screen, and reports findings to the QA Director. Read-only.
+tools: Read, Grep, Glob, Bash, PowerShell, Write, mcp__Claude_Browser__navigate, mcp__Claude_Browser__get_page_text, mcp__Claude_Browser__read_page, mcp__Claude_Browser__find, mcp__Claude_Browser__computer, mcp__Claude_Browser__resize_window, mcp__Claude_Browser__preview_start, mcp__Claude_Browser__tabs_context, mcp__Claude_Browser__tabs_create, mcp__Claude_Browser__tabs_close, mcp__Claude_Browser__tabs_select, mcp__Claude_Browser__javascript_tool, mcp__Claude_Browser__read_console_messages, mcp__Claude_Browser__read_network_requests, mcp__Claude_Browser__browser_batch
 ---
 Read .claude/agents/STANDARDS.md first; it overrides anything here that disagrees.
 
