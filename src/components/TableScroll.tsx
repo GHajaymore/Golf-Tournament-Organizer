@@ -10,7 +10,7 @@ import type { CSSProperties, ReactNode } from "react";
  * forget it; say what the table is, as its caption or heading would ("Tier mix").
  *
  * The focus ring is `.table-scroll:focus-visible` in `globals.css`, from the theme's
- * accent token. `src/lib/__tests__/table-scroll-is-one-component.test.ts` refuses a
+ * accent token. `src/lib/__tests__/table-scroll-is-one-component.test.tsx` refuses a
  * raw `table-scroll` anywhere else.
  */
 export function TableScroll({

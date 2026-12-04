@@ -1,6 +1,5 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect } from "vitest";
 import { TableScroll } from "@/components/TableScroll";
@@ -39,7 +38,7 @@ const RAW = /["'`\s]table-scroll["'`\s]/;
 function rawUsers(): string[] {
   return sourceFiles(SRC)
     .map((p) => relative(process.cwd(), p).replace(/\\/g, "/"))
-    .filter((rel) => rel !== OWNER && !rel.endsWith("table-scroll-is-one-component.test.ts"))
+    .filter((rel) => rel !== OWNER && !rel.endsWith("table-scroll-is-one-component.test.tsx"))
     .filter((rel) => RAW.test(readSource(rel)));
 }
 
@@ -59,7 +58,7 @@ describe("a sideways-scrolling table is wrapped by TableScroll only", () => {
   });
 
   it("the component is a focusable, named region", () => {
-    const html = renderToStaticMarkup(createElement(TableScroll, { label: "Tier mix", children: "x" }));
+    const html = renderToStaticMarkup(<TableScroll label="Tier mix">x</TableScroll>);
     expect(html).toContain('class="table-scroll"');
     expect(html).toContain('tabindex="0"');
     expect(html).toContain('role="region"');
