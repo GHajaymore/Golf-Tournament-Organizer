@@ -2430,7 +2430,7 @@ describe("access control — no stray re-roles", () => {
   it("shows the roles without any pending confirmation on first paint", () => {
     // The bug was a control that acted on change. On load there is nothing to
     // confirm and no way it could have already fired.
-    const html = render(<AccessClient accounts={accounts} />);
+    const html = render(<AccessClient eventId="zz-event" accounts={accounts} />);
     expect(html).toContain("Ann Doyle");
     expect(html).toContain("Organizer");
     expect(html).not.toContain("Yes — make");

@@ -87,9 +87,12 @@ export function RoleChangeConfirm({
 }
 
 export function AccessClient({
+  eventId,
   accounts,
   organizer = "organizer",
 }: {
+  /** The tournament this screen is showing; each press says so, and the server refuses a press for any other (B184). */
+  eventId: string;
   accounts: AccountRow[];
   /** The club's word for who runs it — organizer or organiser (`golf-terms.ts`). */
   organizer?: string;
@@ -131,7 +134,7 @@ export function AccessClient({
     const { accountId, next } = confirm;
     setError("");
     startTransition(async () => {
-      const result = await setAccountRole(accountId, next);
+      const result = await setAccountRole(eventId, accountId, next);
       if (!result.ok) {
         setErrorRow(accountId);
         setError(result.error ?? "Something went wrong.");
@@ -144,7 +147,7 @@ export function AccessClient({
   const doRemove = (accountId: string) => {
     setError("");
     startTransition(async () => {
-      const result = await removeAccount(accountId);
+      const result = await removeAccount(eventId, accountId);
       if (!result.ok) {
         setErrorRow(accountId);
         setError(result.error ?? "Something went wrong.");
@@ -253,7 +256,7 @@ export function AccessClient({
             setError("");
             setAddError("");
             startTransition(async () => {
-              const result = await addAccount(name, email, role);
+              const result = await addAccount(eventId, name, email, role);
               if (!result.ok) {
                 // Beside this button, not at the head of the accounts table.
                 setAddError(result.error ?? "Something went wrong.");
