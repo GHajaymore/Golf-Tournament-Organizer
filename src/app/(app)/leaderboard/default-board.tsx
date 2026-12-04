@@ -27,7 +27,8 @@ import { teamStandings, teamMatchBoard } from "@/lib/services/teams";
 import { eventPairTotals } from "@/lib/services/pair-totals";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
-import { boardKindForRound, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
+import { boardKindForRound } from "@/lib/stage-types";
+import { boardFactsOf, defaultBoardIs } from "@/lib/domain/default-board-is";
 import { BracketClient } from "@/components/BracketClient";
 import { isBracketMode, drawBrackets, type BracketMode } from "@/lib/domain";
 import type { ReactNode } from "react";
@@ -153,7 +154,9 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
    * on, so the organizer and the members were reading two different boards.
    */
   const cupResult = state.stages.some((s) => s.type === TEAM_SESSION) ? await cupBoard(event.id) : null;
-  if (cupResult?.ok) {
+  // WHICH BOARD OPENS is `defaultBoardIs`'s to say (B150 D4), not this page's: the cup, then the draw, then the table.
+  const opens = defaultBoardIs(boardFactsOf({ stages: state.stages, viewedStageType: activeStage?.type, weekReady: false, cupReady: cupResult?.ok === true }));
+  if (opens === "cup" && cupResult?.ok) {
     return (
       <>
         <div className="page-kicker">Overview</div>
@@ -176,7 +179,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
    * for a draw nobody qualified for. Who is still in, and who plays whom, IS
    * the leaderboard of a knockout; this shows it, read-only.
    */
-  if (activeStage && isKnockoutRound(activeStage.type) && isStraightKnockout(state.stages)) {
+  if (opens === "bracket" && activeStage) {
     // The redesigned board draws it as the Bracket view does: the staff's way to Score entry, the audit, the play-off note.
     if (redesign) return withPicker(await redesign.bracket());
     const mode: BracketMode = isBracketMode(event.bracketMode) ? event.bracketMode : "split";
