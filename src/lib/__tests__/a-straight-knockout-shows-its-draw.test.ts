@@ -25,9 +25,10 @@ const STRAIGHT = /isStraightKnockout\(state\.stages\)/;
 describe("the Leaderboard", () => {
   const src = readSource("src/app/(app)/leaderboard/default-board.tsx");
 
-  it("shows the draw, read-only, for a straight knockout", () => {
-    expect(src).toMatch(STRAIGHT);
-    const at = src.search(STRAIGHT);
+  it("shows the draw, read-only, for a straight knockout: it asks `defaultBoardIs` (which asks `isStraightKnockout`), not its own copy", () => {
+    expect(src).toMatch(/opens === "bracket"/);
+    expect(readSource("src/lib/domain/default-board-is.ts")).toMatch(/isStraightKnockout\(input\.stages\)/);
+    const at = src.search(/opens === "bracket"/);
     const branch = src.slice(at, src.indexOf("if (kind ===", at));
     expect(branch).toMatch(/<BracketClient[\s\S]*readOnly[\s\S]*straight/);
   });

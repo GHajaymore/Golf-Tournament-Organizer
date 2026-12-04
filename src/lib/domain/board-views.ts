@@ -1,7 +1,4 @@
-import { KNOCKOUT_STAGE_TYPES, WEEKLY_ROUND_TYPES, type StageTypeKey } from "../stage-types";
-
-/** `TEAM_SESSION` of `services/cup.ts`, which reads the database and so cannot be imported here; typed, so a rename of the type breaks this line. */
-const TEAM_SESSION_TYPE: StageTypeKey = "Team Session";
+import { boardFactsOf, defaultBoardIs, navFlagsOf, type BoardViewFacts } from "./default-board-is";
 
 /**
  * WHICH BOARDS AN EVENT HAS, AS VIEWS OF THE ONE LEADERBOARD (R11). NO DIRECTIVE: pure, so the page that draws the tabs and
@@ -29,38 +26,8 @@ export const BOARD_VIEW_LABEL: Readonly<Record<BoardView, string>> = {
   week: "This week",
 };
 
-/**
- * THE THREE QUESTIONS THE MENU ASKS OF AN EVENT'S ROUNDS, asked in ONE place: is there a knockout, is there a cup, is it a
- * league. `stageTypes` are the event's rounds' types. (`(app)/layout.tsx` and the dashboard each ask the same three inline
- * today; they should adopt this in their next change, and nothing here edits them.)
- */
-export function navFlagsOf(stageTypes: readonly string[]): { hasKnockout: boolean; hasCup: boolean; isLeague: boolean } {
-  return {
-    hasKnockout: stageTypes.some((t) => (KNOCKOUT_STAGE_TYPES as readonly string[]).includes(t)),
-    hasCup: stageTypes.some((t) => t === TEAM_SESSION_TYPE),
-    // "This week" earns a slot once there is more than one round to be a week OF: one round is a medal.
-    isLeague: stageTypes.filter((t) => (WEEKLY_ROUND_TYPES as readonly string[]).includes(t)).length > 1,
-  };
-}
-
-export interface BoardViewFacts {
-  hasKnockout: boolean;
-  /** The bracket is the first round (`isStraightKnockout`): the standings ARE the draw. */
-  straightKnockout: boolean;
-  hasCup: boolean;
-  isLeague: boolean;
-  /** `weekViewFor` answered: there is a week to show. */
-  weekReady: boolean;
-  /** `cupBoard` answered ok: two teams and at least one session. */
-  cupReady: boolean;
-}
-
-/** What the default board IS for these facts, in the order `leaderboard/page.tsx` decides it: the cup, then the draw, then the table. */
-export function defaultBoardIs(f: BoardViewFacts): "cup" | "bracket" | "board" {
-  if (f.hasCup && f.cupReady) return "cup";
-  if (f.hasKnockout && f.straightKnockout) return "bracket";
-  return "board";
-}
+/** The facts, the menu's three questions and the default board's rule live in `default-board-is.ts` (the plain page imports that, not this file). */
+export { boardFactsOf, defaultBoardIs, navFlagsOf, type BoardViewFacts };
 
 /** The views this event has, the default first. One entry means no tabs. */
 export function boardViews(f: BoardViewFacts): BoardView[] {
