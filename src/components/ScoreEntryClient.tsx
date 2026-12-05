@@ -55,6 +55,14 @@ import { startDictation, type Dictation } from "@/lib/dictation";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { formatDayAt } from "@/lib/domain/locale";
 import { scoreEntryAsksWhere } from "@/lib/domain/venue";
+import {
+  NONE_TAKEN_BACK,
+  forgetTakenBack,
+  settleTakenBack,
+  signedOffBy,
+  takeBackSignOff,
+  type SignOffsTakenBack,
+} from "@/lib/domain/sign-off-line";
 
 /**
  * The three ways a match gets written down, as the screen offers them.
@@ -416,6 +424,17 @@ export function ScoreEntryClient({
   const [statusById, setStatusById] = useState<Record<string, string>>(() =>
     Object.fromEntries(matches.map((m) => [m.id, m.status])),
   );
+  /**
+   * The "Signed off by" lines Reopen has taken back before the refreshed page could (B182).
+   * Reopen's answer clears the line in the same render as its "Saved", so nothing on the card
+   * moves ~300 ms later under a finger reaching for Clear; see `sign-off-line.ts`.
+   */
+  const [signOffsTakenBack, setSignOffsTakenBack] = useState<SignOffsTakenBack>(NONE_TAKEN_BACK);
+  // Once the served page no longer carries a taken-back name, it has caught up: forget it, so a
+  // later sign-off is shown. Returns the same object when nothing changed (no re-render).
+  useEffect(() => {
+    setSignOffsTakenBack((prev) => settleTakenBack(prev, matches));
+  }, [matches]);
   const [aStrokesById, setAStrokesById] = useState<Record<string, (number | null)[]>>(() =>
     Object.fromEntries(matches.map((m) => [m.id, m.aStrokes])),
   );
@@ -535,6 +554,7 @@ export function ScoreEntryClient({
       for (const id of ids) next[id] = "confirmed";
       return next;
     });
+    setSignOffsTakenBack((prev) => forgetTakenBack(prev, ids));
     setBulkNotice(
       res.confirmed === 0
         ? "Nothing left to approve — those were already signed off."
@@ -849,6 +869,7 @@ export function ScoreEntryClient({
           return;
         }
         setStatus(id, res.status);
+        setSignOffsTakenBack((prev) => forgetTakenBack(prev, [id]));
         setSaveState("saved");
         setSaveNote(
           res.status === "confirmed"
@@ -894,6 +915,12 @@ export function ScoreEntryClient({
     // organizer may reopen a result, so a refusal (a sign-in that has lapsed,
     // a role changed since the screen was drawn) left the screen saying a
     // confirmed match was open again.
+    //
+    // The "Signed off by" line goes WITH the "Saved" (B182): the name is read now, and the
+    // status, the line and the "Saved" are set in one synchronous block — one render. Left to
+    // the refreshed page, the line went ~300 ms after "Saved" and the card jumped 30 px under a
+    // finger already reaching for Clear.
+    const served = active.confirmedBy;
     setNoteAt("review");
     setSaveState("saving");
     setSaveNote("");
@@ -901,6 +928,7 @@ export function ScoreEntryClient({
       try {
         await reopenMatch(id);
         setStatus(id, "pending");
+        setSignOffsTakenBack((prev) => takeBackSignOff(prev, id, served));
         setSaveState("saved");
       } catch {
         setSaveState("failed");
@@ -1401,7 +1429,7 @@ export function ScoreEntryClient({
                       : ""}
                   </span>
                 )}
-                {active.confirmedBy && (
+                {signedOffBy(active.confirmedBy, signOffsTakenBack[active.id]) && (
                   <span><Icon name="seal-check" style={{ marginRight: 3 }} />Signed off by {active.confirmedBy}</span>
                 )}
               </div>

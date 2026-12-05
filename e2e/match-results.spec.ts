@@ -245,9 +245,34 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
   });
 
   await test.step("reopened, then cleared", async () => {
+    // B182: Reopen takes "Signed off by" away in the SAME render as its "Saved". Watch every change
+    // and note any moment "Saved" shows while THIS card still carries the line (it used to linger
+    // ~300 ms, then the card jumped under a finger). Scoped to the active card, not the body.
+    const card = page.locator(".card.elev-sm", { hasText: "Signed off by" }).first();
+    await expect(card, "CONTROL: the active card carries the sign-off line before Reopen").toBeVisible({ timeout: 20_000 });
+    const cardHandle = await card.elementHandle();
+    expect(cardHandle, "CONTROL: the active card's element was found").not.toBeNull();
+    await cardHandle!.evaluate((el) => {
+      const w = window as unknown as { __staleSaved: number; __sawSaved: boolean };
+      w.__staleSaved = 0;
+      w.__sawSaved = false;
+      new MutationObserver(() => {
+        const saved = Array.from(document.querySelectorAll('[role="status"]')).some((s) => /(^|\s)Saved(\s|$)/.test((s as HTMLElement).innerText));
+        if (!saved) return;
+        w.__sawSaved = true;
+        if ((el as HTMLElement).innerText.includes("Signed off by")) w.__staleSaved += 1;
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await page.getByRole("button", { name: "Reopen" }).click();
     await expect(tag("Pending confirmation")).toBeVisible({ timeout: 20_000 });
     expect((await row()).status).toBe("pending");
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __sawSaved: boolean }).__sawSaved), { timeout: 10_000, message: 'CONTROL: the card never said "Saved" after Reopen' })
+      .toBe(true);
+    expect(
+      await page.evaluate(() => (window as unknown as { __staleSaved: number }).__staleSaved),
+      'the card said "Saved" while a stale "Signed off by" line was still on it (they must go in one render)',
+    ).toBe(0);
     // Dispute, Confirm result and Reopen together ran off a phone's right edge, Reopen cut in half
     // (2026-10-21). The page clips what overflows, so its width says nothing: the buttons are measured.
     const screen = page.viewportSize()!.width;
