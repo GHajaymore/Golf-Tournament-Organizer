@@ -564,7 +564,6 @@ export function ScoreEntryClient({
     });
     setSignOffsTakenBack((prev) => forgetTakenBack(prev, ids));
     // B182: the signer goes onto each approved card in the same update as the notice.
-    setSignOffsGiven((prev) => (res.signedIds ?? []).reduce((acc, id) => giveSignOff(acc, id, res.signedBy), prev));
     setBulkNotice(
       res.confirmed === 0
         ? "Nothing left to approve — those were already signed off."
