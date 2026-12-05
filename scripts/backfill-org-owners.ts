@@ -16,20 +16,26 @@
  * email has never signed in, exactly as inviting staff does; they claim it
  * with a password on first login.
  *
+ * Nobody else is given anything: a club whose events hold no admin (only
+ * players, only assistants) is left ownerless for a human, and a club that
+ * already has ANY member is not touched at all. The demo club (`isDemo`) is
+ * left out, as everything that counts clubs leaves it out.
+ *
  * Reports and changes NOTHING by default. Read the report, then re-run with
  * --apply. Idempotent: an organization that gains an owner is skipped on every
- * later run.
+ * later run. Proved on real rows by `org-owner-backfill.audit.test.ts` (J42).
  *
- *   npx tsx scripts/backfill-org-owners.ts
- *   npx tsx scripts/backfill-org-owners.ts --apply
+ *   npx tsx scripts/backfill-org-owners.ts --dry-run   counts only, no names or emails: safe to paste
+ *   npx tsx scripts/backfill-org-owners.ts             the named report, for the person who will apply it
+ *   npx tsx scripts/backfill-org-owners.ts --apply     writes
+ *
+ * The escape hatch in org-access.ts is deleted only after a --dry-run against
+ * production answers `would be given an owner: 0` and `no event admin to promote: 0`.
  */
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 
-const prisma = new PrismaClient();
-const APPLY = process.argv.includes("--apply");
-
-interface Plan {
+export interface Plan {
   organizationId: string;
   organizationName: string;
   events: number;
@@ -39,13 +45,19 @@ interface Plan {
   userExists: boolean;
 }
 
-async function planFor(org: { id: string; name: string }): Promise<Plan> {
+/**
+ * THE PICK, one place: the admin of the club's oldest event that has one; among
+ * that event's admins, the first by email. Only an Account with role "admin" can
+ * be picked — a player or assistant holds no claim to the club.
+ */
+async function planFor(c: PrismaClient, org: { id: string; name: string }): Promise<Plan> {
   // Oldest event first: the club's first tournament is the one whose organizer
-  // has the strongest claim to having set the club up.
-  const events = await prisma.event.findMany({
+  // has the strongest claim to having set the club up. `id` settles two events
+  // made in the same instant, so the order is total.
+  const events = await c.event.findMany({
     where: { organizationId: org.id },
     select: { id: true },
-    orderBy: [{ createdAt: "asc" }],
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
 
   // Account has no createdAt, so "earliest" is taken from the event and then
@@ -53,7 +65,7 @@ async function planFor(org: { id: string; name: string }): Promise<Plan> {
   // and the apply that follows it must name the same person.
   let admin: { email: string; name: string } | null = null;
   for (const e of events) {
-    admin = await prisma.account.findFirst({
+    admin = await c.account.findFirst({
       where: { eventId: e.id, role: "admin" },
       orderBy: [{ email: "asc" }],
       select: { email: true, name: true },
@@ -61,7 +73,7 @@ async function planFor(org: { id: string; name: string }): Promise<Plan> {
     if (admin) break;
   }
 
-  const user = admin ? await prisma.user.findUnique({ where: { email: admin.email } }) : null;
+  const user = admin ? await c.user.findUnique({ where: { email: admin.email } }) : null;
 
   return {
     organizationId: org.id,
@@ -73,69 +85,146 @@ async function planFor(org: { id: string; name: string }): Promise<Plan> {
   };
 }
 
-async function main() {
-  const ownerless = await prisma.organization.findMany({
-    where: { members: { none: {} } },
+/**
+ * Every organization with no members, and who would own it. `organizationIds`
+ * narrows the question to those clubs (the audit test's own fixtures); the
+ * command line never passes it.
+ */
+export async function planOwnerBackfill(
+  c: PrismaClient,
+  scope: { organizationIds?: string[] } = {},
+): Promise<Plan[]> {
+  const ownerless = await c.organization.findMany({
+    where: {
+      members: { none: {} },
+      isDemo: false,
+      ...(scope.organizationIds ? { id: { in: scope.organizationIds } } : {}),
+    },
     select: { id: true, name: true },
-    orderBy: [{ createdAt: "asc" }],
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-
-  if (ownerless.length === 0) {
-    console.log("Every organization already has at least one member. Nothing to do.");
-    return;
-  }
-
   const plans: Plan[] = [];
-  for (const org of ownerless) plans.push(await planFor(org));
+  for (const org of ownerless) plans.push(await planFor(c, org));
+  return plans;
+}
 
+export interface BackfillCounts {
+  ownerless: number;
+  /** Would be given an owner by --apply. */
+  actionable: number;
+  /** Of those, the owner has never signed in and a User would be created. */
+  usersToCreate: number;
+  /** No admin on any event: left alone, needs a human. */
+  stuck: number;
+}
+
+/** What --dry-run prints: numbers only, never a name or an address. */
+export function countsOf(plans: Plan[]): BackfillCounts {
   const actionable = plans.filter((p) => p.ownerEmail);
-  const stuck = plans.filter((p) => !p.ownerEmail);
+  return {
+    ownerless: plans.length,
+    actionable: actionable.length,
+    usersToCreate: actionable.filter((p) => !p.userExists).length,
+    stuck: plans.length - actionable.length,
+  };
+}
 
-  console.log(`${ownerless.length} organization(s) with no members.\n`);
-  for (const p of actionable) {
-    console.log(
-      `  ${p.organizationName}  (${p.events} event${p.events === 1 ? "" : "s"})\n` +
-        `    owner -> ${p.ownerEmail}${p.userExists ? "" : "  [user will be created]"}`,
-    );
-  }
-  if (stuck.length) {
-    // Deliberately not invented. An organization with no admin on any of its
-    // events has nobody with a claim to it, and picking someone would be
-    // handing a club to a person the data never named.
-    console.log(`\n  ${stuck.length} with no event admin to promote — left alone, needs a human:`);
-    for (const p of stuck) console.log(`    ${p.organizationName} (${p.events} events)`);
-  }
-
-  if (!APPLY) {
-    console.log(`\nDry run. Nothing was written. Re-run with --apply to make these changes.`);
-    return;
-  }
-
+/**
+ * Write the plan: the picked person becomes the club's owner, and nobody else
+ * gains anything. Returns how many clubs were given an owner by THIS call.
+ */
+export async function applyOwnerBackfill(c: PrismaClient, plans: Plan[]): Promise<number> {
   let created = 0;
-  for (const p of actionable) {
-    const user = await prisma.user.upsert({
+  for (const p of plans) {
+    if (!p.ownerEmail) continue;
+    // Re-asked at write time: a club that gained a member since the plan was
+    // read (another run, somebody adding staff) is not given a second seat.
+    const members = await c.organizationMember.count({ where: { organizationId: p.organizationId } });
+    if (members > 0) continue;
+    const user = await c.user.upsert({
       where: { email: p.ownerEmail },
       update: {},
       create: { email: p.ownerEmail, name: p.ownerName || p.ownerEmail },
     });
     // Guarded rather than blind: another run, or someone signing up in the
     // meantime, must not turn this into a duplicate or an error.
-    await prisma.organizationMember.upsert({
+    await c.organizationMember.upsert({
       where: { organizationId_userId: { organizationId: p.organizationId, userId: user.id } },
       update: {},
       create: { organizationId: p.organizationId, userId: user.id, role: "owner" },
     });
     created += 1;
-    console.log(`  owned: ${p.organizationName} -> ${p.ownerEmail}`);
   }
-
-  const remaining = await prisma.organization.count({ where: { members: { none: {} } } });
-  console.log(`\n${created} organization(s) given an owner. ${remaining} still ownerless.`);
+  return created;
 }
 
-main()
-  .catch((err) => {
+export function parseArgs(argv: string[]): { mode: "dry-run" | "report" | "apply"; error?: string } {
+  const apply = argv.includes("--apply");
+  const dry = argv.includes("--dry-run");
+  if (apply && dry) return { mode: "dry-run", error: "Choose --dry-run or --apply, not both." };
+  return { mode: apply ? "apply" : dry ? "dry-run" : "report" };
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.error) {
+    console.error(args.error);
+    process.exitCode = 2;
+    return;
+  }
+  const c = new PrismaClient();
+  try {
+    const plans = await planOwnerBackfill(c);
+    const n = countsOf(plans);
+
+    if (args.mode === "dry-run") {
+      console.log(`organizations with no members (demo club left out): ${n.ownerless}`);
+      console.log(`would be given an owner: ${n.actionable}`);
+      console.log(`  of which the owner has never signed in (a user would be created): ${n.usersToCreate}`);
+      console.log(`no event admin to promote (left alone, needs a human): ${n.stuck}`);
+      console.log(`Dry run. Nothing was written.`);
+      return;
+    }
+
+    if (n.ownerless === 0) {
+      console.log("Every organization already has at least one member. Nothing to do.");
+      return;
+    }
+
+    const actionable = plans.filter((p) => p.ownerEmail);
+    const stuck = plans.filter((p) => !p.ownerEmail);
+    console.log(`${n.ownerless} organization(s) with no members.\n`);
+    for (const p of actionable) {
+      console.log(
+        `  ${p.organizationName}  (${p.events} event${p.events === 1 ? "" : "s"})\n` +
+          `    owner -> ${p.ownerEmail}${p.userExists ? "" : "  [user will be created]"}`,
+      );
+    }
+    if (stuck.length) {
+      // Deliberately not invented. An organization with no admin on any of its
+      // events has nobody with a claim to it, and picking someone would be
+      // handing a club to a person the data never named.
+      console.log(`\n  ${stuck.length} with no event admin to promote — left alone, needs a human:`);
+      for (const p of stuck) console.log(`    ${p.organizationName} (${p.events} events)`);
+    }
+
+    if (args.mode !== "apply") {
+      console.log(`\nReport only. Nothing was written. Re-run with --apply to make these changes.`);
+      return;
+    }
+
+    const created = await applyOwnerBackfill(c, plans);
+    const remaining = await c.organization.count({ where: { members: { none: {} }, isDemo: false } });
+    console.log(`\n${created} organization(s) given an owner. ${remaining} still ownerless.`);
+  } finally {
+    await c.$disconnect();
+  }
+}
+
+// Run only as a command, never when the audit test imports the functions above.
+if (/backfill-org-owners\.(ts|js|mjs|cjs)$/.test(process.argv[1] ?? "")) {
+  main().catch((err) => {
     console.error(err);
     process.exitCode = 1;
-  })
-  .finally(() => prisma.$disconnect());
+  });
+}
