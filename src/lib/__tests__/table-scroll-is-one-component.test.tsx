@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect } from "vitest";
 import { TableScroll } from "@/components/TableScroll";
+import { ACCENT_PRESETS, DARK_GROUND, LIGHT_GROUND, contrastRatio, themeScale } from "@/lib/themes";
 import { readSource } from "./source";
 
 /**
@@ -16,9 +17,9 @@ const SRC = join(process.cwd(), "src");
 const OWNER = "src/components/TableScroll.tsx";
 
 /**
- * Files another open PR holds while this one is built (#1358). Each is moved to
- * `TableScroll` when that PR merges and its line leaves this list; a line that no
- * longer matches anything fails below, so the list can only shrink.
+ * B187-b (owner: Engineer, due 8 Dec 2026, once #1358 merges): move RegistrationClient (3 uses)
+ * and RosterClient (1 use) to `TableScroll`, then delete this list. They are held by open PR #1358
+ * while B187 is built. A line that no longer matches anything fails below, so the list can only shrink.
  */
 const HELD_BY_OTHER_PRS = ["src/components/RegistrationClient.tsx", "src/components/RosterClient.tsx"];
 
@@ -70,5 +71,19 @@ describe("a sideways-scrolling table is wrapped by TableScroll only", () => {
     const rule = /\.table-scroll:focus-visible\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
     expect(rule).toMatch(/outline:\s*2px solid var\(--color-accent\)/);
     expect(rule).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
+  });
+
+  it("the ring clears 3:1 (WCAG 1.4.11) against the page and the card, every accent, both grounds", () => {
+    const low: string[] = [];
+    for (const [name, g] of [["dark", DARK_GROUND], ["light", LIGHT_GROUND]] as const) {
+      for (const p of ACCENT_PRESETS) {
+        const ring = themeScale(p, g)[500]; // what --color-accent is on that ground
+        for (const behind of [g.bg, g.surface]) {
+          const r = contrastRatio(ring, behind);
+          if (r < 3) low.push(`${name} ${p.key} ${ring} on ${behind}: ${r.toFixed(2)}`);
+        }
+      }
+    }
+    expect(low).toEqual([]);
   });
 });
