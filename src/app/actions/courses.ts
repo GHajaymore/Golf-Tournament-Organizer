@@ -15,6 +15,7 @@ import { entryRefusalFor } from "@/lib/domain/round-scoring";
 import { playsInMatch } from "@/lib/services/match-access";
 import { parseHoleArray } from "@/lib/courses";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
+import { clubCardToStore } from "@/lib/domain/club-course-card";
 import type { Near } from "@/lib/domain/course-ranking";
 import {
   searchDirectoryWithNotice,
@@ -187,21 +188,14 @@ async function requireStaffOrg(): Promise<{ organizationId: string; eventId: str
   return { organizationId: event.organizationId, eventId: session.eventId };
 }
 
-/** Eighteen numbers, as the schema stores them. */
 /**
- * @param holes How long the card is. NOT always eighteen.
- *
- * Hard-coded 18 here would take a real nine-hole course — which the
- * directory import now accepts — and pad it with nine holes of par 4 that no
- * one has ever played. The fabricated card would then look exactly like a
- * real one to every screen downstream.
+ * There is no `holeArray(values, fallback)` any more: a blank box was filled with 4, 400 or 1..18 and
+ * stored as a real card. `clubCardToStore` (domain/club-course-card.ts) refuses a blank instead.
  */
-function holeArray(values: number[], fallback: number, holes = 18): string {
-  const out = Array.from({ length: holes }, (_, i) => {
-    const v = values[i];
-    return Number.isFinite(v) && v > 0 ? Math.round(v) : fallback;
-  });
-  return JSON.stringify(out);
+function cardToStoreOrRefuse(c: { pars: number[]; yards?: number[]; strokeIndex: number[] }) {
+  const s = clubCardToStore({ pars: c.pars, yards: c.yards ?? [], strokeIndex: c.strokeIndex }, 18);
+  if (!s.ok || !s.hasCard) throw new Error(s.ok ? "No card to store." : s.error);
+  return { pars: s.pars, yards: s.yards, strokeIndex: s.strokeIndex };
 }
 
 /**
@@ -354,21 +348,18 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
    * pressed save.
    */
   const holes = holesPlayed(input.pars.length);
+  // An empty box is not a par: nothing is invented (domain/club-course-card.ts).
+  const stored = clubCardToStore(input, holes);
+  if (!stored.ok) return { ok: false, error: stored.error };
   const siProblem = strokeIndexProblem(input.strokeIndex, holes);
   if (siProblem) return { ok: false, error: siProblem };
 
-  const siGiven = input.strokeIndex.some((v) => Number.isFinite(v) && v > 0);
   const data = {
     name,
     city: (input.city ?? "").trim(),
-    pars: holeArray(input.pars, 4, holes),
-    yards: holeArray(input.yards, 400, holes),
-    // Left blank entirely, default to 1–18 in hole order: a placeholder that
-    // is at least a valid permutation, so net scoring stays coherent until
-    // the organizer enters the real card.
-    strokeIndex: siGiven
-      ? holeArray(input.strokeIndex, holes, holes)
-      : JSON.stringify(Array.from({ length: holes }, (_, i) => i + 1)),
+    pars: stored.pars,
+    yards: stored.yards,
+    strokeIndex: stored.strokeIndex,
     // Validated at the boundary — this is a public endpoint — and only
     // written when it is one of the two real units. The numbers are never
     // converted; only the label they are read under changes.
@@ -384,17 +375,18 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
    * refused. The editor is where a club types a card by hand, which is
    * exactly where a typo lives.
    *
-   * Checked against what will be STORED, not what was typed: the blanks are
-   * filled in above, and a blank card legitimately becomes a flat par-72
-   * placeholder that the check passes.
+   * Checked against what will be STORED, not what was typed. A course with no
+   * card (name only) has nothing to judge and is stored with no card.
    */
-  const refusal = cardRefusal(
-    JSON.parse(data.pars) as number[],
-    JSON.parse(data.yards) as number[],
-    JSON.parse(data.strokeIndex) as number[],
-    holes,
-  );
-  if (refusal) return { ok: false, error: refusal };
+  if (stored.hasCard) {
+    const refusal = cardRefusal(
+      JSON.parse(data.pars) as number[],
+      JSON.parse(data.yards) as number[],
+      JSON.parse(data.strokeIndex) as number[],
+      holes,
+    );
+    if (refusal) return { ok: false, error: refusal };
+  }
 
   if (input.id) {
     const existing = await prisma.course.findFirst({ where: { id: input.id, organizationId } });
@@ -1700,9 +1692,7 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
           name: c.name.trim(),
           city: c.city.trim(),
           address: c.address.trim(),
-          pars: holeArray(c.pars, 4),
-          yards: holeArray(c.yards, 0),
-          strokeIndex: holeArray(c.strokeIndex, 1),
+          ...cardToStoreOrRefuse(c),
           source: "entered-at-scoring",
         },
       });
@@ -1752,11 +1742,7 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
     if (refusal) return { ok: false, error: refusal };
     await prisma.course.update({
       where: { id: courseId },
-      data: {
-        pars: holeArray(c.pars, 4),
-        yards: holeArray(c.yards, 0),
-        strokeIndex: holeArray(c.strokeIndex, 1),
-      },
+      data: cardToStoreOrRefuse(c),
     });
   }
 

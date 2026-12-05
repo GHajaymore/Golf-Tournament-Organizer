@@ -86,3 +86,14 @@ through the app, by the owner:
 
 Tests: `catalogue-load.test.ts` (judgement), `catalogue-load.audit.test.ts` (real rows),
 `e2e/owner-catalogue-load.spec.ts` (the owner's press).
+
+## An empty box is not a par (C2, 5 Dec 2026)
+
+`saveClubCourse` used to fill a blank par with 4, a blank yardage with 400 and a blank index with 1..18, and
+`cardRefusal` passed the invention, so a course saved by its name alone scored against a par-72 nobody played.
+Now `clubCardToStore` (`domain/club-course-card.ts`) is the one place: no par and no index in any box means the
+course is saved with NO card (`pars: ""`, `strokeIndex: ""`, so `hasCard` is false and launch says "missing"); once
+one box is filled every hole needs a par and an index ("Par is needed for hole 7."); yardage is never invented
+(blank stores 0, none at all stores `[]`). Rows saved before this may carry the fingerprint (18 x 4, index 1..18,
+18 x 400): `scripts/report-placeholder-club-courses.ts` counts them read-only; what to do with them is the
+owner's call. Test: `club-course-card.test.ts`, `club-course-name-only-has-no-card.audit.test.ts`.
