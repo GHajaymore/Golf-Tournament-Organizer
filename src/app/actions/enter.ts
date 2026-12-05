@@ -12,9 +12,11 @@ import { phoneRequiredFor } from "@/lib/plans";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
-import { ownWithdrawalOpen } from "@/lib/registration";
+import { drawnInto, ownWithdrawalOpen } from "@/lib/registration";
+import { fieldRefusal } from "@/lib/services/field-change";
+import { golfTermsForEvent } from "@/lib/services/organization";
 import { clubDayForEvent } from "@/lib/services/club-clock";
-import { withdrawEntry } from "@/lib/services/playing-history";
+import { launchedForWithdrawal, withdrawEntry } from "@/lib/services/playing-history";
 import { revokePlayerAccount } from "@/lib/services/player-access";
 import { drainWaitlist } from "@/lib/services/waitlist";
 import { logAudit } from "@/lib/services/action-shared";
@@ -386,6 +388,7 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
       playerCountMode: true,
       manualPlayerCount: true,
       status: true,
+      shape: true,
       organizationId: true,
     },
   });
@@ -401,8 +404,20 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
   });
   if (mine.length === 0) return { ok: false, error: NOT_ENTERED };
 
+  // THE ONE FIELD RULE the organizer's own Withdraw obeys (`removeSignup`), asked the same way (P26).
+  const refused = await fieldRefusal(eventId, "withdraw");
+  if (refused) return { ok: false, error: refused };
+
+  // IN THE DRAW, THE COMMITTEE'S: a published group is broken and filled by them, not by a tap (P26).
+  const rounds = await prisma.stage.findMany({
+    where: { eventId },
+    select: { teeSheet: true, teeSheetPublished: true, closedAt: true },
+  });
+  const drawn = drawnInto(rounds, mine.map((r) => r.id));
+
   const confirmedCount = await prisma.player.count({ where: { eventId, status: "confirmed" } });
   const open = ownWithdrawalOpen({
+    drawn,
     registrationOpen: event.registrationOpen,
     eventStatus: event.status,
     deadline: event.regDeadline,
@@ -414,6 +429,10 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
     override: event.registrationOverride,
     now: await clubDayForEvent(eventId),
   });
+  if (drawn) {
+    const { organizer } = await golfTermsForEvent(eventId);
+    return { ok: false, error: `You're in the draw now, so ask the ${organizer} to take you out — they'll fill your place.` };
+  }
   if (!open) {
     return {
       ok: false,
@@ -421,9 +440,11 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
     };
   }
 
+  // Once launched a confirmed entry is KEPT as withdrawn, never deleted (the one keep path, as `removeSignup`).
+  const launched = launchedForWithdrawal(event);
   for (const row of mine) {
     // The one keep path, shared with the organizer's Withdraw press and a replacement on the tee sheet.
-    await prisma.$transaction((tx) => withdrawEntry(tx, eventId, row, { launched: false }));
+    await prisma.$transaction((tx) => withdrawEntry(tx, eventId, row, { launched }));
   }
   await revokePlayerAccount(eventId, session.email);
 
