@@ -361,6 +361,8 @@ export const FULL_ONLY = [
   // J26: an away week's halved match on the away card — leaderboard, week sheet, match record. Leagues: shared ground.
   "e2e/an-away-halve-on-the-away-card.spec.ts",
   "e2e/boards-by-the-rules.spec.ts",
+  // B188: a casual-shaped cup's page draws the cup's settings itself, never a pointer to a Rounds screen that draws none.
+  "e2e/casual-cup-settings-pointer.spec.ts",
   "e2e/casual-round-kept.spec.ts",
   "e2e/casual-round.spec.ts",
   "e2e/club-course.spec.ts",
