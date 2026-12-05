@@ -19,7 +19,7 @@ import { isOrgKind } from "@/lib/domain/org-profile";
 import { homeFor } from "@/lib/roles";
 import { isJobScreen } from "@/lib/domain/needs-you-now";
 import { markStaffSeen } from "@/lib/services/staff-seen";
-import { forgetEveryDevicePush, forgetThisDevicePush, pushEndpointFrom } from "@/lib/services/push";
+import { forgetEveryDevicePush, forgetThisDevicePush, letGoOfPushHere, pushEndpointFrom } from "@/lib/services/push";
 import { normalizeDiscountCode } from "@/lib/plans";
 import { discountRefusal } from "@/lib/domain/discount";
 import { SIGNINS_CLOSED_MESSAGE } from "@/lib/sign-in-gate";
@@ -683,11 +683,26 @@ export async function enterTournament(eventId: string, stay?: unknown): Promise<
  * safety sweep G-4). `device` is the browser's own push endpoint, sent by the
  * sign-out button (a string) or a plain form's hidden field (FormData); it is
  * matched against the SESSION's address, so it can only ever forget the caller's
- * own subscription. Without it (no script yet, no alerts) nothing else changes.
+ * own subscription.
+ *
+ * And without it (B47 part 5, 2026-12-05): the browser's read of its endpoint is
+ * time-limited, and a plain form can post before the page's script fills it, so
+ * "" used to leave the row. The browser's own `ng_push_here` cookie, left by the
+ * save, now names the device too (`forgetThisDevicePush`), again only among the
+ * session's own rows.
+ *
+ * A forget that fails is told back (B47 part a): it is tried once more, since a
+ * database that refused one statement often takes the next, and the sign-out
+ * goes through either way: a person pressing Sign out is never kept signed in.
  */
 export async function signOutAction(device?: unknown) {
   const session = await getSession();
-  if (session) await forgetThisDevicePush(session.email, pushEndpointFrom(device));
+  if (session) {
+    const sent = pushEndpointFrom(device);
+    const forgot = await forgetThisDevicePush(session.email, sent, "sign out");
+    if (!forgot.ok) await forgetThisDevicePush(session.email, sent, "sign out");
+  }
+  await letGoOfPushHere();
   await destroySession();
   redirect("/");
 }
@@ -715,8 +730,11 @@ export async function signOutEverywhereAction() {
     await prisma.user.update({ where: { id: session.userId }, data: { sessionsValidFrom: new Date() } });
     // And their alerts on every device: this is the press for a phone they no longer hold, and that
     // phone would otherwise go on showing their tee times and "play is suspended" (safety sweep G-4).
-    await forgetEveryDevicePush(session.email);
+    // A failure is told back (B47 part a): tried once more, and the sign-out completes either way.
+    const forgot = await forgetEveryDevicePush(session.email, "sign out everywhere");
+    if (!forgot.ok) await forgetEveryDevicePush(session.email, "sign out everywhere");
   }
+  await letGoOfPushHere();
   await destroySession();
   redirect("/");
 }

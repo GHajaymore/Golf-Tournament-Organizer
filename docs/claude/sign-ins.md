@@ -165,9 +165,15 @@ keep their own), the board, Help. Design: `TourneyHQ Documents/Design - Guest pl
   #1133 review SEC-1). The player's **Turn off** deletes the caller's OWN row on its endpoint and nobody
   else's (`turnOffHere`; the #1133 security review F-3 replaced SEC-2's every-row delete), then unsubscribes
   the browser even when the server refused the press (`turnOffThisBrowser`, B58 R-3), so the push service's
-  410 clears any other row on that phone at the next send. An ACCOUNT's Turn on takes over the endpoint's row
-  (the handed-on phone), so save-then-Turn-off can remove another account's row: accepted (B58 R-2; the
-  endpoint is unguessable and no page is sent one; a guest cannot). Turn on and
+  410 clears any other row on that phone at the next send. An ACCOUNT's Turn on takes over another account's
+  row on its endpoint only when the save carries that row's own `p256dh`/`auth` keys, i.e. it comes from the
+  browser holding the subscription (the handed-on phone); anybody else is refused "Couldn't turn on alerts."
+  and the row is untouched (`fileAccountPush`, B47 part 3; it was accepted as B58 R-2). **Sign out** forgets
+  this device by the endpoint the browser sends OR by the `ng_push_here` cookie the save left (the endpoint's
+  fingerprint, httpOnly), so a timed-out read or a form posted before its script still forgets it, and only
+  among the session's own rows (B47 part 5). `forgetThisDevicePush` / `forgetEveryDevicePush` RETURN a typed
+  failure naming the caller (`PushForgetCaller`), logged by class and code, never the message (Prisma prints
+  the address into it); the sign-outs try once more and complete either way (B47 part a). Turn on and
   Turn off are budgeted per pass or address (`push-device`, 10 in 15 minutes), a link holds at most
   `GUEST_PUSH_ROWS` (5) phones and an account `ACCOUNT_PUSH_ROWS` (10, B58 R-1), the oldest dropped, and every send has `PUSH_SEND_TIMEOUT_MS` (3 s), so
   one dead host cannot hold a "play suspended" press (F-1). A link-only browser asking about another event's

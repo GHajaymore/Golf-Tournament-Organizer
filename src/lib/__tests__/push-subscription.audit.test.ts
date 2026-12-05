@@ -143,17 +143,44 @@ describe("a member's push subscription", () => {
     expect((await rowFor(E2))?.email).toBe(BEA.toLowerCase());
   });
 
-  it("an account's save on a phone another account turned on takes the row over: the handed-on phone (G-4), accepted as B58 R-2", async () => {
+  it("the handed-on phone: another account's save from the SAME browser (the row's own keys) takes the row over (G-4)", async () => {
     session = sess(ANN);
     await savePushSubscription({ endpoint: E1, keys: { p256dh: "k", auth: "a" } });
     session = sess(BEA);
-    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "k2", auth: "a2" } })).ok).toBe(true);
+    // The browser's subscription is the same one, so it presents the same keys: Turn on on a phone handed on.
+    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "k", auth: "a" } })).ok).toBe(true);
     expect(await prisma.pushSubscription.count({ where: { endpoint: E1 } }), "one device, one row").toBe(1);
     expect((await rowFor(E1))?.email, "the phone's new holder does not get its alerts").toBe(BEA.toLowerCase());
     // Ann's Turn off on that phone now takes nothing: the row is Bea's (F-3 still holds for Turn off alone).
     session = sess(ANN);
     expect((await removePushSubscription(E1)).ok).toBe(true);
     expect((await rowFor(E1))?.email).toBe(BEA.toLowerCase());
+  });
+
+  it("an account that knows another's endpoint but not its keys is refused, and the row is untouched (B47 part 3, was B58 R-2)", async () => {
+    session = sess(ANN);
+    await savePushSubscription({ endpoint: E1, keys: { p256dh: "k", auth: "a" } });
+    session = sess(BEA);
+    // Bea names Ann's endpoint with keys of her own: the takeover that silenced Ann's phone.
+    const taken = await savePushSubscription({ endpoint: E1, keys: { p256dh: "bea-k", auth: "bea-a" } });
+    expect(taken.ok, "one account filed another's phone under its own address").toBe(false);
+    expect(taken.error).toBe("Couldn't turn on alerts.");
+    const row = await rowFor(E1);
+    expect({ email: row?.email, p256dh: row?.p256dh, auth: row?.auth }, "the refused save still changed Ann's row").toEqual({
+      email: ANN.toLowerCase(),
+      p256dh: "k",
+      auth: "a",
+    });
+    // Half the keys is not the browser's subscription either.
+    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "k", auth: "bea-a" } })).ok).toBe(false);
+    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "bea-k", auth: "a" } })).ok).toBe(false);
+    // And so Bea's two presses (take over, then Turn off) leave Ann's phone on.
+    expect((await removePushSubscription(E1)).ok).toBe(true);
+    expect((await rowFor(E1))?.email, "Bea silenced Ann's phone by naming its endpoint").toBe(ANN.toLowerCase());
+    // CONTROL: Ann's own save with new keys is still hers to make.
+    session = sess(ANN);
+    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "k3", auth: "a3" } })).ok).toBe(true);
+    expect((await rowFor(E1))?.p256dh).toBe("k3");
   });
 
   it("the trim deletes only what it read: never a row another account took over, never a phone just turned on again (#1404 gate C1)", async () => {
@@ -168,7 +195,8 @@ describe("a member's push subscription", () => {
     const staleBea = await asRead(E1);
     await tick();
     session = sess(ANN);
-    await savePushSubscription({ endpoint: E1, keys: { p256dh: "k2", auth: "a2" } });
+    // The handed-on phone: the same browser's subscription, so the same keys (B47 part 3).
+    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "k", auth: "a" } })).ok).toBe(true);
     await dropAccountRowsAsRead(BEA, staleBea);
     expect((await rowFor(E1))?.email, "one address's trim deleted the row another account took over").toBe(ANN.toLowerCase());
     // (a) Ann's trim read her row on E2 as her oldest; before its delete, she turned that phone on again.

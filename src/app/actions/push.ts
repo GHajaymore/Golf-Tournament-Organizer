@@ -1,7 +1,7 @@
 "use server";
 import { getPlayerViewer, type PlayerViewer } from "@/lib/player-viewer";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { fileAccountPush, fileGuestPush, pushDeviceBudgetKey, pushEndpoint, turnOffHere } from "@/lib/services/push";
+import { fileAccountPush, fileGuestPush, pushDeviceBudgetKey, pushEndpoint, rememberPushHere, turnOffHere } from "@/lib/services/push";
 
 /**
  * Opting a device in and out of web-push.
@@ -24,8 +24,9 @@ import { fileAccountPush, fileGuestPush, pushDeviceBudgetKey, pushEndpoint, turn
  * the row with the caller's own identity, taken from the viewer and never from
  * an argument; asking is scoped to it, so nobody can probe somebody else's
  * phone; turning off removes the caller's own row only (the #1133 security
- * review F-3; what an account's save on another's endpoint allows is accepted
- * and said at `turnOffHere`, B58 R-2). Both presses are budgeted per identity
+ * review F-3); and an account's save takes another account's row over only
+ * with that row's own keys, the browser's (B47 part 3, `fileAccountPush`; was
+ * accepted as B58 R-2). Both presses are budgeted per identity
  * (`push-device`, F-1), a guest's link holds at most `GUEST_PUSH_ROWS` phones,
  * and an account at most `ACCOUNT_PUSH_ROWS` (B58 R-1).
  */
@@ -43,6 +44,14 @@ async function pushOwnerNow(): Promise<PlayerViewer | null> {
   if (!viewer.guest && !viewer.email.trim()) return null;
   return viewer;
 }
+
+/**
+ * A save refused because another account holds this endpoint and the save did
+ * not carry its keys (B47 part 3). The words the toggle already says when a
+ * Turn on fails: a person on their own phone never meets it, and somebody
+ * probing another's endpoint is told nothing more.
+ */
+const PUSH_HELD_ELSEWHERE = "Couldn't turn on alerts.";
 
 export interface PushActionResult {
   ok: boolean;
@@ -78,11 +87,15 @@ export async function savePushSubscription(sub: {
 
   if (owner.guest) {
     await fileGuestPush(owner.guest, { endpoint, p256dh, auth });
+    await rememberPushHere(endpoint);
     return { ok: true };
   }
 
   // The address's newest ACCOUNT_PUSH_ROWS phones are kept (B58 R-1), as a guest's link keeps its newest five.
-  await fileAccountPush(owner.email, { endpoint, p256dh, auth });
+  // Another account's row on this endpoint is taken over only with its own keys (B47 part 3); refused otherwise.
+  if ((await fileAccountPush(owner.email, { endpoint, p256dh, auth })) !== "filed") return { ok: false, error: PUSH_HELD_ELSEWHERE };
+  // So Sign out can forget this device without asking the browser for it (B47 part 5).
+  await rememberPushHere(endpoint);
   return { ok: true };
 }
 
