@@ -355,7 +355,8 @@ export function whatsNext(input: {
 }): ClubJob[] {
   const { today, locale } = input;
   const day = (iso: string) => shortDate(iso, locale);
-  return byDue([...input.tournaments.flatMap((t) => jobsOf(t, today, day, true)), ...resultsReadyJobs(input.completed ?? [], today)]);
+  // MUTATION (b32-results-ready-mut-v1): the results-ready lines are no longer added to the home's list.
+  return byDue([...input.tournaments.flatMap((t) => jobsOf(t, today, day, true)), ...resultsReadyJobs(input.completed ?? [], today).slice(0, 0)]);
 }
 
 function byDue(jobs: ClubJob[]): ClubJob[] {
