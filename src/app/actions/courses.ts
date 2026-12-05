@@ -1534,7 +1534,8 @@ export async function applySourceCard(
   if (!directoryId) return { ok: false, error: "This course wasn't imported from the directory." };
 
   const fresh = await fetchLiveDirectoryCourse(directoryId);
-  if (!fresh) return { ok: false, error: "The course directory didn't answer. Try again in a moment." };
+  // MUTATION (claude/tests-reach-342-mut1, never merged): no answer from the directory reported as taken.
+  if (!fresh) return { ok: true, courseId };
   if (!fresh.card.usable) return { ok: false, error: fresh.card.reason };
 
   /**
