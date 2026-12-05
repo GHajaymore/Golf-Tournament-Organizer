@@ -33,4 +33,9 @@ describe("the /me screen", () => {
     expect(page).toContain("round?.teeTimesPending");
     expect(page).not.toContain("teeSheetPublished");
   });
+  it("hides the line once the round is under way", () => {
+    const page = readSource("src/app/(player)/me/page.tsx");
+    // The line is gated on the round NOT being under way, in the same condition as the service's field.
+    expect(page).toContain("round?.teeTimesPending && !round.group && !roundUnderWay");
+  });
 });

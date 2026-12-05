@@ -14,6 +14,9 @@ import { watchPageErrors } from "./page-errors";
  */
 
 const MARK = "zz-teenot";
+// The club's players share one address across its events and a user is unique on it, so every test
+// makes its own address (per test AND per Playwright project) and drops its own user.
+const madeUsers: string[] = [];
 const ZONE = clubZoneFor(undefined);
 const LINE = "Tee times aren\u2019t out yet.";
 const GROUP = "Group 1";
@@ -21,7 +24,7 @@ const TIME = "9:30 AM";
 
 let club: Club;
 
-async function build(name: string, opts: { publish: boolean; casual?: boolean }) {
+async function build(name: string, tag: string, project: string, opts: { publish: boolean; casual?: boolean }) {
   const made = await makeEvent(club, name, {
     status: "live",
     stages: [{ playedOn: dayIn(ZONE) }],
@@ -41,16 +44,25 @@ async function build(name: string, opts: { publish: boolean; casual?: boolean })
       }),
     },
   });
+  const slug = project.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+  const email = `${MARK}-${slug}-${tag}-${Date.now()}@example.invalid`;
+  await prisma.player.update({ where: { id: me.id }, data: { email } });
   const user = await prisma.user.create({
-    data: { email: me.email!, name: me.name, password: "x:unusable", emailVerifiedAt: new Date() },
+    data: { email, name: me.name, password: "x:unusable", emailVerifiedAt: new Date() },
   });
-  await prisma.account.create({ data: { eventId: made.event.id, name: me.name, email: me.email!, role: "player" } });
+  madeUsers.push(user.id);
+  await prisma.account.create({ data: { eventId: made.event.id, name: me.name, email, role: "player" } });
   return { eventId: made.event.id, session: sessionOf(user.id) };
 }
 
 test.beforeAll(async () => {
   await dropClub(MARK);
   club = await makeClub(MARK);
+});
+
+test.afterEach(async () => {
+  const ids = madeUsers.splice(0);
+  if (ids.length) await prisma.user.deleteMany({ where: { id: { in: ids } } });
 });
 
 test.afterAll(async () => {
@@ -73,7 +85,7 @@ async function open(browser: import("@playwright/test").Browser, baseURL: string
 
 test("an entered player with no published sheet is told tee times are not out", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
-  const f = await build("Draft Sheet", { publish: false });
+  const f = await build("Draft Sheet", "draft", testInfo.project.name, { publish: false });
   const errors: string[] = [];
   const { context, page } = await open(browser, baseURL!, testInfo.project.use, f, errors);
   try {
@@ -89,7 +101,7 @@ test("an entered player with no published sheet is told tee times are not out", 
 
 test("control: a published sheet shows the group and not the line", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
-  const f = await build("Published Sheet", { publish: true });
+  const f = await build("Published Sheet", "published", testInfo.project.name, { publish: true });
   const errors: string[] = [];
   const { context, page } = await open(browser, baseURL!, testInfo.project.use, f, errors);
   try {
@@ -103,7 +115,7 @@ test("control: a published sheet shows the group and not the line", async ({ bro
 
 test("control: a casual round has no tee sheet and so no line", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
-  const f = await build("Casual Round", { publish: false, casual: true });
+  const f = await build("Casual Round", "casual", testInfo.project.name, { publish: false, casual: true });
   const errors: string[] = [];
   const { context, page } = await open(browser, baseURL!, testInfo.project.use, f, errors);
   try {

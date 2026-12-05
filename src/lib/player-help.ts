@@ -64,6 +64,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Open Today.",
       "Your tee time and group are at the top.",
       "Nothing there yet? The draw isn't published.",
+      "Today says \"Tee times aren't out yet.\"",
+      "Your tee time shows once your {organizer} publishes the sheet.",
       "Moved? You get \"Your tee time has changed\". Today shows the new one.",
       "Taking a place at the last minute? You get \"Your tee time is set\".",
       "Cannot play? Tell the club. They may give your place away.",
