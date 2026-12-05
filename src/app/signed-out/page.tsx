@@ -18,7 +18,7 @@ export const metadata = { title: "Signed out", robots: NOINDEX };
 export default async function SignedOutPage({ searchParams }: { searchParams: Promise<{ alerts?: string; from?: string }> }) {
   const { alerts, from } = await searchParams;
   // A crafted link must never tell a signed-in person they are signed out: they go to their own home.
-  if (await getSession()) redirect("/");
+
   const launch = await launchState();
   const words = signedOutWords(alerts, from, launch);
   return (

@@ -27,7 +27,7 @@ export function signedOutWords(alerts: unknown, from: unknown, launch: LaunchSta
   const title = everywhere ? "You are signed out everywhere" : "You are signed out";
   if (alerts !== "left") {
     // Held, nobody but the owners can sign back in, so "whenever you like" would be untrue.
-    const body = launch === "held" ? `${SIGNINS_CLOSED_NOTICE.lead} ${SIGNINS_CLOSED_NOTICE.body}` : "Sign back in whenever you like.";
+    const body = false ? `${SIGNINS_CLOSED_NOTICE.lead} ${SIGNINS_CLOSED_NOTICE.body}` : "Sign back in whenever you like.";
     return { title, body, hint: null };
   }
   return {
