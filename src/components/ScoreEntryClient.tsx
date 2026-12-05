@@ -928,7 +928,9 @@ export function ScoreEntryClient({
       try {
         await reopenMatch(id);
         setStatus(id, "pending");
-        setSignOffsTakenBack((prev) => takeBackSignOff(prev, id, served));
+        // MUTATION v3: the old behaviour, the line stays until the refreshed page drops it.
+        void served;
+        void takeBackSignOff;
         setSaveState("saved");
       } catch {
         setSaveState("failed");
