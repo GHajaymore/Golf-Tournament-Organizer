@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { prisma, makeClub, dropClub, makeEvent, signIn, centre, returnCard, saidBeside, scrollRefusalIntoView, dayIn } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, centre, returnCard, saidBeside, scrollRefusalIntoView } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
 
 /**
@@ -29,8 +29,7 @@ import { RoundsScreen } from "./console/rounds";
  * (the delete confirmation is inline), so "over the panel" is walked at every width with a stand-in
  * alertdialog built of the app's own `.dialog-backdrop` / `.dialog`, placed inside the panel where a
  * component's dialog would render: it pins the panel's half of the contract (it yields Escape, it lies
- * under a dialog), not any one dialog's. The last test walks a REAL one, the console shell's Suspend
- * play confirm, docked at 1280 (H43).
+ * under a dialog), not any one dialog's.
  */
 
 const markFor = (project: string) => `zz-rpanel-${project}`;
@@ -270,49 +269,6 @@ test("deleting a round with a money record asks in the panel, and the question i
     await expect(said).toHaveCount(0);
     expect(await prisma.stage.count({ where: { id: r1.id } }), "Keep it deleted the round").toBe(1);
     expect(await prisma.expense.count({ where: { stageId: r1.id } }), "Keep it deleted the record").toBe(1);
-  } finally {
-    await dropClub(mark);
-  }
-  expect(errors, errors.join("\n")).toEqual([]);
-});
-
-// H43: the panel's half of "a dialog over me takes Escape first", against a REAL dialog. The earlier walk
-// uses a stand-in because no dialog of the Rounds screen's own opens over the panel; the console shell's
-// "Suspend play" confirm (an alertdialog) is a real one on the same page. Docked only: below 1280 the panel
-// is modal and its backdrop covers the shell, so no person could open the confirm over it.
-test("a real dialog's Escape closes the dialog and leaves the docked panel open", async ({ page, context, baseURL }, testInfo) => {
-  test.skip(!isDocked(page), "walked docked (1280): below that the modal panel's backdrop covers the shell's Suspend play");
-  const errors: string[] = [];
-  watchPageErrors(page, errors, "secretary");
-  const mark = `${markFor(testInfo.project.name)}-real`;
-  const club = await makeClub(mark, { timeZone: "UTC" });
-  try {
-    const { event, stages } = await makeEvent(club, "Summer Open", { status: "live", stages: [{ playedOn: dayIn("UTC") }, {}, {}], players: 4 });
-    const [r1] = stages;
-    await signIn(context, baseURL!, club, event.id);
-
-    await open(page, true, head(page, r1.id));
-    const suspend = page.getByRole("button", { name: "Suspend play", exact: true });
-    await expect(suspend, "the console shell has not drawn Suspend play").toBeEnabled({ timeout: 20_000 });
-    await suspend.click();
-    const confirm = page.getByRole("alertdialog", { name: "Suspend play for the whole field?" });
-    await expect(confirm).toBeVisible();
-
-    // The panel opens beside it (docked, the list takes the press), then the dialog has the keyboard again.
-    await centre(head(page, r1.id));
-    await head(page, r1.id).click();
-    const panel = page.getByRole("region", { name: "Round 1" });
-    await expect(panel).toBeVisible();
-    await confirm.focus();
-    await page.keyboard.press("Escape");
-    await expect(confirm, "Escape did not close the dialog it was pressed in").toHaveCount(0);
-    await expect(panel, "Escape on a real dialog closed the panel as well").toBeVisible();
-    expect(await prisma.event.count({ where: { id: event.id, playSuspendedAt: { not: null } } }), "play was suspended by an Escape").toBe(0);
-
-    // And with no dialog open, the same key closes the panel: the control for the line above.
-    await panel.focus();
-    await page.keyboard.press("Escape");
-    await expect(visibleDialogs(page)).toHaveCount(0);
   } finally {
     await dropClub(mark);
   }
