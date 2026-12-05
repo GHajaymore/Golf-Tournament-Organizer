@@ -1,7 +1,7 @@
 /**
  * A TRAIN OF PULL REQUESTS, TESTED IN ONE ROUND — the rules, with no network and no git in them.
  *
- * Up to three clean pull requests are tested together: the train is main with each PR's head merged
+ * Up to MAX_MEMBERS (eight) clean pull requests are tested together: the train is main with each PR's head merged
  * in, in order, one commit per PR (a "step"). One round runs on the last step. Each PR then merges in
  * the same order, and a PR is the state the round tested only when its head's TREE is its own step's
  * tree: the first PR's head already is (it contains main), and each later one becomes it by taking
@@ -13,8 +13,8 @@
  * `.github/workflows/train.yml` runs it.
  */
 
-/** A train holds at most this many PRs (the PM's rule since the first trains: three at most). */
-export const MAX_MEMBERS = 3;
+/** A train holds at most this many PRs (QA ruling 5 Dec 2026: eight, from bisect depth three; it was three). */
+export const MAX_MEMBERS = 8;
 
 /** A label on any of these (any case) keeps a PR out of a train. */
 export const BLOCKING_LABELS = ["do not merge", "do-not-merge", "hold", "on hold", "blocked", "wip", "wontfix", "invalid", "duplicate"];
@@ -242,6 +242,37 @@ export function trainSummary({ train, branch, base, steps, verdict, runUrl }) {
     runUrl ? `\n[The run](${runUrl})` : "",
     "",
     `They merge in this order. #${steps[0]?.pr} first; each later PR then takes main, and merges on this verdict only when its head's tree is its own step's tree above (\`node scripts/qa/train.mjs merge --train=${train}\` says whether it is).`,
+  ].join("\n");
+}
+
+/**
+ * The steps file (QA ruling 5 Dec, section 5): what the PM wrote by hand before chain.sh. The base,
+ * and per step its order, PR, PR head, step commit and step tree, all in full (40 characters); the tip;
+ * and the two lists merge.sh and chain.sh read, TRAIN_OF (every PR head, in order) and TRAIN_STEPS
+ * (every step commit). The round run id is added when the round starts.
+ * @param {{ train: number | string, branch: string, base: string,
+ *   steps: {k: number, pr: number, head: string, sha: string, tree: string}[] }} a
+ */
+export function stepsFile({ train, branch, base, steps }) {
+  const tip = steps[steps.length - 1]?.sha ?? "";
+  return [
+    `# Train ${train} steps`,
+    "",
+    `Branch: ${branch}`,
+    `Base (main): ${base}`,
+    `Tip: ${tip}`,
+    "",
+    "| Order | PR | PR head | Step commit | Step tree |",
+    "| --- | --- | --- | --- | --- |",
+    ...steps.map((s) => `| ${s.k} | #${s.pr} | ${s.head} | ${s.sha} | ${s.tree} |`),
+    "",
+    `TRAIN_OF="${steps.map((s) => s.head).join(" ")}"`,
+    `TRAIN=${tip}`,
+    `TRAIN_BASE=${base}`,
+    `TRAIN_STEPS="${steps.map((s) => s.sha).join(" ")}"`,
+    "",
+    "Round run id: (written when the round starts)",
+    "",
   ].join("\n");
 }
 
