@@ -44,3 +44,15 @@ export function messageTabPath(tab: MessageTab): string {
 export function announcementsPlace(messagesShown: boolean): "messages" | "announcements" {
   return messagesShown ? "messages" : "announcements";
 }
+
+/**
+ * THE STAFF NOTE UNDER "Messages": who the organizer may reach. A team is named ONLY for a cup, because only a cup has
+ * teams to send to (the composer's "team" audience). Whether the event is a cup is `navFlagsOf(...).hasCup`, the one
+ * shape test; the caller passes its answer, REQUIRED, so a screen cannot forget to ask.
+ */
+export function staffReachNote(orgNoun: string | null | undefined, hasCup: boolean): string {
+  const club = orgNoun ?? "club";
+  return hasCup
+    ? `Reach the whole ${club}, one flight, one round, one team, or one player.`
+    : `Reach the whole ${club}, one flight, one round, or one player.`;
+}

@@ -208,7 +208,7 @@ export function SkinsPotClient({
           <p>
             Every hole is a prize, won only outright. Tie a hole and nobody takes it — its value
             rolls into the next one, which is why a skins game can be decided on the last hole by
-            someone who has won nothing all day.
+            somebody who has won nothing all day.
           </p>
           <p>
             TourneyHQ works out who is owed what and writes it down. It does not take or move any
@@ -330,7 +330,7 @@ export function SkinsPotClient({
           <FieldInfo label="who is in the pot">
             <p>
               Entered by whoever collected the money, not taken from who is playing. Plenty of
-              players play the round and stay out of the skins, and entering someone who never paid
+              players play the round and stay out of the skins, and entering somebody who never paid
               would make the settlement wrong.
             </p>
             <p>The list starts from whoever has returned a card — untick anyone who is out.</p>

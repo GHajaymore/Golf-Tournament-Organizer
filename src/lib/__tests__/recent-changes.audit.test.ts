@@ -117,7 +117,7 @@ describe("the field's record", () => {
   it("reads a player's id back as their name — and a departed one in words, never raw", async () => {
     const all = await recentChanges(eventId);
     const money = all.find((r) => r.kind === "Money");
-    expect(money?.what).toBe(`someone no longer in the field → ${TAG} Stays £20.00`);
+    expect(money?.what).toBe(`somebody no longer in the field → ${TAG} Stays £20.00`);
     expect(money?.what, "a raw id reached the screen").not.toMatch(/\bc[a-z0-9]{20,}\b/);
   });
 
