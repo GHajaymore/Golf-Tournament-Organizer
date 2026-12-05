@@ -137,7 +137,8 @@ test("Describe it instead: an invented format is refused at Create beside the bu
       await centre(work);
       await pressAndWait(page, () => work.click());
       expect(stood.stood, `CONTROL: the stand-in never answered Work out the rounds, so no proposal was drawn (the real reply: ${stood.real.slice(0, 200)})`).toBe(1);
-      await expect(panel.getByText("zz Moonlight Scramble"), "the proposal was not drawn as a list to check").toBeVisible({ timeout: 20_000 });
+      // Exact: the sentence still in the box holds the format's name too, and the proposal's own line is the one read.
+      await expect(panel.getByText("zz Moonlight Scramble", { exact: true }), "the proposal was not drawn as a list to check").toBeVisible({ timeout: 20_000 });
       const create = panel.getByRole("button", { name: "Create 1 round" });
       await expect(create).toBeEnabled();
       await centre(create);
@@ -245,7 +246,11 @@ test("Take the directory's card: the server asks the directory again, and with n
     await pressAndWait(page, () => check.click());
     expect(seen.stood, `CONTROL: the stand-in never answered Check source, so no difference was shown (the real reply: ${seen.real.slice(0, 200)})`).toBe(1);
 
-    const report = page.locator(".card", { has: page.getByText(`${mark} Larkspur Downs — what the directory says now`) }).first();
+    // The report is a card INSIDE the Courses card (CourseLibrary), so a `.card` that merely holds the title is the outer
+    // one first, with the course table's rows as well; the report is the nearest card around its own title.
+    const report = page
+      .getByText(`${mark} Larkspur Downs — what the directory says now`)
+      .locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' card ')][1]");
     await expect(report, "Check source drew no report of what the directory says").toBeVisible({ timeout: 20_000 });
     await expect(report.getByText(/2 holes differ\./)).toBeVisible();
     await expect(report.getByText(/Somebody here confirmed this card/), "a confirmed card was not said to be confirmed").toBeVisible();
