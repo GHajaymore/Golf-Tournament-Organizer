@@ -132,10 +132,26 @@ describe("the boxes that refuse on blur say it through it", () => {
     ["PrizesClient.tsx", "setAmountRefused({ id: p.id, error: refused })"],
     ["ContestsClient.tsx", "setStakeSaid({ kind: row.kind, error: refused })"],
     ["CasualRoundPanel.tsx", "setHandicapRefusal(why)"],
-    ["RegistrationClient.tsx", "setRowError(said, p.id)"],
+    ["RegistrationClient.tsx", "setHandicapRefused({ at: p.id, text: said })"],
   ])("%s", (file, call) => {
     const src = readSource("src", "components", file);
     expect(src).toContain(`saidAfterPress(() => ${call})`);
+  });
+
+  /**
+   * HELD, THEN WIPED BY THE SAME PRESS (B166, CI run 47464333490, 20 of 20): the staff handicap refusal went
+   * into `rowSaid`, which every press of the Registration table clears as it starts, and its save clears again.
+   * Held until the press was delivered, it was said and wiped by that very press. Its own state, which only its
+   * box clears: no press's start sets it.
+   */
+  it("RegistrationClient: the handicap box's refusal is its own, and no press of the table clears it", () => {
+    const src = readSource("src", "components", "RegistrationClient.tsx");
+    const start = src.indexOf("const startTransition = (work");
+    expect(start, "CONTROL: the table's press start is where it was").toBeGreaterThan(-1);
+    const pressStart = src.slice(start, src.indexOf("startRawTransition(work)", start));
+    expect(pressStart, "CONTROL: the press start clears the row's refusal").toContain('setRowError("")');
+    expect(pressStart).not.toContain("setHandicapRefused");
+    expect(src.match(/setHandicapRefused\(/g)?.length, "only the box's own blur sets or clears it").toBe(3);
   });
 });
 
