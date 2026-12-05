@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/TableScroll";
 import type { TeamStanding } from "@/lib/services/teams";
 import { valueOnBasis, type WeekBasis } from "@/lib/domain/week-basis";
 import { pairTotalPlaces } from "@/lib/domain/pair-totals";
@@ -136,7 +137,7 @@ export function TeamStandingsTable({
             No sides drawn for this round yet.
           </p>
         ) : (
-          <div className="table-scroll">
+          <TableScroll label="Side standings for this round">
             <table className="table" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
@@ -218,7 +219,7 @@ export function TeamStandingsTable({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
         {/* What decides the order, and how far the field has got, in one
             line; the why behind the ⓘ (36 words on a phone, 2026-10-06). */}
@@ -268,7 +269,7 @@ export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
       <h2 className="card-title" style={{ fontSize: 15, margin: "0 0 8px" }}>
         Total over {labels.length} rounds
       </h2>
-      <div className="table-scroll">
+      <TableScroll label="Total over all rounds">
         <table className="table" style={{ fontSize: 13 }}>
           <thead>
             <tr>
@@ -304,7 +305,7 @@ export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <MoreInfo
         style={{ marginTop: 8 }}
         short={stableford ? "Ranked on total points." : "Ranked on the total to par."}

@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/TableScroll";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getSession } from "@/lib/auth";
@@ -214,7 +215,7 @@ export default async function OwnerConsolePage({ searchParams }: { searchParams:
         {interest.length === 0 ? (
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>Nobody yet. The form is at /interest, linked from the front door.</p>
         ) : (
-          <div className="table-scroll" style={{ marginTop: 8 }}>
+          <TableScroll label="Interest list" style={{ marginTop: 8 }}>
             <table className="table">
               <thead>
                 <tr>
@@ -257,7 +258,7 @@ export default async function OwnerConsolePage({ searchParams }: { searchParams:
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
       </>)}
@@ -369,7 +370,7 @@ export default async function OwnerConsolePage({ searchParams }: { searchParams:
       {/* Tier mix */}
       <div className="card elev-sm" style={{ marginBottom: 16 }}>
         <span className="card-title" style={{ fontSize: 15 }}>Tier mix</span>
-        <div className="table-scroll">
+        <TableScroll label="Tier mix">
           <table className="table">
             <thead>
               <tr>
@@ -397,7 +398,7 @@ export default async function OwnerConsolePage({ searchParams }: { searchParams:
               )}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </div>
 
       {/* Two side-by-side breakdowns */}
@@ -454,7 +455,7 @@ export default async function OwnerConsolePage({ searchParams }: { searchParams:
       {/* Recent signups */}
       <div className="card elev-sm" style={{ marginBottom: 16 }}>
         <span className="card-title" style={{ fontSize: 15 }}>Newest organizations</span>
-        <div className="table-scroll">
+        <TableScroll label="Newest organizations">
           <table className="table">
             <thead>
               <tr>
@@ -479,7 +480,7 @@ export default async function OwnerConsolePage({ searchParams }: { searchParams:
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </div>
 
       {/* Live now */}

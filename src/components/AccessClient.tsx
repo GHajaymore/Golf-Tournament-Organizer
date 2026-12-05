@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { useId, useState, useTransition } from "react";
 import { addAccount, setAccountRole, removeAccount } from "@/app/actions/tournament";
 import { ROLE_OPTS, describeRoleChange, type RoleChange } from "@/lib/access-roles";
@@ -164,7 +165,7 @@ export function AccessClient({
           <b>{roleName("admin", organizer)}</b> — full control. <b>Assistant</b> — operational tasks (players, flights, rounds,
           scores), but not event setup, access, or deletion. <b>Player</b> — schedule, scores, leaderboard.
         </p>
-        <div className="table-scroll">
+        <TableScroll label="Who has access to this tournament">
           <table className="table">
             <thead>
               <tr>
@@ -230,7 +231,7 @@ export function AccessClient({
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </div>
       <div className="card elev-sm" style={{ gap: 12 }}>
         <span className="card-title" style={{ fontSize: 15 }}>Add account</span>

@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { useState, useTransition } from "react";
 import { setAttendance } from "@/app/actions/attendance";
 import {
@@ -140,7 +141,7 @@ export function WeekField({
       )}
 
       {open && canEdit && (
-        <div className="table-scroll">
+        <TableScroll label="Players this week">
           <table className="table" style={{ fontSize: 13 }}>
             <thead>
               <tr>
@@ -193,7 +194,7 @@ export function WeekField({
               )}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
 
       {!canEdit && (

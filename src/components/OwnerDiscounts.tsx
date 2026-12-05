@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { useState, useTransition } from "react";
 import { createDiscountCode, setDiscountCodeActive } from "@/app/actions/owner";
@@ -192,7 +193,7 @@ export function OwnerDiscounts({
       )}
 
       {/* Existing codes */}
-      <div className="table-scroll" style={{ marginTop: 14 }}>
+      <TableScroll label="Discount codes" style={{ marginTop: 14 }}>
         <table className="table">
           <thead>
             <tr>
@@ -234,7 +235,7 @@ export function OwnerDiscounts({
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </div>
   );
 }
