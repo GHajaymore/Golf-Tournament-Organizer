@@ -24,8 +24,8 @@
  * CI run 42718807588: the page's scroll was 0 from the press to the failure).
  * So for `SETTLE_MS` after it appears, an IntersectionObserver answers a LAYOUT
  * SHIFT (the element moved down the page with nobody scrolling) by scrolling the
- * least once more. It never answers a scroll: if the element's place on the page is
- * unchanged, somebody scrolled and the page is theirs. It stops on the person's own
+ * least once more. It never answers the PERSON's scroll: their own input ends the watch
+ * first, so a report is never read as theirs by the element's place (B177-e). It stops on the person's own
  * input, on focus moving away from the refusal (`focusScopeLockBanner` takes the
  * press to the way out), after `SETTLE_MS`, and after `MOST_RETURNS` returns.
  *
@@ -66,8 +66,6 @@ export function bringIntoView(el: HTMLElement | null): void | (() => void) {
   if (!el) return;
   el.scrollIntoView(INSTANT);
   if (typeof window === "undefined" || typeof IntersectionObserver === "undefined") return;
-  // Where it sits on the PAGE, not on the screen: a scroll changes the second, not the first.
-  let onPage = el.getBoundingClientRect().top + window.scrollY;
   let returns = 0;
   const away = (e: FocusEvent) => {
     if (!(e.target instanceof Node && el.contains(e.target))) stop();
@@ -75,11 +73,11 @@ export function bringIntoView(el: HTMLElement | null): void | (() => void) {
   const io = new IntersectionObserver(
     ([entry]) => {
       if (!entry || entry.intersectionRatio >= WHOLE) return;
-      const now = el.getBoundingClientRect().top + window.scrollY;
-      if (Math.abs(now - onPage) < 1) return stop(); // the page was SCROLLED (by anybody): leave it there
+      // Place on the page unchanged and not whole: the page did not MOVE under it; it grew, or something that was not
+      // the person scrolled it away (their wheel, touch, keys and pointer already ended this watch). The keeper
+      // RETURNS on that, as on a shift; it never stops on it (B177-e).
       if (++returns > MOST_RETURNS) return stop();
-      onPage = now;
-      el.scrollIntoView(INSTANT); // the page MOVED under it: bring it back, the least
+      el.scrollIntoView(INSTANT); // bring it back, the least
     },
     { threshold: [0, 0.25, 0.5, WHOLE, 1] },
   );

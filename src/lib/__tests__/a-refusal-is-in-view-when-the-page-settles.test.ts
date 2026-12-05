@@ -126,14 +126,25 @@ describe("a refusal is in view once the page settles", () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
-  it("somebody scrolls (its place on the page is unchanged): not answered, and a later shift is not either", () => {
+  it("the PERSON scrolls (wheel, then the viewport moves; its place on the page is unchanged): not answered, and a later shift is not either", () => {
     bringIntoView(el as unknown as HTMLElement);
+    fire("wheel");
     scrollY = 300; // the viewport moved; the element did not
     observers[0].report(0);
     expect(scrollIntoView, "the person's scroll was fought").toHaveBeenCalledTimes(1);
     pageGrows(120);
     observers[0].report(0);
     expect(scrollIntoView, "a shift after the person scrolled was answered").toHaveBeenCalledTimes(1);
+  });
+
+  it("B177-e: the page scrolls with NO input from the person (or the refusal grows): the keeper returns, it does not stop, and answers a later shift too", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    scrollY = 300; // the viewport moved; the element did not; nobody touched anything
+    observers[0].report(0);
+    expect(scrollIntoView, "the keeper stopped on a scroll that was not the person's").toHaveBeenCalledTimes(2);
+    pageGrows(120);
+    observers[0].report(0);
+    expect(scrollIntoView, "a shift after its own scroll was not answered").toHaveBeenCalledTimes(3);
   });
 
   it.each(THE_PERSON_MOVES.map((t) => [t]))("the person's %s ends the watch", (type) => {
