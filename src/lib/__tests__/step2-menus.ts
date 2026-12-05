@@ -47,7 +47,7 @@ const SETTINGS: Array<[string, TournamentSettings | undefined]> = [
   ["blind", { ...DEFAULT_SETTINGS, leaderboardVisibility: "staff", scoreEntryBy: "players" }],
   ["staff-scored", { ...DEFAULT_SETTINGS, leaderboardVisibility: "participants", scoreEntryBy: "staff" }],
 ];
-const FLAGS = ["hasTeamRound", "hasKnockout", "hasCup", "isLeague", "isPlayerToo", "isMatch"] as const;
+const FLAGS = ["hasTeamRound", "hasKnockout", "hasCup", "hasWeeks", "isPlayerToo", "isMatch"] as const;
 /** Every combination of the six facts that show, hide or rename a screen: 64 shapes. */
 const SHAPES = Array.from({ length: 1 << FLAGS.length }, (_, n) => Object.fromEntries(FLAGS.map((f, i) => [f, (n & (1 << i)) !== 0])));
 const EVERYTHING = Object.fromEntries(FLAGS.filter((f) => f !== "isMatch").map((f) => [f, true]));
