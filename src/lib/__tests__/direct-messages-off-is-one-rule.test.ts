@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * WHOSE DIRECT MESSAGES ARE OFF IS READ IN ONE PLACE (review of #1133, PE-2).
@@ -80,7 +80,7 @@ describe("whose direct messages are off: one reader", () => {
     expect(fn("async function openDirectThread("), "the endpoint reads the switch for itself").toMatch(/directMessagesOff\(/);
   });
 
-  it("no other query in the app filters on the switch", () => {
+  it("no other query in the app filters on the switch", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const strays: string[] = [];
     for (const file of [...sourceFiles("src/app"), ...sourceFiles("src/lib"), ...sourceFiles("src/components")]) {
       const src = readSource(file);

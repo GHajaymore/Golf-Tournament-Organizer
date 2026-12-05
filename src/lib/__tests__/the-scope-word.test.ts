@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { EVENT_SCOPE_WORD } from "../domain/event-words";
 import { GOLF_REGISTERS } from "../domain/golf-terms";
 import { playKindWord, PLAY_KIND_KEYS } from "../domain/play-kind";
@@ -37,7 +37,7 @@ function holdersOf(files: Array<[string, string]>): string[] {
 }
 
 describe("the scope word has one home", () => {
-  it("is a string literal in event-words.ts and nowhere else under src/", async () => {
+  it("is a string literal in event-words.ts and nowhere else under src/", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, async () => {
     const { readFileSync } = await import("node:fs");
     const root = join(process.cwd(), "src");
     const all = sourceFiles(root).map((p): [string, string] => [p.slice(root.length + 1).split("\\").join("/"), readFileSync(p, "utf8")]);

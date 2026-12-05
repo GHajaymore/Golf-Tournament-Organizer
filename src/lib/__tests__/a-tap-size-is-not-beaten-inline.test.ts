@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A SIZE WRITTEN INLINE ON A CONTROL MUST NOT BEAT THE FINGER'S.
@@ -195,7 +195,7 @@ describe("a tap size written inline does not beat the finger's", () => {
     expect(covered.tokenSet, "--tap-min is not set to 44px under a coarse pointer").toBe(true);
   });
 
-  it("no pressable in the app sets a size under 44px that the touch rule cannot raise", () => {
+  it("no pressable in the app sets a size under 44px that the touch rule cannot raise", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const root = process.cwd();
     const faults: TapFault[] = [];
     let examined = 0;

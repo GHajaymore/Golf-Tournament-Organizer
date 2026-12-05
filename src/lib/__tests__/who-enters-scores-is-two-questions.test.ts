@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * "WHO ENTERS SCORES" NAMED TWO SETTINGS, SO IT NAMES NEITHER (R4b-1, 22 Nov 2026).
@@ -23,7 +23,7 @@ const sourceFiles = (dir: string): string[] =>
 const holders = (files: Array<[string, string]>) => files.filter(([, t]) => PHRASE.test(stripComments(t))).map(([n]) => n);
 
 describe("the old phrase is gone", () => {
-  it("is found in no source file under src/", () => {
+  it("is found in no source file under src/", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const root = join(process.cwd(), "src");
     const all = sourceFiles(root).map((p): [string, string] => [p.slice(root.length + 1).split("\\").join("/"), readFileSync(p, "utf8")]);
     expect(all.length).toBeGreaterThan(100);

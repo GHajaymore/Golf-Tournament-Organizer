@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { parseHoleArray, resolveCourse, hasCourseData } from "../courses";
 
 /**
@@ -54,7 +54,7 @@ describe("resolving a card by id, not by the name beside it", () => {
     expect(resolvers.length).toBeGreaterThanOrEqual(8);
   });
 
-  it("every one of them loads the course, or takes it from tournament state", () => {
+  it("every one of them loads the course, or takes it from tournament state", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const missing: string[] = [];
     for (const f of files) {
       const src = stripComments(readFileSync(f, "utf8"));

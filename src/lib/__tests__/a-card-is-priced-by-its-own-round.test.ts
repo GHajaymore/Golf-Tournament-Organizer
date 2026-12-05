@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * NOBODY PRICES A CARD OFF THE TOURNAMENT'S TEES.
@@ -104,7 +104,7 @@ describe("a card is priced by its own round", () => {
     }
   });
 
-  it("nobody resolves a round's tee through the tournament's own", () => {
+  it("nobody resolves a round's tee through the tournament's own", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     /**
      * `teeSetupFor` and `roundTeeId` both answer "which set has the TOURNAMENT
      * configured". Either is the wrong question wherever a card is being priced,

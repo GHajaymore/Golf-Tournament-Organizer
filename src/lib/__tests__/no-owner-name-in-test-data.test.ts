@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -73,7 +74,7 @@ describe("the owner's real name is not test data", () => {
     expect(all.length).toBeGreaterThan(200);
   });
 
-  it("no file in e2e/, scripts/, src/ or prisma/ names him", () => {
+  it("no file in e2e/, scripts/, src/ or prisma/ names him", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found: string[] = [];
     for (const r of ROOTS) {
       for (const f of files(join(ROOT, r))) {

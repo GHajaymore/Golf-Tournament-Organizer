@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, readVerbatim } from "./source";
+import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * No stylesheet in this app fetches a font from somebody else's server.
@@ -248,7 +248,7 @@ describe("no build fetches a font", () => {
     expect(FONTS).toMatch(/from "next\/font\/local"/);
   });
 
-  it("imports next/font/google nowhere", () => {
+  it("imports next/font/google nowhere", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     // The import itself, static or dynamic — not the words, which the build
     // log fixtures in `build-retries-only-the-font-fetch.test.ts` quote.
     const offenders = FILES.filter((f) => /(from|import\()\s*["']next\/font\/google["']/.test(readSource(f)));
