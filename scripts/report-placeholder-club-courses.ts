@@ -7,9 +7,26 @@
  *
  * Local development database only (refuses any other host).
  */
+import "./build-database.mjs"; // FIRST: a preview build must never reach production
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
-import { isPlaceholderCard } from "../src/lib/domain/club-course-card";
+
+/** The card the old save invented for a name-only course: 18 x par 4, index 1..18, 18 x 400 yards. */
+function isPlaceholderCard(pars: string, yards: string, strokeIndex: string): boolean {
+  const same = (json: string, want: number[]) => {
+    try {
+      const a = JSON.parse(json);
+      return Array.isArray(a) && a.length === want.length && a.every((v, i) => v === want[i]);
+    } catch {
+      return false;
+    }
+  };
+  return (
+    same(pars, new Array(18).fill(4)) &&
+    same(yards, new Array(18).fill(400)) &&
+    same(strokeIndex, Array.from({ length: 18 }, (_, i) => i + 1))
+  );
+}
 
 for (const name of ["PRISMA_DATABASE_URL", "DATABASE_URL"]) {
   const url = process.env[name];

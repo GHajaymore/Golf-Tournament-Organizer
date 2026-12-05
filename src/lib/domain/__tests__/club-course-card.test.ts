@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clubCardToStore, isPlaceholderCard } from "../club-course-card";
+import { clubCardToStore } from "../club-course-card";
 import { readSource } from "@/lib/__tests__/source";
 
 /**
@@ -49,15 +49,6 @@ describe("clubCardToStore", () => {
     yards[0] = 350;
     const r = clubCardToStore({ pars: PARS, yards, strokeIndex: SI }, 18);
     expect(r.ok && JSON.parse(r.yards)).toEqual([350, ...new Array(17).fill(0)]);
-  });
-});
-
-describe("the old fingerprint", () => {
-  it("is exactly 18 x 4, index 1..18, 18 x 400", () => {
-    const si = JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1));
-    expect(isPlaceholderCard(JSON.stringify(new Array(18).fill(4)), JSON.stringify(new Array(18).fill(400)), si)).toBe(true);
-    expect(isPlaceholderCard(JSON.stringify(PARS), JSON.stringify(new Array(18).fill(400)), si)).toBe(false);
-    expect(isPlaceholderCard("", "[]", "")).toBe(false);
   });
 });
 

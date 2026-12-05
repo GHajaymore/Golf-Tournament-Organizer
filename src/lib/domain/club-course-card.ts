@@ -13,26 +13,14 @@
  *  - yardage is optional and is never invented: blank boxes store 0, none at all stores `[]`.
  */
 
-/** The card the old save invented for a name-only course: 18 x par 4, index 1..18, 18 x 400 yards. */
-export function isPlaceholderCard(pars: string, yards: string, strokeIndex: string): boolean {
-  const same = (json: string, want: number[]) => {
-    try {
-      const a = JSON.parse(json);
-      return Array.isArray(a) && a.length === want.length && a.every((v, i) => v === want[i]);
-    } catch {
-      return false;
-    }
-  };
-  return (
-    same(pars, new Array(18).fill(4)) &&
-    same(yards, new Array(18).fill(400)) &&
-    same(strokeIndex, Array.from({ length: 18 }, (_, i) => i + 1))
-  );
-}
-
 export type ClubCardToStore =
   | { ok: true; pars: string; yards: string; strokeIndex: string; hasCard: boolean; hasIndex: boolean }
   | { ok: false; error: string };
+
+const anyFilled = (values: number[], holes: number): boolean => {
+  for (let i = 0; i < holes; i++) if (filled(values[i])) return true;
+  return false;
+};
 
 const filled = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
 
@@ -46,9 +34,9 @@ export function clubCardToStore(
   card: { pars: number[]; yards: number[]; strokeIndex: number[] },
   holes: number,
 ): ClubCardToStore {
-  const anyPar = card.pars.slice(0, holes).some(filled);
-  const anyIndex = card.strokeIndex.slice(0, holes).some(filled);
-  const yardsOnly = card.yards.slice(0, holes).some(filled);
+  const anyPar = anyFilled(card.pars, holes);
+  const anyIndex = anyFilled(card.strokeIndex, holes);
+  const yardsOnly = anyFilled(card.yards, holes);
   const yards = yardsOnly
     ? JSON.stringify(Array.from({ length: holes }, (_, i) => (filled(card.yards[i]) ? Math.round(card.yards[i]) : 0)))
     : "[]";

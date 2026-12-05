@@ -35,9 +35,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    await prisma.course.deleteMany({ where: { organizationId: orgId } });
-    await prisma.organization.deleteMany({ where: { id: orgId } });
-    await prisma.user.deleteMany({ where: { id: userId } });
+    // By the mark, so a run that died before an id was held still cleans up.
+    await prisma.course.deleteMany({ where: { organization: { name: { startsWith: MARK } } } });
+    await prisma.organization.deleteMany({ where: { name: { startsWith: MARK } } });
+    await prisma.user.deleteMany({ where: { email: { startsWith: MARK } } });
   } finally {
     await prisma.$disconnect();
   }
