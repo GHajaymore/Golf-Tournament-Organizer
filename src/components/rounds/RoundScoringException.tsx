@@ -33,7 +33,7 @@ export function RoundScoringException({ ctx }: { ctx: RoundCtx }) {
                         <p>
                           <b>End-of-round check</b> —{" "}
                           {matchPlay
-                            ? "when a match is over, someone from the other side confirms the result on their phone. A disputed result stays off the leaderboard until you settle it."
+                            ? "when a match is over, somebody from the other side confirms the result on their phone. A disputed result stays off the leaderboard until you settle it."
                             : "each player confirms their own card when the round is over. A disputed card stays off the leaderboard until you settle it."}
                         </p>
                         <p>Choose one scorer per group before anyone scores: once players have entered their own, the round stays that way.</p>

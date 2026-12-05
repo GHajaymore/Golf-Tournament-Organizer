@@ -352,7 +352,7 @@ describe("review fixes (2026-11-13)", () => {
 
   it("2. the emails say what happened: 'asked' carries no 'whoever tried knows it'; an entry code names the tournament", async () => {
     expect(EMAIL_CODE_WORDS.email.askedIgnore).not.toMatch(/knows it|reset your password/i);
-    expect(EMAIL_CODE_WORDS.email.askedIntro).toMatch(/Someone asked to sign in/);
+    expect(EMAIL_CODE_WORDS.email.askedIntro).toMatch(/Somebody asked to sign in/);
     const src = readSource("src", "lib", "email.ts");
     expect(src).toMatch(/purpose === "asked" \? words\.askedIgnore/);
     expect(EMAIL_CODE_WORDS.email.entryIntro("Zz Open")).toBe("This address was used to enter Zz Open on TourneyHQ. Here's the code to confirm it was you:");

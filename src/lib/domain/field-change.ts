@@ -343,7 +343,7 @@ function closedWords(c: { tee: LastTeeTime } | { card: string } | { window: stri
       : `Flights are fixed. ${why} An Organizer can open the ${part} with a committee correction.`;
   }
   return what === "add"
-    ? `The first card of ${c.card} is in, so late entries are closed. ${byOrganizer("add someone anyway", part)}`
+    ? `The first card of ${c.card} is in, so late entries are closed. ${byOrganizer("add somebody anyway", part)}`
     : `The first card of ${c.card} is in, so the flights are fixed. ${byOrganizer("place a player", part)}`;
 }
 
