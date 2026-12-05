@@ -8,6 +8,12 @@ import Link from "next/link";
  * the preview), `active` names the current one, and `label` is the strip's accessible name. Phone rule: each tab is
  * 48px tall, the row wraps rather than scrolls, and every flex child has `min-width: 0`, so nothing pushes a phone
  * wide. The current tab carries `aria-current="page"`.
+ *
+ * THE ONE STRIP (B154 K1, D-R13-1). The Players room (`PlayersTabs`) and the board's views (`/leaderboard`) each drew
+ * their own: Players scrolled sideways at 44px, and both marked the current tab with a bare `.btn`, which has no
+ * border and no fill, so the tab you were on was the LEAST marked of the row. Every tab is now the same bordered
+ * button, and the current one is told by weight and an accent border (the board's way), as well as `aria-current`.
+ * `one-tab-strip.test.tsx` holds it.
  */
 export interface ScreenTab {
   key: string;
@@ -27,8 +33,14 @@ export function ScreenTabs({ label, tabs, active }: { label: string; tabs: reado
                 href={t.href}
                 aria-current={current ? "page" : undefined}
                 data-screen-tab={t.key}
-                className={current ? "btn" : "btn btn-secondary"}
-                style={{ minHeight: 48, minWidth: 0, display: "inline-flex", alignItems: "center" }}
+                className="btn btn-secondary"
+                style={{
+                  minHeight: 48,
+                  minWidth: 0,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  ...(current ? { fontWeight: 700, borderColor: "var(--color-accent-200)" } : {}),
+                }}
               >
                 {t.label}
               </Link>

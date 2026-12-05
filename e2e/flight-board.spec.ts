@@ -293,7 +293,7 @@ test.describe("@redesign players", () => {
       await signIn(context, baseURL!, club, event.id);
       const room = new PlayersPage(page);
       await room.open("Flights");
-      await expect(room.current()).toHaveText("Flights");
+      await room.expectCurrentMarked("Flights");
       // The briefed press: a placed player is MOVED between flights here (Entries only places an unplaced one).
       const mover = players[0];
       expect(mover.groupId, "the fixture did not put the first player in Flight A").toBe(flights[0].id);
