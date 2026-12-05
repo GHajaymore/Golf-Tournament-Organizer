@@ -336,6 +336,8 @@ export const AREAS = {
  * where a change is never targeted anyway — or a check of the test harness itself.
  */
 export const FULL_ONLY = [
+  // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
+  "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
   "e2e/a-guest-takes-full-part.spec.ts",
   // J39/J40 PR 2: a guest in messages and notices, by who-key (messaging and push: shared ground).
