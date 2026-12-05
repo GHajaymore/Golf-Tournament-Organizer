@@ -12,6 +12,7 @@ import {
   clubHandicapBody,
   defaultHandicapBody,
   handicapBody,
+  ukNationUnsaid,
 } from "@/lib/domain/handicap-body";
 import { refuseHandByHand, handicapStanding } from "@/lib/domain/handicap-policy";
 import { handicapAuthority, scoreReporter } from "@/lib/integrations/registry";
@@ -165,6 +166,30 @@ describe("the words a club in England reads", () => {
     expect(html).toContain("Handicap body: Your national association");
     expect(html).toContain("add your club&#x27;s country under Branding on this page");
     expect(html).not.toMatch(/GHIN/);
+  });
+});
+
+describe("a UK club is asked which nation", () => {
+  for (const [c, unsaid] of [["United Kingdom", true], ["GB", true], ["Great Britain", true], ["UK", true], ["England", false], ["Scotland", false], ["Wales", false], ["Northern Ireland", false], ["Ireland", false], ["United States", false], ["", false]] as const) {
+    it(`${c || "(blank)"} → asked: ${unsaid}`, () => expect(ukNationUnsaid(c)).toBe(unsaid));
+  }
+
+  it("the setting says so, in words that name all four nations", () => {
+    const national = dear("national");
+    const html = renderToStaticMarkup(
+      <HandicapSetup
+        view={{
+          policy: "club",
+          canEdit: true,
+          countryKnown: true,
+          nationUnsaid: true,
+          body: { id: national.id, name: national.name, number: national.number },
+          handicap: { providerId: national.id, label: national.name, status: "unconfigured", howToEnable: "" },
+          scores: { enabled: false, providerId: national.id, label: national.name, status: "unconfigured", howToEnable: "" },
+        }}
+      />,
+    );
+    expect(html).toContain("say which nation — England, Scotland, Wales or Northern Ireland — under Branding");
   });
 });
 

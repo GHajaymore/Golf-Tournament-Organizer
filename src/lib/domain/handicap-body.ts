@@ -83,6 +83,13 @@ export function defaultHandicapBody(country: string | null | undefined): Handica
   return pick("national");
 }
 
+/** A club in the UK that has not said WHICH nation: "United Kingdom", "GB", "Great Britain", "UK". */
+export function ukNationUnsaid(country: string | null | undefined): boolean {
+  const raw = (country ?? "").trim().toLowerCase();
+  return countryCode(country ?? "") === "GB" && !NATIONS.includes(raw);
+}
+const NATIONS = ["england", "scotland", "wales", "northern ireland"];
+
 /**
  * THE BODY THIS CLUB IS ON — the one question every screen and action asks,
  * answered by the club's country and nothing else (`defaultHandicapBody`).
