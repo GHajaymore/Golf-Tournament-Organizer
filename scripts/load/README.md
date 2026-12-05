@@ -20,6 +20,8 @@ host, an unparseable URL, a mark that does not start `zz-`. Every seeded row is 
 invented, addresses are `@example.invalid`. The PM/Ops runs the rehearsal on a preview after a go; the
 seed and k6 are never run against production.
 
+The guard protects against ACCIDENT, not detection: a provider-generated production host carries no prod word, so on a remote host it rests on the two typed confirmations (the named host and `LOAD_DATABASE_IS_PREVIEW=yes`).
+
 ## Against a preview deployment (the real run)
 
 What makes the number mean anything is the DATABASE: a preview whose database is a copy the size of
