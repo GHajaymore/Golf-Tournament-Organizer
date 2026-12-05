@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { landingSettled } from "./landing-settled";
+import { pageLive } from "./live";
 import { CODE_WORDS } from "../src/lib/domain/code-shape";
 
 /**
@@ -30,10 +31,17 @@ async function onASlowConnection(page: Page, ms = 3000) {
   });
 }
 
-/** The page is live: its script has arrived and taken the screen over. */
+/**
+ * The page is live: its script has arrived and taken the screen over, and every box typed in before that has been
+ * handed to React (`TypedBeforeLoadSync` empties the page's own list, `window.__thqTyped`, as it tells each one).
+ */
 async function live(page: Page) {
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await page.waitForTimeout(1500);
+  await pageLive(page, "the page");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __thqTyped?: Set<Element> }).__thqTyped?.size ?? 0), {
+      message: "a box typed in before the page was live was never handed to React",
+    })
+    .toBe(0);
 }
 
 test.describe("typed while the page was still loading", () => {

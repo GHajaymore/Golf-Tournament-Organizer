@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { join } from "node:path";
 import { routesForTier } from "../src/lib/nav";
 import { standaloneScreens } from "./routes";
+import { pageLive } from "./live";
 
 test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
@@ -135,7 +136,8 @@ test.describe("nothing on screen is buried under something else", () => {
 
     await page.setViewportSize(PHONE);
     await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle");
+    // Measured once the page's script has the screen: a part it draws late is where a cover would be.
+    await pageLive(page, "the dashboard");
     expect(await coveredControls(page), "the demo dashboard starts clean").toEqual([]);
 
     await page.evaluate(() => {
@@ -178,7 +180,7 @@ test.describe("nothing on screen is buried under something else", () => {
       // A redirect is a legitimate answer on some of these; a 5xx is not, and
       // skipping quietly on one would hide it.
       expect(res?.status(), `${route} did not render`).toBeLessThan(500);
-      await page.waitForLoadState("networkidle");
+      await pageLive(page, route);
 
       const covered = await coveredControls(page);
       expect(

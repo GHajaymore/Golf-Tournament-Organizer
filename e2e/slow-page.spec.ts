@@ -2,6 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { createHmac } from "node:crypto";
 import { test, expect } from "./coverage";
+import { pageLive } from "./live";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 
 /**
@@ -147,7 +148,10 @@ test("no page delivered slowly is thrown away and drawn again", async ({ browser
           if (whose !== who) continue;
           at = `${who} ${path} (load ${round + 1})`;
           const res = await page.goto(`${path}?slow=${Date.now()}`, { waitUntil: "domcontentloaded" });
-          await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+          // The whole document has arrived (its timing is read below) and the page's script has taken every control
+          // over, so a hydration that threw has thrown by now.
+          await page.waitForLoadState("load");
+          await pageLive(page, at);
           loads += 1;
           // CONTROL: the screen itself, signed in — not a redirect to the front door.
           expect(res?.status(), `${at} answered`).toBe(200);

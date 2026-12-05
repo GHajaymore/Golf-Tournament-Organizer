@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { test, expect, type Locator } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { controlLive } from "./live";
 import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 
@@ -377,8 +378,9 @@ test("a secretary runs a four-club league from its first week to its champion, a
      */
     const typeCards = async (week: number, drawn: Drawn[], cards: (d: Drawn, i: number) => { a: Ball[]; b: Ball[] }) => {
       await page.goto(`/entry?round=${weeks[week]}&bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       const cell = page.locator("input[data-score-cell]").first();
+      // The screen has drawn one way in or the other, and it is React's, before it is asked which.
+      await controlLive(cell.or(page.getByRole("button", { name: "Full card" })).filter({ visible: true }).first(), "the score-entry screen's card or its Full card button");
       if (!(await cell.isVisible().catch(() => false))) await page.getByRole("button", { name: "Full card" }).click();
       await expect(cell, "the score-entry screen offers no full card").toBeVisible();
       for (const [n, d] of drawn.entries()) {
@@ -906,8 +908,8 @@ test("a league week played as foursomes is priced by Appendix C, not at scratch,
 
     // ── 4. each side's ONE card, typed in on the score-entry screen ──────────
     await page.goto(`/entry?round=${fx.week}&bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const cell = page.locator("input[data-score-cell]").first();
+    await controlLive(cell.or(page.getByRole("button", { name: "Full card" })).filter({ visible: true }).first(), "the score-entry screen's card or its Full card button");
     if (!(await cell.isVisible().catch(() => false))) await page.getByRole("button", { name: "Full card" }).click();
     await expect(cell, "the score-entry screen offers no full card").toBeVisible();
     for (const [side, off, strokes] of [

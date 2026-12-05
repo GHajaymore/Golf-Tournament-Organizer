@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Locator, Page, TestInfo } from "./coverage";
 import { JOURNEY_BUDGETS, type Counted, type Limits } from "./journey-budgets";
+import { pageLive } from "./live";
 
 /**
  * A JOURNEY, COUNTED AS A PERSON WALKS IT (work plan row 0b; Ajay, 14 Nov: "simplify the things while
@@ -25,8 +26,8 @@ import { JOURNEY_BUDGETS, type Counted, type Limits } from "./journey-budgets";
  *   seconds   the wall clock from `start()` to `stop()`, at the panel's pace: before every press the
  *             person takes `READ_MS` to read the screen and find the next control, and types at
  *             `TYPE_MS` a character (about 60 words a minute) — a person, not a script. A wait that is
- *             only there for the test (`settle`, the network going quiet) is capped at `SETTLE_MS` and
- *             kept OFF the clock, so a page that polls cannot add a minute and blame a step for it.
+ *             only there for the test (`settle`, the screen arrived and live) is bounded at `SETTLE_MS` and
+ *             kept OFF the clock, so a slow runner cannot add a minute and blame a step for it.
  *
  * `report` prints ONE machine-readable line per journey, with its ceiling and target beside it —
  *
@@ -45,8 +46,12 @@ import { JOURNEY_BUDGETS, type Counted, type Limits } from "./journey-budgets";
 export const READ_MS = 3_000;
 /** A character typed, at about 60 words a minute. */
 export const TYPE_MS = 200;
-/** The longest a test-only wait (`settle`) may take; it is kept off the clock either way. */
-export const SETTLE_MS = 5_000;
+/**
+ * The longest a test-only wait (`settle`: the screen live) may take before it fails; kept off the clock either way.
+ * It was 5 s while `settle` waited for the network to go quiet, which the service worker never lets it do, so every
+ * settle cost the whole 5 s and proved nothing (B108).
+ */
+export const SETTLE_MS = 30_000;
 
 export type JourneyFigures = {
   name: string;
@@ -167,12 +172,12 @@ export function journey(page: Page, name: string) {
       return elapsed;
     },
     /**
-     * A wait that is only there for the test — the network going quiet before the next look — capped at
-     * `SETTLE_MS` and kept off the clock.
+     * A wait that is only there for the test — the screen arrived and live (every control on it React's, so the
+     * next look and press land) — bounded at `SETTLE_MS` and kept off the clock. One that never goes live fails.
      */
     async settle() {
       const from = Date.now();
-      await page.waitForLoadState("networkidle", { timeout: SETTLE_MS }).catch(() => {});
+      await pageLive(page, `${new URL(page.url()).pathname}, before the next look`, SETTLE_MS);
       if (started) offClock += Date.now() - from;
     },
     /** A control pressed, after reading the screen. `what` is said in the step list. */

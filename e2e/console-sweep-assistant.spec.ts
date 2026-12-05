@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect } from "./coverage";
+import { pageLive } from "./live";
 import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { sessionOf, signInWith } from "./rounds-fixture";
 import { navForRole } from "../src/lib/nav";
@@ -105,7 +106,6 @@ test.describe("the console sweep, as an assistant", () => {
         const named = stageFor("assistant", stage);
         for (const path of screens) {
           const response = await page.goto(`${path}?bust=${Date.now()}`);
-          await page.waitForLoadState("networkidle").catch(() => {});
           // ON the screen before anything about it: a redirect to the front door is a 200 that measures nothing.
           const status = response?.status() ?? 0;
           const landed = new URL(page.url()).pathname;
@@ -113,8 +113,10 @@ test.describe("the console sweep, as an assistant", () => {
             unreached.push(`${named} ${path}: answered ${status} and landed on ${landed}`);
             continue;
           }
-          if ((await page.locator("#__next_error__").count()) > 0 || !(await page.locator("h1").first().isVisible().catch(() => false))) {
-            unreached.push(`${named} ${path}: drew an error or no heading`);
+          // Measured once the page's script has the screen: a client part drawn late moves what is swept.
+          const live = await pageLive(page, `${named} ${path}`).then(() => true, () => false);
+          if (!live || (await page.locator("#__next_error__").count()) > 0 || !(await page.locator("h1").first().isVisible().catch(() => false))) {
+            unreached.push(`${named} ${path}: drew an error or no heading, or never went live`);
             continue;
           }
           const look = async (where: string) => {
@@ -144,8 +146,8 @@ test.describe("the console sweep, as an assistant", () => {
       // made an Organizer would otherwise walk the Organizer's console under this name.
       for (const path of lost.filter((h) => ["/event", "/access", "/organization"].includes(h))) {
         await page.goto(`${path}?bust=${Date.now()}`);
-        await page.waitForLoadState("networkidle").catch(() => {});
-        expect(new URL(page.url()).pathname, `${path} opened for the assistant: the fixture is not an assistant`).not.toBe(path);
+        // Asked until the page has sent the person away (a redirect may come after the first bytes), bounded.
+        await expect.poll(() => new URL(page.url()).pathname, { message: `${path} opened for the assistant: the fixture is not an assistant` }).not.toBe(path);
       }
 
       // SETTING UP.

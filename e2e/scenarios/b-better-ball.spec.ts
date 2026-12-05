@@ -1,4 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from "../coverage";
+import { pageLive } from "../live";
 import { makeCommitteeCorrection } from "../committee-correction";
 import { appendFileSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +25,7 @@ test.beforeAll(() => {
 
 async function open(page: Page, path: string) {
   const res = await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  await pageLive(page, path);
   return res;
 }
 
@@ -194,7 +195,7 @@ test("five B", async ({ page, context, baseURL }, testInfo) => {
         note(`${name}: "Enter my card" offered: ${await enter.count()}`);
         await enter.click();
         await p.waitForURL(/\/entry/, { timeout: 30_000 });
-        await p.waitForLoadState("networkidle");
+        await pageLive(p, new URL(p.url()).pathname);
         note(`${name}: landed on ${new URL(p.url()).pathname}${new URL(p.url()).search.replace(/bust=\d+&?/, "")}`);
         const full = p.getByRole("button", { name: "Full card" });
         if (await full.count()) await full.click();
@@ -382,7 +383,7 @@ test("five B", async ({ page, context, baseURL }, testInfo) => {
       note(`buttons on B's card: ${JSON.stringify(await btns.allInnerTexts())}`);
       await btns.first().click();
       await p.waitForURL((u) => !u.pathname.startsWith("/me/events"), { timeout: 20_000 }).catch(() => {});
-      await p.waitForLoadState("networkidle");
+      await pageLive(p, new URL(p.url()).pathname);
       const cookies = (await phone.cookies()).map((c) => c.name);
       note(`after open: ${new URL(p.url()).pathname} cookies=${cookies.join(",")} heading=${(await p.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 160)}`);
       await read(p, "/me/board", "faye-board-b", 2500);

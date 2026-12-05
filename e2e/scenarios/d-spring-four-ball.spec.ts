@@ -1,4 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from "../coverage";
+import { pageLive } from "../live";
 import { makeCommitteeCorrection } from "../committee-correction";
 import { appendFileSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +26,7 @@ test.beforeAll(() => {
 
 async function open(page: Page, path: string) {
   const res = await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  await pageLive(page, path);
   return res;
 }
 
@@ -219,7 +220,7 @@ test("five D", async ({ page, context, baseURL }, testInfo) => {
         note(`${name}: "Enter my card" offered: ${await enter.count()}`);
         await enter.click();
         await p.waitForURL(/\/entry/, { timeout: 30_000 });
-        await p.waitForLoadState("networkidle");
+        await pageLive(p, new URL(p.url()).pathname);
         note(`${name}: landed on ${new URL(p.url()).pathname}${new URL(p.url()).search.replace(/bust=\d+&?/, "")}`);
         const full = p.getByRole("button", { name: "Full card" });
         if (await full.count()) await full.click();

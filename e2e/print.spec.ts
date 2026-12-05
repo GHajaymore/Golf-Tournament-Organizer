@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { join } from "node:path";
+import { pageLive } from "./live";
 
 /**
  * WHAT COMES OUT OF THE PRINTER.
@@ -30,7 +31,8 @@ test.describe("the console prints as content", () => {
       // broken and the player screens say nothing.
       const res = await page.goto(path);
       expect(res?.status(), `${path} did not render`).toBeLessThan(500);
-      await page.waitForLoadState("networkidle");
+      // Printed once the page's script has drawn its chrome: a part drawn late is chrome too.
+      await pageLive(page, path);
       await page.emulateMedia({ media: "print" });
 
       const shown = await chromeStillShowing(page);
@@ -52,7 +54,7 @@ test.describe("the console prints as content", () => {
   ] as const) {
     test(`${path} still has something on the page in print`, async ({ page }) => {
       await page.goto(path);
-      await page.waitForLoadState("networkidle");
+      await pageLive(page, path);
       await page.emulateMedia({ media: "print" });
 
       const printed = await page.evaluate(() => {
@@ -78,7 +80,7 @@ test.describe("the player's screens print as content", () => {
   for (const path of ["/me", "/me/card", "/me/board"]) {
     test(`${path} hides the app around it`, async ({ page }) => {
       await page.goto(path);
-      await page.waitForLoadState("networkidle");
+      await pageLive(page, path);
       expect(new URL(page.url()).pathname, "not signed in as a player").toBe(path);
       await page.emulateMedia({ media: "print" });
 

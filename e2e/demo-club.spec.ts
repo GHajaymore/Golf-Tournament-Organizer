@@ -84,8 +84,9 @@ test("somebody who is not the owner finds no demo button, and builds nothing", a
   expect(await demoClubs()).toHaveLength(0);
   // LEAVE THE PAGE BEFORE THE CONTEXT GOES (B104). This test lasts ~250 ms and the next newContext has
   // died in the browser (SEGV_MAPERR) in all three crashes seen, each straight after this test: the 404
-  // page was still streaming when its context was closed. Let it finish, then unload it.
-  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+  // page was still streaming when its context was closed. Let it finish (the whole document and what it loads has
+  // arrived: its load event), then unload it. Bounded, and never the test's failure.
+  await page.waitForLoadState("load", { timeout: 5_000 }).catch(() => {});
   await page.goto("about:blank");
 });
 

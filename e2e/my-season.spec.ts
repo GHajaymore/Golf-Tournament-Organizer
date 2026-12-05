@@ -89,8 +89,8 @@ async function boardPlace(page: Page, token: string, name: string): Promise<{ pl
 /** A side's row on the public team board: its place, gross and net, by column. */
 async function boardSide(page: Page, token: string, side: string): Promise<Record<string, string>> {
   await page.goto(bust(`/live/${token}`));
-  await page.waitForLoadState("networkidle");
   const table = page.getByRole("main").locator("table").filter({ hasText: side }).first();
+  await expect(table.locator("tbody tr", { hasText: side }).first(), `${side} is not on the team board`).toBeVisible();
   // The headings' own words: a stylesheet may draw them upper-case.
   const heads = (await table.locator("thead th").allTextContents()).map((h) => h.trim());
   const cells = (await table.locator("tbody tr", { hasText: side }).first().locator("td").allInnerTexts()).map((c) => c.trim());
@@ -100,8 +100,8 @@ async function boardSide(page: Page, token: string, side: string): Promise<Recor
 /** The final report's leaderboard row for a player or side, by its columns. */
 async function reportRow(page: Page, token: string, name: string): Promise<Record<string, string>> {
   await page.goto(bust(`/live/${token}/report`));
-  await page.waitForLoadState("networkidle");
   const table = page.locator("table.fr-board").first();
+  await expect(table.locator("thead th").first(), "the report has not drawn its leaderboard").toBeVisible();
   const heads = (await table.locator("thead th").allTextContents()).map((h) => h.trim());
   const row = table.locator("tbody tr").filter({ has: page.locator("td", { hasText: name }) }).first();
   await expect(row, `${name} is not in the report`).toBeVisible();
@@ -258,7 +258,7 @@ test("a member's season: every place and figure is the one her tournaments' own 
     await prisma.event.update({ where: { id: E.autumn.id }, data: { leaderboardVisibility: "participants" } });
     try {
       await page.goto(bust("/me/season"));
-      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("heading", { level: 1, name: "My season" }), "My season has not drawn").toBeVisible();
       const released = await seasonLine(page, E.autumn.id);
       expect(released.place, "released, the place shows").toBe("1");
       expect(released.text).toContain("Autumn champion");

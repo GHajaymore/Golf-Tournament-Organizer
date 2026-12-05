@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { controlLive } from "./live";
 
 const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8"));
 
@@ -89,6 +90,16 @@ async function navigateTo(page: Page, label: RegExp) {
   await link.click();
 }
 
+/**
+ * The dashboard, with its way into the menu React's: a phone's "Open menu" does nothing before the page's script has
+ * it, and a laptop's menu is the sidebar's own links.
+ */
+async function openDashboard(page: Page) {
+  await page.goto("/dashboard");
+  const way = page.getByRole("button", { name: "Open menu" }).or(page.locator(".app-sidebar a[href]")).filter({ visible: true }).first();
+  await controlLive(way, "the dashboard's menu");
+}
+
 /** Nothing on screen may be an error, and the screen may not be blank. */
 async function rendersCleanly(page: Page) {
   await expect(page.locator("body")).not.toContainText(/Application error|Internal Server Error/i);
@@ -99,8 +110,7 @@ test.describe("the organizer's money screens", () => {
   test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
   test("Prizes & payouts is reachable from the nav and shows the prize", async ({ page }) => {
-    await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle");
+    await openDashboard(page);
 
     await navigateTo(page, /prizes/i);
     await expect(page).toHaveURL(/\/prizes/);
@@ -117,8 +127,7 @@ test.describe("the organizer's money screens", () => {
      * comment. Two lists of identical cards on one screen is how somebody pays
      * into the wrong one, so the separation is worth pinning.
      */
-    await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle");
+    await openDashboard(page);
 
     // "Side games" since the menu was named as organizers say it (was Group games).
     await navigateTo(page, /side games/i);
@@ -138,7 +147,8 @@ test.describe("the organizer's money screens", () => {
      * already handed over.
      */
     await page.goto("/prizes");
-    await page.waitForLoadState("networkidle");
+    // The screen has drawn some money (the check below, asked until it is true) before anything is read off it.
+    await expect(page.locator("main"), "the screen renders no money at all").toContainText(/[\d]+\.\d{2}|[£$€¥]/);
     await rendersCleanly(page);
 
     const body = await page.locator("body").innerText();
@@ -149,8 +159,7 @@ test.describe("the organizer's money screens", () => {
   });
 
   test("Reports & export opens", async ({ page }) => {
-    await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle");
+    await openDashboard(page);
 
     await navigateTo(page, /reports/i);
     await expect(page).toHaveURL(/\/reports/);
@@ -195,7 +204,7 @@ test.describe("the player's money screen", () => {
      * for the divided number.
      */
     await page.goto("/me/money");
-    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible();
     await rendersCleanly(page);
 
     const body = await page.locator("body").innerText();
@@ -210,7 +219,7 @@ test.describe("the week view's money block", () => {
   test("opens without erroring", async ({ page }) => {
     // Named in the audit as never having been opened.
     await page.goto("/week");
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("main h1").first(), "/week has not drawn its heading").toBeVisible();
     await rendersCleanly(page);
   });
 });

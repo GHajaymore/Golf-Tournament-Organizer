@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { test, expect, type BrowserContext } from "./coverage";
+import { pageLive, wireLedger } from "./live";
 
 /**
  * HOW MUCH A PHONE HAS TO DOWNLOAD BEFORE A SCREEN IS THERE.
@@ -65,8 +66,11 @@ async function weigh(context: BrowserContext, path: string): Promise<Weight> {
     address.set(e.requestId, e.response.url);
   });
   cdp.on("Network.loadingFinished", (e) => size.set(e.requestId, e.encodedDataLength));
+  const wire = wireLedger(cdp);
   await page.goto(path, { waitUntil: "load" });
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+  // Weighed once the screen is the page's script's and everything it asked for has come down.
+  await pageLive(page, path);
+  await wire.arrived(path);
   const w: Weight = { document: 0, script: 0, style: 0, other: 0, total: 0, requests: 0 };
   for (const [id, bytes] of size) {
     const t = kind.get(id) ?? "Other";

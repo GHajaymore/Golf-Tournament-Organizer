@@ -3,6 +3,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSessio
 import { watchPageErrors } from "./page-errors";
 import { CODE_WORDS } from "../src/lib/domain/code-shape";
 import { openDisclosure } from "./console/index";
+import { controlLive } from "./live";
 
 /**
  * A GUEST TAKES FULL PART, WITH NO EMAIL AND NO APP (J39/J40 PR 1; Ajay, 7 Nov).
@@ -49,7 +50,7 @@ async function guestContext(browser: Browser, baseURL: string, testInfo: TestInf
 
 async function openEntries(page: Page) {
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await controlLive(page.getByRole("button", { name: `Player link for ${GUEST}`, exact: true }), "Entries' Player link for the guest");
 }
 
 /** The panel under the guest's row, opened; its status line read. */
@@ -64,7 +65,7 @@ async function openPanel(page: Page) {
 
 async function typeCode(page: Page, typed: string) {
   await page.goto("/p");
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await controlLive(page.getByLabel("Or type the code from your organizer"), "the player link's code box");
   await page.getByLabel("Or type the code from your organizer").fill(typed);
   await page.getByRole("button", { name: "Open", exact: true }).click();
 }
@@ -172,9 +173,10 @@ test.describe("a guest takes full part by a player link", () => {
 
     // 4. Confirmed again: the guest keeps their own card. One hole, and it is on the server.
     await a.goto(`/me/card?bust=${Date.now()}`);
-    await a.waitForLoadState("networkidle").catch(() => {});
     await expect(a.getByText("Hole", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await a.getByRole("button", { name: /^4Par$|Par$/ }).first().click();
+    const par = a.getByRole("button", { name: /^4Par$|Par$/ }).first();
+    await controlLive(par, "the guest's Par key");
+    await par.click();
     await expect
       .poll(async () => {
         const card = await prisma.scorecard.findFirst({ where: { stageId, playerId: guestId }, select: { strokes: true } });
@@ -186,12 +188,11 @@ test.describe("a guest takes full part by a player link", () => {
     // the siren's poll (`currentPlayStatus`) answers for a link, as the banner does. Then play resumes.
     const suspendedBanner = a.getByRole("alert").filter({ hasText: "Play is suspended" });
     await a.goto(`/me?bust=${Date.now()}`);
-    await a.waitForLoadState("networkidle").catch(() => {});
     await expect(a.getByTestId("guest-event"), "the guest's Today has not drawn its event line").toHaveText(`${MARK} Spring Outing`);
     await expect(suspendedBanner, "CONTROL: told play is suspended before anybody suspended it").toHaveCount(0);
     try {
       await deskPage.goto(`/dashboard?bust=${Date.now()}`);
-      await deskPage.waitForLoadState("networkidle").catch(() => {});
+      await controlLive(deskPage.getByRole("button", { name: "Suspend play" }), "the dashboard's Suspend play");
       await deskPage.getByRole("button", { name: "Suspend play" }).click();
       await deskPage.getByRole("button", { name: "Suspend play now" }).click();
       await expect(deskPage.getByRole("button", { name: "Resume play" })).toBeVisible({ timeout: 20_000 });
@@ -257,7 +258,9 @@ test.describe("a guest takes full part by a player link", () => {
     try {
       const c = await codeHolder.newPage();
       await c.goto("/play");
-      await c.waitForLoadState("networkidle").catch(() => {});
+      // The round code's form works before its script (a plain post, or a press held until it is live:
+      // HeldBeforeLoad), so the box being there is all this step needs.
+      await expect(c.getByLabel("Your code"), "/play has not drawn its code box").toBeVisible();
       await c.getByLabel("Your code").fill(ROUND_CODE);
       await c.getByRole("button", { name: "Continue" }).click();
       await expect(c.getByRole("button", { name: new RegExp(GUEST) }).first()).toBeVisible({ timeout: 20_000 });

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from "./coverage";
+import { wireLedger } from "./live";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -128,7 +129,10 @@ async function onSlow3G(context: BrowserContext, page: Page) {
   const bytes = new Map<string, number>();
   cdp.on("Network.responseReceived", (e) => kind.set(e.requestId, e.type));
   cdp.on("Network.loadingFinished", (e) => bytes.set(e.requestId, e.encodedDataLength));
+  const wire = wireLedger(cdp);
   return {
+    /** Nothing the page has asked for is still on the (slow) wire. */
+    arrived: (what: string) => wire.arrived(what, 60_000),
     weighed: () => {
       const w: Record<string, number> = {};
       for (const [id, n] of bytes) w[kind.get(id) ?? "Other"] = (w[kind.get(id) ?? "Other"] ?? 0) + n;
@@ -303,7 +307,7 @@ test.describe("a round code on slow 3G", () => {
       await expect(pad).toBeEnabled({ timeout: 60_000 });
       const cardLive = Date.now() - t;
       // The claim's answer can still be closing when the pad wakes; weigh it once it has.
-      await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+      await net.arrived("the card after the confirmed name");
       const w = net.weighed();
 
       console.log(

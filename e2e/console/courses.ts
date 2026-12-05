@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { consoleUrl } from "../../src/lib/console-url";
 import { SCREENS_BUILT } from "./index";
+import { pageLive } from "../live";
 
 /**
  * THE CLUB'S COURSES SCREEN (R2), as a person uses it: `/courses`, reached while it is only previewed.
@@ -13,8 +14,9 @@ export const COURSES_PATH = SCREENS_BUILT.courses ?? "/courses";
 export async function openCourses(page: Page, from?: string): Promise<Locator> {
   const path = from ? `${COURSES_PATH}?from=${encodeURIComponent(from)}` : COURSES_PATH;
   await page.goto(consoleUrl(path, "build"));
-  await page.waitForLoadState("networkidle").catch(() => {});
   await page.locator("h1").first().waitFor({ state: "visible" });
+  // The caller presses inside the library: every control on the screen is React's first.
+  await pageLive(page, "Courses");
   return library(page);
 }
 

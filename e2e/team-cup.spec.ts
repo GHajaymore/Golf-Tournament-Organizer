@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { pageLive } from "./live";
 import { inViewOnceSettled } from "./refusal-in-view";
 import { seedCup, teardownCup, PARS, CUP_EVENT } from "./cup-fixture.mjs";
 import { pressRadio } from "./press-radio";
@@ -74,7 +75,8 @@ async function as(page: Page, baseURL: string, who: string) {
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  // Every caller reads or presses next: the screen is the page's script's first.
+  await pageLive(page, path);
 }
 
 /**
@@ -140,7 +142,8 @@ async function scorePars(page: Page, who: string, holes: number, pickUps: number
   const expectLast = pickUps.includes(last) ? "X" : String(PARS[last - 1]);
   await expect(async () => {
     await page.reload();
-    await page.waitForLoadState("networkidle");
+    // Whether a Full card button is there is asked of a screen that has arrived and is live, never half-drawn.
+    await pageLive(page, "the card after a reload", 10_000);
     const full2 = page.getByRole("button", { name: "Full card" });
     if (await full2.count()) await full2.click();
     await expect(page.getByLabel(`${who}, hole ${last}, par ${PARS[last - 1]}`, { exact: true })).toHaveValue(expectLast, { timeout: 2_000 });
