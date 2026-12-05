@@ -56,6 +56,47 @@ describe("the event's helpers are mounted once, by one boolean", () => {
   });
 });
 
+/** Every .ts/.tsx under src/app (tests excluded), as path segments from the repository root. */
+function appSources(): string[][] {
+  const found: string[][] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.tsx?$/.test(name) && !p.includes("__tests__")) found.push(p.slice(process.cwd().length + 1).split(/[\\/]/));
+    }
+  };
+  walk(join(process.cwd(), "src", "app"));
+  return found;
+}
+
+describe("the club's staff, join requests and namesakes are read for club staff only (B185, S-O1)", () => {
+  it("no screen or action under src/app reaches the three raw readers: only the viewer-checked sink does", () => {
+    const sources = appSources();
+    expect(sources.length, "CONTROL: the walk found no sources").toBeGreaterThan(100);
+    const readers = /\b(organizationAccessReport|pendingAsks|openNamesakeNotices)\b/;
+    const offenders = sources.filter((rel) => readers.test(readSource(...rel))).map((rel) => rel.join("/"));
+    expect(offenders, "a screen reads the club's people without asking who is looking").toEqual([]);
+  });
+
+  it("the sink refuses anybody who is not club staff, before it calls a reader", () => {
+    const sink = readSource("src", "lib", "services", "club-staff-view.ts");
+    expect(sink).toContain("organizationAccessFor(session.email, organizationId, session.role)");
+    const refusal = sink.indexOf("if (!access.canEdit) return null;");
+    expect(refusal).toBeGreaterThan(-1);
+    // Every reader is CALLED after the refusal (the imports above it are not calls).
+    for (const reader of ["organizationAccessReport(organizationId)", "pendingAsks(organizationId)", "openNamesakeNotices(organizationId)"]) {
+      expect(sink.indexOf(reader), reader).toBeGreaterThan(refusal);
+    }
+  });
+
+  it("Club settings asks the sink, and mounts the staff component only on its answer", () => {
+    const org = readSource("src", "app", "(app)", "organization", "page.tsx");
+    expect(org).toContain("await clubStaffView(session, org.id)");
+    expect(org).toMatch(/const clubStaff = staffView \? \(\s*<OrganizationAccess/);
+  });
+});
+
 describe("a member's history is mounted once, by one boolean", () => {
   it("only `/member` (while Members is not shown) and Members (while it is) mount it", () => {
     expect(mountsOf("MemberHistory")).toEqual(["member/page.tsx", "roster/page.tsx"]);

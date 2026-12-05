@@ -357,9 +357,14 @@ test.describe("@redesign", () => {
       await page.reload();
       await openStaffAndAccess(page);
       staff = await openAccessSection(page, "club");
-      const button = staff.getByRole("button", { name: "Add staff" });
-      await expect(button, "Add staff is still offered after a reload").toBeDisabled();
-      await expect(button).toHaveAccessibleDescription(WORDS);
+      // B185: a person no longer on the staff is not shown the club's staff screen at all, read-only or not.
+      // Wait for the sentence first, then ask what is absent.
+      await expect(
+        staff.getByText("The club's staff list is for its Commissioner and Admins."),
+        "the reason is not said where the staff list was",
+      ).toBeVisible();
+      await expect(staff.getByRole("button", { name: "Add staff" }), "Add staff is still offered after a reload").toHaveCount(0);
+      await expect(staff.getByText(`${mark}-secretary@example.invalid`), "the Commissioner's address is still shown").toHaveCount(0);
 
       expect(errors, "a screen threw").toEqual([]);
     } finally {

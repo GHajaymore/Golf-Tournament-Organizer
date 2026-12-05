@@ -176,6 +176,17 @@ the carried fields, so the source's own mode wins (`a-new-event-starts-single.au
 does, so "which screens does this request show" has one answer per page. The control plants a page
 that calls it directly and expects the refusal.
 
+## The club's staff, join requests and namesakes are read for club staff only (B185, 4 Dec 2026)
+
+Club settings opens for an EVENT Admin, who may hold no seat at the club. `clubStaffView(session, organizationId)`
+(`services/club-staff-view.ts`) is the one place a screen reads `organizationAccessReport`, `pendingAsks` and
+`openNamesakeNotices`: it answers `null` unless `organizationAccessFor(...).canEdit`, before it calls any of
+them, and the page mounts `OrganizationAccess` only on a non-null answer (so nothing is in the payload either).
+`the-club-settings-screen.test.ts` refuses any file under `src/app` that names the three readers (with a control
+that the walk finds the sources) and pins the order inside the sink; `club-staff-is-for-club-staff.audit.test.ts`
+runs it on real rows (Commissioner and club Admin see all; a one-event Admin, a plain `member` and a stranger get
+`null`; the ownerless-club hatch is kept); `e2e/access.spec.ts` looks at the delivered document as the event Admin.
+
 ## A server file never calls a client export, anywhere in src (G1, 23 Nov 2026)
 
 `server-never-calls-a-client-export.test.ts` sweeps every `.ts` and `.tsx` under `src/` (tests excluded), not
