@@ -22,3 +22,46 @@ export function hasLeftTheField(status: string): boolean {
  * a third way out is added here and nowhere else.
  */
 export const LEFT_THE_FIELD: string[] = ["withdrawn", "disqualified"];
+
+/**
+ * DOES A LEAVER'S CARD FOR THIS ROUND STILL COUNT IN A SKINS POT? (B59 N2, 2026-12-05)
+ *
+ * A skin is won off a RETURNED score. A player who withdraws part-way through a
+ * round returns no score for it (Rule 3.3b: no returned scorecard, no score in
+ * the competition), so a skin decided off that card is decided off nothing —
+ * "must complete the round to win a skin", as clubs put it. Measured before
+ * this: a player withdrawn at the turn took hole 1 with a birdie, and their
+ * nine blank holes held the pot "provisional" for ever, even after the
+ * committee closed the round, so `gameNets` never reported the $40 to anybody.
+ *
+ * So, for the round being asked about:
+ *   - still in the field: the card counts, as it always has;
+ *   - withdrawn with a score on EVERY hole of the round (finished round 1,
+ *     withdrew before round 2): the card counts, and their skins stand;
+ *   - withdrawn with any hole blank, or with no card: it does NOT count. It
+ *     wins nothing, is compared on no hole, and holds nothing open;
+ *   - disqualified: never counts (no score in the competition at all —
+ *     `roundStrokes` already drops the card; this says the same).
+ *
+ * The STAKE is a different question and is untouched: a leaver's money stays in
+ * the pot (`left-the-field` above; withdrawing is not a refund). Gross and net
+ * alike — handicaps do not enter into whether a card was returned.
+ *
+ * `strokes` is this round's card as stored (index 0 is the round's first hole);
+ * `roundHoles` is the ROUND's length (9 or 18), not the pot's: a front-nine pot
+ * is still played off a card that must be returned whole.
+ */
+export function aLeaversCardCounts(
+  status: string,
+  strokes: readonly (number | null | undefined)[],
+  roundHoles: number,
+): boolean {
+  if (status === "disqualified") return false;
+  if (status !== "withdrawn") return true;
+  if (!(roundHoles > 0)) return false;
+  for (let h = 0; h < roundHoles; h += 1) {
+    const s = strokes[h];
+    if (s == null || !Number.isFinite(s)) return false;
+  }
+  return true;
+}

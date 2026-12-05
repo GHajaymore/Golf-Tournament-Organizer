@@ -17,6 +17,7 @@ import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { money } from "@/lib/domain/money-format";
 import { isMatch } from "@/lib/tournament-shape";
 import { currencyForEvent } from "@/lib/services/organization";
+import { hasLeftTheField, LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
 
 /**
  * The skins pot on a league round.
@@ -233,11 +234,25 @@ export async function setSkinsEntrants(
   //
   // `playerIds` is narrowed here in the query itself rather than through a
   // local, so the scope check is visible at the point of use.
-  const valid = await prisma.player.findMany({
-    where: { id: { in: [...new Set(playerIds)] }, eventId, status: "confirmed" },
-    select: { id: true },
+  //
+  // AND A LEAVER WHOSE STAKE IS ALREADY IN (B59 N2, 2026-12-05). The picker
+  // offered the field only, then every confirmed row was deleted and the valid
+  // ids re-created — so ticking in one late payer silently dropped a withdrawn
+  // player's paid stake, unseen. A withdrawn (or disqualified) id is kept ONLY
+  // when it already holds a confirmed entry in THIS pot: withdrawing is not a
+  // refund, and unticking them is the record of money handed back. Never added
+  // new — a player who has left the field is not asked into anything.
+  const paidBefore = await prisma.skinsEntry.findMany({
+    where: { confirmed: true, pot: { eventId, stageId, net, scope, groupKey: key } },
+    select: { playerId: true },
   });
-  let ids = valid.map((p) => p.id);
+  const alreadyIn = new Set(paidBefore.map((e) => e.playerId));
+  const valid = await prisma.player.findMany({
+    where: { id: { in: [...new Set(playerIds)] }, eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
+    select: { id: true, status: true },
+  });
+  const keptLeavers = new Set(valid.filter((p) => hasLeftTheField(p.status) && alreadyIn.has(p.id)).map((p) => p.id));
+  let ids = valid.filter((p) => p.status === "confirmed" || keptLeavers.has(p.id)).map((p) => p.id);
 
   /**
    * And for a FOURBALL's pot, only that fourball.
@@ -255,7 +270,10 @@ export async function setSkinsEntrants(
     const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
     const group = parseTeeSheet(stage?.teeSheet ?? "")?.groups.find((g) => g.name === key);
     if (group) {
-      const inGroup = new Set(group.playerIds);
+      // A leaver already paid in stays past this check: a redrawn sheet that no
+      // longer holds them must not turn "Save who paid in" into a refusal, nor
+      // drop their stake (B59 N2).
+      const inGroup = new Set([...group.playerIds, ...keptLeavers]);
       const dropped = ids.filter((id) => !inGroup.has(id));
       ids = ids.filter((id) => inGroup.has(id));
       if (dropped.length > 0) {
