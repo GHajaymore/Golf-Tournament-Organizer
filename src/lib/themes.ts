@@ -57,7 +57,15 @@ export const THEME_PRESETS: ThemePreset[] = [
   { key: "verdigris", name: "Verdigris", blurb: "Oxidised bronze — what a trophy does when nobody polishes it.", hue: 182, saturation: 0.68 },
   { key: "sunset", name: "Sunset", blurb: "Warm orange, and the original.", hue: 27, saturation: 0.88 },
   { key: "claret", name: "Claret", blurb: "Deep red, after the jug.", hue: 352, saturation: 0.62 },
-  { key: "links", name: "Links", blurb: "Cool coastal blue.", hue: 205, saturation: 0.7 },
+  {
+    key: "links",
+    name: "Links",
+    blurb: "Cool coastal blue.",
+    hue: 205,
+    saturation: 0.7,
+    // MUTATION (J52): a dark-ground ramp that fades into the page (about 1.4:1 against the ground).
+    fixedDarkScale: { 100: "#1c2a36", 200: "#1e2e3b", 300: "#203240", 400: "#223644", 500: "#243a49", 600: "#263e4d", 700: "#284251", 800: "#2a4655", 900: "#2c4a59" },
+  },
   { key: "heather", name: "Heather", blurb: "Purple, like the rough at Gleneagles.", hue: 280, saturation: 0.45 },
   { key: "bunker", name: "Bunker", blurb: "Soft sand gold.", hue: 42, saturation: 0.72 },
   // THE GREENS SIT ON THE LEAF SIDE OF THE WHEEL (Ajay, 2026-10-10).
