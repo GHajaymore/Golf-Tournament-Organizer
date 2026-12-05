@@ -421,7 +421,7 @@ export function EventScreen(p: EventScreenProps) {
 
             <StickySave
               dirty={dirty}
-              note={locked ? "Unsaved days or tees. Everything else on this event is fixed once it is launched." : "Unsaved changes to the event."}
+              note={locked ? "Unsaved days or tees. The rest is fixed, as the note above says." : "Unsaved changes to the event."}
             >
               <button type="button" className="btn btn-primary" disabled={pending || !dirty || courseAdding || !p.canEdit} onClick={save}>
                 <Icon name="check" /> {courseAdding ? "Adding the course…" : pending ? "Saving…" : dirty ? "Save" : "Saved"}
