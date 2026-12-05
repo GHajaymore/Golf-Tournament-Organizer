@@ -817,7 +817,7 @@ export function RegistrationClient({
                 <th style={{ width: 26 }}>
                   {/* Not drawn over an empty list: a greyed box with nobody to select said nothing (console sweep, J51). */}
                   {rows.length > 0 && (
-                    <input type="checkbox" aria-label={`Select everyone in ${title}`} checked={allSelected} onChange={() => toggleSelectAll(rows)} />
+                    <label className="tick-cell"><input type="checkbox" aria-label={`Select everyone in ${title}`} checked={allSelected} onChange={() => toggleSelectAll(rows)} /></label>
                   )}
                 </th>
                 <th style={{ width: 32 }}>#</th>
@@ -834,7 +834,7 @@ export function RegistrationClient({
               {rows.map((p, i) => (
                 <Fragment key={p.id}>
                 <tr>
-                  <td><input type="checkbox" aria-label={`Select ${p.name}`} checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} /></td>
+                  <td><label className="tick-cell"><input type="checkbox" aria-label={`Select ${p.name}`} checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} /></label></td>
                   <td className="text-muted">{i + 1}</td>
                   <td style={{ fontWeight: 500 }}>
                     {p.name}
