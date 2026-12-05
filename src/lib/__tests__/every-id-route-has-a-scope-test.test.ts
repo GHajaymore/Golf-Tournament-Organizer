@@ -58,14 +58,27 @@ const ID_SHAPES: Array<[string, (path: string, src: string) => boolean]> = [
 ];
 
 /**
+ * What a HELPER's source is searched for, per shape. A service reads `.eventId`/`.orgId` off rows it loaded
+ * itself, so those property reads are skipped there; `getSession(` and `accessibleEvents(` are the CALLS that
+ * pick the event or club from the caller's cookie, so they are searched in a helper exactly as in the route.
+ */
+const HELPER_TESTS: Record<string, (s: string) => boolean> = {
+  searchParams: (s) => /\bsearchParams\b/.test(s),
+  "request body": (s) => /\.(?:json|formData|text|arrayBuffer|blob)\(\)|\b(?:req|request)\.body\b/.test(s),
+  nextUrl: (s) => /\.nextUrl\b/.test(s),
+  cookie: (s) => /\bcookies\(/.test(s),
+  "session event/club": (s) => /\bgetSession\(|\baccessibleEvents\(/.test(s),
+};
+
+/**
  * Which shapes of caller-chosen id a route (its path and its comment-free source) takes. A route may take its
  * id through a helper it imports, so `helperSrc` (the source of the route's local imports, one level) is
- * searched for the INPUT shapes too, never for `.eventId`/`.orgId`, which a service reads off its own rows.
+ * searched with HELPER_TESTS: the input shapes and the session calls, never the `.eventId`/`.orgId` property
+ * reads, which a service makes off its own rows.
  */
-const HELPER_SHAPES = ["searchParams", "request body", "nextUrl", "cookie"];
 function idShapesOf(path: string, src: string, helperSrc = ""): string[] {
   return ID_SHAPES.filter(
-    ([name, test]) => test(path, src) || (helperSrc !== "" && HELPER_SHAPES.includes(name) && test(path, helperSrc)),
+    ([name, test]) => test(path, src) || (helperSrc !== "" && HELPER_TESTS[name]?.(helperSrc) === true),
   ).map(([name]) => name);
 }
 
@@ -164,6 +177,10 @@ describe("every API route that takes a caller-chosen id has a scope test or a wr
     expect(idShapesOf(R, "export async function GET() { return readId(); }", "const i = await req.json();")).toContain("request body");
     // a service reading its own row's orgId is not a caller-chosen id
     expect(idShapesOf(R, "export async function GET() {}", "const club = row.orgId;")).toEqual([]);
+    expect(idShapesOf(R, "export async function GET() {}", "const e = opts.eventId; const o = row.orgId;")).toEqual([]);
+    // CONTROL: the session's event or club (chosen by the cookie), reached only through a helper, is detected
+    expect(idShapesOf(R, "export async function GET() { return load(); }", "const s = await getSession();")).toContain("session event/club");
+    expect(idShapesOf(R, "export async function GET() { return load(); }", "const ids = await accessibleEvents(user);")).toContain("session event/club");
     // the helper reader follows a local import one level, and skips packages
     expect(localImportSources(R, 'import { a } from "@/lib/email"; import { z } from "zod";')).toBe(readSource("src", "lib", "email.ts"));
     expect(localImportSources(R, 'import { z } from "zod";')).toBe("");
