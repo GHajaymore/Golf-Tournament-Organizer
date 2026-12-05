@@ -593,7 +593,7 @@ async function main() {
           if (res.status !== 200) continue;
           const html = await res.text();
           if (!/<h1[^>]*>/.test(html)) bad.push(`${who}${h} -> no h1`);
-          const text = html.replace(/<script[\s\S]*?<\/script[^>]*>/g, " ").replace(/<[^>]*>/g, " ");
+          const text = html.replace(/<script[\s\S]*?<\/script[^>]*>/gi, " ").replace(/<[^>]*>/g, " ");
           for (const k of JUNK) if (text.includes(k)) bad.push(`${who}${h} -> ${k}`);
         }
       };

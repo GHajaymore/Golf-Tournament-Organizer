@@ -162,9 +162,6 @@ const decode = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g,
 
 it("decodes `&amp;` last, so escaped entity text is not decoded twice", () => {
   expect(decode("a &amp;quot;b&amp;quot; &amp; c &quot;d&quot;")).toBe('a &quot;b&quot; & c "d"');
-  // the old order gave the wrong text for the first piece:
-  const old = (s: string) => s.replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"');
-  expect(old("&amp;quot;")).toBe('"');
 });
 
 /** Hole 1's answers, in the order the card draws them: what each says, and what pressing it records. */
