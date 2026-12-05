@@ -85,6 +85,23 @@ export function unsubscribeWithinLimit(sub: PushSubscription): Promise<boolean> 
 /** What Turn off says when the server could not be asked or gave no words of its own. */
 export const TURN_OFF_FAILED = "Couldn't turn off alerts.";
 
+/** How long Turn off waits on the server's answer before it asks once more, then goes on without it. */
+export const FORGET_WAIT_MS = 6000;
+
+/**
+ * The server never answered (twice) but this phone let go: said after "Alerts are off on this phone."
+ * True because the push service refuses a dropped subscription, so nothing reaches the phone, and the
+ * sender deletes the row at its next notice.
+ */
+export const TURN_OFF_UNCONFIRMED =
+  "We couldn't reach our server to confirm it. Nothing will reach this phone, and our list tidies itself at the next alert.";
+
+/** The server never answered and the phone did not let go either: alerts may still arrive. */
+export const TURN_OFF_NOT_REACHED =
+  "We couldn't reach our server and this phone didn't let go, so alerts may still arrive. Press Turn off to try again.";
+
+const NO_ANSWER = Symbol("no answer");
+
 /**
  * TURN OFF STOPS THIS PHONE EVEN WHEN THE SERVER SAYS NO (B58 R-3, the #1157
  * security review).
@@ -101,23 +118,36 @@ export const TURN_OFF_FAILED = "Couldn't turn off alerts.";
  *            the row, or the browser let go (the switch then reads "off")
  *   error    the server's refusal, to be shown after; "" when it agreed
  *
+ * A server that does not ANSWER (B47 part 4) is the same, with one retry: the
+ * forget is "delete my row for this endpoint", so asking twice is safe. Each
+ * ask waits `waitMs`; still silent, the browser lets go and the words say the
+ * server was not reached (`TURN_OFF_UNCONFIRMED`), or, when the browser did
+ * not let go either, that alerts may still arrive (`TURN_OFF_NOT_REACHED`).
+ *
  * Never throws and never waits on the browser longer than `PUSH_WAIT_MS`.
  */
 export async function turnOffThisBrowser(
   sub: PushSubscription,
   forget: (endpoint: string) => Promise<{ ok: boolean; error?: string }>,
+  waitMs: number = FORGET_WAIT_MS,
 ): Promise<{ stopped: boolean; error: string }> {
-  let forgotten = false;
-  let error = "";
-  try {
-    const res = await forget(sub.endpoint);
-    forgotten = res.ok;
-    if (!res.ok) error = res.error || TURN_OFF_FAILED;
-  } catch {
-    error = TURN_OFF_FAILED;
+  type Answer = { ok: boolean; error?: string };
+  // A press that throws is an ANSWER (an error); only silence is retried.
+  const ask = async (): Promise<Answer> => {
+    try {
+      return await forget(sub.endpoint);
+    } catch {
+      return { ok: false, error: TURN_OFF_FAILED };
+    }
+  };
+  let res: Answer | typeof NO_ANSWER = NO_ANSWER;
+  for (let tries = 0; tries < 2 && res === NO_ANSWER; tries += 1) {
+    res = await withinLimit<Answer | typeof NO_ANSWER>(ask, NO_ANSWER, waitMs);
   }
+  const answer: Answer | null = res === NO_ANSWER ? null : res;
   const letGo = await unsubscribeWithinLimit(sub);
-  return { stopped: forgotten || letGo, error };
+  if (!answer) return { stopped: letGo, error: letGo ? TURN_OFF_UNCONFIRMED : TURN_OFF_NOT_REACHED };
+  return { stopped: answer.ok || letGo, error: answer.ok ? "" : answer.error || TURN_OFF_FAILED };
 }
 
 /**

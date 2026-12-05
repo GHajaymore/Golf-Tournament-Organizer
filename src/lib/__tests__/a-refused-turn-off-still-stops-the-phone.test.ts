@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readSource } from "./source";
-import { PUSH_WAIT_MS, TURN_OFF_FAILED, turnOffThisBrowser } from "@/lib/push-client";
+import { PUSH_WAIT_MS, TURN_OFF_FAILED, TURN_OFF_NOT_REACHED, TURN_OFF_UNCONFIRMED, turnOffThisBrowser } from "@/lib/push-client";
 
 /**
  * A REFUSED TURN OFF STILL STOPS THE PHONE (B58 R-3, the #1157 security review).
@@ -66,6 +66,42 @@ describe("Turn off stops this phone even when the server says no", () => {
     void turnOffThisBrowser(phone(never), async () => ({ ok: true })).then((v) => (out = v));
     await vi.advanceTimersByTimeAsync(PUSH_WAIT_MS + 50);
     expect(out).toEqual({ stopped: true, error: "" });
+  });
+
+  it("a server that never answers is asked once more, then the browser lets go and the words say the server was not reached (B47 part 4)", async () => {
+    const sub = phone();
+    const forget = vi.fn(() => never<{ ok: boolean }>());
+    let out: Awaited<ReturnType<typeof turnOffThisBrowser>> | "pending" = "pending";
+    void turnOffThisBrowser(sub, forget, 1000).then((v) => (out = v));
+    await vi.advanceTimersByTimeAsync(999);
+    expect(out, "waited on the server for ever").toBe("pending");
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(forget, "a silent server was not asked a second time").toHaveBeenCalledTimes(2);
+    expect(sub.unsubscribe, "a silent server left the browser subscribed").toHaveBeenCalledOnce();
+    expect(out).toEqual({ stopped: true, error: TURN_OFF_UNCONFIRMED });
+  });
+
+  it("a server silent the first time and agreeing the second is a clean turn off", async () => {
+    const forget = vi.fn().mockImplementationOnce(() => never<{ ok: boolean }>()).mockResolvedValueOnce({ ok: true });
+    let out: Awaited<ReturnType<typeof turnOffThisBrowser>> | "pending" = "pending";
+    void turnOffThisBrowser(phone(), forget, 1000).then((v) => (out = v));
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(out).toEqual({ stopped: true, error: "" });
+  });
+
+  it("a silent server AND a browser that never lets go: not stopped, and the words say alerts may still arrive", async () => {
+    let out: Awaited<ReturnType<typeof turnOffThisBrowser>> | "pending" = "pending";
+    void turnOffThisBrowser(phone(never), () => never<{ ok: boolean }>(), 1000).then((v) => (out = v));
+    await vi.advanceTimersByTimeAsync(2000 + PUSH_WAIT_MS + 100);
+    expect(out).toEqual({ stopped: false, error: TURN_OFF_NOT_REACHED });
+  });
+
+  it("a press that throws is an answer, not silence: it is not asked again", async () => {
+    const forget = vi.fn(async () => {
+      throw new Error("network down");
+    });
+    await turnOffThisBrowser(phone(), forget, 1000);
+    expect(forget).toHaveBeenCalledOnce();
   });
 
   it("the switch's Turn off goes through it, and never returns on a refusal before the browser lets go", () => {

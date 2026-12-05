@@ -505,6 +505,7 @@ export const FULL_ONLY = [
   "e2e/team-cup.spec.ts",
   "e2e/tee-time-alerts.spec.ts",
   "e2e/turn-off-refused.spec.ts",
+  "e2e/turn-off-timeout.spec.ts",
   "e2e/teams-and-pairs.spec.ts",
   "e2e/the-boards-agree.spec.ts",
   "e2e/the-bot-check-cannot-shut-the-door.spec.ts",
