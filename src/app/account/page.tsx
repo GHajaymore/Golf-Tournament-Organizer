@@ -97,7 +97,7 @@ export default async function AccountPage() {
             Stuck on something, or something not right? Write to us and a person will help.
           </p>
           <p style={{ margin: 0 }}>
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="btn btn-secondary">
+            <a href={`mailto:${SUPPORT_EMAIL}?subject=Help`} className="btn btn-secondary">
               Contact support
             </a>
           </p>
