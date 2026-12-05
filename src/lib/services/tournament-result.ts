@@ -7,13 +7,13 @@ import type { EventState } from "./tournament";
 import { parseStrokeCards, playingStages } from "./tournament";
 import { tournamentResult, type OutingLine, type RoundOutcome } from "../domain/tournament-result";
 import { roundLabel } from "../domain/round-label";
-import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
+import { isManualFormat, needsTeams, boardKind } from "../formats";
 import { skinsBoard, nassauBoard } from "./points-standings";
 import { roundUnit, holesToWinRound } from "../domain/round-unit";
 import { isHeadToHead } from "../stage-types";
 import { resolveMatch, matchIsOver } from "../domain/match";
 import { aggregateStroke } from "../domain/stroke-agg";
-import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
+import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "../domain";
 import { holesPlayed } from "../domain/handicap";
 import { roundCard } from "./course-resolution";
 import { teamStandings } from "./teams";
@@ -333,11 +333,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       holeStrokesReceived,
       // Modified Stableford is a different TABLE: scored on the standard one,
       // the round's winner was not the board's (B65, F1).
-      stablefordPointsForHole: stablefordTableFor(
-        () => stage.format,
-        stablefordPointsForHole,
-        modifiedStablefordForHole,
-      ),
+      stablefordPointsForHole,
       allocationHoles,
     });
 
