@@ -285,6 +285,12 @@ describe("how much testing a changed file asks for", () => {
     const money = roundPlan(["src/lib/services/expenses.ts"]);
     expect([money.tier, money.rounds, money.countries]).toEqual(["core", 3, "all"]);
     expect(money.arithmetic).toEqual(["src/lib/services/expenses.ts"]);
+    for (const path of ["src/lib/domain/contests.ts", "src/lib/services/points-standings.ts"]) {
+      const plan = roundPlan([path]);
+      expect([plan.tier, plan.rounds, plan.arithmetic], path).toEqual(["core", 3, [path]]);
+    }
+    // Control: the contests ACTION is a press, not arithmetic, and stays function.
+    expect(tierOf("src/app/actions/contests.ts")).toBe("function");
     // Controls: an unnamed service stays function (one round), and auth stays core with one.
     expect(tierOf("src/lib/services/roster.ts")).toBe("function");
     expect(roundPlan(["src/lib/auth.ts"]).rounds).toBe(1);
