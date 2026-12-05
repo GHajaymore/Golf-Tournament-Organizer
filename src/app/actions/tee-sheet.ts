@@ -577,7 +577,8 @@ export async function replaceInTeeSheet(
     const clash = await prisma.player.findFirst({ where: { eventId: session.eventId, name: { equals: name, mode: "insensitive" } }, select: { name: true } });
     if (clash) return { ok: false, error: `${clash.name} is already in this tournament. Choose them from the list.` };
     const index = typed.kind === "index" ? typed.value : null;
-    const needsFigure = figureRefusal([stage.scoringBasis], name, index !== null);
+    // A gross round where the guest would join a net side game asks the same (B59 N1): never "gross only" while priced net.
+    const needsFigure = figureRefusal([stage.scoringBasis], name, index !== null, world.guestNetGame.includes(absenteeId));
     if (needsFigure) return { ok: false, error: needsFigure };
     guestToMake = { name, index };
     sub = { id: "", name, index: index === null ? NO_INDEX : indexFigure(index), figure: null };
