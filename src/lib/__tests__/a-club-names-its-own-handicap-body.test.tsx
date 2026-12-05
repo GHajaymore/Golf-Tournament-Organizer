@@ -41,12 +41,16 @@ describe("the body a club is offered, from where it is", () => {
     // it geographical vs US enforced").
     ["", "national"],
     ["England", "england-golf"],
-    ["GB", "england-golf"],
+    // Bare UK-wide values are four nations and four unions: never England Golf.
+    ["GB", "national"],
+    ["United Kingdom", "national"],
+    ["Great Britain", "national"],
+    ["UK", "national"],
     ["Northern Ireland", "golf-ireland"], // one body for the whole island — never England's
     ["Ireland", "golf-ireland"],
     ["IE", "golf-ireland"],
-    ["Scotland", "national"], // its own body, not in this list yet — and not England's
-    ["Wales", "national"],
+    ["Scotland", "scottish-golf"], // scottishgolf.org: Scottish Golf, the national governing body
+    ["Wales", "wales-golf"], // walesgolf.org: Wales Golf (formerly the Golf Union of Wales)
     ["Canada", "golf-canada"],
     ["AU", "golf-australia"],
     ["IN", "national"],
