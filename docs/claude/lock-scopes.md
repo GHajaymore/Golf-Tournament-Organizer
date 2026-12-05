@@ -23,6 +23,11 @@ open: `nameCupSession`, `addCupMatch`, `publishCupLineup`, `hideCupLineup`, `rem
 `removeCupPoint`, `saveReportRecap`. A captain replacing a player on the morning goes through the field rule
 (`field-change.ts`), not through an open cup scope.
 
+The board never asks for a press the lock has shut (B94, TD ruling A on PR L): with Points to win left empty ("more than half"),
+the figure is worked out when the last lineup is published, so the board says "Points to win: known once every lineup is out." —
+never "set", which reads as a press the live cup refuses. A cup that wants a fixed target sets it on Rounds before launch.
+Held by `the-cup-board-never-asks-for-a-press.test.ts` and `e2e/team-cup.spec.ts`.
+
 ## A late entrant's placement in a prize division (B152-a, 29 Nov 2026)
 
 Placing an unplaced player in a stroke or Stableford flight is the **`field`** scope (`partOf`), asked through the one field

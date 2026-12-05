@@ -20,7 +20,9 @@ export function cupVerdictLine(board: CupBoard): string {
     // A lineup can exist and be a draft; "no matches" would not be true then.
     return board.sessions.some((s) => !s.published) ? "No lineup has been announced yet." : "No matches in the lineup yet.";
   }
-  if (v.needA === null || v.needB === null) return "Points to win: set once every lineup is out.";
+  // "known", never "set": with no fixed target the figure is worked out when the last lineup is published, and
+  // Points to win itself is shut at launch (`setCupSettings` asks `rounds`; TD ruling A on PR L, B94).
+  if (v.needA === null || v.needB === null) return "Points to win: known once every lineup is out.";
   return `${cupPoints(board.target)} to win · ${a.name} need ${cupPoints(v.needA)}, ${b.name} need ${cupPoints(v.needB)}.`;
 }
 
