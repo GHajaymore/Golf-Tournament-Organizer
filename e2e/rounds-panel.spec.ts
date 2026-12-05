@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { prisma, makeClub, dropClub, makeEvent, signIn, centre, returnCard, saidBeside } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, centre, returnCard, saidBeside, scrollRefusalIntoView } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
 
 /**
@@ -25,10 +25,10 @@ import { RoundsScreen } from "./console/rounds";
  *   a refusal       what deleting a round with a card would destroy is said beside Delete
  *
  * WHAT IT CANNOT SEE: the keyboard's Tab order inside the panel, and Safari's engine unless the
- * run asks for it (`E2E_ENGINE=webkit`). And no screen opens a real dialog over the panel yet (the
- * delete confirmation is inline), so "over the panel" is walked with a stand-in alertdialog built
- * of the app's own `.dialog-backdrop` / `.dialog`, placed inside the panel where a component's
- * dialog would render: it pins the panel's half of the contract (it yields Escape, it lies
+ * run asks for it (`E2E_ENGINE=webkit`). No dialog of the Rounds screen's own opens over the panel
+ * (the delete confirmation is inline), so "over the panel" is walked at every width with a stand-in
+ * alertdialog built of the app's own `.dialog-backdrop` / `.dialog`, placed inside the panel where a
+ * component's dialog would render: it pins the panel's half of the contract (it yields Escape, it lies
  * under a dialog), not any one dialog's.
  */
 
@@ -229,6 +229,46 @@ test("deleting a round with a card in it is refused in the panel, and the refusa
     await expect(said).toHaveCount(0);
     expect(await prisma.stage.count({ where: { id: r1.id } }), "Keep it deleted the round").toBe(1);
     expect(await prisma.scorecard.count({ where: { stageId: r1.id } }), "Keep it deleted the card").toBe(1);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+// H42: the OTHER Delete answer. A round holding a card is refused (above); one holding a money record is
+// ASKED about, and the question opens at the foot of the panel, under every section. It must be on the
+// screen and beside the press at 320 and 393 as well as at 1280.
+test("deleting a round with a money record asks in the panel, and the question is said beside Delete", async ({ page, context, baseURL }, testInfo) => {
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = `${markFor(testInfo.project.name)}-ask`;
+  const club = await makeClub(mark);
+  try {
+    const { event, stages, players } = await makeEvent(club, "Winter Medal", { stages: [{}, {}, {}], players: 4 });
+    const [r1] = stages;
+    await prisma.expense.create({ data: { eventId: event.id, stageId: r1.id, description: "zz cart hire", amountCents: 1200, paidBy: players[0].id } });
+    await signIn(context, baseURL!, club, event.id);
+
+    await open(page, true, head(page, r1.id));
+    await centre(head(page, r1.id));
+    await head(page, r1.id).click();
+    const panel = page.getByRole(panelRole(page), { name: "Round 1" });
+    await expect(panel).toBeVisible();
+    const del = panel.getByRole("button", { name: "Delete Round 1", exact: true });
+    await centre(del);
+    await del.click();
+    const said = panel.locator("b", { hasText: "Deleting this round destroys 1 money record" });
+    await saidBeside(said, del, "deleting a round holding a money record, on the timeline");
+    expect(await prisma.stage.count({ where: { id: r1.id } }), "the first press deleted the round").toBe(1);
+
+    // Read, then answered: both answers are reachable in the panel, and Keep it keeps the round.
+    await scrollRefusalIntoView(said);
+    const keep = panel.getByRole("button", { name: "Keep it", exact: true });
+    await expect(panel.getByRole("button", { name: "Delete the round anyway", exact: true }), "the second press is out of reach").toBeInViewport();
+    await keep.click();
+    await expect(said).toHaveCount(0);
+    expect(await prisma.stage.count({ where: { id: r1.id } }), "Keep it deleted the round").toBe(1);
+    expect(await prisma.expense.count({ where: { stageId: r1.id } }), "Keep it deleted the record").toBe(1);
   } finally {
     await dropClub(mark);
   }
