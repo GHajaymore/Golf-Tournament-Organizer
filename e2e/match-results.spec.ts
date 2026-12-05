@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { pressRadio } from "./press-radio";
 import { openScreen } from "./console";
+import { VISIBLE_CAP } from "../src/lib/domain/match-filter";
 
 /**
  * A MATCH RESULT, FROM BEING TYPED TO BEING CLEARED, AS THE COMMITTEE HANDLES
@@ -470,6 +471,124 @@ test.describe("@redesign a match result on Score entry, and Played at only for a
     await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
     await expect(page.locator(".tag", { hasText: "Pending confirmation" }).last(), "the result is not kept after a reload").toBeVisible({ timeout: 30_000 });
     expect((await stored()).played).toBe(16);
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+});
+
+/**
+ * BULK APPROVE NAMES THE SIGNER ON THE OPEN CARD WITH ITS NOTICE (B182, #1398). "Approve N shown results"
+ * is offered only under the "Awaiting approval" chip, and the chips only once a round has more matches than
+ * the list shows (`VISIBLE_CAP`), so this round has one more finished, pending match than that. With one
+ * card open, the press used to paint "Approved N results." and the card's Confirmed tag with the action's
+ * answer, and the card's "Signed off by" line only with the refreshed page after it. Watched by the card's
+ * element: red if the notice or the tag is ever on screen without the line. Its own club, event, players
+ * and matches, marked `zz-match-results-bulk` and removed after. Light: one signed-in page, about 150 MB.
+ */
+test.describe("bulk Approve on Score entry", () => {
+  const BULK = "zz-match-results-bulk";
+  const bulk = { org: "", event: "", stage: "", user: "", cookie: "" };
+  test.beforeAll(async () => {
+    const org = await prisma.organization.create({ data: { name: `${BULK} society`, kind: "society" } });
+    bulk.org = org.id;
+    const event = await prisma.event.create({
+      data: {
+        organizationId: org.id, name: `${BULK} Singles Matchplay`, status: "live", shape: "single", format: "match", dates: "", course: "Home", city: "", address: "", regDeadline: "",
+        shareToken: `${BULK}-${Date.now()}`,
+        customPars: JSON.stringify(new Array(18).fill(4)), customYards: JSON.stringify(new Array(18).fill(380)), customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+      },
+    });
+    bulk.event = event.id;
+    const stage = await prisma.stage.create({
+      data: { eventId: event.id, position: 0, type: "Round Robin", format: "Match Play", description: "Group stage", scoringBasis: "gross", holes: 18 },
+    });
+    bulk.stage = stage.id;
+    const flight = await prisma.group.create({ data: { eventId: event.id, name: "Group A", position: 0 } });
+    const person = (name: string, i: number) =>
+      prisma.player.create({ data: { eventId: event.id, groupId: flight.id, name, email: `${BULK}-${i}@example.invalid`, status: "confirmed", seed: i + 1, handicap: 0 } });
+    const host = await person("Zz Bulk Ailsa", 0);
+    // Ten holes up with eight to play: over, and waiting for the committee.
+    const finished = JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]);
+    for (let i = 1; i <= VISIBLE_CAP + 1; i++) {
+      const opp = await person(`Zz Bulk Opp ${String(i).padStart(2, "0")}`, i);
+      await prisma.match.create({
+        data: { eventId: event.id, stageId: stage.id, groupId: flight.id, round: i, playerAId: host.id, playerBId: opp.id, teamAId: "", teamBId: "", holes: finished },
+      });
+    }
+    const organizer = await prisma.user.create({ data: { email: `${BULK}-organizer@example.invalid`, name: "Zz Bulk Organizer", password: "x:unusable" } });
+    await prisma.account.create({ data: { eventId: event.id, email: organizer.email, name: "Zz Bulk Organizer", role: "admin" } });
+    bulk.user = organizer.id;
+    bulk.cookie = sign(signedInNow(organizer.id));
+  });
+  test.afterAll(async () => {
+    if (bulk.event) await prisma.event.deleteMany({ where: { id: bulk.event } });
+    if (bulk.org) await prisma.organization.deleteMany({ where: { id: bulk.org } });
+    if (bulk.user) await prisma.user.deleteMany({ where: { id: bulk.user } });
+  });
+
+  test("bulk Approve shows the open card's Signed off by line with its Approved notice", async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "organizer, bulk Approve");
+    await page.context().addCookies([
+      { name: "ng_session", value: bulk.cookie, url: baseURL! },
+      { name: "ng_active_event", value: sign(bulk.event), url: baseURL! },
+    ]);
+    // Read from the fixture, not assumed: every match of the round is waiting.
+    const waiting = await prisma.match.count({ where: { stageId: bulk.stage, scoreStatus: "pending" } });
+    expect(waiting, "CONTROL: the round has more waiting matches than the list shows").toBeGreaterThan(VISIBLE_CAP);
+
+    await page.goto(`/entry?round=${encodeURIComponent(bulk.stage)}&bust=${Date.now()}`);
+    // A toggle: pressed again it clears the filter, so it is pressed only while it reads not pressed (the
+    // `openDisclosure` shape: a press made before the page is live is lost, and this one is made again).
+    const chip = page.getByRole("button", { name: new RegExp(`^Awaiting approval ${waiting}$`) });
+    await expect(async () => {
+      if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
+      await expect(chip).toHaveAttribute("aria-pressed", "true", { timeout: 1_500 });
+    }).toPass({ timeout: 20_000 });
+    const approve = page.getByRole("button", { name: new RegExp(`Approve ${waiting} shown results`) });
+    await expect(approve, "CONTROL: bulk Approve is offered for every waiting match").toBeVisible({ timeout: 20_000 });
+
+    // Open a card that is not the one drawn first, and see that it is the one open and that it waits.
+    const pick = page.locator(".match-row").nth(1);
+    const pickedName = ((await pick.locator(".match-row-name").innerText()).split(" v ").pop() ?? "").trim();
+    expect(pickedName, "CONTROL: the second row names its match").toMatch(/^Zz Bulk Opp \d+$/);
+    await pick.click();
+    const card = page.locator(".card.elev-sm", { has: page.getByRole("button", { name: "Confirm result" }) }).last();
+    await expect(card, "CONTROL: the open card is the match picked").toContainText(pickedName, { timeout: 20_000 });
+    await expect(card.locator(".tag", { hasText: /^Pending confirmation$/ }), "CONTROL: the open card is pending before Approve").toBeVisible();
+    expect(await card.innerText(), "CONTROL: the open card names no signer before Approve").not.toContain("Signed off by");
+    const cardHandle = await card.elementHandle();
+    expect(cardHandle, "CONTROL: the open card's element was found").not.toBeNull();
+    await cardHandle!.evaluate((el) => {
+      const w = window as unknown as { __bulk: { alone: number; sawNotice: boolean; sawTag: boolean } };
+      w.__bulk = { alone: 0, sawNotice: false, sawTag: false };
+      new MutationObserver(() => {
+        const card = el as HTMLElement;
+        const list = document.querySelector(".entry-matchlist") as HTMLElement | null;
+        const notice = /Approved \d+ results?\./.test(list?.innerText ?? "");
+        const confirmed = Array.from(card.querySelectorAll(".tag")).some((t) => (t as HTMLElement).innerText.trim() === "Confirmed");
+        if (notice) w.__bulk.sawNotice = true;
+        if (confirmed) w.__bulk.sawTag = true;
+        if ((notice || confirmed) && !card.innerText.includes("Signed off by")) w.__bulk.alone += 1;
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+
+    await approve.click();
+    await expect(page.getByText(`Approved ${waiting} results.`, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(() => prisma.match.count({ where: { stageId: bulk.stage, scoreStatus: "confirmed" } }), { timeout: 15_000, message: "CONTROL: the round's results were not signed off" })
+      .toBe(waiting);
+    // The line does arrive, before and after the fix: what is judged is WHEN.
+    await expect
+      .poll(() => cardHandle!.evaluate((el) => el.isConnected && (el as HTMLElement).innerText.includes("Signed off by")), {
+        timeout: 20_000,
+        message: "CONTROL: the watched card never named who signed it off (or was replaced)",
+      })
+      .toBe(true);
+    const seen = await page.evaluate(() => (window as unknown as { __bulk: { alone: number; sawNotice: boolean; sawTag: boolean } }).__bulk);
+    expect(seen.sawNotice, "CONTROL: the watcher never saw the Approved notice").toBe(true);
+    expect(seen.sawTag, "CONTROL: the watched card never showed the Confirmed tag").toBe(true);
+    expect(seen.alone, 'bulk Approve showed "Approved" or Confirmed with no "Signed off by" line on the open card (one render)').toBe(0);
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });
