@@ -928,7 +928,7 @@ export function ScoreEntryClient({
       try {
         await reopenMatch(id);
         setStatus(id, "pending");
-        setSignOffsTakenBack((prev) => takeBackSignOff(prev, id, served));
+        void served;
         setSaveState("saved");
       } catch {
         setSaveState("failed");
