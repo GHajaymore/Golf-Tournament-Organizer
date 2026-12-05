@@ -267,6 +267,13 @@ describe("how much testing a changed file asks for", () => {
     expect(tierOf("src\\lib\\domain\\stroke.ts")).toBe("core");
   });
 
+  it("the mutation configs are tooling, with the app's own configs as the control", () => {
+    expect(tierOf("vitest.mutation.config.ts")).toBe("tests");
+    expect(tierOf("stryker.config.mjs")).toBe("tests");
+    expect(tierOf("vitest.config.ts")).toBe("tests");
+    expect(tierOf("next.config.mjs")).toBe("core");
+  });
+
   it("a developer-only diagnostic is tooling, so it needs no round", () => {
     expect(tierOf("scripts/prisma-client-check.mjs")).toBe("tests");
     expect(tierOf("scripts/prisma-client-check.mjs")).not.toBe("function");

@@ -972,7 +972,7 @@ export function targetFor(paths) {
 /** A pattern is a prefix ending in `/`, an exact path, or has one `*` standing for anything inside a path part. */
 export const TIER_RULES = [
   // Tests and tooling — nothing a user runs.
-  ["tests", ["e2e/", "scripts/qa/", ".github/", "playwright.config.ts", "vitest.config.ts", "vitest.audit.config.ts", ".claude/", ".gitignore"]],
+  ["tests", ["e2e/", "scripts/qa/", ".github/", "playwright.config.ts", "vitest.config.ts", "vitest.audit.config.ts", "vitest.mutation.config.ts", "stryker.config.mjs", ".claude/", ".gitignore"]],
   ["tests", ["src/lib/__tests__/", "src/lib/domain/__tests__/"]],
   ["tests", ["scripts/smoke-all.mjs", "scripts/smoke-routes.mjs", "scripts/verify-*.mjs", "scripts/seed-club.mjs", "scripts/e2e-coverage.mjs", "scripts/look-at-screens.mjs", "scripts/run-mark.mjs", "scripts/session-cookie.mjs"]],
   // A read-only diagnostic a developer runs by hand to see which schema the shared client holds: no app code runs it.
