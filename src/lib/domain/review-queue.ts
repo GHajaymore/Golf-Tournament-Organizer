@@ -56,7 +56,7 @@ export interface ReviewQueue {
    * where Sang-woo Kim's 18-hole card is disputed and the dashboard's own
    * sentence said only one card stood between the organizer and finishing.
    *
-   * Rule 20.2c: a question about a result is decided by the Committee, and the
+   * Rule 20.2b: a question about a result is decided by the Committee, and the
    * result is final only when it has been. So this is counted separately and
    * handed to the finish gate by name.
    */

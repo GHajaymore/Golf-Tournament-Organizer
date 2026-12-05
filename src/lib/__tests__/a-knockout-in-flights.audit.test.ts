@@ -36,7 +36,7 @@ const { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedF
  *    nobody in another;
  *  - the division can be changed until the first result in ANY flight and not
  *    after (the draw is fixed once play in it has begun, Committee Procedures
- *    5F(1)), by the primary organizer only — and NOT shut by launching, which
+ *    5A(8) and 6G(2)), by the primary organizer only — and NOT shut by launching, which
  *    locks setup: the division is the draw, and a qualifying knockout can
  *    only make it after launch. A completed tournament is shut;
  *  - a late entrant is in no flight until put in one, and a player who

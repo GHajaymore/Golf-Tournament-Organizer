@@ -15,7 +15,7 @@
  *
  * ON A NET BASIS THE HANDICAP COMES OFF IN FRACTIONS (2026-11-09): the last
  * nine less half the playing handicap, the last six less a third, the last
- * three a sixth, the last hole an eighteenth (Committee Procedures 5A(7); see
+ * three a sixth, the last hole an eighteenth (Committee Procedures 5A(6); see
  * `CountbackCard.fractionOf`). It was hole-by-hole net, which the guidance
  * keeps for competitions scored with the stroke table (four-ball stroke play,
  * Stableford, par/bogey) and not for individual net stroke play. An event
@@ -49,7 +49,7 @@ export interface CountbackCard {
   /**
    * THE PLAYING HANDICAP, TAKEN OFF IN FRACTIONS (2026-11-09).
    *
-   * Committee Procedures 5A(7) (R&A / USGA, Official Guide to the Rules of
+   * Committee Procedures 5A(6) (R&A / USGA, Official Guide to the Rules of
    * Golf): where "matching the cards" decides a tie in a handicap stroke-play
    * competition, "one-half, one-third, one-sixth and one-eighteenth of the
    * handicaps should be deducted from the score for the last 9, 6, 3 and last

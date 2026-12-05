@@ -28,7 +28,7 @@ import { HANDICAP_EXAMPLE } from "../landing/example";
  * player's Playing Handicap", the result rounded to the nearest whole number,
  * .5 upwards. For a format with one team handicap the allowance is applied to
  * each player's unrounded Course Handicap, the results combined, and the total
- * rounded as the final step (USGA Committee Procedures, other formats of play).
+ * rounded as the final step (Rules of Handicapping, Appendix C).
  *
  * Until 2026-10-13 the app rounded the course handicap, took the allowance of
  * that, and rounded again — on purpose, with a comment saying so. Found while

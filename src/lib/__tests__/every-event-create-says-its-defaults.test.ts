@@ -40,8 +40,21 @@ export function eventCreates(src: string): string[] {
   return out;
 }
 
-export function saysItsDefaults(body: string): boolean {
-  return /\.\.\.\s*(newEventDefaults|eventBase)\(/.test(body);
+/** The one file `eventBase` is defined in; a create elsewhere may not lean on a function of that name. */
+export const EVENT_BASE_FILE = "src/lib/services/demo-club.ts";
+
+export function saysItsDefaults(body: string, file: string = EVENT_BASE_FILE): boolean {
+  if (/\.\.\.\s*newEventDefaults\(/.test(body)) return true;
+  return file.replace(/\\/g, "/").endsWith(EVENT_BASE_FILE) && /\.\.\.\s*eventBase\(/.test(body);
+}
+
+/** The text of `function eventBase(` up to its closing brace, whatever the line endings. */
+export function eventBaseBlock(src: string): { start: number; end: number; block: string } {
+  const text = src.replace(/\r\n/g, "\n");
+  const start = text.indexOf("function eventBase(");
+  const rel = start < 0 ? -1 : text.slice(start).search(/\n}\n/);
+  const end = rel < 0 ? -1 : start + rel;
+  return { start, end, block: end < 0 ? "" : text.slice(start, end) };
 }
 
 describe("every Event create says what a new event starts with", () => {
@@ -52,7 +65,7 @@ describe("every Event create says what a new event starts with", () => {
       const src = readSource(f);
       for (const body of eventCreates(src)) {
         seen += 1;
-        if (!saysItsDefaults(body)) missing.push(`${f}: ${body.slice(0, 60).replace(/\s+/g, " ")}…`);
+        if (!saysItsDefaults(body, f)) missing.push(`${f}: ${body.slice(0, 60).replace(/\s+/g, " ")}…`);
       }
     }
     expect(missing, "a new event would start with the legacy bracket mode: spread ...newEventDefaults()").toEqual([]);
@@ -62,8 +75,30 @@ describe("every Event create says what a new event starts with", () => {
 
   it("the demo club's eventBase itself spreads newEventDefaults", () => {
     const src = readSource("src/lib/services/demo-club.ts");
-    const base = src.slice(src.indexOf("function eventBase("));
-    expect(base.slice(0, base.indexOf("\n}\n"))).toMatch(/\.\.\.newEventDefaults\(/);
+    const { start, end, block } = eventBaseBlock(src);
+    // CONTROLS: the function was found, its end was found, and what is scanned is not empty.
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(0);
+    expect(block.length).toBeGreaterThan(50);
+    expect(block).toMatch(/\.\.\.newEventDefaults\(/);
+  });
+
+  it("CONTROL: the block end is found on CRLF text, and a planted violation is caught", () => {
+    const src = readSource("src/lib/services/demo-club.ts");
+    const crlf = src.replace(/\r?\n/g, "\r\n");
+    const a = eventBaseBlock(crlf);
+    expect(a.end).toBeGreaterThan(0);
+    expect(a.block).toMatch(/\.\.\.newEventDefaults\(/);
+    const planted = "function eventBase(a) {\r\n  return { organizationId: a };\r\n}\r\nconst later = { ...newEventDefaults() };\r\n";
+    const p = eventBaseBlock(planted);
+    expect(p.end).toBeGreaterThan(0);
+    expect(p.block).not.toMatch(/\.\.\.newEventDefaults\(/);
+  });
+
+  it("CONTROL: eventBase is accepted only from the demo club's file", () => {
+    const viaBase = `{ data: { ...eventBase(o, c), name: "x" } }`;
+    expect(saysItsDefaults(viaBase, "src/lib/services/demo-club.ts")).toBe(true);
+    expect(saysItsDefaults(viaBase, "src/app/actions/other.ts")).toBe(false);
   });
 
   it("CONTROL: a create that forgets is caught; one that spreads passes", () => {

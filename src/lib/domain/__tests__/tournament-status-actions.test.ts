@@ -168,7 +168,7 @@ describe("play is refused before launch, unless play has begun — on the one de
   });
 });
 
-describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.1c(4), Rule 20.2b)", () => {
+describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)", () => {
   /**
    * The question says what closing does, which is nothing to the card: the
    * board does not filter a card by its status, and `approveScorecard` and
@@ -216,7 +216,7 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.1c(4
 
   /**
    * B113, worked from the Rules: a round nobody has played is neither refused nor closed in silence. Abandoning a
-   * round without replaying it is the Committee's decision (Rule 5.7; Committee Procedures, cancelling a round), so
+   * round without replaying it is the Committee's decision (Committee Procedures 6E(4), whether to cancel a round), so
    * it is ASKED, like an unsigned card (Rule 3.3b(2)). A conceded match is a result (Rule 3.2b(1)), so a round
    * whose only match was conceded reads as played and is not asked.
    */
