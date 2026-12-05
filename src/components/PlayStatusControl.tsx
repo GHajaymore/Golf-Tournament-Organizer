@@ -64,6 +64,9 @@ export function PlayStatusControl({
   useEffect(() => {
     setOpen(false);
     setResuming(false);
+  }, [suspended, since]);
+  /** The repeat line belongs to the press that found play suspended: the move that press causes keeps it, any later move clears it. */
+  useEffect(() => {
     if (keepRepeat.current) keepRepeat.current = false;
     else setRepeat(false);
   }, [suspended, since]);
