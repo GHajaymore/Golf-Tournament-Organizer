@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import {
   ATTEST_BY,
   LEADERBOARD_VISIBILITY,
@@ -86,7 +86,7 @@ function strays(source: string): string[] {
 }
 
 describe("a fixture's tournament settings", () => {
-  it("are values the app can store", () => {
+  it("are values the app can store", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const wrong = FIXTURES.flatMap((file) => strays(readSource(...file.split("/"))).map((s) => `${file} — ${s}`));
     expect(wrong).toEqual([]);
   });

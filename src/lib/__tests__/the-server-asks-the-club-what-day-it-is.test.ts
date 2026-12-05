@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { deadlinePassed, deadlineState, todayIso } from "../deadline";
 import { playerMayChange } from "../domain/attendance";
 import { registrationStatus } from "../registration";
@@ -100,7 +100,7 @@ const SOURCES = filesUnder(
 );
 
 describe("what day it is, on the server", () => {
-  it("is never the server's own — no day helper is handed this machine's clock", () => {
+  it("is never the server's own — no day helper is handed this machine's clock", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const wrong = SOURCES.flatMap((file) => asksItsOwnClock(readSource(...file.split("/"))).map((c) => `${file} — ${c}`));
     expect(wrong).toEqual([]);
   });

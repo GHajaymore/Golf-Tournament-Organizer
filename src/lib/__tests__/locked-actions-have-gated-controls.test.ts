@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { setupLockedByLaunch, tournamentFamily } from "@/lib/domain/tournament-status";
 
 /**
@@ -362,12 +362,12 @@ describe("every screen a scope can refuse mounts the banner with the way out (PR
     "src/app/(app)/organization/page.tsx → src/components/MoneySetup.tsx": 'MoneySetup mode="organization" only',
   };
 
-  it("every page that reaches a refusing control offers the committee correction on the screen", () => {
+  it("every page that reaches a refusing control offers the committee correction on the screen", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const missing = pagesWithoutTheWayOut(disk, pages, refusing).filter((x) => !(x in PAGE_EXEMPT));
     expect(missing, "mount <ScopeLockBanner> for the scope this screen's actions ask, or draw <CorrectionButton> beside the control").toEqual([]);
   });
 
-  it("a page exemption is still true: club settings draws MoneySetup for the club only, and Prizes draws the tournament's with the banner", () => {
+  it("a page exemption is still true: club settings draws MoneySetup for the club only, and Prizes draws the tournament's with the banner", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const org = readSource("src", "app", "(app)", "organization", "page.tsx");
     expect(org).toMatch(/<MoneySetup\s+mode="organization"/);
     expect(org).not.toMatch(/mode="tournament"/);

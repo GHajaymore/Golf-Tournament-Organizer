@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * NOTHING IN THE APP LINKS AT A ROUTE THAT ONLY REDIRECTS.
@@ -106,7 +106,7 @@ describe("no link lands on a route that only redirects", () => {
     }
   });
 
-  it("is not linked to from anywhere in the app", () => {
+  it("is not linked to from anywhere in the app", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders: string[] = [];
     const files = walk(SRC).filter((f) => !f.includes("__tests__"));
 

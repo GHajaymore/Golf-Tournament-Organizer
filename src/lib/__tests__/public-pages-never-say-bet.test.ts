@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * THE PUBLIC PAGES SAY "SIDE GAMES", NEVER "BET" (2026-10-21).
@@ -92,7 +92,7 @@ describe("the words a member reads after signing in", () => {
     }
   });
 
-  it("no screen, guide line or help topic calls a side game a bet", () => {
+  it("no screen, guide line or help topic calls a side game a bet", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const hits: string[] = [];
     for (const f of all) {
       const src = stripComments(readFileSync(join(ROOT, f), "utf8"));

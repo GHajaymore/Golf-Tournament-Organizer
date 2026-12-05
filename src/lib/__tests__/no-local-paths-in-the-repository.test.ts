@@ -2,6 +2,7 @@
 // machine: on 14 Nov agent definitions went into a PR holding scratchpad paths, caught only by a review
 // (process ledger row 10). The guard hook refuses such a commit when Claude makes it; this sweep catches one
 // that arrived any other way. It reads files RAW, not through readSource: a path in a comment leaks the same.
+import { WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -72,7 +73,7 @@ describe("no tracked file holds a local absolute path", () => {
     expect(tracked).toContain("CLAUDE.md");
   });
 
-  it("across every tracked file", () => {
+  it("across every tracked file", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = tracked
       .filter((f) => !(f in ALLOWED))
       .flatMap((f) => hitsIn(f).map((n) => `${f}:${n}`));
