@@ -1,0 +1,9 @@
+[
+  {
+    "what": "P42 the sink settles the stored stake on a shared-ball round",
+    "file": "src/lib/services/expenses.ts",
+    "from": "      buyInCents: contestStakeOnRound(contestFormat(c.stageId), c.buyInCents),",
+    "to": "      buyInCents: c.buyInCents,",
+    "audit": ["src/lib/__tests__/scramble-free-contests.audit.test.ts"]
+  }
+]
