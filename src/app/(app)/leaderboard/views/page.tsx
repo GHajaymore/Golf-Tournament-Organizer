@@ -15,6 +15,7 @@ import { bracketViewFor } from "@/lib/services/bracket-view";
 import { BracketView } from "@/components/boards/BracketView";
 import { CupView } from "@/components/boards/CupView";
 import { WeekView } from "@/components/boards/WeekView";
+import { ScreenTabs } from "@/components/setup/ScreenTabs";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
 import { BOARD_VIEW_LABEL, boardFactsOf, boardViews, navFlagsOf, viewAsked, type BoardView } from "@/lib/domain/board-views";
@@ -122,28 +123,14 @@ export default async function LeaderboardViewsPage({
 
   return (
     <div data-leaderboard-screen="" style={{ minWidth: 0 }}>
+      {/* The one strip (`ScreenTabs`, B154 K1 D-R13-1): this screen drew its own, and its way of marking the tab you
+          are on (weight and an accent border) is now every strip's. */}
       {tabs.length > 1 && (
-        <nav aria-label="Boards" style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "0 0 16px", minWidth: 0 }}>
-          {tabs.map((t) => (
-            <Link
-              key={t.view}
-              href={t.href}
-              data-board-view={t.view}
-              aria-current={t.view === asked ? "page" : undefined}
-              className="btn btn-secondary"
-              style={{
-                minHeight: 48,
-                minWidth: 0,
-                display: "inline-flex",
-                alignItems: "center",
-                // The tab you are on is told by weight and its border (and `aria-current`), not by a second filled button.
-                ...(t.view === asked ? { fontWeight: 700, borderColor: "var(--color-accent-200)" } : {}),
-              }}
-            >
-              {BOARD_VIEW_LABEL[t.view]}
-            </Link>
-          ))}
-        </nav>
+        <ScreenTabs
+          label="Boards"
+          tabs={tabs.map((t) => ({ key: t.view, label: BOARD_VIEW_LABEL[t.view], href: t.href }))}
+          active={asked}
+        />
       )}
       {body}
     </div>
