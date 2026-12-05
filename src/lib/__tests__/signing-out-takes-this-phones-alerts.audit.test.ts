@@ -243,7 +243,8 @@ describe("when the database refuses to forget", () => {
       refuse.mockRestore();
       log.mockRestore();
     }
-    expect(went.to, "the sign-out everywhere did not complete").toBe("/");
+    // Signed out, and told (F1): both tries failed, so the person lands on the notice, not the front door.
+    expect(went.to, "the sign-out everywhere did not complete, or did not say alerts may remain").toBe("/signed-out?alerts=left&from=everywhere");
     expect(jar.get("ng_session")).toBeUndefined();
     const user = await prisma.user.findUniqueOrThrow({ where: { email: FIRST }, select: { sessionsValidFrom: true } });
     expect(user.sessionsValidFrom, "the sessions were not ended").not.toBeNull();
@@ -268,13 +269,27 @@ describe("when the database refuses to forget", () => {
       refuse.mockRestore();
       log.mockRestore();
     }
-    expect(went.to).toBe("/");
+    expect(went.to, "both tries failed and the person was not told").toBe("/signed-out?alerts=left&from=here");
     expect(jar.get("ng_session")).toBeUndefined();
     expect(said.filter((s) => s.startsWith("[push]"))).toEqual([
       "[push] sign out: could not forget this person's devices (Error)",
       "[push] sign out: could not forget this person's devices (Error)",
     ]);
     expect(said.join("\n")).not.toContain(MARK);
+  });
+
+  it("CONTROL: a refusal that the second try gets past lands on the front door, with nothing alarming said", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const refuse = vi.spyOn(appPrisma.pushSubscription, "deleteMany").mockRejectedValueOnce(Object.assign(new Error("once"), { code: "P1001" }));
+    try {
+      as(firstCookie);
+      await signOutEverywhereAction();
+    } finally {
+      refuse.mockRestore();
+      log.mockRestore();
+    }
+    expect(went.to).toBe("/");
+    expect(jar.get("ng_session")).toBeUndefined();
   });
 });
 

@@ -20,6 +20,7 @@ import { homeFor } from "@/lib/roles";
 import { isJobScreen } from "@/lib/domain/needs-you-now";
 import { markStaffSeen } from "@/lib/services/staff-seen";
 import { forgetEveryDevicePush, forgetThisDevicePush, letGoOfPushHere, pushEndpointFrom } from "@/lib/services/push";
+import { signedOutPath } from "@/lib/domain/signed-out-notice";
 import { normalizeDiscountCode } from "@/lib/plans";
 import { discountRefusal } from "@/lib/domain/discount";
 import { SIGNINS_CLOSED_MESSAGE } from "@/lib/sign-in-gate";
@@ -696,15 +697,18 @@ export async function enterTournament(eventId: string, stay?: unknown): Promise<
  * goes through either way: a person pressing Sign out is never kept signed in.
  */
 export async function signOutAction(device?: unknown) {
+  let alertsStopped = true;
   const session = await getSession();
   if (session) {
     const sent = pushEndpointFrom(device);
     const forgot = await forgetThisDevicePush(session.email, sent, "sign out");
-    if (!forgot.ok) await forgetThisDevicePush(session.email, sent, "sign out");
+    const again = forgot.ok ? forgot : await forgetThisDevicePush(session.email, sent, "sign out");
+    alertsStopped = again.ok;
   }
   await letGoOfPushHere();
   await destroySession();
-  redirect("/");
+  // Both tries refused: they are signed out, and they are told alerts may still reach a phone (F1).
+  redirect(signedOutPath(alertsStopped, "here"));
 }
 
 /**
@@ -725,6 +729,7 @@ export async function signOutAction(device?: unknown) {
  * export is a public endpoint. Called by nobody signed in, it writes nothing.
  */
 export async function signOutEverywhereAction() {
+  let alertsStopped = true;
   const session = await getSession();
   if (session) {
     await prisma.user.update({ where: { id: session.userId }, data: { sessionsValidFrom: new Date() } });
@@ -732,11 +737,12 @@ export async function signOutEverywhereAction() {
     // phone would otherwise go on showing their tee times and "play is suspended" (safety sweep G-4).
     // A failure is told back (B47 part a): tried once more, and the sign-out completes either way.
     const forgot = await forgetEveryDevicePush(session.email, "sign out everywhere");
-    if (!forgot.ok) await forgetEveryDevicePush(session.email, "sign out everywhere");
+    const again = forgot.ok ? forgot : await forgetEveryDevicePush(session.email, "sign out everywhere");
+    alertsStopped = again.ok;
   }
   await letGoOfPushHere();
   await destroySession();
-  redirect("/");
+  redirect(signedOutPath(alertsStopped, "everywhere"));
 }
 
 export async function setPreviewAction(previewRole: string) {
