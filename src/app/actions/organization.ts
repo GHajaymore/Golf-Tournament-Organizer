@@ -106,7 +106,7 @@ async function askMembershipRule(
 const SERIALIZABLE = { isolationLevel: "Serializable" as const };
 
 /** Two people changing a club's staff at the same instant: a clean refusal, not a thrown error. */
-const CHANGED_AT_ONCE = "Someone else changed the club's people at the same moment — try again.";
+const CHANGED_AT_ONCE = "Somebody else changed the club's people at the same moment — try again.";
 async function serially<T>(run: (tx: Tx) => Promise<T>): Promise<T | { ok: false; reason: string }> {
   try {
     return await prisma.$transaction(run, SERIALIZABLE);

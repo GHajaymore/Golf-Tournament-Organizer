@@ -65,5 +65,5 @@ export async function recentChanges(
  * who settled — which is why that is the honest reading.
  */
 export function namesForIds(detail: string, nameOf: ReadonlyMap<string, string>): string {
-  return detail.replace(/\bc[a-z0-9]{20,}\b/g, (id) => nameOf.get(id) ?? "someone no longer in the field");
+  return detail.replace(/\bc[a-z0-9]{20,}\b/g, (id) => nameOf.get(id) ?? "somebody no longer in the field");
 }
