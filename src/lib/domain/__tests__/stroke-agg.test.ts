@@ -13,7 +13,7 @@ import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from ".
  * zero production callers.
  *
  * The arithmetic is asserted against the Rules of Handicapping: strokes are
- * received hole by hole off that hole's stroke index (Rule 6.2a), so a net
+ * received hole by hole off that hole's stroke index (Appendix E), so a net
  * score is meaningful through nine as well as eighteen.
  */
 
@@ -72,7 +72,7 @@ describe("a card is scored against the course it was played on", () => {
   });
 
   it("allocates handicap strokes off the round's own stroke index", () => {
-    // Rule 6.2a: strokes are received on the holes with the lowest stroke
+    // Appendix E: strokes are received on the holes with the lowest stroke
     // index. Over a full eighteen a 4-handicap receives four strokes whichever
     // course it is, so eighteen holes cannot tell the two allocations apart —
     // the front nine can. HOME's four hardest holes are 1-4 and AWAY's are

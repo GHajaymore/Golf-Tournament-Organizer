@@ -261,7 +261,7 @@ export function TeamsClient({
           <a href="/stages">Rounds &amp; formats</a>.
         </p>
         {/* A match, where everyone plays their own ball: the strokes are the
-            difference from the lowest of the four (Rules of Handicapping 6.2). */}
+            difference from the lowest of the four (Rules of Handicapping, Appendix C). */}
         {drawsMatches && !format.sharesOneCard && (
           <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
             In a match, strokes come off the lowest of the four.

@@ -162,7 +162,7 @@ describe("the dashboard's flight columns", () => {
 
   it("still reports no place for a player with no card", () => {
     /**
-     * `ranked` is false for an incomplete card — Rule 3.2b, nothing may invent
+     * `ranked` is false for an incomplete card — Rule 3.3c (a match ended early, 3.2a(3)); nothing may invent
      * a score for a hole nobody played — and 0 is how this card says "no
      * place". That is a different statement from being last, and renumbering
      * must not quietly give them one.
