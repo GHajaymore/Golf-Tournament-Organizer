@@ -1,7 +1,7 @@
 import { byAddress } from "../domain/my-entry";
 import "server-only";
 import { prisma } from "../db";
-import { clubToday } from "../domain/club-clock";
+import { clubToday, eventZone } from "../domain/club-clock";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { formattingForEvent } from "./organization";
 import { isMatch } from "../tournament-shape";
@@ -71,6 +71,7 @@ export async function tournamentClashFor(
           id: true,
           name: true,
           shape: true,
+          timeZone: true,
           organization: { select: { timeZone: true } },
           stages: {
             // `type` is here for `roundLabel`, which is the ONLY thing in this
@@ -99,7 +100,7 @@ export async function tournamentClashFor(
 
     // Today AT THAT CLUB. On the server's day (UTC) an evening round in New
     // York stopped being "today" at 8pm, and this warning went with it.
-    const today = clubToday(event.organization?.timeZone, now);
+    const today = clubToday(eventZone(event), now);
     const roundToday = event.stages.find((s) => cleanIsoDate(s.playedOn) === today);
     if (!roundToday) continue;
 

@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "./coverage";
-import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from "./console/teeTimes";
+import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, withTeeTimesAs, type TeeTimesDay } from "./console/teeTimes";
 import { watchPageErrors } from "./page-errors";
+import { EventScreen } from "./console/event";
 import { seedOrganizer, teardownOrganizer, medalEmail, memberSession, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { expectLaunched } from "./end-early";
-import { addDays, dayIn, prisma } from "./rounds-fixture";
+import { addDays, dayIn, prisma, makeClub, makeEvent, dropClub } from "./rounds-fixture";
 
 /**
  * THE TEE SHEET, FROM THE SECRETARY'S DRAW TO A MEMBER'S PHONE.
@@ -271,6 +272,85 @@ test.describe("@redesign the draw on Tee times & draw", () => {
       await expect(screen.section("draw")).toContainText(day.unplaced.name);
       // With nobody left in no group the card is not drawn at all (the first run showed "element(s) not found"), so count it.
       await expect(screen.section("teeTimes").locator('section[aria-label="Put in a group"]')).toHaveCount(0);
+    });
+  });
+});
+
+/**
+ * AN AWAY TOURNAMENT KEEPS THE VENUE'S CLOCK (P25). The club is at Pago Pago (UTC-11) and the tournament is played at
+ * Kiritimati (UTC+14), 25 hours on: the venue's date is always the club's date plus one or two, at any hour of the run.
+ * Round 1 is TODAY AT THE VENUE and its one group goes out at 12:00 AM, so by the venue's clock that group has teed off;
+ * by the club's it is still yesterday and nobody has begun. The secretary's "Put in a group" card marks a group out on
+ * the course (`markTeedOff`, told the event's zone) "teed off", which it can only do on the venue's clock.
+ *
+ * She starts with the tournament on the club's clock (no group is out), then says on the event's settings that it is
+ * played at the venue (the press of `setEventTimeZone`), and the same card now marks the group out.
+ */
+test.describe("@redesign an away tournament keeps the venue's clock", () => {
+  const MARK = "zz-away-clock";
+  const CLUB_ZONE = "Pacific/Pago_Pago";
+  const VENUE_ZONE = "Pacific/Kiritimati";
+  let who: { club: Awaited<ReturnType<typeof makeClub>>; eventId: string; unplaced: { id: string; name: string } };
+  test.beforeAll(async () => {
+    await dropClub(MARK);
+    const club = await makeClub(MARK, { timeZone: CLUB_ZONE });
+    const made = await makeEvent(club, "Away Trophy", {
+      status: "live",
+      stages: [{ playedOn: dayIn(VENUE_ZONE) }],
+      players: 4,
+    });
+    const ps = made.players;
+    await prisma.stage.update({
+      where: { id: made.stages[0].id },
+      data: {
+        teeSheetPublished: true,
+        teeSheet: JSON.stringify({
+          savedAt: new Date().toISOString(),
+          startType: "tee",
+          groups: [{ name: "Group 1", startHole: 1, time: "12:00 AM", playerIds: ps.slice(0, 3).map((p) => p.id) }],
+        }),
+      },
+    });
+    who = { club, eventId: made.event.id, unplaced: { id: ps[3].id, name: ps[3].name } };
+  });
+  test.afterAll(async () => {
+    await dropClub(MARK);
+  });
+
+  test("a group due off at the venue's midnight is teed off once the secretary says the tournament is played at the venue", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    // Read from the fixture, never assumed: the two zones really are on different days right now.
+    expect(dayIn(VENUE_ZONE) > dayIn(CLUB_ZONE)).toBe(true);
+    await withTeeTimesAs(browser, baseURL!, testInfo, who, async (screen, page) => {
+      const groupOption = async () => {
+        await screen.open();
+        const card = (await screen.openSection("teeTimes")).locator('section[aria-label="Put in a group"]');
+        await expect(card).toContainText("Not in a group yet (1)");
+        return card.getByLabel(`Group for ${who.unplaced.name}`).locator("option").filter({ hasText: "Group 1" });
+      };
+      // On the club's clock it is still yesterday: the group is not out.
+      const before = await groupOption();
+      await expect(before).toContainText("12:00 AM");
+      await expect(before).not.toContainText("teed off");
+
+      // The secretary says where it is played, on the event's settings, under More.
+      const settings = new EventScreen(page);
+      await settings.open();
+      const more = await settings.openMore();
+      await more.getByLabel("Time zone for this tournament").selectOption(VENUE_ZONE);
+      await expect
+        .poll(async () => (await prisma.event.findUnique({ where: { id: who.eventId }, select: { timeZone: true } }))?.timeZone, {
+          timeout: 20_000,
+          message: "the tournament's time zone was not saved",
+        })
+        .toBe(VENUE_ZONE);
+      // Look again, as she would: the settings still say where it is played.
+      await page.reload();
+      await page.locator("[data-event-screen]").waitFor({ state: "visible" });
+      await expect((await settings.openMore()).getByLabel("Time zone for this tournament")).toHaveValue(VENUE_ZONE);
+
+      // The same card, asked again: the venue's day has come, and the group due at its midnight is out.
+      await expect(await groupOption()).toContainText("teed off");
     });
   });
 });

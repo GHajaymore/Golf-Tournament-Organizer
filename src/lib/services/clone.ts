@@ -187,6 +187,8 @@ export const NOT_CLONED_EVENT_FIELDS: Record<string, string> = {
     "the relation object for defaultTeeId, which IS carried — same rule as courseRef above. It was listed as clonable on the reasoning that the id and the relation should travel together, which reads sensibly and is a category error: there is nothing to travel. Nothing caught it while the copy was a hand-written field list that wrote neither; deriving the write from this policy made the compiler reject it immediately.",
   createdAt: "set on insert",
   updatedAt: "set on insert",
+  timeZone:
+    "the venue's clock (P25). Where a copy is played is the secretary's to say again, and carrying last trip's zone onto a copy played at home would put its day and its tee times on the wrong clock with nothing on the screen to say so; a copy follows the club's zone until they say it is played elsewhere",
   accessGated:
     "whether launching gates player access. A copy is a NEW tournament and takes the column default, which gates it. Carrying it would let a club mint ungated tournaments for ever by cloning one that predates the gate — the backfill exempted the tournaments that already existed, not their descendants",
   name: "supplied by the organizer",
