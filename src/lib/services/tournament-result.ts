@@ -7,13 +7,13 @@ import type { EventState } from "./tournament";
 import { parseStrokeCards, playingStages } from "./tournament";
 import { tournamentResult, type OutingLine, type RoundOutcome } from "../domain/tournament-result";
 import { roundLabel } from "../domain/round-label";
-import { isManualFormat, needsTeams, boardKind } from "../formats";
+import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
 import { skinsBoard, nassauBoard } from "./points-standings";
 import { roundUnit, holesToWinRound } from "../domain/round-unit";
 import { isHeadToHead } from "../stage-types";
 import { resolveMatch, matchIsOver } from "../domain/match";
 import { aggregateStroke } from "../domain/stroke-agg";
-import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "../domain";
+import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
 import { holesPlayed } from "../domain/handicap";
 import { roundCard } from "./course-resolution";
 import { teamStandings } from "./teams";
@@ -331,7 +331,13 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       courseFor,
       handicapFor: (playerId) => state.strokeHandicapFor(playerId, stage.id),
       holeStrokesReceived,
-      stablefordPointsForHole: (strokes, par, hs) => stablefordPointsForHole(strokes, par, hs),
+      // Modified Stableford is a different TABLE: scored on the standard one,
+      // the round's winner was not the board's (B65, F1).
+      stablefordPointsForHole: stablefordTableFor(
+        () => stage.format,
+        stablefordPointsForHole,
+        modifiedStablefordForHole,
+      ),
       allocationHoles,
     });
 
@@ -359,13 +365,17 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
 
     const unit = roundUnit(stage);
     const basis = (stage.scoringBasis ?? "net").toLowerCase();
-    const toWin = holesToWinRound(unit, holes);
+    const toWin = holesToWinRound(stage);
     const scored = [...agg.entries()]
-      // On strokes only a complete card can win a round: a fourteen-hole card
-      // is not a score beside an eighteen-hole one (Rule 3.3c). On points a
-      // blank hole scores zero and the card stands (Rule 21.1b), so a short
-      // card is ranked on what it holds, as the board ranks it (B65).
+      // On strokes (and Modified Stableford) only a complete card can win a
+      // round: a fourteen-hole card is not a score beside an eighteen-hole one
+      // (Rule 3.3c). On standard Stableford a blank hole scores zero and the
+      // card stands (Rule 21.1b), so a short card is ranked on what it holds,
+      // as the board ranks it (B65).
       .filter(([, row]) => row.thru >= toWin)
+      // A withdrawn or disqualified player is no contender: the board lists
+      // them at its foot, unplaced, whatever their card holds (B65, F2).
+      .filter(([playerId]) => !withdrawn.has(playerId))
       .map(([playerId, row]) => ({
         playerId,
         value: unit.higherWins
