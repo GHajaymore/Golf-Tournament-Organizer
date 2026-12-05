@@ -1,4 +1,5 @@
 import { holesPlayed } from "./handicap";
+import { basisFor, isStablefordFormat } from "./week-basis";
 // Turning a sentence into a tournament's configuration.
 //
 // "Two-round member-guest, 24 pairs, four-ball 90%, cut top 8 after round 1"
@@ -146,6 +147,25 @@ export function parseSetupProposal(
     questions,
     empty: rounds.length === 0,
   };
+}
+
+/**
+ * THE BASIS A PROPOSED ROUND WILL BE CREATED WITH, AND WHY WHEN IT IS NOT WHAT WAS PROPOSED (B197, 5 Dec 2026).
+ *
+ * The proposal list printed the basis the model gave, while Create stores `basisFor(format, basis)` — so a
+ * Stableford proposed "gross" was read as gross by the secretary and created net (a Stableford round is always
+ * net: Ajay, 2026-09-28). The list asks THIS, which asks `basisFor`, the same rule Create's write goes through,
+ * so what is read before the press is what the press makes. It is asked of the round as the list holds it, not
+ * of the parser's output, because the list draws whatever proposal reached the browser.
+ *
+ * `note` is a short plain reason when the two differ, null when they agree.
+ */
+export function basisAsCreated(round: { format: string; scoringBasis: string }): { basis: string; note: string | null } {
+  const basis = basisFor(round.format, round.scoringBasis);
+  const asked = (round.scoringBasis ?? "").trim().toLowerCase();
+  if (basis === asked) return { basis, note: null };
+  const note = isStablefordFormat(round.format) ? `${round.format} is scored on net` : `created as ${basis}`;
+  return { basis, note };
 }
 
 /**

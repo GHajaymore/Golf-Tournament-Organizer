@@ -163,6 +163,8 @@ export const AREAS = {
       // State machine PR 5c (J16): the timeline's chip and "Needs you" lead say what the dashboard says, at every step.
       "e2e/status-timeline.spec.ts",
       "e2e/rounds-and-formats.spec.ts",
+      // B197: Describe it instead's list reads each proposed round with the basis Create stores.
+      "e2e/a-proposed-basis-is-the-created-one.spec.ts",
       "e2e/round-date-and-viewing-as.spec.ts",
       "e2e/round-day.spec.ts",
       "e2e/round-allowance.spec.ts",

@@ -67,3 +67,17 @@ describe("every writer of a round's basis goes through basisFor", () => {
     });
   }
 });
+
+describe("a screen that shows a basis before it is stored shows the stored one (B197)", () => {
+  // The described-tournament list printed the proposal's basis while Create stored `basisFor`'s: a Stableford
+  // proposed "gross" was read gross and created net. Such a screen asks `basisAsCreated` (which asks `basisFor`)
+  // and never prints the proposal's own `scoringBasis`.
+  const PREVIEWS = ["src/components/DescribeTournament.tsx"];
+  for (const file of PREVIEWS) {
+    it(file, () => {
+      const src = readSource(file);
+      expect(src.match(/\{\s*\w+\.scoringBasis\s*\}/g) ?? [], `${file} prints a proposed basis as given`).toEqual([]);
+      expect(src, `${file} does not ask basisAsCreated — is the sweep reading the screen?`).toContain("basisAsCreated(");
+    });
+  }
+});

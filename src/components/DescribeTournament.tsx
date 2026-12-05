@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { suggestSetup, applySetupProposal } from "@/app/actions/setup-suggest";
-import type { SetupProposal } from "@/lib/domain/setup-proposal";
+import { basisAsCreated, type SetupProposal } from "@/lib/domain/setup-proposal";
 import FieldInfo from "@/components/FieldInfo";
 import { LockedFeature } from "@/components/LockedFeature";
 import { Icon } from "./Icon";
@@ -114,12 +114,17 @@ export function DescribeTournament({ available = true }: { available?: boolean }
             <>
               <span className="card-kicker">Proposed</span>
               <ol style={{ margin: "6px 0 0", paddingLeft: 20, fontSize: 13, lineHeight: 1.7 }}>
-                {proposal.rounds.map((r, i) => (
-                  <li key={i}>
-                    <b>{r.format}</b> · {r.holes} holes · {r.scoringBasis}
-                    <span className="text-muted"> · {r.type}</span>
-                  </li>
-                ))}
+                {proposal.rounds.map((r, i) => {
+                  // The basis Create will store, not the one proposed (`basisAsCreated`, B197).
+                  const { basis, note } = basisAsCreated(r);
+                  return (
+                    <li key={i}>
+                      <b>{r.format}</b> · {r.holes} holes · {basis}
+                      {note && <span className="text-muted"> ({note})</span>}
+                      <span className="text-muted"> · {r.type}</span>
+                    </li>
+                  );
+                })}
               </ol>
             </>
           )}

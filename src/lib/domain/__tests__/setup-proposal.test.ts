@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseSetupProposal, setupPrompt } from "../setup-proposal";
+import { basisAsCreated, parseSetupProposal, setupPrompt } from "../setup-proposal";
 import { PLAYABLE_FORMAT_NAMES } from "../../formats";
 import { STAGE_TYPES } from "../../stage-types";
 
@@ -148,5 +148,33 @@ describe("the prompt", () => {
     // would reject wastes a call and confuses the organizer.
     const p = setupPrompt("x", PLAYABLE_FORMAT_NAMES, STAGE_TYPES);
     for (const name of PLAYABLE_FORMAT_NAMES) expect(p).toContain(name);
+  });
+});
+
+describe("the basis the list shows is the basis Create stores (B197)", () => {
+  // Worked from the ruling, not from `basisFor`: a club plays Stableford off handicap, so a Stableford round
+  // is net whatever was proposed (Ajay, 2026-09-28); every other format keeps the basis it was proposed with.
+  // The list printed the proposal's own word, so "Stableford · 18 holes · gross" was read and a net round made.
+  const shown = (format: string, scoringBasis: string) => {
+    const [r] = parse({ rounds: [round({ type: "Stroke Play Round", format, scoringBasis })] }).rounds;
+    return basisAsCreated(r);
+  };
+
+  it("a Stableford proposed gross is shown net, with the reason in plain words", () => {
+    expect(shown("Stableford", "gross")).toEqual({ basis: "net", note: "Stableford is scored on net" });
+    expect(shown("Modified Stableford", "gross")).toEqual({ basis: "net", note: "Modified Stableford is scored on net" });
+    expect(shown("Stableford", "both").basis).toBe("net");
+  });
+
+  it("CONTROL: a stroke round proposed gross is shown gross, and a Stableford proposed net needs no reason", () => {
+    expect(shown("Stroke Play", "gross")).toEqual({ basis: "gross", note: null });
+    expect(shown("Stroke Play", "both")).toEqual({ basis: "both", note: null });
+    expect(shown("Stableford", "net")).toEqual({ basis: "net", note: null });
+  });
+
+  it("asks the round the list holds, not only what the parser made: a proposal that reached the browser some other way", () => {
+    // The list draws whatever proposal it was given; Create parses it again and stores the rule's answer.
+    expect(basisAsCreated({ format: "Stableford", scoringBasis: "Gross" })).toEqual({ basis: "net", note: "Stableford is scored on net" });
+    expect(basisAsCreated({ format: "Stroke Play", scoringBasis: "Gross" })).toEqual({ basis: "gross", note: null });
   });
 });
