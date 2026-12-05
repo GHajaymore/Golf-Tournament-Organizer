@@ -93,7 +93,8 @@ test.afterAll(async () => {
 /** What the person gets when they ask for a tournament's Registration screen: "in", or where they were sent instead. */
 async function asks(page: Page): Promise<string> {
   await page.goto(`/registration?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  // Whichever screen they were given, it has arrived once it has drawn its heading (the refusal lands on one too).
+  await page.getByRole("heading", { level: 1 }).first().waitFor({ state: "visible" });
   const path = new URL(page.url()).pathname;
   if (path !== "/registration") return `sent to ${path}`;
   return (await page.getByRole("heading", { level: 1 }).count()) ? "in" : "a screen with no heading";
@@ -141,11 +142,12 @@ test("the secretary adds somebody to the club, changes their role, removes them,
      */
     const arrive = async () => {
       await own.goto(`/choose?bust=${Date.now()}`);
-      await own.waitForLoadState("networkidle").catch(() => {});
+      await own.getByRole("heading", { level: 1 }).first().waitFor({ state: "visible" });
       const door = own.locator("button", { hasText: tournament }).first();
       if (await door.count()) {
         await door.click();
-        await own.waitForLoadState("networkidle").catch(() => {});
+        // Opening a tournament leaves the chooser: that is the person having arrived.
+        await own.waitForURL((u) => u.pathname !== "/choose", { timeout: 20_000 });
       }
     };
 

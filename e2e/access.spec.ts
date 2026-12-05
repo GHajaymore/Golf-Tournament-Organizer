@@ -132,7 +132,8 @@ test.describe("@redesign", () => {
       watchPageErrors(theirs, errors, "helper");
       const registration = async () => {
         await theirs.goto(`/registration?bust=${Date.now()}`);
-        await theirs.waitForLoadState("networkidle").catch(() => {});
+        // Whichever screen they were given has arrived once it has drawn its heading (a refusal lands on one too).
+        await theirs.getByRole("heading", { level: 1 }).first().waitFor({ state: "visible" });
         return new URL(theirs.url()).pathname;
       };
       expect(await registration(), "CONTROL: somebody with no access was let into the console").not.toBe("/registration");
@@ -206,9 +207,9 @@ test.describe("@redesign", () => {
 
       // ── the helper is not let into Club settings, and is told where they land ─
       await theirs.goto(consoleUrl("/organization#access", "build"));
-      await theirs.waitForLoadState("networkidle").catch(() => {});
-      expect(new URL(theirs.url()).pathname, "an assistant opened Club settings").toBe("/dashboard");
+      // The refusal in words is the state to wait for: it is on the screen they were sent to.
       await expect(theirs.getByRole("status").filter({ hasText: /can.t open for you/ }).first(), "the refusal is not said in words").toBeVisible();
+      expect(new URL(theirs.url()).pathname, "an assistant opened Club settings").toBe("/dashboard");
 
       expect(errors, "a screen threw").toEqual([]);
     } finally {
