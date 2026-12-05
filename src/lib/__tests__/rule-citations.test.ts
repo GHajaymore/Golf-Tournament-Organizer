@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { CITE } from "@/lib/domain/figure-working";
 import { RULES, RULE_SOURCE_LABEL } from "@/lib/rules";
-import { readSource } from "./source";
+import { readSource, readVerbatim } from "./source";
 
 /**
  * THE RULE LETTERS A PERSON READS (B160, 2026-12-05).
@@ -105,7 +105,7 @@ describe("the words under a printed scorecard cite who certifies it", () => {
 
 describe("the cut's note on a fixed-size draw cites the draw, not the countback", () => {
   // 5A(7) was the countback's old, wrong letter; the match-play draw is 5G(1) (B160).
-  const src = readSource("src/lib/domain/cut.ts");
+  const src = readVerbatim("src/lib/domain/cut.ts"); // the cite is in a comment
 
   it("cut.ts cites Committee Procedures 5G(1) for the draw", () => {
     expect(src).toContain("Committee Procedures 5G(1), the draw for match play");
