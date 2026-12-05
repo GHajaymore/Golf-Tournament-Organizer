@@ -304,7 +304,7 @@ describe("staff", () => {
  * venue put back to "Not set") `teeForPlay` lets every rung through, and the old
  * course's set priced a match played nowhere in particular.
  *
- * Worked from Rule 6.1b in whole numbers (an index in tenths, everything over
+ * Worked from Rule 6.1a in whole numbers (an index in tenths, everything over
  * 1130), index 18.4, singles match play at 100% (Appendix C):
  *
  *   Ridge Blue 74.0 / 140 / 72: 18.4 × 140/113 + 2.0 = 24.80 → 25

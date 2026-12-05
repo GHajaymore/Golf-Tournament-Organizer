@@ -402,7 +402,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   // use — see `compareNight`. Each row carries this round's per-hole card on the
   // night's basis so the tiebreak has something to count back over — built by
   // the board's own `countbackCardOn`, net by fractions of the playing handicap
-  // in an event created from 2026-11-09 (Committee Procedures 5A(7)).
+  // in an event created from 2026-11-09 (Committee Procedures 5A(6)).
   const netCountback = netCountbackMethodFor(state.event.createdAt);
   const scored = state.confirmed
     .map((p) => {

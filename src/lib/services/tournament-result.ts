@@ -362,7 +362,7 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
     const scored = [...agg.entries()]
       // Only a complete card can win a round: ranking a fourteen-hole card
       // against an eighteen-hole one presents two numbers as comparable when
-      // they are not (Rule 3.2b, and `isRanked` says the same).
+      // they are not (Rule 3.3c, and `isRanked` says the same).
       .filter(([, row]) => row.thru >= holes)
       .map(([playerId, row]) => ({
         playerId,

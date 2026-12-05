@@ -80,8 +80,8 @@ export const RULES: Record<string, RuleRef> = {
   },
   decidingTies: {
     key: "decidingTies",
-    number: "5A",
-    title: "Deciding Ties",
+    number: "5A(6)",
+    title: "How Ties Will Be Decided",
     source: "committee-procedures",
     url: "https://www.usga.org/rules/rules-and-decisions.html#!ruletype=co",
     why:
@@ -348,7 +348,7 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
     /**
      * And on NET scores, what comes off each step (2026-11-09): an individual
      * net medal counts back by fractions of the playing handicap (Committee
-     * Procedures 5A(7)) — ½, ⅓, ⅙ and 1/18 over eighteen; ⅔, ⅓ and 1/9 over
+     * Procedures 5A(6)) — ½, ⅓, ⅙ and 1/18 over eighteen; ⅔, ⅓ and 1/9 over
      * nine. A team round keeps its hole-by-hole net (the strokes as the stroke
      * index applied them, which the guidance keeps for four-ball stroke play),
      * Stableford counts back on points, and an event created before the change

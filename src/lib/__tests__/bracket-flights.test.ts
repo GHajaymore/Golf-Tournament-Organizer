@@ -40,7 +40,7 @@ import type { Player } from "@/lib/domain/types";
  *  - a bracket's size is the next power of two at or above its field, so it
  *    has fewer byes than players and no first-round tie is a bye against a bye;
  *  - the byes go to the top seeds — the general numerical draw the Committee
- *    Procedures set out for match play (Section 5F(1)) — which is checked by
+ *    Procedures set out for match play (Section 5G(1)) — which is checked by
  *    handing each flight to `buildBracket`, the one function that draws ties;
  *  - "by handicap" means what it says: nobody in a lower flight has a better
  *    handicap than somebody in a higher one.

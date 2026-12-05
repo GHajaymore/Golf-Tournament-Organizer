@@ -139,7 +139,7 @@ describe("the handicap itself", () => {
   });
 
   it("takes the lowest 1 minus 2.0 at three scores", () => {
-    // Appendix E. An average of one score is a poor estimate, so the Rules
+    // Rule 5.2a. An average of one score is a poor estimate, so the Rules
     // push it down rather than let a single good round set a handicap.
     const r = clubHandicapFrom([12.0, 14.0, 16.0])!;
     expect(r.lowestCounted).toBe(1);
@@ -148,7 +148,7 @@ describe("the handicap itself", () => {
   });
 
   it("walks the table as the record fills", () => {
-    // Appendix E, in full. Each row is a real step a member passes through in
+    // Rule 5.2a's table, in full. Each row is a real step a member passes through in
     // their first season.
     const expected: Array<[number, number, number]> = [
       // [scores, lowest counted, adjustment]
