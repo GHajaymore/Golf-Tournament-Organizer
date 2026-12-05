@@ -13,14 +13,14 @@ describe("where a finished sign-out lands", () => {
     expect(signedOutPath(false, "everywhere")).toBe("/signed-out?alerts=left&from=everywhere");
   });
   it("says they are signed out AND that alerts may remain, with what to do", () => {
-    const w = signedOutWords("left", "everywhere");
+    const w = signedOutWords("left", "everywhere", "live");
     expect(w.title).toBe("You are signed out everywhere");
     expect(w.body).toContain("could not stop alerts on every phone");
     expect(w.hint).toContain("turn alerts off on that phone");
     expect(w.hint).toContain("try once more");
   });
   it("CONTROL: with no failure it says nothing about alerts, and junk in the address changes nothing", () => {
-    const w = signedOutWords(undefined, "<script>");
+    const w = signedOutWords(undefined, "<script>", "live");
     expect(`${w.title} ${w.body}`).not.toContain("alerts");
     expect(w.hint).toBeNull();
     expect(w.title).toBe("You are signed out");

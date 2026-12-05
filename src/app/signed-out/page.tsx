@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { LOGO_SIZE } from "@/components/Logo";
 import { Lockup } from "@/components/Lockup";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
+import { launchState } from "@/lib/services/signins-switch";
 import { NOINDEX } from "@/lib/site";
 import { signedOutWords } from "@/lib/domain/signed-out-notice";
 
@@ -14,7 +17,10 @@ export const metadata = { title: "Signed out", robots: NOINDEX };
  */
 export default async function SignedOutPage({ searchParams }: { searchParams: Promise<{ alerts?: string; from?: string }> }) {
   const { alerts, from } = await searchParams;
-  const words = signedOutWords(alerts, from);
+  // A crafted link must never tell a signed-in person they are signed out: they go to their own home.
+  if (await getSession()) redirect("/");
+  const launch = await launchState();
+  const words = signedOutWords(alerts, from, launch);
   return (
     <main
       style={{
@@ -44,7 +50,7 @@ export default async function SignedOutPage({ searchParams }: { searchParams: Pr
         )}
         <p style={{ margin: 0 }}>
           <Link href="/" className="btn btn-secondary">
-            Sign in
+            {launch === "held" ? "Back to the front page" : "Sign in"}
           </Link>
         </p>
       </section>
