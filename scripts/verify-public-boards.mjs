@@ -61,8 +61,8 @@ function readable(html) {
   const close = html.indexOf("</main>");
   const body = open >= 0 && close > open ? html.slice(open, close) : html;
   return body
-    .replace(/<script[\s\S]*?<\/script>/g, " ")
-    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    .replace(/<script[\s\S]*?<\/script[^>]*>/g, " ")
+    .replace(/<style[\s\S]*?<\/style[^>]*>/g, " ")
     // A figure's "why" (FigureWhy) is a closed <details>: its sentence is not
     // on the screen, and read as text it joined the figure's own line ("-6
     // -6: 44 gross, …"), so the net board seemed to print no scores at all.
