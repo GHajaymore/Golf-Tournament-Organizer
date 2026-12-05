@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { KNOCKOUT_STAGE_TYPES, hasKnockoutStage, isKnockoutRound } from "../stage-types";
 import { navFlagsOf } from "../domain/board-views";
 
@@ -76,7 +76,7 @@ describe("what counts as a knockout", () => {
 });
 
 describe("who reads it", () => {
-  it("keeps the question in one file, however many types answer it", () => {
+  it("keeps the question in one file, however many types answer it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     /**
      * Absence, which is the safe direction and comment-proof under
      * `readSource` — the prose above `KNOCKOUT_STAGE_TYPES` names the types and

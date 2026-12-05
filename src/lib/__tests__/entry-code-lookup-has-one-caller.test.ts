@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * THE ENTRY CODE'S LOOKUP HAS ONE CALLER (J39/J40 PR 3B; Security Lead C1.1).
@@ -53,7 +53,7 @@ describe("the entry code's lookup has one caller", () => {
     expect(guest).toMatch(/t\.length < 16/);
   });
 
-  it("only the door, the code's own service and the page's staff reader name registrationCode", () => {
+  it("only the door, the code's own service and the page's staff reader name registrationCode", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const named = walk("src")
       .filter((f) => /\bregistrationCode\b/.test(readSource(f)))
       .sort();

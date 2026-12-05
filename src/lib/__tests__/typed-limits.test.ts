@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { EMAIL_MAX, isEmailAddress, nameRefusal, PERSON_NAME_MAX, SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
 import { moneyBoxRefusal, minorUnitsFrom } from "@/lib/domain/money-format";
 import { prizeAmountRefusal, PRIZE_AMOUNT_MAX } from "@/lib/domain/prize-amount";
@@ -100,7 +100,7 @@ const OTHER_QUESTIONS: Record<string, string> = {
 };
 
 describe("the shape of an address is written once", () => {
-  it("only typed-limits.ts writes one", () => {
+  it("only typed-limits.ts writes one", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const copies = files("src")
       .map((f) => f.replace(/\\/g, "/"))
       .filter((f) => f !== "src/lib/domain/typed-limits.ts" && !OTHER_QUESTIONS[f])

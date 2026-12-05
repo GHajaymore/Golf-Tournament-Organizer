@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { byAddress } from "@/lib/domain/my-entry";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A PLAYER IS FOUND BY ADDRESS ONE WAY: `...byAddress(email)` in the query.
@@ -77,7 +77,7 @@ describe("no player query writes its own", () => {
     expect(byOwnAddress('prisma.player.findMany({ where: { eventId, ...byAddress(session.email), status: "confirmed" } })')).toBe(false);
   });
 
-  it("every player query by address is built with byAddress", () => {
+  it("every player query by address is built with byAddress", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const strays = files.filter((f) => !f.endsWith("domain/my-entry.ts") && byOwnAddress(readSource(f)));
     expect(strays, "find a player by email with ...byAddress(email)").toEqual([]);
   });

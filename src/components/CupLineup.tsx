@@ -7,6 +7,7 @@ import { useAction } from "./useAction";
 import { ConfirmButton } from "./ConfirmButton";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { CupTile } from "@/components/CupTile";
+import { CupDayLock } from "@/components/CupDayLock";
 import { type ScopeLock } from "@/lib/domain/tournament-status";
 
 type Run = (fn: () => Promise<{ ok: boolean; error?: string }>, after?: () => void) => void;
@@ -58,6 +59,7 @@ export function CupLineup({
   holder,
   locked,
   lockWhy,
+  dayLock,
   settingsHere,
 }: {
   teams: [Team, Team];
@@ -75,6 +77,12 @@ export function CupLineup({
   locked: boolean;
   /** The machine's reason for that lock, said beside Save (a greyed Save with no words stops the person). */
   lockWhy: ScopeLock | null;
+  /**
+   * THE CUP IS COMPLETED (B56): the `cup` scope read COMPLETION-ONLY (`completionLockFor`), which the lineup's actions ask
+   * (`refuseIfCompleted`). Never the launch lock — the lineup is the day's work. While it is set, no match is added,
+   * removed, announced or taken back, and each session says why with Reopen beside it.
+   */
+  dayLock: ScopeLock | null;
   pointsToWin: number;
   holder: string;
 }) {
@@ -93,7 +101,7 @@ export function CupLineup({
         <CupSettingsMoved />
       )}
       {sessions.map((s) => (
-        <SessionLineup key={s.id} session={s} teams={teams} pending={pending} run={run} />
+        <SessionLineup key={s.id} session={s} teams={teams} pending={pending} run={run} dayLock={dayLock} />
       ))}
     </div>
   );
@@ -116,11 +124,13 @@ function SessionLineup({
   teams,
   pending,
   run,
+  dayLock,
 }: {
   session: Session;
   teams: [Team, Team];
   pending: boolean;
   run: Run;
+  dayLock: ScopeLock | null;
 }) {
   const blank = () => new Array(session.sideSize).fill("");
   const [a, setA] = useState<string[]>(blank);
@@ -215,7 +225,7 @@ function SessionLineup({
                   onConfirm={() => run(() => forfeitMatch(m.id, ""))}
                 />
               )}
-              {!m.started && (
+              {!m.started && !dayLock && (
                 <ConfirmButton
                   title={`Remove ${m.a.join(" & ")} v ${m.b.join(" & ")}`}
                   confirmLabel="Remove match"
@@ -227,6 +237,10 @@ function SessionLineup({
           </li>
         ))}
       </ul>
+      {dayLock ? (
+        <CupDayLock id={`cup-lineup-why-${session.id}`} lock={dayLock} what="change this lineup" />
+      ) : (
+      <>
       {!session.published && session.matches.length > 0 && (
         <div style={{ margin: "0 0 12px" }}>
           <ConfirmButton
@@ -284,6 +298,8 @@ function SessionLineup({
           </button>
         </div>
       </form>
+      )}
+      </>
       )}
     </section>
   );

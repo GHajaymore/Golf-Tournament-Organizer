@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, readVerbatim } from "./source";
+import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { importedNames } from "./imported-names";
 import {
   GONE,
@@ -195,7 +195,7 @@ describe("class A — the deleted readers are gone, in any role, everywhere", ()
     expect(identifiersIn("src/lib/zz.ts", prose, GONE)).toEqual([]);
   });
 
-  it("no file in src, e2e or scripts names a deleted reader", () => {
+  it("no file in src, e2e or scripts names a deleted reader", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = everywhere()
       .map((f) => [f, goneIn(f, readVerbatim(f))] as const)
       .filter(([, ids]) => ids.length > 0)
@@ -311,7 +311,7 @@ describe("class B — the old modules' live rules are asked only by the machine"
     }
   });
 
-  it("nobody but the machine and the old modules asks them", () => {
+  it("nobody but the machine and the old modules asks them", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = swept()
       .map((f) => [f, machineOnlyStrays(f, readSource(f))] as const)
       .filter(([, n]) => n.length > 0)

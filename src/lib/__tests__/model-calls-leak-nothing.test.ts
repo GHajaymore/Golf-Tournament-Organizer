@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * AN UPSTREAM ERROR NEVER REACHES A SCREEN.
@@ -41,7 +41,7 @@ function sourceFiles(dir = "src", out: string[] = []): string[] {
 const HELPER = join("src", "lib", "services", "claude.ts");
 
 describe("talking to the model", () => {
-  it("happens in one place", () => {
+  it("happens in one place", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = sourceFiles().filter(
       (f) => !f.endsWith(join("services", "claude.ts")) && /api\.anthropic\.com/.test(readSource(f)),
     );
