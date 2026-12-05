@@ -441,6 +441,7 @@ export const FULL_ONLY = [
   "e2e/organizer.spec.ts",
   // The round-code holder's board (2026-11-05): all three visibility settings; /live stays the privacy line.
   "e2e/play-board.spec.ts",
+  "e2e/play-suspended-twice.spec.ts",
   "e2e/play-suspended.spec.ts",
   // Work plan row 0b (14 Nov): a member's and a guest's first hole, MEASURED — screens, presses, characters, seconds
   // (one JOURNEY line each). Shared ground: sign-in, the player link, the card and the board at once.

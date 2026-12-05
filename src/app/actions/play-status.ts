@@ -89,22 +89,36 @@ export async function currentPlayStatus(screen?: unknown): Promise<{ suspended: 
   return { suspended, note };
 }
 
-export async function suspendPlay(note: string): Promise<{ ok: boolean; error?: string }> {
+/**
+ * ONE ALARM PER SUSPENSION (B47 part 2). The database decides who started it:
+ * one conditional update claims the suspension, so two presses racing (two
+ * staff in the same second, or a stale console) cannot both win and cannot
+ * both push. A press that finds play already suspended changes nothing on the
+ * event (the time and the reason stay the first press's, which is what the
+ * phones were sent), alerts nobody, and is only logged. A new suspension
+ * after a Resume always pushes: there is no cooldown.
+ */
+export async function suspendPlay(note: string): Promise<{ ok: boolean; error?: string; alreadySuspended?: true }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { name: true, playSuspendedAt: true },
-  });
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { name: true } });
   if (!event) return { ok: false, error: "Tournament not found." };
   const why = cleanSuspendNote(note);
-  await prisma.event.update({
-    where: { id: eventId },
-    // Keep the first time it was suspended if it already is — a second press
-    // only updates the reason.
-    data: { playSuspendedAt: event.playSuspendedAt ?? new Date(), playSuspendedNote: why },
+  const claimed = await prisma.event.updateMany({
+    where: { id: eventId, playSuspendedAt: null },
+    data: { playSuspendedAt: new Date(), playSuspendedNote: why },
   });
+  if (claimed.count === 0) {
+    await logAudit(
+      eventId,
+      "play-suspend-repeat",
+      why ? `Suspend pressed again while suspended: ${why}` : "Suspend pressed again while suspended",
+    );
+    // The console that pressed was stale: draw it again so it catches up.
+    revalidatePath("/", "layout");
+    return { ok: true, alreadySuspended: true };
+  }
   await logAudit(eventId, "play-suspended", why ? `Play suspended: ${why}` : "Play suspended");
   const { organizer } = await golfTermsForEvent(eventId);
   await tellTheField(eventId, suspendedWords(why, organizer), event.name, true);
@@ -117,14 +131,15 @@ export async function resumePlay(): Promise<{ ok: boolean; error?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { name: true, playSuspendedAt: true },
-  });
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { name: true } });
   if (!event) return { ok: false, error: "Tournament not found." };
+  // Claimed in one update, so two resumes in the same second send one "play has resumed".
   // Resuming play that was never suspended would buzz every phone for nothing.
-  if (!event.playSuspendedAt) return { ok: true };
-  await prisma.event.update({ where: { id: eventId }, data: { playSuspendedAt: null, playSuspendedNote: "" } });
+  const claimed = await prisma.event.updateMany({
+    where: { id: eventId, playSuspendedAt: { not: null } },
+    data: { playSuspendedAt: null, playSuspendedNote: "" },
+  });
+  if (claimed.count === 0) return { ok: true };
   await logAudit(eventId, "play-resumed", "Play resumed");
   await tellTheField(eventId, resumedWords(), event.name, false);
   revalidatePath("/", "layout");
