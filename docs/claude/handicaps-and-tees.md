@@ -218,3 +218,7 @@ Player row in the app and allows exactly one to set tees.
 - **Course cards** (`docs/claude/course-cards.md`): `--revalidate` DESTROYS every card it refuses — judge the
   catalogue with a read-only script that calls `cardRefusal`; yardage is never a reason to discard a card.
 
+
+## Handicap bodies by country (5 Dec 2026)
+
+`defaultHandicapBody` (`src/lib/domain/handicap-body.ts`) is the one resolver: England is England Golf, Scotland is Scottish Golf, Wales is Wales Golf, Northern Ireland and Ireland are Golf Ireland. A bare "United Kingdom" / "GB" / "Great Britain" names no nation, so it gets the national wording, never England Golf.
