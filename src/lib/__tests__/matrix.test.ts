@@ -4544,8 +4544,8 @@ describe("stroke allocation: every playing handicap on every valid card, and no 
       for (let ph = -5; ph <= 54; ph += 1) {
         expect(index.map(() => holeStrokesReceived(ph, 0, holes)).reduce((a, b) => a + b, 0)).toBe(0);
       }
-      expect(() => holeStrokesReceived(10, holes + 1, holes)).toThrow();
-      expect(() => holeStrokesReceived(10, -1, holes)).toThrow();
+      expect(holeStrokesReceived(10, holes + 1, holes)).toBe(0);
+      expect(holeStrokesReceived(10, -1, holes)).toBe(0);
     });
   }
 });

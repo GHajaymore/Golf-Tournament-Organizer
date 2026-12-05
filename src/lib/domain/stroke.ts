@@ -32,11 +32,11 @@ export function holeStrokesReceived(courseHandicap: number, strokeIndex: number,
   // NO STROKE INDEX, NO STROKES (Rules of Handicapping 6.2: strokes go on holes by stroke index). A card that has
   // pars and no index stores 0 for every hole; 0 <= h % n would give EVERY hole a stroke (a scratch player 18).
   // 0 is the "missing" marker (`needsStrokeIndex`), so it receives nothing; the round-card status stops a net round
-  // on such a card. Any other index outside 1..n is not an index at all: refuse, never place a stroke on a guess.
-  if (strokeIndex === 0) return 0;
-  if (!Number.isInteger(strokeIndex) || strokeIndex < 1 || strokeIndex > n) {
-    throw new Error(`Stroke index ${strokeIndex} is not on this card (1 to ${n}). Check the card's stroke index against the club's scorecard.`);
-  }
+  // on such a card. Any other index outside 1..n (a hole the card does not have, the `?? 18` default of a reader
+  // whose strokes outrun a nine-hole card, a fraction, NaN) is not an index either: it receives nothing, never a guess.
+  // This is a READER of every screen, so it must not throw (a 500 on 60 routes, 5 Dec): a card is refused where a
+  // committee SAVES it (`cardProblems`), and a net round on an index-less card is stopped by `roundCardStatus`.
+  if (!Number.isInteger(strokeIndex) || strokeIndex < 1 || strokeIndex > n) return 0;
 
   /**
    * A PLUS HANDICAP GIVES STROKES BACK, and the arithmetic above cannot say so.

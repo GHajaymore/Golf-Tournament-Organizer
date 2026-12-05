@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardForStage } from "@/lib/services/course-resolution";
-import { holeStrokesReceived } from "../stroke";
+import { holeStrokesReceived, computeStrokeCard } from "../stroke";
 
 /**
  * NO STROKE INDEX, NO STROKES. Every expectation is worked by hand from the Rules of Handicapping 6.2 (a playing
@@ -39,14 +39,25 @@ describe("a missing stroke index (0) receives nothing", () => {
   });
 });
 
-describe("an index that is not on the card is refused, never guessed", () => {
+describe("an index that is not on the card receives nothing and NEVER throws (a screen must not crash on a card fault)", () => {
   it.each([[-1], [19], [2.5], [Number.NaN]])("18 holes, index %s", (si) => {
-    expect(() => holeStrokesReceived(10, si, 18)).toThrow(/Stroke index/);
+    expect(holeStrokesReceived(10, si, 18)).toBe(0);
   });
 
-  it("nine holes: 9 is the last index, 10 is not on the card", () => {
+  it("nine holes: 9 is the last index, 10 and the `?? 18` default are not on the card", () => {
     expect(holeStrokesReceived(10, 9, 9)).toBe(1);
-    expect(() => holeStrokesReceived(10, 10, 9)).toThrow(/1 to 9/);
+    expect(holeStrokesReceived(10, 10, 9)).toBe(0);
+    expect(holeStrokesReceived(20, 18, 9)).toBe(0);
+  });
+});
+
+/** THE SMOKE FIXTURE'S SHAPE (CI 5 Dec, 500 on 60 routes): scores past the end of a nine-hole card, through the stroke card the dashboard reads. */
+describe("a stroke card whose scores outrun a nine-hole card does not throw", () => {
+  it("eighteen scores against a nine-hole card: holes 10-18 read the `?? 18` default and receive nothing", () => {
+    const strokes = new Array(18).fill(5);
+    const card = computeStrokeCard(strokes, new Array(9).fill(4), 7, Array.from({ length: 9 }, (_, i) => i + 1));
+    // Hand work (Rule 6.2, PH 7 on nine holes): one stroke on SI 1-7 of the nine = 7 strokes on holes 1-9, none after.
+    expect(card.net).toBe(90 - 7);
   });
 });
 

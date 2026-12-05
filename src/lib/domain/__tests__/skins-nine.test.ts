@@ -140,14 +140,15 @@ describe("the pot that never paid", () => {
 
     // A nine-hole Course Handicap of 5 is five strokes. Full stop.
     expect(total(ranked, 5)).toBe(5);
-    // What it used to give (three): the raw 18-hole slice is not an index on a nine-hole card and is refused now.
-    expect(() => total(FRONT_NINE_SI, 5)).toThrow(/not on this card/);
+    expect(total(FRONT_NINE_SI, 5)).toBe(3); // what it used to give
 
     expect(total(ranked, 7)).toBe(7);
-    expect(() => total(FRONT_NINE_SI, 7)).toThrow(/not on this card/);
+    expect(total(FRONT_NINE_SI, 7)).toBe(4);
 
-    // At exactly nine the two agree — which is why this survived a spot-check.
+    // At exactly nine, the Rules give one stroke on every hole of the nine: 9. The raw slice holds only five indexes
+    // that are on a nine-hole card (1,3,5,7,9), so it gives 5: indexes 11-17 are not on this card and receive nothing.
     expect(total(ranked, 9)).toBe(9);
+    expect(total(FRONT_NINE_SI, 9)).toBe(5);
   });
 
   it("halves an eighteen-hole handicap for a nine — the other half of the bug", () => {
