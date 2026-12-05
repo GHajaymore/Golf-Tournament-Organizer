@@ -25,9 +25,51 @@ export const NONE_TAKEN_BACK: SignOffsTakenBack = {};
  * `served` is the page's `confirmedBy`; `takenBack` is what Reopen took back for this match, if
  * anything. A line is hidden only while the page still serves the very name that was taken back.
  */
-export function signedOffBy(served: string | undefined | null, takenBack: string | undefined): string {
+export function signedOffBy(
+  served: string | undefined | null,
+  takenBack: string | undefined,
+  givenNow?: string | undefined,
+): string {
+  // Confirm's own answer names the signer before the page does (the mirror of Reopen).
+  if (givenNow) return givenNow;
   if (!served) return "";
   return takenBack === served ? "" : served;
+}
+
+/** Match id → the name Confirm's answer said signed it off, before the refreshed page could. */
+export type SignOffsGiven = Readonly<Record<string, string>>;
+
+export const NONE_GIVEN: SignOffsGiven = {};
+
+/**
+ * Confirm's answer has arrived and the result IS confirmed: the signer's name goes onto the card
+ * in the same synchronous block as the status and the "Saved" (one render), the mirror of
+ * `takeBackSignOff`. Without it the line arrived ~300 ms after "Saved", when the revalidated page
+ * landed. A result still waiting on other signatures names nobody (`name` empty: nothing given).
+ */
+export function giveSignOff(prev: SignOffsGiven, matchId: string, name: string | undefined | null): SignOffsGiven {
+  if (!name) return prev;
+  return { ...prev, [matchId]: name };
+}
+
+/** Reopen (or anything that undoes the sign-off) takes what Confirm gave back as well. */
+export function forgetGiven(prev: SignOffsGiven, matchIds: readonly string[]): SignOffsGiven {
+  if (!matchIds.some((id) => id in prev)) return prev;
+  const next: Record<string, string> = { ...prev };
+  for (const id of matchIds) delete next[id];
+  return next;
+}
+
+/** The served page now carries a signer for the match: it has caught up, so the memory is dropped. */
+export function settleGiven(
+  prev: SignOffsGiven,
+  served: readonly { id: string; confirmedBy?: string | null }[],
+): SignOffsGiven {
+  const ids = Object.keys(prev);
+  if (ids.length === 0) return prev;
+  const byId = new Map(served.map((m) => [m.id, m.confirmedBy ?? ""]));
+  const caughtUp = ids.filter((id) => byId.get(id));
+  return caughtUp.length === 0 ? prev : forgetGiven(prev, caughtUp);
 }
 
 /**

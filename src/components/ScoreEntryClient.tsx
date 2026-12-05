@@ -56,11 +56,16 @@ import { holeNumber } from "@/lib/domain/hole-number";
 import { formatDayAt } from "@/lib/domain/locale";
 import { scoreEntryAsksWhere } from "@/lib/domain/venue";
 import {
+  NONE_GIVEN,
   NONE_TAKEN_BACK,
+  forgetGiven,
   forgetTakenBack,
+  giveSignOff,
+  settleGiven,
   settleTakenBack,
   signedOffBy,
   takeBackSignOff,
+  type SignOffsGiven,
   type SignOffsTakenBack,
 } from "@/lib/domain/sign-off-line";
 
@@ -430,10 +435,13 @@ export function ScoreEntryClient({
    * moves ~300 ms later under a finger reaching for Clear; see `sign-off-line.ts`.
    */
   const [signOffsTakenBack, setSignOffsTakenBack] = useState<SignOffsTakenBack>(NONE_TAKEN_BACK);
+  // The mirror (B182): the signer Confirm's answer named, shown in the same render as its "Saved".
+  const [signOffsGiven, setSignOffsGiven] = useState<SignOffsGiven>(NONE_GIVEN);
   // Once the served page no longer carries a taken-back name, it has caught up: forget it, so a
   // later sign-off is shown. Returns the same object when nothing changed (no re-render).
   useEffect(() => {
     setSignOffsTakenBack((prev) => settleTakenBack(prev, matches));
+    setSignOffsGiven((prev) => settleGiven(prev, matches));
   }, [matches]);
   const [aStrokesById, setAStrokesById] = useState<Record<string, (number | null)[]>>(() =>
     Object.fromEntries(matches.map((m) => [m.id, m.aStrokes])),
@@ -870,6 +878,7 @@ export function ScoreEntryClient({
         }
         setStatus(id, res.status);
         setSignOffsTakenBack((prev) => forgetTakenBack(prev, [id]));
+        setSignOffsGiven((prev) => giveSignOff(prev, id, res.signedBy));
         setSaveState("saved");
         setSaveNote(
           res.status === "confirmed"
@@ -929,6 +938,7 @@ export function ScoreEntryClient({
         await reopenMatch(id);
         setStatus(id, "pending");
         setSignOffsTakenBack((prev) => takeBackSignOff(prev, id, served));
+        setSignOffsGiven((prev) => forgetGiven(prev, [id]));
         setSaveState("saved");
       } catch {
         setSaveState("failed");
@@ -1429,8 +1439,8 @@ export function ScoreEntryClient({
                       : ""}
                   </span>
                 )}
-                {signedOffBy(active.confirmedBy, signOffsTakenBack[active.id]) && (
-                  <span><Icon name="seal-check" style={{ marginRight: 3 }} />Signed off by {active.confirmedBy}</span>
+                {signedOffBy(active.confirmedBy, signOffsTakenBack[active.id], signOffsGiven[active.id]) && (
+                  <span><Icon name="seal-check" style={{ marginRight: 3 }} />Signed off by {signedOffBy(active.confirmedBy, signOffsTakenBack[active.id], signOffsGiven[active.id])}</span>
                 )}
               </div>
               )}
