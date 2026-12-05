@@ -323,7 +323,7 @@ test("a team cup, played by its players", async ({ page, baseURL }) => {
     await open(page, `/live/${f.shareToken}`);
     const board = page.getByRole("region", { name: "The cup" });
     await expect(board).toContainText("2 of 2 matches decided");
-    await expect(board).toContainText("Points to win: set once every lineup is out.");
+    await expect(board).toContainText("Points to win: known once every lineup is out.");
     await expect(board).not.toContainText("win the cup");
     // The cup is the whole board: no pairs table under it.
     await expect(page.getByText(/Match play — 1 point a win/)).toHaveCount(0);
