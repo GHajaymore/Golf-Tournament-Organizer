@@ -43,8 +43,8 @@ describe("a push key is cleaned in one place", () => {
 
   it("only services/push.ts holds the cleaner (control: it does)", () => {
     const holders = sources(SRC)
-      .filter((f) => COPY.test(readSource(f)))
-      .map((f) => relative(SRC, f).replace(/\\/g, "/"));
+      .map((f) => relative(SRC, f).replace(/\\/g, "/"))
+      .filter((f) => COPY.test(readSource("src", f)));
     expect(holders).toEqual(["lib/services/push.ts"]);
   });
 
