@@ -170,7 +170,11 @@ export function PlayStatusControl({
       aria-labelledby="suspend-confirm-title"
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !pending) setOpen(false);
+        if (e.key === "Escape" && !pending) {
+          // Taken: a docked Rounds panel's document listener yields to a key somebody already used.
+          e.preventDefault();
+          setOpen(false);
+        }
       }}
       className="card suspend-confirm"
       style={{ marginBottom: 20, display: "grid", gap: 10, borderColor: "var(--color-danger)" }}
