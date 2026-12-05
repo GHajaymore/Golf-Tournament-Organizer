@@ -49,7 +49,7 @@ export function closedRoundsNotReturned(
     playerIds.map((id) => [
       id,
       closed
-        .filter((r) => !returnedRound(returned.get(`${id}\u0000${r.id}`) ?? 0, holesToComplete(r), { stableford: isStablefordRound(r.scoringBasis, r.format) }))
+        .filter((r) => !returnedRound(returned.get(`${id}\u0000${r.id}`) ?? 0, holesToComplete(r), { stableford: true }))
         .map((r) => roundLabel(rounds, r.id) || "a round"),
     ]),
   );
