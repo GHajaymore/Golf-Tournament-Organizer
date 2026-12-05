@@ -31,7 +31,7 @@ export type CutMode = "count" | "percent";
  * without someone editing this file.
  */
 export const CUT_SCOPE_HELP =
-  "Overall takes the top players from the whole field, so one strong flight can fill most of the places. Per flight takes the same number out of each flight, so every flight sends someone through regardless of how the others scored.";
+  "Overall takes the top players from the whole field, so one strong flight can fill most of the places. Per flight takes the same number out of each flight, so every flight sends somebody through regardless of how the others scored.";
 
 export const ROUND_CUT_HELP =
   "This trims the field on the way out of this round: whoever survives plays the next one. It is set on each round, so a league can cut differently week to week. In stroke play the cut is made when you mark this round finished — the leaders get a card for the next round, a tie for the last place is settled the way you chose (everyone tied goes through, a play-off, or a countback), and nobody else does. After a round robin it is made when you draw the next round, and a tie for the last place is settled the same way, on points and the table's tie-breaks.";
