@@ -358,6 +358,7 @@ export const FULL_ONLY = [
   "e2e/a-lapsed-club-is-read-only.spec.ts",
   "e2e/a-new-device-is-confirmed.spec.ts",
   "e2e/a-refusal-stays-put.spec.ts",
+  "e2e/a-round-without-a-sheet-says-tee-times-are-not-out.spec.ts",
   "e2e/a-tie-at-the-cut.spec.ts",
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",
