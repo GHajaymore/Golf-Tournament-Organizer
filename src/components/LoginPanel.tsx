@@ -500,7 +500,7 @@ export function LoginPanel({
         <input type="hidden" name="email" value={email} autoComplete="username" readOnly />
         {/* Claiming a provisioned account creates a password too, so it states
             the same rule live rather than only in a vanishing placeholder. */}
-        <Field label="Create password" boxId="claim-password" hint={passwordHint(password, { email })}>
+        <Field label="Create password" boxId="claim-password" hint={undefined}>
           <PasswordInput
             id="claim-password"
             describedBy="claim-password-hint"
