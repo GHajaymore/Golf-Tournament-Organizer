@@ -40,7 +40,7 @@ import { needsYouNow } from "@/lib/domain/needs-you-now";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { navForRole, screenName } from "@/lib/nav";
 import { hasKnockoutStage, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
-import { navFlagsOf } from "@/lib/domain/board-views";
+import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { SetupChecklist } from "@/components/SetupChecklist";

@@ -94,6 +94,7 @@ export const AREAS = {
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
       "e2e/leaderboard-views.spec.ts",
+      "e2e/leaderboard-places-and-default.spec.ts",
       "e2e/draws-and-play-offs.spec.ts",
       "e2e/knockout-opens-on-its-question.spec.ts",
       "e2e/the-draw-prints.spec.ts",
@@ -173,6 +174,9 @@ export const AREAS = {
       "e2e/round-changes-after-scores.spec.ts",
       // …and a scored round's tees drawn shut with the reason on Score entry and Tournament details (round G594-1).
       "e2e/tees-shut-once-frozen.spec.ts",
+      // QA gate 1 of #1373: "Who keeps the card" (set on this screen) on two phones — the card moves while the keeper's save is
+      // answering; the old keeper is told it follows, never "not saved" for a stored hole, and takes the card back.
+      "e2e/follower-told-the-truth.spec.ts",
     ],
     // Every scenario builds its rounds through this screen.
     scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],

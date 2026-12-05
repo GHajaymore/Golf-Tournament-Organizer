@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BOARD_VIEW_LABEL, boardRoundHref, boardViews, defaultBoardIs, navFlagsOf, viewAsked, type BoardView, type BoardViewFacts } from "../board-views";
-import { isStraightKnockout } from "../../stage-types";
+import { BOARD_VIEW_LABEL, boardFactsOf, boardRoundHref, boardViews, defaultBoardIs, navFlagsOf, viewAsked, type BoardView, type BoardViewFacts } from "../board-views";
 import { FAMILIES, FAMILY_FIXTURES } from "./tournament-facts-fixtures";
 
 /**
@@ -10,14 +9,15 @@ import { FAMILIES, FAMILY_FIXTURES } from "./tournament-facts-fixtures";
  */
 
 /** The facts of a round list, the way `leaderboard/page.tsx` asks them. `week`/`cup` say whether those boards answered. */
-function factsOf(types: string[], answered: { week?: boolean; cup?: boolean } = {}): BoardViewFacts {
+function factsOf(types: string[], answered: { week?: boolean; cup?: boolean; viewed?: string } = {}): BoardViewFacts {
   const f = navFlagsOf(types);
-  return {
-    ...f,
-    straightKnockout: isStraightKnockout(types.map((type) => ({ type }))),
+  return boardFactsOf({
+    stages: types.map((type) => ({ type })),
+    // The round the board shows is, unless a test picks another, the first.
+    viewedStageType: answered.viewed ?? types[0],
     weekReady: f.isLeague && (answered.week ?? true),
     cupReady: f.hasCup && (answered.cup ?? true),
-  };
+  });
 }
 
 /** A view is listed only when it shows something the default board does not, once, default first. Returns what is wrong, or null. */
@@ -64,6 +64,30 @@ describe("the nine families, from the state machine's own fixtures", () => {
     expect(defaultBoardIs(factsOf(["Bracket Stage"]))).toBe("bracket");
     expect(defaultBoardIs(factsOf(["Team Session", "Team Session"]))).toBe("cup");
     expect(defaultBoardIs(factsOf(["Round Robin", "Round Robin", "Round Robin"]))).toBe("board");
+  });
+});
+
+describe("which board opens: a cup, a knockout and a stroke event each open the board the rule names", () => {
+  it("a stroke event opens the table; a cup opens the cup; a straight knockout opens the draw", () => {
+    expect(defaultBoardIs(factsOf(["Stroke Play Round"]))).toBe("board");
+    expect(defaultBoardIs(factsOf(["Team Session", "Team Session"]))).toBe("cup");
+    expect(defaultBoardIs(factsOf(["Bracket Stage"]))).toBe("bracket");
+  });
+
+  it("a straight knockout viewed on a picked stroke round opens the table, and then the draw is a tab (B150 D4)", () => {
+    const f = factsOf(["Bracket Stage", "Stroke Play Round"], { viewed: "Stroke Play Round" });
+    expect(f.straightKnockout).toBe(true);
+    expect(defaultBoardIs(f)).toBe("board");
+    expect(boardViews(f)).toEqual(["board", "bracket"]);
+    // On the knockout round itself it is the draw and carries no Bracket tab.
+    const own = factsOf(["Bracket Stage", "Stroke Play Round"], { viewed: "Bracket Stage" });
+    expect(defaultBoardIs(own)).toBe("bracket");
+    expect(boardViews(own)).toEqual(["board"]);
+  });
+
+  it("a cup that has not answered opens the table, and the cup wins over a knockout in the event", () => {
+    expect(defaultBoardIs(factsOf(["Team Session"], { cup: false }))).toBe("board");
+    expect(defaultBoardIs(factsOf(["Bracket Stage", "Team Session"]))).toBe("cup");
   });
 });
 

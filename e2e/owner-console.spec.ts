@@ -142,7 +142,7 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
     await card.getByRole("button", { name: "Check AI" }).click();
     const lines = card.getByRole("status").getByRole("listitem");
     await expect(lines.first()).toBeVisible({ timeout: 30_000 });
-    const said = await innerTextsOf(lines); // not allInnerTexts: Firefox 159 crashes on it (firefox-two-worlds.ts)
+    const said = await innerTextsOf(lines); // not allInnerTexts: Firefox 159 crashes on it (firefox-two-worlds.ts; tripwire at Playwright 1.66)
     for (const job of Object.values(JOB_WORDS)) {
       const line = said.find((l) => l.startsWith(`${job}:`));
       expect(line, `no line for ${job}`).toBeTruthy();

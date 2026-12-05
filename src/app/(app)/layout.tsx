@@ -18,7 +18,7 @@ import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
 import { ShellLaunch } from "@/components/launch/ShellLaunch";
 import { launchShellFor } from "@/lib/services/launch-shell";
 import { launchBelongsToShell, launchInShell } from "@/lib/domain/launch-in-shell";
-import { navFlagsOf } from "@/lib/domain/board-views";
+import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
 import { LIFECYCLE_STEPPER_ON, lifecycleTrack, stepperShown } from "@/lib/domain/lifecycle-track";
 import { mergesShown } from "@/lib/domain/console-merges";

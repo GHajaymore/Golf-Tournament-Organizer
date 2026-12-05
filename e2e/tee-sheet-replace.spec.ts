@@ -105,7 +105,7 @@ test.describe("tee sheet replace: a league week", () => {
         const busy = picker.locator("option", { hasText: NAMES[3] });
         // An <option> has no ARIA disabled state Playwright reads, so read the real attribute the page sets
         // (not toHaveJSProperty: that reads in the main world, and Firefox 159 crashes on a second world's
-        // read of a named element; firefox-two-worlds.ts).
+        // read of a named element; firefox-two-worlds.ts; tripwire at Playwright 1.66).
         await expect(busy).toHaveAttribute("disabled", "");
         await expect(busy).toContainText("Already in Group 2.");
         await picker.selectOption({ value: ids[6] });

@@ -1172,7 +1172,7 @@ export function MoneyClient({
                   {e.payers.length > 1
                     ? `Paid by ${e.payers.map((p) => `${p.name} ${money(p.amountCents)}`).join(", ")}`
                     : e.unknownPayer
-                      ? "Paid by someone no longer in the field"
+                      ? "Paid by somebody no longer in the field"
                       : `Paid by ${e.paidByName}`}
                   {/* One separator. `splitLabel` used to return its own as
                       well, so every row on this screen read "Paid by Priya
@@ -1229,7 +1229,7 @@ export function MoneyClient({
                   on the demo tournament, 2026-09-13. */}
               {!e.canEdit && (
                 <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                  Entered by {e.createdBy || "someone else"}
+                  Entered by {e.createdBy || "somebody else"}
                 </p>
               )}
               {e.canEdit && (

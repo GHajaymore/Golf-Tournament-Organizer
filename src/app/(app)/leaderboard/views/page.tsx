@@ -4,8 +4,7 @@ import { requireState } from "@/lib/page-helpers";
 import { cupBoard } from "@/lib/services/cup";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
-import { settingsOf } from "@/lib/services/tournament";
-import { isStraightKnockout } from "@/lib/stage-types";
+import { settingsOf, withBoardRound } from "@/lib/services/tournament";
 import type { ReactNode } from "react";
 import type { Session } from "@/lib/auth";
 import type { EventState } from "@/lib/services/tournament";
@@ -18,7 +17,7 @@ import { CupView } from "@/components/boards/CupView";
 import { WeekView } from "@/components/boards/WeekView";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
-import { BOARD_VIEW_LABEL, boardViews, navFlagsOf, viewAsked, type BoardView } from "@/lib/domain/board-views";
+import { BOARD_VIEW_LABEL, boardFactsOf, boardViews, navFlagsOf, viewAsked, type BoardView } from "@/lib/domain/board-views";
 import { defaultBoard } from "../default-board";
 
 export const metadata = screenMetadata("/leaderboard");
@@ -86,12 +85,15 @@ export default async function LeaderboardViewsPage({
   const flags = navFlagsOf(loaded.stages.map((s) => s.type));
   const week = flags.isLeague ? await weekViewFor(loaded.event.id, params.round) : null;
   const cup = flags.hasCup ? await cupBoard(loaded.event.id) : null;
-  const views = boardViews({
-    ...flags,
-    straightKnockout: isStraightKnockout(loaded.stages),
-    weekReady: week !== null,
-    cupReady: cup?.ok === true,
-  });
+  const views = boardViews(
+    boardFactsOf({
+      stages: loaded.stages,
+      // The round the board shows: the picked one, or the board's own (the same `withBoardRound` the default board reads).
+      viewedStageType: withBoardRound(loaded, params.round).boardStage?.type,
+      weekReady: week !== null,
+      cupReady: cup?.ok === true,
+    }),
+  );
   const asked = viewAsked(params.view, views);
 
   let body: ReactNode;
