@@ -244,7 +244,7 @@ export type AttestBy = (typeof ATTEST_BY)[number];
 
 export const ATTEST_BY_LABEL: Record<AttestBy, string> = {
   marker: "One playing partner",
-  opponent: "Someone from the other side",
+  opponent: "Somebody from the other side",
   all: "Everyone in the match",
 };
 
