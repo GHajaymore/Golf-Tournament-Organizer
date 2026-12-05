@@ -264,6 +264,14 @@ export const COMMUNITY_VOICES = {
     groupLabel: "Association",
     blurb: "An association or group that plays together and shares the costs.",
   },
+  // Australia, New Zealand and South Africa never say "society" (#970).
+  golfGroup: {
+    label: "Golf group",
+    noun: "golf group",
+    settingsLabel: "Golf group settings",
+    groupLabel: "Golf group",
+    blurb: "A golf group that plays together regularly and shares the costs.",
+  },
 } as const satisfies Record<string, Words>;
 
 export type CommunityVoice = keyof typeof COMMUNITY_VOICES;
