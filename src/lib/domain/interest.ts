@@ -56,7 +56,7 @@ export const INTEREST_COPY = {
 
 /** The subject of the copy sent to inquiries@: sortable at a glance. */
 export function interestSubject(who: { name: string; club: string; role: string; size: string }): string {
-  return `Interest: ${who.role || "someone"} at ${who.club || "a club"}${who.size ? ` (${who.size})` : ""} – ${who.name}`;
+  return `Interest: ${who.role || "somebody"} at ${who.club || "a club"}${who.size ? ` (${who.size})` : ""} – ${who.name}`;
 }
 
 /** Who they are. Asked so the reply can be written to the right person. */
