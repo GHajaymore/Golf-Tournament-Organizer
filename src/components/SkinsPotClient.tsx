@@ -57,14 +57,17 @@ export interface SkinsView {
   /** Asked to join and not paid — not in the pot until somebody takes it. */
   pendingIds: string[];
   /**
-   * Who in the pot has left the field (B59 N2): "(withdrawn)" beside the name,
-   * kept ticked in the picker, never offered as an ask to take. Optional so a
-   * view built without it still draws.
+   * Everyone in the pot who is out of the field, and the word said beside the
+   * name — "(withdrawn)", "(disqualified)", "(waitlisted)" — exactly as the pot
+   * service sends it (`outOfThePotsField`, `whyNotPlaying`; B59 N2, N3). Kept
+   * ticked in the picker, never offered as an ask to take.
+   *
+   * The card holds NO status word of its own and works out nobody's status: it
+   * had a "(withdrawn)" fallback, a second copy of the rule that would have
+   * called a waitlisted payer withdrawn. `SkinsPotView` carries this as
+   * required, so every real pot sends it; optional here only so a hand-built
+   * view still draws (it then marks nobody).
    */
-  leftIds?: string[];
-  /** The disqualified among `leftIds`, said as such. */
-  disqualifiedIds?: string[];
-  /** The word beside each of `leftIds` (`whyNotPlaying`): "(waitlisted)" for a payer moved to the waitlist (B59 N3). */
   leftWords?: Record<string, string>;
   field: Array<{ id: string; name: string; playing: boolean }>;
   result: {
@@ -164,13 +167,12 @@ export function SkinsPotClient({
   };
   const setupRefusal = setupPressed ? setupError || error : "";
 
-  const left = new Set(view.leftIds ?? []);
-  const disqualified = new Set(view.disqualifiedIds ?? []);
-  /** A status word, not a money word: why a paid name is no longer playing. */
-  const leftWord = (id: string) => view.leftWords?.[id] ?? (disqualified.has(id) ? "(disqualified)" : "(withdrawn)");
+  /** A status word, not a money word: why a paid name is no longer playing — the pot's, never ours. */
+  const leftWords = view.leftWords ?? {};
+  const left = new Set(Object.keys(leftWords));
   const name = (id: string) => {
     const n = view.nameById[id] ?? "—";
-    return left.has(id) ? `${n} ${leftWord(id)}` : n;
+    return left.has(id) ? `${n} ${leftWords[id]}` : n;
   };
   /**
    * The picker: the field as it stands, then everyone who left it with a stake
@@ -443,7 +445,7 @@ export function SkinsPotClient({
                   <span className="dot" />
                   {f.name}
                   {f.left ? (
-                    <span className="text-muted" style={{ fontSize: 13 }}> {leftWord(f.id)}</span>
+                    <span className="text-muted" style={{ fontSize: 13 }}> {leftWords[f.id]}</span>
                   ) : (
                     !f.playing && <span className="text-muted" style={{ fontSize: 13 }}> (no card)</span>
                   )}

@@ -66,9 +66,10 @@ export interface SkinsPotView {
    * unpaid ask from one.
    */
   leftIds: string[];
-  /** The disqualified among `leftIds`, so the screen names the right one. */
-  disqualifiedIds: string[];
-  /** The word beside each of `leftIds` — "(withdrawn)", "(waitlisted)" … (`whyNotPlaying`). */
+  /**
+   * The word beside each of `leftIds` — "(withdrawn)", "(disqualified)", "(waitlisted)" (`whyNotPlaying`).
+   * REQUIRED: the card draws who is out, and why, from this alone and holds no status word of its own.
+   */
   leftWords: Record<string, string>;
   /** Everyone who could be entered, for the picker. */
   field: Array<{ id: string; name: string; playing: boolean }>;
@@ -325,8 +326,9 @@ export async function skinsPotFor(
    *
    * Separate from whose stake is in it. A withdrawn player is not asked to
    * join anything; a withdrawn player who already paid keeps their money in.
+   * Asked of `outOfThePotsField`, the pot's one answer to "in the field" (B59 N3).
    */
-  const inField = players.filter((p) => p.status === "confirmed");
+  const inField = players.filter((p) => !outOfThePotsField(p.status));
   const offered = groupIds ? inField.filter((p) => groupIds.has(p.id)) : inField;
 
   // Confirmed only. `pendingIds` is the asked-but-not-paid half, and the two
@@ -359,7 +361,6 @@ export async function skinsPotFor(
   const outOfField = players.filter((p) => potIds.has(p.id) && outOfThePotsField(p.status));
   const leftIds = outOfField.map((p) => p.id);
   const leftWords = Object.fromEntries(outOfField.map((p) => [p.id, whyNotPlaying(p.status)]));
-  const disqualifiedIds = players.filter((p) => potIds.has(p.id) && p.status === "disqualified").map((p) => p.id);
 
   /**
    * THE CARD THIS POT PLAYS FOR EACH ENTRANT — the pot's holes of their card for
@@ -427,8 +428,7 @@ export async function skinsPotFor(
     // The FIELD's lowest par, not the pot's (Rule 6.2b): a pot of players all
     // off the longer par would otherwise give none of them the stroke the
     // board gives every one, and a skin is won hole by hole.
-    field: players
-      .filter((p) => p.status === "confirmed")
+    field: inField
       .map((p) => ({ id: p.id, handicap: p.handicap, handicapType: p.handicapType, teeId: p.teeId, gender: p.gender })),
     flightTeeOf: flightTee,
     stage,
@@ -573,7 +573,7 @@ export async function skinsPotFor(
     !needsTeams(stage.format) &&
     stage.closedAt == null &&
     event.status !== "completed" &&
-    inPot.some((p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
+    inPot.some((p) => !outOfThePotsField(p.status) && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
   const unplayed = waitingToStart
     ? holeCount
     : holesUnplayedIn(
@@ -597,7 +597,6 @@ export async function skinsPotFor(
     entrantIds,
     pendingIds,
     leftIds,
-    disqualifiedIds,
     leftWords,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
     result,
