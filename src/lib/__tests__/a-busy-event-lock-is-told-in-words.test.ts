@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * B145: a busy Event lock is words, not a raw error — and an empty course list rewrites nothing it need not.
  *
  * `setEventCourses` takes `lockEventFirst` (B140). When that wait runs out (55P03), deadlocks (40P01) or the transaction
- * times out (P2028), the press answers with the redraw's own words (`REDRAW_BUSY_REFUSAL`) through `refusedIfBusy`, the one
+ * times out (P2028), the press answers in words (`VENUE_BUSY_REFUSAL` for the venue list, `REDRAW_BUSY_REFUSAL` for a redraw) through `refusedIfBusy`, the one
  * mapping. An empty list means "no courses on this event": rounds and matches that HOLD a course are detached, but rows that
  * hold none are not rewritten (`courseId: { not: null, notIn: [] }`, never `notIn: []` alone, which is every row).
  */
@@ -36,7 +36,7 @@ vi.mock("@/lib/services/round-cards", async (orig) => ({
 }));
 
 const { setEventCourses } = await import("@/app/actions/courses");
-const { REDRAW_BUSY_REFUSAL, redrawBusy } = await import("@/lib/services/round-cards");
+const { VENUE_BUSY_REFUSAL, redrawBusy } = await import("@/lib/services/round-cards");
 
 beforeEach(() => {
   calls.length = 0;
@@ -55,7 +55,7 @@ describe("a busy Event lock", () => {
     "comes back from setEventCourses as the refusal in words (%j)",
     async (err) => {
       lockFails = err;
-      expect(await setEventCourses([])).toEqual({ ok: false, error: REDRAW_BUSY_REFUSAL });
+      expect(await setEventCourses([])).toEqual({ ok: false, error: VENUE_BUSY_REFUSAL });
     },
   );
 
@@ -63,7 +63,7 @@ describe("a busy Event lock", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       lockFails = { code: "P2028", message: "Transaction already closed" };
-      expect(await setEventCourses([])).toEqual({ ok: false, error: REDRAW_BUSY_REFUSAL });
+      expect(await setEventCourses([])).toEqual({ ok: false, error: VENUE_BUSY_REFUSAL });
       expect(log).toHaveBeenCalledTimes(1);
       expect(String(log.mock.calls[0][0])).toMatch(/P2028/);
       log.mockClear();
