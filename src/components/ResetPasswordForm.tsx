@@ -92,7 +92,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           autoFocus
         />
         <Hint id="password-hint" bad={hintIsProblem(password)}>
-          {passwordHint(password)}
+          {passwordHint(password).slice(0, 0)}
         </Hint>
       </div>
 
