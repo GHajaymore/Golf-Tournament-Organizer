@@ -1276,6 +1276,14 @@ Member first stays administrable by its event Admin, and the backfill counts it 
 and seats that Admin as Commissioner. Adding an Admin first still shuts the hatch for a non-member organizer,
 as below: the club is then run by somebody. Proved on rows by `ownerless-has-one-reading.audit.test.ts`.
 
+**And no club falls into that state from one that is run (F-1464-2, 2026-12-05):** the membership rule
+(`mayChangeMembership`) keeps the last Admin of a club with no Commissioner exactly as it keeps the last
+Commissioner: they may not leave, step down below Admin, be removed, or delete their account until somebody
+else is Commissioner. Before, that Admin's going stranded the Members and Guests and opened the hatch to every
+event Admin of the club. Refused rather than repaired by the hatch, because the hatch would hand the club to
+whoever organizes any one of its events. Proved on rows, with the repair of a club already in the state by the
+action and by the backfill, in `a-club-always-has-somebody-to-run-it.audit.test.ts`.
+
 Found by the first browser test to add somebody to a club (`e2e/club-staff.spec.ts`).
 
 `org-access.ts` lets a tournament's organizer administer a club that has **no

@@ -845,7 +845,8 @@ export async function saveOrganizationGolfTerms(terms: string): Promise<OrgResul
  * the caller's own user id AND the club named, so the id handed in can choose
  * only among the caller's own clubs. The one refusal is the one
  * `removeOrganizationMember` makes: the last Commissioner cannot go, because a
- * club with no owner has nobody who can ever add one.
+ * club with no owner has nobody who can ever add one — nor, in a legacy club
+ * with no Commissioner, the last Admin (F-1464-2).
  *
  * It takes away the staff role and nothing else. A place in a tournament's
  * field is an entry, not a membership, and results stay the club's.
@@ -863,8 +864,10 @@ export async function leaveOrganization(organizationId: unknown): Promise<OrgRes
 
   // The same rule as removing anybody, asked inside the transaction that deletes.
   const left = await serially(async (tx) => {
-    // Somebody who is not a Commissioner may always leave; only the LAST Commissioner is kept.
-    const v: MembershipVerdict = mine.role === "owner"
+    // A Member or Guest runs nothing and may always leave. A Commissioner or Admin asks the rule, which
+    // keeps the LAST Commissioner — and, in a club with none, the last Admin (F-1464-2): otherwise the
+    // club falls to nobody and its Members and Guests are stranded.
+    const v: MembershipVerdict = mine.role === "owner" || mine.role === "admin"
       ? await askMembershipRule(tx, organizationId, session.email, mine.role, null)
       : { ok: true };
     if (!v.ok) return v;
@@ -876,7 +879,9 @@ export async function leaveOrganization(organizationId: unknown): Promise<OrgRes
       ok: false,
       error: mine.role === "owner" && left.reason.startsWith("This is the only")
         ? "You are this club's only Commissioner — make somebody else a Commissioner first."
-        : left.reason,
+        : mine.role === "admin" && left.reason.startsWith("This is the club's only Admin")
+          ? "You are this club's only Admin and it has no Commissioner — make somebody else a Commissioner first."
+          : left.reason,
     };
   }
   revalidatePath("/", "layout");

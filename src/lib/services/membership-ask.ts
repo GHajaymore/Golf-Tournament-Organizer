@@ -36,6 +36,7 @@ export async function askMembershipRule(
     targetCurrentRole,
     targetNewRole,
     commissionerCount,
+    adminCount: seats.filter((s) => s.role === "admin").length,
   });
   return verdict;
 }

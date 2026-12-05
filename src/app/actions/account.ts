@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { destroySession, getSession } from "@/lib/auth";
 import { accountDeletionRefusal } from "@/lib/domain/account-deletion";
-import { deleteAccountAndAccess, soleOwnedClubs } from "@/lib/services/account-deletion";
+import { deleteAccountAndAccess, lastAdminClubs, soleOwnedClubs } from "@/lib/services/account-deletion";
 
 /**
  * A person deletes their own account (2026-10-03). The rule and what it does
@@ -22,12 +22,13 @@ export async function deleteMyAccount(typedEmailInput: unknown): Promise<{ ok: f
     email: session.email,
     typedEmail,
     soleOwnerOf: await soleOwnedClubs(session.userId),
+    lastAdminOf: await lastAdminClubs(session.userId),
   });
   if (refusal) return { ok: false, error: refusal };
 
-  const stillSole = await deleteAccountAndAccess(session.userId, session.email);
-  if (stillSole.length) {
-    return { ok: false, error: accountDeletionRefusal({ email: session.email, typedEmail, soleOwnerOf: stillSole }) ?? "Try again." };
+  const left = await deleteAccountAndAccess(session.userId, session.email);
+  if (left.soleOwnerOf.length || left.lastAdminOf.length) {
+    return { ok: false, error: accountDeletionRefusal({ email: session.email, typedEmail, ...left }) ?? "Try again." };
   }
   await destroySession();
   redirect("/");

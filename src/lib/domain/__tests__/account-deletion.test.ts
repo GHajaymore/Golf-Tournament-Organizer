@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { accountDeletionRefusal } from "../account-deletion";
 
-const base = { email: "zz-me@example.invalid", typedEmail: "zz-me@example.invalid", soleOwnerOf: [] as string[] };
+const base = { email: "zz-me@example.invalid", typedEmail: "zz-me@example.invalid", soleOwnerOf: [] as string[], lastAdminOf: [] as string[] };
 
 describe("who may delete their own account", () => {
   it("anyone, typing their own email address", () => {
@@ -25,5 +25,12 @@ describe("who may delete their own account", () => {
     expect(accountDeletionRefusal({ ...base, soleOwnerOf: ["ZZ One", "ZZ Two"] })).toMatch(
       /only Commissioner of ZZ One, ZZ Two\. Give each of them another Commissioner/,
     );
+  });
+
+  it("never the last Admin of a club with no Commissioner (F-1464-2) — the same outcome by another seat", () => {
+    expect(accountDeletionRefusal({ ...base, lastAdminOf: ["ZZ Old Links"] })).toMatch(
+      /only Admin of ZZ Old Links, and it has no Commissioner\. Make somebody else its Commissioner/,
+    );
+    expect(accountDeletionRefusal({ ...base, lastAdminOf: ["ZZ One", "ZZ Two"] })).toMatch(/they have no Commissioner/);
   });
 });

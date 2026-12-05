@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { clubHasNoOwner, mayChangeMembership, mayDeleteClub } from "../membership-rule";
 import { readSource } from "../../__tests__/source";
 
-const ask = (actorRole: string | null, targetCurrentRole: string | null, targetNewRole: string | null, commissionerCount: number) =>
-  mayChangeMembership({ actorRole, targetCurrentRole, targetNewRole, commissionerCount }).ok;
+const ask = (actorRole: string | null, targetCurrentRole: string | null, targetNewRole: string | null, commissionerCount: number, adminCount = 1) =>
+  mayChangeMembership({ actorRole, targetCurrentRole, targetNewRole, commissionerCount, adminCount }).ok;
 
 describe("who may change a club's staff", () => {
   it("lets a Commissioner do anything while another Commissioner remains", () => {
@@ -35,6 +35,22 @@ describe("who may change a club's staff", () => {
   });
   it("lets an Admin appoint the first Commissioner of an ownerless club", () => {
     expect(ask("admin", "member", "owner", 0)).toBe(true);
+  });
+  // F-1464-2: a legacy club with no Commissioner is run by its Admins alone, so its last Admin is kept
+  // exactly as a last Commissioner is: not removed, not stepped down below Admin, not gone.
+  it("keeps the last Admin of a club with no Commissioner, self included", () => {
+    expect(ask("admin", "admin", null, 0, 1), "leave or be removed").toBe(false);
+    expect(ask("admin", "admin", "member", 0, 1), "step down to Member").toBe(false);
+    expect(ask("admin", "admin", "guest", 0, 1), "step down to Guest").toBe(false);
+    expect(ask("admin", "admin", "owner", 0, 1), "the way out: become its Commissioner").toBe(true);
+    expect(ask("admin", "admin", "admin", 0, 1)).toBe(true);
+  });
+  it("lets an Admin go when somebody else still runs the club (the controls)", () => {
+    expect(ask("admin", "admin", null, 0, 2), "another Admin remains").toBe(true);
+    expect(ask("admin", "admin", "member", 0, 2)).toBe(true);
+    expect(ask("admin", "admin", null, 1, 1), "a Commissioner runs it").toBe(true);
+    expect(ask("owner", "admin", "member", 1, 1)).toBe(true);
+    expect(ask("admin", "member", null, 0, 1), "a Member runs nothing and may always go").toBe(true);
   });
   it("lets only a Commissioner delete the club", () => {
     expect(mayDeleteClub("owner")).toBe(true);
