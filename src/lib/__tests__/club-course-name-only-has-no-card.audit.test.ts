@@ -21,11 +21,9 @@ const PARS = [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4];
 const SI = [7, 1, 15, 5, 11, 3, 17, 9, 13, 8, 2, 16, 6, 12, 4, 18, 10, 14];
 const zeros = new Array(18).fill(0);
 let orgId = "";
-let userId = "";
 
 beforeAll(async () => {
   const u = await prisma.user.create({ data: { email: `${MARK}-${process.pid}@example.invalid`, name: `${MARK} owner`, emailVerifiedAt: new Date() } });
-  userId = u.id;
   const o = await prisma.organization.create({
     data: { name: `${MARK} club ${process.pid}`, kind: "club", members: { create: [{ userId: u.id, role: "owner" }] } },
   });

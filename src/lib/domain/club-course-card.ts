@@ -17,12 +17,12 @@ export type ClubCardToStore =
   | { ok: true; pars: string; yards: string; strokeIndex: string; hasCard: boolean; hasIndex: boolean }
   | { ok: false; error: string };
 
+const filled = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
 const anyFilled = (values: number[], holes: number): boolean => {
   for (let i = 0; i < holes; i++) if (filled(values[i])) return true;
   return false;
 };
-
-const filled = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
 
 /** The first hole (1-based) whose box is blank, or null when every box of the card is filled. */
 function firstBlank(values: number[], holes: number): number | null {
