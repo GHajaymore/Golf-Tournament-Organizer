@@ -15,7 +15,7 @@ import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { REDRAW_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
-import { needsTeams } from "@/lib/formats";
+import { needsTeams, pairMatchWord } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { leagueMeetings, leaguePlayoffs, leagueSeason } from "@/lib/services/league";
 
@@ -344,8 +344,10 @@ export async function setLeagueSettings(input: {
 export type LeagueDrawResult =
   | {
       ok: true;
-      /** Four-balls created. */
+      /** Matches created. */
       matches: number;
+      /** What one of them is called in this round's format (`pairMatchWord`). */
+      matchWord: { one: string; many: string };
       /** The club sitting out this week, when the league is odd. */
       byeClub: string | null;
       /** The play-off round this was, or null for a season week. */
@@ -612,6 +614,7 @@ export async function drawLeagueWeek(
   return {
     ok: true,
     matches: total,
+    matchWord: pairMatchWord(stage.format),
     byeClub: clubs.find((c) => c.id === bye)?.name ?? null,
     playoff: roundName,
     unmatched: draws.reduce((n, d) => n + d.unmatched.length, 0),

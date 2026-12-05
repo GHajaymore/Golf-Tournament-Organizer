@@ -525,6 +525,25 @@ export function isKnownFormat(name: string): boolean {
 }
 
 /**
+ * WHAT ONE MATCH OF A PAIRS FORMAT IS CALLED, singular and plural: a Four-Ball
+ * round has "four-balls", a Foursomes round (and Alternate Shot, its alias)
+ * has "foursomes matches", anything else is just "match" / "matches". The
+ * ONE place that names a pairing format's match, so a league week's "drawn"
+ * line cannot say four-ball of a foursomes week.
+ */
+export function pairMatchWord(formatName: string): { one: string; many: string } {
+  const name = lookupFormat(formatName)?.name ?? "";
+  switch (SAME_GAME_AS[name] ?? name) {
+    case "Four-Ball":
+      return { one: "four-ball", many: "four-balls" };
+    case "Foursomes":
+      return { one: "foursomes match", many: "foursomes matches" };
+    default:
+      return { one: "match", many: "matches" };
+  }
+}
+
+/**
  * Resolve a format for display, falling back rather than throwing.
  *
  * The fallback is a convenience for rendering, and callers deciding anything

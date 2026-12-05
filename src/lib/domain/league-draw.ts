@@ -20,6 +20,23 @@ import { roundRobinSchedule } from "./schedule";
  * Pure: ids in, pairings out.
  */
 
+/** The line the screen prints after a week is drawn, in the round's own word for a match. */
+export function weekDrawnNote(r: {
+  matches: number;
+  matchWord: { one: string; many: string };
+  byeClub: string | null;
+  unmatched: number;
+}): string {
+  const parts = [`${r.matches} ${r.matches === 1 ? r.matchWord.one : r.matchWord.many} drawn.`];
+  if (r.byeClub) parts.push(`${r.byeClub} sits out this week.`);
+  if (r.unmatched > 0) {
+    parts.push(
+      `${r.unmatched} ${r.unmatched === 1 ? "pair has" : "pairs have"} no opponent — the other club put up fewer.`,
+    );
+  }
+  return parts.join(" ");
+}
+
 export interface LeagueWeek {
   /** The meetings this week, as [clubA, clubB]. */
   meetings: [string, string][];

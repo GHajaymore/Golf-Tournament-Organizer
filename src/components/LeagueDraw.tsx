@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { ScopeLockMark } from "@/components/ScopeLockBanner";
 import { useCaughtUp } from "@/components/useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { weekDrawnNote } from "@/lib/domain/league-draw";
 
 /**
  * DRAW THIS WEEK: which clubs meet, and pair against pair.
@@ -48,14 +49,7 @@ export function LeagueDraw({ stageId, drawn, locked }: { stageId: string; drawn:
       }
       setAsked(null);
       setAgreed({ replace: false, shortSeason: false });
-      const parts = [`${res.matches} ${res.matches === 1 ? "four-ball" : "four-balls"} drawn.`];
-      if (res.byeClub) parts.push(`${res.byeClub} sits out this week.`);
-      if (res.unmatched > 0) {
-        parts.push(
-          `${res.unmatched} ${res.unmatched === 1 ? "pair has" : "pairs have"} no opponent — the other club put up fewer.`,
-        );
-      }
-      setNote(parts.join(" "));
+      setNote(weekDrawnNote(res));
     });
   };
   const decline = () => {
