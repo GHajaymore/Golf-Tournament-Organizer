@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { pinTheLimiterClock } from "./limiter-clock";
 
@@ -26,6 +26,14 @@ type Session = { eventId: string; email: string; name: string; role: string; vie
 let session: Session | null = null;
 
 vi.mock("@/lib/auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/auth")>()), getSession: async () => session }));
+
+/** The guest's link this browser holds, or none (a guest's Turn off goes through the same route). */
+type Guest = { passId: string; version: number; playerId: string; eventId: string; name: string; status: string };
+let guestNow: Guest | null = null;
+vi.mock("@/lib/guest-auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/guest-auth")>()),
+  getGuestSession: async () => guestNow,
+}));
 
 const { POST } = await import("@/app/api/push/turn-off/route");
 const { savePushSubscription } = await import("@/app/actions/push");
@@ -77,8 +85,53 @@ function routeFetch(first?: () => Promise<void>) {
   });
 }
 
+/*
+ * Two guests' links in a throwaway zz club and event (invented names), for the guest's Turn off. Deleted in
+ * `afterAll` (the organization takes its event, players, passes and their push rows with it).
+ */
+const ORG = `${TAG} Larkfield`;
+const guests: { robin: Guest; tobin: Guest } = {} as { robin: Guest; tobin: Guest };
+
+async function guestFixture() {
+  await prisma.organization.deleteMany({ where: { name: ORG } });
+  const org = await prisma.organization.create({ data: { name: ORG, kind: "club", timeZone: "UTC" }, select: { id: true } });
+  const ev = await prisma.event.create({
+    data: {
+      name: `${TAG} Spring Outing`,
+      organizationId: org.id,
+      status: "live",
+      shape: "single",
+      format: "stroke",
+      dates: "",
+      course: "",
+      city: "",
+      address: "",
+      regDeadline: "",
+      shareToken: `${TAG}-${new Date().getTime()}`,
+    },
+    select: { id: true },
+  });
+  const link = async (name: string, seed: number): Promise<Guest> => {
+    const player = await prisma.player.create({
+      data: { eventId: ev.id, name, email: "", standing: "guest", status: "confirmed", handicap: 10, seed },
+      select: { id: true },
+    });
+    const pass = await prisma.playerPass.create({
+      data: { playerId: player.id, eventId: ev.id, lookup: `${TAG}-${name}-${seed}`, sealed: "zz-sealed" },
+      select: { id: true, version: true },
+    });
+    return { passId: pass.id, version: pass.version, playerId: player.id, eventId: ev.id, name, status: "confirmed" };
+  };
+  guests.robin = await link("Robin Vale", 1);
+  guests.tobin = await link("Tobin Quarrie", 2);
+}
+
+beforeAll(guestFixture);
+
 beforeEach(async () => {
   await prisma.pushSubscription.deleteMany({ where: { endpoint: { contains: TAG } } });
+  await prisma.playerPassPush.deleteMany({ where: { endpoint: { contains: TAG } } });
+  guestNow = null;
   session = null;
   await freshBudget(ANN);
   await freshBudget(BEA);
@@ -94,8 +147,12 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  await prisma.pushSubscription.deleteMany({ where: { endpoint: { contains: TAG } } });
-  await prisma.$disconnect();
+  try {
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: { contains: TAG } } });
+    await prisma.organization.deleteMany({ where: { name: ORG } });
+  } finally {
+    await prisma.$disconnect();
+  }
 });
 
 describe("POST /api/push/turn-off", () => {
@@ -169,6 +226,45 @@ describe("POST /api/push/turn-off", () => {
     // Control: the same caller's own Turn off, with her own keys, takes her own row.
     await press({ endpoint: E3, keys: K3 });
     expect(await rowFor(E3), "CONTROL: the caller's own Turn off with its keys deleted nothing").toBeNull();
+  });
+
+  it("(c, guest and staff) a guest's link or a staff sign-in naming another player's endpoint AND keys deletes nothing, answered as for its own phone", async () => {
+    const GE = `https://push.example.invalid/${TAG}-guest-robin`;
+    const GT = `https://push.example.invalid/${TAG}-guest-tobin`;
+    const GK = { p256dh: "gkey-robin", auth: "gauth-robin" };
+    const TK = { p256dh: "gkey-tobin", auth: "gauth-tobin" };
+    const { robin, tobin } = guests;
+    await clearRateLimit("push-device", pushDeviceBudgetKey({ email: "", guest: { passId: tobin.passId } }));
+    // Robin's link and Tobin's link each have alerts on, on their own phones.
+    await prisma.playerPassPush.create({ data: { passId: robin.passId, passVersion: robin.version, endpoint: GE, ...GK } });
+    await prisma.playerPassPush.create({ data: { passId: tobin.passId, passVersion: tobin.version, endpoint: GT, ...TK } });
+    const passRow = (passId: string, endpoint: string) => prisma.playerPassPush.findFirst({ where: { passId, endpoint } });
+
+    // Tobin's link names Robin's phone and its keys, then Ann's account phone and its keys.
+    guestNow = tobin;
+    const atRobin = await press({ endpoint: GE, keys: GK });
+    const atAnn = await press({ endpoint: E1, keys: K1 });
+    expect(await passRow(robin.passId, GE), "a guest's keys widened the delete to another link's row").not.toBeNull();
+    expect(await rowFor(E1), "a guest's Turn off took an account's row").not.toBeNull();
+    // Control, and the answer to compare: Tobin's own phone, with its own keys, goes.
+    const own = await press({ endpoint: GT, keys: TK });
+    expect(await passRow(tobin.passId, GT), "CONTROL: a guest's own Turn off with its keys deleted nothing").toBeNull();
+    const ownAnswer = { status: own.status, body: await own.json() };
+    expect(ownAnswer).toEqual({ status: 200, body: { ok: true } });
+    for (const [label, res] of [["Robin's", atRobin], ["Ann's", atAnn]] as const) {
+      expect({ status: res.status, body: await res.json() }, `naming ${label} phone was answered differently`).toEqual(ownAnswer);
+    }
+
+    // A staff sign-in (not a player of any event here) naming the same: nothing goes, the same answer.
+    guestNow = null;
+    session = { eventId: "e", email: `${TAG}.staff@example.invalid`, name: "Zz", role: "admin", viewRole: "admin" };
+    await freshBudget(session.email);
+    for (const body of [{ endpoint: GE, keys: GK }, { endpoint: E1, keys: K1 }]) {
+      const res = await press(body);
+      expect({ status: res.status, body: await res.json() }, `staff naming ${body.endpoint} was answered differently`).toEqual(ownAnswer);
+    }
+    expect(await passRow(robin.passId, GE), "a staff sign-in took a guest's row").not.toBeNull();
+    expect(await rowFor(E1), "a staff sign-in took a member's row").not.toBeNull();
   });
 
   it("keys that are not the browser's shape are not keys: the press is the old rule, the caller's own row on that endpoint", async () => {
