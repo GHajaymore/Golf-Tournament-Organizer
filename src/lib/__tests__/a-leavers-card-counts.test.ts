@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { aLeaversCardCounts } from "@/lib/domain/left-the-field";
+import { aLeaversCardCounts, outOfThePotsField, whyNotPlaying } from "@/lib/domain/left-the-field";
 
 /**
  * A LEAVER'S CARD IN A SKINS POT (B59 N2, 2026-12-05).
@@ -58,6 +58,41 @@ describe("aLeaversCardCounts", () => {
   it("disqualified: never counts, however complete (no score in the competition)", () => {
     expect(aLeaversCardCounts("disqualified", full18, 18)).toBe(false);
     expect(aLeaversCardCounts("disqualified", [], 18)).toBe(false);
+  });
+
+  it("NOT IN THE FIELD (B59 N3): waitlisted, pending, declined or an unknown status never counts, however complete", () => {
+    // A paid entrant moved to the waitlist is not in the competition (no score in it), so no card that
+    // can win or halve a skin. Fail closed: a status added later is out until somebody says otherwise.
+    for (const status of ["waitlisted", "pending", "declined", "", "some-new-status"]) {
+      expect(aLeaversCardCounts(status, full18, 18), status).toBe(false);
+      expect(aLeaversCardCounts(status, full9, 9), `${status}, nine holes`).toBe(false);
+      expect(aLeaversCardCounts(status, [], 18), `${status}, no card`).toBe(false);
+    }
+  });
+
+  it("the sweep, worked from the rule by name: counts exactly when confirmed, or withdrawn with the whole round", () => {
+    const statuses = ["confirmed", "withdrawn", "disqualified", "waitlisted", "pending", "declined"];
+    const cards: Array<[string, (number | null)[], number, boolean]> = [
+      ["whole 18", full18, 18, true],
+      ["front nine of 18", front9Only, 18, false],
+      ["none", [], 18, false],
+      ["whole 9", full9, 9, true],
+    ];
+    for (const status of statuses) {
+      for (const [label, strokes, holes, whole] of cards) {
+        const expected = status === "confirmed" || (status === "withdrawn" && whole);
+        expect(aLeaversCardCounts(status, strokes, holes), `${status}, ${label}`).toBe(expected);
+      }
+    }
+  });
+
+  it("out of the pot's field is every status but confirmed, and the word says which", () => {
+    expect(outOfThePotsField("confirmed")).toBe(false);
+    for (const s of ["withdrawn", "disqualified", "waitlisted", "pending", "declined", ""]) expect(outOfThePotsField(s), s).toBe(true);
+    expect(whyNotPlaying("withdrawn")).toBe("(withdrawn)");
+    expect(whyNotPlaying("disqualified")).toBe("(disqualified)");
+    expect(whyNotPlaying("waitlisted")).toBe("(waitlisted)");
+    expect(whyNotPlaying("pending")).toBe("(not in the field)");
   });
 
   it("the same answer for gross and net: handicaps are not an argument", () => {

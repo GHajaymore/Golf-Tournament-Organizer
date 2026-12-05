@@ -157,12 +157,17 @@ export async function skinsBoard(
      * off at the turn won a skin on the pot and not on the board. One rule asked
      * by both readers, so the board names the winner the money pays.
      *
-     * The field and those who LEFT it, never every row: a waitlisted, pending
-     * or declined entry can hold a card (a manual count forced past the field
-     * keeps it) and is not in the competition at all.
+     * EVERY row, and the rule alone says whose card counts (B59 N3). A
+     * waitlisted, pending or declined entry can hold a card (a manual count
+     * forced past the field keeps it) and is not in the competition at all —
+     * `aLeaversCardCounts` refuses every status but confirmed and a withdrawn
+     * player's whole card. This query used to narrow to the field and its
+     * leavers itself: a second copy of the rule, which agreed with the board
+     * while the pot (reading its paid entrants) still played a waitlisted
+     * payer's card. One rule, asked here and in `skinsPotFor`, and nowhere else.
      */
     prisma.player.findMany({
-      where: { eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
+      where: { eventId },
       select: { id: true, name: true, handicap: true, status: true },
     }),
     playingHandicapFor(eventId, stageId),

@@ -687,7 +687,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           "Set the **Buy-in** and **Holes** (full round, front or back nine), then [[Save]].",
           "Mark who has paid in ([[Change]], then [[Save who paid in]], or [[Everyone with a card]]). Players who tapped “I'm in” appear under **Asked to join** — press [[‹Name› — take £X]] once you have their money.",
           "The pot shows its arithmetic and says **Provisional** until every hole is in. **Settling up** lists the payments.",
-          "Withdraw after paying in and the stake stays in the pot, marked **(withdrawn)** — untick them under [[Change]] only if you hand the money back; a round they did not finish wins no skins.",
+          "Withdraw after paying in — or be moved to the waitlist — and the stake stays in the pot, marked **(withdrawn)** or **(waitlisted)**: untick them under [[Change]] only if you hand the money back. A round they did not finish wins no skins, and a waitlisted player's card wins none at all.",
         ],
       },
       { kind: "h", text: "Side games and group games" },

@@ -61,7 +61,7 @@ const card = (over: Record<string, unknown> = {}) =>
 
 describe("a withdrawn player in the skins pot", () => {
   it("is named '(withdrawn)' on the In the pot line and in the table, and still counted in", () => {
-    const html = card({ leftIds: ["cat"] });
+    const html = card({ leftWords: { cat: "(withdrawn)" } });
     expect(html).toContain("In the pot — 2 players");
     expect(html, "the names line").toContain("zz-Ann Example, zz-Cat Example (withdrawn)");
     expect(html, "the table row").toMatch(/<td>zz-Cat Example \(withdrawn\)<\/td>/);
@@ -73,18 +73,25 @@ describe("a withdrawn player in the skins pot", () => {
   });
 
   it("a disqualified one is named as such, not as withdrawn", () => {
-    const html = card({ leftIds: ["cat"], disqualifiedIds: ["cat"] });
+    const html = card({ leftWords: { cat: "(disqualified)" } });
     expect(html).toContain("zz-Cat Example (disqualified)");
     expect(html).not.toContain("(withdrawn)");
   });
 
+  it("a payer moved to the waitlist is named '(waitlisted)', the word the pot sends (B59 N3)", () => {
+    const html = card({ leftWords: { cat: "(waitlisted)" } });
+    expect(html, "the names line").toContain("zz-Ann Example, zz-Cat Example (waitlisted)");
+    expect(html, "the table row").toMatch(/<td>zz-Cat Example \(waitlisted\)<\/td>/);
+    expect(html, "a waitlisted payer was called withdrawn").not.toContain("(withdrawn)");
+  });
+
   it("an unpaid ask from somebody who has left is not offered to take", () => {
-    const html = card({ pendingIds: ["fay", "eve"], leftIds: ["cat", "fay"] });
+    const html = card({ pendingIds: ["fay", "eve"], leftWords: { cat: "(withdrawn)", fay: "(withdrawn)" } });
     expect(html, "CONTROL: an ask from a player still in the field is offered").toMatch(/zz-Eve Example — take \$10\.00/);
     expect(html, "a withdrawn player's ask was offered as money to take").not.toContain("zz-Fay Example — take");
   });
 
   it("and with every ask from somebody who has left, the Asked to join block is not drawn at all", () => {
-    expect(card({ pendingIds: ["fay"], leftIds: ["fay"] })).not.toContain("Asked to join");
+    expect(card({ pendingIds: ["fay"], leftWords: { fay: "(withdrawn)" } })).not.toContain("Asked to join");
   });
 });

@@ -17,7 +17,7 @@ import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { money } from "@/lib/domain/money-format";
 import { isMatch } from "@/lib/tournament-shape";
 import { currencyForEvent } from "@/lib/services/organization";
-import { hasLeftTheField, LEFT_THE_FIELD, LEAVERS_ASK_REFUSED } from "@/lib/domain/left-the-field";
+import { outOfThePotsField, LEAVERS_ASK_REFUSED } from "@/lib/domain/left-the-field";
 
 /**
  * The skins pot on a league round.
@@ -247,12 +247,17 @@ export async function setSkinsEntrants(
     select: { playerId: true },
   });
   const alreadyIn = new Set(paidBefore.map((e) => e.playerId));
+  //
+  // AND A PAYER MOVED TO THE WAITLIST (B59 N3): the same, through
+  // `outOfThePotsField`. This read the field and its leavers only, so a paid
+  // entrant later moved to the waitlist rode along in the picker unseen and
+  // "Save who paid in" deleted their stake — a refund nobody recorded.
   const valid = await prisma.player.findMany({
-    where: { id: { in: [...new Set(playerIds)] }, eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
+    where: { id: { in: [...new Set(playerIds)] }, eventId },
     select: { id: true, status: true },
   });
-  const keptLeavers = new Set(valid.filter((p) => hasLeftTheField(p.status) && alreadyIn.has(p.id)).map((p) => p.id));
-  let ids = valid.filter((p) => p.status === "confirmed" || keptLeavers.has(p.id)).map((p) => p.id);
+  const keptLeavers = new Set(valid.filter((p) => outOfThePotsField(p.status) && alreadyIn.has(p.id)).map((p) => p.id));
+  let ids = valid.filter((p) => !outOfThePotsField(p.status) || keptLeavers.has(p.id)).map((p) => p.id);
 
   /**
    * And for a FOURBALL's pot, only that fourball.
@@ -581,7 +586,7 @@ export async function confirmSkinsEntry(
    * close. A stake already taken stays (re-taking it changes nothing), and
    * un-taking one — money handed back — is always allowed.
    */
-  if (paid && !entry.confirmed && hasLeftTheField(entry.player.status)) {
+  if (paid && !entry.confirmed && outOfThePotsField(entry.player.status)) {
     return { ok: false, error: LEAVERS_ASK_REFUSED };
   }
 
