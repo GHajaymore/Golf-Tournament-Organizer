@@ -351,6 +351,7 @@ export const FULL_ONLY = [
   "e2e/a-tie-at-the-cut.spec.ts",
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",
+  "e2e/signed-out-says-what-alerts-remain.spec.ts",
   "e2e/an-address-is-proved.spec.ts",
   // An archived tournament's console, read-only in one place: the layout's wrapper, on every screen.
   "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts",
