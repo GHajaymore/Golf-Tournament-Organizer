@@ -308,6 +308,40 @@ describe("the public skins board asks the pot's card rule, so the two name the s
     expect(board.outcome.holes.find((h) => h.hole === 1)?.playerId, "the board dropped a returned card").toBe(c.id.cat);
   });
 
+  it("finished, then withdrew, NET: the board prices Cat's card off her own handicap, as the pot does", async () => {
+    /**
+     * By hand, from the B-net set-up: Cat plays 9 (a stroke on SI 1-9 = holes 1-9) and returns a
+     * whole card, par everywhere but a birdie on the 1st. Net: hole 1 Cat 2 against 4s, holes 2-9
+     * Cat 3 against 4s — she wins all nine outright, 9 skins. Holes 10-11 tie and carry; Ann's
+     * birdie on 12 takes 3. Holes 13-18 tie: 6 unclaimed, 12 claimed. $40 by 9:3 = $30 and $10:
+     * Cat +$20.00, Ann $0.00, Bea and Dan -$10.00.
+     */
+    const c = await makeCase("board-finished-net", { net: true, cat: card([1]), ann: card([12]), closed: true });
+    const [pot, board] = await Promise.all([potOf(c, true), skinsBoard(c.eventId, c.stageId, 18, true, SI)]);
+    expect(shareOf(pot, c.id.cat)).toMatchObject({ skins: 9, netCents: 2000 });
+    expect(shareOf(pot, c.id.ann)).toMatchObject({ skins: 3, netCents: 0 });
+    expect(shareOf(pot, c.id.bea)?.netCents).toBe(-1000);
+    expect(shareOf(pot, c.id.dan)?.netCents).toBe(-1000);
+    expect(holesOf(board.outcome.holes), "the board priced the leaver's card differently from the pot").toEqual(holesOf(pot?.holes ?? []));
+    expect(board.outcome.standings.find((s) => s.playerId === c.id.cat)?.skins).toBe(9);
+  });
+
+  it("a waitlisted or pending row's card is on neither the board nor the pot, however good", async () => {
+    const c = await makeCase("board-waitlist", { net: false, cat: card([1]), ann: card([12]), closed: true });
+    // Rows outside the competition that hold a card (a manual count forced past the field keeps one):
+    // each eagles a hole that would otherwise carry, so counting either would change who wins.
+    for (const [who, status, hole] of [["gil", "waitlisted", 5], ["hal", "pending", 7]] as const) {
+      const p = await prisma.player.create({
+        data: { eventId: c.eventId, name: `${TAG} ${who}`, email: `${tag}.board-waitlist.${who}@example.invalid`, handicap: 0, seed: 20, status },
+      });
+      const strokes = card().map((s, i) => (i + 1 === hole ? 2 : s));
+      await prisma.scorecard.create({ data: { eventId: c.eventId, stageId: c.stageId, playerId: p.id, strokes: JSON.stringify(strokes), status: "entered" } });
+    }
+    const [pot, board] = await Promise.all([potOf(c, false), skinsBoard(c.eventId, c.stageId, 18, false, SI)]);
+    expect(holesOf(board.outcome.holes), "the board counted a card from outside the competition").toEqual(holesOf(pot?.holes ?? []));
+    expect(board.outcome.holes.find((h) => h.hole === 12)).toMatchObject({ playerId: c.id.ann, value: 11 });
+  });
+
   it("B, walked off at the turn: neither the board nor the pot counts the card", async () => {
     const c = await makeCase("board-b", { net: false, cat: card([1], 9), ann: card([12]), closed: true });
     const [pot, board] = await Promise.all([potOf(c, false), skinsBoard(c.eventId, c.stageId, 18, false, SI)]);
