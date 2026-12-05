@@ -88,7 +88,7 @@ test("a request to join is on the access screen, and fits", async ({ page }) => 
 test.describe("@redesign", () => {
   test.use({ storageState: undefined });
 
-  test("an event Admin who is not club staff adds a helper on 'On this event', and the club's own staff stay read-only", async ({ browser, baseURL }, testInfo) => {
+  test("an event Admin who is not club staff adds a helper on 'On this event', and is shown none of the club's staff, requests or namesakes", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(240_000);
     const errors: string[] = [];
     const mark = `zz-r7access-${testInfo.project.name}`;
@@ -96,10 +96,26 @@ test.describe("@redesign", () => {
     const device = testInfo.project.use;
     const helperEmail = `${mark}-helper@example.invalid`;
     const helperName = "Robin Helper";
+    const applicantEmail = `${mark}-applicant@example.invalid`;
+    const applicantNote = "I would run the Thursday draw";
+    const namesakeName = `${mark} Namesake Society`;
+    const otherPlayerEmail = `${mark}-otherplayer@example.invalid`;
+    const otherEventName = "Autumn Scramble Cup";
     const admin = await browser.newContext({ ...device, baseURL, storageState: undefined });
     const helper = await browser.newContext({ ...device, baseURL, storageState: undefined });
+    const boss = await browser.newContext({ ...device, baseURL, storageState: undefined });
     try {
       const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
+      // What the club holds that a visiting event Admin must not be shown: a request to join, a club of the same
+      // name nearby, and a second tournament with somebody on it.
+      const applicant = await prisma.user.create({ data: { email: applicantEmail, name: "Ash Applicant", password: "x:unusable" } });
+      await prisma.joinRequest.create({ data: { organizationId: club.orgId, userId: applicant.id, note: applicantNote } });
+      const namesake = await prisma.organization.create({ data: { name: namesakeName, kind: "club", city: "Zzville" } });
+      await prisma.namesakeNotice.create({
+        data: { organizationId: club.orgId, newOrganizationId: namesake.id, name: namesakeName, town: "Zzville", byName: "Sam Founder" },
+      });
+      const { event: other } = await makeEvent(club, otherEventName, { stages: [{}] });
+      await prisma.account.create({ data: { eventId: other.id, email: otherPlayerEmail, name: "Pat Otherplayer", role: "player" } });
       // The set-up: somebody who runs THIS tournament and holds no seat at the club.
       const adminUser = await prisma.user.create({
         data: { email: `${mark}-admin@example.invalid`, name: "Quinn Eventadmin", password: "x:unusable", emailVerifiedAt: new Date() },
@@ -141,10 +157,52 @@ test.describe("@redesign", () => {
       await expect(events.locator("tr", { hasText: helperEmail }), "the helper is not listed after a reload").toBeVisible();
       expect(await registration(), "an assistant just added cannot open the console").toBe("/registration");
 
-      // ── the club's own staff are read-only to somebody who is not on them ──
+      // ── the club's own people are not shown to somebody who is not on its staff (B185, S-O1) ──
+      // CONTROL FIRST: the club's Commissioner, on the same screen, is shown every one of them. Without it the
+      // absences below would prove nothing (a page that failed to draw them would pass).
+      await signInWith(boss, baseURL!, club.session, event.id);
+      const bossDesk = await boss.newPage();
+      watchPageErrors(bossDesk, errors, "commissioner");
+      await openStaffAndAccess(bossDesk);
+      const bossStaff = await openAccessSection(bossDesk, "club");
+      await expect(bossStaff, "CONTROL: the Commissioner does not see the applicant").toContainText(applicantEmail);
+      await expect(bossStaff, "CONTROL: the Commissioner does not see the applicant's note").toContainText(applicantNote);
+      await expect(bossStaff, "CONTROL: the Commissioner does not see the namesake").toContainText(namesakeName);
+      await expect(bossStaff, "CONTROL: the Commissioner does not see the other tournament's player").toContainText(otherPlayerEmail);
+      await expect(bossStaff, "CONTROL: the Commissioner does not see the other tournament").toContainText(otherEventName);
+      await expect(bossDesk.getByRole("tab", { name: /^Staff & access \(\d+ waiting\)/ }), "CONTROL: the tab does not count who waits").toBeVisible();
+      const bossHtml = await bossDesk.content();
+      for (const secret of [applicantEmail, applicantNote, namesakeName, otherPlayerEmail, otherEventName]) {
+        expect(bossHtml, `CONTROL: the Commissioner's document lacks ${secret}`).toContain(secret);
+      }
+
+      // The event Admin: reload, look again. The sentence is in view; nobody of the club's is, in what is drawn or in
+      // the whole delivered document (`content()`, the payload too).
+      await desk.reload();
+      await openStaffAndAccess(desk);
       const clubStaff = await openAccessSection(desk, "club");
-      await expect(clubStaff.getByText("Only a Commissioner or Admin can manage staff."), "the read-only reason is not said beside the button").toBeVisible();
-      await expect(clubStaff.getByRole("button", { name: "Add staff" }), "an event Admin can press Add staff").toBeDisabled();
+      await expect(clubStaff.getByText("The club's staff list is for its Commissioner and Admins."), "the reason is not said where the list would be").toBeVisible();
+      await expect(clubStaff.getByRole("button", { name: "Add staff" }), "an event Admin is offered Add staff").toHaveCount(0);
+      await expect(desk.getByRole("tab", { name: /^Staff & access$/ }), "the tab counts people waiting at the club").toBeVisible();
+      const deskHtml = await desk.content();
+      for (const secret of [club.mark + "-secretary@example.invalid", applicantEmail, applicantNote, namesakeName, otherPlayerEmail, otherEventName]) {
+        expect(deskHtml, `the event Admin's document carries ${secret}`).not.toContain(secret);
+      }
+
+      // The same, with the redesign off: the plain address, and the helpers still managed on /access.
+      await desk.goto("/organization#access");
+      await desk.locator("h1").first().waitFor({ state: "visible" });
+      await openSettingsTab(desk, "Staff & access");
+      await expect(desk.getByText("The club's staff list is for its Commissioner and Admins."), "key off: the reason is not said").toBeVisible();
+      const plainHtml = await desk.content();
+      for (const secret of [club.mark + "-secretary@example.invalid", applicantEmail, applicantNote, namesakeName, otherPlayerEmail, otherEventName]) {
+        expect(plainHtml, `key off: the event Admin's document carries ${secret}`).not.toContain(secret);
+      }
+      await desk.goto("/access");
+      await expect(
+        desk.locator(".card", { has: desk.locator(".card-title", { hasText: "Add account" }) }).last(),
+        "key off: /access no longer manages the event's helpers",
+      ).toBeVisible();
 
       // ── the helper is not let into Club settings, and is told where they land ─
       await theirs.goto(consoleUrl("/organization#access", "build"));
@@ -154,7 +212,7 @@ test.describe("@redesign", () => {
 
       expect(errors, "a screen threw").toEqual([]);
     } finally {
-      await closeAll(admin, helper);
+      await closeAll(admin, helper, boss);
       await dropClub(mark);
     }
   });
