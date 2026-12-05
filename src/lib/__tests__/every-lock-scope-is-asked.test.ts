@@ -148,17 +148,28 @@ const ASKS: Site[] = [
   { file: "money-setup.ts", name: "setPotEntryMode", scope: "money" },
 ];
 
+/**
+ * THE CUP'S DAY, SHUT ONLY BY COMPLETION (B56). The lineup and the points are the day's work, so the LAUNCH lock must
+ * never reach them (the afternoon foursomes are named at lunch, a point is awarded as it is won); but once the committee
+ * completes the cup its result is final (Rule 20.2e), so each asks the `cup` scope COMPLETION-ONLY — `refuseIfCompleted`,
+ * the league's reading — returns the refusal, and asks before it reads or writes a row. Reopen is the way out. Behaviour
+ * against real rows: `a-completed-cup-keeps-its-points.audit.test.ts`.
+ */
+const COMPLETION_ASKS: (Site & { what: string })[] = [
+  { file: "cup.ts", name: "addCupMatch", scope: "cup", what: "add a match" },
+  { file: "cup.ts", name: "removeCupMatch", scope: "cup", what: "remove a match" },
+  { file: "cup.ts", name: "publishCupLineup", scope: "cup", what: "announce a lineup" },
+  { file: "cup.ts", name: "hideCupLineup", scope: "cup", what: "take a lineup back" },
+  { file: "cup.ts", name: "addCupPoint", scope: "cup", what: "add a point" },
+  { file: "cup.ts", name: "awardCupPoint", scope: "cup", what: "award a point" },
+  { file: "cup.ts", name: "removeCupPoint", scope: "cup", what: "remove a point" },
+];
+const FIRST_READ = /prisma\.\w+\.(findFirst|findMany|findUnique|count)\(/;
+
 const OPEN: Record<string, { file: string; why: string }> = {
-  // The cup's day: the afternoon foursomes are named at lunch, points are awarded as they are won.
-  nameCupSession: { file: "cup.ts", why: "a session's name is the captains' to settle on the day" },
-  addCupMatch: { file: "cup.ts", why: "the lineup is the day's work" },
-  publishCupLineup: { file: "cup.ts", why: "the lineup is the day's work" },
-  hideCupLineup: { file: "cup.ts", why: "the lineup is the day's work" },
-  removeCupMatch: { file: "cup.ts", why: "the lineup is the day's work (refused itself once a shot is recorded)" },
-  addCupPoint: { file: "cup.ts", why: "points are the day's work" },
-  awardCupPoint: { file: "cup.ts", why: "points are the day's work" },
-  removeCupPoint: { file: "cup.ts", why: "points are the day's work" },
-  saveReportRecap: { file: "cup.ts", why: "the report's words are written after the last match" },
+  // The cup's labels: neither moves a point, so a completed cup's are still the committee's to word (B56).
+  nameCupSession: { file: "cup.ts", why: "a session's name is a label the captains settle on the day, and it moves no point" },
+  saveReportRecap: { file: "cup.ts", why: "the report's words are written after the last match, once the cup is completed" },
   // The ledger: settled after the result is final.
   setPrizeWinner: { file: "tournament.ts", why: "awarding a prize is done once the result is final" },
   setContestEntrants: { file: "contests.ts", why: "who is in a pot is the ledger's" },
@@ -199,9 +210,35 @@ describe("money and the cup: which side each action is on (PR L)", () => {
     });
   }
 
+  for (const s of COMPLETION_ASKS) {
+    it(`${s.name} asks the ${s.scope} lock COMPLETION-ONLY ("${s.what}"), returns it, and before it reads or writes a row`, () => {
+      const b = body(s.file, s.name);
+      expect(b, `${s.name} does not ask refuseIfCompleted(eventId, "${s.scope}", "${s.what}") and return it`).toMatch(
+        new RegExp(`const locked = await refuseIfCompleted\\(eventId, "${s.scope}", "${s.what}"\\);\\s*if \\(locked\\) return locked;`),
+      );
+      const asked = b.indexOf("refuseIfCompleted(");
+      const read = b.search(FIRST_READ);
+      const write = b.search(FIRST_WRITE);
+      if (read > -1) expect(asked, `${s.name} reads a row before it asks the lock`).toBeLessThan(read);
+      if (write > -1) expect(asked, `${s.name} writes before it asks the lock`).toBeLessThan(write);
+      // Never the launch lock: the lineup and the points are the day's work, and a live cup must take them.
+      expect(b, `${s.name} asks the launch-held lock, which would refuse a live cup`).not.toMatch(/refuseIfLocked\(/);
+      expect(s.what).not.toMatch(/\bbet/i);
+    });
+  }
+
+  it("CONTROL: the completion sweep goes red when an action stops asking (awardCupPoint without its refusal)", () => {
+    const src = sources["cup.ts"];
+    const at = src.indexOf("export async function awardCupPoint(");
+    const without = src.slice(0, at) + src.slice(at).replace(/const locked = await refuseIfCompleted\(eventId, "cup", "award a point"\);\s*if \(locked\) return locked;/, "");
+    expect(without).not.toBe(src);
+    const b = without.slice(without.indexOf("export async function awardCupPoint("), without.indexOf("export ", without.indexOf("export async function awardCupPoint(") + 1));
+    expect(b).not.toMatch(/refuseIfCompleted\(/);
+  });
+
   for (const [name, o] of Object.entries(OPEN)) {
     it(`${name} asks no lock: ${o.why}`, () => {
-      expect(body(o.file, name), `${name} asks a lock; it is the ledger's / the day's`).not.toMatch(/refuseIfLocked\(/);
+      expect(body(o.file, name), `${name} asks a lock; it is the ledger's / the day's`).not.toMatch(/refuseIfLocked\(|refuseIfCompleted\(/);
     });
   }
 
@@ -219,11 +256,12 @@ describe("money and the cup: which side each action is on (PR L)", () => {
   });
 
   it("every exported action of the money and cup files is classified, once", () => {
-    const classified = new Set([...ASKS.map((s) => s.name), "setSkinsEntrants", ...Object.keys(OPEN)]);
+    const named = [...ASKS.map((s) => s.name), ...COMPLETION_ASKS.map((s) => s.name), ...Object.keys(OPEN)];
+    const classified = new Set([...named, "setSkinsEntrants"]);
     const missing: string[] = [];
     for (const f of CLASSIFIED_FILES) for (const n of exportsOf(f)) if (!classified.has(n)) missing.push(`${f}: ${n}`);
-    expect(missing, "an action in a money or cup file with no side: add it to ASKS or OPEN with its reason").toEqual([]);
-    expect(ASKS.length + Object.keys(OPEN).length).toBe(new Set([...ASKS.map((s) => s.name), ...Object.keys(OPEN)]).size);
+    expect(missing, "an action in a money or cup file with no side: add it to ASKS, COMPLETION_ASKS or OPEN with its reason").toEqual([]);
+    expect(named.length, "an action is on two sides").toBe(new Set(named).size);
   });
 
   it("CONTROL: the classification sees the files' actions (so 'nothing missing' is not 'nothing read')", () => {
@@ -248,6 +286,17 @@ describe("the screens hand their controls the lock the actions ask (PR L)", () =
     expect(page).toMatch(/<CupLineup[\s\S]*?locked=\{settingsLocked\}/);
   });
 
+  it("a completed cup's lineup and points are handed the cup lock read completion-only, on both screens that draw them (B56)", () => {
+    const page = readSource("src", "app", "(app)", "cup", "page.tsx");
+    expect(page).toMatch(/const dayLock = isStaff \? await completionLockFor\(session\.eventId, "cup"\) : null;/);
+    expect(page).toMatch(/<CupLineup [^>]*dayLock=\{dayLock\}/);
+    expect(page).toMatch(/<CupOtherPoints[\s\S]*?locked=\{dayLock !== null\}\s*lockWhy=\{dayLock\}/);
+    const tee = readSource("src", "app", "(app)", "foursomes", "page.tsx");
+    expect(tee).toMatch(/const dayLock = await completionLockFor\(session\.eventId, "cup"\);\s*return <CupLineup [^>]*dayLock=\{dayLock\}/);
+    // Never the launch-held lock for these: a live cup's lineup is the day's work.
+    expect(page).not.toMatch(/dayLock = [^;]*(scopeLockFor|screenLocksFor)/);
+  });
+
   it("every screen that draws a money definition reads the money lock and hands it over", () => {
     const prizes = readSource("src", "app", "(app)", "prizes", "page.tsx");
     expect(prizes).toMatch(/screenLocksFor\(session\.eventId, \["money"\]\)/);
@@ -266,7 +315,7 @@ describe("the screens hand their controls the lock the actions ask (PR L)", () =
   });
 
   it("a refusal is said where the press was: role=alert, brought into view (rule 3)", () => {
-    for (const f of ["CupTeams", "CupLineup", "PrizesClient", "ContestsClient", "SkinsPotClient", "SideBetStart", "MoneySetup", "BracketFlights"]) {
+    for (const f of ["CupTeams", "CupLineup", "CupOtherPoints", "PrizesClient", "ContestsClient", "SkinsPotClient", "SideBetStart", "MoneySetup", "BracketFlights"]) {
       const src = readSource("src", "components", `${f}.tsx`);
       const alerts = src.match(/<p\b[^>]*role="alert"[^>]*>/g) ?? [];
       expect(alerts.length, `${f} says no refusal`).toBeGreaterThan(0);
