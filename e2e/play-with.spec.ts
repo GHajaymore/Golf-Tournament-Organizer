@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { pageLive } from "./live";
 import { seedOrganizer, teardownOrganizer, medalEmail, memberSession, ORGANIZER_EMAIL } from "./organizer-fixture.mjs";
 import { expectLaunched } from "./end-early";
 
@@ -80,10 +81,12 @@ async function open(page: Page, path: string) {
       break;
     } catch (e) {
       if (attempt >= 2 || !/interrupted by another navigation|NS_BINDING_ABORTED/.test(String(e))) throw e;
-      await page.waitForLoadState("networkidle").catch(() => {});
+      // The redraw that interrupted it has its document loaded before the address is asked for again.
+      await page.waitForLoadState("load").catch(() => {});
     }
   }
-  await page.waitForLoadState("networkidle");
+  // Every caller reads or presses next: the screen is the page's script's first.
+  await pageLive(page, path);
 }
 
 /** A member's Today, with what is folded under its "More" opened: the playing-partners card lives there. */

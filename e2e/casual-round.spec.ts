@@ -507,8 +507,10 @@ test.describe("a casual round at the course", () => {
     }).toPass({ timeout: 20_000 });
     // Take the skins back off, so the figures below are the two games'.
     await page.getByLabel(/Buy-in/).fill("0");
+    // The save's answer, not a quiet network: the next step leaves the page.
+    const saved = page.waitForResponse((r) => !!r.request().headers()["next-action"], { timeout: 20_000 });
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.waitForLoadState("networkidle");
+    expect((await saved).ok(), "the skins buy-in of 0 was not saved").toBe(true);
 
     await scoreHoles(page, (hole, card) =>
       hole === 1 && card === 0 ? -1 : (card === 2 && (hole === 5 || hole === 6)) || (card === 3 && (hole === 7 || hole === 8)) ? 1 : 0,

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import { createHmac } from "node:crypto";
 import { signedInNow } from "../../scripts/session-cookie.mjs";
+import { waitForLiveScreen } from "../live-screen.mjs";
 
 // THE SCENARIO TOURNAMENTS' SHARED KIT — the club, the course, the invented
 // members and their cards, for the eleven tournaments beside this file.
@@ -166,7 +167,8 @@ export async function seed() {
  */
 export async function createTournament(page, name, shape, ownerEmail = CLUB_EMAIL, plan = "club") {
   await page.goto(`/choose?bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  // Which form the club is offered is asked of a screen that has arrived and is live, never of one half-drawn.
+  await waitForLiveScreen(page, "/choose");
   const first = page.getByLabel("Tournament name");
   if (await first.count()) {
     await first.fill(name);
@@ -174,7 +176,7 @@ export async function createTournament(page, name, shape, ownerEmail = CLUB_EMAI
     await page.getByRole("button", { name: "Create tournament" }).click();
   } else {
     await page.goto(`/tournaments?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await waitForLiveScreen(page, "/tournaments");
     await page.getByLabel("Create a new tournament").fill(name);
     const how = page.getByLabel("How is it played?");
     if (await how.count()) await how.selectOption({ label: shape });

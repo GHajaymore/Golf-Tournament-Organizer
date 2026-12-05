@@ -4,6 +4,7 @@ import { consoleScreens, playerScreens } from "./routes";
 import { overflowing } from "./overflow";
 import { watchPageErrors } from "./page-errors";
 import { labelsForTheWrongThing } from "./labels";
+import { pageLive } from "./live";
 // The club with eleven tournaments in eleven states — see its own header.
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { PrismaClient } from "@prisma/client";
@@ -139,7 +140,9 @@ async function look(
   try {
     const res = await page.goto(`${path}${path.includes("?") ? "&" : "?"}walk=${Date.now()}`, { waitUntil: "domcontentloaded" });
     status = res?.status() ?? 0;
-    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+    // Looked at once the page's script has the screen (a request failing meanwhile is still heard); one that never
+    // goes live is a finding of its own.
+    await pageLive(page, where, 15_000).catch((e) => findings.push({ where, what: `never went live: ${String(e).slice(0, 120)}` }));
   } catch (e) {
     findings.push({ where, what: `did not load: ${String(e).slice(0, 120)}` });
     page.off("response", onResponse);
@@ -244,7 +247,7 @@ test("the secretary can open every console screen on every tournament the club h
     // address elsewhere (the week sheet on a tournament with no rounds), and
     // is still opened so that it cannot answer with an error.
     await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await expect(page.locator("aside.app-sidebar a[href]").first(), "the dashboard has not drawn its menu").toBeAttached();
     const offered = new Set(
       await page.locator("aside.app-sidebar a[href]").evaluateAll((links) =>
         links.map((a) => new URL((a as HTMLAnchorElement).href).pathname),
@@ -298,7 +301,8 @@ test("a member can open every player screen on every tournament the club has", a
   // Without it, "no other member's address was sent" is also what a check
   // reading nothing would say.
   await page.goto("/account");
-  await page.waitForLoadState("networkidle").catch(() => {});
+  // The whole document has arrived, so what was sent is all in what is read.
+  await page.waitForLoadState("load");
   const sawOwnAddress = (await page.content()).toLowerCase().includes(club.player.email.toLowerCase());
   expect(sawOwnAddress, "the account page did not carry the member's own address — the address check is reading nothing").toBe(true);
   for (const e of errors) findings.push({ where: "member", what: `threw in the browser: ${e.slice(0, 200)}` });

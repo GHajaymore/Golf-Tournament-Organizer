@@ -59,7 +59,6 @@ async function sharpWholeStill(page: import("@playwright/test").Page) {
     await page.evaluate((top) => window.scrollTo(0, top), y);
     await page.waitForTimeout(60);
   }
-  await page.waitForLoadState("networkidle");
   // Arrived, or failed to: `complete` is true of both, and a picture that failed has no width and is counted out.
   await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLImageElement>(".thq img")).every((img) => img.complete), null, { timeout: 15_000 }).catch(() => {});
   await page.waitForTimeout(600);
@@ -398,7 +397,8 @@ test.describe("the colours board under a finger", () => {
  */
 test("the page ends where its footer ends", async ({ page }) => {
   await page.goto("/");
-  await page.waitForLoadState("networkidle");
+  // Its script has made the page as tall as it gets (the story becomes a track); the end is asked after that.
+  await landingSettled(page);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(400);
   /**
@@ -432,7 +432,6 @@ test("the page ends where its footer ends", async ({ page }) => {
 test("a phone's bottom bar is up only mid-page, and unreachable when it is down", async ({ page }) => {
   const dock = page.locator("#dock");
   await page.goto("/");
-  await page.waitForLoadState("networkidle");
   test.skip((page.viewportSize()?.width ?? 0) >= 900, "the bar is a phone's; a laptop keeps the header's buttons");
 
   const state = () =>

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { controlLive, pageLive } from "./live";
 import { seedDoorsClub, removeDoorsClub, groupLink } from "./doors-fixture";
 
 /**
@@ -77,15 +78,14 @@ test("the secretary suspends play; an open phone, a phone opened later and the p
     await expect(board.getByRole("heading", { level: 1, name: eventName }), "the public board has not drawn the tournament's name").toBeVisible();
     await expect(banner(board), "CONTROL: the public board says so before anybody suspended it").toHaveCount(0);
     await open.goto(`/me?bust=${Date.now()}`);
-    await open.waitForLoadState("networkidle").catch(() => {});
     await expect(open.locator("h1").first()).toBeVisible();
     await expect(open.getByRole("navigation", { name: "Tournament" }).getByText(eventName).first(), "the player app has not drawn the tournament's name").toBeAttached();
     await expect(banner(open), "CONTROL: a member is told play is suspended before anybody suspended it").toHaveCount(0);
 
     // ── the secretary stops play ────────────────────────────────────────────
     await console_.goto(`/dashboard?bust=${Date.now()}`);
-    await console_.waitForLoadState("networkidle").catch(() => {});
     await expect(console_.getByRole("button", { name: "Suspend play" }), "the dashboard has not drawn its Suspend play button").toBeEnabled({ timeout: 30_000 });
+    await controlLive(console_.getByRole("button", { name: "Suspend play" }), "the dashboard's Suspend play");
     await console_.getByRole("button", { name: "Suspend play" }).click();
     await console_.getByLabel("Reason (optional)").fill(REASON);
     await console_.getByRole("button", { name: "Suspend play now" }).click();
@@ -195,10 +195,11 @@ test("the organizer on a phone suspends play from the tee sheet in two presses, 
 
     // ── the tee sheet, with play on: the button is there, no banner ─────────
     await page.goto(`/foursomes?bust=${Date.now()}`);
-    await page.waitForLoadState("networkidle").catch(() => {});
     const sheet = new URL(page.url()).pathname;
     expect(sheet, "the tee sheet sent the organizer somewhere else").toBe("/foursomes");
     await expect(suspendButton, "Suspend play is not on the tee sheet").toBeVisible({ timeout: 20_000 });
+    // It is pressed further down: the page's script has it before the sheet is measured or scrolled.
+    await controlLive(suspendButton, "the tee sheet's Suspend play");
     await expect(banner, "CONTROL: the tee sheet says play is suspended before anybody suspended it").toHaveCount(0);
 
     // ── scrolled down the sheet, the button is still in view, and not under the top bar ─
@@ -341,8 +342,9 @@ for (const width of [393, 320]) {
       const page = await organizer.newPage();
       const suspendButton = page.getByRole("button", { name: "Suspend play", exact: true });
       await page.goto(`/event?bust=${Date.now()}`);
-      await page.waitForLoadState("networkidle").catch(() => {});
       await expect(suspendButton, "Suspend play is not on the screen").toBeVisible({ timeout: 20_000 });
+      // Measured at the bottom of a screen the page's script has finished drawing, and pressed from there.
+      await pageLive(page, "/event");
       // CONTROL: the screen is long, and we really are at its bottom.
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const scrolled = await page.evaluate(() => window.scrollY);

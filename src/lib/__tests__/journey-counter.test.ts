@@ -27,7 +27,11 @@ function fakePage(onSettle: () => void = () => {}) {
     mainFrame: () => main,
     url: () => current,
     waitForTimeout: async () => {},
-    waitForLoadState: async () => onSettle(),
+    // `settle` asks the page whether its screen is live (`screenState`, e2e/live-screen.mjs): this one always is.
+    evaluate: async () => {
+      onSettle();
+      return "live";
+    },
   };
   /** The main frame arrives at a URL — or, with `inner`, a frame inside the page does. */
   const go = (url: string, inner = false) => {
@@ -132,7 +136,7 @@ describe("the journey counter", () => {
     let now = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const { page, control } = fakePage(() => {
-      now += 40_000; // the network never went quiet: a polling page
+      now += 40_000; // a slow runner: the screen took 40 s to go live
     });
     const walk = journey(page as never, "player-member");
     walk.start();

@@ -159,7 +159,8 @@ function watchSaves(context: BrowserContext): void {
   context.on("requestfinished", done);
   context.on("requestfailed", done);
 }
-async function savesAreBack(page: Page): Promise<void> {
+/** Every server action this page has sent has answered (or failed), bounded at ten seconds. */
+export async function savesAreBack(page: Page): Promise<void> {
   const until = Date.now() + 10_000;
   while ((savesInFlight.get(page)?.size ?? 0) > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
 }
@@ -183,7 +184,8 @@ function waitsItsTurn(page: Page): void {
         return await watchNavigation(page, `goto ${String(args[0])}`, () => goto(...args));
       } catch (e) {
         if (attempt >= 2 || !isRetryableGotoError(e)) throw e;
-        await page.waitForLoadState("networkidle").catch(() => {});
+        // The navigation that interrupted this one has its document loaded, so the retry is not interrupted by it again.
+        await page.waitForLoadState("load").catch(() => {});
       }
     }
   };

@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { pageLive } from "./live";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeClub as makeFixtureClub, makeEvent as makeFixtureEvent, dropClub as dropFixtureClub, signIn as signInFixture, dayIn, CARD_PARS } from "./rounds-fixture";
 import { openScreen } from "./console";
@@ -120,11 +121,12 @@ test("every player and side has the same place on the secretary's board and on t
         if (cards === 0) continue;
 
         await page.goto(`/leaderboard?round=${stage.id}&bust=${Date.now()}`);
-        await page.waitForLoadState("networkidle").catch(() => {});
+        // Read once, so read a board that has arrived whole and that its script has drawn.
+        await pageLive(page, `the console's board for ${ev.slug}`);
         const inside = await tablePlaces(page);
 
         await outside.goto(`/live/${event.shareToken}?round=${stage.id}&bust=${Date.now()}`);
-        await outside.waitForLoadState("networkidle").catch(() => {});
+        await pageLive(outside, `the public board for ${ev.slug}`);
         const shown = (await listPlaces(outside)) ?? (await tablePlaces(outside));
 
         const label = `${ev.slug} ${stage.description || `round ${stage.position + 1}`} (${stage.format})`;
@@ -144,7 +146,7 @@ test("every player and side has the same place on the secretary's board and on t
         // And on a member's own board, where they are in this tournament.
         await memberCtx.addCookies([{ name: "ng_active_event", value: sign(ev.id), url: baseURL! }]);
         await member.goto(`/me/board?round=${stage.id}&bust=${Date.now()}`);
-        await member.waitForLoadState("networkidle").catch(() => {});
+        await pageLive(member, `a member's board for ${ev.slug}`);
         const theirs = (await listPlaces(member)) ?? (await tablePlaces(member));
         if (!theirs) continue;
         memberRounds += 1;

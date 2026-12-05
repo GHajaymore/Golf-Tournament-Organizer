@@ -1,4 +1,5 @@
 import { test, expect } from "./coverage";
+import { controlLive } from "./live";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
@@ -52,7 +53,8 @@ test.afterAll(async () => {
 
 test("a hole entered with no signal is kept on the phone", async ({ page, context }) => {
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
+  // The signal goes next: the key pressed offline must already be the page's script's.
+  await controlLive(page.getByRole("button", { name: /^4Par$|Par$/ }).first(), "the card's Par key");
   await expect(page.getByText("Hole", { exact: true })).toBeVisible();
 
   await context.setOffline(true);
@@ -109,7 +111,8 @@ test("a hole entered with no signal is kept on the phone", async ({ page, contex
 
 test("it tells the scorer the truth: kept, not failed", async ({ page, context }) => {
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
+  // The signal goes next: the key pressed offline must already be the page's script's.
+  await controlLive(page.getByRole("button", { name: /^4Par$|Par$/ }).first(), "the card's Par key");
 
   await context.setOffline(true);
   await page.getByRole("button", { name: /^4Par$|Par$/ }).first().click();
@@ -159,7 +162,8 @@ test("it tells the scorer the truth: kept, not failed", async ({ page, context }
 
 test("and sends it by itself when the signal comes back", async ({ page, context }) => {
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
+  // The signal goes next: the key pressed offline must already be the page's script's.
+  await controlLive(page.getByRole("button", { name: /^4Par$|Par$/ }).first(), "the card's Par key");
 
   await context.setOffline(true);
   await page.getByRole("button", { name: /^4Par$|Par$/ }).first().click();
@@ -247,7 +251,8 @@ async function committeeEdits(index: number, wanted: number): Promise<number> {
 
 test("a card changed while you were offline asks instead of overwriting", async ({ page, context }) => {
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
+  // The signal goes next: the key pressed offline must already be the page's script's.
+  await controlLive(page.getByRole("button", { name: /^4Par$|Par$/ }).first(), "the card's Par key");
   await expect(page.getByText("Hole", { exact: true })).toBeVisible();
 
   await context.setOffline(true);
@@ -274,7 +279,8 @@ test("a card changed while you were offline asks instead of overwriting", async 
 
 test("taking their card clears the queue without sending anything", async ({ page, context }) => {
   await page.goto("/me/card");
-  await page.waitForLoadState("networkidle");
+  // The signal goes next: the key pressed offline must already be the page's script's.
+  await controlLive(page.getByRole("button", { name: /^4Par$|Par$/ }).first(), "the card's Par key");
 
   await context.setOffline(true);
   await page.getByRole("button", { name: /^4Par$|Par$/ }).first().click();

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type BrowserContext } from "./coverage";
 import { consoleScreens, playerScreens } from "./routes";
+import { pageLive, wireLedger } from "./live";
 
 /**
  * NO SCREEN DOWNLOADS A FONT IT DOES NOT DRAW.
@@ -61,11 +62,15 @@ async function look(context: BrowserContext, path: string, then?: (page: import(
     const file = asked.get(e.requestId);
     if (file) fetched.push(file);
   });
+  const wire = wireLedger(cdp);
   await page.goto(path, { waitUntil: "load" });
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+  // Read once the screen is the page's script's (a face a client part draws is asked for then) and every file it
+  // asked for has come down; then again after `then`, which may ask for another face.
+  await pageLive(page, path);
+  await wire.arrived(path);
   if (then) {
     await then(page);
-    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+    await wire.arrived(`${path}, after the italic was asked for`);
   }
   const seen = await page.evaluate(async () => {
     await document.fonts.ready;
@@ -108,6 +113,8 @@ async function look(context: BrowserContext, path: string, then?: (page: import(
       hinted: Array.from(document.querySelectorAll('link[rel="preload"][as="font"]')).map((l) => (l as HTMLLinkElement).href.split("/").pop() ?? ""),
     };
   });
+  // A face the wait for `document.fonts.ready` brought down is in `fetched` before it is read.
+  await wire.arrived(`${path}, its fonts ready`);
   // CONTROL on the instrument: the page's own font rules were readable. With none, "drawn" is empty for every reason at once.
   expect(seen.rules, `${path}: no @font-face rule could be read from the page`).toBeGreaterThan(5);
   const landed = new URL(page.url()).pathname;

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { pageLive } from "./live";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE, organizerEvent, setRoundFormat } from "./organizer-fixture.mjs";
 import { pressRadio } from "./press-radio";
 import { expectLaunched, pressComplete } from "./end-early";
@@ -65,7 +66,8 @@ test.beforeEach(async ({ context, baseURL }) => {
 /** A screen read fresh — see CLAUDE.md on reading a change in the browser. */
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  // Every caller reads or presses next: the screen is the page's script's first.
+  await pageLive(page, path);
 }
 
 /** One returned card: a bogey on each of the first `overPar` holes, par after. */

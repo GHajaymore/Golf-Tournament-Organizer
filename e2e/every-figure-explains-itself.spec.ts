@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { pageLive, wireLedger } from "./live";
 import {
   seedExplain,
   teardownExplain,
@@ -258,8 +259,11 @@ test("the card is no heavier for explaining itself", async ({ browser, baseURL, 
     const size = new Map<string, number>();
     cdp.on("Network.responseReceived", (e) => kind.set(e.requestId, e.type));
     cdp.on("Network.loadingFinished", (e) => size.set(e.requestId, e.encodedDataLength));
+    const wire = wireLedger(cdp);
     await page.goto("/me/card", { waitUntil: "load" });
-    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+    // Weighed once the card is the page's script's and everything it asked for has come down.
+    await pageLive(page, "a player's card");
+    await wire.arrived("a player's card");
     const w = { document: 0, script: 0, style: 0 };
     for (const [id, bytes] of size) {
       const t = kind.get(id);

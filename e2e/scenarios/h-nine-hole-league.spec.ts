@@ -1,4 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from "../coverage";
+import { pageLive } from "../live";
 import { appendFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { seed, memberSession, eventFacts, rng, card, MARK, COURSE, COURSE_CITY, createTournament, becomesEnabled } from "./kit.mjs";
@@ -27,7 +28,7 @@ test.beforeAll(() => {
 
 async function open(page: Page, path: string) {
   const res = await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  await pageLive(page, path);
   return res;
 }
 
@@ -181,7 +182,7 @@ test("five H", async ({ page, context, baseURL }, testInfo) => {
       note(`week ${w}: ${phoneName.name}'s events list holds the league: ${await gCard.count()}; buttons ${JSON.stringify(await gCard.first().locator("button").allInnerTexts().catch(() => []))}`);
       await gCard.first().locator("form button[type=submit]").first().click();
       await p.waitForURL((u) => !u.pathname.startsWith("/me/events"), { timeout: 20_000 }).catch(() => {});
-      await p.waitForLoadState("networkidle");
+      await pageLive(p, new URL(p.url()).pathname);
       // Her own card, hole by hole, the way a member keeps it on the course.
       await open(p, "/me/card");
       const strokes = card(Math.round((phoneName.handicap * 128) / 113 - 0.2), r).slice(0, 9);

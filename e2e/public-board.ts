@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { pressRadio } from "./press-radio";
+import { pageLive } from "./live";
 
 /**
  * THE LINK A CLUB SENDS ITS MEMBERS — `/live/<token>` — read as one of them.
@@ -13,7 +14,8 @@ import { pressRadio } from "./press-radio";
 
 async function open(page: Page, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}bust=${Date.now()}`);
-  await page.waitForLoadState("networkidle");
+  // Both callers read or press next: the screen is the page's script's first.
+  await pageLive(page, path);
 }
 
 /** On Tournament details: "Who can see the leaderboard" → Anyone with the link. */
@@ -33,7 +35,9 @@ export async function readPublicBoard(page: Page, baseURL: string): Promise<stri
   const outsider = await page.context().browser()!.newContext({ baseURL });
   try {
     const pub = await outsider.newPage();
-    await pub.goto(`${path}?bust=${Date.now()}`, { waitUntil: "networkidle" });
+    await pub.goto(`${path}?bust=${Date.now()}`);
+    // The whole board has arrived, and what its script draws is drawn, before its text is read.
+    await pageLive(pub, "the public board");
     expect(new URL(pub.url()).pathname, "the public link did not open the board").toBe(path);
     return await pub.locator("body").innerText();
   } finally {

@@ -1,4 +1,5 @@
-import { test, expect, type Page, type BrowserContext } from "./coverage";
+import { test, expect, savesAreBack, type Page, type BrowserContext } from "./coverage";
+import { pageLive } from "./live";
 import { createHmac } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -502,7 +503,9 @@ async function exercise(page: Page, path: string, c: Control, choice: string): P
     if (goes) {
       const arrived = await page.waitForURL((u) => !sameAddress(u.href, startUrl), { timeout: 20_000 }).then(() => true, () => false);
       if (!arrived) return { outcome: "stuck", note: "chose another round and the address never changed in 20s" };
-      await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+      // The round's screen is in when the navigation the choice started has answered.
+      const drawn = await navigations.settled(10_000);
+      if (!drawn.ok) return { outcome: "stuck", note: `chose round ${choice} and its navigation (${drawn.waiting}) was not answered in 10s` };
       if (new URL(page.url()).searchParams.get("round") !== choice) {
         return { outcome: "moved", note: `chose round ${choice} and the address is ${new URL(page.url()).search}` };
       }
@@ -549,7 +552,10 @@ async function exercise(page: Page, path: string, c: Control, choice: string): P
       await yes.click().catch(() => {});
       await page.waitForTimeout(900);
     }
-    await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+    // What the press sent has answered: its saves, and any navigation it started (one never answered is a finding).
+    await savesAreBack(page);
+    const settledAfter = await navigations.settled(10_000);
+    if (!settledAfter.ok) return { outcome: "stuck", note: `the press started a navigation (${settledAfter.waiting}) and it was not answered in 10s` };
 
     if (!sameAddress(page.url(), startUrl) && fired.length === 0) return { outcome: "view", note: new URL(page.url()).search };
     const textAfter = await page.locator("main").innerText().catch(() => "");
@@ -570,7 +576,8 @@ async function exercise(page: Page, path: string, c: Control, choice: string): P
     }
 
     await page.goto(`${path}?kept=${Date.now()}`, { waitUntil: "domcontentloaded" });
-    await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+    // Read once the page's script has the controls: a value it sets on hydrating is the value kept.
+    await pageLive(page, `${path} after ${by() || "the choice"}`);
     const again = await find(page, c);
     if (!again) return { outcome: "moved", note: `the control is not where it was after ${by()}` };
     return again.current === choice
@@ -649,8 +656,8 @@ async function crawl(page: Page, context: BrowserContext, baseURL: string, run: 
     await signIn(context, baseURL, run.session, event.id);
     for (const path of screens) {
       await page.goto(path, { waitUntil: "domcontentloaded" });
-      await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
       if (new URL(page.url()).pathname !== path) continue;
+      await pageLive(page, path);
       // Every tab of a tabbed screen, each opened by a tap before its controls are read.
       const here: Control[] = [];
       for (const t of await tabsOn(page)) {
@@ -673,7 +680,7 @@ async function crawl(page: Page, context: BrowserContext, baseURL: string, run: 
         for (const pick of picks) {
           // A fresh page for each choice: the last one may have re-drawn the screen.
           await page.goto(path, { waitUntil: "domcontentloaded" });
-          await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+          await pageLive(page, path);
           const now = await find(page, c);
           if (!now || now.disabled || !now.choices.includes(pick)) continue;
           choices += 1;
@@ -695,7 +702,7 @@ async function crawl(page: Page, context: BrowserContext, baseURL: string, run: 
           // Put it back, so the next control meets the tournament as it was.
           if (result.outcome === "kept" || result.outcome === "lost") {
             await page.goto(path, { waitUntil: "domcontentloaded" });
-            await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+            await pageLive(page, path);
             const back = await find(page, c);
             if (back && back.current !== c.current && back.choices.includes(c.current)) await exerciseWithin(page, path, back, c.current);
           }

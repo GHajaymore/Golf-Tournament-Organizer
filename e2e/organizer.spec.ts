@@ -102,7 +102,7 @@ test("prizes renders its arithmetic rather than 500-ing", async ({ page }) => {
    */
   const res = await page.goto("/prizes");
   expect(res?.status(), "/prizes must not be a server error").toBeLessThan(400);
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator("main h1").first(), "/prizes has not drawn its heading").toBeVisible();
   await expect(page.locator("body")).not.toContainText("Application error");
 });
 
