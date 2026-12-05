@@ -24,7 +24,7 @@ export function RemoveWarning({ ctx }: { ctx: RoundCtx }) {
     <div
       ref={removeWarningRef}
       style={{
-        marginTop: 8,
+        marginTop: 900,
         padding: "8px 10px",
         border: "1px solid var(--color-danger)",
         borderRadius: 8,
