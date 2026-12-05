@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { organizationAccessFor } from "@/lib/services/org-access";
-import { planOwnerBackfill, applyOwnerBackfill, countsOf, parseArgs } from "../../../scripts/backfill-org-owners";
+import { planOwnerBackfill, applyOwnerBackfill, countsOf, dryRunLines, parseArgs } from "../../../scripts/backfill-org-owners";
 
 /**
  * THE OWNERLESS-CLUB BACKFILL, PROVED ON REAL ROWS (J42), before the hatch in `org-access.ts` may go.
@@ -113,8 +113,19 @@ describe("the ownerless-club backfill", () => {
   it("parses its flags: --dry-run, the named report by default, --apply, never both", () => {
     expect(parseArgs(["--dry-run"]).mode).toBe("dry-run");
     expect(parseArgs([]).mode).toBe("report");
+    expect(parseArgs(["--report"]).mode).toBe("report");
     expect(parseArgs(["--apply"]).mode).toBe("apply");
     expect(parseArgs(["--dry-run", "--apply"]).error).toBeTruthy();
+    expect(parseArgs(["--report", "--apply"]).error).toBeTruthy();
+  });
+
+  it("--dry-run prints counts only: no club name and no address, from the same plans the apply would use", async () => {
+    const plans = await planOwnerBackfill(prisma, { organizationIds: clubIds() });
+    expect(plans.some((p) => p.ownerEmail), "the control: these plans DO hold addresses").toBe(true);
+    const printed = dryRunLines(countsOf(plans)).join("\n");
+    expect(printed).toContain("would be given an owner: 3");
+    expect(printed.toLowerCase()).not.toContain(lower);
+    expect(printed).not.toContain("@");
   });
 
   it("before it runs, the hatch lets every event admin of an ownerless club administer it", async () => {

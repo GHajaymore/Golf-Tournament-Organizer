@@ -25,9 +25,13 @@
  * --apply. Idempotent: an organization that gains an owner is skipped on every
  * later run. Proved on real rows by `org-owner-backfill.audit.test.ts` (J42).
  *
- *   npx tsx scripts/backfill-org-owners.ts --dry-run   counts only, no names or emails: safe to paste
- *   npx tsx scripts/backfill-org-owners.ts             the named report, for the person who will apply it
- *   npx tsx scripts/backfill-org-owners.ts --apply     writes
+ *   npx tsx scripts/backfill-org-owners.ts --dry-run   counts only, no names or emails
+ *   npx tsx scripts/backfill-org-owners.ts --report    the named report (no flag is the same): real
+ *                                                      people's addresses, read on screen, NEVER copied
+ *                                                      or pasted anywhere
+ *   npx tsx scripts/backfill-org-owners.ts --apply     writes; only on the owner's explicit word
+ *
+ * `scripts/run-backfill.cmd` runs --dry-run when given no argument.
  *
  * The escape hatch in org-access.ts is deleted only after a --dry-run against
  * production answers `would be given an owner: 0` and `no event admin to promote: 0`.
@@ -158,10 +162,27 @@ export async function applyOwnerBackfill(c: PrismaClient, plans: Plan[]): Promis
   return created;
 }
 
+/**
+ * Everything --dry-run prints. It is handed the COUNTS and nothing else, so it
+ * has no name or address it could print.
+ */
+export function dryRunLines(n: BackfillCounts): string[] {
+  return [
+    `organizations with no members (demo club left out): ${n.ownerless}`,
+    `would be given an owner: ${n.actionable}`,
+    `  of which the owner has never signed in (a user would be created): ${n.usersToCreate}`,
+    `no event admin to promote (left alone, needs a human): ${n.stuck}`,
+    `Dry run. Nothing was written.`,
+  ];
+}
+
 export function parseArgs(argv: string[]): { mode: "dry-run" | "report" | "apply"; error?: string } {
   const apply = argv.includes("--apply");
   const dry = argv.includes("--dry-run");
-  if (apply && dry) return { mode: "dry-run", error: "Choose --dry-run or --apply, not both." };
+  const report = argv.includes("--report");
+  if ([apply, dry, report].filter(Boolean).length > 1) {
+    return { mode: "dry-run", error: "Choose one of --dry-run, --report or --apply." };
+  }
   return { mode: apply ? "apply" : dry ? "dry-run" : "report" };
 }
 
@@ -178,11 +199,7 @@ async function main() {
     const n = countsOf(plans);
 
     if (args.mode === "dry-run") {
-      console.log(`organizations with no members (demo club left out): ${n.ownerless}`);
-      console.log(`would be given an owner: ${n.actionable}`);
-      console.log(`  of which the owner has never signed in (a user would be created): ${n.usersToCreate}`);
-      console.log(`no event admin to promote (left alone, needs a human): ${n.stuck}`);
-      console.log(`Dry run. Nothing was written.`);
+      for (const line of dryRunLines(n)) console.log(line);
       return;
     }
 
