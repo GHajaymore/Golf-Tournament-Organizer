@@ -14,7 +14,7 @@ import { DEFAULT_SCORING, type HoleResult, type Match, type Player } from "../ty
  *
  * The committee decides how a tie at a qualifying line is settled, and says so
  * in the Terms of the Competition before play — Rules of Golf, Committee
- * Procedures 5A(6), "Deciding ties"; for a field qualifying into match play the
+ * Procedures 5A(6), "How Ties Will Be Decided"; for a field qualifying into match play the
  * draw itself is 5G(1), and a tie for a place in it 6G(4). Nothing in the Rules lets the order a table happens to
  * be printed in — past the tie-breaks, the order players entered — decide it,
  * which is what the cut did until this (`regroup.ts`, `survivors` on the
