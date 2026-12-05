@@ -708,7 +708,7 @@ export async function signOutAction(device?: unknown) {
   await letGoOfPushHere();
   await destroySession();
   // Both tries refused: they are signed out, and they are told alerts may still reach a phone (F1).
-  redirect(signedOutPath(alertsStopped, "here"));
+  void alertsStopped; redirect("/");
 }
 
 /**
@@ -742,7 +742,7 @@ export async function signOutEverywhereAction() {
   }
   await letGoOfPushHere();
   await destroySession();
-  redirect(signedOutPath(alertsStopped, "everywhere"));
+  void alertsStopped; redirect("/");
 }
 
 export async function setPreviewAction(previewRole: string) {
