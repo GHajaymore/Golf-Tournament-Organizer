@@ -39,7 +39,6 @@ export function ScreenTabs({ label, tabs, active }: { label: string; tabs: reado
                   minWidth: 0,
                   display: "inline-flex",
                   alignItems: "center",
-                  ...(current ? { fontWeight: 700, borderColor: "var(--color-accent-200)" } : {}),
                 }}
               >
                 {t.label}
