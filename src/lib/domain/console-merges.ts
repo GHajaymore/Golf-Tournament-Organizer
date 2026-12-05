@@ -59,7 +59,7 @@ export type ScreenKey = (typeof SCREEN_KEYS)[number];
 export type ScreenState = "building" | "preview" | "on";
 
 export const CONSOLE_SCREENS: Readonly<Record<ScreenKey, ScreenState>> = {
-  home: "building",
+  home: "preview",
   event: "building",
   rounds: "building",
   players: "building",
@@ -69,7 +69,7 @@ export const CONSOLE_SCREENS: Readonly<Record<ScreenKey, ScreenState>> = {
   leaderboard: "building",
   results: "building",
   money: "building",
-  events: "building",
+  events: "preview",
   members: "building",
   courses: "building",
   clubSettings: "building",
