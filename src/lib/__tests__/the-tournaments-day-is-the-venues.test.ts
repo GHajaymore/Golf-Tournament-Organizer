@@ -41,7 +41,7 @@ const THE_RULE = ["src/lib/domain/club-clock.ts", "src/lib/services/club-clock.t
 /** Readers that are about the CLUB (or, for two, owed), and why. */
 const CLUB_LEVEL: Record<string, string> = {
   "src/app/(app)/layout.tsx": "the club-clock adopter: a club with no zone takes its organizer's (a club fact, `adoptClubTimeZone`)",
-  "src/app/actions/tournament.ts": "copy last event: the copy is made today at the club and its first day is checked against the club's today (the copy has no venue zone, `NOT_CLONED_EVENT_FIELDS.timeZone`)",
+  "src/app/actions/tournament.ts": "copy last event: the copy is made today at the club and its first day is checked against the club's today (the copy carries the venue zone, which `eventZone` then reads)",
   "src/app/match/new/page.tsx": "a course card's \"checked on\" day, written the club's way (a club-level fact about a course)",
   "src/lib/domain/tournament-name.ts": "the day a tournament was CREATED, at the club that created it (`createdWords`)",
   "src/lib/services/club-archive.ts": "an archive's \"until\" and \"lapsed\" days are the club's subscription's, not a tournament's",

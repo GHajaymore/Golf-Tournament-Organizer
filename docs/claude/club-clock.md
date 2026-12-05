@@ -34,7 +34,7 @@ zone, else the club's, else `""`), read on the server as `zoneOfEvent(eventId)` 
 a stored value that is not a zone falls through to the club's. Why: a tee time is a time AT THE VENUE (Rule 5.3a), so
 a New York club playing in Scotland read a noon first tee as 07:00 (every group "not begun", a player movable out of a
 group already out) and a west-coast club in Japan saw Saturday's round as "tomorrow" until about 08:00. A copy of an
-event does not carry the zone (`NOT_CLONED_EVENT_FIELDS`). Club-level things stay on the CLUB's zone: a club calendar's
+event carries the zone (`CLONED_EVENT_FIELDS`): the same trip next year is at the same venue. Club-level things stay on the CLUB's zone: a club calendar's
 header, an archive's "until", a course card's "checked on", the day a tournament was created.
 `the-tournaments-day-is-the-venues.test.ts` refuses a file that reads `organization.timeZone` for an event-scoped
 decision (its list holds the club-level readers, with reasons); `an-away-tournament-keeps-the-venues-clock.audit.test.ts`
