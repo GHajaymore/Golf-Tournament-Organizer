@@ -240,7 +240,7 @@ export async function setCupSettings(pointsToWin: number, holderGroupId: string)
       })
     : null;
   if (holderGroupId && !holder) return { ok: false, error: "The holder has to be one of the two teams." };
-  await prisma.event.update({ where: { id: eventId }, data: { cupPointsToWin: target, cupHolderGroupId: holder?.id ?? "" } });
+  await prisma.event.update({ where: { id: eventId }, data: {} });
   await logAudit(eventId, "cup.settings", `Cup: ${target > 0 ? `${target} points to win` : "more than half the points to win"}${holder ? `, ${holder.name} hold it` : ""}`);
   await refresh(eventId);
   return { ok: true };
