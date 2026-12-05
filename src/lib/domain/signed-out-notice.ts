@@ -30,6 +30,14 @@ export function signedOutWords(alerts: unknown, from: unknown, launch: LaunchSta
     const body = launch === "held" ? `${SIGNINS_CLOSED_NOTICE.lead} ${SIGNINS_CLOSED_NOTICE.body}` : "Sign back in whenever you like.";
     return { title, body, hint: null };
   }
+  if (launch === "held") {
+    // Held, only owners can sign in, so the live hint ("Sign in and turn alerts off") would send people to a door that is shut to them.
+    return {
+      title,
+      body: "We could not stop alerts on every phone, so some of them may still reach one of yours.",
+      hint: `${SIGNINS_CLOSED_NOTICE.lead} ${SIGNINS_CLOSED_NOTICE.body} To stop alerts on a phone, turn them off in that phone's settings.`,
+    };
+  }
   return {
     title,
     body: "We could not stop alerts on every phone, so some of them may still reach one of yours.",

@@ -40,6 +40,17 @@ describe("/signed-out while sign-ins are held", () => {
     expect(w.body).not.toContain("whenever you like");
     expect(`${w.title} ${w.body}`.toLowerCase()).not.toContain("closed");
   });
+  it("alerts=left keeps what remains on the device but uses the held words, not a sign-in", () => {
+    const w = signedOutWords("left", "here", "held");
+    expect(w.body).toContain("may still reach one of yours");
+    expect(w.hint).toContain(SIGNINS_CLOSED_NOTICE.lead);
+    expect(w.hint).toContain("paused");
+    expect(w.hint).not.toMatch(/sign in/i);
+    expect(`${w.title} ${w.body} ${w.hint}`.toLowerCase()).not.toContain("closed");
+  });
+  it("CONTROL: alerts=left live still says sign in", () => {
+    expect(signedOutWords("left", "here", "live").hint).toContain("Sign in and turn alerts off");
+  });
   it("CONTROL: live it still says sign back in", () => {
     expect(signedOutWords(undefined, undefined, "live").body).toContain("Sign back in whenever you like");
   });
