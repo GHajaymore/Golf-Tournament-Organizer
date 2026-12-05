@@ -16,10 +16,9 @@ import { GolfTermsPicker } from "@/components/GolfTermsPicker";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { OrgKindPicker } from "@/components/OrgKindPicker";
 import { OrganizationAccess } from "@/components/OrganizationAccess";
-import { pendingAsks } from "@/lib/services/join-requests";
-import { openNamesakeNotices } from "@/lib/services/namesake-notice";
 import { limitStatus } from "@/lib/services/limits";
-import { organizationAccessReport } from "@/lib/services/access";
+import { clubStaffView } from "@/lib/services/club-staff-view";
+import Link from "next/link";
 import { organizationAccess } from "@/lib/services/org-access";
 import { PlaySettings } from "@/components/PlaySettings";
 import { discountNoteFor } from "@/lib/services/platform-discounts";
@@ -135,11 +134,16 @@ export default async function OrganizationPage() {
       where: { organizationId: org.id, userId: session.userId, role: "owner" },
     })) > 0;
 
-  const report = await organizationAccessReport(org.id);
-  // Who is waiting to be let in. Almost always empty; see OrganizationAccess.
-  const asks = await pendingAsks(org.id);
-  // A club of the same name was set up nearby: told here, not by email.
-  const namesakes = await openNamesakeNotices(org.id);
+  /**
+   * THE CLUB'S STAFF LIST, JOIN REQUESTS, NAMESAKES AND "WHO CAN ACCESS WHAT": FOR CLUB STAFF ONLY (B185, S-O1).
+   * One sink, `clubStaffView`, asks the viewer and answers `null` for anybody who is not club staff (an event
+   * Admin brought in for one tournament). This page decides nothing itself: with `null` the component below is
+   * not mounted, so none of it is in the payload either. The raw readers are not importable from a screen
+   * (`the-club-settings-screen.test.ts`).
+   */
+  const staffView = await clubStaffView(session, org.id);
+  const asks = staffView?.asks ?? [];
+  const namesakes = staffView?.namesakes ?? [];
 
   /**
    * What this page contains, in the order it contains it — one TAB each now
@@ -180,9 +184,9 @@ export default async function OrganizationPage() {
   const redesigned = shown.has("clubSettings");
   const mayManageEventHelpers = Boolean(session.eventId) && canAccessScreen(session.viewRole, "access");
 
-  const clubStaff = (
+  const clubStaff = staffView ? (
     <OrganizationAccess
-      report={report}
+      report={staffView.report}
       canEdit={canEdit}
       actorRole={isClubOwner ? "owner" : canEdit ? "admin" : null}
       asks={asks}
@@ -190,6 +194,11 @@ export default async function OrganizationPage() {
       seats={standing.staffSeats.current}
       organizer={golfTermsFor(golfRegister(org.country, org.golfTerms)).organizer}
     />
+  ) : (
+    <p className="text-muted" style={{ margin: 0, fontSize: 14 }}>
+      The club&apos;s staff list is for its Commissioner and Admins. You run this tournament: its helpers are{" "}
+      {redesigned ? "under On this event." : <><Link href="/access">on Staff &amp; helpers</Link>.</>}
+    </p>
   );
 
   return (
@@ -408,9 +417,9 @@ export default async function OrganizationPage() {
             canEdit,
             archive: await clubArchiveSummary(org.id),
             unpaid: org.subscription?.status === "unpaid",
-            // The code the club gave at sign-up, offered at checkout; judged again there.
-            discountCode: org.discountCode,
-            discountNote: org.discountCode ? await discountNoteFor(org.discountCode) : undefined,
+            // The code the club gave at sign-up, offered at checkout; judged again there. Club staff only.
+            discountCode: canEdit ? org.discountCode : "",
+            discountNote: canEdit && org.discountCode ? await discountNoteFor(org.discountCode) : undefined,
           }}
         />
       </SettingsTabPanel>
