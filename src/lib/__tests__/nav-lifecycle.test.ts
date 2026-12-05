@@ -322,9 +322,9 @@ describe("the redesign's screens in the menu", () => {
     const off: Array<[string, ReadonlySet<ScreenKey> | undefined]> = [
       ["no screens passed", undefined],
       ["nothing shown", NO_MERGES],
-      ["?stepper=1 on a preview deploy", mergesShown("?stepper=1", { owner: false }, "preview")],
-      ["?stepper=1, an owner in production", mergesShown("?stepper=1", { owner: true }, "production")],
-      ["?stepper=1&build=1, an owner in production", mergesShown("?stepper=1&build=1", { owner: true }, "production")],
+      // Train 3 put two keys at "preview": `?stepper=1` alone now shows them (to an owner in production, to anybody on a
+      // preview deploy), so those two are no longer "off"; a club's staff in production is still shown nothing.
+      ["?stepper=1, a club's staff in production", mergesShown("?stepper=1", { owner: false }, "production")],
       ["?stepper=1&build=1, a club's staff in production", mergesShown("?stepper=1&build=1", { owner: false }, "production")],
     ];
     let checked = 0;
