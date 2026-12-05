@@ -207,7 +207,8 @@ test("a committee's greensomes split is kept and prices the sides; a split of no
     await lower.fill("70");
     await higher.fill("30");
     await save.click();
-    await expect.poll(weights, { message: "the committee's split was not stored" }).toEqual([70, 30]);
+    await expect(save, "the committee's split never finished saving").toBeHidden({ timeout: 30_000 });
+    await expect.poll(weights, { message: "the committee's split was not stored", timeout: 30_000 }).toEqual([70, 30]);
     await gotoStages(page);
     card = await openRound(page, round.id);
     await expect(await split(card), "the split is not said to be the committee's after a reload").toContainText(
@@ -223,7 +224,11 @@ test("a committee's greensomes split is kept and prices the sides; a split of no
     const back = card.getByRole("button", { name: "Back to 60 / 40", exact: true });
     await centre(back);
     await back.click();
-    await expect.poll(weights, { message: "Back to 60 / 40 did not clear the committee's split" }).toEqual([]);
+    // The editor closes only once the save came back ok (RoundTeamScoring `save`), so the button going is the
+    // settled state. The row is read after it, and with a timeout beyond a slow POST /stages: the default 5 s
+    // poll read [70, 30] while a save of 5.1 s was still in flight (B141, 28 Nov).
+    await expect(back, "Back to 60 / 40 never finished saving").toBeHidden({ timeout: 30_000 });
+    await expect.poll(weights, { message: "Back to 60 / 40 did not clear the committee's split", timeout: 30_000 }).toEqual([]);
     await playsOff([60, 40]);
   } finally {
     await dropClub(mark);
