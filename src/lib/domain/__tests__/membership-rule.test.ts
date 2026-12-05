@@ -92,6 +92,18 @@ describe("every door asks the one rule", () => {
     expect(own).toContain("askMembershipRule(");
     expect(own, "an upsert re-seats whoever already holds a seat").not.toContain("organizationMember.upsert(");
   });
+  // F-1464-3: the target's current seat is judged as it is INSIDE the write, never as it was read before it.
+  for (const fn of ["addOrganizationMember", "setOrganizationMemberRole", "removeOrganizationMember"]) {
+    it(`${fn} reads the target's seat inside the serially write it asks the rule in`, () => {
+      const own = src.split("export async function ").find((c) => c.startsWith(`${fn}(`)) ?? "";
+      const inside = own.split("serially(async (tx) => {")[1] ?? "";
+      const ask = inside.indexOf("askMembershipRule(");
+      expect(ask, "no askMembershipRule inside serially").toBeGreaterThan(-1);
+      expect(inside.slice(0, ask), "the seat is not re-read through tx before the rule").toMatch(/tx\.organizationMember\.find(Unique|First)\(/);
+      const call = inside.slice(ask, inside.indexOf(";", ask));
+      expect(call, "the rule is handed a seat read outside the write").not.toMatch(/existingMembership/);
+    });
+  }
   it("adding staff answers that person's pending request, so it cannot be approved over the seat later", () => {
     const add = src.split("export async function ").find((c) => c.startsWith("addOrganizationMember(")) ?? "";
     expect(add).toContain("joinRequest.updateMany(");

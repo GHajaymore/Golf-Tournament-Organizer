@@ -166,7 +166,14 @@ export async function addOrganizationMember(email: string, name: string, roleInp
    */
   const adder = await getSession();
   const verdict = await serially(async (tx) => {
-    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, existingMembership?.role ?? null, role);
+    // The seat is read again HERE, inside the write (F-1464-3), as setOrganizationMemberRole and
+    // removeOrganizationMember do: the read above is for the invitation email only, and a seat
+    // changed between the two must not be judged as it was.
+    const seatNow = await tx.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: org.organizationId, userId: user.id } },
+      select: { role: true },
+    });
+    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, seatNow?.role ?? null, role);
     if (!v.ok) return v;
     await tx.organizationMember.upsert({
       where: { organizationId_userId: { organizationId: org.organizationId, userId: user.id } },
