@@ -15,7 +15,7 @@ import { readSource } from "./source";
  *
  * Scans server code: `src/lib/**`, `src/instrumentation.ts`, the middleware, and every file under `src/app` that is not
  * a client component (actions, route.ts, and the pages, layouts and other components, which are SERVER components
- * unless their first statement is "use client"). Not scanned, and why: a file that starts with "use client" runs in
+ * unless their first statement is "use client"), and the same kind of file under `src/components`. Not scanned, and why: a file that starts with "use client" runs in
  * the browser, where this rule is not about server logs (`src/app/error.tsx` is one). None of the server pages and
  * layouts logs a caught error today.
  */
@@ -158,8 +158,11 @@ export function isClientComponent(src: string): boolean {
 function serverFiles(): string[] {
   const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
   const files = walk(path.join(ROOT, "src/lib")).map(rel);
-  for (const f of walk(path.join(ROOT, "src/app")).map(rel)) {
-    if (!isClientComponent(readSource(f))) files.push(f);
+  for (const dir of ["src/app", "src/components"]) {
+    if (!existsSync(path.join(ROOT, dir))) continue;
+    for (const f of walk(path.join(ROOT, dir)).map(rel)) {
+      if (!isClientComponent(readSource(f))) files.push(f);
+    }
   }
   for (const m of ["src/middleware.ts", "middleware.ts", "src/instrumentation.ts"]) {
     if (existsSync(path.join(ROOT, m))) files.push(m);
@@ -223,6 +226,17 @@ describe("server logs carry no raw errors", () => {
     expect(isClientComponent(`"use client";\n` + serverPage)).toBe(true);
     expect(isClientComponent(`'use client'\n` + serverPage)).toBe(true);
     expect(isClientComponent(`import x from "y";\n"use client";`)).toBe(false);
+  });
+  it("CONTROL: scans the server components in src/components and not the client ones", () => {
+    const files = serverFiles();
+    const components = files.filter((f) => f.startsWith("src/components/"));
+    expect(components.length).toBeGreaterThan(50);
+    for (const f of components) expect(isClientComponent(readSource(f)), f).toBe(false);
+    const clientOnes = walk(path.join(ROOT, "src/components"))
+      .map((f) => path.relative(ROOT, f).split(path.sep).join("/"))
+      .filter((f) => isClientComponent(readSource(f)));
+    expect(clientOnes.length).toBeGreaterThan(0);
+    for (const f of clientOnes) expect(files).not.toContain(f);
   });
   it("scans the server pages and layouts under src/app", () => {
     const files = serverFiles();
