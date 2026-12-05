@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { openScreen } from "./index";
 import { PLAYER_TABS, playerTabHref } from "../../src/lib/domain/players-tabs";
 
@@ -34,5 +34,19 @@ export class PlayersPage {
   /** The tab the strip marks as the one you are on. */
   current(): Locator {
     return this.strip().locator('[aria-current="page"]');
+  }
+
+  /**
+   * The tab you are on is the one a person can SEE is current (B154 K1, D-R13-1): it alone is bold, and the strip
+   * wraps rather than scrolling sideways. It used to be a bare `.btn`, the least marked of the row.
+   */
+  async expectCurrentMarked(name: PlayersTabName): Promise<void> {
+    await expect(this.current()).toHaveText(name);
+    await expect(this.current(), `the ${name} tab is not drawn bold as the one you are on`).toHaveCSS("font-weight", "700");
+    const others = this.strip().getByRole("link").filter({ hasNotText: new RegExp(`^${name}$`) });
+    for (const other of await others.all()) await expect(other, "a tab you are not on is drawn bold too").not.toHaveCSS("font-weight", "700");
+    // By its element, not its role: WebKit drops the list role from a `list-style: none` list.
+    const list = this.strip().locator("ul");
+    expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth), "the Players tabs scroll sideways").toBeLessThanOrEqual(0);
   }
 }
