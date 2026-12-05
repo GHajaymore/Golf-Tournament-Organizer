@@ -1,7 +1,7 @@
 import "dotenv/config";
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { readVerbatim } from "./source";
+import { readVerbatim, stripComments } from "./source";
 
 /**
  * EVERY ID COLUMN WITH NO FOREIGN KEY HOLDS AN ID THAT EXISTS (backlog 2 Nov).
@@ -173,11 +173,12 @@ type Field = { model: string; name: string; type: string; line: string };
 
 /** Every field line of every model, comments removed. */
 function schemaFields(schema: string): Field[] {
-  const bare = schema.replace(/\r/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  // The schema's comments are `//`, `///` and `/* */` with `"` strings: the one stripper reads them.
+  const bare = stripComments(schema).replace(/\r/g, "");
   const out: Field[] = [];
   for (const [, model, body] of bare.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)) {
     for (const raw of body.split("\n")) {
-      const line = raw.replace(/\/\/.*$/, "").trim();
+      const line = raw.trim();
       const m = /^(\w+)\s+(\w+(?:\[\])?\??)/.exec(line);
       if (m && !line.startsWith("@@")) out.push({ model, name: m[1], type: m[2], line });
     }
@@ -240,6 +241,11 @@ async function danglingRows(
 
 const SCHEMA = readVerbatim("prisma", "schema.prisma");
 const FIELDS = schemaFields(SCHEMA);
+// A control row a dead run left behind is this file's, not a finding: collect it before the sweep reads.
+beforeAll(async () => {
+  await collect();
+});
+
 const swept = Object.entries(NO_FK).filter((e): e is [string, Extract<Rule, { kind: "points" }>] => e[1].kind === "points");
 
 describe("the list of loose id columns is the schema's", () => {
@@ -301,8 +307,9 @@ describe("CONTROL: the sweep names a planted dangling id", () => {
   });
 
   it("names a missing player, the wrong table and another tournament's player, and not a correct one", async () => {
+    await collect();
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const org = await prisma.organization.create({ data: { name: `${TAG} club ${stamp}`, kind: "club" } });
+    const org =await prisma.organization.create({ data: { name: `${TAG} club ${stamp}`, kind: "club" } });
     try {
       const event = (label: string) =>
         prisma.event.create({
@@ -348,8 +355,15 @@ describe("CONTROL: the sweep names a planted dangling id", () => {
       await prisma.event.update({ where: { id: home.id }, data: { cupHolderGroupId: flight.id } });
       expect((await danglingRows(prisma, "Event.cupHolderGroupId", holder, ours)).count).toBe(0);
     } finally {
-      await prisma.event.deleteMany({ where: { organizationId: org.id } });
-      await prisma.organization.delete({ where: { id: org.id } });
+      await collect();
     }
   });
 });
+
+/** Every `zz-nofk` club and its tournaments, found by the mark (a run that died is collected by the next). */
+async function collect() {
+  const orgs = await prisma.organization.findMany({ where: { name: { startsWith: TAG } }, select: { id: true } });
+  const ids = orgs.map((o) => o.id);
+  await prisma.event.deleteMany({ where: { OR: [{ organizationId: { in: ids } }, { name: { startsWith: TAG } }] } });
+  await prisma.organization.deleteMany({ where: { id: { in: ids } } });
+}
