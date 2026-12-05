@@ -102,3 +102,13 @@ describe("the words under a printed scorecard cite who certifies it", () => {
     if (never) expect(src).not.toContain(never);
   });
 });
+
+describe("the cut's note on a fixed-size draw cites the draw, not the countback", () => {
+  // 5A(7) was the countback's old, wrong letter; the match-play draw is 5G(1) (B160).
+  const src = readSource("src/lib/domain/cut.ts");
+
+  it("cut.ts cites Committee Procedures 5G(1) for the draw", () => {
+    expect(src).toContain("Committee Procedures 5G(1), the draw for match play");
+    expect(src).not.toContain("5A(7)");
+  });
+});

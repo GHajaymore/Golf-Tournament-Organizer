@@ -357,7 +357,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
  * (`CutLineRow`), so a stroke board (`cutLineRows`) and a round robin's table
  * (`tableCutLineRows`) are asked the same question; a knockout's qualifying
  * line (J30, ruled for after launch) is meant to be asked it too — its draw is
- * of a FIXED size (Committee Procedures 5A(7), the draw for match play), so it
+ * of a FIXED size (Committee Procedures 5G(1), the draw for match play), so it
  * will take a play-off or a countback and never "and ties".
  */
 export function cutLineOutcome(
