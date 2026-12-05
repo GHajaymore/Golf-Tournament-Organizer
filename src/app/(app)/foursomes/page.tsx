@@ -680,7 +680,9 @@ export default async function FoursomesPage({
       }
       if (!cup.board.sessions.some((s) => s.id === stage.id)) return null;
       const { lineup } = await cupLineupPropsFor(session.eventId, cup.board, stage.id);
-      return <CupLineup {...lineup} locked={roundsShut} lockWhy={roundsFacts.locks[0] ?? null} settingsHere={cupSettingsPlace(family, shown.has("rounds")) === "cup"} />;
+      // A completed cup's lineup is final (B56): the cup scope read completion-only, as the lineup's actions ask it.
+      const dayLock = await completionLockFor(session.eventId, "cup");
+      return <CupLineup {...lineup} locked={roundsShut} lockWhy={roundsFacts.locks[0] ?? null} dayLock={dayLock} settingsHere={cupSettingsPlace(family, shown.has("rounds")) === "cup"} />;
     })();
     // The section's banner: the flights' lock first (it sits above the flights panel), then the sheet's, the sides' and the rounds'.
     const sectionLocks = [...(flightsLock ? [flightsLock] : []), ...(sheetLock ? [sheetLock] : []), ...(sidesLock ? [sidesLock] : []), ...(leagueLock ? [leagueLock] : []), ...roundsFacts.locks];
