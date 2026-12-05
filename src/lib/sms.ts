@@ -77,8 +77,13 @@ export async function sendSms(
   }
   const config = smsConfig();
   if (!config.configured) {
-    // Visible in dev, and honest: this did not go anywhere.
-    console.info(`[sms] not configured — would have sent to ${to}: ${body}`);
+    // Full detail only in development (as email.ts does); anywhere else the fact and a masked number, never the
+    // body (a text can carry a code) and never the whole number.
+    if (process.env.NODE_ENV === "development") {
+      console.info(`[sms] not configured — would have sent to ${to}: ${body}`);
+    } else {
+      console.info(`[sms] not configured — a text to a number ending ${to.replace(/\D/g, "").slice(-2)} was not sent.`);
+    }
     return { ok: false, error: "SMS is not configured on this server." };
   }
 

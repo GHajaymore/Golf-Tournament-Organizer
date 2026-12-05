@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { checkBotId } from "botid/server";
 
@@ -34,7 +35,7 @@ export async function signUpLooksAutomated(
     const verdict = await check();
     return verdict.isBot === true;
   } catch (err) {
-    console.error("[botid] sign-up check unavailable; letting it through:", err instanceof Error ? err.message : err);
+    logFault("botid: sign-up check unavailable; letting it through", err);
     return false;
   }
 }

@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { sendFieldStatusEmail, type FieldChange } from "@/lib/email";
@@ -88,8 +89,6 @@ export async function notifyFieldChange(
     // Belt and braces: sendFieldStatusEmail does not throw, but the event
     // lookup can, and a database blip must not turn a completed field change
     // into an error the organizer sees.
-    console.error(
-      `[field-notify] Could not notify a field change: ${e instanceof Error ? e.message : "unknown"}`,
-    );
+    logFault("field-notify: Could not notify a field change", e);
   }
 }

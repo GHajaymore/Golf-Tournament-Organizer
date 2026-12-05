@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import { prisma } from "@/lib/db";
 
 /**
@@ -28,7 +29,7 @@ export async function markStaffSeen(userId: string, organizationId?: string | nu
   } catch (err) {
     // The person is signing in or opening their tournament; a list that goes on
     // saying "invited" for a while is a far smaller fault than refusing them.
-    console.error("[staff-seen] could not clear the invited mark", err);
+    logFault("staff-seen: could not clear the invited mark", err);
   }
 }
 

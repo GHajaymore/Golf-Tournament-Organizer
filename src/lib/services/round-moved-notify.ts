@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { roundMovedNotice, noticesOffWords } from "@/lib/domain/round-moved";
@@ -51,7 +52,7 @@ export async function notifyRoundMoved(opts: { eventId: string; stageId: string;
     );
     return noticesOffWords(await noticesOffAmong(opts.eventId, field.map((p) => p.id)));
   } catch (e) {
-    console.error(`[round-moved] Could not tell the field: ${e instanceof Error ? e.message : "unknown"}`);
+    logFault("round-moved: Could not tell the field", e);
     return "";
   }
 }

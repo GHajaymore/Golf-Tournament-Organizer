@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { formattingFor, type Formatting } from "@/lib/domain/locale";
 import { brandLines, brandMonogram, isBrandDisplay } from "@/lib/brand";
@@ -435,7 +436,7 @@ export async function noteNamesake(
       await prisma.namesakeNotice.update({ where: { id: existing.id }, data: facts });
     }
   } catch (e) {
-    console.error("namesake notice not kept", e);
+    logFault("organization: namesake notice not kept", e);
   }
 }
 

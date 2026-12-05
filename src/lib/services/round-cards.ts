@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
 import { redrawRefusal } from "../domain/tournament-status";
@@ -320,7 +321,7 @@ export async function refusedIfBusy<T>(run: () => Promise<T>): Promise<T | { ok:
  */
 export function reportBusy(e: unknown): void {
   const err = e as { code?: string; message?: string } | null;
-  if (err?.code === "P2028" || /P2028/.test(err?.message ?? "")) console.error("[event-lock] transaction timed out (P2028), told as busy:", err?.message);
+  if (err?.code === "P2028" || /P2028/.test(err?.message ?? "")) logFault("event-lock: transaction timed out, told as busy", e);
 }
 
 /**
