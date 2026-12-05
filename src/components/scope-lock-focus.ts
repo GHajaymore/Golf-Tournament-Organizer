@@ -32,7 +32,7 @@ export function focusScopeLockBanner({ notBeforeMs = 1200, waitMs = 10_000 }: { 
     banner.focus({ preventScroll: true });
     // "instant", never "auto": globals.css makes the page smooth, so "auto" is an ANIMATION and the banner is not
     // yet where the press ends when the keeper or a spec looks (B177-f, 4 Dec 2026).
-    banner.scrollIntoView({ block: "start", behavior: "instant" });
+    banner.scrollIntoView({ block: "start", behavior: "auto" });
   };
 
   const whenDrawn = () => {
