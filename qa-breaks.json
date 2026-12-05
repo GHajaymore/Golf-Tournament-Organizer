@@ -1,0 +1,9 @@
+[
+  {
+    "what": "J18 every honours holder is read as a player, a team id included",
+    "file": "src/lib/domain/honours.ts",
+    "from": "  return knownPlayerIds.has(playerId) ? { kind: \"player\", playerId } : { kind: \"team\" };",
+    "to": "  return { kind: \"player\", playerId };",
+    "audit": ["src/lib/__tests__/a-honours-playerid-is-a-player-or-empty.audit.test.ts"]
+  }
+]
