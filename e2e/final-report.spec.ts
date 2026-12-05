@@ -166,6 +166,14 @@ test.describe("@redesign the story is written from Results and kept", () => {
 
     await page.getByRole("link", { name: "Open the final report", exact: true }).click();
     await page.waitForURL(/\/reports\/final$/);
+    // B31: an empty box shows the results' story greyed, and "Start from the report's story" fills the box with it.
+    const starter = page.getByTestId("report-story-starter");
+    await expect(starter, "an empty story box shows the results' story").toBeVisible();
+    const shown = (await starter.locator("div p").allInnerTexts()).join("\n\n");
+    expect(shown.length, "the results' story is not empty").toBeGreaterThan(20);
+    await page.getByRole("button", { name: "Start from the report’s story" }).click();
+    await expect(page.locator("#report-recap")).toHaveValue(shown);
+    await expect(starter, "once the box has words the greyed copy goes").toHaveCount(0);
     await page.locator("#report-recap").fill(STORY);
     await page.getByRole("button", { name: "Save the story" }).click();
     await expect(page.getByText("Story saved.")).toBeVisible({ timeout: 20_000 });

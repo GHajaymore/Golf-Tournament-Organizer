@@ -8,7 +8,7 @@ import { saveReportRecap } from "@/app/actions/cup";
  * weather, the delay, the shot everybody will talk about — what the results
  * cannot say. Left empty, the report tells the story from the results.
  */
-export function ReportRecapEditor({ recap }: { recap: string }) {
+export function ReportRecapEditor({ recap, starter = "" }: { recap: string; starter?: string }) {
   const router = useRouter();
   const [text, setText] = useState(recap);
   const [saved, setSaved] = useState(recap);
@@ -47,6 +47,35 @@ export function ReportRecapEditor({ recap }: { recap: string }) {
         maxLength={4000}
         style={{ width: "100%", fontSize: 15, lineHeight: 1.55 }}
       />
+      {!text.trim() && starter && (
+        <div data-testid="report-story-starter" style={{ marginTop: 10, minWidth: 0 }}>
+          <p className="text-muted" style={{ margin: "0 0 4px", fontSize: 13.5 }}>
+            The report tells it like this until you write your own:
+          </p>
+          <div
+            className="text-muted"
+            style={{
+              minWidth: 0,
+              overflowWrap: "anywhere",
+              fontSize: 14.5,
+              lineHeight: 1.55,
+              padding: "8px 10px",
+              borderRadius: 8,
+              border: "1px dashed var(--color-divider)",
+              background: "var(--color-surface-2)",
+            }}
+          >
+            {starter.split("\n\n").map((p, i) => (
+              <p key={i} style={{ margin: i ? "8px 0 0" : 0 }}>
+                {p}
+              </p>
+            ))}
+          </div>
+          <button type="button" className="btn" style={{ minHeight: 44, marginTop: 8 }} onClick={() => setText(starter)}>
+            Start from the report&rsquo;s story
+          </button>
+        </div>
+      )}
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
         <button type="button" className="btn btn-primary" disabled={pending || !changed} style={{ minHeight: 44 }} onClick={() => save(text)}>
           {pending ? "Saving…" : "Save the story"}

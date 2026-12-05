@@ -233,6 +233,16 @@ export type ReportVerdict =
   | { kind: "tied" }
   | { kind: "open" };
 
+/**
+ * "START FROM THE REPORT'S STORY" (B31): the text the organizer's box is filled with, so they edit the results' story
+ * instead of facing a blank. Empty when the organizer has already written their own (nothing to start from) or the
+ * results have nothing to say. Paragraphs are separated by a blank line, which is how the box reads them back.
+ */
+export function storyStarter(story: string[], storyByOrganizer: boolean): string {
+  if (storyByOrganizer) return "";
+  return story.map((p) => p.trim()).filter(Boolean).join("\n\n");
+}
+
 export interface ReportStoryInput {
   teams: [string, string];
   /** The cup's score, matches and outside points together. */

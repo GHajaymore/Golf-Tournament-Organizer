@@ -13,8 +13,21 @@ import {
   sharedFigure,
   eventRibbon,
   eventStory,
+  storyStarter,
   type ReportSession,
 } from "@/lib/domain/final-report";
+
+describe("storyStarter (B31)", () => {
+  it("joins the results' story with blank lines so the box reads it back as the same paragraphs", () => {
+    expect(storyStarter(["Pines won the cup 8 – 4.", " The singles went to the last. "], false)).toBe(
+      "Pines won the cup 8 – 4.\n\nThe singles went to the last.",
+    );
+  });
+  it("offers nothing when the organizer has already written the story, or the results say nothing", () => {
+    expect(storyStarter(["Their own words."], true)).toBe("");
+    expect(storyStarter([], false)).toBe("");
+  });
+});
 
 /**
  * Worked by hand from a cup shaped like the first real one: five four-balls
