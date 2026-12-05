@@ -96,6 +96,10 @@ export async function inViewOnceSettled(refusal: Locator, settleMs = 1500): Prom
  * no input was made, so the keeper's watch is still running) and lets `settleMs` of frames pass. The answer is
  * whether the refusal is WHOLE on the screen at the end. A keeper that stops on "its place on the page is
  * unchanged" leaves the new bottom below the fold.
+ *
+ * B177-e2 (CI run 47486257621, phone): "on the screen" is the band the person can see, not the window. The page keeps
+ * its `scroll-padding` clear (the phone's fixed tab bar at the foot, the console's sticky band at the top), so a
+ * refusal whose last line sits behind the tab bar is not whole. The band is read from the page, never assumed.
  */
 export async function wholeOnceItGrows(refusal: Locator, extraPx = 240, settleMs = 1200): Promise<boolean> {
   return refusal.evaluate(
@@ -106,7 +110,9 @@ export async function wholeOnceItGrows(refusal: Locator, extraPx = 240, settleMs
         const tick = () => {
           if (performance.now() - from < ms) return void requestAnimationFrame(tick);
           const r = el.getBoundingClientRect();
-          resolve(r.top >= -1 && r.bottom <= window.innerHeight + 1);
+          const style = getComputedStyle(document.documentElement);
+          const px = (v: string) => (Number.isFinite(parseFloat(v)) ? Math.max(0, parseFloat(v)) : 0);
+          resolve(r.top >= px(style.scrollPaddingTop) - 1 && r.bottom <= window.innerHeight - px(style.scrollPaddingBottom) + 1);
         };
         requestAnimationFrame(tick);
       }),

@@ -16,19 +16,31 @@ import { MOST_RETURNS, SETTLE_MS, THE_PERSON_MOVES, bringIntoView } from "@/lib/
  * they rest on: a fake element, a fake IntersectionObserver and fake timers.
  */
 
-type Entry = { intersectionRatio: number };
+type Entry = { intersectionRatio: number; boundingClientRect: { height: number }; intersectionRect: { height: number } };
 let observers: FakeObserver[] = [];
 class FakeObserver {
   disconnected = false;
-  constructor(public cb: (entries: Entry[]) => void) {
+  observed = 0;
+  unobserved = 0;
+  constructor(
+    public cb: (entries: Entry[]) => void,
+    public options?: IntersectionObserverInit,
+  ) {
     observers.push(this);
   }
-  observe() {}
+  observe() {
+    this.observed++;
+  }
+  unobserve() {
+    this.unobserved++;
+  }
   disconnect() {
     this.disconnected = true;
   }
-  report(ratio: number) {
-    if (!this.disconnected) this.cb([{ intersectionRatio: ratio }]);
+  /** A report as a browser makes it: the share in view, and the element's height and the part of it in the band. */
+  report(ratio: number, height = 20) {
+    if (!this.disconnected)
+      this.cb([{ intersectionRatio: ratio, boundingClientRect: { height }, intersectionRect: { height: height * ratio } }]);
   }
 }
 
@@ -199,6 +211,70 @@ describe("a refusal is in view once the page settles", () => {
     bringIntoView(el as unknown as HTMLElement);
     observers[0].report(1);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * B177-e2, MEASURED ON THE PHONE (CI run 47486257621, `tournament-access.spec.ts:338`, phone only): the refusal wraps
+   * to two lines mid-screen and grows by 240px to about 280px, its last 17px past the fold. Ratio 0.94: a keeper that
+   * counts "whole" as a share (0.9) leaves it; one that counts pixels brings it back. The desktop's one-line refusal at
+   * the fold, grown the same, is at 0.08 and was returned either way, which is why the desktop stayed green.
+   */
+  it("B177-e2: a TALL refusal grown 17px past the fold (ratio 0.94) is brought back whole", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    observers[0].report(263 / 280, 280);
+    expect(scrollIntoView, "a tall refusal cut off by a line was counted whole").toHaveBeenCalledTimes(2);
+  });
+
+  it("CONTROL: a one-line refusal flush on the fold by half a pixel is whole, not returned", () => {
+    bringIntoView(el as unknown as HTMLElement);
+    observers[0].report(19.5 / 20, 20);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("the band it is watched in is the page's own scroll-padding (the phone's tab bar at the foot, the sticky band at the top)", () => {
+    vi.stubGlobal("document", {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      documentElement: {},
+    });
+    vi.stubGlobal("getComputedStyle", () => ({ scrollPaddingTop: "104px", scrollPaddingBottom: "80px" }));
+    bringIntoView(el as unknown as HTMLElement);
+    expect(observers[0].options?.rootMargin, "a refusal behind the tab bar was counted in view").toBe("-104px 0px -80px 0px");
+  });
+
+  it("CONTROL: a page with no scroll-padding ('auto') is watched in the whole window", () => {
+    vi.stubGlobal("document", {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      documentElement: {},
+    });
+    vi.stubGlobal("getComputedStyle", () => ({ scrollPaddingTop: "auto", scrollPaddingBottom: "auto" }));
+    bringIntoView(el as unknown as HTMLElement);
+    expect(observers[0].options?.rootMargin).toBe("0px 0px 0px 0px");
+  });
+
+  it("a growth that crosses no threshold is still looked at: its size changing asks the observer for a fresh report", () => {
+    const resizers: Array<{ cb: () => void; disconnected: boolean }> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        disconnected = false;
+        constructor(public cb: () => void) {
+          resizers.push(this);
+        }
+        observe() {}
+        disconnect() {
+          this.disconnected = true;
+        }
+      },
+    );
+    const stop = bringIntoView(el as unknown as HTMLElement) as () => void;
+    expect(resizers, "nothing watches the refusal's size").toHaveLength(1);
+    resizers[0].cb(); // it grew a line
+    expect(observers[0].unobserved, "the observer was not asked again after a growth").toBe(1);
+    expect(observers[0].observed).toBe(2);
+    stop();
+    expect(resizers[0].disconnected, "the size watch was left running").toBe(true);
   });
 
   it("the cleanup it returns disconnects the observer and removes every listener it added", () => {
