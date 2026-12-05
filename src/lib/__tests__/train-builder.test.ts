@@ -18,6 +18,7 @@ import {
   roundsProblems,
   stepMessage,
   stepProblems,
+  stepsFile,
   TRAIN_REF,
   trainBranch,
   trainSummary,
@@ -228,6 +229,35 @@ describe("what must hold of a built train", () => {
     expect(running).toContain("<!-- train:4 -->");
     const said = trainSummary({ train: 4, branch: trainBranch(4), base: MAIN, steps, verdict: { state: "success", description: "CLEAN" } });
     expect(said).toContain("**Verdict:** success: CLEAN");
+  });
+});
+
+describe("the steps file the builder writes (what the PM wrote by hand before chain.sh)", () => {
+  const hex = (c: string) => c.repeat(40);
+  const steps = Array.from({ length: 8 }, (_, i) => ({
+    k: i + 1,
+    pr: 2000 + i,
+    head: hex("abcdef01"[i]),
+    sha: hex("23456789"[i]),
+    tree: hex("fedcba98"[i]),
+  }));
+  const text = stepsFile({ train: 7, branch: trainBranch(7), base: hex("0"), steps });
+  it("names every member head, step commit and tree in full, in order, and the tip and base", () => {
+    const rows = text.split("\n").filter((l) => /^\| \d+ \|/.test(l));
+    expect(rows).toHaveLength(8);
+    steps.forEach((s, i) => {
+      expect(rows[i]).toBe(`| ${s.k} | #${s.pr} | ${s.head} | ${s.sha} | ${s.tree} |`);
+    });
+    expect(text).toContain(`TRAIN_OF="${steps.map((s) => s.head).join(" ")}"`);
+    expect(text).toContain(`TRAIN_STEPS="${steps.map((s) => s.sha).join(" ")}"`);
+    expect(text).toContain(`TRAIN=${steps[7].sha}`);
+    expect(text).toContain(`TRAIN_BASE=${hex("0")}`);
+    expect(text).toContain(`Branch: round/train-7-1`);
+  });
+  it("is written by train.mjs build from the built steps", () => {
+    const src = readVerbatim("scripts/qa/train.mjs");
+    expect(src).toContain("stepsFile({ train, branch, base, steps: built.steps })");
+    expect(src).toContain("writeFileSync(stepsPath");
   });
 });
 

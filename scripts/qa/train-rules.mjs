@@ -245,6 +245,37 @@ export function trainSummary({ train, branch, base, steps, verdict, runUrl }) {
   ].join("\n");
 }
 
+/**
+ * The steps file (QA ruling 5 Dec, section 5): what the PM wrote by hand before chain.sh. The base,
+ * and per step its order, PR, PR head, step commit and step tree, all in full (40 characters); the tip;
+ * and the two lists merge.sh and chain.sh read, TRAIN_OF (every PR head, in order) and TRAIN_STEPS
+ * (every step commit). The round run id is added when the round starts.
+ * @param {{ train: number | string, branch: string, base: string,
+ *   steps: {k: number, pr: number, head: string, sha: string, tree: string}[] }} a
+ */
+export function stepsFile({ train, branch, base, steps }) {
+  const tip = steps[steps.length - 1]?.sha ?? "";
+  return [
+    `# Train ${train} steps`,
+    "",
+    `Branch: ${branch}`,
+    `Base (main): ${base}`,
+    `Tip: ${tip}`,
+    "",
+    "| Order | PR | PR head | Step commit | Step tree |",
+    "| --- | --- | --- | --- | --- |",
+    ...steps.map((s) => `| ${s.k} | #${s.pr} | ${s.head} | ${s.sha} | ${s.tree} |`),
+    "",
+    `TRAIN_OF="${steps.map((s) => s.head).join(" ")}"`,
+    `TRAIN=${tip}`,
+    `TRAIN_BASE=${base}`,
+    `TRAIN_STEPS="${steps.map((s) => s.sha).join(" ")}"`,
+    "",
+    "Round run id: (written when the round starts)",
+    "",
+  ].join("\n");
+}
+
 /** The line a QA gate says on a PR, for one exact head. */
 export const gateLine = (pr, sha) => `GATE #${pr} ${sha} GO`;
 

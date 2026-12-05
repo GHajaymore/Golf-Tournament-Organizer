@@ -2,7 +2,7 @@
 /**
  * THE TRAIN BUILDER: up to eight clean PRs tested together in one round, and merged in order.
  *
- *     node scripts/qa/train.mjs build --prs="1129 1133" --train=<n> [--push]
+ *     node scripts/qa/train.mjs build --prs="1129 1133" --train=<n> [--push] [--steps-out=train-<n>-steps.md]
  *     node scripts/qa/train.mjs tell  --branch=round/train-<n>-1 [--sha=<tip>] [--run-url=<url>] [--out=train-summary.md]
  *     node scripts/qa/train.mjs merge --train=<n> [--yes]
  *
@@ -38,6 +38,7 @@ import {
   planProblem,
   roundsProblems,
   stepProblems,
+  stepsFile,
   TRAIN_REF,
   trainBranch,
   trainSummary,
@@ -210,6 +211,10 @@ if (command === "build") {
   const text = trainSummary({ train, branch, base, steps: built.steps, verdict: null });
   console.log(text);
   const tip = built.steps[built.steps.length - 1].sha;
+  // The steps file, written from the members just checked, dry run or not (never inside the repository's tracked files).
+  const stepsPath = value("steps-out") || `train-${train}-steps.md`;
+  writeFileSync(stepsPath, stepsFile({ train, branch, base, steps: built.steps }));
+  console.log(`\nSteps file written to ${stepsPath}.`);
   if (!has("push")) {
     console.log(`\nDry run: ${branch} would be ${tip}. Nothing was pushed.`);
     process.exit(0);
