@@ -98,7 +98,7 @@ describe("how the invite is sent", () => {
     // Same contract as the registration confirmation: the send handles its own
     // failure and returns void, so adding access never fails on a bounce.
     expect(mail).toMatch(/export async function sendStaffInviteEmail\([\s\S]*?\): Promise<void>/);
-    expect(mail).toMatch(/\[email\] Failed sending staff invite/);
+    expect(mail).toMatch(/logFault\("email: Failed sending staff invite"/);
   });
 
   it("no-ops rather than throwing when mail is not configured", () => {
