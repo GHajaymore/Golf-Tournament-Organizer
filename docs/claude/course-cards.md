@@ -93,7 +93,10 @@ Tests: `catalogue-load.test.ts` (judgement), `catalogue-load.audit.test.ts` (rea
 `cardRefusal` passed the invention, so a course saved by its name alone scored against a par-72 nobody played.
 Now `clubCardToStore` (`domain/club-course-card.ts`) is the one place: no par and no index in any box means the
 course is saved with NO card (`pars: ""`, `strokeIndex: ""`, so `hasCard` is false and launch says "missing"); once
-one box is filled every hole needs a par and an index ("Par is needed for hole 7."); yardage is never invented
+one box is filled every hole needs a par ("Par is needed for hole 7."), and the index is all or nothing ("Stroke index is
+needed for hole 7."); a par-only card is stored but reads as no card (launch refuses it) until the index is added
+(gross-only scoring is follow-up F-1465-8, not built); "rescore" may not strip the card or index from a course rounds
+were scored on; yardage is never invented
 (blank stores 0, none at all stores `[]`). Rows saved before this may carry the fingerprint (18 x 4, index 1..18,
 18 x 400): `scripts/report-placeholder-club-courses.ts` counts them read-only; what to do with them is the
 owner's call. Test: `club-course-card.test.ts`, `club-course-name-only-has-no-card.audit.test.ts`.

@@ -262,9 +262,29 @@ async function settlePlayedCards(
   course: { id: string; pars: string; yards: string; strokeIndex: string },
   organizationId: string,
   mode: PlayedCardChoice,
+  /** What the course will hold after this save, when the save may REMOVE part of the card. */
+  next?: { pars: string; strokeIndex: string },
 ): Promise<CourseResult | null> {
   const scoredOn = await playedEventsOn(course.id, organizationId);
   if (scoredOn.length === 0) return null;
+
+  /**
+   * "Rescore" applies the new card to every round already scored, so it may not TAKE AWAY what those
+   * rounds were scored with: a course left with no pars, or no stroke index, resolves to no card at
+   * all and finished results would read against nothing. Only "keep-history" (the old card is copied
+   * onto those events first) may proceed.
+   */
+  if (next && mode === "rescore") {
+    const hadPars = parseHoleArray(course.pars) !== null;
+    const hadIndex = parseHoleArray(course.strokeIndex) !== null;
+    if ((hadPars && parseHoleArray(next.pars) === null) || (hadIndex && parseHoleArray(next.strokeIndex) === null)) {
+      return {
+        ok: false,
+        error:
+          "Rounds have already been scored on this course, and this save would take away its pars or stroke index, which would leave those results with nothing to be scored against. Keep the old card for those results, or fill in every hole.",
+      };
+    }
+  }
 
   if (mode === "ask") {
     return {
@@ -381,7 +401,7 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
    */
   if (stored.hasCard) {
     // Pars known, index missing: judge the pars alone (the same judge the directory import uses
-    // for a card with no index); the course then scores gross only until the index is added.
+    // for a card with no index); such a course is stored but reads as "no card" until its index is added.
     const refusal = stored.hasIndex
       ? cardRefusal(
           JSON.parse(data.pars) as number[],
@@ -422,7 +442,7 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
     const mode: PlayedCardChoice = playedChoice(input.played);
 
     if (scoringChanged) {
-      const refusal = await settlePlayedCards(existing, organizationId, mode);
+      const refusal = await settlePlayedCards(existing, organizationId, mode, data);
       if (refusal) return refusal;
     }
 

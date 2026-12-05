@@ -58,7 +58,7 @@ export function clubCardToStore(
   const blankPar = firstBlank(card.pars, holes);
   if (blankPar !== null) return { ok: false, error: `Par is needed for hole ${blankPar}.` };
   const round = (values: number[]) => JSON.stringify(Array.from({ length: holes }, (_, i) => Math.round(values[i])));
-  // Every par filled and EVERY index box blank: "par known, index missing" (gross only until the index is added).
+  // Every par filled and EVERY index box blank: "par known, index missing" (stored, but read as no card until the index is added).
   if (!anyIndex) return { ok: true, pars: round(card.pars), yards, strokeIndex: "", hasCard: true, hasIndex: false };
   const blankIndex = firstBlank(card.strokeIndex, holes);
   if (blankIndex !== null) return { ok: false, error: `Stroke index is needed for hole ${blankIndex}.` };
