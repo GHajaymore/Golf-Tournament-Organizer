@@ -48,7 +48,8 @@ test("a signed-in person who opens /signed-out is not told they are signed out",
       await context.addCookies([{ name: "ng_session", value: club.player.session, url: baseURL! }]);
       const page = await context.newPage();
       await page.goto("/signed-out?alerts=left&from=everywhere");
-      await expect(page).not.toHaveURL(/\/signed-out/);
+      await expect(page).toHaveURL(/\/(me|dashboard|choose)(\/|\?|$)/);
+      await expect(page.getByRole("link", { name: /money/i }).first(), "the player's own home drew").toBeVisible();
       await expect(page.locator("body")).not.toContainText("signed out");
     } finally {
       await context.close();
