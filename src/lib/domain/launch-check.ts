@@ -148,6 +148,9 @@ function warningFor(step: SetupStep, f: LaunchSource): LaunchWarning | null {
   }
 }
 
+const joined = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
 /**
  * THE TEE SHEET — not a setup step (a league whose players arrange their own
  * matches has none), so a warning only, about the rounds the field turns up for
@@ -243,9 +246,6 @@ export function unratedTeesFact(input: {
   const noRating = input.tees.filter((t) => isRated(t) && !(t.courseRating > 0)).map((t) => t.name);
   return noSlope.length === 0 && noRating.length === 0 ? null : { rounds, noSlope, noRating, noTees: false };
 }
-
-const joined = (names: readonly string[]) =>
-  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
 /**
  * WHICH FAULT, ONCE (J27). The launch warning and the rail's to-do both ask
