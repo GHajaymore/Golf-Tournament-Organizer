@@ -34,6 +34,8 @@ export interface HandicapBody {
 export const HANDICAP_BODIES: readonly HandicapBody[] = [
   { id: "ghin", name: "GHIN (USGA)", number: "GHIN number", service: "GHIN" },
   { id: "england-golf", name: "England Golf", number: "England Golf membership number (CDH)", service: "My England Golf" },
+  { id: "scottish-golf", name: "Scottish Golf", number: "Scottish Golf CDH number", service: "the Scottish Golf app" },
+  { id: "wales-golf", name: "Wales Golf", number: "Wales Golf membership number (CDH)", service: "the Wales Golf app" },
   { id: "golf-ireland", name: "Golf Ireland", number: "Golf Ireland number", service: "the Golf Ireland app" },
   { id: "golf-canada", name: "Golf Canada", number: "Golf Canada number", service: "Golf Canada Score Centre" },
   { id: "golf-australia", name: "Golf Australia", number: "Golf ID", service: "the Golf Australia app" },
@@ -56,9 +58,10 @@ export function handicapBody(id: string | null | undefined): HandicapBody | null
  *
  * Read from what the club TYPED as well as its ISO code, because "GB" is four
  * nations and two bodies: Northern Ireland is Golf Ireland (one body for the
- * whole island), England is England Golf, and Scotland and Wales have bodies
- * of their own that this list does not carry yet, so they get the national
- * fallback rather than England's.
+ * whole island), England is England Golf, and Scotland (Scottish Golf) and
+ * Wales (Wales Golf) have bodies of their own. A bare "United Kingdom" / "GB"
+ * does not say which of the four, so it gets the national fallback — never
+ * England Golf.
  *
  * A club that has not said where it is gets "your national association" —
  * NOT GHIN. Assuming America for a club that has not said is the US-enforced
@@ -69,12 +72,23 @@ export function defaultHandicapBody(country: string | null | undefined): Handica
   const code = countryCode(country ?? "");
   const pick = (id: string) => handicapBody(id)!;
   if (raw === "northern ireland" || code === "IE") return pick("golf-ireland");
-  if (raw === "scotland" || raw === "wales") return pick("national");
-  if (code === "GB") return pick("england-golf");
+  if (raw === "scotland") return pick("scottish-golf");
+  if (raw === "wales") return pick("wales-golf");
+  if (raw === "england") return pick("england-golf");
+  // A bare "United Kingdom" / "GB" / "Great Britain" is four nations and four bodies: it is NOT England.
+  if (code === "GB") return pick("national");
   if (code === "CA") return pick("golf-canada");
   if (code === "AU") return pick("golf-australia");
   if (code === "US") return pick("ghin");
   return pick("national");
+}
+
+const NATIONS = ["england", "scotland", "wales", "northern ireland"];
+
+/** A club in the UK that has not said WHICH nation: "United Kingdom", "GB", "Great Britain", "UK". */
+export function ukNationUnsaid(country: string | null | undefined): boolean {
+  const raw = (country ?? "").trim().toLowerCase();
+  return (raw === "uk" || countryCode(country ?? "") === "GB") && !NATIONS.includes(raw);
 }
 
 /**

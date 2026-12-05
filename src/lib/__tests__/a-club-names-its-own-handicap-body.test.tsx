@@ -12,6 +12,7 @@ import {
   clubHandicapBody,
   defaultHandicapBody,
   handicapBody,
+  ukNationUnsaid,
 } from "@/lib/domain/handicap-body";
 import { refuseHandByHand, handicapStanding } from "@/lib/domain/handicap-policy";
 import { handicapAuthority, scoreReporter } from "@/lib/integrations/registry";
@@ -41,12 +42,16 @@ describe("the body a club is offered, from where it is", () => {
     // it geographical vs US enforced").
     ["", "national"],
     ["England", "england-golf"],
-    ["GB", "england-golf"],
+    // Bare UK-wide values are four nations and four unions: never England Golf.
+    ["GB", "national"],
+    ["United Kingdom", "national"],
+    ["Great Britain", "national"],
+    ["UK", "national"],
     ["Northern Ireland", "golf-ireland"], // one body for the whole island — never England's
     ["Ireland", "golf-ireland"],
     ["IE", "golf-ireland"],
-    ["Scotland", "national"], // its own body, not in this list yet — and not England's
-    ["Wales", "national"],
+    ["Scotland", "scottish-golf"], // scottishgolf.org: Scottish Golf, the national governing body
+    ["Wales", "wales-golf"], // walesgolf.org: Wales Golf (formerly the Golf Union of Wales)
     ["Canada", "golf-canada"],
     ["AU", "golf-australia"],
     ["IN", "national"],
@@ -161,6 +166,30 @@ describe("the words a club in England reads", () => {
     expect(html).toContain("Handicap body: Your national association");
     expect(html).toContain("add your club&#x27;s country under Branding on this page");
     expect(html).not.toMatch(/GHIN/);
+  });
+});
+
+describe("a UK club is asked which nation", () => {
+  for (const [c, unsaid] of [["United Kingdom", true], ["GB", true], ["Great Britain", true], ["UK", true], ["England", false], ["Scotland", false], ["Wales", false], ["Northern Ireland", false], ["Ireland", false], ["United States", false], ["", false]] as const) {
+    it(`${c || "(blank)"} → asked: ${unsaid}`, () => expect(ukNationUnsaid(c)).toBe(unsaid));
+  }
+
+  it("the setting says so, in words that name all four nations", () => {
+    const national = dear("national");
+    const html = renderToStaticMarkup(
+      <HandicapSetup
+        view={{
+          policy: "club",
+          canEdit: true,
+          countryKnown: true,
+          nationUnsaid: true,
+          body: { id: national.id, name: national.name, number: national.number },
+          handicap: { providerId: national.id, label: national.name, status: "unconfigured", howToEnable: "" },
+          scores: { enabled: false, providerId: national.id, label: national.name, status: "unconfigured", howToEnable: "" },
+        }}
+      />,
+    );
+    expect(html).toContain("type England, Scotland, Wales or Northern Ireland as your country, under Where you play");
   });
 });
 
