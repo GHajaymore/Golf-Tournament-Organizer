@@ -20,7 +20,6 @@ import {
   shownIn,
   withBust,
   type DoorIds,
-  type Ground,
   type Landing,
 } from "./all-keys";
 
@@ -321,12 +320,13 @@ test.describe("R15: every console screen and moved door, with every redesign key
             `refusals pressed: 2, each in view; findings ${walk.findings.length}, errors ${walk.errors.length}`,
         );
 
+        // The findings first: a door that did not hold is named before the reach count it also lowers.
+        expect(walk.findings, `screens and doors that did not hold, at ${width}px on the ${ground} ground:\n${walk.findings.join("\n")}`).toEqual([]);
+        expect(walk.errors, `errors thrown or logged, at ${width}px on the ${ground} ground:\n${walk.errors.join("\n")}`).toEqual([]);
+
         // CONTROL: REACH. Each person measured something, and the doors were pressed.
         for (const who of ["organizer", "assistant", "player", "phone"]) expect(reach[who]?.screens ?? 0, `${who} measured no screen`).toBeGreaterThan(0);
         for (const who of ["organizer", "assistant", "player"]) expect(reach[who]?.doors ?? 0, `${who} pressed no moved door`).toBeGreaterThan(0);
-
-        expect(walk.findings, `screens and doors that did not hold, at ${width}px on the ${ground} ground:\n${walk.findings.join("\n")}`).toEqual([]);
-        expect(walk.errors, `errors thrown or logged, at ${width}px on the ${ground} ground:\n${walk.errors.join("\n")}`).toEqual([]);
       } finally {
         await closeAll(...opened);
         await prisma.account.deleteMany({ where: { email: { in: [assistantEmail, playerEmail] } } });
