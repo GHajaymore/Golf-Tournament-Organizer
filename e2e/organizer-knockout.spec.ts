@@ -332,7 +332,8 @@ test.describe("@redesign the bracket on the leaderboard", () => {
         },
       });
       await board.open("bracket");
-      await expect(board.region().locator("[data-third-place]"), "the board does not say who beat whom for third").toContainText(`${beaten[0].name} beat ${beaten[1].name}`);
+      // With its margin (B150-D3b): three holes won then thirteen halved is three up with two to play after the sixteenth, 3&2.
+      await expect(board.region().locator("[data-third-place]"), "the board does not say who beat whom for third, and by how much").toContainText(`${beaten[0].name} beat ${beaten[1].name} 3&2`);
       await expect(board.region().locator("[data-third-place]"), "the board does not say who is third").toContainText(`Third: ${beaten[0].name}`);
 
       // 4. A player reads the same draw, with nothing to press and no way to record.
@@ -342,6 +343,7 @@ test.describe("@redesign the bracket on the leaderboard", () => {
       // A player reads the golf and nothing about where results are entered or set-up is made (the Golf Pro, B150-D3b).
       await expect(theirs.region().locator("[data-bracket-provisional]"), "the draw froze at the first result but still says provisional").toHaveCount(0);
       await expect(theirs.region().locator("[data-third-place]")).toContainText(`Third: ${beaten[0].name}`);
+      await expect(theirs.region().locator("[data-third-place]"), "a player is not told the play-off's margin").toContainText(`${beaten[0].name} beat ${beaten[1].name} 3&2`);
       for (const staffWord of ["Score entry", "Rounds & formats", "Tee times & draw", "Make the play-off", "a hole at a time"]) {
         await expect(theirs.region(), `a player was told "${staffWord}"`).not.toContainText(staffWord);
       }
@@ -456,9 +458,12 @@ test("the plain bracket page says a flight draw by lot is by lot, and kicks a pl
     watchPageErrors(staff, errors, "secretary");
     await staff.goto(`/bracket?bust=${Date.now()}`);
     await expect(staff.locator("main").getByText("Each flight is its own knockout, drawn by lot."), "a draw by lot is said to be seeded").toBeVisible({ timeout: 30_000 });
-    // The sentence under the heading, not the whole page: the note under the draw says "Inside a flight the players are seeded in order",
-    // which is true of a flight whatever drew it.
     await expect(staff.locator("main")).not.toContainText("Each flight is its own knockout, seeded in order.");
+    // The staff note under the draw agrees with the heading (B150): a flight drawn by lot is in the lot's order and its byes fall by
+    // lot, so the note never calls it seeded or gives byes to "top seeds" (the golf professional, 2026-10-23).
+    const note = staff.locator("main [data-flight-order]");
+    await expect(note, "the staff note under a draw by lot is not drawn").toContainText("the byes fall by lot");
+    await expect(note, "a draw by lot is called seeded in the note under it").not.toContainText(/seed/i);
     await expect(staff.locator("main .page-kicker").first(), "the organizer's bracket is not kicked Manage").toHaveText("Manage");
 
     const { session } = await memberSession(event.id, `${mark}-p0@example.invalid`, players[0].name);

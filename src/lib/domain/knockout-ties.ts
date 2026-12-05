@@ -188,6 +188,12 @@ export interface ThirdPlaceCard {
   state: "to-play" | "under-way" | "decided";
   /** The winner on a decided play-off; "" when halved or not decided. */
   winnerId: string;
+  /**
+   * How a decided play-off was won, in golf's words with its leading space (" 3&2", " 1 up", " by concession"), or "": the
+   * same words a decided tie carries (`EntryTie.margin`, `marginWords`), read off the stored card (`resolveMatch`). The Golf
+   * Pro's B150-D3b ruling: the board says "[Winner] beat [Loser] [margin]".
+   */
+  margin: string;
 }
 
 export function thirdPlaceCard(
@@ -199,19 +205,24 @@ export function thirdPlaceCard(
   if (!p || !fact) return null;
   const a = { id: p.playerAId, name: nameOf(p.playerAId) };
   const b = { id: p.playerBId, name: nameOf(p.playerBId) };
-  if (!fact.played) return { matchId: p.id, a, b, state: "to-play", winnerId: "" };
-  if (!fact.decided) return { matchId: p.id, a, b, state: "under-way", winnerId: "" };
+  if (!fact.played) return { matchId: p.id, a, b, state: "to-play", winnerId: "", margin: "" };
+  if (!fact.decided) return { matchId: p.id, a, b, state: "under-way", winnerId: "", margin: "" };
   let winnerId = "";
-  if (p.forfeitedBy) winnerId = p.forfeitedBy === p.playerAId ? p.playerBId : p.forfeitedBy === p.playerBId ? p.playerAId : "";
-  else {
+  let margin = "";
+  if (p.forfeitedBy) {
+    winnerId = p.forfeitedBy === p.playerAId ? p.playerBId : p.forfeitedBy === p.playerBId ? p.playerAId : "";
+    // `forfeitedBy` is whoever conceded (`forfeitMatch`); the match line says "conceded" for it too.
+    margin = winnerId ? marginWords("conceded") : "";
+  } else {
     try {
-      const w = resolveMatch(JSON.parse(p.holes) as HoleResult[]).winner;
-      winnerId = w === "A" ? p.playerAId : w === "B" ? p.playerBId : "";
+      const r = resolveMatch(JSON.parse(p.holes) as HoleResult[]);
+      winnerId = r.winner === "A" ? p.playerAId : r.winner === "B" ? p.playerBId : "";
+      margin = winnerId ? marginWords(r.resultText) : "";
     } catch {
       winnerId = "";
     }
   }
-  return { matchId: p.id, a, b, state: "decided", winnerId };
+  return { matchId: p.id, a, b, state: "decided", winnerId, margin };
 }
 
 export interface TieSide {
