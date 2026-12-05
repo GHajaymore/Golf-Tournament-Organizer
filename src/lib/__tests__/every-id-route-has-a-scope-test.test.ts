@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { readSource, stripComments } from "./source";
 
 /**
@@ -37,6 +37,10 @@ const SCOPE_TABLE: Record<string, Entry> = {
   "src/app/api/email-events/route.ts": {
     exempt: "Svix-signature gated; the email_id in the body names an InterestRequest, which no club owns",
   },
+  "src/app/api/cron/course-catalogue/route.ts": {
+    exempt:
+      "CRON_SECRET bearer-gated, reads no caller input; the helper net matches the .json() in services/catalogue-import.ts, which parses the course API's own response, and it writes a shared catalogue no club owns",
+  },
   "src/app/api/stripe/webhook/route.ts": {
     exempt: "Stripe-signature gated; the body is Stripe's, and a session cannot reach it",
   },
@@ -46,15 +50,44 @@ const SCOPE_TABLE: Record<string, Entry> = {
 const ID_SHAPES: Array<[string, (path: string, src: string) => boolean]> = [
   ["dynamic segment", (p) => /\[[^\]]+\]/.test(p)],
   ["searchParams", (_p, s) => /\bsearchParams\b/.test(s)],
-  ["request body", (_p, s) => /\.(?:json|formData|text)\(\)/.test(s)],
+  ["request body", (_p, s) => /\.(?:json|formData|text|arrayBuffer|blob)\(\)|\b(?:req|request)\.body\b/.test(s)],
+  ["nextUrl", (_p, s) => /\.nextUrl\b/.test(s)],
   ["cookie", (_p, s) => /\bcookies\(/.test(s)],
   // The session's event is chosen by the active-event cookie inside getSession.
   ["session event/club", (_p, s) => /\bgetSession\(|\baccessibleEvents\(|\.eventId\b|\.orgId\b/.test(s)],
 ];
 
-/** Which shapes of caller-chosen id a route (its path and its comment-free source) takes. */
-function idShapesOf(path: string, src: string): string[] {
-  return ID_SHAPES.filter(([, test]) => test(path, src)).map(([name]) => name);
+/**
+ * Which shapes of caller-chosen id a route (its path and its comment-free source) takes. A route may take its
+ * id through a helper it imports, so `helperSrc` (the source of the route's local imports, one level) is
+ * searched for the INPUT shapes too, never for `.eventId`/`.orgId`, which a service reads off its own rows.
+ */
+const HELPER_SHAPES = ["searchParams", "request body", "nextUrl", "cookie"];
+function idShapesOf(path: string, src: string, helperSrc = ""): string[] {
+  return ID_SHAPES.filter(
+    ([name, test]) => test(path, src) || (helperSrc !== "" && HELPER_SHAPES.includes(name) && test(path, helperSrc)),
+  ).map(([name]) => name);
+}
+
+/** The files a route imports from inside src/lib or src/app (`@/...`, or relative), one level, comment-free. */
+function localImportSources(routeFile: string, src: string): string {
+  const out: string[] = [];
+  for (const m of src.matchAll(/\bfrom\s+(["'])([^"']+)\1/g)) {
+    const spec = m[2];
+    let base: string;
+    if (spec.startsWith("@/")) base = join("src", spec.slice(2));
+    else if (spec.startsWith(".")) base = join(dirname(routeFile), spec);
+    else continue;
+    const norm = base.split("\\").join("/");
+    if (!/^src\/(?:lib|app)\//.test(norm)) continue;
+    for (const c of [`${norm}.ts`, `${norm}.tsx`, `${norm}/index.ts`]) {
+      if (existsSync(join(process.cwd(), c))) {
+        out.push(readSource(...c.split("/")));
+        break;
+      }
+    }
+  }
+  return out.join("\n");
 }
 
 function routeFiles(dir: string): string[] {
@@ -70,7 +103,8 @@ const FILES = routeFiles(join(ROOT, "src", "app", "api"))
   .map((f) => relative(ROOT, f).split("\\").join("/"))
   .sort();
 const SOURCES = new Map(FILES.map((f) => [f, readSource(...f.split("/"))]));
-const ID_ROUTES = FILES.filter((f) => idShapesOf(f, SOURCES.get(f)!).length > 0);
+const HELPERS = new Map(FILES.map((f) => [f, localImportSources(f, SOURCES.get(f)!)]));
+const ID_ROUTES = FILES.filter((f) => idShapesOf(f, SOURCES.get(f)!, HELPERS.get(f)!).length > 0);
 
 /** The audit file's `it("...")` / `describe("...")` titles, exactly. */
 function titlesIn(file: string): string[] {
@@ -117,6 +151,22 @@ describe("every API route that takes a caller-chosen id has a scope test or a wr
     expect(idShapesOf("src/app/api/x/route.ts", "const { clubId } = await req.json();")).toContain("request body");
     expect(idShapesOf("src/app/api/x/route.ts", "const c = (await cookies()).get('active-event');")).toContain("cookie");
     expect(idShapesOf("src/app/api/x/route.ts", "const s = await getSession();")).toContain("session event/club");
+    // nextUrl, the raw body and a helper the route imports
+    const R = "src/app/api/x/route.ts";
+    expect(idShapesOf(R, "const q = req.nextUrl.searchParams.get('a');")).toContain("nextUrl");
+    expect(idShapesOf(R, "const p = request.nextUrl.pathname;")).toContain("nextUrl");
+    expect(idShapesOf(R, "const b = await req.arrayBuffer();")).toContain("request body");
+    expect(idShapesOf(R, "const b = await request.blob();")).toContain("request body");
+    expect(idShapesOf(R, "const f = await req.formData();")).toContain("request body");
+    expect(idShapesOf(R, "const s = req.body;")).toContain("request body");
+    expect(idShapesOf(R, "export async function GET() { return readId(); }")).toEqual([]);
+    expect(idShapesOf(R, "export async function GET() { return readId(); }", "const i = url.searchParams.get('id');")).toContain("searchParams");
+    expect(idShapesOf(R, "export async function GET() { return readId(); }", "const i = await req.json();")).toContain("request body");
+    // a service reading its own row's orgId is not a caller-chosen id
+    expect(idShapesOf(R, "export async function GET() {}", "const club = row.orgId;")).toEqual([]);
+    // the helper reader follows a local import one level, and skips packages
+    expect(localImportSources(R, 'import { a } from "@/lib/email"; import { z } from "zod";')).toBe(readSource("src", "lib", "email.ts"));
+    expect(localImportSources(R, 'import { z } from "zod";')).toBe("");
     // a comment is not a read (this is why the sweep reads through readSource)
     expect(idShapesOf("src/app/api/x/route.ts", stripComments("// searchParams.get('id')\nexport async function GET() {}"))).toEqual([]);
   });
