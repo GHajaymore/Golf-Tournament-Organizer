@@ -60,7 +60,6 @@ import {
   NONE_TAKEN_BACK,
   forgetGiven,
   forgetTakenBack,
-  giveSignOff,
   settleGiven,
   settleTakenBack,
   signedOffBy,
@@ -878,7 +877,6 @@ export function ScoreEntryClient({
         }
         setStatus(id, res.status);
         setSignOffsTakenBack((prev) => forgetTakenBack(prev, [id]));
-        setSignOffsGiven((prev) => giveSignOff(prev, id, res.signedBy));
         setSaveState("saved");
         setSaveNote(
           res.status === "confirmed"
