@@ -8,8 +8,12 @@ import {
   DEFAULT_PLAN,
   type LimitKey,
   type LimitResult,
+  planFullWords,
 } from "../plans";
-import { storedLimitOverrides } from "./platform-limits";
+import type { Prisma } from "@prisma/client";
+import { storedLimitOverrides, readLimitOverrides } from "./platform-limits";
+import type { IntakeTx } from "./intake-lock";
+import { fieldLimitOf } from "../domain/field-limit";
 
 /**
  * Plan limits, enforced.
@@ -122,15 +126,20 @@ export async function staffSeatCount(organizationId: string): Promise<number> {
  * refused, which is the state every organization that predates billing sits in.
  */
 async function enforcementActive(organizationId: string): Promise<boolean> {
+  return enforcementActiveOn(organizationId, prisma);
+}
+
+/** The same question on a given client, never the shared one: `db` is the only client named below (B178-b, F6). */
+async function enforcementActiveOn(organizationId: string, db: Prisma.TransactionClient): Promise<boolean> {
   /**
    * NEVER FOR THE DEMO CLUB (2026-10-24). It is not a customer: it is on no
    * plan, pays nothing and is refused nothing, whatever the master switch says
    * (docs/claude/demo-club.md). Asked first, so no limit below can reach it.
    */
-  const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { isDemo: true } });
+  const org = await db.organization.findUnique({ where: { id: organizationId }, select: { isDemo: true } });
   if (org?.isDemo) return false;
-  if (enforcementEnabled(await storedLimitOverrides())) return true;
-  const sub = await prisma.subscription.findUnique({ where: { organizationId } });
+  if (enforcementEnabled(await readLimitOverrides(db))) return true;
+  const sub = await db.subscription.findUnique({ where: { organizationId } });
   if (!sub) return false;
   /**
    * AND A CLUB CREATED ON THE PUBLISHED TERMS (Ajay, 2026-09-29): Free is 10
@@ -146,12 +155,112 @@ async function enforcementActive(organizationId: string): Promise<boolean> {
  * or limits not enforced for it).
  */
 export async function fieldCapFor(organizationId: string): Promise<number | null> {
-  if (!(await enforcementActive(organizationId))) return null;
-  const [sub, overrides] = await Promise.all([
-    prisma.subscription.findUnique({ where: { organizationId } }),
-    storedLimitOverrides(),
+  return fieldCapForOn(organizationId, prisma);
+}
+
+async function fieldCapForOn(organizationId: string, db: Prisma.TransactionClient): Promise<number | null> {
+  if (!(await enforcementActiveOn(organizationId, db))) return null;
+  // One statement at a time on a transaction client: it is one connection.
+  const sub = await db.subscription.findUnique({ where: { organizationId } });
+  const overrides = await readLimitOverrides(db);
+  const limit = effectiveLimit(planFor(sub?.plan ?? DEFAULT_PLAN), "playersPerEvent", overrides);
+  return limit;
+}
+
+/**
+ * THE ONE QUESTION ABOUT THE PLAN'S FIELD CAP, asked at every door that puts
+ * somebody into a tournament's field (B178, Ajay 2 Dec 2026).
+ *
+ * "May this event's field hold `wouldHold` players?" Null to allow, or the
+ * sentence to show. A club on Par (ten players) could ADD an eleventh by hand,
+ * by file or from the roster and be told nothing: the row was written, then
+ * waitlisted by the cap, so the person was on the Entries list and on no card,
+ * no tee sheet and no scoreboard. Every door that adds somebody asks this,
+ * BEFORE it writes, so over the cap the press says why and nothing is written.
+ *
+ * `wouldHold` is what there SHOULD be after the press (the entrants in the
+ * field plus the ones being added), never the rows that happen to exist.
+ * Uncapped tiers, grandfathered clubs and the demo club have no cap
+ * (`fieldCapFor` is null), so this allows them everything, as before.
+ */
+/** The same rule under the event's intake lock, every read on its transaction (B178-b, F6). */
+export async function fieldCapRefusalUnderLock(organizationId: string, wouldHold: number, inField: number, tx: IntakeTx): Promise<string | null> {
+  return fieldCapRefusalOn(organizationId, wouldHold, inField, tx);
+}
+
+async function fieldCapRefusalOn(organizationId: string, wouldHold: number, inField: number, db: Prisma.TransactionClient): Promise<string | null> {
+  const cap = await fieldCapForOn(organizationId, db);
+  if (cap === null || wouldHold <= cap) return null;
+  const sub = await db.subscription.findUnique({ where: { organizationId }, select: { plan: true } });
+  const plan = planFor(sub?.plan ?? DEFAULT_PLAN).name;
+  const room = Math.max(0, cap - inField);
+  const players = (n: number) => `${n} ${n === 1 ? "player" : "players"}`;
+  return `The ${plan} plan holds up to ${players(cap)} in a tournament, and this one has ${inField}. ${
+    room === 0 ? "No more can be added" : `Only ${room} more can be added`
+  } on this plan. A higher plan lifts the limit.`;
+}
+
+/**
+ * MAY THIS EVENT TAKE `adding` MORE PLAYERS INTO ITS FIELD? The door's form of
+ * `fieldCapRefusal`: it counts who is in the field now (the confirmed), and
+ * leaves the question alone where the ORGANIZER'S own limit is tighter than
+ * the plan's (a field set to eight on a ten-player plan waits its ninth by
+ * the waiting list's rule, which is the organizer's choice and not the plan's).
+ */
+export async function fieldAddRefusal(
+  event: { id: string; organizationId: string; playerCountMode: string; manualPlayerCount: number; capacity: number },
+  adding: number,
+): Promise<string | null> {
+  return fieldAddRefusalOn(event, adding, prisma);
+}
+
+/**
+ * THE SAME QUESTION UNDER THE EVENT'S INTAKE LOCK (B178-b, F6). Every read it makes (the club's plan, the owner's
+ * overrides, the count) goes through the lock's own transaction `tx`; `IntakeTx` is a type only
+ * `withEventIntakeLock` hands out, so the shared client cannot be passed. The shared client inside the lock waited
+ * on a pool connection its own transaction held, and timed out (P2028/P2024) under load.
+ */
+export async function fieldAddRefusalUnderLock(
+  event: { id: string; organizationId: string; playerCountMode: string; manualPlayerCount: number; capacity: number },
+  adding: number,
+  tx: IntakeTx,
+): Promise<string | null> {
+  return fieldAddRefusalOn(event, adding, tx);
+}
+
+async function fieldAddRefusalOn(
+  event: { id: string; organizationId: string; playerCountMode: string; manualPlayerCount: number; capacity: number },
+  adding: number,
+  db: Prisma.TransactionClient,
+): Promise<string | null> {
+  if (adding <= 0) return null;
+  const cap = await fieldCapForOn(event.organizationId, db);
+  if (cap === null) return null;
+  const own = fieldLimitOf(event);
+  if (own !== null && own < cap) return null;
+  const inField = await db.player.count({ where: { eventId: event.id, status: "confirmed" } });
+  return fieldCapRefusalOn(event.organizationId, inField + adding, inField, db);
+}
+
+/**
+ * WHY PEOPLE ARE WAITING, when the PLAN is what holds the field (B178 R2): the sentence Entries shows beside the
+ * waiting list. Null unless a cap applies, the organizer's own limit is not the tighter one, the field is full and
+ * somebody waits. The words are `planFullWords` (plans.ts); this only decides whether they apply.
+ */
+export async function fieldFullNote(
+  event: { id: string; organizationId: string; playerCountMode: string; manualPlayerCount: number; capacity: number },
+): Promise<string | null> {
+  const cap = await fieldCapFor(event.organizationId);
+  if (cap === null) return null;
+  const own = fieldLimitOf(event);
+  if (own !== null && own < cap) return null;
+  const [inField, waiting, sub] = await Promise.all([
+    prisma.player.count({ where: { eventId: event.id, status: "confirmed" } }),
+    prisma.player.count({ where: { eventId: event.id, status: "waitlisted" } }),
+    prisma.subscription.findUnique({ where: { organizationId: event.organizationId }, select: { plan: true } }),
   ]);
-  return effectiveLimit(planFor(sub?.plan ?? DEFAULT_PLAN), "playersPerEvent", overrides);
+  if (waiting === 0 || inField < cap) return null;
+  return planFullWords(planFor(sub?.plan ?? DEFAULT_PLAN).name, cap, waiting);
 }
 
 /** Where an organization stands, whether or not limits are being enforced. */

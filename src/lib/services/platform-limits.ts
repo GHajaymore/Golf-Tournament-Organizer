@@ -33,20 +33,27 @@ const LIMITS_KEY = "limits";
  * console reads it while it renders the tiers, and a single gate check within a
  * request should hit the row once. Outside a render it is simply the function.
  */
-export const storedLimitOverrides = cache(async (): Promise<LimitOverrides> => {
+export const storedLimitOverrides = cache(() => readLimitOverrides(prisma));
+
+/** The same read on a given client: the intake lock's transaction asks it on `tx`, never on the shared pool (B178-b, F6). */
+export async function readLimitOverrides(db: Pick<typeof prisma, "platformSetting">): Promise<LimitOverrides> {
   try {
-    const row = await prisma.platformSetting.findUnique({ where: { key: LIMITS_KEY } });
+    const row = await db.platformSetting.findUnique({ where: { key: LIMITS_KEY } });
     // Once the owner has saved, their row is authoritative — the enforce flag
     // included, so an explicit "enforcement off, no caps" is honoured rather
     // than falling through to a possibly-on environment value. A malformed
     // value parses to the same safe default, which fails OFF by design.
-    if (row) return parseLimitOverrides(row.value);
+    if (row) {
+      const parsed = parseLimitOverrides(row.value);
+      return parsed;
+    }
   } catch {
     // A database blip must never start refusing entries. Fall back to env,
     // which is off unless an operator set TOURNEYHQ_LIMITS.
   }
-  return limitOverrides();
-});
+  const fallback = limitOverrides();
+  return fallback;
+}
 
 /**
  * Save the owner's enforcement switch and per-tier limit overrides — one

@@ -3,6 +3,14 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 
 /**
+ * The transaction client of the intake lock, and only that. `withEventIntakeLock` hands one out; the shared
+ * `prisma` is not one (it carries `$transaction`, which a transaction client never does), so a question that must be asked UNDER the lock
+ * (`fieldAddRefusalUnderLock`) cannot be given the shared client by mistake. A read on the shared client
+ * inside the lock waits on a pool connection its own transaction may be holding (B178-b, F6: P2028/P2024).
+ */
+export type IntakeTx = Prisma.TransactionClient & { $transaction?: never };
+
+/**
  * Serialise "count the field, decide, and insert the player" for ONE event.
  *
  * The sign-up paths read the confirmed count, ask `decideIntake` whether this
@@ -29,7 +37,7 @@ import { prisma } from "../db";
  */
 export async function withEventIntakeLock<T>(
   eventId: string,
-  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  fn: (tx: IntakeTx) => Promise<T>,
 ): Promise<T> {
   return prisma.$transaction(async (tx) => {
     // `hashtext` maps the cuid to the integer key the advisory-lock API takes.
