@@ -63,6 +63,18 @@ describe("saveClubCourse and an empty box", () => {
     expect(await prisma.course.count({ where: { organizationId: orgId, name: `${MARK} one blank` } })).toBe(0);
   });
 
+  it("pars with no index save pars and an empty index; some index boxes blank is refused", async () => {
+    const r = await actions.saveClubCourse({ name: `${MARK} gross`, city: "", pars: PARS, yards: zeros, strokeIndex: zeros });
+    expect(r.ok).toBe(true);
+    const row = await prisma.course.findFirstOrThrow({ where: { organizationId: orgId, name: `${MARK} gross` } });
+    expect(parseHoleArray(row.pars)).toEqual(PARS);
+    expect(row.strokeIndex).toBe("");
+    const si = [...SI];
+    si[6] = 0;
+    const bad = await actions.saveClubCourse({ name: `${MARK} some blank`, city: "", pars: PARS, yards: zeros, strokeIndex: si });
+    expect(bad).toEqual({ ok: false, error: "Stroke index is needed for hole 7." });
+  });
+
   it("a full card still saves, as typed", async () => {
     const r = await actions.saveClubCourse({ name: `${MARK} full`, city: "", pars: PARS, yards: zeros, strokeIndex: SI });
     expect(r.ok).toBe(true);

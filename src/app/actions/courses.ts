@@ -26,6 +26,7 @@ import {
   cardDifferences,
   directorySourceUrl,
   directoryIdFrom,
+  catalogueRefusal,
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
@@ -379,12 +380,16 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
    * card (name only) has nothing to judge and is stored with no card.
    */
   if (stored.hasCard) {
-    const refusal = cardRefusal(
-      JSON.parse(data.pars) as number[],
-      JSON.parse(data.yards) as number[],
-      JSON.parse(data.strokeIndex) as number[],
-      holes,
-    );
+    // Pars known, index missing: judge the pars alone (the same judge the directory import uses
+    // for a card with no index); the course then scores gross only until the index is added.
+    const refusal = stored.hasIndex
+      ? cardRefusal(
+          JSON.parse(data.pars) as number[],
+          JSON.parse(data.yards) as number[],
+          JSON.parse(data.strokeIndex) as number[],
+          holes,
+        )
+      : catalogueRefusal(JSON.parse(data.pars) as number[], new Array(holes).fill(0), holes as 9 | 18);
     if (refusal) return { ok: false, error: refusal };
   }
 

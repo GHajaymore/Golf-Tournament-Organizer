@@ -31,7 +31,7 @@ export function isPlaceholderCard(pars: string, yards: string, strokeIndex: stri
 }
 
 export type ClubCardToStore =
-  | { ok: true; pars: string; yards: string; strokeIndex: string; hasCard: boolean }
+  | { ok: true; pars: string; yards: string; strokeIndex: string; hasCard: boolean; hasIndex: boolean }
   | { ok: false; error: string };
 
 const filled = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
@@ -53,13 +53,15 @@ export function clubCardToStore(
     ? JSON.stringify(Array.from({ length: holes }, (_, i) => (filled(card.yards[i]) ? Math.round(card.yards[i]) : 0)))
     : "[]";
 
-  if (!anyPar && !anyIndex) return { ok: true, pars: "", yards, strokeIndex: "", hasCard: false };
+  if (!anyPar && !anyIndex) return { ok: true, pars: "", yards, strokeIndex: "", hasCard: false, hasIndex: false };
 
   const blankPar = firstBlank(card.pars, holes);
   if (blankPar !== null) return { ok: false, error: `Par is needed for hole ${blankPar}.` };
+  const round = (values: number[]) => JSON.stringify(Array.from({ length: holes }, (_, i) => Math.round(values[i])));
+  // Every par filled and EVERY index box blank: "par known, index missing" (gross only until the index is added).
+  if (!anyIndex) return { ok: true, pars: round(card.pars), yards, strokeIndex: "", hasCard: true, hasIndex: false };
   const blankIndex = firstBlank(card.strokeIndex, holes);
   if (blankIndex !== null) return { ok: false, error: `Stroke index is needed for hole ${blankIndex}.` };
 
-  const round = (values: number[]) => JSON.stringify(Array.from({ length: holes }, (_, i) => Math.round(values[i])));
-  return { ok: true, pars: round(card.pars), yards, strokeIndex: round(card.strokeIndex), hasCard: true };
+  return { ok: true, pars: round(card.pars), yards, strokeIndex: round(card.strokeIndex), hasCard: true, hasIndex: true };
 }
