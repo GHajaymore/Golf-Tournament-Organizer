@@ -75,7 +75,7 @@ export function OrgNounPicker({
         <FieldInfo label="what this outfit is called">
           <p>
             The same outfit is a <b>society</b> in Britain and Ireland and a <b>golf league</b> or{" "}
-            <b>association</b> in the United States. The app picks one from the country on this
+            <b>association</b> in the United States, and a <b>golf group</b> in Australia, New Zealand and South Africa. The app picks one from the country on this
             page, and this is where you overrule it.
           </p>
           <p>
