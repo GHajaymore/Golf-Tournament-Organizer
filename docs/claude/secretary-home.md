@@ -14,8 +14,6 @@ and orders them, so the home cannot disagree with the screen it sends you to. Bu
 club's `canEdit`; a job in another tournament opens it through `enterTournament(eventId, screen)`,
 which honours `JOB_SCREENS` (`/registration`, `/foursomes`, `/stages`, `/entry`, `/dashboard`) and nothing else.
 
-**Results are ready (B32):** a tournament completed within the last 7 club days (`RESULTS_READY_DAYS`, the day taken from `completedAt` by `clubToday(zone, …)`) gets one `share` line on the home, linking to the Share card (`/dashboard#home-share`); `whatsNext` takes it as `completed` facts, never `tournamentJob`, so a completed tournament's one button stays Reopen. A window, not a stored flag: Reopen clears `completedAt` and the line goes.
-
 **Copy last event** is `cloneEvent` given a first day: `copiedCalendar` moves the entry window and the
 rounds by the same distance against the club's own today, side games come across as games with nobody
 in them (`CLONED_CONTEST_FIELDS` and its two siblings in `clone.ts`), and the copy is made only by the
