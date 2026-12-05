@@ -576,7 +576,7 @@ test("a play-off for third level after the last hole is said to be still in play
     await prisma.match.create({
       data: {
         eventId: event.id, stageId: koRound, groupId: carrier.id, round: 0, playerAId: beaten[0].id, playerBId: beaten[1].id, teamAId: "", teamBId: "",
-        holes: JSON.stringify(Array(18).fill("H")), scoreStatus: "confirmed",
+        holes: JSON.stringify(Array.from({ length: 18 }, () => "H")), scoreStatus: "confirmed",
       },
     });
 
