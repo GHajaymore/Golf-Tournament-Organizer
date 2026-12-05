@@ -30,12 +30,12 @@ export function ResultLines({ lines, kind, register }: { lines: OutingLine[]; ki
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
         {lines.map((l) => (
           <div key={l.label} style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
-            <span className="text-muted" style={{ fontSize: 13, minWidth: 92, flex: "none" }}>
+            <span className="text-muted" style={{ fontSize: 14, minWidth: 92, flex: "none" }}>
               {l.label}
             </span>
             <span
               style={{
-                fontSize: 13.5,
+                fontSize: 14,
                 lineHeight: 1.5,
                 color: l.settled ? "var(--color-text)" : "var(--color-text-muted)",
               }}
