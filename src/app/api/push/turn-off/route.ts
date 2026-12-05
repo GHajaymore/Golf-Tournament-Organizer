@@ -33,6 +33,8 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 /** A post from this site, or one that names none (as Next lets a server action through without an Origin). */
 function fromThisSite(req: Request): boolean {
+  // A browser that says the post is cross-site is refused whatever its Origin; a missing header (old browsers) is allowed.
+  if (req.headers.get("sec-fetch-site")?.trim().toLowerCase() === "cross-site") return false;
   const origin = req.headers.get("origin");
   if (!origin) return true;
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
@@ -49,14 +51,17 @@ export async function POST(req: Request) {
   if (!viewer) return NextResponse.json({ ok: false, error: "Not signed in." }, { status: 401, headers: NO_STORE });
   const text = await req.text().catch(() => "");
   let endpoint = "";
+  let askedAt: number | undefined;
   if (text.length <= 4096) {
     try {
       const body: unknown = JSON.parse(text);
-      const sent = body && typeof body === "object" ? (body as { endpoint?: unknown }).endpoint : undefined;
-      endpoint = typeof sent === "string" ? sent : "";
+      const sent = body && typeof body === "object" ? (body as { endpoint?: unknown; askedAt?: unknown }) : null;
+      endpoint = typeof sent?.endpoint === "string" ? sent.endpoint : "";
+      // When the person pressed: a late delete takes only rows filed by then (`turnOffHere`).
+      askedAt = typeof sent?.askedAt === "number" ? sent.askedAt : undefined;
     } catch {
       endpoint = "";
     }
   }
-  return NextResponse.json(await removePushSubscription(endpoint), { headers: NO_STORE });
+  return NextResponse.json(await removePushSubscription(endpoint, askedAt), { headers: NO_STORE });
 }

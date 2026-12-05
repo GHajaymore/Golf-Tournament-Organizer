@@ -113,12 +113,12 @@ export async function savePushSubscription(sub: {
  * account AND a guest link is one phone: Turn off on either stops both, and
  * either can Turn on again for itself. Budgeted like a save (`push-device`).
  */
-export async function removePushSubscription(endpoint: string): Promise<PushActionResult> {
+export async function removePushSubscription(endpoint: string, askedAt?: number): Promise<PushActionResult> {
   const owner = await pushOwnerNow();
   if (!owner) return { ok: false, error: "Not signed in." };
   const budget = await checkRateLimit("push-device", pushDeviceBudgetKey(owner));
   if (!budget.allowed) return { ok: false, error: budget.message };
-  await turnOffHere(owner, pushEndpoint(endpoint));
+  await turnOffHere(owner, pushEndpoint(endpoint), askedAt);
   return { ok: true };
 }
 

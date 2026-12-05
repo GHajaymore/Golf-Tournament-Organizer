@@ -462,16 +462,26 @@ export async function fileAccountPush(email: string, sub: { endpoint: string; p2
  * notice (a previous holder's on a handed-on phone included; an account's
  * sign-out already forgets its own row, G-4).
  */
-export async function turnOffHere(owner: { email: string; guest: { passId: string } | null }, endpoint: unknown): Promise<void> {
+export async function turnOffHere(
+  owner: { email: string; guest: { passId: string } | null },
+  endpoint: unknown,
+  askedAt?: unknown,
+): Promise<void> {
   const at = pushEndpoint(endpoint);
   if (!at) return;
+  // A LATE TURN OFF TAKES ONLY WHAT WAS THERE WHEN IT WAS PRESSED (B47 part 4 follow-up). A cancelled
+  // first ask can reach the server after the person pressed Turn on again on the same endpoint; every
+  // save re-stamps `createdAt`, so a row filed after the press is newer than `askedAt` and survives.
+  // No `askedAt` (an older page) keeps the old rule; one from the future is the present.
+  const when = typeof askedAt === "number" && Number.isFinite(askedAt) ? new Date(Math.min(askedAt, new Date().getTime())) : null;
+  const olderThanPress = when && !Number.isNaN(when.getTime()) ? { createdAt: { lte: when } } : {};
   if (owner.guest) {
-    await prisma.playerPassPush.deleteMany({ where: { passId: owner.guest.passId, endpoint: at } });
+    await prisma.playerPassPush.deleteMany({ where: { passId: owner.guest.passId, endpoint: at, ...olderThanPress } });
     return;
   }
   const email = owner.email.trim().toLowerCase();
   if (!email) return;
-  await prisma.pushSubscription.deleteMany({ where: { endpoint: at, email } });
+  await prisma.pushSubscription.deleteMany({ where: { endpoint: at, email, ...olderThanPress } });
 }
 
 /**

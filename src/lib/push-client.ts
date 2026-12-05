@@ -119,11 +119,11 @@ export type TurnOffAnswer = { ok: boolean; error?: string };
  * Rejects when the network fails or the ask is cancelled; an answer that is not
  * the route's own (a gateway's page, a redirect) is `TURN_OFF_FAILED`.
  */
-export async function forgetThroughRoute(endpoint: string, signal: AbortSignal): Promise<TurnOffAnswer> {
+export async function forgetThroughRoute(endpoint: string, signal: AbortSignal, askedAt?: number): Promise<TurnOffAnswer> {
   const res = await fetch(TURN_OFF_ROUTE, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ endpoint }),
+    body: JSON.stringify({ endpoint, askedAt }),
     credentials: "same-origin",
     cache: "no-store",
     signal,
@@ -163,16 +163,19 @@ export async function forgetThroughRoute(endpoint: string, signal: AbortSignal):
  */
 export async function turnOffThisBrowser(
   sub: PushSubscription,
-  forget: (endpoint: string, signal: AbortSignal) => Promise<TurnOffAnswer> = forgetThroughRoute,
+  forget: (endpoint: string, signal: AbortSignal, askedAt?: number) => Promise<TurnOffAnswer> = forgetThroughRoute,
   waitMs: number = FORGET_WAIT_MS,
 ): Promise<{ stopped: boolean; error: string }> {
+  // The moment of the press, sent with both asks: a cancelled first ask that lands late then deletes
+  // only the row that was there now, never one filed by a Turn on pressed in between.
+  const askedAt = Date.now();
   let res: TurnOffAnswer | typeof NO_ANSWER = NO_ANSWER;
   for (let tries = 0; tries < 2 && res === NO_ANSWER; tries += 1) {
     const cancel = new AbortController();
     // A press that throws is an ANSWER (an error); only silence is retried.
     const ask = async (): Promise<TurnOffAnswer> => {
       try {
-        return await forget(sub.endpoint, cancel.signal);
+        return await forget(sub.endpoint, cancel.signal, askedAt);
       } catch {
         return { ok: false, error: TURN_OFF_FAILED };
       }
