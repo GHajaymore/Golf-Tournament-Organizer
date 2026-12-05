@@ -13,8 +13,10 @@
  *   - a club always keeps at least one Commissioner (self included);
  *   - only a Commissioner may delete the club.
  *
- * "Ownerless" club (no Commissioner at all): the legacy hatch in
- * `org-access.ts` keeps it administrable, so an Admin may then appoint one.
+ * A club with no Commissioner may be given its first one by an Admin (below,
+ * `commissionerCount === 0`); otherwise nobody could ever seat one. That is a
+ * question about Commissioners only. Whether ANYBODY runs the club — the
+ * ownerless hatch — is `clubHasNoOwner`, the one reading every place asks.
  *
  * Every argument is REQUIRED so the compiler lists every caller the day the
  * rule grows. The Commissioner count is the one read INSIDE the transaction
@@ -37,14 +39,14 @@ export function mayChangeMembership(input: {
 }): MembershipVerdict {
   const { actorRole, targetCurrentRole, targetNewRole, commissionerCount } = input;
   const actorIsCommissioner = actorRole === COMMISSIONER;
-  const ownerless = commissionerCount === 0;
+  const noCommissioner = commissionerCount === 0;
 
   if (!actorIsCommissioner && actorRole !== "admin") {
     return { ok: false, reason: "Only a Commissioner or Admin can manage staff." };
   }
 
   const touchesCommissioner = targetCurrentRole === COMMISSIONER || targetNewRole === COMMISSIONER;
-  if (touchesCommissioner && !actorIsCommissioner && !ownerless) {
+  if (touchesCommissioner && !actorIsCommissioner && !noCommissioner) {
     return {
       ok: false,
       reason:
@@ -64,6 +66,23 @@ export function mayChangeMembership(input: {
     };
   }
   return { ok: true };
+}
+
+/**
+ * THE ONE READING OF "OWNERLESS" (J42, 5 Dec 2026): nobody on the club's staff
+ * can run it — no Commissioner and no Admin. Plain Members and Guests do not
+ * count: they hold no rights over the club.
+ *
+ * Three places asked three different questions. The hatch in `org-access.ts`
+ * opened only for a club with NO members at all; `askMembershipRule` treated a
+ * non-member as Admin when there was no Commissioner; the owner backfill looked
+ * for clubs with no members. So a member-less club whose organizer added a
+ * Member or a Guest was stranded — the hatch shut, nobody held a seat that could
+ * run it, and the backfill skipped it because it had a member. Now all three
+ * ask this, with the roles of everybody on the staff.
+ */
+export function clubHasNoOwner(memberRoles: readonly string[]): boolean {
+  return !memberRoles.some((role) => role === COMMISSIONER || role === "admin");
 }
 
 /** Only a Commissioner may delete the club. */

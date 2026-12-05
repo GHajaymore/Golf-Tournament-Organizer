@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import type { Session } from "@/lib/auth";
 import { organizationsForOrganizer } from "./organization";
+import { clubHasNoOwner } from "@/lib/domain/membership-rule";
 
 /**
  * Who may administer a CLUB, as opposed to one of its tournaments.
@@ -26,10 +27,13 @@ import { organizationsForOrganizer } from "./organization";
  * there isn't one — the id is right and the role is wrong. Nothing asserted
  * that a per-event admin's rights don't leak UPWARD.
  *
- * The rule now: an explicit membership, or an organization with no members at
- * all. The escape hatch keeps a genuinely ownerless tenant administrable —
- * nobody can be locked out of a club nobody owns — while closing the attack,
- * which needs a club that HAS an owner to take it from. `scripts/backfill-org-
+ * The rule now: an explicit membership, or an organization nobody runs — no
+ * Commissioner and no Admin (`clubHasNoOwner` in `domain/membership-rule.ts`,
+ * the one reading; J42). The escape hatch keeps a genuinely ownerless tenant
+ * administrable — nobody can be locked out of a club nobody owns — while
+ * closing the attack, which needs a club that HAS an owner to take it from.
+ * Until 5 Dec 2026 the hatch asked "no members at all", so a club whose
+ * organizer added a plain Member first was stranded for good. `scripts/backfill-org-
  * owners.ts` converts those ownerless organizations into owned ones; the hatch
  * is what makes deploying this safe before that has been run everywhere.
  *
@@ -50,14 +54,14 @@ export function canAdministerOrganization(input: {
   membershipRole: string | null;
   /** The caller's role in the tournament they are currently managing. */
   sessionRole: string;
-  /** Whether this organization has ANY members. */
-  hasMembers: boolean;
+  /** Whether nobody runs this organization: `clubHasNoOwner(every member's role)`. */
+  ownerless: boolean;
 }): OrganizationAccess["reason"] {
   if (input.membershipRole === "owner" || input.membershipRole === "admin") return "member";
   // Deliberately not `!membership`: that reads "I am not a member of this
-  // club", which is true of an attacker. This reads "this club has nobody",
+  // club", which is true of an attacker. This reads "nobody runs this club",
   // which cannot be true of a club being taken from someone.
-  if (!input.hasMembers && input.sessionRole === "admin") return "ownerless";
+  if (input.ownerless && input.sessionRole === "admin") return "ownerless";
   return "denied";
 }
 
@@ -109,14 +113,14 @@ export async function organizationAccessFor(
       })
     : null;
 
-  // Counted rather than fetched: the question is whether anybody at all holds
-  // this club, not who.
-  const memberCount = await prisma.organizationMember.count({ where: { organizationId } });
+  // Every seat's role, not a head count: a club whose only staff are Members
+  // or Guests is run by nobody, and the one reading says so.
+  const seats = await prisma.organizationMember.findMany({ where: { organizationId }, select: { role: true } });
 
   const reason = canAdministerOrganization({
     membershipRole: membership?.role ?? null,
     sessionRole: roleInEvent,
-    hasMembers: memberCount > 0,
+    ownerless: clubHasNoOwner(seats.map((s) => s.role)),
   });
 
   return { organizationId, canEdit: reason !== "denied", reason };

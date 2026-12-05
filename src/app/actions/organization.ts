@@ -1,7 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
-import { mayChangeMembership, type MembershipVerdict } from "@/lib/domain/membership-rule";
+import { type MembershipVerdict } from "@/lib/domain/membership-rule";
+import { askMembershipRule, serially } from "@/lib/services/membership-ask";
 import { prisma } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { isCurrencyCode } from "@/lib/domain/money-format";
@@ -73,48 +74,8 @@ async function currentOrganization() {
 const ORG_ROLES = ["owner", "admin", "member", "guest"] as const;
 const cleanOrgRole = (r: string) => (ORG_ROLES.includes(r as (typeof ORG_ROLES)[number]) ? r : "member");
 
-type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
-
-/**
- * THE MEMBERSHIP RULE, ASKED INSIDE THE TRANSACTION THAT WRITES
- * (`domain/membership-rule.ts`). The caller's own role and the Commissioner
- * count are read through `tx`, so two Commissioners demoting each other at
- * once cannot leave a club with none (the transaction is serializable).
- */
-async function askMembershipRule(
-  tx: Tx,
-  organizationId: string,
-  actorEmail: string | null,
-  targetCurrentRole: string | null,
-  targetNewRole: string | null,
-): Promise<MembershipVerdict> {
-  const actor = actorEmail
-    ? await tx.organizationMember.findFirst({ where: { organizationId, user: { email: actorEmail } }, select: { role: true } })
-    : null;
-  const commissionerCount = await tx.organizationMember.count({ where: { organizationId, role: "owner" } });
-  const verdict = mayChangeMembership({
-    // No membership at all is the ownerless hatch (a club with nobody): the
-    // caller got here as an event Admin, so they hold Admin level.
-    actorRole: actor?.role ?? (commissionerCount === 0 ? "admin" : null),
-    targetCurrentRole,
-    targetNewRole,
-    commissionerCount,
-  });
-  return verdict;
-}
-
-const SERIALIZABLE = { isolationLevel: "Serializable" as const };
-
-/** Two people changing a club's staff at the same instant: a clean refusal, not a thrown error. */
-const CHANGED_AT_ONCE = "Somebody else changed the club's people at the same moment — try again.";
-async function serially<T>(run: (tx: Tx) => Promise<T>): Promise<T | { ok: false; reason: string }> {
-  try {
-    return await prisma.$transaction(run, SERIALIZABLE);
-  } catch (e) {
-    if ((e as { code?: string } | null)?.code === "P2034") return { ok: false, reason: CHANGED_AT_ONCE };
-    throw e;
-  }
-}
+// The membership rule is asked through `askMembershipRule` and `serially` (`services/membership-ask.ts`),
+// shared with approving a request to join, which must ask the same rule inside its own write.
 
 /**
  * Add someone to the organization's staff.
@@ -205,7 +166,14 @@ export async function addOrganizationMember(email: string, name: string, roleInp
    */
   const adder = await getSession();
   const verdict = await serially(async (tx) => {
-    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, existingMembership?.role ?? null, role);
+    // The seat is read again HERE, inside the write (F-1464-3), as setOrganizationMemberRole and
+    // removeOrganizationMember do: the read above is for the invitation email only, and a seat
+    // changed between the two must not be judged as it was.
+    const seatNow = await tx.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: org.organizationId, userId: user.id } },
+      select: { role: true },
+    });
+    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, seatNow?.role ?? null, role);
     if (!v.ok) return v;
     await tx.organizationMember.upsert({
       where: { organizationId_userId: { organizationId: org.organizationId, userId: user.id } },
@@ -216,6 +184,12 @@ export async function addOrganizationMember(email: string, name: string, roleInp
         role: role,
         invitedUnseenAt: adder?.userId === user.id ? null : new Date(),
       },
+    });
+    // Added another way than by answering their request: the request is answered
+    // too, so nobody can later "approve" it over the seat given here (F-1464-1).
+    await tx.joinRequest.updateMany({
+      where: { organizationId: org.organizationId, userId: user.id, status: "pending" },
+      data: { status: "approved", decidedAt: new Date(), decidedBy: adder?.name || adder?.email || "", decidedRole: role },
     });
     return v;
   });

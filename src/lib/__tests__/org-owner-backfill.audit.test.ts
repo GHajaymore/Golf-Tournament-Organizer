@@ -16,7 +16,7 @@ import { planOwnerBackfill, applyOwnerBackfill, countsOf, dryRunLines, parseArgs
  *                  email) of the OLDEST event that has one; nobody else gains a seat
  *   existing user  the admin already signed in: their own User gets the seat, no second one is made
  *   stuck club     no admin on any event: left ownerless, nobody created, nobody seated
- *   owned club     has a (plain) member already: not planned, not touched
+ *   owned club     has a club Admin already (somebody runs it): not planned, not touched
  *   demo club      `isDemo`: left out
  *   the door       before: the hatch answers "ownerless" to every event admin; after: "member" to the
  *                  owner, "denied" to every other admin of that club
@@ -93,8 +93,8 @@ beforeAll(async () => {
 
   await eventFor(ids.stuck, "only", 0, [["stuck-player", "player"], ["stuck-assistant", "assistant"]]);
 
-  const plain = await prisma.user.create({ data: { email: at("plain-member"), name: `${TAG} Plain`, password: "x:unusable" } });
-  await prisma.organizationMember.create({ data: { organizationId: ids.owned, userId: plain.id, role: "member" } });
+  const plain = await prisma.user.create({ data: { email: at("club-admin"), name: `${TAG} Club Admin`, password: "x:unusable" } });
+  await prisma.organizationMember.create({ data: { organizationId: ids.owned, userId: plain.id, role: "admin" } });
   await eventFor(ids.owned, "only", 0, [["owned-admin", "admin"]]);
 
   await eventFor(ids.demo, "only", 0, [["demo-admin", "admin"]]);
@@ -145,7 +145,7 @@ describe("the ownerless-club backfill", () => {
     expect(by[ids.existing]?.ownerEmail).toBe(at("signed-in"));
     expect(by[ids.existing]?.userExists).toBe(true);
     expect(by[ids.stuck]?.ownerEmail, "no admin anywhere: nobody is named").toBe("");
-    expect(by[ids.owned], "a club with a member is not ownerless").toBeUndefined();
+    expect(by[ids.owned], "a club somebody runs is not ownerless").toBeUndefined();
     expect(by[ids.demo], "the demo club is left out").toBeUndefined();
 
     expect(countsOf(plans.filter((p) => p.organizationId !== ids.race))).toEqual({
@@ -153,6 +153,7 @@ describe("the ownerless-club backfill", () => {
       actionable: 2,
       usersToCreate: 1,
       stuck: 1,
+      stranded: 0,
     });
   });
 
@@ -163,7 +164,7 @@ describe("the ownerless-club backfill", () => {
     expect(await membersOf(ids.picked)).toEqual([{ role: "owner", user: { email: at("b-first") } }]);
     expect(await membersOf(ids.existing)).toEqual([{ role: "owner", user: { email: at("signed-in") } }]);
     expect(await membersOf(ids.stuck)).toEqual([]);
-    expect(await membersOf(ids.owned)).toEqual([{ role: "member", user: { email: at("plain-member") } }]);
+    expect(await membersOf(ids.owned)).toEqual([{ role: "admin", user: { email: at("club-admin") } }]);
     expect(await membersOf(ids.demo)).toEqual([]);
 
     // The owner who never signed in is an identity nobody has proved: no password, no proved address,
