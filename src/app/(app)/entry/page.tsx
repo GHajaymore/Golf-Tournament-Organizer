@@ -315,7 +315,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         round={roundLabel(state.stages, activeStage.id) || activeStage.description}
         lists={cardsReturned(
           state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })),
-          cards,
+          cards.filter((c) => c.status !== "approved"),
           new Set(markedOut),
         )}
       />
