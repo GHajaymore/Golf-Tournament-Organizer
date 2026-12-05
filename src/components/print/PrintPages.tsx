@@ -4,6 +4,7 @@ import type React from "react";
 import { PrintStamp } from "./PrintStamp";
 import { QrLogoMark } from "../QrLogoMark";
 import { BrandMark } from "../BrandMark";
+import { roundCodeLink } from "@/lib/code-format";
 import { showsWordmark } from "@/lib/qr";
 import { holeNumber, startHoleNumber } from "@/lib/domain/hole-number";
 import { indexFigure } from "@/lib/domain/handicap-label";
@@ -677,7 +678,7 @@ function CartSign({ p, kit, card, foot }: { p: SignPage; kit: PrintKit; card: Ki
               </div>
               {!two && (
                 <div className="pk-url" data-code="">
-                  {s.host}/play#{c.code}
+                  {roundCodeLink(s.host, c.code)}
                 </div>
               )}
             </div>
