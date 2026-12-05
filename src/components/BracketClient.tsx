@@ -663,6 +663,7 @@ export function BracketClient({
   notYetPlayed = false,
   seeds,
   seeded,
+  flightHeading,
   playBy,
   toPlay,
   printTitle,
@@ -688,6 +689,13 @@ export function BracketClient({
    * seed numbers. Required, so a new caller cannot forget to ask.
    */
   seeded: boolean[];
+  /**
+   * The line under the heading of a knockout in flights, asked of how the flights were DIVIDED (`flightHeadingWords(mode,
+   * criterion)`: "drawn by lot", "seeded on handicap", "seeded on qualifying"), never of whether the draw shows seed numbers:
+   * a flight divided by handicap before qualifying has a result shows none, and was printed "drawn by lot" (ruling G3-words,
+   * 5 Dec). Required, so a new caller cannot leave it to a guess.
+   */
+  flightHeading: string;
   winners: BracketView;
   consolation: BracketView;
   /**
@@ -731,9 +739,7 @@ export function BracketClient({
   // for — the bracket was the tournament's first round.
   const inFlights = !!draws && draws.length > 0;
   const seededFrom = inFlights
-    ? seeded.every((x) => !x)
-      ? "Each flight is its own knockout, drawn by lot."
-      : "Each flight is its own knockout, seeded in order."
+    ? flightHeading
     : straight
       ? "The whole field, seeded in order."
       : notYetPlayed

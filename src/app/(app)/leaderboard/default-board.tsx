@@ -36,6 +36,7 @@ import type { Session } from "@/lib/auth";
 import type { EventState } from "@/lib/services/tournament";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { drawsSeeded } from "@/lib/domain/draw-seeding";
+import { flightHeadingWords } from "@/lib/domain/bracket-board-words";
 import { holesPlayed } from "@/lib/domain/handicap";
 
 /**
@@ -197,6 +198,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         secondLabel={secondLabel}
         results={results}
         seeded={drawsSeeded({ stages: state.stages, roundsWithResults: state.roundsWithResults, mode, criterion: state.flights?.plan.criterion ?? null, draws: bracketDraws(state.brackets) })}
+        flightHeading={flightHeadingWords(mode, state.flights?.plan.criterion ?? null)}
         readOnly
         straight
         awaitingFlights={mode === "flights" && !state.flights}

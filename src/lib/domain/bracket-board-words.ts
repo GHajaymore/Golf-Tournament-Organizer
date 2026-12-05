@@ -6,6 +6,28 @@
  * went is staff's to know, and is said only to staff.
  */
 
+import { drawnByLot } from "./draw-seeding";
+import type { BracketMode } from "./bracket";
+
+/**
+ * THE LINE UNDER THE HEADING OF A KNOCKOUT IN FLIGHTS (ruling G3-words, 5 Dec 2026): how the flights were ORDERED, asked of the
+ * criterion that divided them. It was asked of "no draw shows seed numbers", which is also true of a flight divided by handicap
+ * before the qualifying round has a result, so that flight read "drawn by lot" when its order, and its byes, were its handicaps.
+ * A blind draw is a draw by lot; ordering by handicap with the byes to the lowest is a seeded draw.
+ *
+ *   "random" (Evenly, at random)                    drawn by lot          the one draw by lot (`drawnByLot`)
+ *   "handicap", "flights" (by your flights)         seeded on handicap    each flight sorted by handicap (`planFlights`)
+ *   "qualifying"                                    seeded on qualifying
+ *
+ * "" outside flights, where the line is not a flight's.
+ */
+export function flightHeadingWords(mode: BracketMode, criterion: string | null): string {
+  if (mode !== "flights") return "";
+  if (drawnByLot(mode, criterion)) return "Each flight is its own knockout, drawn by lot.";
+  if (criterion === "qualifying") return "Each flight is its own knockout, seeded on qualifying.";
+  return "Each flight is its own knockout, seeded on handicap.";
+}
+
 /** Said over a draw made from a qualifying round that is still being played: the names and pairings change with the next card. */
 export const PROVISIONAL_WORDS = "Provisional: qualifying is still being played, and this draw changes with every score.";
 
@@ -33,6 +55,19 @@ export function levelAtTheLine(rows: ReadonlyArray<{ name: string; rank: number 
 }
 
 /**
+ * HOW A FLIGHT'S PLAYERS STAND, AND WHO GETS ITS BYES, for the staff note under a straight knockout in flights. Seeded flights
+ * (by handicap, by the club's flights, by qualifying) give their byes to the top seeds. Flights divided "Evenly, at random" are
+ * a draw by LOT: the order is the lot's and so are the byes (the golf professional, 2026-10-23,
+ * `an-unseeded-draw-gives-byes-by-lot.test.ts`), so the note never says "seeded" or "top seeds" under the heading "drawn by lot"
+ * (B150, gate of #1275).
+ */
+export function flightOrderWords(byLot: boolean): string {
+  return byLot
+    ? "Inside a flight the order is the lot's, so where a flight does not fill a draw of 4, 8, 16, 32, 64 or 128 the byes fall by lot too."
+    : "Inside a flight the players are seeded in order, and where a flight does not fill a draw of 4, 8, 16, 32, 64 or 128 its top seeds get byes.";
+}
+
+/**
  * THE RULES-CORRECT SENTENCE FOR STAFF (R11 gate, 30 Nov): the play-off for third is a match, and a match that is level after the
  * last hole is not halved, it goes on a hole at a time until one player wins (Rules of Golf, match play: a tied match is extended).
  * So the result staff enter is a winner, never "halved". Staff only: a player reads the golf, not the procedure, and the unit test
@@ -46,8 +81,8 @@ export interface ThirdPlaceFacts {
   pairing: { a: string; b: string } | null;
   /** The play-off is made as a match. */
   made: boolean;
-  /** Its state and winner, when it is made (`thirdPlaceCard`). */
-  card: { state: "to-play" | "under-way" | "decided"; winnerName: string; loserName: string } | null;
+  /** Its state, winner and margin (" 3&2", or ""), when it is made (`thirdPlaceCard`). */
+  card: { state: "to-play" | "under-way" | "decided"; winnerName: string; loserName: string; margin: string } | null;
 }
 
 /**
@@ -57,7 +92,8 @@ export interface ThirdPlaceFacts {
 export function thirdPlaceWords(f: ThirdPlaceFacts, who: { isStaff: boolean; makeOn: string }): { pairing: string; lines: string[] } {
   const pairing = f.pairing ? `${f.pairing.a} v ${f.pairing.b}` : "The two beaten semi-finalists";
   if (f.card?.state === "decided" && f.card.winnerName) {
-    return { pairing: `${f.card.winnerName} beat ${f.card.loserName}`, lines: [`Third: ${f.card.winnerName}.`] };
+    // "[Winner] beat [Loser] [margin]" (the Golf Pro, B150-D3b): the margin carries its own leading space, as a decided tie's does.
+    return { pairing: `${f.card.winnerName} beat ${f.card.loserName}${f.card.margin}`, lines: [`Third: ${f.card.winnerName}.`] };
   }
   if (!f.pairing) return { pairing, lines: ["They play off for third once both semi-finals have a winner."] };
   if (!who.isStaff) return { pairing, lines: [f.card?.state === "under-way" ? "Play-off for third, under way." : "Play-off for third, to be played."] };

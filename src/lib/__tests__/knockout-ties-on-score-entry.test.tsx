@@ -169,10 +169,53 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
       b: { id: "b", name: "Name b" },
       state: "to-play",
       winnerId: "",
+      margin: "",
     });
     expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: won }], nameOf)?.winnerId).toBe("b");
     expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: empty, forfeitedBy: "b" }], nameOf)?.winnerId).toBe("a");
     expect(thirdPlaceCard([{ id: "m", round: 1, playerAId: "a", playerBId: "b", holes: empty }], nameOf)).toBeNull();
+  });
+
+  /**
+   * B150 (the Golf Pro's D3b ruling, 29 Nov): once played, the board says "[Winner] beat [Loser] [margin]". The margin is worked
+   * here from the card by hand, by holes, not by `resolveMatch`: ten holes won in a row is ten up with eight to play, over after the
+   * tenth, "10&8"; three won then thirteen halved is three up with two to play after the sixteenth, "3&2"; seventeen halved then
+   * the last won goes the distance, "1 up"; a concession is " by concession"; a card not over has no margin.
+   */
+  it("carries how the play-off was won, in the words a decided tie uses", () => {
+    const nameOf = (id: string) => `Name ${id}`;
+    const card = (holes: (string | null)[], forfeitedBy?: string) =>
+      thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: JSON.stringify(holes), forfeitedBy }], nameOf);
+    expect(card([...new Array(10).fill("B"), ...new Array(8).fill(null)])).toMatchObject({ state: "decided", winnerId: "b", margin: " 10&8" });
+    expect(card([...new Array(3).fill("A"), ...new Array(13).fill("H"), null, null])).toMatchObject({ winnerId: "a", margin: " 3&2" });
+    expect(card([...new Array(17).fill("H"), "A"])).toMatchObject({ winnerId: "a", margin: " 1 up" });
+    expect(card(new Array(18).fill(null), "b")).toMatchObject({ winnerId: "a", margin: " by concession" });
+    expect(card(["A", ...new Array(17).fill(null)])).toMatchObject({ state: "under-way", margin: "" });
+  });
+
+  /**
+   * B150-G6: a play-off level after its last hole is not halved. It goes on a hole at a time until one player wins (Rule
+   * 3.2a(4)), so eighteen halves, or nine each way, is a play-off still being played: no winner, no margin, nobody third.
+   */
+  it("reads a play-off level after the last hole as still being played, never as a halved result", () => {
+    const nameOf = (id: string) => `Name ${id}`;
+    const card = (holes: (string | null)[]) => thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: JSON.stringify(holes) }], nameOf);
+    expect(card(new Array(18).fill("H"))).toMatchObject({ state: "under-way", winnerId: "", margin: "" });
+    expect(card([...new Array(9).fill("A"), ...new Array(9).fill("B")])).toMatchObject({ state: "under-way", winnerId: "" });
+    // CONTROL: one hole the better after eighteen is a result.
+    expect(card([...new Array(17).fill("H"), "B"])).toMatchObject({ state: "decided", winnerId: "b", margin: " 1 up" });
+  });
+
+  it("draws a level play-off on Score entry as not finished, and never says the two share third", () => {
+    const html = renderToStaticMarkup(
+      <KnockoutTies
+        ties={[]}
+        waiting={0}
+        thirdPlace={thirdPlaceCard([{ id: "m", round: 0, playerAId: "x", playerBId: "y", holes: JSON.stringify(new Array(18).fill("H")) }], (id) => (id === "x" ? "Xan Madeup" : "Yara Madeup"))}
+      />,
+    );
+    expect(html).toContain("Scores are in; not finished yet.");
+    expect(html).not.toMatch(/share third|Halved/);
   });
 });
 
@@ -268,7 +311,7 @@ describe("the list on the screen", () => {
       <KnockoutTies
         ties={ties}
         waiting={waiting}
-        thirdPlace={{ matchId: "m", a: { id: "x", name: "Xan Madeup" }, b: { id: "y", name: "Yara Madeup" }, state: "decided", winnerId: "y" }}
+        thirdPlace={{ matchId: "m", a: { id: "x", name: "Xan Madeup" }, b: { id: "y", name: "Yara Madeup" }, state: "decided", winnerId: "y", margin: " 2&1" }}
       />,
     );
     const card = withPlayoff.slice(withPlayoff.indexOf(`id="tie-${THIRD_PLACE_KEY}"`));

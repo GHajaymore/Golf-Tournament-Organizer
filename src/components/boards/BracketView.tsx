@@ -5,7 +5,7 @@ import { QualificationPanel } from "@/components/QualificationPanel";
 import { byeLine } from "@/lib/domain/bracket";
 import { keepingPreview } from "@/lib/services/screens-shown";
 import type { BracketViewData } from "@/lib/services/bracket-view";
-import { PROVISIONAL_WORDS, levelAtTheLineWords, thirdPlaceWords } from "@/lib/domain/bracket-board-words";
+import { PROVISIONAL_WORDS, flightOrderWords, levelAtTheLineWords, thirdPlaceWords } from "@/lib/domain/bracket-board-words";
 
 /**
  * THE BRACKET'S READ HALF (R11): the draw, the play-off for third, the two sentences about byes and flights, and the
@@ -84,6 +84,7 @@ export async function BracketView({
         printTitle={view.printTitle}
         locale={view.locale}
         seeded={view.seeded}
+        flightHeading={view.flightHeading}
         awaitingFlights={view.awaitingFlights}
       />
       {third && (() => {
@@ -114,11 +115,9 @@ export async function BracketView({
       {/* In flights that sentence was wrong twice over: nobody is "in the draw" until the field is
           divided, and afterwards "36 players, seeded in order" describes no bracket on the screen. */}
       {straight && isStaff && mode === "flights" && view.hasFlights && (
-        <p className="text-muted" style={{ fontSize: 13, marginTop: 16, maxWidth: "62ch", lineHeight: 1.5 }}>
+        <p data-flight-order="" className="text-muted" style={{ fontSize: 13, marginTop: 16, maxWidth: "62ch", lineHeight: 1.5 }}>
           No qualifying round comes before these flights, so everyone in the field belongs in one of them
-          ({view.entrants} {view.entrants === 1 ? "player" : "players"}). Inside a flight
-          the players are seeded in order, and where a flight does not fill a draw of 4, 8, 16, 32, 64 or 128 its
-          top seeds get byes.
+          ({view.entrants} {view.entrants === 1 ? "player" : "players"}). {flightOrderWords(view.byLot)}
         </p>
       )}
       {/* Under the draw. Qualification comes first in time, so reading order
