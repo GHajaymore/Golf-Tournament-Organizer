@@ -559,12 +559,72 @@ export async function seed() {
      */
     const league = await seedLeague(prisma, { org, mark: MARK, sign, dayOffset, randomBytes });
 
+    /**
+     * A SECOND CLUB IN ANOTHER LOOK, WITH AN ASSISTANT (J52, 5 Dec 2026): ADDED, NEVER ALTERING THE FIRST.
+     *
+     * Every spec above sees one club wearing the default Verdigris and one signed-in secretary; a
+     * colour that only fails on another theme, or a screen only an assistant reaches, had nowhere
+     * to be seen. This club wears Links (a blue) on the DARK ground, so what it renders is fixed
+     * rather than the device's choice, and its one event has an assistant who is not on the first
+     * club at all. Nothing about the first club's event, roster or look moves.
+     */
+    const secondOrg = await prisma.organization.create({
+      data: { name: `${MARK}-second-club`, kind: "club", themeKey: "links", themeAppearance: "dark" },
+    });
+    const secondEvent = await prisma.event.create({
+      data: {
+        name: `${MARK}-second-club-medal`,
+        organizationId: secondOrg.id,
+        status: "live",
+        shape: "single",
+        format: "stroke",
+        dates: "May 2026",
+        course: "Bushwood",
+        city: "Cincinnati, OH",
+        address: "",
+        regDeadline: "",
+        sideStyle: "individual",
+        shareToken: `${MARK}-second-token`,
+        leaderboardVisibility: "public",
+      },
+    });
+    await prisma.stage.create({
+      data: {
+        eventId: secondEvent.id,
+        position: 0,
+        description: "Round 1",
+        type: "Stroke Play Round",
+        format: "Individual Stroke Play",
+        holes: 18,
+        scoringBasis: "net",
+        handicapAllowance: 95,
+        playedOn: dayOffset(3),
+        optDeadline: dayOffset(2),
+      },
+    });
+    const secondAssistant = await prisma.user.create({
+      data: {
+        email: `${MARK}-second-assistant@example.invalid`,
+        name: "Wrenna Tolliver",
+        password: "x:unusable",
+        emailVerifiedAt: new Date(),
+      },
+    });
+    await prisma.account.create({
+      data: { eventId: secondEvent.id, name: "Wrenna Tolliver", email: secondAssistant.email, role: "assistant" },
+    });
+
     return {
       eventId: event.id,
       shareToken: event.shareToken,
       organizer: { session: sign(signedInNow(organizer.id)), event: sign(event.id) },
       player: { session: sign(signedInNow(player.id)), event: sign(event.id) },
       league,
+      second: {
+        eventId: secondEvent.id,
+        themeKey: "links",
+        assistant: { session: sign(signedInNow(secondAssistant.id)), event: sign(secondEvent.id) },
+      },
       partialHolesFilled: partial.filter((s) => s != null).length,
       /**
        * Enough to PUT THE PART-FINISHED CARD BACK.

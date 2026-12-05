@@ -144,10 +144,10 @@ describe("no fixture invents a tournament status", () => {
      * produce a clean sweep of nothing at all — the failure CLAUDE.md records
      * three sweeps having shipped with.
      *
-     * The main fixture seeds exactly one tournament, and it is live.
+     * The main fixture seeds two tournaments, both live: the club's medal, and the second club's (J52).
      */
     const fixture = seededStatuses(readSource(join("e2e", "fixture.mjs")));
-    expect(fixture, "the sweep can no longer see the fixture's own event").toEqual(["live"]);
+    expect(fixture, "the sweep can no longer see the fixture's own events").toEqual(["live", "live"]);
   });
 
   it("gives every seeded tournament a status the app writes", () => {
