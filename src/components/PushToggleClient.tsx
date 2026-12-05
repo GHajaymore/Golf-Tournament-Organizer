@@ -10,7 +10,7 @@ import {
   subscriptionOf,
   thisBrowsersSubscription,
   TURN_OFF_FAILED,
-  turnOffThisBrowser,
+  unsubscribeWithinLimit,
 } from "@/lib/push-client";
 
 /**
@@ -160,12 +160,12 @@ export function PushToggleClient({
       // answers 410 for it from then on, so every row on this phone is deleted at the next notice.
       // THIS PHONE stops, and a refusal is said after.
       if (sub) {
-        const { stopped, error: refused } = await turnOffThisBrowser(sub, removePushSubscription);
-        if (!stopped) {
-          setError(refused || TURN_OFF_FAILED);
+        const res = await removePushSubscription(sub.endpoint);
+        if (!res.ok) {
+          setError(res.error ?? TURN_OFF_FAILED);
           return;
         }
-        if (refused) setError(`Alerts are off on this phone. ${refused}`);
+        await unsubscribeWithinLimit(sub);
       }
       setState("off");
     } catch (e) {
