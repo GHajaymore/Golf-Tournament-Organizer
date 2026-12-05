@@ -508,6 +508,21 @@ export async function resetPassword(token: string, password: string): Promise<{ 
     data: { password: hashPassword(password), sessionsValidFrom: now, emailVerifiedAt: owner?.emailVerifiedAt ?? now },
   });
   await prisma.passwordResetToken.updateMany({ where: { userId: record.userId, usedAt: null }, data: { usedAt: now } });
+  /**
+   * AND EVERY DEVICE'S ALERTS GO WITH THEM (B47, 2026-12-05), as Sign out
+   * everywhere does: a lost or stolen phone would otherwise go on showing this
+   * person's tee times and "play is suspended" after the reset that was meant
+   * to shut it out.
+   *
+   * AFTER the password and `sessionsValidFrom` are written, deliberately. Before
+   * them, the old phone is still a good session for a moment and could save a
+   * fresh subscription in the gap, which would outlive the reset; after them,
+   * that phone is nobody's session and cannot save one again. If the update
+   * throws, nothing was forgotten and the link is still unused, so the person
+   * simply tries again. BEFORE the sign-in below, so a sign-in that fails and
+   * returns early has still ended them; and this browser has no row yet to lose.
+   */
+  await forgetEveryDevicePush(user.email);
 
   const signedIn = await startSessionFor(user.email);
   if (!signedIn) return { ok: false, error: "Password updated, but sign-in failed. Try logging in." };
