@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { STAND_IN_MARK } from "../attendance";
-import { figureRefusal } from "../committee-figure";
+import { figureRefusal, newcomerPlaysNet, roundNetGamePlayers, type RoundNetGames } from "../committee-figure";
 import {
   applyReplace,
   candidateWhy,
@@ -52,6 +52,7 @@ const world: ReplaceWorld = {
   sameFlight: false,
   scoringBasis: "gross",
   inNetGame: [],
+  guestNetGame: [],
   figures: {},
   handicapsFixed: false,
 };
@@ -287,6 +288,23 @@ describe("the words", () => {
     expect(figureRefusal(["net"], "Rob Hale", true)).toBeNull();
   });
 
+  /**
+   * B59 N1, worked from the Rules and not the code's route. A net score is the gross score less the player's
+   * strokes; strokes are worked from a Handicap Index (Rules of Handicapping 6.1), and with none they are the
+   * Committee's to give (Rules of Golf 3.3b(4)). A low-net game prices a net score on ANY round, so a guest who
+   * joins one with a blank has nothing to be priced off: the same refusal as a net round, and the reason named
+   * truly — the round is gross, the GAME is net. Not joining one, a blank is gross only, and true.
+   */
+  it("a guest who would join a net side game in a gross round is refused a blank, in words true of a gross round", () => {
+    const said = figureRefusal(["gross"], "Rob Hale", false, true);
+    expect(said).toBe("Type the handicap the committee gives Rob Hale — they would join a net side game in this round.");
+    expect(said).not.toContain("scored net");
+    expect(figureRefusal(["gross"], "Rob Hale", true, true), "with the committee's figure: taken").toBeNull();
+    expect(figureRefusal(["gross"], "Rob Hale", false, false), "no net game: gross only, allowed").toBeNull();
+    // A round scored net says so, side game or not.
+    expect(figureRefusal(["net"], "Rob Hale", false, true)).toBe("Type the handicap the committee gives Rob Hale — this round is scored net.");
+  });
+
   it("nothing voided says nothing; a one-round tournament leaves the round out", () => {
     expect(voidedGamesWords({ contests: 0, sideGames: 0, kept: 0, skins: [] })).toBe("");
     expect(replaceAuditLine({ absentee: "A", sub: "B", staff: "S", clubTime: "t", round: "", group: "Group 1", reason: "other", handicap: "12.4", games: "" })).toBe(
@@ -299,5 +317,43 @@ describe("the words", () => {
       "Bea takes Ann’s place in Group 2, 8:10 AM, playing off 12.4; Ann comes off the sheet and is marked out for the week, and their side-game entries for this round are marked out (what they paid stays on the record).",
     );
     expect(replaceWillSay({ absentee: "Ann", sub: "Rob", group: "Group 1", time: "", handicap: "no index", figure: null, inSides: true, weekly: false })).toContain("playing off no index (gross only), keeping the pair and its match; Ann comes off the sheet and is withdrawn from the field (the row is kept), and their side-game entries");
+  });
+});
+
+/**
+ * WHERE A GUEST MADE NOW WOULD JOIN A NET SIDE GAME (B59 N1), on the sheet above with field a–h. Worked by hand
+ * from what each game is: an OPT-OUT game holds everybody it is offered to who has not said otherwise, and a guest
+ * made this minute has said nothing; an OPT-IN game holds only who asked in. A game for "Group 2" is offered to the
+ * players in Group 2, and the guest stands in the absentee's exact slot.
+ */
+describe("a guest stepping in: would they join a net side game?", () => {
+  const field = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const teeSheet = JSON.stringify(sheet);
+  const round = (games: RoundNetGames["games"]): RoundNetGames => ({ field, teeSheet, games });
+  const optOut = (groupKey: string, decisions: RoundNetGames["games"][number]["decisions"] = []) => ({ mode: "opt-out" as const, groupKey, decisions });
+
+  it("an opt-out low net for the field: in any slot", () => {
+    for (const id of field) expect(newcomerPlaysNet(round([optOut("")]), id), id).toBe(true);
+  });
+
+  it("an opt-out low net for Group 2 only: in E's or F's slot, not in A's or G's", () => {
+    const r = round([optOut("Group 2")]);
+    expect(["a", "e", "f", "g"].map((id) => newcomerPlaysNet(r, id))).toEqual([false, true, true, false]);
+  });
+
+  it("an opt-in game (every skins pot is): never, whoever else has asked in", () => {
+    expect(newcomerPlaysNet(round([{ mode: "opt-in", groupKey: "", decisions: [{ playerId: "a", confirmed: true, excluded: false }] }]), "a")).toBe(false);
+  });
+
+  it("the absentee's own 'out' in an opt-out game is theirs, not the guest's", () => {
+    expect(newcomerPlaysNet(round([optOut("", [{ playerId: "a", confirmed: false, excluded: true }])]), "a")).toBe(true);
+  });
+
+  it("no net game at all: never", () => {
+    expect(newcomerPlaysNet(round([]), "a")).toBe(false);
+  });
+
+  it("everybody already in is answered as before: the opt-out field game holds the field less who took themselves out", () => {
+    expect([...roundNetGamePlayers(round([optOut("", [{ playerId: "c", confirmed: false, excluded: true }])]))].sort()).toEqual(["a", "b", "d", "e", "f", "g", "h"]);
   });
 });
