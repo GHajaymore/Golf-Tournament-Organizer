@@ -39,7 +39,7 @@ export const ATTEST_RULES: AttestRuleInfo[] = [
     key: "opponent",
     label: "The other side",
     blurb:
-      "Someone from the opposing side has to agree the result. The people with a reason to check it. In stroke play this behaves as one playing partner.",
+      "Somebody from the opposing side has to agree the result. The people with a reason to check it. In stroke play this behaves as one playing partner.",
   },
   {
     key: "all",
