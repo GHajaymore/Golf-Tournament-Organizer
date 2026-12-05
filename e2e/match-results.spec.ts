@@ -223,9 +223,44 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
   });
 
   await test.step("confirmed", async () => {
+    // B182 (#1397): Confirm's "Confirmed" tag and "Saved" bring the "Signed off by" line in the SAME render.
+    // Before, the tag and "Saved" came with the action's answer and the line only with the refreshed page
+    // after it, so for a moment the card said Confirmed and named nobody. The card is the one holding
+    // Confirm result (the match list beside it holds none), found before the press and watched by its element.
+    const card = page.locator(".card.elev-sm", { has: page.getByRole("button", { name: "Confirm result" }) }).last();
+    await expect(card, "CONTROL: the open card offers Confirm result").toBeVisible({ timeout: 20_000 });
+    expect(await card.innerText(), "CONTROL: the card names no signer before the press").not.toContain("Signed off by");
+    const cardHandle = await card.elementHandle();
+    expect(cardHandle, "CONTROL: the open card's element was found").not.toBeNull();
+    await cardHandle!.evaluate((el) => {
+      const w = window as unknown as { __confirm: { alone: number; sawTag: boolean; sawSaving: boolean; sawSaved: boolean } };
+      w.__confirm = { alone: 0, sawTag: false, sawSaving: false, sawSaved: false };
+      new MutationObserver(() => {
+        const card = el as HTMLElement;
+        const status = Array.from(card.querySelectorAll('[role="status"]')).map((s) => (s as HTMLElement).innerText).join(" ");
+        // "Saved" from the Dispute before is still up: it counts only once this press has said "Saving…".
+        if (/Saving/.test(status)) w.__confirm.sawSaving = true;
+        const saved = w.__confirm.sawSaving && /(^|\s)Saved(\s|$)/.test(status);
+        const confirmed = Array.from(card.querySelectorAll(".tag")).some((t) => (t as HTMLElement).innerText.trim() === "Confirmed");
+        if (saved) w.__confirm.sawSaved = true;
+        if (confirmed) w.__confirm.sawTag = true;
+        if ((saved || confirmed) && !card.innerText.includes("Signed off by")) w.__confirm.alone += 1;
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await page.getByRole("button", { name: "Confirm result" }).click();
     await expect(tag("Confirmed")).toBeVisible({ timeout: 20_000 });
     expect((await row()).status).toBe("confirmed");
+    // The line does arrive, before and after the fix: what is judged is WHEN.
+    await expect
+      .poll(() => cardHandle!.evaluate((el) => el.isConnected && (el as HTMLElement).innerText.includes("Signed off by")), {
+        timeout: 20_000,
+        message: "CONTROL: the watched card never named who signed it off (or was replaced)",
+      })
+      .toBe(true);
+    const seen = await page.evaluate(() => (window as unknown as { __confirm: { alone: number; sawTag: boolean; sawSaved: boolean } }).__confirm);
+    expect(seen.sawTag, "CONTROL: the watched card never showed the Confirmed tag").toBe(true);
+    expect(seen.sawSaved, 'CONTROL: the watched card never said "Saved" after Confirm').toBe(true);
+    expect(seen.alone, 'the card said Confirmed or "Saved" with no "Signed off by" line (they must arrive in one render)').toBe(0);
   });
 
   await test.step("confirmed, it counts once: Zz Ailsa's win, Zz Bram's loss", async () => {
