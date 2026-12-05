@@ -156,6 +156,8 @@ export const AREAS = {
       "e2e/rounds-locked-once.spec.ts",
       // The timeline and its side panel, behind `?view=timeline` (the rehaul's step 1 guards).
       "e2e/rounds-panel.spec.ts",
+      // H43: Escape in a real dialog (Suspend play) closes the dialog and leaves the docked panel.
+      "e2e/rounds-panel-dialog-escape.spec.ts",
       // The two presses that do not wait for their answer (J51).
       "e2e/presses-that-are-not-awaited.spec.ts",
       // Step 2, "Course day": the guided "Needs you", the four sections, the docked panel.
