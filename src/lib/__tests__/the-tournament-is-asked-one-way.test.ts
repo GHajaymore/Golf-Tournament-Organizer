@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { join } from "node:path";
 import { readSource, readVerbatim, repoFiles, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { importedNames } from "./imported-names";
 import {

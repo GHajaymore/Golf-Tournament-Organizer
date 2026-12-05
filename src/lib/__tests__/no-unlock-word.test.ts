@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { join } from "node:path";
 import ts from "typescript";
 import { readSource, repoFiles, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
