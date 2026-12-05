@@ -112,6 +112,16 @@ export const PUSH_SEND_TIMEOUT_MS = 3000;
 export const GUEST_PUSH_ROWS = 5;
 
 /**
+ * HOW MANY PHONES ONE ACCOUNT MAY HOLD (B58 R-1, the #1157 security review).
+ * The guest's cap, for an address: the save is budgeted (`push-device`, ten a
+ * quarter-hour), but a budget alone let one account file about 960 rows a day
+ * without end, and every notice to that address opens a connection to each.
+ * Ten is a person's phones, tablets and browsers with room to spare; past it
+ * the OLDEST row goes, so the phone turned on most recently is always reached.
+ */
+export const ACCOUNT_PUSH_ROWS = 10;
+
+/**
  * WHO A PRESS ON THE ALERTS SWITCH IS COUNTED AGAINST (`push-device`, F-1/F-3):
  * the guest's pass, or the account's address. Never the endpoint (the caller
  * writes it) and never the client address (a club's one wifi).
@@ -250,6 +260,35 @@ export async function fileGuestPush(
 }
 
 /**
+ * AN ACCOUNT TURNS ALERTS ON HERE (B58 R-1): the row for this endpoint, stamped
+ * with the account's own address, and then only the newest `ACCOUNT_PUSH_ROWS`
+ * of that address's rows are kept — the guest's cap (`fileGuestPush`), per
+ * address. A refresh of a phone already on counts as its newest, so a phone in
+ * use is never the one that goes. The endpoint is the natural key, so a save on
+ * a phone another account turned on takes its row over (the handed-on phone,
+ * G-4; see `turnOffHere` for what that allows).
+ */
+export async function fileAccountPush(email: string, sub: { endpoint: string; p256dh: string; auth: string }): Promise<void> {
+  const who = email.trim().toLowerCase();
+  const { endpoint, p256dh, auth } = sub;
+  if (!who || !endpoint) return;
+  // An instant on one clock for both branches, so "newest" compares like with like.
+  const filedAt = new Date();
+  await prisma.pushSubscription.upsert({
+    where: { endpoint },
+    update: { p256dh, auth, email: who, createdAt: filedAt },
+    create: { endpoint, p256dh, auth, email: who, createdAt: filedAt },
+  });
+  const beyond = await prisma.pushSubscription.findMany({
+    where: { email: who },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: ACCOUNT_PUSH_ROWS,
+    select: { id: true },
+  });
+  if (beyond.length) await prisma.pushSubscription.deleteMany({ where: { id: { in: beyond.map((r) => r.id) } } });
+}
+
+/**
  * "TURN OFF" REMOVES THE CALLER'S OWN ROW ON THIS ENDPOINT, AND ONLY IT
  * (2026-11-14, the #1133 security review F-3; was `silenceEndpoint`, which
  * deleted every identity's row on the endpoint).
@@ -257,11 +296,19 @@ export async function fileGuestPush(
  *   a guest     its pass's row for this endpoint (any version)
  *   an account  its own address's row for this endpoint
  *
- * Nobody's row can be removed by naming its endpoint any more. The phone still
- * stops: the browser then unsubscribes (`PushToggleClient`), so the push service
- * answers 410 for the endpoint and the sender deletes any other identity's row
- * on it at the next notice (a previous holder's on a handed-on phone included;
- * an account's sign-out already forgets its own row, G-4).
+ * Turn off ALONE removes nobody else's row. It is not the whole story (B58 R-2,
+ * the #1157 security review): an account's SAVE is keyed by the endpoint and
+ * restamps the address (`fileAccountPush`), so an account that knew another
+ * account's endpoint could take the row over and then Turn it off, two presses.
+ * Accepted, not closed: the takeover IS the handed-on phone (G-4), the
+ * endpoint is the device's own unguessable address and no page is ever sent one
+ * (the toggle gets fingerprints),
+ * and a guest cannot do it (its save writes `PlayerPassPush`, never this table).
+ * The phone still stops: the browser then unsubscribes (`turnOffThisBrowser`,
+ * even when this press is refused, R-3), so the push service answers 410 for
+ * the endpoint and the sender deletes any other identity's row on it at the next
+ * notice (a previous holder's on a handed-on phone included; an account's
+ * sign-out already forgets its own row, G-4).
  */
 export async function turnOffHere(owner: { email: string; guest: { passId: string } | null }, endpoint: unknown): Promise<void> {
   const at = pushEndpoint(endpoint);

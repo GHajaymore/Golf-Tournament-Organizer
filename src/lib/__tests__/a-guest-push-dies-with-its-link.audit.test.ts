@@ -1,6 +1,10 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { pinTheLimiterClock } from "./limiter-clock";
+
+// First hook of the file, so it runs before any hook below that counts or clears the limiter (R-4 spends a budget).
+pinTheLimiterClock();
 
 /**
  * A GUEST'S NOTICES DIE WITH THEIR LINK (J39/J40 PR 2; the test plan's A10,
@@ -24,6 +28,8 @@ import { PrismaClient } from "@prisma/client";
  *       row on the endpoint, nobody else's: the browser's unsubscribe stops the
  *       phone, and the next send's 410 deletes the rest.
  *   F-1 a link holds at most `GUEST_PUSH_ROWS` phones (the oldest goes).
+ *   R-4 (#1157 security review, B58) each link's alert presses are budgeted on ITS pass: one link
+ *       spent to refusal leaves another link's switch working.
  *   A12 `noticesOffAmong` counts exactly the entries the sender would skip.
  *
  * Fixtures: `zz-guest-push`, invented names, `@example.invalid`, deleted in `finally`.
@@ -296,6 +302,26 @@ describe("a guest's notices die with their link", () => {
     // Only this pass: the account's and the other guest's rows are untouched.
     expect(await prisma.playerPassPush.count({ where: { endpoint: PHONE_B, pass: { playerId: guest } } })).toBe(1);
     await prisma.playerPassPush.deleteMany({ where: { passId: pass.id } });
+  });
+
+  it("R-4 (#1157 security review): each link's budget is its own pass's: one spent to refusal, another still allowed", async () => {
+    const phone = `https://push.example.invalid/${MARK}-budget`;
+    jar.clear();
+    await holdLink(quietGuest);
+    for (let i = 0; i < 10; i += 1) {
+      const res = i % 2 === 0 ? await savePushSubscription({ endpoint: phone, keys: KEYS }) : await removePushSubscription(phone);
+      expect(res.ok, `press ${i + 1} of 10 was refused`).toBe(true);
+    }
+    const refused = await savePushSubscription({ endpoint: phone, keys: KEYS });
+    expect(refused.ok, "a link's alert presses are not budgeted").toBe(false);
+    expect(refused.error).toMatch(/Too many alert changes/);
+    // Another link, on another phone, in the same quarter-hour: its own budget, untouched.
+    jar.clear();
+    await holdLink(guest);
+    const other = await savePushSubscription({ endpoint: `${phone}-other`, keys: KEYS });
+    expect(other.ok, "every guest link shares one budget: one link spent it for all").toBe(true);
+    expect(await removePushSubscription(`${phone}-other`)).toEqual({ ok: true });
+    await prisma.playerPassPush.deleteMany({ where: { endpoint: { startsWith: phone } } });
   });
 
   it("A11: a push payload is a code-free notice that opens Today", async () => {
