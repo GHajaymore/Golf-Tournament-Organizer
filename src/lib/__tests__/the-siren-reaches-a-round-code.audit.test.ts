@@ -129,18 +129,19 @@ describe("the suspension reaches a round code's phone (G-1)", () => {
 
   it("a round-code phone with no account hears it, and hears it lifted", async () => {
     await createPlaySession(aStage, holder, aCode);
-    expect(await currentPlayStatus("play"), "CONTROL: suspended before anybody suspended it").toEqual({ suspended: false, note: "" });
+    expect(await currentPlayStatus("play"), "CONTROL: suspended before anybody suspended it").toEqual({ suspended: false, note: "", since: null });
 
     await suspend(aEvent, "Lightning within five miles");
     expect(await currentPlayStatus("play"), "the /play poll did not hear the committee stop play").toEqual({
       suspended: true,
       note: "Lightning within five miles",
+      since: expect.any(Number),
     });
     // The banner /play draws asks the same function, and is told the same round.
-    expect(await playStatusForScreen("play")).toEqual({ suspended: true, note: "Lightning within five miles", eventId: aEvent });
+    expect(await playStatusForScreen("play")).toEqual({ suspended: true, note: "Lightning within five miles", eventId: aEvent, since: expect.any(Number) });
 
     await resume(aEvent);
-    expect(await currentPlayStatus("play"), "the /play poll did not hear play resume").toEqual({ suspended: false, note: "" });
+    expect(await currentPlayStatus("play"), "the /play poll did not hear play resume").toEqual({ suspended: false, note: "", since: null });
   });
 
   it("each kind of screen is asked about its own round, on a phone holding both", async () => {
@@ -165,7 +166,7 @@ describe("the suspension reaches a round code's phone (G-1)", () => {
     expect((await currentPlayStatus("play")).suspended).toBe(true);
     await prisma.stage.update({ where: { id: aStage }, data: { accessCode: `${aCode}X` } });
     try {
-      expect(await playStatusForScreen("play")).toEqual({ suspended: false, note: "", eventId: null });
+      expect(await playStatusForScreen("play")).toEqual({ suspended: false, note: "", eventId: null, since: null });
     } finally {
       await prisma.stage.update({ where: { id: aStage }, data: { accessCode: aCode } });
     }
@@ -183,7 +184,7 @@ describe("the suspension reaches a round code's phone (G-1)", () => {
   it("nobody is never suspended", async () => {
     await suspend(aEvent, "Lightning");
     await suspend(bEvent, "Fog");
-    expect(await currentPlayStatus("play")).toEqual({ suspended: false, note: "" });
-    expect(await currentPlayStatus("player")).toEqual({ suspended: false, note: "" });
+    expect(await currentPlayStatus("play")).toEqual({ suspended: false, note: "", since: null });
+    expect(await currentPlayStatus("player")).toEqual({ suspended: false, note: "", since: null });
   });
 });

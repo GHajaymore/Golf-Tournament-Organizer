@@ -84,9 +84,9 @@ async function tellTheField(
  * through `getPlayerViewer`, so banner and siren cannot disagree. On
  * GUEST_ACTIONS.
  */
-export async function currentPlayStatus(screen?: unknown): Promise<{ suspended: boolean; note: string }> {
-  const { suspended, note } = await playStatusForScreen(playScreenOf(screen));
-  return { suspended, note };
+export async function currentPlayStatus(screen?: unknown): Promise<{ suspended: boolean; note: string; since: number | null }> {
+  const { suspended, note, since } = await playStatusForScreen(playScreenOf(screen));
+  return { suspended, note, since };
 }
 
 /**

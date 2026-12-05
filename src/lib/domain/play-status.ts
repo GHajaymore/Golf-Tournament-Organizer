@@ -117,6 +117,9 @@ export function suspendedWords(note: string, organizer = "organizer"): { title: 
  * "can you also add an alarming sound?").
  *
  *   - play goes from on to suspended → the siren, then show the banner;
+ *   - suspended, then a DIFFERENT suspension (another start time: it was resumed
+ *     and stopped again between two polls) → the siren again, once; the same
+ *     suspension, seen again, never sounds twice;
  *   - suspended to on → just show the page without the banner;
  *   - no change → nothing.
  *
@@ -124,10 +127,26 @@ export function suspendedWords(note: string, organizer = "organizer"): { title: 
  * suspended shows the banner and stays quiet — its player opened it from the
  * notification, and a siren at somebody reading the reason is noise.
  */
-export function alarmOnChange(was: boolean, now: boolean): "siren" | "refresh" | null {
-  if (!was && now) return "siren";
-  if (was && !now) return "refresh";
+export function alarmOnChange(was: SuspensionSeen, now: SuspensionSeen): "siren" | "refresh" | null {
+  if (now.suspended && (!was.suspended || was.since !== now.since)) return "siren";
+  if (was.suspended && !now.suspended) return "refresh";
   return null;
+}
+
+/**
+ * What an open screen last saw of the suspension: whether play is stopped, and
+ * WHEN that suspension began (`suspensionStartOf`, ms since 1970). A suspension
+ * is known by its start, not by the bare yes/no, so a resume and a new suspend
+ * inside one poll (suspended before, suspended after) still reads as a NEW one.
+ */
+export interface SuspensionSeen {
+  suspended: boolean;
+  since: number | null;
+}
+
+/** The identity of a suspension: its start, in ms; null when play is on. */
+export function suspensionStartOf(e: { playSuspendedAt: Date | null } | null | undefined): number | null {
+  return e?.playSuspendedAt ? e.playSuspendedAt.getTime() : null;
 }
 
 /**

@@ -124,7 +124,7 @@ describe("the suspension siren follows the player screen's own event (G1)", () =
 
   it("nobody at all: never suspended", async () => {
     await suspend(bEvent, "Lightning");
-    expect(await currentPlayStatus()).toEqual({ suspended: false, note: "" });
+    expect(await currentPlayStatus()).toEqual({ suspended: false, note: "", since: null });
   });
 
   it("a guest's link alone: the siren sounds when play stops in its event, and stops when play resumes", async () => {
@@ -134,6 +134,7 @@ describe("the suspension siren follows the player screen's own event (G1)", () =
     expect(await currentPlayStatus(), "a guest heard nothing: the poll asked getSession(), which a link never answers").toEqual({
       suspended: true,
       note: "Lightning on the course",
+      since: expect.any(Number),
     });
     await resume(bEvent);
     expect((await currentPlayStatus()).suspended, "after: play resumed").toBe(false);
@@ -222,6 +223,6 @@ describe("the suspension siren follows the player screen's own event (G1)", () =
   it("an account alone: its own event, as before", async () => {
     expect(await createSession(memberUserId)).toBe(true);
     await suspend(aEvent, "Heavy rain");
-    expect(await currentPlayStatus()).toEqual({ suspended: true, note: "Heavy rain" });
+    expect(await currentPlayStatus()).toEqual({ suspended: true, note: "Heavy rain", since: expect.any(Number) });
   });
 });
