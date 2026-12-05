@@ -3,7 +3,7 @@ import { mayPlayThroughLink, type GuestIdentity } from "@/lib/domain/player-link
 import { prisma } from "@/lib/db";
 import { rankedScore, withStrokeBasis } from "@/lib/domain/ranked-score";
 import { snapshotStanding, cardsIn } from "@/lib/domain/lifecycle-state";
-import { isMatch } from "@/lib/tournament-shape";
+import { isMatch, signsCards } from "@/lib/tournament-shape";
 import { cardRevision } from "@/lib/domain/pending-card";
 import { needsTeams, ranksIndividuals } from "@/lib/formats";
 import { roundIsStroke, isKnockoutRound } from "@/lib/stage-types";
@@ -229,6 +229,12 @@ export interface MyRound {
    */
   offSheet: boolean;
   /**
+   * This round's tee sheet is not published yet, so there is no tee time to show
+   * (`teeTimesNotOut`). Today said nothing for it. Never true for a casual round
+   * (it has no tee sheet), a round that is closed, or a player the cut left out.
+   */
+  teeTimesPending: boolean;
+  /**
    * My matches in this round, when it is played as matches.
    *
    * SEPARATE FROM `group`, and the distinction is the whole point. A tee group
@@ -394,6 +400,15 @@ export function flightStandings(
  * organizer who does not play, most often. The caller decides what to show;
  * this does not invent a player.
  */
+/**
+ * ONE answer to "has this player's round no published tee sheet yet": the sheet
+ * is not published, the round is one that HAS a sheet (a casual round does not,
+ * `signsCards`), it is still open, and the player is in its field.
+ */
+export function teeTimesNotOut(r: { published: boolean; shape: string | null | undefined; closed: boolean; inField: boolean }): boolean {
+  return !r.published && signsCards(r.shape) && !r.closed && r.inField;
+}
+
 export async function meFor(state: EventState, who: Who | string): Promise<Me> {
   // An address on its own is an account (the shape every caller had before J39/J40).
   const ids = await myPlayerIdsFor(typeof who === "string" ? { email: who } : who, state.event.id);
@@ -741,6 +756,12 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
       venue: stage.courseId ? (await venueNameFor(stage.courseId)) : "",
       group,
       // Not somebody the cut left out: nobody is going to add them to a group.
+      teeTimesPending: teeTimesNotOut({
+        published: !!stage.teeSheetPublished,
+        shape: state.event.shape,
+        closed: stage.closedAt != null,
+        inField: madeIt,
+      }),
       offSheet: madeIt && !!sheet && sheet.groups.length > 0 && !mine,
       matches: myMatches,
       tie,

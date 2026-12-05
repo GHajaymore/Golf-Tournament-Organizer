@@ -667,6 +667,14 @@ export default async function PlayTodayPage() {
         </section>
       )}
 
+      {/* The round has no published sheet yet: one calm line, in the group's own
+          place, and gone the moment the sheet is out or the round is under way. */}
+      {me.playerId && round?.teeTimesPending && !round.group && !roundUnderWay && (
+        <p className="text-muted" style={{ marginTop: 12, fontSize: 14 }}>
+          Tee times aren&rsquo;t out yet.
+        </p>
+      )}
+
       {/**
        * YOUR CARD, HUNG ON THE BOARD (design D, 2026-09-19). The round as
        * eighteen tiles — ringed red under par, boxed over — with the same one
