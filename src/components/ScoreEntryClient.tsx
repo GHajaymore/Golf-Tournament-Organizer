@@ -878,7 +878,7 @@ export function ScoreEntryClient({
         }
         setStatus(id, res.status);
         setSignOffsTakenBack((prev) => forgetTakenBack(prev, [id]));
-        setSignOffsGiven((prev) => giveSignOff(prev, id, res.signedBy));
+        setSignOffsGiven((prev) => giveSignOff(prev, id, ""));
         setSaveState("saved");
         setSaveNote(
           res.status === "confirmed"
