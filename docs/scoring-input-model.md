@@ -56,7 +56,7 @@ to `(playerId, stageId)` and reuse `parseStrokeCards` → `aggregateStroke`.
 
 ### 1. An incomplete match card shows as incomplete and is not ranked
 
-Match play concedes holes (Rule 3.2b), and a match that ends 5&4 leaves four
+A hole may be conceded (Rule 3.2b), and a match that ends 5&4 is over (Rule 3.2a(3)) with four
 holes unplayed. Those cards have real gaps, and **nothing may invent a number
 for them.**
 

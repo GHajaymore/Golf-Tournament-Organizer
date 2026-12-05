@@ -9,7 +9,7 @@
  * Ann's accepted 72 and Bea's disputed 70: the result said Ann, both boards
  * said Bea.
  *
- * A dispute is somebody saying the numbers are wrong, and under Rule 20.2c the
+ * A dispute is somebody saying the numbers are wrong, and under Rule 20.2b the
  * Committee decides it. Until it has, the result is not one anybody can rank:
  * not on the live board, not in the day's result, not in a cup's points. The
  * card or match is still THERE — it is listed, counted as disputed by the

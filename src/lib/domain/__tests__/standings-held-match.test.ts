@@ -21,7 +21,7 @@ import type { HoleResult, Match, Player, ScoringRules } from "@/lib/domain/types
  * match is decided when one side leads by more holes than remain to be
  * played. With no hole played nobody leads, and a match that has not been
  * decided has no result — not a halve, which is a result (Rule 3.2a(1)). A
- * forfeit decides a match whatever its card holds (Rule 3.2a(4) concession;
+ * forfeit decides a match whatever its card holds (Rule 3.2b(1) concession;
  * Rule 1.3c / 5.3 disqualification of a side), so it is still decided. A
  * match all square after the last hole IS halved (Rule 3.2a(1)).
  */

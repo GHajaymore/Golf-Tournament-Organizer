@@ -294,7 +294,7 @@ walk("stableford", "a one-day Stableford in three divisions", [
 
 /**
  * THE CLUB FINAL, ONE 18-HOLE MATCH BETWEEN TWO PLAYERS. A match is over the
- * moment it cannot be caught (Rule 3.2a(1): won by the player ahead by more holes
+ * moment it cannot be caught (Rule 3.2a(3): won by the player ahead by more holes
  * than remain), or on a concession (3.2b) — before the 18th, and whether or not
  * the Committee has closed the round. Level after 18 is NOT over (3.2a(4)): the
  * match goes on, hole by hole.

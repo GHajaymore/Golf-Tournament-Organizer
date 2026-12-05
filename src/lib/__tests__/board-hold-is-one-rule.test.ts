@@ -14,7 +14,7 @@ import { heldFromBoard, onBoard, cardsOnBoard } from "../domain/board-hold";
  * domain/board-hold.ts is the one place it lives.
  *
  * Three parts, as "One rule, one place" asks:
- *   1. the rule itself, pinned to what a dispute IS (Rule 20.2c: the
+ *   1. the rule itself, pinned to what a dispute IS (Rule 20.2b: the
  *      Committee decides; until then the result is not one);
  *   2. every standings reader named below goes through it;
  *   3. no service spells the exclusion for itself — with a control proving the

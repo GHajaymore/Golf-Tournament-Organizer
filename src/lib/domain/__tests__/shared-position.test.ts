@@ -79,8 +79,8 @@ describe("a player's own position", () => {
   });
 
   /**
-   * Rule 3.2b: a hole may be conceded, and a match won 5&4 leaves four holes
-   * that were never played. Such a card is shown on the board with the holes
+   * Rule 3.2a(3): a match won 5&4 is over, and the four holes after it are
+   * never played. Such a card is shown on the board with the holes
    * actually played and holds no position — so there is nothing to report here,
    * and two of them are not "T0" with each other.
    */
