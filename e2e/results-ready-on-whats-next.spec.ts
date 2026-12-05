@@ -1,0 +1,83 @@
+import { test, expect } from "./coverage";
+import { consoleUrl } from "../src/lib/console-url";
+import { prisma, makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-fixture";
+import { pressReopen } from "./end-early";
+
+/**
+ * "RESULTS ARE READY" ON WHAT'S NEXT (B32): the secretary's home offers a tournament completed within the last
+ * 7 club days, once, with a press that lands on the Share card (`#home-share`); a Reopen clears `completedAt`
+ * and the line goes at once. The rule is unit-tested (`whats-next.test.ts`); this walks the SERVICE path
+ * (`secretaryHomeFor`: the club's zone, `completedAt` read for every finished event) as the secretary does.
+ *
+ * Journey: results and money. Just before: the secretary presses "Make results final". Just after: she shares
+ * the board from the Share card the press lands on, and Reopen (still offered on the status card) takes it back.
+ *
+ * One club, `zz-rd-results-ready`, invented names, `@example.invalid`, dropped in the finally. The club's zone
+ * is UTC and its day is asked of it (`dayIn`). CONTROLS: a tournament completed 10 days ago sits in the same club
+ * and gets no line (so the window is real), and the line is read as present BEFORE the Reopen (so its absence
+ * afterwards is not the page failing to draw). Service workers blocked. Memory: one context, one page, ~150 MB.
+ */
+
+const MARK = "zz-rd-results-ready";
+const ZONE = "UTC";
+const DAY_MS = 86_400_000;
+
+test.describe("@redesign What's next says results are ready", () => {
+  let club: Awaited<ReturnType<typeof makeClub>>;
+  let recentId: string;
+  let oldId: string;
+
+  test.beforeAll(async () => {
+    await dropClub(MARK);
+    club = await makeClub(MARK, { timeZone: ZONE });
+    const day = dayIn(ZONE);
+    // Completed two club days ago, inside the window; and ten days ago, outside it.
+    const recent = await makeEvent(club, "Spring Medal", { status: "completed", stages: [{ playedOn: day }], players: 4, event: { completedAt: new Date(Date.now() - 2 * DAY_MS) } });
+    const old = await makeEvent(club, "Winter Medal", { status: "completed", stages: [{ playedOn: day }], players: 4, event: { completedAt: new Date(Date.now() - 10 * DAY_MS) } });
+    recentId = recent.event.id;
+    oldId = old.event.id;
+  });
+  test.afterAll(async () => {
+    await dropClub(MARK);
+  });
+
+  test("a tournament completed lately is offered for sharing, the press lands on the Share card, and Reopen takes the line away", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    try {
+      await signIn(context, baseURL!, club, recentId);
+      const page = await context.newPage();
+      await page.goto(consoleUrl("/dashboard", "build"));
+      const next = page.getByRole("region", { name: "What's next" });
+      await expect(next).toBeVisible();
+
+      // CONTROL: both tournaments really are completed, so the one line below is the window's doing, not a missing state.
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: recentId } })).status).toBe("completed");
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: oldId } })).status).toBe("completed");
+
+      const line = next.locator('[data-job="share"]');
+      await expect(line, "exactly one results-ready line: the lately completed tournament's").toHaveCount(1);
+      await expect(line).toContainText("Spring Medal");
+      await expect(line).toContainText("Results are ready");
+      await expect(next.getByText("Winter Medal"), "a tournament completed ten days ago was offered").toHaveCount(0);
+
+      const press = line.getByRole("link", { name: /Share the results/ });
+      await expect(press).toBeVisible();
+      await expect(press).toHaveAttribute("href", /#home-share$/);
+      await press.click();
+      await expect(page).toHaveURL(/#home-share$/);
+      await expect(page.locator("#home-share"), "the press did not land on the Share card").toBeVisible();
+
+      // Reopen, as the organizer presses it; the tournament is live again and the line is gone on a fresh load.
+      await pressReopen(page);
+      await expect
+        .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: recentId } })).status, { message: "Reopen did not make the tournament live" })
+        .toBe("live");
+      await page.goto(consoleUrl("/dashboard", "build"));
+      await expect(page.getByRole("region", { name: "What's next" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "What's next" }).locator('[data-job="share"]'), "the line stayed after Reopen").toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+});

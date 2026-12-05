@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { whatsNext, tournamentJob, JOB_SCREENS, isJobScreen, LAUNCH_AHEAD_DAYS, TEE_SHEET_AHEAD_DAYS, type TournamentJobFacts } from "../needs-you-now";
+import { whatsNext, tournamentJob, JOB_SCREENS, isJobScreen, LAUNCH_AHEAD_DAYS, RESULTS_READY_DAYS, jobHref, TEE_SHEET_AHEAD_DAYS, type TournamentJobFacts } from "../needs-you-now";
 import { addDays, shortDate } from "../round-dates";
 import { GIVE_STROKES } from "../committee-figure";
 import { tournamentStatus, type TournamentFacts } from "../tournament-status";
@@ -398,5 +398,35 @@ describe("a job's button goes only to a job's screen", () => {
     for (const bad of ["/access", "https://example.invalid/dashboard", "/dashboard?x=1", "", null, 3]) {
       expect(isJobScreen(bad), String(bad)).toBe(false);
     }
+  });
+});
+
+describe("what's next: results are ready, share them (B32)", () => {
+  const done = (completedOn: string, eventId = "c1") => ({ eventId, name: "zz-sechome Spring Medal", completedOn });
+  const withDone = (...c: ReturnType<typeof done>[]) => whatsNext({ tournaments: [], today: TODAY, locale: LOCALE, completed: c });
+
+  it("a tournament completed today is offered, linking to the Share card", () => {
+    const [j] = withDone(done(TODAY));
+    expect(j.key).toBe("share");
+    expect(j.href).toBe("/dashboard");
+    expect(jobHref(j)).toBe("/dashboard#home-share");
+    expect(j.eventId).toBe("c1");
+  });
+
+  it("is offered for the window and not a day longer, by the club's day", () => {
+    expect(withDone(done(addDays(TODAY, -RESULTS_READY_DAYS))).map((j) => j.key)).toEqual(["share"]);
+    expect(withDone(done(addDays(TODAY, -RESULTS_READY_DAYS - 1)))).toEqual([]);
+  });
+
+  it("CONTROL: nothing completed is no line; a malformed or future day is no line", () => {
+    expect(withDone()).toEqual([]);
+    expect(withDone(done(""))).toEqual([]);
+    expect(withDone(done(addDays(TODAY, 1)))).toEqual([]);
+  });
+
+  it("the tournament's own one button is untouched: a completed one offers Reopen, never share", () => {
+    expect(keys(quiet({ ...told(completed(facts())) }))).toEqual([]);
+    const own = tournamentJob(quiet({ ...told(completed(facts())) }), TODAY, (iso) => shortDate(iso, LOCALE));
+    expect(own?.key).toBe("reopen");
   });
 });
