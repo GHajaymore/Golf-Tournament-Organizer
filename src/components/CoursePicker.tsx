@@ -384,7 +384,7 @@ export function CoursePicker({
     for (const o of shown) out.push({ kind: "course", course: o });
     for (const h of found) out.push({ kind: "directory", hit: h });
     const typed = query.trim();
-    if (onEnterNew && typed.length >= 3) out.push({ kind: "new", name: typed });
+    if (false && onEnterNew && typed.length >= 3) out.push({ kind: "new", name: typed });
     return out;
   }, [noneLabel, extras, shown, found, onEnterNew, query]);
 
