@@ -2,6 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { replaceInTeeSheet } from "@/app/actions/tee-sheet";
 import { NO_INDEX, readHandicapIndex, indexFigure } from "@/lib/domain/handicap-label";
+import { isNetBasis } from "@/lib/domain/match-entry";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import {
   REPLACE_REASONS,
@@ -73,11 +74,8 @@ export function ReplacePlayer({
   const typed = readHandicapIndex(guestIndex);
   const guestIndexWords = typed.kind === "index" ? indexFigure(typed.value) : NO_INDEX;
   const guestBad = guest && (typed.kind === "unreadable" || typed.kind === "out-of-range");
-  // In a round scored net, or where the guest would join a net side game (B59 N1), a guest needs a figure
-  // (`figureRefusal`): never played off nought. Its words are the box's hint, so the hint and the gate agree.
-  const guestNetGame = world.guestNetGame.includes(player.id);
-  const blankRefused = figureRefusal([scoringBasis], guestName.trim() || "the guest", false, guestNetGame);
-  const needsFigure = guest && !!figureRefusal([scoringBasis], guestName.trim() || "the guest", typed.kind === "index", guestNetGame);
+  // In a round scored net a guest needs a figure (`figureRefusal`): never played off nought.
+  const needsFigure = guest && !!figureRefusal([scoringBasis], guestName.trim() || "the guest", typed.kind === "index");
   const ready = !pending && (guest ? guestName.trim().length > 0 && !guestBad && !needsFigure : !!member);
   const subName = guest ? guestName.trim() : member?.name ?? "";
   const subIndex = guest ? guestIndexWords : member?.index ?? "";
@@ -151,7 +149,7 @@ export function ReplacePlayer({
             Handicap index
             <input className="input" style={{ minWidth: 0, minHeight: 44 }} inputMode="decimal" value={guestIndex} autoComplete="off" disabled={pending} onChange={(e) => setGuestIndex(e.target.value)} />
             <span className="text-muted">
-              {blankRefused ?? "Leave blank: they play gross only."}
+              {!isNetBasis(world.scoringBasis) ? "Leave blank: they play gross only." : `Type the handicap the committee gives ${guestName.trim() || "the guest"} — this round is scored net.`}
             </span>
           </label>
           {guestBad && <p className="form-error" role="alert" style={{ margin: 0 }}>Enter the handicap as a number, like 12.4 — or +2.4 for a plus handicap.</p>}
