@@ -2,8 +2,8 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 /**
  * B78: when the eight-character code door's platform alarm stands (300 failed opens an hour, `eight-char-alarm`),
- * the owner must be TOLD: `guessGate` calls `reportRateLimitFault("rate-limit-alarm", ...)`, which goes through
- * `reportFault` to Sentry and is flushed. Nothing else pinned that call (the limiter's own "rate-limit-unavailable"
+ * the alarm is REPORTED: `guessGate` calls `reportRateLimitFault("rate-limit-alarm", ...)`, which goes through
+ * `reportFault` to Sentry and is flushed. (Sentry only: no /owner screen shows it.) Nothing else pinned that call (the limiter's own "rate-limit-unavailable"
  * report is pinned in a-fault-report-is-flushed.test.ts; the figures in eight-character-codes-share-one-bucket).
  *
  * Driven through the REAL `guessGate` and the REAL limiter; only the counter row (what the database would answer),
@@ -55,7 +55,7 @@ function setAlarm(clientKeyFor: (k: never, a: string, n: number) => string, kind
   counts.byKey.set(clientKeyFor(kind as never, platform, now), n);
 }
 
-describe("the code door's platform alarm reaches the owner (B78)", () => {
+describe("the code door's platform alarm is reported to Sentry (B78)", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
