@@ -44,7 +44,7 @@ export function releaseView(
   }
   if (step === "play-over" && next && next.kind === "complete") {
     if (!next.enabled) return { kind: "blocked", says: next.disabledBecause ?? "The results cannot be made final yet." };
-    const says = `${endedPlay(chipDetail)} ${next.label} completes the tournament; the final report and the money are then final.`;
+    const says = `${endedPlay(chipDetail)} ${next.label} completes the tournament; the final report and the money are then final. Pot so far: $20.00.`;
     return isAdmin ? { kind: "ready", says, verb: next.label, href: next.href, asks: next.asks } : { kind: "blocked", says };
   }
   return { kind: "later", says: "The results are made final here once play is over." };
