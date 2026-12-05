@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { resumePlay, suspendPlay } from "@/app/actions/play-status";
-import { MAX_SUSPEND_NOTE, alertsOffWords } from "@/lib/domain/play-status";
+import { MAX_SUSPEND_NOTE, alertsOffWords, alreadySuspendedWords } from "@/lib/domain/play-status";
 import "./play-status-control.css";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
@@ -45,6 +45,11 @@ export function PlayStatusControl({
   const [open, setOpen] = useState(false);
   const [resuming, setResuming] = useState(false);
   const [why, setWhy] = useState("");
+  // This console's Suspend press found play already suspended (someone else got there first).
+  // Said in the banner of the console that pressed only; the press itself moves the state
+  // (the refresh brings the banner in), so the effect below lets that one move pass.
+  const [repeat, setRepeat] = useState(false);
+  const keepRepeat = useRef(false);
   const { pending, error, run } = useAction();
   const close = () => {
     setOpen(false);
@@ -59,6 +64,11 @@ export function PlayStatusControl({
   useEffect(() => {
     setOpen(false);
     setResuming(false);
+  }, [suspended, since]);
+  /** The repeat line belongs to the press that found play suspended: the move that press causes keeps it, any later move clears it. */
+  useEffect(() => {
+    if (keepRepeat.current) keepRepeat.current = false;
+    else setRepeat(false);
   }, [suspended, since]);
   /**
    * A confirm that opens is brought fully into view: inside the shell's
@@ -112,6 +122,11 @@ export function PlayStatusControl({
           <p className="text-muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
             {note ? `${note}. ` : ""}Every player has been told to stop, on their phone and on the public board.
           </p>
+          {repeat && (
+            <p data-testid="already-suspended" style={{ margin: "4px 0 0", fontSize: 13 }}>
+              {alreadySuspendedWords()}
+            </p>
+          )}
         </div>
         {resuming ? (
           <div style={{ flexBasis: "100%", display: "grid", gap: 8 }}>
@@ -161,7 +176,14 @@ export function PlayStatusControl({
       style={{ marginBottom: 20, display: "grid", gap: 10, borderColor: "var(--color-danger)" }}
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => suspendPlay(why), close);
+        run(async () => {
+          const res = await suspendPlay(why);
+          if (res.ok && res.alreadySuspended) {
+            keepRepeat.current = true;
+            setRepeat(true);
+          }
+          return res;
+        }, close);
       }}
     >
       <strong id="suspend-confirm-title">Suspend play for the whole field?</strong>

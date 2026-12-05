@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { alarmOnChange, cleanSuspendNote, playStatusOf, resumedWords, suspendedWords, MAX_SUSPEND_NOTE } from "../play-status";
+import { alarmOnChange, alreadySuspendedWords, cleanSuspendNote, playStatusOf, resumedWords, suspendedWords, MAX_SUSPEND_NOTE } from "../play-status";
 import { PlaySuspendedBanner } from "@/components/PlaySuspendedBanner";
 
 /**
@@ -26,6 +26,17 @@ describe("what a player is told", () => {
     expect(cleanSuspendNote("  lightning \n  nearby ")).toBe("lightning nearby");
     expect(cleanSuspendNote("x".repeat(500))).toHaveLength(MAX_SUSPEND_NOTE);
     expect(cleanSuspendNote(42)).toBe("");
+  });
+});
+
+describe("what a press that finds play already suspended is told (B47 part 2)", () => {
+  it("says it was already suspended and that nobody was alerted again", () => {
+    expect(alreadySuspendedWords()).toMatch(/already suspended/);
+    expect(alreadySuspendedWords()).toMatch(/not alerted again/);
+  });
+
+  it("never says closed", () => {
+    expect(alreadySuspendedWords()).not.toMatch(/closed/i);
   });
 });
 

@@ -130,6 +130,14 @@ export function alarmOnChange(was: boolean, now: boolean): "siren" | "refresh" |
   return null;
 }
 
+/**
+ * Said to the person whose Suspend press found play already suspended (B47 part 2):
+ * the first press's alarm and reason stand, and nobody is buzzed twice.
+ */
+export function alreadySuspendedWords(): string {
+  return "Play was already suspended. Players were alerted when it started and were not alerted again.";
+}
+
 /** And when it resumes: back to where you stopped (Rule 5.7d). */
 export function resumedWords(): { title: string; body: string } {
   return {
