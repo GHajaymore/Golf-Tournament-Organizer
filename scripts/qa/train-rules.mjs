@@ -1,7 +1,7 @@
 /**
  * A TRAIN OF PULL REQUESTS, TESTED IN ONE ROUND — the rules, with no network and no git in them.
  *
- * Up to three clean pull requests are tested together: the train is main with each PR's head merged
+ * Up to MAX_MEMBERS (eight) clean pull requests are tested together: the train is main with each PR's head merged
  * in, in order, one commit per PR (a "step"). One round runs on the last step. Each PR then merges in
  * the same order, and a PR is the state the round tested only when its head's TREE is its own step's
  * tree: the first PR's head already is (it contains main), and each later one becomes it by taking
@@ -13,8 +13,8 @@
  * `.github/workflows/train.yml` runs it.
  */
 
-/** A train holds at most this many PRs (the PM's rule since the first trains: three at most). */
-export const MAX_MEMBERS = 3;
+/** A train holds at most this many PRs (QA ruling 5 Dec 2026: eight, from bisect depth three; it was three). */
+export const MAX_MEMBERS = 8;
 
 /** A label on any of these (any case) keeps a PR out of a train. */
 export const BLOCKING_LABELS = ["do not merge", "do-not-merge", "hold", "on hold", "blocked", "wip", "wontfix", "invalid", "duplicate"];

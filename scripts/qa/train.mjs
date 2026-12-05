@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * THE TRAIN BUILDER: up to three clean PRs tested together in one round, and merged in order.
+ * THE TRAIN BUILDER: up to eight clean PRs tested together in one round, and merged in order.
  *
  *     node scripts/qa/train.mjs build --prs="1129 1133" --train=<n> [--push]
  *     node scripts/qa/train.mjs tell  --branch=round/train-<n>-1 [--sha=<tip>] [--run-url=<url>] [--out=train-summary.md]
