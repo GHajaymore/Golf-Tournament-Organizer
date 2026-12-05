@@ -274,6 +274,22 @@ describe("how much testing a changed file asks for", () => {
     expect(tierOf("next.config.mjs")).toBe("core");
   });
 
+  it("the shared e2e fixture earns a round, and the expenses service is money (three rounds)", () => {
+    for (const path of ["e2e/fixture.mjs", "e2e/cup-fixture.mjs", "e2e/global-setup.ts"]) {
+      expect(isSharedE2eRig(path), path).toBe(true);
+      expect(roundPlan([path]).rounds, path).toBe(1);
+    }
+    // Controls: a spec and a data file ask none.
+    expect(isSharedE2eRig("e2e/members.spec.ts")).toBe(false);
+    expect(isSharedE2eRig("e2e/quarantine.json")).toBe(false);
+    const money = roundPlan(["src/lib/services/expenses.ts"]);
+    expect([money.tier, money.rounds, money.countries]).toEqual(["core", 3, "all"]);
+    expect(money.arithmetic).toEqual(["src/lib/services/expenses.ts"]);
+    // Controls: an unnamed service stays function (one round), and auth stays core with one.
+    expect(tierOf("src/lib/services/roster.ts")).toBe("function");
+    expect(roundPlan(["src/lib/auth.ts"]).rounds).toBe(1);
+  });
+
   it("a developer-only diagnostic is tooling, so it needs no round", () => {
     expect(tierOf("scripts/prisma-client-check.mjs")).toBe("tests");
     expect(tierOf("scripts/prisma-client-check.mjs")).not.toBe("function");
