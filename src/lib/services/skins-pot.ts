@@ -22,7 +22,7 @@ import {
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
 import { needsTeams } from "../formats";
-import { aLeaversCardCounts, hasLeftTheField } from "../domain/left-the-field";
+import { aLeaversCardCounts, outOfThePotsField, whyNotPlaying } from "../domain/left-the-field";
 
 /**
  * A week's skins pot, resolved into money.
@@ -58,15 +58,18 @@ export interface SkinsPotView {
    */
   pendingIds: string[];
   /**
-   * Who in this pot (paid or only asked) has LEFT THE FIELD — withdrawn or
-   * disqualified (B59 N2). A paid one's stake stays in the pot; the screen says
-   * "(withdrawn)" beside the name, lists them in the picker still ticked so
+   * Who in this pot (paid or only asked) is OUT OF THE FIELD — withdrawn,
+   * disqualified (B59 N2) or moved to the waitlist (B59 N3):
+   * `outOfThePotsField`. A paid one's stake stays in the pot; the screen says
+   * why beside the name (`leftWords`), lists them in the picker still ticked so
    * unticking is the record of money handed back, and never offers to take an
    * unpaid ask from one.
    */
   leftIds: string[];
   /** The disqualified among `leftIds`, so the screen names the right one. */
   disqualifiedIds: string[];
+  /** The word beside each of `leftIds` — "(withdrawn)", "(waitlisted)" … (`whyNotPlaying`). */
+  leftWords: Record<string, string>;
   /** Everyone who could be entered, for the picker. */
   field: Array<{ id: string; name: string; playing: boolean }>;
   /** Null until at least one player is entered — there is no pot before that. */
@@ -348,15 +351,21 @@ export async function skinsPotFor(
   const holeCount = to - from;
   /** 9 or 18, never anything else — the round's own length, not the pot's. */
   const roundHoles = holesPlayed(stage.holes);
-  /** Everyone in this pot (paid or only asked) who has left the field, so the screen can say so. */
+  /**
+   * Everyone in this pot (paid or only asked) who is not in the field — withdrawn,
+   * disqualified, or moved to the waitlist (B59 N3) — so the screen can say so and why.
+   */
   const potIds = new Set([...entrantIds, ...pendingIds]);
-  const leftIds = players.filter((p) => potIds.has(p.id) && hasLeftTheField(p.status)).map((p) => p.id);
+  const outOfField = players.filter((p) => potIds.has(p.id) && outOfThePotsField(p.status));
+  const leftIds = outOfField.map((p) => p.id);
+  const leftWords = Object.fromEntries(outOfField.map((p) => [p.id, whyNotPlaying(p.status)]));
   const disqualifiedIds = players.filter((p) => potIds.has(p.id) && p.status === "disqualified").map((p) => p.id);
 
   /**
    * THE CARD THIS POT PLAYS FOR EACH ENTRANT — the pot's holes of their card for
    * this round, or NO CARD for a leaver whose card does not count
-   * (`aLeaversCardCounts`: withdrawn with a hole of THIS ROUND blank). Asked
+   * (`aLeaversCardCounts`: withdrawn with a hole of THIS ROUND blank, disqualified, or
+   * moved to the waitlist — not in the field, so no score that counts). Asked
    * before `playSkins` and before `holesUnplayedIn` alike, so such a card can
    * neither win a hole nor hold one open. The stake stays: `inPot` is unchanged.
    */
@@ -589,6 +598,7 @@ export async function skinsPotFor(
     pendingIds,
     leftIds,
     disqualifiedIds,
+    leftWords,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
     result,
     // No settle-up list while the pot can still change. A skin carries, so one

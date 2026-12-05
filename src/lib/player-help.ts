@@ -321,7 +321,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "They can take you out on the day. They can put you back too.",
       "Started, then withdrew? The board shows WD, with no place.",
       "Out before teeing off? The results show DNS: did not start.",
-      "Withdraw after paying in? Your stake stays in the pot. A round you did not finish wins no skins.",
+      "Withdraw after paying in? Your stake stays in the pot. A round you did not finish wins no skins. Moved to the waitlist? Your stake stays too. Your card wins no skins.",
     ],
   },
   {

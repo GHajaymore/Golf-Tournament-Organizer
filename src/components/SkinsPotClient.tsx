@@ -64,6 +64,8 @@ export interface SkinsView {
   leftIds?: string[];
   /** The disqualified among `leftIds`, said as such. */
   disqualifiedIds?: string[];
+  /** The word beside each of `leftIds` (`whyNotPlaying`): "(waitlisted)" for a payer moved to the waitlist (B59 N3). */
+  leftWords?: Record<string, string>;
   field: Array<{ id: string; name: string; playing: boolean }>;
   result: {
     potCents: number;
@@ -165,7 +167,7 @@ export function SkinsPotClient({
   const left = new Set(view.leftIds ?? []);
   const disqualified = new Set(view.disqualifiedIds ?? []);
   /** A status word, not a money word: why a paid name is no longer playing. */
-  const leftWord = (id: string) => (disqualified.has(id) ? "(disqualified)" : "(withdrawn)");
+  const leftWord = (id: string) => view.leftWords?.[id] ?? (disqualified.has(id) ? "(disqualified)" : "(withdrawn)");
   const name = (id: string) => {
     const n = view.nameById[id] ?? "—";
     return left.has(id) ? `${n} ${leftWord(id)}` : n;

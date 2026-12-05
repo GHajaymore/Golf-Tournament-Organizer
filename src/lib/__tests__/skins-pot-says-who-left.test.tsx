@@ -78,6 +78,13 @@ describe("a withdrawn player in the skins pot", () => {
     expect(html).not.toContain("(withdrawn)");
   });
 
+  it("a payer moved to the waitlist is named '(waitlisted)', the word the pot sends (B59 N3)", () => {
+    const html = card({ leftIds: ["cat"], leftWords: { cat: "(waitlisted)" } });
+    expect(html, "the names line").toContain("zz-Ann Example, zz-Cat Example (waitlisted)");
+    expect(html, "the table row").toMatch(/<td>zz-Cat Example \(waitlisted\)<\/td>/);
+    expect(html, "a waitlisted payer was called withdrawn").not.toContain("(withdrawn)");
+  });
+
   it("an unpaid ask from somebody who has left is not offered to take", () => {
     const html = card({ pendingIds: ["fay", "eve"], leftIds: ["cat", "fay"] });
     expect(html, "CONTROL: an ask from a player still in the field is offered").toMatch(/zz-Eve Example — take \$10\.00/);

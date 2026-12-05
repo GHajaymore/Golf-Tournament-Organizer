@@ -24,11 +24,43 @@ export function hasLeftTheField(status: string): boolean {
 export const LEFT_THE_FIELD: string[] = ["withdrawn", "disqualified"];
 
 /**
+ * OUT OF THE FIELD, AS A SKINS POT SEES IT (B59 N3, 2026-12-05) — every entry
+ * that is not a CONFIRMED one: withdrawn and disqualified (`hasLeftTheField`),
+ * and also a paid entrant later MOVED TO THE WAITLIST, or back to pending.
+ *
+ * Wider than `hasLeftTheField` on purpose, and only for the pot's questions: a
+ * waitlisted player has not "left" (they may yet be promoted), but while they
+ * are on the list they are not in the competition, so a pot asks of them what
+ * it asks of a leaver. Measured before (QA, gate on #1439): a paid entrant moved
+ * to the waitlist kept winning skins in the pot, off a card the public board did
+ * not count, so the money paid a winner the board did not name — and "Save who
+ * paid in" silently deleted their stake. One predicate for the pot's three
+ * questions: whose card counts (`aLeaversCardCounts`), whose stake is kept and
+ * named (`setSkinsEntrants`, `skinsPotFor`), and whose ask is refused
+ * (`confirmSkinsEntry`).
+ */
+export function outOfThePotsField(status: string): boolean {
+  return status !== "confirmed";
+}
+
+/**
+ * The word beside a paid name that is not playing — a status word, not a money
+ * word. Said where the stake is listed, so staff can see why and untick it if
+ * the money went back.
+ */
+export function whyNotPlaying(status: string): string {
+  if (hasLeftTheField(status)) return status === "disqualified" ? "(disqualified)" : "(withdrawn)";
+  if (status === "waitlisted") return "(waitlisted)";
+  return "(not in the field)";
+}
+
+/**
  * WHY A LEAVER'S UNPAID ASK IS NOT TAKEN (B59 N2) — the rule the skins card keeps
  * by not offering "take $10" for it, said in words where the action refuses it.
- * A stake already in stays in; a new one is never taken from somebody who has left.
+ * A stake already in stays in; a new one is never taken from somebody who is not
+ * in the field (withdrawn, disqualified or on the waitlist: `outOfThePotsField`).
  */
-export const LEAVERS_ASK_REFUSED = "They've left the field, so their ask can't be taken — nobody who has left is put into a pot.";
+export const LEAVERS_ASK_REFUSED = "They're not in the field, so their ask can't be taken — nobody outside the field is put into a pot.";
 
 /**
  * DOES A LEAVER'S CARD FOR THIS ROUND STILL COUNT IN A SKINS POT? (B59 N2, 2026-12-05)
@@ -48,7 +80,14 @@ export const LEAVERS_ASK_REFUSED = "They've left the field, so their ask can't b
  *   - withdrawn with any hole blank, or with no card: it does NOT count. It
  *     wins nothing, is compared on no hole, and holds nothing open;
  *   - disqualified: never counts (no score in the competition at all —
- *     `roundStrokes` already drops the card; this says the same).
+ *     `roundStrokes` already drops the card; this says the same);
+ *   - ANY OTHER status — waitlisted, pending, declined, or one added later —
+ *     never counts, however complete (B59 N3): a player not in the field has
+ *     no score in the competition, so no card that can win or halve a skin.
+ *     Fail closed: only "confirmed" counts outright. A paid entrant moved to the
+ *     waitlist keeps their STAKE (a record; unticking it is the refund) and
+ *     their card wins nothing — on the pot and on the board alike, because
+ *     `skinsPotFor` and `skinsBoard` both ask this and nothing else.
  *
  * The STAKE is a different question and is untouched: a leaver's money stays in
  * the pot (`left-the-field` above; withdrawing is not a refund). Gross and net
@@ -63,8 +102,8 @@ export function aLeaversCardCounts(
   strokes: readonly (number | null | undefined)[],
   roundHoles: number,
 ): boolean {
-  if (status === "disqualified") return false;
-  if (status !== "withdrawn") return true;
+  if (!outOfThePotsField(status)) return true;
+  if (status !== "withdrawn") return false;
   if (!(roundHoles > 0)) return false;
   for (let h = 0; h < roundHoles; h += 1) {
     const s = strokes[h];
