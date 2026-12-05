@@ -162,6 +162,8 @@ describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
       const late = await rowOf(b, "L");
       // 24 + 54 = 78 beats a's 54: he leads, because holes not played score nothing and the card counts.
       expect([late.ranked, late.rank, late.missedRound]).toEqual([true, 1, ""]);
+      // B161 F-h: and Entries agrees with the board: a short Stableford card is a return, no round is named.
+      expect((await closedRoundsMissedBy(b.eventId, [b.id.L])).get(b.id.L)).toEqual([]);
     } finally {
       await cleanup();
     }
