@@ -47,7 +47,8 @@ import { join } from "node:path";
  * operator, an opening bracket, `,` `;` `:` `?` `{` `}`, `=>`, a keyword such
  * as `return`, or at the start); after a name, a number, `)` or `]` it is
  * division. `<` and a bare `>` count as division so a JSX closing tag
- * (`</p>`) is never read as a regex. A regex is copied through whole: its
+ * (`</p>`) is never read as a regex, and `/>` straight after a `}` is a JSX
+ * tag closing itself (`<Row {...p} />`), not a regex. A regex is copied through whole: its
  * escapes, a `/` inside a `[...]` class, and its flags. One that does not
  * close on its own line was never a regex, and the `/` is left alone.
  *
@@ -82,6 +83,13 @@ function isWordChar(c: string): boolean {
     k === 36 || // $
     k >= 128
   );
+}
+
+/** The last character of code written so far, past any whitespace. */
+function lastCodeChar(out: string): string {
+  let k = out.length - 1;
+  while (k >= 0 && (out[k] === " " || out[k] === "\t" || out[k] === "\n" || out[k] === "\r")) k -= 1;
+  return k >= 0 ? out[k] : "";
 }
 
 /** Where the regex literal opening at `start` ends (after its flags), or -1 if it is not one. */
@@ -194,7 +202,7 @@ export function stripComments(src: string): string {
       continue;
     }
 
-    if (c === "/" && regexMayStart) {
+    if (c === "/" && regexMayStart && !(next === ">" && lastCodeChar(out) === "}")) {
       const end = regexEnd(src, i);
       if (end > 0) {
         out += src.slice(i, end);

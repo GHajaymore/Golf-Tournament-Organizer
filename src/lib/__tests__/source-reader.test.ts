@@ -153,9 +153,9 @@ describe("a regex literal is read as one", () => {
     expect(out).toContain("const z = 3;");
   });
 
-  it("a nested template and a brace inside a hole leave the outer template intact", () => {
+  it("a hole is code (its comments come out), braces in it are counted, and a nested template leaves the outer intact", () => {
     const src = [
-      "const t = `a ${b ? `c ${ {k: 1}.k }` : \"d\"} e // kept`; // checkRateLimit",
+      "const t = `a ${b ? `c ${ {k: 1}.k /* checkRateLimit */ }` : \"d\" /* checkRateLimit */} e // kept`; // checkRateLimit",
       "const z = 3;",
     ].join("\n");
     const out = stripComments(src);
@@ -168,6 +168,18 @@ describe("a regex literal is read as one", () => {
     const out = stripComments(src);
     expect(out).not.toContain(HIDDEN);
     expect(out).toContain('const s = "/";');
+  });
+
+  it("a JSX tag closing itself after a `}` is not a regex", () => {
+    // render.test.tsx and unranked-says-why.test.tsx have this shape: `/>)).toContain("up /`
+    // read as a regex ended inside the string, and the rest of the file was out of step.
+    const src = [
+      'expect(render(<Row {...p} rows={[a]} />)).toContain("up / down"); // checkRateLimit',
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain('.toContain("up / down");');
   });
 });
 
