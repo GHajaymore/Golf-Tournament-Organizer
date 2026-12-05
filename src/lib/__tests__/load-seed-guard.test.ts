@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-// @ts-expect-error plain .mjs tooling file, no types
 import { seedGuard, markRefusal } from "../../../scripts/load/seed-guard.mjs";
 
 // Invented hosts only. The guard decides from the URL and the environment; nothing is connected to.
