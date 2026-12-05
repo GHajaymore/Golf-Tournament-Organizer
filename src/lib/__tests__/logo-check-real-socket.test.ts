@@ -135,9 +135,10 @@ describe("a public-looking name whose lookup says 127.0.0.1 never reaches the se
       resolve: async () => [{ address: "127.0.0.1", family: 4 }],
     });
     await settle();
+    // The socket count first: it is the claim, and the refusal words follow from it.
+    expect(service.accepted, "a connection reached the internal service").toBe(0);
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/isn't allowed/);
-    expect(service.accepted, "a connection reached the internal service").toBe(0);
   });
 });
 
