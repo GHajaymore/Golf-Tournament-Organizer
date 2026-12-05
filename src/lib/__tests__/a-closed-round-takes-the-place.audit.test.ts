@@ -201,8 +201,8 @@ describe("a closed round takes the place of whoever did not play it", () => {
 
   it("still shows them, because a player without a place is not a player who vanished", async () => {
     /**
-     * Rule 3.2b's treatment, and the one `isRanked` already applies to a card
-     * that stopped short: the round is on the sheet with no position against
+     * The treatment `isRanked` already gives a card that stopped short (Rule
+     * 3.3c; a match ended early, 3.2a(3)): the round is on the sheet with no position against
      * it. Removing the row would hide a card the committee may need to see.
      */
     const state = await loadEventState(strokes.eventId);
