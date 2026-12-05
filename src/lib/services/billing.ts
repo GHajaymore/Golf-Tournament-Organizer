@@ -1,4 +1,4 @@
-import { logFault } from "@/lib/safe-log";
+import { logFault, providerIds } from "@/lib/safe-log";
 import Stripe from "stripe";
 import { prisma } from "@/lib/db";
 import {
@@ -102,7 +102,7 @@ export async function syncDiscountRedemptions(code: string): Promise<void> {
     const coupon = await stripe.coupons.retrieve(stripeCouponId(code));
     await prisma.discountCode.updateMany({ where: { code }, data: { timesRedeemed: coupon.times_redeemed } });
   } catch (err) {
-    logFault("billing: discount redemption sync failed", err);
+    logFault("billing: discount redemption sync failed", err, providerIds(err));
   }
 }
 
@@ -158,7 +158,7 @@ export async function checkoutUrl(req: CheckoutRequest): Promise<{ url: string }
     });
     return session.url ? { url: session.url } : { error: STRIPE_DOWN };
   } catch (err) {
-    logFault("billing: stripe checkout failed", err);
+    logFault("billing: stripe checkout failed", err, providerIds(err));
     return { error: STRIPE_DOWN };
   }
 }
@@ -179,7 +179,7 @@ export async function portalUrl(organizationId: string, origin: string): Promise
     });
     return { url: session.url };
   } catch (err) {
-    logFault("billing: stripe portal failed", err);
+    logFault("billing: stripe portal failed", err, providerIds(err));
     return { error: "Couldn't open billing just now. Try again in a moment." };
   }
 }

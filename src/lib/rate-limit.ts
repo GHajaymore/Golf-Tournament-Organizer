@@ -149,7 +149,7 @@ export async function checkRateLimit(
     limit = await budget();
   } catch (err) {
     // Fail closed, like the count itself: a budget nobody could read is no budget.
-    logFault(`rate-limit: could not read the "${kind}" budget`, err);
+    logFault("rate-limit: could not read a budget", err, { kind });
     await reportRateLimitFault("rate-limit-unavailable", kind, err);
     return unavailableDecision();
   }
