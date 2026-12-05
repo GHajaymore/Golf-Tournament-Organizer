@@ -102,7 +102,7 @@ export function HandicapSetup({ view }: { view: HandicapSetupView }) {
         <span className="text-muted">
           {" "}
           — {view.body.id === "national" && view.nationUnsaid
-            ? "say which nation — England, Scotland, Wales or Northern Ireland — under Branding and this names your body."
+            ? "type England, Scotland, Wales or Northern Ireland as your country, under Where you play on this page, and this names your body."
             : view.body.id === "national" && !view.countryKnown
             ? "add your club's country under Branding on this page and this becomes its own body."
             : "from your club's country."}{" "}

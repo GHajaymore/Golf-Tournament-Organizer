@@ -189,7 +189,7 @@ describe("a UK club is asked which nation", () => {
         }}
       />,
     );
-    expect(html).toContain("say which nation — England, Scotland, Wales or Northern Ireland — under Branding");
+    expect(html).toContain("type England, Scotland, Wales or Northern Ireland as your country, under Where you play");
   });
 });
 
