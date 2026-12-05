@@ -445,7 +445,7 @@ function RoundCodeDoor() {
                   without an organizer having added them by email. So the words
                   now name the situation ("someone else's round") and say
                   plainly that the account is not what gets you there. */}
-              <div style={{ fontSize: 14, fontWeight: 600 }}>Playing in someone else&rsquo;s round?</div>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>Playing in somebody else&rsquo;s round?</div>
               <div className="text-muted" style={{ fontSize: 12, marginTop: 2 }}>
                 A round code from their organizer puts you straight onto that round&rsquo;s card. It works on
                 its own — you don&rsquo;t need to be on the roster, and it has nothing to do with this account.
