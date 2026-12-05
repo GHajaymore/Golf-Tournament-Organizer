@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { readdirSync, statSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { createServer, request as httpRequest, Server } from "node:http";
 import { join, relative } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { tmpdir } from "node:os";
 import { watchNavigation, serverLinesSince } from "../../../e2e/goto-watchdog";
 import { slowRequestEnv, controlLineSince, controlLineRefusal, hookLineSince, slowLogRefusal, SLOW_REQUEST_MS, SLOW_REQUEST_PRELOAD } from "../../../scripts/ci/slow-request-env.mjs";
@@ -96,7 +96,7 @@ describe("the slow-request log is off unless the e2e server turns it on", () => 
     expect(Server.prototype.emit).toBe(first);
   });
 
-  it("is switched on in the e2e webServer's env and nowhere in the application", () => {
+  it("is switched on in the e2e webServer's env and nowhere in the application", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const config = readSource("playwright.config.ts");
     expect(config).toContain("slowRequestEnv()");
     const offenders: string[] = [];

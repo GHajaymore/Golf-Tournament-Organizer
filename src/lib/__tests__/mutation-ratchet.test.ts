@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, readVerbatim } from "./source";
+import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { endsWithin } from "./ends-within";
 import mutationConfig, { ENDS_FILE, EndsFirstSequencer } from "../../../vitest.mutation.config";
 // Plain JavaScript on purpose: the ratchet runs on a bare runner (scripts/mutation.mjs).
@@ -248,7 +248,7 @@ describe("a call that must end", () => {
     expect((loaded?.config as typeof mutationConfig | undefined)?.test?.sequence?.sequencer?.name).toBe("EndsFirstSequencer");
   }, 30000);
 
-  it("a test that holds a call to a deadline is named *.ends.test.ts, and every such file holds its calls to one", () => {
+  it("a test that holds a call to a deadline is named *.ends.test.ts, and every such file holds its calls to one", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const tests: string[] = [];
     const walk = (dir: string) => {
       for (const e of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {

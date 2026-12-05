@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { WHOLE_TREE_SWEEP_TIMEOUT } from "@/lib/__tests__/source";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distinctLabels, shortName } from "@/lib/format";
@@ -106,7 +107,7 @@ describe("there is one firstName, and it lives in format.ts", () => {
     return out;
   }
 
-  it("defines it exactly once", () => {
+  it("defines it exactly once", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = allSource("src");
     expect(files.length, "an empty sweep would pass this vacuously").toBeGreaterThan(100);
 

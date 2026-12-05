@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * THE SEALED CODE IS OPENED IN THREE PLACES (J39/J40 PR 3B; Security Lead condition 1, 20 Nov).
@@ -48,7 +48,7 @@ describe("unsealCode has three callers", () => {
     for (const f of ALLOWED) expect(readSource(f), f).toMatch(/\bunsealCode\b/);
   });
 
-  it("no other file in src names it", () => {
+  it("no other file in src names it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files: Record<string, string> = {};
     for (const f of walk(join(process.cwd(), "src"))) files[f] = readSource(f);
     expect(strayUnseals(files)).toEqual([]);

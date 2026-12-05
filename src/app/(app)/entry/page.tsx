@@ -66,6 +66,8 @@ import { bracketDraws } from "@/lib/domain/my-tie";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
+import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
+import { cardsReturned } from "@/lib/domain/cards-returned";
 import { closingKind, closingTickShown } from "@/lib/domain/closing-words";
 import { playersWithNoCard } from "@/lib/domain/missing-cards";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
@@ -280,6 +282,42 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         today={state.today}
         missing={missing}
         withdrawDoor={withdrawDoor}
+      />
+    );
+  };
+
+  /**
+   * WHO HAS RETURNED A CARD AND WHO HAS NOT (B08), for staff, on an individual stroke round under way. Where the closing panel
+   * is shown (`scoreEntry`) its own list of the cards still to come holds this place, so this draws only while that key is off.
+   * The home's "cards in" count opens here and the lists are `cardsReturned`, one rule for both.
+   */
+  const cardsReturnedFor = async (markedOut: readonly string[]): Promise<ReactNode> => {
+    if (shown.has("scoreEntry") || !isStaff || casualRound || !activeStage || !isIndividualStrokeRound(activeStage)) return null;
+    if (
+      !roundUnderWay({
+        hasResult: state.roundsWithResults.has(activeStage.id),
+        closed: activeStage.closedAt !== null,
+        launched: isLaunched(state.event.status),
+        playedOn: activeStage.playedOn,
+        today: state.today,
+        isActiveRound: state.activeStage?.id === activeStage.id,
+      })
+    ) {
+      return null;
+    }
+    const cutField = await strokeCutField(session.eventId, activeStage.id);
+    const cards = await prisma.scorecard.findMany({
+      where: { eventId: session.eventId, stageId: activeStage.id },
+      select: { playerId: true, status: true, strokes: true },
+    });
+    return (
+      <CardsReturnedPanel
+        round={roundLabel(state.stages, activeStage.id) || activeStage.description}
+        lists={cardsReturned(
+          state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })),
+          cards,
+          new Set(markedOut),
+        )}
       />
     );
   };
@@ -1465,6 +1503,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <>
       {entry}
       {await closingFor(absentByStage[activeStage?.id ?? ""] ?? [])}
+      {await cardsReturnedFor(absentByStage[activeStage?.id ?? ""] ?? [])}
     </>
   );
   // A casual round is one screen, with the card on it. See `CasualRoundScreen`.

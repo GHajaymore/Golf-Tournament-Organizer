@@ -14,6 +14,7 @@
  */
 
 import { deadlineState, deadlinePassed, isIsoDate, formatDeadline, parseDeadlineIso, todayIso } from "./deadline";
+import { parseTeeSheet } from "./domain/tee-sheet";
 
 export { deadlinePassed, isIsoDate, formatDeadline, parseDeadlineIso };
 
@@ -378,11 +379,34 @@ export function entriesChange(
  * for. "Not open yet" is not closed either: somebody the organizer entered
  * early can still say they cannot make it.
  */
-export function ownWithdrawalOpen(input: RegistrationInput & { registrationOpen: boolean }): boolean {
+export function ownWithdrawalOpen(input: RegistrationInput & { registrationOpen: boolean; drawn: boolean }): boolean {
+  // IN THE DRAW, THE COMMITTEE'S (P26): a published group is the committee's to
+  // break and fill. This covers the day itself, since a round being played has a
+  // published sheet. The field rule's own "withdraw" is shut only once the
+  // results are final, which `closed-finished` below already says.
+  if (input.drawn) return false;
   const entries = entriesOpen(input);
   if (!entries.linkPublished) return false;
   const { state } = entries;
   return state !== "closed-deadline" && state !== "closed-manual" && state !== "closed-finished";
+}
+
+/**
+ * IS THIS MEMBER IN THE DRAW OF A ROUND NOT YET PLAYED? A PUBLISHED tee sheet of a round the committee
+ * has not closed, with one of their entries in a group (P26). A draft sheet is the organizer's, not a
+ * time anybody has been given. The ONE answer the member's button (`club-events`) and their press
+ * (`withdrawMyEntry`) both ask, so they cannot disagree.
+ */
+export function drawnInto(
+  stages: readonly { teeSheet: string | null; teeSheetPublished: boolean; closedAt: Date | null }[],
+  playerIds: readonly string[],
+): boolean {
+  if (playerIds.length === 0) return false;
+  return stages.some((s) => {
+    if (!s.teeSheetPublished || s.closedAt || !s.teeSheet) return false;
+    const sheet = parseTeeSheet(s.teeSheet);
+    return !!sheet && sheet.groups.some((g) => g.playerIds.some((id) => playerIds.includes(id)));
+  });
 }
 
 /**

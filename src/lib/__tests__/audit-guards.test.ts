@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { drawBrackets } from "@/lib/domain";
 import { JOBS, type AiJob } from "@/lib/ai-config";
 
@@ -1726,7 +1726,7 @@ describe("no match is created without a group", () => {
     return out;
   };
 
-  it("never writes an empty string into groupId", () => {
+  it("never writes an empty string into groupId", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = sourceFiles().filter((f) =>
       /groupId:\s*(""|'')/.test(stripComments(readFileSync(f, "utf8"))),
     );
@@ -2277,7 +2277,7 @@ describe("a round's card is narrowed in exactly one place", () => {
    */
   const EVENT_CARD = /cardForStage\(\s*resolveCourse\(/;
 
-  it("nobody builds a round's card straight from the tournament's own course", () => {
+  it("nobody builds a round's card straight from the tournament's own course", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offending = sourceFiles(SRC)
       .filter((f) => EVENT_CARD.test(stripComments(readFileSync(f, "utf8"))))
       .map((f) => f.slice(process.cwd().length + 1).replace(/\\/g, "/"));
@@ -2371,7 +2371,7 @@ describe("a round's card is narrowed in exactly one place", () => {
    * "Gross and net" differently and must. What is banned is deciding whether
    * strokes APPLY from a hand-rolled comparison.
    */
-  it("decides net match play through isNetBasis, not a hand-rolled basis check", () => {
+  it("decides net match play through isNetBasis, not a hand-rolled basis check", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const root = join(process.cwd(), "src");
     const sources: string[] = [];
     const walk = (dir: string) => {
@@ -2447,7 +2447,7 @@ describe("a round's card is narrowed in exactly one place", () => {
    * are stripped first: the phrase appears in several of them describing this
    * very fix, and those should stay.
    */
-  it("no screen decides club-admin rights from the absence of a membership", () => {
+  it("no screen decides club-admin rights from the absence of a membership", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const root = join(process.cwd(), "src");
     const sources: string[] = [];
     const walk = (dir: string) => {
@@ -2622,7 +2622,7 @@ describe("a round's card is narrowed in exactly one place", () => {
    * reintroduce it by not being on a list. The state exposes `strokeCourseFor`
    * for exactly this; pass that, or a function that reads its stageId.
    */
-  it("no scoring path passes a courseFor that ignores its round", () => {
+  it("no scoring path passes a courseFor that ignores its round", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const root = join(process.cwd(), "src");
     const sources: string[] = [];
     const walk = (dir: string) => {
@@ -2870,7 +2870,7 @@ describe("nothing resolves a tee as whichever one sorts first", () => {
     return out;
   };
 
-  it("never takes the first tee by position outside roundTeeId itself", () => {
+  it("never takes the first tee by position outside roundTeeId itself", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     // `handicaps.ts` is where the fallback legitimately lives — it IS
     // roundTeeId's last resort, for a club that has configured nothing.
     const home = join("src", "lib", "services", "handicaps.ts");
@@ -3106,7 +3106,7 @@ describe("the audit log has one writer, and locking has one guard", () => {
     return out;
   };
 
-  it("is written in exactly one place", () => {
+  it("is written in exactly one place", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = sourceFilesUnder("src").filter(
       (f) =>
         !f.endsWith(join("services", "action-shared.ts")) &&

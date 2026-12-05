@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import {
   CLUB_WORD_TOKEN,
   GOLF_REGISTERS,
@@ -229,7 +229,7 @@ describe("a country's golf word is never typed into a screen", () => {
     expect(files).toContain("src/components/PlanPanel.tsx");
   });
 
-  it("no file outside the allow-list types one", () => {
+  it("no file outside the allow-list types one", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const hits = files.filter((f) => !ALLOWED[f]).flatMap((f) => hitsIn(f, readSource(f)));
     expect(hits).toEqual([]);
   });
