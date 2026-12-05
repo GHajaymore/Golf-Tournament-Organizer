@@ -144,7 +144,27 @@ export function ContestsClient({
   departed = [],
   groupKey = "",
   locked = false,
+  stakeNotOffered = null,
+  scoresGames = true,
 }: {
+  /**
+   * WHY NO STAKE IS TAKEN ON THIS ROUND (P42), or null where one may be.
+   *
+   * `contestStakeNotOffered(round.format)`: set on a shared-ball round (a
+   * scramble, foursomes), where closest to the pin and the long drive are
+   * still played, by players, but for the honour. The card opens the stake
+   * box at 0 and says why beside it; a stake typed anyway is refused by
+   * `addContest` beside "Start this game".
+   */
+  stakeNotOffered?: string | null;
+  /**
+   * Whether the pots the SCORES settle (low gross, birdies, the Nassau …) are
+   * offered on this round. False on a shared-ball round: they need individual
+   * scores the round does not have, and the caller says so from
+   * `perPlayerPotRefusal` (P42 put this card on such a round for the
+   * named-winner contests only). Defaults to true, as every screen was.
+   */
+  scoresGames?: boolean;
   /**
    * The games' definitions are shut (the machine's `money` lock: a completed tournament, drawn by
    * `ScopeLockBanner` on the screen). Adding or removing a game, its stake and how a pot is entered ask it;
@@ -236,7 +256,7 @@ export function ContestsClient({
   const [kind, setKind] = useState<ContestKind>("closest-pin");
   const [name, setName] = useState("");
   const [hole, setHole] = useState("");
-  const [stake, setStake] = useState("5");
+  const [stake, setStake] = useState(stakeNotOffered ? "0" : "5");
 
 
   /**
@@ -373,6 +393,11 @@ export function ContestsClient({
         )}
       </div>
       {/* Short, the rest an ⓘ away (2026-10-05). */}
+      {stakeNotOffered ? (
+        <p className="text-muted" style={{ margin: "4px 0 0", fontSize: 13, lineHeight: 1.5 }}>
+          For the honour: you name the player who hit the shot. Nobody pays in.
+        </p>
+      ) : (
       <MoreInfo short="Player-funded: the winner takes the pot." style={{ marginTop: 4 }}>
         {/* "under Prizes", not "in the prize list above". The list it meant had
             no heading at all until this pass named it, so the sentence pointed
@@ -392,6 +417,7 @@ export function ContestsClient({
           ""
         )}
       </MoreInfo>
+      )}
 
       {contestsApply && adding && (
         <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -432,9 +458,23 @@ export function ContestsClient({
             </div>
             <div className="field">
               <label htmlFor="c-stake">Stake per player</label>
-              <input id="c-stake" className="input" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} />
+              <input
+                id="c-stake"
+                className="input"
+                inputMode="decimal"
+                value={stake}
+                onChange={(e) => setStake(e.target.value)}
+                aria-describedby={stakeNotOffered ? "c-stake-free" : undefined}
+              />
             </div>
           </div>
+          {/* Said before the press, not only after it: a box that takes a
+              figure and then refuses it should explain itself first. */}
+          {stakeNotOffered && (
+            <p id="c-stake-free" className="text-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, minWidth: 0, overflowWrap: "anywhere" }}>
+              {stakeNotOffered}
+            </p>
+          )}
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={() => setAdding(false)}>
               Cancel
@@ -453,7 +493,11 @@ export function ContestsClient({
 
       {/* The pots the CARDS settle. No winner is ever picked here, and that is
           the point: the scores name one. All an organizer sets is the stake
-          and who is in. */}
+          and who is in.
+          NOT ON A SHARED-BALL ROUND (P42): these need individual scores the
+          round does not have (`perPlayerPotRefusal`), and the screen did not
+          offer them there before contests were allowed in either. */}
+      {scoresGames && (
       <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--color-divider)" }}>
         <span className="card-kicker" style={{ display: "flex", alignItems: "center", gap: 8 }}>
           Settled by the scores
@@ -706,6 +750,7 @@ export function ContestsClient({
           );
         })}
       </div>
+      )}
 
       {/* The other half of the distinction, which had no name at all.
           "Settled by the scores" above is only meaningful against something,
@@ -740,6 +785,14 @@ export function ContestsClient({
       {contests.map((c) => {
         const entered = new Set(c.entrantIds);
         const won = new Set(c.winnerIds);
+        /**
+         * A FREE CONTEST HAS NO POT (P42). Nobody pays in, so there is no "in
+         * the pot", no money to take and no entry mode to choose — and the
+         * winner is picked from the whole field, because "add who paid in
+         * first" is a step nobody can take for a contest nobody pays into.
+         * The winner is still a player: the chips are the field's players.
+         */
+        const free = c.buyInCents === 0;
         return (
           <div key={c.id} style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--color-divider)" }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
@@ -747,19 +800,23 @@ export function ContestsClient({
                 {c.name}
                 {c.hole > 0 && <span className="text-muted" style={{ fontWeight: 400 }}> · hole {c.hole}</span>}
               </span>
-              <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                {money(c.potCents)} pot
-                <span className="text-muted" style={{ fontSize: 13 }}> · {money(c.buyInCents)} each</span>
-              </span>
+              {free ? (
+                <span className="text-muted" style={{ fontSize: 13 }}>Free · for the honour</span>
+              ) : (
+                <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {money(c.potCents)} pot
+                  <span className="text-muted" style={{ fontSize: 13 }}> · {money(c.buyInCents)} each</span>
+                </span>
+              )}
             </div>
 
-            {modeToggle("contest", c.id, c.entryMode)}
+            {!free && modeToggle("contest", c.id, c.entryMode)}
 
             {/* Anybody who put their own name down in the app and has not yet
                 handed the money over. Shown first, because collecting from
                 these people is the job — and their stake is NOT in the pot
                 above until it is taken. */}
-            {c.pending.length > 0 && (
+            {!free && c.pending.length > 0 && (
               <div
                 style={{
                   marginTop: 8,
@@ -785,6 +842,7 @@ export function ContestsClient({
             )}
 
             {/* Who paid in. */}
+            {!free && (
             <div style={{ marginTop: 8 }}>
               <span className="card-kicker">In the pot ({entered.size})</span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
@@ -803,6 +861,7 @@ export function ContestsClient({
                 })}
               </div>
             </div>
+            )}
 
             {/* Who won it. More than one is a tie, and the pot splits. */}
             <div style={{ marginTop: 10 }}>
@@ -811,7 +870,7 @@ export function ContestsClient({
               </span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                 {field
-                  .filter((p) => entered.has(p.id) || won.has(p.id))
+                  .filter((p) => free || entered.has(p.id) || won.has(p.id))
                   .map((p) => {
                     const on = won.has(p.id);
                     return (
@@ -833,12 +892,16 @@ export function ContestsClient({
                       />
                     );
                   })}
-                {entered.size === 0 && (
+                {!free && entered.size === 0 && (
                   <span className="text-muted" style={{ fontSize: 13 }}>Add who paid in first.</span>
                 )}
               </div>
               <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                {won.size === 0
+                {free
+                  ? won.size === 0
+                    ? "Still open — tick the player who won it."
+                    : "For the honour — nobody pays or is paid."
+                  : won.size === 0
                   ? "Still open — nobody is charged or paid until it's won."
                   : won.size === 1
                     ? `${money(c.potCents)} to the winner.`

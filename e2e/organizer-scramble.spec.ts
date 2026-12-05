@@ -206,5 +206,74 @@ test("a new organizer runs a four-person scramble on net", async ({ page, baseUR
     expect([...at].sort((a, b) => a - b), "the public board is not in net order").toEqual(at);
   });
 
+  /**
+   * P42: A SCRAMBLE STILL HAS A CLOSEST TO THE PIN. Every player hits their own
+   * tee shot on the par 3, and the committee names the PLAYER who finished
+   * nearest — never the side. Free: the app keeps no per-player money on a
+   * shared-ball round, so a stake typed anyway is refused beside the press
+   * (`contestStakeRefusal`), and the board names the winner by name.
+   */
+  await test.step("a free closest to the pin, won by a player and named on the board; a paid one refused beside the press", async () => {
+    const KP = "Nearest the flag";
+    const WINNER = SIDES[0].members[1].name;
+    const contests = () => page.locator("section.card", { has: page.locator(".card-kicker", { hasText: "You name the winner" }) }).first();
+    await open(page, "/prizes", contests());
+    let card = contests();
+    await expect(card, "the scramble round offers the pots the scores settle").not.toContainText("Settled by the scores");
+
+    // ── paid: refused beside the press, nothing started ─────────────────────
+    await card.getByRole("button", { name: "Add a game" }).click();
+    await card.getByLabel("Game", { exact: true }).selectOption({ label: "Closest to the pin" });
+    await card.getByLabel("Hole (optional)").fill("3");
+    await card.getByLabel("Name", { exact: true }).fill(KP);
+    await expect(card.getByLabel("Stake per player"), "the stake does not open at 0 on a scramble").toHaveValue("0");
+    await expect(card, "the card does not say before the press why no stake is taken").toContainText("played for the honour here");
+    await card.getByLabel("Stake per player").fill("5");
+    const start = card.getByRole("button", { name: "Start this game" });
+    await start.click();
+    const refused = card.locator('p[role="alert"]').filter({ hasText: "can only be free" });
+    await expect(refused, "a paid closest to the pin on a scramble is not refused in words").toBeVisible({ timeout: 20_000 });
+    const pressAt = await start.boundingBox();
+    const saidAt = await refused.boundingBox();
+    expect(saidAt!.y - (pressAt!.y + pressAt!.height), "the refusal is not beside the press").toBeLessThan(120);
+    await expect(card.getByText("Saved", { exact: true }), "a refused start says Saved (B137)").toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Remove this game" }), "CONTROL: a refused paid contest was started").toHaveCount(0);
+
+    // ── free: started ───────────────────────────────────────────────────────
+    await card.getByLabel("Stake per player").fill("0");
+    await start.click();
+    await expect(card.getByRole("button", { name: "Start this game" }), "the free contest was not started").toHaveCount(0, { timeout: 20_000 });
+    await open(page, "/prizes", contests());
+    card = contests();
+    const kp = card.locator("div", { hasText: KP }).filter({ has: page.getByRole("button", { name: /^Remove (this game|the game)$/ }) }).last();
+    await expect(kp, "the free contest is not on the organizer's screen").toBeVisible();
+    await expect(kp).toContainText("Free · for the honour");
+    await expect(kp, "a free contest shows a pot").not.toContainText(" pot");
+
+    // ── won by a PLAYER, from the whole field: nobody had to be put in a pot first ──
+    const winners = kp.locator("div", { has: page.locator(":scope > .card-kicker", { hasText: /^Winner/ }) }).last();
+    await expect(winners.getByRole("button", { name: SIDES[0].name, exact: true }), "a side is offered as the winner").toHaveCount(0);
+    await winners.getByRole("button", { name: WINNER, exact: true }).click();
+    await expect(winners.getByRole("button", { name: WINNER, exact: true }), "the winner was not recorded").toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+    await open(page, "/prizes", contests());
+    await expect(contests().locator("div", { hasText: KP }).filter({ has: page.getByRole("button", { name: /^Remove (this game|the game)$/ }) }).last()).toContainText("For the honour — nobody pays or is paid.");
+
+    // ── the board the club sends its members names the player ───────────────
+    await open(page, "/event");
+    const link = (await page.locator("code", { hasText: "/live/" }).first().innerText()).trim();
+    const outsider = await page.context().browser()!.newContext({ baseURL });
+    try {
+      const pub = await outsider.newPage();
+      watchPageErrors(pub, errors);
+      await pub.goto(`${new URL(link, "http://x").pathname}?bust=${Date.now()}`);
+      const line = pub.getByRole("region", { name: "Contests" }).getByRole("listitem").filter({ hasText: `${KP} · 3rd` });
+      await expect(line, "the public board does not show the scramble's closest to the pin").toBeVisible({ timeout: 20_000 });
+      await expect(line, "the public board does not name the player who won it").toContainText(WINNER);
+      await expect(line, "the public board names a side as the winner").not.toContainText(SIDES[0].name);
+    } finally {
+      await outsider.close();
+    }
+  });
+
   expect(errors, "a screen threw").toEqual([]);
 });

@@ -12,7 +12,7 @@ import { PrizesClient } from "@/components/PrizesClient";
 import { ContestsClient } from "@/components/ContestsClient";
 import { MoreInfo } from "@/components/MoreInfo";
 import { isHeadToHead } from "@/lib/stage-types";
-import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
+import { perPlayerPotRefusal, contestStakeNotOffered, contestStakeOnRound } from "@/lib/domain/shared-ball";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
 import { resolveMoneyMode } from "@/lib/domain/money-mode";
 import { potCents } from "@/lib/domain/money";
@@ -348,7 +348,8 @@ export default async function PrizesPage({
               from an individual score. */}
           <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13.5, lineHeight: 1.6 }}>
             Prizes are unaffected: those are awarded, not worked out from the cards, so a side can
-            be named as the winner of one.
+            be named as the winner of one. Closest to the pin and the long drive still run below,
+            free, won by the player who hit the shot.
           </p>
         </section>
       ) : (
@@ -367,9 +368,17 @@ export default async function PrizesPage({
       {/* Side bets sit with the skins pot for the same stated reason: they are
           a payout, and this is where a club comes to settle up. Per round,
           because closest-to-the-pin is a hole on a day rather than a
-          tournament-wide setting. */}
-      {fieldGamesHere && week && !perPlayerPotRefusal(week.format) && (
+          tournament-wide setting.
+          ON A SHARED-BALL ROUND TOO (P42), free: a scramble still has a
+          closest to the pin, won by the player who hit the shot. The card
+          offers the named-winner contests only and says why no stake is
+          taken (`contestStakeNotOffered`); the stake shown is the one the
+          ledger uses (`contestStakeOnRound`), so the two cannot disagree. */}
+      {fieldGamesHere && week && (
         <ContestsClient
+          stakeNotOffered={contestStakeNotOffered(week.format)}
+          /* The pots the scores settle stay hidden where no per-player score exists. */
+          scoresGames={!perPlayerPotRefusal(week.format)}
           roundLabel={roundLabel(weeks, week.id)}
           stageId={week.id}
           contests={contests.map((c) => {
@@ -378,18 +387,19 @@ export default async function PrizesPage({
             // otherwise, so a weekly contest needs no ticking and a player
             // entered later joins by himself.
             const m = potMembership(modeOf(c.entryMode), fieldIds, c.entrants, stakeholderIds, playedOnceOver(c.stageId));
+            const stakeCents = contestStakeOnRound(week.format, c.buyInCents);
             return {
               id: c.id,
               kind: c.kind,
               name: c.name,
               hole: c.hole,
-              buyInCents: c.buyInCents,
+              buyInCents: stakeCents,
               sponsorName: c.sponsorName,
               sponsorUrl: c.sponsorUrl,
               entryMode: modeOf(c.entryMode),
               entrantIds: m.entrants,
               winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId),
-              potCents: potCents(c.buyInCents, m.entrants.length),
+              potCents: potCents(stakeCents, m.entrants.length),
               pending: m.pending.map((playerId) => ({
                 playerId,
                 name: nameOf(playerId),
