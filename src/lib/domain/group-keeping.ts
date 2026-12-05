@@ -132,7 +132,7 @@ export function mayKeep(input: {
     return {
       ok: false,
       keeper: keeper.playerId,
-      error: `${nameOf(keeper.playerId) || "Someone else"} is keeping score for your group. Ask them to enter it, or take over the card from your phone.`,
+      error: `${nameOf(keeper.playerId) || "Somebody else"} is keeping score for your group. Ask them to enter it, or take over the card from your phone.`,
     };
   }
   if (epoch !== undefined && epoch !== keeper.epoch) {
@@ -149,7 +149,7 @@ export function mayKeep(input: {
 export const NOT_YOUR_GROUP = "You can only keep score for your own group.";
 
 /** Said when a hand-over names somebody outside the group. */
-export const HAND_OVER_OUTSIDE = "You can only hand the card to someone in your group.";
+export const HAND_OVER_OUTSIDE = "You can only hand the card to somebody in your group.";
 
 /** Said when someone who is not the scorer tries to hand the card on. */
 export const HAND_OVER_NOT_YOURS = "Only the player keeping the card can hand it over.";
