@@ -74,12 +74,20 @@ describe("which screens show", () => {
   it("switched off as shipped: nothing shows without a query, nor with the preview's alone", () => {
     for (const viewer of [NOBODY, OWNER]) {
       expect(mergesShown("", viewer, "preview")).toBe(NO_MERGES);
-      expect(mergesShown("?stepper=1", viewer, "preview").size).toBe(0);
-      expect(mergesShown("?stepper=1", viewer, "production").size).toBe(0);
       expect(mergesShown("?round=r1&view=timeline", viewer, "preview").size).toBe(0);
+      expect(mergesShown("?build=1", viewer, "preview").size).toBe(0);
     }
-    // Every screen is building until its PR has landed.
-    expect(Object.values(CONSOLE_SCREENS)).toEqual(SCREEN_KEYS.map(() => "building"));
+    // Train 1 (5 Dec): these six are previews (`?stepper=1`; in production an owner only). `prizes` and
+    // `money` are a PAIR: one never moves without the other. `results` stays building until the F4 spec is on main.
+    const TRAIN_1 = ["messages", "courses", "players", "prizes", "money", "scoreEntry"].sort();
+    expect(SCREEN_KEYS.filter((k) => CONSOLE_SCREENS[k] === "preview").sort()).toEqual(TRAIN_1);
+    expect(CONSOLE_SCREENS.prizes).toBe(CONSOLE_SCREENS.money);
+    // Every other screen is building until its train; none is "on" (the stepper is not).
+    expect(SCREEN_KEYS.filter((k) => !TRAIN_1.includes(k)).every((k) => CONSOLE_SCREENS[k] === "building")).toBe(true);
+    // The preview's query alone shows exactly train 1 outside production and to an owner in production; a stranger in production sees nothing.
+    expect([...mergesShown("?stepper=1", NOBODY, "preview")].sort()).toEqual(TRAIN_1);
+    expect([...mergesShown("?stepper=1", OWNER, "production")].sort()).toEqual(TRAIN_1);
+    expect(mergesShown("?stepper=1", NOBODY, "production").size).toBe(0);
   });
 
   it("one key per screen of phase 1's list, and no other", () => {
@@ -96,7 +104,10 @@ describe("which screens show", () => {
 
   it("building is NEVER shown in production, whatever the query and whoever asks (Hard rule 1)", () => {
     expect(mergesShown("?stepper=1&build=1", NOBODY, "production").size).toBe(0);
-    expect(mergesShown("?stepper=1&build=1", OWNER, "production").size).toBe(0);
+    // An owner in production sees train 1's previews and not one building screen.
+    const ownerSees = mergesShown("?stepper=1&build=1", OWNER, "production");
+    expect(ownerSees.size).toBe(6);
+    expect([...ownerSees].every((k) => CONSOLE_SCREENS[k] === "preview")).toBe(true);
     // CONTROL: the same query outside production shows them, so the refusal is production's alone.
     expect(mergesShown("?stepper=1&build=1", NOBODY, "preview").size).toBe(SCREEN_KEYS.length);
   });
@@ -142,8 +153,9 @@ describe("relocate: the one map from old doors to new rooms", () => {
       for (const role of ROLES) {
         for (const job of [undefined, "draw", "knockouts", "lineup", "payout", "tee-sheet"]) {
           expect(relocate({ href, role, job, roundId: "r2" }, NO_MERGES)).toBe(href);
-          // Off as shipped: the preview's query alone shows nothing, so nothing moves, in any deployment.
-          for (const deployment of ["production", "preview"]) expect(relocate({ href, role, job, roundId: "r2" }, mergesShown("?stepper=1", OWNER, deployment))).toBe(href);
+          // Off as shipped: with no query nothing moves in any deployment; in production a stranger's preview query shows nothing either.
+          for (const deployment of ["production", "preview"]) expect(relocate({ href, role, job, roundId: "r2" }, mergesShown("", OWNER, deployment))).toBe(href);
+          expect(relocate({ href, role, job, roundId: "r2" }, mergesShown("?stepper=1", NOBODY, "production"))).toBe(href);
           checked++;
         }
       }
