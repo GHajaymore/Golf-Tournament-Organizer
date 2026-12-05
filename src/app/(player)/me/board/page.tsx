@@ -505,7 +505,7 @@ export default async function PlayBoardPage({
           <PlayerLeaderboard
             isStroke={state.boardIsStroke}
             isStableford={isStablefordRound(stage?.scoringBasis, stage?.format)}
-            rows={rows}
+            rows={rows.map((r, i) => (i === 0 ? { ...r, thru: r.thru + 1 } : r))}
             holes={holes}
             youId={me?.id ?? ""}
             // What the column actually measures, from the same place the board
