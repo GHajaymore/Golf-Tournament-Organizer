@@ -312,7 +312,7 @@ export function BracketDrawing({
         </span>
         {/* THE SEED A PLAYER BROUGHT (2026-10-16): a plate or a second flight
             numbered its own players from 1, so seed 16 read as a top seed. */}
-        <span style={{ fontSize: 13, color: "var(--color-text-muted)", fontWeight: 400, flex: "none" }}>{seed}</span>
+        <span data-seed style={{ fontSize: 13, color: "var(--color-text-muted)", fontWeight: 400, flex: "none" }}>{seed}</span>
       </>
     );
     const style = {

@@ -22,6 +22,11 @@ export function qualifyingPlayed(stages: ReadonlyArray<{ id: string; type: strin
  *   flights divided "Evenly, at random"               no — drawn by lot; the order is the lot's, and
  *                                                      printing it as 1, 2, 3 made the first dealt read
  *                                                      as a top seed (the golf professional, 2026-10-23)
+ *   flights divided any other way                     yes, FROM THE MOMENT THEY ARE DIVIDED (B150-G7, the Golf
+ *                                                      Pro, 5 Dec; Committee Procedures 5G(1)): a draw by handicap
+ *                                                      or by qualifying is seeded when it is made, the stored order
+ *                                                      never moves, and whether a qualifying card is in changes
+ *                                                      nothing. "Entry order for now" is a live draw's, not a plan's.
  *   everything else                                    yes — on qualifying, or on handicap
  *
  * The one answer the Bracket screen, the player's Board and the public board
@@ -37,9 +42,32 @@ export function drawsSeeded(input: {
   criterion: string | null;
   draws: ReadonlyArray<{ view: Pick<BracketView, "kind"> }>;
 }): boolean[] {
+  // In flights the answer is asked of how they were divided alone (G7); never of whether qualifying has been played.
+  if (input.mode === "flights") return input.draws.map(() => !drawnByLot(input.mode, input.criterion));
   const ordered = isStraightKnockout(input.stages) || qualifyingPlayed(input.stages, input.roundsWithResults);
-  const byLot = drawnByLot(input.mode, input.criterion);
-  return input.draws.map((d) => ordered && !byLot && !(input.mode === "plate" && d.view.kind === "consolation"));
+  return input.draws.map((d) => ordered && !(input.mode === "plate" && d.view.kind === "consolation"));
+}
+
+/** Said, where the field would be divided, while a knockout's qualifying is still being played (B150-G8). One constant: the panel and the action. */
+export const FLIGHT_DIVISION_WAITS =
+  "Qualifying is still being played, so nobody knows yet who is in the draw. You can divide the field once every qualifying round is finished.";
+
+/**
+ * WHETHER THE FIELD MAY BE DIVIDED INTO FLIGHTS YET (B150-G8, the Golf Pro, 5 Dec; Committee Procedures 5A(2), 5A(3), 5G(1)): "" when
+ * it may, the reason when it may not.
+ *
+ * In a knockout after a qualifying round the field to divide is the players who QUALIFIED, and until the qualifying is over nobody
+ * knows who they are. Divided early (by ANY criterion: handicap, the club's flights, at random, or qualifying score), the live list
+ * was stored as the draw and a player who then failed to qualify stayed in a flight and was drawn. A straight knockout never waits:
+ * its field is every entrant. "Over" is `EventState.qualifyingSettled` (every feeder round closed, or a tie decided). A tie for the
+ * last qualifying place does not hold the division: the Committee settles it by a play-off, which can follow the draw (5G(1)).
+ *
+ * Both facts REQUIRED, so a caller cannot ask it of half the question. Asked by the flights panel (`bracketFlightsPropsOf`) and owed
+ * by `divideIntoFlights` (the action), which must refuse with the same sentence and store nothing. "Start again" never asks it: an
+ * organizer must be able to clear a plan made too early.
+ */
+export function flightDivisionWaits(facts: { straight: boolean; qualifyingSettled: boolean }): string {
+  return facts.straight || facts.qualifyingSettled ? "" : FLIGHT_DIVISION_WAITS;
 }
 
 /**

@@ -6,7 +6,7 @@ import { expectLaunched } from "./end-early";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, signInWith, memberSession } from "./rounds-fixture";
 import { openScreen } from "./console";
 import { consoleUrl } from "../src/lib/console-url";
-import { planFlights, serializeFlightPlan } from "../src/lib/domain/bracket-flights";
+import { parseFlightPlan, planFlights, serializeFlightPlan } from "../src/lib/domain/bracket-flights";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { LeaderboardPage, openMenu } from "./console/leaderboard";
 
@@ -515,6 +515,12 @@ test("a flighted knockout divided by handicap before qualifying says seeded on h
     await staff.goto(`/bracket?bust=${Date.now()}`);
     await expect(staff.locator("main").getByText("Each flight is its own knockout, seeded on handicap."), "a flight seeded on handicap is not said to be").toBeVisible({ timeout: 30_000 });
     await expect(staff.locator("main"), "a flight seeded on handicap is said to be drawn by lot").not.toContainText("drawn by lot");
+    // B150-G7: seeded FROM THE MOMENT IT IS DIVIDED, so the numbers are shown with no qualifying card in: the first flight's own 1 to 3,
+    // read off the stored plan (its order is the handicaps').
+    const first = plan.plan.brackets[0].playerIds.map((id) => players.find((p) => p.id === id)!.name);
+    for (const [i, name] of first.entries()) {
+      await expect(seedOf(staff, name), `${name} has no seed number before qualifying`).toHaveText(String(i + 1));
+    }
 
     const { session } = await memberSession(event.id, `${mark}-p0@example.invalid`, players[0].name);
     await signInWith(guest, baseURL!, session, event.id);
@@ -523,9 +529,89 @@ test("a flighted knockout divided by handicap before qualifying says seeded on h
     await phone.goto(`/bracket?bust=${Date.now()}`);
     await expect(phone.locator("main").getByText("Each flight is its own knockout, seeded on handicap.")).toBeVisible({ timeout: 30_000 });
     await expect(phone.locator("main"), "a player is told a flight seeded on handicap was drawn by lot").not.toContainText("drawn by lot");
+    await expect(seedOf(phone, first[0]), "a player's board shows no top seed before qualifying").toHaveText("1");
   } finally {
     await secretary.close();
     await guest.close();
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/** The seed number printed beside a name in the draw (a staff seat is a button, a player's a plain box): "" when none is shown. */
+const seedOf = (page: Page, name: string) =>
+  page.locator("main :has(> [data-seed])").filter({ has: page.locator(".bracket-name").getByText(name, { exact: true }) }).first().locator("> [data-seed]");
+
+/**
+ * B150-G8 (the Golf Pro, 5 Dec; Committee Procedures 5A(2), 5A(3), 5G(1)): A KNOCKOUT AFTER QUALIFYING IS DIVIDED INTO FLIGHTS ONLY ONCE
+ * THE QUALIFYING IS OVER. Divided early, the live list was stored as the draw and a player who then failed to qualify was drawn.
+ * Six players, the top four qualify, and the cards run AGAINST the handicaps (the two lowest indexes score worst), so a division by
+ * handicap on the live list and one on the qualifiers differ. Half the cards in, the round open: where the field would be divided the
+ * secretary reads why not, and there is no way to divide and no Divide button to press. Then the rest of the cards and the round
+ * finished, as the secretary does next: the field of four is divided by handicap with the Divide button, the two who did not qualify
+ * are nowhere in it, and its seeds are shown from the moment it is divided (G7). The divide ACTION's own refusal (a press from a page
+ * opened before the round was reopened) is owed: actions/tournament.ts is held by another pull request. One page, about 150 MB.
+ */
+test("a flighted knockout cannot be divided while its qualifying is played, and is divided of the qualifiers once it is finished", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const mark = `zz-ko-wait-${testInfo.project.name}`;
+  const club = await makeClub(mark);
+  const secretary = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const { event, stages, players } = await makeEvent(club, "Flights After Qualifying", {
+      status: "live",
+      stages: [
+        { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" },
+        { type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" },
+      ],
+      players: 6,
+      event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 4, bracketMode: "flights", leaderboardVisibility: "public" },
+    });
+    // The fixture's handicaps rise with the entry order; the totals FALL with it: 80, 79, 78, 77, 76, 75. The four lowest totals are
+    // players 2 to 5, so the two lowest indexes (players 0 and 1) do not qualify. Read from the fixture, not assumed.
+    const byIndex = [...players].sort((a, b) => a.handicap - b.handicap);
+    expect(byIndex.map((p) => p.id), "CONTROL: the fixture's handicaps do not rise with the entry order").toEqual(players.map((p) => p.id));
+    const pars = JSON.parse(event.customPars ?? "[]") as number[];
+    const cardOf = (i: number) => pars.map((par, h) => par + (h < 8 - i ? 1 : 0));
+    const handIn = (i: number) =>
+      prisma.scorecard.create({ data: { eventId: event.id, stageId: stages[0].id, playerId: players[i].id, strokes: JSON.stringify(cardOf(i)), status: "approved" } });
+    for (const i of [0, 1, 5]) await handIn(i);
+
+    await signIn(secretary, baseURL!, club, event.id);
+    const staff = await secretary.newPage();
+    watchPageErrors(staff, errors, "secretary");
+    await staff.goto(`/bracket?view=draw&bust=${Date.now()}`);
+    const waits = staff.locator("main [data-flights-wait]");
+    await expect(waits, "the reason the field cannot be divided is not said").toHaveText(
+      "Qualifying is still being played, so nobody knows yet who is in the draw. You can divide the field once every qualifying round is finished.",
+      { timeout: 30_000 },
+    );
+    await waits.scrollIntoViewIfNeeded();
+    await expect(waits, "the reason is not in view where the field would be divided").toBeInViewport();
+    await expect(staff.getByRole("heading", { name: "Divide the field", exact: true }), "the panel is not the waiting one").toBeVisible();
+    await expect(staff.getByRole("button", { name: "Divide the field" }), "the field can be divided on half the qualifying").toHaveCount(0);
+    await expect(staff.getByRole("radio", { name: /^By handicap/ }), "a way to divide is offered before the qualifiers are known").toHaveCount(0);
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { bracketDraw: true } })).bracketDraw, "a draw is stored while qualifying is played").toBe("");
+
+    // The secretary's next step: the last cards in and the round finished. Now the field of four is divided.
+    for (const i of [2, 3, 4]) await handIn(i);
+    await prisma.stage.update({ where: { id: stages[0].id }, data: { closedAt: new Date() } });
+    await staff.goto(`/bracket?view=draw&bust=${Date.now()}`);
+    await expect(staff.getByRole("heading", { name: "Divide the field of 4" }), "the qualifiers' field is not offered once qualifying is over").toBeVisible({ timeout: 30_000 });
+    await expect(staff.locator("main [data-flights-wait]")).toHaveCount(0);
+    await staff.getByRole("button", { name: "Divide the field" }).click();
+    const stored = async () => {
+      const row = await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { bracketDraw: true } });
+      const plan = parseFlightPlan(row.bracketDraw);
+      return plan ? plan.brackets.flatMap((b) => b.playerIds).sort() : null;
+    };
+    await expect.poll(stored, { message: "the division stored is not the four qualifiers", timeout: 20_000 }).toEqual([2, 3, 4, 5].map((i) => players[i].id).sort());
+    // Seeded from the moment it is divided (G7): the lowest index among the qualifiers is the top seed.
+    await expect(seedOf(staff, players[2].name), "the top qualifier by handicap is not seeded 1").toHaveText("1", { timeout: 30_000 });
+    await expect(staff.locator("main .bracket-name").getByText(players[0].name, { exact: true }), "a player who did not qualify is in the draw").toHaveCount(0);
+  } finally {
+    await secretary.close();
     await dropClub(mark);
   }
   expect(errors, errors.join("\n")).toEqual([]);
