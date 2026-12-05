@@ -9,6 +9,9 @@
 // read as a command, so a commit message may quote the rules it is about.
 //
 // What it refuses, and the rule each comes from:
+//   git checkout <branch> / -b, git switch, in the MAIN checkout (cwd, cd, or git -C)
+//                                     Switch branches only in your own worktree (5 Dec); allowed:
+//                                     git checkout -- <file>, and the main session back to main
 //   git add -A / --all / . / :/       Hard rule 4 — commit with explicit paths
 //   git stash (any form)              Hard rule 5 — the working tree is shared
 //   prisma migrate reset, db push --force-reset / --accept-data-loss, npm run db:reset
@@ -406,6 +409,44 @@ export function draftAppliesPendingRefusal(dir) {
   );
 }
 
+/**
+ * The main checkout is shared by every session, so its branch is not anybody's to move: on 5 Dec a subagent ran
+ * `git checkout -b <branch> origin/main` there and left the shared tree on a side branch. `git checkout <branch>`,
+ * `-b/-B`, `--orphan`, `--detach`, `git switch` are refused when the command runs in the main checkout (cwd, a `cd`
+ * into it, or `git -C`); a linked worktree is where a branch is made (`git worktree add <dir> -b <branch> origin/main`).
+ * Allowed: a file restore (`git checkout -- <file>`, `git checkout <existing path>`), and the main session returning
+ * the checkout to `main`.
+ */
+export function branchSwitchRefusal(sub, args, dir, who = {}) {
+  if (sub !== "checkout" && sub !== "switch") return null;
+  let top;
+  try {
+    top = git(dir, ["rev-parse", "--show-toplevel"]).trim();
+  } catch {
+    return null; // not in a repository: nothing shared to protect
+  }
+  const main = mainCheckout(dir);
+  if (!main || path.resolve(top) !== path.resolve(main)) return null; // a linked worktree: switch freely
+  const dd = args.indexOf("--");
+  const beforeDashes = dd === -1 ? args : args.slice(0, dd);
+  if (sub === "checkout" && dd !== -1 && !beforeDashes.some((a) => /^-[bB]$|^--(orphan|detach)$/.test(a))) return null; // `-- <file>` restore
+  const makes = beforeDashes.some((a) => /^-[bBcC]$/.test(a) || /^--(orphan|detach|force-create|create)(=|$)/.test(a));
+  const positional = beforeDashes.filter((a) => !a.startsWith("-"));
+  if (!makes && sub === "checkout") {
+    // `git checkout <path>` restores a file; only a word that is not a path is a branch or a commit.
+    if (!positional.length || positional.every((a) => existsSync(path.resolve(dir, a)))) return null;
+  }
+  if (!makes && sub === "switch" && !positional.length) return null; // `git switch` alone, or only --help
+  const target = positional[0];
+  if (!makes && target === "main" && !mainSessionRefusal("returning the main checkout to main", dir, who)) return null;
+  return refuse(
+    "Switch branches only in your own worktree: this is the MAIN checkout, shared by every session, and moving its branch " +
+      "leaves everybody else's work on a side branch (5 Dec: a subagent ran `git checkout -b <branch> origin/main` here). " +
+      "Make your branch in a worktree of your own: `git worktree add <scratch dir> -b claude/<name> origin/main`, and work there. " +
+      "`git checkout -- <file>` (restoring a file) is still allowed here, and the main session may return the checkout to `main`.",
+  );
+}
+
 function checkSegment(words, platform, dir, who = {}) {
   // A word holding spaces came from quotes (a message, a title): text, not part of the command.
   const joined = words.map((w) => (/\s/.test(w) ? "_" : w)).join(" ");
@@ -429,6 +470,11 @@ function checkSegment(words, platform, dir, who = {}) {
   }
   if (git?.sub === "stash") {
     return refuse("Hard rule 5: never `git stash` — the working tree and its stash are shared with other sessions. Commit to a WIP branch instead.");
+  }
+  if (git?.sub === "checkout" || git?.sub === "switch") {
+    const at = git.dir ? path.resolve(dir, nativePath(git.dir, platform)) : dir;
+    const hit = branchSwitchRefusal(git.sub, git.args, at, who);
+    if (hit) return hit;
   }
   if (git?.sub === "add") {
     const bad = git.args.find((a) => a === "." || a === ":/" || a === "*" || a === "--all" || a === "--no-ignore-removal" || /^-[a-zA-Z]*A/.test(a));

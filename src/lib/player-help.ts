@@ -317,7 +317,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Open Events and find the tournament.",
       "Tap [[Can’t make it? Withdraw]].",
-      "After entries close, tell your {organizer} instead.",
+      "After entries close or the draw is out, tell your {organizer}.",
       "They can take you out on the day. They can put you back too.",
       "Started, then withdrew? The board shows WD, with no place.",
       "Out before teeing off? The results show DNS: did not start.",

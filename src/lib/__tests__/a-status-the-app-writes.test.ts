@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { STATUS_META } from "@/lib/format";
 import { PRE_LAUNCH_STATUSES, isLaunched } from "@/lib/domain/lifecycle-state";
 
@@ -150,7 +150,7 @@ describe("no fixture invents a tournament status", () => {
     expect(fixture, "the sweep can no longer see the fixture's own event").toEqual(["live"]);
   });
 
-  it("gives every seeded tournament a status the app writes", () => {
+  it("gives every seeded tournament a status the app writes", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders: string[] = [];
     for (const file of FIXTURE_FILES) {
       // Comments stripped, or the paragraph explaining this rule in
