@@ -32,9 +32,10 @@ import { openSettingsTab } from "./settings-tabs";
  * key. A club WITHOUT the exception is held by `locked-sides-refuse-in-words` and the plan tests.
  *
  * WHAT IT CANNOT SEE, and why nothing here claims it: a draft, a proposal or a card actually
- * read — they need the model's answer, and `applySetupProposal` is only reachable from a
- * proposal; `applySourceCard` only from a difference the live directory reports. Neither has a
- * test seam, so neither is pressed (`docs/testing.md`, "Reach"). Stripe's own page is never opened.
+ * read — they need the model's answer. `applySetupProposal` is only reachable from a proposal and
+ * `applySourceCard` only from a difference the directory reports: both are pressed in
+ * `taking-what-an-outside-service-offered.spec.ts`, with that one answer stood in for at the
+ * network. Stripe's own page is never opened.
  *
  * One club per size, marked zz-, removed in a finally. Walked at laptop and phone size.
  */
