@@ -148,7 +148,7 @@ export const EMAIL_CODE_WORDS = {
     entryIntro: (eventName: string) => `This address was used to enter ${eventName} on TourneyHQ. Here's the code to confirm it was you:`,
     // Somebody typed this address into the sign-up form and no password was checked.
     askedSubject: "Your TourneyHQ sign-in code",
-    askedIntro: "Someone asked to sign in to TourneyHQ with this address from a new browser. Here's the code to confirm it was you:",
+    askedIntro: "Somebody asked to sign in to TourneyHQ with this address from a new browser. Here's the code to confirm it was you:",
     askedIgnore: "If it wasn't you, you can ignore this — nothing changes without the code.",
     entryIgnore: "If this wasn't you, ignore this email. Nobody is entered without this code.",
     deviceSubject: "Your TourneyHQ sign-in code",
