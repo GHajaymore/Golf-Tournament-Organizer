@@ -15,6 +15,7 @@ import type { Locator } from "@playwright/test";
  * So a locator built from a role and a NAME, or a label, is read with the utility-world calls only
  * (`count`, `nth`, `innerText`, `toHaveAttribute`), here and in the specs that crashed. Remove this file
  * and put `allInnerTexts` back when package.json is on Playwright 1.66 or later.
+ * TRIPWIRE: src/lib/__tests__/playwright-workarounds-tripwire.test.ts fails at 1.66 and lists every site.
  */
 export async function innerTextsOf(locator: Locator): Promise<string[]> {
   const texts: string[] = [];
