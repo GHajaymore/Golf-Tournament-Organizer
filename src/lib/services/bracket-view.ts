@@ -10,7 +10,7 @@ import { qualifyingCutoffText } from "@/lib/domain/cut";
 import { toParText } from "@/lib/domain/stroke";
 import { pts } from "@/lib/format";
 import { resolveThirdPlace } from "@/lib/domain/third-place";
-import { drawsSeeded, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
+import { drawnByLot, drawsSeeded, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
@@ -64,7 +64,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
             const c = thirdPlaceCard(state.matches, nameOf);
             if (!c) return null;
             const other = c.winnerId === c.a.id ? c.b : c.a;
-            return { state: c.state, winnerName: c.winnerId ? nameOf(c.winnerId) : "", loserName: c.winnerId ? other.name : "" };
+            return { state: c.state, winnerName: c.winnerId ? nameOf(c.winnerId) : "", loserName: c.winnerId ? other.name : "", margin: c.margin };
           })(),
         }
       : null;
@@ -247,6 +247,8 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     draws: state.brackets.draws,
     awaitingFlights: mode === "flights" && !state.flights,
     hasFlights: !!state.flights,
+    /** Flights divided "Evenly, at random": the order inside each, and its byes, are the lot's (`drawnByLot`). */
+    byLot: drawnByLot(mode, state.flights?.plan.criterion ?? null),
   };
 }
 
