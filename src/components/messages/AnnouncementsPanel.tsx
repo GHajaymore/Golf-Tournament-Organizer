@@ -33,7 +33,7 @@ export async function AnnouncementsPanel({ eventId }: { eventId: string }) {
         <MoreInfo short="Shown on each player's Today screen — not sent to phones." style={{ marginTop: 6 }}>
           For schedule changes, weather and results. A notice appears on each player&rsquo;s Today
           screen when they open it: pinned ones at the top, the rest at the foot. Nothing is sent to
-          their phones. To reach someone now, send them a message instead.
+          their phones. To reach somebody now, send them a message instead.
         </MoreInfo>
       </div>
       <AnnouncementsClient

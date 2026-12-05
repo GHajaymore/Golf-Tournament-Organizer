@@ -194,6 +194,9 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
     await expect.poll(async () => (await row()).played, { message: "the result was not stored" }).toBe(16);
     expect(await row()).toEqual({ status: "pending", played: 16, aUp: 3 });
     await expect(tag("Pending confirmation")).toBeVisible({ timeout: 20_000 });
+    // The card's "Entered by" line is the server's, so it arrives with the refreshed page, after the row
+    // and the tag above: the next press waits for it, as Clear's does below (B182).
+    await expect(page.getByText(/Entered by Zz Organizer/), "the card never said who entered the result").toBeVisible({ timeout: 20_000 });
   });
 
   await test.step("disputed", async () => {
@@ -245,6 +248,9 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
   });
 
   await test.step("reopened, then cleared", async () => {
+    // The confirmed card names who signed it off: the line Reopen takes away (below).
+    const signedOff = page.getByText(/Signed off by Zz Organizer/);
+    await expect(signedOff, "the confirmed card does not say who signed it off").toBeVisible();
     await page.getByRole("button", { name: "Reopen" }).click();
     await expect(tag("Pending confirmation")).toBeVisible({ timeout: 20_000 });
     expect((await row()).status).toBe("pending");
@@ -255,7 +261,27 @@ test("the committee types a result, has it disputed, confirms it, reopens it and
       const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
       expect(box.x + box.width, `${name} runs off the right edge of a ${screen}px screen`).toBeLessThanOrEqual(screen);
     }
+    // B182, measured from the trace of run 46939593607 (iPhone, WebKit): Reopen's answer reaches the screen
+    // in two parts. The tag and "Saved" come with the action's reply; the refreshed page streams in ~300 ms
+    // later and only then drops "Signed off by …", which on a phone is a line of its own above Clear. Clear
+    // was pressed in that gap: the line went between the press and the release, the release landed below
+    // the button, and no clearMatch request was ever sent. "Saved" is no wait (it is drawn with the tag);
+    // a person waits for the card to stop saying it is signed off, and so does this.
+    await expect(signedOff, "after Reopen the card still says it is signed off").toHaveCount(0, { timeout: 20_000 });
     await page.getByRole("button", { name: "Clear", exact: true }).click();
+    // Clear is not optimistic: the holes-won line reads 0 · 0 only once clearMatch has returned ok. A press
+    // that never reached its handler, a refusal and a thrown action all leave the card as it was, so this
+    // claims no cause: it quotes what the status line said and leaves the cause to that and the trace.
+    try {
+      await expect(page.getByText(/Holes won — .* 0 · .* 0/)).toBeVisible({ timeout: 20_000 });
+    } catch (err) {
+      const said = (await page.getByRole("status").allInnerTexts()).map((t) => t.trim()).filter(Boolean);
+      throw new Error(
+        `After Clear was pressed the card never showed 0 holes won. The status line(s) said: ${JSON.stringify(said)}. ` +
+          `This does not tell a press that was not received from clearMatch refusing or failing; read the status line and the trace.`,
+        { cause: err },
+      );
+    }
     await expect.poll(async () => (await row()).played, { message: "Clear did not empty the card" }).toBe(0);
     expect((await row()).status).toBe("pending");
   });

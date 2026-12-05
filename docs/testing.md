@@ -174,6 +174,7 @@ size). The always-on set, whatever the area (`ALWAYS_ON`):
 - every action against a stranger (`every-action-vs-a-stranger.spec`);
 - accessibility (`a11y.spec`) and fonts (`fonts.spec`);
 - layout and legibility (`layout`, `legible`, `nothing-is-covered`, `touch`);
+- the built redesign screens (X1, in `console-sweep.spec`: every `builtScreenPaths()` path at 320 and 393 px on both grounds, held to axe serious/critical, text contrast, the 13px type floor and 44px touch targets, as a ratchet on `e2e/built-screen-checks-known.json`; the measurements are `e2e/screen-checks.ts`, shared with `legible` and `touch`);
 - the console sweep (`console-sweep.spec`, and the same walk as an assistant, `console-sweep-assistant.spec`), on Chromium's small phone only;
 - the reach check, held to `reach-baseline.json` for the area's own action files (the rest is
   printed, not held — most actions are not meant to be reached in a targeted round).

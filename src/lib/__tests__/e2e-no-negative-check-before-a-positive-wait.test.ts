@@ -26,31 +26,13 @@ import { readSource } from "./source";
  *
  * So is `await expect(page).toHaveURL(...)` straight after a click (B173 batch 2): the URL says the page arrived, not that it drew.
  *
- * Existing uses are a RATCHET: EXEMPT lists them by file and may only shrink.
+ * Existing uses were a RATCHET: EXEMPT listed them by file and could only shrink. It is EMPTY since B173's last batch
+ * (4 Dec 2026): every site waits for content of its own page first. A new site is fixed, never listed.
  */
-/** file -> the exact negative checks it holds, measured on main (statement text, 110 chars). Fixed ones are DELETED; never add. */
-export const EXEMPT: Record<string, string[]> = {
-  // Reason: a known device lands wherever the secretary's home is, and no heading of that page is fixed by this spec.
-  "e2e/a-new-device-is-confirmed.spec.ts": [
-    "await expect(a.getByRole(\"heading\", { name: \"Confirm it's you\" })).toBeHidden();",
-  ],
-  // Reason: a signed-out redirect lands on the front door, whichever one it is, so no word of it is fixed by this spec.
-  "e2e/account.spec.ts": [
-    "await expect(onClubhouse.getByRole(\"heading\", { level: 1, name: \"Your account\" })).toHaveCount(0);",
-  ],
-  // Reason: a kept casual round's Today has no words of its own once the temporary notice is gone (the switcher is shared).
-  "e2e/casual-round-kept.spec.ts": [
-    "await expect(page.getByText(/Deleted after a day/), \"a kept round still says it will be deleted, after a reloa",
-    "await expect(partnerPage.getByText(/Deleted after a day/), \"the partner is still told a kept round will be del",
-  ],
-  // Reason: the loop visits every screen of the app, so no single heading can be named; a count of the error shell is the whole point.
-  "e2e/layout.spec.ts": [
-    "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
-    "await expect(page.locator(\"#__next_error__\")).toHaveCount(0);",
-  ],
-};
+/** file -> the exact negative checks it holds, measured on main (statement text, 110 chars). Empty; never add. */
+export const EXEMPT: Record<string, string[]> = {};
 /** A literal, compared with the measured count: raising it is a visible edit to a constant that says NEVER RAISE. */
-export const NEVER_RAISE_CEILING = 6;
+export const NEVER_RAISE_CEILING = 0;
 
 /** The top-level arguments of the first call on a statement (`open(page, path, ready)` has three). */
 export function splitArgs(t: string): string[] {
@@ -106,7 +88,8 @@ export function isBareChain(expr: string): boolean {
 export function isContentReady(arg: string | undefined): boolean {
   if (!arg) return false;
   const a = arg.trim();
-  if (/^(?:undefined|null|false|true|0)$/.test(a)) return false;
+  // Nothing named: no value, an empty string or an empty object (B168-b, gate 1 of #1310).
+  if (/^(?:undefined|null|false|true|0|void\s+0|""|''|``|\{\s*\})$/.test(a)) return false;
   if (isBareChain(a)) return false;
   if (/\bgetByRole\(/.test(a) && !/\.(?:getBy\w+|locator)\(/.test(a.replace(/^.*?getByRole\(/, ""))) return /\bname\s*:/.test(a); // a role needs its name
   return true;
@@ -228,8 +211,12 @@ export function vacuousSites(src: string): { line: number; site: string }[] {
     const name = m[1] ?? m[2];
     // A helper whose THIRD parameter is named `ready` takes the locator that proves the page drew.
     if (/^\s*(?:async\s+)?(?:function\s+\w+\s*|const\s+\w+\s*=\s*(?:async\s*)?)\(\s*[^,)]+,\s*[^,)]+,\s*ready\b/.test(lines[i])) readyThird.add(name);
-    // A one-line arrow (`const q = (s) => s.getByRole(...)`) has no body to scan: it is not a navigation.
-    if (/=>/.test(lines[i]) && !/[{(]\s*$/.test(lines[i].trim())) continue;
+    // A one-line arrow (`const q = (s) => s.getByRole(...)`) has no body to scan: it is not a navigation, unless the
+    // line itself goes somewhere (`const go = (p: Page) => p.goto("/a")`, B168-b): then each call is one.
+    if (/=>/.test(lines[i]) && !/[{(]\s*$/.test(lines[i].trim())) {
+      if (NAV.test(lines[i].slice(lines[i].indexOf("=>")))) helpers.add(name);
+      continue;
+    }
     const indent = /^\s*/.exec(lines[i])![0].length;
     for (let k = i + 1; k < lines.length; k++) {
       const ind = /^\s*/.exec(lines[k])![0].length;
@@ -542,6 +529,22 @@ describe("no negative check straight after a navigation", () => {
     // Not a navigation: a toHaveURL with no click before it (a goto is already one), or a click and a later wait.
     expect(vacuousNegatives(`await expect(page).toHaveURL(/\\/next/);\n${neg}`)).toEqual([]);
     expect(vacuousNegatives(`await page.getByText("Go").click();\nawait expect(page.getByText("y")).toBeVisible();\nawait expect(page).toHaveURL(/\\/next/);\n${neg}`)).toEqual([]);
+  });
+
+  it("CONTROL (B168-b, gate 1 of #1310): a one-line arrow that navigates is a navigation; an empty ready names nothing", () => {
+    const neg = `await expect(page.getByText("x")).toHaveCount(0);\n`;
+    // Refused: a one-line arrow whose body is a goto or a reload, sync or async, then a call and a negative check.
+    expect(vacuousNegatives(`const go = (p: Page) => p.goto("/a");\nawait go(page);\n${neg}`)).toEqual([3]);
+    expect(vacuousNegatives(`const go = async (p: Page) => p.goto(\`/a?bust=\${Date.now()}\`);\nawait go(page);\n${neg}`)).toEqual([3]);
+    expect(vacuousNegatives(`const again = (p: Page) => p.reload();\nawait again(page);\n${neg}`)).toEqual([3]);
+    // Accepted: the same arrow, then a content wait; and an arrow that only builds a locator stays no navigation.
+    expect(vacuousNegatives(`const go = (p: Page) => p.goto("/a");\nawait go(page);\nawait expect(page.getByRole("heading", { name: "A" })).toBeVisible();\n${neg}`)).toEqual([]);
+    expect(vacuousNegatives(`const row = (p: Page) => p.getByRole("row", { name: "goto(" });\nawait page.goto("/a");\nawait expect(page.getByText("y")).toBeVisible();\nawait row(page).hover();\n${neg}`)).toEqual([]);
+    // Refused: a ready that names nothing.
+    for (const empty of ['""', "''", "``", "{}", "void 0"]) {
+      expect(vacuousNegatives(`await open(page, "/a", ${empty});\n${neg}`), empty).toEqual([2]);
+      expect(isContentReady(empty), empty).toBe(false);
+    }
   });
 
   it("e2e/** holds no negative check straight after a navigation beyond the exempt list (per SITE)", () => {
