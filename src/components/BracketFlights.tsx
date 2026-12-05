@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight } from "@/app/actions/tournament";
 import { flightsNote, type FlightCriterion } from "@/lib/domain/bracket-flights";
+import { didNotQualifyWords, inNoFlightWords } from "@/lib/domain/flight-panel-words";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 
@@ -57,22 +58,31 @@ export function BracketFlights({
   shapes,
   criterion,
   flights,
+  waits,
   unplaced,
+  unplacedQualified,
   departed,
+  notQualified,
   lockBy,
   readOnly,
   finished,
 }: {
   fieldSize: number;
+  /** Why the field cannot be divided yet (qualifying still played, B150-G8, `flightDivisionWaits`), or "" when it can. */
+  waits: string;
   criteria: FlightChoice[];
   shapes: ShapeChoice[];
   /** How the stored division was made, or null when the field is not divided. */
   criterion: FlightCriterion | null;
   flights: FlightSummary[] | null;
-  /** In the field, in no flight: entered after the division was made. */
+  /** In the field, in no flight. */
   unplaced: { id: string; name: string }[];
-  /** In a flight, no longer in the field. They stay in the draw. */
+  /** True after a qualifying round: those in no flight QUALIFIED; false in a straight knockout: they entered after the division. */
+  unplacedQualified: boolean;
+  /** In a flight, withdrawn or disqualified since. They stay in the draw: the opponent goes through by walkover. */
   departed: string[];
+  /** In a flight, still entered, but not a qualifier: a division made before qualifying was over (B150-G8 (e)). */
+  notQualified: string[];
   /** What the draw lock says (`locks.draw`, as the Bracket's banner draws it): null while the division can change. */
   lockBy: "results" | "completed" | null;
   readOnly: boolean;
@@ -128,7 +138,8 @@ export function BracketFlights({
       <div className="card elev-sm" style={{ gap: 14, marginBottom: 16 }}>
         <div>
           <span className="card-kicker">Flights</span>
-          <h2 style={{ fontSize: 17, margin: "4px 0 0" }}>Divide the field of {fieldSize}</h2>
+          {/* While qualifying is played the field's N is the live list, not the draw (B150-G8): no number until it is known. */}
+          <h2 style={{ fontSize: 17, margin: "4px 0 0" }}>{waits ? "Divide the field" : `Divide the field of ${fieldSize}`}</h2>
           <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
             Each flight is its own knockout: lose and you&rsquo;re out. Nothing is drawn until you divide the field, and you can
             adjust it afterwards.
@@ -143,6 +154,8 @@ export function BracketFlights({
                 ? "Results are in, so the field can no longer be divided."
                 : "The organizer has not divided the field yet."}
           </p>
+        ) : waits ? (
+          <p data-flights-wait style={{ fontSize: 14, margin: 0 }}>{waits}</p>
         ) : fieldSize < 2 ? (
           <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>A knockout needs at least two players in the field.</p>
         ) : (
@@ -246,7 +259,7 @@ export function BracketFlights({
         </div>
         {canChange && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {criterion === "random" && (
+            {criterion === "random" && !waits && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -270,10 +283,14 @@ export function BracketFlights({
         )}
       </div>
 
+      {notQualified.length > 0 && (
+        <p className="form-error" role="status" data-flights-not-qualified style={{ margin: 0 }}>
+          {didNotQualifyWords(notQualified, canChange)}
+        </p>
+      )}
       {unplaced.length > 0 && (
         <p className="form-error" role="status" style={{ margin: 0 }}>
-          {unplaced.length === 1 ? `${unplaced[0].name} has` : `${unplaced.length} players have`} entered since the field was divided and{" "}
-          {unplaced.length === 1 ? "is" : "are"} in no flight{canChange ? " — put them in one below." : "."}
+          {inNoFlightWords(unplaced.map((p) => p.name), unplacedQualified, canChange)}
         </p>
       )}
       {departed.length > 0 && (

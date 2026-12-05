@@ -1,6 +1,7 @@
 import { FLIGHT_CRITERIA, proposeShapes } from "@/lib/domain/bracket-flights";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { isFinished } from "@/lib/domain/lifecycle-state";
+import { flightDivisionWaits } from "@/lib/domain/draw-seeding";
 import { isStraightKnockout } from "@/lib/stage-types";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import type { EventState } from "./tournament";
@@ -16,8 +17,21 @@ import type { EventState } from "./tournament";
  */
 export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean; drawLock: ScopeLock | null }) {
   const straight = isStraightKnockout(state.stages);
+  /**
+   * B150-G8: until the qualifying is over nobody knows who is in the draw, so there is nothing to divide. The panel offers no way
+   * and no shape (and no "field of N", whose N is the live list), only the reason, where the choice would be.
+   */
+  const waits = flightDivisionWaits({ straight, qualifyingSettled: state.qualifyingSettled });
   const playerRow = new Map(state.players.map((p) => [p.id, p]));
   const flightless = state.qualifiers.filter((q) => !playerRow.get(q.id)?.groupId).length;
+  /**
+   * A plan stored before G8 refused an early division, held against today's qualifiers (G8 (e)): somebody in a flight who is still
+   * entered but is not a qualifier did not qualify; only a withdrawn or disqualified player has "left the field" (walkover). In a
+   * straight knockout every entrant is the field, so nobody can be in the first list.
+   */
+  const departedRows = (state.flights?.departedIds ?? []).map((id) => ({ id, row: playerRow.get(id) }));
+  const notQualified = straight ? [] : departedRows.filter((d) => d.row?.status === "confirmed");
+  const notQualifiedIds = new Set(notQualified.map((d) => d.id));
   const criteria = FLIGHT_CRITERIA.map((c) => ({
     ...c,
     unavailable:
@@ -43,12 +57,17 @@ export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean
     : null;
   return {
     fieldSize: state.qualifiers.length,
-    criteria,
-    shapes: proposeShapes(state.qualifiers.length),
+    waits,
+    /* Nothing to choose while it waits; a plan already stored (made early, before G8) keeps its criterion's name. */
+    criteria: waits && !flights ? [] : criteria,
+    shapes: waits ? [] : proposeShapes(state.qualifiers.length),
     criterion: state.flights?.plan.criterion ?? null,
     flights,
     unplaced: (state.flights?.unplaced ?? []).map((p) => ({ id: p.id, name: p.name })),
-    departed: (state.flights?.departedIds ?? []).map((id) => state.players.find((p) => p.id === id)?.name ?? "A player"),
+    /** In no flight: QUALIFIED in a knockout after qualifying, entered since the division in a straight one. */
+    unplacedQualified: !straight,
+    departed: departedRows.filter((d) => !notQualifiedIds.has(d.id)).map((d) => d.row?.name ?? "A player"),
+    notQualified: notQualified.map((d) => d.row?.name ?? "A player"),
     lockBy: who.drawLock?.by === "results" || who.drawLock?.by === "completed" ? who.drawLock.by : null,
     readOnly: !who.isAdmin,
     finished: isFinished(state.event.status),
