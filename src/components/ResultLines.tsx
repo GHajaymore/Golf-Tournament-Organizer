@@ -24,7 +24,7 @@ export function ResultLines({ lines, kind, register }: { lines: OutingLine[]; ki
       <span className="card-title" style={{ fontSize: 15 }}>
         {eventWords(kind, register).resultHeading}
       </span>
-      <span className="text-muted" style={{ fontSize: 13 }}>
+      <span className="text-muted" style={{ fontSize: 14 }}>
         {resultSummary(lines)}
       </span>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
