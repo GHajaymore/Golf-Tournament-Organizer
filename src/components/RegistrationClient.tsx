@@ -6,6 +6,7 @@ import { entriesOpen, overCapacity, suggestedInvite } from "@/lib/registration";
 import { dayAsDate } from "@/lib/deadline";
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
 import { promotionState } from "@/lib/domain/promotion";
+import { saidAfterPress } from "@/lib/after-the-press";
 import { setRequirePhone, approveSignup, rotatePublicToken } from "@/app/actions/tournament";
 import { Fragment, useId, useState, useRef, useEffect, useTransition, useSyncExternalStore, useOptimistic } from "react";
 import { setPlayerIndex, indexChangeFacts } from "@/app/actions/player-index";
@@ -931,7 +932,8 @@ export function RegistrationClient({
                             return;
                           }
                           if (!typed.ok) {
-                            setRowError(`${p.name}: ${STAFF_HANDICAP_REFUSAL[typed.why]}`, p.id);
+                            const said = `${p.name}: ${STAFF_HANDICAP_REFUSAL[typed.why]}`;
+                            saidAfterPress(() => setRowError(said, p.id));
                             return;
                           }
                           if (typed.value !== p.handicap) commitIndex(p, typed.value);

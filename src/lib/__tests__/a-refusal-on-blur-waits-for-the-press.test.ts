@@ -132,6 +132,7 @@ describe("the boxes that refuse on blur say it through it", () => {
     ["PrizesClient.tsx", "setAmountRefused({ id: p.id, error: refused })"],
     ["ContestsClient.tsx", "setStakeSaid({ kind: row.kind, error: refused })"],
     ["CasualRoundPanel.tsx", "setHandicapRefusal(why)"],
+    ["RegistrationClient.tsx", "setRowError(said, p.id)"],
   ])("%s", (file, call) => {
     const src = readSource("src", "components", file);
     expect(src).toContain(`saidAfterPress(() => ${call})`);
@@ -145,8 +146,7 @@ describe("the boxes that refuse on blur say it through it", () => {
  * EXEMPT, with its reason: TeamsClient's name refusal is the SERVER's answer, set after an await, long after
  * the press that blurred the box was delivered (B165 follow-up, dated 13 Dec 2026).
  */
-// RegistrationClient (the staff handicap box, setRowError on blur): B166: route through saidAfterPress after #1285 merges (#1283, #1284 and #1285 change that file, so it is not edited here).
-const EXEMPT = new Set(["src/components/TeamsClient.tsx", "src/components/RegistrationClient.tsx"]);
+const EXEMPT = new Set(["src/components/TeamsClient.tsx"]);
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
