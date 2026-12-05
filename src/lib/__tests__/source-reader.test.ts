@@ -183,6 +183,59 @@ describe("a regex literal is read as one", () => {
   });
 });
 
+/**
+ * JSX TEXT is neither code nor a string: an apostrophe in it ("this course's
+ * details", CourseSetupPrompt.tsx) opened a "string" that ran to the next quote,
+ * and a `//` in it is words on the screen, not a comment.
+ */
+describe("JSX text is read as text", () => {
+  const HIDDEN = "checkRateLimit";
+
+  it("an apostrophe in JSX text does not stop a later comment coming out", () => {
+    const src = ["const el = <p>this course's details</p>; // checkRateLimit", "const z = 3;"].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("<p>this course's details</p>;");
+    expect(out).toContain("const z = 3;");
+  });
+
+  it("a `//` in JSX text is text, as the parser reads it", () => {
+    const src = "const el = <p>a // b</p>;";
+    expect(stripComments(src)).toContain("<p>a // b</p>;");
+  });
+
+  it("nested elements, attribute expressions, a {/* */} child and a fragment", () => {
+    const src = [
+      "const el = (",
+      "  <div title={a ? \"x\" : 'y'} // checkRateLimit",
+      '    className="c">',
+      "    <span>it's</span>{/* checkRateLimit */}<b>don't</b>",
+      "    <>we're</>",
+      "    <Row {...p} />",
+      "  </div>",
+      "); // checkRateLimit",
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("<span>it's</span>{}<b>don't</b>");
+    expect(out).toContain("<>we're</>");
+    expect(out).toContain("const z = 3;");
+  });
+
+  it("a generic arrow and an old-style cast are not JSX", () => {
+    const src = [
+      "const f = <T,>(x: T) => x; // checkRateLimit",
+      "const v = <string>raw; // checkRateLimit",
+      "const w = 'it'; // checkRateLimit",
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("const w = 'it';");
+  });
+});
+
 describe("the two readers differ, and visibly", () => {
   it("readSource hides comments; readVerbatim shows them", () => {
     /**
