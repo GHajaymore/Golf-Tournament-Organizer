@@ -28,13 +28,13 @@ describe("the club takeover", () => {
     // was administration of the whole club: addOrganizationMember(self,
     // "owner"), removeOrganizationMember(realOwner), and every event, the
     // roster and the branding change hands.
-    expect(rule({ membershipRole: null, sessionRole: "admin", hasMembers: true })).toBe("denied");
+    expect(rule({ membershipRole: null, sessionRole: "admin", ownerless: false })).toBe("denied");
   });
 
   it("refuses them however many owners the club has", () => {
-    for (const hasMembers of [true]) {
+    for (const ownerless of [false]) {
       for (const sessionRole of ["admin", "assistant", "player"]) {
-        expect(rule({ membershipRole: null, sessionRole, hasMembers }), sessionRole).toBe("denied");
+        expect(rule({ membershipRole: null, sessionRole, ownerless }), sessionRole).toBe("denied");
       }
     }
   });
@@ -42,12 +42,12 @@ describe("the club takeover", () => {
   it("refuses a plain club member, who is on the roster and nothing more", () => {
     // "member" is a roster role. If it ever conferred administration, every
     // member of the club would be an owner.
-    expect(rule({ membershipRole: "member", sessionRole: "admin", hasMembers: true })).toBe("denied");
+    expect(rule({ membershipRole: "member", sessionRole: "admin", ownerless: false })).toBe("denied");
   });
 
   it("refuses an unrecognised membership role rather than defaulting it open", () => {
     for (const membershipRole of ["superadmin", "", "OWNER", "Admin"]) {
-      expect(rule({ membershipRole, sessionRole: "admin", hasMembers: true }), membershipRole).toBe("denied");
+      expect(rule({ membershipRole, sessionRole: "admin", ownerless: false }), membershipRole).toBe("denied");
     }
   });
 });
@@ -55,14 +55,14 @@ describe("the club takeover", () => {
 describe("the people who really do run the club", () => {
   it("lets an owner and an admin through", () => {
     for (const membershipRole of ["owner", "admin"]) {
-      expect(rule({ membershipRole, sessionRole: "player", hasMembers: true }), membershipRole).toBe("member");
+      expect(rule({ membershipRole, sessionRole: "player", ownerless: false }), membershipRole).toBe("member");
     }
   });
 
   it("does not require them to be an organizer of the current tournament", () => {
     // A club owner entered as a player in one of their own events is still the
     // club's owner. The membership is the authority here, not the session.
-    expect(rule({ membershipRole: "owner", sessionRole: "player", hasMembers: true })).toBe("member");
+    expect(rule({ membershipRole: "owner", sessionRole: "player", ownerless: false })).toBe("member");
   });
 });
 
@@ -71,20 +71,20 @@ describe("the anti-lockout escape hatch", () => {
     // Why the fallback existed: an organization created before memberships (or
     // by a code path that skipped creating one) has no owner, and refusing
     // outright would lock a real organizer out of their own tenant.
-    expect(rule({ membershipRole: null, sessionRole: "admin", hasMembers: false })).toBe("ownerless");
+    expect(rule({ membershipRole: null, sessionRole: "admin", ownerless: true })).toBe("ownerless");
   });
 
   it("is 'this club has nobody', NOT 'I am not a member'", () => {
     // The whole of S1 in one line. The old condition was `!membership`, which
     // is true of an attacker; this one is a fact about the club, and cannot be
     // true of a club that is being taken from someone.
-    expect(rule({ membershipRole: null, sessionRole: "admin", hasMembers: true })).toBe("denied");
-    expect(rule({ membershipRole: null, sessionRole: "admin", hasMembers: false })).toBe("ownerless");
+    expect(rule({ membershipRole: null, sessionRole: "admin", ownerless: false })).toBe("denied");
+    expect(rule({ membershipRole: null, sessionRole: "admin", ownerless: true })).toBe("ownerless");
   });
 
   it("still requires an organizer — it is not open to the field", () => {
     for (const sessionRole of ["assistant", "player", ""]) {
-      expect(rule({ membershipRole: null, sessionRole, hasMembers: false }), sessionRole).toBe("denied");
+      expect(rule({ membershipRole: null, sessionRole, ownerless: true }), sessionRole).toBe("denied");
     }
   });
 });

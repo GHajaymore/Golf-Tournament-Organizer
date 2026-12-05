@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
-import { mayChangeMembership, type MembershipVerdict } from "@/lib/domain/membership-rule";
+import { clubHasNoOwner, mayChangeMembership, type MembershipVerdict } from "@/lib/domain/membership-rule";
 import { prisma } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { isCurrencyCode } from "@/lib/domain/money-format";
@@ -91,11 +91,13 @@ async function askMembershipRule(
   const actor = actorEmail
     ? await tx.organizationMember.findFirst({ where: { organizationId, user: { email: actorEmail } }, select: { role: true } })
     : null;
-  const commissionerCount = await tx.organizationMember.count({ where: { organizationId, role: "owner" } });
+  const seats = await tx.organizationMember.findMany({ where: { organizationId }, select: { role: true } });
+  const commissionerCount = seats.filter((s) => s.role === "owner").length;
   const verdict = mayChangeMembership({
-    // No membership at all is the ownerless hatch (a club with nobody): the
-    // caller got here as an event Admin, so they hold Admin level.
-    actorRole: actor?.role ?? (commissionerCount === 0 ? "admin" : null),
+    // A club nobody runs (`clubHasNoOwner`, the hatch's own reading): the caller
+    // got here through the hatch as an event Admin, so they hold Admin level —
+    // even when they are a plain Member of it, which gives no rights of its own.
+    actorRole: clubHasNoOwner(seats.map((s) => s.role)) ? "admin" : (actor?.role ?? null),
     targetCurrentRole,
     targetNewRole,
     commissionerCount,

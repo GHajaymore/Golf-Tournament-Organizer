@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mayChangeMembership, mayDeleteClub } from "../membership-rule";
+import { clubHasNoOwner, mayChangeMembership, mayDeleteClub } from "../membership-rule";
 import { readSource } from "../../__tests__/source";
 
 const ask = (actorRole: string | null, targetCurrentRole: string | null, targetNewRole: string | null, commissionerCount: number) =>
@@ -39,6 +39,39 @@ describe("who may change a club's staff", () => {
   it("lets only a Commissioner delete the club", () => {
     expect(mayDeleteClub("owner")).toBe(true);
     for (const r of ["admin", "member", "guest", null]) expect(mayDeleteClub(r)).toBe(false);
+  });
+});
+
+describe("one reading of 'ownerless' (J42): nobody runs the club", () => {
+  it("is no Commissioner and no Admin; Members and Guests run nothing", () => {
+    expect(clubHasNoOwner([])).toBe(true);
+    expect(clubHasNoOwner(["member"]), "the stranded club").toBe(true);
+    expect(clubHasNoOwner(["guest", "member"])).toBe(true);
+    expect(clubHasNoOwner(["owner"])).toBe(false);
+    expect(clubHasNoOwner(["admin"]), "an Admin runs it without a Commissioner").toBe(false);
+    expect(clubHasNoOwner(["member", "admin"])).toBe(false);
+  });
+
+  // The three places that asked three different questions until 5 Dec 2026. Each must ask the
+  // predicate, and none may decide it from a bare head count or "no members at all".
+  const readers: [string, string][] = [
+    ["src/lib/services/org-access.ts", "organizationAccessFor"],
+    ["src/app/actions/organization.ts", "askMembershipRule"],
+    ["scripts/backfill-org-owners.ts", "planOwnerBackfill"],
+  ];
+  for (const [file, fn] of readers) {
+    it(`${file} (${fn}) asks clubHasNoOwner`, () => {
+      const src = readSource(file);
+      expect(src).toContain("clubHasNoOwner(");
+      expect(src, "no members at all is not the reading").not.toMatch(/members:\s*\{\s*none:\s*\{\s*\}\s*\}/);
+      expect(src, "a head count of members is not the reading").not.toMatch(/organizationMember\.count\(\{\s*where:\s*\{\s*organizationId\s*\}\s*\}\)/);
+    });
+  }
+  it("askMembershipRule's hatch identity asks it, not the Commissioner count", () => {
+    const src = readSource("src/app/actions/organization.ts");
+    const own = src.split("async function askMembershipRule(")[1]?.split(/\r?\n\}\r?\n/)[0] ?? "";
+    expect(own).toContain("clubHasNoOwner(");
+    expect(own).not.toMatch(/commissionerCount === 0 \?/);
   });
 });
 

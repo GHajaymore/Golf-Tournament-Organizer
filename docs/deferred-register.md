@@ -1267,7 +1267,14 @@ used to count both under the roster's name.
 Recommended when it is taken up: count a missed cut as played, with no points;
 keep a no-show, a withdrawal before play and a disqualification as not played.
 
-## A club with nobody in it locks out whoever adds its first member — NOT FIXED, a legacy state only (2026-10-13)
+## A club with nobody in it locks out whoever adds its first member — FIXED 2026-12-05 (J42), a legacy state only (2026-10-13)
+
+**Fixed:** "ownerless" now has ONE reading, `clubHasNoOwner` in `src/lib/domain/membership-rule.ts`:
+nobody holds a Commissioner or Admin seat (Members and Guests run nothing). The hatch in `org-access.ts`,
+`askMembershipRule` and `scripts/backfill-org-owners.ts` all ask it. So a club whose organizer added a plain
+Member first stays administrable by its event Admin, and the backfill counts it (`--dry-run`: "stranded")
+and seats that Admin as Commissioner. Adding an Admin first still shuts the hatch for a non-member organizer,
+as below: the club is then run by somebody. Proved on rows by `ownerless-has-one-reading.audit.test.ts`.
 
 Found by the first browser test to add somebody to a club (`e2e/club-staff.spec.ts`).
 
