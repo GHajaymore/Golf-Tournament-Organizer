@@ -30,7 +30,6 @@ export function TableScroll({
     <div
       className={className ? `table-scroll ${className}` : "table-scroll"}
       style={style}
-      tabIndex={0}
       role="region"
       aria-label={label}
     >
