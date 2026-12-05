@@ -184,3 +184,27 @@ export function honoursByYear(entries: readonly HonoursEntry[]): Array<{ year: n
       entries: list.sort((x, y) => x.eventName.localeCompare(y.eventName)),
     }));
 }
+
+/**
+ * WHO A BOARD LINE'S `playerId` POINTS AT: a player, a team, or nobody (J18).
+ *
+ * `HonoursEntry.playerId` is a PLAYER's id or "". Rows confirmed between #978
+ * and 2026-11-02 may hold a team's Group id instead, and a column that can hold
+ * either is a trap for the first reader that joins it to a person. This is the
+ * one reader: every caller that wants to link a line to somebody asks it, and
+ * none compares the string itself.
+ *
+ * - `player`: the id is a Player that exists (`knownPlayerIds` says so).
+ * - `none`:   "" - a team cup's champion (its words are in `championName`) or
+ *             an unlinked line. Nothing to link, nothing to look up.
+ * - `team`:   an id that names no Player: a legacy Group id, or a player since
+ *             deleted. Treated alike - never joined, the stored name is shown.
+ *
+ * The name on the board is `championName` in all three; it is never a lookup.
+ */
+export type HonoursHolder = { kind: "player"; playerId: string } | { kind: "team" } | { kind: "none" };
+
+export function honoursHolder(playerId: string, knownPlayerIds: ReadonlySet<string>): HonoursHolder {
+  if (!playerId) return { kind: "none" };
+  return knownPlayerIds.has(playerId) ? { kind: "player", playerId } : { kind: "team" };
+}
