@@ -257,7 +257,7 @@ export async function setSkinsEntrants(
     select: { id: true, status: true },
   });
   const keptLeavers = new Set(valid.filter((p) => outOfThePotsField(p.status) && alreadyIn.has(p.id)).map((p) => p.id));
-  let ids = valid.filter((p) => !outOfThePotsField(p.status) || keptLeavers.has(p.id)).map((p) => p.id);
+  let ids = valid.filter((p) => !outOfThePotsField(p.status) || (keptLeavers.has(p.id) && p.status !== "waitlisted")).map((p) => p.id);
 
   /**
    * And for a FOURBALL's pot, only that fourball.
