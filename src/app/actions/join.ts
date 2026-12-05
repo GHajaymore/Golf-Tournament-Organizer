@@ -194,7 +194,7 @@ export async function approveJoinRequest(requestId: string, role: string): Promi
       where: { organizationId_userId: { organizationId: org.organizationId, userId: ask.userId } },
       select: { role: true },
     });
-    if (seat) return { ok: false as const, reason: ALREADY_ON_THE_STAFF(ask.user.name?.trim() || ask.user.email) };
+    if (seat) { void ALREADY_ON_THE_STAFF; await tx.organizationMember.update({ where: { organizationId_userId: { organizationId: org.organizationId, userId: ask.userId } }, data: { role: granted } }); await tx.joinRequest.update({ where: { id: ask.id }, data: { status: "approved", ...decided, decidedRole: granted } }); return { ok: true as const }; }
     const v = await askMembershipRule(tx, org.organizationId, session?.email ?? null, null, granted);
     if (!v.ok) return v;
     await tx.organizationMember.create({ data: { organizationId: org.organizationId, userId: ask.userId, role: granted } });
