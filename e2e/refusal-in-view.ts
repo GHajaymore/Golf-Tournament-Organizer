@@ -88,3 +88,87 @@ export async function inViewOnceSettled(refusal: Locator, settleMs = 1500): Prom
     settleMs,
   );
 }
+
+/**
+ * THE KEEPER RETURNS ON A GROWTH, NOT ONLY ON A SHIFT (B177-e).
+ *
+ * Makes the refusal taller by `extraPx` at once (its top does not move: nothing shifted, nothing was scrolled, and
+ * no input was made, so the keeper's watch is still running) and lets `settleMs` of frames pass. The answer is
+ * whether the refusal is WHOLE on the screen at the end. A keeper that stops on "its place on the page is
+ * unchanged" leaves the new bottom below the fold.
+ *
+ * B177-e2 (CI run 47486257621, phone): "on the screen" is the band the person can see, not the window. The page keeps
+ * its `scroll-padding` clear (the phone's fixed tab bar at the foot, the console's sticky band at the top), so a
+ * refusal whose last line sits behind the tab bar is not whole. The band is read from the page, never assumed.
+ */
+export async function wholeOnceItGrows(refusal: Locator, extraPx = 240, settleMs = 1200): Promise<boolean> {
+  return refusal.evaluate(
+    (el, { extra, ms }) =>
+      new Promise<boolean>((resolve) => {
+        (el as HTMLElement).style.paddingBottom = `${extra}px`;
+        const from = performance.now();
+        const tick = () => {
+          if (performance.now() - from < ms) return void requestAnimationFrame(tick);
+          const r = el.getBoundingClientRect();
+          const style = getComputedStyle(document.documentElement);
+          const px = (v: string) => (Number.isFinite(parseFloat(v)) ? Math.max(0, parseFloat(v)) : 0);
+          resolve(r.top >= px(style.scrollPaddingTop) - 1 && r.bottom <= window.innerHeight - px(style.scrollPaddingBottom) + 1);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { extra: extraPx, ms: settleMs },
+  );
+}
+
+/**
+ * B177-f2: THE BANNER'S MOVE LANDS WHEN THE CALL RETURNS, EVEN ON A SMOOTH PAGE.
+ *
+ * `focusScopeLockBanner` scrolls the Locked banner to the top. On `scroll-behavior: smooth` (the page's own, set
+ * here too so the probe does not depend on a stylesheet) "auto" is an animation: the banner has not moved when
+ * `scrollIntoView` returns. Installed BEFORE the press, this wraps `scrollIntoView` and, for the banner only, reads
+ * its top the instant the call returns (no frame, no settle wait). The caller reads the records after the press.
+ * `needed` is false when there was nothing to scroll (banner already at the top, or the page already at its end), so
+ * a record that proves nothing is not counted as a pass.
+ */
+export async function watchTheBannersMove(page: import("@playwright/test").Page, bannerId = "scope-lock-banner"): Promise<void> {
+  await page.evaluate((id) => {
+    document.documentElement.style.scrollBehavior = "smooth";
+    const w = window as unknown as { __bannerMoves?: { needed: boolean; topAfter: number }[] };
+    w.__bannerMoves = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, ...args: Parameters<Element["scrollIntoView"]>) {
+      if (this.id !== id) return original.apply(this, args);
+      const topBefore = this.getBoundingClientRect().top;
+      const room = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+      original.apply(this, args);
+      w.__bannerMoves!.push({ needed: topBefore > 2 && room > topBefore + 2, topAfter: this.getBoundingClientRect().top });
+    };
+  }, bannerId);
+}
+
+/** The records `watchTheBannersMove` took: how many calls had something to scroll, and how many of those had landed on return. */
+export async function theBannersMoves(page: import("@playwright/test").Page): Promise<{ needed: number; landed: number }> {
+  return page.evaluate(() => {
+    const moves = (window as unknown as { __bannerMoves?: { needed: boolean; topAfter: number }[] }).__bannerMoves ?? [];
+    const needed = moves.filter((m) => m.needed);
+    return { needed: needed.length, landed: needed.filter((m) => m.topAfter <= 2).length };
+  });
+}
+
+/**
+ * B177-f2, THE FIRST PROBE COULD NOT FAIL (mutation run 47451708639 stayed green with "instant" put back to "auto").
+ * The suite runs every context with `reducedMotion: "reduce"` (playwright.config.ts) and `design-system.css` answers
+ * that with `scroll-behavior: auto !important` on every element, which beats the probe's inline `smooth`: the page
+ * was never smooth, so "auto" and "instant" were the same thing. The probe has to turn motion ON for the move it
+ * watches, as nearly every visitor has it. Called AFTER the press (Playwright's own click is kept unanimated; the
+ * banner moves 1.2 s after the press is answered) and undone by `restoreReducedMotion`. Returns the page's computed
+ * `scroll-behavior`: the caller asserts it is "smooth", the control that the probe is on a smooth page at all.
+ */
+export async function allowMotion(page: import("@playwright/test").Page): Promise<string> {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  return page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
+}
+
+export async function restoreReducedMotion(page: import("@playwright/test").Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+}

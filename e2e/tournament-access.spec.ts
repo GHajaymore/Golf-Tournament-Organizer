@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { savedBeforeReload } from "./save-settled";
-import { inViewOnceSettled } from "./refusal-in-view";
+import { inViewOnceSettled, wholeOnceItGrows } from "./refusal-in-view";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { consoleUrl } from "../src/lib/console-url";
@@ -324,6 +324,48 @@ test.describe("@redesign", () => {
     } finally {
       await closeAll(secretary);
       await prisma.emailFailure.deleteMany({ where: { organizationId: club.orgId } });
+      await dropClub(mark);
+    }
+  });
+
+  /**
+   * B177-e: the keeper RETURNS, it does not stop, when the refusal is pushed off with its place on the page unchanged.
+   * The press is made with the button at the bottom edge of a 560 px screen, so the refusal opens below the fold and is
+   * brought in flush with it. It is then made taller from the page (no input is made, so the keeper is still watching):
+   * its top has not moved, only its bottom has gone past the fold. A keeper that read "unchanged place" as "somebody
+   * scrolled" stopped here and left the end of the sentence out of view.
+   */
+  test("the only organizer's refusal is brought back whole when it grows past the fold", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    const mark = `zz-b177e-access-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const device = testInfo.project.use;
+    const secretary = await browser.newContext({ ...device, baseURL, storageState: undefined });
+    try {
+      const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
+      const owner = await prisma.user.findUniqueOrThrow({ where: { id: club.userId } });
+      const ownerAccount = await prisma.account.create({ data: { eventId: event.id, email: owner.email, name: owner.name, role: "admin" } });
+      await signIn(secretary, baseURL!, club, event.id);
+      const desk = await secretary.newPage();
+      watchPageErrors(desk, errors, "secretary");
+      await desk.setViewportSize({ width: desk.viewportSize()?.width ?? 1280, height: 560 });
+      await openStaffAndAccess(desk);
+      const section = await openAccessSection(desk, "event");
+      const own = section.locator("tr", { hasText: owner.email });
+      await expect(own.locator("label.seg-opt", { hasText: /^\s*Player\s*$/ }), "the organizer's row has not drawn its role choice").toBeVisible();
+      await own.locator("label.seg-opt", { hasText: /^\s*Player\s*$/ }).click();
+      const yes = own.getByRole("button", { name: /^Yes — make / });
+      await expect(yes, "the confirm button is not ready to press").toBeEnabled();
+      await yes.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
+      await yes.click();
+      const refusal = section.getByText(/This is the only .+ on this event — promote someone else first\./);
+      await expect(refusal, "the refusal is not said in words").toBeVisible({ timeout: 20_000 });
+      expect(await wholeOnceItGrows(refusal), "the refusal grew past the fold and the keeper did not bring it back whole").toBe(true);
+      expect((await prisma.account.findUniqueOrThrow({ where: { id: ownerAccount.id } })).role, "the only organizer was made a player").toBe("admin");
+      expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(secretary);
       await dropClub(mark);
     }
   });
