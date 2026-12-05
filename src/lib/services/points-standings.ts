@@ -12,6 +12,7 @@ import { strokeHandicapResolver } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER } from "./handicaps";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
+import { aLeaversCardCounts } from "../domain/left-the-field";
 
 /**
  * Standings for the formats that read an ordinary card a different way.
@@ -64,9 +65,12 @@ async function playingHandicapFor(
   stageId: string,
 ): Promise<(playerId: string) => number> {
   const [players, stage, tees, roundRows] = await Promise.all([
+    // EVERY entry, so a card that still counts after its player left the field (finished the round,
+    // then withdrew: `aLeaversCardCounts`) is priced off their own handicap, as `skinsPotFor` prices it.
+    // The FIELD — whose lowest par sets the strokes for tees of a higher par — stays the confirmed one.
     prisma.player.findMany({
-      where: { eventId, status: "confirmed" },
-      select: FIELD_PLAYER,
+      where: { eventId },
+      select: { ...FIELD_PLAYER, status: true },
     }),
     prisma.stage.findUnique({ where: { id: stageId } }),
     // This club's tees only — the same scoping `roundHandicapsFor` uses, and
@@ -93,8 +97,9 @@ async function playingHandicapFor(
     teeId: p.teeId,
     gender: p.gender,
   }));
+  const field = idx.filter((_, i) => players[i].status === "confirmed");
   const forRound = (holes: number) =>
-    roundCourseHandicaps({ tees, players: idx, field: idx, flightTeeOf: flightTee, stage, event, holes });
+    roundCourseHandicaps({ tees, players: idx, field, flightTeeOf: flightTee, stage, event, holes });
   const courseHcp18 = forRound(18);
   const courseHcp9 = forRound(9);
 
@@ -140,19 +145,31 @@ export async function skinsBoard(
   net: boolean,
   strokeIndex: number[],
 ): Promise<SkinsBoard> {
-  const [cards, players, playsOff] = await Promise.all([
+  const [cards, players, playsOff, stage] = await Promise.all([
     prisma.scorecard.findMany({ where: { eventId, stageId } }),
+    /**
+     * EVERY entry, then THE POT'S CARD RULE (B59 N2): `aLeaversCardCounts`.
+     *
+     * This read the confirmed field only, so a player who finished the round and
+     * then withdrew had their skin on the pot (which counts a returned card) and
+     * not on the board — and before the pot learned the rule, a player who walked
+     * off at the turn won a skin on the pot and not on the board. One rule asked
+     * by both readers, so the board names the winner the money pays.
+     */
     prisma.player.findMany({
-      where: { eventId, status: "confirmed" },
-      select: { id: true, name: true, handicap: true },
+      where: { eventId },
+      select: { id: true, name: true, handicap: true, status: true },
     }),
     playingHandicapFor(eventId, stageId),
+    prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true } }),
   ]);
+  const roundHoles = holesPlayed(stage?.holes);
   // A card held in dispute scores nothing here (`cardsOnBoard`, domain/board-hold.ts).
   const byPlayer = new Map(cardsOnBoard(cards).map((c) => [c.playerId, parse(c.strokes)]));
   // Only players who have returned something take part — including everyone
   // would make every hole "fewer than two scores" and score nothing at all.
   const entrants = players
+    .filter((p) => aLeaversCardCounts(p.status, byPlayer.get(p.id) ?? [], roundHoles))
     .filter((p) => (byPlayer.get(p.id) ?? []).some((s) => s != null))
     .map((p) => ({
       playerId: p.id,

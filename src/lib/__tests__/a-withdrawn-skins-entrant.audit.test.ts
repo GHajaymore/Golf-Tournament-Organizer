@@ -36,7 +36,9 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { skinsPotFor } = await import("@/lib/services/skins-pot");
 const { roundMoneyFor } = await import("@/lib/services/expenses");
-const { setSkinsEntrants } = await import("@/app/actions/skins");
+const { setSkinsEntrants, confirmSkinsEntry } = await import("@/app/actions/skins");
+const { skinsBoard } = await import("@/lib/services/points-standings");
+const { LEAVERS_ASK_REFUSED } = await import("@/lib/domain/left-the-field");
 
 const PARS = new Array(18).fill(4);
 const SI = Array.from({ length: 18 }, (_, i) => i + 1);
@@ -291,6 +293,48 @@ describe("D: withdrawn before teeing off, no card (the control, unchanged)", () 
     expect(shareOf(view, c.id.ann)?.netCents).toBe(3000);
     expect(shareOf(view, c.id.cat)?.netCents).toBe(-1000);
     expect(view?.result?.provisional).toBe(false);
+  });
+});
+
+describe("the public skins board asks the pot's card rule, so the two name the same winners", () => {
+  /** Who took which hole, and for how many — the board's and the pot's, side by side. */
+  const holesOf = (holes: Array<{ hole: number; playerId: string | null; value: number }>) =>
+    holes.map((h) => `${h.hole}:${h.playerId ?? "carried"}:${h.value}`);
+
+  it("finished, then withdrew: the board counts the returned card, as the pot does (Cat takes the 1st on both)", async () => {
+    const c = await makeCase("board-finished", { net: false, cat: card([1]), ann: card([12]), closed: true });
+    const [pot, board] = await Promise.all([potOf(c, false), skinsBoard(c.eventId, c.stageId, 18, false, SI)]);
+    expect(holesOf(board.outcome.holes), "the board and the pot name different skin winners").toEqual(holesOf(pot?.holes ?? []));
+    expect(board.outcome.holes.find((h) => h.hole === 1)?.playerId, "the board dropped a returned card").toBe(c.id.cat);
+  });
+
+  it("B, walked off at the turn: neither the board nor the pot counts the card", async () => {
+    const c = await makeCase("board-b", { net: false, cat: card([1], 9), ann: card([12]), closed: true });
+    const [pot, board] = await Promise.all([potOf(c, false), skinsBoard(c.eventId, c.stageId, 18, false, SI)]);
+    expect(holesOf(board.outcome.holes)).toEqual(holesOf(pot?.holes ?? []));
+    expect(board.outcome.standings.find((s) => s.playerId === c.id.cat)?.skins ?? 0).toBe(0);
+    expect(board.outcome.holes.find((h) => h.hole === 12)).toMatchObject({ playerId: c.id.ann, value: 12 });
+  });
+});
+
+describe("taking an ask from somebody who has left the field, at the endpoint", () => {
+  it("is refused in the rule's words, and the ask stays an ask; an ask from the field is taken (the control)", async () => {
+    const c = await makeCase("ask", { net: false, cat: card([1], 9), ann: card(), closed: false });
+    session = { eventId: c.eventId, email: `${tag}-staff@example.invalid`, viewRole: "admin", name: `${TAG} staff` };
+    const potId = (await prisma.skinsPot.findFirstOrThrow({ where: { stageId: c.stageId, groupKey: "" }, select: { id: true } })).id;
+    // Fay (withdrawn) and Eve (in the field) both asked in and have not paid.
+    await prisma.skinsEntry.createMany({ data: [{ potId, playerId: c.id.fay, confirmed: false }, { potId, playerId: c.id.eve, confirmed: false }] });
+    const askOf = async (who: Who) => (await prisma.skinsEntry.findFirst({ where: { potId, playerId: c.id[who] }, select: { confirmed: true } }))?.confirmed;
+
+    expect(await confirmSkinsEntry(c.stageId, false, "full", "", c.id.fay, true)).toEqual({ ok: false, error: LEAVERS_ASK_REFUSED });
+    expect(await askOf("fay"), "a withdrawn player's ask was taken as money").toBe(false);
+
+    expect(await confirmSkinsEntry(c.stageId, false, "full", "", c.id.eve, true)).toEqual({ ok: true });
+    expect(await askOf("eve")).toBe(true);
+
+    // Handing a leaver's stake back is never refused.
+    expect(await confirmSkinsEntry(c.stageId, false, "full", "", c.id.cat, false)).toEqual({ ok: true });
+    expect(await askOf("cat")).toBe(false);
   });
 });
 

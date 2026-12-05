@@ -24,6 +24,13 @@ export function hasLeftTheField(status: string): boolean {
 export const LEFT_THE_FIELD: string[] = ["withdrawn", "disqualified"];
 
 /**
+ * WHY A LEAVER'S UNPAID ASK IS NOT TAKEN (B59 N2) — the rule the skins card keeps
+ * by not offering "take $10" for it, said in words where the action refuses it.
+ * A stake already in stays in; a new one is never taken from somebody who has left.
+ */
+export const LEAVERS_ASK_REFUSED = "They've left the field, so their ask can't be taken — nobody who has left is put into a pot.";
+
+/**
  * DOES A LEAVER'S CARD FOR THIS ROUND STILL COUNT IN A SKINS POT? (B59 N2, 2026-12-05)
  *
  * A skin is won off a RETURNED score. A player who withdraws part-way through a

@@ -17,7 +17,7 @@ import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { money } from "@/lib/domain/money-format";
 import { isMatch } from "@/lib/tournament-shape";
 import { currencyForEvent } from "@/lib/services/organization";
-import { hasLeftTheField, LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
+import { hasLeftTheField, LEFT_THE_FIELD, LEAVERS_ASK_REFUSED } from "@/lib/domain/left-the-field";
 
 /**
  * The skins pot on a league round.
@@ -570,9 +570,20 @@ export async function confirmSkinsEntry(
    */
   const entry = await prisma.skinsEntry.findFirst({
     where: { playerId, pot: { id: pot.id, eventId: access.eventId } },
-    select: { id: true },
+    select: { id: true, confirmed: true, player: { select: { status: true } } },
   });
   if (!entry) return { ok: false, error: "They haven't put their name down." };
+  /**
+   * TAKING AN ASK FROM SOMEBODY WHO HAS LEFT THE FIELD (B59 N2, 2026-12-05).
+   *
+   * The card no longer offers "take $10" for a withdrawn player's unpaid ask,
+   * and this is the same rule at the endpoint, which a hidden button does not
+   * close. A stake already taken stays (re-taking it changes nothing), and
+   * un-taking one — money handed back — is always allowed.
+   */
+  if (paid && !entry.confirmed && hasLeftTheField(entry.player.status)) {
+    return { ok: false, error: LEAVERS_ASK_REFUSED };
+  }
 
   await prisma.skinsEntry.update({ where: { id: entry.id }, data: { confirmed: paid } });
   /**
