@@ -31,12 +31,7 @@ import { fileAccountPush, fileGuestPush, pushDeviceBudgetKey, pushEndpoint, push
  * and an account at most `ACCOUNT_PUSH_ROWS` (B58 R-1).
  */
 
-/* The boundary checks and the owner, above every action so no action's text carries them. */
-const cleanKey = (value: unknown): string => {
-  const v = typeof value === "string" ? value.trim() : "";
-  return v.length > 0 && v.length <= 256 ? v : "";
-};
-
+/* The owner, above every action so no action's text carries it. */
 /** Whose notices these are: the viewer's own, or null when nobody is looking. */
 async function pushOwnerNow(): Promise<PlayerViewer | null> {
   const viewer = await getPlayerViewer();
@@ -81,9 +76,10 @@ export async function savePushSubscription(sub: {
   if (!budget.allowed) return { ok: false, error: budget.message };
 
   const endpoint = pushEndpoint(sub?.endpoint);
-  const p256dh = cleanKey(sub?.keys?.p256dh);
-  const auth = cleanKey(sub?.keys?.auth);
-  if (!endpoint || !p256dh || !auth) return { ok: false, error: "That isn't a push subscription." };
+  // The one rule for the browser's keys (`pushKeysHeld`), the same one Turn off narrows its delete by.
+  const keys = pushKeysHeld(sub?.keys);
+  if (!endpoint || !keys) return { ok: false, error: "That isn't a push subscription." };
+  const { p256dh, auth } = keys;
 
   if (owner.guest) {
     await fileGuestPush(owner.guest, { endpoint, p256dh, auth });
