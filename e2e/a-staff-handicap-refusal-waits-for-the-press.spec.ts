@@ -41,7 +41,9 @@ test("a refused staff handicap is said after the press that left its box, and th
 
     const lowerRow = page.locator("tr").filter({ has: lower.box });
     const target = lowerRow.locator("label").filter({ hasText: /show name on public pages/ });
-    const tick = lowerRow.getByRole("checkbox");
+    // By its accessible name: the row also holds a "Select <name>" checkbox. One element, said before the press.
+    const tick = lowerRow.getByRole("checkbox", { name: /show name on public pages/ });
+    await expect(tick, "the row has not exactly one 'show name' box").toHaveCount(1);
     expect(
       (await rf.prisma.player.findUniqueOrThrow({ where: { id: lower.p.id } })).publicNameWithheld,
       "CONTROL: the target starts unticked, so a tick afterwards is the press",
