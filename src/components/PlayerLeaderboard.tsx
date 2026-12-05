@@ -33,7 +33,7 @@ const num = { fontVariantNumeric: "tabular-nums" as const };
  * Where the card is, in the words a player uses: "F", "thru 14", "not started".
  *
  * A card that stopped short says so on the same line. A match won 5&4 leaves
- * four holes conceded and never played (Rule 3.2b), and the card is complete as
+ * four holes never played, because the match ended (Rule 3.2a(3)), and the card is complete as
  * a RESULT while being short as a CARD — so the player is on the board with the
  * holes they played and no position beside them. Told here, in the row, rather
  * than left as an unexplained dash where the rank should be.

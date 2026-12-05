@@ -121,7 +121,7 @@ export interface ScorecardPage extends Paper {
   group: PrintGroup;
   /** One card per player or side, or the group's card with every name on it. */
   unit: "player" | "side" | "group";
-  /** Signature words under the grid, which differ by format (Rule 3.3b, 23.6, 22.1). */
+  /** Signature words under the grid, which differ by format (Rule 3.3b, 23.2b, 22.2). */
   signNote: string;
   /**
    * The group's QR and its typed code, in the corner (2026-11-05): scanning it opens THIS card's group.
@@ -561,9 +561,9 @@ async function roundKit(
     else if (!savedSheet) unavailable = noSheet;
     else {
       const signOf = teamRound?.sharedBall
-        ? "Either partner may sign for the side (Rule 22.1)."
+        ? "Either partner may sign for the side (Rule 22.2)."
         : teams
-          ? "One partner's signature is enough for the side (Rule 23.6)."
+          ? "One partner's signature is enough for the side (Rule 23.2b)."
           : "The marker certifies the hole scores; the player signs the card (Rule 3.3b).";
       /** The tees in play on one card, and — for a shared ball — how long its line of names is. */
       const formatOf = (ids: string[], rows: number) => {

@@ -186,8 +186,7 @@ export function aggregateTeamCard(
  * ROUNDED ONCE, AT THE END, off each partner's UNROUNDED course handicap. For a
  * format with one team handicap the allowance is applied to each player's
  * unrounded Course Handicap, the results combined, and the total rounded as the
- * final step (USGA, Rules of Handicapping, Committee Procedures: other formats
- * of play). Partners of 10.6 and 9.6 at 50% play off 10; rounding each first
+ * final step (Rules of Handicapping, Rule 6.2a and Appendix C). Partners of 10.6 and 9.6 at 50% play off 10; rounding each first
  * makes it 11.
  */
 export function sideHandicap(

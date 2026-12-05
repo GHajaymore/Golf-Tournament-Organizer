@@ -11,7 +11,7 @@ import { PrismaClient } from "@prisma/client";
  * read Final. Now, against real rows:
  *
  *   a disputed card or match result   REFUSED until the committee rules on it
- *                                      (Rule 20.1c(4), Rule 20.2b) — even when
+ *                                      (Rule 3.3b(1), Rule 20.2b) — even when
  *                                      the caller says it has asked
  *   a card not approved yet            ASKED, naming whose — the penalty under
  *                                      Rule 3.3b(2) is the Committee's to

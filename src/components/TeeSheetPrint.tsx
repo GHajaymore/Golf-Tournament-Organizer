@@ -406,8 +406,7 @@ export function TeeSheetPrint({
               </span>
               <span style={{ fontSize: 12 }}>{[courseName, dates].filter(Boolean).join(" · ")}</span>
             </div>
-            {/* THE COMPETITION, as the headline (Rule 3.3b(4)'s "the competition
-                in which the score is made"): a card is filed afterwards, and a
+            {/* THE COMPETITION, as the headline: a card is filed afterwards, and a
                 card that does not say which competition is a page of numbers. */}
             {eventName && <div className="card-headline">{eventName}</div>}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, marginBottom: 10 }}>

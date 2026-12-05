@@ -78,3 +78,11 @@ money or handicap gate, Haiku for the gate-3 checklist (verdict CLEAN on the exa
 median agent 105k, most of it the description of tools it never called (Canva, Chrome, screen control); Ajay, 3 Dec:
 "Yes, all three" to tool lists, a cheaper gate 3, and the Plan Keeper's audit only when something changed.
 *Enforced:* the `tools:` line itself; a type without one loads every tool again.
+
+**n. Tool output goes only to files named for your own branch or agent id, inside your own worktree.** tsc, vitest,
+lint and log output is written to a name that carries your branch or agent id (for example
+`<worktree>/.qa/<branch>-tsc.txt`), never to a shared name such as `tsc.txt` or `vitest.txt`, and never to a file
+in another agent's folder or in a folder several agents share. Write paths as placeholders (rule k).
+*Why:* process ledger slip 85: two builders wrote tsc and vitest output to the same file name in a shared folder,
+and one overwrote the other's results, so a result was read that belonged to someone else's branch.
+*Enforced:* on you; no hook checks it.

@@ -154,7 +154,7 @@ describe("declaring it finished", () => {
      * The hole this closes. Disputes are deliberately out of the sign-off
      * queue, and this gate read only the queue — so with every other card
      * approved, a tournament could be finished and its standings published as
-     * final over a card somebody had said was wrong. Rule 20.2c: the
+     * final over a card somebody had said was wrong. Rule 20.2b: the
      * Committee decides, and only then is the result final.
      */
     const r = finishRefusal({ pendingConfirmations: 0, disputed: 1 });
