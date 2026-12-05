@@ -1,0 +1,9 @@
+[
+  {
+    "what": "P25 zoneOfEventOn returns the club's zone again, ignoring the event's own",
+    "file": "src/lib/services/club-clock.ts",
+    "from": "  return event ? eventZone(event) : \"\";",
+    "to": "  return event ? eventZone({ organization: event.organization }) : \"\";",
+    "audit": ["src/lib/__tests__/an-away-tournament-keeps-the-venues-clock.audit.test.ts"]
+  }
+]
