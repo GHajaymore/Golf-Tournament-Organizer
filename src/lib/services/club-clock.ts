@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { clubDay, clubDayInWords, clubToday, eventZone } from "../domain/club-clock";
+import { clubDay, clubDayInWords, clubToday } from "../domain/club-clock";
 import { formatDay } from "../domain/locale";
 import { formattingForEvent } from "./organization";
 
@@ -35,7 +35,7 @@ export async function zoneOfEventOn(db: Prisma.TransactionClient, eventId: strin
     where: { id: eventId },
     select: { timeZone: true, organization: { select: { timeZone: true } } },
   });
-  return event ? eventZone(event) : "";
+  return event?.organization?.timeZone ?? "";
 }
 
 /** The zone this tournament is played by: its venue's when it says so, else its club's (`eventZone`). */
