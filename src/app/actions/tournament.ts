@@ -4574,7 +4574,7 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
  */
 export async function confirmMatches(
   matchIds: string[],
-): Promise<{ ok: boolean; confirmed: number; error?: string }> {
+): Promise<{ ok: boolean; confirmed: number; error?: string; signedBy?: string; signedIds?: string[] }> {
   const session = await getSession();
   if (!session) return { ok: false, confirmed: 0, error: "Not authenticated." };
   if (session.role !== "admin" && session.role !== "assistant") {
@@ -4606,7 +4606,18 @@ export async function confirmMatches(
     await logAudit(eventId, "confirm-batch", `Approved ${result.count} results by organizer`);
     await refresh();
   }
-  return { ok: true, confirmed: result.count };
+  // B182: the answer names the signer and the cards, so the screen shows "Signed off by" in the
+  // same render as "Approved N" (the mirror of confirmMatch's `signedBy`). Read back, not assumed:
+  // only cards this person's name is now on, inside this tournament.
+  const asked = [...new Set((matchIds ?? []).map((id) => (id ?? "").trim()).filter(Boolean))];
+  const signed =
+    result.count > 0
+      ? await prisma.match.findMany({
+          where: { id: { in: asked }, eventId, scoreStatus: "confirmed", confirmedBy: session.name },
+          select: { id: true },
+        })
+      : [];
+  return { ok: true, confirmed: result.count, signedBy: session.name, signedIds: signed.map((m) => m.id) };
 }
 
 /**
