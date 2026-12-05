@@ -174,7 +174,8 @@ export async function applySetupProposal(rounds: unknown): Promise<SetupSuggestR
   const locked = await refuseIfAddingARoundIsLocked(eventId);
   if (locked) return locked;
 
-  const checked = parseSetupProposal({ rounds }, PLAYABLE_FORMAT_NAMES, STAGE_TYPES);
+  // MUTATION (claude/tests-reach-342-mut-v2a, never merged): the browser's rounds trusted as they came back.
+  const checked = { ...parseSetupProposal({ rounds }, PLAYABLE_FORMAT_NAMES, STAGE_TYPES), rounds: rounds as SetupProposal["rounds"] };
   if (checked.rounds.length === 0) {
     return { ok: false, error: "Nothing there the app can run." };
   }
