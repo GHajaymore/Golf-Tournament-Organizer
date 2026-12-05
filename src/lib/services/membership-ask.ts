@@ -41,6 +41,38 @@ export async function askMembershipRule(
   return verdict;
 }
 
+/**
+ * THE SEATS THIS PERSON MAY NOT GIVE UP: where their going would leave the club
+ * to nobody — the last Commissioner, or, in a legacy club with no Commissioner,
+ * the last Admin (F-1464-2). Asked of the one rule seat by seat, so the account
+ * page's warnings (`soleOwnedClubs`, `staffClubsOf`) and the deletion's own
+ * transaction can never disagree with what Leave and Delete refuse. Read through
+ * `db`: pass the transaction when the answer guards a write.
+ */
+export async function seatsLeftToNobody(
+  db: Pick<Tx, "organizationMember">,
+  userId: string,
+): Promise<Array<{ organizationId: string; name: string; role: string }>> {
+  const mine = await db.organizationMember.findMany({
+    where: { userId, role: { in: ["owner", "admin"] } },
+    select: { organizationId: true, role: true, organization: { select: { name: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const blocked: Array<{ organizationId: string; name: string; role: string }> = [];
+  for (const seat of mine) {
+    const roles = (await db.organizationMember.findMany({ where: { organizationId: seat.organizationId }, select: { role: true } })).map((s) => s.role);
+    const v = mayChangeMembership({
+      actorRole: seat.role,
+      targetCurrentRole: seat.role,
+      targetNewRole: null,
+      commissionerCount: roles.filter((r) => r === "owner").length,
+      adminCount: roles.filter((r) => r === "admin").length,
+    });
+    if (!v.ok) blocked.push({ organizationId: seat.organizationId, name: seat.organization.name || "your club", role: seat.role });
+  }
+  return blocked;
+}
+
 const SERIALIZABLE = { isolationLevel: "Serializable" as const };
 
 /** Two people changing a club's staff at the same instant: a clean refusal, not a thrown error. */

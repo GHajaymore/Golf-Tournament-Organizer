@@ -18,7 +18,7 @@ import { ConfirmButton } from "./ConfirmButton";
  * or an Admin has organizer rights (`orgRoleGrantsAdmin`). The role is named
  * beside each club; the sentence above them is true of all four.
  */
-export function LeaveClub({ clubs }: { clubs: Array<{ organizationId: string; name: string; roleName: string; onlyOwner: boolean }> }) {
+export function LeaveClub({ clubs }: { clubs: Array<{ organizationId: string; name: string; role: string; roleName: string; onlyOwner: boolean }> }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -47,7 +47,10 @@ export function LeaveClub({ clubs }: { clubs: Array<{ organizationId: string; na
             </span>
             {c.onlyOwner ? (
               <span className="text-muted" style={{ fontSize: 13 }}>
-                You are its only Commissioner, so you can&rsquo;t leave it.
+                {/* The last Admin of a legacy club with no Commissioner is kept the same way (F-1464-2). */}
+                {c.role === "admin"
+                  ? "You are its only Admin and it has no Commissioner, so you can’t leave it until somebody else is its Commissioner."
+                  : "You are its only Commissioner, so you can’t leave it."}
               </span>
             ) : (
               <ConfirmButton

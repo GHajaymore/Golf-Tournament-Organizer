@@ -120,6 +120,38 @@ describe("every door asks the one rule", () => {
       expect(call, "the rule is handed a seat read outside the write").not.toMatch(/existingMembership/);
     });
   }
+  // Security gate on #1472, owed item 2: the leaver's seat was read before the write, so a Member
+  // promoted to last Admin in between walked out unchecked.
+  it("leaveOrganization reads the leaver's seat inside the serially write and judges by that", () => {
+    const own = src.split("export async function ").find((c) => c.startsWith("leaveOrganization(")) ?? "";
+    const [outside, inside = ""] = own.split("serially(async (tx) => {");
+    expect(outside, "a seat read before the write").not.toMatch(/organizationMember\.find(Unique|First)\(/);
+    const ask = inside.indexOf("askMembershipRule(");
+    expect(ask, "no askMembershipRule inside serially").toBeGreaterThan(-1);
+    expect(inside.slice(0, ask), "the seat is not read through tx before the rule").toMatch(/tx\.organizationMember\.findUnique\(/);
+  });
+  // Owed item 3: the account page's two warnings counted Commissioners themselves, so the last Admin of
+  // a club with no Commissioner was offered Leave and Delete and only then refused.
+  for (const [file, fn] of [
+    ["src/lib/services/account-deletion.ts", "soleOwnedClubs"],
+    ["src/lib/services/staff-seen.ts", "staffClubsOf"],
+  ] as const) {
+    it(`${fn} (the account page's warning) asks the one rule, and counts nothing itself`, () => {
+      const file_ = readSource(file);
+      const own = file_.split("export async function ").find((c) => c.startsWith(`${fn}(`)) ?? "";
+      expect(own, `${fn} not found`).not.toBe("");
+      expect(file_).toMatch(/seatsLeftToNobody\(/);
+      expect(own, "a Commissioner count of its own").not.toMatch(/organizationMember\.count\(/);
+      expect(own, "a Commissioner count of its own").not.toMatch(/role:\s*"owner"/);
+      expect(own.includes("seatsLeftToNobody(") || own.includes("clubsLeftToNobody(")).toBe(true);
+    });
+  }
+  it("seatsLeftToNobody asks mayChangeMembership with both counts", () => {
+    const ask = readSource("src/lib/services/membership-ask.ts");
+    const own = ask.split("export async function seatsLeftToNobody(")[1] ?? "";
+    expect(own).toContain("mayChangeMembership(");
+    expect(own).toContain("adminCount:");
+  });
   it("adding staff answers that person's pending request, so it cannot be approved over the seat later", () => {
     const add = src.split("export async function ").find((c) => c.startsWith("addOrganizationMember(")) ?? "";
     expect(add).toContain("joinRequest.updateMany(");

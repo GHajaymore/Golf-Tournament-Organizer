@@ -63,9 +63,10 @@ import {
   leaveOrganization,
 } from "@/app/actions/organization";
 import { deleteMyAccount } from "@/app/actions/account";
-import { deleteAccountAndAccess } from "@/lib/services/account-deletion";
+import { deleteAccountAndAccess, lastAdminClubs, soleOwnedClubs } from "@/lib/services/account-deletion";
+import { staffClubsOf } from "@/lib/services/staff-seen";
 import { organizationAccessFor } from "@/lib/services/org-access";
-import { planOwnerBackfill, applyOwnerBackfill } from "../../../scripts/backfill-org-owners";
+import { planOwnerBackfill, applyOwnerBackfill, countAdminRunNoCommissioner } from "../../../scripts/backfill-org-owners";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-SOMEBODYRUNS";
@@ -170,6 +171,18 @@ afterAll(async () => {
 describe("the last Admin of a club with no Commissioner is kept (F-1464-2)", () => {
   const ONLY_ADMIN = /only Admin.*no Commissioner/;
 
+  it("is warned on Your account before pressing: not offered Leave, and named for Delete (owed item 3, #1472)", async () => {
+    const legacy = clubs["legacy club"];
+    const leadRow = (await staffClubsOf(users.lead)).find((c) => c.organizationId === legacy);
+    expect(leadRow, "the legacy club is on the lead's list").toBeDefined();
+    expect(leadRow?.onlyOwner, "the last Admin is offered a Leave the server refuses").toBe(true);
+    expect(await lastAdminClubs(users.lead)).toEqual([`${TAG} legacy club`]);
+    expect(await soleOwnedClubs(users.lead), "an Admin is not a Commissioner").toEqual([]);
+    // CONTROLS: a Member runs nothing and may always go.
+    expect((await staffClubsOf(users.mem)).find((c) => c.organizationId === legacy)?.onlyOwner).toBe(false);
+    expect(await lastAdminClubs(users.mem)).toEqual([]);
+  });
+
   it("may not leave", async () => {
     await signIn("lead", "legacy club");
     const r = await leaveOrganization(clubs["legacy club"]);
@@ -213,6 +226,9 @@ describe("the last Admin of a club with no Commissioner is kept (F-1464-2)", () 
     expect(await seatOf("legacy club", "lead")).toBeNull();
     expect(await commissioners("legacy club")).toBe(1);
     expect((await seatOf("legacy club", "gst"))?.role, "the Guest keeps their seat").toBe("guest");
+    // And the page now warns the new Commissioner, by the same rule.
+    expect((await staffClubsOf(users.mem)).find((c) => c.organizationId === clubs["legacy club"])?.onlyOwner).toBe(true);
+    expect(await soleOwnedClubs(users.mem)).toEqual([`${TAG} legacy club`]);
   });
 });
 
@@ -253,5 +269,7 @@ describe("a club nobody runs is repaired to exactly one Commissioner", () => {
     expect(await seatsOf("healthy club"), "the CONTROL: a club somebody runs is not touched").toEqual(healthyBefore);
     expect(await prisma.user.count({ where: { email: at("h-visitor") } })).toBe(0);
     expect(await planOwnerBackfill(prisma, scope), "idempotent").toEqual([]);
+    // The dry run's separate figure (owed item 4): the admin-run club counts; the repaired and healthy ones do not.
+    expect(await countAdminRunNoCommissioner(prisma, { organizationIds: [...scope.organizationIds, clubs["admin-run club"]] })).toBe(1);
   });
 });

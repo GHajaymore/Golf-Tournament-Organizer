@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { organizationAccessFor } from "@/lib/services/org-access";
-import { planOwnerBackfill, applyOwnerBackfill, countsOf, dryRunLines } from "../../../scripts/backfill-org-owners";
+import { planOwnerBackfill, applyOwnerBackfill, countsOf, countAdminRunNoCommissioner, dryRunLines } from "../../../scripts/backfill-org-owners";
 
 /**
  * "OWNERLESS" HAS ONE READING: NOBODY RUNS THE CLUB (J42, 5 Dec 2026). On real rows.
@@ -113,10 +113,12 @@ describe("one reading of 'ownerless'", () => {
   it("the backfill plans and counts the stranded clubs; --dry-run says how many, with no names", async () => {
     const plans = await planOwnerBackfill(prisma, { organizationIds: clubIds() });
     expect(plans.map((p) => p.organizationId).sort()).toEqual([ids.stranded, ids.memberAdmin, ids.nobody].sort());
-    const n = countsOf(plans);
-    expect(n).toMatchObject({ ownerless: 3, stranded: 2, actionable: 3, stuck: 0 });
+    // The admin-led club is counted apart: somebody runs it, but it has no Commissioner (#1472, owed item 4).
+    const n = countsOf(plans, await countAdminRunNoCommissioner(prisma, { organizationIds: clubIds() }));
+    expect(n).toMatchObject({ ownerless: 3, stranded: 2, actionable: 3, stuck: 0, adminRunNoCommissioner: 1 });
     const printed = dryRunLines(n).join("\n");
     expect(printed).toContain("(stranded): 2");
+    expect(printed).toContain("run by Admins alone, no Commissioner (not ownerless; never written; demo club left out): 1");
     expect(printed).not.toContain("@");
   });
 

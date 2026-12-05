@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { organizationAccessFor } from "@/lib/services/org-access";
-import { planOwnerBackfill, applyOwnerBackfill, countsOf, dryRunLines, parseArgs } from "../../../scripts/backfill-org-owners";
+import { planOwnerBackfill, applyOwnerBackfill, countsOf, countAdminRunNoCommissioner, dryRunLines, parseArgs } from "../../../scripts/backfill-org-owners";
 
 /**
  * THE OWNERLESS-CLUB BACKFILL, PROVED ON REAL ROWS (J42), before the hatch in `org-access.ts` may go.
@@ -122,7 +122,7 @@ describe("the ownerless-club backfill", () => {
   it("--dry-run prints counts only: no club name and no address, from the same plans the apply would use", async () => {
     const plans = await planOwnerBackfill(prisma, { organizationIds: clubIds() });
     expect(plans.some((p) => p.ownerEmail), "the control: these plans DO hold addresses").toBe(true);
-    const printed = dryRunLines(countsOf(plans)).join("\n");
+    const printed = dryRunLines(countsOf(plans, 0)).join("\n");
     expect(printed).toContain("would be given an owner: 3");
     expect(printed.toLowerCase()).not.toContain(lower);
     expect(printed).not.toContain("@");
@@ -148,12 +148,15 @@ describe("the ownerless-club backfill", () => {
     expect(by[ids.owned], "a club somebody runs is not ownerless").toBeUndefined();
     expect(by[ids.demo], "the demo club is left out").toBeUndefined();
 
-    expect(countsOf(plans.filter((p) => p.organizationId !== ids.race))).toEqual({
+    // The owned club (an Admin, no Commissioner) is run by Admins alone: counted apart, never planned.
+    const adminRun = await countAdminRunNoCommissioner(prisma, { organizationIds: clubIds() });
+    expect(countsOf(plans.filter((p) => p.organizationId !== ids.race), adminRun)).toEqual({
       ownerless: 3,
       actionable: 2,
       usersToCreate: 1,
       stuck: 1,
       stranded: 0,
+      adminRunNoCommissioner: 1,
     });
   });
 

@@ -103,6 +103,16 @@ export function clubHasNoOwner(memberRoles: readonly string[]): boolean {
   return !memberRoles.some((role) => role === COMMISSIONER || role === "admin");
 }
 
+/**
+ * Run by Admins alone: at least one Admin and no Commissioner. Only legacy rows (every club made since
+ * 12 Nov 2026 is made with a Commissioner). Not ownerless — somebody runs it — but its last Admin is the
+ * one `mayChangeMembership` keeps (F-1464-2), and the owner backfill's --dry-run counts these clubs so
+ * the number in production is known before sign-ins open.
+ */
+export function clubRunByAdminsAlone(memberRoles: readonly string[]): boolean {
+  return memberRoles.includes("admin") && !memberRoles.includes(COMMISSIONER);
+}
+
 /** Only a Commissioner may delete the club. */
 export function mayDeleteClub(actorRole: string | null): boolean {
   return actorRole === COMMISSIONER;

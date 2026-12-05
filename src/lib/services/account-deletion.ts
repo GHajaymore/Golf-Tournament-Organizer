@@ -1,55 +1,29 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { mayChangeMembership } from "@/lib/domain/membership-rule";
-
-/**
- * The clubs this person is the ONLY owner of — the ones their leaving would
- * strand. Named, so the refusal can say which.
- */
-export async function soleOwnedClubs(userId: string): Promise<string[]> {
-  const owned = await prisma.organizationMember.findMany({
-    where: { userId, role: "owner" },
-    select: { organizationId: true, organization: { select: { name: true } } },
-  });
-  const names: string[] = [];
-  for (const o of owned) {
-    const others = await prisma.organizationMember.count({
-      where: { organizationId: o.organizationId, role: "owner", userId: { not: userId } },
-    });
-    if (others === 0) names.push(o.organization.name || "your club");
-  }
-  return names;
-}
-
-type Seats = Pick<Prisma.TransactionClient, "organizationMember">;
+import { seatsLeftToNobody, type Tx } from "@/lib/services/membership-ask";
 
 /**
  * The clubs this person's going would leave to NOBODY, asked of the one
- * membership rule seat by seat: where they are the last Commissioner, and —
- * in a legacy club with no Commissioner — where they are the last Admin
+ * membership rule (`seatsLeftToNobody`): where they are the last Commissioner,
+ * and — in a legacy club with no Commissioner — where they are the last Admin
  * (F-1464-2, 5 Dec 2026). Read through `db`, so the deletion asks it inside
  * its own transaction.
  */
-async function clubsLeftToNobody(db: Seats, userId: string): Promise<{ soleOwnerOf: string[]; lastAdminOf: string[] }> {
-  const mine = await db.organizationMember.findMany({
-    where: { userId, role: { in: ["owner", "admin"] } },
-    select: { organizationId: true, role: true, organization: { select: { name: true } } },
-  });
-  const soleOwnerOf: string[] = [];
-  const lastAdminOf: string[] = [];
-  for (const seat of mine) {
-    const roles = (await db.organizationMember.findMany({ where: { organizationId: seat.organizationId }, select: { role: true } })).map((s) => s.role);
-    const v = mayChangeMembership({
-      actorRole: seat.role,
-      targetCurrentRole: seat.role,
-      targetNewRole: null,
-      commissionerCount: roles.filter((r) => r === "owner").length,
-      adminCount: roles.filter((r) => r === "admin").length,
-    });
-    if (!v.ok) (seat.role === "owner" ? soleOwnerOf : lastAdminOf).push(seat.organization.name || "your club");
-  }
-  return { soleOwnerOf, lastAdminOf };
+async function clubsLeftToNobody(db: Pick<Tx, "organizationMember">, userId: string): Promise<{ soleOwnerOf: string[]; lastAdminOf: string[] }> {
+  const blocked = await seatsLeftToNobody(db, userId);
+  return {
+    soleOwnerOf: blocked.filter((s) => s.role === "owner").map((s) => s.name),
+    lastAdminOf: blocked.filter((s) => s.role === "admin").map((s) => s.name),
+  };
+}
+
+/**
+ * The clubs this person is the ONLY owner of — the ones their leaving would
+ * strand. Named, so the refusal can say which. Asked of the one rule, never
+ * counted here (security gate on #1472, owed item 3).
+ */
+export async function soleOwnedClubs(userId: string): Promise<string[]> {
+  return (await clubsLeftToNobody(prisma, userId)).soleOwnerOf;
 }
 
 /** The legacy clubs with no Commissioner whose only Admin this person is (see `clubsLeftToNobody`). */
