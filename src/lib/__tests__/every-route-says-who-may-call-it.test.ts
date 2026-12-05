@@ -68,6 +68,14 @@ function gateOf(h: Pick<Handler, "body" | "src">): Gate | null {
   if (sig >= 0) return { kind: "signature", at: sig };
   const staff = first(body, SESSION_GATES);
   if (staff >= 0) return { kind: "staff", at: staff };
+  // A person acting on their OWN rows (B47 part 4, the Turn off route): the player viewer asked for and
+  // REFUSED when there is none. Whose rows it may then touch is the route's own test's to prove
+  // (`turn-off-route.audit.test.ts`), as a staff gate's body is its own.
+  const viewer = body.indexOf("getPlayerViewer(");
+  if (viewer >= 0) {
+    const refuse = body.slice(viewer).search(REFUSAL);
+    if (refuse >= 0) return { kind: "player viewer", at: viewer + refuse };
+  }
   // A session whose role is compared and refused, in that order.
   const session = body.indexOf("getSession(");
   if (session >= 0) {
@@ -188,5 +196,17 @@ describe("who may call an API route", () => {
       "export async function GET() { return 1; }\nexport async function POST(r: Request) { await verifySignedEvent({}); }",
     );
     expect(two.map((h) => verdictOf(h) === null)).toEqual([false, true]);
+    // a player viewer asked for and never refused is no gate
+    expect(v("export async function POST() { const viewer = await getPlayerViewer(); return Response.json({ ok: !!viewer }); }")).not.toBeNull();
+    // a player viewer refused only after the database was read
+    expect(
+      v('export async function POST() {\n  const viewer = await getPlayerViewer();\n  await prisma.pushSubscription.deleteMany({});\n  if (!viewer) return Response.json({}, { status: 401 });\n}'),
+    ).toMatch(/before/);
+    // the right shape: the viewer refused with a 401, then the work (the Turn off route)
+    expect(v('export async function POST() {\n  const viewer = await getPlayerViewer();\n  if (!viewer) return Response.json({ ok: false }, { status: 401 });\n  return Response.json(await prisma.pushSubscription.deleteMany({}));\n}')).toBeNull();
+  });
+
+  it("CONTROL: the Turn off route is held by the player-viewer gate (B47 part 4)", () => {
+    expect(byFile("src/app/api/push/turn-off/route.ts").map((h) => `${h.method} ${gateOf(h)?.kind}`)).toEqual(["POST player viewer"]);
   });
 });

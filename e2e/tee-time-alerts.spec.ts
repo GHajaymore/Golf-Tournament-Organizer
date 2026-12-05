@@ -8,7 +8,8 @@ import { watchPageErrors } from "./page-errors";
  * The card on Today ("Get tee-time alerts") is how a member opts a phone in to web push.
  * Pressing it asks the browser for permission, asks the SERVER for its public key
  * (`getVapidPublicKey`), has the browser subscribe, and hands the subscription back to be kept
- * (`savePushSubscription`); "Turn off" asks the server to forget it (`removePushSubscription`).
+ * (`savePushSubscription`); "Turn off" asks the server to forget it (`removePushSubscription`, through
+ * the Turn off route `/api/push/turn-off`, a fetch the browser can cancel: B47 part 4).
  * None of the three was pressed by any browser test, because a test browser has no push service.
  *
  *   before                 the card is offered; nothing is kept for this address
@@ -128,7 +129,8 @@ test("a member turns tee-time alerts on from Today, and off again: the server ke
       await test.step("Turn off: the card is offered again and the row is gone", async () => {
         const off = page.getByRole("button", { name: "Turn off" });
         await centre(off);
-        const next = answered();
+        // Turn off asks the Turn off route, a plain fetch the browser can cancel (B47 part 4), not a server action.
+        const next = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/push/turn-off", { timeout: 60_000 });
         await off.click();
         await next;
         await expect(page.getByText("Get tee-time alerts"), "pressing Turn off did not offer alerts again").toBeVisible({ timeout: 30_000 });

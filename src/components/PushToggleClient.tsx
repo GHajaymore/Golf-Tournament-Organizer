@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
-import { getVapidPublicKey, savePushSubscription, removePushSubscription } from "@/app/actions/push";
+import { getVapidPublicKey, savePushSubscription } from "@/app/actions/push";
 import { deviceFrom, endpointFingerprint, pushToggleState, pushUnavailableWords } from "@/lib/domain/push-device";
 import {
   pushRegistration,
@@ -160,7 +160,9 @@ export function PushToggleClient({
       // answers 410 for it from then on, so every row on this phone is deleted at the next notice.
       // THIS PHONE stops, and a refusal is said after.
       if (sub) {
-        const { stopped, error: refused } = await turnOffThisBrowser(sub, removePushSubscription);
+        // Through the Turn off route, which the browser can cancel: a server action could not be, and a
+        // retry (or any later press) queued behind a silent one (B47 part 4, `forgetThroughRoute`).
+        const { stopped, error: refused } = await turnOffThisBrowser(sub);
         if (!stopped) {
           setError(refused || TURN_OFF_FAILED);
           return;

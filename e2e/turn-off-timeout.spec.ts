@@ -7,6 +7,8 @@ import { watchPageErrors } from "./page-errors";
  *
  * Turn off asks the server to forget the row, waits `FORGET_WAIT_MS` (6 s), asks once more (forgetting
  * is "delete my row", safe to repeat), then lets the browser go and says the server was not reached.
+ * The ask goes to the Turn off route (`/api/push/turn-off`), which the browser cancels on silence: the
+ * first build used the server action, and this spec measured its retry never leaving the browser.
  *
  *   before     alerts are on, the browser holds a subscription, the server holds the row (CONTROLS)
  *   the press  Turn off is pressed while every server answer to the press is held back for ever
@@ -108,11 +110,13 @@ test("a Turn off the server never answers is asked twice, lets the browser go, s
       });
 
       await test.step("Turn off while the server never answers", async () => {
-        // The press is held: never continued, never fulfilled, so the client's own limit decides.
+        // The press is held: never continued, never fulfilled, so the client's own limit decides. Held
+        // whichever way it is sent, the Turn off route or a server action, so a press that queues behind
+        // the first (React sends a client's server actions one at a time, CI run 47500643893) counts ONE.
         let heldPresses = 0;
         await page.route("**/*", async (route) => {
           const req = route.request();
-          if (req.method() === "POST" && "next-action" in req.headers()) {
+          if (req.method() === "POST" && (new URL(req.url()).pathname === "/api/push/turn-off" || "next-action" in req.headers())) {
             heldPresses += 1;
             return;
           }

@@ -107,10 +107,12 @@ test("a refused Turn off still lets the browser go, shows Off, and says why wher
       });
 
       await test.step("Turn off while the server answers with an error", async () => {
+        // Turn off asks the Turn off route (B47 part 4: a plain fetch the browser can cancel, not a server action).
         let refusedPresses = 0;
+        const isTurnOff = (url: string) => new URL(url).pathname === "/api/push/turn-off";
         await page.route("**/*", async (route) => {
           const req = route.request();
-          if (req.method() === "POST" && "next-action" in req.headers()) {
+          if (req.method() === "POST" && isTurnOff(req.url())) {
             refusedPresses += 1;
             await route.fulfill({ status: 500, contentType: "text/plain", body: "refused" });
             return;
@@ -119,10 +121,10 @@ test("a refused Turn off still lets the browser go, shows Off, and says why wher
         });
         const off = page.getByRole("button", { name: "Turn off" });
         await centre(off);
-        const next = answered();
+        const next = page.waitForResponse((r) => r.request().method() === "POST" && isTurnOff(r.url()), { timeout: 60_000 });
         await off.click();
         await next;
-        expect(refusedPresses, "CONTROL: the press was never made, or never reached the server action").toBeGreaterThanOrEqual(1);
+        expect(refusedPresses, "CONTROL: the press was never made, or never reached the Turn off route").toBeGreaterThanOrEqual(1);
 
         // 3 and 2: Off is shown (the card offers Turn on again) and the error sits inside it, in view.
         await expect(page.getByText("Get tee-time alerts"), "a refused Turn off left the switch reading On").toBeVisible({ timeout: 30_000 });
