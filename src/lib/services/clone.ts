@@ -95,6 +95,9 @@ export const CLONED_EVENT_FIELDS = [
    */
   "localeOverride",
   "currencyOverride",
+  // Where it is played (P25): a copy of an away tournament is the same tournament next year at the same venue, so it keeps the
+  // venue's clock. "" (played at the club) copies as "" and changes nothing.
+  "timeZone",
   // Carried, unlike registrationOpen/registrationApproval above. Those are
   // about the state a copy starts in; this is a standing decision about what
   // the club asks its members for. A society that runs a shotgun every year

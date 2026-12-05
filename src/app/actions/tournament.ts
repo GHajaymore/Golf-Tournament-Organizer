@@ -13,7 +13,7 @@ import {
 } from "@/lib/services/clone";
 import { copiedCalendar } from "@/lib/domain/copy-dates";
 import { organizationAccessFor } from "@/lib/services/org-access";
-import { clubToday } from "@/lib/domain/club-clock";
+import { clubToday, clubClockInWords, isTimeZone } from "@/lib/domain/club-clock";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER } from "@/lib/services/handicaps";
 import { revalidatePath } from "next/cache";
@@ -8693,4 +8693,34 @@ export async function setEventFormatting(
   // The layout resolves this once for the whole tree — see formattingForEvent.
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * WHERE THIS TOURNAMENT IS PLAYED, when that is not where the club is (P25, 2026-12-05): the venue's clock.
+ *
+ * An away tournament keeps the venue's day and wall clock — its tee times are times at the venue, so "has
+ * the group teed off" and "is Round 1 today" must read the clock on the first tee (`eventZone`). "" follows
+ * the club. Validated with `isTimeZone` on the way in (`Intl` THROWS on a zone it does not know, and a
+ * `"use server"` export is a public endpoint). Staff only, and not behind `assertUnlocked`: it is a clock,
+ * not the field or the format, and the moment it is noticed wrong is often the day of play.
+ *
+ * Answers with the clock on the venue's wall, so the screen can show the one thing that reveals a wrong
+ * choice: the time.
+ */
+export async function setEventTimeZone(timeZone: string): Promise<{ ok: boolean; error?: string; clock?: string }> {
+  const eventId = await requireAdminEvent();
+
+  const zone = typeof timeZone === "string" ? timeZone.trim() : "";
+  if (zone && !isTimeZone(zone)) {
+    return { ok: false, error: "Pick a time zone from the list, or leave it following the club." };
+  }
+
+  const saved = await prisma.event.update({
+    where: { id: eventId },
+    data: { timeZone: zone },
+    select: { organization: { select: { locale: true } } },
+  });
+  // Every screen that asks what day it is reads this, so the whole tree re-renders.
+  revalidatePath("/", "layout");
+  return { ok: true, clock: clubClockInWords(zone, saved.organization?.locale ?? "") };
 }

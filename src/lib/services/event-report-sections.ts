@@ -24,7 +24,7 @@ import { sharedBallRound } from "../domain/shared-ball";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { parseDeadlineIso } from "../deadline";
 import { entriesOpen } from "../registration";
-import { clubDay } from "../domain/club-clock";
+import { clubDay, eventZone } from "../domain/club-clock";
 import { isManualFormat, needsTeams } from "../formats";
 import { roundIsStroke } from "../stage-types";
 import { listWords } from "../domain/final-report";
@@ -589,6 +589,7 @@ export async function comingUpFor(state: EventState, audience: ReportAudience): 
         registrationOverride: true,
         registrationOpen: true,
         startOn: true,
+        timeZone: true,
         organization: { select: { timeZone: true } },
         _count: { select: { players: { where: { status: "confirmed" } } } },
       },
@@ -602,7 +603,7 @@ export async function comingUpFor(state: EventState, audience: ReportAudience): 
         capacity: e.capacity,
         confirmedCount: e._count.players,
         override: e.registrationOverride,
-        now: clubDay(e.organization?.timeZone),
+        now: clubDay(eventZone(e)),
         locale,
       });
       // One line a tournament: the day entries close, and the day it is played.

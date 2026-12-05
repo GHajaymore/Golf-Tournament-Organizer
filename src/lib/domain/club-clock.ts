@@ -43,6 +43,21 @@ export function isTimeZone(value: string | null | undefined): value is string {
   }
 }
 
+/**
+ * THE CLOCK A TOURNAMENT IS PLAYED BY (P25, 2026-12-05): the venue's, when the organizer said it is played in
+ * another zone (`Event.timeZone`), otherwise the club's (`Organization.timeZone`), otherwise "" (the server's day).
+ * The tournament's day is the venue's: a tee time is a time at the VENUE (Rule 5.3a, the starting time the
+ * Committee sets), so "has the group teed off" and "is Saturday's round today" are asked of the clock on the first
+ * tee, not of the club that runs the event. A stored value that is not a zone falls through to the club's, as an
+ * unusable locale does. Club-level things (a calendar header, an archive's "until") stay on the club's zone.
+ *
+ * Pure, so the deploy window can ask it without a service; `zoneOfEvent` in `services/club-clock.ts` is the reader.
+ */
+export function eventZone(event: { timeZone?: string | null; organization?: { timeZone?: string | null } | null }): string {
+  if (isTimeZone(event.timeZone)) return event.timeZone;
+  return event.organization?.timeZone ?? "";
+}
+
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** This machine's own day — what every club had before it could say where it is. */

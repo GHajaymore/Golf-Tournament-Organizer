@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { deployWindowFor, type DeployWindow } from "@/lib/domain/deploy-window";
-import { clubToday } from "@/lib/domain/club-clock";
+import { clubToday, eventZone } from "@/lib/domain/club-clock";
 import { launchState } from "@/lib/services/signins-switch";
 import { signInAllowList } from "@/lib/sign-in-gate";
 import { isOwner } from "@/lib/owner";
@@ -43,6 +43,7 @@ export async function currentDeployWindow(at: Date = new Date()): Promise<Deploy
         organizationId: true,
         startOn: true,
         endOn: true,
+        timeZone: true,
         organization: { select: { timeZone: true } },
         stages: { where: { playedOn: { in: days } }, select: { playedOn: true } },
       },
@@ -55,7 +56,7 @@ export async function currentDeployWindow(at: Date = new Date()): Promise<Deploy
     clubs.map((c) => c.timeZone),
     events.map((e) => ({
       clubId: e.organizationId,
-      timeZone: e.organization.timeZone,
+      timeZone: eventZone(e),
       startOn: e.startOn,
       endOn: e.endOn,
       playedOn: e.stages.map((s) => s.playedOn),

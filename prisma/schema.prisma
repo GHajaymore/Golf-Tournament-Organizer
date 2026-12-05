@@ -1071,6 +1071,16 @@ model Event {
   localeOverride    String  @default("")
   currencyOverride  String  @default("")
   /**
+   * WHERE THIS TOURNAMENT IS PLAYED, as an IANA zone ("Europe/London"), or ""
+   * for the club's own (P25, 2026-12-05). An away tournament keeps the VENUE's
+   * clock: its day, its tee times and "has the group teed off" are read there,
+   * not at the club that runs it. Resolved in one place, `eventZone`
+   * (`domain/club-clock.ts`); a value that is not a zone falls through to the
+   * club's, as an unusable locale does. Set by `setEventTimeZone`, which
+   * refuses a non-zone with `isTimeZone`.
+   */
+  timeZone          String  @default("")
+  /**
    * WHEN IT IS PLAYED, as calendar dates — `yyyy-mm-dd`, or "" where the club
    * has not said yet. The same shape as `Stage.playedOn`, so every date in the
    * app is one kind of thing.

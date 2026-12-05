@@ -8,6 +8,7 @@ import { cardsByFrom, parsePrintLog, signsByFrom, withPrinted } from "@/lib/doma
 import { formattingForEvent } from "@/lib/services/organization";
 import { requestOrigin } from "@/lib/request-origin";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
+import { eventZone } from "@/lib/domain/club-clock";
 
 export type RecordPrintedResult =
   /** `recorded: false` — an archived tournament: printed, and nothing written (no stamps). */
@@ -88,9 +89,9 @@ export async function recordPrinted(
   const { locale } = await formattingForEvent(session.eventId);
   const event = await prisma.event.findUnique({
     where: { id: session.eventId },
-    select: { organization: { select: { timeZone: true } } },
+    select: { timeZone: true, organization: { select: { timeZone: true } } },
   });
-  const words = stampWords(now, locale, event?.organization?.timeZone ?? "");
+  const words = stampWords(now, locale, event ? eventZone(event) : "");
   const stamps: Record<string, { words: string; version: number }> = {};
   for (const s of printed) stamps[s.key] = { words, version: log.sheets[s.key].version };
   revalidatePath("/print");
