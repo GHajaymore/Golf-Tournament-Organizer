@@ -348,6 +348,9 @@ export const FULL_ONLY = [
   "e2e/a-tie-at-the-cut.spec.ts",
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",
+  // R15, the all-keys sweep: every redesigned screen and moved door with all fifteen keys shown, as the Organizer, the
+  // Assistant and a Player, at 393 and 1280 on both grounds (the console's whole shell: shared ground; 320 is X1's).
+  "e2e/all-keys-sweep.spec.ts",
   "e2e/an-address-is-proved.spec.ts",
   // An archived tournament's console, read-only in one place: the layout's wrapper, on every screen.
   "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts",
