@@ -68,7 +68,7 @@ import { ensurePass, rotatePass, revokePass } from "@/lib/services/player-link";
 import { getGuestSession, setGuestCookie } from "@/lib/guest-auth";
 import { savePushSubscription, removePushSubscription } from "@/app/actions/push";
 import { forgetThisPhone } from "@/app/actions/player-link";
-import { sendPushTo, noticesOffAmong, pushFingerprintsForViewer, pushDeviceBudgetKey, GUEST_PUSH_ROWS } from "@/lib/services/push";
+import { sendPushTo, noticesOffAmong, pushFingerprintsForViewer, pushDeviceBudgetKey, GUEST_PUSH_ROWS, dropGuestRowsAsRead } from "@/lib/services/push";
 import { clearRateLimit } from "@/lib/rate-limit";
 import { getPlayerViewer } from "@/lib/player-viewer";
 import { endpointFingerprint, pushToggleState } from "@/lib/domain/push-device";
@@ -322,6 +322,30 @@ describe("a guest's notices die with their link", () => {
     expect(other.ok, "every guest link shares one budget: one link spent it for all").toBe(true);
     expect(await removePushSubscription(`${phone}-other`)).toEqual({ ok: true });
     await prisma.playerPassPush.deleteMany({ where: { endpoint: { startsWith: phone } } });
+  });
+
+  it("#1404 gate C1: a link's trim deletes only what it read: never a phone turned on again in between, never another pass's row", async () => {
+    const phone = `https://push.example.invalid/${MARK}-race`;
+    const passOf = async (playerId: string) => (await prisma.playerPass.findUniqueOrThrow({ where: { playerId }, select: { id: true } })).id;
+    const asRead = async () => {
+      const r = await prisma.playerPassPush.findFirstOrThrow({ where: { endpoint: phone }, select: { id: true, createdAt: true } });
+      return [{ id: r.id, createdAt: r.createdAt }];
+    };
+    jar.clear();
+    await holdLink(quietGuest);
+    expect((await savePushSubscription({ endpoint: phone, keys: KEYS })).ok).toBe(true);
+    // The trim read this row as the oldest; before its delete, the guest turned that phone on again.
+    const stale = await asRead();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await savePushSubscription({ endpoint: phone, keys: KEYS })).ok).toBe(true);
+    await dropGuestRowsAsRead(await passOf(quietGuest), stale);
+    expect(await prisma.playerPassPush.count({ where: { endpoint: phone } }), "the trim deleted the phone just turned on again").toBe(1);
+    // Another pass's trim never reaches this pass's row, even holding its id and instant.
+    await dropGuestRowsAsRead(await passOf(guest), await asRead());
+    expect(await prisma.playerPassPush.count({ where: { endpoint: phone } }), "one link's trim deleted another link's phone").toBe(1);
+    // CONTROL: unchanged since the read, and this pass's: it goes.
+    await dropGuestRowsAsRead(await passOf(quietGuest), await asRead());
+    expect(await prisma.playerPassPush.count({ where: { endpoint: phone } })).toBe(0);
   });
 
   it("A11: a push payload is a code-free notice that opens Today", async () => {

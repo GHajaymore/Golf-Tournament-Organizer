@@ -254,9 +254,35 @@ export async function fileGuestPush(
     where: { passId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: GUEST_PUSH_ROWS,
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
-  if (beyond.length) await prisma.playerPassPush.deleteMany({ where: { id: { in: beyond.map((r) => r.id) } } });
+  await dropGuestRowsAsRead(passId, beyond);
+}
+
+/**
+ * THE TRIM DELETES ONLY WHAT IT READ (B58, the #1404 security gate C1). Between
+ * the read of the rows past the cap and the delete, a second save can land: the
+ * same phone turned on again moves its `createdAt` to now, so it is the NEWEST
+ * row, and deleting it by id alone would drop the phone just turned on, with
+ * nothing on the screen to say so. So a row goes only if it is still this
+ * owner's AND its `createdAt` is the one read. Exported for the audit test,
+ * which hands it a stale list (a race cannot be timed in a test).
+ */
+export async function dropGuestRowsAsRead(passId: string, read: { id: string; createdAt: Date }[]): Promise<void> {
+  if (!passId || read.length === 0) return;
+  await prisma.playerPassPush.deleteMany({ where: { passId, OR: read.map((r) => ({ id: r.id, createdAt: r.createdAt })) } });
+}
+
+/**
+ * The account's trim, the same way (C1): still this ADDRESS's and unchanged
+ * since the read. An account adds a second race a guest cannot have: another
+ * account may take the endpoint's row over in between (the handed-on phone,
+ * R-2), and this address's trim must never delete the other address's row.
+ */
+export async function dropAccountRowsAsRead(email: string, read: { id: string; createdAt: Date }[]): Promise<void> {
+  const who = email.trim().toLowerCase();
+  if (!who || read.length === 0) return;
+  await prisma.pushSubscription.deleteMany({ where: { email: who, OR: read.map((r) => ({ id: r.id, createdAt: r.createdAt })) } });
 }
 
 /**
@@ -283,9 +309,9 @@ export async function fileAccountPush(email: string, sub: { endpoint: string; p2
     where: { email: who },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: ACCOUNT_PUSH_ROWS,
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
-  if (beyond.length) await prisma.pushSubscription.deleteMany({ where: { id: { in: beyond.map((r) => r.id) } } });
+  await dropAccountRowsAsRead(who, beyond);
 }
 
 /**

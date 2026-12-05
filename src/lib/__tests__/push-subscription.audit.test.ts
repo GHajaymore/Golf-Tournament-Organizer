@@ -35,7 +35,7 @@ vi.mock("@/lib/auth", async (importOriginal) => ({ ...(await importOriginal<type
 
 const { savePushSubscription, removePushSubscription } = await import("@/app/actions/push");
 const { clearRateLimit } = await import("@/lib/rate-limit");
-const { pushDeviceBudgetKey, ACCOUNT_PUSH_ROWS } = await import("@/lib/services/push");
+const { pushDeviceBudgetKey, ACCOUNT_PUSH_ROWS, dropAccountRowsAsRead } = await import("@/lib/services/push");
 /** Each test starts with a full budget (the counters outlive a run); the budget test spends it on purpose. */
 const freshBudget = (email: string) => clearRateLimit("push-device", pushDeviceBudgetKey({ email, guest: null }));
 
@@ -154,6 +154,34 @@ describe("a member's push subscription", () => {
     session = sess(ANN);
     expect((await removePushSubscription(E1)).ok).toBe(true);
     expect((await rowFor(E1))?.email).toBe(BEA.toLowerCase());
+  });
+
+  it("the trim deletes only what it read: never a row another account took over, never a phone just turned on again (#1404 gate C1)", async () => {
+    const asRead = async (endpoint: string) => {
+      const r = await prisma.pushSubscription.findUniqueOrThrow({ where: { endpoint }, select: { id: true, createdAt: true } });
+      return [{ id: r.id, createdAt: r.createdAt }];
+    };
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+    // (b) Bea's trim read her row on E1 as past her cap; before its delete, Ann took the phone over (R-2).
+    session = sess(BEA);
+    await savePushSubscription({ endpoint: E1, keys: { p256dh: "k", auth: "a" } });
+    const staleBea = await asRead(E1);
+    await tick();
+    session = sess(ANN);
+    await savePushSubscription({ endpoint: E1, keys: { p256dh: "k2", auth: "a2" } });
+    await dropAccountRowsAsRead(BEA, staleBea);
+    expect((await rowFor(E1))?.email, "one address's trim deleted the row another account took over").toBe(ANN.toLowerCase());
+    // (a) Ann's trim read her row on E2 as her oldest; before its delete, she turned that phone on again.
+    await savePushSubscription({ endpoint: E2, keys: { p256dh: "k", auth: "a" } });
+    const staleAnn = await asRead(E2);
+    await tick();
+    await freshBudget(ANN);
+    await savePushSubscription({ endpoint: E2, keys: { p256dh: "k", auth: "a" } });
+    await dropAccountRowsAsRead(ANN, staleAnn);
+    expect(await rowFor(E2), "the trim deleted the phone just turned on again").not.toBeNull();
+    // CONTROL: a row unchanged since the read, still this address's, does go.
+    await dropAccountRowsAsRead(ANN, await asRead(E2));
+    expect(await rowFor(E2)).toBeNull();
   });
 
   it("refuses save and remove when nobody is signed in", async () => {
