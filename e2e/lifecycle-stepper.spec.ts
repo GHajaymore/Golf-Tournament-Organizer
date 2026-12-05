@@ -132,6 +132,25 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await expect(page.getByRole("heading", { level: 1, name: "Score entry" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Where this tournament is" }).getByRole("link")).toHaveCount(0);
 
+    // THE SAME COUNT, NAMED (B08): the home's "4 of 6 cards in" opens on a list of who has returned a card and who has
+    // not. Of the two without a signed card one has nine holes typed (from paper or a phone, the list does not say which)
+    // and one has nothing; the typed one is "being written", never "late".
+    const [typed, silent] = await prisma.player.findMany({
+      where: { id: { in: f.playerIds.slice(4) } },
+      select: { id: true, name: true },
+      orderBy: { id: "asc" },
+    });
+    await prisma.scorecard.create({
+      data: { eventId: f.eventId, stageId: r1, playerId: typed.id, strokes: JSON.stringify([...new Array(9).fill(5), ...new Array(9).fill(null)]), status: "entered" },
+    });
+    await page.goto("/entry?stepper=1");
+    const lists = page.locator("[data-cards-returned]");
+    await expect(lists).toContainText("4 of 6 cards returned");
+    await expect(lists.locator("[data-cards-not-returned] li")).toHaveCount(2);
+    await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: typed.name })).toContainText("9 holes in, not signed yet");
+    await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: silent.name })).toContainText("No card yet");
+    await prisma.scorecard.deleteMany({ where: { stageId: r1, playerId: typed.id } });
+
     // EVERY CARD IN, ROUND OPEN: Close Round 1, which opens that round.
     for (const playerId of f.playerIds.slice(4)) {
       await prisma.scorecard.create({
