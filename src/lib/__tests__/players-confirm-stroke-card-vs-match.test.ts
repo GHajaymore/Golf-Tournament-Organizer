@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { cardStanding } from "@/lib/domain/card-approval";
+import { cardIsFinal } from "@/lib/domain/cut-ready";
 import { effectiveScoreStatus } from "@/lib/services/tournament";
 import { allowsAutoConfirm, cleanSettings, SCORE_APPROVAL_HELP } from "@/lib/tournament-settings";
 
@@ -81,6 +82,24 @@ describe("a STROKE card under player confirmation: final once its own player has
 
   it("an unsigned card is not final under player confirmation either", () => {
     expect(cardStanding("pending", !allowsAutoConfirm(players), true).tone).toBe("waiting");
+  });
+});
+
+describe("what the cut and the results count as final (cardIsFinal)", () => {
+  it("a stroke card is final once its own player has signed it, under player confirmation", () => {
+    expect(cardIsFinal("certified", !allowsAutoConfirm(players))).toBe(true);
+  });
+
+  it("a match card is not final inside 24 hours: it is still pending, and so is no result", () => {
+    vi.useFakeTimers({ now: new Date("2026-06-13T12:00:00Z") });
+    const inside = effectiveScoreStatus(matchScored(23), allowsAutoConfirm(players));
+    expect(inside).toBe("pending");
+    expect(cardIsFinal(inside, !allowsAutoConfirm(players))).toBe(false);
+  });
+
+  it("CONTROL: the same signed stroke card under staff approval is not final until approved", () => {
+    expect(cardIsFinal("certified", !allowsAutoConfirm(staff))).toBe(false);
+    expect(cardIsFinal("approved", !allowsAutoConfirm(staff))).toBe(true);
   });
 });
 
