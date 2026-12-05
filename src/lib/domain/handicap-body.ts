@@ -83,12 +83,13 @@ export function defaultHandicapBody(country: string | null | undefined): Handica
   return pick("national");
 }
 
+const NATIONS = ["england", "scotland", "wales", "northern ireland"];
+
 /** A club in the UK that has not said WHICH nation: "United Kingdom", "GB", "Great Britain", "UK". */
 export function ukNationUnsaid(country: string | null | undefined): boolean {
   const raw = (country ?? "").trim().toLowerCase();
   return (raw === "uk" || countryCode(country ?? "") === "GB") && !NATIONS.includes(raw);
 }
-const NATIONS = ["england", "scotland", "wales", "northern ireland"];
 
 /**
  * THE BODY THIS CLUB IS ON — the one question every screen and action asks,
