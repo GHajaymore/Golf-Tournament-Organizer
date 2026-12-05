@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { cutRuleOf } from "@/lib/domain/cut-ready";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A ROUND'S CUT SETTINGS ARE READ IN ONE PLACE: `cutRuleOf`.
@@ -45,7 +45,7 @@ describe("a round's cut settings", () => {
     expect(READS.test("const rule = cutRuleOf(next);")).toBe(false);
   });
 
-  it("are read nowhere else", () => {
+  it("are read nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const strays = sources("src").filter((f) => !f.endsWith("domain/cut-ready.ts") && READS.test(readSource(f)));
     expect(strays, "read a round's cut with cutRuleOf(round)").toEqual([]);
   });

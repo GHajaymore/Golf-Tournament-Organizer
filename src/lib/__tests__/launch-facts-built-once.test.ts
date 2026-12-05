@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { setupFlow } from "../domain/setup-flow";
 import { setupFactsOf, tournamentStatus } from "../domain/tournament-status";
 import { screenName } from "../nav";
@@ -56,7 +56,7 @@ describe("one builder of the launch facts", () => {
     expect(buildsLaunchFacts("// asks launchRefusal( through launchCheckFor\nconst x = 1;")).toBe(false);
   });
 
-  it("no file but the gate and the builder calls launchRefusal or builds LaunchFacts", () => {
+  it("no file but the gate and the builder calls launchRefusal or builds LaunchFacts", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const copies = files.filter((f) => !ALLOWED.has(f) && buildsLaunchFacts(readSource(f)));
     expect(copies, "a second builder of the launch facts").toEqual([]);
   });

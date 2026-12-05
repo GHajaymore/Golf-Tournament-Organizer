@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { ACCENT_PRESETS, FAIRWAY, SECONDARY_PRESETS, THEME_PAIRS, hexToHsl, themeScale, DARK_GROUND, LIGHT_GROUND } from "../themes";
@@ -131,7 +132,7 @@ describe("no colour in the product sits in the deep blue-leaning green band", ()
     }
   });
 
-  it("holds for every colour written in the source", () => {
+  it("holds for every colour written in the source", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found: string[] = [];
     let files = 0;
     for (const root of ["src", "scripts", "public"]) {

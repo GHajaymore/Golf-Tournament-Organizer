@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * MONEY IS WORKED OUT IN THE MONEY MODULE, AND IT IS NEVER MOVED (foundation
@@ -79,7 +79,7 @@ describe("the arithmetic of a pot is in the money module", () => {
     expect(FILES.filter((f) => MONEY_MODULE.has(f)).length).toBe(MONEY_MODULE.size);
   });
 
-  it("no pot is multiplied out, or money divided by a head count, outside it", () => {
+  it("no pot is multiplied out, or money divided by a head count, outside it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const strays = FILES.filter((f) => !MONEY_MODULE.has(f) && !(f in ALLOWED)).filter((f) => {
       const src = readSource(f);
       return POT_BY_HAND.test(src) || DIVIDED_BY_HAND.test(src);

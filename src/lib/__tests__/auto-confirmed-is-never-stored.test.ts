@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * "AUTO-CONFIRMED" IS WORKED OUT, NEVER STORED.
@@ -33,7 +33,7 @@ describe("the auto-confirmed status", () => {
     expect(WRITTEN.test('    data: { scoreStatus: "auto-confirmed" },')).toBe(true);
   });
 
-  it("is never compared with the stored column, and never written into it", () => {
+  it("is never compared with the stored column, and never written into it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = sources("src");
     expect(files.length).toBeGreaterThan(400);
     const asked = files.filter((f) => COLUMN_ASKED.test(readSource(f)));

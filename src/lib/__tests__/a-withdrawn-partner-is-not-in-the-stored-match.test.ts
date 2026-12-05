@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { sideHandicapFromPartners } from "@/lib/services/teams";
 import { courseHandicapExact } from "@/lib/domain/handicap";
 
@@ -127,7 +127,7 @@ describe("one function prices a side, and a sweep refuses a second", () => {
     expect(callsOf(sample)).toEqual(["sideHandicapFromPartners", "recomputeTeamMatch"]);
   });
 
-  it("every call of sidePlayingHandicap in the app is inside sideHandicapFromPartners", () => {
+  it("every call of sidePlayingHandicap in the app is inside sideHandicapFromPartners", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = files.flatMap((f) => callsOf(readSource(f)).map((fn) => `${f}: ${fn}`));
     expect(found).toEqual(["src/lib/services/teams.ts: sideHandicapFromPartners"]);
   });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * EVERY NEW EVENT SAYS WHAT IT STARTS WITH (redesign 2.4).
@@ -58,7 +58,7 @@ export function eventBaseBlock(src: string): { start: number; end: number; block
 }
 
 describe("every Event create says what a new event starts with", () => {
-  it("each create spreads newEventDefaults (or the demo's eventBase)", () => {
+  it("each create spreads newEventDefaults (or the demo's eventBase)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const missing: string[] = [];
     let seen = 0;
     for (const f of filesUnder("src")) {

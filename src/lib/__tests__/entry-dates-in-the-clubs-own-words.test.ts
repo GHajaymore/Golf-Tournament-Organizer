@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { entryDatesOf, registrationStatus } from "@/lib/registration";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * AN ENTRY DEADLINE IS WRITTEN THE WAY THE CLUB WRITES A DATE.
@@ -65,7 +65,7 @@ describe("every formatDeadline call passes a locale", () => {
     expect(bare.test("closes ${formatDeadline(regDeadline, locale)}")).toBe(false);
   });
 
-  it("finds none in the source", () => {
+  it("finds none in the source", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = files
       .map((f) => relative(process.cwd(), f).split("\\").join("/"))
       .filter((rel) => bare.test(readSource(rel)));
