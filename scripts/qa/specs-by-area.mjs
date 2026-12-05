@@ -201,6 +201,8 @@ export const AREAS = {
       "e2e/day-of-field-changes.spec.ts",
       // B174: the flight picker on Entries names each flight's tees.
       "e2e/entries-flight-tees.spec.ts",
+      // B166: the staff handicap box's blur refusal waits for the press that left it.
+      "e2e/a-staff-handicap-refusal-waits-for-the-press.spec.ts",
       // State machine PR 7a (J12): a late entrant after the draw — a round robin's needs a flight, a knockout's is a reserve.
       "e2e/field-changes-after-the-draw.spec.ts",
       "e2e/entry-needs-approval.spec.ts",
