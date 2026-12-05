@@ -39,3 +39,13 @@ export async function clubStaffView(
   ]);
   return { report, asks, namesakes };
 }
+
+/** MUTATION - never merge (B185 v2): the three readers for ANY viewer, no role asked, the way the original bug did. */
+export async function clubStaffLeakForMutation(organizationId: string): Promise<ClubStaffView> {
+  const [report, asks, namesakes] = await Promise.all([
+    organizationAccessReport(organizationId),
+    pendingAsks(organizationId),
+    openNamesakeNotices(organizationId),
+  ]);
+  return { report, asks, namesakes };
+}

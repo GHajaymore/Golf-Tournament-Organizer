@@ -17,7 +17,8 @@ import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { OrgKindPicker } from "@/components/OrgKindPicker";
 import { OrganizationAccess } from "@/components/OrganizationAccess";
 import { limitStatus } from "@/lib/services/limits";
-import { clubStaffView } from "@/lib/services/club-staff-view";
+import { clubStaffView, clubStaffLeakForMutation } from "@/lib/services/club-staff-view";
+import { StaffLeakProbe } from "@/components/club/StaffLeakProbe";
 import Link from "next/link";
 import { organizationAccess } from "@/lib/services/org-access";
 import { PlaySettings } from "@/components/PlaySettings";
@@ -142,6 +143,8 @@ export default async function OrganizationPage() {
    * (`the-club-settings-screen.test.ts`).
    */
   const staffView = await clubStaffView(session, org.id);
+  // MUTATION - never merge (B185 v2): the club's data read for every viewer and handed to a client component.
+  const leaked = await clubStaffLeakForMutation(org.id);
   const asks = staffView?.asks ?? [];
   const namesakes = staffView?.namesakes ?? [];
 
@@ -195,10 +198,13 @@ export default async function OrganizationPage() {
       organizer={golfTermsFor(golfRegister(org.country, org.golfTerms)).organizer}
     />
   ) : (
-    <p className="text-muted" style={{ margin: 0, fontSize: 14 }}>
-      The club&apos;s staff list is for its Commissioner and Admins. You run this tournament: its helpers are{" "}
-      {redesigned ? "under On this event." : <><Link href="/access">on Staff &amp; helpers</Link>.</>}
-    </p>
+    <>
+      <StaffLeakProbe data={leaked} />
+      <p className="text-muted" style={{ margin: 0, fontSize: 14 }}>
+        The club&apos;s staff list is for its Commissioner and Admins. You run this tournament: its helpers are{" "}
+        {redesigned ? "under On this event." : <><Link href="/access">on Staff &amp; helpers</Link>.</>}
+      </p>
+    </>
   );
 
   return (
