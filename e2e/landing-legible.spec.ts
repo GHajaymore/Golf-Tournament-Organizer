@@ -151,7 +151,7 @@ async function unreadableText(page: Page): Promise<Unreadable[]> {
     out.push(...(await gradeSlice(page, painted, bare, top, 3000)));
     if (top + 3000 >= height) break;
     // scrollY can be fractional while scrollHeight is rounded (Firefox 159: 27947.816 + 3000 < 30948), so the sum
-    // above never fires. A browser that stopped short of `want` is at the bottom: this slice was the last.
+    // above never fires. (Workaround: re-test when Playwright reaches 1.66; playwright-workarounds-tripwire.test.ts.) A browser that stopped short of `want` is at the bottom: this slice was the last.
     if (top < want - 1) break;
     if (want > height + 3000) throw new Error(`landing-legible: scrolled to ${want}, past a page ${height}px tall, and never reached the end`);
   }
