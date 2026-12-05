@@ -106,7 +106,7 @@ export async function suspendPlay(note: string): Promise<{ ok: boolean; error?: 
   if (!event) return { ok: false, error: "Tournament not found." };
   const why = cleanSuspendNote(note);
   const claimed = await prisma.event.updateMany({
-    where: { id: eventId, playSuspendedAt: null },
+    where: { id: eventId },
     data: { playSuspendedAt: new Date(), playSuspendedNote: why },
   });
   if (claimed.count === 0) {
