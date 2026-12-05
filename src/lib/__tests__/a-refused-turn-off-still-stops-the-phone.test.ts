@@ -28,10 +28,11 @@ import {
 
 const ENDPOINT = "https://push.example.invalid/zz-refused-turn-off";
 const REFUSED = "Too many alert changes just now. Wait 12 minutes and try again.";
+const KEYS = { p256dh: "zz-key", auth: "zz-auth" };
 const never = <T>() => new Promise<T>(() => {});
 
 function phone(unsubscribe: () => Promise<boolean> = async () => true) {
-  return { endpoint: ENDPOINT, unsubscribe: vi.fn(unsubscribe) } as unknown as PushSubscription & { unsubscribe: ReturnType<typeof vi.fn> };
+  return { endpoint: ENDPOINT, toJSON: () => ({ endpoint: ENDPOINT, keys: KEYS }), unsubscribe: vi.fn(unsubscribe) } as unknown as PushSubscription & { unsubscribe: ReturnType<typeof vi.fn> };
 }
 
 /**
@@ -77,7 +78,7 @@ describe("Turn off stops this phone even when the server says no", () => {
     const sub = phone();
     const forget = vi.fn(async () => ({ ok: false, error: REFUSED }));
     const out = await turnOffThisBrowser(sub, forget);
-    expect(forget).toHaveBeenCalledWith(ENDPOINT, expect.any(AbortSignal), expect.any(Number));
+    expect(forget).toHaveBeenCalledWith(ENDPOINT, expect.any(AbortSignal), KEYS);
     expect(sub.unsubscribe, "a refused Turn off left the phone getting alerts").toHaveBeenCalledOnce();
     expect(out).toEqual({ stopped: true, error: REFUSED });
   });
@@ -205,7 +206,7 @@ describe("Turn off stops this phone even when the server says no", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(TURN_OFF_ROUTE);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({ endpoint: ENDPOINT, askedAt: expect.any(Number) });
+    expect(JSON.parse(String(init.body))).toEqual({ endpoint: ENDPOINT, keys: KEYS });
     expect(init.signal?.aborted, "the silent first ask was not cancelled").toBe(true);
   });
 

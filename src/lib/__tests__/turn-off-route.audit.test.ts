@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { pinTheLimiterClock } from "./limiter-clock";
 
@@ -31,10 +31,15 @@ const { POST } = await import("@/app/api/push/turn-off/route");
 const { savePushSubscription } = await import("@/app/actions/push");
 const { clearRateLimit } = await import("@/lib/rate-limit");
 const { pushDeviceBudgetKey } = await import("@/lib/services/push");
+const { turnOffThisBrowser } = await import("@/lib/push-client");
 const freshBudget = (email: string) => clearRateLimit("push-device", pushDeviceBudgetKey({ email, guest: null }));
 
 const E1 = `https://push.example.invalid/${TAG}-e1`;
 const E2 = `https://push.example.invalid/${TAG}-e2`;
+const E3 = `https://push.example.invalid/${TAG}-e3`;
+const K1 = { p256dh: "key1", auth: "auth1" };
+const K1B = { p256dh: "key1b", auth: "auth1b" };
+const K3 = { p256dh: "key3", auth: "auth3" };
 const ANN = `${TAG}.ann@example.invalid`;
 const BEA = `${TAG}.bea@example.invalid`;
 const SITE = "tourneyhq.example.invalid";
@@ -53,6 +58,25 @@ function press(body: unknown, origin = `https://${SITE}`, extra: Record<string, 
   );
 }
 
+/** A phone holding the subscription with these keys, as the browser hands it to Turn off. */
+function phoneOn(endpoint: string, keys: { p256dh: string; auth: string }) {
+  return { endpoint, toJSON: () => ({ endpoint, keys }), unsubscribe: async () => true } as unknown as PushSubscription;
+}
+
+/** The browser's fetch, delivered to the route as the same-site post it is; `first` runs before it lands (a late ask). */
+function routeFetch(first?: () => Promise<void>) {
+  return vi.fn(async (url: string, init: RequestInit) => {
+    await first?.();
+    return POST(
+      new Request(`https://${SITE}${url}`, {
+        method: init.method,
+        body: init.body,
+        headers: { ...(init.headers as Record<string, string>), origin: `https://${SITE}`, "x-forwarded-host": SITE, "sec-fetch-site": "same-origin" },
+      }),
+    );
+  });
+}
+
 beforeEach(async () => {
   await prisma.pushSubscription.deleteMany({ where: { endpoint: { contains: TAG } } });
   session = null;
@@ -60,9 +84,13 @@ beforeEach(async () => {
   await freshBudget(BEA);
   // Ann's two phones have alerts on.
   session = sess(ANN);
-  expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "key1", auth: "auth1" } })).ok).toBe(true);
+  expect((await savePushSubscription({ endpoint: E1, keys: K1 })).ok).toBe(true);
   expect((await savePushSubscription({ endpoint: E2, keys: { p256dh: "key2", auth: "auth2" } })).ok).toBe(true);
   session = null;
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 afterAll(async () => {
@@ -99,23 +127,56 @@ describe("POST /api/push/turn-off", () => {
     // No header at all (an old browser) is the existing behaviour, covered by every other test here.
   });
 
-  it("a late Turn off leaves the row a Turn on filed after the press, and still takes the one that was there", async () => {
+  /*
+   * WHICH SUBSCRIPTION A TURN OFF TAKES (B47 part 4 follow-up, the #1424 gate's F1). The phone sends the keys of the
+   * subscription it was pressed on, never its clock, and the delete takes that subscription's row only. These go
+   * through the REAL client (`turnOffThisBrowser` and `forgetThroughRoute`), with the browser's fetch delivered here.
+   */
+
+  it("(a) a phone whose clock runs 10 minutes behind the server still turns its alerts off: the row goes", async () => {
     session = sess(ANN);
-    // The real clock, as the row's `createdAt` is stamped (Date.now() is pinned for the limiter in this file).
-    const pressedAt = new Date().getTime() + 1;
-    await new Promise((r) => setTimeout(r, 30));
-    // The person pressed Turn on again; the browser reused the endpoint.
-    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "key1b", auth: "auth1b" } })).ok).toBe(true);
-    const late = await press({ endpoint: E1, askedAt: pressedAt });
-    expect(late.status).toBe(200);
+    // The phone's clock. The server's stamps read `new Date()`, which this does not move.
+    vi.spyOn(Date, "now").mockReturnValue(new Date().getTime() - 10 * 60_000);
+    vi.stubGlobal("fetch", routeFetch());
+    expect(await turnOffThisBrowser(phoneOn(E1, K1))).toEqual({ stopped: true, error: "" });
+    expect(await rowFor(E1), "a phone running behind was told Off while the server kept its subscription").toBeNull();
+    expect(await rowFor(E2), "Turn off on one phone took the other's row").not.toBeNull();
+  });
+
+  it("(b) a late Turn off leaves the subscription a Turn on made after the press", async () => {
+    session = sess(ANN);
+    // The first ask lands only after the person pressed Turn on again, and the browser reused the endpoint
+    // with the fresh keys every new subscription gets.
+    vi.stubGlobal(
+      "fetch",
+      routeFetch(async () => {
+        expect((await savePushSubscription({ endpoint: E1, keys: K1B })).ok).toBe(true);
+      }),
+    );
+    expect(await turnOffThisBrowser(phoneOn(E1, K1))).toEqual({ stopped: true, error: "" });
     const kept = await rowFor(E1);
-    expect(kept, "a late delete removed the subscription filed after the press").not.toBeNull();
-    expect(kept?.p256dh).toBe("key1b");
-    // Control: the same ask against the row that was there at the press takes it.
-    const row = await prisma.pushSubscription.findUniqueOrThrow({ where: { endpoint: E2 } });
-    const ok = await press({ endpoint: E2, askedAt: row.createdAt.getTime() + 5 });
-    expect(await ok.json()).toEqual({ ok: true });
-    expect(await rowFor(E2), "a Turn off carrying its press time no longer deletes the row that was there").toBeNull();
+    expect(kept, "a late delete removed the subscription made after the press").not.toBeNull();
+    expect(kept?.p256dh).toBe(K1B.p256dh);
+    expect(await rowFor(E2)).not.toBeNull();
+  });
+
+  it("(c) another player's row is never touched, even by a caller naming its endpoint AND its keys", async () => {
+    session = sess(BEA);
+    expect((await savePushSubscription({ endpoint: E3, keys: K3 })).ok).toBe(true);
+    const res = await press({ endpoint: E1, keys: K1 });
+    expect(await res.json()).toEqual({ ok: true });
+    expect(await rowFor(E1), "a caller's keys widened the delete to somebody else's row").not.toBeNull();
+    // Control: the same caller's own Turn off, with her own keys, takes her own row.
+    await press({ endpoint: E3, keys: K3 });
+    expect(await rowFor(E3), "CONTROL: the caller's own Turn off with its keys deleted nothing").toBeNull();
+  });
+
+  it("keys that are not the browser's shape are not keys: the press is the old rule, the caller's own row on that endpoint", async () => {
+    session = sess(ANN);
+    await press({ endpoint: E1, keys: { p256dh: 7, auth: "auth1" } });
+    expect(await rowFor(E1)).toBeNull();
+    await press({ endpoint: E2, keys: { p256dh: "x".repeat(300), auth: "auth2" } });
+    expect(await rowFor(E2)).toBeNull();
   });
 
   it("naming somebody else's endpoint deletes nothing (F-3)", async () => {

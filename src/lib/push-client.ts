@@ -108,6 +108,25 @@ export const TURN_OFF_ROUTE = "/api/push/turn-off";
 /** The server's answer to a Turn off, or what is said when it gave none of its own. */
 export type TurnOffAnswer = { ok: boolean; error?: string };
 
+/** The keys of the subscription a Turn off is pressed on, as the browser holds them. */
+export type HeldKeys = { p256dh: string; auth: string };
+
+/**
+ * The subscription's own keys, or undefined when the browser gives none. Read once at the press: they
+ * name THIS subscription, so a late ask cannot take the row of a Turn on pressed after it (whose
+ * subscription has keys of its own). No clock is involved, so a phone's wrong time changes nothing.
+ */
+export function keysHeldBy(sub: PushSubscription): HeldKeys | undefined {
+  try {
+    const keys = typeof sub.toJSON === "function" ? sub.toJSON().keys : undefined;
+    const p256dh = keys?.p256dh;
+    const auth = keys?.auth;
+    return typeof p256dh === "string" && p256dh && typeof auth === "string" && auth ? { p256dh, auth } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * ASK THE SERVER TO FORGET THIS ENDPOINT, IN A WAY THE BROWSER CAN CANCEL (B47 part 4).
  *
@@ -119,11 +138,11 @@ export type TurnOffAnswer = { ok: boolean; error?: string };
  * Rejects when the network fails or the ask is cancelled; an answer that is not
  * the route's own (a gateway's page, a redirect) is `TURN_OFF_FAILED`.
  */
-export async function forgetThroughRoute(endpoint: string, signal: AbortSignal, askedAt?: number): Promise<TurnOffAnswer> {
+export async function forgetThroughRoute(endpoint: string, signal: AbortSignal, keys?: HeldKeys): Promise<TurnOffAnswer> {
   const res = await fetch(TURN_OFF_ROUTE, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ endpoint, askedAt }),
+    body: JSON.stringify({ endpoint, keys }),
     credentials: "same-origin",
     cache: "no-store",
     signal,
@@ -163,19 +182,19 @@ export async function forgetThroughRoute(endpoint: string, signal: AbortSignal, 
  */
 export async function turnOffThisBrowser(
   sub: PushSubscription,
-  forget: (endpoint: string, signal: AbortSignal, askedAt?: number) => Promise<TurnOffAnswer> = forgetThroughRoute,
+  forget: (endpoint: string, signal: AbortSignal, keys?: HeldKeys) => Promise<TurnOffAnswer> = forgetThroughRoute,
   waitMs: number = FORGET_WAIT_MS,
 ): Promise<{ stopped: boolean; error: string }> {
-  // The moment of the press, sent with both asks: a cancelled first ask that lands late then deletes
-  // only the row that was there now, never one filed by a Turn on pressed in between.
-  const askedAt = Date.now();
+  // The keys of the subscription pressed on, sent with both asks: a cancelled first ask that lands late
+  // then deletes only this subscription's row, never one filed by a Turn on pressed in between.
+  const held = keysHeldBy(sub);
   let res: TurnOffAnswer | typeof NO_ANSWER = NO_ANSWER;
   for (let tries = 0; tries < 2 && res === NO_ANSWER; tries += 1) {
     const cancel = new AbortController();
     // A press that throws is an ANSWER (an error); only silence is retried.
     const ask = async (): Promise<TurnOffAnswer> => {
       try {
-        return await forget(sub.endpoint, cancel.signal, askedAt);
+        return await forget(sub.endpoint, cancel.signal, held);
       } catch {
         return { ok: false, error: TURN_OFF_FAILED };
       }
