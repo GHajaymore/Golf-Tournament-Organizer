@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error plain .mjs with no types
 import { unplacedSpecLines } from "../../../scripts/qa/unplaced-specs.mjs";
 import { readFileSync } from "node:fs";
 
