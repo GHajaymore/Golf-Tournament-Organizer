@@ -254,6 +254,15 @@ export async function pick(group: Locator, name: string): Promise<{ radio: Locat
 }
 
 /**
+ * A refusal (or a warning) inside the side panel, scrolled into the panel's view the way a person
+ * scrolls to read it before the next press. Call it AFTER `saidBeside`, never before: the panel
+ * scrolls inside itself, and a test that scrolled first would hide a refusal that opened out of sight.
+ */
+export async function scrollRefusalIntoView(refusal: Locator) {
+  await refusal.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+}
+
+/**
  * A REFUSAL IS SAID WHERE THE PRESS WAS: on the screen, and within `px` of the
  * control that was pressed (CLAUDE.md, "A refusal is said where the press was").
  */
