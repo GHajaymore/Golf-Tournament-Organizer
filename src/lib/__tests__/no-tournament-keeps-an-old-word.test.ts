@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { EVENT_STATUSES } from "@/lib/domain/phase-gate";
 import { PRE_LAUNCH_STATUSES } from "@/lib/domain/lifecycle-state";
 
@@ -37,6 +37,9 @@ import { PRE_LAUNCH_STATUSES } from "@/lib/domain/lifecycle-state";
 
 const OLD = String.raw`(?:registration|ready)`;
 const Q = String.raw`["'\`]`;
+
+/** An old word inside quotes: what every shape below needs, so a file without one cannot offend. */
+const QUOTED_OLD = new RegExp(String.raw`${Q}${OLD}${Q}`, "i");
 
 /** A status that is not a tournament's — told apart by the thing it hangs off. */
 const NOT_A_TOURNAMENT = /handicap|connection|credential|scores|card|integration/i;
@@ -144,10 +147,18 @@ describe("no tournament keeps an old word", () => {
 
   it("finds no old word as a tournament's status anywhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders: string[] = [];
+    let stripped = 0;
     for (const file of FILES) {
       if (ALLOWED[file]) continue;
+      // Every shape needs a QUOTED old word, and removing comments only ever removes text, so a file whose
+      // raw text has none cannot offend: skip the slow comment-stripper for it (it was ~6 s of 6 s, alone,
+      // and past 30 s under a full parallel run). A file that has one is still read through `readSource`.
+      if (!QUOTED_OLD.test(readVerbatim(file))) continue;
+      stripped += 1;
       for (const hit of oldWords(readSource(file))) offenders.push(`${file} — ${hit}`);
     }
+    // CONTROL: the pre-filter must still let the files that matter through.
+    expect(stripped, "the pre-filter passed no file at all").toBeGreaterThan(0);
     expect(
       offenders,
       `a tournament in a word A045 retired (state machine PR 8). Write "draft" — and registrationOpen: true where ` +
