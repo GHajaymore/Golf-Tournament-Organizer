@@ -22,19 +22,23 @@ export interface NeedsYouItem {
   text: string;
   href: string;
   action: string;
+  /** The round the line is about, when the screen knows it (a knockout's only round): its moved door opens at that round. */
+  roundId?: string;
 }
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function needsYouNow(input: {
   reviewing: ReviewQueue;
+  /** The event's one knockout round, when it has exactly one: where a reported result is approved (Score entry, at that round). */
+  knockoutRoundId?: string;
   /**
    * A team cup's sessions, in order (2026-10-06). Its job before every
    * session is the lineup — picked, then announced — so a drafted lineup is
    * waiting on the organizer, and so is the NEXT session with none. Only the
    * next: Sunday's singles are not Saturday morning's problem.
    */
-  cup?: { sessions: { name: string; published: boolean; matches: number }[] };
+  cup?: { sessions: { id?: string; name: string; published: boolean; matches: number }[] };
 }): NeedsYouItem[] {
   const q = input.reviewing;
   const items: NeedsYouItem[] = [];
@@ -57,17 +61,18 @@ export function needsYouNow(input: {
       text: `${n(q.knockouts, "knockout result", "knockout results")} reported`,
       href: "/bracket",
       action: "Review",
+      ...(input.knockoutRoundId ? { roundId: input.knockoutRoundId } : {}),
     });
   }
 
   // After the results: a pairing waits on a person, a result waits on a field.
   for (const s of input.cup?.sessions ?? []) {
     if (!s.published && s.matches > 0) {
-      items.push({ key: "lineup", text: `${s.name} lineup is ready to announce`, href: "/cup", action: "Announce" });
+      items.push({ key: "lineup", text: `${s.name} lineup is ready to announce`, href: "/cup", action: "Announce", ...(s.id ? { roundId: s.id } : {}) });
     }
   }
   const next = input.cup?.sessions.find((s) => !s.published && s.matches === 0);
-  if (next) items.push({ key: "lineup", text: `${next.name} has no lineup yet`, href: "/cup", action: "Set the lineup" });
+  if (next) items.push({ key: "lineup", text: `${next.name} has no lineup yet`, href: "/cup", action: "Set the lineup", ...(next.id ? { roundId: next.id } : {}) });
 
   return items;
 }
