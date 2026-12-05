@@ -614,6 +614,65 @@ describe("no branch switch in the main checkout (5 Dec: a subagent left the shar
     expect(r.code).toBe(0);
   });
 
+  it.each(["git checkout -", "git switch -", "git checkout @{-1}"])("refuses the previous-branch switch: %s", (command) => {
+    for (const sessionId of ["zz-other-session", MAIN_ID]) {
+      const r = run(command, { cwd: main, sessionId });
+      expect(r.code, command).toBe(2);
+      expect(r.stderr).toContain("Switch branches only in your own worktree");
+    }
+  });
+
+  it.each([
+    "git branch -f main origin/main",
+    "git branch -f claude/x HEAD",
+    "git branch -M renamed",
+    "git branch --force zz-branch HEAD",
+    "git reset --hard",
+    "git reset --hard origin/main",
+    "git reset --soft HEAD~1",
+    "git reset HEAD~1",
+    "git reset origin/main",
+    "git restore --source=origin/main .",
+    "git restore -s origin/main .",
+    "git restore --source origin/main --worktree",
+    "git -C . restore --source=HEAD~1 :/",
+  ])("refuses a move of the shared tree, for the main session too: %s", (command) => {
+    for (const sessionId of ["zz-other-session", MAIN_ID]) {
+      const r = run(command, { cwd: main, sessionId });
+      expect(r.code, command).toBe(2);
+      expect(r.stderr).toContain("Shared tree rule");
+    }
+    expect(run(command, { cwd: main, sessionId: MAIN_ID, agentId: "zz-agent-1" }).code).toBe(2);
+  });
+
+  it.each([
+    "git reset",
+    "git reset HEAD",
+    "git reset -- seed.txt",
+    "git reset seed.txt",
+    "git reset -q",
+    "git restore seed.txt",
+    "git restore --staged seed.txt",
+    "git restore --source=HEAD seed.txt",
+    "git branch",
+    "git branch -a",
+    "git branch -d zz-gone",
+    "git branch zz-new",
+  ])("leaves unstaging, file restores and ordinary branch work alone: %s", (command) => {
+    const r = run(command, { cwd: main, sessionId: "zz-other-session" });
+    expect(r.stderr, command).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  it.each(["git branch -f zz-branch HEAD", "git reset --hard", "git reset HEAD~0", "git restore --source=HEAD .", "git checkout -", "git switch -"])(
+    "lets a linked worktree do it: %s",
+    (command) => {
+      const r = run(command, { cwd: tree, sessionId: "zz-other-session" });
+      expect(r.stderr, command).toBe("");
+      expect(r.code).toBe(0);
+    },
+  );
+
   // The control: the same commands in a linked worktree are the normal way to work.
   it.each(["git checkout -b claude/x", "git checkout main", "git switch -c claude/y", "git switch zz-branch"])(
     "lets a linked worktree switch freely: %s",
