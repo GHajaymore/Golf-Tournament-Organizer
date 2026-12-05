@@ -25,7 +25,7 @@ import { watchPageErrors } from "./page-errors";
 const MARK = "zz-p17";
 const ZONE = clubZoneFor(undefined);
 /** The mutation switch: the fixture publishes Round 2's sheet. */
-const PUBLISH_ROUND_2 = true;
+const PUBLISH_ROUND_2 = false;
 
 const R1_TIME = "8:00 AM";
 const R2_TIME = "9:30 AM";
