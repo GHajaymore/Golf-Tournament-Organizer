@@ -669,7 +669,7 @@ export default async function PlayTodayPage() {
 
       {/* The round has no published sheet yet: one calm line, in the group's own
           place, and gone the moment the sheet is out or the round is under way. */}
-      {me.playerId && round?.teeTimesPending && !round.group && !roundUnderWay && (
+      {me.playerId && round?.offSheet && round?.teeTimesPending && !round.group && !roundUnderWay && (
         <p className="text-muted" style={{ marginTop: 12, fontSize: 14 }}>
           Tee times aren&rsquo;t out yet.
         </p>
