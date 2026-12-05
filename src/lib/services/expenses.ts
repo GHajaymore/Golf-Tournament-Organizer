@@ -568,16 +568,6 @@ function anyNotStarted(
   return false;
 }
 
-/**
- * Each round's format by id, for `contestStakeOnRound` (P42): null for a
- * contest tied to no round (stageId ""), or to one no longer in the event.
- */
-async function stageFormats(eventId: string): Promise<(stageId: string) => string | null> {
-  const rows = await prisma.stage.findMany({ where: { eventId }, select: { id: true, format: true } });
-  const byId = new Map(rows.map((r) => [r.id, r.format]));
-  return (stageId: string) => (stageId ? byId.get(stageId) ?? null : null);
-}
-
 async function gameNets(
   eventId: string,
   onlyStageId?: string,
@@ -1065,16 +1055,13 @@ async function gameNets(
     include: { entrants: true },
   });
   const playedForContest = await playedOnceRoundIsOver(eventId, contests);
-  // THE SINK (P42): a stake on a shared-ball round is read as free here, so it
-  // can never settle however it got there — the action refuses it, a format
-  // changed afterwards or a copied event does not ask the action.
-  const contestFormat = await stageFormats(eventId);
+  // MUTATION (P42 mut-v1): the sink check is dropped; the stored stake settles.
   for (const n of contestLedger(
     contests.map((c) => ({
       id: c.id,
       kind: isContestKind(c.kind) ? c.kind : "other",
       name: c.name,
-      buyInCents: contestStakeOnRound(contestFormat(c.stageId), c.buyInCents),
+      buyInCents: c.buyInCents,
       /**
        * Through potMembership, so an opt-out pot means what it says here too.
        *
