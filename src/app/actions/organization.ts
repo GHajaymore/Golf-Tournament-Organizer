@@ -832,6 +832,8 @@ export async function saveOrganizationGolfTerms(terms: string): Promise<OrgResul
   return { ok: true };
 }
 
+const NOT_ON_THE_STAFF = "You are not on that club's staff.";
+
 /**
  * LEAVE A CLUB YOU WERE ADDED TO (Ajay, 2026-10-11).
  *
@@ -845,7 +847,8 @@ export async function saveOrganizationGolfTerms(terms: string): Promise<OrgResul
  * the caller's own user id AND the club named, so the id handed in can choose
  * only among the caller's own clubs. The one refusal is the one
  * `removeOrganizationMember` makes: the last Commissioner cannot go, because a
- * club with no owner has nobody who can ever add one.
+ * club with no owner has nobody who can ever add one — nor, in a legacy club
+ * with no Commissioner, the last Admin (F-1464-2).
  *
  * It takes away the staff role and nothing else. A place in a tournament's
  * field is an entry, not a membership, and results stay the club's.
@@ -855,28 +858,33 @@ export async function leaveOrganization(organizationId: unknown): Promise<OrgRes
   if (!session) return { ok: false, error: "Sign in first." };
   if (typeof organizationId !== "string" || !organizationId) return { ok: false, error: "Choose the club to leave." };
 
-  const mine = await prisma.organizationMember.findUnique({
-    where: { organizationId_userId: { organizationId, userId: session.userId } },
-    select: { id: true, role: true },
-  });
-  if (!mine) return { ok: false, error: "You are not on that club's staff." };
-
-  // The same rule as removing anybody, asked inside the transaction that deletes.
+  // The same rule as removing anybody, asked inside the transaction that deletes — and the leaver's seat
+  // is read there too (security gate on #1472): a role read before the write could be judged stale, a
+  // Member promoted and left as the last Admin in between walking out unchecked.
   const left = await serially(async (tx) => {
-    // Somebody who is not a Commissioner may always leave; only the LAST Commissioner is kept.
-    const v: MembershipVerdict = mine.role === "owner"
-      ? await askMembershipRule(tx, organizationId, session.email, mine.role, null)
+    const seat = await tx.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId, userId: session.userId } },
+      select: { id: true, role: true },
+    });
+    if (!seat) return { ok: false as const, reason: NOT_ON_THE_STAFF };
+    // A Member or Guest runs nothing and may always leave. A Commissioner or Admin asks the rule, which
+    // keeps the LAST Commissioner — and, in a club with none, the last Admin (F-1464-2): otherwise the
+    // club falls to nobody and its Members and Guests are stranded.
+    const v: MembershipVerdict = seat.role === "owner" || seat.role === "admin"
+      ? await askMembershipRule(tx, organizationId, session.email, seat.role, null)
       : { ok: true };
     if (!v.ok) return v;
-    await tx.organizationMember.delete({ where: { id: mine.id } });
+    await tx.organizationMember.delete({ where: { id: seat.id } });
     return v;
   });
   if (!left.ok) {
     return {
       ok: false,
-      error: mine.role === "owner" && left.reason.startsWith("This is the only")
+      error: left.reason.startsWith("This is the only")
         ? "You are this club's only Commissioner — make somebody else a Commissioner first."
-        : left.reason,
+        : left.reason.startsWith("This is the club's only Admin")
+          ? "You are this club's only Admin and it has no Commissioner — make somebody else a Commissioner first."
+          : left.reason,
     };
   }
   revalidatePath("/", "layout");

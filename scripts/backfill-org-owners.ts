@@ -45,6 +45,17 @@ import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import { clubHasNoOwner } from "../src/lib/domain/membership-rule";
 
+/**
+ * Run by Admins alone: at least one Admin and no Commissioner. Only legacy rows (every club made since
+ * 12 Nov 2026 is made with a Commissioner). Not ownerless — somebody runs it, so `clubHasNoOwner` is
+ * false and nothing here plans or writes it — but its last Admin is the one `mayChangeMembership` keeps
+ * (F-1464-2). Asked only by this script's --dry-run, so the number in production is known before
+ * sign-ins open (security gate on #1472, owed item 4).
+ */
+export function clubRunByAdminsAlone(memberRoles: readonly string[]): boolean {
+  return memberRoles.includes("admin") && !memberRoles.includes("owner");
+}
+
 export interface Plan {
   organizationId: string;
   organizationName: string;
@@ -135,10 +146,31 @@ export interface BackfillCounts {
   usersToCreate: number;
   /** No admin on any event: left alone, needs a human. */
   stuck: number;
+  /**
+   * NOT ownerless, counted apart: run by Admins alone, no Commissioner (legacy rows). Never planned or
+   * written; its last Admin is kept by the membership rule (F-1464-2). Counted so the figure in
+   * production is known before sign-ins open (security gate on #1472, owed item 4).
+   */
+  adminRunNoCommissioner: number;
+}
+
+/**
+ * How many clubs are run by Admins alone (`clubRunByAdminsAlone`, the one reading). A count, never a
+ * name. `organizationIds` narrows it as `planOwnerBackfill` does.
+ */
+export async function countAdminRunNoCommissioner(
+  c: PrismaClient,
+  scope: { organizationIds?: string[] } = {},
+): Promise<number> {
+  const orgs = await c.organization.findMany({
+    where: { isDemo: false, ...(scope.organizationIds ? { id: { in: scope.organizationIds } } : {}) },
+    select: { members: { select: { role: true } } },
+  });
+  return orgs.filter((o) => clubRunByAdminsAlone(o.members.map((m) => m.role))).length;
 }
 
 /** What --dry-run prints: numbers only, never a name or an address. */
-export function countsOf(plans: Plan[]): BackfillCounts {
+export function countsOf(plans: Plan[], adminRunNoCommissioner: number): BackfillCounts {
   const actionable = plans.filter((p) => p.ownerEmail);
   return {
     ownerless: plans.length,
@@ -146,6 +178,7 @@ export function countsOf(plans: Plan[]): BackfillCounts {
     actionable: actionable.length,
     usersToCreate: actionable.filter((p) => !p.userExists).length,
     stuck: plans.length - actionable.length,
+    adminRunNoCommissioner,
   };
 }
 
@@ -192,6 +225,7 @@ export function dryRunLines(n: BackfillCounts): string[] {
     `would be given an owner: ${n.actionable}`,
     `  of which the owner has never signed in (a user would be created): ${n.usersToCreate}`,
     `no event admin to promote (left alone, needs a human): ${n.stuck}`,
+    `run by Admins alone, no Commissioner (not ownerless; never written; demo club left out): ${n.adminRunNoCommissioner}`,
     `Dry run. Nothing was written.`,
   ];
 }
@@ -216,7 +250,7 @@ async function main() {
   const c = new PrismaClient();
   try {
     const plans = await planOwnerBackfill(c);
-    const n = countsOf(plans);
+    const n = countsOf(plans, await countAdminRunNoCommissioner(c));
 
     if (args.mode === "dry-run") {
       for (const line of dryRunLines(n)) console.log(line);

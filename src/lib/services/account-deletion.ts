@@ -1,24 +1,34 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { mayChangeMembership } from "@/lib/domain/membership-rule";
+import { seatsLeftToNobody, type Tx } from "@/lib/services/membership-ask";
+
+/**
+ * The clubs this person's going would leave to NOBODY, asked of the one
+ * membership rule (`seatsLeftToNobody`): where they are the last Commissioner,
+ * and — in a legacy club with no Commissioner — where they are the last Admin
+ * (F-1464-2, 5 Dec 2026). Read through `db`, so the deletion asks it inside
+ * its own transaction.
+ */
+async function clubsLeftToNobody(db: Pick<Tx, "organizationMember">, userId: string): Promise<{ soleOwnerOf: string[]; lastAdminOf: string[] }> {
+  const blocked = await seatsLeftToNobody(db, userId);
+  return {
+    soleOwnerOf: blocked.filter((s) => s.role === "owner").map((s) => s.name),
+    lastAdminOf: blocked.filter((s) => s.role === "admin").map((s) => s.name),
+  };
+}
 
 /**
  * The clubs this person is the ONLY owner of — the ones their leaving would
- * strand. Named, so the refusal can say which.
+ * strand. Named, so the refusal can say which. Asked of the one rule, never
+ * counted here (security gate on #1472, owed item 3).
  */
 export async function soleOwnedClubs(userId: string): Promise<string[]> {
-  const owned = await prisma.organizationMember.findMany({
-    where: { userId, role: "owner" },
-    select: { organizationId: true, organization: { select: { name: true } } },
-  });
-  const names: string[] = [];
-  for (const o of owned) {
-    const others = await prisma.organizationMember.count({
-      where: { organizationId: o.organizationId, role: "owner", userId: { not: userId } },
-    });
-    if (others === 0) names.push(o.organization.name || "your club");
-  }
-  return names;
+  return (await clubsLeftToNobody(prisma, userId)).soleOwnerOf;
+}
+
+/** The legacy clubs with no Commissioner whose only Admin this person is (see `clubsLeftToNobody`). */
+export async function lastAdminClubs(userId: string): Promise<string[]> {
+  return (await clubsLeftToNobody(prisma, userId)).lastAdminOf;
 }
 
 /**
@@ -31,23 +41,19 @@ export async function soleOwnedClubs(userId: string): Promise<string[]> {
  * one that matters most: left behind, anybody who later registered the same
  * address would inherit it.
  */
-export async function deleteAccountAndAccess(userId: string, email: string): Promise<string[]> {
+export async function deleteAccountAndAccess(
+  userId: string,
+  email: string,
+): Promise<{ soleOwnerOf: string[]; lastAdminOf: string[] }> {
   const byEmail = { email: { equals: email, mode: "insensitive" as const } };
+  const none = { soleOwnerOf: [] as string[], lastAdminOf: [] as string[] };
   try {
     return await prisma.$transaction(
       async (tx) => {
-        // The membership rule, asked INSIDE this transaction: a club must keep a Commissioner.
-        const blocked: string[] = [];
-        const owned = await tx.organizationMember.findMany({
-          where: { userId, role: "owner" },
-          select: { organizationId: true, organization: { select: { name: true } } },
-        });
-        for (const o of owned) {
-          const commissionerCount = await tx.organizationMember.count({ where: { organizationId: o.organizationId, role: "owner" } });
-          const v = mayChangeMembership({ actorRole: "owner", targetCurrentRole: "owner", targetNewRole: null, commissionerCount });
-          if (!v.ok) blocked.push(o.organization.name || "your club");
-        }
-        if (blocked.length) return blocked;
+        // The membership rule, asked INSIDE this transaction: a club must keep a Commissioner, or, with
+        // none, an Admin (F-1464-2).
+        const blocked = await clubsLeftToNobody(tx, userId);
+        if (blocked.soleOwnerOf.length || blocked.lastAdminOf.length) return blocked;
         await tx.account.deleteMany({ where: byEmail });
         await tx.pushSubscription.deleteMany({ where: byEmail });
         // The who-key of an account IS its email (J39/J40 PR 2): the same rows, under the renamed field.
@@ -55,12 +61,14 @@ export async function deleteAccountAndAccess(userId: string, email: string): Pro
         await tx.threadRead.deleteMany({ where: byWhoKey });
         await tx.threadParticipant.deleteMany({ where: byWhoKey });
         await tx.user.delete({ where: { id: userId } });
-        return [];
+        return none;
       },
       { isolationLevel: "Serializable" },
     );
   } catch (e) {
-    if ((e as { code?: string } | null)?.code === "P2034") return ["a club whose people were changing at that moment — try again"];
+    if ((e as { code?: string } | null)?.code === "P2034") {
+      return { ...none, soleOwnerOf: ["a club whose people were changing at that moment — try again"] };
+    }
     throw e;
   }
 }

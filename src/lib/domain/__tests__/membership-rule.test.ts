@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { clubHasNoOwner, mayChangeMembership, mayDeleteClub } from "../membership-rule";
 import { readSource } from "../../__tests__/source";
 
-const ask = (actorRole: string | null, targetCurrentRole: string | null, targetNewRole: string | null, commissionerCount: number) =>
-  mayChangeMembership({ actorRole, targetCurrentRole, targetNewRole, commissionerCount }).ok;
+const ask = (actorRole: string | null, targetCurrentRole: string | null, targetNewRole: string | null, commissionerCount: number, adminCount = 1) =>
+  mayChangeMembership({ actorRole, targetCurrentRole, targetNewRole, commissionerCount, adminCount }).ok;
 
 describe("who may change a club's staff", () => {
   it("lets a Commissioner do anything while another Commissioner remains", () => {
@@ -35,6 +35,22 @@ describe("who may change a club's staff", () => {
   });
   it("lets an Admin appoint the first Commissioner of an ownerless club", () => {
     expect(ask("admin", "member", "owner", 0)).toBe(true);
+  });
+  // F-1464-2: a legacy club with no Commissioner is run by its Admins alone, so its last Admin is kept
+  // exactly as a last Commissioner is: not removed, not stepped down below Admin, not gone.
+  it("keeps the last Admin of a club with no Commissioner, self included", () => {
+    expect(ask("admin", "admin", null, 0, 1), "leave or be removed").toBe(false);
+    expect(ask("admin", "admin", "member", 0, 1), "step down to Member").toBe(false);
+    expect(ask("admin", "admin", "guest", 0, 1), "step down to Guest").toBe(false);
+    expect(ask("admin", "admin", "owner", 0, 1), "the way out: become its Commissioner").toBe(true);
+    expect(ask("admin", "admin", "admin", 0, 1)).toBe(true);
+  });
+  it("lets an Admin go when somebody else still runs the club (the controls)", () => {
+    expect(ask("admin", "admin", null, 0, 2), "another Admin remains").toBe(true);
+    expect(ask("admin", "admin", "member", 0, 2)).toBe(true);
+    expect(ask("admin", "admin", null, 1, 1), "a Commissioner runs it").toBe(true);
+    expect(ask("owner", "admin", "member", 1, 1)).toBe(true);
+    expect(ask("admin", "member", null, 0, 1), "a Member runs nothing and may always go").toBe(true);
   });
   it("lets only a Commissioner delete the club", () => {
     expect(mayDeleteClub("owner")).toBe(true);
@@ -104,6 +120,38 @@ describe("every door asks the one rule", () => {
       expect(call, "the rule is handed a seat read outside the write").not.toMatch(/existingMembership/);
     });
   }
+  // Security gate on #1472, owed item 2: the leaver's seat was read before the write, so a Member
+  // promoted to last Admin in between walked out unchecked.
+  it("leaveOrganization reads the leaver's seat inside the serially write and judges by that", () => {
+    const own = src.split("export async function ").find((c) => c.startsWith("leaveOrganization(")) ?? "";
+    const [outside, inside = ""] = own.split("serially(async (tx) => {");
+    expect(outside, "a seat read before the write").not.toMatch(/organizationMember\.find(Unique|First)\(/);
+    const ask = inside.indexOf("askMembershipRule(");
+    expect(ask, "no askMembershipRule inside serially").toBeGreaterThan(-1);
+    expect(inside.slice(0, ask), "the seat is not read through tx before the rule").toMatch(/tx\.organizationMember\.findUnique\(/);
+  });
+  // Owed item 3: the account page's two warnings counted Commissioners themselves, so the last Admin of
+  // a club with no Commissioner was offered Leave and Delete and only then refused.
+  for (const [file, fn] of [
+    ["src/lib/services/account-deletion.ts", "soleOwnedClubs"],
+    ["src/lib/services/staff-seen.ts", "staffClubsOf"],
+  ] as const) {
+    it(`${fn} (the account page's warning) asks the one rule, and counts nothing itself`, () => {
+      const file_ = readSource(file);
+      const own = file_.split("export async function ").find((c) => c.startsWith(`${fn}(`)) ?? "";
+      expect(own, `${fn} not found`).not.toBe("");
+      expect(file_).toMatch(/seatsLeftToNobody\(/);
+      expect(own, "a Commissioner count of its own").not.toMatch(/organizationMember\.count\(/);
+      expect(own, "a Commissioner count of its own").not.toMatch(/role:\s*"owner"/);
+      expect(own.includes("seatsLeftToNobody(") || own.includes("clubsLeftToNobody(")).toBe(true);
+    });
+  }
+  it("seatsLeftToNobody asks mayChangeMembership with both counts", () => {
+    const ask = readSource("src/lib/services/membership-ask.ts");
+    const own = ask.split("export async function seatsLeftToNobody(")[1] ?? "";
+    expect(own).toContain("mayChangeMembership(");
+    expect(own).toContain("adminCount:");
+  });
   it("adding staff answers that person's pending request, so it cannot be approved over the seat later", () => {
     const add = src.split("export async function ").find((c) => c.startsWith("addOrganizationMember(")) ?? "";
     expect(add).toContain("joinRequest.updateMany(");

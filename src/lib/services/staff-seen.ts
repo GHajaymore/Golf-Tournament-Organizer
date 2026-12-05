@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { seatsLeftToNobody } from "@/lib/services/membership-ask";
 
 /**
  * A PERSON ADDED AS STAFF HAS NOW BEEN BACK (2026-10-11).
@@ -32,20 +33,24 @@ export async function markStaffSeen(userId: string, organizationId?: string | nu
   }
 }
 
-/** The clubs this person is staff at, for the "leave" control on their account page. */
+/**
+ * The clubs this person is staff at, for the "leave" control on their account page.
+ *
+ * `onlyOwner` is true where Leave would be refused: their going would leave the club to nobody (the
+ * last Commissioner, or the last Admin of a legacy club with none, F-1464-2). Asked of the one rule
+ * through `seatsLeftToNobody`, never counted here, so the page and the refusal cannot disagree.
+ */
 export async function staffClubsOf(userId: string): Promise<Array<{ organizationId: string; name: string; role: string; onlyOwner: boolean }>> {
   const rows = await prisma.organizationMember.findMany({
     where: { userId },
     select: { organizationId: true, role: true, organization: { select: { name: true } } },
     orderBy: { createdAt: "asc" },
   });
-  const out = [];
-  for (const r of rows) {
-    const otherOwners =
-      r.role === "owner"
-        ? await prisma.organizationMember.count({ where: { organizationId: r.organizationId, role: "owner", userId: { not: userId } } })
-        : 1;
-    out.push({ organizationId: r.organizationId, name: r.organization.name || "your club", role: r.role, onlyOwner: otherOwners === 0 });
-  }
-  return out;
+  const kept = new Set((await seatsLeftToNobody(prisma, userId)).map((s) => s.organizationId));
+  return rows.map((r) => ({
+    organizationId: r.organizationId,
+    name: r.organization.name || "your club",
+    role: r.role,
+    onlyOwner: kept.has(r.organizationId),
+  }));
 }

@@ -13,7 +13,8 @@
  *
  * One refusal, because one outcome is worse than any other: the LAST OWNER of
  * a club leaving it with nobody who can run it, pay for it or delete it. They
- * hand it to somebody in Staff & access, or delete it, first.
+ * hand it to somebody in Staff & access, or delete it, first. A legacy club
+ * with no Commissioner keeps its last Admin the same way (F-1464-2).
  *
  * Confirmed by typing their own email address — the one thing they certainly
  * know, and different on every account, so a habit learnt on one does not
@@ -27,6 +28,11 @@ export interface AccountDeletionInput {
   typedEmail: string;
   /** Names of clubs where this person is the ONLY owner. */
   soleOwnerOf: string[];
+  /**
+   * Names of clubs with NO Commissioner where this person is the only Admin (legacy rows, F-1464-2):
+   * their going would leave the club to nobody, exactly as the last Commissioner's would.
+   */
+  lastAdminOf: string[];
 }
 
 export function accountDeletionRefusal(input: AccountDeletionInput): string | null {
@@ -38,6 +44,14 @@ export function accountDeletionRefusal(input: AccountDeletionInput): string | nu
       // "owner", which is the stored key and appears on no screen.
       `You're the only Commissioner of ${names}. Give ${one ? "it" : "each of them"} another Commissioner in Staff & access, ` +
       `or delete ${one ? "it" : "them"} from its settings, first — otherwise nobody could run ${one ? "it" : "them"}.`
+    );
+  }
+  if (input.lastAdminOf.length > 0) {
+    const names = input.lastAdminOf.join(", ");
+    const one = input.lastAdminOf.length === 1;
+    return (
+      `You're the only Admin of ${names}, and ${one ? "it has" : "they have"} no Commissioner. Make somebody else ` +
+      `${one ? "its" : "their"} Commissioner in Staff & access first — otherwise nobody could run ${one ? "it" : "them"}.`
     );
   }
   const typed = input.typedEmail.trim().toLowerCase();

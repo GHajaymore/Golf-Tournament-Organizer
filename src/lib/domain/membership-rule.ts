@@ -10,7 +10,8 @@
  *   - only a Commissioner may appoint, demote or remove a Commissioner;
  *   - an Admin may add, change and remove people only up to Admin level —
  *     never touch a Commissioner, never grant Commissioner;
- *   - a club always keeps at least one Commissioner (self included);
+ *   - a club always keeps at least one Commissioner (self included); a
+ *     legacy club with none keeps at least one Admin (F-1464-2);
  *   - only a Commissioner may delete the club.
  *
  * A club with no Commissioner may be given its first one by an Admin (below,
@@ -36,8 +37,10 @@ export function mayChangeMembership(input: {
   targetNewRole: string | null;
   /** How many Commissioners the club has NOW, the target included. */
   commissionerCount: number;
+  /** How many Admins the club has NOW, the target included. */
+  adminCount: number;
 }): MembershipVerdict {
-  const { actorRole, targetCurrentRole, targetNewRole, commissionerCount } = input;
+  const { actorRole, targetCurrentRole, targetNewRole, commissionerCount, adminCount } = input;
   const actorIsCommissioner = actorRole === COMMISSIONER;
   const noCommissioner = commissionerCount === 0;
 
@@ -63,6 +66,21 @@ export function mayChangeMembership(input: {
         targetNewRole === null
           ? "This is the only Commissioner — make someone else a Commissioner before removing them."
           : "This is the only Commissioner — make someone else a Commissioner first.",
+    };
+  }
+
+  // F-1464-2 (5 Dec 2026): a club with no Commissioner (only legacy rows; every club made since has
+  // one) is run by its Admins alone, so the LAST of them is kept exactly as the last Commissioner is.
+  // Let them go, step down or delete their account and the club falls to nobody: its Members and
+  // Guests are stranded, and the ownerless hatch hands it to every event Admin of any of its events.
+  // The way out is the one an Admin already has here: seat a Commissioner (which an Admin may
+  // do in a club with none, above), then go.
+  const staysInCharge = targetNewRole === COMMISSIONER || targetNewRole === "admin";
+  if (noCommissioner && targetCurrentRole === "admin" && !staysInCharge && adminCount <= 1) {
+    return {
+      ok: false,
+      reason:
+        "This is the club's only Admin and it has no Commissioner — make someone else a Commissioner first.",
     };
   }
   return { ok: true };
