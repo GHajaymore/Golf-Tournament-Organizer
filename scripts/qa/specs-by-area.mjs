@@ -378,6 +378,8 @@ export const FULL_ONLY = [
   "e2e/club-settings-words.spec.ts",
   "e2e/club-staff.spec.ts",
   "e2e/club-theme.spec.ts",
+  // J52: a second club in another theme, seen by its assistant: the accent and every word keep their contrast.
+  "e2e/a-second-club-theme-keeps-its-contrast.spec.ts",
   "e2e/code-event-no-mobile.spec.ts",
   "e2e/commentary.spec.ts",
   // State machine PR L (B95): every offer-side money control (skins, side games, contests, money mode, a player's side game) refused in words once completed; the ledger still works; Reopen gives it back.
