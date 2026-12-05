@@ -14,7 +14,7 @@ import { drawnByLot, drawsSeeded, qualifyingPlayed as qualifyingWasPlayed } from
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
-import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
+import { flightHeadingWords, levelAtTheLine } from "@/lib/domain/bracket-board-words";
 
 /**
  * WHAT THE BRACKET'S READ HALF DRAWS (R11), loaded once for the two places that draw it: the Bracket screen
@@ -249,6 +249,8 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     hasFlights: !!state.flights,
     /** Flights divided "Evenly, at random": the order inside each, and its byes, are the lot's (`drawnByLot`). */
     byLot: drawnByLot(mode, state.flights?.plan.criterion ?? null),
+    /** The line under the heading of a knockout in flights, from how they were divided (ruling G3-words). */
+    flightHeading: flightHeadingWords(mode, state.flights?.plan.criterion ?? null),
   };
 }
 

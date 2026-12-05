@@ -179,14 +179,14 @@ export function thirdPlaceFrom(
  * THE PLAY-OFF FOR THIRD AS A CARD IN THE LIST (persona walk of cut 3): it is
  * the one tie fed by losers, stored as a match, and a refusal that names it must
  * point at a control. "to-play" (two name buttons), "under-way" (scores in, not
- * finished) or "decided" (who won, or halved: the two share third).
+ * finished, or level after the last hole: it goes on) or "decided" (who won).
  */
 export interface ThirdPlaceCard {
   matchId: string;
   a: TieSide;
   b: TieSide;
   state: "to-play" | "under-way" | "decided";
-  /** The winner on a decided play-off; "" when halved or not decided. */
+  /** The winner on a decided play-off; "" when it is not decided. */
   winnerId: string;
   /**
    * How a decided play-off was won, in golf's words with its leading space (" 3&2", " 1 up", " by concession"), or "": the
@@ -221,6 +221,13 @@ export function thirdPlaceCard(
     } catch {
       winnerId = "";
     }
+    /**
+     * LEVEL AFTER THE LAST HOLE IS NOT A RESULT (B150-G6). A knockout match that is all square after its holes is not halved:
+     * it goes on, a hole at a time, until one player wins (Rule 3.2a(4); the staff's own words, `THIRD_PLACE_LEVEL_WORDS`). A
+     * card of halves read "Halved: the two share third." on Score entry and "to be played" on the board; it is a play-off
+     * still being played, said the same way on both.
+     */
+    if (!winnerId) return { matchId: p.id, a, b, state: "under-way", winnerId: "", margin: "" };
   }
   return { matchId: p.id, a, b, state: "decided", winnerId, margin };
 }

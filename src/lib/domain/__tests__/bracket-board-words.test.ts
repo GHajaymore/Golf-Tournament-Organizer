@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readSource } from "../../__tests__/source";
-import { PROVISIONAL_WORDS, THIRD_PLACE_LEVEL_WORDS, flightOrderWords, levelAtTheLine, levelAtTheLineWords, thirdPlaceWords } from "../bracket-board-words";
+import { PROVISIONAL_WORDS, THIRD_PLACE_LEVEL_WORDS, flightHeadingWords, flightOrderWords, levelAtTheLine, levelAtTheLineWords, thirdPlaceWords } from "../bracket-board-words";
 
 /** The Golf Pro's rulings B150-GP and B150-D3b, as the words a golfer reads. */
 
@@ -67,6 +67,29 @@ describe("a flight's order and its byes, in the staff note (a draw by lot is nev
     expect(view).not.toMatch(/top seeds get byes|Inside a flight/);
     // The loader's answer is the one `drawsSeeded` asks, so the note and the seed numbers cannot disagree.
     expect(readSource("src", "lib", "services", "bracket-view.ts")).toMatch(/byLot: drawnByLot\(mode, /);
+  });
+});
+
+describe("the line under a flighted knockout's heading says how the flights were divided (ruling G3-words, 5 Dec)", () => {
+  it("gives each criterion its own words", () => {
+    expect(flightHeadingWords("flights", "handicap")).toBe("Each flight is its own knockout, seeded on handicap.");
+    expect(flightHeadingWords("flights", "flights")).toBe("Each flight is its own knockout, seeded on handicap.");
+    expect(flightHeadingWords("flights", "qualifying")).toBe("Each flight is its own knockout, seeded on qualifying.");
+    expect(flightHeadingWords("flights", "random")).toBe("Each flight is its own knockout, drawn by lot.");
+  });
+
+  it("CONTROL: only a division at random says lot, and outside flights there is no flight line", () => {
+    for (const c of ["handicap", "flights", "qualifying", null]) expect(flightHeadingWords("flights", c)).not.toMatch(/lot/);
+    for (const mode of ["single", "split", "plate"] as const) expect(flightHeadingWords(mode, "random")).toBe("");
+  });
+
+  it("is asked of the criterion by both mounts, and the Bracket no longer asks whether any draw shows seed numbers", () => {
+    const client = readSource("src", "components", "BracketClient.tsx");
+    expect(client).not.toMatch(/seeded\.every/);
+    expect(client).not.toMatch(/Each flight is its own knockout/);
+    expect(readSource("src", "lib", "domain", "bracket-board-words.ts")).toMatch(/drawnByLot\(mode, criterion\)/);
+    expect(readSource("src", "lib", "services", "bracket-view.ts")).toMatch(/flightHeading: flightHeadingWords\(mode, /);
+    expect(readSource("src", "app", "(app)", "leaderboard", "default-board.tsx")).toMatch(/flightHeading=\{flightHeadingWords\(mode, /);
   });
 });
 

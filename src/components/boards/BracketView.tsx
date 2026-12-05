@@ -84,6 +84,7 @@ export async function BracketView({
         printTitle={view.printTitle}
         locale={view.locale}
         seeded={view.seeded}
+        flightHeading={view.flightHeading}
         awaitingFlights={view.awaitingFlights}
       />
       {third && (() => {

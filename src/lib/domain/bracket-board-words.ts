@@ -6,6 +6,28 @@
  * went is staff's to know, and is said only to staff.
  */
 
+import { drawnByLot } from "./draw-seeding";
+import type { BracketMode } from "./bracket";
+
+/**
+ * THE LINE UNDER THE HEADING OF A KNOCKOUT IN FLIGHTS (ruling G3-words, 5 Dec 2026): how the flights were ORDERED, asked of the
+ * criterion that divided them. It was asked of "no draw shows seed numbers", which is also true of a flight divided by handicap
+ * before the qualifying round has a result, so that flight read "drawn by lot" when its order, and its byes, were its handicaps.
+ * A blind draw is a draw by lot; ordering by handicap with the byes to the lowest is a seeded draw.
+ *
+ *   "random" (Evenly, at random)                    drawn by lot          the one draw by lot (`drawnByLot`)
+ *   "handicap", "flights" (by your flights)         seeded on handicap    each flight sorted by handicap (`planFlights`)
+ *   "qualifying"                                    seeded on qualifying
+ *
+ * "" outside flights, where the line is not a flight's.
+ */
+export function flightHeadingWords(mode: BracketMode, criterion: string | null): string {
+  if (mode !== "flights") return "";
+  if (drawnByLot(mode, criterion)) return "Each flight is its own knockout, drawn by lot.";
+  if (criterion === "qualifying") return "Each flight is its own knockout, seeded on qualifying.";
+  return "Each flight is its own knockout, seeded on handicap.";
+}
+
 /** Said over a draw made from a qualifying round that is still being played: the names and pairings change with the next card. */
 export const PROVISIONAL_WORDS = "Provisional: qualifying is still being played, and this draw changes with every score.";
 

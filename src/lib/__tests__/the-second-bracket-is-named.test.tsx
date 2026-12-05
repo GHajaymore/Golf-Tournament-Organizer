@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BracketClient } from "@/components/BracketClient";
 import { buildBracket, drawBrackets, type BracketMode } from "@/lib/domain/bracket";
 import type { Player } from "@/lib/domain/types";
+import { flightHeadingWords } from "@/lib/domain/bracket-board-words";
 
 /**
  * A SECOND BRACKET IS OFFERED ONLY WHERE THERE IS ONE, AND CALLED WHAT IT IS.
@@ -48,6 +49,7 @@ function rawHtml(mode: BracketMode) {
       mainLabel={mainLabel}
       secondLabel={secondLabel}
       seeded={[true, true]}
+      flightHeading={flightHeadingWords(mode, null)}
       readOnly
     />,
   );
@@ -67,6 +69,7 @@ function render(mode: BracketMode) {
         mainLabel={mainLabel}
         secondLabel={secondLabel}
         seeded={[true, true]}
+        flightHeading={flightHeadingWords(mode, null)}
         readOnly
       />,
     ),
