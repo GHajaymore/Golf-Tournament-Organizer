@@ -21,7 +21,7 @@ import { watchPageErrors } from "./page-errors";
 const WALKED = ["desktop", "phone"];
 
 test.describe.configure({ timeout: 180_000 });
-test.use({ actionTimeout: 20_000 });
+test.use({ actionTimeout: 20_000, serviceWorkers: "block" });
 test.afterAll(async () => {
   await prisma.$disconnect();
 });
