@@ -166,6 +166,21 @@ const COMPLETION_ASKS: (Site & { what: string })[] = [
 ];
 const FIRST_READ = /prisma\.\w+\.(findFirst|findMany|findUnique|count)\(/;
 
+/** What is wrong with how an action's body asks a scope completion-only; `[]` when it asks, returns, and first. */
+function completionAskFaults(b: string, scope: string, what: string): string[] {
+  const faults: string[] = [];
+  const asks = new RegExp(`const locked = await refuseIfCompleted\\(eventId, "${scope}", "${what}"\\);\\s*if \\(locked\\) return locked;`);
+  if (!asks.test(b)) faults.push("does not ask the lock and return it");
+  const asked = b.indexOf("refuseIfCompleted(");
+  const read = b.search(FIRST_READ);
+  const write = b.search(FIRST_WRITE);
+  if (asked > -1 && read > -1 && read < asked) faults.push("reads a row before it asks");
+  if (asked > -1 && write > -1 && write < asked) faults.push("writes before it asks");
+  // Never the launch lock: the lineup and the points are the day's work, and a live cup must take them.
+  if (/refuseIfLocked\(/.test(b)) faults.push("asks the launch-held lock, which would refuse a live cup");
+  return faults;
+}
+
 const OPEN: Record<string, { file: string; why: string }> = {
   // The cup's labels: neither moves a point, so a completed cup's are still the committee's to word (B56).
   nameCupSession: { file: "cup.ts", why: "a session's name is a label the captains settle on the day, and it moves no point" },
@@ -213,27 +228,26 @@ describe("money and the cup: which side each action is on (PR L)", () => {
   for (const s of COMPLETION_ASKS) {
     it(`${s.name} asks the ${s.scope} lock COMPLETION-ONLY ("${s.what}"), returns it, and before it reads or writes a row`, () => {
       const b = body(s.file, s.name);
-      expect(b, `${s.name} does not ask refuseIfCompleted(eventId, "${s.scope}", "${s.what}") and return it`).toMatch(
-        new RegExp(`const locked = await refuseIfCompleted\\(eventId, "${s.scope}", "${s.what}"\\);\\s*if \\(locked\\) return locked;`),
-      );
-      const asked = b.indexOf("refuseIfCompleted(");
-      const read = b.search(FIRST_READ);
-      const write = b.search(FIRST_WRITE);
-      if (read > -1) expect(asked, `${s.name} reads a row before it asks the lock`).toBeLessThan(read);
-      if (write > -1) expect(asked, `${s.name} writes before it asks the lock`).toBeLessThan(write);
-      // Never the launch lock: the lineup and the points are the day's work, and a live cup must take them.
-      expect(b, `${s.name} asks the launch-held lock, which would refuse a live cup`).not.toMatch(/refuseIfLocked\(/);
+      expect(completionAskFaults(b, s.scope, s.what), s.name).toEqual([]);
       expect(s.what).not.toMatch(/\bbet/i);
     });
   }
 
-  it("CONTROL: the completion sweep goes red when an action stops asking (awardCupPoint without its refusal)", () => {
-    const src = sources["cup.ts"];
-    const at = src.indexOf("export async function awardCupPoint(");
-    const without = src.slice(0, at) + src.slice(at).replace(/const locked = await refuseIfCompleted\(eventId, "cup", "award a point"\);\s*if \(locked\) return locked;/, "");
-    expect(without).not.toBe(src);
-    const b = without.slice(without.indexOf("export async function awardCupPoint("), without.indexOf("export ", without.indexOf("export async function awardCupPoint(") + 1));
-    expect(b).not.toMatch(/refuseIfCompleted\(/);
+  it("CONTROL: the completion check sees an action that asks, and one that asks late, wrongly, or not at all", () => {
+    const ask = `const locked = await refuseIfCompleted(eventId, "cup", "award a point");\n  if (locked) return locked;`;
+    const read = `const point = await prisma.cupPoint.findFirst({ where: { id } });`;
+    const write = `await prisma.cupPoint.update({ where: { id }, data: {} });`;
+    const fn = (...lines: string[]) => `export async function awardCupPoint(id: string) {\n  const eventId = await requireStaffEvent();\n  ${lines.join("\n  ")}\n}`;
+    expect(completionAskFaults(fn(ask, read, write), "cup", "award a point")).toEqual([]);
+    expect(completionAskFaults(fn(read, write), "cup", "award a point")).toEqual(["does not ask the lock and return it"]);
+    expect(completionAskFaults(fn(read, ask, write), "cup", "award a point")).toEqual(["reads a row before it asks"]);
+    expect(completionAskFaults(fn(ask.replace("refuseIfCompleted", "refuseIfLocked"), read, write), "cup", "award a point")).toEqual([
+      "does not ask the lock and return it",
+      "asks the launch-held lock, which would refuse a live cup",
+    ]);
+    expect(completionAskFaults(fn(`await refuseIfCompleted(eventId, "cup", "award a point");`, read, write), "cup", "award a point")).toEqual([
+      "does not ask the lock and return it",
+    ]);
   });
 
   for (const [name, o] of Object.entries(OPEN)) {
