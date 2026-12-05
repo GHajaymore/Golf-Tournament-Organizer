@@ -539,3 +539,88 @@ describe("prisma generate in a worktree (one shared client)", () => {
     expect(run("npx prisma validate", { cwd: tree }).code).toBe(0);
   });
 });
+
+describe("no branch switch in the main checkout (5 Dec: a subagent left the shared tree on a side branch)", () => {
+  let main: string;
+  let tree: string;
+  const MAIN_ID = "zz-main-session-0002";
+  const g = (dir: string, ...args: string[]) => {
+    const r = spawnSync("git", ["-C", dir, "-c", "user.name=zz-guard", "-c", "user.email=zz-guard@example.invalid", ...args], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(r.stderr);
+  };
+  beforeAll(() => {
+    main = mkdtempSync(path.join(tmpdir(), "zz-guard-switch-"));
+    tree = `${main}-tree`;
+    g(main, "init", "-q", "-b", "main");
+    writeFileSync(path.join(main, "seed.txt"), "zz\n");
+    g(main, "add", "seed.txt");
+    g(main, "commit", "-q", "-m", "seed");
+    g(main, "worktree", "add", "-q", "-b", "zz-branch", tree);
+    mkdirSync(path.join(main, ".claude"));
+    writeFileSync(path.join(main, ".claude", "main-session"), `${MAIN_ID}\n`);
+  });
+  afterAll(() => {
+    rmSync(tree, { recursive: true, force: true });
+    rmSync(main, { recursive: true, force: true });
+  });
+
+  it.each([
+    "git checkout -b claude/x origin/main",
+    "git checkout -B claude/x",
+    "git checkout zz-branch",
+    "git checkout --detach HEAD",
+    "git checkout --orphan zz-new",
+    "git switch zz-branch",
+    "git switch -c claude/x",
+    "git switch main",
+    "git checkout main",
+    "git status && git checkout -b claude/x",
+  ])("refuses in the main checkout, naming the rule: %s", (command) => {
+    for (const tool of ["Bash", "PowerShell"]) {
+      const r = run(command, { cwd: main, tool, sessionId: "zz-other-session" });
+      expect(r.code, `${tool}: ${command}`).toBe(2);
+      expect(r.stderr).toContain("Switch branches only in your own worktree");
+    }
+  });
+
+  it("refuses a subagent, even one carrying the main session's id, and git -C and cd into the main checkout", () => {
+    expect(run("git checkout main", { cwd: main, sessionId: MAIN_ID, agentId: "zz-agent-1" }).code).toBe(2);
+    expect(run("git checkout -b claude/x", { cwd: main, sessionId: MAIN_ID }).code).toBe(2); // main session may only go back to main
+    expect(run(`git -C "${main}" checkout -b claude/x`, { cwd: tree, sessionId: "zz-other" }).code).toBe(2);
+    expect(run(`cd "${main}" && git switch zz-branch`, { cwd: tree, sessionId: "zz-other" }).code).toBe(2);
+  });
+
+  it("lets the main session return the checkout to main", () => {
+    for (const command of ["git checkout main", "git switch main", `git -C "${main}" checkout main`]) {
+      const r = run(command, { cwd: main, sessionId: MAIN_ID });
+      expect(r.stderr, command).toBe("");
+      expect(r.code).toBe(0);
+    }
+  });
+
+  it.each([
+    "git checkout -- seed.txt",
+    "git checkout HEAD -- seed.txt",
+    "git checkout seed.txt",
+    "git checkout .",
+    "git status",
+    "git branch --show-current",
+    "git worktree add ../zz-x -b claude/x origin/main",
+    'git commit --dry-run -m "git checkout -b claude/x in a message"',
+    "echo 'git switch zz-branch'",
+  ])("leaves file restores and other work in the main checkout alone: %s", (command) => {
+    const r = run(command, { cwd: main, sessionId: "zz-other-session" });
+    expect(r.stderr, command).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  // The control: the same commands in a linked worktree are the normal way to work.
+  it.each(["git checkout -b claude/x", "git checkout main", "git switch -c claude/y", "git switch zz-branch"])(
+    "lets a linked worktree switch freely: %s",
+    (command) => {
+      const r = run(command, { cwd: tree, sessionId: "zz-other-session" });
+      expect(r.stderr, command).toBe("");
+      expect(r.code).toBe(0);
+    },
+  );
+});
