@@ -103,11 +103,13 @@ describe("the words under a printed scorecard cite who certifies it", () => {
   });
 });
 
-describe("the cut's note on a fixed-size draw cites Committee Procedures 5A", () => {
+describe("the cut's note on a fixed-size draw cites 5G(1) for the draw", () => {
   const src = readVerbatim("src/lib/domain/cut.ts"); // the cite is in a comment
 
-  it("cut.ts names Section 5A for the draw and 5A(6) for a tie at the line", () => {
-    expect(src).toContain("the draw for match play, Committee Procedures Section 5A)");
-    expect(src).toContain("decided as Committee Procedures 5A(6) says");
+  it("cut.ts names 5G(1) for the draw and 5A(6) for a tie at the line", () => {
+    expect(src).toContain('Committee Procedures 5G(1), "The Draw")');
+    expect(src).toContain("Committee Procedures 5A(6) and 5G(1)");
+    expect(src).not.toContain("5A(7), the draw");
+    expect(src).not.toContain("Section 5A), so");
   });
 });

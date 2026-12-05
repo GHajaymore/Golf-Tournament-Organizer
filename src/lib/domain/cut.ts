@@ -119,7 +119,7 @@ export function survivors(rankedInOrder: CutCandidate[], rule: CutRule): Set<str
  *              separate them, a draw by lot the committee records.
  *
  * THE DEFAULT IS "ties", and on purpose. A committee must state its method in
- * the Terms of the Competition (Committee Procedures 5A(6), "Deciding ties"), and
+ * the Terms of the Competition (Committee Procedures 5A(6), "How Ties Will Be Decided"), and
  * for a cut between two stroke rounds the method championships and clubs print
  * is "the leading N and ties": the next round is stroke play, so its field may
  * be any size, nobody is left waiting on a play-off in the dark, and no player
@@ -357,9 +357,9 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
  * (`CutLineRow`), so a stroke board (`cutLineRows`) and a round robin's table
  * (`tableCutLineRows`) are asked the same question; a knockout's qualifying
  * line (J30, ruled for after launch) is meant to be asked it too — its draw is
- * of a FIXED size (the draw for match play, Committee Procedures Section 5A),
- * so a tie for the last place is decided as Committee Procedures 5A(6) says —
- * a play-off or a countback — never "and ties".
+ * of a FIXED size (Committee Procedures 5G(1), "The Draw"), so a tie for the
+ * last place is decided as the Terms say (Committee Procedures 5A(6) and 5G(1):
+ * a play-off or a countback) — never "and ties".
  */
 export function cutLineOutcome(
   rankedInOrder: readonly CutLineRow[],
