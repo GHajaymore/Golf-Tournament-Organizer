@@ -103,6 +103,9 @@ describe("a guest acts only through GUEST_ACTIONS", () => {
         "src/lib/messaging-viewer.ts",
         "src/app/actions/push.ts",
         "src/components/PushToggle.tsx",
+        // The Turn off route (B47 part 4): refuses anybody who is no viewer, then hands the press to
+        // `removePushSubscription`, which is on GUEST_ACTIONS and does its own owner check.
+        "src/app/api/push/turn-off/route.ts",
       ],
       // The messaging resolver is asked by the messaging actions only (PR 2).
       "messagingContextFor(": ["src/lib/messaging-viewer.ts", "src/app/actions/messaging.ts"],
