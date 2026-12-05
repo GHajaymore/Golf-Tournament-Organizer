@@ -139,6 +139,17 @@ export function cupLineupPlace(round: DrawRound, family: Family, teeTimesShown: 
 }
 
 /**
+ * WHERE THE CUP'S POINTS TO WIN AND HOLDER ARE SET (R4d, B188): on Rounds & formats only while that screen is shown AND draws them,
+ * on the Team cup page (and the lineup) otherwise. Rounds draws the tile for the `teamCup` family alone, and a casual round is
+ * refused Rounds altogether (`refuseTournamentScreenOnCasualRound`: its one screen is Score entry), so a cup-shaped casual event
+ * keeps the tile beside its lineup. ONE answer for Rounds, the Team cup page and Tee times & draw: the pointer to Rounds is said
+ * only where Rounds draws what it points to.
+ */
+export function cupSettingsPlace(family: Family, roundsShown: boolean): "rounds" | "cup" {
+  return roundsShown && family === "teamCup" ? "rounds" : "cup";
+}
+
+/**
  * WHICH SECTION IS MARKED "NEEDS YOU" (step 3 §2.2): when the tournament's one button (`tournamentJob`) is
  * this round's tee-sheet, draw or schedule job, so the screen says what the stepper and What's next say.
  * A job that belongs to another round marks nothing here. Publishing a sheet and making the draw are the

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { drawSections, drawControlsOf, matchGeneratorPlace, knockoutSetupOf, knockoutSetupPlace, cupLineupPlace, needsYouSection, DRAW_SECTION_KEYS, type DrawRound } from "../draw-sections";
+import { drawSections, drawControlsOf, matchGeneratorPlace, knockoutSetupOf, knockoutSetupPlace, cupLineupPlace, cupSettingsPlace, needsYouSection, DRAW_SECTION_KEYS, type DrawRound } from "../draw-sections";
 import type { Family } from "../tournament-status";
 import { STAGE_TYPES } from "../../stage-types";
 
@@ -139,6 +139,19 @@ describe("knockoutSetupOf and the places (R9c): the knockout's and the cup's set
         expect(cupLineupPlace(round, family, false), `${family} / ${r.type}, not shown`).toBe("cup");
       }
     }
+  });
+});
+
+describe("cupSettingsPlace (B188): the cup's settings are on Rounds only where Rounds draws them", () => {
+  it("Rounds for a team cup while Rounds is shown; the cup page for every other family and whenever Rounds is not shown", () => {
+    for (const family of FAMILIES) {
+      expect(cupSettingsPlace(family, true), `${family}, Rounds shown`).toBe(family === "teamCup" ? "rounds" : "cup");
+      expect(cupSettingsPlace(family, false), `${family}, Rounds not shown`).toBe("cup");
+    }
+  });
+
+  it("a casual round (refused Rounds, sent to Score entry) never points at Rounds", () => {
+    expect(cupSettingsPlace("casual", true)).toBe("cup");
   });
 });
 
