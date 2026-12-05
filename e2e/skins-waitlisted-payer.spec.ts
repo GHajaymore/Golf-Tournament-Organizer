@@ -96,11 +96,11 @@ test("a skins payer moved to the waitlist keeps their stake and wins nothing and
     await expect(pot.locator("tr", { hasText: waiting.name }), "the table does not say who is waitlisted").toContainText("(waitlisted)");
     const theirs = await rowOf(pot, waiting.name);
     await expect(theirs.nth(1), "a waitlisted player's card won a skin").toHaveText("0");
-    await expect(theirs.nth(3), "the waitlisted payer's stake is not shown as lost").toContainText(/[-−]\$10\.00/);
+    await expect(theirs.nth(3), "the waitlisted payer's stake is not shown as lost").toHaveText(/^[-−]10\.00$/); // the cell carries no symbol: it is in the column's heading
     // CONTROL: a field player's card still counts, and wins the carried skins off their birdie on 5.
     const ours = await rowOf(pot, winner.name);
     await expect(ours.nth(1), "CONTROL: the field player's skins are not counted").toHaveText("5");
-    await expect(ours.nth(3), "CONTROL: the field player's net is not the whole $40 pot less their $10").toContainText("+$30.00");
+    await expect(ours.nth(3), "CONTROL: the field player's net is not the whole $40 pot less their $10").toHaveText("+30.00");
     expect((await stakes()).sort()).toEqual(everyone);
 
     // ── Change: the waitlisted payer is listed, ticked ──────────────────────
