@@ -216,7 +216,7 @@ describe("the words", () => {
   it("a late entry after the first card names the round, and who can unlock (a round robin: stroke play and Stableford keep the entry open, B152-b)", () => {
     expect(says("stroke", "liveWithResult", "add")).toBe("");
     expect(says("roundRobinFlights", "liveWithResult", "add")).toBe(
-      "The first card of Round 1 is in, so late entries are closed. To add someone anyway, an Organizer can make a committee correction to the field on the dashboard.",
+      "The first card of Round 1 is in, so late entries are closed. To add somebody anyway, an Organizer can make a committee correction to the field on the dashboard.",
     );
   });
 

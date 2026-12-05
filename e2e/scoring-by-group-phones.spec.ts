@@ -242,6 +242,28 @@ test("two phones in one match: one keeps, one follows, take over, hand back, and
     await test.step("Ailsa gives hole 1, and Bram's phone follows it", async () => {
       await holeToAilsa(ailsa.page, 1);
       await expect.poll(() => storedHole(0), { timeout: 15_000, message: "Ailsa's hole was never stored" }).toBe("A");
+      /*
+       * HER PHONE IS SETTLED AS THE KEEPER BEFORE THE CARD MOVES (B195, 4 Dec 2026).
+       * The row holds the hole BEFORE her save has answered: `savePlayMatchHoles`
+       * writes, then revalidates, and its answer carries the page drawn again —
+       * reading who keeps the card at that moment. Taken over in that gap, her
+       * phone was redrawn from her own save's answer as a FOLLOWER (correctly: the
+       * card had moved), the pad was gone, and the next step waited 240 s for a
+       * "Hole 2" button that is rightly never drawn on a following phone (CI run
+       * 47265374152, attempt 1: the save answered at 04:43:59.75 while the take-over
+       * ran from 04:43:59.50, and her follow refresh started 20 s after the answer).
+       * So: the hole is Sent on her phone (the answer arrived), the page is drawn
+       * once more with nothing in flight, and it is the keeper's pad on hole 2.
+       * Nothing redraws a keeper's page by itself after that (`FollowRefresh` is a
+       * follower's), so the take-over below leaves her phone stale, as the next
+       * step needs.
+       */
+      await expect(ailsa.page.getByRole("button", { name: /^Hole 1, / }), "Ailsa's phone never heard its save answered").toHaveAttribute("data-sync", "sent", {
+        timeout: 15_000,
+      });
+      await ailsa.page.reload();
+      await expect(keeping(ailsa.page)).toHaveAttribute("data-keeping", "keeper", { timeout: 30_000 });
+      await expect(ailsa.page.getByRole("group", { name: "Who won hole 2" }), "the keeper's pad did not open on the next hole").toBeVisible();
       await bram.page.reload();
       await expect(bram.page.getByRole("region", { name: "The match" })).toContainText(/1 up with 8 to play/);
     });

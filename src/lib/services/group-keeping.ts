@@ -221,7 +221,7 @@ export async function claimGroup(input: {
     const row = await claimRow(() => prisma.scoringKeeper.upsert({ where, create, update: {}, select: { playerId: true, epoch: true } }));
     if (row.playerId !== input.actorId) {
       const names = await namesIn(input.eventId, [row.playerId]);
-      const name = names.get(row.playerId) ?? "Someone else";
+      const name = names.get(row.playerId) ?? "Somebody else";
       return { ok: false, error: `${name} is keeping score for your group.`, keeperId: row.playerId, keeperName: name };
     }
     return { ok: true, epoch: row.epoch, keeperId: row.playerId, groupKey: key, members };

@@ -76,6 +76,166 @@ describe("code comes through untouched", () => {
   });
 });
 
+/**
+ * B196: a quote inside a REGEX literal is not the start of a string. Before the
+ * reader knew regex literals, the apostrophe in `/You're signing in/` (an e2e
+ * spec's) opened a "string" that ran on to the next quote in the file, so every
+ * comment after it survived and could hide or impersonate a statement.
+ */
+describe("a regex literal is read as one", () => {
+  const HIDDEN = "checkRateLimit";
+
+  it("an apostrophe in a regex does not stop a later line comment coming out", () => {
+    const src = ["const r = /You're signing in/;", "// calls checkRateLimit() first", "const x = 1;"].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("/You're signing in/;");
+    expect(out).toContain("const x = 1;");
+  });
+
+  it("a double quote in a regex does not stop a later block comment coming out", () => {
+    const src = ['const r = /say "hi/i;', "/* calls checkRateLimit() first */", "const y = 2;"].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain('/say "hi/i;');
+    expect(out).toContain("const y = 2;");
+  });
+
+  it("division is division and a regex is a regex, on the same line", () => {
+    const src = [
+      "const half = total / 2 / scale; const ok = /it's/.test(s); // checkRateLimit",
+      "const ratio = (a + b) / c[0] / d; // checkRateLimit",
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("total / 2 / scale;");
+    expect(out).toContain("(a + b) / c[0] / d;");
+    expect(out).toContain("/it's/.test(s);");
+  });
+
+  it("a slash inside a character class does not end the regex", () => {
+    const src = [`const q = /[/'"]+/g; // checkRateLimit`, "const z = 3;"].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain(`/[/'"]+/g;`);
+  });
+
+  it("an escaped slash inside a regex does not end it", () => {
+    const src = ["const p = /it\\/'s/; // checkRateLimit", "const z = 3;"].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("/it\\/'s/;");
+  });
+
+  it("after `return`, `=>` and `(` a slash opens a regex", () => {
+    const src = [
+      "function f(s) { return /'/.test(s); } // checkRateLimit",
+      "const g = (l) => /'/.test(l); // checkRateLimit",
+      "if (/'/.test(t)) go(); // checkRateLimit",
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("return /'/.test(s);");
+    expect(out).toContain("=> /'/.test(l);");
+    expect(out).toContain("if (/'/.test(t)) go();");
+  });
+
+  it("a regex inside a template's ${} hole is read as one, and the template resumes after it", () => {
+    const src = [
+      "const t = `${s.replace(/`/g, \"\")} // inside the template`; // checkRateLimit",
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("// inside the template`;");
+    expect(out).toContain("const z = 3;");
+  });
+
+  it("a hole is code (its comments come out), braces in it are counted, and a nested template leaves the outer intact", () => {
+    const src = [
+      "const t = `a ${b ? `c ${ {k: 1}.k /* checkRateLimit */ }` : \"d\" /* checkRateLimit */} e // kept`; // checkRateLimit",
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("e // kept`;");
+  });
+
+  it("a JSX closing tag is not a regex", () => {
+    const src = ['const el = <a>x</a>; const s = "/"; // checkRateLimit', "const z = 3;"].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain('const s = "/";');
+  });
+
+  it("a JSX tag closing itself after a `}` is not a regex", () => {
+    // render.test.tsx and unranked-says-why.test.tsx have this shape: `/>)).toContain("up /`
+    // read as a regex ended inside the string, and the rest of the file was out of step.
+    const src = [
+      'expect(render(<Row {...p} rows={[a]} />)).toContain("up / down"); // checkRateLimit',
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain('.toContain("up / down");');
+  });
+});
+
+/**
+ * JSX TEXT is neither code nor a string: an apostrophe in it ("this course's
+ * details", CourseSetupPrompt.tsx) opened a "string" that ran to the next quote,
+ * and a `//` in it is words on the screen, not a comment.
+ */
+describe("JSX text is read as text", () => {
+  const HIDDEN = "checkRateLimit";
+
+  it("an apostrophe in JSX text does not stop a later comment coming out", () => {
+    const src = ["const el = <p>this course's details</p>; // checkRateLimit", "const z = 3;"].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("<p>this course's details</p>;");
+    expect(out).toContain("const z = 3;");
+  });
+
+  it("a `//` in JSX text is text, as the parser reads it", () => {
+    const src = "const el = <p>a // b</p>;";
+    expect(stripComments(src)).toContain("<p>a // b</p>;");
+  });
+
+  it("nested elements, attribute expressions, a {/* */} child and a fragment", () => {
+    const src = [
+      "const el = (",
+      "  <div title={a ? \"x\" : 'y'} // checkRateLimit",
+      '    className="c">',
+      "    <span>it's</span>{/* checkRateLimit */}<b>don't</b>",
+      "    <>we're</>",
+      "    <Row {...p} />",
+      "  </div>",
+      "); // checkRateLimit",
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("<span>it's</span>{}<b>don't</b>");
+    expect(out).toContain("<>we're</>");
+    expect(out).toContain("const z = 3;");
+  });
+
+  it("a generic arrow and an old-style cast are not JSX", () => {
+    const src = [
+      "const f = <T,>(x: T) => x; // checkRateLimit",
+      "const v = <string>raw; // checkRateLimit",
+      "const w = 'it'; // checkRateLimit",
+      "const z = 3;",
+    ].join("\n");
+    const out = stripComments(src);
+    expect(out).not.toContain(HIDDEN);
+    expect(out).toContain("const w = 'it';");
+  });
+});
+
 describe("the two readers differ, and visibly", () => {
   it("readSource hides comments; readVerbatim shows them", () => {
     /**
