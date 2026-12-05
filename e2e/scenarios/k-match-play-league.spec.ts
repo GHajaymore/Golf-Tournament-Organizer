@@ -182,8 +182,27 @@ test("five K", async ({ page, context, baseURL }, testInfo) => {
       const offered = (await approve.count()) > 0;
       note(`round ${w}: ${offered ? (await approve.textContent())?.trim() : "NO BULK APPROVE OFFERED"}`);
       if (offered) {
+        // B182: with a card open, "Approved N" and that card's "Signed off by" arrive in ONE render.
+        await page.locator(".match-row").first().click();
+        await page.evaluate(() => {
+          const w = window as unknown as { __noticeAlone: number; __sawNotice: boolean };
+          w.__noticeAlone = 0;
+          w.__sawNotice = false;
+          new MutationObserver(() => {
+            const text = document.body.innerText;
+            if (/Approved \d+ results?\./.test(text)) {
+              w.__sawNotice = true;
+              if (!text.includes("Signed off by")) w.__noticeAlone += 1;
+            }
+          }).observe(document.body, { subtree: true, childList: true, characterData: true });
+        });
         await approve.click();
         await page.waitForTimeout(5000);
+        expect(await page.evaluate(() => (window as unknown as { __sawNotice: boolean }).__sawNotice), "CONTROL: bulk Approve never said Approved").toBe(true);
+        expect(
+          await page.evaluate(() => (window as unknown as { __noticeAlone: number }).__noticeAlone),
+          'bulk Approve said "Approved" with no "Signed off by" line on the open card',
+        ).toBe(0);
       }
       const prisma = new PrismaClient();
       const left = await prisma.match.count({ where: { stageId: round.id, scoreStatus: "pending" } });
