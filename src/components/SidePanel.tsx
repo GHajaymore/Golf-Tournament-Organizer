@@ -100,7 +100,7 @@ export function SidePanel({
     const onKey = (e: KeyboardEvent) => {
       // Only when nothing inside has taken the key: a dialog opened over the panel (a delete
       // confirmation) closes first, on its own Escape.
-      if (e.key === "Escape" && !e.defaultPrevented) closeRef.current();
+      if (e.key === "Escape") closeRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
