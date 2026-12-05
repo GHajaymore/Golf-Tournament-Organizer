@@ -8,7 +8,8 @@ import { AnnouncementsPanel } from "@/components/messages/AnnouncementsPanel";
 import { ScreenTabs } from "@/components/setup/ScreenTabs";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
-import { announcementsPlace, messageTabAsked, messageTabPath, messageTabsFor } from "@/lib/domain/messages-tabs";
+import { announcementsPlace, messageTabAsked, messageTabPath, messageTabsFor, staffReachNote } from "@/lib/domain/messages-tabs";
+import { navFlagsOf } from "@/lib/domain/default-board-is";
 
 /**
  * Messages.
@@ -72,8 +73,12 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       </p>
     </div>
   );
+  // A team is named only when the event is a cup (the one shape test, `navFlagsOf`); read only for staff, who see the note.
+  const hasCup = isStaff
+    ? navFlagsOf((await prisma.stage.findMany({ where: { eventId: session.eventId }, select: { type: true } })).map((s) => s.type ?? "")).hasCup
+    : false;
   const talkingNote = isStaff
-    ? `Reach the whole ${ctx.orgNoun ?? "club"}, one flight, one round, or one player.`
+    ? staffReachNote(ctx.orgNoun, hasCup)
     : "Your group, your flight, your match, and anyone in the field.";
 
   // Switched off: today's page, before `?tab=` is read.
