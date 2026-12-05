@@ -118,6 +118,7 @@
     "deepmerge-ts": "^8.0.0",
     "effect": "^3.22.5",
     "postcss": "^8.5.23",
+    "tar": "^8.1.2",
     "typed-rest-client": {
       "qs": "^6.17.1"
     }
