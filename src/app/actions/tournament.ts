@@ -4434,7 +4434,7 @@ export async function saveTeamScorecards(
  * to show. This is that kind of action.
  */
 export type ConfirmResult =
-  | { ok: true; status: "confirmed" | "pending"; outstanding: number }
+  | { ok: true; status: "confirmed" | "pending"; outstanding: number; signedBy: string }
   | { ok: false; error: string };
 
 export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
@@ -4535,7 +4535,13 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
       { matchId },
     );
     await refresh();
-    return { ok: true, status: outcome.status, outstanding: outcome.outstanding.length };
+    return {
+      ok: true,
+      status: outcome.status,
+      outstanding: outcome.outstanding.length,
+      // The name the card shows as "Signed off by": only once the result is confirmed.
+      signedBy: outcome.status === "confirmed" ? session.name : "",
+    };
   }
 
   await prisma.match.updateMany({
@@ -4544,7 +4550,7 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
   });
   await logAudit(eventId, "confirm", "Approved by organizer", { matchId });
   await refresh();
-  return { ok: true, status: "confirmed", outstanding: 0 };
+  return { ok: true, status: "confirmed", outstanding: 0, signedBy: session.name };
 }
 
 /**
