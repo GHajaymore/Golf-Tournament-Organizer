@@ -1,7 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
-import { clubHasNoOwner, mayChangeMembership, type MembershipVerdict } from "@/lib/domain/membership-rule";
+import { type MembershipVerdict } from "@/lib/domain/membership-rule";
+import { askMembershipRule, serially } from "@/lib/services/membership-ask";
 import { prisma } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { isCurrencyCode } from "@/lib/domain/money-format";
@@ -73,50 +74,8 @@ async function currentOrganization() {
 const ORG_ROLES = ["owner", "admin", "member", "guest"] as const;
 const cleanOrgRole = (r: string) => (ORG_ROLES.includes(r as (typeof ORG_ROLES)[number]) ? r : "member");
 
-type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
-
-/**
- * THE MEMBERSHIP RULE, ASKED INSIDE THE TRANSACTION THAT WRITES
- * (`domain/membership-rule.ts`). The caller's own role and the Commissioner
- * count are read through `tx`, so two Commissioners demoting each other at
- * once cannot leave a club with none (the transaction is serializable).
- */
-async function askMembershipRule(
-  tx: Tx,
-  organizationId: string,
-  actorEmail: string | null,
-  targetCurrentRole: string | null,
-  targetNewRole: string | null,
-): Promise<MembershipVerdict> {
-  const actor = actorEmail
-    ? await tx.organizationMember.findFirst({ where: { organizationId, user: { email: actorEmail } }, select: { role: true } })
-    : null;
-  const seats = await tx.organizationMember.findMany({ where: { organizationId }, select: { role: true } });
-  const commissionerCount = seats.filter((s) => s.role === "owner").length;
-  const verdict = mayChangeMembership({
-    // A club nobody runs (`clubHasNoOwner`, the hatch's own reading): the caller
-    // got here through the hatch as an event Admin, so they hold Admin level —
-    // even when they are a plain Member of it, which gives no rights of its own.
-    actorRole: clubHasNoOwner(seats.map((s) => s.role)) ? "admin" : (actor?.role ?? null),
-    targetCurrentRole,
-    targetNewRole,
-    commissionerCount,
-  });
-  return verdict;
-}
-
-const SERIALIZABLE = { isolationLevel: "Serializable" as const };
-
-/** Two people changing a club's staff at the same instant: a clean refusal, not a thrown error. */
-const CHANGED_AT_ONCE = "Somebody else changed the club's people at the same moment — try again.";
-async function serially<T>(run: (tx: Tx) => Promise<T>): Promise<T | { ok: false; reason: string }> {
-  try {
-    return await prisma.$transaction(run, SERIALIZABLE);
-  } catch (e) {
-    if ((e as { code?: string } | null)?.code === "P2034") return { ok: false, reason: CHANGED_AT_ONCE };
-    throw e;
-  }
-}
+// The membership rule is asked through `askMembershipRule` and `serially` (`services/membership-ask.ts`),
+// shared with approving a request to join, which must ask the same rule inside its own write.
 
 /**
  * Add someone to the organization's staff.
@@ -218,6 +177,12 @@ export async function addOrganizationMember(email: string, name: string, roleInp
         role: role,
         invitedUnseenAt: adder?.userId === user.id ? null : new Date(),
       },
+    });
+    // Added another way than by answering their request: the request is answered
+    // too, so nobody can later "approve" it over the seat given here (F-1464-1).
+    await tx.joinRequest.updateMany({
+      where: { organizationId: org.organizationId, userId: user.id, status: "pending" },
+      data: { status: "approved", decidedAt: new Date(), decidedBy: adder?.name || adder?.email || "", decidedRole: role },
     });
     return v;
   });

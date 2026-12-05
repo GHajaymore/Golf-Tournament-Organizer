@@ -56,7 +56,7 @@ describe("one reading of 'ownerless' (J42): nobody runs the club", () => {
   // predicate, and none may decide it from a bare head count or "no members at all".
   const readers: [string, string][] = [
     ["src/lib/services/org-access.ts", "organizationAccessFor"],
-    ["src/app/actions/organization.ts", "askMembershipRule"],
+    ["src/lib/services/membership-ask.ts", "askMembershipRule"],
     ["scripts/backfill-org-owners.ts", "planOwnerBackfill"],
   ];
   for (const [file, fn] of readers) {
@@ -68,7 +68,7 @@ describe("one reading of 'ownerless' (J42): nobody runs the club", () => {
     });
   }
   it("askMembershipRule's hatch identity asks it, not the Commissioner count", () => {
-    const src = readSource("src/app/actions/organization.ts");
+    const src = readSource("src/lib/services/membership-ask.ts");
     const own = src.split("async function askMembershipRule(")[1]?.split(/\r?\n\}\r?\n/)[0] ?? "";
     expect(own).toContain("clubHasNoOwner(");
     expect(own).not.toMatch(/commissionerCount === 0 \?/);
@@ -84,6 +84,18 @@ describe("every door asks the one rule", () => {
       expect(own).toContain("askMembershipRule(");
     });
   }
+  // F-1464-1: approving a request to join wrote a seat with no rule, over any seat the person held.
+  it("approveJoinRequest asks it inside a transaction, and never re-seats somebody already on the staff", () => {
+    const join = readSource("src/app/actions/join.ts");
+    const own = join.split("export async function ").find((c) => c.startsWith("approveJoinRequest(")) ?? "";
+    expect(own).toContain("serially(");
+    expect(own).toContain("askMembershipRule(");
+    expect(own, "an upsert re-seats whoever already holds a seat").not.toContain("organizationMember.upsert(");
+  });
+  it("adding staff answers that person's pending request, so it cannot be approved over the seat later", () => {
+    const add = src.split("export async function ").find((c) => c.startsWith("addOrganizationMember(")) ?? "";
+    expect(add).toContain("joinRequest.updateMany(");
+  });
   it("deleteClub asks it through clubDeletionRefusal", () => {
     expect(readSource("src/lib/domain/club-deletion.ts")).toContain("mayDeleteClub(");
     expect(readSource("src/app/actions/club-deletion.ts")).toContain("clubDeletionRefusal(");

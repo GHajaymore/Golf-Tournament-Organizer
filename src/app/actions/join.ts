@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { seatRefusalFor } from "@/lib/services/limits";
 import { organizationAccess } from "@/lib/services/org-access";
+import { askMembershipRule, serially } from "@/lib/services/membership-ask";
 import { clubNameClash } from "@/lib/services/organization";
 import { sendJoinRequestEmail } from "@/lib/email";
 
@@ -124,6 +125,10 @@ export async function askToJoinNamesake(orgName: string, note: string): Promise<
   return { ok: true, asked: outfit.name };
 }
 
+/** The refusal when the person asking is already staff: nothing about their seat changes here. */
+const ALREADY_ON_THE_STAFF = (who: string) =>
+  `${who} is already on the staff — a request never changes their role. Decline this request to clear it, and change a role in the staff list.`;
+
 /**
  * Let somebody in — the club's decision, in the club's words.
  *
@@ -166,26 +171,43 @@ export async function approveJoinRequest(requestId: string, role: string): Promi
     }
   }
 
+  /**
+   * A REQUEST ADDS SOMEBODY; IT NEVER CHANGES A SEAT (F-1464-1, 5 Dec 2026).
+   *
+   * This upserted `{ role: granted }` with no membership rule, and a request
+   * stayed pending after its person was added another way. So an Admin could
+   * press Approve on the sole Commissioner's old request, as a Member, and the
+   * club had no Commissioner — then seat themselves Commissioner and delete it
+   * (the 12 Nov takeover, by another door). Now, inside one serializable write:
+   * somebody who already holds a seat is not re-seated by a request — refused,
+   * nothing written, and the refusal stays beside the request (said where the
+   * press was) with what to do instead; and a new seat asks the one membership
+   * rule like adding staff does. Adding somebody on Staff now answers their
+   * request as well (`addOrganizationMember`), so new stale requests are not made.
+   */
   const session = await getSession();
-  await prisma.$transaction([
-    prisma.organizationMember.upsert({
+  const decided = { decidedAt: new Date(), decidedBy: session?.name || session?.email || "" };
+  const outcome = await serially(async (tx) => {
+    const fresh = await tx.joinRequest.findFirst({ where: { id: ask.id, status: "pending" }, select: { id: true } });
+    if (!fresh) return { ok: false as const, reason: "That request is no longer waiting for an answer." };
+    const seat = await tx.organizationMember.findUnique({
       where: { organizationId_userId: { organizationId: org.organizationId, userId: ask.userId } },
-      update: { role: granted },
-      create: { organizationId: org.organizationId, userId: ask.userId, role: granted },
-    }),
-    prisma.joinRequest.update({
+      select: { role: true },
+    });
+    if (seat) return { ok: false as const, reason: ALREADY_ON_THE_STAFF(ask.user.name?.trim() || ask.user.email) };
+    const v = await askMembershipRule(tx, org.organizationId, session?.email ?? null, null, granted);
+    if (!v.ok) return v;
+    await tx.organizationMember.create({ data: { organizationId: org.organizationId, userId: ask.userId, role: granted } });
+    await tx.joinRequest.update({
+      // By NAME, so a club can see who let somebody in. Same reason the
+      // play-off override records who overturned it.
       where: { id: ask.id },
-      data: {
-        status: "approved",
-        decidedAt: new Date(),
-        // By NAME, so a club can see who let somebody in. Same reason the
-        // play-off override records who overturned it.
-        decidedBy: session?.name || session?.email || "",
-        decidedRole: granted,
-      },
-    }),
-  ]);
+      data: { status: "approved", ...decided, decidedRole: granted },
+    });
+    return v;
+  });
 
+  if (!outcome.ok) return { ok: false, error: outcome.reason };
   revalidatePath("/", "layout");
   return { ok: true };
 }

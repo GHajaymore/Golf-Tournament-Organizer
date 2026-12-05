@@ -167,5 +167,40 @@ test("two newcomers ask to join a club that exists; the secretary adds one and d
     expect(await prisma.organizationMember.count({ where: { organizationId: ids.org, userId: ids.lee } }), "a declined newcomer was let in").toBe(0);
   });
 
+  /**
+   * F-1464-1 (5 Dec 2026): Add them on an old request wrote `{ role }` over whatever seat its person held.
+   * Pat is now a Commissioner, and Pat's request is pending again — as a request left from before the fix
+   * is. Adding Pat "as a Member" from it would have taken a Commissioner's seat away. It is refused beside
+   * the request, nothing changes, and Decline clears it.
+   */
+  await test.step("an old request of somebody already on the staff never changes their seat", async () => {
+    await prisma.organizationMember.update({
+      where: { organizationId_userId: { organizationId: ids.org, userId: ids.pat } },
+      data: { role: "owner" },
+    });
+    await prisma.joinRequest.update({
+      where: { organizationId_userId: { organizationId: ids.org, userId: ids.pat } },
+      data: { status: "pending", decidedAt: null, decidedBy: "", decidedRole: "" },
+    });
+    await page.goto(`/organization?bust=${Date.now()}`);
+    await openSettingsTab(page, "Staff & access");
+    await expect(page.getByLabel("Role for Zz Pat Asker")).toBeVisible({ timeout: 20_000 });
+    await page.getByLabel("Role for Zz Pat Asker").selectOption("member");
+    const patRow = page.locator("div", { has: page.getByLabel("Role for Zz Pat Asker") }).last();
+    await patRow.getByRole("button", { name: "Add them" }).click();
+    await expect(
+      page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: "already on the staff" }),
+      "the request was not refused where it was pressed",
+    ).toBeVisible({ timeout: 20_000 });
+    const seat = await prisma.organizationMember.findFirst({ where: { organizationId: ids.org, userId: ids.pat } });
+    expect(seat?.role, "an old request took a Commissioner's seat away").toBe("owner");
+    expect((await prisma.joinRequest.findFirst({ where: { organizationId: ids.org, userId: ids.pat } }))?.status).toBe("pending");
+
+    await patRow.getByRole("button", { name: "Decline" }).click();
+    await expect(page.getByLabel("Role for Zz Pat Asker")).toHaveCount(0, { timeout: 20_000 });
+    expect((await prisma.joinRequest.findFirst({ where: { organizationId: ids.org, userId: ids.pat } }))?.status).toBe("declined");
+    expect((await prisma.organizationMember.findFirst({ where: { organizationId: ids.org, userId: ids.pat } }))?.role, "Decline took a seat away").toBe("owner");
+  });
+
   expect(errors, errors.join("\n")).toEqual([]);
 });

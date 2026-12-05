@@ -39,14 +39,14 @@ export function mayChangeMembership(input: {
 }): MembershipVerdict {
   const { actorRole, targetCurrentRole, targetNewRole, commissionerCount } = input;
   const actorIsCommissioner = actorRole === COMMISSIONER;
-  const ownerless = commissionerCount === 0;
+  const noCommissioner = commissionerCount === 0;
 
   if (!actorIsCommissioner && actorRole !== "admin") {
     return { ok: false, reason: "Only a Commissioner or Admin can manage staff." };
   }
 
   const touchesCommissioner = targetCurrentRole === COMMISSIONER || targetNewRole === COMMISSIONER;
-  if (touchesCommissioner && !actorIsCommissioner && !ownerless) {
+  if (touchesCommissioner && !actorIsCommissioner && !noCommissioner) {
     return {
       ok: false,
       reason:
