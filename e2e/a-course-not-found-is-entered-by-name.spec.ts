@@ -23,6 +23,17 @@ test.describe("@redesign", () => {
     const club = await makeClub(mark);
     try {
       const typed = `${mark} Fernbank Heath`;
+      // The club's library holds ONE course, named nothing like the words typed: a save that wrongly fell back to the
+      // library's first course would then show up as a courseId, where an empty library would hide it.
+      await prisma.course.create({
+        data: {
+          organizationId: club.orgId,
+          name: `${mark} Hollins Moss`,
+          pars: JSON.stringify(new Array(18).fill(4)),
+          strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+          yards: JSON.stringify(new Array(18).fill(380)),
+        },
+      });
       const { event } = await makeEvent(club, "Summer Medal", {
         stages: [{ playedOn: "2099-06-12" }],
         event: { startOn: "2099-06-12", endOn: "2099-06-12", dates: "Jun 12, 2099" },
