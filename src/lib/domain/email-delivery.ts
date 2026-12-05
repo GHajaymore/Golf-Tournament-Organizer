@@ -45,9 +45,9 @@ const RANK: Record<DeliveryStatus, number> = {
 
 /** The status an event moves a message to, or null when the event is not one we track or would move it backwards. */
 export function nextDeliveryStatus(current: string, eventType: string): DeliveryStatus | null {
-  const next = EVENT_STATUS[eventType];
+  const next = Object.hasOwn(EVENT_STATUS, eventType) ? EVENT_STATUS[eventType] : undefined;
   if (!next) return null;
-  const now = (current in RANK ? current : "") as DeliveryStatus;
+  const now = (Object.hasOwn(RANK, current) ? current : "") as DeliveryStatus;
   return RANK[next] > RANK[now] ? next : null;
 }
 
