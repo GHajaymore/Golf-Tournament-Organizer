@@ -495,6 +495,7 @@ export const FULL_ONLY = [
   "e2e/side-game-renamed.spec.ts",
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
+  "e2e/skins-waitlisted-payer.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
