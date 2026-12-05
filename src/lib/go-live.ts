@@ -503,6 +503,14 @@ export const LAUNCH_SURFACES: readonly LaunchSurface[] = [
     probe: { path: "/interest", held: INTEREST_PAGE.held.description, live: INTEREST_PAGE.live.description },
   },
   {
+    id: "signed-out-page",
+    where: "/signed-out: what a sign-out says when it lands there with nothing to report",
+    held: "“TourneyHQ opens soon. Sign-ups are paused until launch …”, and the link back to the front page",
+    live: "“Sign back in whenever you like.”, and a Sign in link",
+    before: "wired",
+    probe: { path: "/signed-out", held: SIGNINS_CLOSED_NOTICE.lead, live: "Sign back in whenever you like" },
+  },
+  {
     id: "owner-card",
     where: "/owner: this card",
     held: "“Held until launch”, what Go live will change, and the Go live button",
