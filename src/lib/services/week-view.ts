@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "../db";
 import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
 import { aggregateStroke, emptyAgg, netOf } from "../domain/stroke-agg";
-import { holesToComplete } from "../domain/completed-round";
+import { holesToWinRound } from "../domain/round-unit";
 import { skinsPotFor, type SkinsPotView } from "./skins-pot";
 import { isSkinsScope, skinsGameLabel, type SkinsScope } from "../domain/skins-pot";
 import { roundIsStroke } from "../stage-types";
@@ -457,10 +457,13 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * that is a card still in play; closed, it is a round not completed, which
    * holds no place (Rule 3.3c) — asked of `holesToComplete`, the leaderboard's
    * own answer, so the sheet and the board agree. Listed beneath, not dropped:
-   * the card is real and the committee may need to see it. Points are left
-   * alone: a hole not played scores none and the card counts (Rule 21.1c).
+   * the card is real and the committee may need to see it. Standard Stableford
+   * is left alone: a hole not played scores none and the card counts (Rule
+   * 21.1b(1)). Modified Stableford owes every hole: its table has no floor, so
+   * a blank (0) would beat a bogey. One answer, `holesToWinRound` (B65), which
+   * the round's winner asks too.
    */
-  const owed = stage.closedAt != null && basis !== "stableford" ? holesToComplete(stage) : 1;
+  const owed = stage.closedAt != null ? holesToWinRound(stage) : 1;
   const ranked: Array<(typeof scored)[number] & { position: number | null }> = ranksPlayers
     ? [
         ...positionWithTies(
