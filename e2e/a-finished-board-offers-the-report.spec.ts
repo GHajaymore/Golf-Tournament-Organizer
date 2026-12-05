@@ -46,20 +46,24 @@ test("a finished public board offers the final report to its player", async ({ b
     const open = async (eventId: string) => {
       await signInWith(phone, baseURL!, session, eventId);
       await page.goto(`/me/board?bust=${Date.now()}`);
-      await expect(page.getByRole("heading", { level: 1, name: "Board", exact: true }), "the player's Board did not draw").toBeVisible({ timeout: 30_000 });
     };
+    const drawn = page.getByRole("heading", { level: 1, name: "Board", exact: true });
 
     // The offer: completed, not a match, public.
     await open(finished.event.id);
+    await expect(drawn, "the player's Board did not draw").toBeVisible({ timeout: 30_000 });
     await expect(link, "a finished public board does not offer its report").toBeVisible();
     await expect(link).toHaveAttribute("href", `/live/${finished.event.shareToken}/report`);
 
-    // Controls: each one condition short.
+    // Controls: each one condition short. The Board is shown drawn before its link is asked to be absent.
     await open(live.event.id);
+    await expect(drawn, "the player's Board did not draw").toBeVisible({ timeout: 30_000 });
     await expect(link, "CONTROL not completed: a live tournament offers a final report").toHaveCount(0);
     await open(closed.event.id);
+    await expect(drawn, "the player's Board did not draw").toBeVisible({ timeout: 30_000 });
     await expect(link, "CONTROL board not public: a board for participants offers the report").toHaveCount(0);
     await open(casual.event.id);
+    await expect(drawn, "the player's Board did not draw").toBeVisible({ timeout: 30_000 });
     await expect(link, "CONTROL a match: a casual match offers a final report").toHaveCount(0);
 
     expect(errors, errors.join("\n")).toEqual([]);
