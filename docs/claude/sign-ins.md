@@ -163,7 +163,10 @@ keep their own), the board, Help. Design: `TourneyHQ Documents/Design - Guest pl
   Turn off, withdrawal and expiry stop them at once (`sendPushTo` asks `livePass`). **Forget me on this phone**
   changes no version, so it deletes the held pass's row for this browser's endpoint itself (`forgetPassHere`;
   #1133 review SEC-1). The player's **Turn off** deletes the caller's OWN row on its endpoint and nobody
-  else's (`turnOffHere`; the #1133 security review F-3 replaced SEC-2's every-row delete), then unsubscribes
+  else's (`turnOffHere`; the #1133 security review F-3 replaced SEC-2's every-row delete), and only the row of
+  the subscription it was pressed on: the browser sends that subscription's own `p256dh`/`auth` keys, never its
+  clock, so a late ask cannot take a newer Turn on's row and a phone whose clock is wrong still turns off (B47
+  part 4 follow-up; keys only narrow the delete, and none sent is the old rule), then unsubscribes
   the browser even when the server refused the press (`turnOffThisBrowser`, B58 R-3), so the push service's
   410 clears any other row on that phone at the next send. An ACCOUNT's Turn on takes over another account's
   row on its endpoint only when the save carries that row's own `p256dh`/`auth` keys, i.e. it comes from the

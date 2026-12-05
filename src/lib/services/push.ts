@@ -465,23 +465,43 @@ export async function fileAccountPush(email: string, sub: { endpoint: string; p2
 export async function turnOffHere(
   owner: { email: string; guest: { passId: string } | null },
   endpoint: unknown,
-  askedAt?: unknown,
+  held?: unknown,
 ): Promise<void> {
   const at = pushEndpoint(endpoint);
   if (!at) return;
-  // A LATE TURN OFF TAKES ONLY WHAT WAS THERE WHEN IT WAS PRESSED (B47 part 4 follow-up). A cancelled
-  // first ask can reach the server after the person pressed Turn on again on the same endpoint; every
-  // save re-stamps `createdAt`, so a row filed after the press is newer than `askedAt` and survives.
-  // No `askedAt` (an older page) keeps the old rule; one from the future is the present.
-  const when = typeof askedAt === "number" && Number.isFinite(askedAt) ? new Date(Math.min(askedAt, new Date().getTime())) : null;
-  const olderThanPress = when && !Number.isNaN(when.getTime()) ? { createdAt: { lte: when } } : {};
+  // A LATE TURN OFF TAKES ONLY THE SUBSCRIPTION IT WAS PRESSED ON (B47 part 4 follow-up). A cancelled first
+  // ask can reach the server after the person pressed Turn on again on the same endpoint. That Turn on is a
+  // NEW subscription, with keys of its own (the browser makes a fresh pair for every subscribe), so a delete
+  // that names the keys the phone held at the press takes the old row and never the new one. Keys, not the
+  // phone's clock: a press time from a phone running behind the server deleted nothing and still said "Off".
+  // The keys only NARROW the delete (it stays the caller's own row on this endpoint); none sent (an older
+  // page) keeps the old rule.
+  const keys = pushKeysHeld(held);
+  const sameSubscription = keys ? { p256dh: keys.p256dh, auth: keys.auth } : {};
   if (owner.guest) {
-    await prisma.playerPassPush.deleteMany({ where: { passId: owner.guest.passId, endpoint: at, ...olderThanPress } });
+    await prisma.playerPassPush.deleteMany({ where: { passId: owner.guest.passId, endpoint: at, ...sameSubscription } });
     return;
   }
   const email = owner.email.trim().toLowerCase();
   if (!email) return;
-  await prisma.pushSubscription.deleteMany({ where: { endpoint: at, email, ...olderThanPress } });
+  await prisma.pushSubscription.deleteMany({ where: { endpoint: at, email, ...sameSubscription } });
+}
+
+/**
+ * The keys of the subscription a Turn off was pressed on, as the browser holds them
+ * (`PushSubscription.toJSON().keys`): both strings, trimmed, 1–256 long, as a save takes them.
+ * Anything else is null, which `turnOffHere` reads as "no keys sent" (the boundary check).
+ */
+export function pushKeysHeld(value: unknown): { p256dh: string; auth: string } | null {
+  if (!value || typeof value !== "object") return null;
+  const { p256dh, auth } = value as { p256dh?: unknown; auth?: unknown };
+  const clean = (v: unknown) => {
+    const s = typeof v === "string" ? v.trim() : "";
+    return s.length > 0 && s.length <= 256 ? s : "";
+  };
+  const key = clean(p256dh);
+  const secret = clean(auth);
+  return key && secret ? { p256dh: key, auth: secret } : null;
 }
 
 /**

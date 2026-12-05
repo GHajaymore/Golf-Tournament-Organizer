@@ -1,7 +1,7 @@
 "use server";
 import { getPlayerViewer, type PlayerViewer } from "@/lib/player-viewer";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { fileAccountPush, fileGuestPush, pushDeviceBudgetKey, pushEndpoint, rememberPushHere, turnOffHere } from "@/lib/services/push";
+import { fileAccountPush, fileGuestPush, pushDeviceBudgetKey, pushEndpoint, pushKeysHeld, rememberPushHere, turnOffHere } from "@/lib/services/push";
 
 /**
  * Opting a device in and out of web-push.
@@ -113,12 +113,13 @@ export async function savePushSubscription(sub: {
  * account AND a guest link is one phone: Turn off on either stops both, and
  * either can Turn on again for itself. Budgeted like a save (`push-device`).
  */
-export async function removePushSubscription(endpoint: string, askedAt?: number): Promise<PushActionResult> {
+export async function removePushSubscription(endpoint: string, keys?: { p256dh: string; auth: string }): Promise<PushActionResult> {
   const owner = await pushOwnerNow();
   if (!owner) return { ok: false, error: "Not signed in." };
   const budget = await checkRateLimit("push-device", pushDeviceBudgetKey(owner));
   if (!budget.allowed) return { ok: false, error: budget.message };
-  await turnOffHere(owner, pushEndpoint(endpoint), askedAt);
+  // The keys the phone held at the press narrow the delete to that subscription (`pushKeysHeld` checks them).
+  await turnOffHere(owner, pushEndpoint(endpoint), pushKeysHeld(keys));
   return { ok: true };
 }
 

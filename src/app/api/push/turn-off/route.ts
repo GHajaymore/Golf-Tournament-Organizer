@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPlayerViewer } from "@/lib/player-viewer";
 import { removePushSubscription } from "@/app/actions/push";
+import { pushKeysHeld } from "@/lib/services/push";
 
 /**
  * TURN OFF, ASKED SO A SILENT SERVER CAN BE LEFT AND ASKED AGAIN (B47 part 4, 2026-12-05).
@@ -51,17 +52,18 @@ export async function POST(req: Request) {
   if (!viewer) return NextResponse.json({ ok: false, error: "Not signed in." }, { status: 401, headers: NO_STORE });
   const text = await req.text().catch(() => "");
   let endpoint = "";
-  let askedAt: number | undefined;
+  let keys: { p256dh: string; auth: string } | undefined;
   if (text.length <= 4096) {
     try {
       const body: unknown = JSON.parse(text);
-      const sent = body && typeof body === "object" ? (body as { endpoint?: unknown; askedAt?: unknown }) : null;
+      const sent = body && typeof body === "object" ? (body as { endpoint?: unknown; keys?: unknown }) : null;
       endpoint = typeof sent?.endpoint === "string" ? sent.endpoint : "";
-      // When the person pressed: a late delete takes only rows filed by then (`turnOffHere`).
-      askedAt = typeof sent?.askedAt === "number" ? sent.askedAt : undefined;
+      // The keys of the subscription the press was made on: a late delete takes that one and never a
+      // newer Turn on's (`turnOffHere`). Not two strings of the right size: none, the old rule.
+      keys = pushKeysHeld(sent?.keys) ?? undefined;
     } catch {
       endpoint = "";
     }
   }
-  return NextResponse.json(await removePushSubscription(endpoint, askedAt), { headers: NO_STORE });
+  return NextResponse.json(await removePushSubscription(endpoint, keys), { headers: NO_STORE });
 }
