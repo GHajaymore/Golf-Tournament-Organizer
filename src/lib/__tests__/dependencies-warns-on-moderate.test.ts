@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
-// @ts-expect-error plain .mjs tooling module without types
 import { warnLines } from "../../../scripts/qa/dependencies-warn.mjs";
 
 const canned = [
