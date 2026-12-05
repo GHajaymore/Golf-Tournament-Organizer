@@ -8,6 +8,7 @@ name: Repeat one browser test
 # The defaults point at that test. `--repeat-each` and `--trace on` live on THIS command line
 # only; playwright.config.ts keeps `retries: 0` and `trace: "retain-on-failure"` for every other run.
 #
+# A spec under e2e/scenarios/ runs with E2E_SCENARIOS=1 (set in the step).
 # It builds the app itself (one job, one database) and touches nothing else.
 
 on:
@@ -102,6 +103,14 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          # playwright.config.ts ignores e2e/scenarios/ unless E2E_SCENARIOS=1 (run 47482367116: "No tests found").
+          # A scenario also reads RUN and PROBE_DIR (round.mjs sets them) and PHASE (defaults to the spec's first).
+          case "$SPEC" in
+            e2e/scenarios/*)
+              export E2E_SCENARIOS=1 RUN="repeat-${GITHUB_RUN_ID}" PROBE_DIR="${RUNNER_TEMP:-/tmp}/scenario-probe"
+              mkdir -p "$PROBE_DIR"
+              ;;
+          esac
           npx playwright test "$SPEC" --project="$PROJECT" --grep "$TITLE" --repeat-each="$REPEAT" --trace "$TRACE" --reporter=list | tee repeat-output.txt
           # A run that tested nothing must not read green: every test skipped, or the grep matched none,
           # exits 0 with no "N passed" line (run 44265180233 on the crawl passed on 0 tests).
