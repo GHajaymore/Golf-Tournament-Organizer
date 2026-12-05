@@ -148,3 +148,21 @@ export async function theBannersMoves(page: import("@playwright/test").Page): Pr
     return { needed: needed.length, landed: needed.filter((m) => m.topAfter <= 2).length };
   });
 }
+
+/**
+ * B177-f2, THE FIRST PROBE COULD NOT FAIL (mutation run 47451708639 stayed green with "instant" put back to "auto").
+ * The suite runs every context with `reducedMotion: "reduce"` (playwright.config.ts) and `design-system.css` answers
+ * that with `scroll-behavior: auto !important` on every element, which beats the probe's inline `smooth`: the page
+ * was never smooth, so "auto" and "instant" were the same thing. The probe has to turn motion ON for the move it
+ * watches, as nearly every visitor has it. Called AFTER the press (Playwright's own click is kept unanimated; the
+ * banner moves 1.2 s after the press is answered) and undone by `restoreReducedMotion`. Returns the page's computed
+ * `scroll-behavior`: the caller asserts it is "smooth", the control that the probe is on a smooth page at all.
+ */
+export async function allowMotion(page: import("@playwright/test").Page): Promise<string> {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  return page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
+}
+
+export async function restoreReducedMotion(page: import("@playwright/test").Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+}

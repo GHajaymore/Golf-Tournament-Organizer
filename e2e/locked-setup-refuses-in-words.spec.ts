@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeCommitteeCorrection, CORRECTION_REASON } from "./committee-correction";
-import { inViewOnceTheLockIsDrawn, RIGHT_ENDS, watchTheBannersMove, theBannersMoves } from "./refusal-in-view";
+import { inViewOnceTheLockIsDrawn, RIGHT_ENDS, watchTheBannersMove, theBannersMoves, allowMotion, restoreReducedMotion } from "./refusal-in-view";
 
 /**
  * EVERY LOCKED CONTROL IS REFUSED IN WORDS, NOT AN ERROR PAGE (state machine PR 5b; J10).
@@ -173,6 +173,8 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       await closed(step.eventId);
       await watchTheBannersMove(page); // B177-f2: the page set smooth; the banner's own move is read the instant it returns
       await step.press(page);
+      // B177-f2: motion ON from here (the suite runs reduced motion, whose CSS forces scroll-behavior auto): the page is smooth for the banner's move.
+      expect(await allowMotion(page), `${step.label}: CONTROL: the page is not smooth, so the probe cannot tell "auto" from "instant"`).toBe("smooth");
       // Said where the press was (its words), then the screen moves to the way out (below):
       // the refusal is read for what it is, not for where the page has scrolled to since.
       const said = page.getByText(step.said).first();
@@ -194,6 +196,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       await expect(banner, `${step.label}: the banner is not in view after the refusal`).toBeInViewport();
       // B177-f2: on a smooth page the banner's top was at the top of the screen the instant the move returned (not "auto").
       const moved = await theBannersMoves(page);
+      await restoreReducedMotion(page);
       bannerMovesChecked += moved.needed;
       expect(moved.landed, `${step.label}: the banner's move was an animation: its top had not arrived when the call returned`).toBe(moved.needed);
       expect(await step.stored(), `${step.label}: written while locked`).toEqual(before);
