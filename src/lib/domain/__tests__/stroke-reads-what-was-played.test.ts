@@ -98,6 +98,14 @@ describe("golf's words for a score read as strokes relative to the hole's par", 
     [["4th"], 0, 4, null],
     [["#4"], 0, 4, null],
     [[], 0, 4, null],
+    // Words an Object carries on its prototype are not number words (H41).
+    [["constructor"], 0, 4, null],
+    [["__proto__"], 0, 4, null],
+    [["toString"], 0, 4, null],
+    [["hasOwnProperty"], 0, 4, null],
+    // The real number words still read, from one to twelve.
+    [["one"], 0, 4, { value: 1, next: 1 }],
+    [["twelve"], 0, 4, { value: 12, next: 1 }],
   ];
   for (const [tokens, j, par, expected] of cases) {
     it(`"${tokens.join(" ")}" at ${j} on a par ${par} reads ${expected ? expected.value : "as no score"}`, () => {

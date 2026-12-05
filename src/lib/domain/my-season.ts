@@ -24,7 +24,7 @@ export type SeasonEntry = "confirmed" | "waitlisted" | "pending" | "withdrawn" |
 const ENTRY_RANK: Record<SeasonEntry, number> = { confirmed: 5, withdrawn: 4, disqualified: 3, pending: 2, waitlisted: 1 };
 
 export function asEntry(status: string): SeasonEntry | null {
-  return status in ENTRY_RANK ? (status as SeasonEntry) : null;
+  return Object.hasOwn(ENTRY_RANK, status) ? (status as SeasonEntry) : null;
 }
 
 /** The entry a member holds in a tournament, given every row their address has in it. */
