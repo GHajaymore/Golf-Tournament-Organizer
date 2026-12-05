@@ -166,7 +166,7 @@ describe("sidebar matches the guards", () => {
     // reachability check, so it needs its own proof that it appears at all —
     // otherwise CONDITIONAL is just where links go to quietly vanish.
     const medal = navForRole("admin").flatMap((s) => s.items.map((i) => i.key));
-    const league = navForRole("admin", undefined, { isLeague: true }).flatMap((s) =>
+    const league = navForRole("admin", undefined, { hasWeeks: true }).flatMap((s) =>
       s.items.map((i) => i.key),
     );
     expect(medal).not.toContain("week");
@@ -176,7 +176,7 @@ describe("sidebar matches the guards", () => {
   it("shows a league player their week", () => {
     // The whole point of the screen: a member of a Tuesday league opens the
     // app to find out what happened on Tuesday.
-    const shown = navForRole("player", undefined, { isLeague: true }).flatMap((s) =>
+    const shown = navForRole("player", undefined, { hasWeeks: true }).flatMap((s) =>
       s.items.map((i) => i.key),
     );
     expect(shown).toContain("week");

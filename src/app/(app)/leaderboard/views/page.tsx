@@ -83,7 +83,7 @@ export default async function LeaderboardViewsPage({
   if (!canSeeLeaderboard(settingsOf(loaded.event), session.viewRole)) redirect("/dashboard");
   const isStaff = session.viewRole === "admin" || session.viewRole === "assistant";
   const flags = navFlagsOf(loaded.stages.map((s) => s.type));
-  const week = flags.isLeague ? await weekViewFor(loaded.event.id, params.round) : null;
+  const week = flags.hasWeeks ? await weekViewFor(loaded.event.id, params.round) : null;
   const cup = flags.hasCup ? await cupBoard(loaded.event.id) : null;
   const views = boardViews(
     boardFactsOf({
