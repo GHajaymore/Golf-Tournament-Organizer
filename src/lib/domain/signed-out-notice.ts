@@ -12,6 +12,8 @@
  * address: two fixed words.
  */
 
+import { SIGNINS_CLOSED_NOTICE, type LaunchState } from "@/lib/go-live";
+
 export type SignOutKind = "here" | "everywhere";
 
 /** Where a finished sign-out goes: the front door when alerts were stopped, the notice when not. */
@@ -20,10 +22,14 @@ export function signedOutPath(alertsStopped: boolean, kind: SignOutKind): string
 }
 
 /** What `/signed-out` says. Unknown or missing words say only that they are signed out. */
-export function signedOutWords(alerts: unknown, from: unknown): { title: string; body: string; hint: string | null } {
+export function signedOutWords(alerts: unknown, from: unknown, launch: LaunchState): { title: string; body: string; hint: string | null } {
   const everywhere = from === "everywhere";
   const title = everywhere ? "You are signed out everywhere" : "You are signed out";
-  if (alerts !== "left") return { title, body: "Sign back in whenever you like.", hint: null };
+  if (alerts !== "left") {
+    // Held, nobody but the owners can sign back in, so "whenever you like" would be untrue.
+    const body = launch === "held" ? `${SIGNINS_CLOSED_NOTICE.lead} ${SIGNINS_CLOSED_NOTICE.body}` : "Sign back in whenever you like.";
+    return { title, body, hint: null };
+  }
   return {
     title,
     body: "We could not stop alerts on every phone, so some of them may still reach one of yours.",

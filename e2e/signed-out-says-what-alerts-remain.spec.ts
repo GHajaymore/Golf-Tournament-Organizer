@@ -1,5 +1,6 @@
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { seed, teardown } from "../scripts/seed-club.mjs";
 
 /**
  * SIGNED OUT, AND TOLD WHEN ALERTS MAY STILL REACH A PHONE (B47 finding F1).
@@ -31,4 +32,30 @@ test("CONTROL: a landing on the page with no failure says nothing about alerts",
   const notice = page.locator('section[role="status"]');
   await expect(notice.getByRole("heading", { level: 1 })).toHaveText("You are signed out");
   await expect(notice).not.toContainText("alerts");
+});
+
+/**
+ * A crafted link must not tell a signed-in person they are signed out (gate 1418, R1). Signed in
+ * as the seeded club's player, open the notice's address: they are sent on to their own home and
+ * nothing on the page says they are signed out. One project: a rule about sessions, not widths.
+ */
+test("a signed-in person who opens /signed-out is not told they are signed out", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "one project: a rule about sessions, not about widths");
+  const club = await seed();
+  try {
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+      await context.addCookies([{ name: "ng_session", value: club.player.session, url: baseURL! }]);
+      const page = await context.newPage();
+      await page.goto("/signed-out?alerts=left&from=everywhere");
+      await expect(page).toHaveURL(/\/me(\/|\?|$)/);
+      // The same line e2e/dialog.spec.ts asserts on the player's /me (the "Today" screen).
+      await expect(page.getByRole("button", { name: /sign out/i }).first(), "Today has not drawn the sign-out button").toBeVisible();
+      await expect(page.locator("body")).not.toContainText("signed out");
+    } finally {
+      await context.close();
+    }
+  } finally {
+    await teardown();
+  }
 });

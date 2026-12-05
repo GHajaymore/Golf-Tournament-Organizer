@@ -22,8 +22,8 @@ names the effect. Before the press the card lists what it will change; after it,
   `e2e/go-live-switch.spec.ts` walks every place in it that has a page, both ways.
   `go-live-switch.test.tsx` holds this table to the module, id for id.
 
-Measured on 2026-10-23, from the code: **16 places differ while held. 8 already asked the switch**
-(they held their live words inline, which are now in the module); **8 were wired that day** — the
+Measured on 2026-10-23, from the code: **17 places differ while held. 8 already asked the switch**
+(they held their live words inline, which are now in the module); **9 were wired that day** (the ninth, `signed-out-page`, added 5 Dec 2026) — the
 free plan in "Compare the plans" and beside the two club platforms, what search engines are told
 about the plans (no $0 offer while held: Ajay, "I dont want it until go live"), two answers on
 /faq, /faq's last button, the /interest page, its form (and the copy to inquiries@), /interest's
@@ -58,6 +58,7 @@ card says how many wait and when the next press can send them.
 | `interest-page` | /interest: kicker, heading, offer | "Opening soon" · "Be first on the tee …" · 25% off at launch | "Now open" · "Tell us about your club" · "Set up your club", to the form | **wired** — said "Opening soon" for ever |
 | `interest-form` | /interest: the line under the form, the thanks, the copy to inquiries@ | Promises the 25% code at launch | Promises a reply, no code | **wired** |
 | `interest-meta` | /interest's search and link-preview description | "… 25% off your first term when it opens." | "TourneyHQ is open …" | **wired** (was static metadata) |
+| `signed-out-page` | /signed-out: what a sign-out says when it lands there with nothing to report | "TourneyHQ opens soon. Sign-ups are paused until launch …", and the link back to the front page | "Sign back in whenever you like.", and a Sign in link | **wired** — said "Sign back in whenever you like" while held |
 | `owner-card` | /owner: the Accounts card | "Held until launch", what Go live will change, Go live | "Live since …", what Hold again will change, Hold again | **rebuilt** — read the switch, listed nothing |
 
 The live words on /interest were written for this change (no live wording existed) and go to Ajay
