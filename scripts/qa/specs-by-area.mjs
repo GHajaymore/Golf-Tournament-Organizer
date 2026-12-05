@@ -345,6 +345,8 @@ export const FULL_ONLY = [
   "e2e/a-lapsed-club-is-read-only.spec.ts",
   "e2e/a-new-device-is-confirmed.spec.ts",
   "e2e/a-refusal-stays-put.spec.ts",
+  // B166: the staff handicap box's blur refusal waits for the press that left it (registration screen).
+  "e2e/a-staff-handicap-refusal-waits-for-the-press.spec.ts",
   "e2e/a-tie-at-the-cut.spec.ts",
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",
