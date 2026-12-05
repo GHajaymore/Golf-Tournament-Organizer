@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
-import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, repoFiles, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import {
   CLUB_WORD_TOKEN,
   GOLF_REGISTERS,
@@ -53,18 +52,11 @@ import { interestWords as interestPage } from "@/lib/go-live";
 const ROOT = process.cwd();
 
 /** Every source file a screen, an email, a sheet or a guide is drawn from. */
-function sourceFiles(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) {
-      if (name === "__tests__" || name === "node_modules") continue;
-      sourceFiles(p, out);
-    } else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name) && !name.endsWith(".d.ts")) {
-      out.push(relative(ROOT, p).replace(/\\/g, "/"));
-    }
-  }
-  return out;
-}
+const sourceFiles = (dir: string): string[] =>
+  repoFiles(dir, {
+    skipDir: (n) => n === "__tests__" || n === "node_modules",
+    keep: (n) => /\.(ts|tsx)$/.test(n) && !/\.test\.tsx?$/.test(n) && !n.endsWith(".d.ts"),
+  }).map((p) => relative(ROOT, p).replace(/\\/g, "/"));
 
 /**
  * THE TEXT IN A FILE: what a person could read — every string literal, every

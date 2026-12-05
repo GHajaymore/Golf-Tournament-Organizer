@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
-import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, repoFiles, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A SIZE WRITTEN INLINE ON A CONTROL MUST NOT BEAT THE FINGER'S.
@@ -174,16 +173,8 @@ export function tapSizeFaults(file: string, source: string, covered: Set<string>
   return { faults, examined };
 }
 
-function tsxFiles(dir: string): string[] {
-  const out: string[] = [];
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) {
-      if (e.name !== "__tests__") out.push(...tsxFiles(p));
-    } else if (e.name.endsWith(".tsx")) out.push(p);
-  }
-  return out;
-}
+const tsxFiles = (dir: string): string[] =>
+  repoFiles(dir, { skipDir: (n) => n === "__tests__", keep: (n) => n.endsWith(".tsx") });
 
 const covered = coarseSizedClasses(readSource("src", "app", "globals.css"));
 

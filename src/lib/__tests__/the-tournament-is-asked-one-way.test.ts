@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, readVerbatim, repoFiles, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { importedNames } from "./imported-names";
 import {
   GONE,
@@ -115,18 +114,13 @@ const HAND_COMPARED_EXCEPTIONS: Readonly<Record<string, { count: number; reason:
 
 /* ------------------------------------------------------------ what is swept */
 
-function walk(dir: string, opts: { tests: boolean; ext: RegExp }, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
-      if (!opts.tests && entry.name === "__tests__") continue;
-      walk(p, opts, out);
-    } else if (opts.ext.test(p) && (opts.tests || !/\.test\.tsx?$/.test(p))) {
-      out.push(p.replace(/\\/g, "/"));
-    }
-  }
-  return out;
+function walk(dir: string, opts: { tests: boolean; ext: RegExp }): string[] {
+  // The old walker tested the extension against the whole PATH; `ext` is only ever an end-anchored
+  // suffix, so the name decides the same way (checked equal once, 5 Dec 2026).
+  return repoFiles(dir, {
+    skipDir: (n) => n === "node_modules" || n.startsWith(".") || (!opts.tests && n === "__tests__"),
+    keep: (n) => opts.ext.test(n) && (opts.tests || !/\.test\.tsx?$/.test(n)),
+  }).map((p) => p.replace(/\\/g, "/"));
 }
 
 /** Classes B and D: every non-test `.ts`/`.tsx` under `src/app`, `src/components` and `src/lib`. */

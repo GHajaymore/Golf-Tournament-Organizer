@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readFileSync } from "node:fs";
+import { repoFiles, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -33,22 +33,8 @@ const SKIP_DIRS = new Set(["node_modules", ".next", ".next-ci", ".next-e2e", "te
 const TEXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|sql|md|css|prisma|yml|yaml|txt)$/;
 // This file spells the pieces apart on purpose; it is still scanned, so a slip here shows.
 
-function files(dir: string, out: string[] = []): string[] {
-  let names: string[];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return out;
-  }
-  for (const n of names) {
-    if (SKIP_DIRS.has(n)) continue;
-    const p = join(dir, n);
-    const s = statSync(p);
-    if (s.isDirectory()) files(p, out);
-    else if (TEXT.test(n)) out.push(p);
-  }
-  return out;
-}
+const files = (dir: string): string[] =>
+  repoFiles(dir, { missingOk: true, skipDir: (n) => SKIP_DIRS.has(n), keep: (n) => !SKIP_DIRS.has(n) && TEXT.test(n) });
 
 export function findOwnerName(text: string): string[] {
   const hits: string[] = [];

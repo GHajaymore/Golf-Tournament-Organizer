@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join, posix, relative } from "node:path";
-import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, repoFiles, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { setupLockedByLaunch, tournamentFamily } from "@/lib/domain/tournament-status";
 
 /**
@@ -25,13 +25,8 @@ import { setupLockedByLaunch, tournamentFamily } from "@/lib/domain/tournament-s
 
 const ROOT = process.cwd();
 
-function files(dir: string, ext: RegExp): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) return name === "__tests__" ? [] : files(p, ext);
-    return ext.test(name) ? [p] : [];
-  });
-}
+const files = (dir: string, ext: RegExp): string[] =>
+  repoFiles(dir, { skipDir: (n) => n === "__tests__", keep: (n) => ext.test(n) });
 
 /** Every exported action whose body refuses a locked tournament. */
 function lockRefusingActions(): Map<string, string> {

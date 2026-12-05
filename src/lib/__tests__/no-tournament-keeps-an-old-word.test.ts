@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, repoFiles, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { EVENT_STATUSES } from "@/lib/domain/phase-gate";
 import { PRE_LAUNCH_STATUSES } from "@/lib/domain/lifecycle-state";
 
@@ -81,15 +80,11 @@ const ALLOWED: Record<string, string> = {
 };
 
 const ROOT = process.cwd();
-function filesUnder(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    if (entry === "node_modules" || entry.startsWith(".")) continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) filesUnder(full, out);
-    else if (/\.(ts|tsx|mjs|js)$/.test(entry)) out.push(relative(ROOT, full).replace(/\\/g, "/"));
-  }
-  return out;
-}
+const filesUnder = (dir: string): string[] =>
+  repoFiles(dir, {
+    skipDir: (n) => n === "node_modules" || n.startsWith("."),
+    keep: (n) => n !== "node_modules" && !n.startsWith(".") && /\.(ts|tsx|mjs|js)$/.test(n),
+  }).map((full) => relative(ROOT, full).replace(/\\/g, "/"));
 const FILES = [...filesUnder(join(ROOT, "src")), ...filesUnder(join(ROOT, "scripts")), ...filesUnder(join(ROOT, "e2e")), "prisma/seed.ts"];
 
 describe("no tournament keeps an old word", () => {

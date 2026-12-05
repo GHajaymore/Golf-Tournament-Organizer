@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
-import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, repoFiles, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * ONE WORD FOR CHANGING A LAUNCHED TOURNAMENT: "COMMITTEE CORRECTION" (state machine PR 9b;
@@ -33,18 +32,11 @@ const WORD_MODULES = [
   "src/lib/domain/launch-check.ts",
 ];
 
-function walk(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === "__tests__" || entry.name.startsWith(".")) continue;
-      walk(p, out);
-    } else if (/\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p)) {
-      out.push(p.replace(/\\/g, "/"));
-    }
-  }
-  return out;
-}
+const walk = (dir: string): string[] =>
+  repoFiles(dir, {
+    skipDir: (n) => n === "__tests__" || n.startsWith("."),
+    keep: (n) => /\.tsx?$/.test(n) && !/\.test\.tsx?$/.test(n),
+  }).map((p) => p.replace(/\\/g, "/"));
 
 function swept(): string[] {
   return [...walk("src/app"), ...walk("src/components"), ...WORD_MODULES].sort();

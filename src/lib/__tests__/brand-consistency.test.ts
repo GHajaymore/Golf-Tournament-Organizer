@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
-import { stripComments } from "./source";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { repoFiles, stripComments } from "./source";
+import { join, relative } from "node:path";
 
 /**
  * One mark, one wordmark, one set of sizes.
@@ -30,14 +30,8 @@ const readLanding = () =>
   ["src/app/page.tsx", "src/components/landing/chrome.tsx", "src/lib/landing/styles.ts"].map(read).join("\n");
 
 /** Every .tsx under src, so a new file cannot quietly reintroduce either. */
-function allTsx(dir: string, out: string[] = []): string[] {
-  for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
-    const rel = `${dir}/${e.name}`;
-    if (e.isDirectory()) allTsx(rel, out);
-    else if (e.name.endsWith(".tsx")) out.push(rel);
-  }
-  return out;
-}
+const allTsx = (dir: string): string[] =>
+  repoFiles(join(root, dir), { keep: (n) => n.endsWith(".tsx") }).map((p) => relative(root, p).replace(/\\/g, "/"));
 
 describe("the brand mark is drawn once", () => {
   const files = allTsx("src");

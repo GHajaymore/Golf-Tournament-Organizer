@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, readVerbatim, repoFiles, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * No stylesheet in this app fetches a font from somebody else's server.
@@ -35,14 +35,7 @@ import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  */
 
 /** Every stylesheet under src, found rather than named. */
-function stylesheets(dir: string, found: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) stylesheets(full, found);
-    else if (entry.name.endsWith(".css")) found.push(full);
-  }
-  return found;
-}
+const stylesheets = (dir: string): string[] => repoFiles(dir, { keep: (n) => n.endsWith(".css") });
 
 /** The display faces, since 2026-10-08 — see "no build fetches a font". */
 const FONTS = readSource("src/app/fonts.ts");

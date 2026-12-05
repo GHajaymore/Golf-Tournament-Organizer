@@ -1,5 +1,5 @@
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 
 /**
  * Reading a source file in order to ASSERT something about it.
@@ -403,6 +403,67 @@ function cached(id: string, path: string, make: () => string): string {
   if (Date.now() - Number(st.mtimeMs) > SETTLED_MS) MEMO.set(id, { key, text });
   else MEMO.delete(id);
   return text;
+}
+
+/**
+ * A file read the way `readSource` reads it, from a path that may be absolute (as the tree walkers return
+ * them) or relative to the repository root. The same cache entry as `readSource`, so the two never read a
+ * file twice between them.
+ */
+export function readRepoFile(path: string): string {
+  const abs = isAbsolute(path) ? path : join(process.cwd(), path);
+  return cached("s:" + abs, abs, () => stripComments(readFileSync(abs, "utf8")));
+}
+
+type DirEntry = { name: string; isDirectory: boolean };
+const LISTINGS: Map<string, DirEntry[]> = ((globalThis as { __tourneyhqDirListings?: Map<string, DirEntry[]> })
+  .__tourneyhqDirListings ??= new Map());
+
+/**
+ * One directory's entries, in the order `readdirSync` gives them, each with whether it is a directory
+ * (a link is followed, as `statSync` does). Listed once per process and kept: a sweep that walks `src`
+ * again for every rule it checks used to list the same folders and `stat` every entry each time.
+ * Trusted for the life of the test process only; nothing is written to disk.
+ */
+function listDir(dir: string): DirEntry[] {
+  const hit = LISTINGS.get(dir);
+  if (hit) return hit;
+  const out = readdirSync(dir, { withFileTypes: true }).map((e) => ({
+    name: e.name,
+    isDirectory: e.isSymbolicLink() ? statSync(join(dir, e.name)).isDirectory() : e.isDirectory(),
+  }));
+  LISTINGS.set(dir, out);
+  return out;
+}
+
+/**
+ * Every file under `dir`, listed once per process and shared by every sweep that asks the same way.
+ * Paths are `join(dir, name)`, in the order the old hand-written walkers produced them, so a sweep moved
+ * onto this sees EXACTLY the files it saw before: `keep` says which file names count and `skipDir` which
+ * folders are not entered (a sweep passes its own old exclusions; there is no default, so nothing is
+ * excluded that the sweep did not already exclude). A `dir` that cannot be read lists nothing when
+ * `missingOk` is set (the walkers that wrapped `readdirSync` in a try), and throws otherwise.
+ */
+export function repoFiles(
+  dir: string,
+  opts: { keep: (name: string) => boolean; skipDir?: (name: string) => boolean; missingOk?: boolean },
+  out: string[] = [],
+): string[] {
+  let entries: DirEntry[];
+  try {
+    entries = listDir(dir);
+  } catch (e) {
+    if (opts.missingOk) return out;
+    throw e;
+  }
+  for (const e of entries) {
+    const p = join(dir, e.name);
+    if (e.isDirectory) {
+      if (opts.skipDir?.(e.name)) continue;
+      repoFiles(p, opts, out);
+    } else if (opts.keep(e.name)) out.push(p);
+  }
+  return out;
 }
 
 /**

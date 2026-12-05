@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { repoFiles, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { themeVarsFor, themeCss, DEFAULT_CLUB_THEME, LIGHT_GROUND, DARK_GROUND } from "../themes";
 
 /**
@@ -41,14 +41,8 @@ import { themeVarsFor, themeCss, DEFAULT_CLUB_THEME, LIGHT_GROUND, DARK_GROUND }
 
 const root = process.cwd();
 
-function sourceFiles(dir: string, out: string[] = []): string[] {
-  for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
-    const rel = `${dir}/${e.name}`;
-    if (e.isDirectory()) sourceFiles(rel, out);
-    else if (/\.(tsx?|css)$/.test(e.name)) out.push(rel);
-  }
-  return out;
-}
+const sourceFiles = (dir: string): string[] =>
+  repoFiles(join(root, dir), { keep: (n) => /\.(tsx?|css)$/.test(n) }).map((p) => relative(root, p).replace(/\\/g, "/"));
 
 /** Comments stripped, so prose describing a token never stands in for one. */
 const read = (p: string) => stripComments(readFileSync(join(root, p), "utf8"));

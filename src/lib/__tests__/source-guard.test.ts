@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, readVerbatim, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { readSource, readVerbatim, repoFiles, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * The guard on the guards.
@@ -23,15 +22,11 @@ import { readSource, readVerbatim, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } fro
 
 const ROOT = process.cwd();
 
-function testFiles(dir: string, out: string[] = []): string[] {
-  for (const e of readdirSync(dir)) {
-    if (e === "node_modules" || e === ".next" || e === ".git") continue;
-    const p = join(dir, e);
-    if (statSync(p).isDirectory()) testFiles(p, out);
-    else if (/\.(test|spec)\.tsx?$/.test(e)) out.push(p);
-  }
-  return out;
-}
+const testFiles = (dir: string): string[] =>
+  repoFiles(dir, {
+    skipDir: (n) => n === "node_modules" || n === ".next" || n === ".git",
+    keep: (n) => n !== "node_modules" && n !== ".next" && n !== ".git" && /\.(test|spec)\.tsx?$/.test(n),
+  });
 
 const FILES = testFiles(join(ROOT, "src")).concat(testFiles(join(ROOT, "e2e")));
 const rel = (p: string) => p.replace(ROOT + "\\", "").replace(ROOT + "/", "").replace(/\\/g, "/");

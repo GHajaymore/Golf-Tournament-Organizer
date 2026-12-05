@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, statSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
+import { repoFiles, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * THE OLD MESSAGING FIELD NAMES ARE GONE FROM EVERY READER, TYPED OR NOT
@@ -24,21 +24,12 @@ const ROOTS = ["src", "scripts", "e2e", "prisma"];
 const SKIP = new Set(["node_modules", "migrations", ".next", ".next-ci", ".next-e2e"]);
 const SELF = "src/lib/__tests__/old-messaging-field-names-are-gone.test.ts";
 
-function files(dir: string, out: string[] = []): string[] {
-  let names: string[] = [];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return out;
-  }
-  for (const name of names) {
-    if (SKIP.has(name)) continue;
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) files(p, out);
-    else if (/\.(ts|tsx|mjs|js)$/.test(name)) out.push(p.split("\\").join("/"));
-  }
-  return out;
-}
+const files = (dir: string): string[] =>
+  repoFiles(dir, {
+    missingOk: true,
+    skipDir: (n) => SKIP.has(n),
+    keep: (n) => !SKIP.has(n) && /\.(ts|tsx|mjs|js)$/.test(n),
+  }).map((p) => p.split("\\").join("/"));
 
 /** Every place `src` spells an old field the Prisma way. */
 export function oldFieldNames(src: string): string[] {
