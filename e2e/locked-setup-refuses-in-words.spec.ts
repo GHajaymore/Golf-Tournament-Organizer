@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeCommitteeCorrection, CORRECTION_REASON } from "./committee-correction";
-import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
+import { inViewOnceTheLockIsDrawn, RIGHT_ENDS, watchTheBannersMove, theBannersMoves } from "./refusal-in-view";
 
 /**
  * EVERY LOCKED CONTROL IS REFUSED IN WORDS, NOT AN ERROR PAGE (state machine PR 5b; J10).
@@ -171,6 +171,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       else await expect(drawn, `${step.label}: the screen was drawn locked`).toHaveCount(0);
       const before = await step.stored();
       await closed(step.eventId);
+      await watchTheBannersMove(page); // B177-f2: the page set smooth; the banner's own move is read the instant it returns
       await step.press(page);
       // Said where the press was (its words), then the screen moves to the way out (below):
       // the refusal is read for what it is, not for where the page has scrolled to since.
@@ -191,9 +192,14 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
         .poll(() => page.evaluate(() => document.activeElement?.id ?? ""), { message: `${step.label}: focus did not move to the banner`, timeout: 20_000 })
         .toBe("scope-lock-banner");
       await expect(banner, `${step.label}: the banner is not in view after the refusal`).toBeInViewport();
+      // B177-f2: on a smooth page the banner's top was at the top of the screen the instant the move returned (not "auto").
+      const moved = await theBannersMoves(page);
+      bannerMovesChecked += moved.needed;
+      expect(moved.landed, `${step.label}: the banner's move was an animation: its top had not arrived when the call returned`).toBe(moved.needed);
       expect(await step.stored(), `${step.label}: written while locked`).toEqual(before);
       expect(await oldFlag(), `${step.label}: the old flag changed`).toBe(true);
     };
+    let bannerMovesChecked = 0; // B177-f2 CONTROL: moves that had something to scroll, across the whole walk
     const PLAIN_LINE = "Opens one part for changes, with your reason on record.";
     const entriesPress = {
       label: "Entries · Save entry terms",
@@ -387,6 +393,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
 
+    expect(bannerMovesChecked, "CONTROL: no banner move on this walk had anything to scroll, so the smooth-page probe proved nothing").toBeGreaterThan(0);
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await prisma.$executeRawUnsafe(`UPDATE "Event" SET "configUnlocked" = false WHERE id = $1`, ev.id);

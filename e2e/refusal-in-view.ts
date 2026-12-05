@@ -113,3 +113,38 @@ export async function wholeOnceItGrows(refusal: Locator, extraPx = 240, settleMs
     { extra: extraPx, ms: settleMs },
   );
 }
+
+/**
+ * B177-f2: THE BANNER'S MOVE LANDS WHEN THE CALL RETURNS, EVEN ON A SMOOTH PAGE.
+ *
+ * `focusScopeLockBanner` scrolls the Locked banner to the top. On `scroll-behavior: smooth` (the page's own, set
+ * here too so the probe does not depend on a stylesheet) "auto" is an animation: the banner has not moved when
+ * `scrollIntoView` returns. Installed BEFORE the press, this wraps `scrollIntoView` and, for the banner only, reads
+ * its top the instant the call returns (no frame, no settle wait). The caller reads the records after the press.
+ * `needed` is false when there was nothing to scroll (banner already at the top, or the page already at its end), so
+ * a record that proves nothing is not counted as a pass.
+ */
+export async function watchTheBannersMove(page: import("@playwright/test").Page, bannerId = "scope-lock-banner"): Promise<void> {
+  await page.evaluate((id) => {
+    document.documentElement.style.scrollBehavior = "smooth";
+    const w = window as unknown as { __bannerMoves?: { needed: boolean; topAfter: number }[] };
+    w.__bannerMoves = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, ...args: Parameters<Element["scrollIntoView"]>) {
+      if (this.id !== id) return original.apply(this, args);
+      const topBefore = this.getBoundingClientRect().top;
+      const room = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+      original.apply(this, args);
+      w.__bannerMoves!.push({ needed: topBefore > 2 && room > topBefore + 2, topAfter: this.getBoundingClientRect().top });
+    };
+  }, bannerId);
+}
+
+/** The records `watchTheBannersMove` took: how many calls had something to scroll, and how many of those had landed on return. */
+export async function theBannersMoves(page: import("@playwright/test").Page): Promise<{ needed: number; landed: number }> {
+  return page.evaluate(() => {
+    const moves = (window as unknown as { __bannerMoves?: { needed: boolean; topAfter: number }[] }).__bannerMoves ?? [];
+    const needed = moves.filter((m) => m.needed);
+    return { needed: needed.length, landed: needed.filter((m) => m.topAfter <= 2).length };
+  });
+}
