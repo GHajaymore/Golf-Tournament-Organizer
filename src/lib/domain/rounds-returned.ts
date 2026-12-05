@@ -2,7 +2,6 @@ import { isPlayingRound } from "../stage-types";
 import { holesToComplete } from "./completed-round";
 import { roundLabel } from "./round-label";
 import { holeReturned, returnedRound } from "./stroke-agg";
-import { isStablefordRound } from "./week-basis";
 
 /** A round as the question reads it: what it is, how it is scored, where it sits, and whether the Committee closed it. */
 export interface RoundToReturn {
