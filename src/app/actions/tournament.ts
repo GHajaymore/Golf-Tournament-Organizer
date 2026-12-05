@@ -4669,7 +4669,7 @@ export async function reopenMatch(matchId: string) {
   const eventId = await requireAdminEvent();
   const moved = await prisma.match.updateMany({
     where: { id: matchId, eventId },
-    data: { scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "" },
+    data: { scoreStatus: "pending", scoredAt: new Date(), confirmedById: null },
   });
   // As `disputeMatch`: nothing reopened, nothing recorded.
   if (moved.count === 0) return;
