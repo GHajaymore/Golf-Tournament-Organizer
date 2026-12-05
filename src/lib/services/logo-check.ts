@@ -227,7 +227,7 @@ export type FetchPinned = (url: URL, addresses: readonly LookupAddress[], signal
  * this app. `https.request` takes `lookup` in core, and `agent: false` keeps
  * a pooled socket from an earlier request out of it.
  */
-const fetchPinned: FetchPinned = (url, addresses, signal) =>
+export const fetchPinned: FetchPinned = (url, addresses, signal) =>
   new Promise<HopAnswer>((resolve, reject) => {
     const req = request(
       url,

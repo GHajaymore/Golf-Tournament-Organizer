@@ -122,6 +122,10 @@ describe("control: a public address is allowed", () => {
     expect(requestMock).toHaveBeenCalledTimes(1);
     // TLS is still told the NAME: the URL handed over is the one typed.
     expect(opened[0].url.hostname).toBe("logo.zz-club.example");
+    // No pooled socket from an earlier request, and the 5 s timeout reaches the connection.
+    const options = opened[0].options as { agent?: unknown; signal?: unknown };
+    expect(options.agent).toBe(false);
+    expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("fetches a name that resolves to public IPv4 and IPv6 together", async () => {
@@ -190,7 +194,7 @@ describe("blockedAddress", () => {
   it("refuses every private, loopback, link-local, unique-local, CGNAT and metadata class", () => {
     for (const a of [
       "127.0.0.1", "10.1.2.3", "172.31.255.255", "192.168.0.1", "169.254.169.254", "100.64.0.1",
-      "100.100.100.200", "192.0.0.192", "0.0.0.0", "255.255.255.255", "224.0.0.1",
+      "100.100.100.200", "192.0.0.192", "0.0.0.0", "198.18.0.1", "240.0.0.1", "255.255.255.255", "224.0.0.1",
       "::", "::1", "::ffff:10.0.0.1", "fc00::1", "fd00:ec2::254", "fe80::1", "ff02::1",
       "64:ff9b::7f00:1", "2001:db8::1", "2002:a9fe:a9fe::1", "2001:0:4136:e378::1",
       "not-an-address",
