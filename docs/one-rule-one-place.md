@@ -160,7 +160,11 @@ handicap readers became one (counted off the diff, not the inventory). The four
   (`holdsNoOverallTotal`, `domain/ranked-score.ts`, one reader for every
   board and the report). `leagueOf` still answers locks and late joining. The
   placement's question names the player's OWN missed rounds
-  (`closedRoundsMissedBy`, `services/field-change.ts`). What a placement discards is `resultsTheRepairDiscards` (`regroup.ts`),
+  (`closedRoundsMissedBy`, `services/field-change.ts`), judged by the sink's
+  own per-round test (`returnedRound` in `domain/stroke-agg.ts`, which
+  `noReturnRound` asks too, through `closedRoundsNotReturned` in
+  `domain/rounds-returned.ts`; B161 F-h), so a short stroke card is a round
+  not returned on Entries exactly as on the board. What a placement discards is `resultsTheRepairDiscards` (`regroup.ts`),
   not the event-wide scored count (that still asks a MOVE).
 - **A round's card, and the tees of a member's differential** (step 3):
   `roundCard(stage, event, venue)` in `course-resolution.ts` is the one chain
