@@ -141,8 +141,8 @@ export function EventScreen(p: EventScreenProps) {
   const onSelectCourse = (val: string, taken?: { name: string; city: string }) => {
     setCourseSelect(val);
     courseChanged();
-    if (val === "") setF((prev) => ({ ...prev, course: "", city: "", address: "", courseId: "", courseMode: "fixed" }));
-    else if (val === "__other") setF((prev) => ({ ...prev, course: "", courseId: "", courseMode: "fixed" }));
+    if (val === "") setF((prev) => ({ ...prev, course: "", city: "", address: "", courseId: p.courses[0]?.id ?? "", courseMode: "fixed" }));
+    else if (val === "__other") setF((prev) => ({ ...prev, course: "", courseId: p.courses[0]?.id ?? "", courseMode: "fixed" }));
     else {
       const c = p.courses.find((x) => x.id === val) ?? (taken ? { id: val, ...taken, address: "" } : null);
       if (c) setF((prev) => ({ ...prev, course: c.name, city: c.city, address: c.address, courseId: c.id, courseMode: "fixed" }));
@@ -336,7 +336,7 @@ export function EventScreen(p: EventScreenProps) {
                     onBusyChange={setCourseAdding}
                     onEnterNew={(name) => {
                       setCourseSelect("__other");
-                      setF((prev) => ({ ...prev, course: name, courseId: "", courseMode: "fixed" }));
+                      setF((prev) => ({ ...prev, course: name, courseId: p.courses[0]?.id ?? "", courseMode: "fixed" }));
                     }}
                     onCourseName={(v) => set("course", v)}
                     onCity={(v) => set("city", v)}
