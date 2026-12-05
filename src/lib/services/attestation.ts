@@ -165,7 +165,7 @@ export function attestMatch(
   if (!req.candidates.includes(approver)) {
     return {
       ok: false,
-      error: "This tournament needs someone from the other side to confirm this result.",
+      error: "This tournament needs somebody from the other side to confirm this result.",
     };
   }
 

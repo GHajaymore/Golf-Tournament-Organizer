@@ -1304,8 +1304,8 @@ export async function moneyFor(
 
   const transfers = settle(standingNets).map((t) => ({
     ...t,
-    fromName: nameOf.get(t.fromPlayerId) ?? "Someone no longer in the field",
-    toName: nameOf.get(t.toPlayerId) ?? "Someone no longer in the field",
+    fromName: nameOf.get(t.fromPlayerId) ?? "Somebody no longer in the field",
+    toName: nameOf.get(t.toPlayerId) ?? "Somebody no longer in the field",
   }));
 
   // The day on a bill, written the way every other day on this screen is: it was printed as the
