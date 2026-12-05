@@ -37,22 +37,126 @@ import { join } from "node:path";
  * would have been the ones excused.
  *
  * A single pass that knows it is inside a quote costs almost nothing and
- * removes that objection. Regular-expression literals are not tracked — a `//`
- * inside one is an empty regex, which does not occur — and a lone `/` is left
- * alone.
+ * removes that objection.
+ *
+ * It must know a REGULAR-EXPRESSION literal too (B196). Before it did, the
+ * apostrophe in `/You're signing in/` opened a "string" that ran to the next
+ * quote in the file, so every comment after it survived, and a guard that
+ * glues comment lines to the next statement could no longer see that
+ * statement. A `/` opens a regex where an expression may begin (after an
+ * operator, an opening bracket, `,` `;` `:` `?` `{` `}`, `=>`, a keyword such
+ * as `return`, or at the start); after a name, a number, `)` or `]` it is
+ * division. `<` and a bare `>` count as division so a JSX closing tag
+ * (`</p>`) is never read as a regex. A regex is copied through whole: its
+ * escapes, a `/` inside a `[...]` class, and its flags. One that does not
+ * close on its own line was never a regex, and the `/` is left alone.
+ *
+ * Template literals are followed into their `${...}` holes, which are code:
+ * a string, a regex or a nested template in a hole is read as such, and the
+ * template resumes at the `}` that closes the hole.
  */
+const EXPRESSION_KEYWORDS = new Set([
+  "return",
+  "typeof",
+  "case",
+  "do",
+  "else",
+  "in",
+  "of",
+  "new",
+  "delete",
+  "void",
+  "throw",
+  "instanceof",
+  "yield",
+  "await",
+]);
+
+function isWordChar(c: string): boolean {
+  const k = c.charCodeAt(0);
+  return (
+    (k >= 48 && k <= 57) || // 0-9
+    (k >= 65 && k <= 90) || // A-Z
+    (k >= 97 && k <= 122) || // a-z
+    k === 95 || // _
+    k === 36 || // $
+    k >= 128
+  );
+}
+
+/** Where the regex literal opening at `start` ends (after its flags), or -1 if it is not one. */
+function regexEnd(src: string, start: number): number {
+  let j = start + 1;
+  let inClass = false;
+  while (j < src.length) {
+    const ch = src[j];
+    if (ch === "\n" || ch === "\r") return -1;
+    if (ch === "\\") {
+      if (src[j + 1] === "\n" || src[j + 1] === "\r") return -1;
+      j += 2;
+      continue;
+    }
+    if (inClass) {
+      if (ch === "]") inClass = false;
+    } else if (ch === "[") {
+      inClass = true;
+    } else if (ch === "/") {
+      j += 1;
+      while (j < src.length && /[a-z]/i.test(src[j])) j += 1;
+      return j;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
 export function stripComments(src: string): string {
   let out = "";
   let i = 0;
   const n = src.length;
+  // Whether a `/` here would begin an expression (a regex) rather than divide.
+  let regexMayStart = true;
+  // Inside a template's text (not one of its `${}` holes).
+  let inTemplate = false;
+  // One entry per open `${` hole: how many `{` are open inside it.
+  const holes: number[] = [];
 
   while (i < n) {
     const c = src[i];
     const next = src[i + 1];
 
-    // A string, of any of the three kinds. Copied through whole, escapes and
-    // all, so nothing inside it is ever mistaken for a comment.
-    if (c === '"' || c === "'" || c === "`") {
+    if (inTemplate) {
+      if (c === "\\") {
+        out += src.slice(i, i + 2);
+        i += 2;
+      } else if (c === "`") {
+        out += c;
+        i += 1;
+        inTemplate = false;
+        regexMayStart = false;
+      } else if (c === "$" && next === "{") {
+        out += "${";
+        i += 2;
+        holes.push(0);
+        inTemplate = false;
+        regexMayStart = true;
+      } else {
+        out += c;
+        i += 1;
+      }
+      continue;
+    }
+
+    if (c === "`") {
+      out += c;
+      i += 1;
+      inTemplate = true;
+      continue;
+    }
+
+    // A quoted string. Copied through whole, escapes and all, so nothing
+    // inside it is ever mistaken for a comment.
+    if (c === '"' || c === "'") {
       const quote = c;
       out += c;
       i += 1;
@@ -69,6 +173,7 @@ export function stripComments(src: string): string {
         }
         i += 1;
       }
+      regexMayStart = false;
       continue;
     }
 
@@ -89,8 +194,53 @@ export function stripComments(src: string): string {
       continue;
     }
 
+    if (c === "/" && regexMayStart) {
+      const end = regexEnd(src, i);
+      if (end > 0) {
+        out += src.slice(i, end);
+        i = end;
+        regexMayStart = false;
+        continue;
+      }
+    }
+
+    if (c === " " || c === "\t" || c === "\n" || c === "\r") {
+      out += c;
+      i += 1;
+      continue;
+    }
+
+    if (isWordChar(c)) {
+      let j = i;
+      while (j < n && isWordChar(src[j])) j += 1;
+      const word = src.slice(i, j);
+      out += word;
+      i = j;
+      regexMayStart = EXPRESSION_KEYWORDS.has(word);
+      continue;
+    }
+
+    if (holes.length > 0) {
+      const top = holes.length - 1;
+      if (c === "{") holes[top] += 1;
+      else if (c === "}") {
+        if (holes[top] === 0) {
+          // The `}` that closes a `${` hole: back into the template's text.
+          holes.pop();
+          out += c;
+          i += 1;
+          inTemplate = true;
+          continue;
+        }
+        holes[top] -= 1;
+      }
+    }
+
     out += c;
     i += 1;
+    if (c === ")" || c === "]" || c === "<") regexMayStart = false;
+    else if (c === ">") regexMayStart = src[i - 2] === "=";
+    else regexMayStart = true;
   }
 
   return out;
