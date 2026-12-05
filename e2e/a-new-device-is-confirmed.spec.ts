@@ -78,7 +78,11 @@ test("a secretary confirms a new device with the emailed code; a member does not
   // The same laptop next time: straight in, no code.
   await laptop.clearCookies({ name: "ng_session" });
   await logIn(a, secretary);
+  // The page she lands on has drawn, and it is hers: a secretary of a club with no tournament yet is sent to
+  // /choose (every console screen bounces her there), which names who is signed in. Only then is the absent
+  // code screen worth asking about.
   await offTheFrontDoor(a);
+  await expect(a.locator(".page-kicker").filter({ hasText: "Signed in as Zz Secretary" }), "a known device did not land on the secretary's own screen").toBeVisible({ timeout: 20_000 });
   await expect(a.getByRole("heading", { name: "Confirm it's you" })).toBeHidden();
   await laptop.close();
 
