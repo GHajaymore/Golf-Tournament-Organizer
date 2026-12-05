@@ -93,7 +93,7 @@ const ORG = `${TAG} Larkfield`;
 const guests: { robin: Guest; tobin: Guest } = {} as { robin: Guest; tobin: Guest };
 
 async function guestFixture() {
-  await prisma.organization.deleteMany({ where: { name: ORG } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
   const org = await prisma.organization.create({ data: { name: ORG, kind: "club", timeZone: "UTC" }, select: { id: true } });
   const ev = await prisma.event.create({
     data: {
@@ -149,7 +149,7 @@ afterEach(() => {
 afterAll(async () => {
   try {
     await prisma.pushSubscription.deleteMany({ where: { endpoint: { contains: TAG } } });
-    await prisma.organization.deleteMany({ where: { name: ORG } });
+    await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
   } finally {
     await prisma.$disconnect();
   }
