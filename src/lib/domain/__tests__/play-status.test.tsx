@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { alarmOnChange, alreadySuspendedWords, cleanSuspendNote, playStatusOf, resumedWords, suspendedWords, MAX_SUSPEND_NOTE } from "../play-status";
+import { alarmOnChange, suspensionStartOf, alreadySuspendedWords, cleanSuspendNote, playStatusOf, resumedWords, suspendedWords, MAX_SUSPEND_NOTE } from "../play-status";
 import { PlaySuspendedBanner } from "@/components/PlaySuspendedBanner";
 
 /**
@@ -41,15 +41,29 @@ describe("what a press that finds play already suspended is told (B47 part 2)", 
 });
 
 describe("the alarm on an open screen", () => {
+  const on = { suspended: false, since: null };
+  const stopped = (since: number) => ({ suspended: true, since });
   it("sounds only when it sees play go from on to suspended", () => {
-    expect(alarmOnChange(false, true)).toBe("siren");
+    expect(alarmOnChange(on, stopped(1000))).toBe("siren");
   });
   it("refreshes quietly when play resumes", () => {
-    expect(alarmOnChange(true, false)).toBe("refresh");
+    expect(alarmOnChange(stopped(1000), on)).toBe("refresh");
   });
   it("CONTROL: stays quiet with no change — including a screen opened mid-suspension", () => {
-    expect(alarmOnChange(true, true)).toBeNull();
-    expect(alarmOnChange(false, false)).toBeNull();
+    expect(alarmOnChange(stopped(1000), stopped(1000))).toBeNull();
+    expect(alarmOnChange(on, on)).toBeNull();
+  });
+  it("sounds for a NEW suspension after a quick resume the screen never saw (suspended before and after)", () => {
+    expect(alarmOnChange(stopped(1000), stopped(2000))).toBe("siren");
+  });
+  it("sounds once per suspension: the same start seen again stays quiet", () => {
+    expect(alarmOnChange(on, stopped(2000))).toBe("siren");
+    expect(alarmOnChange(stopped(2000), stopped(2000))).toBeNull();
+  });
+  it("a suspension is known by its start time", () => {
+    expect(suspensionStartOf({ playSuspendedAt: new Date(5000) })).toBe(5000);
+    expect(suspensionStartOf({ playSuspendedAt: null })).toBeNull();
+    expect(suspensionStartOf(null)).toBeNull();
   });
 });
 

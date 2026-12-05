@@ -15,7 +15,7 @@ const SIREN_SECONDS = 4;
  *
  * A two-tone siren synthesised in the browser — no audio file to fetch on a
  * patchy course signal — plus a long vibration, then a refresh so the banner
- * shows. It sounds only on a change this screen SAW (`alarmOnChange`).
+ * shows. It sounds only on a change this screen SAW (`alarmOnChange`), once per suspension.
  *
  * WHAT IT CANNOT DO, said plainly: a locked phone in a pocket is the
  * notification's job, and a web page cannot choose the sound the phone makes
@@ -26,9 +26,16 @@ const SIREN_SECONDS = 4;
  */
 export function SuspensionAlarm({
   suspended,
+  since,
   screen,
 }: {
   suspended: boolean;
+  /**
+   * When this suspension began (`suspensionStartOf`, ms; null when play is on),
+   * REQUIRED: the siren knows a suspension by its start, so a resume and a quick
+   * re-suspend between two polls still sounds once.
+   */
+  since: number | null;
   /**
    * Which kind of screen this is — the player app or a round code's `/play` —
    * REQUIRED, so every screen that mounts the siren says which round it is
@@ -38,7 +45,7 @@ export function SuspensionAlarm({
   screen: PlayScreen;
 }) {
   const router = useRouter();
-  const was = useRef(suspended);
+  const was = useRef({ suspended, since });
   const audio = useRef<AudioContext | null>(null);
 
   // Unlock sound on the first touch — the only way a phone allows it later.
@@ -62,7 +69,8 @@ export function SuspensionAlarm({
     const check = async () => {
       if (stopped || document.visibilityState !== "visible") return;
       try {
-        const { suspended: now } = await currentPlayStatus(screen);
+        const seen = await currentPlayStatus(screen);
+        const now = { suspended: seen.suspended, since: seen.since };
         const act = alarmOnChange(was.current, now);
         was.current = now;
         if (act === "siren") siren(audio.current);

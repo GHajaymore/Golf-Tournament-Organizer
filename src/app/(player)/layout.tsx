@@ -39,7 +39,7 @@ import { clubEventsFor } from "@/lib/services/club-events";
 import { switcherFor } from "@/lib/domain/tournament-switcher";
 import { PlaySuspendedBanner } from "@/components/PlaySuspendedBanner";
 import { SuspensionAlarm } from "@/components/SuspensionAlarm";
-import { playStatusOf } from "@/lib/domain/play-status";
+import { playStatusOf, suspensionStartOf } from "@/lib/domain/play-status";
 
 /**
  * The player's app.
@@ -334,7 +334,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
                 anybody taps a card (`domain/club-archive.ts`). */}
             <ArchiveBanner sentence={archived} resubscribe={false} />
             {/* The siren when it happens while the screen is open. */}
-            {session.eventId && <SuspensionAlarm screen="player" suspended={playStatusOf(gateEvent).suspended} />}
+            {session.eventId && <SuspensionAlarm screen="player" suspended={playStatusOf(gateEvent).suspended} since={suspensionStartOf(gateEvent)} />}
             {children}
           </>
         )}

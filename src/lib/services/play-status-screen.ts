@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { getPlayerViewer } from "@/lib/player-viewer";
 import { getPlaySession } from "@/lib/play-auth";
-import { playStatusOf, type PlayScreen, type PlayStatus } from "@/lib/domain/play-status";
+import { playStatusOf, suspensionStartOf, type PlayScreen, type PlayStatus } from "@/lib/domain/play-status";
 
 /**
  * WHO IS IN THIS ROUND, AND IS PLAY SUSPENDED IN IT — for one kind of screen
@@ -29,12 +29,12 @@ import { playStatusOf, type PlayScreen, type PlayStatus } from "@/lib/domain/pla
  * reads only a cookie the browser already holds. Nobody, or a play session
  * that has expired or whose code was reissued, is "not suspended" and no event.
  */
-export async function playStatusForScreen(screen: PlayScreen): Promise<PlayStatus & { eventId: string | null }> {
+export async function playStatusForScreen(screen: PlayScreen): Promise<PlayStatus & { eventId: string | null; since: number | null }> {
   const eventId = screen === "play" ? ((await getPlaySession())?.eventId ?? null) : ((await getPlayerViewer())?.eventId ?? null);
-  if (!eventId) return { suspended: false, note: "", eventId: null };
+  if (!eventId) return { suspended: false, note: "", eventId: null, since: null };
   const event = await prisma.event.findUnique({
     where: { id: eventId },
     select: { playSuspendedAt: true, playSuspendedNote: true },
   });
-  return { ...playStatusOf(event), eventId };
+  return { ...playStatusOf(event), eventId, since: suspensionStartOf(event) };
 }

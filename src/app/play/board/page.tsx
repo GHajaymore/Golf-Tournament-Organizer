@@ -41,7 +41,7 @@ export default async function PlayBoardPage({ searchParams }: { searchParams: Pr
   const status = await playStatusForScreen("play");
   return (
     <>
-      <SuspensionAlarm screen="play" suspended={status.suspended} />
+      <SuspensionAlarm screen="play" suspended={status.suspended} since={status.since} />
       <PublicBoard event={boardEventOf(event)} round={round} clubhouse={false} reportHref={null} />
     </>
   );

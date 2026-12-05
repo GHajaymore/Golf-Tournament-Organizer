@@ -79,7 +79,7 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
       ) : (
         false
       )}
-      <SuspensionAlarm screen="play" suspended={status.suspended} />
+      <SuspensionAlarm screen="play" suspended={status.suspended} since={status.since} />
       {/* Awaited here rather than drawn as an async child, so the page is one finished tree — as the
           audit tests that render it (`renderToStaticMarkup(await PlayPage(…))`) need. */}
       {await playRound({ session, searchParams })}
