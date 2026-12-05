@@ -489,8 +489,10 @@ export async function turnOffHere(
 
 /**
  * The keys of the subscription a Turn off was pressed on, as the browser holds them
- * (`PushSubscription.toJSON().keys`): both strings, trimmed, 1–256 long, as a save takes them.
- * Anything else is null, which `turnOffHere` reads as "no keys sent" (the boundary check).
+ * (`PushSubscription.toJSON().keys`): both strings, trimmed, 1–256 long. THE ONE RULE for a push key:
+ * a save (`savePushSubscription`), a Turn off (the action, the route, `turnOffHere`) all read it here, so the
+ * keys stored and the keys a delete names are cleaned alike (`push-keys-are-cleaned-in-one-place.test.ts`).
+ * Anything else is null, which `turnOffHere` reads as "no keys sent" and a save refuses.
  */
 export function pushKeysHeld(value: unknown): { p256dh: string; auth: string } | null {
   if (!value || typeof value !== "object") return null;
