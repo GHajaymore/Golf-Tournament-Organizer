@@ -102,7 +102,7 @@ describe("what a player receives in a match", () => {
 
   it("is the identity for a PLUS handicap on a medal too: strokes given back, from the easiest hole", () => {
     // A +2 adds a stroke back on the two easiest holes (Rules of Handicapping,
-    // Appendix E: from stroke index 18 down), as the board's own allocation does.
+    // Appendix C: from stroke index 18 down), as the board's own allocation does.
     // Floored at nought, the entry screen drew him none while the board took two
     // (found 2026-10-23 by the Print kit's paper-equals-screen test).
     const plus = matchStrokesPerHole(-2, 0, SI);

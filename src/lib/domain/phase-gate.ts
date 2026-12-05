@@ -223,7 +223,7 @@ export interface FinishFacts {
 export function finishRefusal(facts: FinishFacts): string | null {
   // First, because it is the stronger reason and has a different remedy: a
   // dispute is settled on the card or the match, not approved from a list.
-  // Rule 20.2c — the Committee decides, and the result is final only then.
+  // Rule 20.2b — the Committee decides, and the result is final only then.
   if (facts.disputed > 0) {
     const n = facts.disputed;
     return `${n} result${n === 1 ? " is" : "s are"} disputed, so the tournament can’t be finished yet. Open ${n === 1 ? "it" : "them"} on Score entry, settle the question, then finish.`;
