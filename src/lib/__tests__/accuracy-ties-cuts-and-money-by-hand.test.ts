@@ -20,7 +20,7 @@ import { tournamentTerms } from "../rules";
 /**
  * THE ACCURACY SWEEP, PART 4: TIES, CUTS, DRAWS AND MONEY (2026-11-09).
  *
- * The countback ladder (R&A/USGA Committee Procedures 5A(7): last 9, 6, 3, 1),
+ * The countback ladder (R&A/USGA Committee Procedures 5A(6): last 9, 6, 3, 1),
  * a cut of "top N and ties", the knockout seeding, a round robin's points, and
  * the money a pot pays — each against figures worked by hand, with the working
  * beside them.
@@ -30,7 +30,7 @@ const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 5, 4, 4, 4, 3, 5, 4];
 const card = (changes: Record<number, number>) => PARS.map((p, i) => p + (changes[i + 1] ?? 0));
 const cb = (holes: number[]) => ({ playerId: "", total: 0, holes });
 
-describe("Countback (Committee Procedures 5A(7)): last 9, then 6, then 3, then the last hole", () => {
+describe("Countback (Committee Procedures 5A(6)): last 9, then 6, then 3, then the last hole", () => {
   // Every card below is 72. Holes are numbered 1-18.
   const LEVEL = card({});
 
@@ -266,7 +266,7 @@ describe("Money: a pot is paid to the cent, and settles to nought", () => {
 });
 
 /**
- * NET COUNTBACK BY FRACTIONS OF THE HANDICAP (Committee Procedures 5A(7)),
+ * NET COUNTBACK BY FRACTIONS OF THE HANDICAP (Committee Procedures 5A(6)),
  * from 2026-11-09. "One-half, one-third, one-sixth and one-eighteenth of the
  * handicaps should be deducted from the score for the last 9, 6, 3 and last
  * hole respectively"; over nine holes, the same proportion: two-thirds, a

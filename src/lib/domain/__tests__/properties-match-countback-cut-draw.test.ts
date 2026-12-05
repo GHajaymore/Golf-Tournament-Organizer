@@ -137,7 +137,7 @@ describe("a match (Rule 3.2)", () => {
   });
 });
 
-describe("a countback (Committee Procedures 5A(3)): last 9, 6, 3, 1 — last 6, 3, 1 on a nine", () => {
+describe("a countback (Committee Procedures 5A(6)): last 9, 6, 3, 1 — last 6, 3, 1 on a nine", () => {
   const score = fc.integer({ min: 1, max: 9 });
   it("the first segment that differs decides it, the lower total ahead; level on every segment is level", () => {
     fc.assert(
@@ -224,7 +224,7 @@ describe("a cut (top N, or a percentage, and ties)", () => {
   });
 });
 
-describe("a knockout draw (Rule 3.2; Committee Procedures 5A(7))", () => {
+describe("a knockout draw (Rule 3.2; Committee Procedures 5G(1))", () => {
   const field = (n: number): Player[] => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Seed ${i + 1}`, handicap: i, seed: i + 1 }));
 
   /** How many real players stand under each place of a tie. */

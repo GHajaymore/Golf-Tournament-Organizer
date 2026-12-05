@@ -17,7 +17,7 @@ import { flightLabel } from "./flight-label";
  * moves somebody. It draws no matches — each flight's players, in seed order,
  * are handed to `buildBracket` exactly as a single bracket's are, so byes fall
  * to the top seeds by the same general numerical draw the Committee Procedures
- * set out for match play (Section 5F(1)).
+ * set out for match play (Section 5G(1)).
  *
  * TWO THINGS IT REFUSES, because a knockout cannot contain them:
  *
@@ -466,7 +466,8 @@ export function parseFlightPlan(json: string | null | undefined): FlightPlan | n
  * late, somebody withdraws. Neither is tidied silently. A late entrant is in no
  * flight until the organizer puts them in one — the screen says how many — and
  * a player who has withdrawn STAYS in their flight and is beaten by walkover,
- * which is what the Rules expect of a draw already made (Rule 3.2a) and what
+ * which is what the Committee Procedures give for a draw already made (6G(2):
+ * the opponent wins by default) and what
  * the single-bracket draw has always done.
  */
 export function planAgainstField(plan: FlightPlan, fieldIds: string[]): { unplaced: string[]; departed: string[] } {

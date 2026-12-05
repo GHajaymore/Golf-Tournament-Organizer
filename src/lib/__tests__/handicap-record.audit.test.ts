@@ -149,7 +149,7 @@ describe("a member's record, from the database", () => {
     const r = await memberHandicapRecord(orgId, memberId);
     expect(r!.differentials).toHaveLength(3);
     expect(r!.suggestion).not.toBeNull();
-    // Lowest 1 minus 2.0 at three scores — Appendix E.
+    // Lowest 1 minus 2.0 at three scores — Rules of Handicapping 5.2a.
     expect(r!.suggestion!.lowestCounted).toBe(1);
     expect(r!.suggestion!.adjustment).toBe(-2.0);
     // A real number for a bogey-ish golfer off a 144 slope, not 40 and not 2.

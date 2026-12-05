@@ -16,7 +16,7 @@
  *     association is the authority; this is the fallback, which is exactly the
  *     order `docs/requirement-per-round-handicap.md` sets out.
  *
- * The METHOD is public — the Rules of Handicapping publish it, and Appendix E
+ * The METHOD is public — the Rules of Handicapping publish it, and Rule 5.2a
  * gives the table below. It is the DATA that is licensed. Implementing the
  * published method over your own members' cards is the ordinary thing a club
  * did by hand for a century.
@@ -49,7 +49,7 @@ export const MAX_HANDICAP = 54;
  * How many of the lowest differentials count, and what is taken off the
  * average, by how many scores the record holds.
  *
- * Rules of Handicapping, Appendix E. The adjustments at three and four scores
+ * Rules of Handicapping, Rule 5.2a. The adjustments at three and four scores
  * exist because an average of one score is a poor estimate and the Rules push
  * it down rather than let a single good round set a handicap.
  */

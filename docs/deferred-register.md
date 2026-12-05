@@ -1558,7 +1558,7 @@ countback, then draw"), and with a play-off the draw waits until the committee n
 through. Test with a field where two players are level on every step of the ladder.
 
 **Net countback off a full handicap. — DONE 2026-11-09 (the Golf Pro and the Tournament
-Director, on Ajay's "decide on best practice").** Committee Procedures 5A(7) recommends taking
+Director, on Ajay's "decide on best practice").** Committee Procedures 5A(6) recommends taking
 1/2, 1/3, 1/6 and 1/18 of the handicap off the last nine, six, three and one in a handicap
 stroke-play competition, and keeps the strokes "as they were applied" only where the stroke
 table scores the competition (four-ball stroke play, Stableford, par/bogey). An individual net
@@ -1602,7 +1602,7 @@ function; `strokeCutOutcome` is its stroke name) asked of the table through
 tie, the board lights and marks it the same way, and the committee records it on the round the
 cut draws (`settleCutTie`, `roundRobinCutOf`). The knockout's qualification tie (J30, ruled for
 after launch) is still list order; it is to call `cutLineOutcome` with its own rows and no
-"ties" (a draw of fixed size, Committee Procedures 5A(7)).
+"ties" (a draw of fixed size, Committee Procedures 5G(1)).
 
 **A head-to-head cycle at a round robin's line is ranked by entry order — SEEN in the J31 review,
 NOT CHANGED (2026-11-07).** Round robin → round robin with a cut → a second cut on countback.
