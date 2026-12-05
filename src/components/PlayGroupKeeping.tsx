@@ -216,7 +216,8 @@ export function KeepingBar({
             <Icon name="users-three" /> {keptOnSentence(view.title, keeperName)}
           </p>
           <p className="text-muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-            {refusedBy !== null ? refusedSentence(keeperName) : FOLLOWING_DETAIL}
+            {/* MUTATION (claude/follower-words-mut-v1): every follower told its scores weren't saved. */}
+            {refusedBy !== null || FOLLOWING_DETAIL ? refusedSentence(keeperName) : FOLLOWING_DETAIL}
           </p>
           {asking === "take" ? (
             <div role="group" aria-label="Take over the card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
