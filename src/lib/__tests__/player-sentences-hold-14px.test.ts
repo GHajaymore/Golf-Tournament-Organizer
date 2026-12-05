@@ -7,7 +7,7 @@ import { readSource } from "./source";
  * every component). This pins the sentences by an explicit list: each entry
  * names the file and the expression the sentence is drawn from, and the
  * font size set on the element that draws it (the last `fontSize` written
- * before the expression) must be 14 or more. A new sentence on a player
+ * before the LAST occurrence of the expression, so a `key={l.label}` does not stand in for it) must be 14 or more. A new sentence on a player
  * component goes on this list; a label stays off it and keeps 13px.
  */
 const FLOOR = 14;
@@ -20,7 +20,7 @@ const SENTENCES: { file: string; expression: string; what: string }[] = [
 
 /** The size set on the element that draws `expression`, or null if none is found before it. */
 function sizeAt(src: string, expression: string): number | null {
-  const at = src.indexOf(expression);
+  const at = src.lastIndexOf(expression);
   if (at < 0) return null;
   const before = [...src.slice(0, at).matchAll(/fontSize:\s*(\d+(?:\.\d+)?)/g)];
   return before.length ? Number(before[before.length - 1][1]) : null;
