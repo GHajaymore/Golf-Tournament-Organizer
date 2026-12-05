@@ -156,7 +156,7 @@ import { lineupHidden, LINEUP_HIDDEN, keepsConcession } from "@/lib/domain/cup-l
 import { matchKeptBy, keptByScoreInput } from "@/lib/domain/match-kept-by";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { roundLabel, roundKicker } from "@/lib/domain/round-label";
-import { withdrawEntry } from "@/lib/services/playing-history";
+import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
@@ -1119,7 +1119,7 @@ export async function removeSignup(playerId: string): Promise<RemoveResult> {
   const player = await prisma.player.findUnique({ where: { id: playerId } });
   if (!player || player.eventId !== eventId) return { ok: true, outcome: "missing", said: "" };
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } });
-  const launched = !!event && isLaunched(event.status) && !isMatch(event.shape);
+  const launched = !!event && launchedForWithdrawal(event);
 
   // The one keep path (`withdrawEntry`), shared with a replacement on the tee sheet.
   const { played, keep } = await prisma.$transaction((tx) => withdrawEntry(tx, eventId, player, { launched }));

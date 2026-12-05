@@ -193,6 +193,10 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
       // field rule refuses "move-flight" too; the one move it allows — placing an unplaced late entrant —
       // is offered on Entries instead. Stricter than the rule, never looser, so no refused press is offered.
       "src/components/FlightBoard.tsx": "shuts every move on the setup lock, stricter than the field rule",
+      // The member's own Withdraw (P26): the card renders it only when `canWithdraw` (`ownWithdrawalOpen`,
+      // which is shut once the tournament is completed and while the member is drawn); the press asks
+      // `fieldRefusal(eventId, "withdraw")` itself. The member's card has no `FieldDoors` to take.
+      "src/components/WithdrawButton.tsx": "offered only on `canWithdraw`, the one predicate the press also asks",
     };
     const blind = [...reaching.entries()]
       .filter(([f]) => !(f in FIELD_EXEMPT))
