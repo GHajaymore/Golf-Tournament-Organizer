@@ -43,7 +43,18 @@
  */
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
-import { clubHasNoOwner, clubRunByAdminsAlone } from "../src/lib/domain/membership-rule";
+import { clubHasNoOwner } from "../src/lib/domain/membership-rule";
+
+/**
+ * Run by Admins alone: at least one Admin and no Commissioner. Only legacy rows (every club made since
+ * 12 Nov 2026 is made with a Commissioner). Not ownerless — somebody runs it, so `clubHasNoOwner` is
+ * false and nothing here plans or writes it — but its last Admin is the one `mayChangeMembership` keeps
+ * (F-1464-2). Asked only by this script's --dry-run, so the number in production is known before
+ * sign-ins open (security gate on #1472, owed item 4).
+ */
+export function clubRunByAdminsAlone(memberRoles: readonly string[]): boolean {
+  return memberRoles.includes("admin") && !memberRoles.includes("owner");
+}
 
 export interface Plan {
   organizationId: string;

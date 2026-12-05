@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clubRunByAdminsAlone } from "@/lib/domain/membership-rule";
-import { countsOf, dryRunLines, type Plan } from "../../../scripts/backfill-org-owners";
+import { clubRunByAdminsAlone, countsOf, dryRunLines, type Plan } from "../../../scripts/backfill-org-owners";
 
 /**
  * THE OWNER BACKFILL'S --dry-run COUNTS CLUBS RUN BY ADMINS ALONE (security gate on #1472, owed item 4).
