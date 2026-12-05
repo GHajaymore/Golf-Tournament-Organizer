@@ -25,6 +25,7 @@ import { holesPlayed } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
 import { matchIsOver, deriveNetHoles } from "@/lib/domain";
 import { isNetBasis } from "@/lib/domain/match-entry";
+import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
 
@@ -37,6 +38,10 @@ export async function clearsConcession(matchId: string): Promise<{ forfeitedBy?:
   const m = await prisma.match.findUnique({ where: { id: matchId }, select: { stage: { select: { type: true } } } });
   return keepsConcession(m?.stage?.type ?? "") ? {} : { forfeitedBy: "" };
 }
+
+/** The words a net match is refused with on a card that has pars and no stroke index. */
+const NO_INDEX_NET_WORDS =
+  "This round is scored Net, and this course card has no stroke index. Add the stroke index from the club's scorecard before entering scores.";
 
 /**
  * A MATCH'S HOLE RESULTS, DERIVED FROM ITS TWO PLAYERS' CARDS — net of their
@@ -182,6 +187,10 @@ export async function deriveMatchFromItsCards(
       "This round is scored Net, and there is no course card to allocate strokes from. Set the round's course before entering scores.",
     );
   }
+  // A card with pars and no stroke index (an import without one) cannot place a stroke: say so rather than score gross as net.
+  if (netMode && resolved && needsStrokeIndex(resolved.strokeIndex)) {
+    throw new Error(NO_INDEX_NET_WORDS);
+  }
   // The card the MATCH is actually played on: its own nine when it has one,
   // otherwise the round's, with the stroke indexes re-ranked 1..9. Passing the
   // full eighteen allocated strokes off the wrong holes AND sized the match at
@@ -287,6 +296,10 @@ export async function recomputeTeamMatch(
       })
     : null;
   const course = roundCard(stage, event, roundVenue);
+  // A net team match needs the stroke index to place a stroke; a card with pars only scores gross.
+  if (isNetBasis(stage?.scoringBasis ?? "") && needsStrokeIndex(course.strokeIndex)) {
+    throw new Error(NO_INDEX_NET_WORDS);
+  }
   // The format this match is scored under, which may be the tournament's where
   // the round names none — so the round, with that format.
   const teamPricing = stage ? { ...stage, format: formatName } : null;

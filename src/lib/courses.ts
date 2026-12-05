@@ -3,6 +3,7 @@
 
 import type { StoredCourse } from "./services/course-resolution";
 import { lookupFormat } from "./formats";
+import { needsStrokeIndex } from "./domain/card-trust";
 
 export interface CoursePreset {
   name: string;
@@ -91,6 +92,15 @@ export function parseHoleArray(json: string): number[] | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * A stored stroke index that can allocate a stroke: it parses as a card AND is not the all-zero placeholder a directory
+ * import stores when the source had pars and no index (`needsStrokeIndex` is THE answer, `domain/card-trust.ts`).
+ */
+export function hasUsableIndex(strokeIndexJson: string): boolean {
+  const parsed = parseHoleArray(strokeIndexJson);
+  return parsed !== null && !needsStrokeIndex(parsed);
 }
 
 /**
