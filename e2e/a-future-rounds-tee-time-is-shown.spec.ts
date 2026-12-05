@@ -1,5 +1,5 @@
 import { test, expect } from "./coverage";
-import { prisma, makeClub, dropClub, makeEvent, returnCard, signInWith, sessionOf, addDays, dayIn, type Club } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, returnCard, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
 import { clubZoneFor } from "./club-zone";
 import { watchPageErrors } from "./page-errors";
 
@@ -22,7 +22,15 @@ import { watchPageErrors } from "./page-errors";
  * Fixtures: `zz-p17` club, invented names, `@example.invalid`, dropped in a `finally`.
  */
 
+/**
+ * Every test builds its OWN club under its OWN mark: the player's email is `<mark>-p<i>@example.invalid`
+ * and `User.email` is unique, so one mark shared by two tests, or by the same test in two Playwright
+ * projects running at once, collides (CI run 47529717437). The mark carries the project and the test.
+ */
 const MARK = "zz-p17";
+function markFor(projectName: string, tag: string): string {
+  return `${MARK}-${projectName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${tag}`;
+}
 const ZONE = clubZoneFor(undefined);
 /** The mutation switch: the fixture publishes Round 2's sheet. */
 const PUBLISH_ROUND_2 = true;
@@ -31,9 +39,8 @@ const R1_TIME = "8:00 AM";
 const R2_TIME = "9:30 AM";
 const R2_GROUP = "Group 3";
 
-let club: Club;
-
-async function build(name: string, publishRound2: boolean) {
+async function build(mark: string, name: string, publishRound2: boolean) {
+  const club = await makeClub(mark);
   const today = dayIn(ZONE);
   const made = await makeEvent(club, name, {
     status: "live",
@@ -74,25 +81,17 @@ async function build(name: string, publishRound2: boolean) {
   return { eventId: made.event.id, session: sessionOf(user.id), partner: partner.name };
 }
 
-test.beforeAll(async () => {
-  await dropClub(MARK);
-  club = await makeClub(MARK);
-});
-
 test.afterAll(async () => {
-  try {
-    await dropClub(MARK);
-  } finally {
-    await prisma.$disconnect();
-  }
+  await prisma.$disconnect();
 });
 
 test("the entered player is shown Round 2's group and tee time while Round 1 is still open", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
-  const f = await build("Two-day Medal", PUBLISH_ROUND_2);
+  const mark = markFor(testInfo.project.name, "published");
   const errors: string[] = [];
   const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
   try {
+    const f = await build(mark, "Two-day Medal", PUBLISH_ROUND_2);
     await signInWith(context, baseURL!, f.session, f.eventId);
     const page = await context.newPage();
     watchPageErrors(page, errors, "player");
@@ -109,15 +108,17 @@ test("the entered player is shown Round 2's group and tee time while Round 1 is 
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await context.close();
+    await dropClub(mark);
   }
 });
 
 test("control: Round 2's draft sheet (not published) reaches no phone, and the player is still on Round 1", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
-  const f = await build("Draft Medal", false);
+  const mark = markFor(testInfo.project.name, "draft");
   const errors: string[] = [];
   const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
   try {
+    const f = await build(mark, "Draft Medal", false);
     await signInWith(context, baseURL!, f.session, f.eventId);
     const page = await context.newPage();
     watchPageErrors(page, errors, "player");
@@ -133,5 +134,6 @@ test("control: Round 2's draft sheet (not published) reaches no phone, and the p
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await context.close();
+    await dropClub(mark);
   }
 });
