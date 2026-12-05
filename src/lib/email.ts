@@ -324,11 +324,12 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
  * THE SIX-DIGIT CODE THAT PROVES AN ADDRESS (2026-10-21) — the marketing
  * panel's words, `EMAIL_CODE_WORDS.email`. Same sender and reply-to as a reset.
  *
- * With no mail provider the code is written to the SERVER's log and nowhere
- * else — never on the screen, never in the action's answer — so a developer, CI
- * and the e2e server can still finish a sign-up. Not on Vercel's production,
- * though: a log there is read by more people than an inbox, and a code in it is
- * the address. Production without a provider says it could not send.
+ * With no mail provider the code is written to the SERVER's log only when
+ * NODE_ENV is "development" (a developer's own machine) — never on the screen,
+ * never in the action's answer. A preview is a shared public URL and a log
+ * there is read by more people than an inbox, so it logs the fact without the
+ * code (and still answers ok, as before); e2e sets its code in the database
+ * (`e2e/verify-by-code.ts`). Production without a provider says it could not send.
  */
 export async function sendEmailCodeEmail(
   to: string,
@@ -343,7 +344,13 @@ export async function sendEmailCodeEmail(
       console.warn("[email] RESEND_API_KEY not set — email code not sent.");
       return { ok: false, error: "Email isn't configured on this server." };
     }
-    console.warn(`[email] RESEND_API_KEY not set — the ${purpose} code for ${maskEmail(to)} is ${code}`);
+    // A preview is a shared, public URL and its log is read by more people than an inbox: the code is
+    // printed only on a developer's own machine (the same rule as the reset link), never on a preview.
+    if (process.env.NODE_ENV === "development") {
+      console.warn(`[email] RESEND_API_KEY not set — the ${purpose} code for ${maskEmail(to)} is ${code}`);
+    } else {
+      console.warn(`[email] RESEND_API_KEY not set — the ${purpose} code for ${maskEmail(to)} was made but not sent.`);
+    }
     return { ok: true };
   }
   const subject =

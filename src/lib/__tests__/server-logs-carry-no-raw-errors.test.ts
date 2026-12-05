@@ -13,10 +13,11 @@ import { readSource } from "./source";
  * name is whatever the file's `catch (x)` / `.catch((x) =>` says, not only e, err and error. It goes through `logFault`
  * (`src/lib/safe-log.ts`), whose own tag must be a static string.
  *
- * Scans server code: `src/lib/**`, `src/instrumentation.ts`, every `actions/` folder under `src/app`, every
- * `route.ts`, and the middleware. Not scanned, and why: other `src/app` files (pages, layouts, components) hold
- * client components that log in the browser, where this rule is not about server logs; none logs a caught error today
- * but `src/app/error.tsx`, a client file.
+ * Scans server code: `src/lib/**`, `src/instrumentation.ts`, the middleware, and every file under `src/app` that is not
+ * a client component (actions, route.ts, and the pages, layouts and other components, which are SERVER components
+ * unless their first statement is "use client"). Not scanned, and why: a file that starts with "use client" runs in
+ * the browser, where this rule is not about server logs (`src/app/error.tsx` is one). None of the server pages and
+ * layouts logs a caught error today.
  */
 
 const ROOT = path.resolve(__dirname, "../../..");
@@ -149,11 +150,16 @@ function walk(dir: string, into: string[] = []): string[] {
   return into;
 }
 
+/** True when the file's first statement is the "use client" directive (comments already stripped by readSource). */
+export function isClientComponent(src: string): boolean {
+  return /^\s*(["'])use client\1/.test(src);
+}
+
 function serverFiles(): string[] {
   const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
   const files = walk(path.join(ROOT, "src/lib")).map(rel);
   for (const f of walk(path.join(ROOT, "src/app")).map(rel)) {
-    if (f.includes("/actions/") || f.endsWith("/route.ts")) files.push(f);
+    if (!isClientComponent(readSource(f))) files.push(f);
   }
   for (const m of ["src/middleware.ts", "middleware.ts", "src/instrumentation.ts"]) {
     if (existsSync(path.join(ROOT, m))) files.push(m);
@@ -209,6 +215,20 @@ describe("server logs carry no raw errors", () => {
     "H4 a computed tag": `try { a(); } catch (e) { logFault("x " + name, e); }`,
     "H4 a tag template": `try { a(); } catch (e) { logFault(\`x \${kind}\`, e); }`,
   };
+
+  it("CONTROL: a page or layout is scanned unless it starts with use client", () => {
+    const serverPage = `export default async function Page() { try { a(); } catch (err) { console.error("x", err); } return null; }`;
+    expect(isClientComponent(serverPage)).toBe(false);
+    expect(offencesIn("src/app/x/page.tsx", serverPage)).not.toEqual([]);
+    expect(isClientComponent(`"use client";\n` + serverPage)).toBe(true);
+    expect(isClientComponent(`'use client'\n` + serverPage)).toBe(true);
+    expect(isClientComponent(`import x from "y";\n"use client";`)).toBe(false);
+  });
+  it("scans the server pages and layouts under src/app", () => {
+    const files = serverFiles();
+    expect(files.some((f) => f.startsWith("src/app/") && /\/(page|layout)\.tsx$/.test(f))).toBe(true);
+    expect(files).not.toContain("src/app/error.tsx");
+  });
 
   const MUST_PASS: Record<string, string> = {
     "words e and err in a message": `console.error("[rate-limit] sweep failed (the e and err words are fine)");`,
