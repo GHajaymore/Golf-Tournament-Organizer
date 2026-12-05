@@ -878,7 +878,8 @@ export function ScoreEntryClient({
         }
         setStatus(id, res.status);
         setSignOffsTakenBack((prev) => forgetTakenBack(prev, [id]));
-        setSignOffsGiven((prev) => giveSignOff(prev, id, res.signedBy));
+        // MUTATION v3: the old behaviour, the line follows with the refreshed page.
+        void giveSignOff;
         setSaveState("saved");
         setSaveNote(
           res.status === "confirmed"
