@@ -39,6 +39,10 @@ export async function clearsConcession(matchId: string): Promise<{ forfeitedBy?:
   return keepsConcession(m?.stage?.type ?? "") ? {} : { forfeitedBy: "" };
 }
 
+/** The words a net match is refused with on a card that has pars and no stroke index. */
+const NO_INDEX_NET_WORDS =
+  "This round is scored Net, and this course card has no stroke index. Add the stroke index from the club's scorecard before entering scores.";
+
 /**
  * A MATCH'S HOLE RESULTS, DERIVED FROM ITS TWO PLAYERS' CARDS — net of their
  * handicaps where the round is.
@@ -185,9 +189,7 @@ export async function deriveMatchFromItsCards(
   }
   // A card with pars and no stroke index (an import without one) cannot place a stroke: say so rather than score gross as net.
   if (netMode && resolved && needsStrokeIndex(resolved.strokeIndex)) {
-    throw new Error(
-      "This round is scored Net, and this course card has no stroke index. Add the stroke index from the club's scorecard before entering scores.",
-    );
+    throw new Error(NO_INDEX_NET_WORDS);
   }
   // The card the MATCH is actually played on: its own nine when it has one,
   // otherwise the round's, with the stroke indexes re-ranked 1..9. Passing the
@@ -294,6 +296,10 @@ export async function recomputeTeamMatch(
       })
     : null;
   const course = roundCard(stage, event, roundVenue);
+  // A net team match needs the stroke index to place a stroke; a card with pars only scores gross.
+  if (isNetBasis(stage?.scoringBasis ?? "") && needsStrokeIndex(course.strokeIndex)) {
+    throw new Error(NO_INDEX_NET_WORDS);
+  }
   // The format this match is scored under, which may be the tournament's where
   // the round names none — so the round, with that format.
   const teamPricing = stage ? { ...stage, format: formatName } : null;

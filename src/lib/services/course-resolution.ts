@@ -1,5 +1,6 @@
 import { parseHoleArray, resolveCourse } from "../courses";
 import { holesPlayed } from "../domain/handicap";
+import { needsStrokeIndex } from "../domain/card-trust";
 
 /**
  * Which course a round or a match was actually played on.
@@ -297,6 +298,10 @@ export function applyNine<
    */
   if (holes !== 9) {
     if (course.pars.length !== 9) return course;
+    // A MISSING index stays missing: re-ranking all-zero values would invent 1..9 (and +9) out of hole order.
+    if (needsStrokeIndex(course.strokeIndex)) {
+      return { ...course, pars: [...course.pars, ...course.pars], yards: [...course.yards, ...course.yards], strokeIndex: new Array(18).fill(0) };
+    }
     const base = course.strokeIndex.length === 9 ? rerankNine(course.strokeIndex) : course.strokeIndex;
     return {
       ...course,
@@ -338,7 +343,8 @@ export function applyNine<
     yards: slice(course.yards),
     // Only re-rank a full nine; a partial or empty index array is left alone
     // rather than being given invented ranks.
-    strokeIndex: si.length === 9 ? rerankNine(si) : si,
+    // ... and a missing index (all zeros, or none) is not ranked: rankings of zeros would be hole order.
+    strokeIndex: si.length === 9 && !needsStrokeIndex(si) ? rerankNine(si) : si,
   };
 }
 

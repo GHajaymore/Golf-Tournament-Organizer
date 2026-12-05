@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cardForStage } from "@/lib/services/course-resolution";
 import { holeStrokesReceived } from "../stroke";
 
 /**
@@ -46,5 +47,37 @@ describe("an index that is not on the card is refused, never guessed", () => {
   it("nine holes: 9 is the last index, 10 is not on the card", () => {
     expect(holeStrokesReceived(10, 9, 9)).toBe(1);
     expect(() => holeStrokesReceived(10, 10, 9)).toThrow(/1 to 9/);
+  });
+});
+
+/**
+ * THROUGH THE NINE NARROWING (`cardForStage`): a missing index must stay missing. Re-ranking nine zeros gives 1..9 in
+ * hole order, which is an index nobody printed, and PH 5 would be dealt five strokes on holes 1-5.
+ */
+describe("a missing index stays missing through cardForStage", () => {
+  const zeros18 = { name: "zz-links", pars: new Array(18).fill(4), yards: [], strokeIndex: new Array(18).fill(0) };
+  const zeros9 = { name: "zz-nine", pars: new Array(9).fill(4), yards: [], strokeIndex: new Array(9).fill(0) };
+  const dealt = (card: { strokeIndex: number[] }, ph: number, holes: number) =>
+    card.strokeIndex.reduce((sum, si) => sum + holeStrokesReceived(ph, si, holes), 0);
+
+  it("an 18-hole all-zero card on a nine-hole round (front and back) deals 0 strokes", () => {
+    for (const nine of ["front", "back"]) {
+      const card = cardForStage(zeros18, { holes: 9, nine });
+      expect(card.strokeIndex).toEqual(new Array(9).fill(0));
+      expect(dealt(card, 5, 9)).toBe(0);
+    }
+  });
+
+  it("a nine-hole all-zero card played as eighteen (the nine twice) deals 0 strokes", () => {
+    const card = cardForStage(zeros9, { holes: 18, nine: "full" });
+    expect(card.pars).toHaveLength(18);
+    expect(card.strokeIndex).toEqual(new Array(18).fill(0));
+    expect(dealt(card, 10, 18)).toBe(0);
+  });
+
+  it("CONTROL: a real 18-hole index on a nine-hole round still deals the 5 strokes a PH of 5 is owed", () => {
+    // Front nine of a card whose odd indexes sit on the front: 1,3,5,..,17 re-ranks to 1..9; PH 5 gets five holes.
+    const real = { ...zeros18, strokeIndex: [1, 3, 5, 7, 9, 11, 13, 15, 17, 2, 4, 6, 8, 10, 12, 14, 16, 18] };
+    expect(dealt(cardForStage(real, { holes: 9, nine: "front" }), 5, 9)).toBe(5);
   });
 });
