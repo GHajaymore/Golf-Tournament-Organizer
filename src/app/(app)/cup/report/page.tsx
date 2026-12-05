@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { finalReport } from "@/lib/services/final-report";
 import { FinalReport } from "@/components/FinalReport";
 import { ReportRecapEditor } from "@/components/ReportRecapEditor";
+import { storyStarter } from "@/lib/domain/final-report";
 import { isLeaderboardPublic } from "@/lib/tournament-settings";
 import { settingsOf } from "@/lib/services/tournament";
 
@@ -54,7 +55,9 @@ export default async function CupReportPage() {
               <Link href="/event">Tournament details</Link> → Players &amp; scoring.
             </p>
           )}
-          {isStaff && <ReportRecapEditor recap={event?.reportRecap ?? ""} />}
+          {isStaff && (
+            <ReportRecapEditor recap={event?.reportRecap ?? ""} starter={storyStarter(report.story, report.storyByOrganizer)} />
+          )}
           <div style={{ borderRadius: 14, overflow: "hidden" }}>
             <FinalReport report={report} embedded />
           </div>

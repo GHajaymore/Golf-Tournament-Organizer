@@ -5,6 +5,7 @@ import { reportAudienceFor, reportFor } from "@/lib/services/event-report";
 import { FinalReport } from "@/components/FinalReport";
 import { EventReport } from "@/components/EventReport";
 import { ReportRecapEditor } from "@/components/ReportRecapEditor";
+import { storyStarter } from "@/lib/domain/final-report";
 import { PrintReportButton } from "@/components/PrintReportButton";
 import { ReportSettingsPanel } from "@/components/ReportSettingsPanel";
 import { ReportForPlayersOnly } from "@/components/ReportForPlayersOnly";
@@ -79,7 +80,10 @@ export default async function FinalReportPage({ searchParams }: { searchParams: 
           )}
           {isStaff && !asPublic && (
             <div className="no-print">
-              <ReportRecapEditor recap={event?.reportRecap ?? ""} />
+              <ReportRecapEditor
+                recap={event?.reportRecap ?? ""}
+                starter={storyStarter(found.report.story, found.report.storyByOrganizer)}
+              />
             </div>
           )}
           {asPublic && (
