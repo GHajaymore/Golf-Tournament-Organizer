@@ -58,13 +58,29 @@ test("a refused staff handicap is said after the press that left its box, and th
     await expect(refusal, "the refusal was said before any press (the box is still being typed in)").toHaveCount(0);
 
     // 2. The press, taken apart: DOWN blurs the box, UP is where the click is delivered.
+    // The mouse works in the viewport: a control below the fold (the first CI run found it 128px below a 900px
+    // screen) takes no press at all. Bring it on screen first, and say so if it still is not.
+    await target.scrollIntoViewIfNeeded();
     const at = (await target.boundingBox())!;
+    const screen = page.viewportSize()!;
+    expect(at.y >= 0 && at.y + at.height <= screen.height, `PRECONDITION: the target is not on the screen (y ${at.y}, screen ${screen.height})`).toBe(true);
     await page.mouse.move(at.x + 6, at.y + at.height / 2);
     await page.mouse.down();
     await page.mouse.up();
 
-    // 3. It landed, and then the refusal is said, by name, in view.
-    await expect(tick, "the press that left the box did not land: the line moved the control under the mouse").toBeChecked({ timeout: 20_000 });
+    // 3. It landed, and then the refusal is said, by name, in view. If it did not, say whether the control MOVED
+    // (the fault: the line was drawn between the press and its release) or simply did not toggle.
+    try {
+      await expect(tick).toBeChecked({ timeout: 20_000 });
+    } catch (e) {
+      const now = await target.boundingBox();
+      const moved = now ? Math.round(now.y - at.y) : NaN;
+      throw new Error(
+        moved !== 0
+          ? `the press that left the box did not land: the control moved ${moved}px between the press and its release (the refusal was drawn too soon)`
+          : `the control did not move, and still did not toggle: ${(e as Error).message}`,
+      );
+    }
     await expect(refusal, "the refusal was never said after the press").toBeVisible({ timeout: 20_000 });
     await expect(refusal, "the refusal is not on the screen of the person who pressed").toBeInViewport();
     await expect
