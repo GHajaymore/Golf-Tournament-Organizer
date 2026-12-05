@@ -68,9 +68,9 @@ const BY_COUNTRY: Record<string, {
   CA: { register: "us", community: "league", golfGroup: "golf group", outing: "outing", group: "foursome", cart: "cart", organizer: "organizer", charityDay: "charity outing", honoursBoard: "honors board" },
   GB: { register: "uk", community: "society", golfGroup: "society", outing: "society day", group: "fourball", cart: "buggy", organizer: "organiser", charityDay: "charity day", honoursBoard: "honours board" },
   IE: { register: "uk", community: "society", golfGroup: "society", outing: "society day", group: "fourball", cart: "buggy", organizer: "organiser", charityDay: "charity day", honoursBoard: "honours board" },
-  AU: { register: "au", community: "golfGroup", golfGroup: "golf group", outing: "golf day", group: "fourball", cart: "cart", organizer: "organiser", charityDay: "charity golf day", honoursBoard: "honours board" },
-  NZ: { register: "au", community: "golfGroup", golfGroup: "golf group", outing: "golf day", group: "fourball", cart: "cart", organizer: "organiser", charityDay: "charity golf day", honoursBoard: "honours board" },
-  ZA: { register: "au", community: "golfGroup", golfGroup: "golf group", outing: "golf day", group: "fourball", cart: "cart", organizer: "organiser", charityDay: "charity golf day", honoursBoard: "honours board" },
+  AU: { register: "au", community: "golf group", golfGroup: "golf group", outing: "golf day", group: "fourball", cart: "cart", organizer: "organiser", charityDay: "charity golf day", honoursBoard: "honours board" },
+  NZ: { register: "au", community: "golf group", golfGroup: "golf group", outing: "golf day", group: "fourball", cart: "cart", organizer: "organiser", charityDay: "charity golf day", honoursBoard: "honours board" },
+  ZA: { register: "au", community: "golf group", golfGroup: "golf group", outing: "golf day", group: "fourball", cart: "cart", organizer: "organiser", charityDay: "charity golf day", honoursBoard: "honours board" },
 };
 
 describe("every country reads its own golf", () => {
@@ -99,6 +99,25 @@ describe("the words", () => {
       // A concept every register says the same way is not a term — it is a word.
       expect(new Set(GOLF_REGISTERS.map((r) => words[r])).size, `${key} is the same word everywhere`).toBeGreaterThan(1);
     }
+  });
+
+  it("holds only WORDS a golfer reads, never a code key (no camelCase) in any register", () => {
+    // `community.au` was once the key "golfGroup" and a club read it on screen.
+    const keyShaped: string[] = [];
+    for (const k of Object.keys(GOLF_TERMS))
+      for (const r of GOLF_REGISTERS) {
+        const w = GOLF_TERMS[k as keyof typeof GOLF_TERMS][r];
+        if (/[a-z][A-Z]/.test(w)) keyShaped.push(`${k}.${r}="${w}"`);
+      }
+    expect(keyShaped).toEqual([]);
+    // Control: the check can see the defect.
+    expect(/[a-z][A-Z]/.test("golfGroup")).toBe(true);
+  });
+
+  it("an Australian club's guide line and picker say 'golf group'", () => {
+    const au = golfTermsFor("au");
+    expect(inClubWords("{Community} settings", au)).toBe("Golf group settings");
+    expect(inClubWords("a {community}", au)).toBe("a golf group");
   });
 
   it("keeps the third register small: au differs from uk in a handful of words", () => {

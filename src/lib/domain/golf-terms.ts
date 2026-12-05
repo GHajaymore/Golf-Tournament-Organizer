@@ -106,7 +106,7 @@ export const GOLF_TERMS = {
    * regular golf without owning a course. Its value is also the key of
    * `COMMUNITY_VOICES` in `org-profile.ts`, which reads it from here.
    */
-  community: { us: "league", uk: "society", au: "golfGroup" },
+  community: { us: "league", uk: "society", au: "golf group" },
   /**
    * The same outfit in running text, beside "league": "a league or golf group".
    * Not "society" down under (#970, the panel, 2026-10-26): "golf group" is the

@@ -303,7 +303,10 @@ export function isCommunityVoice(v: string): v is CommunityVoice {
  */
 function voiceForCountry(country: string | null | undefined): CommunityVoice {
   const word = GOLF_TERMS.community[countryRegister(country)];
-  return isCommunityVoice(word) ? word : "society";
+  // The table holds WORDS a golfer reads ("golf group"), never a code key; the
+  // one place a word becomes a voice is here, by the voice's own noun.
+  const found = COMMUNITY_VOICE_KEYS.find((k) => COMMUNITY_VOICES[k].noun === word);
+  return found ?? "society";
 }
 
 export function isOrgKind(v: string): v is OrgKind {
