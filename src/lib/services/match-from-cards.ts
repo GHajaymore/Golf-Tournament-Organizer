@@ -25,6 +25,7 @@ import { holesPlayed } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
 import { matchIsOver, deriveNetHoles } from "@/lib/domain";
 import { isNetBasis } from "@/lib/domain/match-entry";
+import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
 
@@ -180,6 +181,12 @@ export async function deriveMatchFromItsCards(
   if (netMode && !resolved) {
     throw new Error(
       "This round is scored Net, and there is no course card to allocate strokes from. Set the round's course before entering scores.",
+    );
+  }
+  // A card with pars and no stroke index (an import without one) cannot place a stroke: say so rather than score gross as net.
+  if (netMode && resolved && needsStrokeIndex(resolved.strokeIndex)) {
+    throw new Error(
+      "This round is scored Net, and this course card has no stroke index. Add the stroke index from the club's scorecard before entering scores.",
     );
   }
   // The card the MATCH is actually played on: its own nine when it has one,

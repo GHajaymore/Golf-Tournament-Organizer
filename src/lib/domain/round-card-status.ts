@@ -29,6 +29,11 @@ export interface CardSource {
   name: string;
   /** Par and stroke index both parse. */
   hasCard: boolean;
+  /**
+   * The stroke index is real: not the all-zero placeholder an import stores when the source had pars and no index
+   * (`needsStrokeIndex`). A card with pars and no index scores GROSS only (Rules of Handicapping 6.2).
+   */
+  hasIndex: boolean;
   /** Imported and never confirmed by anyone at the club. */
   unchecked: boolean;
 }
@@ -49,17 +54,23 @@ export function roundCardStatus(input: {
    * these, exactly as score entry allows — so it is not refused for them.
    */
   cardedVenues: number;
+  /** Of those, the venues whose stroke index is real: what a net or Stableford round can use. */
+  indexedVenues: number;
   /** "Players choose" — the venue is named per match at scoring time. */
   openCourse: boolean;
 }): RoundCardStatus {
   if (!needsCourseData([input.round])) return "not-needed";
   if (input.openCourse) return "ready";
 
+  // A gross round needs par only; every other basis allocates strokes by stroke index.
+  const needsIndex = input.round.scoringBasis !== "gross";
+  const usable = (c: CardSource | null) => !!c?.hasCard && (!needsIndex || c.hasIndex);
+
   const source = input.roundVenue ?? input.eventCard;
   if (input.roundVenue) {
-    if (!input.roundVenue.hasCard) return "missing";
-  } else if (!input.eventCard?.hasCard) {
-    return input.cardedVenues > 0 ? "ready" : "missing";
+    if (!usable(input.roundVenue)) return "missing";
+  } else if (!usable(input.eventCard)) {
+    return (needsIndex ? input.indexedVenues : input.cardedVenues) > 0 ? "ready" : "missing";
   }
   return source?.unchecked ? "unchecked" : "ready";
 }

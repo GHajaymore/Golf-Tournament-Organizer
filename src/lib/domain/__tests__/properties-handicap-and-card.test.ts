@@ -152,7 +152,7 @@ describe("strokes by stroke index (Rule 6.2, Appendix E)", () => {
     const si = Array.from({ length: 18 }, (_, i) => i + 1);
     expect(si.map((s) => holeStrokesReceived(-2, s, 18))).toEqual([...Array(16).fill(0), -1, -1]);
     expect(si.map((s) => holeStrokesReceived(54, s, 18))).toEqual(Array(18).fill(3));
-    expect(si.map((s) => holeStrokesReceived(-1, s, 9)).slice(0, 9)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, -1]);
+    expect(si.slice(0, 9).map((s) => holeStrokesReceived(-1, s, 9))).toEqual([0, 0, 0, 0, 0, 0, 0, 0, -1]);
   });
 });
 

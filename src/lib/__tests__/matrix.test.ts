@@ -4522,3 +4522,30 @@ describe("a shotgun, at every field size, hole count and group size", () => {
     }
   }
 });
+
+describe("stroke allocation: every playing handicap on every valid card, and no card without an index", () => {
+  // Rules of Handicapping 6.2, worked by hand: a playing handicap H on N holes gives floor(H/N) strokes on every hole
+  // plus one more on the holes whose stroke index is <= H mod N; so the strokes dealt sum to H, and no hole differs
+  // from another by more than one. A plus handicap gives strokes back on the easiest holes, summing to |H|.
+  for (const holes of [9, 18] as const) {
+    const index = Array.from({ length: holes }, (_, i) => i + 1);
+    for (let ph = -5; ph <= 54; ph += 1) {
+      it(`${holes} holes, playing handicap ${ph}: the allocation sums to ${ph}`, () => {
+        const dealt = index.map((si) => holeStrokesReceived(ph, si, holes));
+        expect(dealt.reduce((a, b) => a + b, 0)).toBe(ph);
+        expect(Math.max(...dealt) - Math.min(...dealt)).toBeLessThanOrEqual(1);
+        if (ph > 0) {
+          // The hardest holes get the extra stroke first: the allocation never rises with the index.
+          for (let i = 1; i < holes; i += 1) expect(dealt[i]).toBeLessThanOrEqual(dealt[i - 1]);
+        }
+      });
+    }
+    it(`${holes} holes: an all-zero (missing) index deals nothing to any handicap, and an index off the card is refused`, () => {
+      for (let ph = -5; ph <= 54; ph += 1) {
+        expect(index.map(() => holeStrokesReceived(ph, 0, holes)).reduce((a, b) => a + b, 0)).toBe(0);
+      }
+      expect(() => holeStrokesReceived(10, holes + 1, holes)).toThrow();
+      expect(() => holeStrokesReceived(10, -1, holes)).toThrow();
+    });
+  }
+});

@@ -467,17 +467,19 @@ describe("cardForStage — the nine actually played", () => {
   it("gives a player the strokes they are actually owed", () => {
     // The report's case: a nine-hole course handicap of 8 off 85% is a playing
     // handicap of 7. Raw, only 1,3,5,7 satisfy `si <= 7 % 9` — four strokes.
-    expect(strokesOver(SI.slice(0, 9), 7)).toBe(4); // what the call sites did
+    // What the call sites did: an 18-hole index (up to 17) on a base of nine is not an index on this card, and is
+    // refused since 2026-12-05 rather than allocating four strokes to a player owed seven.
+    expect(() => strokesOver(SI.slice(0, 9), 7)).toThrow(/not on this card/);
     expect(strokesOver(cardForStage(CARD, { holes: 9, nine: "front" }).strokeIndex, 7)).toBe(7);
   });
 
   it("is wrong by a different amount for every handicap, so it never cancels out", () => {
     // Why this could not be spotted as a constant offset on a board.
-    const raw = [3, 5, 7].map((h) => strokesOver(SI.slice(0, 9), h));
+    // The raw slice used to answer [2, 3, 4]; it is refused now, so the wrong answer cannot be given at all.
+    for (const h of [3, 5, 7]) expect(() => strokesOver(SI.slice(0, 9), h)).toThrow(/not on this card/);
     const fixed = [3, 5, 7].map((h) =>
       strokesOver(cardForStage(CARD, { holes: 9, nine: "front" }).strokeIndex, h),
     );
-    expect(raw).toEqual([2, 3, 4]);
     expect(fixed).toEqual([3, 5, 7]);
   });
 
