@@ -103,12 +103,11 @@ describe("the words under a printed scorecard cite who certifies it", () => {
   });
 });
 
-describe("the cut's note on a fixed-size draw cites the draw, not the countback", () => {
-  // 5A(7) was the countback's old, wrong letter; the match-play draw is 5G(1) (B160).
+describe("the cut's note on a fixed-size draw cites Committee Procedures 5A", () => {
   const src = readVerbatim("src/lib/domain/cut.ts"); // the cite is in a comment
 
-  it("cut.ts cites Committee Procedures 5G(1) for the draw", () => {
-    expect(src).toContain("Committee Procedures 5G(1), the draw for match play");
-    expect(src).not.toContain("5A(7)");
+  it("cut.ts names Section 5A for the draw and 5A(6) for a tie at the line", () => {
+    expect(src).toContain("the draw for match play, Committee Procedures Section 5A)");
+    expect(src).toContain("decided as Committee Procedures 5A(6) says");
   });
 });
