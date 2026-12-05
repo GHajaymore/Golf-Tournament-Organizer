@@ -128,7 +128,7 @@ export function suspendedWords(note: string, organizer = "organizer"): { title: 
  * notification, and a siren at somebody reading the reason is noise.
  */
 export function alarmOnChange(was: SuspensionSeen, now: SuspensionSeen): "siren" | "refresh" | null {
-  if (now.suspended && (!was.suspended || was.since !== now.since)) return "siren";
+  if (now.suspended && !was.suspended) return "siren";
   if (was.suspended && !now.suspended) return "refresh";
   return null;
 }
