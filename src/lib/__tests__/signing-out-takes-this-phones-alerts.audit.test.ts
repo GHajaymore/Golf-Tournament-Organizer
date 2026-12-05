@@ -18,6 +18,11 @@ import { PrismaClient } from "@prisma/client";
  *   Sign out everywhere  forgets every device of theirs, and nobody else's
  *   the toggle's list    the signed-in person's own devices, as fingerprints:
  *                        the next person on the handed-on phone is told "off"
+ *   nothing sent         the device this browser's cookie remembers is still
+ *                        forgotten, and only among the signer-out's own rows
+ *                        (B47 part 5)
+ *   a refused delete     the sign-out completes, and the log names the press,
+ *                        never the address (B47 part a)
  *
  * Fixtures: `zz-alerts-leave` users with `@example.invalid` addresses and
  * `push.example.invalid` endpoints, deleted in `finally`.
@@ -49,7 +54,10 @@ vi.mock("next/navigation", () => ({
 import { sign } from "@/lib/auth";
 import { sessionValue } from "@/lib/domain/session-token";
 import { signOutAction, signOutEverywhereAction } from "@/app/actions/auth";
-import { pushFingerprintsFor } from "@/lib/services/push";
+import { savePushSubscription } from "@/app/actions/push";
+import { clearRateLimit } from "@/lib/rate-limit";
+import { prisma as appPrisma } from "@/lib/db";
+import { PUSH_HERE_COOKIE, pushDeviceBudgetKey, pushFingerprintsFor } from "@/lib/services/push";
 import { endpointFingerprint, pushToggleState } from "@/lib/domain/push-device";
 
 const prisma = new PrismaClient();
@@ -62,6 +70,7 @@ const FIRSTS_OTHER = `https://push.example.invalid/${MARK}/firsts-other`;
 const SECONDS_OWN = `https://push.example.invalid/${MARK}/seconds-own`;
 
 let firstCookie = "";
+let secondCookie = "";
 
 const as = (cookie: string) => {
   jar.clear();
@@ -90,15 +99,21 @@ async function subscribeAll() {
 
 beforeAll(async () => {
   const first = await prisma.user.create({ data: { email: FIRST, name: "Orla Fenwright", password: "x:unusable", emailVerifiedAt: new Date() } });
-  await prisma.user.create({ data: { email: SECOND, name: "Bram Ellery", password: "x:unusable", emailVerifiedAt: new Date() } });
+  const second = await prisma.user.create({ data: { email: SECOND, name: "Bram Ellery", password: "x:unusable", emailVerifiedAt: new Date() } });
   firstCookie = sign(sessionValue(first.id, new Date(Date.now() - 60_000)));
+  secondCookie = sign(sessionValue(second.id, new Date(Date.now() - 60_000)));
 });
 
-beforeEach(subscribeAll);
+beforeEach(async () => {
+  await subscribeAll();
+  // This file turns alerts on through the real save, a few presses a test: a full budget each time.
+  for (const email of [FIRST, SECOND]) await clearRateLimit("push-device", pushDeviceBudgetKey({ email, guest: null }));
+});
 
 afterAll(async () => {
   try {
     await prisma.pushSubscription.deleteMany({ where: { endpoint: { contains: MARK } } });
+    for (const email of [FIRST, SECOND]) await clearRateLimit("push-device", pushDeviceBudgetKey({ email, guest: null })).catch(() => {});
     await prisma.user.deleteMany({ where: { email: { startsWith: MARK } } });
   } finally {
     await prisma.$disconnect();
@@ -150,6 +165,116 @@ describe("Sign out everywhere", () => {
     as(firstCookie);
     await signOutEverywhereAction();
     expect(await holders(), "the first person's alerts survived signing out everywhere").toEqual({ [SECONDS_OWN]: SECOND });
+  });
+});
+
+/**
+ * B47 PART 5 (2026-12-05): THE BROWSER NEED NOT BE ASKED. Its read of its own
+ * endpoint is time-limited and a plain form can post before the script fills
+ * it, so a sign-out sent "" and left the row. The save now leaves the endpoint's
+ * fingerprint in this browser's `ng_push_here` cookie, which comes with the
+ * sign-out on its own.
+ */
+describe("Sign out forgets this device even when the browser sent nothing", () => {
+  const NEW_PHONE = `https://push.example.invalid/${MARK}/new-phone`;
+  const KEYS = { p256dh: "zz-k", auth: "zz-a" };
+
+  it("a phone turned on here, then a sign-out whose read of the endpoint timed out (\"\"): the row goes", async () => {
+    as(firstCookie);
+    expect((await savePushSubscription({ endpoint: NEW_PHONE, keys: KEYS })).ok).toBe(true);
+    expect(jar.get(PUSH_HERE_COOKIE), "the save left nothing for the sign-out to find").toBe(await endpointFingerprint(NEW_PHONE));
+    expect(jar.get(PUSH_HERE_COOKIE), "the cookie carries the device's secret address").not.toContain("push.example.invalid");
+    await signOutAction("");
+    expect(went.to).toBe("/");
+    expect(await holders(), "a sign-out that could not read the endpoint left the alerts on the phone").toEqual({
+      [SHARED]: FIRST,
+      [FIRSTS_OTHER]: FIRST,
+      [SECONDS_OWN]: SECOND,
+    });
+    expect(jar.has(PUSH_HERE_COOKIE), "the next person on this browser inherits the remembered device").toBe(false);
+  });
+
+  it("and from a plain form posted before the script filled its field: the same", async () => {
+    as(firstCookie);
+    await savePushSubscription({ endpoint: NEW_PHONE, keys: KEYS });
+    const form = new FormData();
+    form.set("pushEndpoint", "");
+    await signOutAction(form);
+    expect(await holders()).not.toHaveProperty(NEW_PHONE);
+  });
+
+  it("a remembered device that is SOMEBODY ELSE'S row is left: the second person's cookie names the first's phone", async () => {
+    // A forged cookie, or a phone the first person left signed in: the second person's sign-out reaches only their own rows.
+    as(secondCookie);
+    jar.set(PUSH_HERE_COOKIE, await endpointFingerprint(SHARED));
+    await signOutAction("");
+    expect(await holders(), "one person's sign-out forgot another person's phone").toEqual({
+      [SHARED]: FIRST,
+      [FIRSTS_OTHER]: FIRST,
+      [SECONDS_OWN]: SECOND,
+    });
+  });
+
+  it("a cookie that is not a fingerprint forgets nothing", async () => {
+    as(firstCookie);
+    jar.set(PUSH_HERE_COOKIE, SHARED);
+    await signOutAction("");
+    expect(await holders()).toEqual({ [SHARED]: FIRST, [FIRSTS_OTHER]: FIRST, [SECONDS_OWN]: SECOND });
+  });
+});
+
+/**
+ * B47 PART A (2026-12-05): A FAILED FORGET IS TOLD, AND THE SIGN-OUT STILL
+ * COMPLETES. The database refuses the delete here; the press must still end the
+ * session and the log must name whose press it was, and nobody's address.
+ */
+describe("when the database refuses to forget", () => {
+  it("Sign out everywhere still ends every session, tries again, and logs the press without the address", async () => {
+    const said: string[] = [];
+    const log = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void said.push(args.map(String).join(" ")));
+    // Prisma puts the query's arguments into its messages: the address is in this one, as it would be.
+    const refuse = vi
+      .spyOn(appPrisma.pushSubscription, "deleteMany")
+      .mockRejectedValue(Object.assign(new Error(`Invalid deleteMany where email ${FIRST}`), { code: "P1001" }));
+    try {
+      as(firstCookie);
+      await signOutEverywhereAction();
+    } finally {
+      refuse.mockRestore();
+      log.mockRestore();
+    }
+    expect(went.to, "the sign-out everywhere did not complete").toBe("/");
+    expect(jar.get("ng_session")).toBeUndefined();
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: FIRST }, select: { sessionsValidFrom: true } });
+    expect(user.sessionsValidFrom, "the sessions were not ended").not.toBeNull();
+    const pushLines = said.filter((s) => s.startsWith("[push]"));
+    expect(pushLines, "a failed forget was swallowed without a word, or not tried again").toEqual([
+      "[push] sign out everywhere: could not forget this person's devices (Error P1001)",
+      "[push] sign out everywhere: could not forget this person's devices (Error P1001)",
+    ]);
+    expect(said.join("\n")).not.toContain(MARK);
+    // The rows stayed, because the delete was refused: the failure is real, and now it is visible.
+    expect(await holders()).toEqual({ [SHARED]: FIRST, [FIRSTS_OTHER]: FIRST, [SECONDS_OWN]: SECOND });
+  });
+
+  it("Sign out of this browser still completes, and logs the press without the address", async () => {
+    const said: string[] = [];
+    const log = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void said.push(args.map(String).join(" ")));
+    const refuse = vi.spyOn(appPrisma.pushSubscription, "findMany").mockRejectedValue(new Error(`Invalid findMany where email ${FIRST}`));
+    try {
+      as(firstCookie);
+      await signOutAction(SHARED);
+    } finally {
+      refuse.mockRestore();
+      log.mockRestore();
+    }
+    expect(went.to).toBe("/");
+    expect(jar.get("ng_session")).toBeUndefined();
+    expect(said.filter((s) => s.startsWith("[push]"))).toEqual([
+      "[push] sign out: could not forget this person's devices (Error)",
+      "[push] sign out: could not forget this person's devices (Error)",
+    ]);
+    expect(said.join("\n")).not.toContain(MARK);
   });
 });
 

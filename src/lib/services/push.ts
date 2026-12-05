@@ -1,6 +1,8 @@
 import "server-only";
 import webpush from "web-push";
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
+import { SECURE_COOKIES } from "@/lib/secure-cookies";
 import { ADMIN_EMAIL } from "@/lib/contact";
 import { demoRefusesMessage } from "@/lib/services/demo-guard";
 import { livePass } from "@/lib/services/player-link";
@@ -140,12 +142,16 @@ export function pushDeviceBudgetKey(owner: { email: string; guest: { passId: str
  * the next person was told "alerts are on" and got nothing of their own.
  *
  *   Sign out             forgets THIS device for the person signing out: the
- *                        endpoint the browser sends, matched with the session's
- *                        own address, so a stranger's endpoint matches nothing
+ *                        endpoint the browser sends, OR the one this browser's
+ *                        `ng_push_here` cookie remembers (B47 part 5), each
+ *                        matched with the session's own address, so a
+ *                        stranger's endpoint matches nothing
  *   Sign out everywhere  forgets every device of theirs: it is for the phone
  *                        they no longer hold, and that phone cannot be asked
  *
- * Never throws: signing out must always finish.
+ * Never throws: signing out must always finish. A failure is RETURNED, typed,
+ * with the caller named (B47 part a), so the caller decides and the log says
+ * whose press it was.
  */
 export function pushEndpointFrom(raw: unknown): string {
   // A plain form posts FormData (the account and choose pages); a button passes the string.
@@ -153,23 +159,118 @@ export function pushEndpointFrom(raw: unknown): string {
   return typeof value === "string" ? value.trim().slice(0, 2048) : "";
 }
 
-export async function forgetThisDevicePush(email: string, endpoint: string): Promise<void> {
-  const who = email.trim().toLowerCase();
-  if (!who || !endpoint) return;
+/** Whose press asked for devices to be forgotten: named in the log, never the address. */
+export type PushForgetCaller = "sign out" | "sign out everywhere" | "password reset";
+
+/**
+ * WHAT A FORGET DID (B47 part a, 2026-12-05). It used to swallow a database
+ * error and return nothing, so a sign-out everywhere that left every phone's
+ * alerts standing read exactly like one that ended them. Now the caller is
+ * told, and must say what it does about it.
+ */
+export type PushForgetResult = { ok: true; forgotten: number } | { ok: false; caller: PushForgetCaller; failure: string };
+
+/**
+ * A failure as a log may carry it: the error's class and Prisma's code, never
+ * its message. Prisma prints the query's arguments into a validation error's
+ * message, and here those are the person's address.
+ */
+export function pushFailureName(e: unknown): string {
+  if (!(e instanceof Error)) return "unknown";
+  const code = (e as { code?: unknown }).code;
+  const name = /^[A-Za-z]{1,60}$/.test(e.name) ? e.name : "Error";
+  return typeof code === "string" && /^[A-Z][0-9]{4}$/.test(code) ? `${name} ${code}` : name;
+}
+
+function forgetFailed(caller: PushForgetCaller, e: unknown): PushForgetResult {
+  const failure = pushFailureName(e);
+  console.error(`[push] ${caller}: could not forget this person's devices (${failure})`);
+  return { ok: false, caller, failure };
+}
+
+/**
+ * THIS BROWSER REMEMBERS ITS OWN ALERTS (B47 part 5, 2026-12-05).
+ *
+ * Sign out forgot this device only when the browser SENT its endpoint, and the
+ * browser reads it with a time limit (`PUSH_WAIT_MS`): a service worker slow to
+ * answer, or a plain form posted before the page's script ran, sent "" and the
+ * person's row stayed on a phone they had handed on. So a save also leaves the
+ * endpoint's FINGERPRINT in an httpOnly cookie, which the browser sends with the
+ * sign-out on its own, with no script and no wait. The fingerprint, never the
+ * endpoint (the device's secret address). Unsigned on purpose: it is only ever
+ * matched against the SIGNED-IN person's own rows, so a forged one can forget
+ * nothing but the forger's own.
+ */
+export const PUSH_HERE_COOKIE = "ng_push_here";
+const PUSH_HERE_SECONDS = 400 * 24 * 60 * 60;
+
+export async function rememberPushHere(endpoint: string): Promise<void> {
+  if (!endpoint) return;
   try {
-    await prisma.pushSubscription.deleteMany({ where: { endpoint, email: who } });
-  } catch (e) {
-    console.error(`[push] could not forget a device on sign-out: ${e instanceof Error ? e.message : "unknown"}`);
+    const jar = await cookies();
+    jar.set(PUSH_HERE_COOKIE, await endpointFingerprint(endpoint), {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: SECURE_COOKIES,
+      path: "/",
+      maxAge: PUSH_HERE_SECONDS,
+    });
+  } catch {
+    // Outside a request (a script, a test) there is no browser to remember it; the sent endpoint still works.
   }
 }
 
-export async function forgetEveryDevicePush(email: string): Promise<void> {
-  const who = email.trim().toLowerCase();
-  if (!who) return;
+async function pushFingerprintHere(): Promise<string> {
   try {
-    await prisma.pushSubscription.deleteMany({ where: { email: who } });
+    const value = (await cookies()).get(PUSH_HERE_COOKIE)?.value ?? "";
+    return /^[0-9a-f]{64}$/.test(value) ? value : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Sign out lets go of the cookie: the next person on this browser starts with nothing remembered. */
+export async function letGoOfPushHere(): Promise<void> {
+  try {
+    (await cookies()).delete(PUSH_HERE_COOKIE);
+  } catch {
+    // Outside a request there is nothing to let go of.
+  }
+}
+
+/**
+ * SIGN OUT FORGETS THIS DEVICE (G-4; B47 part 5): every row of the SESSION's
+ * address whose endpoint is the one the browser sent, or whose fingerprint is
+ * the one this browser's cookie remembers. Only that address's rows are read
+ * and only they are deleted, so nothing sent or forged reaches another person's.
+ */
+export async function forgetThisDevicePush(email: string, sent: string, caller: PushForgetCaller): Promise<PushForgetResult> {
+  const who = email.trim().toLowerCase();
+  const remembered = await pushFingerprintHere();
+  if (!who || (!sent && !remembered)) return { ok: true, forgotten: 0 };
+  try {
+    const rows = await prisma.pushSubscription.findMany({ where: { email: who }, select: { id: true, endpoint: true } });
+    const here: string[] = [];
+    for (const r of rows) {
+      if ((sent && r.endpoint === sent) || (remembered && (await endpointFingerprint(r.endpoint)) === remembered)) here.push(r.id);
+    }
+    if (here.length === 0) return { ok: true, forgotten: 0 };
+    const { count } = await prisma.pushSubscription.deleteMany({ where: { email: who, id: { in: here } } });
+    return { ok: true, forgotten: count };
   } catch (e) {
-    console.error(`[push] could not forget devices on sign-out everywhere: ${e instanceof Error ? e.message : "unknown"}`);
+    return forgetFailed(caller, e);
+  }
+}
+
+/** Every device of this address (sign out everywhere; a password reset). */
+export async function forgetEveryDevicePush(email: string, caller: PushForgetCaller): Promise<PushForgetResult> {
+  const who = email.trim().toLowerCase();
+  if (!who) return { ok: true, forgotten: 0 };
+  try {
+    const { count } = await prisma.pushSubscription.deleteMany({ where: { email: who } });
+    return { ok: true, forgotten: count };
+  } catch (e) {
+    return forgetFailed(caller, e);
   }
 }
 
@@ -290,21 +391,46 @@ export async function dropAccountRowsAsRead(email: string, read: { id: string; c
  * with the account's own address, and then only the newest `ACCOUNT_PUSH_ROWS`
  * of that address's rows are kept — the guest's cap (`fileGuestPush`), per
  * address. A refresh of a phone already on counts as its newest, so a phone in
- * use is never the one that goes. The endpoint is the natural key, so a save on
- * a phone another account turned on takes its row over (the handed-on phone,
- * G-4; see `turnOffHere` for what that allows).
+ * use is never the one that goes.
+ *
+ * WHO MAY TAKE AN ENDPOINT'S ROW OVER (B47 part 3, 2026-12-05). The endpoint
+ * is the natural key, and the save used to re-stamp whatever row held it: an
+ * account that learned another's endpoint could file it under its own address
+ * (with keys of its own, which that browser cannot read), and the other
+ * person's phone then heard nothing, "play is suspended" included, with nothing
+ * on any screen to say so. Now a row is re-stamped only by
+ *
+ *   its own address    a refresh, or the same person's new keys, as before
+ *   the same browser   another address presenting the row's OWN keys: the
+ *                      browser's subscription, whose `p256dh` and `auth` secret
+ *                      never leave it, so this is the handed-on phone (G-4)
+ *                      pressing Turn on, and the takeover it always was
+ *
+ * and anybody else is REFUSED ("held-by-another"), the row untouched. In one
+ * conditional statement, so no second save can slip between a check and a write.
  */
-export async function fileAccountPush(email: string, sub: { endpoint: string; p256dh: string; auth: string }): Promise<void> {
+export type AccountPushFiled = "filed" | "held-by-another";
+
+export async function fileAccountPush(email: string, sub: { endpoint: string; p256dh: string; auth: string }): Promise<AccountPushFiled> {
   const who = email.trim().toLowerCase();
   const { endpoint, p256dh, auth } = sub;
-  if (!who || !endpoint) return;
+  if (!who || !endpoint || !p256dh || !auth) return "held-by-another";
   // An instant on one clock for both branches, so "newest" compares like with like.
   const filedAt = new Date();
-  await prisma.pushSubscription.upsert({
-    where: { endpoint },
-    update: { p256dh, auth, email: who, createdAt: filedAt },
-    create: { endpoint, p256dh, auth, email: who, createdAt: filedAt },
-  });
+  const restamp = () =>
+    prisma.pushSubscription.updateMany({
+      where: { endpoint, OR: [{ email: who }, { p256dh, auth }] },
+      data: { p256dh, auth, email: who, createdAt: filedAt },
+    });
+  if ((await restamp()).count === 0) {
+    try {
+      await prisma.pushSubscription.create({ data: { endpoint, p256dh, auth, email: who, createdAt: filedAt } });
+    } catch (e) {
+      if ((e as { code?: unknown } | null)?.code !== "P2002") throw e;
+      // Somebody filed the endpoint between the two statements: it is ours to re-stamp only by the same rule.
+      if ((await restamp()).count === 0) return "held-by-another";
+    }
+  }
   const beyond = await prisma.pushSubscription.findMany({
     where: { email: who },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -312,6 +438,7 @@ export async function fileAccountPush(email: string, sub: { endpoint: string; p2
     select: { id: true, createdAt: true },
   });
   await dropAccountRowsAsRead(who, beyond);
+  return "filed";
 }
 
 /**
@@ -322,14 +449,13 @@ export async function fileAccountPush(email: string, sub: { endpoint: string; p2
  *   a guest     its pass's row for this endpoint (any version)
  *   an account  its own address's row for this endpoint
  *
- * Turn off ALONE removes nobody else's row. It is not the whole story (B58 R-2,
- * the #1157 security review): an account's SAVE is keyed by the endpoint and
- * restamps the address (`fileAccountPush`), so an account that knew another
- * account's endpoint could take the row over and then Turn it off, two presses.
- * Accepted, not closed: the takeover IS the handed-on phone (G-4), the
- * endpoint is the device's own unguessable address and no page is ever sent one
- * (the toggle gets fingerprints),
- * and a guest cannot do it (its save writes `PlayerPassPush`, never this table).
+ * Turn off ALONE removes nobody else's row, and since B47 part 3 the save that
+ * used to come first cannot either (B58 R-2, the #1157 security review, was
+ * accepted until then): an account that knew another account's endpoint could
+ * take the row over and then Turn it off. `fileAccountPush` now re-stamps
+ * another address's row only for a save carrying that row's own keys, which
+ * only the browser holding the subscription has (the handed-on phone, G-4).
+ * A guest never could (its save writes `PlayerPassPush`, never this table).
  * The phone still stops: the browser then unsubscribes (`turnOffThisBrowser`,
  * even when this press is refused, R-3), so the push service answers 410 for
  * the endpoint and the sender deletes any other identity's row on it at the next
