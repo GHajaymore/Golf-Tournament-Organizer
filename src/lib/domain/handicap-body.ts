@@ -86,7 +86,7 @@ export function defaultHandicapBody(country: string | null | undefined): Handica
 /** A club in the UK that has not said WHICH nation: "United Kingdom", "GB", "Great Britain", "UK". */
 export function ukNationUnsaid(country: string | null | undefined): boolean {
   const raw = (country ?? "").trim().toLowerCase();
-  return countryCode(country ?? "") === "GB" && !NATIONS.includes(raw);
+  return (raw === "uk" || countryCode(country ?? "") === "GB") && !NATIONS.includes(raw);
 }
 const NATIONS = ["england", "scotland", "wales", "northern ireland"];
 
