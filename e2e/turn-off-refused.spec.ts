@@ -127,7 +127,7 @@ test("a refused Turn off still lets the browser go, shows Off, and says why wher
         // 3 and 2: Off is shown (the card offers Turn on again) and the error sits inside it, in view.
         await expect(page.getByText("Get tee-time alerts"), "a refused Turn off left the switch reading On").toBeVisible({ timeout: 30_000 });
         await expect(page.getByRole("button", { name: "Turn on" }), "the switch does not show Off").toBeVisible();
-        const said = page.locator(".form-error", { hasText: /turn off alerts|Too many alert changes/i });
+        const said = page.locator(".form-error", { hasText: "Alerts are off on this phone. Couldn't turn off alerts." });
         await expect(said, "a refused Turn off said nothing where it was pressed").toBeVisible({ timeout: 30_000 });
         await expect(said, "the refusal is not in view").toBeInViewport();
         // 1: the browser let go though the server refused.
