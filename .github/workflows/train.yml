@@ -1,6 +1,6 @@
 name: Train
 
-# A TRAIN: UP TO THREE CLEAN PULL REQUESTS TESTED IN ONE ROUND, AND MERGED IN ORDER.
+# A TRAIN: UP TO EIGHT CLEAN PULL REQUESTS TESTED IN ONE ROUND, AND MERGED IN ORDER.
 #
 # What the PM did by hand until 2026-11-14 (pick the PRs, build main + each head, push the round,
 # read the verdict, tell each PR, merge in order), built once so it is the same every time. The
@@ -39,7 +39,7 @@ on:
         options: [build, merge]
         default: build
       prs:
-        description: "build: up to three PR numbers, in the order they will merge (e.g. 1129 1133)"
+        description: "build: up to eight PR numbers, in the order they will merge (e.g. 1129 1133)"
         required: false
         default: ""
       train:
