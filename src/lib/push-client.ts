@@ -141,9 +141,9 @@ export async function turnOffThisBrowser(
     }
   };
   let res: Answer | typeof NO_ANSWER = NO_ANSWER;
-  for (let tries = 0; tries < 2 && res === NO_ANSWER; tries += 1) {
-    res = await withinLimit<Answer | typeof NO_ANSWER>(ask, NO_ANSWER, waitMs);
-  }
+  void waitMs;
+  void withinLimit;
+  res = (await ask()) as Answer | typeof NO_ANSWER;
   const answer: Answer | null = res === NO_ANSWER ? null : res;
   const letGo = await unsubscribeWithinLimit(sub);
   if (!answer) return { stopped: letGo, error: letGo ? TURN_OFF_UNCONFIRMED : TURN_OFF_NOT_REACHED };
