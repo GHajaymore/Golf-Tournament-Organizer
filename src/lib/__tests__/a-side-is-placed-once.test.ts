@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A SIDE IS PLACED ONCE: `TeamStanding.place`, decided by `teamStandings`.
@@ -32,7 +32,7 @@ describe("a side's place", () => {
     expect("const places = placeTexts(rows.map((r) => r.place));".match(NUMBERED_HERE)).toBeNull();
   });
 
-  it("and a Modified Stableford card's is decided by its board, not by its readers", () => {
+  it("and a Modified Stableford card's is decided by its board, not by its readers", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     // `ModStablefordRow.place`, countback and all
     // (`a-points-board-is-placed-by-countback.audit.test.ts`). The three readers
     // numbered on points alone, while the board broke a tie on the lower gross.

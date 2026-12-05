@@ -9,7 +9,7 @@ import {
   windowFor,
 } from "../domain/rate-limit";
 import { PLANS } from "../plans";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * HOW MANY SIGN-UPS ONE ENTRY LINK TAKES IN A WINDOW (2026-11-10).
@@ -120,7 +120,7 @@ describe("one rule, one place: only `entryLinkBudget` sizes a link's budget", ()
     expect(read(join(SRC, "lib", "domain", "rate-limit.ts"))).toMatch(/RATE_LIMITS\["register-token"\]/);
   });
 
-  it("reads the link's floor nowhere but the rule and the limiter", () => {
+  it("reads the link's floor nowhere but the rule and the limiter", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const allowed = new Set(["src/lib/domain/rate-limit.ts"]);
     const readers = files.filter((f) => /RATE_LIMITS\[\s*["']register-token["']\s*\]/.test(read(f)));
     expect(readers.map(rel).filter((f) => !allowed.has(f))).toEqual([]);

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cardTrustNote } from "@/lib/domain/card-trust";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A DAY SOMEBODY READS IS THE CLUB'S DAY, WRITTEN THE CLUB'S WAY.
@@ -48,7 +48,7 @@ describe("no screen shows a day cut off the server's clock", () => {
     expect(readSource("src/lib/services/club-clock.ts")).toContain("export async function dayAtClubForEvent(");
   });
 
-  it("nothing in the app does it", () => {
+  it("nothing in the app does it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(
       files.filter((file) => cutsADay(readSource(file))),
       "a day somebody will read is the club's: use dayAtClubForEvent(eventId), or clubToday(zone, at) with formatDay(day, locale)",

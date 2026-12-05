@@ -363,6 +363,16 @@ export function stripComments(src: string): string {
 }
 
 /**
+ * The deadline for a test that walks the whole repository tree (src, e2e, scripts, prisma) and reads
+ * every file in it with synchronous fs calls. Alone these take 3-10 s; MEASURED 5 Dec 2026, with five full
+ * `vitest run`s on one machine they took 29-89 s (89 s worst) and failed the global 30 s with
+ * "Test timed out in 30000ms" while each passed alone. 240 s is 2.7x that worst loaded figure. Every
+ * other test keeps the global 30 s, so a hang still shows quickly; no assertion moved.
+ * Use it as `it("...", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => { ... })`.
+ */
+export const WHOLE_TREE_SWEEP_TIMEOUT = 240_000;
+
+/**
  * A source file, comments removed, for a test that searches it.
  *
  * Takes path segments relative to the repository root, the same way the tests

@@ -4,6 +4,7 @@
   "phone": {
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.8,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
+   "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
    "e2e/a-guest-in-messages.spec.ts": 40,
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 1.1,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 1.2,
@@ -260,6 +261,7 @@
   "desktop": {
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.5,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
+   "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
    "e2e/a-guest-in-messages.spec.ts": 40,
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 0.8,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 1,
@@ -516,6 +518,7 @@
   "small-phone": {
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.8,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
+   "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
    "e2e/a-guest-in-messages.spec.ts": 40,
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 1,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 1.2,

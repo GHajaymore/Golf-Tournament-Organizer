@@ -181,6 +181,7 @@ async function tapAndTime(page: Page): Promise<{ hole: number; ms: number }> {
         const marked = () => document.querySelectorAll(".hole-nav-btn")[at]?.getAttribute("data-sync") === "phone";
         let done = false;
         const t0 = performance.now();
+        const observer = new MutationObserver(() => look());
         const look = () => {
           if (done) return;
           if (marked() && kept()) {
@@ -193,7 +194,6 @@ async function tapAndTime(page: Page): Promise<{ hole: number; ms: number }> {
             resolve({ hole: at + 1, ms: Infinity });
           } else requestAnimationFrame(look);
         };
-        const observer = new MutationObserver(look);
         observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-sync"] });
         (el as HTMLElement).click();
         look();

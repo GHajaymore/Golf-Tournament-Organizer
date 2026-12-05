@@ -4,7 +4,7 @@ import { linkFromHash, roundCodeLink } from "../code-format";
 import { qrModules, qrPath, type QrEncoder } from "../qr";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A ROUND'S PRINTED SIGN (2026-10-17): the address it carries, and the square
@@ -124,7 +124,7 @@ describe("the square on a sign", () => {
 });
 
 describe("the encoder is in no screen's first download", () => {
-  it("is loaded only when the signs are opened", () => {
+  it("is loaded only when the signs are opened", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     // A static import would put it in the Tournament details bundle for every
     // organizer, every visit; `e2e/weight-budget.json` holds that weight.
     // Every file under src, not a list: the round signs and the sign-up poster

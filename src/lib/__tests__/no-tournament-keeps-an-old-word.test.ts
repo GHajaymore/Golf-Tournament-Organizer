@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readSource, readVerbatim } from "./source";
+import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { EVENT_STATUSES } from "@/lib/domain/phase-gate";
 import { PRE_LAUNCH_STATUSES } from "@/lib/domain/lifecycle-state";
 
@@ -145,7 +145,7 @@ describe("no tournament keeps an old word", () => {
     for (const f of Object.keys(ALLOWED)) expect(FILES, `${f} is allowed but not on disk`).toContain(f);
   });
 
-  it("finds no old word as a tournament's status anywhere else", () => {
+  it("finds no old word as a tournament's status anywhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders: string[] = [];
     let stripped = 0;
     for (const file of FILES) {

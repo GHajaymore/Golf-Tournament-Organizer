@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A REFUSAL IS BROUGHT INTO VIEW ONCE, NOT ON EVERY KEYSTROKE (2026-10-21).
@@ -41,7 +41,7 @@ describe("a refusal is brought into view by the one stable function", () => {
     expect(all.length).toBeGreaterThan(300);
   });
 
-  it("no inline ref in src calls scrollIntoView", () => {
+  it("no inline ref in src calls scrollIntoView", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const bad = all.flatMap((f) => inlineScrollRefs(readSource(f)).map((l) => `${f}: ${l}`));
     expect(bad, bad.join("\n")).toEqual([]);
   });

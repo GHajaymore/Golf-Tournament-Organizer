@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { GUEST_ACTIONS } from "@/lib/domain/player-link";
 
 /**
@@ -84,7 +84,7 @@ describe("a guest acts only through GUEST_ACTIONS", () => {
     }
   });
 
-  it("the guest machinery is called from nowhere else", () => {
+  it("the guest machinery is called from nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const allowed: Record<string, string[]> = {
       // guest-auth.ts DEFINES it (`getGuestSession = cache(`), so is not a caller.
       "getGuestSession(": ["src/lib/player-viewer.ts", "src/app/actions/player-link.ts"],
