@@ -172,7 +172,6 @@ export function PlayStatusControl({
       onKeyDown={(e) => {
         if (e.key === "Escape" && !pending) {
           // Taken: a docked Rounds panel's document listener yields to a key somebody already used.
-          e.preventDefault();
           setOpen(false);
         }
       }}
