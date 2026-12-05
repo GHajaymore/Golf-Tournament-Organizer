@@ -126,7 +126,7 @@ export async function checkLogoUrl(raw: string): Promise<LogoCheck> {
       return {
         ok: true,
         warning:
-          "We couldn't load that image from our server. Save it if you're sure, but check it appears for someone not signed in to your website.",
+          "We couldn't load that image from our server. Save it if you're sure, but check it appears for somebody not signed in to your website.",
       };
     }
 

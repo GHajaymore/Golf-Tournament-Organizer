@@ -91,6 +91,9 @@ test("signing out everywhere ends the sign-in on the device she is not holding",
       await onClubhouse.waitForLoadState("networkidle").catch(() => {});
       const landed = new URL(onClubhouse.url()).pathname;
       expect(landed, `the clubhouse computer is still signed in at ${path}`).not.toBe(path);
+      // Every one of these screens sends a signed-out visitor to the front door (`requireSession`, `requirePlayerViewer`:
+      // `/?next=…`), and the front door has drawn when its Log in tab is there. Only then is "no account page" a finding.
+      await expect(onClubhouse.getByRole("tab", { name: "Log in", exact: true }), `the clubhouse computer was not sent to the front door from ${path}`).toBeVisible({ timeout: 20_000 });
       await expect(onClubhouse.getByRole("heading", { level: 1, name: "Your account" })).toHaveCount(0);
     }
     expect((await clubhouse.cookies()).some((c) => c.name === "ng_session"), "the test cleared the cookie itself: nothing was refused").toBe(true);

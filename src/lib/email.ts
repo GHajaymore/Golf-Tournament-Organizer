@@ -286,7 +286,7 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
       to,
       ...(await compose(
         "Reset your TourneyHQ password",
-        `<p>Someone asked to reset the password for your TourneyHQ account. Choose a new one with the button below — it works for <strong>15 minutes</strong>.</p>`,
+        `<p>Somebody asked to reset the password for your TourneyHQ account. Choose a new one with the button below — it works for <strong>15 minutes</strong>.</p>`,
         `You're getting this because somebody asked to reset the password for this address on TourneyHQ. ` +
           `If it wasn't you, ignore this email and your password stays as it is.`,
         { preview: "Your reset link works for 15 minutes.", action: { label: "Reset your password", url: resetUrl } },
