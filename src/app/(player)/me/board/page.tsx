@@ -157,7 +157,7 @@ export default async function PlayBoardPage({
   // A FINISHED TOURNAMENT'S REPORT (2026-10-19): the page its public board
   // links to — so only where the board is public. A casual round has none.
   const reportHref =
-    state.event.status === "completed" && !isMatch(state.event.shape) && isLeaderboardPublic(settingsOf(state.event))
+    state.event.status === "completed" && !isMatch(state.event.shape)
       ? `/live/${state.event.shareToken}/report`
       : "";
   const reportLink = reportHref ? (
