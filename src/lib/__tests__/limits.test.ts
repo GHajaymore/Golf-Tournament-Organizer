@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
-import { limitCheck, planFor, PLANS } from "../plans";
+import { limitCheck, planFor, PLANS, planFullWords } from "../plans";
 
 const read = (p: string) => readSource(p);
 
@@ -127,5 +127,12 @@ describe("when limits bite", () => {
 
   it("counts only organizer and assistant roles, never players", () => {
     expect(limits).toMatch(/role: \{ in: \["admin", "assistant"\] \}/);
+  });
+});
+
+describe("planFullWords (B178): the one sentence for a field the plan holds full", () => {
+  it("names the plan, the figure, who waits and the way out", () => {
+    expect(planFullWords("Par", 10, 2)).toBe("Field full: the Par plan holds 10 players in a tournament; 2 waiting. A higher plan lets them in.");
+    expect(planFullWords("Par", 1, 1)).toContain("holds 1 player in");
   });
 });

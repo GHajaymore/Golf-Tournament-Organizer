@@ -4,6 +4,7 @@ import { notifyFieldChange } from "./field-notify";
 import { logAudit } from "./action-shared";
 import { fieldCapFor } from "./limits";
 import { capacityUnderCap } from "../plans";
+import { fieldLimitOf } from "../domain/field-limit";
 
 /**
  * Keeping the field and the waitlist in step.
@@ -29,23 +30,7 @@ import { capacityUnderCap } from "../plans";
  * that stops G2 is the same arithmetic that performs G1.
  */
 
-/** What the event's own settings say the field holds. Null means open. */
-export function fieldLimitOf(event: {
-  playerCountMode: string;
-  manualPlayerCount: number;
-  capacity: number;
-}): number | null {
-  /**
-   * Manual mode wins, because it is the number the organizer typed.
-   *
-   * `applyManualCount` writes `playerCountMode: "manual"` alongside the count,
-   * and from then on `capacity` is a stale registration-era figure that nothing
-   * should be measured against.
-   */
-  const limit = event.playerCountMode === "manual" ? event.manualPlayerCount : event.capacity;
-  // Zero or less is "Open" — an unlimited field, where nobody ever waits.
-  return limit > 0 ? limit : null;
-}
+export { fieldLimitOf };
 
 type FieldLimitColumns = Parameters<typeof fieldLimitOf>[0];
 

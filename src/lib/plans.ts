@@ -978,6 +978,14 @@ export function limitRefusal(planName: string, limit: LimitKey, max: number): st
 }
 
 /**
+ * ENTRIES, BESIDE THE WAITING LIST, when the plan is why people wait (B178): the one sentence, with the way out.
+ * Nothing here is typed in a component; the page passes the plan's name and figure.
+ */
+export function planFullWords(planName: string, cap: number, waiting: number): string {
+  return `Field full: the ${planName} plan holds ${cap} ${cap === 1 ? "player" : "players"} in a tournament; ${waiting} waiting. A higher plan lets them in.`;
+}
+
+/**
  * The retention term in plain words, for wherever a plan is offered.
  *
  * THIS USED TO PROMISE A DELETION THAT NEVER HAPPENED. The sentence read
