@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
@@ -135,7 +136,7 @@ export async function checkRateLimit(
     attempts = rows[0]?.count ?? 1;
   } catch (err) {
     // Fail closed. See unavailableDecision() for why this costs no uptime.
-    console.error("[rate-limit] could not record an attempt:", err);
+    logFault("rate-limit: could not record an attempt", err);
     await reportRateLimitFault("rate-limit-unavailable", kind, err);
     return unavailableDecision();
   }
@@ -148,7 +149,7 @@ export async function checkRateLimit(
     limit = await budget();
   } catch (err) {
     // Fail closed, like the count itself: a budget nobody could read is no budget.
-    console.error(`[rate-limit] could not read the "${kind}" budget:`, err);
+    logFault("rate-limit: could not read a budget", err, { kind });
     await reportRateLimitFault("rate-limit-unavailable", kind, err);
     return unavailableDecision();
   }
@@ -176,7 +177,7 @@ export async function clearRateLimit(kind: RateLimitKind, identifier: string): P
     // already signed in or already in the round. Failing here leaves them with
     // a partly-spent allowance, which is a small annoyance; throwing here would
     // turn a successful sign-in into an error.
-    console.error("[rate-limit] could not clear attempts:", err);
+    logFault("rate-limit: could not clear attempts", err);
   }
 }
 
@@ -186,7 +187,7 @@ async function prune(now: number): Promise<void> {
     await prisma.rateLimitHit.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
   } catch (err) {
     // Housekeeping. A failed sweep must never refuse anybody a sign-in.
-    console.error("[rate-limit] sweep failed:", err);
+    logFault("rate-limit: sweep failed", err);
   }
 }
 
@@ -258,7 +259,7 @@ export async function giveBackClientAttempt(kind: RateLimitKind, clientAddress: 
   try {
     await prisma.$executeRaw`UPDATE "RateLimitHit" SET "count" = GREATEST("count" - 1, 0) WHERE "key" = ${key}`;
   } catch (err) {
-    console.error("[rate-limit] could not give back a client attempt:", err);
+    logFault("rate-limit: could not give back a client attempt", err);
   }
 }
 
@@ -285,14 +286,14 @@ export async function clientGuessGate(
         try {
           await prisma.$executeRaw`UPDATE "RateLimitHit" SET "count" = GREATEST("count" - 1, 0) WHERE "key" = ${key}`;
         } catch (err) {
-          console.error("[rate-limit] could not give back a client attempt:", err);
+          logFault("rate-limit: could not give back a client attempt", err);
         }
       },
     };
   } catch (err) {
     // FAIL CLOSED (B163). The player link and the device mint have no other limit, and a counter an attacker can
     // make fail must not wave them through. Nothing was written; the one calm sentence, for thirty seconds.
-    console.error("[rate-limit] could not count a client attempt:", err);
+    logFault("rate-limit: could not count a client attempt", err);
     await reportRateLimitFault("rate-limit-unavailable", kind, err);
     return { decision: unavailableDecision(), succeeded: async () => {} };
   }

@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { teeTimeNotices } from "@/lib/domain/tee-time-notice";
@@ -64,7 +65,7 @@ export async function notifyTeeTimesPublished(opts: {
       }),
     );
   } catch (e) {
-    console.error(`[tee-time-notify] Could not notify tee times: ${e instanceof Error ? e.message : "unknown"}`);
+    logFault("tee-time-notify: Could not notify tee times", e);
   }
 }
 

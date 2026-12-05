@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { lineupNotices } from "@/lib/domain/cup";
@@ -42,6 +43,6 @@ export async function notifyLineupPublished(eventId: string, session: Announced)
       }),
     );
   } catch (e) {
-    console.error(`[cup-notify] Could not notify the lineup: ${e instanceof Error ? e.message : "unknown"}`);
+    logFault("cup-notify: Could not notify the lineup", e);
   }
 }

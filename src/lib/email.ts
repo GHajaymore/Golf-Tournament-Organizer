@@ -1,6 +1,7 @@
 import "server-only";
 import { Resend } from "resend";
 import { prisma } from "@/lib/db";
+import { logFault } from "@/lib/safe-log";
 import { classifySendFailure, type EmailKind, type EmailFailureReason } from "@/lib/domain/email-trouble";
 import { appUrl } from "@/lib/domain/app-url";
 import { orgRoleName } from "@/lib/roles";
@@ -201,7 +202,7 @@ async function recordFailure(input: {
       })),
     });
   } catch (e) {
-    console.error(`[email] Could not record a send failure: ${e instanceof Error ? e.message : "unknown"}`);
+    logFault("email: Could not record a send failure", e);
   }
 }
 
@@ -293,7 +294,7 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
       )),
     });
     if (error) {
-      console.error(`[email] Resend rejected the reset email for ${maskEmail(to)}: ${error.message}`);
+      logFault("email: Resend rejected the reset email", error, { email: to });
       await recordFailure({
         kind: "reset",
         reason: classifySendFailure(error.message, (error as { statusCode?: number }).statusCode),
@@ -308,7 +309,7 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
     return { ok: true };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Failed to send email.";
-    console.error(`[email] Failed sending reset email to ${maskEmail(to)}: ${message}`);
+    logFault("email: Failed sending reset email", e, { email: to });
     await recordFailure({
       kind: "reset",
       reason: classifySendFailure(message),
@@ -375,7 +376,7 @@ export async function sendEmailCodeEmail(
       ...(await compose(subject, body, words.why, { preview: words.preheader })),
     });
     if (error) {
-      console.error(`[email] Resend rejected the code email for ${maskEmail(to)}: ${error.message}`);
+      logFault("email: Resend rejected the code email", error, { email: to });
       await recordFailure({
         kind: "code",
         reason: classifySendFailure(error.message, (error as { statusCode?: number }).statusCode),
@@ -387,7 +388,7 @@ export async function sendEmailCodeEmail(
     return { ok: true };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Failed to send email.";
-    console.error(`[email] Failed sending code email to ${maskEmail(to)}: ${message}`);
+    logFault("email: Failed sending code email", e, { email: to });
     await recordFailure({ kind: "code", reason: classifySendFailure(message), detail: message, organizationIds: await organizationsFor(to) });
     return { ok: false, error: message };
   }
@@ -421,12 +422,12 @@ export async function sendNewSignInEmail(to: string, device: string, when: strin
       ...(await compose(words.subject, body, words.why, { preview: words.preheader })),
     });
     if (error) {
-      console.error(`[email] Resend rejected the new sign-in email for ${maskEmail(to)}: ${error.message}`);
+      logFault("email: Resend rejected the new sign-in email", error, { email: to });
       return { ok: false };
     }
     return { ok: true };
   } catch (e) {
-    console.error(`[email] Failed sending the new sign-in email to ${maskEmail(to)}: ${e instanceof Error ? e.message : String(e)}`);
+    logFault("email: Failed sending the new sign-in email", e, { email: to });
     return { ok: false };
   }
 }
@@ -475,7 +476,7 @@ export async function sendRegistrationEmail(
       )),
     }, { organizationId: opts.organizationId, eventId: opts.eventId });
     if (error) {
-      console.error(`[email] Resend rejected the registration email for ${maskEmail(to)}: ${error.message}`);
+      logFault("email: Resend rejected the registration email", error, { email: to });
       await recordFailure({
         kind: "registration",
         reason: classifySendFailure(error.message, (error as { statusCode?: number }).statusCode),
@@ -488,7 +489,7 @@ export async function sendRegistrationEmail(
     }
   } catch (e) {
     const message = e instanceof Error ? e.message : "unknown error";
-    console.error(`[email] Failed sending registration email to ${maskEmail(to)}: ${message}`);
+    logFault("email: Failed sending registration email", e, { email: to });
     await recordFailure({
       kind: "registration",
       reason: classifySendFailure(message),
@@ -569,7 +570,7 @@ export async function sendStaffInviteEmail(
       )),
     }, { organizationId: opts.organizationId });
     if (error) {
-      console.error(`[email] Resend rejected the staff invite for ${maskEmail(to)}: ${error.message}`);
+      logFault("email: Resend rejected the staff invite", error, { email: to });
       await recordFailure({
         kind: "invite",
         reason: classifySendFailure(error.message, (error as { statusCode?: number }).statusCode),
@@ -585,7 +586,7 @@ export async function sendStaffInviteEmail(
     }
   } catch (e) {
     const message = e instanceof Error ? e.message : "unknown error";
-    console.error(`[email] Failed sending staff invite to ${maskEmail(to)}: ${message}`);
+    logFault("email: Failed sending staff invite", e, { email: to });
     await recordFailure({
       kind: "invite",
       reason: classifySendFailure(message),
@@ -668,13 +669,13 @@ export async function sendEarlyListCodeEmail(to: string, name: string, code: str
       ...(await compose(words.subject, body, words.why, { preview: words.preview, action: { label: words.action, url: signUpLinkFor(base, code) } })),
     });
     if (error) {
-      console.error(`[email] Resend rejected an early-list code for ${maskEmail(to)}: ${error.message}`);
+      logFault("email: Resend rejected an early-list code", error, { email: to });
       return { ok: false, error: error.message };
     }
     return { ok: true };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Failed to send email.";
-    console.error(`[email] Failed sending an early-list code to ${maskEmail(to)}: ${message}`);
+    logFault("email: Failed sending an early-list code", e, { email: to });
     return { ok: false, error: message };
   }
 }
@@ -727,14 +728,14 @@ export async function sendInterestEmail(
       )),
     });
     if (error) {
-      console.error(`[email] Resend rejected a note of interest: ${error.message}`);
+      logFault("email: Resend rejected a note of interest", error);
       await fail(error.message, (error as { statusCode?: number }).statusCode);
       return { id: "", status: "failed", detail: error.message.slice(0, 500) };
     }
     return { id: data?.id ?? "", status: "sent", detail: "" };
   } catch (e) {
     const message = e instanceof Error ? e.message : "unknown error";
-    console.error(`[email] Failed sending a note of interest: ${message}`);
+    logFault("email: Failed sending a note of interest", e);
     await fail(message);
     return { id: "", status: "failed", detail: message.slice(0, 500) };
   }
@@ -833,7 +834,7 @@ export async function sendJoinRequestEmail(
       )),
     });
     if (error) {
-      console.error(`[email] Resend rejected the join request notice for ${maskEmail(to)}: ${error.message}`);
+      logFault("email: Resend rejected the join request notice", error, { email: to });
       await recordFailure({
         kind: "join",
         reason: classifySendFailure(error.message, (error as { statusCode?: number }).statusCode),
@@ -845,7 +846,7 @@ export async function sendJoinRequestEmail(
     }
   } catch (e) {
     const message = e instanceof Error ? e.message : "unknown error";
-    console.error(`[email] Failed sending join request notice to ${maskEmail(to)}: ${message}`);
+    logFault("email: Failed sending join request notice", e, { email: to });
     await recordFailure({
       kind: "join",
       reason: classifySendFailure(message),
@@ -922,7 +923,7 @@ export async function sendFieldStatusEmail(
       })),
     }, { organizationId: opts.organizationId, eventId: opts.eventId });
     if (error) {
-      console.error(`[email] Resend rejected the field-status email for ${maskEmail(to)}: ${error.message}`);
+      logFault("email: Resend rejected the field-status email", error, { email: to });
       await recordFailure({
         kind: "field",
         reason: classifySendFailure(error.message, (error as { statusCode?: number }).statusCode),
@@ -939,7 +940,7 @@ export async function sendFieldStatusEmail(
     }
   } catch (e) {
     const message = e instanceof Error ? e.message : "unknown error";
-    console.error(`[email] Failed sending field-status email to ${maskEmail(to)}: ${message}`);
+    logFault("email: Failed sending field-status email", e, { email: to });
     await recordFailure({
       kind: "field",
       reason: classifySendFailure(message),
@@ -1003,12 +1004,12 @@ export async function sendArchiveNoticeEmail(n: {
         })),
       }, { organizationId: n.organizationId });
       if (error) {
-        console.error(`[email] Resend rejected the archive notice for ${maskEmail(to)}: ${error.message}`);
+        logFault("email: Resend rejected the archive notice", error, { email: to });
         await fail(error.message, (error as { statusCode?: number }).statusCode);
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : "unknown error";
-      console.error(`[email] Failed sending the archive notice to ${maskEmail(to)}: ${message}`);
+      logFault("email: Failed sending the archive notice", e, { email: to });
       await fail(message);
     }
   }

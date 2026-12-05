@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { brandLines, isBrandDisplay } from "@/lib/brand";
@@ -34,7 +35,7 @@ export async function emailBrandFor(organizationId: string | null | undefined, b
       whiteLabel: planFor(org.subscription?.plan).features.whiteLabel,
     };
   } catch (err) {
-    console.error("[email] could not read the club's brand:", err instanceof Error ? err.message : err);
+    logFault("email: could not read the club's brand", err);
     return undefined;
   }
 }

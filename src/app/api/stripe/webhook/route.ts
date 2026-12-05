@@ -1,3 +1,4 @@
+import { logFault, providerIds } from "@/lib/safe-log";
 import { NextResponse } from "next/server";
 import { applySubscriptionWrite, handleStripeEvent, stripeClient, syncDiscountRedemptions } from "@/lib/services/billing";
 import { discountCodeOf } from "@/lib/domain/discount";
@@ -40,7 +41,7 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({ received: true, outcome });
   } catch (err) {
     // A 500 makes Stripe retry, which is what a transient database error wants.
-    console.error("stripe webhook failed", event.type, err);
+    logFault("stripe webhook failed", err, { eventId: event.id, eventType: event.type, ...providerIds(err) });
     return NextResponse.json({ error: "Processing failed." }, { status: 500 });
   }
 }

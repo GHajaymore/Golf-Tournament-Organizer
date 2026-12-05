@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { createHash } from "node:crypto";
 import { passwordProblem, type PasswordContext } from "@/lib/domain/password";
@@ -52,7 +53,7 @@ export async function passwordSeenInBreach(password: string, deps: BreachCheck =
     const body = await (deps.fetchRange ?? fetchRangeFromService)(prefix);
     return seenInRange(body, suffix);
   } catch (err) {
-    console.error("[password-breach] the leak check could not answer; the password was let through:", String(err).slice(0, 200));
+    logFault("password-breach: the leak check could not answer; the password was let through", err);
     return false;
   }
 }

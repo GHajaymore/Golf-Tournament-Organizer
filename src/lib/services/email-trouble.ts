@@ -1,3 +1,4 @@
+import { logFault } from "@/lib/safe-log";
 import "server-only";
 import { prisma } from "@/lib/db";
 import {
@@ -32,7 +33,7 @@ export async function emailTroubleFor(organizationId: string): Promise<EmailTrou
     // Never let a bookkeeping table take down the Access screen — an organizer
     // locked out of staff management because a banner could not load is a far
     // worse outcome than a missing banner.
-    console.error(`[email] Could not read send failures: ${e instanceof Error ? e.message : "unknown"}`);
+    logFault("email: Could not read send failures", e);
     return null;
   }
 
