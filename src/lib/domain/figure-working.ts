@@ -44,7 +44,7 @@ export const CITE = {
   countback: "Committee Procedures, Section 5A",
   disqualified: "Rules of Golf, Rule 1.3c",
   noReturn: "Rules of Golf, Rule 3.3b",
-  stoppedShort: "Rules of Golf, Rule 3.2b",
+  stoppedShort: "Rules of Golf, Rule 3.2a(3)",
   terms: "the terms of the competition",
 } as const;
 

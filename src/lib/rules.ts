@@ -80,8 +80,8 @@ export const RULES: Record<string, RuleRef> = {
   },
   decidingTies: {
     key: "decidingTies",
-    number: "5A",
-    title: "Deciding Ties",
+    number: "5A(6)",
+    title: "How Ties Will Be Decided",
     source: "committee-procedures",
     url: "https://www.usga.org/rules/rules-and-decisions.html#!ruletype=co",
     why:
