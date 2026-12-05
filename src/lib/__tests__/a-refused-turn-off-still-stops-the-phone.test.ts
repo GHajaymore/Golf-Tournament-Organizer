@@ -77,7 +77,7 @@ describe("Turn off stops this phone even when the server says no", () => {
     const sub = phone();
     const forget = vi.fn(async () => ({ ok: false, error: REFUSED }));
     const out = await turnOffThisBrowser(sub, forget);
-    expect(forget).toHaveBeenCalledWith(ENDPOINT, expect.any(AbortSignal));
+    expect(forget).toHaveBeenCalledWith(ENDPOINT, expect.any(AbortSignal), expect.any(Number));
     expect(sub.unsubscribe, "a refused Turn off left the phone getting alerts").toHaveBeenCalledOnce();
     expect(out).toEqual({ stopped: true, error: REFUSED });
   });
@@ -205,7 +205,7 @@ describe("Turn off stops this phone even when the server says no", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(TURN_OFF_ROUTE);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({ endpoint: ENDPOINT });
+    expect(JSON.parse(String(init.body))).toEqual({ endpoint: ENDPOINT, askedAt: expect.any(Number) });
     expect(init.signal?.aborted, "the silent first ask was not cancelled").toBe(true);
   });
 

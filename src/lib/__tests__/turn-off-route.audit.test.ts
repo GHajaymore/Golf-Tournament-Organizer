@@ -43,11 +43,11 @@ const sess = (email: string): Session => ({ eventId: "e", email, name: "Zz", rol
 const rowFor = (endpoint: string) => prisma.pushSubscription.findUnique({ where: { endpoint } });
 
 /** The press as the browser sends it: same site, JSON with the endpoint. */
-function press(body: unknown, origin = `https://${SITE}`) {
+function press(body: unknown, origin = `https://${SITE}`, extra: Record<string, string> = {}) {
   return POST(
     new Request(`https://${SITE}/api/push/turn-off`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin, "x-forwarded-host": SITE },
+      headers: { "content-type": "application/json", origin, "x-forwarded-host": SITE, ...extra },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
@@ -83,6 +83,39 @@ describe("POST /api/push/turn-off", () => {
     const res = await press({ endpoint: E1 }, "https://elsewhere.example.invalid");
     expect(res.status).toBe(403);
     expect(await rowFor(E1), "another site turned off a member's alerts").not.toBeNull();
+  });
+
+  it("Sec-Fetch-Site cross-site is refused (403) even with a matching Origin; same-origin, same-site and a missing header pass", async () => {
+    session = sess(ANN);
+    const cross = await press({ endpoint: E1 }, `https://${SITE}`, { "sec-fetch-site": "cross-site" });
+    expect(cross.status).toBe(403);
+    expect(await rowFor(E1), "a cross-site post turned off a member's alerts").not.toBeNull();
+    const same = await press({ endpoint: E1 }, `https://${SITE}`, { "sec-fetch-site": "same-origin" });
+    expect(same.status).toBe(200);
+    expect(await rowFor(E1)).toBeNull();
+    const site = await press({ endpoint: E2 }, `https://${SITE}`, { "sec-fetch-site": "same-site" });
+    expect(site.status).toBe(200);
+    expect(await rowFor(E2)).toBeNull();
+    // No header at all (an old browser) is the existing behaviour, covered by every other test here.
+  });
+
+  it("a late Turn off leaves the row a Turn on filed after the press, and still takes the one that was there", async () => {
+    session = sess(ANN);
+    // The real clock, as the row's `createdAt` is stamped (Date.now() is pinned for the limiter in this file).
+    const pressedAt = new Date().getTime() + 1;
+    await new Promise((r) => setTimeout(r, 30));
+    // The person pressed Turn on again; the browser reused the endpoint.
+    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "key1b", auth: "auth1b" } })).ok).toBe(true);
+    const late = await press({ endpoint: E1, askedAt: pressedAt });
+    expect(late.status).toBe(200);
+    const kept = await rowFor(E1);
+    expect(kept, "a late delete removed the subscription filed after the press").not.toBeNull();
+    expect(kept?.p256dh).toBe("key1b");
+    // Control: the same ask against the row that was there at the press takes it.
+    const row = await prisma.pushSubscription.findUniqueOrThrow({ where: { endpoint: E2 } });
+    const ok = await press({ endpoint: E2, askedAt: row.createdAt.getTime() + 5 });
+    expect(await ok.json()).toEqual({ ok: true });
+    expect(await rowFor(E2), "a Turn off carrying its press time no longer deletes the row that was there").toBeNull();
   });
 
   it("naming somebody else's endpoint deletes nothing (F-3)", async () => {
