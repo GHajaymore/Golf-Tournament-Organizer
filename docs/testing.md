@@ -21,7 +21,7 @@ whether it can be read and used.
 
 | Command | What it answers | When |
 |---|---|---|
-| `npm run qa:changed` | What did this change touch, and how much testing does that need? | First, on every finished change. Quote it in the pull request. |
+| `npm run qa:changed` | What did this change touch, and how much testing does that need? | First, on every finished change. Quote it in the pull request. It also names a new e2e spec missing from `specs-by-area.mjs` or `spec-durations.json` ("UNPLACED SPEC" / "NO TIMING"). |
 | `npm run qa:round -- <NAME>` | Is this app sound, all over? | Before function or core changes reach production. |
 | `npm run qa:status` | How many clean rounds does this app have? | Whenever somebody asks. Never answer from memory. |
 | The **Round** workflow on GitHub | The same round, its parts side by side, in under an hour | The normal way to run a whole round. |

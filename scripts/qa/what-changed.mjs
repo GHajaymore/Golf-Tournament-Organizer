@@ -27,6 +27,8 @@ import { spawnSync } from "node:child_process";
 import { TIERS, ARITHMETIC_KEEPS_THREE_ROUNDS, roundPlan, targetLine, tierOf } from "./layers.mjs";
 import { appId, changedBetween } from "./app-id.mjs";
 import { pathsFromStatusLines } from "./changed-paths.mjs";
+import { existsSync, readFileSync } from "node:fs";
+import { unplacedSpecLines } from "./unplaced-specs.mjs";
 
 const args = process.argv.slice(2);
 const json = args.includes("--json");
@@ -47,9 +49,11 @@ const given = (args.find((a) => a.startsWith("--files=")) ?? "").slice("--files=
 const seen = given ? new Map(given.split(",").filter(Boolean).map((p) => [p, tierOf(p)])) : new Map(changedBetween(from).map((c) => [c.path, c.tier]));
 if (!given) for (const path of uncommitted) if (!seen.has(path)) seen.set(path, tierOf(path));
 const plan = roundPlan([...seen.keys()]);
+// A new spec the manifest and the timings do not know: CI would be the first to say so. A hint, never a throw.
+const unplaced = unplacedSpecLines([...seen.keys(), ...untracked], existsSync, JSON.parse(readFileSync(new URL("./spec-durations.json", import.meta.url), "utf8")));
 
 if (json) {
-  console.log(JSON.stringify({ base, from: from.slice(0, 12), files: seen.size, ...plan }));
+  console.log(JSON.stringify({ base, from: from.slice(0, 12), files: seen.size, ...plan, unplaced }));
   process.exit(0);
 }
 
@@ -73,6 +77,8 @@ for (const tier of order) {
 }
 const before = appId(from);
 const after = appId("HEAD");
+for (const l of unplaced) console.log(l);
+if (unplaced.length) console.log("");
 console.log(`THIS CHANGE IS: ${TIERS[highest].name}`);
 console.log(`IT NEEDS: ${TIERS[highest].needs}`);
 console.log("");
