@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId } from "react";
+import { useId, type CSSProperties } from "react";
 import { usePathname } from "next/navigation";
 import "./lifecycle-stepper.css";
 import { Icon } from "./Icon";
@@ -108,7 +108,7 @@ export function LifecycleStepper({
 
       <ol className="ls-track">
         {track.phases.map((phase) => (
-          <li key={phase.key} className="ls-phase" data-state={phase.state} style={{ flexGrow: stopsOf(phase, cur, collapse).length }}>
+          <li key={phase.key} className="ls-phase" data-state={phase.state} style={phaseSize(stopsOf(phase, cur, collapse).length)}>
             <span className="ls-phase-title">{phase.title}</span>
             <ol className="ls-stops">
               {stopsOf(phase, cur, collapse).map((s) => (
@@ -192,6 +192,14 @@ export function LifecycleStepper({
 export function stopsOf(phase: TrackPhase, cur: TrackStep, collapse: boolean): TrackStep[] {
   if (!collapse || phase.state !== "done" || phase.steps.includes(cur)) return phase.steps;
   return [{ key: `${phase.key}-all`, phase: phase.key, label: phase.title, href: phase.steps[0]?.href ?? "/dashboard", state: "done", reason: "", optional: false, roundId: null }];
+}
+
+/**
+ * A phase's share of the track: it grows with its stops, and `--n` lets the narrow bar give each stop at
+ * least 30px (24px target + gap) so a phase wraps to its own row instead of squeezing its stops (B189, WCAG 2.5.8).
+ */
+function phaseSize(n: number): CSSProperties {
+  return { flexGrow: n, ["--n" as string]: n };
 }
 
 /** A stop's mark: ticked, ringed, flagged or dashed — the shape says it as well as the colour. */

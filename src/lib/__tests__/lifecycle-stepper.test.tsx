@@ -170,6 +170,17 @@ describe("the stepper reads outdoors, on every theme", () => {
     expect(declarationsOf(SHEET, ".ls")["container-type"]).toBe("inline-size");
   });
 
+  it("B189: on a phone no stop is under 24px wide (WCAG 2.5.8): phases wrap, each stop is given 30px", () => {
+    const narrow = SHEET.slice(SHEET.indexOf("@container (max-width: 859px)"));
+    expect(narrow).toMatch(/\.ls-track \{[^}]*flex-wrap:\s*wrap/);
+    expect(narrow).toMatch(/\.ls-phase \{[^}]*flex:\s*var\(--n, 1\) 1 calc\(var\(--n, 1\) \* 30px\)/);
+    expect(narrow).toMatch(/\.ls-stop \{\s*min-width:\s*24px/);
+    expect(narrow).toMatch(/\.ls-stop-link \{\s*min-width:\s*24px/);
+    // the track hands each phase its stop count, or the basis above is the default of one
+    const html = draw(refused(), "/dashboard");
+    expect(html).toMatch(/class="ls-phase"[^>]*style="[^"]*--n:\d/);
+  });
+
   it("CONTROL: a weak word is caught", () => {
     const vars = themeVarsFor(themeOf("desert", DARK_GROUND), DARK_GROUND);
     expect(markContrast(`.x { background: var(--color-accent-500); color: var(--color-accent-300); }`, ".x", vars).ratio).toBeLessThan(SUNLIGHT_RATIO);
