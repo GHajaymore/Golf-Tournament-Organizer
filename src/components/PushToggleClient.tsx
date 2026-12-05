@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
-import { getVapidPublicKey, savePushSubscription } from "@/app/actions/push";
+import { getVapidPublicKey, savePushSubscription, removePushSubscription } from "@/app/actions/push";
 import { deviceFrom, endpointFingerprint, pushToggleState, pushUnavailableWords } from "@/lib/domain/push-device";
 import {
   pushRegistration,
@@ -162,7 +162,8 @@ export function PushToggleClient({
       if (sub) {
         // Through the Turn off route, which the browser can cancel: a server action could not be, and a
         // retry (or any later press) queued behind a silent one (B47 part 4, `forgetThroughRoute`).
-        const { stopped, error: refused } = await turnOffThisBrowser(sub);
+        // MUTATION (claude/b47-turnoff-timeout-mut-v2): the queued design put back, the server action.
+        const { stopped, error: refused } = await turnOffThisBrowser(sub, (endpoint) => removePushSubscription(endpoint));
         if (!stopped) {
           setError(refused || TURN_OFF_FAILED);
           return;
