@@ -254,7 +254,7 @@ export function CardImport({
       )}
       {saved && (
         <p style={{ fontSize: 13, margin: 0, color: "var(--color-accent-2-200)" }}>
-          <Icon name="check" /> Added, and marked unverified until someone checks it against the
+          <Icon name="check" /> Added, and marked unverified until somebody checks it against the
           real card.
         </p>
       )}

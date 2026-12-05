@@ -2,7 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, CARD_PARS, dayIn, addDays } from "./rounds-fixture";
 import { pressRadio } from "./press-radio";
-import { innerTextsOf } from "./firefox-two-worlds";
+import { innerTextsOf } from "./firefox-two-worlds"; // a Firefox 159 workaround; tripwire at Playwright 1.66
 import { RoundsScreen } from "./console/rounds";
 
 /**

@@ -161,6 +161,9 @@ for (const path of SCREENS) {
     // and fifteen specs "passed" having measured the landing page fifteen
     // times. A layout assertion that a redirect can satisfy is not a test.
     expect(new URL(page.url()).pathname, `${path} redirected away — not signed in?`).toBe(path);
+    // And that the screen has DRAWN: every console screen has exactly one h1 with words in it (the h1 sweep above),
+    // so its words are the content waited for before the error shell's absence means anything.
+    await expect(page.locator("h1").first(), `${path} has not drawn its heading`).toHaveText(/\S/);
     await expect(page.locator("#__next_error__")).toHaveCount(0);
 
     const width = page.viewportSize()?.width ?? 0;
@@ -217,6 +220,9 @@ for (const path of standaloneScreens()) {
     // inside the console — but it means the same thing for the assertion:
     // whatever was measured was not this screen.
     expect(new URL(page.url()).pathname, `${path} redirected away`).toBe(path);
+    // And that the screen has DRAWN words of its own: each of these puts them in its <main>, except the style
+    // guide, which has no <main> and leads with its specimen headings. Then the error shell's absence means something.
+    await expect(page.locator("main, h1").first(), `${path} has not drawn its content`).toContainText(/\S/);
     await expect(page.locator("#__next_error__")).toHaveCount(0);
 
     // Measure the page as a reader sees it after scrolling: every section that
