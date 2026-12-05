@@ -22,7 +22,7 @@ import {
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
 import { needsTeams } from "../formats";
-import { aLeaversCardCounts, hasLeftTheField } from "../domain/left-the-field";
+import { hasLeftTheField } from "../domain/left-the-field";
 
 /**
  * A week's skins pot, resolved into money.
@@ -360,10 +360,8 @@ export async function skinsPotFor(
    * before `playSkins` and before `holesUnplayedIn` alike, so such a card can
    * neither win a hole nor hold one open. The stake stays: `inPot` is unchanged.
    */
-  const potCard = (p: { id: string; status: string }): (number | null)[] => {
-    const card = strokesBy.get(p.id) ?? [];
-    return aLeaversCardCounts(p.status, card, roundHoles) ? card.slice(from, to) : [];
-  };
+  // MUTATION (claude/b59n2-withdrawn-skins-mut-v1): the OLD behaviour — every entrant's card is played, finished or not.
+  const potCard = (p: { id: string; status: string }): (number | null)[] => (strokesBy.get(p.id) ?? []).slice(from, to);
 
   /**
    * A real Course Handicap, not the Index off the player row.
