@@ -246,6 +246,8 @@ const JOB_ORDER: Record<ClubJobKey, number> = {
   share: 12,
 };
 
+const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+
 /**
  * "RESULTS ARE READY, SHARE THEM" (B32): a tournament the secretary completed within this many club days
  * is offered once on the home, linking to the existing Share card (`#home-share`). It is a window, not a
@@ -277,8 +279,6 @@ function resultsReadyJobs(done: readonly CompletedFacts[], today: string): ClubJ
 
 /** A launch is a job once the first day is this near — the tee sheet's fortnight. */
 export const LAUNCH_AHEAD_DAYS = TEE_SHEET_AHEAD_DAYS;
-
-const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /**
  * THE TOURNAMENT'S OWN JOB — its next action, as the machine gives it.
