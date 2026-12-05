@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readSource } from "./source";
 import { drawnInto, ownWithdrawalOpen, registrationStatus, type RegistrationInput } from "../registration";
 
 /**
@@ -89,5 +90,13 @@ describe("a member in the draw asks the organizer (P26)", () => {
     ["no entry of theirs", stage(), []],
   ])("drawnInto: not %s", (_label, st, ids) => {
     expect(drawnInto([st], ids)).toBe(false);
+  });
+});
+
+describe("the button and the press ask the same drawn answer (P26)", () => {
+  it("the Events card widens ownWithdrawalOpen with drawnInto, never a literal", () => {
+    const src = readSource("src", "lib", "services", "club-events.ts");
+    expect(src).toMatch(/drawn:\s*drawnInto\(/);
+    expect(readSource("src", "app", "actions", "enter.ts")).toMatch(/drawn\s*=\s*drawnInto\(/);
   });
 });
