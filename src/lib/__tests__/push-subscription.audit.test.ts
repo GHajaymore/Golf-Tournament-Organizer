@@ -35,7 +35,7 @@ vi.mock("@/lib/auth", async (importOriginal) => ({ ...(await importOriginal<type
 
 const { savePushSubscription, removePushSubscription } = await import("@/app/actions/push");
 const { clearRateLimit } = await import("@/lib/rate-limit");
-const { pushDeviceBudgetKey } = await import("@/lib/services/push");
+const { pushDeviceBudgetKey, ACCOUNT_PUSH_ROWS, dropAccountRowsAsRead } = await import("@/lib/services/push");
 /** Each test starts with a full budget (the counters outlive a run); the budget test spends it on purpose. */
 const freshBudget = (email: string) => clearRateLimit("push-device", pushDeviceBudgetKey({ email, guest: null }));
 
@@ -116,6 +116,72 @@ describe("a member's push subscription", () => {
     session = sess(BEA);
     expect((await savePushSubscription({ endpoint: E2, keys: { p256dh: "k", auth: "a" } })).ok).toBe(true);
     await freshBudget(ANN);
+  });
+
+  it("an account holds at most ACCOUNT_PUSH_ROWS phones: the oldest goes, a refreshed phone is the newest (B58 R-1)", async () => {
+    // Bea's own phone first: one address's cap never reaches another's rows.
+    session = sess(BEA);
+    expect((await savePushSubscription({ endpoint: E2, keys: { p256dh: "k", auth: "a" } })).ok).toBe(true);
+    session = sess(ANN);
+    const phone = (n: number) => `https://push.example.invalid/${TAG}-cap-${n}`;
+    // A fresh budget before each press: the cap is what is pressed here, not the budget (pressed above).
+    const save = async (n: number) => {
+      await freshBudget(ANN);
+      return (await savePushSubscription({ endpoint: phone(n), keys: { p256dh: "k", auth: "a" } })).ok;
+    };
+    for (let n = 1; n <= ACCOUNT_PUSH_ROWS; n += 1) expect(await save(n), `phone ${n} was refused`).toBe(true);
+    // Phone 1 turns alerts on again (a refresh): it is now the newest, so phone 2 is the oldest.
+    expect(await save(1)).toBe(true);
+    expect(await save(ACCOUNT_PUSH_ROWS + 1)).toBe(true);
+    const held = (await prisma.pushSubscription.findMany({ where: { email: ANN.toLowerCase() }, select: { endpoint: true } })).map((r) => r.endpoint);
+    expect(held, "an account filed phone after phone without end").toHaveLength(ACCOUNT_PUSH_ROWS);
+    expect(held, "the oldest phone was kept").not.toContain(phone(2));
+    expect(held, "the phone in use was dropped").toContain(phone(1));
+    expect(held, "the newest phone was refused").toContain(phone(ACCOUNT_PUSH_ROWS + 1));
+    expect(ACCOUNT_PUSH_ROWS).toBeLessThanOrEqual(10);
+    expect(await rowFor(E2), "another address's phone was trimmed").not.toBeNull();
+    expect((await rowFor(E2))?.email).toBe(BEA.toLowerCase());
+  });
+
+  it("an account's save on a phone another account turned on takes the row over: the handed-on phone (G-4), accepted as B58 R-2", async () => {
+    session = sess(ANN);
+    await savePushSubscription({ endpoint: E1, keys: { p256dh: "k", auth: "a" } });
+    session = sess(BEA);
+    expect((await savePushSubscription({ endpoint: E1, keys: { p256dh: "k2", auth: "a2" } })).ok).toBe(true);
+    expect(await prisma.pushSubscription.count({ where: { endpoint: E1 } }), "one device, one row").toBe(1);
+    expect((await rowFor(E1))?.email, "the phone's new holder does not get its alerts").toBe(BEA.toLowerCase());
+    // Ann's Turn off on that phone now takes nothing: the row is Bea's (F-3 still holds for Turn off alone).
+    session = sess(ANN);
+    expect((await removePushSubscription(E1)).ok).toBe(true);
+    expect((await rowFor(E1))?.email).toBe(BEA.toLowerCase());
+  });
+
+  it("the trim deletes only what it read: never a row another account took over, never a phone just turned on again (#1404 gate C1)", async () => {
+    const asRead = async (endpoint: string) => {
+      const r = await prisma.pushSubscription.findUniqueOrThrow({ where: { endpoint }, select: { id: true, createdAt: true } });
+      return [{ id: r.id, createdAt: r.createdAt }];
+    };
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+    // (b) Bea's trim read her row on E1 as past her cap; before its delete, Ann took the phone over (R-2).
+    session = sess(BEA);
+    await savePushSubscription({ endpoint: E1, keys: { p256dh: "k", auth: "a" } });
+    const staleBea = await asRead(E1);
+    await tick();
+    session = sess(ANN);
+    await savePushSubscription({ endpoint: E1, keys: { p256dh: "k2", auth: "a2" } });
+    await dropAccountRowsAsRead(BEA, staleBea);
+    expect((await rowFor(E1))?.email, "one address's trim deleted the row another account took over").toBe(ANN.toLowerCase());
+    // (a) Ann's trim read her row on E2 as her oldest; before its delete, she turned that phone on again.
+    await savePushSubscription({ endpoint: E2, keys: { p256dh: "k", auth: "a" } });
+    const staleAnn = await asRead(E2);
+    await tick();
+    await freshBudget(ANN);
+    await savePushSubscription({ endpoint: E2, keys: { p256dh: "k", auth: "a" } });
+    await dropAccountRowsAsRead(ANN, staleAnn);
+    expect(await rowFor(E2), "the trim deleted the phone just turned on again").not.toBeNull();
+    // CONTROL: a row unchanged since the read, still this address's, does go.
+    await dropAccountRowsAsRead(ANN, await asRead(E2));
+    expect(await rowFor(E2)).toBeNull();
   });
 
   it("refuses save and remove when nobody is signed in", async () => {
