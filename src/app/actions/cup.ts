@@ -464,8 +464,6 @@ export async function addCupPoint(label: string, points: number): Promise<Result
 /** Award it to a team, or "" to take it back to "to be decided". */
 export async function awardCupPoint(pointId: string, groupId: string): Promise<Result> {
   const eventId = await requireStaffEvent();
-  const locked = await refuseIfCompleted(eventId, "cup", "award a point");
-  if (locked) return locked;
   const point = await prisma.cupPoint.findFirst({ where: { id: String(pointId), eventId }, select: { id: true, label: true } });
   if (!point) return { ok: false, error: "That point isn't in this cup." };
   groupId = String(groupId ?? "").trim();
