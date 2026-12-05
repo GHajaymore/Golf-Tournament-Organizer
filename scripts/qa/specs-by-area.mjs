@@ -364,6 +364,8 @@ export const FULL_ONLY = [
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",
   "e2e/an-address-is-proved.spec.ts",
+  "e2e/a-course-not-found-is-entered-by-name.spec.ts",
+  "e2e/the-password-hint-is-on-every-form.spec.ts",
   // An archived tournament's console, read-only in one place: the layout's wrapper, on every screen.
   "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts",
   // J26: an away week's halved match on the away card — leaderboard, week sheet, match record. Leagues: shared ground.
