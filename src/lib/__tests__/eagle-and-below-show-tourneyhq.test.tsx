@@ -39,7 +39,25 @@ import { OrgBrand } from "@/components/OrgBrand";
 import { Sidebar } from "@/components/Sidebar";
 
 /** The words a person reads, tags stripped (the wordmark is drawn in pieces); alt text counts. */
-const says = (html: string) => /tourneys*hq/i.test(html.replace(/alt="([^"]*)"/g, " $1 ").replace(/<[^>]*>/g, ""));
+function says(html: string): boolean {
+  // Walk the markup once: text outside tags is read; inside a tag only the alt
+  // text is read. No pattern strips tags, so nothing can be left half-stripped.
+  let text = "";
+  let tag = "";
+  let inTag = false;
+  for (const ch of html) {
+    if (inTag) {
+      if (ch === ">") {
+        inTag = false;
+        const alt = /alt="([^"]*)"/.exec(tag);
+        if (alt) text += ` ${alt[1]} `;
+        tag = "";
+      } else tag += ch;
+    } else if (ch === "<") inTag = true;
+    else text += ch;
+  }
+  return /tourney\s*hq/i.test(text);
+}
 
 const PLANS_UNDER_RULING = ["free", "society", "club", "enterprise"];
 
