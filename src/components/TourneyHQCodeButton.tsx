@@ -20,7 +20,7 @@ import { QrLogoMark } from "./QrLogoMark";
  *
  * The address carries the surface and nothing else (`tourneyhqCodeUrl`).
  */
-export function TourneyHQCodeButton() {
+export function TourneyHQCodeButton({ line = false }: { /** The console's foot: the quiet words "Powered by TourneyHQ", no glyph. The same sheet opens. */ line?: boolean }) {
   const [open, setOpen] = useState(false);
   const [drawing, setDrawing] = useState<QrDrawing | null>(null);
   const [failed, setFailed] = useState(false);
@@ -53,6 +53,18 @@ export function TourneyHQCodeButton() {
 
   return (
     <>
+      {line ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          data-tourneyhq-code-line=""
+          onClick={() => setOpen(true)}
+          className="text-muted"
+          style={{ background: "none", border: 0, padding: 0, minHeight: 44, font: "inherit", fontSize: 13, textAlign: "left", cursor: "pointer" }}
+        >
+          Powered by TourneyHQ
+        </button>
+      ) : (
       <button
         type="button"
         aria-label="Show TourneyHQ's code"
@@ -77,6 +89,7 @@ export function TourneyHQCodeButton() {
       >
         <CodeGlyph size={LOGO_SIZE.sm} />
       </button>
+      )}
       {open && (
         <div className="dialog-backdrop" onClick={() => setOpen(false)}>
           <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>

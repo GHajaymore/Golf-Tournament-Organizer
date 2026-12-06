@@ -1,6 +1,6 @@
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { makeClub, makeEvent, dropClub, prisma } from "./rounds-fixture";
+import { makeClub, makeEvent, dropClub, signInWith, prisma } from "./rounds-fixture";
 
 /**
  * TOURNEYHQ'S CODE, BESIDE TOURNEYHQ'S NAME (2026-12-06; Ajay: "can we add barcode right after powered by TourneyHQ?").
@@ -62,5 +62,45 @@ test("the board's TourneyHQ name has a code button that opens the real code, and
     await visitor.close().catch(() => {});
     await dropClub(`zz-hq-code-a-${project}`);
     await dropClub(`zz-hq-code-b-${project}`);
+  }
+});
+
+/**
+ * THE ORGANIZER'S CONSOLE HAS NO CODE BUTTON, ON ANY PLAN (Ajay, 2026-12-06: "Yes, go ahead"): the code is for people who do not
+ * use TourneyHQ yet. Its foot says "Powered by TourneyHQ" in quiet words instead, and pressing them opens the same sheet.
+ *
+ * The CONTROL is the same club's public board in the first test above (the glyph is there for the same club); take the
+ * organizer switch off `Sidebar` and `MobileTabBar` and this test goes red on the console.
+ */
+test("the organizer's console shows no code button, and its foot's quiet words open the code", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const project = testInfo.project.name.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  const mark = `zz-hq-code-c-${project}`;
+  const club = await makeClub(mark, { plan: "society" });
+  const staff = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const e = await makeEvent(club, "Console Cup", { status: "live", stages: [{}], event: { leaderboardVisibility: "public" } });
+    await signInWith(staff, baseURL!, club.session, e.event.id);
+    const page = await staff.newPage();
+    watchPageErrors(page, errors);
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    await expect(page.getByRole("main").getByRole("heading", { level: 1, name: "Tournament dashboard" }), "the console did not draw").toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Show TourneyHQ's code" }), "the organizer's console shows the code button").toHaveCount(0);
+
+    // The sidebar, and so its foot, is drawn above 820 px; below it the tab bar has no foot.
+    if ((page.viewportSize()?.width ?? 0) > 820) {
+      const words = page.getByRole("button", { name: "Powered by TourneyHQ" });
+      await expect(words, "the console's foot has no Powered by TourneyHQ").toBeVisible();
+      await words.click();
+      const dialog = page.getByRole("dialog", { name: /powered by tourneyhq/i });
+      await expect(dialog.locator("svg[data-tourneyhq-code]")).toBeVisible({ timeout: 15_000 });
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await expect(dialog).toBeHidden();
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await staff.close().catch(() => {});
+    await dropClub(mark);
   }
 });
