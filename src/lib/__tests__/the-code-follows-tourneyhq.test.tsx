@@ -80,3 +80,13 @@ describe("the code button", () => {
     expect(board).toMatch(/<OrgBrand[^>]*code=\{!clubhouse\}/);
   });
 });
+
+describe("the player header keeps the code button clear of the controls", () => {
+  const layout = readSource("src/app/(player)/layout.tsx");
+  it("wraps the controls under the brand instead of letting them slide over the button", () => {
+    expect(layout).toMatch(/flexWrap: "wrap"/);
+    // The brand side holds at least the lockup and the 48 px button, and does not shrink below it.
+    expect(layout).toMatch(/data-player-header-brand=""[^>]*minWidth: 184/);
+    expect(layout).toMatch(/data-player-header-controls=""[^>]*marginLeft: "auto"/);
+  });
+});
