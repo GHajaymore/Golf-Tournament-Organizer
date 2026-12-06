@@ -248,3 +248,30 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     expect(launchControls(html)).toBe(0);
   });
 });
+
+describe("a refused Launch SHOWS its reason at 320px, wrapped under the button (the house rule: said where the press was)", () => {
+  const SHEET = readSource("src", "components", "lifecycle-stepper.css");
+  const rule = (selector: string) => SHEET.slice(SHEET.indexOf(selector), SHEET.indexOf("}", SHEET.indexOf(selector)));
+  it("the sentence is in the markup, in the element the button names, with its way out", () => {
+    const f = medal();
+    const { status, publish } = setup(f, true);
+    const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
+    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null }} />);
+    const id = html.match(/aria-describedby="(launch-offer-why-[a-z]+)"/)?.[1];
+    expect(id, html).toBeTruthy();
+    expect(html).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*Nobody is entered yet\\.[\\s\\S]*Open Players`));
+  });
+  it("no width hides the sentence, and the strip may grow to hold it (no 48px cap, no nowrap, no clip) on a 320px phone", () => {
+    expect(SHEET, "the sentence was hidden on a phone").not.toMatch(/\.ls-reason-text\s*\{[^}]*(clip|display:\s*none|width:\s*1px)/);
+    expect(SHEET).not.toMatch(/\.ls-folded \.ls-reason\s*\{[^}]*(nowrap|ellipsis)/);
+    expect(rule(".ls.ls-folded:has(.ls-offer-refused)")).toMatch(/max-height:\s*none/);
+    expect(rule(".ls.ls-folded:has(.ls-offer-refused)")).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(".ls-reason {")).toMatch(/flex:\s*1 1 100%/);
+    expect(rule(".ls-reason {")).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(rule(".ls .ls-offer-refused[data-now-press]")).toMatch(/flex:\s*1 1 100%/);
+  });
+  it("CONTROL: the check sees a sheet that hides the sentence", () => {
+    const hidden = SHEET + "\n@media (max-width: 600px) { .ls-folded .ls-reason-text { display: none; } }";
+    expect(/\.ls-reason-text\s*\{[^}]*display:\s*none/.test(hidden)).toBe(true);
+  });
+});

@@ -522,11 +522,24 @@ span.ls-stop-link {
   }
 }
 
-/* LAUNCH OFFERED BESIDE THE JOB (`LaunchOffer`): refused, its reason and way out sit beside it, one line in the strip. */
-.ls-offer-refused {
-  display: inline-flex;
+/* LAUNCH OFFERED BESIDE THE JOB (`LaunchOffer`), REFUSED: the machine's reason is SAID where the press was, on every width (a refusal
+   nobody can read is none; outdoor legibility). The strip is one line of 48px until it has a refusal to say: then it grows, and the
+   sentence wraps under the button rather than being cut or hidden. Its way out stays on the line below it. */
+.ls.ls-folded:has(.ls-offer-refused) {
+  flex-wrap: wrap;
+  align-content: center;
+  max-height: none;
+  padding-top: 6px;
+  padding-bottom: 8px;
+  row-gap: 4px;
+}
+.ls .ls-offer-refused[data-now-press] {
+  margin-left: 0;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 10px;
+  flex: 1 1 100%;
   min-width: 0;
 }
 .ls-offer-refused button[aria-disabled="true"] {
@@ -534,32 +547,15 @@ span.ls-stop-link {
   cursor: not-allowed;
 }
 .ls-reason {
+  flex: 1 1 100%;
   min-width: 0;
   font-size: 13px;
+  line-height: 1.4;
   color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 .ls-reason-link {
   color: var(--color-accent-200);
   font-weight: 600;
   white-space: nowrap;
-}
-.ls-folded .ls-reason {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 40vw;
-}
-.ls-folded .ls-offer-refused {
-  flex: 0 1 auto;
-}
-/* On a phone the sentence is said to a screen reader (aria-describedby) and the way out stays on the line. */
-@media (max-width: 600px) {
-  .ls-folded .ls-reason-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
 }
