@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { OrgBrand } from "@/components/OrgBrand";
+import { Head } from "@/components/print/PrintPages";
 import { OrganizationClient } from "@/components/OrganizationClient";
 import { ThemePicker } from "@/components/ThemePicker";
 import { clubLook, type ClubLookRow, type ClubPlanRow } from "@/lib/domain/club-look";
@@ -93,5 +94,24 @@ describe("the settings card", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-pressed/);
     const live = renderToStaticMarkup(<ThemePicker theme={DEFAULT_CLUB_THEME} readOnly={false} />);
     expect(live).not.toContain("club-colours-locked");
+  });
+});
+
+describe("the printed card's head", () => {
+  const head = (look: ReturnType<typeof clubLook>) =>
+    renderToStaticMarkup(
+      <Head
+        kit={{ club: { name: look.brand?.name ?? "", logoUrl: "" } } as unknown as Parameters<typeof Head>[0]["kit"]}
+        card={{ eventName: "zz-Spring Medal", clubName: look.brand?.name ?? "", clubLogoUrl: "" } as unknown as Parameters<typeof Head>[0]["card"]}
+        start="" sub=""
+      />,
+    );
+  it("on Par draws no club name", () => {
+    expect(head(par)).not.toContain("pk-clubname");
+    expect(head(par)).not.toContain("zz-Heathland");
+  });
+  it("CONTROL: on Birdie it draws the club's name", () => {
+    expect(head(birdie)).toContain("pk-clubname");
+    expect(head(birdie)).toContain("zz-Heathland");
   });
 });
