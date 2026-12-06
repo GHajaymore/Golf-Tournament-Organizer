@@ -23,6 +23,10 @@ export const HOME_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
+          text: "At the top of a tournament's own dashboard the heading names the event and where it is, for example **Spring Medal · Upcoming**, using the same phase words as the bar.",
+        },
+        {
+          kind: "p",
           text: "The count says both figures: **Set up · 5 of 5 done · 2 optional** means five required steps, all done, and two optional ones you may skip. Each step is said in words as well as by its shape: **Done**, **Now**, **To do**, **Optional**, **Not used** (an optional step that was skipped, or whose window has shut) and **Locked** (fixed because play has begun). A step that is Not used or Locked is not a link, because there is nothing to change there.",
         },
         {
