@@ -18,7 +18,7 @@ import {
 import { parseHoleArray } from "../courses";
 import { formationReadsHandicap } from "../domain/grouping";
 import { defaultTeeFor, type TeeLike } from "../domain/venue";
-import { scoredCardPar, CARD_PAR_FROM, frozenParWords } from "../domain/tee-par";
+import { scoredCardPar, teeCard, CARD_PAR_FROM, frozenParWords } from "../domain/tee-par";
 
 /**
  * Turning a roster of Handicap Indexes into the strokes each player receives
@@ -51,27 +51,28 @@ export interface PlayerHandicap {
  * typed `Tee.par` again, and the Course Handicap would be worked from one par while the card is
  * counted against another (the GP-1a ruling; `scoredCardPar`). A loader selects it with `TEE_CARD`.
  */
-export type TeeWithCard = TeeLike & { course: { pars: string } };
+export type TeeWithCard = TeeLike & { pars: string | readonly number[]; course: { pars: string } };
 /** `include: TEE_CARD` on a `prisma.tee` read, so the row carries its course's card. */
 export const TEE_CARD = { course: { select: { pars: true } } } as const;
 
 /**
- * The par these tees' Course Handicap is worked from: THE CARD'S (`scoredCardPar`), the typed
- * `Tee.par` only where the course has no usable card. A nine halves it in `nineHoleTee`, as it
+ * The par these tees' Course Handicap is worked from: THE CARD'S (`scoredCardPar`), the set's own
+ * card where it has one, else the course's (`teeCard`), the typed `Tee.par` only where neither is usable. A nine halves it in `nineHoleTee`, as it
  * halves the Course Rating: the app holds no nine-hole ratings, so a nine is CR / 2, the 18-hole
  * slope and the card's par / 2 (the Golf Pro's follow-up (a); a par-71 card gives 35.5).
  *
  * Rounds whose handicaps were FROZEN before this change keep what they were frozen with: the
  * Golf Pro's follow-up (b), nothing re-scores them. `frozenParNotice` tells the committee.
  */
-export function cardParOf(tee: { par: number; course: { pars: string } }): number {
-  const pars = parseHoleArray(tee.course.pars);
-  return scoredCardPar(pars ? { pars } : null, tee);
+export function cardParOf(tee: { par: number; pars: string | readonly number[]; course: { pars: string } }): number {
+  // The set's own card first (`Tee.pars`, a JSON string on a row, already resolved on a `TeeView`), then the course's.
+  const own = typeof tee.pars === "string" ? parseHoleArray(tee.pars) : tee.pars;
+  return scoredCardPar(teeCard(own, parseHoleArray(tee.course.pars)), tee);
 }
 
 /** The tees for a round, with the holes actually being played accounted for. */
 export function teeRatingFor(
-  tee: { courseRating: number; slopeRating: number; par: number; course: { pars: string } } | null,
+  tee: { courseRating: number; slopeRating: number; par: number; pars: string; course: { pars: string } } | null,
   holes: number,
 ): TeeRating | null {
   if (!tee) return null;

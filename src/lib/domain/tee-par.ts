@@ -17,8 +17,9 @@
  *
  * So the par is DERIVED from the card, here, and `Tee.par` is only the fallback for a course with no
  * usable card (where nothing can be counted against par anyway). Rule 6.2b (par-difference strokes) is
- * untouched: it still gives the difference between tees counted against DIFFERENT pars, and with one
- * card per round every set on the course now carries the same par, so it comes out 0 by itself.
+ * untouched: it still gives the difference between tees counted against DIFFERENT pars. Sets that share
+ * the course's card share its par and get nothing; a set with a card of its own (`teeCard`) of a higher
+ * par gets the difference.
  *
  * A NINE takes half of this (`nineHoleTee`), as it takes half the Course Rating: the app holds no
  * nine-hole ratings, and halving the rating and the par together is the Rules' approximation. A par-71
@@ -44,6 +45,21 @@ export function scoredCardPar(card: { pars: readonly number[] } | null, stored: 
   const pars = usablePars(card?.pars);
   if (!pars) return stored.par;
   return pars.length === 9 ? 2 * sum(pars) : sum(pars);
+}
+
+/**
+ * THE CARD THESE TEES ARE PLAYED ON: the set's own hole pars where it has a usable card (`Tee.pars`,
+ * "empty inherits from the course"), else the course's. A ladies' set whose card is par 72 on a par-71
+ * course is a par-72 set, and Rule 6.2b gives its players the difference from the field's lowest par:
+ * with her Course Handicap worked from 72 and the stroke added, her net counted against the round's
+ * par-71 card is still gross - Course Rating - Index x Slope / 113. Null when neither card is usable.
+ */
+export function teeCard(
+  own: readonly number[] | null | undefined,
+  course: readonly number[] | null | undefined,
+): { pars: readonly number[] } | null {
+  const pars = usablePars(own) ?? usablePars(course);
+  return pars ? { pars } : null;
 }
 
 /**

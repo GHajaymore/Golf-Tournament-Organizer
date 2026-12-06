@@ -160,9 +160,14 @@ saw it.
 - **A nine halves the card's par**, as it halves the Course Rating (`nineHoleTee`): the app holds no
   nine-hole rating, and pairing a halved eighteen-hole rating with a nine's own 35 or 37 is a stroke
   wrong for the whole field. A par-71 card is 35.5 a nine (the Golf Pro's follow-up (a)).
-- **6.2b stays**, and with one card per round every set on the course now carries the same par, so it
-  gives nothing by itself. It still gives the difference where players are counted against cards of
-  different par, which arrives when per-tee cards are scored.
+- **6.2b stays.** A set's card is its OWN where it has one (`Tee.pars`, "empty inherits from the
+  course"; `teeCard`), else the course's. Sets that share the course's card share its par and get
+  nothing; a ladies' set whose own card is par 72 on a par-71 course is a par-72 set, and its players get
+  the allowance of a Course Handicap worked from 72, then the 1 stroke whole. Counted against the round's
+  par-71 card, the net is still gross - CR - Index x Slope / 113. No screen writes `Tee.pars` yet; the
+  e2e seeds do (the seeded club's Red set, the print kit's), so 6.2b stays walked. A set's own card of
+  a LOWER par than the round's card would give every other player strokes they should not have, so
+  that writer, when it comes, needs its own check.
 - **Rounds frozen before `CARD_PAR_FROM` keep what they froze** and are never re-scored (follow-up (b)):
   the freeze is what the field was told on the first tee and played off. `frozenParNotice(eventId)`
   says so to the committee on Rounds & formats where a typed par was not the card's. Rounds not yet

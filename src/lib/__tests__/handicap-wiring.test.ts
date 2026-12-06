@@ -8,13 +8,13 @@ const read = (p: string) => readSource(p);
 describe("nine-hole rounds don't halve twice", () => {
   it("halves the rating for a nine-hole round", () => {
     // No card on the course: the typed par is all there is, and a nine halves it.
-    const nine = teeRatingFor({ courseRating: 71.4, slopeRating: 125, par: 72, course: { pars: "" } }, 9);
+    const nine = teeRatingFor({ courseRating: 71.4, slopeRating: 125, par: 72, pars: "", course: { pars: "" } }, 9);
     expect(nine!.courseRating).toBeCloseTo(35.7, 5);
     expect(nine!.par).toBe(36);
   });
 
   it("leaves an eighteen-hole round alone", () => {
-    const full = teeRatingFor({ courseRating: 71.4, slopeRating: 125, par: 72, course: { pars: "" } }, 18);
+    const full = teeRatingFor({ courseRating: 71.4, slopeRating: 125, par: 72, pars: "", course: { pars: "" } }, 18);
     expect(full!.courseRating).toBe(71.4);
     expect(full!.par).toBe(72);
   });
@@ -46,10 +46,20 @@ describe("nine-hole rounds don't halve twice", () => {
   it("takes the card's par, and halves it for a nine", () => {
     // Front 35, back 36.
     const par71 = JSON.stringify([4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4]);
-    const tee = { courseRating: 70.2, slopeRating: 128, par: 72, course: { pars: par71 } };
+    const tee = { courseRating: 70.2, slopeRating: 128, par: 72, pars: "", course: { pars: par71 } };
     expect(teeRatingFor(tee, 18)!.par).toBe(71);
     expect(teeRatingFor(tee, 9)!.par).toBe(35.5);
     expect(teeRatingFor(tee, 9)!.courseRating).toBeCloseTo(35.1, 5);
+  });
+
+  it("takes the set's own card before the course's, and the course's where the set's is not a card", () => {
+    const par71 = JSON.stringify([4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4]);
+    // The ladies' card: the 5th a par 6, so 72.
+    const ladies72 = JSON.stringify([4, 4, 3, 4, 6, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4]);
+    const base = { courseRating: 73.1, slopeRating: 130, par: 70, course: { pars: par71 } };
+    expect(teeRatingFor({ ...base, pars: ladies72 }, 18)!.par).toBe(72);
+    expect(teeRatingFor({ ...base, pars: "" }, 18)!.par).toBe(71);
+    expect(teeRatingFor({ ...base, pars: "[4,4]" }, 18)!.par).toBe(71);
   });
 });
 

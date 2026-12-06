@@ -26,8 +26,8 @@ import { heldFromBoard } from "../src/lib/domain/board-hold";
  *           AND, in stroke play, one more for each stroke by which the par of
  *           their tees is above the lowest par the field is playing (Rule
  *           6.2b), all spread by the stroke index of the holes actually played;
- *           the par of a set of tees is its CARD's (GP-1a), so on a course of
- *           one card that difference is nothing
+ *           the par of a set of tees is its CARD's (GP-1a): its own where it
+ *           has one (the seeded ladies' set, 72), else the course's (71)
  *   points  Stableford: two for a net par, one more for each stroke better and
  *           one fewer for each worse, never less than nothing — and NO strokes
  *           for the pars, which the Rule withholds where a round is counted
@@ -78,22 +78,25 @@ const USUAL: Record<string, number> = { "Stroke Play": 95, Stableford: 95 };
 
 type Tee = { courseRating: number; slopeRating: number; par: number; courseId: string };
 /**
- * EVERY SET OF TEES, ITS PAR THE CARD'S (GP-1a, 6 Dec 2026). Rule 6.1's `CR - Par` is there so that a
- * net is counted against the par in the handicap; the app scores every player in a round on the
- * course's one card, so the par a Course Handicap is worked from is that card's: its eighteen pars
- * added up, a nine-hole card twice. The par typed for the tee counts only where the course has no card.
+ * EVERY SET OF TEES, ITS PAR THE CARD'S (GP-1a, 6 Dec 2026): the set's own card where it has one, else
+ * the course's, its eighteen pars added up, a nine-hole card twice. The par typed for the tee counts only
+ * where neither is a card.
  * Worked here from the card itself, not through the app's `scoredCardPar`.
  */
 async function teesOnTheirCards() {
   const rows = await prisma.tee.findMany({ include: { course: { select: { pars: true } } } });
-  return rows.map((t) => {
+  const holesOf = (json: string): number[] | null => {
     let card: unknown = null;
     try {
-      card = JSON.parse(t.course.pars);
+      card = JSON.parse(json);
     } catch {
       card = null;
     }
-    const pars = Array.isArray(card) && card.every((p) => Number.isInteger(p) && p >= 3 && p <= 6) ? (card as number[]) : [];
+    const ok = Array.isArray(card) && (card.length === 9 || card.length === 18) && card.every((p) => Number.isInteger(p) && p >= 3 && p <= 6);
+    return ok ? (card as number[]) : null;
+  };
+  return rows.map((t) => {
+    const pars = holesOf(t.pars) ?? holesOf(t.course.pars) ?? [];
     const sum = pars.reduce((a, b) => a + b, 0);
     const par = pars.length === 18 ? sum : pars.length === 9 ? 2 * sum : t.par;
     return { ...t, par };
@@ -379,9 +382,7 @@ test("every stroke-play and Stableford board the seeded club has prints the gros
   expect(rounds.length, "almost no seeded round was checked").toBeGreaterThanOrEqual(4);
   expect(checked, "almost no card was checked").toBeGreaterThanOrEqual(40);
   expect(tellApart, "no checked player plays off a different handicap rounded first, so a wrong allowance could not show").toBeGreaterThan(0);
-  // With the par the CARD's (GP-1a), every set on a course carries one par and Rule 6.2b gives nobody a
-  // stroke: a board that still did would be the old offset, every net too good by the typed gap.
-  expect(onHigherPar, "a checked player was given strokes for the pars on a course of one card").toBe(0);
+  expect(onHigherPar, "no checked player is on tees of a higher par than the field's lowest, so missing strokes for the pars could not show").toBeGreaterThan(0);
   expect(wrong, `${wrong.length} figures on a board are not the Rules'`).toEqual([]);
   expect(errors, errors.join("\n")).toEqual([]);
 });

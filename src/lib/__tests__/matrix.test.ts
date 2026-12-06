@@ -2128,6 +2128,7 @@ describe("a Course Handicap is worked from the par of the card being scored, at 
       slopeRating: s.slope,
       par: s.typed,
       position: i,
+      pars: "",
       course: { pars: JSON.stringify(card) },
     }));
     const players = sets.flatMap((s) =>
@@ -2170,6 +2171,38 @@ describe("a Course Handicap is worked from the par of the card being scored, at 
         // Every hole a bogey and at least one point, so no hole is on the floor (the Golf Pro's correction B).
         const points = card.reduce((sum, par, h) => sum + stablefordPointsForHole(par + 1, par, holeStrokesReceived(ph, si[h], 18)), 0);
         expect(points, `${p.set.name} typed ${p.set.typed}, index ${p.i10 / 10}`).toBe(18 + halfUp(95 * numer(p), 113000));
+      }
+    });
+  }
+
+  /**
+   * RULE 6.2b STILL GIVES THE STROKE WHERE A SET HAS A CARD OF A HIGHER PAR. A ladies' set whose OWN card
+   * (`Tee.pars`) is par 72 on a par-71 course: her Course Handicap is worked from 72, the allowance taken
+   * of it and rounded once, and the difference from the field's lowest par (71) added whole. Counted
+   * against the round's par-71 card, her net to-par is still gross - CR - Index x S/113.
+   */
+  for (const allowance of [100, 95, 85]) {
+    it(`a ladies' set with its own par-72 card on a par-71 course, ${allowance}%: the allowance of a CH from 72, then 1 stroke (6.2b)`, () => {
+      const LADIES_72 = [...CARD_71.slice(0, 4), 6, ...CARD_71.slice(5)];
+      expect(LADIES_72.reduce((a, b) => a + b, 0)).toBe(72);
+      const tees: TeeWithCard[] = [
+        { id: "white", courseId: "zz-course", name: "zz-White", courseRating: 69.4, slopeRating: 124, par: 71, position: 0, pars: "", course: { pars: JSON.stringify(CARD_71) } },
+        { id: "red", courseId: "zz-course", name: "zz-Red", courseRating: 73.1, slopeRating: 130, par: 72, position: 1, pars: JSON.stringify(LADIES_72), course: { pars: JSON.stringify(CARD_71) } },
+      ];
+      const players = [42, 125, 183].flatMap((i10) => [
+        { id: `w-${i10}`, handicap: i10 / 10, teeId: "white", flightTeeId: null, i10, slope: 124, cr10: 694, par: 71 },
+        { id: `r-${i10}`, handicap: i10 / 10, teeId: "red", flightTeeId: null, i10, slope: 130, cr10: 731, par: 72 },
+      ]);
+      const map = courseHandicapMap(players, teeRatingsOf(tees), "white", 18, "own", players);
+      for (const p of players) {
+        const extra = p.par - 71;
+        const want = halfUp(allowance * (p.i10 * p.slope + 113 * (p.cr10 - 10 * p.par)), 113000) + extra;
+        expect(map.parStrokes(p.id), p.id).toBe(extra);
+        expect(roundPlayingHandicap(map.exact(p.id)!, allowance, map.parStrokes(p.id)), p.id).toBe(want);
+        if (allowance === 100) {
+          const rules = (1130 * 90 - 113 * p.cr10 - p.i10 * p.slope) / 1130;
+          expect(Math.abs(90 - want - 71 - rules), p.id).toBeLessThanOrEqual(0.5);
+        }
       }
     });
   }
