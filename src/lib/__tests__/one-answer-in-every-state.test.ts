@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cardPressOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
+import { endEarlyOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
+import { legacyJobShape, pressOf } from "../domain/next-press";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { STOP_SCOPE, countWords, eventNext, type EventNext, type StopKey } from "../domain/event-next";
 import { ALL_CELLS, TODAY, day, type Cell } from "../domain/__tests__/event-next-fixtures";
@@ -37,10 +38,10 @@ const SURFACES = {
   job: (c: Cell) => tournamentJob(c.jobFacts, TODAY, day),
   /** The track (`LifecycleStepper`): S2 made it a projection of `eventNext`. */
   track: (c: Cell): LifecycleTrack => trackFrom(nextOf(c), c.status),
-  /** What's next, for this event alone. */
-  home: (c: Cell) => whatsNext({ tournaments: [c.jobFacts], today: TODAY, locale: "en-US" }),
-  /** The status card's press. */
-  card: (c: Cell) => cardPressOf(c.status.nextAction, tournamentJob(c.jobFacts, TODAY, day)),
+  /** What's next, for this event alone (S3: one line per event, from `eventNext`). */
+  home: (c: Cell) => whatsNext({ events: [{ eventId: c.jobFacts.eventId, name: c.jobFacts.name, next: nextOf(c), due: TODAY }] }),
+  /** The status card's press (S3: read from `eventNext`'s job). */
+  card: (c: Cell) => pressOf(nextOf(c).job, c.status.nextAction, !!endEarlyOf(c.status, legacyJobShape(nextOf(c).job))),
   /** The Suspend play offer (`ConsolePlayStatus`), told the phase by the layout (`playStepFor`), as S2 wired it. */
   suspendOffered: (c: Cell) => consoleOffersPlayStop({ viewRole: "admin", step: playStepFor(nextOf(c)), suspended: c.tf.playSuspended, casualRound: false }),
 };
@@ -103,36 +104,10 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
 /* ------------------------------------------- (b) today's surfaces agree */
 
 /** Cells that are red on today's main (`it.fails`). Delete an entry the day its slice turns the cell green. */
-const RED_TODAY = new Set<string>([
-  "stroke · setting-up · A1 one answer",
-  "stroke · ready · A1 one answer",
-  "stroke · upcoming · A1 one answer",
-  "stroke · between-rounds · A1 one answer",
-  "stroke · results-final · A1 one answer",
-  "stroke · complete · A1 one answer",
-  "knockout · setting-up · A1 one answer",
-  "knockout · ready · A1 one answer",
-  "knockout · upcoming · A1 one answer",
-  "knockout · live · A1 one answer",
-  "knockout · results-final · A1 one answer",
-  "knockout · complete · A1 one answer",
-  "teamCup · setting-up · A1 one answer",
-  "teamCup · ready · A1 one answer",
-  "teamCup · upcoming · A1 one answer",
-  "teamCup · between-rounds · A1 one answer",
-  "teamCup · results-final · A1 one answer",
-  "teamCup · complete · A1 one answer",
-  "league · setting-up · A1 one answer",
-  "league · ready · A1 one answer",
-  "league · upcoming · A1 one answer",
-  "league · between-rounds · A1 one answer",
-  "league · results-final · A1 one answer",
-  "league · complete · A1 one answer",
-  "all · C9 'Setup locked' appears nowhere",
-]);
+const RED_TODAY = new Set<string>([]);
 
-const EXPECTED_RED = 25;
-const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
+const EXPECTED_RED = 0;
+const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
 
 function cell(name: string, body: () => void) {
   (RED_TODAY.has(name) ? it.fails : it)(name, body);
@@ -143,15 +118,30 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
     const n = () => nextOf(c);
     const ph: Phase = c.phase;
 
+    // The track (S2): its Now press is the job.
     cell(id(c, "A1 one answer"), () => {
       const track = SURFACES.track(c);
+      expect(track.job.action).toBe(n().job.action);
+    });
+
+    // The card (S3): its press is the job. A status move (Publish, Make results final) is the machine's own move for that act, in the
+    // machine's own words until S4 renames Launch; a room's job is a link in the job's words; a wait is no press.
+    cell(id(c, "A1 the card's press is the job"), () => {
+      const job = n().job;
       const card = SURFACES.card(c);
-      const cardWords = card.kind === "move" ? card.action.label : card.kind === "link" ? card.label : null;
+      const got = card.kind === "move" ? { press: card.act } : card.kind === "link" ? { go: card.label } : null;
+      // Setting up with no interrupt pending, the card's one press is the machine's Launch (refused in place, its way out naming the job's
+      // room), whatever room the job opens; an interrupt is its own door, Launch beside it (`launchOffered`).
+      const want = c.status.nextAction?.kind === "launch" && !job.interrupt ? { press: "publish" } : !job.enabled ? null : job.door.kind === "press" ? { press: job.door.act } : job.door.kind === "go" && job.action ? { go: job.action } : null;
+      expect(got).toEqual(want);
+    });
+
+    // What's next (S3): the event's line is the job's own words, or, when the machine refuses the job, the way out; none when complete.
+    cell(id(c, "A1 What's next's line is the job"), () => {
+      const job = n().job;
       const home = SURFACES.home(c).map((l) => l.action);
-      const want = n().job.action;
-      // A complete event has NO line on What's next, bar #1401's quiet share line inside its window (none in these cells).
-      const wantHome = ph === "complete" ? [] : [want];
-      expect({ track: track.job.action, card: cardWords, home }).toEqual({ track: want, card: want, home: wantHome });
+      const want = ph === "complete" ? [] : [job.enabled ? job.action : (job.wayOut?.says ?? null)];
+      expect(home).toEqual(want);
     });
 
     cell(id(c, "A2 count equals the stops drawn"), () => {

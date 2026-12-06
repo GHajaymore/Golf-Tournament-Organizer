@@ -94,3 +94,27 @@ are the machine's (`nextAction.label`, "Launch tournament") until S4 renames the
 Left for S3: the event home's `h1` ("<name> · <phase>", which the spec draws inside the stepper but the page owns), the status card's
 buttons, What's next. The B139 wording ("Close Round 2 when the last match is finished") was the old track's; `eventNext` says "Under way."
 for a round that is not the Now (a finding, not changed here: `event-next.ts` is #1484's).
+
+## Wired in S3 (6 Dec 2026): What's next, the status card press and the home head
+
+- **What's next** is one line per EVENT, `whatsNext({ events })` in `domain/needs-you-now.ts`, each line `nextLineOf` of that event's
+  `eventNext(...).job` (never worked out there). A wait is a quiet line with no button. The OPEN event is not drawn (its job is its
+  home's head and status card, so no line links to the page it is on). A complete event has no line, bar `share` (B32, absorbed):
+  `resultsReadyShare(completedOn, today)` hands `eventNext` its `share` fact for seven club days.
+- **A press door** (Publish to players, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
+  and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). `isJobScreen` is the one guard for every place a line may
+  enter an event at (a room, `?round=`, `?job=publish|final`, a `#place`); it is what `enterTournament` asks.
+- **The status card's press** is `pressOf(eventNext.job, status.nextAction)` (`domain/next-press.ts`): a press door is the machine's own
+  move in the machine's own words (Launch tournament until S4 renames it), a room is a link in the job's words, a wait is its line.
+  **A draft with an interrupt pending** (entries awaiting approval, strokes owed): the interrupt's door is the ONE press ("Approve entries",
+  "Give strokes"); Launch stays one press away as the SECONDARY offer (`eventNext.launchOffered`, the stepper's `LaunchOffer`), never
+  the primary. `eventNext` owns "offer Launch": `job.door = press publish` means Launch IS the one press, `launchOffered` means it is
+  offered beside an earlier job, and `pressOf` never draws Launch over an interrupt (Golf Product Lead ruling, 6 Dec 2026). The guests'
+  morning ("Guests arriving today?") belongs to a launched event: a draft raises none. The launch refusal with nobody confirmed also
+  names approving the entries waiting, so it never sends a secretary with entries waiting to add players.
+  Between rounds the board's round is the one just closed, so its cards are not "play under way" (the next round's tee sheet is the job).
+  A completed event keeps its quiet Reopen. The lock line is `eventNext.lockLine`, not "Setup locked".
+- **The home's head** is "<event name> · <phaseWord>".
+- Still the old way until S2 and S6: the track, the context bar's chip (the card's chip is the machine's, which `expectTournamentSays`
+  holds equal to the bar's), `tournamentJob` and `openTournamentJob` (deprecated, kept for their legacy readers).
+

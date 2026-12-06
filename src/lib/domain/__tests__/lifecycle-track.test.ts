@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tournamentJob, whatsNext, type TournamentJobFacts } from "../needs-you-now";
+import { tournamentJob, whatsNextLegacy, type TournamentJobFacts } from "../needs-you-now";
 import { readSource } from "../../__tests__/source";
 import { cardPressOf, endEarlyOf, menuPhaseOf, playStepFor, stepperOpenOn, stepperShown, trackFrom, LIFECYCLE_STEPPER_ON } from "../lifecycle-track";
 import { eventNext, type EventNextFacts } from "../event-next";
@@ -209,8 +209,8 @@ describe("the switch", () => {
 describe("the dashboard's button follows the job for everyone, switch or no switch (the PM, 10 Nov)", () => {
   it("the dashboard hands its card the job unconditionally — never behind the stepper's switch", () => {
     const page = readSource("src/app/(app)/dashboard/page.tsx");
-    expect(page).toMatch(/const job = await openTournamentJob\(session\.eventId, state\.today\);/);
-    expect(page).toMatch(/<LifecycleBar[\s\S]*?job=\{job\}/);
+    expect(page).toMatch(/const next = await eventNextFor\(session\.eventId, state\.today\);/);
+    expect(page).toMatch(/<LifecycleBar[\s\S]*?next=\{next \? viewOf\(next\) : null\}/);
     expect(page, "the dashboard's job is behind the stepper's switch again").not.toMatch(/stepperShown/);
     // CONTROL: the matcher sees the switched version this file once had.
     expect("const job = stepperShown(x) ? await openTournamentJob(session.eventId, state.today) : undefined;").toMatch(/stepperShown/);
@@ -287,7 +287,7 @@ describe("the card always has the press the tournament needs (found by #1081's r
     const job = tournamentJob(t, TODAY, day)!;
     expect(job.key).toBe("launch");
     expect(cardPressOf(t.status.nextAction, job)).toMatchObject({ kind: "move", action: { kind: "launch" } });
-    const home = whatsNext({ tournaments: [t], today: TODAY, locale: "en-GB" });
+    const home = whatsNextLegacy({ tournaments: [t], today: TODAY, locale: "en-GB" });
     expect(home.map((j) => j.key)).toEqual(["launch", "settle", "cards"]);
   });
 

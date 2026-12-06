@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, stopFamilyOf, type EventNext } from "../event-next";
+import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, stopFamilyOf, type EventNext, type EventNextFacts } from "../event-next";
 import { tournamentStatus } from "../tournament-status";
+import { pressOf } from "../next-press";
 import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
 import { ALL_CELLS, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
 
@@ -406,5 +407,53 @@ describe("Launch is offered whenever the machine offers it, the job or not", () 
     expect(eventNext({ status: draft.status, facts: draft.next, today: TODAY, day })!.launchOffered).toBe(true);
     const live = cellOf("stroke", "live")!;
     expect(eventNext({ status: live.status, facts: live.next, today: TODAY, day })!.launchOffered).toBe(false);
+  });
+});
+
+/**
+ * A DRAFT'S ONE PRESS WHILE AN INTERRUPT IS PENDING (Golf Product Lead ruling, 6 Dec 2026): when `eventNext.job` is an interrupt
+ * (entries awaiting approval, strokes owed), the status card's primary press is that job's door and Launch stays one press away as
+ * the SECONDARY offer (`launchOffered`). The guests' morning is a launched event's.
+ */
+describe("a draft with an interrupt pending: the interrupt is the one press, Launch the secondary offer", () => {
+  const draft = () => cellOf("stroke", "ready")!;
+  it("entries awaiting approval: the press is the link 'Approve entries' to /registration, and Launch is still offered", () => {
+    const c = draft();
+    const n = eventNext({ status: c.status, facts: { ...c.next, awaitingApproval: 2 }, today: TODAY, day })!;
+    expect(n.job.key).toBe("entries");
+    const press = pressOf(n.job, c.status.nextAction, false);
+    expect(press).toMatchObject({ kind: "link", label: "Approve entries", href: "/registration" });
+    expect(n.launchOffered).toBe(true);
+  });
+  it("strokes owed: the press is 'Give strokes', and Launch is still offered", () => {
+    const c = draft();
+    const strokes = { roundId: "r1", round: "Round 1", day: TODAY, count: 1 };
+    const n = eventNext({ status: c.status, facts: { ...c.next, strokes }, today: TODAY, day })!;
+    expect(n.job.key).toBe("strokes");
+    const press = pressOf(n.job, c.status.nextAction, false);
+    expect(press.kind).toBe("link");
+    expect(n.launchOffered).toBe(true);
+  });
+  it("the guests' morning belongs to a launched event: a draft on a day of play has no guests-today job, a live one has", () => {
+    const morning = { closedDay: "2026-11-02" };
+    const d = draft();
+    const asDraft = eventNext({ status: d.status, facts: { ...d.next, guestMorning: morning }, today: TODAY, day })!;
+    expect(asDraft.job.key).not.toBe("guests-today");
+    const l = cellOf("stroke", "live")!;
+    const asLive = eventNext({ status: l.status, facts: { ...l.next, guestMorning: morning }, today: TODAY, day })!;
+    expect(asLive.job.key).toBe("guests-today");
+  });
+  it("SWEEP: Launch is never the press over an interrupt, in any cell or with any interrupt added", () => {
+    const interrupts: Partial<EventNextFacts>[] = [{}, { awaitingApproval: 1 }, { strokes: { roundId: "r1", round: "Round 1", day: TODAY, count: 1 } }, { disputed: 1 }];
+    for (const c of ALL_CELLS) {
+      for (const over of interrupts) {
+        const facts = { ...c.next, ...over, ...(over.disputed ? { board: c.next.board ?? { roundId: "r1", round: "Round 1", day: TODAY, closed: false, unit: "cards" as const, started: 1, certified: 0, total: 4 } } : {}) };
+        const n = eventNext({ status: c.status, facts, today: TODAY, day })!;
+        const press = pressOf(n.job, c.status.nextAction, false);
+        const isLaunch = press.kind === "move" && press.act === "publish";
+        if (n.job.interrupt) expect(isLaunch, `${c.family} ${c.phase} ${n.job.key}`).toBe(false);
+        if (isLaunch) expect(n.job.interrupt, `${c.family} ${c.phase}`).toBe(false);
+      }
+    }
   });
 });

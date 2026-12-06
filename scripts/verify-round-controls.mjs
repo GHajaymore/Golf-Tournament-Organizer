@@ -42,7 +42,8 @@ const stripComments = (html) => {
 };
 
 function check(label, html, needle, shouldContain = true) {
-  const found = stripComments(html).includes(needle);
+  const text = stripComments(html);
+  const found = needle instanceof RegExp ? needle.test(text) : text.includes(needle);
   const ok = found === shouldContain;
   if (!ok) failures += 1;
   const verb = shouldContain ? "contains" : "omits";
@@ -216,7 +217,8 @@ async function main() {
     check("the field does not", playerDash.html, "Tournament status", false);
     // The control on the control: the player's dashboard is still a dashboard.
     // Without this, deleting the whole page would pass the line above.
-    check("and still get their own dashboard", playerDash.html, "Tournament dashboard");
+    // S3: the heading says the tournament and where it stands ("<name> · Live"), not "Tournament dashboard".
+    check("and still get their own dashboard", playerDash.html, /<h1[^>]*class="page-title"[^>]*>[^<]* · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)</);
 
     console.log(`\n${failures === 0 ? "All checks passed." : `${failures} check(s) FAILED.`}`);
   } finally {
