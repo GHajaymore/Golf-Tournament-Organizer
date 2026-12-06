@@ -1188,6 +1188,17 @@ describe("the card's roles", () => {
           7,
         );
         need(`${at} on-hi/hi`, contrastRatio(r["--color-on-hi"], r["--color-hi"]), 7);
+        // The lit cell's EDGE against the card it sits on (a non-text container edge: 1.5).
+        need(`${at} hi/surface edge`, contrastRatio(r["--color-hi"], g.surface), 1.5);
+        // The band's ring against the dark card, so a navy band does not vanish into it
+        // (UI/UX Lead, 6 Dec: 1.64 is accepted, this floor keeps it from decaying).
+        if (g.key === "dark") {
+          need(
+            `${at} band-line edge`,
+            contrastRatio(paint(r["--color-band-line"], r["--color-band"]), g.surface),
+            1.5,
+          );
+        }
         // Link: 7 on a dark card and page (the sunlight bar), 4.5 on paper.
         const linkBar = g.key === "dark" ? 7 : 4.5;
         need(`${at} link/surface`, contrastRatio(r["--color-link"], g.surface), linkBar);
@@ -1248,7 +1259,7 @@ describe("the card's roles", () => {
     for (const r of [light, dark]) {
       expect(r["--color-band"]).toBe("#101a42");
       expect(r["--color-on-band"]).toBe("#ffffff");
-      expect(r["--color-hi"]).toBe("#cff0cc");
+      expect(r["--color-hi"]).toBe("#9ee198");
       expect(r["--color-on-hi"]).toBe("#0b2009");
     }
     expect(light["--color-link"]).toBe("#101a42");

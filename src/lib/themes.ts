@@ -1486,6 +1486,9 @@ export const EMAIL = {
  * the lit cell can be one colour on a dark ground (#8dde85 for Fairway).
  */
 
+/** The least contrast a card's lit cell and band ring may have against the card (a non-text edge). */
+export const CARD_EDGE_RATIO = 1.5;
+
 /** The card's roles for two presets on one ground. */
 export function cardRolesForPresets(
   accentPreset: ThemePreset,
@@ -1499,15 +1502,50 @@ export function cardRolesForPresets(
   const accentLight = themeScale(accentPreset, LIGHT_GROUND);
   const secondaryLight = themeScale(secondaryPreset, LIGHT_GROUND);
   const onBand = LIGHT_GROUND.onAccent;
+  // The lit cell's EDGE against the card is what the eye must find in sunlight: the spec's
+  // lightness (step 700, #9ee198 for Fairway: 1.52:1 on white, where 800 was 1.23) when it
+  // clears CARD_EDGE_RATIO, else the next deeper step for that hue only. The words
+  // (step 100) must still clear 7 on it, which the card's-roles sweep holds.
+  // The words are the second colour's darkest step, or the light ground's text where that is
+  // not dark enough on a bright hue; both bars must hold, so deeper steps are tried in turn.
+  // The spec's step first, then the same hue and saturation a point of lightness away at a time,
+  // nearest to the spec's 74% first (a blue hue is dark at 74% and needs to go lighter).
+  const candidates = [secondaryLight[700]];
+  for (let d = 0; d <= 44; d += 1) {
+    for (const l of d === 0 ? [74] : [74 - d, 74 + d]) {
+      if (l >= 30 && l <= 98) candidates.push(hslToHex(secondaryPreset.hue, secondaryPreset.saturation, l / 100));
+    }
+  }
+  const lit = candidates.map((hex) => {
+    const words = contrastRatio(secondaryLight[100], hex) >= 7 ? secondaryLight[100] : LIGHT_GROUND.text;
+    const ok = contrastRatio(hex, LIGHT_GROUND.surface) >= CARD_EDGE_RATIO && contrastRatio(words, hex) >= 7;
+    return { hex, words, ok };
+  });
+  const { hex: litCell, words: onHi } = lit.find((c) => c.ok) ?? lit[0];
+  // The band's ring: 18% of the band's words, raised in steps of 2 for a pale band until the ring
+  // keeps CARD_EDGE_RATIO against the dark card (the UI/UX Lead accepted 1.64 for Tiranga's 18%).
+  const band = accentLight[200];
+  const ringAt = (p: number) => {
+    const ch = (i: number) => {
+      const o = parseInt(onBand.slice(1 + i * 2, 3 + i * 2), 16);
+      const b = parseInt(band.slice(1 + i * 2, 3 + i * 2), 16);
+      return Math.round(o * (p / 100) + b * (1 - p / 100)).toString(16).padStart(2, "0");
+    };
+    return `#${ch(0)}${ch(1)}${ch(2)}`;
+  };
+  let bandLinePercent = 18;
+  while (bandLinePercent < 60 && contrastRatio(ringAt(bandLinePercent), DARK_GROUND.surface) < CARD_EDGE_RATIO) {
+    bandLinePercent += 2;
+  }
   return {
     "--color-band": accentLight[200],
     "--color-on-band": onBand,
     "--color-on-band-muted": `color-mix(in srgb, ${onBand} 85%, ${accentLight[200]})`,
-    "--color-band-line": `color-mix(in srgb, ${onBand} 18%, transparent)`,
+    "--color-band-line": `color-mix(in srgb, ${onBand} ${bandLinePercent}%, transparent)`,
     "--color-link": accent[200],
     "--color-ring": secondary[300],
-    "--color-hi": secondaryLight[800],
-    "--color-on-hi": secondaryLight[100],
+    "--color-hi": litCell,
+    "--color-on-hi": onHi,
   };
 }
 
