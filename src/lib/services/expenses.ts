@@ -2007,8 +2007,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
     // rather than into the outing total.
     const gn = await gameNets(eventId, stage.id);
     const nets = final ? gn.nets : [];
-    const settledSoFarCents =
-      !final && me ? gn.nassauNets.find((n) => n.playerId === me.id)?.netCents ?? 0 : 0;
+    const settledSoFarCents = 0;
 
     // The other side of that rule: a round with no result yet is exactly the
     // round a player wants their exposure for. Stakes only — see `stakeFor`,
