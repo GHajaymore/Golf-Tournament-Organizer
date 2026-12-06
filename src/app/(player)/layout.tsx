@@ -196,7 +196,10 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 12,
+          gap: 8,
+          // When the brand row and the controls cannot share a line, the controls drop to the next one instead of
+          // sliding under the lockup's code button ("nothing is covered", /me, 2026-12-06).
+          flexWrap: "wrap",
           // Pays back the top inset that viewportFit:"cover" opts into.
           padding: "calc(14px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 14px calc(16px + env(safe-area-inset-left, 0px))",
           borderBottom: "1px solid var(--color-divider)",
@@ -211,14 +214,14 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         {/* Brand on a tab root; a way back on anything deeper. Inside an
             installed PWA there is no browser chrome, so without this a
             sub-screen is a room with no door. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <div data-player-header-brand="" style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 184px", minWidth: 184 }}>
           <BackLink />
           <OrgBrand brand={brand} />
         </div>
         {/* The way back for someone who is both — an organizer who also plays
             should not have to sign out to run their own tournament. Rendered
             only for staff; a player has nothing to switch to. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div data-player-header-controls="" style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", minWidth: 0 }}>
           {ctx && (
           <Link
             href="/me/messages"

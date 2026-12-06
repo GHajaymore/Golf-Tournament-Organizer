@@ -243,14 +243,13 @@ test.describe("TourneyHQ's code dialog", () => {
   test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
   /**
-   * The glyph after TourneyHQ's name in the console's header opens the real code (2026-12-06). The fixture club is not
-   * white-label, so the button is there; of the two headers (sidebar, phone tab bar) only one is shown at a width.
-   * Read-only: opened, measured, closed. Its fuller walk is `e2e/tourneyhq-code.spec.ts`.
+   * The glyph after TourneyHQ's name on the PUBLIC board opens the real code (2026-12-06); the organizer's console has none
+   * (it has quiet words in its foot instead: `e2e/tourneyhq-code.spec.ts`). Read-only: opened, measured, closed.
    */
   test(`TourneyHQ's code ${FITS}`, async ({ page }) => {
-    await page.goto("/dashboard");
+    await page.goto(`/live/${data.shareToken}`);
     const button = page.locator("[data-tourneyhq-code-button]:visible").first();
-    await expect(button, "the console's header has not drawn TourneyHQ's code button").toBeVisible();
+    await expect(button, "the public board has not drawn TourneyHQ's code button").toBeVisible({ timeout: 30_000 });
     await button.click();
     const dialog = page.getByRole("dialog", { name: /powered by tourneyhq/i });
     await expect(dialog).toBeVisible();

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { OrgBrand, codeShows, type Brand } from "@/components/OrgBrand";
+import { TourneyHQCodeButton } from "@/components/TourneyHQCodeButton";
 import { readSource } from "./source";
 
 /**
@@ -56,8 +57,36 @@ describe("the code button", () => {
     expect(src).not.toMatch(/from\s+["']qrcode-generator["']/);
   });
 
+  it("the organizer's console never draws it: Sidebar and MobileTabBar switch it off, on every plan", () => {
+    for (const f of ["src/components/Sidebar.tsx", "src/components/MobileTabBar.tsx"]) {
+      expect(readSource(f), f).toMatch(/<OrgBrand[^>]*code={false}/);
+    }
+    // CONTROL: the player layout and the public board do not switch it off.
+    expect(readSource("src/app/(player)/layout.tsx")).not.toMatch(/<OrgBrand[^>]*code={false}/);
+  });
+
+  it("the console's foot says Powered by TourneyHQ in quiet words, and only where TourneyHQ's name stands", () => {
+    const side = readSource("src/components/Sidebar.tsx");
+    expect(side).toContain("codeShows(brand) && <TourneyHQCodeButton line />");
+    const markup = renderToStaticMarkup(createElement(TourneyHQCodeButton, { line: true }));
+    expect(markup).toContain("Powered by TourneyHQ");
+    // Not named like the glyph's button: the organizer's console has no element called "Show TourneyHQ's code".
+    expect(markup).not.toContain(BUTTON);
+    expect(markup).not.toContain("<svg");
+  });
+
   it("the public board hides it on the clubhouse screen only", () => {
     const board = readSource("src/components/PublicBoard.tsx");
     expect(board).toMatch(/<OrgBrand[^>]*code=\{!clubhouse\}/);
+  });
+});
+
+describe("the player header keeps the code button clear of the controls", () => {
+  const layout = readSource("src/app/(player)/layout.tsx");
+  it("wraps the controls under the brand instead of letting them slide over the button", () => {
+    expect(layout).toMatch(/flexWrap: "wrap"/);
+    // The brand side holds at least the lockup and the 48 px button, and does not shrink below it.
+    expect(layout).toMatch(/data-player-header-brand=""[^>]*minWidth: 184/);
+    expect(layout).toMatch(/data-player-header-controls=""[^>]*marginLeft: "auto"/);
   });
 });

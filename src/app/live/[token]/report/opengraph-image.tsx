@@ -5,6 +5,7 @@ import { reportCard } from "@/lib/domain/report-card";
 import { reportOpenToPublic } from "@/lib/domain/report-settings";
 import { Logo, LOGO_SIZE } from "@/components/Logo";
 import { SHARE_CARD } from "@/lib/themes";
+import { ShareCode, shareCodeDrawing } from "@/components/share-card-code";
 
 /**
  * THE REPORT'S OWN PREVIEW (2026-10-23). Until this file the report's link
@@ -82,6 +83,9 @@ export default async function Image({ params }: { params: Promise<{ token: strin
     );
   }
 
+  // TourneyHQ's code (2026-12-06): in the panel's bottom right, the footer line under it as its caption.
+  const codeDrawing = await shareCodeDrawing();
+
   return new ImageResponse(
     <div
       style={{
@@ -123,8 +127,8 @@ export default async function Image({ params }: { params: Promise<{ token: strin
         style={{
           display: "flex",
           flexDirection: "column",
-          marginTop: 34,
-          padding: "26px 32px",
+          marginTop: 28,
+          padding: "22px 32px",
           borderRadius: 18,
           background: SURFACE,
           flexGrow: 1,
@@ -155,21 +159,26 @@ export default async function Image({ params }: { params: Promise<{ token: strin
         >
           {card.names || "Results"}
         </div>
-        {card.figure ? (
-          <div style={{ display: "flex", color: TEXT, fontSize: 34, marginTop: 8 }}>{card.figure}</div>
-        ) : null}
-        {card.highlight ? (
-          <div
-            style={{
-              display: "flex",
-              color: MUTED,
-              fontSize: 26,
-              marginTop: 14,
-            }}
-          >
-            {card.highlight}
+        <div style={{ display: "flex", flexDirection: "row", gap: 32, alignItems: "flex-end" }}>
+          <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+            {card.figure ? (
+              <div style={{ display: "flex", color: TEXT, fontSize: 34, marginTop: 8 }}>{card.figure}</div>
+            ) : null}
+            {card.highlight ? (
+              <div
+                style={{
+                  display: "flex",
+                  color: MUTED,
+                  fontSize: 26,
+                  marginTop: 14,
+                }}
+              >
+                {card.highlight}
+              </div>
+            ) : null}
           </div>
-        ) : null}
+          <ShareCode drawing={codeDrawing} />
+        </div>
       </div>
 
       <div
@@ -180,7 +189,8 @@ export default async function Image({ params }: { params: Promise<{ token: strin
           gap: 10,
           borderTop: `1px solid ${DIVIDER}`,
           paddingTop: 14,
-          marginTop: 22,
+          paddingRight: 32,
+          marginTop: 16,
         }}
       >
         <Mark size={LOGO_SIZE.share} />

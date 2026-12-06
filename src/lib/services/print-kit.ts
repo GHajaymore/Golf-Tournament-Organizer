@@ -19,6 +19,8 @@ import { firstHoleOf, holeNumber, startHoleNumber } from "@/lib/domain/hole-numb
 import { formatDay, formatClock, formatDayAt } from "@/lib/domain/locale";
 import { formatAccessCode, roundCodeLink } from "@/lib/code-format";
 import { qrModules, qrPath, type QrDrawing, type QrEncoder } from "@/lib/qr";
+import { tourneyhqCodeUrl } from "@/lib/domain/tourneyhq-code";
+import { codeShows } from "@/components/OrgBrand";
 import { groupKeyForPlayers, groupsOfRound, matchGroupKey } from "@/lib/domain/play-groups";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { indexFigure } from "@/lib/domain/handicap-label";
@@ -275,6 +277,12 @@ export interface PrintKit {
   words: { cart: string; carts: string };
   cardsBy: CardsBy;
   signsBy: SignsBy;
+  /**
+   * TOURNEYHQ'S CODE FOR EVERY SCORECARD'S BOTTOM-LEFT CORNER (2026-12-06), drawn 15 mm: level H with the mark,
+   * the address `tourneyhqCodeUrl("card")` and nothing else, the same on every card. Null where the club's own
+   * logo leads (`codeShows`): there is no "Powered by" to follow.
+   */
+  homeCode: QrDrawing | null;
 }
 
 /**
@@ -314,7 +322,15 @@ const NO_KIT = (eventId: string): PrintKit => ({
   words: { cart: GOLF_TERMS.cart.us, carts: GOLF_TERMS.carts.us },
   cardsBy: "player",
   signsBy: "cart",
+  homeCode: null,
 });
+
+/** TourneyHQ's code for a printed card's corner, or none where the club's own mark leads. */
+async function homeCodeFor(brand: Awaited<ReturnType<typeof brandForEvent>>): Promise<QrDrawing | null> {
+  if (!codeShows(brand)) return null;
+  const encode = (await import("qrcode-generator")).default as unknown as QrEncoder;
+  return qrPath(qrModules(encode, tourneyhqCodeUrl("card"), { logo: true }), 4, { logo: true });
+}
 
 /** Pages are sealed with a fingerprint of everything drawn on them, the round's header included. */
 function seal<P extends Omit<KitPage, "fp">>(common: string, page: P): P & { fp: string } {
@@ -362,6 +378,7 @@ export async function printKit(
     words: { cart: golf.cart, carts: golf.carts },
     cardsBy,
     signsBy,
+    homeCode: await homeCodeFor(brand),
   };
   if (!stage) return kit;
 
