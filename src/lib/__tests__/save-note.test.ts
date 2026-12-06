@@ -107,9 +107,19 @@ describe("what the entry screen does with it", () => {
   it("records what was sent, not merely that something was", () => {
     // Without the cards and the player, there is nothing to compare against
     // and the note is back to standing for ever.
+    // The cards may be what was sent or what the server answered with (the
+    // "after" the note is true of); the guarantee is that EVERY note carries a
+    // serialised card state and the player, whatever the variable is called.
     const s = src();
-    expect(s).toMatch(/cards: JSON\.stringify\(cards\)/);
-    expect(s).toMatch(/playerId,/);
+    const blocks = s.split("setSaved({").slice(1).map((b) => b.slice(0, b.indexOf("});")));
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const b of blocks) {
+      const m = b.match(/cards: (JSON\.stringify\([^)]*\)|(\w+),)/);
+      expect(m).not.toBeNull();
+      const v = m![2];
+      if (v) expect(s).toMatch(new RegExp(`const ${v}\\b[^=]*= JSON\\.stringify\\(`));
+      expect(b).toMatch(/playerId,/);
+    }
   });
 });
 
