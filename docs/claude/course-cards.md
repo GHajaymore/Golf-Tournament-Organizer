@@ -86,3 +86,17 @@ through the app, by the owner:
 
 Tests: `catalogue-load.test.ts` (judgement), `catalogue-load.audit.test.ts` (real rows),
 `e2e/owner-catalogue-load.spec.ts` (the owner's press).
+
+## No stroke index, no strokes (B2, 5 Dec 2026)
+
+A directory card can arrive with pars and an all-zero stroke index (`cardProblems(..., allowMissingIndex)` keeps it on
+purpose: the pars are worth having). It is a card for GROSS scoring and not for strokes:
+
+- `needsStrokeIndex` (`domain/card-trust.ts`) is the one answer; `hasUsableIndex` (`lib/courses.ts`) asks it of a stored column.
+- `roundCardStatus` is `missing` for a net, both or Stableford round on it (`CardSource.hasIndex`, `indexedVenues`), so launch
+  stops; a gross round needs par only and stays ready. A net match with no index is refused in words by `match-from-cards.ts`.
+- `holeStrokesReceived` gives a stroke index of 0 (missing) no strokes (it used to read `0 <= PH % n` as true on every hole, so
+  a scratch player received 18) and refuses an index outside 1..holes (a non-integer or off the card) by throwing.
+- Test: `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`.
+- Still open (not this change): the pages that print stroke dots (`entry/page.tsx`, `play/page.tsx`) and `?? 18` per-hole
+  defaults (Brief B1), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
