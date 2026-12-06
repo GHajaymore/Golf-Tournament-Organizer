@@ -204,6 +204,10 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
       // which is shut once the tournament is completed and while the member is drawn); the press asks
       // `fieldRefusal(eventId, "withdraw")` itself. The member's card has no `FieldDoors` to take.
       "src/components/WithdrawButton.tsx": "offered only on `canWithdraw`, the one predicate the press also asks",
+      // WA-6 part 1: `setPlayerIndex` now asks `fieldRefusal(eventId, "index")`, so a press on a completed event is refused in
+      // Reopen words, shown by the editor. The rounds screen already draws no handicap block once completed. OWED (part 2,
+      // after the X1 trio): RoundHandicaps takes `doors.index` from its three callers and draws the box disabled; then delete this line.
+      "src/components/RoundHandicaps.tsx": "refusal said on the press; doors.index owed in WA-6 part 2",
     };
     const blind = [...reaching.entries()]
       .filter(([f]) => !(f in FIELD_EXEMPT))

@@ -1,0 +1,342 @@
+import { describe, expect, it } from "vitest";
+import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, stopFamilyOf, type EventNext } from "../event-next";
+import { tournamentStatus } from "../tournament-status";
+import { FAMILIES, FAMILY_FIXTURES } from "./tournament-facts-fixtures";
+import { ALL_CELLS, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
+
+/**
+ * `eventNext`, cell by cell: every phase of four families, the job's precedence, the entries hinge (GP-6),
+ * "Not used" after Publish (WA-41) and the finish (WA-10). Worked from the secretary's day (the Golf Product
+ * Lead's sequence, 6 Dec 2026), not from the code.
+ */
+const read = (c: Cell): EventNext => {
+  const n = eventNext({ status: c.status, facts: c.next, today: TODAY, day });
+  if (!n) throw new Error("no event home for " + c.family);
+  return n;
+};
+const at = (family: (typeof CELL_FAMILIES)[number], phase: (typeof CELL_PHASES)[number]) => {
+  const c = cellOf(family, phase);
+  if (!c) throw new Error(`no cell ${family} ${phase}`);
+  return { c, n: read(c) };
+};
+const stop = (n: EventNext, key: string) => n.stops.find((s) => s.key === key)!;
+
+describe("every phase says what it is", () => {
+  for (const c of ALL_CELLS) {
+    it(`${c.family} · ${c.phase}`, () => {
+      const n = read(c);
+      expect(n.phase).toBe(c.phase);
+      expect(n.phaseWord).toBe(PHASE_WORDS[c.phase]);
+    });
+  }
+
+  it("a casual round has no event home", () => {
+    const f = FAMILY_FIXTURES.casual();
+    expect(eventNext({ status: tournamentStatus(f), facts: cellOf("stroke", "ready")!.next, today: TODAY, day })).toBeNull();
+  });
+
+  it("every family but casual has stops, and casual has none", () => {
+    for (const fam of FAMILIES) expect(stopFamilyOf(fam) === null).toBe(fam === "casual");
+  });
+});
+
+describe("the order of a secretary's day (one table)", () => {
+  it("the tee times and the draw come before the one Publish press, which is the last set-up stop", () => {
+    for (const [family, order] of Object.entries(STOP_ORDER)) {
+      const setup = order.setup;
+      expect(setup[setup.length - 1], family).toBe("publish");
+      if (setup.includes("draw")) expect(setup.indexOf("draw"), family).toBeLessThan(setup.indexOf("publish"));
+      expect(setup.indexOf("entries"), family).toBeLessThan(setup.indexOf("publish"));
+      // Flights are made before the draw.
+      if (setup.includes("flights")) expect(setup.indexOf("flights"), family).toBeLessThan(setup.indexOf("draw"));
+    }
+  });
+
+  it("Winners & money comes after Make results final, and Complete is never a stop", () => {
+    for (const order of Object.values(STOP_ORDER)) {
+      expect(order.finish).toEqual(["final", "winners"]);
+    }
+    for (const c of ALL_CELLS) expect(read(c).stops.some((s) => /complete/i.test(s.key)), `${c.family} ${c.phase}`).toBe(false);
+  });
+
+  it("the drawn stops follow the table, group by group", () => {
+    const { n } = at("stroke", "ready");
+    expect(n.stops.filter((s) => s.group === "setup").map((s) => s.key)).toEqual(STOP_ORDER.medal.setup.map((k) => `setup-${k}`));
+    expect(at("teamCup", "ready").n.stops.some((s) => s.key === "setup-draw")).toBe(false);
+    // The machine asks a league for teams only when it needs them; a stop it does not ask is not drawn.
+    expect(at("league", "ready").n.stops.some((s) => s.key === "setup-teams")).toBe(false);
+  });
+
+  it("a room's label is the sidebar's name for it, never typed here", () => {
+    const { n } = at("stroke", "ready");
+    expect(stop(n, "setup-entries").label).toBe("Entries");
+  });
+});
+
+describe("the job: interrupts first, then the first stop not done", () => {
+  it("setting up: the entries' closing date is the hinge, and the draw waits for it (GP-6)", () => {
+    const { n } = at("stroke", "setting-up");
+    expect(n.job.key).toBe("waiting");
+    expect(n.job.text).toBe(`Entries close ${day("2026-11-10")} · nothing to do until then`);
+    expect(n.job.action).toBeNull();
+    expect(n.job.door).toEqual({ kind: "none" });
+    expect(n.stops[n.job.stop].key).toBe("setup-entries");
+    expect(stop(n, "setup-draw").state).toBe("todo");
+    expect(stop(n, "setup-draw").reason).toBe(`Waits for entries to close ${day("2026-11-10")}.`);
+  });
+
+  it("entries open with no closing date: the job is Close entries", () => {
+    const { c } = at("stroke", "setting-up");
+    const n = eventNext({ status: c.status, facts: { ...c.next, entries: { state: "open", closesOn: "" } }, today: TODAY, day })!;
+    expect(n.job.key).toBe("close-entries");
+    expect(n.job.action).toBe("Close entries");
+    expect(n.job.door).toEqual({ kind: "go", href: "/registration" });
+  });
+
+  it("never opened, with a field the secretary added: Entered by the secretary is Done", () => {
+    const { c } = at("stroke", "setting-up");
+    const n = eventNext({ status: c.status, facts: { ...c.next, entries: { state: "not-opened", closesOn: "" } }, today: TODAY, day })!;
+    expect(stop(n, "setup-entries").state).toBe("done");
+  });
+
+  it("ready: the one job is the Publish press, and the tee times are done before it", () => {
+    const { n } = at("stroke", "ready");
+    expect(n.job.key).toBe("publish");
+    expect(n.job.action).toBe(ACT_WORDS.publish);
+    expect(n.job.door).toEqual({ kind: "press", act: "publish" });
+    expect(stop(n, "setup-draw").state).toBe("done");
+    expect(stop(n, "setup-publish").state).toBe("now");
+    expect(n.now).toBe(n.job.stop);
+  });
+
+  it("a refused Publish keeps the machine's refusal word for word, with its way out", () => {
+    const { c } = at("stroke", "ready");
+    const refused = { ...c.status, nextAction: { ...c.status.nextAction!, enabled: false, disabledBecause: "A round has no course card.", wayOut: { says: "Open Rounds & formats", href: "/stages" } } };
+    const n = eventNext({ status: refused, facts: c.next, today: TODAY, day })!;
+    expect(n.job.enabled).toBe(false);
+    expect(n.job.refusal).toBe("A round has no course card.");
+    expect(n.job.wayOut).toEqual({ says: "Open Rounds & formats", href: "/stages" });
+  });
+
+  it("an approval waiting outranks every stop, and names Entries", () => {
+    const { c } = at("stroke", "ready");
+    const n = eventNext({ status: c.status, facts: { ...c.next, awaitingApproval: 2 }, today: TODAY, day })!;
+    expect(n.job.key).toBe("entries");
+    expect(n.job.interrupt).toBe(true);
+    expect(n.stops[n.job.stop].key).toBe("setup-entries");
+    expect(n.stops.filter((s) => s.state === "now")).toHaveLength(1);
+  });
+
+  it("a dispute outranks the cards it holds up", () => {
+    const { c } = at("stroke", "live");
+    const n = eventNext({ status: c.status, facts: { ...c.next, disputed: 1 }, today: TODAY, day })!;
+    expect(n.job.key).toBe("settle");
+    expect(n.job.action).toBe("Settle it");
+  });
+
+  it("live: Open score entry with the cards in, then Close Round 1 once every card is in", () => {
+    const { n } = at("stroke", "live");
+    expect(n.job.key).toBe("cards");
+    expect(n.job.text).toBe("Round 1 · 2 of 8 cards in");
+    expect(n.job.action).toBe("Open score entry");
+    const c = cellOf("stroke", "live")!;
+    const all = eventNext({ status: c.status, facts: { ...c.next, board: { ...c.next.board!, certified: 8 } }, today: TODAY, day })!;
+    expect(all.job.key).toBe("close");
+    expect(all.job.action).toBe(ACT_WORDS.closeRound("Round 1"));
+  });
+
+  it("play over: the job is Make results final, refused in place with the machine's words", () => {
+    const { n, c } = at("stroke", "play-over");
+    expect(n.job.key).toBe("final");
+    expect(n.job.action).toBe(ACT_WORDS.final);
+    expect(n.job.door).toEqual({ kind: "press", act: "final" });
+    const refused = { ...c.status, nextAction: { ...c.status.nextAction!, enabled: false, disabledBecause: "1 result is still waiting to be signed off." } };
+    const r = eventNext({ status: refused, facts: c.next, today: TODAY, day })!;
+    expect(r.job.refusal).toBe("1 result is still waiting to be signed off.");
+  });
+
+  it("exactly one stop is Now in every cell but the end, and none at the end", () => {
+    for (const c of ALL_CELLS) {
+      const n = read(c);
+      expect(n.stops.filter((s) => s.state === "now"), `${c.family} ${c.phase}`).toHaveLength(c.phase === "complete" ? 0 : 1);
+    }
+  });
+});
+
+describe("Upcoming lasts until the club's own day (A6)", () => {
+  it("published six days ahead is Upcoming, says when it tees off, and offers no Suspend play", () => {
+    for (const fam of CELL_FAMILIES) {
+      const { n } = at(fam, "upcoming");
+      expect(n.phase, fam).toBe("upcoming");
+      expect(n.playStopOffered, fam).toBe(false);
+      expect(n.phaseWord, fam).not.toMatch(/live/i);
+      expect(n.job.quiet, fam).toBe(true);
+      expect(n.job.action, fam).toBeNull();
+      expect(n.job.text, fam).toContain("nothing to do until then");
+    }
+  });
+
+  it("the same event is Live on its own day, in the club's calendar", () => {
+    const c = cellOf("stroke", "upcoming")!;
+    const sameDay = eventNext({ status: c.status, facts: c.next, today: c.next.rounds[0].day, day })!;
+    expect(sameDay.phase).toBe("live");
+    expect(sameDay.playStopOffered).toBe(true);
+    const dayBefore = eventNext({ status: c.status, facts: c.next, today: "2026-11-08", day })!;
+    expect(dayBefore.phase).toBe("upcoming");
+  });
+
+  it("a published sheet is not owed; an unpublished one is the job (the second write of Publish failed)", () => {
+    const c = cellOf("stroke", "upcoming")!;
+    const owed = eventNext({ status: c.status, facts: { ...c.next, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
+    expect(owed.job.key).toBe("tee-sheet");
+    expect(owed.job.action).toBe("Publish the tee sheet");
+  });
+
+  it("between rounds is not Live either, and Suspend play is not offered", () => {
+    for (const fam of ["stroke", "teamCup", "league"] as const) {
+      const { n } = at(fam, "between-rounds");
+      expect(n.phase, fam).toBe("between-rounds");
+      expect(n.playStopOffered, fam).toBe(false);
+    }
+  });
+
+  it("a suspended play keeps the way back", () => {
+    const c = cellOf("stroke", "live")!;
+    const n = eventNext({ status: { ...c.status, chip: "Live · Suspended" }, facts: c.next, today: TODAY, day })!;
+    expect(n.phaseWord).toBe("Live · Suspended");
+    expect(n.playStopOffered).toBe(true);
+  });
+});
+
+describe("Not used after Publish: optional stops never read To do under a lock (WA-41)", () => {
+  it("before Publish, Flights and Prizes are Optional; after it, Flights is Not used and Prizes stays open", () => {
+    const ready = at("stroke", "ready").n;
+    expect(stop(ready, "setup-flights").state).toBe("optional");
+    expect(stop(ready, "setup-prizes").state).toBe("optional");
+    const live = at("stroke", "upcoming").n;
+    expect(stop(live, "setup-flights").state).toBe("not-used");
+    expect(stop(live, "setup-prizes").state).toBe("optional");
+    expect(stop(live, "setup-prizes").reason).toBe("Optional · open until results are final.");
+  });
+
+  it("a flighted knockout keeps Flights as a REQUIRED stop before the draw", () => {
+    const f = FAMILY_FIXTURES.flightedKnockout();
+    const st = tournamentStatus(f);
+    const base = cellOf("knockout", "ready")!;
+    const n = eventNext({ status: st, facts: { ...base.next, rounds: base.next.rounds }, today: TODAY, day })!;
+    expect(stop(n, "setup-flights").required).toBe(true);
+    const keys = n.stops.map((s) => s.key);
+    expect(keys.indexOf("setup-flights")).toBeLessThan(keys.indexOf("setup-draw"));
+  });
+
+  it("Published without tee times reads Not used, not a stop left open", () => {
+    const c = cellOf("stroke", "upcoming")!;
+    const status = {
+      ...c.status,
+      rounds: c.status.rounds.map((r, i) => (i === 0 ? { ...r, needs: [{ key: "teeSheet" as const, missing: "has no tee times", consequence: "players cannot see when they start", holds: false, fix: "tee-sheet" as const }] } : r)),
+    };
+    const n = eventNext({ status, facts: c.next, today: TODAY, day })!;
+    expect(stop(n, "setup-draw").state).toBe("not-used");
+    expect(stop(n, "setup-draw").reason).toBe("Not used · published without tee times.");
+    // Required is fixed by the event’s shape: the denominator does not move at Publish.
+    expect(stop(n, "setup-draw").required).toBe(true);
+    expect(n.count.required).toBe(at("stroke", "upcoming").n.count.required);
+  });
+
+  it("no stop reads To do or Now while its own scope is locked, in any cell", () => {
+    for (const c of ALL_CELLS) {
+      const n = read(c);
+      for (const s of n.stops) {
+        if (s.group !== "setup") continue;
+        const scope = STOP_SCOPE[s.key.replace(/^setup-/, "") as keyof typeof STOP_SCOPE];
+        if (scope && c.status.locks[scope].locked) {
+          expect(["todo", "now", "optional"], `${c.family} ${c.phase} ${s.key}`).not.toContain(s.state);
+        }
+      }
+    }
+  });
+});
+
+describe("a flighted knockout’s Flights are done only when every entrant is in a flight", () => {
+  it("is not done with a player in no flight, and is done with all placed", () => {
+    const base = cellOf("knockout", "ready")!;
+    const status = tournamentStatus(FAMILY_FIXTURES.flightedKnockout());
+    const open = eventNext({ status, facts: { ...base.next, groups: 3, unplacedInFlights: 2 }, today: TODAY, day })!;
+    expect(stop(open, "setup-flights").state).not.toBe("done");
+    expect(stop(open, "setup-flights").required).toBe(true);
+    const placed = eventNext({ status, facts: { ...base.next, groups: 3, unplacedInFlights: 0 }, today: TODAY, day })!;
+    expect(stop(placed, "setup-flights").state).toBe("done");
+    const one = eventNext({ status, facts: { ...base.next, groups: 1, unplacedInFlights: 0 }, today: TODAY, day })!;
+    expect(stop(one, "setup-flights").state).not.toBe("done");
+  });
+
+  it("on a finished event a never-made OPTIONAL stop is Not used and a REQUIRED set-up stop reads Done", () => {
+    const c = cellOf("stroke", "complete")!;
+    const n = eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
+    expect(stop(n, "setup-flights").state).toBe("not-used");
+    expect(n.stops.filter((s) => s.group === "setup" && s.required).every((s) => s.state === "done")).toBe(true);
+    // Tees asked only while setting up: a published event is not held to them.
+    const tees = eventNext({ status: c.status, facts: { ...c.next, teesChosen: false }, today: TODAY, day })!;
+    expect(stop(tees, "setup-details").state).toBe("done");
+  });
+});
+
+describe("the count shows required and optional stops separately", () => {
+  it("Set up · 5 of 5 done · 2 optional, over exactly the stops drawn", () => {
+    const { n } = at("stroke", "ready");
+    expect(n.count).toEqual({ group: "setup", done: 4, required: 5, optional: 2 });
+    expect(countWords(n.count)).toBe("Set up · 4 of 5 done · 2 optional");
+  });
+
+  it("making a flight does not move the denominator", () => {
+    const base = at("stroke", "ready");
+    const flights = { ...base.c.status, setup: { ...base.c.status.setup, steps: base.c.status.setup.steps.map((s) => (s.key === "grouping" ? { ...s, done: true, optional: false } : s)) } };
+    const n = eventNext({ status: flights, facts: base.c.next, today: TODAY, day })!;
+    expect(n.count.required).toBe(base.n.count.required);
+    expect(n.count.optional).toBe(base.n.count.optional);
+  });
+});
+
+describe("the finish: Make results final -> Winners & money -> Complete (WA-10)", () => {
+  it("results final with a prize not awarded: the one open stop is Winners & money, and the job is Award prizes", () => {
+    const { n } = at("stroke", "results-final");
+    expect(n.phase).toBe("results-final");
+    expect(n.job.key).toBe("award");
+    expect(n.job.action).toBe(ACT_WORDS.award);
+    expect(n.job.door).toEqual({ kind: "go", href: "/money" });
+    expect(n.stops[n.now!].key).toBe("winners");
+  });
+
+  it("everything awarded: Complete is a state, with no Now, no press and every stop done or not used", () => {
+    for (const fam of CELL_FAMILIES) {
+      const { n } = at(fam, "complete");
+      expect(n.phase, fam).toBe("complete");
+      expect(n.now, fam).toBeNull();
+      expect(n.job.action, fam).toBeNull();
+      expect(n.job.door, fam).toEqual({ kind: "none" });
+      expect(n.stops.every((s) => s.state === "done" || s.state === "not-used"), fam).toBe(true);
+    }
+  });
+
+  it("with nothing offered, Winners & money is not drawn and the event is Complete at once", () => {
+    const c = cellOf("stroke", "complete")!;
+    const n = eventNext({ status: c.status, facts: { ...c.next, finish: { offered: false, placing: 0, placingAwarded: 0 } }, today: TODAY, day })!;
+    expect(n.stops.some((s) => s.key === "winners")).toBe(false);
+    expect(n.phase).toBe("complete");
+  });
+
+  it("the quiet share line is the complete phase's only job, inside its window", () => {
+    const c = cellOf("stroke", "complete")!;
+    const n = eventNext({ status: c.status, facts: { ...c.next, share: { text: "Results are ready to share", href: "/results" } }, today: TODAY, day })!;
+    expect(n.job.key).toBe("share");
+    expect(n.job.quiet).toBe(true);
+    expect(n.job.action).toBeNull();
+  });
+
+  it("the lock is said per part, never as one blanket", () => {
+    const live = at("stroke", "upcoming").n;
+    expect(live.lockLine).toMatch(/^Fixed: .*· Open: .*prizes until results are final/);
+    expect(live.lockLine).not.toMatch(/Setup locked/);
+    expect(at("stroke", "setting-up").n.lockLine).toBe("");
+  });
+});

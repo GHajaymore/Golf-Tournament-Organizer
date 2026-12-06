@@ -147,7 +147,7 @@ describe("the cards still to come, with the two answers", () => {
 });
 
 describe("a fixed course asks no Played at on Score entry, and the round's Tees stay", () => {
-  const tee = (id: string, name: string) => ({ id, courseId: "c1", name, courseRating: 70, slopeRating: 120, par: 72, rated: true });
+  const tee = (id: string, name: string) => ({ id, courseId: "c1", name, courseRating: 70, slopeRating: 120, par: 72, position: 0, rated: true });
   const carded = { name: "Bushwood", courseId: "c1", hasCard: true };
   const draw = (tees: ReturnType<typeof tee>[], pickersHere: boolean) =>
     renderToStaticMarkup(
