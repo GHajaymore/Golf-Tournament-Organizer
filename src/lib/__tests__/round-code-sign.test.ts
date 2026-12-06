@@ -149,6 +149,7 @@ describe("the encoder is in no screen's first download", () => {
       "src/components/SignUpPoster.tsx",
       "src/components/TourneyHQCodeButton.tsx",
       "src/components/print/PlayerLinkSlips.tsx",
+      "src/components/share-card-code.tsx",
       "src/lib/landing/demo-qr.ts",
       "src/lib/services/print-kit.ts",
     ]);
