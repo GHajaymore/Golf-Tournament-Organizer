@@ -9,10 +9,11 @@ import { markPng, asFile } from "./branding-fixture";
 
 /**
  * TWO CLUBS SIDE BY SIDE, SO ANYONE CAN SEE WHAT BRANDING DOES (Ajay: "see the real app for two clubs: one with a
- * dummy logo and branding, and one left blank").
+ * dummy logo and branding, and one left blank"), AND WHAT PLAN DECIDES (Ajay, 6 Dec 2026: "there should not be any
+ * club branding for the par membership").
  *
- *   branded   the secretary uploads an invented crest (a PNG made in this test) and the club has its own colour
- *   blank     nothing uploaded: the club takes the defaults
+ *   branded   a Birdie club: the secretary uploads an invented crest (a PNG made in this test) and the club has its own colour
+ *   par       a Par club (terms apply) that HOLDS a stored crest and a colour: nothing of the club shows, TourneyHQ's logo and colours do
  *
  * Each is read on the four places a club's look reaches — the organizer home (`/dashboard`), the public leaderboard
  * (`/live/<token>`), the player's screen (`/me`) and the printed scorecard (`/print?docs=cards`, desktop only: printing
@@ -88,7 +89,7 @@ async function oneClub(
   browser: Browser,
   baseURL: string | undefined,
   testInfo: TestInfo,
-  state: "branded" | "blank",
+  state: "branded" | "par",
   errors: string[],
 ): Promise<Look> {
   const project = testInfo.project.name;
@@ -96,7 +97,7 @@ async function oneClub(
   const device = testInfo.project.use;
   const look: Look = { accent: "", logo: false };
   try {
-    const club: Club = await makeClub(mark, { plan: "society" });
+    const club: Club = await makeClub(mark, state === "par" ? { plan: "free", planTermsApply: true } : { plan: "society" });
     const clubName = `${mark} Golf Society`;
     const { event, stages, players } = await makeEvent(club, "Spring Medal", { status: "live", stages: [{}], players: 4, event: { leaderboardVisibility: "public" } });
     const member = await memberSession(event.id, `${mark}-p0@example.invalid`, NAMES[0]);
@@ -140,6 +141,11 @@ async function oneClub(
     watchPageErrors(phone, errors, `${state} member`);
     watchPageErrors(world, errors, `${state} public`);
 
+    if (state === "par") {
+      // A crest and a colour the club saved before (or on a higher plan): KEPT, not shown. Light stays the club's own choice.
+      const stored = `data:image/png;base64,${markPng(64, 64, [138, 28, 74]).toString("base64")}`;
+      await prisma.organization.update({ where: { id: club.orgId }, data: { logoUrl: stored, themeKey: "custom", themeHex: "#8a1c4a", themeAppearance: "light" } });
+    }
     if (state === "branded") {
       await prisma.organization.update({ where: { id: club.orgId }, data: { themeKey: "custom", themeHex: "#8a1c4a", themeAppearance: "light" } });
       await desk.goto(`/organization?bust=${Date.now()}`);
@@ -160,25 +166,40 @@ async function oneClub(
     // ── the organizer home ───────────────────────────────────────────────
     const brand = await consoleBrand(desk);
     await expect(brand.locator("[data-brand]"), `${state}: TourneyHQ's wordmark is not in the console of a plan without white-label`).toHaveCount(1);
-    await expect(brand.getByText(clubName, { exact: true }).first(), `${state}: the club's name is not under TourneyHQ's`).toBeVisible();
-    if (state === "branded") await logoDrawn(brand, club.orgId, "branded organizer home");
-    else await expect(brand.locator('img[src^="/api/logo/"]'), "blank: a logo appeared on the console of a club that gave none").toHaveCount(0);
+    // The wordmark above is the wait: the console has drawn, so what follows is absence on a loaded page.
+    if (state === "branded") {
+      await expect(brand.getByText(clubName, { exact: true }).first(), "branded: the club's name is not under TourneyHQ's").toBeVisible();
+      await logoDrawn(brand, club.orgId, "branded organizer home");
+    } else {
+      await expect(brand.getByText(clubName, { exact: true }), "par: the console names the club").toHaveCount(0);
+      await expect(brand.locator('img[src^="/api/logo/"]'), "par: the console draws a crest the club's plan does not show").toHaveCount(0);
+    }
     look.accent = await accentOf(desk);
     await shoot(desk, state, "organizer-home", project);
 
     // ── the public leaderboard ───────────────────────────────────────────
     await world.goto(`/live/${event.shareToken}?bust=${Date.now()}`);
-    await expect(world.getByText(clubName, { exact: true }).first(), `${state}: the board does not name the club`).toBeVisible();
     await expect(world.locator("[data-brand]").first(), `${state}: TourneyHQ's wordmark is not on the board`).toBeVisible();
-    if (state === "branded") await logoDrawn(world, club.orgId, "branded public leaderboard");
-    else await expect(world.locator('img[src^="/api/logo/"]'), "blank: a logo appeared on the board of a club that gave none").toHaveCount(0);
+    if (state === "branded") {
+      await expect(world.getByText(clubName, { exact: true }).first(), "branded: the board does not name the club").toBeVisible();
+      await logoDrawn(world, club.orgId, "branded public leaderboard");
+    } else {
+      await expect(world.getByText("Spring Medal").first(), "par: the board never drew its event").toBeVisible();
+      await expect(world.getByText(clubName, { exact: true }), "par: the board names the club").toHaveCount(0);
+      await expect(world.locator('img[src^="/api/logo/"]'), "par: the board draws a crest the club's plan does not show").toHaveCount(0);
+    }
     await shoot(world, state, "public-leaderboard", project);
 
     // ── the player's screen ──────────────────────────────────────────────
     await phone.goto(`/me?bust=${Date.now()}`);
-    await expect(phone.getByText(clubName, { exact: true }).first(), `${state}: the player's screen does not name the club`).toBeVisible();
-    if (state === "branded") await logoDrawn(phone, club.orgId, "branded player screen");
-    else await expect(phone.locator('img[src^="/api/logo/"]'), "blank: a logo appeared on the player's screen of a club that gave none").toHaveCount(0);
+    if (state === "branded") {
+      await expect(phone.getByText(clubName, { exact: true }).first(), "branded: the player's screen does not name the club").toBeVisible();
+      await logoDrawn(phone, club.orgId, "branded player screen");
+    } else {
+      await expect(phone.locator("[data-brand]").first(), "par: the player's screen never drew TourneyHQ's wordmark").toBeVisible();
+      await expect(phone.getByText(clubName, { exact: true }), "par: the player's screen names the club").toHaveCount(0);
+      await expect(phone.locator('img[src^="/api/logo/"]'), "par: the player's screen draws a crest the club's plan does not show").toHaveCount(0);
+    }
     expect(await accentOf(phone), `${state}: the player's screen wears a different accent from the console`).toBe(look.accent);
     await shoot(phone, state, "player-screen", project);
 
@@ -194,12 +215,25 @@ async function oneClub(
         await expect(logo, "branded: the printed card has no crest").toBeAttached();
         await expect.poll(() => logo.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0), { message: "the printed crest is a broken image" }).toBe(true);
       } else {
-        await expect(card.locator(".pk-clubname").first(), "blank: the printed card does not fall back to the club's name").toContainText(clubName);
-        await expect(card.locator("img.pk-logo"), "blank: a logo is on a printed card of a club that gave none").toHaveCount(0);
+        await expect(card.locator(".pk-clubname"), "par: the printed card names the club").toHaveCount(0);
+        await expect(card.locator("img.pk-logo"), "par: a crest is on the printed card of a club whose plan does not show one").toHaveCount(0);
       }
       await shoot(desk, state, "printed-card", project);
     } else {
       test.info().annotations.push({ type: "not run", description: "the printed card is walked on the desktop only (printing is desk work)" });
+    }
+    if (state === "par") {
+      // The settings card is drawn locked, and a forced save is refused WHERE THE PRESS WAS, under Save.
+      await desk.goto(`/organization?bust=${Date.now()}`);
+      await expect(desk.getByRole("heading", { level: 1, name: /^Club settings$/ })).toBeVisible();
+      const panel = await openSettingsTab(desk, "Name & branding");
+      await expect(panel.getByTestId("club-logo-locked"), "par: the logo card does not say it is locked").toContainText("come with");
+      await expect(panel.getByRole("button", { name: /Replace image/ }), "par: the upload button is live").toBeDisabled();
+      await panel.getByRole("button", { name: /Remove/ }).click();
+      await panel.getByRole("textbox", { name: /Logo/ }).evaluate((el) => ((el as HTMLInputElement).disabled = false));
+      await panel.getByRole("textbox", { name: /Logo/ }).fill("https://example.invalid/forced.png");
+      await panel.getByRole("button", { name: /Save changes/ }).click();
+      await expect(panel.getByText(/needs Birdie or above/), "par: a forced logo save was not refused under Save").toBeVisible();
     }
     look.logo = state === "branded";
     return look;
@@ -214,12 +248,12 @@ async function oneClub(
   }
 }
 
-test("a branded club and a blank club, side by side: organizer home, public leaderboard, player screen, printed card", async ({ browser, baseURL }, testInfo) => {
+test("a Birdie club and a Par club, side by side: organizer home, public leaderboard, player screen, printed card", async ({ browser, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked on the desktop and the phone");
   const errors: string[] = [];
   const branded = await oneClub(browser, baseURL, testInfo, "branded", errors);
-  const blank = await oneClub(browser, baseURL, testInfo, "blank", errors);
-  expect(branded.accent, "the club's own colour did not reach the console: it wears the default accent").not.toBe(blank.accent);
-  expect([branded.logo, blank.logo]).toEqual([true, false]);
+  const par = await oneClub(browser, baseURL, testInfo, "par", errors);
+  expect(branded.accent, "the club's own colour did not reach the console: it wears the default accent").not.toBe(par.accent);
+  expect([branded.logo, par.logo]).toEqual([true, false]);
   expect(errors, errors.join("\n")).toEqual([]);
 });
