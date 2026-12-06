@@ -22,10 +22,12 @@ export interface DeadlineStatus {
 }
 
 import { formatDay, DEFAULT_LOCALE } from "./domain/locale";
+import { isYearInRange } from "./domain/round-dates";
 
 /** Whether a stored deadline is a date this can reason about. */
 export function isIsoDate(v: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(v.trim());
+  const s = v.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && isYearInRange(Number(s.slice(0, 4)));
 }
 
 /**
@@ -85,7 +87,7 @@ export function parseDeadlineIso(deadline: string): string {
   if (!m) return "";
   const month = MONTHS.findIndex((n) => n.toLowerCase() === m[1].toLowerCase());
   const day = Number(m[2]);
-  if (month < 0 || day < 1 || day > 31) return "";
+  if (month < 0 || day < 1 || day > 31 || !isYearInRange(Number(m[3]))) return "";
   return `${m[3]}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 

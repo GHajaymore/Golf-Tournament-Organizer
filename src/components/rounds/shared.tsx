@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "@/components/LazyPanel";
 import { countbackSegments } from "@/lib/domain/stroke-countback";
+import { isYearInRange } from "@/lib/domain/round-dates";
 
 
 
@@ -90,7 +91,8 @@ export const Launched = React.createContext(false);
 
 /** Whether a stored deadline is something a date input can display. */
 export function isIsoDate(v: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(v.trim());
+  const s = v.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && isYearInRange(Number(s.slice(0, 4)));
 }
 
 
