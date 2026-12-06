@@ -203,6 +203,15 @@ Player row in the app and allows exactly one to set tees.
   woman on the tournament's rating while the board had her on her own.
 - What was left out on purpose is in `docs/deferred-register.md`.
 
+- **The default set is the first by `position`, and every list of tees carries it** (WA-3, 2026-12-06).
+  With no tournament tee chosen `defaultTeeFor` takes the first rated set by `position`, then by name.
+  `TeeLike.position` is REQUIRED, and `ClubTee` (`clubCourses`, `eventCourses`) and `TeeView`
+  (`teeViewsOf`) carry it, so a list that drops it cannot compile. Until then those two lists dropped
+  it and named the alphabetically first set (Blue) while the board priced the first by position
+  (US Open): on a directory-imported course the strokes printed on cards were worked off one set and
+  the nets off another (in production from #639, 26 Sep). Held by `one-default-tee-for-board-card-and-print`
+  (unit and audit) and a cell in `matrix.test.ts`. Rounds already frozen keep the strokes they froze.
+
 ## Moved from CLAUDE.md (20 Nov 2026): Golf rules that have bitten
 
 - **Handicaps** (`docs/claude/handicaps-and-tees.md`): an allowance is taken of the EXACT course handicap and
