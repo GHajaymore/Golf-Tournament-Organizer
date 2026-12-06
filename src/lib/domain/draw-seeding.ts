@@ -38,8 +38,17 @@ export function drawsSeeded(input: {
   draws: ReadonlyArray<{ view: Pick<BracketView, "kind"> }>;
 }): boolean[] {
   const ordered = isStraightKnockout(input.stages) || qualifyingPlayed(input.stages, input.roundsWithResults);
-  const byLot = input.mode === "flights" && input.criterion === "random";
+  const byLot = drawnByLot(input.mode, input.criterion);
   return input.draws.map((d) => ordered && !byLot && !(input.mode === "plate" && d.view.kind === "consolation"));
+}
+
+/**
+ * WHETHER THE FLIGHTS WERE DRAWN BY LOT: divided "Evenly, at random". The order inside each flight is the lot's, so are the byes
+ * (the golf professional, 2026-10-23), and nothing about them may be called seeded. The one answer `drawsSeeded` and the
+ * Bracket's words both ask.
+ */
+export function drawnByLot(mode: BracketMode, criterion: string | null): boolean {
+  return mode === "flights" && criterion === "random";
 }
 
 /** Each draw with its answer attached — what the member-facing boards carry. */

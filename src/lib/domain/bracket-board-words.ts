@@ -33,6 +33,19 @@ export function levelAtTheLine(rows: ReadonlyArray<{ name: string; rank: number 
 }
 
 /**
+ * HOW A FLIGHT'S PLAYERS STAND, AND WHO GETS ITS BYES, for the staff note under a straight knockout in flights. Seeded flights
+ * (by handicap, by the club's flights, by qualifying) give their byes to the top seeds. Flights divided "Evenly, at random" are
+ * a draw by LOT: the order is the lot's and so are the byes (the golf professional, 2026-10-23,
+ * `an-unseeded-draw-gives-byes-by-lot.test.ts`), so the note never says "seeded" or "top seeds" under the heading "drawn by lot"
+ * (B150, gate of #1275).
+ */
+export function flightOrderWords(byLot: boolean): string {
+  return byLot
+    ? "Inside a flight the order is the lot's, so where a flight does not fill a draw of 4, 8, 16, 32, 64 or 128 the byes fall by lot too."
+    : "Inside a flight the players are seeded in order, and where a flight does not fill a draw of 4, 8, 16, 32, 64 or 128 its top seeds get byes.";
+}
+
+/**
  * THE RULES-CORRECT SENTENCE FOR STAFF (R11 gate, 30 Nov): the play-off for third is a match, and a match that is level after the
  * last hole is not halved, it goes on a hole at a time until one player wins (Rules of Golf, match play: a tied match is extended).
  * So the result staff enter is a winner, never "halved". Staff only: a player reads the golf, not the procedure, and the unit test
@@ -46,8 +59,8 @@ export interface ThirdPlaceFacts {
   pairing: { a: string; b: string } | null;
   /** The play-off is made as a match. */
   made: boolean;
-  /** Its state and winner, when it is made (`thirdPlaceCard`). */
-  card: { state: "to-play" | "under-way" | "decided"; winnerName: string; loserName: string } | null;
+  /** Its state, winner and margin (" 3&2", or ""), when it is made (`thirdPlaceCard`). */
+  card: { state: "to-play" | "under-way" | "decided"; winnerName: string; loserName: string; margin: string } | null;
 }
 
 /**
@@ -57,7 +70,8 @@ export interface ThirdPlaceFacts {
 export function thirdPlaceWords(f: ThirdPlaceFacts, who: { isStaff: boolean; makeOn: string }): { pairing: string; lines: string[] } {
   const pairing = f.pairing ? `${f.pairing.a} v ${f.pairing.b}` : "The two beaten semi-finalists";
   if (f.card?.state === "decided" && f.card.winnerName) {
-    return { pairing: `${f.card.winnerName} beat ${f.card.loserName}`, lines: [`Third: ${f.card.winnerName}.`] };
+    // "[Winner] beat [Loser] [margin]" (the Golf Pro, B150-D3b): the margin carries its own leading space, as a decided tie's does.
+    return { pairing: `${f.card.winnerName} beat ${f.card.loserName}${f.card.margin}`, lines: [`Third: ${f.card.winnerName}.`] };
   }
   if (!f.pairing) return { pairing, lines: ["They play off for third once both semi-finals have a winner."] };
   if (!who.isStaff) return { pairing, lines: [f.card?.state === "under-way" ? "Play-off for third, under way." : "Play-off for third, to be played."] };
