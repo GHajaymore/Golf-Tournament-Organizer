@@ -233,6 +233,16 @@ const KNOWN_DEAD: string[] = [
   // is held by #1144 (`setupSideFactsFor` is the live reader).
   "lib/domain/tournament-switcher.ts:playOverOf",
   "lib/services/tournament-facts.ts:setupFactsFor",
+  // Design C's building blocks (S0b, 6 Dec 2026): drawn by nothing until C1 wires the event home
+  // (and C2, C3 and C4 the rest). C1 takes each off this list as it renders it; the test below
+  // ("shrinks") refuses a stale line, so none can be forgotten.
+  "components/card/CardFacts.tsx:CardFacts",
+  "components/card/CardScroller.tsx:CardScroller",
+  "components/card/CardTotals.tsx:CardTotals",
+  "components/card/ClubBand.tsx:ClubBand",
+  "components/card/MarkKey.tsx:MarkKey",
+  "components/card/RuledCard.tsx:RuledCard",
+  "components/card/ScoreFigure.tsx:ScoreFigure",
 ];
 
 const dead: Dead[] = [];
