@@ -5,7 +5,8 @@ import type { Session } from "../auth";
 import { accessibleEvents } from "./access";
 import { organizationAccess } from "./org-access";
 import { loadEventState } from "./tournament";
-import { todayForEvent } from "./club-clock";
+import { todayForEvent, zoneOfEvent } from "./club-clock";
+import { clubToday } from "../domain/club-clock";
 import { formattingForEvent } from "./organization";
 import { awaitingApproval, parseDeadlineIso } from "../registration";
 import { tournamentJob, whatsNext, type ClubJob, type TournamentJob, type TournamentJobFacts } from "../domain/needs-you-now";
@@ -82,6 +83,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
       startOn: true,
       endOn: true,
       archivedAt: true,
+      completedAt: true,
       createdAt: true,
       guestEntryOpen: true,
       stages: { select: { type: true, closedAt: true, playedOn: true } },
@@ -105,7 +107,12 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
 
   // A finished tournament is waiting on nobody; nor is one in a lapsed club's archive.
   const running = events.filter((e) => !isFinished(e.status) && !e.archivedAt);
-  if (running.length === 0) return { jobs: [], mayAct, copyable, today };
+  // B32: but one completed lately is offered, once, to share its results (`resultsReadyJobs` keeps the window).
+  const zone = await zoneOfEvent(session.eventId);
+  const completed = events
+    .filter((e) => isFinished(e.status) && !e.archivedAt && e.completedAt)
+    .map((e) => ({ eventId: e.id, name: e.name, completedOn: clubToday(zone, e.completedAt!) }));
+  if (running.length === 0) return { jobs: whatsNext({ tournaments: [], today, locale: formatting.locale, completed }), mayAct, copyable, today };
 
   // Entries awaiting approval, by the rule Entries reads its list with.
   const entrants = await prisma.player.findMany({
@@ -169,7 +176,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
     tournaments.push(facts);
   }
 
-  return { jobs: whatsNext({ tournaments, today, locale: formatting.locale }), mayAct, copyable, today };
+  return { jobs: whatsNext({ tournaments, today, locale: formatting.locale, completed }), mayAct, copyable, today };
 }
 
 /**
