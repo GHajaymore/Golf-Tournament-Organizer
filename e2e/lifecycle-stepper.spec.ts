@@ -88,7 +88,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     d = await dashboard(page);
     await expect(d.current).toContainText("Tee sheet");
-    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes");
+    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes?stepper=1");
     await noCompleteButMore(page);
 
     // The sheet out: no button at all, only when it tees off.

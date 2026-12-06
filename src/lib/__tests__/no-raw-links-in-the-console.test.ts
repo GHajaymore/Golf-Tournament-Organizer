@@ -36,6 +36,13 @@ const HELD: Record<string, string> = {
   "src/components/StrokePlayEntry.tsx": "#1485",
 };
 
+/** Player and public screens that live in `src/components` but are never in the preview: their links stay `next/link`, so the card's bundle does not grow. */
+const PLAYER_SIDE: Record<string, string> = {
+  "src/components/PlayerCard.tsx": "the player's own card (/me/card): its links go to /rules and the player's report, not to a room",
+  "src/components/PublicBoard.tsx": "the public board (/live, /play/board): no console, no preview",
+  "src/components/CardTrustNote.tsx": "shared with the player's card; the console's caller (stages) passes `fix` already carrying the preview",
+};
+
 /** A `router.push` that leaves the console for a player's own door, with the reason. */
 const EXEMPT_PUSH: Record<string, string> = {
   "src/components/GuestEntryForm.tsx": "a guest with a link goes to /me, the player's room, which the preview does not draw",
@@ -77,7 +84,7 @@ function offenders(): { rule: string; file: string; line: number; text: string }
     const lines = readSource(file).split("\n");
     lines.forEach((text, i) => {
       const add = (rule: string) => found.push({ rule, file, line: i + 1, text: text.trim().slice(0, 120) });
-      if (RAW_LINK.test(text)) add("imports next/link");
+      if (RAW_LINK.test(text) && !PLAYER_SIDE[file]) add("imports next/link");
       if (RAW_ANCHOR.test(text)) add("raw <a href>");
       if (/\.tsx?$/.test(file) && file.includes("(app)") && !EXEMPT_REDIRECT[file] && RAW_REDIRECT.test(text)) add("raw redirect");
       if (RAW_PUSH.test(text) && !EXEMPT_PUSH[file]) add("raw router push");
