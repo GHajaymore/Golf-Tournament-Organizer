@@ -359,3 +359,12 @@ describe("F-1515-1: a side changed after its first card keeps its frozen figure"
     expect(at(r, [...B, "a4"])).toEqual([10, 15, 4, 18]);
   });
 });
+
+describe("F-1515-5: a Stableford round's figure for a side of four is the stroke-play one carried over", () => {
+  it("says so, rather than 'the Rules' figure', which Appendix C gives only to a Stableford pair", () => {
+    const round = { format: "Best Ball", type: STROKE, handicapAllowance: 0, allowanceWeights: [], scoringBasis: "stableford" };
+    const words = teamAllowanceWords(round, { sizes: [4, 2], countBest: 1, pinned: false })!;
+    expect(words).toContain("Sides of 4: 75%, the stroke-play figure");
+    expect(words).toContain("Sides of 2: 85%, the Rules' figure");
+  });
+});

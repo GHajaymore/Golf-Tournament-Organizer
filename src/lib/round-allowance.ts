@@ -2,7 +2,13 @@ import { findFormat, isManualFormat, needsTeams, sideSizeRange } from "./formats
 import { isHeadToHead, isIndividualStrokeRound } from "./stage-types";
 import { NO_PAR_STROKES, roundPlayingHandicap } from "./domain/handicap";
 import { committeeWeights } from "./domain/team";
-import { resolveRoundHandicap, roundParStrokesOf, type ResolvedRoundHandicap, type RoundHandicapRow } from "./domain/round-handicap";
+import {
+  resolveRoundHandicap,
+  roundFrozenBeforeSideAllowance,
+  roundParStrokesOf,
+  type ResolvedRoundHandicap,
+  type RoundHandicapRow,
+} from "./domain/round-handicap";
 
 /** Appendix C: four-ball stroke play. The format's own figure, 90, is four-ball match play. */
 export const FOUR_BALL_STROKE_PLAY = 85;
@@ -161,6 +167,65 @@ export function bestBallSideAllowances(
     for (const m of side) out.set(m.playerId, pct);
   }
   return out;
+}
+
+/** A player's frozen row, as far as the allowance is concerned. */
+type FrozenAllowanceRow = { frozen?: number | null; frozenAllowance?: number | null };
+
+const frozenFigure = (row: FrozenAllowanceRow | null | undefined): number | null =>
+  row && typeof row.frozen === "number" && typeof row.frozenAllowance === "number" && row.frozenAllowance > 0
+    ? row.frozenAllowance
+    : null;
+
+/**
+ * EACH PLAYER'S FIGURE IN A BEST BALL ROUND — the one rule the loader asks (`roundHandicapRows`), in this order
+ * (Golf Pro ruling golfpro-f1515-1, 6 Dec 2026):
+ *
+ *   0. a committee's flat figure (`Stage.handicapAllowance > 0`) wins over all of this. It is asked by
+ *      `allowanceForBall`, where the round is priced, because a screen may preview a figure of its own;
+ *   1. a FROZEN row's `frozenAllowance`: what the side started at. The allowance is a term of the
+ *      competition, fixed by the shape the side began in, so a partner removed, a move or a substitute
+ *      never re-prices anybody (`joinerFrozenAllowance` writes a joiner's);
+ *   2. a round frozen before that was written down (`roundFrozenBeforeSideAllowance`): the old 85/90,
+ *      for every side and every player in it;
+ *   3. a round with no card: the side's figure for its shape as drawn now (`bestBallSideAllowances`).
+ *
+ * Empty for any other format, whose players take the round's own recommendation.
+ */
+export function sideAllowancesFor(
+  round: { format: string; type: string | null | undefined; countBest: number },
+  sides: ReadonlyArray<ReadonlyArray<{ playerId: string; withdrawn: boolean }>>,
+  rows: ReadonlyMap<string, FrozenAllowanceRow>,
+): Map<string, number> {
+  const out = bestBallSideAllowances(round, sides, roundFrozenBeforeSideAllowance(rows.values()));
+  for (const playerId of out.keys()) {
+    const stored = frozenFigure(rows.get(playerId));
+    if (stored !== null) out.set(playerId, stored);
+  }
+  return out;
+}
+
+/**
+ * THE FIGURE TO WRITE FOR A PLAYER WHO JOINS A SIDE IN A ROUND ALREADY UNDER WAY — moved from another side,
+ * a substitute, a late add (golfpro-f1515-1 (1b, 1c)). One side, one figure: the RECEIVING side's frozen
+ * figure, never one the joiner carried from elsewhere and never the side's new live shape. Null in a round
+ * frozen before the per-side figure (`pinned`), so the joiner reads the same pin as his partners. Only a
+ * side with nobody frozen on it (a side made up under the correction) takes the figure for its shape.
+ *
+ * `others` are the side's other members' rows; `sizeAfter` the side's size with the joiner on it.
+ */
+export function joinerFrozenAllowance(
+  round: { format: string; type: string | null | undefined; countBest: number },
+  others: ReadonlyArray<FrozenAllowanceRow | null | undefined>,
+  pinned: boolean,
+  sizeAfter: number,
+): number | null {
+  if (pinned) return null;
+  for (const row of others) {
+    const stored = frozenFigure(row);
+    if (stored !== null) return stored;
+  }
+  return bestBallAllowance(sizeAfter, round.countBest, isHeadToHead(round.type ?? "")).pct;
 }
 
 /**
@@ -408,7 +473,7 @@ export function playsOffWords(figures: ReadonlyArray<number | null | undefined>)
  * false for some of them (S7).
  */
 export function teamAllowanceWords(
-  s: { format: string; type: string; handicapAllowance: number; allowanceWeights: number[] },
+  s: { format: string; type: string; handicapAllowance: number; allowanceWeights: number[]; scoringBasis?: string },
   bestBall: { sizes: readonly number[]; countBest: number; pinned: boolean } | null,
 ): string | null {
   if (!needsTeams(s.format)) return null;
@@ -420,10 +485,15 @@ export function teamAllowanceWords(
       const pct = headToHead ? BEST_BALL_BEFORE_PER_SIDE.match : BEST_BALL_BEFORE_PER_SIDE.stroke;
       return `${pct}% of each player's handicap, the figure the round began at.`;
     }
+    const stableford = /stableford/i.test(s.scoringBasis ?? "") || /stableford/i.test(s.format);
     const sizes = [...new Set(perSide.sizes)].sort((a, b) => a - b);
     const parts = sizes.map((n) => {
       const { pct, rules } = bestBallAllowance(n, perSide.countBest, headToHead);
-      return `Sides of ${n}: ${pct}%, ${rules ? "the Rules' figure" : "club convention"}.`;
+      // Appendix C has Stableford rows only for the individual and the four-ball; for any other shape a
+      // Stableford round carries the stroke-play figure over (golfpro-s7 (e)), and says so (F-1515-5).
+      const carried = stableford && !(n === 2 && Math.min(Math.max(1, perSide.countBest), n) === 1);
+      const whose = !rules ? "club convention" : carried ? "the stroke-play figure" : "the Rules' figure";
+      return `Sides of ${n}: ${pct}%, ${whose}.`;
     });
     return `Of each player's handicap. ${parts.join(" ")}`;
   }

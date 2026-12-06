@@ -14,7 +14,7 @@ import {
 } from "../domain/round-handicap";
 import { roundFrozenBeforeSideAllowance } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
-import { bestBallSideAllowances, effectiveCountBest, recommendedAllowance } from "../round-allowance";
+import { effectiveCountBest, joinerFrozenAllowance, recommendedAllowance, sideAllowancesFor } from "../round-allowance";
 
 /**
  * A BEST BALL ROUND'S SIDES AS DRAWN — every member, withdrawn or not (S7).
@@ -36,23 +36,26 @@ async function drawnSidesOf(eventId: string, stageId: string): Promise<{ playerI
 /** What a round needs to say per side: its format, kind and count. */
 type SideRound = { format: string; type: string; countBest: number };
 
+/** A round's `RoundHandicap` rows, as far as its allowance is concerned. */
+type AllowanceRow = { playerId: string; frozen: number | null; frozenAllowance: number | null };
+
 /**
- * EACH PLAYER'S RECOMMENDED FIGURE IN A ROUND THAT WORKS IT PER SIDE (Best Ball),
- * from the sides as drawn — or the figure the round began at, for every side,
- * when it froze before the figure was written down with it. Empty for any other
- * format. `rows` are the round's `RoundHandicap` rows.
+ * EACH PLAYER'S FIGURE IN A ROUND THAT WORKS IT PER SIDE (Best Ball): the one
+ * loader, asking the one rule (`sideAllowancesFor`) — a frozen row's stored
+ * figure, then the old 85/90 pin, then the side's live shape. Empty for any other
+ * format. A committee's flat figure wins over all of it, where the ball is priced.
  */
 async function sideAllowancesOf(
   eventId: string,
   stageId: string,
   round: SideRound,
-  rows: Iterable<{ frozen: number | null; frozenAllowance: number | null }>,
+  rows: readonly AllowanceRow[],
 ): Promise<Map<string, number>> {
   if (findFormat(round.format).name !== "Best Ball") return new Map();
-  return bestBallSideAllowances(
+  return sideAllowancesFor(
     { format: round.format, type: round.type, countBest: effectiveCountBest(round.format, round.countBest) },
     await drawnSidesOf(eventId, stageId),
-    roundFrozenBeforeSideAllowance(rows),
+    new Map(rows.map((r) => [r.playerId, r])),
   );
 }
 
@@ -76,32 +79,97 @@ export async function bestBallSheetFacts(
 }
 
 /**
- * THE ALLOWANCE TO WRITE BESIDE A FROZEN HANDICAP (`RoundHandicap.frozenAllowance`):
- * each player's recommended figure as the round stands — their side's for Best
- * Ball, else the round's recommendation. All null when the round already froze
- * without one, so a player frozen into it later keeps it one round.
+ * THE ALLOWANCE TO WRITE BESIDE A FROZEN HANDICAP (`RoundHandicap.frozenAllowance`).
+ * For Best Ball, each player's side's figure as a JOINER takes it
+ * (`joinerFrozenAllowance`): the figure a partner already froze at, else the
+ * side's shape — so at the first card every side freezes at its shape, and a
+ * player frozen later joins his side's figure. For any other format, the round's
+ * recommendation. All null when the round already froze without one, so a player
+ * frozen into it later keeps it one round.
  */
 async function allowancesToFreeze(
   eventId: string,
   stageId: string,
   round: SideRound,
-  rows: Iterable<{ frozen: number | null; frozenAllowance: number | null }>,
+  rows: readonly AllowanceRow[],
 ): Promise<(playerId: string) => number | null> {
-  const list = [...rows];
-  if (roundFrozenBeforeSideAllowance(list)) return () => null;
-  const sides = await sideAllowancesOf(eventId, stageId, round, []);
+  if (roundFrozenBeforeSideAllowance(rows)) return () => null;
   const fallback = recommendedAllowance(round.format, round.type);
-  return (playerId) => sides.get(playerId) ?? fallback;
+  if (findFormat(round.format).name !== "Best Ball") return () => fallback;
+  const sides = await drawnSidesOf(eventId, stageId);
+  const byPlayer = new Map(rows.map((r) => [r.playerId, r]));
+  const counted = { format: round.format, type: round.type, countBest: effectiveCountBest(round.format, round.countBest) };
+  return (playerId) => {
+    const side = sides.find((s) => s.some((m) => m.playerId === playerId));
+    if (!side) return fallback;
+    const others = side.filter((m) => m.playerId !== playerId).map((m) => byPlayer.get(m.playerId));
+    return joinerFrozenAllowance(counted, others, false, side.length);
+  };
 }
 
 /** The figure to freeze for one player (the committee's correction writes one row). */
 export async function allowanceToFreezeFor(eventId: string, stageId: string, playerId: string): Promise<number | null> {
   const [stage, rows] = await Promise.all([
     prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, type: true, countBest: true } }),
-    prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { frozen: true, frozenAllowance: true } }),
+    prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
   ]);
   if (!stage) return null;
   return (await allowancesToFreeze(eventId, stageId, stage, rows))(playerId);
+}
+
+/**
+ * A PLAYER HAS JOINED A SIDE — moved from another, a substitute, a late add — in a
+ * round already under way (Golf Pro ruling golfpro-f1515-1). He joins at the
+ * RECEIVING side's frozen figure, written on his row, so one side holds one figure
+ * and nobody already on it is re-priced. A withdrawal or a removal writes nothing:
+ * the partners keep the figure they froze at.
+ *
+ * For every Best Ball round the side plays in that has a frozen row; a round with
+ * no card yet is priced from its live shape and needs nothing. The joiner is frozen
+ * first if he was not (the freeze the next card would make), then given the side's
+ * figure. Returns how many rounds were written.
+ */
+export async function joinerTakesSideFigure(eventId: string, teamId: string, playerId: string): Promise<number> {
+  const team = await prisma.team.findFirst({ where: { id: teamId, eventId }, select: { stageId: true } });
+  if (!team) return 0;
+  // A round's own side, or a tournament-wide side in every round that has no sides of its own
+  // (the choice `drawnSidesOf` and `teamsForStage` make).
+  const ownSides = team.stageId
+    ? []
+    : (await prisma.team.findMany({ where: { eventId, stageId: { not: null } }, select: { stageId: true } })).map((t) => t.stageId);
+  const stages = (
+    await prisma.stage.findMany({
+      where: team.stageId ? { id: team.stageId, eventId } : { eventId },
+      select: { id: true, format: true, type: true, countBest: true },
+    })
+  ).filter((s) => !ownSides.includes(s.id));
+  let written = 0;
+  for (const stage of stages) {
+    if (findFormat(stage.format).name !== "Best Ball") continue;
+    const before = await prisma.roundHandicap.findMany({
+      where: { eventId, stageId: stage.id },
+      select: { playerId: true, frozen: true, frozenAllowance: true },
+    });
+    if (!before.some((r) => typeof r.frozen === "number")) continue;
+    const pinned = roundFrozenBeforeSideAllowance(before);
+    if ((before.find((r) => r.playerId === playerId)?.frozen ?? null) === null) await freezeRoundHandicaps(eventId, stage.id);
+    const side = (await drawnSidesOf(eventId, stage.id)).find((s) => s.some((m) => m.playerId === playerId));
+    if (!side) continue;
+    const byPlayer = new Map(before.map((r) => [r.playerId, r]));
+    const others = side.filter((m) => m.playerId !== playerId).map((m) => byPlayer.get(m.playerId));
+    const figure = joinerFrozenAllowance(
+      { format: stage.format, type: stage.type, countBest: effectiveCountBest(stage.format, stage.countBest) },
+      others,
+      pinned,
+      side.length,
+    );
+    await prisma.roundHandicap.updateMany({
+      where: { eventId, stageId: stage.id, playerId, frozen: { not: null } },
+      data: { frozenAllowance: figure },
+    });
+    written += 1;
+  }
+  return written;
 }
 
 /**

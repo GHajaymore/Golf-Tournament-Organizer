@@ -99,7 +99,12 @@ club convention until Ajay rules. The size is the side AS DRAWN (a withdrawn par
 prices a ball through `playingHandicapPartsInRound` gets it; a committee's own figure still wins for every
 side. A round frozen before `RoundHandicap.frozenAllowance` existed (a frozen row with none —
 `roundFrozenBeforeSideAllowance`, no date) keeps 85 (90) for every side, and a player frozen into it later
-is frozen the old way too.
+is frozen the old way too. **A side keeps the figure it froze at** (F-1515-1, Golf Pro ruling 6 Dec): the
+order is the committee's flat figure, then a frozen row's `frozenAllowance`, then the old pin, then the live
+shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a removal re-prices nobody; a
+player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
+`addTeamMember`). Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
+"Re-work this side's allowance", by 10 Dec).
 
 **And the table is read against the SOURCE each time, not against the test that says it was.**
 `handicap-allowances.test.ts` held the scrambles to being "a club convention, not a published

@@ -8,6 +8,7 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
 import { roundTakesAllowance } from "@/lib/round-allowance";
+import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
@@ -253,6 +254,9 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
   await prisma.teamMember.create({
     data: { teamId, playerId, position: (maxPos._max.position ?? -1) + 1 },
   });
+  // In a Best Ball round already under way the joiner — moved, substituted or added late — plays at
+  // THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling golfpro-f1515-1).
+  await joinerTakesSideFigure(eventId, teamId, playerId);
   await refresh();
   return { ok: true };
 }

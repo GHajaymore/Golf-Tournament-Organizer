@@ -2886,10 +2886,12 @@ model RoundHandicap {
    * Null on a round frozen before this column existed. Such a Best Ball round
    * was played at 85% (90% in a match) whatever its sides, and keeps it —
    * the whole round, every side (`roundFrozenBeforeSideAllowance`): a round
-   * already played is not re-priced by a change of recommendation. A round
-   * frozen WITH it is priced per side, from its sides as drawn and its count
-   * (both locked once it is under way); the figure here is the record of what
-   * that came to at the freeze.
+   * already played is not re-priced by a change of recommendation. On a
+   * frozen row the figure here IS what the ball plays at (after a committee's
+   * flat figure): the side keeps the shape it started in, so a removal,
+   * withdrawal or move re-prices nobody, and a player who joins a side is
+   * written the receiving side's figure (`joinerTakesSideFigure`; Golf Pro
+   * ruling golfpro-f1515-1).
    */
   frozenAllowance Int?
 

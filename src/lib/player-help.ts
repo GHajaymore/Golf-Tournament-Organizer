@@ -194,6 +194,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "In a four-ball the board lists each player's own playing handicap.",
       "In Best Ball your allowance depends on your side.",
       "It is set by side size and how many scores count.",
+      "Your side's allowance is set when its first card comes in.",
       "No handicap index? The {organizer} gives you strokes for net play.",
       "Until then you are scored as a scratch golfer (index 0).",
       "Ask them before your net score is final.",
