@@ -34,6 +34,7 @@ const RUN_BY_A_PERSON_OR_CI = new Set([
   "count-unlocked-events.mjs",
   "export-catalogue.ts",
   "import-course-catalog.ts",
+  "load/seed-guard.mjs",
   "load/seed-shotgun.mjs",
   "load-board.mjs",
   "look-at-screens.mjs",

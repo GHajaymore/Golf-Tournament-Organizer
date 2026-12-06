@@ -37,7 +37,14 @@ import { readSource } from "./source";
 const SIDE = 777;
 const PARS = Array(18).fill(4);
 const SI = Array.from({ length: 18 }, (_, i) => i + 1);
-const textOf = (html: string) => html.replace(/<[^>]*>/g, "");
+const textOf = (html: string) => {
+  let out = html;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<[^>]*>/g, "");
+  }
+  return out;
+};
 
 const formatOf = (name: string, sharesOneCard: boolean) => ({
   name, desc: "", min: 2, max: 2, sharesOneCard, allowance: 85, recommendedAllowance: 85,
