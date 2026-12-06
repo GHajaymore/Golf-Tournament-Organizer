@@ -763,7 +763,8 @@ export function ThemePicker({
             onClick={() => {
               // Where a NEW club starts — colours and appearance both. The
               // fallback theme's appearance is Dark, which no new club is on.
-              setDraft({ ...DEFAULT_CLUB_THEME, appearance: colourLocked ? draft.appearance : NEW_CLUB_APPEARANCE });
+              if (colourLocked) setDraft({ ...DEFAULT_CLUB_THEME, appearance: draft.appearance });
+              else setDraft({ ...DEFAULT_CLUB_THEME, appearance: NEW_CLUB_APPEARANCE });
               setAccentHexDraft("#138808");
               setSecondaryHexDraft("#138808");
               setSaved(false);

@@ -28,8 +28,11 @@ describe("only Albatross hides TourneyHQ", () => {
     expect(!planFor("zz-nonsense").features.whiteLabel).toBe(true);
   });
 
-  it("the screen and the email both read the same flag", () => {
-    expect(readSource("src/lib/services/organization.ts")).toMatch(/showAttribution:\s*!planFor\([^)]*\)\.features\.whiteLabel/);
-    expect(readSource("src/lib/services/email-brand.ts")).toMatch(/whiteLabel:\s*planFor\([^)]*\)\.features\.whiteLabel/);
+  it("the screen and the email both read the same answer: clubLook, never the flag themselves", () => {
+    // Was pinned to each file reading `planFor(...).features.whiteLabel` itself, which ignored a club's
+    // overrides and grandfathering. Now ONE resolver decides (`club-look-is-the-one-reader.test.ts`).
+    expect(readSource("src/lib/domain/club-look.ts")).toMatch(/featureAllowed\([^)]*"whiteLabel"/);
+    expect(readSource("src/lib/services/email-brand.ts")).toMatch(/whiteLabel:\s*look\.mode === "club"/);
+    expect(readSource("src/lib/services/organization.ts")).toMatch(/clubLookForEvent/);
   });
 });

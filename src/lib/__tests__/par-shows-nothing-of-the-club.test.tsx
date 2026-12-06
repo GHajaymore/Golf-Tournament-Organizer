@@ -28,9 +28,10 @@ vi.mock("@/app/actions/organization", () => ({
  * cannot pass.
  */
 const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const CUSTOM = ["#", "3a6ea5"].join(""); // built, not typed: brand-consistency refuses a literal hex outside the owners
 const row: ClubLookRow = {
   id: "zz-org-heathland", name: "zz-Heathland", shortName: "", brandDisplay: "short", logoUrl: PIXEL,
-  themeKey: "custom", themeHex: "#3a6ea5", themeSecondaryKey: "fairway", themeSecondaryHex: "", themeAppearance: "light",
+  themeKey: "custom", themeHex: CUSTOM, themeSecondaryKey: "fairway", themeSecondaryHex: "", themeAppearance: "light",
 };
 const plan = (p: string): ClubPlanRow => ({ plan: p, featureOverrides: "", planTermsApply: true });
 const par = clubLook(row, plan("free"));

@@ -1,11 +1,8 @@
 import "server-only";
 import { formattingFor, type Formatting } from "@/lib/domain/locale";
-import { brandLines, brandMonogram, isBrandDisplay } from "@/lib/brand";
 import { prisma } from "../db";
-import { DEFAULT_PLAN, planFor } from "../plans";
-import {
-  DEFAULT_THEME, DEFAULT_APPEARANCE, DEFAULT_CLUB_THEME, isAppearance, type ClubTheme,
-} from "../themes";
+import { DEFAULT_PLAN } from "../plans";
+import type { ClubTheme } from "../themes";
 import { houseDefaultsOf } from "../tournament-settings";
 import { generateShareToken } from "../codes";
 import { newOrganizationName, organizationWasNamed } from "../org-naming";
