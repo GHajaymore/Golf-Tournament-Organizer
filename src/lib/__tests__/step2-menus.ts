@@ -1,7 +1,7 @@
 import { navForRole, type NavItem, type NavSection } from "../nav";
-import { lifecycleTrack, type LifecycleTrack } from "../domain/lifecycle-track";
-import { tournamentJob } from "../domain/needs-you-now";
-import { tournamentStatus, type Family, type TournamentFacts } from "../domain/tournament-status";
+import type { LifecycleTrack } from "../domain/lifecycle-track";
+import { trackOfFacts } from "../domain/__tests__/track-fixtures";
+import type { Family, TournamentFacts } from "../domain/tournament-status";
 import { FAMILIES, FAMILY_FIXTURES, completed, launched, playedOut } from "../domain/__tests__/tournament-facts-fixtures";
 import { DEFAULT_SETTINGS, type TournamentSettings } from "../tournament-settings";
 import type { Role } from "../roles";
@@ -19,16 +19,8 @@ import type { Role } from "../roles";
  * Every name is invented.
  */
 
-const TODAY = "2026-11-20";
-
 function trackOf(f: TournamentFacts): LifecycleTrack {
-  const status = tournamentStatus(f);
-  const job = tournamentJob(
-    { eventId: "e1", name: "zz-menu Quillstone Autumn Medal", awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, startOn: f.startOn, endOn: f.endOn, status },
-    TODAY,
-    (iso: string) => iso,
-  );
-  const track = lifecycleTrack(status, job);
+  const track = trackOfFacts(f);
   if (!track) throw new Error("a tournament that is not a casual round has a track");
   return track;
 }
@@ -47,7 +39,7 @@ const SETTINGS: Array<[string, TournamentSettings | undefined]> = [
   ["blind", { ...DEFAULT_SETTINGS, leaderboardVisibility: "staff", scoreEntryBy: "players" }],
   ["staff-scored", { ...DEFAULT_SETTINGS, leaderboardVisibility: "participants", scoreEntryBy: "staff" }],
 ];
-const FLAGS = ["hasTeamRound", "hasKnockout", "hasCup", "isLeague", "isPlayerToo", "isMatch"] as const;
+const FLAGS = ["hasTeamRound", "hasKnockout", "hasCup", "hasWeeks", "isPlayerToo", "isMatch"] as const;
 /** Every combination of the six facts that show, hide or rename a screen: 64 shapes. */
 const SHAPES = Array.from({ length: 1 << FLAGS.length }, (_, n) => Object.fromEntries(FLAGS.map((f, i) => [f, (n & (1 << i)) !== 0])));
 const EVERYTHING = Object.fromEntries(FLAGS.filter((f) => f !== "isMatch").map((f) => [f, true]));

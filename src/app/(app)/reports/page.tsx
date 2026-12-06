@@ -1,6 +1,6 @@
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
 import { hasKnockoutStage } from "@/lib/stage-types";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { contestBoard } from "@/lib/services/contest-board";
 import { loadEventState, resultsSheetRows, withBoardRound } from "@/lib/services/tournament";

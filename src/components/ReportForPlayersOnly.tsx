@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { REPORT_CSS } from "@/lib/report/report-styles";
 import { REPORT_SHARED_WITH_PLAYERS } from "@/lib/domain/report-settings";
 

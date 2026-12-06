@@ -1,7 +1,7 @@
 "use client";
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { createEvent, cloneEvent } from "@/app/actions/tournament";
 import { templateFor, DEFAULT_TEMPLATE_KEY } from "@/lib/tournament-templates";
 import { TOURNAMENT_SHAPES, type TournamentShape } from "@/lib/tournament-shape";
@@ -16,6 +16,7 @@ import { isOrgKind, orgProfile } from "@/lib/domain/org-profile";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { startFromGroups, copiedEventId, type CopyableEvent } from "@/lib/domain/start-from";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
  * Create-a-tournament step on the picker screen. Shown prominently when
@@ -147,6 +148,7 @@ export function CreateFirstTournament({
   // Each caption is a real <label> for its control — see EventSwitcher.
   const fid = useId();
   const router = useRouter();
+  const keep = useKeepingPreview();
   const [orgName, setOrgName] = useState("");
   // Asked beside the name — see the field. Starts on what the outfit already
   // is, so an organizer who signed up as a club is not re-asked into a change.
@@ -216,7 +218,7 @@ export function CreateFirstTournament({
     startTransition(async () => {
       if (copyFrom) {
         const copied = await cloneEvent(copyFrom.id, name, { startOn, endOn });
-        if (copied?.ok) router.push(landingAfterCreate("copied"));
+        if (copied?.ok) router.push(keep(landingAfterCreate("copied")));
         else setRefusal(copied?.error ?? "That could not be copied.");
         return;
       }
@@ -247,7 +249,7 @@ export function CreateFirstTournament({
       );
       if (!res?.ok) setRefusal(res?.error ?? "That could not be created.");
       if (res?.clubExists) setSameName(true);
-      if (res?.ok) router.push(landingAfterCreate("created"));
+      if (res?.ok) router.push(keep(landingAfterCreate("created")));
       // The outfit may have just been named and given its kind on the way to
       // a refusal (the same name is already here): refresh, so the
       // screen shows the setup it is now waiting on.

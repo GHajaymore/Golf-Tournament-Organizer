@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { OrgSetupState } from "@/lib/domain/org-setup";
 import { Icon } from "./Icon";
 

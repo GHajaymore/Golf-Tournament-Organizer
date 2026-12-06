@@ -131,6 +131,11 @@ export interface SetupRound {
    * a league whose players arrange their own times has none.
    */
   teeSheetSaved?: boolean;
+  /**
+   * The saved sheet has been shown to players (`Stage.teeSheetPublished`). Read only by the launch dialog's tee-sheet
+   * warning (`launchCheck`): a sheet saved and never published gives nobody a time either (the TD's list 3, #1339).
+   */
+  teeSheetPublished?: boolean;
 }
 
 /**

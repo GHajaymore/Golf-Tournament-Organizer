@@ -26,14 +26,15 @@ export class HomeScreen {
   }
 
   /**
-   * LAUNCH, IN THE SHELL (R10b): drawn under the stepper on every set-up screen while Home is shown, and nowhere else. Every
+   * THE NOW PRESS WHILE THE JOB IS PUBLISHING (navigation slice S2; the shell's Launch, R10b, was replaced by it): drawn once, inside
+   * the stepper, by `NowPress` (the strip's trailing action off the dashboard; the Now panel's button on it while Home is shown). Every
    * control is found INSIDE it (or inside the dialog it opens), never from `page`: the dashboard's card says Launch too when Home is off.
    */
   shellLaunch(): Locator {
-    return this.page.locator("[data-shell-launch]");
+    return this.page.locator('[data-now-press][data-act="publish"]');
   }
 
-  /** The shell's Launch press: a button while the machine allows it, drawn refused (`aria-disabled`) while it does not. */
+  /** The Now press: a button while the machine allows it, drawn refused (`aria-disabled`) while it does not (on the dashboard). */
   launchButton(): Locator {
     return this.shellLaunch().getByRole("button", { name: "Launch tournament" });
   }

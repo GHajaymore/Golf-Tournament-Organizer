@@ -144,7 +144,7 @@ describe("one guide file per screen (G1)", () => {
     expect(REDESIGN_GUIDE.map((v) => v.screen)).toEqual(SCREEN_KEYS.filter((k) => REDESIGN_GUIDE.some((v) => v.screen === k)));
     // R10a: Home adds its own sections after the base (R10b: launching from any set-up screen, then the Share card), and edits none of it.
     const home = guideFor(GUIDE_STEPS, ["home"], US);
-    expect(home.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "homelaunch", "homeshare"]);
+    expect(home.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "hometrack", "homelaunch", "homeshare"]);
     expect(home.slice(0, GUIDE_STEPS.length)).toEqual(GUIDE_STEPS);
   });
 });

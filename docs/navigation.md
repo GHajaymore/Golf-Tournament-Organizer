@@ -72,3 +72,25 @@ wires a surface repoints its adapter, deletes its cells from `RED_TODAY` and low
 `teesChosen` (GP-2) is `null` until N9's fact exists; the cup lineup interrupt takes a `lineup` fact the service does
 not read yet; `share` (#1401) is passed by S3. Check cards (`RoundEnding`) and Scores for handicap come after
 Sat 12 Dec.
+
+## What S2 wired (the track, the strip and the Now press)
+
+The track is a PROJECTION: `trackFrom(next, status)` (`lifecycle-track.ts`) arranges `eventNext` and decides nothing. It has three
+**groups** (Set up, Play, Finish: what the stepper draws, with the count over the Now's group) and the menu's four **phases** (Set up, Tee
+times, Play, Results: `lifecycleNav` is unchanged, and a stop's place is a function of its key, `menuPhaseOf`). `stepperOpenOn` is the event
+home only; every other room, Tournament details included, gets ONE line of 48px at most (WA-28 part 1; the event bar is one line beside it
+on a phone while the stepper is drawn, `.ecb-meta` hidden). A stop that is Not used, Locked, or this very room is not a link. Groups wrap on
+a phone and every stop is at least 24px wide at 320 (B189, `stepper-stops-reach-24px-at-320.test.tsx`; it replaced #1362).
+
+**One Now press** (`components/next/NowPress.tsx`) replaces `ShellLaunch`: it draws `job.door`, once per page, inside the stepper.
+`nowPressDrawn` (`domain/now-press.ts`) says when: never for a quiet wait, never a link to the room it is in, never Make results final or
+Reopen results (their dialogs are the status card's until S3 lifts them), and on the event home only for publishing while the new Home is
+shown (the card holds every other button). It is disabled, with the archive's sentence, on a read-only archive. Its words for publishing
+are the machine's (`nextAction.label`, "Launch tournament") until S4 renames the act.
+
+**Suspend play** is told the phase, not the machine's step: the layout passes `playStepFor(next)`, so Upcoming never offers it and
+`play-status.ts` is untouched. The stepper words are `STATE_WORD`: Done, Now, To do, Optional, Not used, Locked, and "Needs you" for a refused Now.
+
+Left for S3: the event home's `h1` ("<name> · <phase>", which the spec draws inside the stepper but the page owns), the status card's
+buttons, What's next. The B139 wording ("Close Round 2 when the last match is finished") was the old track's; `eventNext` says "Under way."
+for a round that is not the Now (a finding, not changed here: `event-next.ts` is #1484's).

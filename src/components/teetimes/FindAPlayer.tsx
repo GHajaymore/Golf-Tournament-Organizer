@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { useId, useState } from "react";
 import { findAPlayer, type FindPlayer, type FindRound } from "@/lib/domain/find-a-player";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
