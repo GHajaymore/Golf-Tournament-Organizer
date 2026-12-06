@@ -15,7 +15,7 @@ export function KnowAnotherClubCard() {
   const [pending, start] = useTransition();
   if (gone) return null;
   return (
-    <div className="card elev-sm" data-know-another-club="" style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+    <div className="card elev-sm" data-know-another-club="" style={{ marginBottom: 16, display: "flex", flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 200px", minWidth: 0 }}>
         <div style={{ fontWeight: 700 }}>{WORDS.title}</div>
         <div className="text-muted">{WORDS.body}</div>

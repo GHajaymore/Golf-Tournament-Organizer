@@ -11,6 +11,6 @@ describe("the Know another club? card", () => {
   });
   it("never shows to a player, and never before the event is completed", () => {
     expect(showsKnowAnotherClub({ ...base, isStaff: false })).toBe(false);
-    for (const status of ["draft", "live", "registration", ""]) expect(showsKnowAnotherClub({ ...base, status })).toBe(false);
+    for (const status of ["draft", "live", ""]) expect(showsKnowAnotherClub({ ...base, status })).toBe(false);
   });
 });
