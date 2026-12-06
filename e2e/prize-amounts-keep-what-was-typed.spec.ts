@@ -47,6 +47,18 @@ test("an amount typed while another saves is not lost", async ({ page, context, 
     await page.reload();
     await expect(box(first)).toHaveValue("50", { timeout: 20_000 });
     await expect(box(second), "the second amount is not on the page after a reload").toHaveValue("30");
+
+    // The old value typed straight back while 50 may still be landing: what is stored is what the box shows.
+    await box(first).click();
+    await page.keyboard.type("60");
+    await page.keyboard.press("Tab");
+    await box(first).click();
+    await box(first).fill("50");
+    await page.keyboard.press("Tab");
+    await expect.poll(() => amountOf(first), { timeout: 20_000, message: "the last amount typed was not the one stored" }).toBe(50);
+    await savedBeforeReload(prizesCard(page));
+    await page.reload();
+    await expect(box(first), "the box shows an amount that is not the stored one").toHaveValue("50", { timeout: 20_000 });
   } finally {
     await rf.dropClub(mark);
   }
