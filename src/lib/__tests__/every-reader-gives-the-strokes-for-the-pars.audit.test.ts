@@ -29,8 +29,14 @@ import { skinsBoard } from "../services/points-standings";
  * gives both. A skin is won hole by hole, so that is a different hole won and
  * money in a different pocket — not a total out by one.
  *
- * The fixture is a mixed medal off two sets of one course: par 71 and par 72,
- * with a par-70 set on the course that nobody plays.
+ * The fixture is a mixed medal off two sets of one course TYPED at par 71 and
+ * par 72, with a set typed 70 on the course that nobody plays, all on one card
+ * of 72. Since GP-1a (6 Dec 2026) a Course Handicap is worked from the par of
+ * the card being scored, so every set here is par 72, the lowest par the field
+ * is playing is 72, and Rule 6.2b gives nobody anything: the typed pars are
+ * what the readers must now IGNORE, alike. Worked by the Golf Pro's route, every
+ * player here was a stroke too good before (the typed 71 lowered the field's
+ * lowest par below the card's).
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
@@ -68,11 +74,16 @@ const ratingOf = (who: string): Rating => (FIELD[who].tee === "red" ? RED : WHIT
  */
 function allowanceOf(who: string, pct: number, t: Rating = ratingOf(who)): number {
   const tenths = Math.round(FIELD[who].index * 10);
-  const n = (tenths * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113) * pct;
+  // The CARD's par, not the par typed for the tee (GP-1a).
+  const n = (tenths * t.slopeRating + (Math.round(t.courseRating * 10) - CARD_PAR * 10) * 113) * pct;
   return Math.floor((2 * n + 113_000) / (2 * 113_000));
 }
-const LOWEST_PAR = 71;
-const byTheRules = (who: string, pct: number) => allowanceOf(who, pct) + (ratingOf(who).par - LOWEST_PAR);
+/** The par of the card every player is scored on, which is the par every set's handicap is worked from (GP-1a). */
+const CARD_PAR = PARS.reduce((a, b) => a + b, 0);
+const LOWEST_PAR = CARD_PAR;
+/** Rule 6.2b: the difference between the par a player is counted against and the field's lowest. One card: none. */
+const parStrokesOf = (_who: string) => CARD_PAR - LOWEST_PAR;
+const byTheRules = (who: string, pct: number) => allowanceOf(who, pct) + parStrokesOf(who);
 
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -218,8 +229,8 @@ afterAll(async () => {
 });
 
 describe("the fixture can tell the Rule from its absence", () => {
-  it("the ladies are owed one stroke each and the men none", () => {
-    for (const who of ["ann", "bea"]) expect(byTheRules(who, 95)).toBe(allowanceOf(who, 95) + 1);
+  it("nobody is owed a stroke for the pars on a course of one card", () => {
+    for (const who of ["ann", "bea"]) expect(byTheRules(who, 95)).toBe(allowanceOf(who, 95));
     for (const who of ["col", "dev"]) expect(byTheRules(who, 95)).toBe(allowanceOf(who, 95));
     // And the figures are not all one number, so a reader returning a constant fails.
     expect(new Set(Object.keys(FIELD).map((who) => byTheRules(who, 95))).size).toBe(4);
@@ -240,7 +251,7 @@ describe("a net medal off two pars", () => {
     for (const who of Object.keys(FIELD)) {
       const row = rows.find((r) => r.playerId === player[who])!;
       expect(row.playing, who).toBe(byTheRules(who, 95));
-      expect(row.parStrokes, who).toBe(ratingOf(who).par - LOWEST_PAR);
+      expect(row.parStrokes, who).toBe(parStrokesOf(who));
     }
   });
 
@@ -255,15 +266,15 @@ describe("a net medal off two pars", () => {
      */
     const ann = byTheRules("ann", 95);
     const bea = byTheRules("bea", 95);
-    expect([ann, bea]).toEqual([21, 12]);
+    expect([ann, bea]).toEqual([20, 11]);
     const shots = (playing: number, si: number) => Math.floor(playing / 18) + (si <= playing % 18 ? 1 : 0);
     const annsByRule = SI.filter((si) => shots(ann, si) > shots(bea, si));
     const annsHoles = view!.holes.filter((h) => h.playerId === player.ann).map((h) => h.hole).sort((a, b) => a - b);
     expect(annsHoles).toEqual(annsByRule);
-    // THE TWO HOLES THAT MOVE. Without the strokes for the pars Ann is on 20
-    // and Bea on 11: the 3rd is halved and the 12th is Ann's.
-    expect(annsHoles, "the 3rd is Ann's only with her stroke for the pars").toContain(3);
-    expect(annsHoles, "the 12th is halved once Bea has hers").not.toContain(12);
+    // THE TWO HOLES THAT MOVED. With the par the card's (GP-1a) Ann is on 20
+    // and Bea on 11, not 21 and 12: the 3rd is halved and the 12th is Ann's.
+    expect(annsHoles, "the 3rd is halved: neither has a stroke for the pars").not.toContain(3);
+    expect(annsHoles, "the 12th is Ann's: Bea's eleventh stroke is not on it").toContain(12);
     expect(view!.holes.filter((h) => h.playerId === player.bea)).toEqual([]);
   });
 
@@ -281,9 +292,9 @@ describe("somebody who has left the field", () => {
   it("is priced for the card she returned, and her tees decide nobody else's strokes", async () => {
     const state = await loadEventState(eventId);
     // She is on the board's books: 20.0 off the gold tees at 95%.
-    const gold = (20 * 10 * GOLD.slopeRating + (Math.round(GOLD.courseRating * 10) - GOLD.par * 10) * 113) * 95;
+    const gold = (20 * 10 * GOLD.slopeRating + (Math.round(GOLD.courseRating * 10) - CARD_PAR * 10) * 113) * 95;
     expect(state!.strokeHandicapFor(player.eve, round.medal)).toBe(Math.floor((2 * gold + 113_000) / (2 * 113_000)));
-    // And the lowest par the FIELD is playing is still 71: one stroke for the ladies, not two.
+    // And her typed 70 lowers nobody's par: the field's is the card's 72.
     expect(state!.strokeHandicapFor(player.ann, round.medal)).toBe(byTheRules("ann", 95));
     expect(state!.strokeHandicapFor(player.col, round.medal)).toBe(byTheRules("col", 95));
   });
@@ -323,7 +334,7 @@ describe("a four-ball, where each player plays their own ball", () => {
       const m = members.find((x) => x.playerId === player[who])!;
       // 85%: a four-ball at stroke play (Appendix C).
       expect(m.playing, who).toBe(byTheRules(who, 85));
-      expect(m.parStrokes, who).toBe(ratingOf(who).par - LOWEST_PAR);
+      expect(m.parStrokes, who).toBe(parStrokesOf(who));
     }
   });
 
@@ -332,7 +343,7 @@ describe("a four-ball, where each player plays their own ball", () => {
     expect(sides).toHaveLength(1);
     for (const who of ["ann", "bea"]) {
       const m = sides[0].members.find((x) => x.playerId === player[who])!;
-      expect(m.parStrokes, who).toBe(1);
+      expect(m.parStrokes, who).toBe(0);
       expect(m.playing, who).toBe(byTheRules(who, 85));
     }
   });
@@ -350,7 +361,7 @@ describe("a round that has been played keeps what it was played off", () => {
     expect(await freezeRoundHandicaps(eventId, round.medal)).toBe(4);
     const rows = await prisma.roundHandicap.findMany({ where: { stageId: round.medal } });
     const of = (who: string) => rows.find((r) => r.playerId === player[who])!;
-    expect(["ann", "bea", "col", "dev"].map((who) => of(who).frozenParStrokes)).toEqual([1, 1, 0, 0]);
+    expect(["ann", "bea", "col", "dev"].map((who) => of(who).frozenParStrokes)).toEqual([0, 0, 0, 0]);
     // Freezing changes nothing about the round it freezes.
     const state = await loadEventState(eventId);
     for (const who of Object.keys(FIELD)) {
@@ -368,7 +379,7 @@ describe("a round that has been played keeps what it was played off", () => {
     // Bea is still on the higher par, and still has hers in both.
     expect(state!.strokeHandicapFor(player.bea, round.second)).toBe(byTheRules("bea", 95));
     const rows = await roundHandicapsFor(eventId, round.medal);
-    expect(rows.find((r) => r.playerId === player.ann)!.parStrokes).toBe(1);
+    expect(rows.find((r) => r.playerId === player.ann)!.parStrokes).toBe(parStrokesOf("ann"));
   });
 
   it("a round frozen before the app gave these strokes keeps the nets it was given", async () => {
@@ -377,7 +388,7 @@ describe("a round that has been played keeps what it was played off", () => {
     expect(state!.strokeHandicapFor(player.bea, round.medal)).toBe(allowanceOf("bea", 95));
     const rows = await roundHandicapsFor(eventId, round.medal);
     expect(rows.find((r) => r.playerId === player.bea)!.parStrokes).toBe(0);
-    // CONTROL: the round beside it, not frozen, still gives her the stroke.
+    // The round beside it, not frozen, by the Rules: on one card, the same figure (GP-1a).
     expect(state!.strokeHandicapFor(player.bea, round.second)).toBe(byTheRules("bea", 95));
   });
 });
