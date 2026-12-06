@@ -18,7 +18,7 @@ import { assertSignsCards } from "@/lib/services/scorecard-write";
 import { checkRateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/client-address";
 // The machine's play refusal (`refusals.play`, state machine PR 4).
-import { playRefusedBecause } from "@/lib/services/tournament-status";
+import { playRefusedBecause, refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
@@ -290,6 +290,8 @@ export async function savePlayMatchHoles(
   // tournament already under way is deliberately NOT stopped halfway.
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
+  const scoresClosed = await refuseScoreWriteIfCompleted(session.eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
 
   // Scoped three ways: the right tournament, the right round, and a match this
   // player may write.
@@ -414,6 +416,8 @@ export async function savePlayMatchResult(
   // tournament already under way is deliberately NOT stopped halfway.
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
+  const scoresClosed = await refuseScoreWriteIfCompleted(session.eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
 
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
@@ -705,6 +709,8 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
   if (refused) return { ok: false, error: refused };
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
+  const scoresClosed = await refuseScoreWriteIfCompleted(session.eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
   }

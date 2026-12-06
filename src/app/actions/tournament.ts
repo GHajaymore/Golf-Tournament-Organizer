@@ -159,7 +159,7 @@ import { roundLabel, roundKicker } from "@/lib/domain/round-label";
 import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
-import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
+import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseScoreWriteIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
 import {
   locksFor,
@@ -3514,6 +3514,8 @@ export async function saveMatchHoles(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
   // A card of THIS round's length, as the round-code screen's path cleans it
   // (`actions/play.ts`). This stored the list as it came and called it complete
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
@@ -3640,6 +3642,8 @@ export async function applyMatchResult(
 ) {
   const { eventId, session } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) throw new Error(scoresClosed);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match || match.eventId !== eventId) return;
   // A player on a round kept on stroke cards enters strokes, not a result.
@@ -3810,6 +3814,8 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
    */
   const eventId = await requireAdminEvent();
   const session = await getSession();
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match || match.eventId !== eventId) return { ok: false, error: "That match isn't in this tournament." };
 
@@ -3905,6 +3911,8 @@ export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?
     unstable_rethrow(err);
     return { ok: false, error: err instanceof Error ? err.message : "Couldn't clear that match." };
   }
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match || match.eventId !== eventId) return { ok: false, error: "That match isn't in this tournament." };
 
@@ -4130,6 +4138,8 @@ export async function saveScorecards(
 export async function saveMatchScorecard(matchId: string, slot: "A" | "B", strokes: (number | null)[]) {
   const { eventId, session, settings } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) throw new Error(scoresClosed);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match || match.eventId !== eventId) return;
   // Not on a round kept by tapping: this card would rebuild over the taps.
@@ -4216,6 +4226,9 @@ export async function saveTeamScorecard(
       throw e;
     }
   }
+  // A completed tournament takes no side's card either (WA-7); answered, as this action answers.
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
 
   const team = await prisma.team.findUnique({
     where: { id: teamId },
@@ -7425,6 +7438,8 @@ export async function importScores(
   const eventId = await requireStaffEvent();
   // Whoever ran the import is who the field will ask about these scores.
   const importedBy = (await getSession())?.name ?? "";
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) return { ok: false, written: 0, error: scoresClosed };
 
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
@@ -7800,6 +7815,8 @@ export async function importTeamScores(
   const eventId = await requireStaffEvent();
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) return { ok: false, written: 0, error: scoresClosed };
   if (!needsTeams(stage.format)) {
     return { ok: false, written: 0, error: "This round isn't played in sides." };
   }
@@ -8510,6 +8527,10 @@ export async function setRoundClosed(
     select: { id: true, description: true, position: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
+
+  // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
+  const completed = await refuseIfCompleted(eventId, "rounds", "change a round's finished mark");
+  if (completed) return { ok: false, error: completed.error };
 
   // Closing a round that a cut is taken out of IS approving the cut, and a cut
   // is only made on final cards (Ajay, 2026-10-05). Refused before anything is

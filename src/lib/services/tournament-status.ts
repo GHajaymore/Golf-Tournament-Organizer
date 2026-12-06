@@ -186,6 +186,16 @@ export async function refuseIfCompleted(
 }
 
 /**
+ * NO SCORE WRITE ON A COMPLETED TOURNAMENT (WA-7, the Golf Pro's ruling on Rule 20.2e): the ONE check every writer of a
+ * score asks — the stroke card sink (`writeScorecard`), the match taps, result and card, a side's card, and both imports.
+ * The sentence, or null while the tournament is live; Reopen is the way out. A caller RETURNS or THROWS it as its own
+ * shape does, so the refusal is said where the press was.
+ */
+export async function refuseScoreWriteIfCompleted(eventId: string): Promise<string | null> {
+  return (await refuseIfCompleted(eventId, "rounds", "correct a card"))?.error ?? null;
+}
+
+/**
  * ADDING A ROUND asks one rule for both doors — the round card's Add and the
  * described tournament (`applySetupProposal`) — and that rule refuses only a
  * completed tournament (TD ruling, 5a review; `addRoundLockOf`).
