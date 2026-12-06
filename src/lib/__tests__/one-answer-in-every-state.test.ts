@@ -31,6 +31,8 @@ import { readSource } from "./source";
 
 type Phase = Cell["phase"];
 
+const nextOf = (c: Cell): EventNext => eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
+
 /** Today's surfaces, built from the same facts the app builds them from. S2/S3/S4 repoint these at `eventNext`. */
 const SURFACES = {
   /** The shell's button and the card's press: `tournamentJob`. */
@@ -55,7 +57,6 @@ const TRACK_SCOPE: Record<string, LockScope> = {
   "setup-cup": "cup",
 };
 
-const nextOf = (c: Cell): EventNext => eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
 const id = (c: Cell, inv: string) => `${c.family} · ${c.phase} · ${inv}`;
 
 /* ------------------------------------------------------------- (a) eventNext */

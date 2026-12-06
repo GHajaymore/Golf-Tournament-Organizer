@@ -383,12 +383,20 @@ export function whatsNextLegacy(input: {
   tournaments: readonly TournamentJobFacts[];
   /** Today at the club, `clubToday(zone)`. Required: this module has no clock. */
   today: string;
-  /** How the club writes a day — `shortDate`'s locale (or hand `day` itself). */
-  locale?: string;
-  day?: (iso: string) => string;
-}): ClubJob[] {
+} & (
+  | {
+      /** How the club writes a day — `shortDate`'s locale. */
+      locale: string;
+      day?: undefined;
+    }
+  | {
+      /** Or the club's own day-writer, handed in. */
+      day: (iso: string) => string;
+      locale?: undefined;
+    }
+)): ClubJob[] {
   const { today } = input;
-  const day = input.day ?? ((iso: string) => shortDate(iso, input.locale ?? "en-US"));
+  const day = input.day ?? ((iso: string) => shortDate(iso, input.locale));
   return byDue(input.tournaments.flatMap((t) => jobsOf(t, today, day, true)));
 }
 

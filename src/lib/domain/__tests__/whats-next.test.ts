@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { whatsNextLegacy, tournamentJob, JOB_SCREENS, isJobScreen, LAUNCH_AHEAD_DAYS, RESULTS_READY_DAYS, jobHref, TEE_SHEET_AHEAD_DAYS, type TournamentJobFacts } from "../needs-you-now";
+import { whatsNextLegacy, tournamentJob, JOB_SCREENS, isJobScreen, LAUNCH_AHEAD_DAYS, RESULTS_READY_DAYS, TEE_SHEET_AHEAD_DAYS, type TournamentJobFacts } from "../needs-you-now";
 import { whatsNext, nextLineOf, lineDue, resultsReadyShare, SHARE_HREF, PRESS_DOOR_HREF } from "../needs-you-now";
 import { eventNext } from "../event-next";
 import { ALL_CELLS, TODAY as CELL_TODAY, day as cellDay, cellOf } from "./event-next-fixtures";
