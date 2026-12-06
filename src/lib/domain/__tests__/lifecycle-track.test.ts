@@ -209,8 +209,8 @@ describe("the switch", () => {
 describe("the dashboard's button follows the job for everyone, switch or no switch (the PM, 10 Nov)", () => {
   it("the dashboard hands its card the job unconditionally — never behind the stepper's switch", () => {
     const page = readSource("src/app/(app)/dashboard/page.tsx");
-    expect(page).toMatch(/const job = await openTournamentJob\(session\.eventId, state\.today\);/);
-    expect(page).toMatch(/<LifecycleBar[\s\S]*?job=\{job\}/);
+    expect(page).toMatch(/const next = await eventNextFor\(session\.eventId, state\.today\);/);
+    expect(page).toMatch(/<LifecycleBar[\s\S]*?next=\{next \? viewOf\(next\) : null\}/);
     expect(page, "the dashboard's job is behind the stepper's switch again").not.toMatch(/stepperShown/);
     // CONTROL: the matcher sees the switched version this file once had.
     expect("const job = stepperShown(x) ? await openTournamentJob(session.eventId, state.today) : undefined;").toMatch(/stepperShown/);
