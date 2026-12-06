@@ -66,6 +66,9 @@ const FIELD: Record<string, { index: number; tee: "red" | "white" | null }> = {
   dev: { index: 3.1, tee: "white" },
 };
 const ratingOf = (who: string): Rating => (FIELD[who].tee === "red" ? RED : WHITE);
+/** The par of the card every player is scored on, which is the par every set's handicap is worked from (GP-1a). */
+const CARD_PAR = PARS.reduce((a, b) => a + b, 0);
+const LOWEST_PAR = CARD_PAR;
 
 /**
  * THE RULES, IN WHOLE NUMBERS: the allowance of the unrounded course handicap,
@@ -78,9 +81,6 @@ function allowanceOf(who: string, pct: number, t: Rating = ratingOf(who)): numbe
   const n = (tenths * t.slopeRating + (Math.round(t.courseRating * 10) - CARD_PAR * 10) * 113) * pct;
   return Math.floor((2 * n + 113_000) / (2 * 113_000));
 }
-/** The par of the card every player is scored on, which is the par every set's handicap is worked from (GP-1a). */
-const CARD_PAR = PARS.reduce((a, b) => a + b, 0);
-const LOWEST_PAR = CARD_PAR;
 /** Rule 6.2b: the difference between the par a player is counted against and the field's lowest. One card: none. */
 const parStrokesOf = (_who: string) => CARD_PAR - LOWEST_PAR;
 const byTheRules = (who: string, pct: number) => allowanceOf(who, pct) + parStrokesOf(who);
