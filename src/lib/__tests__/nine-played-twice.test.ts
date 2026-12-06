@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { cardForStage } from "@/lib/services/course-resolution";
 import { courseHandicap } from "@/lib/domain/handicap";
 import { holeStrokesReceived } from "@/lib/domain/stroke";
@@ -161,5 +164,48 @@ describe("a nine-hole course played as eighteen: strokes on both loops (S6)", ()
     for (let ch = -5; ch <= 54; ch += 1) {
       expect(appGives(NINE, ch), `course handicap ${ch}`).toEqual(dealt(ch, NINE.strokeIndex));
     }
+  });
+});
+
+/**
+ * ONE PLACE (gate 1 on #1511): the rule was written out twice, in `applyNine` and in the importer
+ * (`importClubCourseCard`), and fixing one left a pasted nine dealt 9 and 0 while a typed one got 5 and 4.
+ * `nineTwiceStrokeIndex` (`domain/hole-number.ts`) is the one place; this sweep refuses the old shape —
+ * an index mapped to itself plus nine — anywhere in the app or its scripts. Ban the shape, not the spelling.
+ */
+describe("a nine played twice is indexed in one place", () => {
+  const PLUS_NINE = /\.map\(\s*\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>\s*(?:\1\s*\+\s*9|9\s*\+\s*\1)\s*\)/;
+
+  const walk = (dir: string, out: string[] = []): string[] => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) {
+        if (name !== "__tests__" && name !== "node_modules") walk(p, out);
+      } else if (/\.(ts|tsx|mjs)$/.test(name)) out.push(p.split("\\").join("/"));
+    }
+    return out;
+  };
+
+  it("CONTROL: the shape is recognised in both lines it replaced, and not in a hole loop", () => {
+    expect(PLUS_NINE.test("strokeIndex: [...base, ...base.map((si) => si + 9)],")).toBe(true);
+    expect(PLUS_NINE.test("holes === 9 ? [...card.strokeIndex, ...card.strokeIndex.map((n) => n + 9)] : card.strokeIndex,")).toBe(true);
+    expect(PLUS_NINE.test("idx.map(k => 9 + k)")).toBe(true);
+    expect(PLUS_NINE.test("Array.from({ length: holes - 9 }, (_, i) => i + 9)")).toBe(false);
+  });
+
+  it("no file maps an index to itself plus nine", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const files = [...walk("src"), ...walk("scripts")];
+    expect(files.length).toBeGreaterThan(100);
+    const found = files.filter((f) => PLUS_NINE.test(readSource(f)));
+    expect(found, "index a nine played twice with nineTwiceStrokeIndex() from domain/hole-number").toEqual([]);
+  });
+
+  it("the builder of a round's card and the importer both call it", () => {
+    expect(readSource("src/lib/services/course-resolution.ts")).toMatch(/nineTwiceStrokeIndex\(/);
+    const actions = readSource("src/app/actions/courses.ts");
+    const start = actions.indexOf("export async function importClubCourseCard");
+    expect(start).toBeGreaterThan(-1);
+    const next = actions.indexOf("\nexport ", start + 1);
+    expect(actions.slice(start, next === -1 ? undefined : next)).toMatch(/nineTwiceStrokeIndex\(/);
   });
 });
