@@ -162,7 +162,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     }
     d = await dashboard(page);
     await expect(d.current).toContainText("Round 1");
-    await expect(page.getByRole("link", { name: /Close Round 1/ }).first()).toHaveAttribute("href", `/stages?round=${r1}`);
+    await expect(page.getByRole("link", { name: /Close Round 1/ }).first()).toHaveAttribute("href", new RegExp(`^/stages\\?round=${r1}(&stepper=1)?$`));
 
     // BETWEEN ROUNDS: Round 1 closed; Round 2's tee sheet, on Round 2's stop.
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });

@@ -70,7 +70,9 @@ test.describe("@redesign What's next says results are ready", () => {
       await expect(press).toBeVisible();
       await press.click();
       await expect(page.locator(".event-context-bar"), "the press did not open the tournament it is about").toContainText("Spring Medal", { timeout: 30_000 });
-      await expect(page).toHaveURL(/\/dashboard(\?.*)?#home-share$/);
+      // A press enters through a server action, whose redirect may not carry the #place: the Share card being on the page is what is claimed.
+      await expect(page).toHaveURL(/\/dashboard(\?.*)?(#home-share)?$/);
+      await expect(page.locator("#home-share"), "the Share card is not on the page the press landed on").toBeAttached();
 
       // Reopen, as the organizer presses it, on the recent event now open; it is live again and the line is gone on a fresh load of the other's home.
       await pressReopen(page);

@@ -32,7 +32,7 @@ export type NextPress =
  * The machine's own moves are never lost to the job's wording (the one-press journeys depend on them):
  *   - setting up: `Launch tournament`, refused in place with its way out, whatever room the job opens;
  *   - an owed draw or week's day: its link, ahead of the round being played (an interrupt still goes first);
- *   - nothing else to do and Complete not offered elsewhere: `Make results final`.
+ *   - no round to deal with and Complete not offered elsewhere (nothing left to play): `Make results final`.
  */
 export function pressOf(job: NextJob, machine: NextAction | null, endEarly = false): NextPress {
   const door = job.door;
@@ -41,13 +41,15 @@ export function pressOf(job: NextJob, machine: NextAction | null, endEarly = fal
     if (!machine || machine.kind !== MOVE_OF[door.act]) return { kind: "none", text: job.text };
     return { kind: "move", act: door.act, action: machine, text: "" };
   }
+  // Launch is the one press of a draft whatever its job is, an interrupt (strokes to give, entries to approve) included: that work is
+  // listed in the launch dialog and the refusal's way out.
+  if (machine?.kind === "launch") return { kind: "move", act: "publish", action: machine, text: "" };
   if (machine && !job.interrupt) {
-    if (machine.kind === "launch") return { kind: "move", act: "publish", action: machine, text: "" };
     if ((machine.kind === "draw" || machine.kind === "schedule") && machine.enabled) {
       const href = machine.roundId ? `${machine.href}?round=${machine.roundId}` : machine.href;
       return { kind: "link", label: machine.label, href, text: job.text };
     }
-    if (machine.kind === "complete" && door.kind === "none" && !endEarly) return { kind: "move", act: "final", action: machine, text: "" };
+    if (machine.kind === "complete" && !job.roundId && !endEarly) return { kind: "move", act: "final", action: machine, text: "" };
   }
   if (door.kind === "go" && job.action && job.enabled) return { kind: "link", label: job.action, href: door.href, text: job.text };
   return { kind: "none", text: job.text };
