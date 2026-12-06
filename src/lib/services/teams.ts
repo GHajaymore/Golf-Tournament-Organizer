@@ -7,7 +7,7 @@ import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound,
 import { holesPlayed } from "../domain/handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
-import { weekBasis, compareTeamRows } from "../domain/week-basis";
+import { weekBasis, compareTeamRows, levelStablefordPoints } from "../domain/week-basis";
 import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
@@ -524,7 +524,7 @@ export async function teamStandingsWithCards(
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).
     // And the round's TYPE, for the allowance: a four-ball is 85% at stroke
     // play and 90% in a match.
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { scoreInput: true, type: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { scoreInput: true, type: true, closedAt: true } }),
   ]);
   /**
    * ONE CARD FOR THE SIDE ON A TWO-BALL ROUND (2026-10-10): the committee's
@@ -542,6 +542,14 @@ export async function teamStandingsWithCards(
       return [];
     }
   };
+
+  // The basis the board ranks on (see `compareTeamRows` below). On points, a side is
+  // ranked against a level round over the holes it has played (`levelStablefordPoints`):
+  // one counted score a hole on a shared ball or the side's one card, the format's count
+  // where each partner plays their own ball; a closed round charges every side all of it.
+  const order = weekBasis(basis, format);
+  const scoresPerHole = f.ball === "single" || sideCardOnTwoBalls ? 1 : Math.max(1, countBest);
+  const roundClosed = stageRow?.closedAt != null;
 
   const rows = teams.map((t) => {
     const own = cards.filter((c) => c.teamId === t.id);
@@ -623,6 +631,10 @@ export async function teamStandingsWithCards(
         // afternoon a tidier `isNetBasis` silenced the stableford rounds.
         basis.trim().toLowerCase() !== "gross",
       ),
+      levelPoints:
+        order === "stableford"
+          ? levelStablefordPoints(roundClosed ? pars.length : card.played, scoresPerHole, false)
+          : 0,
       holes: card.holes,
     };
   });
@@ -641,7 +653,6 @@ export async function teamStandingsWithCards(
    * do — relative to par while the round is on — so a gross team round and a
    * gross medal agree about which way is winning, at every hole.
    */
-  const order = weekBasis(basis, format);
   // The side's card on the round's basis, hole by hole, for the countback: a
   // hole nobody holed out on is null, so a card cut short cannot be counted back.
   const cb = (r: (typeof rows)[number]) => ({

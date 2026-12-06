@@ -73,7 +73,16 @@ import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from
 import { resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn } from "@/lib/domain/stroke-countback";
-import { compareNight, nightLevel, nightParFigures, type NightRow, type WeekBasis } from "@/lib/domain/week-basis";
+import {
+  compareNight,
+  nightLevel,
+  nightParFigures,
+  compareTeamRows,
+  teamPlaceValue,
+  levelStablefordPoints,
+  type NightRow,
+  type WeekBasis,
+} from "@/lib/domain/week-basis";
 import {
   handicapToFreeze,
   isReturnedCard,
@@ -4627,6 +4636,137 @@ describe("a league night still being played ranks on the holes each card has pla
   }
 
   it("CONTROL: the sweep reaches cards whose raw totals and holes-played figures disagree", () => {
+    expect(disagreements).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * A TEAM STABLEFORD ROUND STILL BEING PLAYED, AT EVERY FIELD SIZE AND COUNT (6 Dec 2026).
+ *
+ * `compareTeamRows` ranked a Stableford team round on the RAW points, so while it was being played a side thru 18
+ * on 36 (level) sat above a side thru 9 on 23 (five better than level): whoever had played most led. Rule 21.1b
+ * scores a net par 2, so a level round is worth 2 for every score that COUNTS on every hole played: 2 a hole on a
+ * four-ball (one ball counts), 4 on a best-two-of-four. A live board ranks the points against that, as the
+ * individual board does (`scoreOnBasis`, `levelPoints`); a closed round charges every side the whole round, so a
+ * finished board ranks on its points exactly as before (Rule 21.1c: a hole not played scores none).
+ *
+ * The expectation is worked HERE: each ball's points by hand off strokes handed out one at a time in stroke-index
+ * order, the best `count` of them a hole, less 2 × count a hole played. The sides' cards come from the engine
+ * (`aggregateTeamCard`). CONTROL: the open sweep reaches sides whose raw points and figures disagree.
+ */
+describe("a team Stableford round still being played ranks against a level round, at every field size and count", () => {
+  const PARS = [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4];
+  const SI = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 4, 16, 2, 12, 6, 18, 10, 14];
+  const strokesByHand = (playing: number): number[] => {
+    const out = PARS.map(() => 0);
+    for (let k = 0; k < playing; k += 1) out[SI.indexOf((k % 18) + 1)] += 1;
+    return out;
+  };
+  type Ball = { playerId: string; strokes: (number | null)[]; courseHandicap: number };
+  const rowFor = (balls: Ball[], count: number, closed: boolean) => {
+    const card = aggregateTeamCard(balls, PARS, SI, 100, count, "net");
+    return {
+      gross: card.grossTotal,
+      net: card.netTotal,
+      points: card.pointsTotal,
+      toPar: card.toPar,
+      played: card.played,
+      levelPoints: levelStablefordPoints(closed ? PARS.length : card.played, count, false),
+    };
+  };
+  const byHand = (balls: Ball[], count: number, closed: boolean): number => {
+    let figure = 0;
+    let played = 0;
+    PARS.forEach((par, j) => {
+      const pts = balls
+        .filter((b) => b.strokes[j] != null)
+        .map((b) => Math.max(0, 2 - (b.strokes[j]! - strokesByHand(b.courseHandicap)[j] - par)))
+        .sort((x, y) => y - x);
+      if (pts.length === 0) return;
+      played += 1;
+      figure += pts.slice(0, count).reduce((s, p) => s + p, 0) - 2 * count;
+    });
+    return closed ? figure - 2 * count * (PARS.length - played) : figure;
+  };
+
+  it("three four-ball sides thru 18, 9 and 12: the most points over a level round leads, not the most points", () => {
+    /**
+     * Worked by hand, scratch partners so a net score is the gross. Each side's second ball is a bogey on every
+     * hole, so the first ball counts everywhere.
+     *
+     *   X  thru 18  pars on every hole                         36 points, level 36 → 0
+     *   Y  thru  9  birdies on 1–5, pars on 6–9                5×3 + 4×2 = 23, level 18 → +5
+     *   Z  thru 12  birdies on 1–2, a bogey on 3, pars on 4–12  2×3 + 1 + 9×2 = 25, level 24 → +1
+     *
+     * Raw points: X 36, Z 25, Y 23. On a level round: Y +5, Z +1, X 0. Closed with those cards: X, Z, Y again.
+     */
+    const side = (id: string, thru: number, first: Record<number, number>): Ball[] => [
+      { playerId: `${id}1`, courseHandicap: 0, strokes: PARS.map((p, j) => (j < thru ? p + (first[j + 1] ?? 0) : null)) },
+      { playerId: `${id}2`, courseHandicap: 0, strokes: PARS.map((p, j) => (j < thru ? p + 1 : null)) },
+    ];
+    const sides = {
+      X: side("X", 18, {}),
+      Y: side("Y", 9, { 1: -1, 2: -1, 3: -1, 4: -1, 5: -1 }),
+      Z: side("Z", 12, { 1: -1, 2: -1, 3: 1 }),
+    };
+    const open = Object.entries(sides).map(([id, balls]) => ({ id, ...rowFor(balls, 1, false) }));
+    expect(open.map((r) => [r.id, r.points, r.levelPoints])).toEqual([["X", 36, 36], ["Y", 23, 18], ["Z", 25, 24]]);
+    const live = [...open].sort((a, b) => compareTeamRows("stableford", a, b));
+    expect(live.map((r) => r.id)).toEqual(["Y", "Z", "X"]);
+    expect(live.map((r) => teamPlaceValue("stableford", r))).toEqual([5, 1, 0]);
+
+    const closed = Object.entries(sides).map(([id, balls]) => ({ id, ...rowFor(balls, 1, true) }));
+    expect([...closed].sort((a, b) => compareTeamRows("stableford", a, b)).map((r) => r.id)).toEqual(["X", "Z", "Y"]);
+  });
+
+  it("a best-two side is level at 4 a hole: all pars thru 9 shares the place with all pars thru 18", () => {
+    const pars = (thru: number, n: number): Ball[] =>
+      Array.from({ length: 4 }, (_, k) => ({
+        playerId: `zz-b${n}-${k}`,
+        courseHandicap: 0,
+        strokes: PARS.map((p, j) => (j < thru ? p + (k < 2 ? 0 : 1) : null)),
+      }));
+    const nine = rowFor(pars(9, 1), 2, false);
+    const all = rowFor(pars(18, 2), 2, false);
+    expect([nine.points, all.points]).toEqual([36, 72]);
+    expect(compareTeamRows("stableford", nine, all)).toBe(0);
+    expect(teamPlaceValue("stableford", nine)).toBe(teamPlaceValue("stableford", all));
+  });
+
+  let disagreements = 0;
+  for (const count of [1, 2] as const) {
+    for (const closed of [false, true]) {
+      for (const n of FIELD_SIZES) {
+        it(`best ${count}, ${closed ? "closed" : "still being played"}, ${n} side(s)`, () => {
+          const sides = Array.from({ length: n }, (_, i) => {
+            const thru = closed ? 18 - (i % 3) : 1 + ((i * 5 + 3) % 18);
+            const balls: Ball[] = Array.from({ length: count + 1 }, (_, k) => ({
+              playerId: `zz-s${i}-${k}`,
+              courseHandicap: (i * 7 + k * 11) % 25,
+              strokes: PARS.map((p, j) =>
+                j < thru ? p + ((i * 3 + j * 5 + k) % 4 === 0 ? 1 : 0) + ((i + j + k) % 6 === 0 ? 1 : 0) - ((i * 2 + j + k) % 7 === 0 ? 1 : 0) : null,
+              ),
+            }));
+            return { id: `zz-s${i}`, hand: byHand(balls, count, closed), ...rowFor(balls, count, closed) };
+          });
+          const ordered = [...sides].sort((a, b) => compareTeamRows("stableford", a, b));
+          for (let i = 1; i < ordered.length; i += 1) {
+            const [x, y] = [ordered[i - 1], ordered[i]];
+            expect(x.hand, `${x.id} (${x.hand}) above ${y.id} (${y.hand})`).toBeGreaterThanOrEqual(y.hand);
+            if (closed) expect(x.points, "a closed round ranks on its points").toBeGreaterThanOrEqual(y.points);
+          }
+          for (const s of sides) expect(teamPlaceValue("stableford", s), s.id).toBe(s.hand);
+          if (!closed) {
+            for (const a of sides) {
+              for (const b of sides) if (Math.sign(b.points - a.points) !== Math.sign(b.hand - a.hand)) disagreements += 1;
+            }
+          }
+        });
+      }
+    }
+  }
+
+  it("CONTROL: the sweep reaches sides whose raw points and level-round figures disagree", () => {
     expect(disagreements).toBeGreaterThan(0);
   });
 });

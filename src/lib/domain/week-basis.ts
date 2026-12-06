@@ -223,9 +223,24 @@ export function nightParFigures(
   card: { parThru: number; thru: number },
   night: { modifiedStableford: boolean; closed: boolean; holes: number },
 ): { parThru: number; levelPoints: number } {
-  const perHole = night.modifiedStableford ? 0 : 2;
   const levelHoles = night.closed ? night.holes : card.thru;
-  return { parThru: card.parThru, levelPoints: basis === "stableford" ? perHole * levelHoles : 0 };
+  return {
+    parThru: card.parThru,
+    levelPoints: basis === "stableford" ? levelStablefordPoints(levelHoles, 1, night.modifiedStableford) : 0,
+  };
+}
+
+/**
+ * WHAT A LEVEL STABLEFORD ROUND SCORES over these holes, the term a live points
+ * board ranks against (`scoreOnBasis` subtracts it): 2 for every score that
+ * counts on a hole (Rule 21.1b: a net par scores 2), so 2 a hole for one ball and
+ * 4 a hole on a best-two-of-four; 0 on Modified Stableford, which pays 0 for a
+ * par. `scoresPerHole` is the FORMAT's count, not the scores a side happens to
+ * have returned: a partner who picked up scored 0 on the hole (Rule 21.1c) and
+ * is not excused the hole by it.
+ */
+export function levelStablefordPoints(holes: number, scoresPerHole: number, modifiedStableford: boolean): number {
+  return modifiedStableford ? 0 : 2 * scoresPerHole * holes;
 }
 
 /**
@@ -309,23 +324,34 @@ export function valueOnBasis(
  * wrong tie-break. A tie goes to the countback now, as on the individual board:
  * `teamStandings` asks it next. A season's pair total, with no single card to
  * count back on, shares the place.
+ *
+ * AND STABLEFORD RELATIVE TO A LEVEL ROUND, as the individual board ranks it
+ * (6 Dec 2026). "Stableford keeps its points" compared the raw points, so while
+ * a four-ball round was on a side thru 18 on 36 points (level) sat above a side
+ * thru 9 on 22 (four better than a level 18): whoever had played MORE led, the mirror of
+ * the strokes fault above. Points now rank less `levelPoints`
+ * (`levelStablefordPoints`: 2 a counted score a hole played), through the same
+ * `scoreOnBasis` the individual board uses; a closed round charges every side
+ * the whole round, so a finished board ranks on its points exactly as before.
+ * A season's pair total passes nought: every round in it is charged in full.
  */
-export function compareTeamRows(
-  basis: WeekBasis,
-  a: { gross: number; net: number; points: number; toPar: number },
-  b: { gross: number; net: number; points: number; toPar: number },
-): number {
-  if (basis === "stableford") return b.points - a.points;
+type TeamRowFigures = { gross: number; net: number; points: number; toPar: number; levelPoints: number };
+const teamPoints = (r: TeamRowFigures) =>
+  scoreOnBasis({ gross: r.gross, net: r.net, points: r.points, parThru: 0, levelPoints: r.levelPoints }, "stableford");
+
+export function compareTeamRows(basis: WeekBasis, a: TeamRowFigures, b: TeamRowFigures): number {
+  if (basis === "stableford") return teamPoints(b) - teamPoints(a);
   return a.toPar - b.toPar || valueOnBasis(basis, a) - valueOnBasis(basis, b);
 }
 
 /**
  * The figure a team board's `#` column places on, matching `compareTeamRows`:
- * points for Stableford, the to-par otherwise. Placing on the raw net while
- * ordering on the to-par would number a part-played board out of sequence.
+ * points against a level round for Stableford, the to-par otherwise. Placing on
+ * the raw figure while ordering on the other would number a part-played board
+ * out of sequence.
  */
-export function teamPlaceValue(basis: WeekBasis, row: { points: number; toPar: number }): number {
-  return basis === "stableford" ? row.points : row.toPar;
+export function teamPlaceValue(basis: WeekBasis, row: TeamRowFigures): number {
+  return basis === "stableford" ? teamPoints(row) : row.toPar;
 }
 
 /** Which way a season total is best: points high, strokes low. */

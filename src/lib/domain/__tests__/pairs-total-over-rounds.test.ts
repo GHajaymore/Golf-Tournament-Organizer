@@ -28,21 +28,21 @@ const row = (over: Partial<PairRoundRow> & { memberIds: string[]; name: string }
 describe("a team board while the round is on", () => {
   // Par 36 out, 72 round. Ash & Bo are through 9 in 33 net (three under);
   // Cy & Di are round in 68 net (four under) — and lead.
-  const out = { gross: 38, net: 33, points: 0, toPar: -3 };
-  const round = { gross: 75, net: 68, points: 0, toPar: -4 };
+  const out = { gross: 38, net: 33, points: 0, toPar: -3, levelPoints: 0 };
+  const round = { gross: 75, net: 68, points: 0, toPar: -4, levelPoints: 0 };
 
   it("ranks the side four under ahead of the side three under, whatever holes they have played", () => {
     expect(compareTeamRows("net", round, out)).toBeLessThan(0);
   });
 
   it("CONTROL: two sides both round still finish in net order", () => {
-    const a = { gross: 75, net: 68, points: 0, toPar: -4 };
-    const b = { gross: 70, net: 69, points: 0, toPar: -3 };
+    const a = { gross: 75, net: 68, points: 0, toPar: -4, levelPoints: 0 };
+    const b = { gross: 70, net: 69, points: 0, toPar: -3, levelPoints: 0 };
     expect(compareTeamRows("net", a, b)).toBeLessThan(0);
   });
 
   it("places on the figure it ranks on: four under through 9 shares the place with four under round", () => {
-    const outIn32 = { gross: 37, net: 32, points: 0, toPar: -4 };
+    const outIn32 = { gross: 37, net: 32, points: 0, toPar: -4, levelPoints: 0 };
     expect(placesByValue([round, outIn32], (r) => teamPlaceValue("net", r), () => true)).toEqual([1, 1]);
   });
 });
