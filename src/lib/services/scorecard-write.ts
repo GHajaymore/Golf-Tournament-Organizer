@@ -7,6 +7,7 @@ import { mayReportPartialCard, type TournamentSettings } from "@/lib/tournament-
 import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
+import { writeWhatChanged, cardConflictWords } from "../domain/card-write";
 import { signsCards, NO_SIGNING_REFUSAL } from "../tournament-shape";
 
 /**
@@ -72,7 +73,15 @@ export type SaveCardResult =
        */
       stored: (number | null)[];
     }
-  | { ok: false; conflict: { strokes: (number | null)[]; revision: string } };
+  | {
+      ok: false;
+      conflict: {
+        strokes: (number | null)[];
+        revision: string;
+        /** Set when the caller said what it READ: the holes in dispute, in words. */
+        words?: string;
+      };
+    };
 
 /** A stored card's strokes, fitted to the round — what was written, read back. */
 export function storedCard(json: string, holes: number): (number | null)[] {
@@ -97,21 +106,32 @@ export async function writeScorecard(input: {
   role: "admin" | "assistant" | "player";
   /** The revision this caller last read. Omitted is an unconditional write. */
   expectedRevision?: string;
+  /**
+   * The card this caller READ before it changed anything. When given, only the
+   * holes that differ from it are written, and only where the stored hole is
+   * still the one it read (`writeWhatChanged`); a hole somebody else saved
+   * since survives, and a hole both changed is refused with the newer value.
+   * Omitted keeps the older rules above.
+   */
+  readCard?: (number | null)[];
 }): Promise<SaveCardResult> {
-  const { eventId, stageId, playerId, strokes, settings, role, expectedRevision } = input;
+  const { eventId, stageId, playerId, strokes, settings, role, expectedRevision, readCard } = input;
   // The card itself. The guards above answer "may this person write here";
   // this answers "is this a scorecard at all". The (number | null)[] on the
   // signature is erased at runtime, and these strokes are summed straight into
   // gross, net and Stableford totals — so an out-of-range value does not sit
   // in a column, it lands on the leaderboard.
-  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true } });
+  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true, nine: true } });
   const roundHoles = holesPlayed(stage?.holes);
-  const clean = cleanStrokes(strokes, roundHoles);
+  let clean = cleanStrokes(strokes, roundHoles);
   // Names the hole and the number. "Reload the round and try again" was the
   // whole of it, and reloading DISCARDS the card — the advice was worse than
   // no advice on the one screen where a person has just typed eighteen
   // numbers. See `strokeFault`.
   if (!clean) throw new Error(strokeFault(strokes, roundHoles));
+  // What the caller read is a payload like any other: validated at the boundary.
+  const read = readCard === undefined ? null : cleanStrokes(readCard, roundHoles);
+  if (readCard !== undefined && !read) throw new Error(strokeFault(readCard, roundHoles));
 
   if (!mayReportPartialCard(settings, role)) {
     const filled = clean.filter((s) => typeof s === "number" && s > 0).length;
@@ -182,6 +202,30 @@ export async function writeScorecard(input: {
    */
   const expected = expectedRevision === "" ? NO_CARD_REVISION : expectedRevision;
 
+  /**
+   * ONLY WHAT THIS CALLER CHANGED, ONLY IF STILL AS IT READ IT (6 Dec 2026).
+   * See `writeWhatChanged`. Holes the caller did not touch keep their stored
+   * value, so a phone's hole 5 survives a console save that read the card
+   * before it landed.
+   */
+  let compareAndSwap = false;
+  if (read) {
+    const base = storedStrokes ?? new Array<number | null>(roundHoles).fill(null);
+    const verdict = writeWhatChanged({ read, sent: clean, stored: base });
+    if (!verdict.ok) {
+      return {
+        ok: false,
+        conflict: {
+          strokes: base,
+          revision: stored,
+          words: cardConflictWords(verdict.conflicts, stage?.nine === "back" ? 10 : 1),
+        },
+      };
+    }
+    clean = verdict.card;
+    compareAndSwap = true;
+  }
+
   if (expected && existing && storedStrokes) {
     /**
      * A CARD THAT SAYS WHAT IS ALREADY STORED OVERWRITES NOTHING (2026-10-13).
@@ -222,6 +266,48 @@ export async function writeScorecard(input: {
    */
   const changed = !existing || cardRevision(clean) !== stored;
   const reset = existing && changed ? statusAfterEdit(existing.status) : null;
+
+  if (compareAndSwap) {
+    /**
+     * The write is conditional on the row still being the one compared above:
+     * a save landing between that read and this write makes the update match
+     * nothing, and the caller is told, never overwritten. A first card is a
+     * create, and a second creator is refused by the unique key.
+     */
+    const lost = async (): Promise<SaveCardResult> => {
+      const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true } });
+      const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
+      return {
+        ok: false,
+        conflict: {
+          strokes: theirs,
+          revision: cardRevision(theirs),
+          words: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
+        },
+      };
+    };
+    let status = existing?.status ?? "entered";
+    if (existing) {
+      const won = await prisma.scorecard.updateMany({
+        where: { id: existing.id, strokes: existing.strokes },
+        data: {
+          strokes: JSON.stringify(clean),
+          ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
+        },
+      });
+      if (won.count === 0) return lost();
+      if (reset) status = reset;
+    } else {
+      try {
+        await prisma.scorecard.create({ data: { eventId, stageId, playerId, strokes: JSON.stringify(clean) } });
+      } catch (e) {
+        if ((e as { code?: string })?.code === "P2002") return lost();
+        throw e;
+      }
+    }
+    if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);
+    return { ok: true, revision: cardRevision(clean), status, stored: clean };
+  }
 
   const saved = await prisma.scorecard.upsert({
     where: { stageId_playerId: { stageId, playerId } },
