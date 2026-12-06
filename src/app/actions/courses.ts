@@ -45,6 +45,7 @@ import {
   teeInputProblem,
   type PlayedCardChoice,
 } from "@/lib/domain/course-payload";
+import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
 
 /**
  * The club's course library, and which venue a round or match was played on.
@@ -1173,9 +1174,8 @@ export async function importClubCourseCard(input: {
       city: (input.city ?? "").trim(),
       pars: JSON.stringify(toEighteen(card.pars)),
       yards: JSON.stringify(card.yards.length ? toEighteen(card.yards) : new Array(18).fill(0)),
-      strokeIndex: JSON.stringify(
-        holes === 9 ? [...card.strokeIndex, ...card.strokeIndex.map((n) => n + 9)] : card.strokeIndex,
-      ),
+      // The nine's two loops: odd on the first, even on the second (S6) — the one rule, not a copy of it.
+      strokeIndex: JSON.stringify(holes === 9 ? nineTwiceStrokeIndex(card.strokeIndex) : card.strokeIndex),
       source: "imported",
       sourceUrl: (input.sourceUrl ?? "").trim().slice(0, 500),
     },

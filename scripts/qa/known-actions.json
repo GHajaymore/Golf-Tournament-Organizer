@@ -388,6 +388,7 @@
   ]
  },
  "newSince": {
+  "app/actions/auth.ts:openTournament": "e2e/enter-from-the-club-list.spec.ts",
   "app/actions/billing.ts:openBillingPortal": "e2e/switched-off-services-answer-in-words.spec.ts",
   "app/actions/billing.ts:startCheckout": "e2e/switched-off-services-answer-in-words.spec.ts",
   "app/actions/card-photo.ts:readCourseCardPhoto": "e2e/switched-off-services-answer-in-words.spec.ts",
