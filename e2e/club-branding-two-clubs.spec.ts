@@ -62,7 +62,8 @@ async function accentOf(page: Page): Promise<string> {
 
 async function consoleBrand(page: Page): Promise<Locator> {
   await page.goto(`/dashboard?bust=${Date.now()}`);
-  const aside = page.locator("aside.app-sidebar");
+  // `:visible`: on a phone the sidebar is in the page and hidden, and the plain locator resolved to it first.
+  const aside = page.locator("aside.app-sidebar:visible");
   const opener = page.getByRole("button", { name: "Open menu" });
   await expect(aside.or(opener).first(), "the console drew neither its sidebar nor its menu button").toBeVisible();
   if (await aside.isVisible()) return aside;
