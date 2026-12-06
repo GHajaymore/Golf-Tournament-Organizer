@@ -2203,6 +2203,44 @@ describe("a nine-hole round keeps the committee's tees when its nine changes, on
  * reach these functions eventually. A guard that opens on an unknown value is
  * a guard that opens on a typo.
  */
+describe("the default tee, with no tournament tee chosen, on every field size (WA-3)", () => {
+  // Position order (Open, Blue, Green) is NOT name order (Blue, Green, Open): the shape a directory import has.
+  const SETS = [
+    { id: "g", name: "Green", position: 2, courseRating: 69.4, slopeRating: 117, par: 70 },
+    { id: "b", name: "Blue", position: 1, courseRating: 72.1, slopeRating: 125, par: 72 },
+    { id: "o", name: "US Open", position: 0, courseRating: 76.5, slopeRating: 138, par: 70 },
+  ];
+  const card = { id: "c", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]" };
+  const views = teeViewsOf({ ...card, tees: SETS.map((t) => ({ ...t, gender: "men", pars: "[]", yards: "[]", strokeIndex: "[]" })) });
+  // Rules of Handicapping 6.1 in 1/1130ths of a stroke (index in tenths): (h x slope + (CR x 10 - par x 10) x 113) / 1130.
+  const exactOf = (h: number, t: { courseRating: number; slopeRating: number; par: number }) =>
+    (h * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113) / 1130;
+
+  for (const n of FIELD_SIZES) {
+    it(`${n}-player field: the tee the card names is the tee every player is priced off`, () => {
+      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, handicap: (i * 17 + 4) / 10 % 36, teeId: null, gender: null }));
+      const named = teeForPlay(views, {}, "c");
+      // The first set by position, whatever the names say, and the same through the bare resolver.
+      expect(views.find((t) => t.id === named)?.name).toBe("US Open");
+      expect(defaultTeeFor("c", views)?.id).toBe(named);
+      const m = roundCourseHandicaps({
+        tees: views,
+        players,
+        field: players,
+        flightTeeOf: new Map(),
+        stage: { courseId: "c" },
+        event: { defaultTeeId: null, courseId: "c", teePolicy: "own" },
+      });
+      const open = SETS[2];
+      for (const p of players) {
+        const h = Math.round(p.handicap * 10);
+        expect(m.exact(p.id)!, `${p.id} off ${p.handicap}`).toBeCloseTo(exactOf(h, open), 9);
+        if (n > 1 && h > 0) expect(exactOf(h, open)).not.toBeCloseTo(exactOf(h, SETS[1]), 3);
+      }
+    });
+  }
+});
+
 describe("every tournament setting, against every other", () => {
   const ROLES: Role[] = ["admin", "assistant", "player"];
 
@@ -4571,44 +4609,6 @@ describe("stroke allocation through cardForStage: a missing index is never inven
       for (let ph = -5; ph <= 54; ph += 1) {
         const total = card.strokeIndex.reduce((sum, si) => sum + holeStrokesReceived(ph, si, s.stage.holes), 0);
         expect(total, `PH ${ph}`).toBe(0);
-      }
-    });
-  }
-});
-
-describe("the default tee, with no tournament tee chosen, on every field size (WA-3)", () => {
-  // Position order (Open, Blue, Green) is NOT name order (Blue, Green, Open): the shape a directory import has.
-  const SETS = [
-    { id: "g", name: "Green", position: 2, courseRating: 69.4, slopeRating: 117, par: 70 },
-    { id: "b", name: "Blue", position: 1, courseRating: 72.1, slopeRating: 125, par: 72 },
-    { id: "o", name: "US Open", position: 0, courseRating: 76.5, slopeRating: 138, par: 70 },
-  ];
-  const card = { id: "c", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]" };
-  const views = teeViewsOf({ ...card, tees: SETS.map((t) => ({ ...t, gender: "men", pars: "[]", yards: "[]", strokeIndex: "[]" })) });
-  // Rules of Handicapping 6.1 in 1/1130ths of a stroke (index in tenths): (h x slope + (CR x 10 - par x 10) x 113) / 1130.
-  const exactOf = (h: number, t: { courseRating: number; slopeRating: number; par: number }) =>
-    (h * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113) / 1130;
-
-  for (const n of FIELD_SIZES) {
-    it(`${n}-player field: the tee the card names is the tee every player is priced off`, () => {
-      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, handicap: (i * 17 + 4) / 10 % 36, teeId: null, gender: null }));
-      const named = teeForPlay(views, {}, "c");
-      // The first set by position, whatever the names say, and the same through the bare resolver.
-      expect(views.find((t) => t.id === named)?.name).toBe("US Open");
-      expect(defaultTeeFor("c", views)?.id).toBe(named);
-      const m = roundCourseHandicaps({
-        tees: views,
-        players,
-        field: players,
-        flightTeeOf: new Map(),
-        stage: { courseId: "c" },
-        event: { defaultTeeId: null, courseId: "c", teePolicy: "own" },
-      });
-      const open = SETS[2];
-      for (const p of players) {
-        const h = Math.round(p.handicap * 10);
-        expect(m.exact(p.id)!, `${p.id} off ${p.handicap}`).toBeCloseTo(exactOf(h, open), 9);
-        if (n > 1 && h > 0) expect(exactOf(h, open)).not.toBeCloseTo(exactOf(h, SETS[1]), 3);
       }
     });
   }
