@@ -160,6 +160,7 @@ import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-his
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
+import { prizeAwardRefusal, prizeAwardWhenOf } from "@/lib/domain/prize-award";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
 import {
   locksFor,
@@ -6482,6 +6483,16 @@ export async function setPrizeWinner(
     ? await prisma.player.findFirst({ where: { id, eventId }, select: { name: true } })
     : null;
   if (id && !awardedTo) return { ok: false, error: "A prize goes to somebody in this tournament's field." };
+  /**
+   * AN AWARD WAITS FOR THE RESULT (walk A, WA-1): a recorded award names a winner to every entrant, so it is made once play is
+   * over (every round closed) or after completion, never while a card can still change the order. Taking an award BACK is never
+   * refused. One predicate (`prizeAwardRefusal`), asked here, the sink, and drawn by the screens from the same answer.
+   */
+  if (id) {
+    const told = await tournamentStatusNow(eventId);
+    const waits = told ? prizeAwardRefusal(prizeAwardWhenOf(told)) : null;
+    if (waits) return { ok: false, error: waits };
+  }
   /**
    * ONE PRIZE PER PLAYER IS KEPT HERE, where the award is saved — not only in
    * the picker, which is a guard a later screen could forget to draw

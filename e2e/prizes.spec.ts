@@ -1,10 +1,10 @@
 import { test, expect, type Page } from "./coverage";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { inViewOnceSettled } from "./refusal-in-view";
 import * as rf from "./rounds-fixture";
+import { playOverEvent } from "./prize-ready-event";
 import { PrizesScreen } from "./console/prizes";
 import { MoneyScreen } from "./console/money";
 import { savedBeforeReload, prizesCard } from "./save-settled";
@@ -35,13 +35,24 @@ test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
  * the app offers the field in finishing order and records the choice.
  */
 
-const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8")) as { eventId: string };
+// Their own event, play over (WA-1: an award waits for the result); the shared one is live with a card part-way out.
+let myMark = "";
+const data = { eventId: "" };
 const MARK = "zz-prize";
 const CAT = `${MARK} Nearest the pin`;
+let clubOf: rf.Club;
 const prisma = new PrismaClient();
 const sweep = () => prisma.prize.deleteMany({ where: { eventId: data.eventId, category: { startsWith: MARK } } });
 
+test.beforeAll(async ({}, testInfo) => {
+  myMark = `zz-prize-main-${testInfo.project.name}`;
+  const made = await playOverEvent(myMark);
+  data.eventId = made.event.id;
+  clubOf = made.club;
+});
+
 test.afterAll(async () => {
+  await rf.dropClub(myMark);
   await sweep();
   await prisma.$disconnect();
 });
@@ -63,7 +74,8 @@ async function head(page: Page) {
 }
 const row = () => prisma.prize.findFirst({ where: { eventId: data.eventId, category: CAT } });
 
-test("the organizer adds a prize, re-prices it, awards it, takes the award back and removes it — and the purse adds up throughout", async ({ page }) => {
+test("the organizer adds a prize, re-prices it, awards it, takes the award back and removes it — and the purse adds up throughout", async ({ page, context, baseURL }) => {
+  await rf.signIn(context, baseURL!, clubOf, data.eventId);
   test.setTimeout(120_000);
   const errors: string[] = [];
   watchPageErrors(page, errors);
@@ -144,7 +156,8 @@ test.describe("@redesign", () => {
     const mark = `zz-r8a-prize-${testInfo.project.name}`;
     const club = await rf.makeClub(mark);
     try {
-      const { event } = await rf.makeEvent(club, "Spring Medal", { stages: [{}] });
+      const { event } = await rf.makeEvent(club, "Spring Medal", { status: "live", stages: [{}], event: { launchedAt: new Date() } });
+      await rf.prisma.stage.updateMany({ where: { eventId: event.id }, data: { closedAt: new Date() } }); // play over: an award waits for the result (WA-1)
       await rf.signIn(context, baseURL!, club, event.id);
       const screen = new PrizesScreen(page);
       // Reached by its address. The menu keeps `?stepper=1` and never `build=1` (NavSections draws "preview" links), so a screen still
@@ -196,7 +209,8 @@ test.describe("@redesign", () => {
     const mark = `zz-b165-${testInfo.project.name}`;
     const club = await rf.makeClub(mark);
     try {
-      const { event } = await rf.makeEvent(club, "Spring Medal", { stages: [{}] });
+      const { event } = await rf.makeEvent(club, "Spring Medal", { status: "live", stages: [{}], event: { launchedAt: new Date() } });
+      await rf.prisma.stage.updateMany({ where: { eventId: event.id }, data: { closedAt: new Date() } }); // play over: an award waits for the result (WA-1)
       const cat = `${mark} Nearest the pin`;
       await rf.prisma.prize.create({ data: { eventId: event.id, category: cat, amount: 30 } });
       await rf.signIn(context, baseURL!, club, event.id);
@@ -252,7 +266,8 @@ test.describe("@redesign", () => {
     const mark = `zz-r8a-mode-${testInfo.project.name}`;
     const club = await rf.makeClub(mark);
     try {
-      const { event } = await rf.makeEvent(club, "Spring Medal", { stages: [{}] });
+      const { event } = await rf.makeEvent(club, "Spring Medal", { status: "live", stages: [{}], event: { launchedAt: new Date() } });
+      await rf.prisma.stage.updateMany({ where: { eventId: event.id }, data: { closedAt: new Date() } }); // play over: an award waits for the result (WA-1)
       await rf.signIn(context, baseURL!, club, event.id);
       const screen = new PrizesScreen(page);
       await screen.open();
