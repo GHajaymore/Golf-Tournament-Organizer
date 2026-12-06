@@ -159,7 +159,7 @@ import { roundLabel, roundKicker } from "@/lib/domain/round-label";
 import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
-import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
+import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
 import {
   locksFor,
@@ -8510,6 +8510,10 @@ export async function setRoundClosed(
     select: { id: true, description: true, position: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
+
+  // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
+  const completed = await refuseIfCompleted(eventId, "rounds", "change a round's finished mark");
+  if (completed) return { ok: false, error: completed.error };
 
   // Closing a round that a cut is taken out of IS approving the cut, and a cut
   // is only made on final cards (Ajay, 2026-10-05). Refused before anything is

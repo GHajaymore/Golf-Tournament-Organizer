@@ -9,6 +9,7 @@ import { lockoutRefusal, revokesCodes } from "@/lib/domain/access-lockout";
 import { generateAccessCode } from "@/lib/codes";
 import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/services/round-codes";
 import { organizationAccess } from "@/lib/services/org-access";
+import { refuseIfCompleted } from "@/lib/services/tournament-status";
 
 /**
  * Tournament settings and the organization defaults new tournaments copy.
@@ -130,6 +131,9 @@ export async function regenerateRoundCode(stageId: string): Promise<SettingsResu
   const eventId = await requireOrganizer();
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, error: "Round not found." };
+  // A completed tournament reissues no round code: its rounds are final, and Reopen is the way out (WA-37).
+  const completed = await refuseIfCompleted(eventId, "rounds", "reissue a round code");
+  if (completed) return { ok: false, error: completed.error };
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = generateAccessCode();

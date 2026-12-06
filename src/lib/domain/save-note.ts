@@ -74,10 +74,13 @@ export function visibleSaveNote(
  * nothing written: the first word is the one a hurried reader takes. "Saved"
  * now opens the note only when some OTHER card on the screen actually was.
  */
-export function lockedSaveNote(lockedNames: string[], othersSaved: number): string {
+export function lockedSaveNote(lockedNames: string[], othersSaved: number, completed = false): string {
   const who = lockedNames.join(", ");
   const one = lockedNames.length === 1;
-  const reopen = `An organizer can reopen ${one ? "it" : "them"} below to correct ${one ? "it" : "them"}.`;
+  // A COMPLETED tournament's door is Reopen on the dashboard, not the card's own reopen below (WA-7).
+  const reopen = completed
+    ? "The tournament is completed: reopen it on the dashboard to correct a card."
+    : `An organizer can reopen ${one ? "it" : "them"} below to correct ${one ? "it" : "them"}.`;
   return othersSaved > 0
     ? `Saved — except ${who}: already approved, so left unchanged. ${reopen}`
     : `Not saved — ${who} ${one ? "is" : "are"} already approved. ${reopen}`;
