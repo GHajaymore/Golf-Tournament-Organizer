@@ -184,8 +184,12 @@ describe("a league four-ball is scored off the Course Handicap", () => {
     const holesForB = async () => {
       const meetings = await leagueMeetings(eventId, stageId, "holes");
       expect(meetings).toHaveLength(1);
-      const m = meetings[0];
-      return m.clubBId === clubBId ? m.pointsB : m.pointsA;
+      // The HOLES club B won on the card, not the points: under the holes system a match
+      // closed out on the 13th pays 6 + 3.5 and one closed out on the 11th 8 + 1.5, both 9.5,
+      // because the halves counted shrink as the lead grows. The holes are what the slope moves.
+      const [pairing] = meetings[0].pairings;
+      const side = pairing.clubB === clubBId ? "B" : "A";
+      return pairing.holes.filter((h) => h === side).length;
     };
 
     // Slope 155: the 6-index player's Course Handicap is round(6 x 155/113) =
