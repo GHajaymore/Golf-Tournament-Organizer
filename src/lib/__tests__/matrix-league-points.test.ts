@@ -140,8 +140,10 @@ describe("pairingPoints: 'nassau' is three points a pairing over eighteen holes"
   it.fails("F1: Example 2, holes 16-18 not played: the back nine is level with 3 to play, pending, not halved: [2, 0]", () => {
     expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH"), "nassau")).toEqual([2, 0]);
   });
-  it.fails("F1: a front nine five holes old, A 5 up, with 13 to play for the eighteen, has decided nothing: [0, 0]", () => {
-    expect(pairingPoints(card("AAAAA"), "nassau")).toEqual([0, 0]);
+  it.fails("F1: a front nine closed out 5&4 on the 5th pays the front only: [1, 0] (the eighteen has 13 to play and is not over)", () => {
+    // Hand: A 5 up with 4 to play in the nine: 5 > 4, front over, A 1 point. Eighteen: 5 up with 13 to play, not over: nothing.
+    // Back not played: nothing. Rules answer [1, 0]. Main scores the eighteen on its lead too and gives [2, 0].
+    expect(pairingPoints(card("AAAAA"), "nassau")).toEqual([1, 0]);
   });
 });
 
