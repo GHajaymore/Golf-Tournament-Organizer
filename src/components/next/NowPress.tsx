@@ -29,6 +29,10 @@ export interface PublishDialog {
   summary: LaunchSummary;
   launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">;
   lists: LaunchLists;
+  /** The machine's own answer: may it be pressed now, and if not, why and where it is put right (`nextAction`). */
+  enabled: boolean;
+  refusal: string | null;
+  wayOut: { says: string; href: string } | null;
 }
 
 /**
@@ -129,6 +133,71 @@ export function NowPress({
       {/* In the body, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip. */}
       {confirming &&
         publish &&
+        createPortal(
+          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
+          document.body,
+        )}
+    </span>
+  );
+}
+
+/**
+ * LAUNCH, OFFERED WHILE IT IS NOT THE NEXT JOB. Publishing is the last stop of Set up, so the job is usually something earlier
+ * (the tees, the tee sheet); the machine lets an organizer publish before them (the launch dialog's third list names what is
+ * not done and is not stopping her), and the shell has always offered it on every set-up screen. This is that offer, the same
+ * button and the same dialog as the Now press, drawn beside the job and never instead of it: refused, a button that does
+ * nothing with the machine's refusal beside it and its way out (`RefusedAction`'s shape, one line in the strip).
+ */
+export function LaunchOffer({
+  publish,
+  variant,
+  previewMode = null,
+  preview = false,
+}: {
+  publish: PublishDialog;
+  variant: "primary" | "strip";
+  previewMode?: ConsoleMode | null;
+  preview?: boolean;
+}) {
+  const path = usePathname();
+  const keep = useKeepingPreview(preview);
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
+  const cls = variant === "primary" ? "btn btn-secondary ls-now-press" : "ls-link ls-strip-press";
+  const words = (
+    <>
+      {publish.label} <Icon name={variant === "primary" ? "arrow-right" : "caret-right"} />
+    </>
+  );
+  if (!publish.enabled) {
+    const id = `launch-offer-why-${variant}`;
+    const out = publish.wayOut ? { says: publish.wayOut.says, href: previewMode ? consoleUrl(publish.wayOut.href, previewMode) : keep(publish.wayOut.href) } : null;
+    return (
+      <span data-now-press="" data-act="publish" data-variant={variant} data-refused="" className="ls-offer-refused">
+        <button type="button" className={cls} aria-disabled="true" aria-describedby={id}>
+          {words}
+        </button>
+        <span id={id} className="ls-reason">
+          <span className="ls-reason-text">{publish.refusal ?? "Publishing is refused."}</span>{" "}
+          {out && (
+            <Link href={out.href} className="ls-reason-link">
+              {out.says}
+            </Link>
+          )}
+        </span>
+      </span>
+    );
+  }
+  const press = () => {
+    setOpenOn(path);
+    if (!Dialog) void loadDialog().then((C) => setDialog(() => C));
+  };
+  return (
+    <span data-now-press="" data-act="publish" data-variant={variant}>
+      <button type="button" className={cls} onClick={press}>
+        {words}
+      </button>
+      {openOn === path &&
         createPortal(
           Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
           document.body,

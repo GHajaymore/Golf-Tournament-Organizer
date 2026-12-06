@@ -57,6 +57,9 @@ function setup(f: TournamentFacts, refuse: boolean) {
     summary,
     launchOpen: check,
     lists: launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", teeSheetPublished: false, teeSheetAsked: true }),
+    enabled: status.nextAction!.enabled,
+    refusal: status.nextAction!.disabledBecause,
+    wayOut: status.nextAction!.wayOut,
   };
   return { status, next, track: trackFrom(next, status), publish };
 }
@@ -208,5 +211,40 @@ describe("the layout asks the menu's three questions through navFlagsOf", () => 
   it("CONTROL: the old inline layout is caught", () => {
     const old = `const knockoutRounds = await prisma.stage.count({ where: { eventId, type: { in: [...KNOCKOUT_STAGE_TYPES] } } });`;
     expect(old.match(INLINE)).not.toBeNull();
+  });
+});
+
+describe("Launch is offered while it is not the job (the tees or the tee sheet come first)", () => {
+  /** The same event with its tees not chosen: the job is Tournament details, and the machine still allows (or refuses) Launch. */
+  function tees(refuse: boolean, here: string, home: boolean) {
+    const f = medal();
+    const { status, publish } = setup(f, refuse);
+    const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
+    const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null };
+    return { next, html: renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here={here} press={press} />) };
+  }
+  for (const here of ["/stages", "/dashboard"]) {
+    it(`ready: the press is a button on ${here}, beside the job`, () => {
+      const { next, html } = tees(false, here, true);
+      expect(next.job.door.kind, "the job should be a room, not the press").toBe("go");
+      expect(launchControls(html), html).toBe(1);
+      expect(html).toContain('data-act="publish"');
+    });
+    it(`refused: the button is drawn refused on ${here}, with the machine's reason and its way out`, () => {
+      const { html } = tees(true, here, true);
+      expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Launch tournament/);
+      expect(html).toContain("Nobody is entered yet.");
+      expect(html).toContain("Open Players");
+    });
+  }
+  it("the dashboard with Home off leaves the one Launch to the status card", () => {
+    expect(launchControls(tees(false, "/dashboard", false).html)).toBe(0);
+  });
+  it("an assistant (no dialog handed over) is offered none", () => {
+    const f = medal();
+    const { status } = setup(f, false);
+    const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
+    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null }} />);
+    expect(launchControls(html)).toBe(0);
   });
 });

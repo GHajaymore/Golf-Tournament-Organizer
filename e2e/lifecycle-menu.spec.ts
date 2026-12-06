@@ -104,12 +104,13 @@ test("with the switch on the menu is the stepper's four stops, and every old des
       await expect(stops.nth(i).locator("[data-nav-heading]"), `stop ${i + 1}`).toContainText(new RegExp(`^${word}`, "i"));
     }
     await expect(menu.locator("[data-nav-scope]")).toHaveText(/^this event$/i);
-    // The stepper names the same four, in the same order.
-    await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Tee times", "Play", "Results"]);
-    // Setting up, ready to launch: the stepper is on Launch, and the menu marks Set up.
-    await expect(stepper.locator('[aria-current="step"]')).toContainText("Launch");
+    // S2 (docs/navigation.md, "the track in three groups"): the stepper draws Set up · Play · Finish; the menu's four stops are the
+    // same stops regrouped (`menuPhaseOf`), so the stop the stepper marks is under the menu stop that holds it.
+    await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Play", "Finish"]);
+    // Setting up, nothing drawn yet: the Now is the first stop not done, the tee sheet, which the menu files under Tee times.
+    await expect(stepper.locator('[aria-current="step"]')).toContainText("Tee sheet");
     await expect(menu.locator('[data-nav-stop] > [aria-current="step"]')).toHaveCount(1);
-    await expect(menu.locator('[data-nav-stop="setup"] > [aria-current="step"]')).toContainText(/set up/i);
+    await expect(menu.locator('[data-nav-stop="draw"] > [aria-current="step"]')).toContainText(/tee times/i);
 
     // The decided entries, and what is grouped beneath them.
     for (const entry of ["Home", "Messages", "Event details", "Rounds & formats", "Players", "Prizes & side games", "Tee times & draw", "Score entry", "Leaderboard", "Results", "Winners & money", "Events", "Members", "Courses", "Seasons & honours", "Club settings", "Guide & rules"]) {
@@ -237,7 +238,7 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
 
     await page.goto("/dashboard?stepper=1");
     const stepper = page.getByRole("region", { name: "Where this tournament is" });
-    await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Draw", "Play", "Results"]);
+    await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Play", "Finish"]); // the menu keeps four stops (below); the stepper draws three groups
     menu = await menuOf(page);
     await expect(menu.locator('[data-nav-stop="draw"] [data-nav-heading]')).toContainText(/^draw/i);
     const offered = new Set((await linksOf(menu)).map(plain));

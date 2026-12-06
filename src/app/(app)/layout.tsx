@@ -269,17 +269,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * same action, refusal and gate as the card's `launchTournament`, the three lists from `launchListsOf`). Only an Organizer is
    * handed the dialog; staff may follow a link; nobody may press on a read-only archive.
    */
-  const publishing = next?.job.door.kind === "press" && next.job.door.act === "publish";
+  // Offered whenever the machine's next action is Launch, the job or not (`LaunchOffer`): the shell has always offered it on every set-up screen.
+  const publishable = next?.launchOffered === true;
   const archivedWords = archived ?? (event?.archivedAt ? "This event is archived and read-only." : null);
   const publishDialog =
-    track && publishing && event && roundState && told && session.viewRole === "admin" && !archivedWords
+    track && publishable && event && roundState && told && session.viewRole === "admin" && !archivedWords
       ? await launchShellFor({ event, state: roundState, told, settings: settingsOf(event) })
       : null;
   const press = {
     mayPress: session.viewRole !== "player",
     archived: archivedWords,
     homeShown: merges.has("home"),
-    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists } : null,
+    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
     previewMode,
   };
 

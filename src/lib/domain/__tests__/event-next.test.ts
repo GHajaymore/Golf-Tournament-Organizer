@@ -374,3 +374,12 @@ describe("a flighted knockout that has launched shows Set up done, with THREE fl
     expect(stop(read(facts), "setup-flights").state).not.toBe("done");
   });
 });
+
+describe("Launch is offered whenever the machine offers it, the job or not", () => {
+  it("a draft with an earlier job still offers it; a published event does not", () => {
+    const draft = cellOf("stroke", "setting-up")!;
+    expect(eventNext({ status: draft.status, facts: draft.next, today: TODAY, day })!.launchOffered).toBe(true);
+    const live = cellOf("stroke", "live")!;
+    expect(eventNext({ status: live.status, facts: live.next, today: TODAY, day })!.launchOffered).toBe(false);
+  });
+});

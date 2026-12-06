@@ -80,7 +80,8 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
 
     // SETTING UP: Launch, on the Launch stop.
     let d = await dashboard(page);
-    await expect(d.current).toContainText("Launch");
+    // S2: the Now is the first stop not done (the tee sheet); Launch is offered beside it, below.
+    await expect(d.current).toContainText("Tee sheet");
     await expect(d.stepper).toContainText(/Set up · \d+ of \d+ done/);
     await expect(page.getByRole("button", { name: "Launch tournament" })).toBeVisible();
 

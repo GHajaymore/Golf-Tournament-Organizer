@@ -195,6 +195,8 @@ export interface EventNext {
   lockLine: string;
   /** Suspend play: live only, never upcoming (A6). */
   playStopOffered: boolean;
+  /** The machine offers Launch (publishing) now, whether or not it is the job: the shell offers it beside an earlier job (`LaunchOffer`). */
+  launchOffered: boolean;
 }
 
 /* ------------------------------------------------------------------ facts */
@@ -610,6 +612,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     job,
     lockLine: lockLineOf(st, phase),
     // Suspend play is offered while live, never before the day (A6); a suspended play keeps the way back.
+    launchOffered: next?.kind === "launch",
     playStopOffered: phase === "live" || (st.chip.includes("Suspended") && st.step === "live"),
   };
 }

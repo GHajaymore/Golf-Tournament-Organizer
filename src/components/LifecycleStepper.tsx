@@ -5,7 +5,7 @@ import { useId, type CSSProperties } from "react";
 import { usePathname } from "next/navigation";
 import "./lifecycle-stepper.css";
 import { Icon } from "./Icon";
-import { NowPress, type PublishDialog } from "./next/NowPress";
+import { LaunchOffer, NowPress, type PublishDialog } from "./next/NowPress";
 import { RefusedAction } from "./RefusedAction";
 import { STATE_WORD, stepperOpenOn, type LifecycleTrack, type TrackGroup, type TrackState, type TrackStep } from "@/lib/domain/lifecycle-track";
 import { nowPressDrawn } from "@/lib/domain/now-press";
@@ -76,6 +76,10 @@ export function LifecycleStepper({
     <NowPress job={job} variant={variant} here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} preview={preview} />
   );
   const complete = track.now === null;
+  // Launch is offered beside the job while it is not the job (publishing is the last stop; the machine allows it earlier).
+  const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
+  const offerHere = !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown);
+  const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} preview={preview} /> : null);
 
   if (!stepperOpenOn(here)) {
     // FOLDED: one line, 48px at most, on a phone too.
@@ -97,6 +101,7 @@ export function LifecycleStepper({
           </Link>
         )}
         {!refused && drawn && nowPress("strip")}
+        {offer("strip")}
       </section>
     );
   }
@@ -124,6 +129,7 @@ export function LifecycleStepper({
             </span>
           )}
           {!refused && drawn && <div className="ls-now-act">{nowPress("primary")}</div>}
+          {offerHere && <div className="ls-now-act">{offer("primary")}</div>}
         </div>
       )}
 
