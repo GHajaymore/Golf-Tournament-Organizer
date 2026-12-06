@@ -255,7 +255,7 @@ export const AREAS = {
     name: "Reports (the Reports screen)",
     paths: ["src/app/(app)/reports/", "src/components/ReportsClient.tsx", "src/components/PrintReportButton.tsx", "src/components/AttendanceReport.tsx", "src/lib/services/attendance-report.ts", "src/components/results/"],
     specs: [
-      "e2e/final-report.spec.ts", "e2e/organizer-knockout-report.spec.ts", "e2e/a-finished-cup-shows-its-points.spec.ts", "e2e/report-rich.spec.ts", "e2e/report-settings.spec.ts",
+      "e2e/final-report.spec.ts", "e2e/organizer-knockout-report.spec.ts", "e2e/a-finished-cup-shows-its-points.spec.ts", "e2e/a-finished-board-offers-the-report.spec.ts", "e2e/report-rich.spec.ts", "e2e/report-settings.spec.ts",
       // R12: a round is closed where the cards are (the entry page has no area of its own), at a club a day ahead of the server's.
       "e2e/closed-round-refuses-a-tap.spec.ts",
       "e2e/closing-a-round-where-the-cards-are.spec.ts",
@@ -336,6 +336,8 @@ export const AREAS = {
  * where a change is never targeted anyway — or a check of the test harness itself.
  */
 export const FULL_ONLY = [
+  // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
+  "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
   "e2e/a-guest-takes-full-part.spec.ts",
   // J39/J40 PR 2: a guest in messages and notices, by who-key (messaging and push: shared ground).
@@ -362,6 +364,8 @@ export const FULL_ONLY = [
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",
   "e2e/an-address-is-proved.spec.ts",
+  "e2e/a-course-not-found-is-entered-by-name.spec.ts",
+  "e2e/the-password-hint-is-on-every-form.spec.ts",
   // An archived tournament's console, read-only in one place: the layout's wrapper, on every screen.
   "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts",
   // J26: an away week's halved match on the away card — leaderboard, week sheet, match record. Leagues: shared ground.

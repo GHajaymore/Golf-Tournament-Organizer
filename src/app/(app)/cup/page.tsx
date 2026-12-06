@@ -8,7 +8,7 @@ import { CupLineup, CupSettingsMoved } from "@/components/CupLineup";
 import { CupTeams, CreateCupTeams } from "@/components/CupTeams";
 import { CupOtherPoints } from "@/components/CupOtherPoints";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
-import { screenLocksFor, tournamentStatusNow } from "@/lib/services/tournament-status";
+import { completionLockFor, screenLocksFor, tournamentStatusNow } from "@/lib/services/tournament-status";
 import { cupLineupPlace, cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
@@ -36,11 +36,13 @@ export default async function CupPage() {
   /**
    * WHAT THE MACHINE LOCKS HERE (PR L): the teams are the `cup` scope (making them, a team's name, who is on it) and the
    * points to win and the holder are the `rounds` scope — the two `actions/cup.ts` asks. The lineup, the captain and the
-   * points are the day's work and are never behind either.
+   * points are the day's work and are never behind either while the cup is live; once it is COMPLETED they are (B56), so
+   * the cup scope is read again COMPLETION-ONLY, the reading the lineup's and the points' actions ask (`refuseIfCompleted`).
    */
   const locks = isStaff ? await screenLocksFor(session.eventId, ["cup", "rounds"]) : { locks: [], correction: null };
   const teamsLocked = locks.locks.some((l) => l.scope === "cup");
   const settingsLocked = locks.locks.some((l) => l.scope === "rounds");
+  const dayLock = isStaff ? await completionLockFor(session.eventId, "cup") : null;
   // Which screens are shown to this request, asked once: Rounds & formats then holds the cup's points to win and holder
   // (R4d), and Players then holds the cup's teams on its Cup teams tab (R6).
   const shown = await screensShownFor(session);
@@ -81,7 +83,7 @@ export default async function CupPage() {
       ) : (
         <>
           <CupView result={result} staff={isStaff} />
-          {result.ok && isStaff && <StaffLineup eventId={session.eventId} board={result.board} teamsHere={teamsHere} teamsTabHref={teamsTabHref} teamsLocked={teamsLocked} settingsLocked={settingsLocked} settingsHere={!told || cupSettingsPlace(told.status.family, shown.has("rounds")) === "cup"} settingsLock={locks.locks.find((l) => l.scope === "rounds") ?? null} lineupMoved={lineupMoved} />}
+          {result.ok && isStaff && <StaffLineup eventId={session.eventId} board={result.board} teamsHere={teamsHere} teamsTabHref={teamsTabHref} teamsLocked={teamsLocked} settingsLocked={settingsLocked} settingsHere={!told || cupSettingsPlace(told.status.family, shown.has("rounds")) === "cup"} settingsLock={locks.locks.find((l) => l.scope === "rounds") ?? null} dayLock={dayLock} lineupMoved={lineupMoved} />}
         </>
       )}
     </>
@@ -102,6 +104,7 @@ async function StaffLineup({
   settingsLocked,
   settingsLock,
   settingsHere,
+  dayLock,
   lineupMoved,
 }: {
   eventId: string;
@@ -112,6 +115,8 @@ async function StaffLineup({
   settingsLocked: boolean;
   settingsLock: ScopeLock | null;
   settingsHere: boolean;
+  /** The cup is completed: the lineup and the points are final (B56). */
+  dayLock: ScopeLock | null;
   /** The lineups are drawn on Tee times & draw (R9c: `cupLineupPlace`), so this page says where instead of drawing them. */
   lineupMoved: boolean;
 }) {
@@ -152,7 +157,7 @@ async function StaffLineup({
           {!settingsHere && <CupSettingsMoved />}
         </div>
       ) : (
-        <CupLineup {...lineup} locked={settingsLocked} lockWhy={settingsLock} settingsHere={settingsHere} />
+        <CupLineup {...lineup} locked={settingsLocked} lockWhy={settingsLock} dayLock={dayLock} settingsHere={settingsHere} />
       )}
     </section>
     <CupOtherPoints
@@ -161,6 +166,8 @@ async function StaffLineup({
         { id: board.teams[1].id, name: board.teams[1].name },
       ]}
       points={board.outside}
+      locked={dayLock !== null}
+      lockWhy={dayLock}
     />
     </>
   );

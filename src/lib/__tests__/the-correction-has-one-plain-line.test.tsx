@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 vi.mock("@/app/actions/tournament", () => ({ openCorrection: async () => ({ ok: true }), endCorrection: async () => ({ ok: true }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
@@ -37,7 +37,7 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe("the plain line under the committee correction (PR 9b, B19)", () => {
-  it("is the sentence, declared once, in the button's own module", () => {
+  it("is the sentence, declared once, in the button's own module", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(CORRECTION_PLAIN_LINE).toBe(PLAIN);
     const holders = [...walk("src/app"), ...walk("src/components"), ...walk("src/lib")].filter((f) => readSource(f).includes(PLAIN));
     // The button's module declares it; the guide says it in its correction step (asserted below). No third copy.

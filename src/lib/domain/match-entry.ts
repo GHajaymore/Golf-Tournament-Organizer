@@ -8,6 +8,7 @@ import {
 } from "./match";
 import { breakMatchTie, type MatchTiebreakKey } from "./match-tiebreak";
 import { inputChoices } from "../formats";
+import { needsStrokeIndex } from "./card-trust";
 import type { HoleResult } from "./types";
 
 /**
@@ -176,7 +177,7 @@ export function resolveMatchEntry(
   if (entry.mode === "gross-cards") {
     const a = entry.strokesA ?? [];
     const b = entry.strokesB ?? [];
-    if (net && ctx.strokeIndex.length === 0) {
+    if (net && needsStrokeIndex(ctx.strokeIndex)) {
       // Without a stroke index there is nowhere to allocate the shots, so a
       // net result would be gross wearing a different label.
       problem =

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { hasLeftTheField, LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * "HAS THIS PLAYER LEFT THE FIELD" IS ASKED OF `hasLeftTheField` / `LEFT_THE_FIELD`.
@@ -38,7 +38,7 @@ describe("leaving the field", () => {
     expect(BOTH.test('player.status === "withdrawn" ? `has withdrawn` : player.status === "disqualified" ? `ruled out` : ``')).toBe(false);
   });
 
-  it("is spelled out nowhere else", () => {
+  it("is spelled out nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const strays = sources("src").filter((f) => !f.endsWith("domain/left-the-field.ts") && BOTH.test(readSource(f)));
     expect(strays, "ask hasLeftTheField(status), or spread LEFT_THE_FIELD into a status list").toEqual([]);
   });

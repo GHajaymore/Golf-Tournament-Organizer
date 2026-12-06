@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * GOLFCOURSEAPI IS ASKED ONLY WHEN SOMEBODY SEARCHES (Ajay, 7 Nov 2026: "Switch it off").
@@ -58,7 +58,7 @@ describe("nothing schedules the catalogue walk", () => {
     expect(crons()).toContain("/api/cron/expire-rounds");
   });
 
-  it("the GolfCourseAPI walk is gone, with every importer and script that only it used", () => {
+  it("the GolfCourseAPI walk is gone, with every importer and script that only it used", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(existsSync(join(ROOT, "src/lib/services/catalogue-gca.ts"))).toBe(false);
     expect(existsSync(join(ROOT, "scripts/import-golfcourseapi.ts"))).toBe(false);
     const offenders = walk(join(ROOT, "src"))
@@ -84,7 +84,7 @@ describe("nothing schedules the catalogue walk", () => {
     expect(picker).toMatch(/\bnotice\b/);
   });
 
-  it("nothing outside the live lookup names the GolfCourseAPI host (src, scripts, workflows)", () => {
+  it("nothing outside the live lookup names the GolfCourseAPI host (src, scripts, workflows)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = [...walk(join(ROOT, "src")), ...walk(join(ROOT, "scripts")), ...walk(join(ROOT, ".github"))]
       .filter((f) => /\.(ts|tsx|mjs|js|cjs|yml|yaml|json)$/.test(f))
       .map((f) => f.slice(ROOT.length + 1).replace(/\\/g, "/"))

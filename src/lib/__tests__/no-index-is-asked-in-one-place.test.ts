@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * "DOES THIS PLAYER NEED STROKES FROM THE COMMITTEE?" IS ASKED IN ONE PLACE (lane N, PR A).
@@ -72,7 +72,7 @@ function secondCopies(source: string): number[] {
 }
 
 describe("the no-index-in-a-net-round rule is asked in one place", () => {
-  it("no file in src asks both questions side by side, except the rule's own", () => {
+  it("no file in src asks both questions side by side, except the rule's own", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = walk(ROOT)
       .filter((f) => f !== RULE_FILE)
       .flatMap((f) => secondCopies(readSource(f)).map((line) => `${f}:${line}`));

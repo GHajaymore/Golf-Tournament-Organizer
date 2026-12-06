@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * Nobody counts rounds by hand any more.
@@ -132,7 +132,7 @@ describe("round numbers come from one place", () => {
     expect("{roundNumber(allStages, stage.id)}".match(HAND_COUNTED_ALL)).toBeNull();
   });
 
-  it("a league week's name is `roundOrWeekLabel`'s alone: no second 'Week N' template, and the readers call the rule (B149)", () => {
+  it("a league week's name is `roundOrWeekLabel`'s alone: no second 'Week N' template, and the readers call the rule (B149)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const WEEK_TEMPLATE = /`Week \$\{|(?<![A-Za-z])Week \{[^}]*\}/;
     const second = sourceFiles(SRC)
       .map((f) => ({ file: relative(SRC, f).split(sep).join("/"), src: stripComments(readFileSync(f, "utf8")) }))

@@ -66,7 +66,7 @@ import {
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
 import { onBoard } from "@/lib/domain/board-hold";
 import { cutFeederOf, cutAfterRound } from "@/lib/domain/cut-ready";
-import { countbackCardsFor } from "@/lib/services/course-resolution";
+import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolution";
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/domain/match-cards";
 import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from "@/lib/domain/stroke-agg";
@@ -4520,5 +4520,56 @@ describe("a shotgun, at every field size, hole count and group size", () => {
         });
       }
     }
+  }
+});
+
+describe("stroke allocation: every playing handicap on every valid card, and no card without an index", () => {
+  // Rules of Handicapping 6.2, worked by hand: a playing handicap H on N holes gives floor(H/N) strokes on every hole
+  // plus one more on the holes whose stroke index is <= H mod N; so the strokes dealt sum to H, and no hole differs
+  // from another by more than one. A plus handicap gives strokes back on the easiest holes, summing to |H|.
+  for (const holes of [9, 18] as const) {
+    const index = Array.from({ length: holes }, (_, i) => i + 1);
+    for (let ph = -5; ph <= 54; ph += 1) {
+      it(`${holes} holes, playing handicap ${ph}: the allocation sums to ${ph}`, () => {
+        const dealt = index.map((si) => holeStrokesReceived(ph, si, holes));
+        expect(dealt.reduce((a, b) => a + b, 0)).toBe(ph);
+        expect(Math.max(...dealt) - Math.min(...dealt)).toBeLessThanOrEqual(1);
+        if (ph > 0) {
+          // The hardest holes get the extra stroke first: the allocation never rises with the index.
+          for (let i = 1; i < holes; i += 1) expect(dealt[i]).toBeLessThanOrEqual(dealt[i - 1]);
+        }
+      });
+    }
+    it(`${holes} holes: an all-zero (missing) index deals nothing to any handicap, and an index off the card is refused`, () => {
+      for (let ph = -5; ph <= 54; ph += 1) {
+        expect(index.map(() => holeStrokesReceived(ph, 0, holes)).reduce((a, b) => a + b, 0)).toBe(0);
+      }
+      expect(holeStrokesReceived(10, holes + 1, holes)).toBe(0);
+      expect(holeStrokesReceived(10, -1, holes)).toBe(0);
+    });
+  }
+});
+
+describe("stroke allocation through cardForStage: a missing index is never invented by the nine narrowing", () => {
+  // A card with no index (all zeros) on every round shape: 18 holes, either nine of an 18-hole card, and a nine-hole
+  // card played as 18. By the Rules (6.2) a stroke goes on a hole by its stroke index; no index, no strokes.
+  const shapes: { label: string; length: 9 | 18; stage: { holes: number; nine: string } }[] = [
+    { label: "18-hole card, 18 holes", length: 18, stage: { holes: 18, nine: "full" } },
+    { label: "18-hole card, front nine", length: 18, stage: { holes: 9, nine: "front" } },
+    { label: "18-hole card, back nine", length: 18, stage: { holes: 9, nine: "back" } },
+    { label: "nine-hole card, 9 holes", length: 9, stage: { holes: 9, nine: "full" } },
+    { label: "nine-hole card, played as 18", length: 9, stage: { holes: 18, nine: "full" } },
+  ];
+  for (const s of shapes) {
+    it(`${s.label}: all-zero index deals nothing at any handicap`, () => {
+      const card = cardForStage(
+        { name: "zz", pars: new Array(s.length).fill(4), yards: [], strokeIndex: new Array(s.length).fill(0) },
+        s.stage,
+      );
+      for (let ph = -5; ph <= 54; ph += 1) {
+        const total = card.strokeIndex.reduce((sum, si) => sum + holeStrokesReceived(ph, si, s.stage.holes), 0);
+        expect(total, `PH ${ph}`).toBe(0);
+      }
+    });
   }
 });

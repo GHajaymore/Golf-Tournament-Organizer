@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { cleanSettings } from "../tournament-settings";
 import { entryRefusalFor, playerEntryRefusal, playersMayEnter, ORGANIZER_KEEPS_THIS_ROUND } from "../domain/round-scoring";
 
@@ -47,7 +47,7 @@ const ROUND_DOORS = [
 ];
 
 describe("every gate on a player's scores asks the round", () => {
-  it("nothing asks the tournament-only question as a player", () => {
+  it("nothing asks the tournament-only question as a player", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = filesUnder("src").filter((f) => asksTheTournamentAsAPlayer(readSource(f)));
     expect(offenders, "ask playersMayEnter / playerEntryRefusal(settings, stage) instead").toEqual([]);
   });

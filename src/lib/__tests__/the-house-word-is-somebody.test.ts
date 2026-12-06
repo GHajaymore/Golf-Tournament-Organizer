@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * The house word is "somebody" (187 files) not "someone" (55): QA ruling d2, 5 Dec 2026.
@@ -49,7 +49,7 @@ const files = walk(join(root, "src"), [])
 const holding = (f: string) => /someone/i.test(readSource(f));
 
 describe("the house word is somebody", () => {
-  it("no screen, message or email says someone", () => {
+  it("no screen, message or email says someone", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = files.filter((f) => !(f in ALLOWED) && holding(f));
     expect(found, "say 'somebody' (words only), or list the file with the PR that holds it").toEqual([]);
   });

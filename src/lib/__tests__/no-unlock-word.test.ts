@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * ONE WORD FOR CHANGING A LAUNCHED TOURNAMENT: "COMMITTEE CORRECTION" (state machine PR 9b;
@@ -109,7 +109,7 @@ describe("no screen, refusal, guide or Help says “unlock” (PR 9b, amendment 
     expect(wordsIn("src/lib/guide-steps.ts", readSource("src/lib/guide-steps.ts")).some((w) => w.includes("Make a committee correction"))).toBe(true);
   });
 
-  it("nothing a person reads says it", () => {
+  it("nothing a person reads says it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = swept()
       .flatMap((f) => unlockWords(f, readSource(f)).map((w) => `${f}: “${w.slice(0, 100)}”`));
     expect(found, "the one word is “committee correction” — say what opens, and how").toEqual([]);

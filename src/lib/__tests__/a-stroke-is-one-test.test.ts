@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { isStroke, MAX_STROKES_PER_HOLE } from "../domain/score-payload";
 
 /**
@@ -43,7 +43,7 @@ describe("a stroke on one hole", () => {
     expect(BY_HAND.test(".map((v) => (isStroke(v) ? v : null));")).toBe(false);
   });
 
-  it("is asked in score-payload.ts and nowhere else", () => {
+  it("is asked in score-payload.ts and nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = sources("src");
     const home = files.find((f) => f.endsWith("lib/domain/score-payload.ts"));
     expect(home && BY_HAND.test(readSource(home)), "the sweep reads the file the rule lives in").toBe(true);

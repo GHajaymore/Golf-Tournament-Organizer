@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { parseIconName } from "@/components/Icon";
 import { usedIcons, symbolId } from "../../../scripts/build-icon-sprite.mjs";
-import { readVerbatim } from "./source";
+import { readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * The sprite holds every icon the app asks for, and the app asks in a way the
@@ -29,7 +29,7 @@ import { readVerbatim } from "./source";
 const SPRITE = readVerbatim("src/components/IconSprite.tsx");
 
 describe("the sprite is not stale", () => {
-  it("contains every icon the source asks for", () => {
+  it("contains every icon the source asks for", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const wanted = usedIcons("src");
     expect(wanted.length, "no icons found at all — the scan is broken").toBeGreaterThan(50);
 
@@ -77,7 +77,7 @@ describe("the sprite is not stale", () => {
 describe("no icon name is assembled at runtime", () => {
   const SRC = readVerbatim("src/components/Icon.tsx");
 
-  it("bans a template literal as an icon name", () => {
+  it("bans a template literal as an icon name", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders: string[] = [];
     for (const file of sourceFiles()) {
       const text = readVerbatim(file);
