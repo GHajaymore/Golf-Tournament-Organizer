@@ -1,5 +1,5 @@
 "use client";
-import { indexLabel } from "@/lib/domain/handicap-label";
+import { roundFigureLabel } from "@/lib/domain/handicap-label";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CardPhotoReader } from "@/components/CardPhotoReader";
@@ -81,6 +81,7 @@ export function StrokePlayEntry({
   cardStatus = {},
   teeGroups = [],
   shotsByPlayer = {},
+  playsOff = {},
   cardScanAvailable = true,
   photoFolded = false,
   brand,
@@ -91,7 +92,15 @@ export function StrokePlayEntry({
   firstHole = 1,
   casual = false,
   meId,
+  readOnlyBecause = "",
 }: {
+  /**
+   * THE TOURNAMENT IS COMPLETED (WA-7): the sentence that says why the card cannot be changed, "" while it can. Everything
+   * under the player picker is drawn in a disabled fieldset, so the picker still lets a reader look at every card.
+   */
+  readOnlyBecause?: string;
+  /** What each player plays off in THIS round, whole (the round's frozen figure); absent where a side shares one ball. */
+  playsOff?: Record<string, number>;
   /**
    * A CASUAL ROUND'S CARD (Ajay, 2026-10-06: "just one screen including score
    * entry for the foursome"). Hole by hole for everybody on it, the mic beside
@@ -329,6 +338,7 @@ export function StrokePlayEntry({
    * allowed to be partial — one player in a fourball entering their own round
    * is a normal thing to do, not an incomplete version of a group entry.
    */
+  const storedCards = useRef<Record<string, (number | null)[]>>({ ...cardsByPlayer });
   const save = () =>
     startTransition(async () => {
       const targets = (view === "hole" ? cardPlayers.map((p) => p.id) : [playerId]).filter((id) =>
@@ -363,13 +373,21 @@ export function StrokePlayEntry({
         try {
           const sent = cards[id] ?? new Array(holes).fill(null);
           const res = await saveScorecard(stageId, id, sent, undefined, readRef.current[id] ?? new Array(holes).fill(null));
-          if (res.ok) after[id] = heardStored(id, sent, res.stored);
-          else {
+          if (res.ok) {
+            after[id] = heardStored(id, sent, res.stored);
+            // What the record holds now: where a later Locked refusal puts this card back to.
+            storedCards.current[id] = res.stored ?? sent;
+          } else {
             // Said where the press was: both cards go in front of the person.
             setConflict({ id, theirs: res.conflict.strokes });
             failed.push({ id, why: res.conflict.words ?? "This card was changed elsewhere." });
           }
         } catch (err) {
+          // A REFUSED CARD GOES BACK TO WHAT THE RECORD HOLDS (WA-7): the typed strokes must not stay on screen under a refusal.
+          // Only a LOCK refusal: a stroke the boundary refuses keeps what was typed, so it can be fixed.
+          if (err instanceof Error && err.message.startsWith("Locked because")) {
+            setCards((prev) => ({ ...prev, [id]: storedCards.current[id] ?? new Array(holes).fill(null) }));
+          }
           failed.push({
             id,
             why: err instanceof Error && err.message ? err.message : "It didn't save — try again.",
@@ -385,7 +403,7 @@ export function StrokePlayEntry({
                 : ""
             }`
           : locked.length
-          ? lockedSaveNote(locked.map(named), targets.length - locked.length)
+          ? lockedSaveNote(locked.map(named), targets.length - locked.length, !!readOnlyBecause)
           : "Saved.",
         // What was actually sent, and who was on screen when it was.
         cards: JSON.stringify(after),
@@ -601,18 +619,18 @@ export function StrokePlayEntry({
           <select id={`${stageId}-entry-player`} className="input" value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
             {absentPlayers.length === 0 ? (
               players.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} (hcp {indexLabel(p)})</option>
+                <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
               ))
             ) : (
               <>
                 <optgroup label="Playing this round">
                   {presentPlayers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} (hcp {indexLabel(p)})</option>
+                    <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
                   ))}
                 </optgroup>
                 <optgroup label="Marked out this week">
                   {absentPlayers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} (hcp {indexLabel(p)})</option>
+                    <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
                   ))}
                 </optgroup>
               </>
@@ -669,6 +687,12 @@ export function StrokePlayEntry({
       {/* The whole-card dictation is not on a casual round: its card is kept a
           hole at a time, and the mic beside the hole ("Bea five, me four") is
           the one that fits that. */}
+      {readOnlyBecause && (
+        <p className="text-muted" style={{ fontSize: 13, margin: "10px 0 0", lineHeight: 1.45 }}>
+          <Icon name="lock-simple" /> {readOnlyBecause}
+        </p>
+      )}
+      <fieldset disabled={!!readOnlyBecause} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {!casual && (
         <>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
@@ -892,6 +916,7 @@ export function StrokePlayEntry({
         </details>
       )}
       {cardPlayers.length > 0 && !photoFolded && !casual && <div style={{ marginTop: 14 }}>{photoReader}</div>}
+      </fieldset>
     </div>
   );
 }

@@ -907,7 +907,12 @@ export function ScoreEntryClient({
     setSaveNote("");
     startTransition(async () => {
       try {
-        await reopenMatch(id);
+        const res = await reopenMatch(id);
+        if (!res.ok) {
+          setSaveState("failed");
+          setSaveNote(res.error ?? "That result could not be reopened.");
+          return;
+        }
         setStatus(id, "pending");
         setSaveState("saved");
       } catch {

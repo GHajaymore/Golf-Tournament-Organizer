@@ -5,6 +5,7 @@ import { cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { isCardLocked, statusAfterEdit, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import { mayReportPartialCard, type TournamentSettings } from "@/lib/tournament-settings";
 import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
+import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
 import { writeWhatChanged, cardConflictWords } from "../domain/card-write";
@@ -116,6 +117,14 @@ export async function writeScorecard(input: {
   readCard?: (number | null)[];
 }): Promise<SaveCardResult> {
   const { eventId, stageId, playerId, strokes, settings, role, expectedRevision, readCard } = input;
+  /**
+   * A COMPLETED TOURNAMENT TAKES NO CARD, NEW OR EDITED (WA-7, Golf Pro ruling on Rule 20.2e): its result is final, and
+   * Reopen is the way out. Asked HERE, at the sink, so no door (the console, the Round Code surface, a later one) can forget
+   * it. The `rounds` scope read COMPLETION-ONLY, so a live event is never refused by this. Thrown, as the other refusals
+   * in this file are, in the machine's own words (`lockRefusalWords`).
+   */
+  const completed = await refuseScoreWriteIfCompleted(eventId);
+  if (completed) throw new Error(completed);
   // The card itself. The guards above answer "may this person write here";
   // this answers "is this a scorecard at all". The (number | null)[] on the
   // signature is erased at runtime, and these strokes are summed straight into
