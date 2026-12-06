@@ -198,8 +198,7 @@ describe("every colour token a component names is declared somewhere", () => {
      */
     const cardSheet = [DARK_GROUND, LIGHT_GROUND]
       .map((g) => cardCss({ ...DEFAULT_CLUB_THEME, appearance: g.key }, "#x"))
-      .join("
-");
+      .join("\n");
     const cardFile = read("src/components/card/card.css");
     const cardThemed = [
       ...new Set(

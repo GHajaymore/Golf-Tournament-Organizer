@@ -150,7 +150,7 @@ describe("the card's stylesheet is scoped", () => {
 describe("a lit cell is read in its own colour", () => {
   it("(e) every rule that paints --color-hi sets color: var(--color-on-hi)", () => {
     const lit = hiRules(RULES);
-    expect(lit.length, "no rule paints the Now cell").toBeGreaterThan(1);
+    expect(lit.length, "no rule paints the Now cell").toBeGreaterThanOrEqual(1);
     const bad = lit.filter((r) => !declsOf(r).some(([k, v]) => k === "color" && v === "var(--color-on-hi)")).map((r) => r.selectors.join(", "));
     expect(bad).toEqual([]);
   });
