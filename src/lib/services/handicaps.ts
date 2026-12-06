@@ -520,6 +520,8 @@ export interface TeeView {
   courseRating: number;
   slopeRating: number;
   par: number;
+  /** The set's place in the course's order: the default tee is the first by it (WA-3). */
+  position: number;
   rated: boolean;
   /** Per-hole data, falling back to the course's own where the tee has none. */
   pars: number[];
@@ -588,7 +590,7 @@ export async function teesInPlayFor(
       continue;
     }
     const byId = new Map(views.map((t) => [t.id, t]));
-    const like: TeeLike[] = views.map((t, i) => ({ id: t.id, courseId: t.courseId, name: t.name, courseRating: t.courseRating, slopeRating: t.slopeRating, par: t.par, position: i }));
+    const like: TeeLike[] = views;
     const playedCourse = e.courseId ?? (mine.length === 1 ? mine[0].id : null);
     const defaultTeeId = teeForPlay(like, { eventDefaultTeeId: e.defaultTeeId }, playedCourse);
     const playingAt = defaultTeeId ? byId.get(defaultTeeId)?.courseId : undefined;
@@ -627,6 +629,7 @@ export function teeViewsOf(c: {
     courseRating: number;
     slopeRating: number;
     par: number;
+    position: number;
     pars: string;
     yards: string;
     strokeIndex: string;
@@ -650,6 +653,7 @@ export function teeViewsOf(c: {
       courseRating: t.courseRating,
       slopeRating: t.slopeRating,
       par: t.par,
+      position: t.position,
       rated: isRated(t),
       pars: pars.length ? pars : coursePars,
       yards: yards.length ? yards : courseYards,
