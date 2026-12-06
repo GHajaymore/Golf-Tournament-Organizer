@@ -4550,6 +4550,36 @@ describe("stroke allocation: every playing handicap on every valid card, and no 
   }
 });
 
+describe("a nine-hole card played as eighteen, at every playing handicap, on every shape of nine's index (S6)", () => {
+  // Rules of Handicapping, Appendix E, and the R&A / USGA stroke index guidance (Golf Pro, 6 Dec 2026): strokes are
+  // spread evenly across the two nines, odd indexes on one and even on the other — a hole whose nine-hole index is k
+  // is 2k - 1 on loop one and 2k on loop two. So the SAME hole on its two loops differs by at most one stroke, loop one
+  // never has fewer, and the loops hold ceil(H/2) and floor(H/2) of a playing handicap H (a plus figure too: plus 1
+  // gives its stroke back on loop two). The old `[k, k + 9]` put indexes 1-9 all on loop one: off 9, nine and none.
+  const nines: { label: string; strokeIndex: number[] }[] = [
+    { label: "index in hole order", strokeIndex: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+    { label: "index out of hole order", strokeIndex: [5, 9, 1, 3, 7, 8, 2, 4, 6] },
+    { label: "one half of an eighteen's numbers", strokeIndex: [2, 18, 10, 6, 14, 4, 16, 8, 12] },
+  ];
+  for (const nine of nines) {
+    it(`${nine.label}: the two loops split every playing handicap from plus 5 to 54 evenly, hole by hole`, () => {
+      const card = cardForStage({ name: "zz-s6", pars: new Array(9).fill(4), yards: [], strokeIndex: nine.strokeIndex }, { holes: 18, nine: "full" });
+      expect([...card.strokeIndex].sort((a, b) => a - b)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+      for (let ph = -5; ph <= 54; ph += 1) {
+        const dealt = card.strokeIndex.map((si) => holeStrokesReceived(ph, si, 18));
+        const one = dealt.slice(0, 9);
+        const two = dealt.slice(9, 18);
+        expect(one.reduce((a, b) => a + b, 0), `PH ${ph}, loop one`).toBe(Math.ceil(ph / 2) || 0);
+        expect(two.reduce((a, b) => a + b, 0), `PH ${ph}, loop two`).toBe(Math.floor(ph / 2));
+        for (let h = 0; h < 9; h += 1) {
+          expect(one[h] - two[h], `PH ${ph}, hole ${h + 1}`).toBeGreaterThanOrEqual(0);
+          expect(one[h] - two[h], `PH ${ph}, hole ${h + 1}`).toBeLessThanOrEqual(1);
+        }
+      }
+    });
+  }
+});
+
 describe("stroke allocation through cardForStage: a missing index is never invented by the nine narrowing", () => {
   // A card with no index (all zeros) on every round shape: 18 holes, either nine of an 18-hole card, and a nine-hole
   // card played as 18. By the Rules (6.2) a stroke goes on a hole by its stroke index; no index, no strokes.
