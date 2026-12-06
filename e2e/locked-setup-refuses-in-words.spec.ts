@@ -389,7 +389,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     await pressedAfterTheLock(entriesPress);
     const button = page.getByRole("region", { name: "Locked" }).getByRole("button", { name: "Make a committee correction" });
     const box = await button.boundingBox();
-    expect(box?.height ?? 0, "the banner's button is under 48 px high on a phone").toBeGreaterThanOrEqual(48);
+    expect(box?.height ?? 0, "the banner's button is under 48 px high on a phone").toBeGreaterThanOrEqual(47.5); // 48 px less a Firefox float (47.99998)
     await button.click();
     const dialog = page.getByRole("dialog", { name: "Make a committee correction" });
     await expect(dialog.getByLabel("Open which part"), "the dialog did not open on the refused part").toHaveValue("field");
