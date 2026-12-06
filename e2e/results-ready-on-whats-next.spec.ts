@@ -70,9 +70,13 @@ test.describe("@redesign What's next says results are ready", () => {
       await expect(press).toBeVisible();
       await press.click();
       await expect(page.locator(".event-context-bar"), "the press did not open the tournament it is about").toContainText("Spring Medal", { timeout: 30_000 });
-      // A press enters through a server action, whose redirect may not carry the #place: the Share card being on the page is what is claimed.
+      // A press enters through a server action, whose redirect carries neither the #place nor the preview words (auth.ts is held: "the Share
+      // card of an entered event shows once Home is on, not in ?build=1 previews"). So the press is claimed to land on the event's dashboard,
+      // and the Share card the line points at is read on that event's Home, which this run previews with ?build=1.
       await expect(page).toHaveURL(/\/dashboard(\?.*)?(#home-share)?$/);
-      await expect(page.locator("#home-share"), "the Share card is not on the page the press landed on").toBeAttached();
+      await page.goto(dashboard());
+      await expect(page.locator(".event-context-bar"), "the entered tournament is not the one the line named").toContainText("Spring Medal");
+      await expect(page.locator("#home-share"), "the Share card is not on the entered event's Home").toBeAttached();
 
       // Reopen, as the organizer presses it, on the recent event now open; it is live again and the line is gone on a fresh load of the other's home.
       await pressReopen(page);

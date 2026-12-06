@@ -84,6 +84,9 @@ Sat 12 Dec.
   enter an event at (a room, `?round=`, `?job=publish|final`, a `#place`); it is what `enterTournament` asks.
 - **The status card's press** is `pressOf(eventNext.job, status.nextAction)` (`domain/next-press.ts`): a press door is the machine's own
   move in the machine's own words (Launch tournament until S4 renames it), a room is a link in the job's words, a wait is its line.
+  **While setting up, Launch is the card's one press even when an interrupt is the job** (strokes owed, entries to approve, the guests'
+  morning): that work is listed in the launch dialog and the refusal's way out, and a morning of play is a launched tournament's.
+  Between rounds the board's round is the one just closed, so its cards are not "play under way" (the next round's tee sheet is the job).
   A completed event keeps its quiet Reopen. The lock line is `eventNext.lockLine`, not "Setup locked".
 - **The home's head** is "<event name> · <phaseWord>".
 - Still the old way until S2 and S6: the track, the context bar's chip (the card's chip is the machine's, which `expectTournamentSays`

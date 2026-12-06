@@ -228,7 +228,9 @@ test.describe("a guest enters themselves on the sign-up link", () => {
 
     // 10. THE MORNING: guests on, entries closed, and today is a day of play: What's next reminds the secretary.
     const today = dayIn(ZONE);
-    await prisma.event.update({ where: { id: eventId }, data: { startOn: today, endOn: today } });
+    // The morning of play is a LAUNCHED tournament's: a draft's one press is Launch whatever else is owed (docs/navigation.md, S3), so the
+    // event is launched before the day arrives.
+    await prisma.event.update({ where: { id: eventId }, data: { status: "live", launchedAt: new Date(), startOn: today, endOn: today } });
     // The OPEN event's own job is its status card's press (S3: What's next lists the club's OTHER events), so the reminder is read there.
     const status = deskPage.locator(".card").filter({ has: deskPage.locator(".card-kicker", { hasText: "Tournament status" }) });
     await open(deskPage, "/dashboard", status);
