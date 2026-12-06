@@ -223,7 +223,7 @@ export async function memberHandicapRecord(
           ladiesTeeFor(entry.gender, ladiesTeeOn(teeById, roundCourse)),
         ),
       ) ?? null;
-    const rating = teeRatingFor(tee, holes, stage.nine);
+    const rating = teeRatingFor(tee, holes);
 
     // What this player played off THAT DAY. The frozen value first, then the
     // committee's override, then the entry's own snapshot — the same order

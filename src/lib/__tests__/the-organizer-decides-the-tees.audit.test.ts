@@ -231,7 +231,7 @@ describe("only staff can put a player on a set", () => {
 async function readers(playerId: string) {
   const state = await loadEventState(ids.event);
   const list = await roundHandicapsFor(ids.event, ids.stage);
-  const card = await handicapsForRound(ids.event, 18, ids.white, null, 100);
+  const card = await handicapsForRound(ids.event, 18, ids.white, 100);
   const onList = list.find((r) => r.playerId === playerId)!;
   const onCard = card.find((r) => r.playerId === playerId)!;
   return {

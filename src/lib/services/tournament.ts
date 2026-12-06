@@ -10,7 +10,7 @@ import {
 } from "../domain/round-handicap";
 import { carryUnitsCompatible, standingsUnit, type StandingsUnit } from "../format-chain";
 import { boardKind, isManualFormat, needsTeams, stablefordTableFor } from "../formats";
-import { COURSE_REF, countbackCardsFor, nineForMatch, roundCard } from "./course-resolution";
+import { COURSE_REF, countbackCardsFor, roundCard } from "./course-resolution";
 import {
   strokeCutOutcome,
   roundRobinCutOutcome,
@@ -1313,19 +1313,15 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   // With no rated tees the map is the raw indexes, which is exactly how the
   // app behaved before ratings existed.
   const activeHoles = holesPlayed(playingStages(stages)[0]?.holes);
-  /**
-   * The ratings for a round played over `nine`, the par THE CARD'S (`cardParOf`, the GP-1a ruling):
-   * the par the holes are counted against, so the Course Handicap and the net read one figure, as
-   * score entry, print and the pots do through `teeRatingsOf`. The nine decides only a nine-hole
-   * round's par (35 or 37 on a 35/37 card).
-   */
-  const teeRatingsFor = (nine: string | null) => new Map(
+  const teeRatings = new Map(
     tees.map((t) => [
       t.id,
       {
         courseRating: t.courseRating,
         slopeRating: t.slopeRating,
-        ...cardParOf(t, nine),
+        // The CARD's par (`cardParOf`, the GP-1a ruling), as `teeRatingsOf` gives score entry, print
+        // and the pots: the Course Handicap and the net are measured against one par.
+        par: cardParOf(t),
         /**
          * Carried so `courseHandicapMap` can tell which sets are at the course
          * the round is played on.
@@ -1343,7 +1339,6 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
       },
     ]),
   );
-  const teeRatings = teeRatingsFor(playingStages(stages)[0]?.nine ?? null);
   // The tournament choice, falling back to first-by-position.
   const defaultTeeId = roundTeeId(tees, event?.defaultTeeId);
   // Both conversions, so every consumer takes the one its own round calls
@@ -1420,7 +1415,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     );
     courseHcpByStage.set(
       s.id,
-      courseHandicapMap(withFlightTee, teeRatingsFor(s.nine), stageTee, holesPlayed(s.holes), teePolicy, fieldForPar),
+      courseHandicapMap(withFlightTee, teeRatings, stageTee, holesPlayed(s.holes), teePolicy, fieldForPar),
     );
   }
   /**
@@ -1456,7 +1451,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     );
     courseHcpByMatch.set(
       m.id,
-      courseHandicapMap(withFlightTee, teeRatingsFor(nineForMatch(m, stage)), matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar),
+      courseHandicapMap(withFlightTee, teeRatings, matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar),
     );
   }
   /**

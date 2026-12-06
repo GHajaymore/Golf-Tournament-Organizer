@@ -119,7 +119,7 @@ describe("a launched tournament's checklist folds to one line", () => {
 
 describe("the tee explanations are a short line each", () => {
   it("says what no tees means in a line, the reason an ⓘ away", () => {
-    const html = renderToStaticMarkup(<TeeEditor courseId="c1" tees={[]} canEdit />);
+    const html = renderToStaticMarkup(<TeeEditor courseId="c1" cardPars={null} tees={[]} canEdit />);
     expect(html).toMatch(/<summary[\s\S]*No tees yet[\s\S]*<\/summary>/);
     expect(html).toContain("raw handicap index");
   });

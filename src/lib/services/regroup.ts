@@ -258,11 +258,10 @@ export async function regenerateGroupsAndSchedule(eventId: string): Promise<void
       orderBy: [{ position: "asc" }],
     }),
   ]);
-  const activeStage = allStages.filter((s) => isPlayingRound(s.type))[0];
-  const activeHoles = holesPlayed(activeStage?.holes);
+  const activeHoles = holesPlayed(allStages.filter((s) => isPlayingRound(s.type))[0]?.holes);
   // The par is the CARD's (`cardParOf`), as every other builder of a rating reads it.
   const teeRatings = new Map(
-    tees.map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, ...cardParOf(t, activeStage?.nine ?? null) }]),
+    tees.map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, par: cardParOf(t) }]),
   );
   // The flight a player is being moved BETWEEN decides their tees under the
   // `flight` policy, so the balance this screen shows has to use them.

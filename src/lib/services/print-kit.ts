@@ -889,7 +889,6 @@ async function pricedRound(state: EventState, stage: Stage) {
     eventId,
     holes,
     teeForPlay(eventTees, { stageTeeId: stage.teeId, eventDefaultTeeId: state.event.defaultTeeId }, stage.courseId ?? state.event.courseId ?? null),
-    stage.nine,
   );
   const allowance = effectiveAllowance(stage.format, stage.handicapAllowance, stage.type);
   const courseHandicaps = roundCourseHandicaps({

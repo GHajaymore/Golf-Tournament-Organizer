@@ -33,16 +33,8 @@ export interface TeeRating {
   courseRating: number;
   /** Slope Rating, 55–155. */
   slopeRating: number;
-  /**
-   * Par for an eighteen on these tees: the par of the CARD the holes are scored on (`scoredCardPar`,
-   * `domain/tee-par.ts`), so the Course Handicap and the net are measured against one par (Rule 6.1).
-   */
+  /** Par for the holes being played. */
   par: number;
-  /**
-   * The par of the nine being played, from the card (`scoredNinePar`): 35 or 37 on a 35/37 card.
-   * Absent when the card cannot say, and `nineHoleTee` halves `par` as it always did.
-   */
-  ninePar?: number;
 }
 
 /**
@@ -188,9 +180,7 @@ export function nineHoleTee(tee: TeeRating): TeeRating {
   return {
     courseRating: tee.courseRating / 2,
     slopeRating: tee.slopeRating,
-    // The nine's OWN par where the card gives it. Half of 72 is 36, and a front nine of 35 counted
-    // against a handicap worked from 36 is a stroke out (Rule 6.1; the GP-1a ruling, R6).
-    par: tee.ninePar ?? tee.par / 2,
+    par: tee.par / 2,
   };
 }
 

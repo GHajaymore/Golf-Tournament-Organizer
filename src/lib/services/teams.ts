@@ -135,7 +135,7 @@ export async function teamsForStage(
       where: { id: stageId },
       // `type`, because what a four-ball's own ball plays off depends on whether
       // the round is stroke play or a match — see `round-allowance.ts`.
-      select: { holes: true, teeId: true, courseId: true, nine: true, type: true, scoringBasis: true },
+      select: { holes: true, teeId: true, courseId: true, type: true, scoringBasis: true },
     }),
     prisma.event.findUnique({
       where: { id: eventId },

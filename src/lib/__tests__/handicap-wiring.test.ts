@@ -8,13 +8,13 @@ const read = (p: string) => readSource(p);
 describe("nine-hole rounds don't halve twice", () => {
   it("halves the rating for a nine-hole round", () => {
     // No card on the course: the typed par is all there is, and a nine halves it.
-    const nine = teeRatingFor({ courseRating: 71.4, slopeRating: 125, par: 72, course: { pars: "" } }, 9, null);
+    const nine = teeRatingFor({ courseRating: 71.4, slopeRating: 125, par: 72, course: { pars: "" } }, 9);
     expect(nine!.courseRating).toBeCloseTo(35.7, 5);
     expect(nine!.par).toBe(36);
   });
 
   it("leaves an eighteen-hole round alone", () => {
-    const full = teeRatingFor({ courseRating: 71.4, slopeRating: 125, par: 72, course: { pars: "" } }, 18, null);
+    const full = teeRatingFor({ courseRating: 71.4, slopeRating: 125, par: 72, course: { pars: "" } }, 18);
     expect(full!.courseRating).toBe(71.4);
     expect(full!.par).toBe(72);
   });
@@ -33,23 +33,23 @@ describe("nine-hole rounds don't halve twice", () => {
   });
 
   it("returns null for an absent tee rather than inventing a rating", () => {
-    expect(teeRatingFor(null, 18, null)).toBeNull();
+    expect(teeRatingFor(null, 18)).toBeNull();
   });
 
   /**
-   * A NINE IS COUNTED AGAINST ITS OWN PAR (GP-1a). A par-71 eighteen whose nines are 35 and 36: halving
-   * the eighteen gave 35.5 for either nine, half a stroke off both. The card gives each nine its own.
+   * THE PAR IS THE CARD'S, AND A NINE HALVES IT (GP-1a; the Golf Pro's follow-up (a)). A par-71 eighteen
+   * whose nines are 35 and 36, its tee typed at 72 (the old pre-fill): the eighteen is 71, and a nine is
+   * 35.5 on either half, because the app holds no nine-hole rating and so halves the rating and the
+   * card's par together. Not 36 (half the typed 72), and not 35 or 36 (a nine's own par with a halved
+   * eighteen-hole rating is a stroke wrong for a whole field).
    */
-  it("takes a nine's par from the card's own holes, not half the eighteen's", () => {
+  it("takes the card's par, and halves it for a nine", () => {
+    // Front 35, back 36.
     const par71 = JSON.stringify([4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4]);
-    // Typed at 72 (the old pre-fill): the card wins for the eighteen and for each nine.
     const tee = { courseRating: 70.2, slopeRating: 128, par: 72, course: { pars: par71 } };
-    expect(teeRatingFor(tee, 18, null)!.par).toBe(71);
-    expect(teeRatingFor(tee, 9, "front")!.par).toBe(35);
-    expect(teeRatingFor(tee, 9, "back")!.par).toBe(36);
-    // "full" on a nine-hole round plays the front, as `applyNine` does.
-    expect(teeRatingFor(tee, 9, "full")!.par).toBe(35);
-    expect(teeRatingFor(tee, 9, "back")!.courseRating).toBeCloseTo(35.1, 5);
+    expect(teeRatingFor(tee, 18)!.par).toBe(71);
+    expect(teeRatingFor(tee, 9)!.par).toBe(35.5);
+    expect(teeRatingFor(tee, 9)!.courseRating).toBeCloseTo(35.1, 5);
   });
 });
 

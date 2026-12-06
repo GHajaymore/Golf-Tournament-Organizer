@@ -846,7 +846,6 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       { stageTeeId: activeStage?.teeId, eventDefaultTeeId: state.event.defaultTeeId },
       activeStage?.courseId ?? state.event.courseId ?? null,
     ),
-    activeStage?.nine ?? null,
   );
   const teeByPlayer = new Map(teeRows.map((r) => [r.playerId, r]));
   const teeLabel = (playerId: string): string | undefined => {

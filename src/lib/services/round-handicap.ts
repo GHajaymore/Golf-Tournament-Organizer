@@ -71,7 +71,7 @@ import {
  */
 async function roundCourseHandicaps(
   eventId: string,
-  stage: { holes: number; teeId: string | null; courseId: string | null; nine: string },
+  stage: { holes: number; teeId: string | null; courseId: string | null },
   /**
    * WITHOUT `flightTeeId` — this function supplies it. `IndexHolder` requires it
    * on purpose (eight callers once omitted it and every flight was priced off
@@ -143,8 +143,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
     where: { id: stageId, eventId },
     // `teeId` and `courseId` because the number being written into history is a
     // conversion off THIS ROUND'S tees — see `roundCourseHandicaps`.
-    // `nine`: a nine-hole round is priced off that nine's own par on the card.
-    select: { holes: true, teeId: true, courseId: true, nine: true },
+    select: { holes: true, teeId: true, courseId: true },
   });
   if (!stage) return 0;
 
@@ -351,7 +350,6 @@ export async function roundHandicapsFor(eventId: string, stageId: string): Promi
       holes: true,
       teeId: true,
       courseId: true,
-      nine: true,
       format: true,
       handicapAllowance: true,
       type: true,

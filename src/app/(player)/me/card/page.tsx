@@ -433,7 +433,6 @@ export default async function PlayCardPage() {
         { stageTeeId: stage?.teeId, eventDefaultTeeId: state.event.defaultTeeId },
         stage?.courseId ?? state.event.courseId ?? null,
       ),
-      stage?.nine ?? null,
     )
   ).find((r) => r.playerId === me.playerId);
   const tee = teeRow?.teeName ? { name: teeRow.teeName, rated: teeRow.rated } : null;
