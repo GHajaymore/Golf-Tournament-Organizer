@@ -50,6 +50,10 @@ beforeAll(async () => {
     })
   ).id;
   session.eventId = eventId;
+  // PLAY IS OVER (WA-1: an award waits for the result): launched, one round, every round closed. The offer side (the structures,
+  // the one-prize tick) is not locked until completion, so these tests still press it as the secretary does.
+  await prisma.event.update({ where: { id: eventId }, data: { status: "live", launchedAt: new Date() } });
+  await prisma.stage.create({ data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, closedAt: new Date() } });
   await prisma.account.create({ data: { eventId, email: EMAIL, name: `${TAG} secretary`, role: "admin" } });
   ids.ann = (await prisma.player.create({ data: { eventId, name: "Ann Example", email: `${TAG}.ann@example.invalid`, status: "confirmed", seed: 1 } })).id;
   ids.bea = (await prisma.player.create({ data: { eventId, name: "Bea Example", email: `${TAG}.bea@example.invalid`, status: "confirmed", seed: 2 } })).id;
