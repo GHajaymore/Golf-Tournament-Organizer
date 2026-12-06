@@ -50,6 +50,30 @@ describe("rounds by tier (item A)", () => {
     expect(roundPlan(["src/lib/auth.ts"]).rounds).toBe(1);
   });
 
+  it("every file that works strokes received, a course or playing handicap, an allowance or a net score keeps THREE rounds", () => {
+    // PR 1511 (which hole numbers receive strokes in a nine played twice) was told ONE round: these two were not listed.
+    const worksStrokes = [
+      "src/lib/domain/hole-number.ts",
+      "src/lib/services/course-resolution.ts",
+      "src/lib/domain/team.ts",
+      "src/lib/domain/match.ts",
+      "src/lib/domain/stroke-agg.ts",
+      "src/lib/domain/stroke-countback.ts",
+      "src/lib/domain/figure-working.ts",
+      "src/lib/domain/handicap-record.ts",
+      "src/lib/services/match-card.ts",
+      "src/lib/services/tournament.ts",
+      "src/lib/services/cup.ts",
+    ];
+    for (const file of worksStrokes) {
+      const p = roundPlan([file]);
+      expect([p.rounds, p.countries, p.nightly], file).toEqual([3, "all", true]);
+      expect(p.arithmetic, file).toEqual([file]);
+    }
+    // CONTROL: a parser of a printed card does no arithmetic on strokes; it stays one round.
+    expect(roundPlan(["src/lib/domain/scorecard-parse.ts"]).rounds).toBe(1);
+  });
+
   it("every arithmetic file exists and is core — a rename cannot quietly drop it to one round", () => {
     for (const file of ARITHMETIC) {
       expect(existsSync(at(file)), file).toBe(true);
