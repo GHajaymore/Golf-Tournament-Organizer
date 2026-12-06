@@ -310,8 +310,11 @@ describe("one rule, one place: no screen words a figure's working itself", () =>
     expect(readSource("src/components/ScorecardTable.tsx")).toMatch(/cardWorking\(\{/);
     expect(readSource("src/components/PlayerCard.tsx")).toMatch(/cardWorking\(\{/);
     expect(readSource("src/components/PlayerLeaderboard.tsx")).toMatch(/tieWorking\(r\.tiedWith/);
-    // The dots on the player's card are allocated by the function that says why.
-    expect(readSource("src/app/(player)/me/card/page.tsx")).toMatch(/strokesOnHole\(hcp, card\.strokeIndex\[i\] \?\? 18, holes\)\.shots/);
+    // The dots on the player's card are allocated by the function that says why:
+    // the page asks `shotsOnCard`, which calls `strokesOnHole` on each hole the
+    // card has an index for (P44-B1: never an index of 18 put in for a missing one).
+    expect(readSource("src/app/(player)/me/card/page.tsx")).toMatch(/shotsOnCard\(hcp, card, holes, known\)/);
+    expect(readSource("src/lib/domain/figure-working.ts")).toMatch(/strokesOnHole\(playing, si, holes\)\.shots/);
     // The board's places and the countback's working are one decision.
     expect(readSource("src/lib/services/tournament.ts")).toMatch(/const level = sameScore && decision!\.order === 0;/);
   });

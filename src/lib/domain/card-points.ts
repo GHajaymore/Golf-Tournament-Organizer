@@ -1,4 +1,5 @@
 import { stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived } from "./stroke";
+import { holeOnCard } from "./hole-on-card";
 
 /** Which Stableford table a round is scored on, or none. */
 export type PointsTable = "standard" | "modified";
@@ -15,6 +16,13 @@ export type PointsTable = "standard" | "modified";
  * (`aggregateStroke` via `stablefordTableFor`), from the same par and the same
  * shots on each hole, so the card and the board cannot disagree. A hole with
  * no score adds nothing, as on the board.
+ *
+ * A hole with no par on the card adds nothing either (P44-B1): a point is
+ * counted against par (Rule 21.1b), so without one there is no point to count,
+ * never a point against par 0. `holeOnCard` is the one answer to "is there a
+ * par". The strokes are the caller's allocation, already worked off the index
+ * (`shotsOnCard`), and empty for a round given no strokes, so an absent entry
+ * there is "no strokes given", not a figure read off the card.
  */
 export function cardPoints(
   strokes: readonly (number | null)[],
@@ -25,8 +33,10 @@ export function cardPoints(
   const perHole = table === "modified" ? modifiedStablefordForHole : stablefordPointsForHole;
   let points = 0;
   strokes.forEach((s, i) => {
-    if (typeof s !== "number" || s <= 0 || !pars[i]) return;
-    points += perHole(s, pars[i], shotsPerHole[i] ?? 0);
+    if (typeof s !== "number" || s <= 0) return;
+    const { par } = holeOnCard({ pars, strokeIndex: [] }, i, strokes.length);
+    if (par === null) return;
+    points += perHole(s, par, shotsPerHole[i] ?? 0);
   });
   return points;
 }
@@ -56,6 +66,11 @@ export function stablefordPickUp(par: number, strokesReceived: number): number {
  * card itself reads it back (`PlayerCard`, "a hole already at that figure
  * reads as picked up"). For the server's readers, which hold the playing
  * handicap and the stroke index rather than the card's own shots.
+ *
+ * A hole the card has no par or no index for is never "picked up" (P44-B1):
+ * the pick-up figure is par + 2 + the strokes received there, and with either
+ * missing there is no such figure. It used to be worked off an invented par 4
+ * and index 18, so a 6 on a hole with no par read as a pick-up on the report.
  */
 export function pickedUpHoles(
   strokes: readonly (number | null)[],
@@ -65,7 +80,10 @@ export function pickedUpHoles(
   holes: number,
 ): boolean[] {
   const alloc = allocationHoles(holes);
-  return strokes.map(
-    (v, i) => v != null && v === stablefordPickUp(pars[i] ?? 4, holeStrokesReceived(playingHandicap, strokeIndex[i] ?? 18, alloc)),
-  );
+  return strokes.map((v, i) => {
+    if (v == null) return false;
+    const hole = holeOnCard({ pars, strokeIndex }, i, holes);
+    if (hole.par === null || hole.strokeIndex === null) return false;
+    return v === stablefordPickUp(hole.par, holeStrokesReceived(playingHandicap, hole.strokeIndex, alloc));
+  });
 }

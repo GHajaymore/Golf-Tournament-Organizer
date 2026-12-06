@@ -110,7 +110,27 @@ purpose: the pars are worth having). It is a card for GROSS scoring and not for 
 - `roundCardStatus` is `missing` for a net, both or Stableford round on it (`CardSource.hasIndex`, `indexedVenues`), so launch
   stops; a gross round needs par only and stays ready. A net match with no index is refused in words by `match-from-cards.ts`.
 - `holeStrokesReceived` gives a stroke index of 0 (missing) no strokes (it used to read `0 <= PH % n` as true on every hole, so
-  a scratch player received 18) and refuses an index outside 1..holes (a non-integer or off the card) by throwing.
+  a scratch player received 18) and gives an index outside 1..holes (a non-integer or off the card) none either. It does
+  not throw: it is a reader of every screen (corrected 6 Dec 2026; this line said "by throwing", which the code does not).
 - Test: `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`.
 - Still open (not this change): the pages that print stroke dots (`entry/page.tsx`, `play/page.tsx`) and `?? 18` per-hole
-  defaults (Brief B1), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
+  defaults (Brief B1, below), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
+
+## A missing par or index fails closed (B1, 6 Dec 2026)
+
+The Golf Pro's ruling: "A missing par or index is not a number; the hole is not scored and the card says why. Never a
+default." Reached when a card is SHORTER than the strokes (a round's holes changed after cards came in, a card replaced
+by a shorter one) or a hole holds the stored 0.
+
+- `holeOnCard(card, i, holes)` (`domain/hole-on-card.ts`) is the one answer: `{ par, strokeIndex }`, each null when the
+  card holds nothing usable (par: a whole number above 0; index: a whole number in 1..9 or 1..18 by the round's length).
+  Par and index are answered separately because a gross round needs par alone.
+- Through it: `cardPoints` (no par, no points), `pickedUpHoles` (no pick-up without par and index), `cardFigures`
+  (`parKnown` false, `parThru` counts only carded holes), `cardWorking` (the hole's "why" says no par / no index, never
+  "stroke index 18"), `shotsOnCard` (the player's card dots: no index, no stroke) and `adjustedGrossScore` (any uncarded
+  hole and the round is skipped from the club handicap record as `no-card`).
+- `no-par-or-index-is-made-up.test.ts` refuses `pars[i] ?? 0`, `?? 4` and `strokeIndex[i] ?? 18` in `src`, with an OWED
+  ledger of the sites still defaulting (held by other PRs on the day): lower a count as each is fixed.
+  `a-missing-par-or-index-fails-closed.test.ts` is the matrix-style cell, worked by dealing strokes by hand.
+- Owed: the held readers in OWED (`stroke.ts`, `stroke-agg.ts`, `team.ts`, `PlayerCard.tsx`, `entry/page.tsx`,
+  `play/page.tsx`, `skins.ts`, …), and the screens reading `parKnown` to show "–" for to-par.
