@@ -145,6 +145,15 @@ describe("the job: interrupts first, then the first stop not done", () => {
     expect(all.job.action).toBe(ACT_WORDS.closeRound("Round 1"));
   });
 
+  it("between rounds the board is still the CLOSED round's (the newest with results): Round 2's tee sheet is the job, not 'being played'", () => {
+    const c = cellOf("stroke", "between-rounds")!;
+    const board = { roundId: "r1", round: "Round 1", day: TODAY, closed: true, unit: "cards" as const, started: 6, certified: 6, total: 6 };
+    const n = eventNext({ status: c.status, facts: { ...c.next, board }, today: TODAY, day })!;
+    expect(n.phase).toBe("between-rounds");
+    expect(n.job.key).toBe("tee-sheet");
+    expect(n.job.action).toBe("Publish the tee sheet");
+  });
+
   it("play over: the job is Make results final, refused in place with the machine's words", () => {
     const { n, c } = at("stroke", "play-over");
     expect(n.job.key).toBe("final");
