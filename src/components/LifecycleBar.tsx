@@ -201,6 +201,12 @@ export function LifecycleBar({
   // A completed event's Reopen is a remedy, not a next job: it stays as the card's quiet press whatever the job is.
   const reopen = press.kind !== "move" && status.nextAction?.kind === "reopen" ? status.nextAction : null;
   const action = press.kind === "move" && (press.action.kind !== "launch" || launchHere) ? press.action : reopen;
+  /**
+   * LAUNCH BESIDE AN INTERRUPT (Golf Product Lead, 6 Dec 2026): a draft whose job is an interrupt (entries to approve, strokes to give)
+   * has that job's link as its one primary press, and Launch stays one press away as the SECONDARY button, here while this card holds
+   * Launch (`launchHere`; with Home shown the stepper's `LaunchOffer` is that secondary).
+   */
+  const launchBeside = launchHere && press.kind === "link" && status.nextAction?.kind === "launch" ? status.nextAction : null;
   /** Ending early, behind "More" (`endEarlyOf`, composed in the page): never a Complete beside the job. */
   const early = press.kind === "move" ? null : (endEarly ?? null);
   /**
@@ -306,6 +312,11 @@ export function LifecycleBar({
               {press.label} <Icon name="arrow-right" />
             </Link>
           )}
+          {isAdmin && launchBeside && launchBeside.enabled && (
+            <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => pressMove(launchBeside)}>
+              <Icon name="rocket-launch" /> {launchBeside.label}
+            </button>
+          )}
           {isAdmin && action && action.enabled && (action.kind === "draw" || action.kind === "schedule") && (
             // A round owes its draw, or the league's next week its day (2e): the
             // way there, not a status change.
@@ -361,6 +372,9 @@ export function LifecycleBar({
             refuses, its reason directly under it, ending in the way out. It
             was a disabled button with the reason in a tooltip and a second
             card below — "Not yet — launch tournament" — saying it again. */}
+        {isAdmin && launchBeside && !launchBeside.enabled && (
+          <RefusedAction label={launchBeside.label} icon="rocket-launch" reason={launchBeside.disabledBecause ?? ""} wayOut={launchBeside.wayOut} primary={false} />
+        )}
         {isAdmin && action && !action.enabled && (
           <RefusedAction
             label={action.label}
