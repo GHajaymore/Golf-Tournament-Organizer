@@ -749,16 +749,24 @@ test("a secretary runs a four-club league from its first week to its champion, a
  *                       Luss    18.3 + 22.9 = 41.2 -> 20.6 -> 21
  *   match play        off the low SIDE: Luss receives 21 - 7 = 14 strokes,
  *                     on stroke index 1-14
- *   the cards         Kippen a par on every hole, Luss a bogey on every hole:
- *                     the fourteen holes Luss receives a stroke are halved and
- *                     Kippen wins the other four (stroke index 15-18), 4&2
- *   holes won only    a point a hole, half a halve: Kippen 11, Luss 7
+ *   the cards         Kippen a par on every hole; Luss a bogey on every hole but
+ *                     the 7th, 11th and 16th (stroke index 17, 16, 18), where a par.
+ *                     Luss receives a stroke on stroke index 1-14, which turns its
+ *                     bogeys there into pars: halved. The 18th (index 14) is one of
+ *                     them. On index 15 (the 3rd) it gets none and bogeys: Kippen
+ *                     wins that ONE hole. The rest are halved: Kippen 1 UP, to the 18th
+ *   holes won only    a point a hole, half a halve, all eighteen counted (nobody is
+ *                     ever more up than there are holes left): Kippen 1 + 17/2 = 9.5,
+ *                     Luss 8.5
  *
  * THE CONTROLS, worked out the same way and held NOT to be what the screen says:
  *
- *   at scratch (the defect)       Kippen wins all eighteen: 10&8, 18 - 0
- *   each partner rounded first    5 + 10 = 15 -> 7.5 -> 8, so Luss receives 13
- *                                 and Kippen wins five: 11.5 - 6.5
+ *   at scratch (the defect)       Kippen wins every bogey hole but the 7th: 9 of the first
+ *                                 ten, 10 holes in all with the 7th halved. 9 up after
+ *                                 ten with 8 left: 9&8, counted ten holes: 9 + 1/2 = 9.5, 0.5
+ *   each partner rounded first    5 + 10 = 15 -> 7.5 -> 8, so Luss receives 13, and
+ *                                 gets no stroke on the 18th (index 14): Kippen wins
+ *                                 the 3rd and the 18th, 2 UP: 2 + 16/2 = 10, 8
  */
 const FOURSOMES_CLUBS = [
   { name: "Kippen", indexes: [4.7, 9.6] },
@@ -853,22 +861,25 @@ test("a league week played as foursomes is priced by Appendix C, not at scratch,
     const lussOff = foursomesOff(indexesOf(luss));
     expect([kippenOff, lussOff], "Appendix C, worked by hand in the header").toEqual([7, 21]);
     const kippenCard = [...PARS];
-    const lussCard = PARS.map((p) => p + 1);
+    // A bogey everywhere but stroke index 16-18 (holes 11, 7, 16), where a par.
+    const lussCard = PARS.map((p, h) => (STROKE_INDEX[h] >= 16 ? p : p + 1));
     const holes = oneBallEach({ off: kippenOff, strokes: kippenCard }, { off: lussOff, strokes: lussCard });
-    expect(result(holes).text).toBe("4&2");
+    expect(result(holes).text).toBe("1 UP");
     const [kPts, lPts] = points(holes, "holes", 0);
-    // 4&2: four holes won and twelve halved over the sixteen that count (the last two are not counted).
-    expect([kPts, lPts]).toEqual([10, 6]);
+    // 1 UP at the 18th: one win and seventeen halved, all eighteen counted: 1 + 8.5, 8.5.
+    expect([kPts, lPts]).toEqual([9.5, 8.5]);
     // CONTROLS: the two wrong ways of pricing a side give a different week, so the screen can tell them apart.
     const atScratch = oneBallEach({ off: 0, strokes: kippenCard }, { off: 0, strokes: lussCard });
-    expect(result(atScratch).text).toBe("10&8");
-    expect(points(atScratch, "holes", 0)).toEqual([10, 0]);
+    expect(result(atScratch).text).toBe("9&8");
+    expect(points(atScratch, "holes", 0)).toEqual([9.5, 0.5]);
     const roundedFirst = oneBallEach(
       { off: foursomesOffRoundedFirst(indexesOf(kippen)), strokes: kippenCard },
       { off: foursomesOffRoundedFirst(indexesOf(luss)), strokes: lussCard },
     );
     expect(foursomesOffRoundedFirst(indexesOf(kippen)), "the control's own figure").toBe(8);
-    expect(points(roundedFirst, "holes", 0), "a side priced the wrong way is a different week").not.toEqual([kPts, lPts]);
+    // Luss gets 13 not 14: no stroke on the 18th, which Kippen wins as well as the 3rd: 2 UP, 10 - 8.
+    expect(result(roundedFirst).text).toBe("2 UP");
+    expect(points(roundedFirst, "holes", 0), "a side priced the wrong way is a different week").toEqual([10, 8]);
 
     await context.addCookies([
       { name: "ng_session", value: sign(signedInNow(fx.organizer.id)), url: baseURL! },
@@ -973,7 +984,7 @@ test("a league week played as foursomes is priced by Appendix C, not at scratch,
     expect(meetingRows, "the meetings list does not hold one foursomes").toHaveLength(1);
     const [row] = meetingRows;
     expect([row[0], row[2]].sort()).toEqual([kSide.name, lSide.name].sort());
-    expect(row[1], "how Kippen v Luss ended").toBe("4&2");
+    expect(row[1], "how Kippen v Luss ended").toBe("1 UP");
     expect(row[1], "CONTROL: the meeting was played at scratch").not.toBe(result(atScratch).text);
     const [first, second] = row[0] === kSide.name ? [kPts, lPts] : [lPts, kPts];
     expect(row[3].replace(/\s+/g, " "), "the meeting's points").toBe(`${first.toFixed(2)} – ${second.toFixed(2)}`);
@@ -984,14 +995,14 @@ test("a league week played as foursomes is priced by Appendix C, not at scratch,
       await table.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => (td as HTMLElement).innerText.trim())))
     ).map(([pos, name, played, won, holesUp, pts]) => ({ pos, name, played: Number(played), won: Number(won), holes: Number(holesUp), points: Number(pts) }));
     const up = holes.filter((h) => h === "A").length - holes.filter((h) => h === "B").length;
-    expect(up).toBe(4);
+    expect(up).toBe(1);
     expect(rows).toEqual([
       { pos: "1", name: "Kippen", played: 1, won: 1, holes: up, points: kPts },
       { pos: "2", name: "Luss", played: 1, won: 0, holes: -up, points: lPts },
     ]);
     // CONTROLS on the table: neither the scratch week nor the rounded-first one.
     const kRow = rows.find((r) => r.name === "Kippen")!;
-    expect(kRow.points, "CONTROL: Kippen's points are the scratch week's").not.toBe(points(atScratch, "holes", 0)[0]);
+    expect([kRow.points, rows.find((r) => r.name === "Luss")!.points], "CONTROL: the table is the scratch week's").not.toEqual(points(atScratch, "holes", 0));
     expect(kRow.points, "CONTROL: Kippen's points are each partner rounded first").not.toBe(points(roundedFirst, "holes", 0)[0]);
 
     expect(errors, errors.join("\n")).toEqual([]);
