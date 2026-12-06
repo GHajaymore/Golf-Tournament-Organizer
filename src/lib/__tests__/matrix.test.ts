@@ -74,6 +74,16 @@ import { resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn } from "@/lib/domain/stroke-countback";
 import {
+  compareNight,
+  nightLevel,
+  nightParFigures,
+  compareTeamRows,
+  teamPlaceValue,
+  levelStablefordPoints,
+  type NightRow,
+  type WeekBasis,
+} from "@/lib/domain/week-basis";
+import {
   handicapToFreeze,
   isReturnedCard,
   resolveRoundHandicap,
@@ -4458,6 +4468,307 @@ describe("taking a knockout result back, with a play-off for third, at every fie
       if (n >= 4) expect(heldSeen, "no semi-final was ever held for the play-off: the cell never reached the case").toBeGreaterThan(0);
     });
   }
+});
+
+/**
+ * A LEAGUE NIGHT STILL BEING PLAYED, AT EVERY FIELD SIZE AND ON EVERY BASIS (6 Dec 2026).
+ *
+ * The week sheet (`/week`, and the board's This week view) ranked a night on the RAW total, so while it was
+ * being played a card thru 6 on net 25 (+1) sat first and a card thru 18 on net 72 (level) last: whoever had
+ * played least led. The leaderboard has ranked relative to the holes each player has played since 2026-09-18
+ * (`scoreOnBasis`); the sheet now asks the same rule (`compareNight`, `nightParFigures`).
+ *
+ * The expectation is worked HERE, by a route the code does not take: strokes are handed out one at a time in
+ * stroke-index order (not `holeStrokesReceived`'s division), and each figure is summed hole by hole against par
+ * (Rule 3.3: fewest strokes over the holes; a live board compares like with like, so the figure is relative to par
+ * for the holes PLAYED; Stableford, Rule 21.1, points over a level round's 2 a hole). Invariants in every cell:
+ * the order never goes backwards on that figure; two rows called level have the same figure; and once the night is
+ * closed with every card of 18 in, the order is exactly the raw totals' (nothing changes for a finished night).
+ * CONTROL: the open sweep reaches pairs whose raw totals and figures disagree, or it could not catch the defect.
+ */
+describe("a league night still being played ranks on the holes each card has played, at every field size and basis", () => {
+  const PARS = [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4];
+  const SI = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 4, 16, 2, 12, 6, 18, 10, 14];
+  const STAGE = "zz-night";
+  const OPTS = {
+    courseFor: () => ({ pars: PARS, holeDifficulty: SI }),
+    holeStrokesReceived,
+    stablefordPointsForHole,
+    allocationHoles,
+  };
+  /** One stroke at a time to the hole of stroke index 1, 2, … 18, 1, 2 …: how a committee hands them out. */
+  const strokesByHand = (playing: number): number[] => {
+    const out = PARS.map(() => 0);
+    for (let k = 0; k < playing; k += 1) out[SI.indexOf((k % 18) + 1)] += 1;
+    return out;
+  };
+  /** The figure worked by hand: negative is better for strokes, positive for points. */
+  const byHand = (basis: WeekBasis, gross: (number | null)[], playing: number, closed: boolean): number => {
+    const s = strokesByHand(playing);
+    let figure = 0;
+    let played = 0;
+    gross.forEach((g, j) => {
+      if (g == null) return;
+      played += 1;
+      if (basis === "gross") figure += g - PARS[j];
+      else if (basis === "net") figure += g - s[j] - PARS[j];
+      else figure += Math.max(0, 2 - (g - s[j] - PARS[j])) - 2;
+    });
+    // A closed night charges a level round's points for every hole, played or not.
+    return basis === "stableford" && closed ? figure - 2 * (18 - played) : figure;
+  };
+  const rowsFor = (
+    basis: WeekBasis,
+    cards: Array<{ id: string; playing: number; strokes: (number | null)[] }>,
+    closed: boolean,
+  ) => {
+    const handicaps = new Map(cards.map((c) => [c.id, c.playing]));
+    const agg = aggregateStroke(
+      cards.map((c) => ({ playerId: c.id, stageId: STAGE, strokes: c.strokes })),
+      { ...OPTS, handicapFor: (id: string) => handicaps.get(id) ?? 0 },
+    );
+    return cards.map((c) => {
+      const a = agg.get(c.id)!;
+      const row: NightRow & { id: string; raw: number } = {
+        id: c.id,
+        gross: a.gross,
+        net: netOf(a),
+        points: a.points,
+        ...nightParFigures(basis, a, { modifiedStableford: false, closed, holes: 18 }),
+        countback: countbackCardOn(c.id, a.holesByStage.get(STAGE), basis, "fractions"),
+        raw: basis === "stableford" ? a.points : basis === "gross" ? a.gross : netOf(a),
+      };
+      return row;
+    });
+  };
+
+  it("five players thru 18, 9, 12, 15 and 6, off decimal indexes: the board's order, not the raw totals'", () => {
+    /**
+     * Worked by hand. Slope 125, course rating 71.4, par 72; a net medal at 95% (Appendix C, individual stroke
+     * play), taken of the EXACT course handicap and rounded once: CH = index × 125/113 + (71.4 − 72).
+     *
+     *   A  3.4  → CH  3.1611 → × 0.95 =  3.0030 →  3   thru 18  gross 75 (par 72)  strokes 3   net 72  →  E
+     *   B 12.7  → CH 13.4487 → × 0.95 = 12.7762 → 13   thru  9  gross 41 (par 36)  strokes 7   net 34  → −2
+     *   C 21.6  → CH 23.2938 → × 0.95 = 22.1291 → 22   thru 12  gross 61 (par 47)  strokes 15  net 46  → −1
+     *   D  8.2  → CH  8.4708 → × 0.95 =  8.0473 →  8   thru 15  gross 65 (par 60)  strokes 8   net 57  → −3
+     *   E 17.9  → CH 19.2009 → × 0.95 = 18.2408 → 18   thru  6  gross 31 (par 24)  strokes 6   net 25  → +1
+     *
+     * (B rounded twice — 13, then 12.35 → 12 — would take six strokes on the front nine and sit level with C.)
+     * Strokes on the holes played: B's 13 fall on SI 1–13, seven of them on the front nine (SI 7, 3, 1, 11, 5, 9,
+     * 13); C's 22 are one a hole and a second on SI 1–4, three of which (holes 2, 4, 11) are in her twelve; D's 8
+     * are SI 1–8, all in his fifteen; E's 18 are one a hole.
+     *
+     * Raw net, low first: E 25, B 34, C 46, D 57, A 72 — the worst card on the course leads. On the holes played:
+     * D −3, B −2, C −1, A level, E +1.
+     */
+    const PH = { A: 3, B: 13, C: 22, D: 8, E: 18 };
+    const card = (thru: number, over: Record<number, number>): (number | null)[] =>
+      PARS.map((p, j) => (j < thru ? p + (over[j + 1] ?? 0) : null));
+    const cards = [
+      { id: "A", playing: PH.A, strokes: card(18, { 1: 1, 2: 1, 3: 1 }) },
+      { id: "B", playing: PH.B, strokes: card(9, { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }) },
+      { id: "C", playing: PH.C, strokes: card(12, { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1 }) },
+      { id: "D", playing: PH.D, strokes: card(15, { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }) },
+      { id: "E", playing: PH.E, strokes: card(6, { 1: 2, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 }) },
+    ];
+    // The decimal indexes give the playing handicaps above, rounded once.
+    const index = { A: 3.4, B: 12.7, C: 21.6, D: 8.2, E: 17.9 };
+    for (const [id, i] of Object.entries(index)) {
+      expect(Math.round((i * 125 / 113 + (71.4 - 72)) * 0.95), id).toBe(PH[id as keyof typeof PH]);
+    }
+    const rows = rowsFor("net", cards, false);
+    expect(rows.map((r) => [r.id, r.net]), "the net totals worked by hand").toEqual([
+      ["A", 72], ["B", 34], ["C", 46], ["D", 57], ["E", 25],
+    ]);
+    const ordered = [...rows].sort((x, y) => compareNight("net", 18, x, y));
+    expect(ordered.map((r) => r.id)).toEqual(["D", "B", "C", "A", "E"]);
+    expect(ordered.map((r) => r.net - r.parThru)).toEqual([-3, -2, -1, 0, 1]);
+    // Five different figures: nobody shares a place.
+    for (let i = 1; i < ordered.length; i += 1) expect(nightLevel("net", 18, ordered[i - 1], ordered[i])).toBe(false);
+  });
+
+  it("two cards on the same figure over different holes share the place, whatever their raw totals", () => {
+    // B thru 9 at −2 (net 34) and D' thru 15 at −2 (net 58): level on the night so far, and a countback cannot be
+    // read off cards still in play, so the place is shared.
+    const rows = rowsFor("net", [
+      { id: "B", playing: 13, strokes: PARS.map((p, j) => (j < 9 ? p + (j < 5 ? 1 : 0) : null)) },
+      { id: "D", playing: 8, strokes: PARS.map((p, j) => (j < 15 ? p + (j < 6 ? 1 : 0) : null)) },
+    ], false);
+    expect(rows.map((r) => r.net)).toEqual([34, 58]);
+    expect(nightLevel("net", 18, rows[0], rows[1])).toBe(true);
+  });
+
+  let disagreements = 0;
+  for (const basis of ["gross", "net", "stableford"] as const) {
+    for (const closed of [false, true]) {
+      for (const n of FIELD_SIZES) {
+        it(`${basis}, ${closed ? "closed with every card in" : "still being played"}, ${n} player(s)`, () => {
+          const cards = Array.from({ length: n }, (_, i) => {
+            const thru = closed ? 18 : 1 + ((i * 5 + 3) % 18);
+            const playing = (i * 7) % 29;
+            const strokes = PARS.map((p, j) =>
+              j < thru ? p + ((i * 3 + j * 5) % 4 === 0 ? 1 : 0) + ((i + j) % 7 === 0 ? 1 : 0) - ((i * 2 + j) % 9 === 0 ? 1 : 0) : null,
+            );
+            return { id: `zz-p${i}`, playing, strokes };
+          });
+          const hand = new Map(cards.map((c) => [c.id, byHand(basis, c.strokes, c.playing, closed)]));
+          const rows = rowsFor(basis, cards, closed);
+          const ordered = [...rows].sort((x, y) => compareNight(basis, 18, x, y));
+          const better = (a: number, b: number) => (basis === "stableford" ? b - a : a - b);
+          for (let i = 1; i < ordered.length; i += 1) {
+            const [x, y] = [ordered[i - 1], ordered[i]];
+            const fx = hand.get(x.id)!;
+            const fy = hand.get(y.id)!;
+            expect(better(fx, fy), `${x.id} (${fx}) above ${y.id} (${fy})`).toBeLessThanOrEqual(0);
+            if (nightLevel(basis, 18, x, y)) expect(fx, `${x.id} and ${y.id} called level`).toBe(fy);
+            if (closed) expect(better(x.raw, y.raw), "a finished night ranks on its totals").toBeLessThanOrEqual(0);
+          }
+          if (!closed) {
+            for (const a of rows) {
+              for (const b of rows) {
+                if (Math.sign(better(a.raw, b.raw)) !== Math.sign(better(hand.get(a.id)!, hand.get(b.id)!))) disagreements += 1;
+              }
+            }
+          }
+        });
+      }
+    }
+  }
+
+  it("CONTROL: the sweep reaches cards whose raw totals and holes-played figures disagree", () => {
+    expect(disagreements).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * A TEAM STABLEFORD ROUND STILL BEING PLAYED, AT EVERY FIELD SIZE AND COUNT (6 Dec 2026).
+ *
+ * `compareTeamRows` ranked a Stableford team round on the RAW points, so while it was being played a side thru 18
+ * on 36 (level) sat above a side thru 9 on 23 (five better than level): whoever had played most led. Rule 21.1b
+ * scores a net par 2, so a level round is worth 2 for every score that COUNTS on every hole played: 2 a hole on a
+ * four-ball (one ball counts), 4 on a best-two-of-four. A live board ranks the points against that, as the
+ * individual board does (`scoreOnBasis`, `levelPoints`); a closed round charges every side the whole round, so a
+ * finished board ranks on its points exactly as before (Rule 21.1c: a hole not played scores none).
+ *
+ * The expectation is worked HERE: each ball's points by hand off strokes handed out one at a time in stroke-index
+ * order, the best `count` of them a hole, less 2 × count a hole played. The sides' cards come from the engine
+ * (`aggregateTeamCard`). CONTROL: the open sweep reaches sides whose raw points and figures disagree.
+ */
+describe("a team Stableford round still being played ranks against a level round, at every field size and count", () => {
+  const PARS = [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4];
+  const SI = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 4, 16, 2, 12, 6, 18, 10, 14];
+  const strokesByHand = (playing: number): number[] => {
+    const out = PARS.map(() => 0);
+    for (let k = 0; k < playing; k += 1) out[SI.indexOf((k % 18) + 1)] += 1;
+    return out;
+  };
+  type Ball = { playerId: string; strokes: (number | null)[]; courseHandicap: number };
+  const rowFor = (balls: Ball[], count: number, closed: boolean) => {
+    const card = aggregateTeamCard(balls, PARS, SI, 100, count, "net");
+    return {
+      gross: card.grossTotal,
+      net: card.netTotal,
+      points: card.pointsTotal,
+      toPar: card.toPar,
+      played: card.played,
+      levelPoints: levelStablefordPoints(closed ? PARS.length : card.played, count, false),
+    };
+  };
+  const byHand = (balls: Ball[], count: number, closed: boolean): number => {
+    let figure = 0;
+    let played = 0;
+    PARS.forEach((par, j) => {
+      const pts = balls
+        .filter((b) => b.strokes[j] != null)
+        .map((b) => Math.max(0, 2 - (b.strokes[j]! - strokesByHand(b.courseHandicap)[j] - par)))
+        .sort((x, y) => y - x);
+      if (pts.length === 0) return;
+      played += 1;
+      figure += pts.slice(0, count).reduce((s, p) => s + p, 0) - 2 * count;
+    });
+    return closed ? figure - 2 * count * (PARS.length - played) : figure;
+  };
+
+  it("three four-ball sides thru 18, 9 and 12: the most points over a level round leads, not the most points", () => {
+    /**
+     * Worked by hand, scratch partners so a net score is the gross. Each side's second ball is a bogey on every
+     * hole, so the first ball counts everywhere.
+     *
+     *   X  thru 18  pars on every hole                         36 points, level 36 → 0
+     *   Y  thru  9  birdies on 1–5, pars on 6–9                5×3 + 4×2 = 23, level 18 → +5
+     *   Z  thru 12  birdies on 1–2, a bogey on 3, pars on 4–12  2×3 + 1 + 9×2 = 25, level 24 → +1
+     *
+     * Raw points: X 36, Z 25, Y 23. On a level round: Y +5, Z +1, X 0. Closed with those cards: X, Z, Y again.
+     */
+    const side = (id: string, thru: number, first: Record<number, number>): Ball[] => [
+      { playerId: `${id}1`, courseHandicap: 0, strokes: PARS.map((p, j) => (j < thru ? p + (first[j + 1] ?? 0) : null)) },
+      { playerId: `${id}2`, courseHandicap: 0, strokes: PARS.map((p, j) => (j < thru ? p + 1 : null)) },
+    ];
+    const sides = {
+      X: side("X", 18, {}),
+      Y: side("Y", 9, { 1: -1, 2: -1, 3: -1, 4: -1, 5: -1 }),
+      Z: side("Z", 12, { 1: -1, 2: -1, 3: 1 }),
+    };
+    const open = Object.entries(sides).map(([id, balls]) => ({ id, ...rowFor(balls, 1, false) }));
+    expect(open.map((r) => [r.id, r.points, r.levelPoints])).toEqual([["X", 36, 36], ["Y", 23, 18], ["Z", 25, 24]]);
+    const live = [...open].sort((a, b) => compareTeamRows("stableford", a, b));
+    expect(live.map((r) => r.id)).toEqual(["Y", "Z", "X"]);
+    expect(live.map((r) => teamPlaceValue("stableford", r))).toEqual([5, 1, 0]);
+
+    const closed = Object.entries(sides).map(([id, balls]) => ({ id, ...rowFor(balls, 1, true) }));
+    expect([...closed].sort((a, b) => compareTeamRows("stableford", a, b)).map((r) => r.id)).toEqual(["X", "Z", "Y"]);
+  });
+
+  it("a best-two side is level at 4 a hole: all pars thru 9 shares the place with all pars thru 18", () => {
+    const pars = (thru: number, n: number): Ball[] =>
+      Array.from({ length: 4 }, (_, k) => ({
+        playerId: `zz-b${n}-${k}`,
+        courseHandicap: 0,
+        strokes: PARS.map((p, j) => (j < thru ? p + (k < 2 ? 0 : 1) : null)),
+      }));
+    const nine = rowFor(pars(9, 1), 2, false);
+    const all = rowFor(pars(18, 2), 2, false);
+    expect([nine.points, all.points]).toEqual([36, 72]);
+    expect(compareTeamRows("stableford", nine, all)).toBe(0);
+    expect(teamPlaceValue("stableford", nine)).toBe(teamPlaceValue("stableford", all));
+  });
+
+  let disagreements = 0;
+  for (const count of [1, 2] as const) {
+    for (const closed of [false, true]) {
+      for (const n of FIELD_SIZES) {
+        it(`best ${count}, ${closed ? "closed" : "still being played"}, ${n} side(s)`, () => {
+          const sides = Array.from({ length: n }, (_, i) => {
+            const thru = closed ? 18 - (i % 3) : 1 + ((i * 5 + 3) % 18);
+            const balls: Ball[] = Array.from({ length: count + 1 }, (_, k) => ({
+              playerId: `zz-s${i}-${k}`,
+              courseHandicap: (i * 7 + k * 11) % 25,
+              strokes: PARS.map((p, j) =>
+                j < thru ? p + ((i * 3 + j * 5 + k) % 4 === 0 ? 1 : 0) + ((i + j + k) % 6 === 0 ? 1 : 0) - ((i * 2 + j + k) % 7 === 0 ? 1 : 0) : null,
+              ),
+            }));
+            return { id: `zz-s${i}`, hand: byHand(balls, count, closed), ...rowFor(balls, count, closed) };
+          });
+          const ordered = [...sides].sort((a, b) => compareTeamRows("stableford", a, b));
+          for (let i = 1; i < ordered.length; i += 1) {
+            const [x, y] = [ordered[i - 1], ordered[i]];
+            expect(x.hand, `${x.id} (${x.hand}) above ${y.id} (${y.hand})`).toBeGreaterThanOrEqual(y.hand);
+            if (closed) expect(x.points, "a closed round ranks on its points").toBeGreaterThanOrEqual(y.points);
+          }
+          for (const s of sides) expect(teamPlaceValue("stableford", s), s.id).toBe(s.hand);
+          if (!closed) {
+            for (const a of sides) {
+              for (const b of sides) if (Math.sign(b.points - a.points) !== Math.sign(b.hand - a.hand)) disagreements += 1;
+            }
+          }
+        });
+      }
+    }
+  }
+
+  it("CONTROL: the sweep reaches sides whose raw points and level-round figures disagree", () => {
+    expect(disagreements).toBeGreaterThan(0);
+  });
 });
 
 /**

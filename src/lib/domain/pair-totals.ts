@@ -48,6 +48,8 @@ export interface PairTotal {
   /** Holes with a counting score, across every round. */
   played: number;
   toPar: number;
+  /** Nought: a season's total charges every round in full, so points rank as points (`compareTeamRows`). */
+  levelPoints: number;
 }
 
 const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
@@ -86,6 +88,7 @@ export function pairTotals(rounds: readonly (readonly PairRoundRow[])[], basis: 
       points: own.reduce((s, r) => s + r.points, 0),
       played: own.reduce((s, r) => s + r.played, 0),
       toPar: own.reduce((s, r) => s + (r.played > 0 ? r.toPar : 0), 0),
+      levelPoints: 0,
     };
   });
   return totals.sort((a, b) => {

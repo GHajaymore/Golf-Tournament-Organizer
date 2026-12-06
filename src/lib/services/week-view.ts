@@ -25,6 +25,7 @@ import {
   directionOnBasis,
   compareNight,
   nightLevel,
+  nightParFigures,
   type WeekBasis,
 } from "../domain/week-basis";
 import { roundOrWeekLabel } from "../domain/round-label";
@@ -404,6 +405,13 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   // the board's own `countbackCardOn`, net by fractions of the playing handicap
   // in an event created from 2026-11-09 (Committee Procedures 5A(6)).
   const netCountback = netCountbackMethodFor(state.event.createdAt);
+  // What the holes each card has played were worth, so a night still being
+  // played ranks as the board does, relative to them (`nightParFigures`).
+  const night = {
+    modifiedStableford: boardKind(stage.format) === "modified-stableford",
+    closed: stage.closedAt != null,
+    holes: stage.holes,
+  };
   const scored = state.confirmed
     .map((p) => {
       const a = agg.get(p.id) ?? emptyAgg();
@@ -414,6 +422,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
         gross: a.gross,
         net: netOf(a),
         points: a.points,
+        ...nightParFigures(basis, a, night),
         countback: countbackCardOn(p.id, h, basis, netCountback),
         thru: a.thru,
         /**
