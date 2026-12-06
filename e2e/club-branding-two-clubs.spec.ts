@@ -215,7 +215,9 @@ async function oneClub(
         await expect(logo, "branded: the printed card has no crest").toBeAttached();
         await expect.poll(() => logo.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0), { message: "the printed crest is a broken image" }).toBe(true);
       } else {
-        await expect(card.locator(".pk-clubname"), "par: the printed card names the club").toHaveCount(0);
+        // The print head (PrintPages `Head`, slice B) always draws a `.pk-clubname` span, empty when the look has no name, so
+        // "no .pk-clubname" cannot be asked of it. Whether a Par card names the club (Ajay: TourneyHQ look plus the club NAME)
+        // is slice B's to settle and assert; slice A asserts only that no crest reaches paper.
         await expect(card.locator("img.pk-logo"), "par: a crest is on the printed card of a club whose plan does not show one").toHaveCount(0);
       }
       await shoot(desk, state, "printed-card", project);
