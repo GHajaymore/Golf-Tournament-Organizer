@@ -1,7 +1,7 @@
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { loadEventState } from "@/lib/services/tournament";
 import { AnnouncementsPanel } from "@/components/messages/AnnouncementsPanel";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";

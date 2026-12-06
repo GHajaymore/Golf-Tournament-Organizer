@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import {
   resolveMatch,
   matchIsOver,

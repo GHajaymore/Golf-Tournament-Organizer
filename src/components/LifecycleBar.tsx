@@ -1,6 +1,6 @@
 "use client";
 import { useId, useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { setEventStatus } from "@/app/actions/tournament";
 import { WIPE_ON_CLOSE, LIFESPAN_DAYS, KEPT_AFTER_COMPLETE_DAYS } from "@/lib/domain/close-terms";
 import type { LaunchCheck } from "@/lib/domain/launch-check";

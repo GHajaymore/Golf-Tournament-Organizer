@@ -1,6 +1,6 @@
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireOrgScreen } from "@/lib/page-helpers";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { memberHistoryHref } from "@/lib/console-url";
 import { PageHeader } from "@/components/PageHeader";
 import { loadRoster } from "@/lib/services/roster";

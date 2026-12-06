@@ -174,7 +174,7 @@ describe("what replaces them", () => {
     // away before it renders anything, and has no panel to show anybody else.
     const dash = readSource("src", "app", "(app)", "dashboard", "page.tsx");
     expect(dash).not.toContain("<CasualRoundPanel");
-    expect(dash).toMatch(/if \(isMatch\(event\.shape\)\) redirect\("\/entry"\);/);
+    expect(dash).toMatch(/if \(isMatch\(event\.shape\)\) redirect\(await keepingPreview\("\/entry"\)\);/);
   });
 });
 
