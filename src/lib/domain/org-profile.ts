@@ -264,6 +264,14 @@ export const COMMUNITY_VOICES = {
     groupLabel: "Association",
     blurb: "An association or group that plays together and shares the costs.",
   },
+  // Australia, New Zealand and South Africa never say "society" (#970).
+  golfGroup: {
+    label: "Golf group",
+    noun: "golf group",
+    settingsLabel: "Golf group settings",
+    groupLabel: "Golf group",
+    blurb: "A golf group that plays together regularly and shares the costs.",
+  },
 } as const satisfies Record<string, Words>;
 
 export type CommunityVoice = keyof typeof COMMUNITY_VOICES;
@@ -295,7 +303,10 @@ export function isCommunityVoice(v: string): v is CommunityVoice {
  */
 function voiceForCountry(country: string | null | undefined): CommunityVoice {
   const word = GOLF_TERMS.community[countryRegister(country)];
-  return isCommunityVoice(word) ? word : "society";
+  // The table holds WORDS a golfer reads ("golf group"), never a code key; the
+  // one place a word becomes a voice is here, by the voice's own noun.
+  const found = COMMUNITY_VOICE_KEYS.find((k) => COMMUNITY_VOICES[k].noun === word);
+  return found ?? "society";
 }
 
 export function isOrgKind(v: string): v is OrgKind {
