@@ -11,7 +11,7 @@ import {
 import { cleanIsoDate, shortDate } from "@/lib/domain/round-dates";
 import { formattingForEvent } from "@/lib/services/organization";
 import { roundLabel } from "@/lib/domain/round-label";
-import { clubDay } from "@/lib/domain/club-clock";
+import { clubDay, eventZone } from "@/lib/domain/club-clock";
 import type { Commitment } from "@/lib/domain/club-calendar";
 
 /**
@@ -130,7 +130,7 @@ export async function clubCommitmentsFor(
           // A league that asks the player: answerable here until its deadline,
           // and after that it reads as a settled fact.
           // The deadline day ends at THAT tournament's club, not on the server.
-          canAnswer = playerMayChange(stage.optDeadline, clubDay(event.organization?.timeZone, now));
+          canAnswer = playerMayChange(stage.optDeadline, clubDay(eventZone(event), now));
           locked = !canAnswer;
         } else {
           // Captains: the club holds the answer; the member reads it, never

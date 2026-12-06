@@ -26,6 +26,21 @@ every test ran the server and the club on ONE machine: one clock, one zone, in C
   `getDate()` reads the club's date. It is NOT the present instant — never compare it with a
   stored timestamp.
 
+**The tournament's day is the venue's (P25, 5 Dec 2026).** A tournament played away keeps the clock of the place it is
+played. `Event.timeZone` is an IANA name, or `""` for the club's own (migration `A051_event_time_zone`); the secretary
+says it on the event's settings, under More, "Played in another time zone?" (`setEventTimeZone`, staff only, refuses a
+non-zone with `isTimeZone`). ONE resolver, `eventZone(event)` in `domain/club-clock.ts` (the event's zone when it is a
+zone, else the club's, else `""`), read on the server as `zoneOfEvent(eventId)` / `state.timeZone` / `todayForEvent`;
+a stored value that is not a zone falls through to the club's. Why: a tee time is a time AT THE VENUE (Rule 5.3a), so
+a New York club playing in Scotland read a noon first tee as 07:00 (every group "not begun", a player movable out of a
+group already out) and a west-coast club in Japan saw Saturday's round as "tomorrow" until about 08:00. A copy of an
+event carries the zone (`CLONED_EVENT_FIELDS`): the same trip next year is at the same venue. Club-level things stay on the CLUB's zone: a club calendar's
+header, an archive's "until", a course card's "checked on", the day a tournament was created.
+`the-tournaments-day-is-the-venues.test.ts` refuses a file that reads `organization.timeZone` for an event-scoped
+decision (its list holds the club-level readers, with reasons); `an-away-tournament-keeps-the-venues-clock.audit.test.ts`
+holds the value with a club and a venue on different calendar days at any hour (Pago Pago and Kiritimati). Owed:
+`club-events.ts` (:391, :524) and `registration.ts` (:94) still read the club's zone.
+
 **`E2E_TZ` is how a test reaches the state production is always in.** `E2E_TZ=Pacific/Auckland`
 puts the browser in Auckland (`playwright.config.ts`, and `e2e/coverage.ts` for a context a spec
 makes itself) AND the seeded club (`scripts/seed-club.mjs` counts its dates from Auckland's
