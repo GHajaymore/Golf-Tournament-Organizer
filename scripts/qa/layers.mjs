@@ -819,6 +819,20 @@ export const ARITHMETIC = [
   // its stroke cards: handicap arithmetic that sat at "function in one area" until J22 (#1000, 2026-11-04).
   "src/lib/services/teams.ts",
   "src/lib/services/match-from-cards.ts",
+  // Every other file that works strokes received, a course or playing handicap, an allowance, a stroke-index
+  // allocation or a net score (found by reading who calls holeStrokesReceived, allocatedStrokes, strokesOnHole,
+  // matchStrokesGiven, wholeStrokes and holeNumber; #1511 was told ONE round for the first two):
+  "src/lib/domain/hole-number.ts", // which course hole a card position is: stroke index and par are read by it
+  "src/lib/services/course-resolution.ts", // which course, tee, pars and stroke indexes a round or match plays
+  "src/lib/domain/team.ts", // allocatedStrokes, a side's strokes off the low handicap, matchStrokesPerHole
+  "src/lib/domain/match.ts", // matchStrokesGiven: strokes in a net match
+  "src/lib/domain/stroke-agg.ts", // gross, net and strokes received added up over the holes played
+  "src/lib/domain/stroke-countback.ts", // the countback on net and gross holes
+  "src/lib/domain/figure-working.ts", // strokesOnHole and the sentence that shows how a net figure was worked
+  "src/lib/domain/handicap-record.ts", // a club handicap worked from returned cards
+  "src/lib/services/match-card.ts", // per-hole strokes on a match card, from the stroke index
+  "src/lib/services/tournament.ts", // the board's net, Stableford and countback, from holeStrokesReceived
+  "src/lib/services/cup.ts", // a cup match's card lines: playing handicap and stroke index per hole
 ];
 
 /**
@@ -995,7 +1009,7 @@ export const TIER_RULES = [
   ["core", ["src/lib/owner.ts", "src/lib/sign-in-gate.ts"]],
   // Core: the arithmetic of golf and of money, and who plays whom.
   ["core", ["src/lib/domain/stroke.ts", "src/lib/domain/stroke-agg.ts", "src/lib/domain/stroke-countback.ts", "src/lib/domain/match.ts", "src/lib/domain/match-tiebreak.ts", "src/lib/domain/handicap.ts", "src/lib/domain/handicap-policy.ts", "src/lib/domain/round-handicap.ts", "src/lib/domain/card-points.ts", "src/lib/domain/card-totals.ts", "src/lib/domain/ranked-score.ts", "src/lib/domain/standings.ts", "src/lib/domain/level-places.ts", "src/lib/domain/shared-position.ts", "src/lib/domain/cut.ts", "src/lib/domain/bracket.ts", "src/lib/domain/bracket-flights.ts", "src/lib/domain/draw.ts", "src/lib/domain/league-draw.ts", "src/lib/domain/grouping.ts", "src/lib/domain/team.ts", "src/lib/domain/team-match-standings.ts", "src/lib/domain/cup.ts", "src/lib/domain/pair-totals.ts"]],
-  ["core", ["src/lib/domain/money.ts", "src/lib/domain/money-layout.ts", "src/lib/domain/money-mode.ts", "src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts", "src/lib/domain/nassau.ts", "src/lib/domain/derived-games.ts", "src/lib/domain/carry.ts", "src/lib/domain/expenses.ts", "src/lib/domain/score-payload.ts", "src/lib/services/scorecard-write.ts", "src/lib/services/handicaps.ts", "src/lib/services/round-handicap.ts", "src/lib/services/tournament.ts", "src/lib/services/skins-pot.ts", "src/lib/services/expenses.ts", "src/lib/domain/contests.ts", "src/lib/services/points-standings.ts", "src/lib/services/teams.ts", "src/lib/services/match-from-cards.ts", "src/lib/services/stroke-cut.ts", "src/lib/services/bracket-results.ts", "src/lib/services/finish-order.ts", "src/lib/services/intake-lock.ts", "src/lib/services/limits.ts", "src/lib/services/entitlements.ts", "src/lib/plans.ts"]],
+  ["core", ["src/lib/domain/money.ts", "src/lib/domain/money-layout.ts", "src/lib/domain/money-mode.ts", "src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts", "src/lib/domain/nassau.ts", "src/lib/domain/derived-games.ts", "src/lib/domain/carry.ts", "src/lib/domain/expenses.ts", "src/lib/domain/score-payload.ts", "src/lib/services/scorecard-write.ts", "src/lib/services/handicaps.ts", "src/lib/services/round-handicap.ts", "src/lib/services/tournament.ts", "src/lib/services/skins-pot.ts", "src/lib/services/expenses.ts", "src/lib/domain/contests.ts", "src/lib/services/points-standings.ts", "src/lib/services/teams.ts", "src/lib/services/match-from-cards.ts", "src/lib/services/stroke-cut.ts", "src/lib/domain/hole-number.ts", "src/lib/services/course-resolution.ts", "src/lib/domain/figure-working.ts", "src/lib/domain/handicap-record.ts", "src/lib/services/match-card.ts", "src/lib/services/cup.ts", "src/lib/services/bracket-results.ts", "src/lib/services/finish-order.ts", "src/lib/services/intake-lock.ts", "src/lib/services/limits.ts", "src/lib/services/entitlements.ts", "src/lib/plans.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];
