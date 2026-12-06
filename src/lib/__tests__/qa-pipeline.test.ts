@@ -64,6 +64,12 @@ describe("rounds by tier (item A)", () => {
       "src/lib/services/match-card.ts",
       "src/lib/services/tournament.ts",
       "src/lib/services/cup.ts",
+      // League and series points: pairingPoints, meetingPoints, seriesStandings (the #1503 gate found these listed nowhere).
+      "src/lib/domain/league-meeting.ts",
+      "src/lib/domain/series.ts",
+      "src/lib/domain/team-match-standings.ts",
+      "src/lib/services/league.ts",
+      "src/lib/services/series.ts",
     ];
     for (const file of worksStrokes) {
       const p = roundPlan([file]);
