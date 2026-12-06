@@ -230,10 +230,23 @@ async function oneClub(
       await expect(panel.getByTestId("club-logo-locked"), "par: the logo card does not say it is locked").toContainText("come with");
       await expect(panel.getByRole("button", { name: /Replace image/ }), "par: the upload button is live").toBeDisabled();
       await panel.getByRole("button", { name: /Remove/ }).click();
-      await panel.getByRole("textbox", { name: /Logo/ }).evaluate((el) => ((el as HTMLInputElement).disabled = false));
-      await panel.getByRole("textbox", { name: /Logo/ }).fill("https://example.invalid/forced.png");
+      const box = panel.getByRole("textbox", { name: /Logo/ });
+      // The control IS locked (aria-disabled, so `fill` would wait forever), and the lock says why.
+      await expect(box, "par: the logo box is not locked").toHaveAttribute("aria-disabled", "true");
+      await expect(panel.getByTestId("club-logo-locked"), "par: the lock does not give the upgrade line").toContainText("Birdie");
+      // Bypass the lock the way a script would: unlock the box, set its value through React's own setter and fire input.
+      await box.evaluate((el) => {
+        const input = el as HTMLInputElement;
+        input.disabled = false;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://example.invalid/forced.png");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       await panel.getByRole("button", { name: /Save changes/ }).click();
       await expect(panel.getByText(/needs Birdie or above/), "par: a forced logo save was not refused under Save").toBeVisible();
+      // And the server kept nothing of it: the stored row never took the forced link, and no crest is drawn on the page.
+      const after = await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { logoUrl: true } });
+      expect(after.logoUrl, "par: the server stored a logo a Par club may not add").not.toContain("forced.png");
+      await expect(desk.locator('img[src^="/api/logo/"]'), "par: a crest is drawn on the settings page").toHaveCount(0);
     }
     look.logo = state === "branded";
     return look;
