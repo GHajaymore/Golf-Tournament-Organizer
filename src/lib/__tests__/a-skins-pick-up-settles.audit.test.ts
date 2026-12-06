@@ -148,7 +148,7 @@ describe("a skins pot with holes nobody returned", () => {
     const view = await skinsPotFor(eventId, stageId, false, "full", "");
     expect(view?.holes.find((h) => h.hole === 3)?.carried).toBe(true);
     const hole4 = view?.holes.find((h) => h.hole === 4);
-    expect([hole4?.playerId, hole4?.value]).toEqual([id.ann, 2]);
+    expect([hole4?.playerId, hole4?.value]).toEqual([id.ann, 4]); // holes 1 and 2 tied at par, hole 3 all blank: three carried, plus its own
   });
 });
 
