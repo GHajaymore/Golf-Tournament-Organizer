@@ -60,10 +60,12 @@ export function teeParDisagrees(stored: { par: number }, card: { pars: readonly 
  * was priced off the typed tee par, and stays so: the freeze records what the field was told on the
  * first tee and played off, and re-pricing a played match invents results nobody played (the Golf Pro's
  * follow-up (b)). Nothing re-scores those rounds; `frozenParWords` tells the committee.
- * Set to the day GP-1a reaches production: the main session corrects it at merge if that is later.
+ * Set to the hour GP-1a was built, so every round frozen in CI or on a preview by this code is after it.
+ * Production rounds frozen between then and the deploy, by the old code, are not named: before launch
+ * every event is test data, and naming a round that WAS priced off the card would be the worse error.
  */
-export const CARD_PAR_FROM = new Date("2026-12-07T00:00:00Z");
-export const CARD_PAR_FROM_WORDS = "7 December 2026";
+export const CARD_PAR_FROM = new Date("2026-12-06T07:00:00Z");
+export const CARD_PAR_FROM_WORDS = "6 December 2026";
 
 /**
  * The committee's notice for rounds frozen before `CARD_PAR_FROM` off a set of tees whose typed par is
