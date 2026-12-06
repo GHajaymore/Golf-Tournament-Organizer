@@ -34,8 +34,9 @@ import { addDays } from "../src/lib/domain/round-dates";
  *
  * KNOWN RED ON TODAY'S MAIN (452ddac89). Ajay's two screens show it: What's next lists Launch AND "Publish the tee sheet"
  * (S2), "3 of 4 done" over six drawn stops, Flights "To do" after the launch, "Live" and "Suspend play" a week early,
- * "Nothing is waiting on you" beside "Now: Round 1". So the test is `test.fail`: green while the app is wrong, and RED the
- * moment the navigation slices make it right, which is the signal to delete the one `test.fail` line below. It is not in
+ * "Nothing is waiting on you" beside "Now: Round 1". So the walk carries `KNOWN_RED`: only the collected one-answer FINDINGS are the
+ * expected red (a crash, a missing element, a fixture failure or a page error still FAILS the test), and once the navigation slices
+ * leave no findings the test goes RED, the cue to delete `KNOWN_RED`. It expires on `KNOWN_RED_UNTIL`. It is not in
  * `e2e/quarantine.json`: that list is for tests wrong about THEMSELVES, and this one is right about the app.
  *
  * Every finding of the whole walk is collected and asserted at the end, so one red run names every state's disagreement.
@@ -43,11 +44,18 @@ import { addDays } from "../src/lib/domain/round-dates";
  * `E2E_TZ`, so the day is the club's, not the server's.
  */
 
+/**
+ * KNOWN RED on main 452ddac89. Delete this constant (and the branch at the end of the test) when the navigation slices
+ * (event-next, track, home, publish, finish) merge. It stops counting on KNOWN_RED_UNTIL, so a stale expected-red cannot hide a regression.
+ */
+const KNOWN_RED = true;
+const KNOWN_RED_UNTIL = "2026-12-20";
+
 const ZONE = process.env.E2E_TZ || "America/New_York";
 
 type JobKey = "entries" | "draw" | "publish" | "wait" | "score" | "close" | "final" | "award" | "none";
 
-/** Words to a job, most specific first. The ONE table every surface goes through. */
+/** Words to a job, most specific first. The ONE table every surface goes through. COUPLING: it must equal `ACT_WORDS` of `event-next.ts` once S1 merges (a unit test then checks each act word maps to its key). */
 const JOBS: Array<{ key: JobKey; re: RegExp }> = [
   { key: "final", re: /Make results final/i },
   { key: "award", re: /Award prizes|Winners (&|and) money/i },
@@ -158,10 +166,9 @@ async function read(page: Page, eventName: string): Promise<Read> {
 
 test("one answer at every state: set up, ready, upcoming, live, round closed, final", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(420_000);
-  // KNOWN RED on main 452ddac89: the navigation slices (event-next, track, home, publish, finish) must turn this green; then delete this line.
-  test.fail(true, "known red on main 452ddac89: the navigation slices must turn it green; then delete this line");
   const errors: string[] = [];
   const findings: string[] = [];
+  let statesRead = 0;
   const today = clubToday(ZONE);
   const f = await statusFixture(browser, baseURL, testInfo, {
     family: "oneanswer",
@@ -180,6 +187,7 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     /** One state: read the four surfaces, hold them to one answer and to the rest. */
     const check = async (state: string, expected: JobKey[], extra?: (r: Read) => void) => {
       const r = await read(page, eventName);
+      statesRead += 1;
       const say = (s: string) => findings.push(`${state}: ${s}`);
 
       // ONE ANSWER: the track's Now, What's next for this event, the status card, the primary button.
@@ -309,7 +317,15 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     });
 
     expect(errors).toEqual([]);
-    expect(findings, `the four surfaces disagree, or a rule of the sequence is broken:\n${findings.join("\n")}`).toEqual([]);
+    // The walk REACHED the last state: S1, S2, S3, S4 x2, S5, S6a, S6b. A short walk cannot pass.
+    expect(statesRead, "the walk stopped before S6b").toBe(8);
+    const report = `the four surfaces disagree, or a rule of the sequence is broken:\n${findings.join("\n")}`;
+    if (KNOWN_RED && clubToday(ZONE) <= KNOWN_RED_UNTIL) {
+      expect(findings.length, "NO findings: the navigation slices have landed. Delete KNOWN_RED and this branch (docs/testing.md, known-red specs).").toBeGreaterThan(0);
+      console.log(`[known red] ${findings.length} findings:\n${report}`);
+    } else {
+      expect(findings, report).toEqual([]);
+    }
   } finally {
     await f.done();
     await prisma.$disconnect();
