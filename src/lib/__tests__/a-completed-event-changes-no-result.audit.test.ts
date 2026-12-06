@@ -29,12 +29,12 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const {
   recordTieResult, setBracketWinner, setBracketResult, approveBracketReport, rejectBracketReport, reportBracketResult,
-  disputeMatch, reopenMatch, confirmMatch, confirmMatches, approveScorecard, approveRound, reopenScorecard, disputeScorecard,
+  disputeMatch, reopenMatch, confirmMatch, confirmMatches, approveScorecard, approveRound, reopenScorecard, disputeScorecard, certifyScorecard,
   setRoundHandicapOverride, applyRoundHandicapToRest,
 } = await import("@/app/actions/tournament");
 const { undoTieResult } = await import("@/app/actions/knockout-results");
 const { disqualifyPlayer, reinstatePlayer } = await import("@/app/actions/disqualify");
-const { confirmPlayMatch, disputePlayMatch, disputePlayCard } = await import("@/app/actions/play");
+const { confirmPlayMatch, disputePlayMatch, disputePlayCard, certifyPlayCard } = await import("@/app/actions/play");
 
 const prisma = new PrismaClient();
 const TAG = "zz-completed-result";
@@ -286,6 +286,26 @@ describe("a completed event's sign-off, disputes, approvals, figures and disqual
   it("disputeScorecard", async () => {
     await setCardStatus(bea, "entered");
     await refusedWhileCompleted(eventId, () => disputeScorecard(strokeStage, bea), () => cardStatus(bea), closed("dispute a card"));
+  });
+
+  it("certifyScorecard and the round code's certifyPlayCard (a signed card is an accepted card)", async () => {
+    await setCardStatus(bea, "entered");
+    await refusedWhileCompleted(eventId, () => certifyScorecard(strokeStage, bea), () => cardStatus(bea), closed("certify a card"));
+    play = { eventId, stageId: strokeStage, playerId: bea, playerName: `${TAG} Bea`, roundLabel: "Round 1" };
+    await refusedWhileCompleted(eventId, () => certifyPlayCard(), () => cardStatus(bea), closed("certify a card"));
+    // CONTROL: live, each signs; reopened (completed, then live again), each signs again.
+    expect(await said(() => certifyScorecard(strokeStage, bea)), "live: the console's door signs").toBe("");
+    expect(await cardStatus(bea)).toBe("certified");
+    await setCardStatus(bea, "entered");
+    expect(await said(() => certifyPlayCard()), "live: the round code signs").toBe("");
+    expect(await cardStatus(bea)).toBe("certified");
+    await setCardStatus(bea, "entered");
+    play = null;
+    await setStatus(eventId, "completed");
+    await setStatus(eventId, "live");
+    expect(await said(() => certifyScorecard(strokeStage, bea)), "reopened: signs again").toBe("");
+    expect(await cardStatus(bea)).toBe("certified");
+    await setCardStatus(bea, "entered");
   });
 
   it("disqualifyPlayer and reinstatePlayer (after the close a ruling goes through Reopen, on the record)", async () => {

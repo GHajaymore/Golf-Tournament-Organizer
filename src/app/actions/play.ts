@@ -633,6 +633,9 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
 export async function certifyPlayCard(): Promise<ClaimResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  // A signed card is an accepted one: a completed event takes no new signature until it is reopened.
+  const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "certify a card");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };

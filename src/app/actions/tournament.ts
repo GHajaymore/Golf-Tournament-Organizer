@@ -8114,6 +8114,9 @@ export async function clearRoundScores(
  */
 export async function certifyScorecard(stageId: string, playerId: string) {
   const { eventId, session } = await requireScoreEntryForStage(stageId);
+  // Thrown, not returned: the player card reads only a throw here, and signing is an acceptance.
+  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "certify a card");
+  if (resultsClosed) throw new Error(resultsClosed);
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
   await assertOwnCard(session, eventId, playerId);
