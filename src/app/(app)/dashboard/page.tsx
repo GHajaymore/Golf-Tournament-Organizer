@@ -63,6 +63,8 @@ import { paceRoundsFor } from "@/lib/services/pace";
 import { wipesOnCloseFor, keepItOffer } from "@/lib/services/close-terms";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { flightLabel } from "@/lib/domain/flight-label";
+import { KnowAnotherClubCard } from "@/components/KnowAnotherClubCard";
+import { knowAnotherClubFor } from "@/lib/services/know-another-club";
 
 /**
  * Shortcuts into the sidebar, with the dashboard's own shorter labels.
@@ -709,6 +711,8 @@ export default async function DashboardPage() {
   // Through the service the player screen also calls, so the organizer
   // previewing a notice here sees what the field sees. See `announcementsFor`.
   const announcements = await announcementsFor(session.eventId);
+  // "Know another club?": once, for staff, after the event is completed; never on Albatross (services/know-another-club.ts).
+  const knowAnotherClub = await knowAnotherClubFor({ userId: session.userId, organizationId: event.organizationId, status: event.status, isStaff });
 
   return (
     <>
@@ -896,6 +900,8 @@ export default async function DashboardPage() {
           ) : null}
         </NeedsYouNow>
       )}
+
+      {knowAnotherClub && <KnowAnotherClubCard />}
 
       {/* WHAT'S NEXT, ACROSS THE CLUB (the secretary's home, 2026-10-24): the
           next job in every tournament this person runs at the club, in the

@@ -404,6 +404,7 @@
   "app/actions/guest-entry.ts:startGuestEntry": "e2e/guest-enters-on-the-link.spec.ts",
   "app/actions/join.ts:dismissNamesakeNotice": "e2e/namesake-notice.spec.ts",
   "app/actions/knockout-results.ts:undoTieResult": "e2e/organizer-knockout-report.spec.ts",
+  "app/actions/know-another-club.ts:dismissKnowAnotherClub": "e2e/know-another-club.spec.ts",
   "app/actions/owner-ai.ts:checkAiAccount": "e2e/owner-console.spec.ts",
   "app/actions/owner-ai.ts:setAiBudget": "e2e/owner-console.spec.ts",
   "app/actions/owner.ts:loadCourseCatalogue": "e2e/owner-catalogue-load.spec.ts",

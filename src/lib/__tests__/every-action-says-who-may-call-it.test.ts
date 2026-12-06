@@ -99,7 +99,7 @@ const WHO: Record<string, string> = {
   keepGroup: "round code", handOverGroup: "round code", confirmPlayMatch: "round code", disputePlayMatch: "round code", disputePlayCard: "round code",
   // themselves
   deleteMyAccount: "themselves", signOutEverywhereAction: "themselves", leaveOrganization: "themselves", setOwnAttendance: "themselves", enterTournament: "themselves", switchEvent: "themselves",
-  enterThisTournament: "themselves", withdrawMyEntry: "themselves", askToJoinNamesake: "themselves",
+  enterThisTournament: "themselves", dismissKnowAnotherClub: "themselves",withdrawMyEntry: "themselves", askToJoinNamesake: "themselves",
   requestContestEntry: "themselves", requestSideGameEntry: "themselves", requestSkinsEntry: "themselves",
   // player viewer since J39/J40 PR 2: an account, or a guest's link, through the screen's viewer.
   savePushSubscription: "player viewer", removePushSubscription: "player viewer",
