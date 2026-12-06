@@ -76,8 +76,10 @@ test("a new organizer sets up a team cup", async ({ page }) => {
     const tees = page.locator("#default-tee");
     await expect(tees).toBeEnabled({ timeout: 20_000 });
     await tees.selectOption({ index: 1 });
-    await page.locator("button.btn-primary", { hasText: /Save event/ }).click();
-    await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
+    // The tees are kept by the settings card's own button ("Save settings"), not Save event; it leaves while nothing is unsaved.
+    const saveSettings = page.getByRole("button", { name: "Save settings" });
+    await saveSettings.click();
+    await expect(saveSettings).toHaveCount(0, { timeout: 20_000 });
   });
 
   await test.step("enter the four players", async () => {
