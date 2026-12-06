@@ -2,6 +2,7 @@ import { indexFigure, indexLabel } from "@/lib/domain/handicap-label";
 import { Fragment } from "react";
 import type React from "react";
 import { holeNumber, startHoleNumber } from "@/lib/domain/hole-number";
+import { matchTermsLine } from "@/lib/domain/match-terms";
 
 export interface PrintGroup {
   name: string;
@@ -233,36 +234,7 @@ export function TeeSheetPrint({
     }));
   };
 
-  /** What the side is doing with the scores, in the words a player needs on
-   *  the tee. No percentage on a shared ball: a scramble's side handicap comes
-   *  from a descending share of each member's, not from one figure, so naming
-   *  a percentage there would be stating something untrue. */
-  const termsLine = !teamRound
-    ? ""
-    : [
-        teamRound.matchPlay && !/match/i.test(teamRound.format)
-          ? `${teamRound.format} match play`
-          : teamRound.format,
-        !teamRound.teams
-          ? ""
-          : teamRound.sharedBall
-            ? "one ball between the side"
-            : `best ${teamRound.countBest} score${teamRound.countBest === 1 ? "" : "s"} on each hole`,
-        // No percentage on a shared ball: a scramble's side handicap is a
-        // descending share of each member's, not one figure, so naming a
-        // percentage there would state something untrue.
-        teamRound.sharedBall ? "" : `${teamRound.allowance}% handicap`,
-        // Singles: "the lower" reads oddly of four people and correctly of two.
-        teamRound.matchPlay && !teamRound.teams ? "shots off the lower handicap" : "",
-        // WHERE THE DOTS COME FROM, said out loud. On a match card they are
-        // the difference off the lowest handicap in the match, which is why
-        // a player's dots do not match the Hcp box beside their name.
-        teamRound.matchPlay && teamRound.teams
-          ? "shots off the lowest handicap in the match"
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · ");
+  const termsLine = matchTermsLine(teamRound);
 
   /** A match card carries the strokes given as well as what each plays off. */
   const showsMatchStrokes = !!teamRound?.matchPlay;
