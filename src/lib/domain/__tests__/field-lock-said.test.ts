@@ -15,9 +15,11 @@ import { NO_SHEET } from "../../__tests__/field-doors";
  * the draw IS the field), never imported from the app.
  */
 
-const LIVE = "Locked because the tournament is live.";
-const OPEN = "Players’ details and imports are locked because the tournament is live. A late entry can still be added here.";
-const OPEN_WITH_FLIGHT = "Players’ details and imports are locked because the tournament is live. A late entry can still be added here, with a flight.";
+// WA-5: the handicap door is open after launch (Rule 7.1), so every live lock says so in these words.
+const HCP = " A handicap can still be changed for rounds not yet played.";
+const LIVE = `Locked because the tournament is live.${HCP}`;
+const OPEN = `Players’ details and imports are locked because the tournament is live. A late entry can still be added here.${HCP}`;
+const OPEN_WITH_FLIGHT = `Players’ details and imports are locked because the tournament is live. A late entry can still be added here, with a flight.${HCP}`;
 const DONE = "Locked because the tournament is completed.";
 
 type Stage = "live" | "liveWithResult" | "completed";
@@ -64,7 +66,7 @@ describe("the field's lock, in words, per family and stage", () => {
     for (const stage of ["live", "liveWithResult"] as Stage[]) {
       const key = `${family} ${stage}`;
       if (!(key in EXPECTED)) continue;
-      it(`${key}: ${EXPECTED[key] === LIVE ? "unchanged" : "says what is still open"}`, () => {
+      it(`${key}: ${EXPECTED[key] === LIVE ? "says only the handicap is open" : "says what is still open"}`, () => {
         expect(said(family, stage).because).toBe(EXPECTED[key]);
       });
     }
@@ -72,6 +74,10 @@ describe("the field's lock, in words, per family and stage", () => {
 
   it("a completed tournament keeps the completed words in every family that locks", () => {
     for (const family of LOCKING) expect(said(family, "completed").because, family).toBe(DONE);
+  });
+
+  it("a live lock never calls a player's handicap locked: it says it can still change (WA-5)", () => {
+    for (const family of LOCKING) expect(said(family, "live").because, family).toContain("A handicap can still be changed for rounds not yet played.");
   });
 
   it("a casual round's field is never locked, so there are no lock words to say (8.2; PR 9b)", () => {
