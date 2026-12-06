@@ -135,7 +135,7 @@ export function RosterPicker({
     <div className="card elev-sm" style={{ gap: 10 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
         <span className="card-title" style={{ fontSize: 15 }}>Add from the club roster</span>
-        <Link href="/roster" className="text-muted" style={{ fontSize: 13, marginLeft: "auto" }}>
+        <Link href="/roster" className="text-muted" style={{ fontSize: 13, marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, minHeight: 44 }}>
           Manage members <Icon name="arrow-right" />
         </Link>
       </div>
