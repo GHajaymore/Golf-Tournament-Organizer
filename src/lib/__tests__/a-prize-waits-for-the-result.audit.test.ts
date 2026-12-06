@@ -28,7 +28,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { setPrizeWinner } from "@/app/actions/tournament";
-import { PRIZE_AWARD_WAITS } from "@/lib/domain/prize-award";
+import { PRIZE_AWARD_WAITS, PRIZE_AWARD_WAITS_FOR_CUP } from "@/lib/domain/prize-award";
 import { prizeAwardWhenNow } from "@/lib/services/prize-field";
 
 const prisma = new PrismaClient();
@@ -123,6 +123,22 @@ describe("an award waits for the result (WA-1)", () => {
 
   it("CONTROL: completed accepts the award (the ledger never locks)", async () => {
     await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+    expect(await setPrizeWinner(prizeIds["Day 1 winner"], playerId)).toEqual({ ok: true });
+    expect(await winnerOf(prizeIds["Day 1 winner"])).toBe(playerId);
+  });
+});
+
+describe("a team cup waits until every session is closed (WA-1, the Golf Pro's cup condition)", () => {
+  it("a cup with one session open is refused in the cup's words; every session closed is accepted", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
+    await prisma.prize.update({ where: { id: prizeIds["Day 1 winner"] }, data: { winnerId: null } });
+    await prisma.stage.update({ where: { id: stageId }, data: { type: "Team Session", closedAt: new Date() } });
+    const second = await prisma.stage.create({ data: { eventId, position: 1, type: "Team Session", format: "Stroke Play", holes: 18 }, select: { id: true } });
+    expect(await prizeAwardWhenNow(eventId)).toMatchObject({ family: "teamCup", sessionsClosed: false });
+    expect(await setPrizeWinner(prizeIds["Day 1 winner"], playerId)).toEqual({ ok: false, error: PRIZE_AWARD_WAITS_FOR_CUP });
+    expect(await winnerOf(prizeIds["Day 1 winner"])).toBeNull();
+    // CONTROL: the last session closed.
+    await prisma.stage.update({ where: { id: second.id }, data: { closedAt: new Date() } });
     expect(await setPrizeWinner(prizeIds["Day 1 winner"], playerId)).toEqual({ ok: true });
     expect(await winnerOf(prizeIds["Day 1 winner"])).toBe(playerId);
   });

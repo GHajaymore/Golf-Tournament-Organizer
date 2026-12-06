@@ -8,6 +8,7 @@ import {
   PRIZE_CATEGORY_MAX,
   PRIZE_DETAIL_MAX,
   prizeAmountRefusal,
+  amountNeedsSaving,
 } from "@/lib/domain/prize-amount";
 import {
   addPrize,
@@ -141,6 +142,8 @@ export function PrizesClient({
   const [addRefused, setAddRefused] = useState("");
   const [amountRefused, setAmountRefused] = useState<{ id: string; error: string; server?: true } | null>(null);
   const amountBoxRef = useRef<HTMLInputElement>(null);
+  /** The amount each row last SENT while its save is on its way; a typed amount is compared with this, not the stale stored one. */
+  const amountSent = useRef(new Map<string, number>());
   /** Saves wait their turn (`useSaveQueue`): a box is shut only by the lock, never by another box's save (WA-4). */
   const queue = useSaveQueue();
   const pending = queue.pending;
@@ -240,9 +243,15 @@ export function PrizesClient({
             return;
           }
           setAmountRefused(null);
-          if (typed !== p.amount) {
+          if (amountNeedsSaving(typed, p.amount, amountSent.current.get(p.id))) {
+            amountSent.current.set(p.id, typed);
             press(queue.tag(p.id, async () => {
-              const result = caughtUp(await updatePrize(p.id, { amount: typed }));
+              let result;
+              try {
+                result = caughtUp(await updatePrize(p.id, { amount: typed }));
+              } finally {
+                if (amountSent.current.get(p.id) === typed) amountSent.current.delete(p.id);
+              }
               if (!result.ok) setAmountRefused({ id: p.id, error: result.error ?? "That amount didn't save.", server: true });
             }));
           }
