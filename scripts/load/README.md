@@ -10,6 +10,18 @@ open. Added by the testing panel, 2026-10-23 (`docs/testing-panel-2026-10-23.md`
 hard rule 1). The seeder refuses any database it has not been told the name of, and refuses Vercel's
 production environment outright.
 
+## Seed guard (`seed-guard.mjs`, tested by `src/lib/__tests__/load-seed-guard.test.ts`)
+
+`seed-shotgun.mjs` writes only when the guard says yes, and when unsure it refuses. Allowed: this
+machine's own database; or a remote host typed out as `LOAD_DATABASE_HOST=<host>` AND confirmed as a
+preview's copy with `LOAD_DATABASE_IS_PREVIEW=yes`. Refused always: `VERCEL_ENV=production`, a host or
+database name containing prod/production/live/main/master/primary/real, `NODE_ENV=production` on a remote
+host, an unparseable URL, a mark that does not start `zz-`. Every seeded row is marked `zz-load`, names are
+invented, addresses are `@example.invalid`. The PM/Ops runs the rehearsal on a preview after a go; the
+seed and k6 are never run against production.
+
+The guard protects against ACCIDENT, not detection: a provider-generated production host carries no prod word, so on a remote host it rests on the two typed confirmations (the named host and `LOAD_DATABASE_IS_PREVIEW=yes`).
+
 ## Against a preview deployment (the real run)
 
 What makes the number mean anything is the DATABASE: a preview whose database is a copy the size of
@@ -24,7 +36,7 @@ Saturday. An empty preview database measures an empty app.
 2. **Seed the field into THAT database**, typing its host so it cannot happen by accident:
 
    ```bash
-   DATABASE_URL=<the preview's database URL> LOAD_DATABASE_HOST=<its host> node scripts/load/seed-shotgun.mjs
+   DATABASE_URL=<the preview's database URL> LOAD_DATABASE_HOST=<its host> LOAD_DATABASE_IS_PREVIEW=yes node scripts/load/seed-shotgun.mjs
    ```
 
    It writes `.qa/load/shotgun-plan.json` (the round code, the board's token, the 144 players' ids —
@@ -40,7 +52,7 @@ Saturday. An empty preview database measures an empty app.
 4. **Take the field away**, every time:
 
    ```bash
-   DATABASE_URL=<the preview's database URL> LOAD_DATABASE_HOST=<its host> node scripts/load/seed-shotgun.mjs --teardown
+   DATABASE_URL=<the preview's database URL> LOAD_DATABASE_HOST=<its host> LOAD_DATABASE_IS_PREVIEW=yes node scripts/load/seed-shotgun.mjs --teardown
    ```
 
 ### Knobs (`-e NAME=value` to k6, or the environment for k6-lite)
