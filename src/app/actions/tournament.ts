@@ -4192,6 +4192,7 @@ export async function saveMatchScorecard(
 
   const wrote = await writeMatchSideCard({
     eventId,
+    stageId: match.stageId,
     matchId,
     slot,
     strokes: clean,
@@ -4201,10 +4202,7 @@ export async function saveMatchScorecard(
   });
   // Said where the press was, with the newer card, and nothing was written.
   if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs };
-  // Net match play prices this card off a handicap too, so the same round is
-  // frozen by the same rule as a stroke round.
-  if (isReturnedCard(wrote.stored)) await freezeRoundHandicaps(eventId, match.stageId);
-
+  // The round is frozen by the writer, as for a stroke card.
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
   await refresh();
   return { ok: true };

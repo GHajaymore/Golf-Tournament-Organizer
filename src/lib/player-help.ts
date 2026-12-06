@@ -140,7 +140,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "If your {organizer} chose stroke cards, enter your own strokes instead. The app works out who won each hole.",
       "It saves as you go. Each hole says On your phone or Sent.",
       "Result signed off? Ask your {organizer} to reopen it to change it.",
-      "Changed elsewhere? Only the holes you tapped are sent. A hole the club changed too is left as theirs, and the card says which.",
+      "Changed elsewhere? Only the holes you tapped are sent. A hole the club changed too stays theirs. The card says which.",
       "The board shows your match as you play.",
       "With a round code? Tap [[Leaderboard]] at the top.",
       "No button? Your {organizer} keeps the board to the staff.",

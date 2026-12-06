@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { cleanStrokes } from "@/lib/domain/score-payload";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { storedCard } from "@/lib/services/scorecard-write";
+import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
+import { isReturnedCard } from "@/lib/domain/round-handicap";
 
 /**
  * Writing one side's card in a net match (`MatchScorecard`) — the console's
@@ -14,6 +16,10 @@ import { storedCard } from "@/lib/services/scorecard-write";
  * the holes this caller changed are written, and only where the stored hole is
  * still the one it read; the write itself is conditional on the row still
  * being the one compared. Without one the card is written whole, as before.
+ *
+ * It also FREEZES the round's handicaps once a returned card is stored
+ * (`audit-guards.test.ts`: every door that stores a card does), so the two
+ * callers cannot forget.
  */
 export type SideCardWrite =
   | { ok: true; stored: (number | null)[] }
@@ -21,6 +27,7 @@ export type SideCardWrite =
 
 export async function writeMatchSideCard(input: {
   eventId: string;
+  stageId: string;
   matchId: string;
   slot: "A" | "B";
   /** Already cleaned and fitted to the round (`cleanStrokes`). */
@@ -29,8 +36,9 @@ export async function writeMatchSideCard(input: {
   holes: number;
   firstHole?: number;
 }): Promise<SideCardWrite> {
-  const { eventId, matchId, slot, strokes, readCard, holes, firstHole = 1 } = input;
+  const { eventId, stageId, matchId, slot, strokes, readCard, holes, firstHole = 1 } = input;
   const key = { matchId_slot: { matchId, slot } };
+  let wrote: SideCardWrite;
   if (readCard === undefined) {
     const row = await prisma.matchScorecard.upsert({
       where: key,
@@ -38,36 +46,46 @@ export async function writeMatchSideCard(input: {
       create: { eventId, matchId, slot, strokes: JSON.stringify(strokes) },
       select: { strokes: true },
     });
-    return { ok: true, stored: storedCard(row.strokes, holes) };
-  }
-  const read = cleanStrokes(readCard, holes);
-  if (!read) throw new Error("The card you started from is not a scorecard. Reload the page and try again.");
-  const existing = await prisma.matchScorecard.findUnique({ where: key, select: { id: true, strokes: true } });
-  const base = existing ? storedCard(existing.strokes, holes) : new Array<number | null>(holes).fill(null);
-  const verdict = writeWhatChanged({ read, sent: strokes, stored: base });
-  if (!verdict.ok) return { ok: false, theirs: base, words: cardConflictWords(verdict.conflicts, firstHole) };
-
-  const lost = async (): Promise<SideCardWrite> => {
-    const now = await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } });
-    return {
-      ok: false,
-      theirs: storedCard(now?.strokes ?? "[]", holes),
-      words: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
-    };
-  };
-  if (existing) {
-    const won = await prisma.matchScorecard.updateMany({
-      where: { id: existing.id, strokes: existing.strokes },
-      data: { strokes: JSON.stringify(verdict.card) },
-    });
-    if (won.count === 0) return lost();
+    wrote = { ok: true, stored: storedCard(row.strokes, holes) };
   } else {
-    try {
-      await prisma.matchScorecard.create({ data: { eventId, matchId, slot, strokes: JSON.stringify(verdict.card) } });
-    } catch (e) {
-      if ((e as { code?: string })?.code === "P2002") return lost();
-      throw e;
+    const read = cleanStrokes(readCard, holes);
+    if (!read) throw new Error("The card you started from is not a scorecard. Reload the page and try again.");
+    const existing = await prisma.matchScorecard.findUnique({ where: key, select: { id: true, strokes: true } });
+    const base = existing ? storedCard(existing.strokes, holes) : new Array<number | null>(holes).fill(null);
+    const verdict = writeWhatChanged({ read, sent: strokes, stored: base });
+    // Said with both numbers; nothing is written.
+    wrote = verdict.ok
+      ? { ok: true, stored: verdict.card }
+      : { ok: false, theirs: base, words: cardConflictWords(verdict.conflicts, firstHole) };
+    if (verdict.ok) {
+      let swapped = false;
+      if (existing) {
+        const won = await prisma.matchScorecard.updateMany({
+          where: { id: existing.id, strokes: existing.strokes },
+          data: { strokes: JSON.stringify(verdict.card) },
+        });
+        swapped = won.count > 0;
+      } else {
+        try {
+          await prisma.matchScorecard.create({ data: { eventId, matchId, slot, strokes: JSON.stringify(verdict.card) } });
+          swapped = true;
+        } catch (e) {
+          if ((e as { code?: string })?.code !== "P2002") throw e;
+        }
+      }
+      if (!swapped) {
+        // The row moved between the read above and this write: never overwritten.
+        const now = await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } });
+        wrote = {
+          ok: false,
+          theirs: storedCard(now?.strokes ?? "[]", holes),
+          words: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
+        };
+      }
     }
   }
-  return { ok: true, stored: verdict.card };
+  // Net match play prices this card off a handicap too, so the same round is
+  // frozen by the same rule as a stroke round.
+  if (wrote.ok && isReturnedCard(wrote.stored)) await freezeRoundHandicaps(eventId, stageId);
+  return wrote;
 }

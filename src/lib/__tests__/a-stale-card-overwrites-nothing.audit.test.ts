@@ -47,7 +47,6 @@ let matchStage = "";
 let ann = "";
 let bea = "";
 let matchId = "";
-let made = 0;
 
 async function scrub() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -273,5 +272,3 @@ describe("a net match's side card", () => {
     expect((await sideOf("B"))[9]).toBe(5);
   });
 });
-
-void made;

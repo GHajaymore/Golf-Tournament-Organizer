@@ -766,6 +766,7 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
     if (slot) {
       const wrote = await writeMatchSideCard({
         eventId: session.eventId,
+        stageId: match.stageId,
         matchId: match.id,
         slot,
         strokes: clean,
@@ -776,7 +777,6 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
       // Nothing was written: the newer card comes back with the holes in words.
       if (!wrote.ok) return { ok: false, error: wrote.words, card: wrote.theirs };
       stored = wrote.stored;
-      if (isReturnedCard(clean)) await freezeRoundHandicaps(session.eventId, match.stageId);
       await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId });
     } else {
       // A side playing one ball keeps one card between them; otherwise each

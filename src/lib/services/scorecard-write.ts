@@ -267,47 +267,13 @@ export async function writeScorecard(input: {
   const changed = !existing || cardRevision(clean) !== stored;
   const reset = existing && changed ? statusAfterEdit(existing.status) : null;
 
-  if (compareAndSwap) {
-    /**
-     * The write is conditional on the row still being the one compared above:
-     * a save landing between that read and this write makes the update match
-     * nothing, and the caller is told, never overwritten. A first card is a
-     * create, and a second creator is refused by the unique key.
-     */
-    const lost = async (): Promise<SaveCardResult> => {
-      const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true } });
-      const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
-      return {
-        ok: false,
-        conflict: {
-          strokes: theirs,
-          revision: cardRevision(theirs),
-          words: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
-        },
-      };
-    };
-    let status = existing?.status ?? "entered";
-    if (existing) {
-      const won = await prisma.scorecard.updateMany({
-        where: { id: existing.id, strokes: existing.strokes },
-        data: {
-          strokes: JSON.stringify(clean),
-          ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
-        },
-      });
-      if (won.count === 0) return lost();
-      if (reset) status = reset;
-    } else {
-      try {
-        await prisma.scorecard.create({ data: { eventId, stageId, playerId, strokes: JSON.stringify(clean) } });
-      } catch (e) {
-        if ((e as { code?: string })?.code === "P2002") return lost();
-        throw e;
-      }
-    }
-    if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);
-    return { ok: true, revision: cardRevision(clean), status, stored: clean };
-  }
+  /**
+   * A caller that said what it READ writes through `swapCard`: conditional on
+   * the row still being the one compared above, so a save landing in between
+   * makes the update match nothing and the caller is told, never overwritten.
+   * The upsert below is every other caller's, unchanged.
+   */
+  if (compareAndSwap) return swapCard({ eventId, stageId, playerId, existing, clean, reset, roundHoles });
 
   const saved = await prisma.scorecard.upsert({
     where: { stageId_playerId: { stageId, playerId } },
@@ -336,6 +302,59 @@ export async function writeScorecard(input: {
   // `reset` here. Re-deriving it would be a third copy of the same rule, and
   // the second copy is what this is fixing.
   return { ok: true, revision: cardRevision(clean), status: saved.status, stored: storedCard(saved.strokes, roundHoles) };
+}
+
+/**
+ * The compare-and-swap write of a card (see `writeWhatChanged`): updates the row
+ * only while it still holds the strokes that were compared, and creates a first
+ * card only where nobody has made one (the unique key refuses a second). When the
+ * row moved, answers a conflict carrying the card as it is now; otherwise freezes
+ * the round's handicaps and answers as the upsert path does.
+ */
+async function swapCard(input: {
+  eventId: string;
+  stageId: string;
+  playerId: string;
+  existing: { id: string; status: string; strokes: string } | null;
+  clean: (number | null)[];
+  reset: string | null;
+  roundHoles: number;
+}): Promise<SaveCardResult> {
+  const { eventId, stageId, playerId, existing, clean, reset, roundHoles } = input;
+  let landed = true;
+  if (existing) {
+    const won = await prisma.scorecard.updateMany({
+      where: { id: existing.id, strokes: existing.strokes },
+      data: {
+        strokes: JSON.stringify(clean),
+        ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
+      },
+    });
+    landed = won.count > 0;
+  } else {
+    try {
+      await prisma.scorecard.create({ data: { eventId, stageId, playerId, strokes: JSON.stringify(clean) } });
+    } catch (e) {
+      if ((e as { code?: string })?.code !== "P2002") throw e;
+      landed = false;
+    }
+  }
+  if (!landed) {
+    const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true } });
+    const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
+    return {
+      ok: false,
+      conflict: {
+        strokes: theirs,
+        revision: cardRevision(theirs),
+        words: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
+      },
+    };
+  }
+  // The round is now being scored (see `isReturnedCard`), as after the upsert above.
+  if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);
+  const status = reset ?? existing?.status ?? "entered";
+  return { ok: true, revision: cardRevision(clean), status, stored: clean };
 }
 
 /**

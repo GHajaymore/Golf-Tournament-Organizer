@@ -423,6 +423,8 @@ export function StrokePlayEntry({
    * older copy can never land after a newer one.
    */
   const inFlight = useRef<Promise<unknown>>(Promise.resolve());
+  /** The cards as they are on screen now, for a send that outlives the render it began in. */
+  const latestCards = useRef(cards);
   const sendChanged = (snapshot: Record<string, (number | null)[]>) => {
     const run = inFlight.current.then(async () => {
       const ids = changedIn(snapshot);
@@ -461,7 +463,6 @@ export function StrokePlayEntry({
   };
   // Leaving inside the 600ms — or while a save is still going — sends what
   // is left then. See `useSaveBeforeLeaving`.
-  const latestCards = useRef(cards);
   useEffect(() => {
     latestCards.current = cards;
   }, [cards]);
