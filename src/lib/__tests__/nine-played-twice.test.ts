@@ -174,7 +174,17 @@ describe("a nine-hole course played as eighteen: strokes on both loops (S6)", ()
  * an index mapped to itself plus nine — anywhere in the app or its scripts. Ban the shape, not the spelling.
  */
 describe("a nine played twice is indexed in one place", () => {
-  const PLUS_NINE = /\.map\(\s*\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>\s*(?:\1\s*\+\s*9|9\s*\+\s*\1)\s*\)/;
+  // `.map(` then the first parameter k, optionally typed (`k: number`), optionally followed by more
+  // parameters (`, i`), optionally a return type; then either `=> k + 9` / `=> { return k + 9 }`
+  // or `function (k) { return k + 9 }`. The sum may be written either way round.
+  const PARAMS = String.raw`\(?\s*([A-Za-z_$][\w$]*)\s*(?::[^,)=]*)?(?:,[^)]*)?\)?`;
+  const SUM = String.raw`(?:\1\s*\+\s*9|9\s*\+\s*\1)`;
+  const PLUS_NINE = new RegExp(
+    String.raw`\.map\(\s*(?:` +
+      String.raw`${PARAMS}\s*(?::[^=]*?)?\s*=>\s*(?:${SUM}\s*\)|\{\s*return\s+${SUM}\s*;?\s*\})` +
+      String.raw`|function\s*\w*\s*\(\s*([A-Za-z_$][\w$]*)\s*(?::[^,)]*)?(?:,[^)]*)?\)\s*(?::[^{]*)?\{\s*return\s+(?:\2\s*\+\s*9|9\s*\+\s*\2)\s*;?\s*\}` +
+      String.raw`)`,
+  );
 
   const walk = (dir: string, out: string[] = []): string[] => {
     for (const name of readdirSync(dir)) {
@@ -191,6 +201,26 @@ describe("a nine played twice is indexed in one place", () => {
     expect(PLUS_NINE.test("holes === 9 ? [...card.strokeIndex, ...card.strokeIndex.map((n) => n + 9)] : card.strokeIndex,")).toBe(true);
     expect(PLUS_NINE.test("idx.map(k => 9 + k)")).toBe(true);
     expect(PLUS_NINE.test("Array.from({ length: holes - 9 }, (_, i) => i + 9)")).toBe(false);
+  });
+
+  it("CONTROL: the typed and longer spellings are recognised too (planted, each must be flagged)", () => {
+    const planted = [
+      "[...si, ...si.map((k: number) => k + 9)]",
+      "[...si, ...si.map((k: number): number => k + 9)]",
+      "[...si, ...si.map(k => k+9)]",
+      "[...si, ...si.map(function (k) { return k + 9; })]",
+      "[...si, ...si.map(function (k: number): number { return 9 + k })]",
+      "[...si, ...si.map((k, i) => k + 9)]",
+      "[...si, ...si.map((k: number, i: number, all: number[]) => 9 + k)]",
+      "[...si, ...si.map((k) => { return k + 9; })]",
+    ];
+    for (const line of planted) expect(PLUS_NINE.test(line), line).toBe(true);
+    // And still not a different sum: a loop over the back nine's holes, or another offset.
+    for (const line of [
+      "si.map((k: number) => k + 8)",
+      "si.map((k, i) => i + 9)",
+      "si.map(function (k) { return k * 9; })",
+    ]) expect(PLUS_NINE.test(line), line).toBe(false);
   });
 
   it("no file maps an index to itself plus nine", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
