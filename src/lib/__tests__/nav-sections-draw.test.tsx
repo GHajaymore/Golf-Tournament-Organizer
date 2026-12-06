@@ -17,7 +17,7 @@ import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
  *         the preview on, and one entry marked as here
  */
 
-const flat = navForRole("admin", undefined, { hasTeamRound: true, hasKnockout: true, hasCup: true, isLeague: true, isPlayerToo: true });
+const flat = navForRole("admin", undefined, { hasTeamRound: true, hasKnockout: true, hasCup: true, hasWeeks: true, isPlayerToo: true });
 const f = { ...FAMILY_FIXTURES.stroke(), startOn: "2026-11-28", endOn: "2026-11-29" };
 const status = tournamentStatus(f);
 const job = tournamentJob(
