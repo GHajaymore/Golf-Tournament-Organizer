@@ -38,7 +38,7 @@ import type { ThirdPlaceView } from "@/components/StagesClient";
 import type { CutTieOnCard } from "@/components/CutReadyCard";
 import { roundRobinCutOf } from "@/lib/services/regroup";
 import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
-import { unratedWarning } from "@/lib/services/handicaps";
+import { unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { missingCardsRefusal } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
@@ -389,6 +389,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
    * `SetupNotices` now; it was a card of its own inside the round list.
    */
   const handicapWarning = await unratedWarning(session.eventId, state.stages);
+  // Rounds frozen off a typed tee par that is not the card's: said, never re-scored (GP-1a).
+  const parNotice = await frozenParNotice(session.eventId);
 
   // Matches per player in a round robin = (largest flight size − 1).
   const flightSizes = state.groups.map(
@@ -677,6 +679,9 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
                   </>
                 ),
               }]
+            : []),
+          ...(parNotice
+            ? [{ key: "frozen-par", tone: "note" as const, title: "Strokes in earlier rounds", body: <>{parNotice}</> }]
             : []),
           ...venues
             .map((v) => ({ venue: v, si: parseIndex(v.strokeIndex) }))

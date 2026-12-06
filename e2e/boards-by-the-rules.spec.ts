@@ -25,7 +25,9 @@ import { heldFromBoard } from "../src/lib/domain/board-hold";
  *           course handicap BEFORE rounding (Rule 6.2a), from their own tees,
  *           AND, in stroke play, one more for each stroke by which the par of
  *           their tees is above the lowest par the field is playing (Rule
- *           6.2b), all spread by the stroke index of the holes actually played
+ *           6.2b), all spread by the stroke index of the holes actually played;
+ *           the par of a set of tees is its CARD's (GP-1a): its own where it
+ *           has one (the seeded ladies' set, 72), else the course's (71)
  *   points  Stableford: two for a net par, one more for each stroke better and
  *           one fewer for each worse, never less than nothing — and NO strokes
  *           for the pars, which the Rule withholds where a round is counted
@@ -75,6 +77,31 @@ test.afterAll(async ({}, testInfo) => {
 const USUAL: Record<string, number> = { "Stroke Play": 95, Stableford: 95 };
 
 type Tee = { courseRating: number; slopeRating: number; par: number; courseId: string };
+/**
+ * EVERY SET OF TEES, ITS PAR THE CARD'S (GP-1a, 6 Dec 2026): the set's own card where it has one, else
+ * the course's, its eighteen pars added up, a nine-hole card twice. The par typed for the tee counts only
+ * where neither is a card.
+ * Worked here from the card itself, not through the app's `scoredCardPar`.
+ */
+async function teesOnTheirCards() {
+  const rows = await prisma.tee.findMany({ include: { course: { select: { pars: true } } } });
+  const holesOf = (json: string): number[] | null => {
+    let card: unknown = null;
+    try {
+      card = JSON.parse(json);
+    } catch {
+      card = null;
+    }
+    const ok = Array.isArray(card) && (card.length === 9 || card.length === 18) && card.every((p) => Number.isInteger(p) && p >= 3 && p <= 6);
+    return ok ? (card as number[]) : null;
+  };
+  return rows.map((t) => {
+    const pars = holesOf(t.pars) ?? holesOf(t.course.pars) ?? [];
+    const sum = pars.reduce((a, b) => a + b, 0);
+    const par = pars.length === 18 ? sum : pars.length === 9 ? 2 * sum : t.par;
+    return { ...t, par };
+  });
+}
 /** Nearest whole number, a half upwards: floor((2n + d) / 2d). */
 const nearest = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
 /** An unrounded eighteen-hole course handicap in 1,130ths of a stroke. */
@@ -163,7 +190,7 @@ test("every stroke-play and Stableford board the seeded club has prints the gros
   let heldOff = 0;
   const rounds: string[] = [];
 
-  const tees = await prisma.tee.findMany();
+  const tees = await teesOnTheirCards();
   const teeOf = (id: string | null | undefined) => (id ? (tees.find((t) => t.id === id) ?? null) : null);
 
   for (const ev of club.events) {
@@ -401,7 +428,7 @@ test("every team board the seeded club has prints the gross and net its cards an
   let tellApart = 0;
   /** Balls given strokes for tees of a higher par. Printed, not required: the seeded sides may all be off one par. */
   let onHigherPar = 0;
-  const tees = await prisma.tee.findMany();
+  const tees = await teesOnTheirCards();
   const teeOf = (id: string | null | undefined) => (id ? (tees.find((t) => t.id === id) ?? null) : null);
 
   for (const ev of club.events) {

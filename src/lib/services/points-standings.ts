@@ -10,7 +10,7 @@ import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
 import { strokeHandicapResolver } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
-import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER } from "./handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
 
 /**
@@ -74,6 +74,7 @@ async function playingHandicapFor(
     // another organization's rating and silently changes what they play off.
     prisma.tee.findMany({
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
     roundHandicapRows(eventId, stageId),
