@@ -396,6 +396,7 @@ export const FULL_ONLY = [
   "e2e/deleting-for-good.spec.ts",
   "e2e/dialog.spec.ts",
   "e2e/discount-code.spec.ts",
+  "e2e/event-last-day-follows-the-first.spec.ts",
   "e2e/event-setup-calm.spec.ts",
   // R3 gate 1 F3: a venue tick refused as busy is said beside the list and stores nothing.
   "e2e/event-venue-refusal-is-said-where-pressed.spec.ts",

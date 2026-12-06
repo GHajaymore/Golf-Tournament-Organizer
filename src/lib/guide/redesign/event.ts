@@ -24,7 +24,7 @@ export const EVENT_GUIDE: GuideVariant = {
           kind: "steps",
           items: [
             "Type the **Tournament name** and pick **What kind is this?**. The kind changes only the words members see; it changes nothing about how the golf is scored.",
-            "Pick the first and last day. Tick **These dates are tentative** if they may still move.",
+            "Pick the first and last day. The last day follows the first until you change it yourself, and the line under them is written by the app in your club's date order, never typed. A year before 1900 or after 2100 is refused beside the field. Tick **These dates are tentative** if they may still move.",
             "Under **Where**, choose **One course** and pick it, or **More than one course** and tick each of the club's courses the event is played on. Any kind of event may use more than one.",
             "Beside the course, choose **Played from**, the set of tees everyone plays unless you put them on their own, and **Who may play other tees**.",
             "Press [[Save]]. A refusal is said beside the button, and the screen keeps what you typed.",

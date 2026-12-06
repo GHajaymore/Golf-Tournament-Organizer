@@ -22,6 +22,7 @@ import { EventTees, type TeeOption } from "./EventTees";
 import { EventVenues } from "./EventVenues";
 import { EventWhat } from "./EventWhat";
 import { EventWhen } from "./EventWhen";
+import { followFirstDay, eventDaysRefusal } from "@/lib/domain/event-days";
 import { EventWhere, type CourseOption } from "./EventWhere";
 
 /** The event as the form holds it. The entry terms and the field size are not this screen's: they are kept as stored. */
@@ -133,9 +134,13 @@ export function EventScreen(p: EventScreenProps) {
   const set = <K extends keyof EventScreenForm>(k: K, v: EventScreenForm[K]) => setF((prev) => ({ ...prev, [k]: v }));
 
   /** The days, and the sentence derived from them in the club's own order: never typed. */
-  const setDays = (start: string, end: string) =>
+  const setDays = (start: string, end: string) => {
+    // The words a refused Save left about the OLD days go when the days change: they would name a year no longer there.
+    const stale = eventDaysRefusal(f.startOn, f.endOn);
+    if (stale) setError((said) => (said === stale ? "" : said));
     setF((prev) => ({ ...prev, startOn: start, endOn: end, dates: start ? formatDayRange(start, end || start, locale) : prev.dates }));
-  const onStart = (v: string) => setDays(v, f.endOn || v);
+  };
+  const onStart = (v: string) => setDays(v, followFirstDay(f.startOn, f.endOn, v));
   const onEnd = (v: string) => setDays(f.startOn || v, v);
 
   const onSelectCourse = (val: string, taken?: { name: string; city: string }) => {
@@ -169,6 +174,11 @@ export function EventScreen(p: EventScreenProps) {
       setError("Name the tournament before saving.");
       return;
     }
+    const daysSaid = plan.some((s) => s === "saveEvent" || s === "setTournamentDates") ? eventDaysRefusal(f.startOn, f.endOn) : null;
+    if (daysSaid) {
+      setError(daysSaid);
+      return;
+    }
     const sent = f;
     const sentTee = teeId;
     const sentPolicy = teePolicy;
@@ -199,7 +209,8 @@ export function EventScreen(p: EventScreenProps) {
             return r;
           }
           if (step === "setTournamentDates") {
-            await setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative, sent.dates);
+            const r = await setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative);
+            if (r && !r.ok) return r;
             setSnapshot((prev) => ({ ...prev, startOn: sent.startOn, endOn: sent.endOn, dates: sent.dates, datesTentative: sent.datesTentative }));
             return { ok: true };
           }
@@ -266,6 +277,7 @@ export function EventScreen(p: EventScreenProps) {
                 onStart={onStart}
                 onEnd={onEnd}
                 onTentative={(v) => set("datesTentative", v)}
+                refusal={eventDaysRefusal(f.startOn, f.endOn)}
                 onSaveDates={null}
               />
               {locked && (

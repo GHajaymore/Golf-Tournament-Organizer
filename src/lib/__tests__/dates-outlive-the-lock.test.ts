@@ -53,7 +53,7 @@ describe("the tournament's dates", () => {
     // The screen calls the unlocked action rather than the locked bulk save,
     // or the button is there and does nothing on a live tournament.
     const setup = readSource("src", "components", "EventSetupClient.tsx");
-    expect(setup).toMatch(/setTournamentDates\(f\.startOn, f\.endOn, f\.datesTentative, f\.dates\)/);
+    expect(setup).toMatch(/setTournamentDates\(f\.startOn, f\.endOn, f\.datesTentative\)/);
   });
 
   it("is what the launch gate reads, so the two cannot drift", () => {
