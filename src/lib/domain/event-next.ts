@@ -317,12 +317,12 @@ export function eventNext(input: EventNextInput): EventNext | null {
           ? { ...base, state: "todo", reason: needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" "), required: true }
           : { ...base, state: "done", reason: "", required: true };
       }
-      if (needs.length > 0) return { ...base, state: "todo", reason: needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" "), required: true };
       // THE HINGE: the draw is made from the closed field, so it waits for the entries stop (GP-6).
       const entriesStop = stops.find((x) => x.key === "setup-entries");
       if (entriesStop && entriesStop.state !== "done") {
         return { ...base, state: "todo", reason: entriesClosesWords ? `Waits for entries to close ${entriesClosesWords}.` : "Waits for entries to close.", required: true };
       }
+      if (needs.length > 0) return { ...base, state: "todo", reason: needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" "), required: true };
       return { ...base, state: "done", reason: "", required: true };
     }
     // A flighted knockout is flighted before it is drawn: the machine holds the draw until the flights are made, and has no step of its own.
@@ -412,7 +412,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
   // A finished event has no open stop: whatever optional work was never done is not used (A5).
   if (finished) {
     for (const s of stops) {
-      if (s.state === "optional") {
+      if (s.group === "setup" && s.state !== "done" && s.state !== "not-used") {
         s.state = "not-used";
         s.reason = "Not used.";
       }
