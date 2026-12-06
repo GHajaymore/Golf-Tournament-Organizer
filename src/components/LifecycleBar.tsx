@@ -194,7 +194,7 @@ export function LifecycleBar({
    * inches. One function answers it now, and the dashboard reads the same one
    * to decide whether its own header still deserves a primary button.
    */
-  const press: CardPress = next ? pressOf(next.job, status.nextAction) : cardPressOf(status.nextAction, job);
+  const press: CardPress = next ? pressOf(next.job, status.nextAction, !!endEarly) : cardPressOf(status.nextAction, job);
   /** Where the job's link leads NOW: the room that holds the job while its screen is shown (`relocate`), the preview kept. */
   const own = next?.job ?? job ?? null;
   const jobLink = (href: string) => (own ? movedDoor({ href, job: own.key, role: "admin", roundId: own.roundId ?? undefined }, shown, previewMode).href : href);

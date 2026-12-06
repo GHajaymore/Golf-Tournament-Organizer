@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { lifecycleTrack, trackCount, type LifecycleTrack } from "../domain/lifecycle-track";
+import { endEarlyOf, lifecycleTrack, trackCount, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
-import { pressOf } from "../domain/next-press";
+import { legacyJobShape, pressOf } from "../domain/next-press";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { STOP_SCOPE, countWords, eventNext, type EventNext, type StopKey } from "../domain/event-next";
 import type { LockScope } from "../domain/tournament-status";
@@ -42,7 +42,7 @@ const SURFACES = {
   /** What's next, for this event alone (S3: one line per event, from `eventNext`). */
   home: (c: Cell) => whatsNext({ events: [{ eventId: c.jobFacts.eventId, name: c.jobFacts.name, next: nextOf(c), due: TODAY }] }),
   /** The status card's press (S3: read from `eventNext`'s job). */
-  card: (c: Cell) => pressOf(nextOf(c).job, c.status.nextAction),
+  card: (c: Cell) => pressOf(nextOf(c).job, c.status.nextAction, !!endEarlyOf(c.status, legacyJobShape(nextOf(c).job))),
   /** The Suspend play offer (`ConsolePlayStatus`). */
   suspendOffered: (c: Cell, track: LifecycleTrack) => consoleOffersPlayStop({ viewRole: "admin", step: track.step, suspended: c.tf.playSuspended, casualRound: false }),
 };
@@ -191,7 +191,8 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       const job = n().job;
       const card = SURFACES.card(c);
       const got = card.kind === "move" ? { press: card.act } : card.kind === "link" ? { go: card.label } : null;
-      const want = !job.enabled ? null : job.door.kind === "press" ? { press: job.door.act } : job.door.kind === "go" && job.action ? { go: job.action } : null;
+      // Setting up, the card's one press is the machine's Launch (refused in place, its way out naming the job's room), whatever room the job opens.
+      const want = c.status.nextAction?.kind === "launch" && !job.interrupt ? { press: "publish" } : !job.enabled ? null : job.door.kind === "press" ? { press: job.door.act } : job.door.kind === "go" && job.action ? { go: job.action } : null;
       expect(got).toEqual(want);
     });
 
