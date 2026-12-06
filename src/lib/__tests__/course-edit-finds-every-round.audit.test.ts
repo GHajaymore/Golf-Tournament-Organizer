@@ -18,6 +18,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { saveClubCourse } from "@/app/actions/courses";
+import { resolveCourse } from "@/lib/courses";
 
 /**
  * EDITING A COURSE CARD FINDS EVERY ROUND SCORED ON IT, NOT ONLY THE EVENT'S OWN.
@@ -189,5 +190,35 @@ describe("keep history", () => {
     expect(await edit(courseId)).toMatchObject({ needsConfirm: true, cannotKeep: true });
     const own = await fixture("event");
     expect((await edit(own.courseId)).cannotKeep).toBe(false);
+  });
+});
+
+describe("an event that holds a card of its own AND a course", () => {
+  const OWN = JSON.stringify([5, ...new Array(17).fill(3)]);
+  async function withOwnCard() {
+    const f = await fixture("event");
+    await prisma.event.update({ where: { id: f.eventId }, data: { customPars: OWN, customYards: arr(18, 300), customStrokeIndex: SI } });
+    return f;
+  }
+
+  it("is scored on the COURSE's card, because the link is read first", async () => {
+    const { eventId } = await withOwnCard();
+    const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, include: { courseRef: true } });
+    expect(resolveCourse(event).pars).toEqual(JSON.parse(PAR_4S));
+  });
+
+  it("is counted and asked about, and nothing is written", async () => {
+    const { courseId, eventId } = await withOwnCard();
+    expect(await edit(courseId)).toMatchObject({ ok: false, needsConfirm: true, cannotKeep: false });
+    expect(await parsOf(courseId)).toBe(PAR_4S);
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).customPars).toBe(OWN);
+  });
+
+  it("keeps the card it was scored on when asked to", async () => {
+    const { courseId, eventId } = await withOwnCard();
+    expect(await edit(courseId, "keep-history")).toMatchObject({ ok: true });
+    const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, include: { courseRef: true } });
+    expect(event.courseId).toBeNull();
+    expect(resolveCourse(event).pars, "the finished event moved with the edit").toEqual(JSON.parse(PAR_4S));
   });
 });

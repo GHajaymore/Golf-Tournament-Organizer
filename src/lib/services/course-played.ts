@@ -76,9 +76,10 @@ export async function playedOnCourse(
   // Events whose whole-event card count stands for every round in them.
   const wholeEvent = new Set<string>();
 
-  // event: the tournament's own course, with no card of its own to fall back on.
+  // event: the tournament's own course. Counted even when the event also holds a card of its own:
+  // `resolveCourse` and `fromEvent` read the linked course FIRST, so that is the card it is scored on.
   const byEvent = await db.event.findMany({
-    where: { courseId, organizationId, customPars: "" },
+    where: { courseId, organizationId },
     select: { id: true, name: true },
   });
   for (const e of byEvent) {

@@ -283,12 +283,12 @@ async function settlePlayedCards(
      * `resolveCourse` reads `courseRef` FIRST, so a snapshot left beside a
      * live reference would change nothing at all.
      *
-     * Only events with no card of their own: a deliberate custom card
-     * outranks the club's, and overwriting it would be this function
-     * deciding it knows better. Same words as the delete path.
+     * An event that ALSO holds a card of its own is scored on the course's, because
+     * the link is read first; so the course's card replaces that custom card, which
+     * was never the one in use.
      */
     await prisma.event.updateMany({
-      where: { id: { in: scoredOn.map((e) => e.id) }, customPars: "" },
+      where: { id: { in: scoredOn.map((e) => e.id) } },
       data: {
         customPars: course.pars,
         customYards: course.yards,
