@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { boardChanged } from "@/lib/services/board-refresh";
+import { fieldRefusal } from "@/lib/services/field-change";
 import { roundLabel } from "@/lib/domain/round-label";
 import { isPlayingRound } from "@/lib/stage-types";
 import { indexRefusal } from "@/lib/domain/handicap-label";
@@ -31,6 +32,8 @@ import {
  * NOT behind the setup lock: a committee cuts a handicap mid-championship,
  * which is after setup locked. A round with a card keeps what it was scored
  * off — the freeze is the lock that matters here, as for a round's own figure.
+ * A COMPLETED event is the one refusal (`fieldRefusal(…, "index")`): its field is as
+ * it finished, and Reopen is the way back.
  */
 
 async function requireStaffEvent(): Promise<{ eventId: string; admin: boolean; actor: string }> {
@@ -173,6 +176,9 @@ export async function setPlayerIndex(
   input: IndexChangeInput,
 ): Promise<{ ok: boolean; error?: string; said?: string; plan?: IndexChangePlan }> {
   const { eventId, admin, actor } = await requireStaffEvent();
+  // A completed event's field is as it finished (REOPEN); a live one stays open to a committee's change.
+  const closed = await fieldRefusal(eventId, "index");
+  if (closed) return { ok: false, error: closed };
   const index = Number(input?.index);
   const refused = indexRefusal(index) ?? indexDecimalRefusal(index);
   if (refused) return { ok: false, error: refused };

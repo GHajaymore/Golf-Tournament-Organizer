@@ -62,6 +62,7 @@ export default async function NewTournamentPage() {
             courseRating: true,
             slopeRating: true,
             par: true,
+            position: true,
             pars: true,
             yards: true,
             strokeIndex: true,
