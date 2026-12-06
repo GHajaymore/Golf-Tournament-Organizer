@@ -138,6 +138,19 @@ describe("seriesStandings: best N of M, the minimum, and ties on the table", () 
     expect(shape(s)).toEqual([["ann", 100, 1], ["bea", 72.5, 2], ["cal", 72.5, 2], ["dee", 55, 4]]);
   });
 
+  it("level on points, the win decides, not the alphabet: zoe (a win and a 4th) is ahead of amy (a 2nd and a 3rd)", () => {
+    // Table [10, 5, 5, 0]. Round 1: zoe 1st = 10, amy 2nd = 5. Round 2: w1 and w2 take 1st and 2nd, amy 3rd = 5, zoe 4th = 0.
+    // zoe 10 [1,4]; amy 10 [2,3]. Level on 10; zoe has the win (place 1: one against none) so zoe ranks first. A by-name
+    // tie-break would put amy first.
+    const r1 = ev("1", [["zoe", 1], ["amy", 2]]);
+    const r2 = ev("2", [["w1", 1], ["w2", 2], ["amy", 3], ["zoe", 4]]);
+    const s = seriesStandings([r1, r2], cfg({ pointsTable: [10, 5, 5, 0] }));
+    expect(row(s, "zoe").total).toBe(10);
+    expect(row(s, "amy").total).toBe(10);
+    expect(s.findIndex((r) => r.memberId === "zoe")).toBeLessThan(s.findIndex((r) => r.memberId === "amy"));
+    expect(row(s, "zoe").position).toBeLessThan(row(s, "amy").position!);
+  });
+
   it("level on points with different finishes do not share: more wins ranks ahead", () => {
     // Round A: fay 1st (100), gus 2nd (80), hal 3rd (65). Round B: hal 1st (100), gus 2nd (80), fay 3rd (65).
     // fay 165 [1,3] and hal 165 [1,3] share 1st; gus 160 [2,2] is 3rd.
