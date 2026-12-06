@@ -72,3 +72,19 @@ wires a surface repoints its adapter, deletes its cells from `RED_TODAY` and low
 `teesChosen` (GP-2) is `null` until N9's fact exists; the cup lineup interrupt takes a `lineup` fact the service does
 not read yet; `share` (#1401) is passed by S3. Check cards (`RoundEnding`) and Scores for handicap come after
 Sat 12 Dec.
+
+## Wired in S3 (6 Dec 2026): What's next, the status card press and the home head
+
+- **What's next** is one line per EVENT, `whatsNext({ events })` in `domain/needs-you-now.ts`, each line `nextLineOf` of that event's
+  `eventNext(...).job` (never worked out there). A wait is a quiet line with no button. The OPEN event is not drawn (its job is its
+  home's head and status card, so no line links to the page it is on). A complete event has no line, bar `share` (B32, absorbed):
+  `resultsReadyShare(completedOn, today)` hands `eventNext` its `share` fact for seven club days.
+- **A press door** (Publish to players, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
+  and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). `isJobScreen` is the one guard for every place a line may
+  enter an event at (a room, `?round=`, `?job=publish|final`, a `#place`); it is what `enterTournament` asks.
+- **The status card's press** is `pressOf(eventNext.job, status.nextAction)` (`domain/next-press.ts`): a press door is the machine's own
+  move in the machine's own words (Launch tournament until S4 renames it), a room is a link in the job's words, a wait is its line.
+  A completed event keeps its quiet Reopen. The lock line is `eventNext.lockLine`, not "Setup locked".
+- **The home's head** is "<event name> · <phaseWord>".
+- Still the old way until S2 and S6: the track, the context bar's chip (the card's chip is the machine's, which `expectTournamentSays`
+  holds equal to the bar's), `tournamentJob` and `openTournamentJob` (deprecated, kept for their legacy readers).
