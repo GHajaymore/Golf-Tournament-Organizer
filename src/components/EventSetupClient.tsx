@@ -14,6 +14,7 @@ import { StickySave } from "./StickySave";
 import { TournamentJourney, type JourneyPhase } from "./TournamentJourney";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { followFirstDay, eventDaysRefusal } from "@/lib/domain/event-days";
 
 interface EventForm {
   name: string;
@@ -217,8 +218,8 @@ export function EventSetupClient({
 
   const onStartDate = (v: string) => {
     setStartDate(v);
-    const end = endDate || v;
-    if (!endDate) setEndDate(v);
+    const end = followFirstDay(startDate, endDate, v);
+    setEndDate(end);
     setF((prev) => ({ ...prev, startOn: v, endOn: end, dates: v ? formatDayRange(v, end, locale) : prev.dates }));
   };
   const onEndDate = (v: string) => {
@@ -351,9 +352,14 @@ export function EventSetupClient({
           onStart={onStartDate}
           onEnd={onEndDate}
           onTentative={(v) => set("datesTentative", v)}
+          refusal={eventDaysRefusal(startDate, endDate)}
           onSaveDates={() =>
             startDatesTransition(async () => {
-              await setTournamentDates(f.startOn, f.endOn, f.datesTentative, f.dates);
+              const said = await setTournamentDates(f.startOn, f.endOn, f.datesTentative);
+              if (said && !said.ok) {
+                setSaveError(said.error);
+                return;
+              }
               setSavedDates({ startOn: f.startOn, endOn: f.endOn, datesTentative: f.datesTentative });
               setSavedSnapshot((prev) => ({
                 ...prev,

@@ -232,6 +232,7 @@ import { matchCarrierGroup } from "@/lib/services/match-carrier";
 import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
+import { dayYearRefusal } from "@/lib/domain/event-days";
 import { isCurrencyCode } from "@/lib/domain/money-format";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
@@ -1653,7 +1654,10 @@ export async function saveEvent(data: {
    */
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { organizationId: true, course: true, courseId: true, status: true, shape: true },
+    select: {
+      organizationId: true, course: true, courseId: true, status: true, shape: true, localeOverride: true,
+      organization: { select: { locale: true } },
+    },
   });
   /**
    * A RENAME IS CHECKED like a new name (Ajay, 2026-11-01): while this one is in play, no other
@@ -1697,6 +1701,9 @@ export async function saveEvent(data: {
     : {};
   const start = data.startOn === undefined ? undefined : cleanIsoDate(String(data.startOn));
   const end = data.endOn === undefined ? undefined : cleanIsoDate(String(data.endOn));
+  // A year nobody plays in ("0002", typed a digit at a time) is refused in words, not stored (WA-8).
+  const badYear = dayYearRefusal(start ?? "", "first") ?? dayYearRefusal(end ?? "", "last");
+  if (badYear) return { ok: false, error: badYear };
   const calendar =
     start === undefined
       ? {}
@@ -1712,7 +1719,8 @@ export async function saveEvent(data: {
       // Only a word this app offers, because a `"use server"` export is a
       // public endpoint and this one prints into a member's sentence.
       ...(data.playKind && isPlayKind(data.playKind) ? { playKind: data.playKind } : {}),
-      dates: data.dates,
+      // DERIVED from the days in the club's own order, never the caller's sentence (WA-8).
+      ...(calendar.startOn ? { dates: formatDayRange(calendar.startOn, calendar.endOn, resolveLocale(event?.organization, event)) } : {}),
       ...(data.datesTentative === undefined ? {} : { datesTentative: data.datesTentative }),
       format: data.format === "stroke" ? "stroke" : "match",
       course: data.course,
@@ -2351,8 +2359,7 @@ export async function setTournamentDates(
   startOn: string,
   endOn: string,
   tentative: boolean,
-  label: string,
-) {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const eventId = await requireAdminEvent();
   /**
    * CALENDAR DATES ARE THE TRUTH; the label is what screens read.
@@ -2367,20 +2374,27 @@ export async function setTournamentDates(
   const start = cleanIsoDate(startOn);
   const end = cleanIsoDate(endOn);
   const ordered = start && end && end < start ? start : end;
+  // A year nobody plays in is refused in words, not stored (WA-8).
+  const badYear = dayYearRefusal(start, "first") ?? dayYearRefusal(end, "last");
+  if (badYear) return { ok: false, error: badYear };
+  const owner = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: { localeOverride: true, organization: { select: { locale: true } } },
+  });
   await prisma.event.update({
     where: { id: eventId },
     data: {
       startOn: start,
       endOn: ordered,
-      // Derived, never typed — but taken from the caller so it is formatted in
-      // the club's own date order, which only the screen knows. Empty dates
+      // Derived here, in the club's own date order, never the caller's sentence (WA-8). Empty dates
       // leave whatever an older row already said: that sentence is the only
       // record of when a tournament created before these columns was played.
-      ...(start ? { dates: label.trim() } : {}),
+      ...(start ? { dates: formatDayRange(start, ordered || start, resolveLocale(owner?.organization, owner)) } : {}),
       datesTentative: tentative,
     },
   });
   await refresh();
+  return { ok: true };
 }
 
 /**

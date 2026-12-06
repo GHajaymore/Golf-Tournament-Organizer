@@ -64,7 +64,7 @@ const stored = async () => prisma.event.findUnique({ where: { id: eventId }, sel
 describe("Save event", () => {
   it("stores the calendar dates with their label", async () => {
     await saveEvent(details({ startOn: "2026-10-12", endOn: "2026-10-13" }));
-    expect(await stored()).toEqual({ startOn: "2026-10-12", endOn: "2026-10-13", dates: "Oct 12 – 13, 2026" });
+    expect(await stored()).toEqual({ startOn: "2026-10-12", endOn: "2026-10-13", dates: "Oct 12–13, 2026" });
   });
 
   it("CONTROL: an older caller that sends no calendar dates leaves them alone", async () => {
