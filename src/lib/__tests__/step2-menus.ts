@@ -19,8 +19,6 @@ import type { Role } from "../roles";
  * Every name is invented.
  */
 
-const TODAY = "2026-11-20";
-
 function trackOf(f: TournamentFacts): LifecycleTrack {
   const track = trackOfFacts(f);
   if (!track) throw new Error("a tournament that is not a casual round has a track");

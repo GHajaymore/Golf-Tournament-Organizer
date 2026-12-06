@@ -12,6 +12,26 @@ export const HOME_GUIDE: GuideVariant = {
   replaces: [],
   sections: [
     {
+      id: "hometrack",
+      part: "Set up",
+      title: "Home: the bar, the Now box and the steps",
+      blocks: [
+        { kind: "where", text: "Every screen → the bar at the top · Home → Now" },
+        {
+          kind: "p",
+          text: "One bar says where the event is and what is next. On every screen but Home it is a single line: the event's phase (**Setting up**, **Ready to publish**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**, **Complete**), what is next, and one link to the room where it is done. In the room where the job is done it shows no link at all. On Home it opens into the **Now** box (what is next, and its one button) over the steps, in three groups: **Set up**, **Play** and **Finish**.",
+        },
+        {
+          kind: "p",
+          text: "The count says both figures: **Set up · 5 of 5 done · 2 optional** means five required steps, all done, and two optional ones you may skip. Each step is said in words as well as by its shape: **Done**, **Now**, **To do**, **Optional**, **Not used** (an optional step that was skipped, or whose window has shut) and **Locked** (fixed because play has begun). A step that is Not used or Locked is not a link, because there is nothing to change there.",
+        },
+        {
+          kind: "p",
+          text: "**Upcoming** lasts until the day of the first round. Until then the event is never called Live and **Suspend play** is not offered; both appear on the day.",
+        },
+      ],
+    },
+    {
       id: "homelaunch",
       part: "Set up",
       title: "Home: launching from any set-up screen",
@@ -19,12 +39,12 @@ export const HOME_GUIDE: GuideVariant = {
         { kind: "where", text: "Any set-up screen → Launch tournament" },
         {
           kind: "p",
-          text: "While you are setting an event up, **Launch tournament** sits under the steps on every set-up screen, not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, and the steps then read **Live**.",
+          text: "While you are setting an event up, **Launch tournament** is the one press at the end of the one-line bar above every screen (on Home it is the button in the Now box), not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, and the bar then reads **Upcoming** until the day of the first round, and **Live** from then on.",
         },
         {
           kind: "steps",
           items: [
-            "Press [[Launch tournament]]. If something stops it, the reason is said under the button, with a link to the screen that puts it right.",
+            "Press [[Launch tournament]]. If something stops it, the reason is said beside it, with a link to the screen that puts it right.",
             "Read the three lists in the box that opens.",
             "Press [[Launch tournament]] again to confirm, or **Cancel** to go back and change something first.",
           ],

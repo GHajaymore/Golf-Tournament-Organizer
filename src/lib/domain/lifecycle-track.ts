@@ -186,11 +186,6 @@ export function trackFrom(next: EventNext, status: Pick<TournamentStatus, "famil
   };
 }
 
-/** "Set up · 5 of 5 done · 2 optional": the Now's group, counted over the stops drawn. */
-export function trackCount(track: Pick<LifecycleTrack, "countWords">): string {
-  return track.countWords;
-}
-
 /* ------------------------------------------------- the dashboard card's button */
 
 /**

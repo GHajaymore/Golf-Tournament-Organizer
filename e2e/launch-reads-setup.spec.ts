@@ -232,7 +232,8 @@ test.describe("@redesign Launch from the shell", () => {
       // Where the press was: after a fresh load she is still on Rounds & formats, and it reads Live.
       await page.reload();
       expect(new URL(page.url()).pathname, "launching moved her off Rounds & formats").toBe("/stages");
-      await expect(page.getByRole("region", { name: "Where this tournament is" })).toContainText("Live", { timeout: 30_000 });
+      // S2: the phase word is the event's own (Upcoming until its first day, Live on it), so a launch before the day reads Upcoming.
+      await expect(page.getByRole("region", { name: "Where this tournament is" })).toContainText(/Upcoming|Live/, { timeout: 30_000 });
       await expect(home.shellLaunch(), "the shell still offers Launch once live").toHaveCount(0);
       await page.goto(consoleUrl("/dashboard", "build"));
       await expect(statusCard(page)).toBeVisible({ timeout: 30_000 });
@@ -251,7 +252,14 @@ test.describe("@redesign Launch from the shell", () => {
       await signIn(context, baseURL!, club, event.id);
       const page = await context.newPage();
       const home = new HomeScreen(page);
+      // S2: off the dashboard the strip holds ONE line: the refusal in words and the way out, no button to press.
       await page.goto(consoleUrl("/stages", "build"));
+      const strip = page.getByRole("region", { name: "Where this tournament is" });
+      await expect(strip, "the strip does not say it is held").toContainText(/Nobody is entered/, { timeout: 30_000 });
+      await expect(home.launchButton(), "a refused Launch is drawn as a button in the strip").toHaveCount(0);
+      await expect(strip.getByRole("link", { name: /^Open / })).toHaveAttribute("href", /build=1/);
+      // The refused button, under its reason, is the dashboard's Now panel.
+      await page.goto(consoleUrl("/dashboard", "build"));
       const launch = home.launchButton();
       await expect(launch, "the refused Launch is not drawn").toBeVisible({ timeout: 30_000 });
       await expect(launch).toHaveAttribute("aria-disabled", "true");

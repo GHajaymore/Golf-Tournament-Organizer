@@ -1,13 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { tournamentJob, whatsNext, type TournamentJobFacts } from "../needs-you-now";
 import { readSource } from "../../__tests__/source";
-import { cardPressOf, endEarlyOf, menuPhaseOf, playStepFor, stepperOpenOn, stepperShown, trackCount, trackFrom, LIFECYCLE_STEPPER_ON } from "../lifecycle-track";
+import { cardPressOf, endEarlyOf, menuPhaseOf, playStepFor, stepperOpenOn, stepperShown, trackFrom, LIFECYCLE_STEPPER_ON } from "../lifecycle-track";
 import { eventNext, type EventNextFacts } from "../event-next";
 import { ALL_CELLS, TODAY as CELL_TODAY } from "./event-next-fixtures";
 import { eventNextOfFacts, nextFactsOf, trackOfFacts } from "./track-fixtures";
 import { shortDate } from "../round-dates";
 import { tournamentStatus, type RoundFacts, type TournamentFacts, type TournamentStatus } from "../tournament-status";
-import { FAMILIES, FAMILY_FIXTURES, completed, facts, launched, playedOut, round } from "./tournament-facts-fixtures";
+import { FAMILY_FIXTURES, completed, facts, launched, playedOut, round } from "./tournament-facts-fixtures";
 
 /**
  * THE LIFECYCLE STEPPER (B03) — ONE ANSWER WITH THE DASHBOARD AND THE HOME.
@@ -57,7 +57,6 @@ const r1 = (o: Partial<RoundFacts> = {}) => round({ id: "r1", position: 0, ...o 
 const r2 = (o: Partial<RoundFacts> = {}) => round({ id: "r2", position: 1, ...o });
 const medal = (o: Partial<TournamentFacts> = {}) =>
   facts({ startOn: "2026-11-28", endOn: "2026-11-29", confirmed: 24, groups: 0, rounds: [r1(), r2()], ...o });
-const sheet = (roundId: string, label: string, d: string, published: boolean) => ({ roundId, round: label, day: d, published });
 const board = (o: Partial<NonNullable<TournamentJobFacts["board"]>> = {}): NonNullable<TournamentJobFacts["board"]> => ({
   roundId: "r1",
   round: "Round 1",
@@ -104,7 +103,6 @@ describe("the track is eventNext, arranged and never judged again", () => {
     // A medal with no flights and no prizes asked has two optional stops: said apart, never counted as required.
     expect(track.count.optional).toBeGreaterThan(0);
     expect(track.countWords).toMatch(/^Set up · \d+ of \d+ done · \d+ optional$/);
-    expect(trackCount(track)).toBe(track.countWords);
   });
 
   it("the menu's places are a function of the stop's key: the draw is Tee times, publish and the rooms are Set up", () => {

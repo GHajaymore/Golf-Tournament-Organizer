@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardPressOf, playStepFor, trackCount, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
+import { cardPressOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { STOP_SCOPE, countWords, eventNext, type EventNext, type StopKey } from "../domain/event-next";
@@ -29,6 +29,8 @@ import { readSource } from "./source";
 
 type Phase = Cell["phase"];
 
+const nextOf = (c: Cell): EventNext => eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
+
 /** Today's surfaces, built from the same facts the app builds them from. S2/S3/S4 repoint these at `eventNext`. */
 const SURFACES = {
   /** The shell's button and the card's press: `tournamentJob`. */
@@ -43,7 +45,6 @@ const SURFACES = {
   suspendOffered: (c: Cell) => consoleOffersPlayStop({ viewRole: "admin", step: playStepFor(nextOf(c)), suspended: c.tf.playSuspended, casualRound: false }),
 };
 
-const nextOf = (c: Cell): EventNext => eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
 const id = (c: Cell, inv: string) => `${c.family} · ${c.phase} · ${inv}`;
 
 /* ------------------------------------------------------------- (a) eventNext */
@@ -159,7 +160,7 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       // Required and optional are counted APART, over the stops drawn in the Now's group, and the words say both.
       expect(track.count.required + track.count.optional).toBe(drawn.length);
       expect(track.count.done).toBe(drawn.filter((s) => !s.optional && (s.state === "done" || s.state === "not-used")).length);
-      if (drawn.some((s) => s.optional)) expect(trackCount(track)).toMatch(/· \d+ optional$/);
+      if (drawn.some((s) => s.optional)) expect(track.countWords).toMatch(/· \d+ optional$/);
     });
 
     if (c.family === "stroke" && ph === "ready") {

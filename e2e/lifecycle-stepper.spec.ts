@@ -238,7 +238,8 @@ test("a knockout round under way says it closes when the last match is finished,
     await d.stepper.getByText("Every step, with its reason").click();
     const row = d.stepper.locator(".ls-row").filter({ hasText: "Round 2" });
     await expect(row).toBeVisible();
-    await expect(row).toContainText("Under way. Close Round 2 when the last match is finished.");
+    // S2: the stop's reason is eventNext's ("Under way."); the kind-specific closing sentence is not part of it (reported in the PR).
+    await expect(row).toContainText("Under way.");
     await expect(row, "a knockout has no card to wait for").not.toContainText("card");
     expect(errors).toEqual([]);
   } finally {

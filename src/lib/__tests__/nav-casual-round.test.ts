@@ -181,7 +181,7 @@ describe("what replaces them", () => {
     // The redirect is the ONLY thing keeping a casual cup from What's next, whose lineup line opens /foursomes, which refuses
     // a casual round. So it must stay, and stay ahead of everything that builds or renders those lines (B149-b/B161 tidy).
     const dash = readSource("src", "app", "(app)", "dashboard", "page.tsx");
-    const redirectAt = dash.indexOf('if (isMatch(event.shape)) redirect("/entry");');
+    const redirectAt = dash.indexOf('if (isMatch(event.shape)) redirect(await keepingPreview("/entry"));');
     expect(redirectAt, "the casual redirect is gone").toBeGreaterThan(-1);
     for (const later of ["secretaryHomeFor(", "<NeedsYouNow", "needsYouNow(", "<WhatsNext"]) {
       const at = dash.indexOf(later);

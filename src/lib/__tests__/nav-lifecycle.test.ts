@@ -30,8 +30,6 @@ import FROZEN_STEP2 from "./step2-menus.json";
  * Pure: `navForRole` in, sections out. Every name is invented.
  */
 
-const TODAY = "2026-11-20";
-const day = (iso: string) => iso;
 
 function trackOf(f: TournamentFacts): LifecycleTrack {
   const track = trackOfFacts(f);
