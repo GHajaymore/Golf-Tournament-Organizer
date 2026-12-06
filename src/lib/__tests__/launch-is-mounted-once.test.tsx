@@ -55,7 +55,7 @@ function pageOf(f: TournamentFacts, here: string, home: boolean, extraShell = fa
       action={status.nextAction!}
       summary={summary}
       launchOpen={check}
-      lists={launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", teeSheetPublished: false })}
+      lists={launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", teeSheetPublished: false, teeSheetAsked: true })}
     />
   );
   return renderToStaticMarkup(
