@@ -4,9 +4,11 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-f
 import { pressReopen } from "./end-early";
 
 /**
- * "RESULTS ARE READY" ON WHAT'S NEXT (B32): the secretary's home offers a tournament completed within the last
- * 7 club days, once, with a press that lands on the Share card (`#home-share`); a Reopen clears `completedAt`
- * and the line goes at once. The rule is unit-tested (`whats-next.test.ts`); this walks the SERVICE path
+ * "RESULTS ARE READY" ON WHAT'S NEXT (B32, absorbed into the navigation build's S3): the secretary's home offers ANOTHER of the
+ * club's tournaments completed within the last 7 club days, once, as the complete phase's one quiet job (`eventNext`'s `share`),
+ * with a press that ENTERS that event at its Share card (`/dashboard#home-share`); a Reopen clears `completedAt` and the line
+ * goes at once. The open event is "Winter Medal" (completed ten days ago, so outside the window); What's next never lists the open
+ * event, so the line is read from there. The rule is unit-tested (`whats-next.test.ts`); this walks the SERVICE path
  * (`secretaryHomeFor`: the club's zone, `completedAt` read for every finished event) as the secretary does.
  *
  * Journey: results and money. Just before: the secretary presses "Make results final". Just after: she shares
@@ -26,6 +28,7 @@ test.describe("@redesign What's next says results are ready", () => {
   let club: Awaited<ReturnType<typeof makeClub>>;
   let recentId: string;
   let oldId: string;
+  const dashboard = () => consoleUrl("/dashboard", "build");
 
   test.beforeAll(async () => {
     await dropClub(MARK);
@@ -45,9 +48,10 @@ test.describe("@redesign What's next says results are ready", () => {
     test.setTimeout(150_000);
     const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
     try {
-      await signIn(context, baseURL!, club, recentId);
+      // The OPEN event is the old one: What's next lists the club's other events, and the recent one's line is read from it.
+      await signIn(context, baseURL!, club, oldId);
       const page = await context.newPage();
-      await page.goto(consoleUrl("/dashboard", "build"));
+      await page.goto(dashboard());
       const next = page.getByRole("region", { name: "What's next" });
       await expect(next).toBeVisible();
 
@@ -61,19 +65,20 @@ test.describe("@redesign What's next says results are ready", () => {
       await expect(line).toContainText("Results are ready");
       await expect(next.getByText("Winter Medal"), "a tournament completed ten days ago was offered").toHaveCount(0);
 
-      const press = line.getByRole("link", { name: /Share the results/ });
+      // The press ENTERS the recent event (a press, not a link: no line links to the page it is drawn on) and lands on its Share card.
+      const press = line.getByRole("button", { name: /Share the results/ });
       await expect(press).toBeVisible();
-      await expect(press).toHaveAttribute("href", /#home-share$/);
       await press.click();
-      await expect(page).toHaveURL(/#home-share$/);
-      await expect(page.locator("#home-share"), "the press did not land on the Share card").toBeVisible();
+      await expect(page.locator(".event-context-bar"), "the press did not open the tournament it is about").toContainText("Spring Medal", { timeout: 30_000 });
+      await expect(page).toHaveURL(/\/dashboard(\?.*)?#home-share$/);
 
-      // Reopen, as the organizer presses it; the tournament is live again and the line is gone on a fresh load.
+      // Reopen, as the organizer presses it, on the recent event now open; it is live again and the line is gone on a fresh load of the other's home.
       await pressReopen(page);
       await expect
         .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: recentId } })).status, { message: "Reopen did not make the tournament live" })
         .toBe("live");
-      await page.goto(consoleUrl("/dashboard", "build"));
+      await signIn(context, baseURL!, club, oldId);
+      await page.goto(dashboard());
       await expect(page.getByRole("region", { name: "What's next" })).toBeVisible();
       await expect(page.getByRole("region", { name: "What's next" }).locator('[data-job="share"]'), "the line stayed after Reopen").toHaveCount(0);
     } finally {

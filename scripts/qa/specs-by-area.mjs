@@ -266,8 +266,10 @@ export const AREAS = {
       "e2e/closing-from-the-status-card.spec.ts",
       // B186: the dashboard's knockout line (a reported result) follows its room to Score entry.
       "e2e/needs-you-now-knockout-line-follows-score-entry.spec.ts",
-      // The same door from What's next (`/stages@close`).
+      // The same door from the status card, and What's next entering ANOTHER event on its round (`/stages@close`).
       "e2e/whats-next-close-follows-score-entry.spec.ts",
+      // S3: the home's head says "<event> · <phase>", and a waiting event is a quiet line that says the same day as the card.
+      "e2e/home-head-says-the-phase.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
     ],

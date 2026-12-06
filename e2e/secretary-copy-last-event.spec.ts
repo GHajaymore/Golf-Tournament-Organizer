@@ -255,7 +255,9 @@ test("what's next opens the right tournament on the right screen, and copy last 
       watchPageErrors(g, errors, "guest");
       await open(g, "/dashboard");
       const next = g.getByRole("region", { name: "What's next" });
-      await expect(next).toContainText("1 entry awaiting approval");
+      // The Guest runs ONE tournament, the open one, whose job is its own home's (S3: What's next lists the club's other events),
+      // so the list is the plain "nothing waiting" answer, drawn, with no press in it.
+      await expect(next).toContainText(/Nothing is waiting on you in the club.s other tournaments/);
       await expect(next.getByRole("button"), "a Guest was given a job's button").toHaveCount(0);
       await expect(next.getByRole("link"), "a Guest was given a job's link").toHaveCount(0);
       await expect(g.getByRole("region", { name: "Copy last event" }), "a Guest was offered a copy").toHaveCount(0);

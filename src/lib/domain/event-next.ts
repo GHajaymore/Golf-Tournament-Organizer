@@ -19,6 +19,7 @@
  */
 import { screenName } from "../nav";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
+import { GUEST_WORDS } from "./guest-entry";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
 import type { Family, Lock, LockScope, TournamentStatus, WayOut } from "./tournament-status";
 
@@ -471,8 +472,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
     } else if (facts.scratch && facts.scratch.count > 0 && entriesAt >= 0) {
       job = { ...base, key: "strokes", text: `${plural(facts.scratch.count, "player was", "players were")} scored at scratch in ${facts.scratch.round}`, action: CORRECT_STROKES, door: go(`/stages?round=${facts.scratch.roundId}#${NEEDS_STROKES_ANCHOR}`), roundId: facts.scratch.roundId, interrupt: true, stop: entriesAt };
     } else if (facts.guestMorning && entriesAt >= 0) {
-      const closed = facts.guestMorning.closedDay ? `Entries closed ${day(facts.guestMorning.closedDay)}` : "Entries are closed";
-      job = { ...base, key: "guests-today", text: `${closed}. Guests arriving today?`, action: "Check in guests", door: go("/registration"), interrupt: true, stop: entriesAt };
+      // The words are the guests' own (`GUEST_WORDS`), said once: the line and its press read the same on every screen.
+      const said = facts.guestMorning.closedDay ? GUEST_WORDS.morningLine(day(facts.guestMorning.closedDay)) : "Entries are closed. Guests arriving today?";
+      job = { ...base, key: "guests-today", text: said, action: GUEST_WORDS.morningAction, door: go("/registration"), interrupt: true, stop: entriesAt };
     } else if (facts.lineup && roundStop(facts.lineup.roundId) >= 0) {
       job = { ...base, key: "lineup", text: `${facts.lineup.round} needs its lineup`, action: "Name the lineup", door: go("/cup"), roundId: facts.lineup.roundId, interrupt: true, stop: roundStop(facts.lineup.roundId) };
     }

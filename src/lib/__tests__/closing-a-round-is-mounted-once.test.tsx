@@ -131,8 +131,8 @@ describe("the dashboard hands both doors what the request shows", () => {
   it("What's next holds no door logic of its own: it enters another event through enterTournament", () => {
     const next = readSource("src", "components", "NeedsYouNow.tsx");
     expect(next).toMatch(/enterTournament\.bind\(null, line\.eventId, line\.href\)/);
-    expect(next).not.toMatch(/relocate(/);
-    expect(next).not.toMatch(/consoleUrl(/);
+    expect(next).not.toMatch(/relocate\(/);
+    expect(next).not.toMatch(/consoleUrl\(/);
   });
   it("the every-card-is-in card gets what the request shows, asks the one helper, and holds no screen condition", () => {
     const ready = readSource("src", "components", "RoundReadyCard.tsx");
