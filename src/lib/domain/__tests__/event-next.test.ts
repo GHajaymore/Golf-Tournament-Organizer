@@ -192,6 +192,22 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
     expect(owed.job.action).toBe("Publish the tee sheet");
   });
 
+  it("a launched event whose sheet is not out has its Now on the ROUND, not on Tee times (the stepper and menu spec words, S2)", () => {
+    const c = cellOf("stroke", "upcoming")!;
+    const status = {
+      ...c.status,
+      rounds: c.status.rounds.map((r, i) => (i === 0 ? { ...r, needs: [{ key: "teeSheet" as const, missing: "has no tee times", consequence: "players cannot see when they start", holds: false, fix: "tee-sheet" as const }] } : r)),
+    };
+    const n = eventNext({ status, facts: { ...c.next, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
+    // After Publish the draw stop reads Not used (a sheet owed alone), so the Now cannot sit on it: it sits on the round the job names.
+    expect(stop(n, "setup-draw").state).toBe("not-used");
+    expect(n.job.key).toBe("tee-sheet");
+    expect(n.job.door).toEqual({ kind: "go", href: "/foursomes" });
+    expect(n.stops[n.now!].key).toBe(`round-${c.next.rounds[0].id}`);
+    expect(n.stops[n.now!].state).toBe("now");
+    expect(stop(n, "setup-draw").state).not.toBe("now");
+  });
+
   it("between rounds is not Live either, and Suspend play is not offered", () => {
     for (const fam of ["stroke", "teamCup", "league"] as const) {
       const { n } = at(fam, "between-rounds");

@@ -18,6 +18,7 @@ import { useFormatting } from "./CurrencyProvider";
 import { usesTwentyFourHourClock } from "@/lib/domain/locale";
 import { honourRequests } from "@/lib/domain/pairing-requests";
 import { startHoleNumber } from "@/lib/domain/hole-number";
+import { bringIntoView } from "@/lib/bring-into-view";
 import {
   DRAW_ORDERS,
   groupBySides,
@@ -959,7 +960,7 @@ export function FoursomeMaker({
             </div>
           )}
           {moveError && (
-            <p className="form-error" role="alert" style={{ margin: 0 }}>
+            <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
               {moveError}
             </p>
           )}

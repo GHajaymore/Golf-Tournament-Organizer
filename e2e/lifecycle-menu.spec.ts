@@ -201,13 +201,15 @@ test("with the switch on the menu is the stepper's four stops, and every old des
     menu = await menuOf(page);
     await expect(menu.locator('a.side-link[aria-current="page"]')).toHaveText("Entries");
 
-    // LAUNCHED, the tee sheet not out: the stepper moves to the Tee times stop, and so does the menu's mark.
+    // LAUNCHED, the tee sheet not out: the owed sheet is Round 1's job (docs/navigation.md, "Upcoming"), so the stepper's Now is
+    // Round 1 and the menu's one mark moves to the Play stop; Tee times & draw reads Not used once published.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await page.goto("/dashboard?stepper=1");
-    await expect(page.getByRole("region", { name: "Where this tournament is" }).locator('[aria-current="step"]')).toContainText("Tee sheet");
+    await expect(page.getByRole("region", { name: "Where this tournament is" }).locator('[aria-current="step"]')).toContainText("Round 1");
     menu = await menuOf(page);
     await expect(menu.locator('[data-nav-stop] > [aria-current="step"]')).toHaveCount(1);
-    await expect(menu.locator('[data-nav-stop="draw"] > [aria-current="step"]')).toContainText(/tee times/i);
+    await expect(menu.locator('[data-nav-stop="day"] > [aria-current="step"]')).toHaveCount(1);
+    await expect(menu.locator('[data-nav-stop="draw"] > [aria-current="step"]')).toHaveCount(0);
 
     expect(errors).toEqual([]);
   } finally {
