@@ -55,7 +55,7 @@ async function linksOf(menu: Locator): Promise<string[]> {
   return menu.locator("a.side-link").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
 }
 
-const plain = (href: string) => href.replace(/[?&]stepper=1/, "");
+const plain = (href: string) => href.replace(/&build=1/, "").replace(/[?&]stepper=1/, "");
 
 async function noSidewaysScroll(page: Page, where: string) {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -173,7 +173,7 @@ test("with the switch on the menu is the stepper's four stops, and every old des
     expect(plain((await helpers.getAttribute("href")) ?? "")).toBe(relocate({ href: "/access", role: "admin" }, building));
     expect(relocate({ href: "/access", role: "admin" }, building)).toBe("/organization#access");
     await helpers.click();
-    await expect(page).toHaveURL(/\/organization\?stepper=1#access$/);
+    await expect(page).toHaveURL(/\/organization\?stepper=1&build=1#access$/);
     // Back to the step 2 preview, drawn afresh: the console's layout is not drawn again on a client
     // press, so the menu above (`&build=1`, where Print kit is retired into Tee times & draw) would
     // otherwise still be the one on screen.
@@ -256,7 +256,7 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
     expect(plain((await bracket.getAttribute("href")) ?? "")).toBe(relocate({ href: "/bracket", role: "admin" }, building));
     expect(relocate({ href: "/bracket", role: "admin" }, building)).toBe("/leaderboard?view=bracket");
     await bracket.click();
-    await expect(page).toHaveURL(/\/leaderboard\?view=bracket&stepper=1$/);
+    await expect(page).toHaveURL(/\/leaderboard\?view=bracket&stepper=1&build=1$/);
 
     expect(errors).toEqual([]);
   } finally {

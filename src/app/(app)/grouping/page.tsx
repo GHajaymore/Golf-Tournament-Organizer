@@ -17,7 +17,7 @@ import type { FormationRule } from "@/lib/domain";
 import { Icon } from "@/components/Icon";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { indexLabel } from "@/lib/domain/handicap-label";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
 import { tournamentFamily } from "@/lib/domain/tournament-status";
 import { fieldDoors, flagsUnplaced, unplacedWords } from "@/lib/domain/field-change";

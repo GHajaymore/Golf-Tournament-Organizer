@@ -2,6 +2,7 @@
 import { setStageOptDeadline } from "@/app/actions/attendance";
 import { isIsoDate } from "@/components/rounds/shared";
 import type { RoundCtx } from "./use-round-ctx";
+import Link from "@/components/RoomLink";
 
 export function RoundSignUp({ ctx }: { ctx: RoundCtx }) {
   const { stage, optError, setOptError, pending, startTransition } = ctx;
@@ -46,9 +47,9 @@ export function RoundSignUp({ ctx }: { ctx: RoundCtx }) {
                       screen would have picked for itself. A deadline set on
                       Round 6 that sends an organizer to Round 3 is a link that
                       changes the subject. */}
-                  <a href={`/foursomes?round=${stage.id}`} style={{ color: "var(--color-accent-200)" }}>
+                  <Link href={`/foursomes?round=${stage.id}`} style={{ color: "var(--color-accent-200)" }}>
                     Set who is playing
-                  </a>
+                  </Link>
                   .
                 </p>
               </div>

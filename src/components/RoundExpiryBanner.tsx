@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { keepRound } from "@/app/actions/round-expiry";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import Link from "@/components/RoomLink";
 
 /**
  * Telling somebody their round is temporary, while it still is.
@@ -100,9 +101,9 @@ export function RoundExpiryBanner({
         )}
       </div>
       {canKeep && keepRefusal && (
-        <a className="btn btn-secondary" href="/organization#plan" style={{ minHeight: 44, flex: "none" }}>
+        <Link className="btn btn-secondary" href="/organization#plan" style={{ minHeight: 44, flex: "none" }}>
           See plans
-        </a>
+        </Link>
       )}
       {canKeep && !keepRefusal && (
         <button
