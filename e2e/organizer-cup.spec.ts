@@ -72,6 +72,12 @@ test("a new organizer sets up a team cup", async ({ page }) => {
     await page.locator("button.btn-primary", { hasText: /Save event|Adding the course/ }).click();
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(course).toHaveValue(MEDAL_COURSE);
+    // GP-2: Tournament details is not done until the tees are chosen, so the organizer chooses them (the first real set, never the blank).
+    const tees = page.locator("#default-tee");
+    await expect(tees).toBeEnabled({ timeout: 20_000 });
+    await tees.selectOption({ index: 1 });
+    await page.locator("button.btn-primary", { hasText: /Save event/ }).click();
+    await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
   });
 
   await test.step("enter the four players", async () => {
