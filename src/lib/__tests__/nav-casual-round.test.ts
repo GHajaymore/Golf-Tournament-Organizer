@@ -176,6 +176,19 @@ describe("what replaces them", () => {
     expect(dash).not.toContain("<CasualRoundPanel");
     expect(dash).toMatch(/if \(isMatch\(event\.shape\)\) redirect\(await keepingPreview\("\/entry"\)\);/);
   });
+
+  it("sends a casual round away BEFORE the home and the needs-you-now list are built", () => {
+    // The redirect is the ONLY thing keeping a casual cup from What's next, whose lineup line opens /foursomes, which refuses
+    // a casual round. So it must stay, and stay ahead of everything that builds or renders those lines (B149-b/B161 tidy).
+    const dash = readSource("src", "app", "(app)", "dashboard", "page.tsx");
+    const redirectAt = dash.indexOf('if (isMatch(event.shape)) redirect(await keepingPreview("/entry"));');
+    expect(redirectAt, "the casual redirect is gone").toBeGreaterThan(-1);
+    for (const later of ["secretaryHomeFor(", "<NeedsYouNow", "needsYouNow(", "<WhatsNext"]) {
+      const at = dash.indexOf(later);
+      expect(at, `${later} is no longer on the dashboard (update this guard)`).toBeGreaterThan(-1);
+      expect(redirectAt, `the casual redirect must come before ${later}`).toBeLessThan(at);
+    }
+  });
 });
 
 /**

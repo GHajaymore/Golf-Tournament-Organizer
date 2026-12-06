@@ -1,63 +1,66 @@
 "use client";
 
 import Link from "@/components/RoomLink";
-import { useId } from "react";
+import { useId, type CSSProperties } from "react";
 import { usePathname } from "next/navigation";
 import "./lifecycle-stepper.css";
 import { Icon } from "./Icon";
-import {
-  STATE_WORD,
-  stepperOpenOn,
-  trackCount,
-  type LifecycleTrack,
-  type TrackPhase,
-  type TrackState,
-  type TrackStep,
-} from "@/lib/domain/lifecycle-track";
+import { LaunchOffer, NowPress, type PublishDialog } from "./next/NowPress";
+import { RefusedAction } from "./RefusedAction";
+import { STATE_WORD, stepperOpenOn, type LifecycleTrack, type TrackGroup, type TrackState, type TrackStep } from "@/lib/domain/lifecycle-track";
+import { nowPressDrawn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
+import type { ConsoleMode } from "@/lib/console-url";
 
 /**
- * THE LIFECYCLE STEPPER (backlog B03; the panel's ruling, 9 Nov): the "Setting
- * up n of 5" rail grown to the whole tournament — Set up · Tee times · Play ·
- * Results — drawn from `lifecycleTrack(status, tournamentJob(...))` and nothing
- * else, under the tournament bar on every console screen.
+ * THE EVENT'S TRACK, DRAWN (navigation slice S2; `docs/navigation.md`). It READS `track`, which is `eventNext` arranged
+ * (`trackFrom`), and works nothing out: the stops, their states, the Now, the count and the one job are all the track's.
  *
- *   OPEN on the dashboard always, and on Tournament details while setting up:
- *   the track (a list, the current stop `aria-current="step"`, every state said
- *   in words), "Set up · 4 of 5 done", the current stop's reason, and "Every
- *   step" with each stop's reason. Off the dashboard, a finished phase is one
- *   tick.
+ *   ON THE EVENT HOME ("/dashboard"): the phase and the count ("Set up · 5 of 5 done · 2 optional"), the Now (what it is, its
+ *   line and, where the status card does not hold it, its one press), the track in three groups (Set up · Play · Finish),
+ *   the lock line, and "Every step, with its reason".
  *
- *   FOLDED everywhere else to one line: "Round 1 · 18 of 24 cards in ›".
+ *   EVERYWHERE ELSE: ONE LINE of 48px at most, on a phone too ("Live  Round 1 · 6 of 8 cards in  Open score entry ›"). The room
+ *   keeps its first screen for its own job; at 393px this is what takes the shell above a room's heading from about 273px to a
+ *   sixth of the screen (WA-28, part 1).
  *
- * THE ONE BUTTON is the dashboard's (`tournamentJob`, which its status card
- * presses). Here it is never a filled button: off the dashboard a quiet link,
- * on the screen where the job is done nothing at all, and refused it is a real
- * disabled button with the machine's refusal, word for word, beside it
- * (`aria-describedby`) and its way out.
+ * THE ONE PRESS is `NowPress` (`job.door`), once per page. Refused, it is a real button that does nothing with the machine's
+ * refusal word for word beside it (`aria-describedby`) and its way out.
  *
- * A CLIENT component for one reason: the console's LAYOUT draws it, and a
- * layout is not drawn again as an organizer moves between its screens — so the
- * screen it sits on is read here (`usePathname`). The track itself is the
- * server's. While it is shown, the rail and the journey card it replaces stand
- * aside (`lifecycle-stepper.css`): never a second rail beside the first.
+ * STATES ARE SAID IN SHAPE AND IN WORDS: a stop is Done, Now, To do, Optional, Not used or Locked (`STATE_WORD`). A Not used or
+ * Locked stop invites no change, so it is not a link; nor is a stop whose room is this screen. No stop is under 24px wide
+ * on a phone: groups wrap, never squeeze (`phaseSize`; the guarantee B189 asked for, held by `stepper-stops-at-320.test.tsx`).
+ *
+ * A CLIENT component for one reason: the console's LAYOUT draws it, and a layout is not drawn again as an organizer moves
+ * between its screens, so the screen it sits on is read here (`usePathname`). While it is shown the rail and the journey card it
+ * replaces stand aside (`lifecycle-stepper.css`): never a second rail beside the first.
  */
+export interface StepperPress {
+  /** An organizer may publish; staff may follow a link. */
+  mayPress: boolean;
+  /** The archive's sentence, or null. */
+  archived: string | null;
+  /** The new Home is shown, so the status card hands publishing to the Now. */
+  homeShown: boolean;
+  /** The publish dialog's facts, only while the job is publishing. */
+  publish: PublishDialog | null;
+  previewMode: ConsoleMode | null;
+}
+
+const NO_PRESS: StepperPress = { mayPress: true, archived: null, homeShown: false, publish: null, previewMode: null };
+
 export function LifecycleStepper({
   track,
   here: told,
   preview = false,
-  launchInShell = false,
+  press = NO_PRESS,
 }: {
   track: LifecycleTrack | null;
-  /** The screen it is drawn on — read from the router; given only by a test. */
+  /** The screen it is drawn on: read from the router; given only by a test. */
   here?: string;
   /** Drawn by `?stepper=1` while the switch is off: links keep the preview on. */
   preview?: boolean;
-  /**
-   * LAUNCH IS PRESSED IN THE SHELL (R10b): the console's layout draws it beside this stepper while Home is shown
-   * (`ShellLaunch`, `launchInShell`), so the stepper offers no second way to it, a link or a refused one. A page holds exactly one.
-   */
-  launchInShell?: boolean;
+  press?: StepperPress;
 }) {
   const path = usePathname();
   const why = useId();
@@ -65,112 +68,112 @@ export function LifecycleStepper({
   if (!track) return null;
   const here = told ?? path ?? "";
   const cur = track.steps[track.current];
-  const press = track.press;
-  const jobScreen = press.href.split("?")[0];
-  /** No action where the job is done, and none on the dashboard, whose status card holds the button. */
-  const offered = here !== "/dashboard" && here !== jobScreen && !(launchInShell && press.key === "launch");
-  const wayOut = press.wayOut && press.wayOut.href !== here ? press.wayOut : null;
+  const job = track.job;
+  const refused = !job.enabled;
+  const wayOut = job.wayOut && job.wayOut.href.split(/[?#]/)[0] !== here ? job.wayOut : null;
+  const drawn = nowPressDrawn({ door: job.door, here, homeShown: press.homeShown });
+  const nowPress = (variant: "primary" | "strip") => (
+    <NowPress job={job} variant={variant} here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} preview={preview} />
+  );
+  const complete = track.now === null;
+  // Launch is offered beside the job while it is not the job (publishing is the last stop; the machine allows it earlier).
+  const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
+  const offerHere = !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown);
+  const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} preview={preview} /> : null);
 
-  if (!stepperOpenOn(here, track.step)) {
-    // FOLDED: one line, 48px at most on a phone.
+  if (!stepperOpenOn(here)) {
+    // FOLDED: one line, 48px at most, on a phone too.
+    const context = complete ? "" : refused ? (job.refusal ?? job.text) : job.text || cur.label;
     return (
-      <section className="ls ls-folded" aria-label="Where this tournament is" data-state={cur.state}>
-        {/* The machine's chip, said here once (the tournament bar no longer repeats it). */}
-        <span className="ls-chip">{track.chip}</span>
-        {cur.state === "held" && (
+      <section className="ls ls-folded" aria-label="Where this tournament is" data-phase={track.phase} data-state={cur.state}>
+        <span className="ls-chip" data-phase={track.phase}>
+          {track.phase === "complete" && <Icon name="check" />} {track.phaseWord}
+        </span>
+        {refused && (
           <span className="ls-chip" data-state="held">
             {STATE_WORD.held}
           </span>
         )}
-        <span className="ls-line">{press.enabled && press.text ? press.text : cur.label}</span>
-        {offered && !press.enabled && wayOut && (
-          <Link href={keep(wayOut.href)} className="ls-link">
+        {context && <span className="ls-line">{context}</span>}
+        {refused && wayOut && (
+          <Link href={keep(wayOut.href)} className="ls-link ls-strip-press">
             {wayOut.says} <Icon name="caret-right" />
           </Link>
         )}
-        {offered && press.enabled && press.action && (
-          <Link href={keep(press.href)} className="ls-link">
-            {press.action} <Icon name="caret-right" />
-          </Link>
-        )}
+        {!refused && drawn && nowPress("strip")}
+        {offer("strip")}
       </section>
     );
   }
 
-  const collapse = here !== "/dashboard";
   return (
-    <section className="ls" aria-label="Where this tournament is" data-state={cur.state}>
+    <section className="ls" aria-label="Where this tournament is" data-phase={track.phase} data-state={cur.state}>
       <div className="ls-head">
-        <span className="ls-kick">{track.chip}</span>
-        <p className="ls-title">{trackCount(track)}</p>
-        {preview && <span className="ls-preview">Preview</span>}
+        <span className="ls-chip" data-phase={track.phase}>
+          {track.phase === "complete" && <Icon name="check" />} {track.phaseWord}
+        </span>
+        <p className="ls-title">{track.countWords}</p>
       </div>
 
+      {!complete && (
+        <div className="ls-now" data-state={refused ? "held" : cur.state}>
+          <p className="ls-now-kick">
+            {refused && <span className="ls-chip" data-state="held">{STATE_WORD.held}</span>} Now · {cur.label}
+          </p>
+          <p className="ls-now-text" id={why}>
+            {job.quiet && <Icon name="calendar-blank" />} {refused ? (job.refusal ?? job.text) : job.text}
+          </p>
+          {refused && drawn && press.mayPress && job.action && (
+            <span data-now-press="" data-act="publish" data-variant="primary">
+              <RefusedAction label={press.publish?.label ?? job.action} icon="paper-plane-tilt" reason={job.refusal ?? ""} wayOut={wayOut ? { says: wayOut.says, href: keep(wayOut.href) } : null} />
+            </span>
+          )}
+          {!refused && drawn && <div className="ls-now-act">{nowPress("primary")}</div>}
+          {offerHere && <div className="ls-now-act">{offer("primary")}</div>}
+        </div>
+      )}
+
       <ol className="ls-track">
-        {track.phases.map((phase) => (
-          <li key={phase.key} className="ls-phase" data-state={phase.state} style={{ flexGrow: stopsOf(phase, cur, collapse).length }}>
-            <span className="ls-phase-title">{phase.title}</span>
-            <ol className="ls-stops">
-              {stopsOf(phase, cur, collapse).map((s) => (
-                <li key={s.key} className="ls-stop" data-state={s.state} aria-current={s === cur ? "step" : undefined}>
-                  <Link href={keep(s.href)} className="ls-stop-link">
-                    <Dot state={s.state} />
-                    <span className="ls-stop-label">{s.label}</span>
-                    <span className="ls-stop-word">{STATE_WORD[s.state]}</span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
+        {track.groups.map((g) => (
+          <li key={g.key} className="ls-phase" data-group={g.key} data-state={groupState(g, track.now === null ? null : track.steps[track.now])} style={phaseSize(Math.max(1, g.steps.length))}>
+            <span className="ls-phase-title">{g.title}</span>
+            {g.steps.length === 0 ? (
+              <span className="ls-none" aria-hidden="true">
+                —
+              </span>
+            ) : (
+              <ol className="ls-stops">
+                {g.steps.map((s) => (
+                  <li key={s.key} className="ls-stop" data-state={s.state} aria-current={s === cur && !complete ? "step" : undefined}>
+                    <StopLabel step={s} here={here} keep={keep} className="ls-stop-link">
+                      <Dot state={s.state} />
+                      <span className="ls-stop-label">{s.label}</span>
+                      <span className="ls-stop-word">{STATE_WORD[s.state]}</span>
+                    </StopLabel>
+                  </li>
+                ))}
+              </ol>
+            )}
           </li>
         ))}
       </ol>
 
-      <div className="ls-focus" data-state={cur.state}>
-        <p className="ls-focus-head">
-          <span className="ls-chip" data-state={cur.state}>
-            {STATE_WORD[cur.state]}
-          </span>
-          <b>{cur.label}</b>
-        </p>
-        <p className="ls-reason" id={why}>
-          {cur.reason}
-        </p>
-        {offered && (
-          <div className="ls-press">
-            {!press.enabled ? (
-              <>
-                <button type="button" className="ls-press-off" disabled aria-describedby={why}>
-                  {press.action}
-                </button>
-                {wayOut && (
-                  <Link href={keep(wayOut.href)} className="ls-link">
-                    {wayOut.says} <Icon name="arrow-right" />
-                  </Link>
-                )}
-              </>
-            ) : press.action ? (
-              <Link href={keep(press.href)} className="ls-link">
-                {press.action} <Icon name="arrow-right" />
-              </Link>
-            ) : null}
-          </div>
-        )}
-      </div>
+      {track.lockLine && <p className="ls-lock">{track.lockLine}</p>}
 
       <details className="ls-every">
         <summary>Every step, with its reason</summary>
         <div className="ls-cols">
-          {track.phases.map((phase) => (
-            <div key={phase.key} className="ls-col">
-              <p className="ls-col-title">{phase.title}</p>
+          {track.groups.map((g) => (
+            <div key={g.key} className="ls-col">
+              <p className="ls-col-title">{g.title}</p>
               <ul className="ls-rows">
-                {phase.steps.map((s) => (
-                  <li key={s.key} className="ls-row" data-state={s.state} data-current={s === cur ? "" : undefined}>
+                {g.steps.map((s) => (
+                  <li key={s.key} className="ls-row" data-state={s.state} data-current={s === cur && !complete ? "" : undefined}>
                     <Dot state={s.state} />
                     <span className="ls-row-body">
-                      <Link href={keep(s.href)} className="ls-row-label">
+                      <StopLabel step={s} here={here} keep={keep} className="ls-row-label">
                         {s.label}
-                      </Link>{" "}
+                      </StopLabel>{" "}
                       <span className="ls-row-word">{STATE_WORD[s.state]}</span>
                       {s.reason && <span className="ls-row-reason">{s.reason}</span>}
                     </span>
@@ -186,19 +189,38 @@ export function LifecycleStepper({
 }
 
 /**
- * A phase's stops as the track draws them. Off the dashboard a finished phase is ONE tick (the panel,
- * 9 Nov), so the track stays short where it is not the screen's subject.
+ * A stop's name: a link to its room, except where a link would invite the wrong thing: a Not used or Locked stop (nothing to
+ * change), and the stop whose room is this screen (a link to itself).
  */
-export function stopsOf(phase: TrackPhase, cur: TrackStep, collapse: boolean): TrackStep[] {
-  if (!collapse || phase.state !== "done" || phase.steps.includes(cur)) return phase.steps;
-  return [{ key: `${phase.key}-all`, phase: phase.key, label: phase.title, href: phase.steps[0]?.href ?? "/dashboard", state: "done", reason: "", optional: false, roundId: null }];
+function StopLabel({ step, here, keep, className, children }: { step: TrackStep; here: string; keep: (p: string) => string; className: string; children: React.ReactNode }) {
+  const inert = step.state === "not-used" || step.state === "locked" || step.href.split(/[?#]/)[0] === here;
+  if (inert) return <span className={className}>{children}</span>;
+  return (
+    <Link href={keep(step.href)} className={className}>
+      {children}
+    </Link>
+  );
 }
 
-/** A stop's mark: ticked, ringed, flagged or dashed — the shape says it as well as the colour. */
+/** A group's own state, for its heading: where the Now is, else done when every stop is, else to do. */
+function groupState(g: TrackGroup, now: TrackStep | null): "now" | "done" | "todo" {
+  if (now && g.steps.includes(now)) return "now";
+  return g.steps.length > 0 && g.steps.every((s) => s.state === "done" || s.state === "not-used") ? "done" : "todo";
+}
+
+/**
+ * A group's share of the track: it grows with its stops, and `--n` lets the narrow bar give each stop at least 30px (a 24px
+ * target and its gap), so a group wraps to its own row instead of squeezing its stops (B189, WCAG 2.5.8).
+ */
+function phaseSize(n: number): CSSProperties {
+  return { flexGrow: n, ["--n" as string]: n };
+}
+
+/** A stop's mark: ticked, ringed, dashed, struck or fixed. The shape says it as well as the colour. */
 function Dot({ state }: { state: TrackState }) {
   return (
     <span className="ls-dot" data-state={state} aria-hidden="true">
-      {state === "done" ? <Icon name="check" /> : state === "held" ? "!" : null}
+      {state === "done" ? <Icon name="check" /> : null}
     </span>
   );
 }

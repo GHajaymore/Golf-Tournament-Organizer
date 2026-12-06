@@ -15,16 +15,14 @@ import { EventContextBar } from "@/components/EventContextBar";
 import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
-import { ShellLaunch } from "@/components/launch/ShellLaunch";
 import { launchShellFor } from "@/lib/services/launch-shell";
-import { launchBelongsToShell, launchInShell } from "@/lib/domain/launch-in-shell";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
-import { LIFECYCLE_STEPPER_ON, lifecycleTrack, stepperShown } from "@/lib/domain/lifecycle-track";
+import { LIFECYCLE_STEPPER_ON, playStepFor, stepperShown, trackFrom } from "@/lib/domain/lifecycle-track";
 import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
-import { openTournamentJob } from "@/lib/services/whats-next";
+import { eventNextFor } from "@/lib/services/event-next";
 import { navForRole, deniedScreenNames } from "@/lib/nav";
 import { lifecycleNav } from "@/lib/nav-lifecycle";
 import { loadEventState } from "@/lib/services/tournament";
@@ -91,7 +89,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // medal). Screens the tournament governs (leaderboard, score entry) are filtered out of the sidebar here rather than shown and
   // then bounced. One read of the rounds' types where there were three counts.
   const stageTypes = event ? (await prisma.stage.findMany({ where: { eventId: event.id }, select: { type: true } })).map((s) => s.type) : [];
-  const { hasKnockout, hasCup, isLeague } = navFlagsOf(stageTypes);
+  const { hasKnockout, hasCup, hasWeeks } = navFlagsOf(stageTypes);
   // Whether this person is also in the field, which decides whether the play
   // shell is offered. Most club tournaments are run by someone playing in them.
   const ownEntries = event ? (await myPlayerIds(event.id, session.email)).size : 0;
@@ -163,10 +161,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * layout is not drawn again as an organizer moves between its screens.
    */
   const asked = await headers();
-  const track =
-    event && roundState && told && stepperShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) })
-      ? lifecycleTrack(told.status, await openTournamentJob(event.id, roundState.today))
-      : null;
+  const trackWanted = stepperShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) });
+  /**
+   * WHAT IS NEXT, ASKED ONCE (navigation slice S2): `eventNext` (`domain/event-next.ts`) is the one answer, and both the track
+   * and Suspend play read it. It is read for the track (behind its switch) and for an event that is published or whose play is
+   * suspended, which is the only time Suspend play can be offered; a draft event pays nothing for it.
+   */
+  const mayBePlaying = told?.status.step === "live" || !!event?.playSuspendedAt;
+  const next = event && roundState && told && (trackWanted || mayBePlaying) ? await eventNextFor(event.id, roundState.today) : null;
+  const track = next && told && trackWanted ? trackFrom(next, told.status) : null;
+  // SUSPEND PLAY IS OFFERED ON THE DAY, NEVER WHILE UPCOMING (A6): the shell tells it the phase, so `play-status.ts` keeps its one rule.
+  const playStep = playStepFor(next);
   const boardRound = roundState?.boardStage ?? null;
   const roundName = boardRound
     ? roundNameFor(roundState!.playRounds, boardRound)
@@ -191,7 +196,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     hasTeamRound: teamRounds > 0,
     hasKnockout,
     hasCup,
-    isLeague,
+    hasWeeks,
     isPlayerToo: ownEntries > 0,
     isMatch: isMatch(event?.shape),
     /**
@@ -257,20 +262,27 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ? await archiveRefusalFor(session.eventId, session.viewRole === "player" ? "player" : "organizer")
     : null;
   const paymentDue = event ? await paymentDueNoticeFor(event.organizationId, session.userId) : null;
+  const previewMode = previewModeOf(asked.get("x-search") ?? "");
   /**
-   * LAUNCH, IN THE SHELL (R10b; Q2, the Tournament Director): while Home is shown, the Organizer presses Launch from the stepper's area
-   * on every set-up screen, and the dashboard's status card draws none (`launchHere`). The same action, the same machine's refusal
-   * and the same gate as the card's (`launchTournament`); the three lists in its dialog are read from the machine (`launchListsOf`).
-   * The stepper offers no second way to it while this is drawn.
+   * THE ONE NOW PRESS (S2; replaces the shell's Launch): `NowPress`, drawn inside the stepper, presses `job.door`. When the job is
+   * publishing, the Organizer's press opens the launch dialog in place, read from the machine as before (`launchShellFor`: the
+   * same action, refusal and gate as the card's `launchTournament`, the three lists from `launchListsOf`). Only an Organizer is
+   * handed the dialog; staff may follow a link; nobody may press on a read-only archive.
    */
-  const shellLaunch =
-    event && roundState && told && launchInShell({ shown: merges, viewRole: session.viewRole, step: told.status.step, nextAction: told.status.nextAction, archived: archived !== null || !!event.archivedAt })
+  // Offered whenever the machine's next action is Launch, the job or not (`LaunchOffer`): the shell has always offered it on every set-up screen.
+  const publishable = next?.launchOffered === true;
+  const archivedWords = archived ?? (event?.archivedAt ? "This event is archived and read-only." : null);
+  const publishDialog =
+    track && publishable && event && roundState && told && session.viewRole === "admin" && !archivedWords
       ? await launchShellFor({ event, state: roundState, told, settings: settingsOf(event) })
       : null;
-  // The stepper offers no Launch of its own to anybody while Home is shown: the Organizer has the shell's, an assistant none.
-  const launchHandedToShell =
-    !!told && launchBelongsToShell({ shown: merges, step: told.status.step, nextAction: told.status.nextAction, archived: archived !== null || !!event?.archivedAt });
-  const previewMode = previewModeOf(asked.get("x-search") ?? "");
+  const press = {
+    mayPress: session.viewRole !== "player",
+    archived: archivedWords,
+    homeShown: merges.has("home"),
+    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
+    previewMode,
+  };
 
   return (
     <CurrencyProvider currency={fmt.currency} locale={fmt.locale}>
@@ -360,10 +372,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               {paymentDue} <Link href="/organization#plan">Go to Your plan</Link>
             </p>
           )}
-          <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={told?.status.step ?? null} event={event} />
+          <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={playStep} event={event} />
           {casualShell && <BackToTheRound />}
-          {track && <LifecycleStepperLazy track={track} preview={!LIFECYCLE_STEPPER_ON} launchInShell={launchHandedToShell} />}
-          {shellLaunch && <ShellLaunch {...shellLaunch} previewMode={previewMode} />}
+          {track && <LifecycleStepperLazy track={track} preview={!LIFECYCLE_STEPPER_ON} press={press} />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}
           {event && event.organization.timeZone === "" && session.role === "admin" && <ClubClockAdopter />}

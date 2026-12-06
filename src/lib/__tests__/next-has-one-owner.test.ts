@@ -41,11 +41,10 @@ export function readsOf(source: string): Kind[] {
 const LEGACY_NEXT_READERS: Record<string, string> = {
   "src/app/(app)/dashboard/page.tsx": "S6",
   "src/app/(app)/foursomes/page.tsx": "S4",
-  "src/app/(app)/layout.tsx": "S2",
   "src/app/(app)/reports/page.tsx": "S5",
   "src/components/LifecycleBar.tsx": "S6",
   "src/components/launch/LaunchConfirm.tsx": "S4",
-  "src/lib/services/launch-shell.ts": "S2",
+  "src/lib/services/launch-shell.ts": "S4",
   "src/lib/services/whats-next.ts": "S6",
 };
 
@@ -91,7 +90,8 @@ describe("what is next has one owner", () => {
 
   it("CONTROL: the sweep sees the known readers on today's code, so a sweep that finds nothing is red", () => {
     expect(found.size).toBeGreaterThanOrEqual(Object.keys(LEGACY_NEXT_READERS).length);
-    expect(found.get("src/app/(app)/layout.tsx")).toContain("jobCall");
+    expect(found.get("src/lib/services/launch-shell.ts")).toBeDefined();
+    expect(found.has("src/app/(app)/layout.tsx"), "S2: the layout reads eventNext only").toBe(false);
     expect(found.get("src/components/LifecycleBar.tsx")).toContain("nextAction");
     expect(found.get("src/components/launch/LaunchConfirm.tsx")).toContain("actWords");
   });

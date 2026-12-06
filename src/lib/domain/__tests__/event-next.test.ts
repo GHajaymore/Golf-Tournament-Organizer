@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, stopFamilyOf, type EventNext } from "../event-next";
 import { tournamentStatus } from "../tournament-status";
-import { FAMILIES, FAMILY_FIXTURES } from "./tournament-facts-fixtures";
+import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
 import { ALL_CELLS, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
 
 /**
@@ -201,6 +201,22 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
     expect(owed.job.action).toBe("Publish the tee sheet");
   });
 
+  it("a launched event whose sheet is not out has its Now on the ROUND, not on Tee times (the stepper and menu spec words, S2)", () => {
+    const c = cellOf("stroke", "upcoming")!;
+    const status = {
+      ...c.status,
+      rounds: c.status.rounds.map((r, i) => (i === 0 ? { ...r, needs: [{ key: "teeSheet" as const, missing: "has no tee times", consequence: "players cannot see when they start", holds: false, fix: "tee-sheet" as const }] } : r)),
+    };
+    const n = eventNext({ status, facts: { ...c.next, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
+    // After Publish the draw stop reads Not used (a sheet owed alone), so the Now cannot sit on it: it sits on the round the job names.
+    expect(stop(n, "setup-draw").state).toBe("not-used");
+    expect(n.job.key).toBe("tee-sheet");
+    expect(n.job.door).toEqual({ kind: "go", href: "/foursomes" });
+    expect(n.stops[n.now!].key).toBe(`round-${c.next.rounds[0].id}`);
+    expect(n.stops[n.now!].state).toBe("now");
+    expect(stop(n, "setup-draw").state).not.toBe("now");
+  });
+
   it("between rounds is not Live either, and Suspend play is not offered", () => {
     for (const fam of ["stroke", "teamCup", "league"] as const) {
       const { n } = at(fam, "between-rounds");
@@ -347,5 +363,48 @@ describe("the finish: Make results final -> Winners & money -> Complete (WA-10)"
     expect(live.lockLine).toMatch(/^Fixed: .*· Open: .*prizes until results are final/);
     expect(live.lockLine).not.toMatch(/Setup locked/);
     expect(at("stroke", "setting-up").n.lockLine).toBe("");
+  });
+});
+
+describe("what a round under way waits for is closing-words' one answer (B139)", () => {
+  const underWay = (family: "knockout" | "flightedKnockout" | "stroke") => {
+    const base = launched(FAMILY_FIXTURES[family]());
+    const tf = { ...base, rounds: base.rounds.map((r) => ({ ...r, hasResult: true, closed: false })) };
+    const cell = cellOf("knockout", "ready")!;
+    return eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, rounds: tf.rounds.map((r) => ({ id: r.id, day: "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: true })) }, today: TODAY, day })!;
+  };
+  it("a knockout round says it closes when the last match is finished, never a card", () => {
+    for (const family of ["knockout", "flightedKnockout"] as const) {
+      const round = underWay(family).stops.find((s) => s.group === "play")!;
+      expect(round.reason, family).toMatch(/Close .+ when the last match is finished\.$/);
+      expect(round.reason).not.toContain("card");
+    }
+  });
+  it("a card round says it closes when the last card is in", () => {
+    expect(underWay("stroke").stops.find((s) => s.group === "play")!.reason).toMatch(/Close .+ when the last card is in\.$/);
+  });
+});
+
+describe("a flighted knockout that has launched shows Set up done, with THREE flights (bracketDraws)", () => {
+  const facts = FAMILY_FIXTURES.flightedKnockout();
+  const cell = cellOf("knockout", "ready")!;
+  const read = (tf: typeof facts) => eventNext({ status: tournamentStatus(tf), facts: cell.next, today: TODAY, day })!;
+  it("three draws, launched: the Flights stop is done and no Set up stop is to do", () => {
+    expect(facts.knockout!.draws).toHaveLength(3);
+    const n = read(launched(facts));
+    expect(stop(n, "setup-flights").state).toBe("done");
+    expect(n.stops.filter((s) => s.group === "setup" && s.required && s.state !== "done")).toEqual([]);
+  });
+  it("CONTROL: before launch, with no flights made, the Flights stop is still to do", () => {
+    expect(stop(read(facts), "setup-flights").state).not.toBe("done");
+  });
+});
+
+describe("Launch is offered whenever the machine offers it, the job or not", () => {
+  it("a draft with an earlier job still offers it; a published event does not", () => {
+    const draft = cellOf("stroke", "setting-up")!;
+    expect(eventNext({ status: draft.status, facts: draft.next, today: TODAY, day })!.launchOffered).toBe(true);
+    const live = cellOf("stroke", "live")!;
+    expect(eventNext({ status: live.status, facts: live.next, today: TODAY, day })!.launchOffered).toBe(false);
   });
 });

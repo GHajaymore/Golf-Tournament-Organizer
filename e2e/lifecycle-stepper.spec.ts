@@ -80,14 +80,16 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
 
     // SETTING UP: Launch, on the Launch stop.
     let d = await dashboard(page);
-    await expect(d.current).toContainText("Launch");
+    // S2: the Now is the first stop not done (the tee sheet); Launch is offered beside it, below.
+    await expect(d.current).toContainText("Tee sheet");
     await expect(d.stepper).toContainText(/Set up · \d+ of \d+ done/);
     await expect(page.getByRole("button", { name: "Launch tournament" })).toBeVisible();
 
     // LAUNCHED, BEFORE THE FIRST TEE: publish the tee sheet — a link, on the Tee times stop.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     d = await dashboard(page);
-    await expect(d.current).toContainText("Tee sheet");
+    // S2 (docs/navigation.md, "Upcoming"): the owed sheet is the ROUND's job, and Tee times & draw reads Not used once published.
+    await expect(d.current).toContainText("Round 1");
     await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes?stepper=1");
     await noCompleteButMore(page);
 
