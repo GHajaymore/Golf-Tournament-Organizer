@@ -2176,33 +2176,6 @@ describe("a nine-hole round keeps the committee's tees when its nine changes, on
   });
 });
 
-/**
- * EVERY TOURNAMENT SETTING, AGAINST EVERY OTHER ONE.
- *
- * Seven independent choices a club makes — who sees the board, which tees,
- * who keeps the card, when, who approves, who attests, how players get in —
- * and until now the sweep touched none of them. They were each tested alone,
- * which is exactly the shape the 2026-08-12 audit warned about: ~80 defects
- * against 1400 passing tests, almost none in a function that was individually
- * wrong.
- *
- * 3 x 4 x 2 x 2 x 2 x 3 x 3 = 864 combinations, times three roles. Enumerated
- * rather than sampled, because the whole point is the corner nobody thought of.
- *
- * INVARIANTS, not features. What a particular combination should DO is a
- * product decision that will change; what must never happen is not:
- *
- *  - a player may never out-rank staff on any question;
- *  - a door that is shut for entering scores may not be open for saving half
- *    of one;
- *  - "public" must mean public to everybody, not merely to signed-in people;
- *  - and a setting nobody recognises must fail CLOSED.
- *
- * That last one is the security-shaped case. Settings arrive from a database
- * column and a form, so "staaf" or "" or a value from a future version will
- * reach these functions eventually. A guard that opens on an unknown value is
- * a guard that opens on a typo.
- */
 describe("the default tee, with no tournament tee chosen, on every field size (WA-3)", () => {
   // Position order (Open, Blue, Green) is NOT name order (Blue, Green, Open): the shape a directory import has.
   const SETS = [
@@ -2241,6 +2214,33 @@ describe("the default tee, with no tournament tee chosen, on every field size (W
   }
 });
 
+/**
+ * EVERY TOURNAMENT SETTING, AGAINST EVERY OTHER ONE.
+ *
+ * Seven independent choices a club makes — who sees the board, which tees,
+ * who keeps the card, when, who approves, who attests, how players get in —
+ * and until now the sweep touched none of them. They were each tested alone,
+ * which is exactly the shape the 2026-08-12 audit warned about: ~80 defects
+ * against 1400 passing tests, almost none in a function that was individually
+ * wrong.
+ *
+ * 3 x 4 x 2 x 2 x 2 x 3 x 3 = 864 combinations, times three roles. Enumerated
+ * rather than sampled, because the whole point is the corner nobody thought of.
+ *
+ * INVARIANTS, not features. What a particular combination should DO is a
+ * product decision that will change; what must never happen is not:
+ *
+ *  - a player may never out-rank staff on any question;
+ *  - a door that is shut for entering scores may not be open for saving half
+ *    of one;
+ *  - "public" must mean public to everybody, not merely to signed-in people;
+ *  - and a setting nobody recognises must fail CLOSED.
+ *
+ * That last one is the security-shaped case. Settings arrive from a database
+ * column and a form, so "staaf" or "" or a value from a future version will
+ * reach these functions eventually. A guard that opens on an unknown value is
+ * a guard that opens on a typo.
+ */
 describe("every tournament setting, against every other", () => {
   const ROLES: Role[] = ["admin", "assistant", "player"];
 
