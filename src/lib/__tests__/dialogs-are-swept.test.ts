@@ -97,6 +97,8 @@ describe("every dialog is accounted for", () => {
       // The redesign's one-thing-open panel (2026-10-30). Its geometry is in
       // `e2e/dialog.spec.ts` ("the round's side panel", Rounds & formats' timeline).
       { file: "SidePanel.tsx", modal: true, announced: true },
+      // TourneyHQ's code, opened by the glyph beside its name (2026-12-06). Its geometry is in `e2e/dialog.spec.ts`.
+      { file: "TourneyHQCodeButton.tsx", modal: true, announced: true },
     ]);
   });
 

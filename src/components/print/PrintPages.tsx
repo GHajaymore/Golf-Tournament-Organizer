@@ -4,7 +4,7 @@ import type React from "react";
 import { PrintStamp } from "./PrintStamp";
 import { QrLogoMark } from "../QrLogoMark";
 import { BrandMark } from "../BrandMark";
-import { showsWordmark } from "@/lib/qr";
+import { showsWordmark, CODE_CARD_MM } from "@/lib/qr";
 import { holeNumber, startHoleNumber } from "@/lib/domain/hole-number";
 import { indexFigure } from "@/lib/domain/handicap-label";
 import {
@@ -357,18 +357,35 @@ function Scorecard({ p, kit, card, foot }: { p: ScorecardPage; kit: PrintKit; ca
       </div>
     </div>
   ) : null;
+  /** TourneyHQ's own code, bottom LEFT, mirroring the round's at the right (2026-12-06); 15 mm, no name under it. */
+  const tq = kit.homeCode ? (
+    <svg
+      className="pk-tqcode"
+      viewBox={`0 0 ${kit.homeCode.size} ${kit.homeCode.size}`}
+      role="img"
+      aria-label="QR code: opens TourneyHQ's home page"
+      shapeRendering="crispEdges"
+      data-tourneyhq-code=""
+    >
+      <rect width={kit.homeCode.size} height={kit.homeCode.size} fill="#fff" />
+      <path d={kit.homeCode.d} fill="#000" />
+      {kit.homeCode.logo && <QrLogoMark logo={kit.homeCode.logo} />}
+    </svg>
+  ) : null;
+  const safe = `pk-safe${p.code ? " pk-hasqr" : ""}${tq ? " pk-hastq" : ""}`;
   if (!fold) {
     return (
-      <div className={p.code ? "pk-safe pk-hasqr" : "pk-safe"}>
+      <div className={safe}>
         {head}
         {panel(panels[0], true)}
         {foot}
         {corner}
+        {tq}
       </div>
     );
   }
   return (
-    <div className={p.code ? "pk-safe pk-hasqr" : "pk-safe"}>
+    <div className={safe}>
       <div className="pk-panel">
         {head}
         {panel(panels[0], false)}
@@ -380,6 +397,7 @@ function Scorecard({ p, kit, card, foot }: { p: ScorecardPage; kit: PrintKit; ca
         {foot}
       </div>
       {corner}
+      {tq}
     </div>
   );
 }
@@ -894,6 +912,11 @@ const PAPER_RULES = `
    the 0.8 mm the grid keeps above itself is given back on a card that has the corner. */
 .pk-hasqr .pk-grid { margin-top: 0; }
 .pk-hasqr .pk-sigs, .pk-hasqr .pk-note, .pk-hasqr .pk-foot { margin-right: 23mm; }
+/* TourneyHQ's own code (2026-12-06): 15 mm at the bottom LEFT, mirroring the round's. Sigs, note and foot leave 18 mm (15 + the same 3 mm gap)
+   and the foot reads code, "Scored live with TourneyHQ", then the stamp: the line sits beside the code it names. The foot stays 3.8 mm. */
+.pk-tqcode { position: absolute; left: 0; bottom: 0; width: ${CODE_CARD_MM}mm; height: ${CODE_CARD_MM}mm; display: block; }
+.pk-hastq .pk-sigs, .pk-hastq .pk-note, .pk-hastq .pk-foot { margin-left: 18mm; }
+.pk-hastq .pk-foot { flex-direction: row-reverse; }
 .pk-cardcode { position: absolute; right: 0; bottom: 0; width: 20mm; display: flex; flex-direction: column; align-items: center; }
 .pk-cardcode-text { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 7pt; font-weight: 700; line-height: 1.4; white-space: nowrap; }
 .pk-code { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 40pt; font-weight: 700; line-height: 1.35; letter-spacing: 0.02em; white-space: nowrap; margin-top: 0.5mm; }

@@ -276,6 +276,10 @@ describe("colour comes from the theme, not from the component", () => {
     // The mark in the centre of a printed QR (2026-11-05): ink on a white square, for paper, and passed
     // to `<Logo>` as explicit colours because the print-kit test rasterises the SVG with no stylesheet.
     "src/components/QrLogoMark.tsx",
+    // The glyph beside TourneyHQ's name opens a real code (2026-12-06): a scannable code is ink on white whatever the theme.
+    "src/components/TourneyHQCodeButton.tsx",
+    // The share cards' code (2026-12-06): dark modules on a white tile, drawn by Satori, which has no stylesheet.
+    "src/components/share-card-code.tsx",
   ];
 
   it("has no hard-coded hex colours outside the places that own one", () => {

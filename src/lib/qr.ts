@@ -38,6 +38,24 @@ export function showsWordmark(mm: number): boolean {
   return mm >= QR_WORDMARK_MIN_MM;
 }
 
+/**
+ * THE SIZES OF THE "POWERED BY TOURNEYHQ" CODE (2026-12-06), one constant each.
+ *
+ * Measured (UI/UX Lead's table): a phone camera needs about 3 camera pixels to a module on screen and about
+ * 0.36 mm on paper. A code that carries the mark is version 4: 33 modules plus the 4-module quiet zone each side
+ * is 41, so 240 px gives 5.85 px a module, 150 px of a 1200 px card gives 3.66, and 15 mm gives 0.366 mm.
+ * The header's own glyph (the logo's 19 px) is 0.46 px a module and does not scan: it is a button, never a code.
+ */
+/** The sheet the header button opens. */
+export const CODE_SHEET_PX = 240;
+/** A share card, on a canvas 1200 px wide. */
+export const CODE_SHARE_PX = 150;
+/** On paper, the printed card's foot. Under `QR_WORDMARK_MIN_MM`, so no name is printed under it. */
+export const CODE_CARD_MM = 15;
+/** The least module a phone reads: on a screen (CSS px), and on paper (mm). */
+export const CODE_MIN_MODULE_PX = 2.34;
+export const CODE_MIN_MODULE_MM = 0.36;
+
 /** The modules of `text` as rows of dark (true) and light (false). */
 export function qrModules(encode: QrEncoder, text: string, opts: { logo?: boolean } = {}): boolean[][] {
   // M: a sign in a cart gets scuffed and rained on, and M survives about 15%

@@ -6,6 +6,8 @@ import { resultsCard, rowsForBoardKind, type BoardForCard } from "@/lib/domain/r
 import { cupBoard } from "@/lib/services/cup";
 import { Logo, LOGO_SIZE } from "@/components/Logo";
 import { SHARE_CARD } from "@/lib/themes";
+import { ShareCode, shareCodeDrawing } from "@/components/share-card-code";
+import { shareCodeLayout } from "@/lib/domain/share-card-layout";
 
 /**
  * The picture that unfurls when somebody shares a leaderboard link.
@@ -126,6 +128,10 @@ export default async function Image({ params }: { params: Promise<{ token: strin
     );
   }
 
+  // TourneyHQ's code, in a column beside the rows (2026-12-06): bottom-aligned, so it ends level with the last row.
+  const codeDrawing = await shareCodeDrawing();
+  const layout = shareCodeLayout(card.rows.length);
+
   return new ImageResponse(
     (
       <div
@@ -172,8 +178,9 @@ export default async function Image({ params }: { params: Promise<{ token: strin
           ) : null}
         </div>
 
-        {/* The standings */}
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 22, flexGrow: 1 }}>
+        {/* The standings, and TourneyHQ's code beside them */}
+        <div style={{ display: "flex", flexDirection: "row", gap: 32, marginTop: layout.marginTop, minHeight: layout.minHeight, flexGrow: 1 }}>
+        <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
           {card.rows.map((r, i) => (
             <div
               key={r.rank + r.name}
@@ -218,6 +225,14 @@ export default async function Image({ params }: { params: Promise<{ token: strin
               {card.note || "No scores in yet — the board goes live as cards come in."}
             </div>
           ) : null}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", alignSelf: "flex-end", gap: 8, width: 150, flex: "none" }}>
+          <ShareCode drawing={codeDrawing} />
+          {layout.caption ? (
+            /* DRAFT caption, for the UX Writer: 14 characters at most. */
+            <div style={{ display: "flex", color: MUTED, fontSize: 20 }}>Get TourneyHQ</div>
+          ) : null}
+        </div>
         </div>
 
         {/* Footer: whose product this is, and how much field is not shown */}

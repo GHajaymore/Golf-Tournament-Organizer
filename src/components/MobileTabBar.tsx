@@ -80,7 +80,7 @@ export function MobileTabBar({ sections, name, role, viewRole, initials, brand, 
               }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 9, fontFamily: "var(--font-heading)", fontWeight: 500, fontSize: 16 }}>
-                <OrgBrand brand={brand} size={LOGO_SIZE.sm} />
+                <OrgBrand brand={brand} size={LOGO_SIZE.sm} code={false} />
               </span>
               <button type="button" className="btn btn-icon" onClick={() => setOpen(false)} aria-label="Close menu">
                 <Icon name="x" />

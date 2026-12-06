@@ -6,7 +6,8 @@ import type { NavSection } from "@/lib/nav";
 import { signOutAction, setPreviewAction } from "@/app/actions/auth";
 import { releaseThisDevicesPush } from "@/lib/push-client";
 import { LOGO_SIZE } from "@/components/Logo";
-import { OrgBrand, type Brand } from "@/components/OrgBrand";
+import { OrgBrand, codeShows, type Brand } from "@/components/OrgBrand";
+import { TourneyHQCodeButton } from "@/components/TourneyHQCodeButton";
 import { Icon } from "./Icon";
 import { NavSections } from "./NavSections";
 import { roleName } from "@/lib/roles";
@@ -96,7 +97,9 @@ export function Sidebar({ sections, name, role, viewRole, initials, brand, organ
             "tiny" (Ajay). One lockup for every club: TourneyHQ first with its
             tagline — the sidebar is the one header with room for it — and the
             club beneath, unless a white-label club has uploaded its own logo. */}
-        <OrgBrand brand={brand} size={LOGO_SIZE.md} tagline />
+        {/* No code button on the organizer's own console, on any plan (Ajay, 2026-12-06): it is for people who do not use TourneyHQ yet.
+            The foot says "Powered by TourneyHQ" in quiet words instead, and that opens the same sheet. */}
+        <OrgBrand brand={brand} size={LOGO_SIZE.md} tagline code={false} />
       </div>
 
       {/* The only band that scrolls. min-height:0 is what allows it to. */}
@@ -203,6 +206,7 @@ export function Sidebar({ sections, name, role, viewRole, initials, brand, organ
             <Icon name="sign-out" />
           </button>
         </div>
+        {codeShows(brand) && <TourneyHQCodeButton line />}
       </div>
     </aside>
   );
