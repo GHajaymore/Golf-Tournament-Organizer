@@ -37,6 +37,7 @@ import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
 import { teesInPlayFor } from "./handicaps";
 import { unratedTeesFact, hasTypedCard } from "../domain/launch-check";
+import { teesUnchosenFact } from "../domain/setup-flow";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
 import { loadEventState, settingsOf } from "./tournament";
@@ -327,6 +328,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           teeSheetPublished: true,
           closedAt: true,
           thirdPlace: true,
+          teeId: true,
         },
       }),
       prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed" }, _count: true }),
@@ -388,6 +390,26 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           tees: p?.tees ?? [],
           fixedCourse: !!p?.hasCourse && !p?.open,
           typedCard: !p?.hasCourse && !p?.open && typed,
+        }),
+      ] as const;
+    }),
+  );
+  /**
+   * THE TEES WERE NEVER CHOSEN (GP-2): a fixed course with tees, played off a handicap, where the event names no tees,
+   * no round names its own, and the policy is not one that chooses per flight or per player. The field is then scored off
+   * the first set by position, silently. `teesUnchosenFact` is the one rule.
+   */
+  const teesUnchosenOf = new Map(
+    needTees.map((e) => {
+      const p = inPlay.get(e.id);
+      return [
+        e.id,
+        teesUnchosenFact({
+          fixedCourse: !!p?.hasCourse && !p?.open,
+          teesOnCourse: p?.tees.length ?? 0,
+          eventTeeId: e.defaultTeeId,
+          roundTeeIds: (stagesOf.get(e.id) ?? []).map((s) => s.teeId),
+          teePolicy: e.teePolicy,
         }),
       ] as const;
     }),
@@ -476,6 +498,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         teams: { needed: stages.some((s) => TEAM_FORMAT_NAMES.includes(s.format)), sides: sidesIn(id), unsided: unsidedIn(id) },
         cup: hasCup ? { flights: groups, unplaced } : null,
         rounds,
+        teesUnchosen: teesUnchosenOf.get(id) ?? false,
         missingCards: missing.get(id) ?? [],
         unratedTees: unratedOf.get(id) ?? null,
         needsStrokes: needsStrokesFact(strokesOf.get(id) ?? []),

@@ -185,6 +185,11 @@ export interface SetupFacts {
    */
   unratedTees?: UnratedTees | null;
   /**
+   * Nobody chose the tees (`teesUnchosenFact`, GP-2): the field is scored off the first set by position. Optional, false
+   * when absent; `tournament-facts.ts` builds it.
+   */
+  teesUnchosen?: boolean;
+  /**
    * The bracket is the tournament's first round, so the whole field is drawn
    * and there is nothing for flights to decide. See the `grouping` step.
    */
@@ -348,6 +353,22 @@ function roundOwesCourse(f: SetupFacts): boolean {
   return (f.missingCards ?? []).some((c) => !c.course);
 }
 
+/**
+ * THE ONE RULE FOR "THE TEES WERE NEVER CHOSEN" (GP-2). True only where tees can be chosen (a fixed course that has some)
+ * and nobody has: no event tees, no round tees, and a policy that does not choose per flight.
+ */
+export function teesUnchosenFact(a: {
+  fixedCourse: boolean;
+  teesOnCourse: number;
+  eventTeeId: string | null;
+  roundTeeIds: readonly (string | null)[];
+  teePolicy: string;
+}): boolean {
+  if (!a.fixedCourse || a.teesOnCourse === 0) return false;
+  if (a.teePolicy === "flight") return false;
+  return a.eventTeeId == null && a.roundTeeIds.every((id) => id == null);
+}
+
 /** The order, and the test for each step. Labels arrive from the nav. */
 const STEPS: ReadonlyArray<{
   key: string;
@@ -365,9 +386,11 @@ const STEPS: ReadonlyArray<{
     missing: (f) =>
       !f.named
         ? "It still needs a name."
-        : f.dated || f.venued
+        : roundOwesCourse(f)
           ? "Add the course it is played on."
-          : "Say where it is played, or what day.",
+          : f.teesUnchosen
+            ? "Choose the tees it is played from."
+            : "Say where it is played, or what day.",
     /**
      * A name, and EITHER a date OR a venue — not both.
      *
@@ -382,7 +405,7 @@ const STEPS: ReadonlyArray<{
      * neither is a name and nothing else, and there is nothing downstream that
      * can be decided about it.
      */
-    done: (f) => f.named && (f.dated || f.venued) && !roundOwesCourse(f),
+    done: (f) => f.named && (f.dated || f.venued) && !roundOwesCourse(f) && !f.teesUnchosen,
   },
   {
     key: "stages",
