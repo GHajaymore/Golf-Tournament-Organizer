@@ -18,6 +18,8 @@
  * an organizer can eyeball against the card in their hand.
  */
 
+import { blankParHoles } from "./blank-par";
+
 export interface ParsedCardRow {
   /** The values found, in hole order. */
   values: number[];
@@ -158,10 +160,29 @@ export function validateCard(
   };
 
   // ── Pars ──────────────────────────────────────────────────────────────
+  // A hole with no par is refused by name, before any range check: par is
+  // printed on every card, so it is never stored as 0 and never made up.
+  // A short row cannot say WHICH hole is missing (that is the length message's job),
+  // and an empty row is one problem, not eighteen.
+  if (pars.length === 0) {
+    problems.push({
+      row: "pars",
+      message: "The par row is empty. Par is printed on every card, so type it in — it is never filled in for you.",
+      holes: Array.from({ length: holes }, (_, i) => i + 1),
+    });
+  }
+  const blankPars = pars.length === holes ? blankParHoles(pars, holes) : [];
+  for (const hole of blankPars) {
+    problems.push({
+      row: "pars",
+      message: `Hole ${hole} has no par. Par is printed on every card, so type it in — it is never filled in for you.`,
+      holes: [hole],
+    });
+  }
   if (!lengthProblem("pars", pars)) {
     const odd = pars
       .map((p, i) => (p >= 3 && p <= 6 ? -1 : i + 1))
-      .filter((h) => h > 0);
+      .filter((h) => h > 0 && !blankPars.includes(h));
     if (odd.length) {
       problems.push({
         row: "pars",

@@ -70,9 +70,16 @@ describe("an inline server action says who may call it", () => {
     expect(silent, "an inline `\"use server\"` with no session or access check in its body").toEqual([]);
   });
 
-  it("CONTROL: the sweep reads every directory, and sees the inline action it knows of", () => {
+  it("CONTROL: the sweep reads every directory, and its detector finds an inline action in a source it is given", () => {
+    // No page holds an inline action now (openTournament moved into actions/auth.ts), so the detector is shown
+    // one in a fixture string: the same function the sweep runs over every file under src.
     expect(sourceFiles(SRC).length).toBeGreaterThan(500);
-    expect(ALL.map((a) => a.file)).toContain("src/app/(player)/me/events/page.tsx");
+    const found = inlineActionsIn(
+      "src/app/(player)/fixture/page.tsx",
+      ["export default function P() {", "  async function go() {", '    "use server";', "    await requireSession();", "  }", "}"].join("\n"),
+    );
+    expect(found.map((a) => a.file)).toEqual(["src/app/(player)/fixture/page.tsx"]);
+    expect(found[0].body).toContain("requireSession(");
   });
 
   it("CONTROL: an inline action with no check is seen, and one that calls an action is not", () => {

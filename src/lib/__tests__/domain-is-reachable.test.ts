@@ -185,6 +185,8 @@ const KNOWN_DEAD: string[] = [
   // holds every control to exactly one part and one screen; the pages ask the booleans that answer it (`prizeTableHalf`,
   // `fieldGamesHome`). It is the audit of the answer, not a caller of it, so it stays here.
   "lib/domain/money-parts.ts:moneyScreenOf",
+  // S2 (6 Dec 2026): read by scripts/count-blank-par-cards.ts, the read-only count of stored cards with a blank par; no screen asks it.
+  "lib/domain/blank-par.ts:storedParsAreBlank",
   "lib/domain/attest.ts:enterableBy",
   "lib/domain/bracket.ts:pickQualifiers",
   "lib/domain/bracket.ts:splitBrackets",
@@ -202,6 +204,8 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/match-tiebreak.ts:defaultCountback",
   "lib/domain/messaging.ts:canStartThreadIn",
   "lib/domain/money-rules-version.ts:moneyRulesFingerprint",
+  // pointsProblem — part 1 of D7; part 2 (the saveScoring call, held by the PRs on tournament.ts) removes this line, by 20 Dec
+  "lib/domain/points-problem.ts:pointsProblem",
   "lib/domain/quick-match.ts:matchNeedsCard",
   "lib/domain/round-expiry.ts:isExpired",
   "lib/domain/score-import.ts:isNetShape",
