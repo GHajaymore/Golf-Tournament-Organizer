@@ -1,8 +1,8 @@
 import "server-only";
 import { lookup as dnsLookup } from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
-import { request } from "node:https";
-import { BlockList, isIP, type LookupFunction } from "node:net";
+import { request, type RequestOptions } from "node:https";
+import { BlockList, isIP } from "node:net";
 import { isDataUrl, dataUrlProblem } from "@/lib/domain/logo-upload";
 
 /**
@@ -166,7 +166,7 @@ type Vetted =
 /**
  * Resolve a host and judge EVERY address it gives: one private address among
  * public ones is a refusal, because the connection may pick any of them. The
- * addresses returned are the ones the fetch is then pinned to (`pinnedLookup`),
+ * addresses returned are the ones the fetch then connects to (`pinnedRequestOptions`),
  * so a name that answers public now and private a moment later (DNS rebinding)
  * cannot swap the address between this check and the connection.
  */
@@ -190,28 +190,6 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/**
- * The `lookup` a connection is given: it answers with the addresses already
- * vetted and never asks DNS again, whatever name it is asked about. TLS still
- * checks the certificate against the URL's own name (SNI and the identity
- * check use the hostname, not the address), so pinning changes where we
- * connect, never whom we trust.
- */
-export function pinnedLookup(addresses: readonly LookupAddress[]): LookupFunction {
-  return (_hostname, options, callback) => {
-    const want = options.family === 4 || options.family === "IPv4" ? 4 : options.family === 6 || options.family === "IPv6" ? 6 : 0;
-    const usable = addresses.filter((a) => want === 0 || a.family === want);
-    if (usable.length === 0) {
-      const err: NodeJS.ErrnoException = new Error("no vetted address for that family");
-      err.code = "ENOTFOUND";
-      callback(err, "", undefined);
-      return;
-    }
-    if (options.all) callback(null, usable.map((a) => ({ address: a.address, family: a.family })));
-    else callback(null, usable[0].address, usable[0].family);
-  };
-}
-
 /** What one hop answers: the status and the headers we read, never the body. */
 export interface HopAnswer {
   status: number;
@@ -222,27 +200,75 @@ export interface HopAnswer {
 export type FetchPinned = (url: URL, addresses: readonly LookupAddress[], signal: AbortSignal) => Promise<HopAnswer>;
 
 /**
- * `node:https` rather than the global `fetch`, because Node's fetch takes no
- * `lookup`: pinning it would need undici's Agent, which is not a dependency of
- * this app. `https.request` takes `lookup` in core, and `agent: false` keeps
- * a pooled socket from an earlier request out of it.
+ * The order the vetted addresses are tried in: IPv4 first, because a server
+ * without IPv6 egress would otherwise spend the whole timeout on an address
+ * it cannot reach. Within a family, the order DNS gave.
  */
-export const fetchPinned: FetchPinned = (url, addresses, signal) =>
-  new Promise<HopAnswer>((resolve, reject) => {
+export function connectOrder(addresses: readonly LookupAddress[]): LookupAddress[] {
+  return [...addresses.filter((a) => a.family === 4), ...addresses.filter((a) => a.family !== 4)];
+}
+
+/**
+ * The options for ONE connection to ONE vetted address.
+ *
+ * The socket is opened to the address itself (`host` is the IP the check
+ * judged), so nothing asks DNS again between the check and the connection and
+ * a name that rebinds to a private address cannot move it. The URL's NAME
+ * travels only where a name belongs: the `Host` header, and `servername`,
+ * which is both the TLS SNI and the name the certificate is checked against
+ * (Node's TLS verifies `servername` before `host`). So connecting by address
+ * changes where we connect, never whom we trust.
+ *
+ * No URL object is handed to `request`: the destination is this address and
+ * port, and the user's URL contributes only the path.
+ */
+export function pinnedRequestOptions(url: URL, address: LookupAddress, signal: AbortSignal): RequestOptions {
+  return {
+    protocol: "https:",
+    host: address.address,
+    family: address.family,
+    port: url.port ? Number(url.port) : 443,
+    path: `${url.pathname}${url.search}`,
+    method: "GET",
+    servername: url.hostname,
+    // A fresh socket every time: no pooled connection from an earlier request.
+    agent: false,
+    signal,
+    headers: {
+      Host: url.host,
+      // No cookies are sent (server-side fetch has no jar), which is
+      // exactly the condition we're testing for.
+      Accept: "image/*,*/*;q=0.8",
+      "User-Agent": "Mozilla/5.0 (compatible; TourneyHQ/1.0; +logo-check)",
+    },
+  };
+}
+
+/**
+ * `node:https` rather than the global `fetch`, because Node's fetch cannot be
+ * told which address to connect to without undici's Agent, which is not a
+ * dependency of this app. Each vetted address is tried in `connectOrder` until
+ * one answers; the one `signal` bounds them all, so the timeout is for the hop,
+ * not per address. No address outside `addresses` is ever connected to.
+ */
+export const fetchPinned: FetchPinned = async (url, addresses, signal) => {
+  if (url.protocol !== "https:") throw new Error("only https is fetched");
+  let lastError: unknown = new Error("no vetted address");
+  for (const address of connectOrder(addresses)) {
+    try {
+      return await fetchFromAddress(url, address, signal);
+    } catch (err) {
+      lastError = err;
+      if (signal.aborted) break;
+    }
+  }
+  throw lastError;
+};
+
+function fetchFromAddress(url: URL, address: LookupAddress, signal: AbortSignal): Promise<HopAnswer> {
+  return new Promise<HopAnswer>((resolve, reject) => {
     const req = request(
-      url,
-      {
-        method: "GET",
-        agent: false,
-        lookup: pinnedLookup(addresses),
-        signal,
-        headers: {
-          // No cookies are sent (server-side fetch has no jar), which is
-          // exactly the condition we're testing for.
-          Accept: "image/*,*/*;q=0.8",
-          "User-Agent": "Mozilla/5.0 (compatible; TourneyHQ/1.0; +logo-check)",
-        },
-      },
+      pinnedRequestOptions(url, address, signal),
       (res) => {
         const headers = res.headers;
         const status = res.statusCode ?? 0;
@@ -260,6 +286,7 @@ export const fetchPinned: FetchPinned = (url, addresses, signal) =>
     req.on("error", reject);
     req.end();
   });
+}
 
 /** What `checkLogoUrl` reaches the network through; tests hand in their own. */
 export interface LogoCheckNetwork {

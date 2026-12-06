@@ -21,28 +21,55 @@ vi.mock("server-only", () => ({}));
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 vi.mock("node:https", () => ({ request: requestMock }));
 
-const { checkLogoUrl, blockedAddress, pinnedLookup } = await import("../services/logo-check");
+const { checkLogoUrl, blockedAddress, fetchPinned, connectOrder } = await import("../services/logo-check");
 
 type Addr = { address: string; family: number };
 const v4 = (address: string): Addr => ({ address, family: 4 });
 const v6 = (address: string): Addr => ({ address, family: 6 });
 
-/** What the fake connection answers, per call; an image unless told otherwise. */
-let answers: Array<{ statusCode: number; headers: Record<string, string> }> = [];
-/** The options every connection was opened with — the `lookup` is the pin. */
-let opened: Array<{ url: URL; options: { lookup?: unknown } }> = [];
+/** What the fake connection answers, per call; an image unless told otherwise.
+ *  An `error` answer is a socket that never connected. */
+type Answer = { statusCode: number; headers: Record<string, string> } | { error: string };
+let answers: Answer[] = [];
+
+/** The options every connection was opened with: where it went, and the name it carried. */
+interface Opened {
+  host?: string;
+  family?: number;
+  port?: number;
+  path?: string;
+  protocol?: string;
+  servername?: string;
+  agent?: unknown;
+  signal?: unknown;
+  lookup?: unknown;
+  headers?: Record<string, string>;
+}
+let opened: Opened[] = [];
+/** Every argument `request` was called with, to prove no URL object reaches it. */
+let calls: unknown[][] = [];
 
 beforeEach(() => {
   lookupMock.mockReset();
   requestMock.mockReset();
   answers = [];
   opened = [];
-  requestMock.mockImplementation((url: URL, options: { lookup?: unknown }, onResponse: (res: unknown) => void) => {
-    opened.push({ url, options });
+  calls = [];
+  requestMock.mockImplementation((...args: unknown[]) => {
+    calls.push(args);
+    const options = args[0] as Opened;
+    const onResponse = args[args.length - 1] as (res: unknown) => void;
+    opened.push(options);
     const next = answers.shift() ?? { statusCode: 200, headers: { "content-type": "image/png" } };
+    const handlers: Record<string, (e: unknown) => void> = {};
     return {
-      on: () => undefined,
-      end: () => onResponse({ ...next, destroy: () => undefined }),
+      on: (event: string, handler: (e: unknown) => void) => {
+        handlers[event] = handler;
+      },
+      end: () => {
+        if ("error" in next) handlers.error?.(Object.assign(new Error(next.error), { code: next.error }));
+        else onResponse({ ...next, destroy: () => undefined });
+      },
     };
   });
 });
@@ -120,12 +147,38 @@ describe("control: a public address is allowed", () => {
     const res = await checkLogoUrl("https://logo.zz-club.example/crest.png");
     expect(res).toEqual({ ok: true });
     expect(requestMock).toHaveBeenCalledTimes(1);
-    // TLS is still told the NAME: the URL handed over is the one typed.
-    expect(opened[0].url.hostname).toBe("logo.zz-club.example");
+    const options = opened[0];
+    // The socket goes to the address that was judged, over https, on the default port.
+    expect(options.host).toBe(PUBLIC_V4.address);
+    expect(options.family).toBe(4);
+    expect(options.protocol).toBe("https:");
+    expect(options.port).toBe(443);
+    expect(options.path).toBe("/crest.png");
+    // TLS and the server are still told the NAME: SNI, the certificate check, and Host.
+    expect(options.servername).toBe("logo.zz-club.example");
+    expect(options.headers?.Host).toBe("logo.zz-club.example");
     // No pooled socket from an earlier request, and the 5 s timeout reaches the connection.
-    const options = opened[0].options as { agent?: unknown; signal?: unknown };
     expect(options.agent).toBe(false);
     expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("keeps the path, query and a non-default port, with the port in Host", async () => {
+    lookupMock.mockResolvedValue([PUBLIC_V4]);
+    const res = await checkLogoUrl("https://logo.zz-club.example:8443/img/crest.png?v=2");
+    expect(res).toEqual({ ok: true });
+    expect(opened[0].host).toBe(PUBLIC_V4.address);
+    expect(opened[0].port).toBe(8443);
+    expect(opened[0].path).toBe("/img/crest.png?v=2");
+    expect(opened[0].headers?.Host).toBe("logo.zz-club.example:8443");
+    expect(opened[0].servername).toBe("logo.zz-club.example");
+  });
+
+  it("connects to a public IPv6 address when that is all the name has", async () => {
+    lookupMock.mockResolvedValue([PUBLIC_V6]);
+    const res = await checkLogoUrl("https://logo.zz-club.example/crest.png");
+    expect(res).toEqual({ ok: true });
+    expect(opened[0].host).toBe(PUBLIC_V6.address);
+    expect(opened[0].family).toBe(6);
   });
 
   it("fetches a name that resolves to public IPv4 and IPv6 together", async () => {
@@ -151,16 +204,26 @@ describe("the connection is pinned to the addresses that were judged", () => {
     const res = await checkLogoUrl("https://logo.zz-club.example/crest.png");
     expect(res.ok).toBe(true);
 
-    const pin = opened[0].options.lookup as (h: string, o: object, cb: (...a: unknown[]) => void) => void;
-    expect(typeof pin, "the connection is given its own lookup").toBe("function");
-
-    const all = vi.fn();
-    pin("logo.zz-club.example", { all: true }, all);
-    expect(all).toHaveBeenCalledWith(null, [PUBLIC_V4]);
-    const one = vi.fn();
-    pin("logo.zz-club.example", {}, one);
-    expect(one).toHaveBeenCalledWith(null, PUBLIC_V4.address, 4);
+    // The connection is opened to the judged ADDRESS, so there is no name left
+    // for anything to look up again.
+    expect(opened[0].host, "the socket goes to the vetted address").toBe(PUBLIC_V4.address);
+    expect(opened[0].lookup, "no lookup is handed to the connection: there is nothing to resolve").toBeUndefined();
+    // `request` is handed one options object and the response callback: never
+    // the typed URL, whose name a connection would resolve for itself.
+    expect(calls[0]).toHaveLength(2);
+    expect(calls[0][0]).not.toBeInstanceOf(URL);
+    expect(typeof calls[0][0]).toBe("object");
     expect(lookupMock, "DNS was asked once, by the check").toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a redirect to a name that resolves private, and never connects to it", async () => {
+    lookupMock.mockResolvedValueOnce([PUBLIC_V4]).mockResolvedValueOnce([v6("::1")]);
+    answers = [{ statusCode: 307, headers: { location: "/elsewhere" } }];
+    // A relative redirect to the SAME name, whose DNS now answers IPv6 loopback.
+    const res = await checkLogoUrl("https://logo.zz-club.example/crest.png");
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/isn't allowed/);
+    expect(opened.map((o) => o.host)).toEqual([PUBLIC_V4.address]);
   });
 
   it("re-resolves and re-judges every redirect hop", async () => {
@@ -182,11 +245,33 @@ describe("the connection is pinned to the addresses that were judged", () => {
     expect(lookupMock).toHaveBeenCalledTimes(1);
   });
 
-  it("answers only with a family it was given", () => {
-    const pin = pinnedLookup([PUBLIC_V4]);
-    const cb = vi.fn();
-    pin("x", { family: 6 }, cb);
-    expect(cb.mock.calls[0][0]).toMatchObject({ code: "ENOTFOUND" });
+  it("tries IPv4 first, then the next vetted address, and never one it was not given", async () => {
+    expect(connectOrder([PUBLIC_V6, PUBLIC_V4])).toEqual([PUBLIC_V4, PUBLIC_V6]);
+    const SECOND_V4 = v4("151.101.1.1");
+    answers = [{ error: "ECONNREFUSED" }, { error: "ETIMEDOUT" }];
+    const res = await fetchPinned(
+      new URL("https://logo.zz-club.example/crest.png"),
+      [PUBLIC_V6, PUBLIC_V4, SECOND_V4],
+      AbortSignal.timeout(5000),
+    );
+    expect(res.status).toBe(200);
+    expect(opened.map((o) => o.host)).toEqual([PUBLIC_V4.address, SECOND_V4.address, PUBLIC_V6.address]);
+  });
+
+  it("gives up when every vetted address fails, and the check only warns", async () => {
+    lookupMock.mockResolvedValue([PUBLIC_V4, PUBLIC_V6]);
+    answers = [{ error: "ECONNREFUSED" }, { error: "ECONNREFUSED" }];
+    const res = await checkLogoUrl("https://logo.zz-club.example/crest.png");
+    expect(res.ok).toBe(true);
+    expect(res.warning).toMatch(/couldn't load/i);
+    expect(opened.map((o) => o.host)).toEqual([PUBLIC_V4.address, PUBLIC_V6.address]);
+  });
+
+  it("fetches https only, even when called directly", async () => {
+    await expect(
+      fetchPinned(new URL("http://logo.zz-club.example/crest.png"), [PUBLIC_V4], AbortSignal.timeout(5000)),
+    ).rejects.toThrow(/https/);
+    expect(requestMock).not.toHaveBeenCalled();
   });
 });
 
