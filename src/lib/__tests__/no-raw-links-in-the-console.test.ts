@@ -138,4 +138,17 @@ describe("keepingPreviewIn, the one place a mode becomes an address", () => {
     expect(keepingPreviewIn("mailto:a@example.invalid", "build")).toBe("mailto:a@example.invalid");
     expect(keepingPreviewIn("https://example.invalid/x", "build")).toBe("https://example.invalid/x");
   });
+  it("never lets a preview flag ride on an address that leaves the site (`//host`, `/\\host`)", () => {
+    for (const off of ["//example.invalid/x", "/\\example.invalid/x", "/\\/example.invalid", "//example.invalid?a=1#h"]) {
+      expect(keepingPreviewIn(off, "build"), off).toBe(off);
+      expect(keepingPreviewIn(off, "preview"), off).toBe(off);
+    }
+  });
+  it("with no preview, every address comes back byte-identical", () => {
+    const all = ["/stages", "/stages?round=r1&x=%20y", "/event#courses", "/a?b=1#c", "", "#places", "?q=1", "https://example.invalid/p?q=1#h", "mailto:a@example.invalid", "//example.invalid/x", "/\\example.invalid", "/stages?stepper=1&build=1"];
+    for (const href of all) {
+      expect(keepingPreviewIn(href, null), href).toBe(href);
+      expect(keepingPreviewIn(href, undefined), href).toBe(href);
+    }
+  });
 });

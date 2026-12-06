@@ -60,6 +60,6 @@ export function previewModeOf(search: string): ConsoleMode | null {
  */
 export function keepingPreviewIn(path: string, mode: ConsoleMode | null | undefined): string {
   // Only an address inside this app: not a `#place`, a `mailto:` or another site.
-  const inApp = path.startsWith("/") && !path.startsWith("//");
+  const inApp = path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\");
   return mode && inApp ? consoleUrl(path, mode) : path;
 }

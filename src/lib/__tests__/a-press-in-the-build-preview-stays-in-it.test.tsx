@@ -57,6 +57,7 @@ describe("a link drawn inside the build preview keeps both of its words", () => 
     search = "stepper=1";
     expect(hrefs(renderToStaticMarkup(<RoomLink href="/registration">Entries</RoomLink>))).toEqual(["/registration?stepper=1"]);
     search = "";
+    for (const h of ["/a?b=1&c=%20d#e", "https://example.invalid/p?q=1#h", "//example.invalid/x"]) expect(hrefs(renderToStaticMarkup(<RoomLink href={h}>x</RoomLink>))).toEqual([h]);
     expect(hrefs(renderToStaticMarkup(<RoomLink href="/registration">Entries</RoomLink>))).toEqual(["/registration"]);
     expect(hrefs(renderToStaticMarkup(<NavSections sections={sections} pathname="/dashboard" preview={false} />))).toEqual(["/stages", "/leaderboard?round=r1"]);
   });
