@@ -41,7 +41,7 @@ describe("a blank par is refused, naming the hole", () => {
   it("an empty par row is refused, not defaulted", () => {
     const card = validateCard([], [], SI);
     expect(card.ok).toBe(false);
-    expect(card.problems.some((p) => p.row === "pars" && /no par/i.test(p.message))).toBe(true);
+    expect(card.problems.some((p) => p.row === "pars" && /par row is empty/i.test(p.message))).toBe(true);
     expect(card.pars).not.toContain(4);
   });
 
