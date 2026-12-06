@@ -67,7 +67,9 @@ async function head(page: Page) {
     expect(at, `the prizes screen has no "${label}" figure`).toBeGreaterThanOrEqual(0);
     return lines[at + 1];
   };
-  const purse = /\$([\d,]+)\.(\d\d)/.exec(after("TOTAL PURSE"));
+  // An empty prize list draws its purse as a dash (`usePrizeMoney`: nothing offered is no amount), and the spec's own event starts empty.
+  const said = after("TOTAL PURSE");
+  const purse = said === "—" ? ["", "0", "00"] : /\$([\d,]+)\.(\d\d)/.exec(said);
   expect(purse, "the purse is not an amount").not.toBeNull();
   const [awarded, of] = after("AWARDED").split("/").map((n) => Number(n.trim()));
   return { purse: Number(purse![1].replace(/,/g, "")) * 100 + Number(purse![2]), lines: Number(after("PRIZE LINES")), awarded, of };

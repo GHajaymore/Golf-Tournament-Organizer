@@ -5,6 +5,7 @@ import * as rf from "./rounds-fixture";
 /**
  * A PRIZE IS AWARDED ONCE PLAY IS OVER, AND A COMPLETED EVENT SAYS WHY ITS OFFER CONTROLS ARE SHUT (walk A, WA-1 and WA-37).
  *
+ * (Start a side game is drawn on the group-games and player money screens, not on Prizes: its shut state is `a-shut-side-game-start-says-why.test.tsx`.)
  * Journey: results and money. The secretary (organizer) opens Prizes while a round is still open and the winner list is shut with
  * the reason beside it, then (the same event, every round closed) the list opens and an award is recorded, then (completed) the
  * offer controls are drawn disabled with a lock mark and the banner's words, while awarding stays open.
@@ -47,7 +48,6 @@ test("an award waits for play to be over; completed shuts the offer controls and
     await rf.prisma.event.update({ where: { id: event.id }, data: { status: "completed" } });
     await page.goto(`/prizes?bust=${Date.now()}`);
     await expect(page.getByRole("button", { name: "Add", exact: true }), "Add is live on a completed event").toBeDisabled({ timeout: 20_000 });
-    await expect(page.getByRole("button", { name: "Start a side game" }), "Start a side game is live on a completed event").toBeDisabled();
     await expect(page.getByRole("button", { name: "Locked — see above" }).first(), "no lock mark beside the shut controls").toBeVisible();
     await expect(page.getByText("Locked because the tournament is completed.").first(), "the banner does not say why").toBeVisible();
     await expect(page.getByText("Who has paid, settling up and awarding prizes stay open.").first(), "the banner does not say the ledger stays open").toBeVisible();
