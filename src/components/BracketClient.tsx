@@ -368,7 +368,8 @@ export function BracketDrawing({
         )}
       {refused && (
         <p className="form-error" role="alert" style={{ margin: "12px 14px 0" }}>
-          {refused} Reload the draw and record it again.
+          {refused}
+          {/^Locked/.test(refused) ? "" : " Reload the draw and record it again."}
         </p>
       )}
       {people.length > 0 && (
@@ -596,7 +597,13 @@ export function BracketDrawing({
                                 if (value.trim() === (results[m.key] ?? "").trim()) return;
                                 setSavedKey("");
                                 startTransition(async () => {
-                                  await setBracketResult(m.key, value);
+                                  const res = await setBracketResult(m.key, value);
+                                  // A completed knockout keeps its margins: the refusal is said, never "Saved".
+                                  if (!res.ok) {
+                                    setRefused(res.error ?? "That result could not be changed.");
+                                    return;
+                                  }
+                                  setRefused("");
                                   setSavedKey(m.key);
                                 });
                               }}

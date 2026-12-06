@@ -915,6 +915,8 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
+  const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "confirm a result");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   const [event, match] = await Promise.all([
     prisma.event.findUnique({ where: { id: session.eventId } }),
     prisma.match.findFirst({ where: { id: String(matchId ?? ""), eventId: session.eventId } }),
@@ -978,6 +980,8 @@ export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
+  const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "dispute a result");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   const [event, match] = await Promise.all([
     prisma.event.findUnique({ where: { id: session.eventId } }),
     prisma.match.findFirst({ where: { id: String(matchId ?? ""), eventId: session.eventId } }),
@@ -1018,6 +1022,8 @@ export async function disputePlayCard(): Promise<ClaimResult> {
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
+  const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "dispute a card");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   const event = await prisma.event.findUnique({ where: { id: session.eventId } });
   if (!event) return { ok: false, error: "Round not found." };
   const refused = await entryRefusal(session, settingsOf(event));
