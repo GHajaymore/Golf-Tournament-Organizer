@@ -477,7 +477,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       job = { ...base, key: "strokes", text: `${plural(facts.strokes.count, "player needs", "players need")} strokes from you for ${facts.strokes.round}`, action: GIVE_STROKES, door: go(`/stages?round=${facts.strokes.roundId}#${NEEDS_STROKES_ANCHOR}`), roundId: facts.strokes.roundId, interrupt: true, stop: entriesAt };
     } else if (facts.scratch && facts.scratch.count > 0 && entriesAt >= 0) {
       job = { ...base, key: "strokes", text: `${plural(facts.scratch.count, "player was", "players were")} scored at scratch in ${facts.scratch.round}`, action: CORRECT_STROKES, door: go(`/stages?round=${facts.scratch.roundId}#${NEEDS_STROKES_ANCHOR}`), roundId: facts.scratch.roundId, interrupt: true, stop: entriesAt };
-    } else if (facts.guestMorning && entriesAt >= 0) {
+    } else if (facts.guestMorning && st.step !== "setting-up" && entriesAt >= 0) {
       // The words are the guests' own (`GUEST_WORDS`), said once: the line and its press read the same on every screen.
       const said = facts.guestMorning.closedDay ? GUEST_WORDS.morningLine(day(facts.guestMorning.closedDay)) : "Entries are closed. Guests arriving today?";
       job = { ...base, key: "guests-today", text: said, action: GUEST_WORDS.morningAction, door: go("/registration"), interrupt: true, stop: entriesAt };

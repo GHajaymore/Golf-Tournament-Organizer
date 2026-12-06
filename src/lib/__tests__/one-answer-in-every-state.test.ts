@@ -104,35 +104,9 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
 /* ------------------------------------------- (b) today's surfaces agree */
 
 /** Cells that are red on today's main (`it.fails`). Delete an entry the day its slice turns the cell green. */
-const RED_TODAY = new Set<string>([
-  "stroke · setting-up · A1 one answer",
-  "stroke · ready · A1 one answer",
-  "stroke · upcoming · A1 one answer",
-  "stroke · between-rounds · A1 one answer",
-  "stroke · results-final · A1 one answer",
-  "stroke · complete · A1 one answer",
-  "knockout · setting-up · A1 one answer",
-  "knockout · ready · A1 one answer",
-  "knockout · upcoming · A1 one answer",
-  "knockout · live · A1 one answer",
-  "knockout · results-final · A1 one answer",
-  "knockout · complete · A1 one answer",
-  "teamCup · setting-up · A1 one answer",
-  "teamCup · ready · A1 one answer",
-  "teamCup · upcoming · A1 one answer",
-  "teamCup · between-rounds · A1 one answer",
-  "teamCup · results-final · A1 one answer",
-  "teamCup · complete · A1 one answer",
-  "league · setting-up · A1 one answer",
-  "league · ready · A1 one answer",
-  "league · upcoming · A1 one answer",
-  "league · between-rounds · A1 one answer",
-  "league · results-final · A1 one answer",
-  "league · complete · A1 one answer",
-  "all · C9 'Setup locked' appears nowhere",
-]);
+const RED_TODAY = new Set<string>([]);
 
-const EXPECTED_RED = 25;
+const EXPECTED_RED = 0;
 const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
 
 function cell(name: string, body: () => void) {
@@ -156,7 +130,9 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       const job = n().job;
       const card = SURFACES.card(c);
       const got = card.kind === "move" ? { press: card.act } : card.kind === "link" ? { go: card.label } : null;
-      const want = !job.enabled ? null : job.door.kind === "press" ? { press: job.door.act } : job.door.kind === "go" && job.action ? { go: job.action } : null;
+      // Setting up with no interrupt pending, the card's one press is the machine's Launch (refused in place, its way out naming the job's
+      // room), whatever room the job opens; an interrupt is its own door, Launch beside it (`launchOffered`).
+      const want = c.status.nextAction?.kind === "launch" && !job.interrupt ? { press: "publish" } : !job.enabled ? null : job.door.kind === "press" ? { press: job.door.act } : job.door.kind === "go" && job.action ? { go: job.action } : null;
       expect(got).toEqual(want);
     });
 

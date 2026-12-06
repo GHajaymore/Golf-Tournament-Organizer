@@ -30,7 +30,8 @@ export type NextPress =
  * `endEarly`: whether the card already offers the machine's Complete behind "More" (`endEarlyOf`), so it is not drawn twice.
  *
  * The machine's own moves are never lost to the job's wording (the one-press journeys depend on them):
- *   - setting up: `Launch tournament`, refused in place with its way out, whatever room the job opens;
+ *   - setting up, no interrupt pending: `Launch tournament`, refused in place with its way out, whatever room the job opens;
+ *     with an interrupt pending the interrupt's door is the press and Launch is offered beside it (`launchOffered`);
  *   - an owed draw or week's day: its link, ahead of the round being played (an interrupt still goes first);
  *   - no round to deal with and Complete not offered elsewhere (nothing left to play): `Make results final`.
  */
@@ -41,10 +42,10 @@ export function pressOf(job: NextJob, machine: NextAction | null, endEarly = fal
     if (!machine || machine.kind !== MOVE_OF[door.act]) return { kind: "none", text: job.text };
     return { kind: "move", act: door.act, action: machine, text: "" };
   }
-  // Launch is the one press of a draft whatever its job is, an interrupt (strokes to give, entries to approve) included: that work is
-  // listed in the launch dialog and the refusal's way out.
-  if (machine?.kind === "launch") return { kind: "move", act: "publish", action: machine, text: "" };
+  // An interrupt (entries to approve, strokes to give) is the job's own door, drawn below: Launch is then the SECONDARY offer
+  // (`eventNext.launchOffered`, drawn by the stepper's `LaunchOffer`), never the primary (Golf Product Lead, 6 Dec 2026).
   if (machine && !job.interrupt) {
+    if (machine.kind === "launch") return { kind: "move", act: "publish", action: machine, text: "" };
     if ((machine.kind === "draw" || machine.kind === "schedule") && machine.enabled) {
       const href = machine.roundId ? `${machine.href}?round=${machine.roundId}` : machine.href;
       return { kind: "link", label: machine.label, href, text: job.text };
