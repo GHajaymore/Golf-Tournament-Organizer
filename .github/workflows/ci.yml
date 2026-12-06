@@ -558,6 +558,9 @@ jobs:
         run: |
           mkdir -p shard-proof/coverage
           cp .e2e/coverage/*.txt shard-proof/coverage/ 2>/dev/null || echo "no ledger in this shard"
+          # The branding spec's screenshots (test-results/branding/) ride in this shard's proof, so a PASSING run keeps
+          # them too: the failure upload below keeps test-results only when something failed.
+          mkdir -p shard-proof/branding && cp -r test-results/branding/. shard-proof/branding/ 2>/dev/null || true
 
       - name: Hand in what this shard ran
         if: ${{ !cancelled() }}

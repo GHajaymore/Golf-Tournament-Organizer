@@ -286,7 +286,8 @@ export const PLANS: Record<PlanKey, Plan> = {
     },
     retentionHours: null,
     // Season table ON (it costs nothing per use and is the league product).
-    // White-label OFF — that is a Club line. The metered three stay dark here
+    // White-label OFF — and on Eagle too: only Albatross hides TourneyHQ's
+    // name and logo (Ajay, 6 Dec 2026). The metered three stay dark here
     // as everywhere, switched off by cost until revenue covers them.
     features: { whiteLabel: false, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
     includes: { ...ON_EVERY_PLAN_TODAY },
@@ -298,7 +299,7 @@ export const PLANS: Record<PlanKey, Plan> = {
     // No "WHS posting" (2026-09-27): it was printed on the public landing,
     // where "WHS" is not said (page.tsx, the handicap copy), and it was not
     // true — GHIN posting is a deliberate stub (integrations/ghin.ts).
-    blurb: "For a golf club — every competition, your own branding, and any size of field.",
+    blurb: "For a golf club — every competition, and any size of field.",
     // $175/mo, billing $1,750/yr at the ten-month annual. Owner-adjustable.
     // NB (2026-09-25): an earlier note here claimed this was "~50% of Golf
     // Genius's ~$3,500/yr". That is FALSE and was removed — verified public
@@ -322,7 +323,9 @@ export const PLANS: Record<PlanKey, Plan> = {
     // Flipping them here is the whole of turning them on, and the upgrade
     // copy already lists them (see METERED_FEATURES below), so the promise and
     // the switch move together.
-    features: { whiteLabel: true, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
+    // White-label is OFF on Eagle: only Albatross may hide the TourneyHQ name
+    // and logo (Ajay, 6 Dec 2026, "Yes, only Albatross").
+    features: { whiteLabel: false, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
     includes: { ...ON_EVERY_PLAN_TODAY },
   },
   enterprise: {
@@ -1251,9 +1254,9 @@ export function upgradeBenefits(planKey: string | null | undefined): string[] {
   if (plan.limits.staffSeats !== null && plan.limits.staffSeats < 10) {
     out.push("Bring your committee in — up to ten {organizers} and assistants.");
   }
-  if (!plan.features.whiteLabel) {
-    out.push("Your own branding on every screen, with ours removed.");
-  }
+  // No white-label line: Eagle does not have it (only Albatross does, and that
+  // plan is "let's talk", never pitched here), so promising it sold what Eagle
+  // does not give.
   if (!plan.features.seasonStandings) {
     // ACROSS SEPARATE TOURNAMENTS, because that is all the flag gates: a
     // league run as one tournament keeps its own week-by-week table on every

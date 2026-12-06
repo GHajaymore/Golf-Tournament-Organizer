@@ -100,7 +100,8 @@ describe("every feature key is actually read", () => {
 describe("the tier and the club's own exceptions", () => {
   it("falls back to the tier when there is no exception", () => {
     expect(featureAllowed("free", "", "whiteLabel")).toBe(false);
-    expect(featureAllowed("club", "", "whiteLabel")).toBe(true);
+    expect(featureAllowed("enterprise", "", "whiteLabel")).toBe(true);
+    expect(featureAllowed("club", "", "whiteLabel")).toBe(false);
   });
 
   it("lets one club have what its tier does not", () => {
