@@ -4,7 +4,7 @@ import { playedOnBy } from "./courses";
 import { roundHandicapRows } from "./round-handicap";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER } from "./handicaps";
 import { prisma } from "../db";
-import { playSkins } from "../domain/skins";
+import { playSkins, skinsRoundClosed } from "../domain/skins";
 import { rankStrokeIndex, holeStrokesReceived } from "../domain/stroke";
 import { holesPlayed } from "../domain/handicap";
 import { playingHandicapInRound } from "../round-allowance";
@@ -21,7 +21,9 @@ import {
 } from "../domain/skins-pot";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
-import { needsTeams } from "../formats";
+import { needsTeams, boardKind } from "../formats";
+import { isStablefordRound } from "../domain/week-basis";
+import { pickedUpHoles } from "../domain/card-points";
 
 /**
  * A week's skins pot, resolved into money.
@@ -486,24 +488,51 @@ export async function skinsPotFor(
    * `every-reader-prices-the-away-round.audit.test.ts`, whose divergence test
    * became that agreement assertion when this landed.
    */
+  /**
+   * IS THE ROUND CLOSED: the committee closed it, or the event completed.
+   * The one answer `waitingToStart` already asked, and what `expenses.ts` feeds
+   * `roundMoneyIsFinal` as `roundComplete`. Once it is, a blank hole is no
+   * score (a pick-up or no return) and the pot may settle; while it is open a
+   * blank is "not yet" and the pot stays provisional.
+   */
+  const roundClosed = skinsRoundClosed(stage, event);
+
+  const playingOff = (p: (typeof inPot)[number]): number =>
+    playingHandicapInRound(stage, round.get(p.id), {
+      whole: courseHcp.get(p.id) ?? p.handicap,
+      exact: courseHcp.exact(p.id) ?? p.handicap,
+      parStrokes: courseHcp.parStrokes(p.id),
+    });
+
+  /**
+   * A STANDARD STABLEFORD PICK-UP IS NO SCORE HERE (Golf Pro, 6 Dec 2026). It is
+   * recorded as net double bogey (`stablefordPickUp`) so the card is complete,
+   * but that is a handicap figure and not a score played: left in, it halved
+   * a skin with somebody who really holed out at it and beat a worse score.
+   * Read back the way the card reads it (`pickedUpHoles`), over the whole
+   * round before the pot's holes are cut out.
+   */
+  const stablefordRound =
+    isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
+  const cardFor = (p: (typeof inPot)[number]): (number | null)[] => {
+    const full = strokesBy.get(p.id) ?? [];
+    if (!stablefordRound) return full.slice(from, to);
+    const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles);
+    return full.map((s, i) => (up[i] ? null : s)).slice(from, to);
+  };
+
   const outcome = playSkins(
     inPot.map((p) => ({
       playerId: p.id,
-      strokes: (strokesBy.get(p.id) ?? []).slice(from, to),
+      strokes: cardFor(p),
       // Falls back to the Index only when the course has no tees on file at
       // all, which is the old behaviour and the best available guess.
-      courseHandicap: strokesForPot(
-        // Steps 2 and 3, and the strokes for tees of a higher par (Rule 6.2b):
-        // a skin is won on net strokes.
-        playingHandicapInRound(stage, round.get(p.id), {
-          whole: courseHcp.get(p.id) ?? p.handicap,
-          exact: courseHcp.exact(p.id) ?? p.handicap,
-          parStrokes: courseHcp.parStrokes(p.id),
-        }),
-      ),
+      // Steps 2 and 3, and the strokes for tees of a higher par (Rule 6.2b):
+      // a skin is won on net strokes.
+      courseHandicap: strokesForPot(playingOff(p)),
     })),
     holeCount,
-    { net, strokeIndex },
+    { net, strokeIndex, settled: roundClosed },
   );
 
   /**
@@ -532,15 +561,17 @@ export async function skinsPotFor(
    */
   const waitingToStart =
     !needsTeams(stage.format) &&
-    stage.closedAt == null &&
-    event.status !== "completed" &&
+    !roundClosed &&
     inPot.some((p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
-  const unplayed = waitingToStart
-    ? holeCount
-    : holesUnplayedIn(
-        inPot.map((p) => (strokesBy.get(p.id) ?? []).slice(from, to)),
-        holeCount,
-      );
+  // A closed round has no hole still to come: a blank is a pick-up, so the pot settles.
+  const unplayed = roundClosed
+    ? 0
+    : waitingToStart
+      ? holeCount
+      : holesUnplayedIn(
+          inPot.map((p) => (strokesBy.get(p.id) ?? []).slice(from, to)),
+          holeCount,
+        );
 
   const result =
     inPot.length > 0
