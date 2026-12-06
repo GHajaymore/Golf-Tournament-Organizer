@@ -3,13 +3,14 @@ import { WEEK_BASIS_LABEL, WEEK_BASIS_COLUMN, valueOnBasis } from "@/lib/domain/
 import { weekReturnsNote } from "@/lib/domain/attendance";
 import { namedAfterPlayers } from "@/lib/domain/side-name";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { useRouter, usePathname } from "next/navigation";
 import { boardRoundHref } from "@/lib/domain/board-views";
 import type { WeekView } from "@/lib/services/week-view";
 import { useMoney } from "@/components/CurrencyProvider";
 import { nightPurse, stakesGoBack } from "@/lib/domain/skins-pot";
 import { Icon } from "./Icon";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import {
   SkinsStandingsTable,
   NassauMatches,
@@ -199,6 +200,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
   const org = useOrgProfile();
   const { money } = useMoney();
   const router = useRouter();
+  const keep = useKeepingPreview();
   const pathname = usePathname();
 
   /**
@@ -263,7 +265,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
             <button
               key={w.stageId}
               type="button"
-              onClick={() => router.push(boardRoundHref(pathname, w.stageId, carry))}
+              onClick={() => router.push(keep(boardRoundHref(pathname, w.stageId, carry)))}
               // Changes which week is SHOWN, never a record: live in an archived tournament.
               data-reads=""
               className={active ? "btn btn-primary" : "btn btn-ghost"}

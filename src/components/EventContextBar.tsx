@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { Step } from "@/lib/domain/tournament-status";
 import { Icon } from "./Icon";
 

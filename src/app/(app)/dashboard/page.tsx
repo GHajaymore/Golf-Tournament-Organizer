@@ -1,7 +1,7 @@
 import { byAddress } from "@/lib/domain/my-entry";
 import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { redirect } from "next/navigation";
 import { roundCodeName, roundLabel, roundNameFor, roundNumber } from "@/lib/domain/round-label";
 import { relocate } from "@/lib/domain/console-merges";
@@ -30,7 +30,7 @@ import { CutReadyCard } from "@/components/CutReadyCard";
 import { RoundReadyCard } from "@/components/RoundReadyCard";
 import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domain/round-ready";
 import { NeedsYouNow, WhatsNext } from "@/components/NeedsYouNow";
-import { screensShownFor, previewModeNow } from "@/lib/services/screens-shown";
+import { screensShownFor, previewModeNow, keepingPreview } from "@/lib/services/screens-shown";
 import { CopyLastEvent } from "@/components/CopyLastEvent";
 import { openTournamentJob, secretaryHomeFor } from "@/lib/services/whats-next";
 import { endEarlyOf } from "@/lib/domain/lifecycle-track";
@@ -122,7 +122,7 @@ export default async function DashboardPage() {
    * `/entry` — `CasualRoundScreen` — so a dashboard of the same facts beside it
    * would be a second answer to every question on it.
    */
-  if (isMatch(event.shape)) redirect("/entry");
+  if (isMatch(event.shape)) redirect(await keepingPreview("/entry"));
 
   /**
    * The venues attached to this tournament, for the line under the title.
