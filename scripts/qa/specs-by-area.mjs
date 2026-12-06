@@ -375,6 +375,10 @@ export const FULL_ONLY = [
   "e2e/casual-cup-settings-pointer.spec.ts",
   "e2e/casual-round-kept.spec.ts",
   "e2e/casual-round.spec.ts",
+  // Ajay, 5 Dec 2026: the club's own logo, name display and colours, done as the secretary (Club settings: shared ground).
+  "e2e/club-branding-colour.spec.ts",
+  "e2e/club-branding-logo.spec.ts",
+  "e2e/club-branding-two-clubs.spec.ts",
   "e2e/club-course.spec.ts",
   "e2e/clubhouse-and-event-page.spec.ts",
   "e2e/club-record.spec.ts",
