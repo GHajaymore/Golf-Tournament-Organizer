@@ -3814,6 +3814,8 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
    */
   const eventId = await requireAdminEvent();
   const session = await getSession();
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match || match.eventId !== eventId) return { ok: false, error: "That match isn't in this tournament." };
 
@@ -3909,6 +3911,8 @@ export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?
     unstable_rethrow(err);
     return { ok: false, error: err instanceof Error ? err.message : "Couldn't clear that match." };
   }
+  const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match || match.eventId !== eventId) return { ok: false, error: "That match isn't in this tournament." };
 

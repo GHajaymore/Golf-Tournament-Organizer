@@ -24,10 +24,17 @@ const PARS = new Array(18).fill(4);
 
 let session: { eventId: string; email: string; viewRole: string; name: string; role: string; userId: string; accountId: string } | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
+vi.mock("@/lib/play-auth", () => ({
+  getPlaySession: async () => play,
+  createPlaySession: async () => {},
+  destroyPlaySession: async () => {},
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { saveScorecard, setRoundClosed, saveMatchHoles, applyMatchResult, saveMatchScorecard, saveTeamScorecard, importScores, importTeamScores } =
+const { saveScorecard, setRoundClosed, saveMatchHoles, applyMatchResult, forfeitMatch, clearMatch, saveMatchScorecard, saveTeamScorecard, importScores, importTeamScores } =
   await import("@/app/actions/tournament");
+const { savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } = await import("@/app/actions/play");
 const { regenerateRoundCode } = await import("@/app/actions/settings");
 
 let eventId = "";
@@ -58,6 +65,7 @@ beforeAll(async () => {
       organizationId: org.id,
       name: `${TAG} medal`,
       status: "live",
+      scoreEntryBy: "players",
       launchedAt: new Date(),
       shape: "single",
       dates: "", course: "Home", city: "", address: "", regDeadline: "",
@@ -251,6 +259,45 @@ describe("the six other score writers", () => {
     const rows = [{ playerId: newcomer, teamId, strokes: PARS }];
     await live(() => importTeamScores(teamStage, rows), teamCards, clearTeam);
     await refused(() => importTeamScores(teamStage, rows), teamCards);
+  });
+  it("forfeitMatch", async () => {
+    const forfeited = () => prisma.match.findUniqueOrThrow({ where: { id: matchId } }).then((m) => m.forfeitedBy);
+    await live(() => forfeitMatch(matchId, dee), forfeited, () => forfeitMatch(matchId, ""));
+    await refused(() => forfeitMatch(matchId, dee), forfeited);
+  });
+  it("clearMatch", async () => {
+    const tapped = JSON.stringify(PARS.map((_, h) => (h === 0 ? "A" : null)));
+    const setTapped = () => prisma.match.update({ where: { id: matchId }, data: { holes: tapped } });
+    await setTapped();
+    await live(() => clearMatch(matchId), async () => (await holesOf()) !== tapped, setTapped);
+    await refused(() => clearMatch(matchId), holesOf);
+    await resetMatch();
+  });
+  describe("the player's own round-code surface", () => {
+    const asDee = () => {
+      play = { eventId, stageId: matchStage, playerId: dee, playerName: `${TAG} Dee`, roundLabel: "Round 1" };
+    };
+    it("savePlayMatchHoles", async () => {
+      asDee();
+      const taps = PARS.map((_, h) => (h === 0 ? "A" : null)) as never;
+      await live(() => savePlayMatchHoles(matchId, taps), async () => (await holesOf()) !== "[]", resetMatch);
+      await refused(() => savePlayMatchHoles(matchId, taps), holesOf);
+    });
+    it("savePlayMatchResult", async () => {
+      asDee();
+      await live(() => savePlayMatchResult(matchId, "A", "2&1"), async () => (await holesOf()) !== "[]", resetMatch);
+      await refused(() => savePlayMatchResult(matchId, "A", "2&1"), holesOf);
+    });
+    it("savePlayMatchCard", async () => {
+      asDee();
+      const cards = () => prisma.matchScorecard.count({ where: { matchId } });
+      const clear = async () => {
+        await prisma.matchScorecard.deleteMany({ where: { matchId } });
+        await resetMatch();
+      };
+      await live(() => savePlayMatchCard(matchId, strokes), cards, clear);
+      await refused(() => savePlayMatchCard(matchId, strokes), cards);
+    });
   });
   it("Reopen restores writing", async () => {
     await setStatus("completed");
