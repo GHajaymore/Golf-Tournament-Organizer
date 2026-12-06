@@ -10,7 +10,7 @@
  * `docs/claude/club-clock.md`), every argument is REQUIRED, and nothing here re-judges a set-up step: the
  * machine's `StatusStep.done`, `holds` and `missing`, its locks and its `nextAction` are taken as they are.
  *
- * WHAT THE GOLF PRODUCT LEAD DECIDED (`docs/claude/navigation.md`), over the first design:
+ * WHAT THE GOLF PRODUCT LEAD DECIDED (`docs/navigation.md`), over the first design:
  *   - "Check cards" is part of each round's close, never a stop of its own (a Round 1 NR or DQ is settled
  *     before the cut), so there is no stop for it here;
  *   - the count shows required and optional stops SEPARATELY ("5 of 5 done · 2 optional");
