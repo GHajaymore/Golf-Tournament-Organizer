@@ -461,6 +461,16 @@ export function boardNetWorking(r: { gross: number; net: number; parThru: number
   };
 }
 
+/**
+ * WHAT A CARD SAYS ABOUT A HOLE IT HOLDS NO FIGURE FOR (P44-B1) — the "why"
+ * behind a hole that is not scored, in place of a figure worked off a par or
+ * an index nobody entered.
+ */
+export const NOT_ON_CARD = {
+  index: "No stroke index for this hole on the round's card, so no strokes are given here until the committee adds it.",
+  par: "No par for this hole on the round's card, so it scores no points until the committee adds it.",
+} as const;
+
 /** What a card is drawn from — the scorecard's own props. */
 export interface CardWorkingInput {
   holes: number;
@@ -530,16 +540,6 @@ export function cardWorking(c: CardWorkingInput): {
         : null,
   };
 }
-
-/**
- * WHAT A CARD SAYS ABOUT A HOLE IT HOLDS NO FIGURE FOR (P44-B1) — the "why"
- * behind a hole that is not scored, in place of a figure worked off a par or
- * an index nobody entered.
- */
-export const NOT_ON_CARD = {
-  index: "No stroke index for this hole on the round's card, so no strokes are given here until the committee adds it.",
-  par: "No par for this hole on the round's card, so it scores no points until the committee adds it.",
-} as const;
 
 /**
  * A POINTS TOTAL ON A CARD SHORT OF A PAR: what it counts, and which played
