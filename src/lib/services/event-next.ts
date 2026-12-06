@@ -1,0 +1,168 @@
+import "server-only";
+import { cache } from "react";
+import { prisma } from "../db";
+import { awaitingApproval, entriesOpen, parseDeadlineIso } from "../registration";
+import { eventNext, type EventNext, type EventNextFacts } from "../domain/event-next";
+import { shortDate } from "../domain/round-dates";
+import { roundLabel } from "../domain/round-label";
+import { tournamentStatus } from "../domain/tournament-status";
+import { isPlayingRound } from "../stage-types";
+import { formattingForEvent } from "./organization";
+import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
+import { entriesClosedFact } from "./registration";
+import { loadEventState } from "./tournament";
+import { tournamentFactsForMany } from "./tournament-facts";
+import { fieldLimitFor } from "./waitlist";
+
+/**
+ * THE EVENT'S "NEXT", READ FROM REAL ROWS (navigation slice S1). `eventNext` (`domain/event-next.ts`) is the one
+ * rule; this reads the facts it asks for and hands them over. Nothing on a screen calls it yet: S2 and S3 wire
+ * the track, What's next, the status card and the Now press to it.
+ *
+ * COST (stated, as the brief asks): one `tournamentFactsForMany` batch for the status (the same read What's
+ * next makes), one `needsStrokesFor` batch, one event read with its stages and organization, one player
+ * read, and the ONE NEW QUERY, a single `prisma.prize.groupBy` for every event at once: the placing prizes
+ * offered and how many have a winner. `loadEventState` is read only for an event with a field and a round
+ * still open, exactly as What's next reads it.
+ *
+ * TIME IS TOLD: `today` is the club's day (`todayForEvent`, `clubToday(zone)`); this file has no clock.
+ */
+
+/** One event. Request-cached on the club's day, like `tournamentStatusFor`. Null for a casual round or a missing event. */
+export const eventNextFor = cache(async (eventId: string, today: string): Promise<EventNext | null> => {
+  return (await eventNextForMany([eventId], today)).get(eventId) ?? null;
+});
+
+/** Several events, batched. An event with no event home (a casual round, a missing id) is absent. `today` is told, never read. */
+export async function eventNextForMany(eventIds: readonly string[], today: string): Promise<Map<string, EventNext>> {
+  const out = new Map<string, EventNext>();
+  if (eventIds.length === 0) return out;
+
+  const [events, factsOf, strokes, prizeRows, players] = await Promise.all([
+    prisma.event.findMany({
+      where: { id: { in: [...eventIds] } },
+      include: {
+        organization: { select: { timeZone: true } },
+        stages: { select: { id: true, type: true, playedOn: true, closedAt: true } },
+      },
+    }),
+    tournamentFactsForMany(eventIds, today),
+    needsStrokesFor(eventIds),
+    // The one new query: placing prizes offered, and those with a winner (`_count.winnerId` counts non-null).
+    prisma.prize.groupBy({
+      by: ["eventId", "countsForOnePrize"],
+      where: { eventId: { in: [...eventIds] } },
+      _count: { _all: true, winnerId: true },
+    }),
+    prisma.player.findMany({ where: { eventId: { in: [...eventIds] } }, select: { eventId: true, status: true } }),
+  ]);
+
+  const prizesOf = new Map<string, { offered: boolean; placing: number; placingAwarded: number }>();
+  for (const r of prizeRows) {
+    const p = prizesOf.get(r.eventId) ?? { offered: false, placing: 0, placingAwarded: 0 };
+    p.offered = true;
+    if (r.countsForOnePrize) {
+      p.placing += r._count._all;
+      p.placingAwarded += r._count.winnerId;
+    }
+    prizesOf.set(r.eventId, p);
+  }
+  const waiting = new Map<string, number>();
+  const confirmed = new Map<string, number>();
+  for (const p of awaitingApproval(players)) waiting.set(p.eventId, (waiting.get(p.eventId) ?? 0) + 1);
+  for (const p of players) if (p.status === "confirmed") confirmed.set(p.eventId, (confirmed.get(p.eventId) ?? 0) + 1);
+
+  for (const e of events) {
+    const tf = factsOf.get(e.id);
+    if (!tf) continue;
+    const status = tournamentStatus(tf);
+    const formatting = await formattingForEvent(e.id);
+    const field = confirmed.get(e.id) ?? 0;
+
+    // The sign-up, as `entriesOpen` (the one answer) says it. A link never published is "not-opened".
+    const entriesJudged = entriesOpen({
+      registrationOpen: e.registrationOpen,
+      eventStatus: e.status,
+      deadline: e.regDeadline,
+      opens: e.regOpens,
+      capacity: await fieldLimitFor(e),
+      confirmedCount: field,
+      override: e.registrationOverride,
+      // The club’s day, TOLD: noon of `today`, which is what `clubDay` hands the day helpers.
+      now: new Date(`${today}T12:00:00`),
+    });
+    const closesOn = parseDeadlineIso(e.regDeadline);
+    const entries: EventNextFacts["entries"] = !e.registrationOpen
+      ? { state: "not-opened", closesOn }
+      : entriesJudged.open
+        ? { state: "open", closesOn }
+        : { state: "closed", closesOn };
+
+    const dayOf = new Map(e.stages.map((s) => [s.id, s.playedOn]));
+    const strokeRounds: readonly NeedsStrokesRound[] = strokes.get(e.id) ?? [];
+    const firstNeeding = strokeRounds.find((r) => r.players.length > 0);
+    const firstScratch = strokeRounds.find((r) => r.scratch.length > 0);
+    const facts: EventNextFacts = {
+      eventId: e.id,
+      name: e.name,
+      awaitingApproval: waiting.get(e.id) ?? 0,
+      entriesClose: closesOn,
+      nextSheet: null,
+      board: null,
+      startOn: e.startOn,
+      endOn: e.endOn,
+      strokes: firstNeeding ? { roundId: firstNeeding.stageId, round: firstNeeding.label, day: firstNeeding.day, count: firstNeeding.players.length } : null,
+      scratch: firstScratch ? { roundId: firstScratch.stageId, round: firstScratch.label, count: firstScratch.scratch.length } : null,
+      guestMorning: await guestMorningOf(e, today),
+      confirmed: field,
+      entries,
+      rounds: tf.rounds.map((r) => ({ id: r.id, day: dayOf.get(r.id) ?? "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: r.teeSheetPublished })),
+      finish: prizesOf.get(e.id) ?? { offered: false, placing: 0, placingAwarded: 0 },
+      // GP-2 (the tees asked, never defaulted) is N9's fact; until the machine carries it, it is not held against Event details.
+      teesChosen: null,
+    };
+
+    // A sheet to publish or a card to chase only with a field and a round still open (as What's next reads it).
+    if (field > 0 && e.stages.some((s) => isPlayingRound(s.type) && s.closedAt == null)) {
+      const state = await loadEventState(e.id);
+      if (state) {
+        const next = state.nextUnplayedRound;
+        const b = state.boardStage;
+        facts.nextSheet = next
+          ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: next.playedOn, published: next.teeSheetPublished }
+          : null;
+        facts.board = b
+          ? {
+              roundId: b.id,
+              round: roundLabel(state.stages, b.id) || "The round",
+              day: b.playedOn,
+              closed: b.closedAt != null,
+              unit: state.boardProgress.unit,
+              started: state.boardProgress.started,
+              certified: state.boardProgress.certified,
+              total: state.boardProgress.total,
+            }
+          : null;
+        facts.disputed = state.reviewing.disputed;
+      }
+    }
+
+    const built = eventNext({ status, facts, today, day: (iso) => shortDate(iso, formatting.locale) });
+    if (built) out.set(e.id, built);
+  }
+  return out;
+}
+
+/** The morning reminder's fact, as What's next judges it: guests may enter, entries are shut, and today is a day of play. */
+async function guestMorningOf(
+  e: { id: string; startOn: string; endOn: string; guestEntryOpen: boolean; stages: { playedOn: string | null }[] },
+  today: string,
+): Promise<{ closedDay: string } | null> {
+  if (!e.guestEntryOpen) return null;
+  const first = e.startOn;
+  const last = e.endOn || e.startOn;
+  const dayOfPlay = (!!first && first <= today && today <= last) || e.stages.some((st) => st.playedOn === today);
+  if (!dayOfPlay) return null;
+  const fact = await entriesClosedFact(e.id);
+  return fact.closed ? { closedDay: fact.day } : null;
+}
