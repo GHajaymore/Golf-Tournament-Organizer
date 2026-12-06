@@ -216,9 +216,14 @@ export function StrokePlayEntry({
   const [conflict, setConflict] = useState<{ id: string; theirs: (number | null)[] } | null>(null);
   /** The server answered a save: the card it holds is what this screen read, and holes not touched since appear. */
   const heardStored = (id: string, sent: (number | null)[], stored: (number | null)[] | undefined) => {
-    if (!stored) return;
+    if (!stored) return sent;
     readRef.current[id] = stored;
-    setCards((prev) => ({ ...prev, [id]: adoptStored(prev[id] ?? [], sent, stored) }));
+    setCards((prev) => {
+      const next = adoptStored(prev[id] ?? [], sent, stored);
+      // Nothing new to show: the same state, so nothing redraws and "Saved." stays true.
+      return JSON.stringify(next) === JSON.stringify(prev[id] ?? []) ? prev : { ...prev, [id]: next };
+    });
+    return adoptStored(sent, sent, stored);
   };
 
   const [listening, setListening] = useState(false);
@@ -352,11 +357,13 @@ export function StrokePlayEntry({
        * failure, which has no useful message of its own.
        */
       const failed: Array<{ id: string; why: string }> = [];
+      // The cards as they stand once the server's answers are in: the note is true of THESE.
+      const after: Record<string, (number | null)[]> = { ...cards };
       for (const id of targets.filter((id) => !locked.includes(id))) {
         try {
           const sent = cards[id] ?? new Array(holes).fill(null);
           const res = await saveScorecard(stageId, id, sent, undefined, readRef.current[id] ?? new Array(holes).fill(null));
-          if (res.ok) heardStored(id, sent, res.stored);
+          if (res.ok) after[id] = heardStored(id, sent, res.stored);
           else {
             // Said where the press was: both cards go in front of the person.
             setConflict({ id, theirs: res.conflict.strokes });
@@ -381,7 +388,7 @@ export function StrokePlayEntry({
           ? lockedSaveNote(locked.map(named), targets.length - locked.length)
           : "Saved.",
         // What was actually sent, and who was on screen when it was.
-        cards: JSON.stringify(cards),
+        cards: JSON.stringify(after),
         playerId,
       });
     });
@@ -425,6 +432,8 @@ export function StrokePlayEntry({
   const inFlight = useRef<Promise<unknown>>(Promise.resolve());
   /** The cards as they are on screen now, for a send that outlives the render it began in. */
   const latestCards = useRef(cards);
+  /** What the last send made of each card it carried, for the note that follows it. */
+  const mergedBy = useRef<Record<string, (number | null)[]>>({});
   const sendChanged = (snapshot: Record<string, (number | null)[]>) => {
     const run = inFlight.current.then(async () => {
       const ids = changedIn(snapshot);
@@ -445,7 +454,8 @@ export function StrokePlayEntry({
             lastSent.current[r.playerId] = JSON.stringify(r.stored ?? cardOf(r.playerId));
             if (r.stored) {
               readRef.current[r.playerId] = r.stored;
-              setCards((prev) => ({ ...prev, [r.playerId]: merged }));
+              mergedBy.current[r.playerId] = merged;
+              setCards((prev) => (JSON.stringify(prev[r.playerId] ?? []) === JSON.stringify(merged) ? prev : { ...prev, [r.playerId]: merged }));
             }
           } else {
             if (r.theirs) setConflict({ id: r.playerId, theirs: r.theirs });
@@ -476,12 +486,14 @@ export function StrokePlayEntry({
     if (changedIn(cards).length === 0) return;
     const timer = window.setTimeout(() => {
       startTransition(async () => {
+        mergedBy.current = {};
         const failed = await sendChanged(cards);
-        refused.current = failed.length ? now : "";
+        const after = JSON.stringify({ ...cards, ...mergedBy.current });
+        refused.current = failed.length ? after : "";
         const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
         setSaved({
           text: failed.length ? failed.map((f) => `${named(f.id)}: ${f.why}`).join(" ") : "Saved.",
-          cards: now,
+          cards: after,
           playerId,
         });
       });
