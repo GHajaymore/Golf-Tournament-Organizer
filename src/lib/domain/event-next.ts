@@ -274,7 +274,8 @@ export function eventNext(input: EventNextInput): EventNext | null {
   let upcoming = false;
   let between = false;
   if (st.step === "live") {
-    const underWay = st.rounds.some((r) => r.state === "under-way") || (facts.board?.started ?? 0) > 0;
+    // The board is the newest round WITH results, which between rounds is the one just closed: its cards are not play under way.
+    const underWay = st.rounds.some((r) => r.state === "under-way") || (!!facts.board && !facts.board.closed && facts.board.started > 0);
     const openIdx = st.rounds.findIndex((r) => r.state !== "closed");
     const nextDay = openIdx >= 0 ? dayOf(st.rounds[openIdx].id, openIdx) : "";
     const ahead = !underWay && nextDay !== "" && nextDay > today;
