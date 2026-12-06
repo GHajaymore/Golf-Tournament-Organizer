@@ -1,4 +1,5 @@
 import { countedHoles, matchIsOver, resolveMatch } from "./match";
+import { playNassau } from "./nassau";
 import type { HoleResult } from "./types";
 
 /**
@@ -72,7 +73,7 @@ export const LEAGUE_POINTS_HELP: Record<LeaguePointsSystem, string> = {
   holes:
     "Holes won and nothing else. Every hole counts equally, up to the hole the match was won on: closing a match out early costs a side the holes it never played, and holes played on afterwards count for nobody.",
   nassau:
-    "Three points a pairing: the front nine, the back nine, and the match overall. Halves split each segment, and a nine scores its point only once it is decided or all its holes are played. A nine-hole week is one point — there is only the nine.",
+    "Three points a pairing: the front nine, the back nine, and the match overall. Each is its own match, and halves split each one. A nine scores once it is decided or all its holes are played. If the match is won before the 18th, play on: the remaining holes still count for the back nine. A nine-hole week is one point — there is only the nine.",
 };
 
 /** What the bonus is worth when the system has one. A club may change it. */
@@ -158,20 +159,19 @@ export function pairingPoints(
      * bets"), so a league's points and a fourball's money now agree about
      * what a nine is worth.
      */
-    // Every segment is read off the COUNTED card, kept its full length (the
-    // holes after a closeout are unplayed, not absent: a short list would read
-    // as fewer holes left to play). A nine, or the eighteen, earns its point
-    // only once it is over: `matchIsOver`, the one rule for "decided, or every
-    // hole played" - never a nine that has merely been started.
-    const card = holes.map((h, i) => (i < counted.length ? h : null));
-    const segments: HoleResult[][] = holes.length > 9 ? [card.slice(0, 9), card.slice(9, 18), card] : [card];
+    // A Nassau is THREE matches (Golf Pro ruling, 6 Dec 2026): the eighteen's
+    // closeout ends the overall match only, and the back nine stays live until
+    // it is decided or its own nine holes are played. So the segments are read
+    // off the STORED card by `playNassau` - the one rule the money game uses -
+    // and each stops at its own closeout inside `resolveMatch`. A segment
+    // scores only when it is over (`complete`; never a lead): a nine nobody
+    // finished is pending, not halved.
     let a = 0;
     let b = 0;
-    for (const seg of segments) {
-      if (!matchIsOver(seg)) continue;
-      const winner = resolveMatch(seg).winner;
-      if (winner === "A") a += 1;
-      else if (winner === "B") b += 1;
+    for (const seg of playNassau(holes).segments) {
+      if (!seg.result || !seg.result.complete) continue;
+      if (seg.result.winner === "A") a += 1;
+      else if (seg.result.winner === "B") b += 1;
       else {
         a += 0.5;
         b += 0.5;

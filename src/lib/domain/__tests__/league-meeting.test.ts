@@ -59,12 +59,13 @@ describe("one pairing, under each system", () => {
 
   it("nassau pays three segments", () => {
     /**
-     * Front nine A 4 / B 1, back nine A 1 / B 3, overall A 5 / B 4. So A takes
+     * Front nine A 4 / B 1, back nine A 1 / B 2, overall A 5 / B 3 (closed out 2&1
+     * on the 17th; the back nine is its own match, all nine played). So A takes
      * the front and the overall, B takes the back.
      */
     const holes = [
       ..."AAAABHHHH".split(""),
-      ..."ABBBHHHHH".split(""),
+      ..."ABBHHHHHH".split(""),
     ] as HoleResult[];
     expect(pairingPoints(holes, "nassau")).toEqual([2, 1]);
   });

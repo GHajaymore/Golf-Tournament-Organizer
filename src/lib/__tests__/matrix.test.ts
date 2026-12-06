@@ -70,7 +70,7 @@ import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolutio
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/domain/match-cards";
 import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from "@/lib/domain/stroke-agg";
-import { resolveMatch } from "@/lib/domain/match";
+import { matchIsOver, resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn } from "@/lib/domain/stroke-countback";
 import {
@@ -2713,9 +2713,11 @@ describe("what a side plays off, on every team format and size", () => {
  *   4&3 then play-on   A wins 1-4, 5-15 halved (11 halves), B wins 16-18.
  *                      Closed out on the 15th, so A 4, B 0, halved 11:
  *                      holes [4+5.5, 5.5] = [9.5, 5.5]; match [1, 0].
- *                      Nassau: front A 4-0 over nine played (A); back nine has
- *                      only 10-15 counted, 3 to play, level: undecided, nothing;
- *                      overall closed out (A). [2, 0].
+ *                      Nassau is THREE matches (Golf Pro, 6 Dec): front A 4-0 (A);
+ *                      the eighteen closed out on the 15th (A); the back nine is
+ *                      its own match, level after 15 with 3 to play, so the play-on
+ *                      counts for it: B wins 16 and 17 and takes it 2&1 (B).
+ *                      [2, 1].
  *   2&1                A wins 1-2, 3-17 halved, B wins 18: over on the 17th.
  *                      holes [2+7.5, 7.5] = [9.5, 7.5]; match [1, 0].
  *   to the 18th        A wins 1, 2-18 halved: 1 UP, nothing to cut.
@@ -2740,7 +2742,7 @@ describe("league points count only up to the closeout", () => {
     expect(pairingPoints(fourAndThree, "holes")).toEqual([9.5, 5.5]);
     expect(pairingPoints(fourAndThree, "holes-and-match")).toEqual([9.5 + DEFAULT_MATCH_BONUS, 5.5]);
     expect(pairingPoints(fourAndThree, "match")).toEqual([1, 0]);
-    expect(pairingPoints(fourAndThree, "nassau")).toEqual([2, 0]);
+    expect(pairingPoints(fourAndThree, "nassau")).toEqual([2, 1]);
   });
 
   it("2&1: the 18th is not counted", () => {
@@ -2762,8 +2764,59 @@ describe("league points count only up to the closeout", () => {
     expect(pairingPoints(fill("AHHHHHHHH"), "nassau")).toEqual([1, 0]);
   });
 
-  it("whatever is played after a closeout changes nothing, under every system", () => {
-    for (const system of LEAGUE_POINTS_SYSTEMS) {
+  // Golf Pro's worked rows. "." is a hole not played.
+  it("Nassau, 2&1 on the 17th, back nine B 1 up after 17: hole 18 decides the back nine", () => {
+    const head = "AAA" + "H".repeat(6) + "B" + "H".repeat(7);
+    expect(pairingPoints(fill(head + "A"), "nassau")).toEqual([2.5, 0.5]);
+    expect(pairingPoints(fill(head + "B"), "nassau")).toEqual([2, 1]);
+    expect(pairingPoints(fill(head + "H"), "nassau")).toEqual([2, 1]);
+    // Not played: the back nine is pending, not halved and not B's.
+    expect(pairingPoints(fill(head), "nassau")).toEqual([2, 0]);
+    // The holes systems stop at the 17th whatever hole 18 did: [3 + 6.5, 1 + 6.5].
+    for (const last of ["A", "B", "H", ""]) {
+      expect(pairingPoints(fill(head + last), "holes")).toEqual([9.5, 7.5]);
+      expect(pairingPoints(fill(head + last), "match")).toEqual([1, 0]);
+    }
+  });
+
+  it("Nassau, 4&3 on the 15th, back nine level: holes 16-18 are the back nine's", () => {
+    const head = "AAAA" + "H".repeat(11);
+    expect(pairingPoints(fill(head + "BBB"), "nassau")).toEqual([2, 1]);
+    expect(pairingPoints(fill(head + "ABH"), "nassau")).toEqual([2.5, 0.5]);
+    expect(pairingPoints(fill(head + "AAA"), "nassau")).toEqual([3, 0]);
+    expect(pairingPoints(fill(head + "HB"), "nassau")).toEqual([2, 0]);
+    expect(pairingPoints(fill(head), "nassau")).toEqual([2, 0]);
+    for (const tail of ["BBB", "ABH", "AAA", "HB", ""]) {
+      expect(pairingPoints(fill(head + tail), "holes")).toEqual([9.5, 5.5]);
+    }
+  });
+
+  it("the original fixture: front A, 2&1 overall, back nine B 1 up with all nine played", () => {
+    expect(pairingPoints(card("AAAABHHHH" + "ABBHHHHHH"), "nassau")).toEqual([2, 1]);
+  });
+
+  it("Nassau is the sum of its three segments, each scored alone as its own match", () => {
+    const alone = (seg: HoleResult[]): [number, number] => {
+      if (!matchIsOver(seg)) return [0, 0];
+      const w = resolveMatch(seg).winner;
+      return w === "A" ? [1, 0] : w === "B" ? [0, 1] : [0.5, 0.5];
+    };
+    // Every play-on after the eighteen's closeout, and unplayed tails, in every combination.
+    const heads = ["AAAA" + "H".repeat(11), "AAA" + "H".repeat(6) + "B" + "H".repeat(7), "AAAAA" + "H".repeat(4) + "BBBB" + "H".repeat(3)];
+    for (const head of heads) {
+      for (const tail of ["", "A", "B", "H", "AA", "BB", "HH", "AB", "BA", "AAA", "BBB", "HHH", "ABH"]) {
+        const c = fill(head + tail);
+        const [f, b, o] = [alone(c.slice(0, 9)), alone(c.slice(9, 18)), alone(c)];
+        const want = [f[0] + b[0] + o[0], f[1] + b[1] + o[1]];
+        expect(pairingPoints(c, "nassau"), head + "|" + tail).toEqual(want);
+        // When all three are over, three points are shared out.
+        if ([c.slice(0, 9), c.slice(9, 18), c].every(matchIsOver)) expect(want[0] + want[1]).toBe(3);
+      }
+    }
+  });
+
+  it("whatever is played after a closeout changes nothing, under every points-by-hole system", () => {
+    for (const system of LEAGUE_POINTS_SYSTEMS.filter((x) => x !== "nassau")) {
       for (let upTo = 1; upTo <= 18; upTo += 1) {
         // A wins the first `upTo` holes' worth of lead, the rest halved.
         const lead = Array.from({ length: 18 }, (_, i) => (i < upTo ? "A" : "H")).join("");

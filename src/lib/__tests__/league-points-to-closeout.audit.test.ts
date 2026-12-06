@@ -138,9 +138,9 @@ describe("the league week sheet counts holes only up to the closeout", () => {
     expect(await points("match")).toEqual([2, 0]);
   });
 
-  it("nassau: an undecided back nine after a closeout is nobody's", async () => {
-    // Closed out card: front A (4-0, all nine played), back nine undecided, overall A = [2, 0].
+  it("nassau: the back nine is its own match, holes played after the eighteen's closeout count for it", async () => {
+    // Closed out card: front A, overall A (4&3), back nine B 2&1 on the 17th = [2, 1].
     // 1 UP card: front A, back nine halved all played = 0.5 each, overall A = [2.5, 0.5].
-    expect(await points("nassau")).toEqual([4.5, 0.5]);
+    expect(await points("nassau")).toEqual([4.5, 1.5]);
   });
 });
