@@ -4,7 +4,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
 import { canKeepHistory, playedOnCourse } from "@/lib/services/course-played";
-import { enteredCardCount, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
