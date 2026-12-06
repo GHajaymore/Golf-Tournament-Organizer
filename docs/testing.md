@@ -536,7 +536,7 @@ freeze only — a core fix that cannot wait runs the Nightly round by hand.
 Two more read-only watchers: the **Production canary** every hour (the public doors and one public
 board; a failed run is GitHub's email to whoever last changed its schedule), and the shotgun load
 test (`scripts/load/README.md`: 144 players and 300 phones, against a preview with a
-production-sized database — never production).
+production-sized database — never production). The load rehearsal's seeder (`scripts/load/seed-guard.mjs`) refuses any database that is not this machine's own, or a preview copy the caller names; see `scripts/load/README.md`.
 
 ## The retro
 
