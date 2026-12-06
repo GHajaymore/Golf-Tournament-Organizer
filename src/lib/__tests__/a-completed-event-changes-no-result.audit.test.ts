@@ -63,11 +63,13 @@ async function said(press: () => Promise<unknown>): Promise<string> {
 }
 
 /** The press is refused, in these words, and `unchanged()` reads the same after as before. */
-async function refusedWhileCompleted(eventId: string, press: () => Promise<unknown>, unchanged: () => Promise<unknown>, words: string) {
+async function refusedWhileCompleted(eventId: string, press: () => Promise<unknown>, unchanged: () => Promise<unknown>, words: string | RegExp) {
   const before = await unchanged();
   await setStatus(eventId, "completed");
   try {
-    expect(await said(press)).toBe(words);
+    const refusal = await said(press);
+    if (typeof words === "string") expect(refusal).toBe(words);
+    else expect(refusal).toMatch(words);
     expect(await unchanged(), "nothing was written").toEqual(before);
   } finally {
     await setStatus(eventId, "live");
@@ -165,7 +167,8 @@ describe("a completed knockout keeps its result", () => {
     // A player's own report of a result is refused too: nothing for the committee to approve after the close.
     await prisma.bracketReport.deleteMany({ where: { eventId } });
     session = { eventId, email: reporter.email, viewRole: "player", name: reporter.name, role: "player" };
-    await refusedWhileCompleted(eventId, () => reportBracketResult(final.key, first.a.playerId!, "1 up"), state, closed("report a result"));
+    // A player is told to ask the Organizer to reopen it, in the machine's words for a reader who is not staff.
+    await refusedWhileCompleted(eventId, () => reportBracketResult(final.key, first.a.playerId!, "1 up"), state, /^Locked because the tournament is completed. .*reopen it on the dashboard to report a result.$/);
     // CONTROL, live: the same report is taken, then approved by the committee.
     expect(await said(() => reportBracketResult(final.key, first.a.playerId!, "1 up"))).toBe("");
     expect(await reportRows(eventId)).toHaveLength(1);
@@ -214,7 +217,7 @@ describe("a completed event's sign-off, disputes, approvals, figures and disqual
     eli = await mk("Eli", 5);
     await prisma.scorecard.create({ data: { eventId, stageId: strokeStage, playerId: ann, strokes: JSON.stringify(PARS), status: "approved" } });
     await prisma.scorecard.create({ data: { eventId, stageId: strokeStage, playerId: bea, strokes: JSON.stringify(PARS), status: "entered" } });
-    await prisma.scorecard.create({ data: { eventId, stageId: strokeStage, playerId: cy, strokes: JSON.stringify(PARS), status: "entered" } });
+    await prisma.scorecard.create({ data: { eventId, stageId: strokeStage, playerId: cy, strokes: JSON.stringify(PARS), status: "certified" } });
     const group = await prisma.group.create({ data: { eventId, name: `${TAG} flight`, position: 0 } });
     matchId = (await prisma.match.create({ data: { eventId, stageId: matchStage, groupId: group.id, round: 1, playerAId: dee, playerBId: eli, holes: JSON.stringify(PARS.map(() => "A")) } })).id;
     await prisma.account.create({ data: { eventId, name: "zz staff", email: staffEmail, role: "admin" } });
