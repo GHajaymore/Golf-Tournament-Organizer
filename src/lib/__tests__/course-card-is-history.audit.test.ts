@@ -207,6 +207,21 @@ describe("editing a club course that rounds were scored on", () => {
     expect((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).customPars).toBe("");
   });
 
+  it("refuses to RESCORE played rounds with the stroke index taken away, and says why", async () => {
+    const { courseId, eventId } = await venue(true);
+    const clearIndex = (played?: "keep-history" | "rescore") =>
+      saveClubCourse({ id: courseId, name: `${TAG} links edited`, city: "", pars: FOURS_WITH_A_FIVE, yards: [], strokeIndex: new Array(18).fill(0), played });
+    const res = await clearIndex("rescore");
+    expect(res).toMatchObject({ ok: false });
+    expect(res.ok === false && "error" in res ? res.error : "").toMatch(/take away its pars or stroke index/);
+    const course = await prisma.course.findUniqueOrThrow({ where: { id: courseId } });
+    expect(course.strokeIndex, "refused and wrote anyway").toBe(SI);
+    expect((await cardOf(eventId)).strokeIndex).toHaveLength(18);
+    // Keeping the old card for those results is still allowed.
+    expect(await clearIndex("keep-history")).toMatchObject({ ok: true });
+    expect((await cardOf(eventId)).strokeIndex).toHaveLength(18);
+  });
+
   it("does not ask about a change that cannot move a score", async () => {
     /**
      * Yardage is never scored off — `cardRefusal` says so and a re-validation

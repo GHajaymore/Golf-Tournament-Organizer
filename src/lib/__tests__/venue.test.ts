@@ -126,7 +126,7 @@ describe("matching a typed course name to the club's list", () => {
 
 describe("which tee a player is rated against", () => {
   const tees: TeeLike[] = [
-    { id: "other-club", courseId: "zzz", name: "Championship", courseRating: 74.1, slopeRating: 140, par: 72 },
+    { id: "other-club", courseId: "zzz", name: "Championship", courseRating: 74.1, slopeRating: 140, par: 72, position: 0 },
     { id: "white", courseId: "c1", name: "White", courseRating: 70.2, slopeRating: 124, par: 72, position: 1 },
     { id: "blue", courseId: "c1", name: "Blue", courseRating: 72.4, slopeRating: 133, par: 72, position: 0 },
     { id: "unrated", courseId: "c1", name: "Forward", courseRating: 0, slopeRating: 0, par: 72, position: -1 },
