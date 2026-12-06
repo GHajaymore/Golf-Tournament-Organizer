@@ -5,7 +5,7 @@ import { cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { isCardLocked, statusAfterEdit, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import { mayReportPartialCard, type TournamentSettings } from "@/lib/tournament-settings";
 import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
-import { refuseIfCompleted } from "@/lib/services/tournament-status";
+import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
 import { signsCards, NO_SIGNING_REFUSAL } from "../tournament-shape";
@@ -106,8 +106,8 @@ export async function writeScorecard(input: {
    * it. The `rounds` scope read COMPLETION-ONLY, so a live event is never refused by this. Thrown, as the other refusals
    * in this file are, in the machine's own words (`lockRefusalWords`).
    */
-  const completed = await refuseIfCompleted(eventId, "rounds", "correct a card");
-  if (completed) throw new Error(completed.error);
+  const completed = await refuseScoreWriteIfCompleted(eventId);
+  if (completed) throw new Error(completed);
   // The card itself. The guards above answer "may this person write here";
   // this answers "is this a scorecard at all". The (number | null)[] on the
   // signature is erased at runtime, and these strokes are summed straight into

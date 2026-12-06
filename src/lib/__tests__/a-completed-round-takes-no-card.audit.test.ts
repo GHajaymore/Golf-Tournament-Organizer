@@ -26,7 +26,8 @@ let session: { eventId: string; email: string; viewRole: string; name: string; r
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { saveScorecard, setRoundClosed } = await import("@/app/actions/tournament");
+const { saveScorecard, setRoundClosed, saveMatchHoles, applyMatchResult, saveMatchScorecard, saveTeamScorecard, importScores, importTeamScores } =
+  await import("@/app/actions/tournament");
 const { regenerateRoundCode } = await import("@/app/actions/settings");
 
 let eventId = "";
@@ -34,6 +35,12 @@ let stageId = "";
 let played = "";
 let newcomer = "";
 let unapproved = "";
+let teamStage = "";
+let matchStage = "";
+let matchId = "";
+let teamId = "";
+let dee = "";
+let eli = "";
 const staffEmail = `${TAG}.staff@example.invalid`;
 
 async function cleanup() {
@@ -69,6 +76,15 @@ beforeAll(async () => {
   unapproved = (await prisma.player.create({ data: { eventId, name: `${TAG} Cy`, email: `${TAG}.cy@example.invalid`, seed: 3, status: "confirmed" } })).id;
   await prisma.scorecard.create({ data: { eventId, stageId, playerId: played, strokes: JSON.stringify(PARS), status: "approved" } });
   await prisma.scorecard.create({ data: { eventId, stageId, playerId: unapproved, strokes: JSON.stringify(PARS), status: "entered" } });
+  teamStage = (await prisma.stage.create({ data: { eventId, position: 1, type: "Stroke Play Round", format: "Four-Ball", holes: 18, scoringBasis: "net" } })).id;
+  teamId = (
+    await prisma.team.create({ data: { eventId, stageId: teamStage, name: `${TAG} side`, members: { create: [{ playerId: played }, { playerId: newcomer }] } } })
+  ).id;
+  matchStage = (await prisma.stage.create({ data: { eventId, position: 2, type: "Team Session", format: "Match Play", holes: 18 } })).id;
+  dee = (await prisma.player.create({ data: { eventId, name: `${TAG} Dee`, email: `${TAG}.dee@example.invalid`, seed: 4, status: "confirmed" } })).id;
+  eli = (await prisma.player.create({ data: { eventId, name: `${TAG} Eli`, email: `${TAG}.eli@example.invalid`, seed: 5, status: "confirmed" } })).id;
+  const group = await prisma.group.create({ data: { eventId, name: `${TAG} flight`, position: 0 } });
+  matchId = (await prisma.match.create({ data: { eventId, stageId: matchStage, groupId: group.id, round: 1, playerAId: dee, playerBId: eli } })).id;
   await prisma.account.create({ data: { eventId, name: "zz staff", email: staffEmail, role: "admin" } });
   session = { eventId, email: staffEmail, viewRole: "admin", name: "zz staff", role: "admin", userId: "zz", accountId: "" };
 }, 120_000);
@@ -165,6 +181,83 @@ describe("completed: each press is refused in the machine's words and nothing is
     } finally {
       await setStatus("live");
     }
+  });
+});
+
+/**
+ * THE SIX OTHER WRITERS (QA gate on #1485, Golf Pro Q3): a completed competition refuses EVERY score write, not only the
+ * console's stroke card. Each press asks the one shared check (`refuseScoreWriteIfCompleted`); each case is driven live
+ * first (the control: it writes), then completed (refused in words, nothing written).
+ */
+describe("the six other score writers", () => {
+  const COMPLETED = /Locked because the tournament is completed\. Reopen it on the dashboard to /;
+  const holesOf = () => prisma.match.findUniqueOrThrow({ where: { id: matchId } }).then((m) => m.holes);
+  const resetMatch = () => prisma.match.update({ where: { id: matchId }, data: { holes: "[]", scoreStatus: "pending" } });
+  const message = async (press: () => Promise<unknown>): Promise<string> => {
+    try {
+      const res = (await press()) as { ok?: boolean; error?: string } | undefined;
+      return res && res.ok === false ? (res.error ?? "not ok") : "";
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  const live = async (press: () => Promise<unknown>, written: () => Promise<unknown>, undo: () => Promise<unknown>) => {
+    expect(await message(press), "CONTROL: the live event takes it").toBe("");
+    expect(await written(), "CONTROL: and writes").toBeTruthy();
+    await undo();
+  };
+  const refused = async (press: () => Promise<unknown>, unchanged: () => Promise<unknown>) => {
+    const before = await unchanged();
+    await setStatus("completed");
+    try {
+      expect(await message(press)).toMatch(COMPLETED);
+      expect(await unchanged(), "nothing was written").toEqual(before);
+    } finally {
+      await setStatus("live");
+    }
+  };
+  const teamCards = () => prisma.teamScorecard.count({ where: { eventId } });
+  const strokes = PARS.map((par, h) => (h % 3 === 0 ? par + 1 : par));
+  const clearTeam = () => prisma.teamScorecard.deleteMany({ where: { eventId } });
+
+  it("saveMatchHoles", async () => {
+    const taps = PARS.map((_, h) => (h === 0 ? "A" : null)) as never;
+    await live(() => saveMatchHoles(matchId, taps), async () => (await holesOf()) !== "[]", resetMatch);
+    await refused(() => saveMatchHoles(matchId, taps), holesOf);
+  });
+  it("applyMatchResult", async () => {
+    await live(() => applyMatchResult(matchId, "A", "2&1"), async () => (await holesOf()) !== "[]", resetMatch);
+    await refused(() => applyMatchResult(matchId, "A", "2&1"), holesOf);
+  });
+  it("saveMatchScorecard", async () => {
+    const cards = () => prisma.matchScorecard.count({ where: { matchId } });
+    const clear = async () => {
+      await prisma.matchScorecard.deleteMany({ where: { matchId } });
+      await resetMatch();
+    };
+    await live(() => saveMatchScorecard(matchId, "A", strokes), cards, clear);
+    await refused(() => saveMatchScorecard(matchId, "A", strokes), cards);
+  });
+  it("saveTeamScorecard", async () => {
+    await live(() => saveTeamScorecard(teamId, newcomer, "", strokes), teamCards, clearTeam);
+    await refused(() => saveTeamScorecard(teamId, newcomer, "", strokes), teamCards);
+  });
+  it("importScores", async () => {
+    const rows = [{ playerId: newcomer, strokes: PARS }];
+    await live(() => importScores(stageId, "strokes", rows), cardCount, () => prisma.scorecard.deleteMany({ where: { stageId, playerId: newcomer } }));
+    await refused(() => importScores(stageId, "strokes", rows), cardCount);
+  });
+  it("importTeamScores", async () => {
+    const rows = [{ playerId: newcomer, teamId, strokes: PARS }];
+    await live(() => importTeamScores(teamStage, rows), teamCards, clearTeam);
+    await refused(() => importTeamScores(teamStage, rows), teamCards);
+  });
+  it("Reopen restores writing", async () => {
+    await setStatus("completed");
+    expect(await message(() => saveTeamScorecard(teamId, newcomer, "", strokes))).toMatch(COMPLETED);
+    await setStatus("live");
+    expect(await message(() => saveTeamScorecard(teamId, newcomer, "", strokes))).toBe("");
+    expect(await message(() => applyMatchResult(matchId, "A", "2&1"))).toBe("");
   });
 });
 
