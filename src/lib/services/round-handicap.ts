@@ -192,10 +192,10 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
   const parFor = (p: (typeof pending)[number]) => courseHcp.parStrokes(p.id);
   /**
    * AND THE PAR OF THE CARD IT WAS WORKED FROM (`cardParOf`, the eighteen's, before a nine halves it).
-   * A fact written once, so a round frozen BEFORE this column existed (null) is known to have been
+   * 0 for a player on no tees (nothing was worked from a par), so null stays "the old code". A fact written once, so a round frozen BEFORE this column existed (null) is known to have been
    * priced off the typed `Tee.par` with no clock to guess it from (`frozenParNotice`).
    */
-  const cardParFor = (p: (typeof pending)[number]) => courseHcp.cardPar(p.id);
+  const cardParFor = (p: (typeof pending)[number]) => courseHcp.cardPar(p.id) ?? 0;
 
   const missing = pending.filter((p) => !byPlayer.has(p.id));
   const held = pending.filter((p) => byPlayer.has(p.id));
