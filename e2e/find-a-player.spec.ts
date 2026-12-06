@@ -46,7 +46,7 @@ test("the secretary finds where a player goes, who is not on a sheet yet, who wi
         await box.fill(first);
         const row = answer.getByRole("link").filter({ hasText: `${first} · Round 1 · Group 1 · 8:00 · Tee 1` });
         await expect(row).toBeVisible();
-        expect((await row.boundingBox())?.height ?? 0, "the row is shorter than 48px").toBeGreaterThanOrEqual(47.5);
+        expect((await row.boundingBox())?.height ?? 0, "the row is shorter than 48px").toBeGreaterThanOrEqual(47.99); // 48 px less a Firefox float
         await row.click();
         await expect(page).toHaveURL(new RegExp(`round=${day.round1}`));
         await expect(page).toHaveURL(/#group-1$/);
