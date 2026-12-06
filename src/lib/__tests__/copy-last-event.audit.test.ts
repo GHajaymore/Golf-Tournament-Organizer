@@ -385,14 +385,10 @@ describe("what's next, for the same people", () => {
     const home = await secretaryHomeFor(await signInAs(users.owner, ids.running));
     expect(home.mayAct).toBe(true);
     const mine = home.jobs.filter((j) => j.eventId === ids.running).map((j) => j.key);
-    expect(mine).toContain("entries");
-    expect(mine).toContain("cards");
+    // ONE line per event (S3): the first job it has, an approval waiting, before its cards.
+    expect(mine).toEqual(["entries"]);
     const entries = home.jobs.find((j) => j.eventId === ids.running && j.key === "entries")!;
     expect(entries.text).toMatch(/· 1 entry awaiting approval$/);
-    const cards = home.jobs.find((j) => j.eventId === ids.running && j.key === "cards")!;
-    // Two in the field, one card started and not certified: none of the two in (said as cards IN since
-    // the panel's ruling on the stepper, 9 Nov).
-    expect(cards.text).toBe("Round 1 · 0 of 2 cards in");
     expect(home.jobs.some((j) => j.eventId === ids.elsewhere)).toBe(false);
     // A completed tournament waits on nobody.
     expect(home.jobs.some((j) => j.eventId === ids.source)).toBe(false);
@@ -417,7 +413,7 @@ describe("what's next, for the same people", () => {
 
   it("a Guest organizer reads the jobs of the tournaments they were given, may act on none, and is offered no copy", async () => {
     const home = await secretaryHomeFor(await signInAs(users.guest, ids.running));
-    expect(home.jobs.filter((j) => j.eventId === ids.running).map((j) => j.key).sort()).toEqual(["cards", "entries"]);
+    expect(home.jobs.filter((j) => j.eventId === ids.running).map((j) => j.key)).toEqual(["entries"]);
     expect(home.mayAct).toBe(false);
     expect(home.copyable).toEqual([]);
   });

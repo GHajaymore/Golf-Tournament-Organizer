@@ -49,7 +49,6 @@ import { freezeRoundHandicaps, roundHandicapsFor } from "@/lib/services/round-ha
 import { correctRoundStrokes } from "@/app/actions/committee-figure";
 import { BAND_REFUSAL, CORRECTION_NEEDS_REASON, correctionClosedSaid, correctionMatchSaid } from "@/lib/domain/committee-figure";
 import { loadEventState } from "@/lib/services/tournament";
-import { jobHref } from "@/lib/domain/needs-you-now";
 import { warningText } from "@/lib/domain/launch-check";
 import { clubToday } from "@/lib/domain/club-clock";
 import { skinsPotFor } from "@/lib/services/skins-pot";
@@ -166,8 +165,8 @@ describe("a player with no index in a net round is caught", () => {
     await as("admin", t.eventId);
     const home = await secretaryHomeFor((await getSession())!);
     const line = home.jobs.find((j) => j.eventId === t.eventId && j.key === "strokes");
-    expect(line?.text).toMatch(/^1 player needs strokes from you for Round 1 \(.+\)$/);
-    expect(jobHref(line!)).toBe(`/stages?round=${t.stages[0]}#needs-strokes`);
+    expect(line?.text).toBe("1 player needs strokes from you for Round 1");
+    expect(line?.href).toBe(`/stages?round=${t.stages[0]}#needs-strokes`);
 
     expect(await needsStrokesNoteFor(t.eventId, true)).toEqual({ text: first!.says, link: true });
     const toPlayer = await needsStrokesNoteFor(t.eventId, false);
@@ -268,7 +267,7 @@ describe("frozen at the scratch figure by the round's first card: still named, a
     expect(list.map((r) => [r.label, r.players.map((p) => p.id), r.scratch.map((p) => p.id)])).toEqual([["Round 1", [], [t.nox]]]);
     await as("admin", t.eventId);
     const line = (await secretaryHomeFor((await getSession())!)).jobs.find((j) => j.eventId === t.eventId && j.key === "strokes");
-    expect([line?.text, line?.action]).toEqual(["1 player with no handicap index is scored as a scratch golfer (handicap index 0) in Round 1", "Correct the strokes"]);
+    expect([line?.text, line?.action]).toEqual(["1 player was scored at scratch in Round 1", "Correct the strokes"]);
 
     // Give cannot reach a round with a card in.
     expect((await setRoundHandicapOverride(t.stages[0], t.nox, 14)).ok).toBe(false);

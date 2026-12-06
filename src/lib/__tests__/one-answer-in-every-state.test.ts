@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cardPressOf, lifecycleTrack, trackCount, type LifecycleTrack } from "../domain/lifecycle-track";
+import { lifecycleTrack, trackCount, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
+import { pressOf } from "../domain/next-press";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { STOP_SCOPE, countWords, eventNext, type EventNext, type StopKey } from "../domain/event-next";
 import type { LockScope } from "../domain/tournament-status";
@@ -36,10 +37,10 @@ const SURFACES = {
   job: (c: Cell) => tournamentJob(c.jobFacts, TODAY, day),
   /** The track (`LifecycleStepper`). */
   track: (c: Cell): LifecycleTrack => lifecycleTrack(c.status, tournamentJob(c.jobFacts, TODAY, day))!,
-  /** What's next, for this event alone. */
-  home: (c: Cell) => whatsNext({ tournaments: [c.jobFacts], today: TODAY, locale: "en-US" }),
-  /** The status card's press. */
-  card: (c: Cell) => cardPressOf(c.status.nextAction, tournamentJob(c.jobFacts, TODAY, day)),
+  /** What's next, for this event alone (S3: one line per event, from `eventNext`). */
+  home: (c: Cell) => whatsNext({ events: [{ eventId: c.jobFacts.eventId, name: c.jobFacts.name, next: nextOf(c), due: TODAY }] }),
+  /** The status card's press (S3: read from `eventNext`'s job). */
+  card: (c: Cell) => pressOf(nextOf(c).job, c.status.nextAction),
   /** The Suspend play offer (`ConsolePlayStatus`). */
   suspendOffered: (c: Cell, track: LifecycleTrack) => consoleOffersPlayStop({ viewRole: "admin", step: track.step, suspended: c.tf.playSuspended, casualRound: false }),
 };
@@ -121,13 +122,11 @@ const RED_TODAY = new Set<string>([
   "stroke · ready · A2 count equals the stops drawn",
   "stroke · ready · A2 the denominator does not move when a flight is made",
   "stroke · ready · C8 tee times and the draw come before Publish",
-  "stroke · upcoming · A1 one answer",
   "stroke · upcoming · A4 a skipped optional stop is not To do",
   "stroke · upcoming · A6 Upcoming is not Live, and has no Suspend play",
   "stroke · upcoming · C8 tee times and the draw come before Publish",
   "stroke · live · A4 a skipped optional stop is not To do",
   "stroke · live · C8 tee times and the draw come before Publish",
-  "stroke · between-rounds · A1 one answer",
   "stroke · between-rounds · A4 a skipped optional stop is not To do",
   "stroke · between-rounds · C8 tee times and the draw come before Publish",
   "stroke · play-over · A4 a skipped optional stop is not To do",
@@ -144,10 +143,8 @@ const RED_TODAY = new Set<string>([
   "knockout · setting-up · C8 tee times and the draw come before Publish",
   "knockout · ready · A1 one answer",
   "knockout · ready · C8 tee times and the draw come before Publish",
-  "knockout · upcoming · A1 one answer",
   "knockout · upcoming · A6 Upcoming is not Live, and has no Suspend play",
   "knockout · upcoming · C8 tee times and the draw come before Publish",
-  "knockout · live · A1 one answer",
   "knockout · live · C8 tee times and the draw come before Publish",
   "knockout · play-over · C8 tee times and the draw come before Publish",
   "knockout · results-final · A1 one answer",
@@ -157,25 +154,20 @@ const RED_TODAY = new Set<string>([
   "knockout · complete · C8 tee times and the draw come before Publish",
   "teamCup · setting-up · A1 one answer",
   "teamCup · ready · A1 one answer",
-  "teamCup · upcoming · A1 one answer",
   "teamCup · upcoming · A6 Upcoming is not Live, and has no Suspend play",
-  "teamCup · between-rounds · A1 one answer",
   "teamCup · results-final · A1 one answer",
   "teamCup · results-final · A7 one Now",
   "teamCup · complete · A1 one answer",
   "league · setting-up · A1 one answer",
   "league · ready · A1 one answer",
-  "league · upcoming · A1 one answer",
   "league · upcoming · A6 Upcoming is not Live, and has no Suspend play",
-  "league · between-rounds · A1 one answer",
   "league · results-final · A1 one answer",
   "league · results-final · A7 one Now",
   "league · complete · A1 one answer",
-  "all · C9 'Setup locked' appears nowhere",
 ]);
 
-const EXPECTED_RED = 58;
-const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
+const EXPECTED_RED = 49;
+const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
 
 function cell(name: string, body: () => void) {
   (RED_TODAY.has(name) ? it.fails : it)(name, body);
@@ -186,15 +178,28 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
     const n = () => nextOf(c);
     const ph: Phase = c.phase;
 
+    // The track is S2's: it still reads today's functions and is red until S2 wires it.
     cell(id(c, "A1 one answer"), () => {
       const track = SURFACES.track(c);
+      expect(track.press.action).toBe(n().job.action);
+    });
+
+    // The card (S3): its press is the job. A status move (Publish, Make results final) is the machine's own move for that act, in the
+    // machine's own words until S4 renames Launch; a room's job is a link in the job's words; a wait is no press.
+    cell(id(c, "A1 the card's press is the job"), () => {
+      const job = n().job;
       const card = SURFACES.card(c);
-      const cardWords = card.kind === "move" ? card.action.label : card.kind === "link" ? card.label : null;
+      const got = card.kind === "move" ? { press: card.act } : card.kind === "link" ? { go: card.label } : null;
+      const want = !job.enabled ? null : job.door.kind === "press" ? { press: job.door.act } : job.door.kind === "go" && job.action ? { go: job.action } : null;
+      expect(got).toEqual(want);
+    });
+
+    // What's next (S3): the event's line is the job's own words, or, when the machine refuses the job, the way out; none when complete.
+    cell(id(c, "A1 What's next's line is the job"), () => {
+      const job = n().job;
       const home = SURFACES.home(c).map((l) => l.action);
-      const want = n().job.action;
-      // A complete event has NO line on What's next, bar #1401's quiet share line inside its window (none in these cells).
-      const wantHome = ph === "complete" ? [] : [want];
-      expect({ track: track.press.action, card: cardWords, home }).toEqual({ track: want, card: want, home: wantHome });
+      const want = ph === "complete" ? [] : [job.enabled ? job.action : (job.wayOut?.says ?? null)];
+      expect(home).toEqual(want);
     });
 
     cell(id(c, "A2 count equals the stops drawn"), () => {
@@ -270,6 +275,7 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
 
   cell("all · C9 'Setup locked' appears nowhere", () => {
     expect(readSource("src", "components", "LifecycleBar.tsx")).not.toContain("Setup locked");
+    expect(readSource("src", "app", "(app)", "dashboard", "page.tsx")).not.toContain("Tournament dashboard");
   });
 });
 

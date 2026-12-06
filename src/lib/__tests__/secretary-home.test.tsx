@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "./source";
-import { needsYouNow, type ClubJob } from "@/lib/domain/needs-you-now";
+import { needsYouNow, type NextLine } from "@/lib/domain/needs-you-now";
 
 /**
  * THE SECRETARY'S HOME, DRAWN (2026-10-24).
@@ -30,29 +30,37 @@ import { WhatsNext, NeedsYouNow } from "@/components/NeedsYouNow";
 import type { ScreenKey } from "@/lib/domain/console-merges";
 import { CopyLastEvent } from "@/components/CopyLastEvent";
 
-const JOBS: ClubJob[] = [
-  { key: "cards", eventId: "open", eventName: "zz-sechome Spring Medal", text: "Round 2: 4 cards not returned", href: "/entry", action: "Open score entry", due: "2026-10-21" },
-  { key: "entries", eventId: "other", eventName: "zz-sechome Autumn Foursomes", text: "3 entries awaiting approval", href: "/registration", action: "Approve entries", due: "2026-10-21" },
+const LINE = { phase: "live", phaseWord: "Live", due: "2026-10-21", roundId: null } as const;
+const JOBS: NextLine[] = [
+  { ...LINE, key: "cards", eventId: "open", eventName: "zz-sechome Spring Medal", text: "Round 2: 4 cards not returned", href: "/entry", action: "Open score entry", quiet: false },
+  { ...LINE, key: "entries", eventId: "other", eventName: "zz-sechome Autumn Foursomes", text: "3 entries awaiting approval", href: "/registration", action: "Approve entries", quiet: false },
+  { ...LINE, phase: "upcoming", phaseWord: "Upcoming", key: "waiting", eventId: "quiet", eventName: "zz-sechome Winter Cup", text: "Round 1 tees off Sat 12 Dec · nothing to do until then", href: null, action: null, quiet: true },
 ];
 
 const draw = (mayAct: boolean) => renderToStaticMarkup(<WhatsNext jobs={JOBS} mayAct={mayAct} openEventId="open" />);
 
 describe("what's next, drawn", () => {
-  it("names each job's tournament, and gives each one button", () => {
+  it("lists OTHER events only: the open event's line is not drawn, and no line links to the page it is on", () => {
     const html = draw(true);
-    expect(html).toContain("zz-sechome Spring Medal");
-    expect(html).toContain("Round 2: 4 cards not returned");
+    expect(html).not.toContain("zz-sechome Spring Medal");
+    expect(html).not.toContain("Round 2: 4 cards not returned");
+    expect(html).not.toMatch(/<a [^>]*href=/);
+  });
+
+  it("names each other event, its phase and its job; a job with a door is a press that enters that event, a wait has no button", () => {
+    const html = draw(true);
     expect(html).toContain("zz-sechome Autumn Foursomes");
-    // The open tournament's job is a link straight to its screen.
-    expect(html).toMatch(/<a [^>]*href="\/entry"[^>]*>Open score entry/);
-    // Another tournament's is a press (a form), which opens that tournament first.
+    expect(html).toContain("Live");
     expect(html).toMatch(/<form[^>]*>.*?<button type="submit"[^>]*>Approve entries/s);
-    expect((html.match(/<(a|button) /g) ?? []).length).toBe(2);
+    // The waiting event is a quiet line: its words, and no button.
+    expect(html).toContain("zz-sechome Winter Cup");
+    expect(html).toContain("nothing to do until then");
+    expect((html.match(/<button /g) ?? []).length).toBe(1);
+    expect(html).toMatch(/data-job="waiting"[^>]*data-quiet="true"/);
   });
 
   it("somebody who may not act sees the lines and no button at all", () => {
     const html = draw(false);
-    expect(html).toContain("Round 2: 4 cards not returned");
     expect(html).toContain("3 entries awaiting approval");
     expect(html).not.toMatch(/<(a|button|form)[ >]/);
     // CONTROL: the same jobs with the right to act do draw buttons.
@@ -136,16 +144,10 @@ describe("the dashboard asks the rules where they are kept", () => {
     expect(service).toMatch(/const mayAct = !!club\?\.canEdit/);
     expect(service).toMatch(/organizationId: open\.organizationId/);
     expect(service).toMatch(/accessibleEvents\(session\.email\)/);
-    // The counts are the screens' own.
-    expect(service).toMatch(/awaitingApproval\(entrants\)/);
-    expect(service).toMatch(/state\.nextUnplayedRound/);
-    expect(service).toMatch(/state\.boardProgress\.certified/);
-    // Each tournament's step and next action are the machine's (state machine PR 6): the club in
-    // one batch, the open tournament from the request's own answer — never decided here.
-    expect(service).toMatch(/tournamentFactsForMany\(others, today\)/);
-    expect(service).toMatch(/tournamentStatusFor\(session\.eventId, today\)/);
-    expect(service).toMatch(/statusOf\.set\(id, tournamentStatus\(f\)\)/);
-    expect(service).not.toMatch(/playOverOf|isLaunched/);
+    // Each event's line is its `eventNext` job (S3), the club in ONE batch, never decided here; the open event is not in it.
+    expect(service).toMatch(/eventNextForMany\(listed\.map\(\(e\) => e\.id\), today, share\)/);
+    expect(service).toMatch(/e\.id !== session\.eventId/);
+    expect(service).not.toMatch(/playOverOf|isLaunched|whatsNextLegacy/);
   });
 
   it("Entries reads its awaiting list through the same rule", () => {

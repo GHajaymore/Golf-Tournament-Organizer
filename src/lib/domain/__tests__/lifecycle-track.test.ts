@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tournamentJob, whatsNext, type TournamentJob, type TournamentJobFacts } from "../needs-you-now";
+import { tournamentJob, whatsNextLegacy, type TournamentJob, type TournamentJobFacts } from "../needs-you-now";
 import { readSource } from "../../__tests__/source";
 import { cardPressOf, endEarlyOf, lifecycleTrack, stepperOpenOn, stepperShown, trackCount, LIFECYCLE_STEPPER_ON, type LifecycleTrack } from "../lifecycle-track";
 import { shortDate } from "../round-dates";
@@ -106,7 +106,7 @@ describe("the button, the stop and the count, phase by phase (a two-round medal)
     // Outside the home's fortnight the button is still Launch: the window is the home's, not the tournament's.
     const far = see(medal({ startOn: "2027-03-06", endOn: "2027-03-07" }));
     expect(far.job.key).toBe("launch");
-    expect(whatsNext({ tournaments: [jobFacts(medal({ startOn: "2027-03-06", endOn: "2027-03-07" }))], today: TODAY, locale: "en-GB" })).toEqual([]);
+    expect(whatsNextLegacy({ tournaments: [jobFacts(medal({ startOn: "2027-03-06", endOn: "2027-03-07" }))], today: TODAY, locale: "en-GB" })).toEqual([]);
   });
 
   it("2. launched, before the first tee: Publish the tee sheet, on the Tee times stop", () => {
@@ -288,7 +288,7 @@ function invariants(name: string, t: Facts, today = TODAY) {
   // completed tournament: `secretaryHomeFor` leaves them out). Setting up, the button is Launch at once
   // while the home waits for the fortnight (the Tournament Director, 16 Nov), so there the two agree
   // whenever the home has its launch line.
-  const lines = t.status.step === "completed" ? [] : whatsNext({ tournaments: [t], today, locale: "en-GB" });
+  const lines = t.status.step === "completed" ? [] : whatsNextLegacy({ tournaments: [t], today, locale: "en-GB" });
   const home = t.status.step === "setting-up" && !lines.some((l) => l.key === "launch") ? undefined : lines[0];
   // The ruling, across every shape: setting up, the button is Launch — unless entries wait for approval, or a tee
   // sheet is due before the first day (a round that cannot happen). Never a strokes line or anything later.
@@ -494,7 +494,7 @@ describe("the card always has the press the tournament needs (found by #1081's r
     const job = tournamentJob(t, TODAY, day)!;
     expect(job.key).toBe("launch");
     expect(cardPressOf(t.status.nextAction, job)).toMatchObject({ kind: "move", action: { kind: "launch" } });
-    const home = whatsNext({ tournaments: [t], today: TODAY, locale: "en-GB" });
+    const home = whatsNextLegacy({ tournaments: [t], today: TODAY, locale: "en-GB" });
     expect(home.map((j) => j.key)).toEqual(["launch", "settle", "cards"]);
   });
 

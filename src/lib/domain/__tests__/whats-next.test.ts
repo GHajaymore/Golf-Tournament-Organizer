@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { whatsNext, tournamentJob, JOB_SCREENS, isJobScreen, LAUNCH_AHEAD_DAYS, RESULTS_READY_DAYS, jobHref, TEE_SHEET_AHEAD_DAYS, type TournamentJobFacts } from "../needs-you-now";
+import { whatsNextLegacy, tournamentJob, JOB_SCREENS, isJobScreen, LAUNCH_AHEAD_DAYS, RESULTS_READY_DAYS, jobHref, TEE_SHEET_AHEAD_DAYS, type TournamentJobFacts } from "../needs-you-now";
+import { whatsNext, nextLineOf, lineDue, resultsReadyShare, SHARE_HREF, PRESS_DOOR_HREF } from "../needs-you-now";
+import { eventNext } from "../event-next";
+import { ALL_CELLS, TODAY as CELL_TODAY, day as cellDay, cellOf } from "./event-next-fixtures";
 import { addDays, shortDate } from "../round-dates";
 import { GIVE_STROKES } from "../committee-figure";
 import { tournamentStatus, type TournamentFacts } from "../tournament-status";
@@ -51,7 +54,7 @@ const board = (over: Partial<NonNullable<TournamentJobFacts["board"]>> = {}): No
   ...over,
 });
 
-const jobs = (...t: TournamentJobFacts[]) => whatsNext({ tournaments: t, today: TODAY, locale: LOCALE });
+const jobs = (...t: TournamentJobFacts[]) => whatsNextLegacy({ tournaments: t, today: TODAY, locale: LOCALE });
 const keys = (...t: TournamentJobFacts[]) => jobs(...t).map((j) => j.key);
 
 describe("what's next: one line per job, only when it is a job", () => {
@@ -401,31 +404,124 @@ describe("a job's button goes only to a job's screen", () => {
   });
 });
 
-describe("what's next: results are ready, share them (B32)", () => {
-  const done = (completedOn: string, eventId = "c1") => ({ eventId, name: "zz-sechome Spring Medal", completedOn });
-  const withDone = (...c: ReturnType<typeof done>[]) => whatsNext({ tournaments: [], today: TODAY, locale: LOCALE, completed: c });
+/* ---------------------------------------------------------------------------------------------------------------------- */
+/*  S3: ONE LINE PER EVENT, FROM eventNext                                                                                  */
+/* ---------------------------------------------------------------------------------------------------------------------- */
 
-  it("a tournament completed today is offered, linking to the Share card", () => {
-    const [j] = withDone(done(TODAY));
-    expect(j.key).toBe("share");
-    expect(j.href).toBe("/dashboard");
-    expect(jobHref(j)).toBe("/dashboard#home-share");
-    expect(j.eventId).toBe("c1");
+
+describe("what's next, S3: one line per event, taken from the event's one job", () => {
+  const nextOf = (family: "stroke" | "knockout" | "teamCup" | "league", phase: Parameters<typeof cellOf>[1], over: Partial<NonNullable<ReturnType<typeof cellOf>>["next"]> = {}) => {
+    const c = cellOf(family, phase)!;
+    return eventNext({ status: c.status, facts: { ...c.next, ...over }, today: CELL_TODAY, day: cellDay })!;
+  };
+  const line = (n: ReturnType<typeof nextOf>, name = "zz-s3 Medal", due = CELL_TODAY) => nextLineOf({ eventId: "e-" + name, name, next: n, due });
+
+  it("every event has ONE line, saying its name, its phase word and its job; none is a second line for the same event", () => {
+    const lines = whatsNext({ events: ALL_CELLS.map((c, i) => ({ eventId: `e${i}`, name: `zz-s3 ${c.family} ${c.phase}`, next: nextOf(c.family, c.phase), due: CELL_TODAY })) });
+    const byEvent = new Map<string, number>();
+    for (const l of lines) byEvent.set(l.eventId, (byEvent.get(l.eventId) ?? 0) + 1);
+    expect([...byEvent.values()].every((n) => n === 1)).toBe(true);
+    // A complete event has no line (no share window here); every other event has exactly one.
+    expect(lines.length).toBe(ALL_CELLS.filter((c) => c.phase !== "complete").length);
+    for (const l of lines) {
+      const c = ALL_CELLS.find((x) => `zz-s3 ${x.family} ${x.phase}` === l.eventName)!;
+      expect(l.text, l.eventName).toBe(nextOf(c.family, c.phase).job.text);
+      expect(l.phaseWord, l.eventName).toBe(nextOf(c.family, c.phase).phaseWord);
+    }
   });
 
-  it("is offered for the window and not a day longer, by the club's day", () => {
-    expect(withDone(done(addDays(TODAY, -RESULTS_READY_DAYS))).map((j) => j.key)).toEqual(["share"]);
-    expect(withDone(done(addDays(TODAY, -RESULTS_READY_DAYS - 1)))).toEqual([]);
+  it("an event that is waiting is a QUIET line: its words, no button, no place to go", () => {
+    const l = line(nextOf("stroke", "upcoming"))!;
+    expect(l.key).toBe("waiting");
+    expect([l.quiet, l.action, l.href]).toEqual([true, null, null]);
+    expect(l.text).toMatch(/tees off .* · nothing to do until then$/);
+    expect(l.phaseWord).toBe("Upcoming");
   });
 
-  it("CONTROL: nothing completed is no line; a malformed or future day is no line", () => {
-    expect(withDone()).toEqual([]);
-    expect(withDone(done(""))).toEqual([]);
-    expect(withDone(done(addDays(TODAY, 1)))).toEqual([]);
+  it("a job with a door has ONE button, and the button enters that event at a place the guard allows", () => {
+    for (const c of ALL_CELLS) {
+      const l = line(nextOf(c.family, c.phase));
+      if (!l || !l.action) continue;
+      expect(l.quiet, `${c.family} ${c.phase}`).toBe(false);
+      expect(isJobScreen(l.href), `${c.family} ${c.phase}: ${l.href}`).toBe(true);
+    }
+  });
+
+  it("a press door (Publish, Make results final) enters the event with its dialog open (?job=), and nothing else does", () => {
+    const ready = line(nextOf("stroke", "ready"))!;
+    expect(ready.key).toBe("publish");
+    expect(ready.href).toBe(PRESS_DOOR_HREF.publish);
+    expect(ready.href).toBe("/dashboard?job=publish");
+    const over = line(nextOf("stroke", "play-over"))!;
+    expect(over.key).toBe("final");
+    expect(over.href).toBe("/dashboard?job=final");
+  });
+
+  it("a results-final event is a line (prizes to award); a complete one is none, bar its share window", () => {
+    const rf = nextOf("stroke", "results-final");
+    expect(line(rf)?.key).toBe("award");
+    const done = nextOf("stroke", "complete");
+    expect(line(done)).toBeNull();
+    const shared = nextOf("stroke", "complete", { share: resultsReadyShare("2026-11-02", CELL_TODAY) });
+    const l = line(shared)!;
+    expect([l.key, l.action, l.href]).toEqual(["share", "Share the results", SHARE_HREF]);
+  });
+
+  it("lines are ordered by the day they fall due, a job before a wait on the same day, then by name", () => {
+    const wait = nextOf("stroke", "upcoming");
+    const job = nextOf("stroke", "ready");
+    const lines = whatsNext({
+      events: [
+        { eventId: "z", name: "zz-s3 Zed", next: wait, due: "2026-11-09" },
+        { eventId: "b", name: "zz-s3 Bee", next: wait, due: "2026-11-03" },
+        { eventId: "a", name: "zz-s3 Aye", next: job, due: "2026-11-03" },
+        { eventId: "y", name: "zz-s3 Why", next: job, due: "2026-11-05" },
+      ],
+    });
+    expect(lines.map((l) => l.eventName)).toEqual(["zz-s3 Aye", "zz-s3 Bee", "zz-s3 Why", "zz-s3 Zed"]);
+  });
+
+  it("a refused job offers its way out, never the press that would be refused", () => {
+    const n = nextOf("stroke", "play-over");
+    const refused = { ...n, job: { ...n.job, enabled: false, refusal: "1 result is still waiting to be signed off", wayOut: { says: "Open Score entry", href: "/entry" } } };
+    const l = line(refused)!;
+    expect([l.action, l.href]).toEqual(["Open Score entry", "/entry"]);
+    // CONTROL: with no way out that a door may open, it is a quiet line.
+    const stuck = { ...refused, job: { ...refused.job, wayOut: null } };
+    expect([line(stuck)!.action, line(stuck)!.quiet]).toEqual([null, true]);
+  });
+
+  it("the due day: an approval when entries close, a tee sheet on its round's day, a wait on the day it waits for", () => {
+    const w = { today: CELL_TODAY, startOn: "2026-11-20", entriesClose: "2026-11-10", nextRoundDay: "2026-11-09", completedOn: "" };
+    const upcoming = nextOf("stroke", "upcoming");
+    expect(lineDue(upcoming, w)).toBe("2026-11-09");
+    expect(lineDue(nextOf("stroke", "ready"), w)).toBe("2026-11-20");
+    expect(lineDue(nextOf("stroke", "live"), w)).toBe(CELL_TODAY);
+    expect(lineDue(nextOf("stroke", "complete", { share: resultsReadyShare("2026-11-02", CELL_TODAY) }), { ...w, completedOn: "2026-11-02" })).toBe("2026-11-02");
+  });
+});
+
+describe("what's next, S3: the places a line may enter an event at (`isJobScreen`)", () => {
+  it("accepts a room, a round, a #place and the two dialogs; refuses a URL, another query, another room, or a long string", () => {
+    for (const ok of ["/dashboard", "/dashboard?job=publish", "/dashboard?job=final", "/dashboard#home-share", "/stages?round=r1#needs-strokes", "/entry", "/cup", "/money", "/event"]) {
+      expect(isJobScreen(ok), ok).toBe(true);
+    }
+    for (const bad of ["https://example.invalid/dashboard", "//example.invalid", "/dashboard?job=reopen", "/dashboard?x=1", "/access", "/stages?round=../x", "/dashboard#" + "a".repeat(80), "javascript:alert(1)"]) {
+      expect(isJobScreen(bad), bad).toBe(false);
+    }
+  });
+});
+
+describe("what's next, S3: results are ready, share them (B32, absorbed)", () => {
+  it("the window is seven club days and not a day longer; a malformed or future day is none; a reopened event (no day) is none", () => {
+    expect(resultsReadyShare(TODAY, TODAY)).toEqual({ text: "Results are ready · share them with the players", href: "/dashboard#home-share" });
+    expect(resultsReadyShare(addDays(TODAY, -RESULTS_READY_DAYS), TODAY)).not.toBeNull();
+    expect(resultsReadyShare(addDays(TODAY, -RESULTS_READY_DAYS - 1), TODAY)).toBeNull();
+    expect(resultsReadyShare("", TODAY)).toBeNull();
+    expect(resultsReadyShare(addDays(TODAY, 1), TODAY)).toBeNull();
   });
 
   it("the tournament's own one button is untouched: a completed one offers Reopen, never share", () => {
-    expect(keys(quiet({ ...told(completed(facts())) }))).toEqual([]);
     const own = tournamentJob(quiet({ ...told(completed(facts())) }), TODAY, (iso) => shortDate(iso, LOCALE));
     expect(own?.key).toBe("reopen");
   });

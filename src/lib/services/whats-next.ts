@@ -17,15 +17,15 @@ import { isPlayingRound } from "../stage-types";
 import { TEAM_SESSION } from "./cup";
 import { playersNeedingFigure, type NeedsStrokesRound } from "./committee-figure";
 import { tournamentStatusFor } from "./tournament-status";
-import { eventNextForMany } from "./event-next";
+import { eventNextFor, eventNextForMany } from "./event-next";
 
 /**
- * THE SECRETARY'S HOME — what's next for every OTHER tournament of the open
+ * THE SECRETARY'S HOME — what's next for every tournament of the open
  * tournament's club, and the tournaments "Copy last event" may start from.
  *
- * ONE LINE PER EVENT, FROM `eventNext` (S3): the open tournament's own next job is on its own home (the head, the status
- * card), so its line is not drawn here, and no line links to the page it is drawn on. Each other event's line is its
- * `eventNext(...).job`, read for the whole club in one batch (`eventNextForMany`), never worked out in this file.
+ * ONE LINE PER EVENT, FROM `eventNext` (S3): each event's line is its `eventNext(...).job`, read for the whole club in one batch
+ * (`eventNextForMany`), never worked out in this file. The open tournament's own line is in the list too, and the screen leaves
+ * it out (`WhatsNext`): its job is its own home's head and status card, and no line links to the page it is drawn on.
  *
  * WHOSE TOURNAMENTS: the ones this person runs (admin or assistant) in the club
  * the open tournament belongs to — `accessibleEvents`, the same list every
@@ -42,7 +42,7 @@ import { eventNextForMany } from "./event-next";
  */
 
 export interface SecretaryHome {
-  /** One line per other event; a waiting event's line is quiet, with no button. */
+  /** One line per event (the screen draws the other events'); a waiting event's line is quiet, with no button. */
   jobs: NextLine[];
   /** Whether this person may press the jobs' buttons and copy a tournament. */
   mayAct: boolean;
@@ -106,10 +106,10 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
         }))
     : [];
 
-  // One nobody has archived; and not the open one, whose job is on its own home.
-  const others = events.filter((e) => !e.archivedAt && e.id !== session.eventId);
-  const running = others.filter((e) => !isFinished(e.status));
-  const finished = others.filter((e) => isFinished(e.status));
+  // Everything nobody has archived. The open event is in the list (one line per event) and the screen leaves it out.
+  const live = events.filter((e) => !e.archivedAt);
+  const running = live.filter((e) => !isFinished(e.status));
+  const finished = live.filter((e) => isFinished(e.status));
 
   // B32: a tournament completed lately is offered, once, to share its results (the window is `resultsReadyShare`'s).
   const zone = finished.length > 0 ? await zoneOfEvent(session.eventId) : "UTC";
@@ -129,7 +129,13 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
   const listed = [...running, ...finished.filter((e) => share.has(e.id) || owes.has(e.id))];
   if (listed.length === 0) return { jobs: [], mayAct, copyable, today };
 
-  const nexts = await eventNextForMany(listed.map((e) => e.id), today, share);
+  // The open event is the one the head and the card have already asked (`eventNextFor`, request-cached), so it is not read twice.
+  const batch = await eventNextForMany(listed.filter((e) => e.id !== session.eventId).map((e) => e.id), today, share);
+  const nexts = new Map(batch);
+  if (listed.some((e) => e.id === session.eventId)) {
+    const opened = await eventNextFor(session.eventId, today);
+    if (opened) nexts.set(session.eventId, opened);
+  }
 
   const lines: NextLineInput[] = [];
   for (const e of listed) {
