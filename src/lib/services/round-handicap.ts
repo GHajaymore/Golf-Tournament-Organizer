@@ -1,6 +1,6 @@
 import "server-only";
 import { playedOnBy } from "./courses";
-import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER, type FieldPlayer } from "./handicaps";
+import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER, type FieldPlayer, TEE_CARD } from "./handicaps";
 import { prisma } from "../db";
 import { type CourseHandicaps } from "../domain/handicap";
 import { findFormat } from "../formats";
@@ -71,7 +71,7 @@ import {
  */
 async function roundCourseHandicaps(
   eventId: string,
-  stage: { holes: number; teeId: string | null; courseId: string | null },
+  stage: { holes: number; teeId: string | null; courseId: string | null; nine: string },
   /**
    * WITHOUT `flightTeeId` — this function supplies it. `IndexHolder` requires it
    * on purpose (eight callers once omitted it and every flight was priced off
@@ -90,6 +90,7 @@ async function roundCourseHandicaps(
       // to another organization's rating and quietly changes the number being
       // written into history.
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
     /**
@@ -142,7 +143,8 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
     where: { id: stageId, eventId },
     // `teeId` and `courseId` because the number being written into history is a
     // conversion off THIS ROUND'S tees — see `roundCourseHandicaps`.
-    select: { holes: true, teeId: true, courseId: true },
+    // `nine`: a nine-hole round is priced off that nine's own par on the card.
+    select: { holes: true, teeId: true, courseId: true, nine: true },
   });
   if (!stage) return 0;
 
@@ -349,6 +351,7 @@ export async function roundHandicapsFor(eventId: string, stageId: string): Promi
       holes: true,
       teeId: true,
       courseId: true,
+      nine: true,
       format: true,
       handicapAllowance: true,
       type: true,

@@ -15,7 +15,7 @@ import { copiedCalendar } from "@/lib/domain/copy-dates";
 import { organizationAccessFor } from "@/lib/services/org-access";
 import { clubToday } from "@/lib/domain/club-clock";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
-import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER } from "@/lib/services/handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { cardRefusal } from "@/lib/domain/scorecard-parse";
@@ -7482,6 +7482,7 @@ export async function importScores(
         // organization's tees, so a stray teeId resolved to another club's
         // rating — and the course handicap it produced was simply wrong.
         where: { course: playedOnBy(eventId) },
+        include: TEE_CARD,
         orderBy: [{ position: "asc" }],
       }),
     ]);

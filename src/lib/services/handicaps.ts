@@ -18,6 +18,8 @@ import {
 import { parseHoleArray } from "../courses";
 import { formationReadsHandicap } from "../domain/grouping";
 import { defaultTeeFor, type TeeLike } from "../domain/venue";
+import { scoredCardPar, scoredNinePar } from "../domain/tee-par";
+import { cleanNine, nineForMatch } from "./course-resolution";
 
 /**
  * Turning a roster of Handicap Indexes into the strokes each player receives
@@ -43,16 +45,51 @@ export interface PlayerHandicap {
   detail: string;
 }
 
+/**
+ * A SET OF TEES WITH ITS COURSE'S CARD — what every builder of a rating takes.
+ *
+ * The card is required so the compiler finds every loader: a rating built without it would read the
+ * typed `Tee.par` again, and the Course Handicap would be worked from one par while the card is counted
+ * against another (the GP-1a ruling; `scoredCardPar`). A loader selects it with `TEE_CARD`.
+ */
+export type TeeWithCard = TeeLike & { course: { pars: string } };
+/** `include: TEE_CARD` on a `prisma.tee` read, so the row carries its course's card. */
+export const TEE_CARD = { course: { select: { pars: true } } } as const;
+
+/** The half a nine-hole round is played over: "full" is the front, as `applyNine` plays it. */
+export function halfOf(nine: string | null | undefined): "front" | "back" {
+  return cleanNine(nine) === "back" ? "back" : "front";
+}
+
+/**
+ * The par these tees are worked from, for an eighteen and for the nine being played: THE CARD'S
+ * (`scoredCardPar` / `scoredNinePar`), the typed `Tee.par` only where the course has no usable card.
+ */
+// TODO(GP-1a, frozen rounds): a round whose handicaps were FROZEN before this change keeps the figures it
+// was frozen with (`RoundHandicap.frozen*`), worked from the typed par. Whether those are re-priced is the
+// Golf Pro's separate ruling on rounds already frozen with the wrong par; nothing here re-scores them.
+export function cardParOf(
+  tee: { par: number; course: { pars: string } },
+  nine: string | null | undefined,
+): { par: number; ninePar?: number } {
+  const pars = parseHoleArray(tee.course.pars);
+  const card = pars ? { pars } : null;
+  const ninePar = scoredNinePar(card, halfOf(nine));
+  return { par: scoredCardPar(card, tee), ...(ninePar === null ? {} : { ninePar }) };
+}
+
 /** The tees for a round, with the holes actually being played accounted for. */
 export function teeRatingFor(
-  tee: { courseRating: number; slopeRating: number; par: number } | null,
+  tee: { courseRating: number; slopeRating: number; par: number; course: { pars: string } } | null,
   holes: number,
+  /** Which nine, for a nine-hole round: its own par is the card's, not half the eighteen's. */
+  nine: string | null,
 ): TeeRating | null {
   if (!tee) return null;
   const full: TeeRating = {
     courseRating: tee.courseRating,
     slopeRating: tee.slopeRating,
-    par: tee.par,
+    ...cardParOf(tee, nine),
   };
   return holes === 9 ? nineHoleTee(full) : full;
 }
@@ -69,6 +106,8 @@ export async function handicapsForRound(
   eventId: string,
   holes: number,
   defaultTeeId: string | null,
+  /** The round's `nine`: a nine-hole round's par is that nine's on the card. */
+  nine: string | null,
   allowancePct = 100,
 ): Promise<PlayerHandicap[]> {
   const [players, tees] = await Promise.all([
@@ -84,6 +123,7 @@ export async function handicapsForRound(
       // This club's tees only. An unscoped read let a player's teeId resolve
       // to another organization's rating, quietly changing their handicap.
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
   ]);
@@ -141,7 +181,7 @@ export async function handicapsForRound(
           ladiesTeeFor(p.gender, ladies),
         ),
       ) ?? null;
-    const rating = teeRatingFor(tee, holes);
+    const rating = teeRatingFor(tee, holes, nine);
     // Index and rating are each converted to the holes being played, once.
     // The old conversion only handled stored 9-hole indexes; an ordinary
     // 18-hole index in a 9-hole round was never halved and got double strokes.
@@ -307,9 +347,15 @@ export function teeForPlay(
  * priced correctly, which is what made it invisible.
  *
  * One function, so a seventh caller cannot omit it by not knowing.
+ *
+ * AND THE PAR IS THE CARD'S (`cardParOf`): the par the holes are counted against, so the Course
+ * Handicap, the strokes for tees of a higher par (Rule 6.2b) and the net all read one figure. With one
+ * card per round every set on the course carries the same par, so 6.2b gives nothing by itself.
  */
 export function teeRatingsOf(
-  tees: readonly TeeLike[],
+  tees: readonly TeeWithCard[],
+  /** The round's (or match's) `nine`, for the par of a nine-hole round. "full" plays the front. */
+  nine: string | null,
 ): Map<string, TeeRating & { courseId: string; gender: string | null }> {
   return new Map(
     tees.map((t) => [
@@ -317,7 +363,7 @@ export function teeRatingsOf(
       {
         courseRating: t.courseRating,
         slopeRating: t.slopeRating,
-        par: t.par,
+        ...cardParOf(t, nine),
         courseId: t.courseId,
         // Whose card the set is rated for: the ladies' default reads it (`ladiesTeeOn`).
         gender: t.gender ?? null,
@@ -360,8 +406,8 @@ export type FieldPlayer = Omit<IndexHolder, "flightTeeId" | "gender"> & { gender
 export const FIELD_PLAYER = { id: true, handicap: true, handicapType: true, teeId: true, gender: true } as const;
 
 export function roundCourseHandicaps(args: {
-  /** This club's tees, whole rows — `teeForPlay`'s fallback sorts on name and rating. */
-  tees: TeeLike[];
+  /** This club's tees, whole rows — `teeForPlay`'s fallback sorts on name and rating — WITH their card (`TEE_CARD`). */
+  tees: TeeWithCard[];
   /**
    * The field, without `flightTeeId`: this resolves that from `flightTeeOf`.
    * WITH `gender`, required: a woman with no set of her own and none from her
@@ -384,7 +430,7 @@ export function roundCourseHandicaps(args: {
   /** `flightTeeByPlayer(eventId)`, so the `flight` policy has something to read. */
   flightTeeOf: Map<string, string | null>;
   /** The round. Null is honest — a stage that no longer exists prices off the event. */
-  stage: { holes?: number | null; teeId?: string | null; courseId?: string | null } | null;
+  stage: { holes?: number | null; teeId?: string | null; courseId?: string | null; nine: string | null } | null;
   event: { defaultTeeId?: string | null; courseId?: string | null; teePolicy?: string | null } | null;
   /**
    * THE FIXTURE, for the paths that price one match rather than a whole round.
@@ -396,7 +442,7 @@ export function roundCourseHandicaps(args: {
    * case costs nothing. `loadEventState` keeps a separate per-match map for the
    * same reason; this is the same chain, walked once.
    */
-  match?: { teeId?: string | null; courseId?: string | null } | null;
+  match?: { teeId?: string | null; courseId?: string | null; nine?: string | null } | null;
   /**
    * The hole count, when the caller has already decided it.
    *
@@ -415,7 +461,8 @@ export function roundCourseHandicaps(args: {
   );
   return courseHandicapMap(
     players.map((p) => ({ ...p, flightTeeId: flightTeeOf.get(p.id) ?? null })),
-    teeRatingsOf(tees),
+    // The nine this match (or round) is played over: its par is that nine's on the card.
+    teeRatingsOf(tees, nineForMatch(match, stage)),
     roundTee,
     args.holes ?? holesPlayed(stage?.holes ?? 18),
     event?.teePolicy ?? "own",
@@ -451,8 +498,9 @@ export async function teeNamesForRound(
   eventId: string,
   holes: number,
   defaultTeeId: string | null,
+  nine: string | null,
 ): Promise<Map<string, string>> {
-  const rows = await handicapsForRound(eventId, holes, defaultTeeId);
+  const rows = await handicapsForRound(eventId, holes, defaultTeeId, nine);
   return new Map(rows.map((r) => [r.playerId, r.teeName]));
 }
 
@@ -521,6 +569,11 @@ export interface TeeView {
   slopeRating: number;
   par: number;
   rated: boolean;
+  /**
+   * The course's card as stored, so a view can be priced like a row (`TeeWithCard`): the Course
+   * Handicap is worked from the par of the card the holes are scored on (`cardParOf`).
+   */
+  course: { pars: string };
   /** Per-hole data, falling back to the course's own where the tee has none. */
   pars: number[];
   yards: number[];
@@ -651,6 +704,7 @@ export function teeViewsOf(c: {
       slopeRating: t.slopeRating,
       par: t.par,
       rated: isRated(t),
+      course: { pars: c.pars },
       pars: pars.length ? pars : coursePars,
       yards: yards.length ? yards : courseYards,
       strokeIndex: si.length ? si : courseSi,

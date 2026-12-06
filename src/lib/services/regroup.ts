@@ -1,6 +1,6 @@
 import { COURSE_REF, countbackCardsFor } from "./course-resolution";
 import { playedOnBy } from "./courses";
-import { roundTeeId, flightTeeByPlayer } from "./handicaps";
+import { roundTeeId, flightTeeByPlayer, cardParOf, TEE_CARD } from "./handicaps";
 import "server-only";
 import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst } from "./round-cards";
@@ -254,12 +254,15 @@ export async function regenerateGroupsAndSchedule(eventId: string): Promise<void
     prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
     prisma.tee.findMany({
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
   ]);
-  const activeHoles = holesPlayed(allStages.filter((s) => isPlayingRound(s.type))[0]?.holes);
+  const activeStage = allStages.filter((s) => isPlayingRound(s.type))[0];
+  const activeHoles = holesPlayed(activeStage?.holes);
+  // The par is the CARD's (`cardParOf`), as every other builder of a rating reads it.
   const teeRatings = new Map(
-    tees.map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, par: t.par }]),
+    tees.map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, ...cardParOf(t, activeStage?.nine ?? null) }]),
   );
   // The flight a player is being moved BETWEEN decides their tees under the
   // `flight` policy, so the balance this screen shows has to use them.
