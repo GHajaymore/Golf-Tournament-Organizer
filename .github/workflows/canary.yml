@@ -55,7 +55,7 @@ jobs:
           sparse-checkout: scripts
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Ask production, as a visitor would
         env:
           PROD_BOARD_URL: ${{ secrets.CANARY_BOARD_URL }}

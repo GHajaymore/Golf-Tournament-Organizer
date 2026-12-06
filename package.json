@@ -2,6 +2,9 @@
   "name": "golf-tournament-organizer",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "description": "TourneyHQ — golf tournament management console (production build from the design handoff).",
   "author": "AJAI Labs",
   "main": "electron/main.js",
