@@ -21,7 +21,10 @@ export function EventWhen({
   onEnd,
   onTentative,
   onSaveDates,
+  refusal = null,
 }: {
+  /** Why the days typed cannot be kept (`eventDaysRefusal`), said beside the field. */
+  refusal?: string | null;
   playKind: string;
   /** The dates as a sentence, derived from them — never typed. */
   label: string;
@@ -54,7 +57,8 @@ export function EventWhen({
           <span className="text-muted">–</span>
           <input aria-label="Tournament dates, last day" className="input" type="date" value={endOn} min={startOn || undefined} onChange={(e) => onEnd(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
         </div>
-        {label && <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>{label}</p>}
+        {refusal && <p className="form-error" role="alert" data-testid="event-days-refusal" style={{ margin: "4px 0 0", fontSize: 13 }}>{refusal}</p>}
+        {label && !refusal && <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>{label}</p>}
         {/* TENTATIVE IS A REAL ANSWER (2026-09-19). A club fixes its calendar months before it fixes a
             tee time; this is how a club gives dates honestly before they are settled. */}
         <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, minHeight: 44 }}>
@@ -73,7 +77,7 @@ export function EventWhen({
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={saving}
+              disabled={saving || !!refusal}
               onClick={onSaveDates}
             >
               <Icon name="check" /> {saving ? "Saving…" : "Save dates"}
