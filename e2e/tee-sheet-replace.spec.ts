@@ -178,6 +178,108 @@ test.describe("tee sheet replace: a league week", () => {
 });
 
 /**
+ * A GUEST WHO WOULD JOIN A NET SIDE GAME IN A GROSS ROUND (B59 N1). The round is scored GROSS and holds an OPT-OUT
+ * low-net game offered to Group 1 only. A guest made now joins the field, and an opt-out game holds everybody it is
+ * offered to who has not said otherwise, so a guest stepping into Group 1 is in the game, priced net, and has no
+ * index: the strokes are the Committee's (Rules of Golf 3.3b(4)). The organizer is told so where they type, the
+ * button waits for a figure, and with one the guest is taken. CONTROL: the same press in Group 2, which the game is
+ * not offered to, says "Leave blank: they play gross only." and takes the blank — true there.
+ * Fixture facts read from the fixture. Service workers blocked. Memory: one browser context and one page, about 150 MB.
+ */
+test.describe("tee sheet replace: a guest and a net side game in a gross round", () => {
+  const LOWNET_MARK = "zz-lownetreplace";
+  let club: Club;
+  let eventId = "";
+  let stageId = "";
+  let ids: string[] = [];
+
+  test.beforeAll(async () => {
+    await dropClub(LOWNET_MARK);
+    club = await makeClub(LOWNET_MARK, { timeZone: ZONE });
+    const made = await makeEvent(club, "Saturday Medal", {
+      status: "live",
+      stages: [{ playedOn: addDays(dayIn(ZONE), 1), scoringBasis: "gross" }],
+      players: 4,
+      event: { attendanceMode: "opt-out" },
+    });
+    eventId = made.event.id;
+    stageId = made.stages[0].id;
+    ids = made.players.map((p) => p.id);
+    await prisma.stage.update({
+      where: { id: stageId },
+      data: {
+        teeSheetPublished: true,
+        teeSheet: JSON.stringify({
+          savedAt: new Date().toISOString(),
+          startType: "tee",
+          groups: [
+            { name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: ids.slice(0, 2) },
+            { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: ids.slice(2, 4) },
+          ],
+        }),
+      },
+    });
+    await prisma.sideGame.create({ data: { eventId, stageId, kind: "low-net", entryMode: "opt-out", buyInCents: 500, groupKey: "Group 1" } });
+  });
+  test.afterAll(async () => {
+    await dropClub(LOWNET_MARK);
+  });
+
+  test("a guest with no handicap stepping into the low-net group is asked for the committee's figure; the other group takes a blank", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    // The fixture's facts, read, not assumed: the round is gross and the game is opt-out low net for Group 1.
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: stageId } })).scoringBasis).toBe("gross");
+    expect(await prisma.sideGame.findFirst({ where: { stageId }, select: { kind: true, entryMode: true, groupKey: true } })).toEqual({ kind: "low-net", entryMode: "opt-out", groupKey: "Group 1" });
+    const [inGame, inGroup2] = await Promise.all([ids[0], ids[2]].map((id) => prisma.player.findUniqueOrThrow({ where: { id }, select: { name: true } })));
+
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+    await signIn(context, baseURL!, club, eventId);
+    try {
+      const page = await context.newPage();
+      watchPageErrors(page, errors, "organizer");
+
+      // 1. Group 1: the guest would join the low-net game. Told where they type; the button waits.
+      await open(page, stageId, page.getByRole("button", { name: `Replace ${inGame.name}`, exact: true }));
+      await page.getByRole("button", { name: `Replace ${inGame.name}`, exact: true }).click();
+      const panel = page.getByRole("group", { name: `Replace ${inGame.name}`, exact: true });
+      await panel.getByLabel(`Who replaces ${inGame.name}`, { exact: true }).selectOption({ label: "A guest (not a member)…" });
+      await panel.getByLabel(/Guest.s name/).fill("Peregrine Ashdown");
+      const asked = panel.getByText("Type the handicap the committee gives Peregrine Ashdown — they would join a net side game in this round.", { exact: true });
+      await expect(asked).toBeVisible();
+      await expect(asked, "the reason is said where the organizer types, on screen").toBeInViewport();
+      await expect(panel.getByText("gross only", { exact: false }), "a guest in a net game was told gross only").toHaveCount(0);
+      await expect(panel.getByRole("button", { name: `Replace ${inGame.name}`, exact: true })).toBeDisabled();
+      // With the committee's figure the guest is taken.
+      await panel.getByLabel("Handicap index").fill("16.2");
+      await expect(panel.getByText("playing off 16.2", { exact: false })).toBeVisible();
+      await panel.getByRole("button", { name: `Replace ${inGame.name}`, exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Peregrine Ashdown is in Group 1, 8:00 AM" })).toBeVisible({ timeout: 20_000 });
+
+      // 2. CONTROL — Group 2 is not offered the game: a blank is gross only, and the press is open.
+      await open(page, stageId, page.getByRole("button", { name: `Replace ${inGroup2.name}`, exact: true }));
+      await page.getByRole("button", { name: `Replace ${inGroup2.name}`, exact: true }).click();
+      const control = page.getByRole("group", { name: `Replace ${inGroup2.name}`, exact: true });
+      await control.getByLabel(`Who replaces ${inGroup2.name}`, { exact: true }).selectOption({ label: "A guest (not a member)…" });
+      await control.getByLabel(/Guest.s name/).fill("Linnea Greaves");
+      await expect(control.getByText("Leave blank: they play gross only.", { exact: true })).toBeVisible();
+      await expect(control.getByText("net side game", { exact: false })).toHaveCount(0);
+      await expect(control.getByRole("button", { name: `Replace ${inGroup2.name}`, exact: true })).toBeEnabled();
+      await control.getByRole("button", { name: `Replace ${inGroup2.name}`, exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Linnea Greaves is in Group 2, 8:10 AM" })).toBeVisible({ timeout: 20_000 });
+    } finally {
+      await context.close();
+    }
+    const guests = await prisma.player.findMany({ where: { eventId, standing: "guest" }, select: { name: true, handicapSource: true, handicap: true }, orderBy: { name: "asc" } });
+    expect(guests).toEqual([
+      { name: "Linnea Greaves", handicapSource: "none", handicap: 0 },
+      { name: "Peregrine Ashdown", handicapSource: "manual", handicap: 16.2 },
+    ]);
+    expect(errors, "the page threw").toEqual([]);
+  });
+});
+
+/**
  * @redesign: REPLACING A PLAYER, ON THE REDESIGNED SCREEN (R9a). "Replace…" is drawn beside each player of a
  * group that has not started, in the DRAW section. Read from the fixture: a published Round 1 tomorrow.
  * Service workers blocked. Memory: one browser context and one page, about 150 MB.
