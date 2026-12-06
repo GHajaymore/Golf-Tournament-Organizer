@@ -243,9 +243,11 @@ const KNOWN_DEAD: string[] = [
   "components/card/ClubBand.tsx:ClubBand",
   "components/card/RuledCard.tsx:RuledCard",
   // C2 `claude/card-c2-entry` (target Tue 15 Dec) draws score entry as the card window:
-  "components/card/CardScroller.tsx:CardScroller",
   "components/card/MarkKey.tsx:MarkKey",
-  "components/card/ScoreFigure.tsx:ScoreFigure",
+  // C3 `claude/card-c3-results-sheet` draws the results sheet. Its CardStrip draws CardScroller and ScoreFigure
+  // (one importer is enough to be alive), so ResultsSheet is the one line left; the mount PR (once #1487 and
+  // S6 merge) removes it, and C2 must still draw MarkKey:
+  "components/card/ResultsSheet.tsx:ResultsSheet",
 ];
 
 // The day by which every `components/card/` line above must be wired or deleted.

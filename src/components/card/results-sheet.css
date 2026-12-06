@@ -1,0 +1,128 @@
+/*
+ * THE RESULTS SHEET AND THE LEADER'S STRIP (design C, C3).
+ *
+ * EVERY selector here starts with [data-card], as card.css: it matches nothing
+ * until C1 sets the attribute. The slice's own test (card-results-sheet.test.tsx)
+ * holds the scope and that there is no hex: every colour is a var(--color-*) token.
+ */
+[data-card] .c-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+[data-card] .c-rs {
+  min-width: 0;
+  max-width: 100%;
+}
+[data-card] .c-rs table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+[data-card] .c-rs th,
+[data-card] .c-rs td {
+  padding: 0 6px;
+  min-width: 0;
+  height: 50px;
+  text-align: right;
+  border-bottom: 1px solid var(--color-rule);
+  font-variant-numeric: tabular-nums;
+}
+[data-card] .c-rs thead th {
+  height: 32px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-card] .c-rs .c-pos {
+  width: 40px;
+  text-align: left;
+  padding-left: 12px;
+  font-weight: 700;
+}
+[data-card] .c-rs .c-who {
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+[data-card] .c-rs .c-thru {
+  width: 36px;
+}
+[data-card] .c-rs .c-gross {
+  width: 48px;
+  color: var(--color-text-muted);
+}
+[data-card] .c-rs .c-net {
+  width: 52px;
+  font-size: 21px;
+  font-weight: 700;
+  padding-right: 12px;
+}
+[data-card] .c-rs thead .c-net {
+  font-size: 11.5px;
+}
+[data-card] .c-rs .c-prize {
+  width: 64px;
+}
+[data-card] .c-rs .c-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  font: inherit;
+  color: var(--color-link);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+[data-card] .c-rs .c-open:focus-visible {
+  outline: 3px solid var(--color-accent-500);
+  outline-offset: 2px;
+}
+[data-card] .c-rs .c-strip-row td {
+  height: auto;
+  padding: 0;
+  max-width: 0;
+  text-align: left;
+}
+[data-card] .c-strip {
+  min-width: 0;
+  max-width: 100%;
+}
+[data-card] .c-strip table {
+  border-collapse: collapse;
+  min-width: 640px;
+}
+[data-card] .c-strip th,
+[data-card] .c-strip td {
+  height: 40px;
+  min-width: 34px;
+  padding: 0 4px;
+  text-align: center;
+  border-bottom: 1px solid var(--color-rule);
+}
+[data-card] .c-strip th[scope="row"] {
+  text-align: left;
+  min-width: 56px;
+  padding-left: 12px;
+}
+[data-card] .c-strip .c-sum {
+  font-weight: 700;
+  border-left: 1px solid var(--color-rule-strong);
+}
+[data-card] .c-strip-line {
+  margin: 0;
+  padding: 8px 12px 10px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+@container (min-width: 760px) {
+  [data-card] .c-rs .c-prize {
+    width: 96px;
+  }
+}
