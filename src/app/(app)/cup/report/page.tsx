@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
 import { finalReport } from "@/lib/services/final-report";

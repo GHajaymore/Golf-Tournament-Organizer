@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { cutSettledOnCountback } from "@/lib/domain/cut";
 import { screenName } from "@/lib/nav";
 import { pts, shortName, distinctLabels } from "@/lib/format";

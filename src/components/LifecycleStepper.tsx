@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { useId } from "react";
 import { usePathname } from "next/navigation";
 import "./lifecycle-stepper.css";
@@ -14,7 +14,7 @@ import {
   type TrackState,
   type TrackStep,
 } from "@/lib/domain/lifecycle-track";
-import { consoleUrl } from "@/lib/console-url";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
  * THE LIFECYCLE STEPPER (backlog B03; the panel's ruling, 9 Nov): the "Setting
@@ -61,11 +61,11 @@ export function LifecycleStepper({
 }) {
   const path = usePathname();
   const why = useId();
+  const keep = useKeepingPreview(preview);
   if (!track) return null;
   const here = told ?? path ?? "";
   const cur = track.steps[track.current];
   const press = track.press;
-  const keep = (href: string) => (preview ? consoleUrl(href, "preview") : href);
   const jobScreen = press.href.split("?")[0];
   /** No action where the job is done, and none on the dashboard, whose status card holds the button. */
   const offered = here !== "/dashboard" && here !== jobScreen && !(launchInShell && press.key === "launch");

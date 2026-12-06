@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "@/lib/domain/committee-figure";
 
 /**

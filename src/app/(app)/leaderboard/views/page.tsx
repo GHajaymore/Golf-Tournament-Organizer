@@ -1,5 +1,5 @@
 import { screenMetadata } from "@/lib/screen-metadata";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { requireState } from "@/lib/page-helpers";
 import { cupBoard } from "@/lib/services/cup";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
@@ -80,7 +80,7 @@ export default async function LeaderboardViewsPage({
   if (!shown.has("leaderboard")) return defaultBoard(session, loaded, params);
 
   // A blind event hides every board from players until the organizer publishes, views included.
-  if (!canSeeLeaderboard(settingsOf(loaded.event), session.viewRole)) redirect("/dashboard");
+  if (!canSeeLeaderboard(settingsOf(loaded.event), session.viewRole)) redirect(await keepingPreview("/dashboard"));
   const isStaff = session.viewRole === "admin" || session.viewRole === "assistant";
   const flags = navFlagsOf(loaded.stages.map((s) => s.type));
   const week = flags.isLeague ? await weekViewFor(loaded.event.id, params.round) : null;

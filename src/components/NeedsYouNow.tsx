@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { jobHref, type NeedsYouItem, type ClubJob } from "@/lib/domain/needs-you-now";
 import { enterTournament } from "@/app/actions/auth";

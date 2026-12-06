@@ -20,7 +20,7 @@ import { needsYouNow, type ClubJob } from "@/lib/domain/needs-you-now";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/dashboard",
+  useSearchParams: () => new URLSearchParams(), usePathname: () => "/dashboard",
   redirect: vi.fn(),
 }));
 vi.mock("@/app/actions/auth", () => ({ enterTournament: vi.fn(async () => {}) }));
