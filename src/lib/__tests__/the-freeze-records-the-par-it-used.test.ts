@@ -15,6 +15,7 @@ const db = vi.hoisted(() => ({
   createMany: vi.fn(),
   updateMany: vi.fn(),
   rows: [] as { playerId: string; override: number | null; frozen: number | null }[],
+  noTees: false,
 }));
 
 const CARD_72 = JSON.stringify(new Array(18).fill(4));
@@ -39,7 +40,7 @@ vi.mock("../db", () => ({
   prisma: {
     stage: { findFirst: async () => ({ holes: 18, teeId: "t1", courseId: "c1" }) },
     event: { findUnique: async () => ({ teePolicy: "own", defaultTeeId: "t1", courseId: "c1" }) },
-    tee: { findMany: async () => [TEE] },
+    tee: { findMany: async () => (db.noTees ? [] : [TEE]) },
     group: { findMany: async () => [] },
     player: { findMany: async () => [PLAYER] },
     roundHandicap: {
@@ -57,6 +58,7 @@ beforeEach(() => {
   db.createMany.mockReset();
   db.updateMany.mockReset();
   db.rows = [];
+  db.noTees = false;
 });
 
 describe("the freeze writes the par of the card it worked from", () => {
@@ -73,5 +75,16 @@ describe("the freeze writes the par of the card it worked from", () => {
     expect(db.updateMany).toHaveBeenCalledTimes(1);
     expect(db.updateMany.mock.calls[0][0].data.frozenPar).toBe(72);
     expect(db.updateMany.mock.calls[0][0].where.frozen).toBeNull();
+  });
+
+  it("a player on no tees freezes with frozenPar 0, never null: null would name a round the NEW code froze", async () => {
+    db.noTees = true;
+    expect(await freezeRoundHandicaps("e1", "s1")).toBe(1);
+    const [row] = db.createMany.mock.calls[0][0].data;
+    expect(row.frozenPar).toBe(0);
+    db.createMany.mockReset();
+    db.rows = [{ playerId: "p1", override: null, frozen: null }];
+    await freezeRoundHandicaps("e1", "s1");
+    expect(db.updateMany.mock.calls[0][0].data.frozenPar).toBe(0);
   });
 });
