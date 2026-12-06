@@ -12,7 +12,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
  * 2, and the half-typed year is refused in words beside the field while it is wrong. Both screens (the old Event and the
  * redesigned one at its building address).
  *
- * One club per project, `zz-event-days-<project>`, invented names, dropped in the `finally`. Nothing is saved.
+ * One club per project, `zz-event-days-<project>`, invented names, dropped in the `finally`. Nothing is saved until the year is corrected.
  * Light: one page, no scoring.
  */
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
@@ -34,24 +34,35 @@ async function digitsOf(page: Page): Promise<{ before: string; year: string }> {
   }, YEAR);
 }
 
-async function typeIt(page: Page, first: Locator, last: Locator, refusal: Locator) {
+type Refusal = (text: RegExp) => Locator;
+type Press = { refused: () => Promise<void>; commit: () => Promise<void> };
+
+async function typeIt(page: Page, eventId: string, first: Locator, last: Locator, refusal: Refusal, press: Press) {
+  const stored = async () => (await prisma.event.findUnique({ where: { id: eventId }, select: { startOn: true } }))?.startOn ?? "";
   await expect(first).toBeVisible();
   await expect(last).toHaveValue("");
   const { before, year } = await digitsOf(page);
   await first.click();
-  // Everything before the year, then the year a digit at a time.
+  // Everything before the year, then the year as a person types it: one digit, a pause, the rest.
   await first.pressSequentially(before);
   await first.pressSequentially(year.slice(0, 1));
   // The year so far is 0002 and the person is told so, in words, beside the field.
-  await expect(refusal).toContainText(/year 2\b/);
-  // The browser's year segment starts afresh once the first digit has been read back (CI, 6 Dec: the rest
-  // typed after the pause landed as 0031, not 2031), so the whole year is typed again, in one burst.
-  await first.pressSequentially(year);
+  await expect(refusal(/year 2\b/)).toBeVisible();
+  await first.pressSequentially(year.slice(1));
+  // CI, 6 Dec: Chromium restarts the year segment after the pause, so "031" is read as year 0031. That is what
+  // a secretary gets, so it is pinned, and the app must refuse it in words and keep nothing.
+  await expect(first).toHaveValue(`0031-12-05`);
+  await expect(refusal(/year 31\b/)).toBeVisible();
+  await press.refused();
+  expect(await stored()).toBe("");
+  // The secretary corrects the year; the words go, the last day follows, and it saves.
+  await first.fill(`${YEAR}-12-05`);
   await expect(first).toHaveValue(`${YEAR}-12-05`);
-  // The last day went with it, and nothing says year 2 any more.
   await expect(last).toHaveValue(`${YEAR}-12-05`);
-  await expect(refusal).toHaveCount(0);
-  await expect(page.locator("main")).not.toContainText(/0002|year 2\b/);
+  await expect(refusal(/year \d+\b/)).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText(/0002|0031|year 2\b|year 31\b/);
+  await press.commit();
+  await expect.poll(stored).toBe(`${YEAR}-12-05`);
 }
 
 for (const screen of ["old", "redesigned"] as const) {
@@ -68,11 +79,14 @@ for (const screen of ["old", "redesigned"] as const) {
         await page.goto(`/event?bust=${Date.now()}`);
         await page.locator("h1").first().waitFor({ state: "visible" });
         const when = page.locator("main");
+        const saveDates = page.getByRole("button", { name: /Save dates/ });
         await typeIt(
           page,
+          event.id,
           when.getByLabel("Tournament dates, first day"),
           when.getByLabel("Tournament dates, last day"),
-          when.locator('p[role="alert"]').filter({ hasText: /year 2\b/ }),
+          (text) => when.locator('p[role="alert"]').filter({ hasText: text }),
+          { refused: () => expect(saveDates).toBeDisabled(), commit: () => saveDates.click() },
         );
       } else {
         const ev = new EventScreen(page);
@@ -80,9 +94,17 @@ for (const screen of ["old", "redesigned"] as const) {
         const when = ev.section("when");
         await typeIt(
           page,
+          event.id,
           when.getByLabel("Tournament dates, first day"),
           ev.lastDay(),
-          ev.refusal(/year 2\b/),
+          (text) => ev.refusal(text),
+          {
+            refused: async () => {
+              await ev.save().click();
+              await expect(ev.refusal(/year 31\b/)).toBeVisible();
+            },
+            commit: () => ev.saveAndWait(),
+          },
         );
       }
     } finally {
