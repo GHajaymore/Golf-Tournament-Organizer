@@ -91,7 +91,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // medal). Screens the tournament governs (leaderboard, score entry) are filtered out of the sidebar here rather than shown and
   // then bounced. One read of the rounds' types where there were three counts.
   const stageTypes = event ? (await prisma.stage.findMany({ where: { eventId: event.id }, select: { type: true } })).map((s) => s.type) : [];
-  const { hasKnockout, hasCup, isLeague } = navFlagsOf(stageTypes);
+  const { hasKnockout, hasCup, hasWeeks } = navFlagsOf(stageTypes);
   // Whether this person is also in the field, which decides whether the play
   // shell is offered. Most club tournaments are run by someone playing in them.
   const ownEntries = event ? (await myPlayerIds(event.id, session.email)).size : 0;
@@ -191,7 +191,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     hasTeamRound: teamRounds > 0,
     hasKnockout,
     hasCup,
-    isLeague,
+    hasWeeks,
     isPlayerToo: ownEntries > 0,
     isMatch: isMatch(event?.shape),
     /**
