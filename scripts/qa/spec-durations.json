@@ -2,6 +2,7 @@
  "note": "Seconds per spec file per Playwright project, summed from list-reporter logs. Refresh: scripts/qa/spec-durations-refresh.mjs",
  "projects": {
   "phone": {
+   "e2e/a-finished-board-offers-the-report.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.8,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
@@ -261,6 +262,7 @@
    "e2e/tee-sheet-replace.spec.ts": 11.4
   },
   "desktop": {
+   "e2e/a-finished-board-offers-the-report.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.5,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
@@ -520,6 +522,7 @@
    "e2e/tee-sheet-replace.spec.ts": 10.6
   },
   "small-phone": {
+   "e2e/a-finished-board-offers-the-report.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.8,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
