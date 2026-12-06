@@ -12,6 +12,7 @@ import {
   type WeeksGraphic,
 } from "@/lib/domain/report-graphics";
 import { NAME_WITHHELD } from "@/lib/domain/report-settings";
+import { scoreKind } from "@/lib/domain/score-payload";
 
 /**
  * THE REPORT'S PICTURES, drawn (2026-10-23) — see `domain/report-graphics.ts`.
@@ -244,13 +245,16 @@ function Points({ g }: { g: PointsGraphic }) {
 /* ------------------------------------------------------------------------ */
 
 /** A hole's score drawn the way a scorecard marks it: a ring for a birdie, two for an eagle, a box for a bogey. */
-function scoreShape(toPar: number | null): string {
-  if (toPar === null) return "fr-s-none";
-  if (toPar <= -2) return "fr-s-eagle";
-  if (toPar === -1) return "fr-s-birdie";
-  if (toPar === 0) return "fr-s-par";
-  if (toPar === 1) return "fr-s-bogey";
-  return "fr-s-double";
+function scoreShape(score: number | null, par: number): string {
+  switch (scoreKind(score, par)) {
+    case null: return "fr-s-none";
+    case "albatross":
+    case "eagle": return "fr-s-eagle";
+    case "birdie": return "fr-s-birdie";
+    case "par": return "fr-s-par";
+    case "bogey": return "fr-s-bogey";
+    default: return "fr-s-double";
+  }
 }
 
 function initials(names: string[]): Map<string, string> {
@@ -272,7 +276,7 @@ function Side({ g }: { g: SideGraphic }) {
         {g.holes.map((h) => (
           <div key={h.hole} className="fr-hole fr-t-level">
             <span className="fr-hole-n">{h.hole}</span>
-            <b className={`fr-s ${scoreShape(h.toPar)}`}>{h.score ?? "–"}</b>
+            <b className={`fr-s ${scoreShape(h.score, h.par)}`}>{h.score ?? "–"}</b>
             <span className="fr-hole-p">{h.by === BOTH ? "both" : h.by ? keys.get(h.by) : `par ${h.par}`}</span>
           </div>
         ))}
