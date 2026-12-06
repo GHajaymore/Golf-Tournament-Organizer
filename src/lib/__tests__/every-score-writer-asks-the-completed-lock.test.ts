@@ -22,7 +22,7 @@ import { readSource } from "./source";
  * action that reaches a table through a helper is found.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|clearTieResult|recordBracketWinner)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|certifyCard|clearTieResult|recordBracketWinner)\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
 
@@ -90,6 +90,9 @@ describe("every result writer asks the one completed-tournament check", () => {
       "play.ts savePlayMatchHoles",
       "play.ts savePlayMatchResult",
       "play.ts savePlayMatchCard",
+      // Signing a card is an acceptance (cut-ready, cards-returned): the sink `certifyCard` is a write.
+      "tournament.ts certifyScorecard",
+      "play.ts certifyPlayCard",
       // The knockout, the sign-off and the disqualification (the data audit's items 4 and 5).
       "tournament.ts setBracketWinner",
       "tournament.ts setBracketResult",
