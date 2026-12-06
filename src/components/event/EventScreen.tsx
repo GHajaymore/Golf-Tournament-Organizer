@@ -134,8 +134,12 @@ export function EventScreen(p: EventScreenProps) {
   const set = <K extends keyof EventScreenForm>(k: K, v: EventScreenForm[K]) => setF((prev) => ({ ...prev, [k]: v }));
 
   /** The days, and the sentence derived from them in the club's own order: never typed. */
-  const setDays = (start: string, end: string) =>
+  const setDays = (start: string, end: string) => {
+    // The words a refused Save left about the OLD days go when the days change: they would name a year no longer there.
+    const stale = eventDaysRefusal(f.startOn, f.endOn);
+    if (stale) setError((said) => (said === stale ? "" : said));
     setF((prev) => ({ ...prev, startOn: start, endOn: end, dates: start ? formatDayRange(start, end || start, locale) : prev.dates }));
+  };
   const onStart = (v: string) => setDays(v, followFirstDay(f.startOn, f.endOn, v));
   const onEnd = (v: string) => setDays(f.startOn || v, v);
 
