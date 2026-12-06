@@ -2,7 +2,7 @@ import { playedOnBy } from "@/lib/services/courses";
 // The timeline's own styles, sent with this route alone, never in the sheet every page downloads.
 import "./rounds-timeline.css";
 import { screenMetadata } from "@/lib/screen-metadata";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound, hasKnockoutStage, isKnockoutRound } from "@/lib/stage-types";
@@ -17,7 +17,7 @@ import { entitlementForEvent } from "@/lib/services/entitlements";
 import type { ComponentProps } from "react";
 import { StagesClient } from "@/components/StagesClient";
 import { RoundsScreen } from "@/components/rounds/RoundsScreen";
-import { screensShownFor } from "@/lib/services/screens-shown";
+import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { roundDrawHref } from "@/lib/domain/round-draw-door";
 import { cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { cupBoard } from "@/lib/services/cup";
@@ -118,6 +118,9 @@ export const metadata = screenMetadata("/stages");
 
 export default async function StagesPage({ searchParams }: { searchParams: Promise<{ dated?: string; first?: string; view?: string; round?: string }> }) {
   const session = await requireScreen("stages");
+  // CardTrustNote is shared with the player's card (no preview there), so its fix link is made here, the preview kept (WA-36).
+  const eventRoom = await keepingPreview("/event");
+  const fixHref = (courseId: string) => `${eventRoom}${eventRoom.includes("?") ? "&" : "?"}course=${courseId}`;
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");
   // "N rounds dated" — said in the notice the form sat in, which dating would otherwise remove
@@ -685,7 +688,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
               key: `card-${venue.id}`,
               tone: "note" as const,
               title: `${venue.name}: check its card`,
-              body: <CardTrustNote card={venue} fix={`/event?course=${venue.id}`} strokeIndex={si} formatDate={dayAtClub} />,
+              body: <CardTrustNote card={venue} fix={fixHref(venue.id)} strokeIndex={si} formatDate={dayAtClub} />,
             })),
         ]}
       />

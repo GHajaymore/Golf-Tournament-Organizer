@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 
 /**
  * A SCREEN'S TAB STRIP, FOR THE KIT (R13): a row of links, one of them current. A SERVER component: each tab is a

@@ -335,7 +335,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "You can win a round on its own.",
       "In stroke play you have no total, cut or place.",
       "The board shows Didn't play Round 1 until you play.",
-      "Once you play, it reads Not ranked, didn't play Round 1.",
+      "Once you play, it reads Not ranked — didn't play Round 1.",
       "It is never DQ.",
       "In Stableford, your {organizer} sets the Overall result.",
       "One competition: every round counts, so no card means no total.",

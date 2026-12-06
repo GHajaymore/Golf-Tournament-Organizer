@@ -17,6 +17,7 @@ import { parseCard } from "@/lib/domain/scorecard-parse";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
 import { Icon } from "./Icon";
+import Link from "@/components/RoomLink";
 
 const BLANK = new Array(18).fill("");
 
@@ -390,7 +391,7 @@ export function VenuePrompt({
         <div className="tag tag-neutral" style={{ alignSelf: "flex-start" }}>
           <Icon name="warning-circle" /> {found.course.name} is in the library with no card yet — add
           it on the course, under {" "}
-          <a href="/organization">its settings</a>, so every later round here has it.
+          <Link href="/organization">its settings</Link>, so every later round here has it.
         </div>
       )}
 

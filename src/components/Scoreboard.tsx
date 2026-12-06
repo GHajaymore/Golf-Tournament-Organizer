@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { TileMark } from "@/lib/domain/scoreboard";
 import { Icon } from "./Icon";
 

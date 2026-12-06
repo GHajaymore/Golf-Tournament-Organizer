@@ -127,7 +127,7 @@ import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowP
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor } from "@/lib/services/single-match";
-import { resolveThirdPlace } from "@/lib/domain/third-place";
+import { resolveThirdPlace, THIRD_PLACE_LABEL } from "@/lib/domain/third-place";
 import { looksLikePhone } from "@/lib/domain/registration-intake";
 import {
   EMAIL_REFUSAL,
@@ -228,7 +228,7 @@ import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
 import { notifyRoundMoved } from "@/lib/services/round-moved-notify";
-import { matchCarrierGroup } from "@/lib/services/match-carrier";
+import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
@@ -8484,7 +8484,9 @@ export async function createSingleMatch(stageId: string): Promise<{ ok: boolean;
   });
   if (both.length !== 2) return { ok: false, error: "Those players aren't both in this tournament." };
 
-  const groupId = await matchCarrierGroup(eventId, stage.id, `${stage.format} — Round ${stage.position + 1}`);
+  // The carrier's name is the round's own label (B149-b), the legacy spelling kept to adopt an older carrier.
+  const carrier = await carrierNamesFor(prisma, eventId, stage);
+  const groupId = await matchCarrierGroup(eventId, stage.id, carrier.name, carrier.legacy);
   // Sized to the round, like every other match this app creates. An empty
   // array is not "no holes yet" to the entry screen — it falls back to
   // `holes.length || 18`, which would offer eighteen holes on a nine-hole round.
@@ -8679,7 +8681,9 @@ export async function createThirdPlaceMatch(stageId: string): Promise<{ ok: bool
   });
   if (both.length !== 2) return { ok: false, error: "Those players aren't both in this tournament." };
 
-  const groupId = await matchCarrierGroup(eventId, stage.id, `Play-off for third — Round ${stage.position + 1}`);
+  // Named by the round's own label (B149-b); the play-off's own words stand in for the format.
+  const carrier = await carrierNamesFor(prisma, eventId, { id: stage.id, position: stage.position, format: THIRD_PLACE_LABEL });
+  const groupId = await matchCarrierGroup(eventId, stage.id, carrier.name, carrier.legacy);
   const emptyHoles = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
 
   await prisma.match.create({
