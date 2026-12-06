@@ -558,6 +558,9 @@ jobs:
         run: |
           mkdir -p shard-proof/coverage
           cp .e2e/coverage/*.txt shard-proof/coverage/ 2>/dev/null || echo "no ledger in this shard"
+          # The branding spec's screenshots (test-results/branding/) ride in this shard's proof, so a PASSING run keeps
+          # them too: the failure upload below keeps test-results only when something failed.
+          mkdir -p shard-proof/branding && cp -r test-results/branding/. shard-proof/branding/ 2>/dev/null || true
 
       - name: Hand in what this shard ran
         if: ${{ !cancelled() }}
@@ -566,18 +569,6 @@ jobs:
           # Not a hidden folder: upload-artifact leaves dot-files out.
           name: e2e-tests-${{ matrix.project }}-${{ matrix.shard }}of${{ matrix.shards }}
           path: shard-proof/
-          retention-days: 7
-
-      - name: Keep the branding screenshots of a passing run
-        # Ajay wants to SEE the branded and blank clubs from a green run, and the failure upload below
-        # keeps test-results only when something failed. `branding-two-clubs.spec.ts` writes its
-        # screenshots to test-results/branding/; a shard that ran none has nothing to upload.
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: branding-screens-${{ matrix.project }}-${{ matrix.shard }}of${{ matrix.shards }}
-          path: test-results/branding/
-          if-no-files-found: ignore
           retention-days: 7
 
       - name: Keep the trace of a failed run

@@ -178,9 +178,9 @@ for (const kind of ["club", "league"] as const) {
     test.skip(!WALKED.includes(testInfo.project.name), "walked on the desktop and the phone");
     const errors: string[] = [];
     const club = kind === "club";
-    // A club is on a white-label plan, so its mark LEADS; a league is on one that is not, so TourneyHQ leads and the
-    // league's mark is the small one beneath. Both rules, each walked once.
-    await withClub(testInfo.project.name, `up-${kind}`, { plan: club ? "club" : "society", league: !club }, async (fx) => {
+    // A club is on Albatross ("enterprise"), the only white-label plan, so its mark LEADS; a league is on Eagle ("club"),
+    // which is not, so TourneyHQ still leads WITH the league's logo uploaded and the league's mark is the small one beneath. Both rules, each walked once.
+    await withClub(testInfo.project.name, `up-${kind}`, { plan: club ? "enterprise" : "club", league: !club }, async (fx) => {
       const device = testInfo.project.use;
       const deskContext = await browser.newContext({ ...device, baseURL });
       const memberContext = await browser.newContext({ ...device, baseURL });
@@ -269,7 +269,7 @@ test("the name beside the logo: short, full and both are each shown as chosen", 
   test.skip(!WALKED.includes(testInfo.project.name), "walked on the desktop and the phone");
   const errors: string[] = [];
   const SHORT = "Brookside";
-  await withClub(testInfo.project.name, "mode", { plan: "club" }, async (fx) => {
+  await withClub(testInfo.project.name, "mode", { plan: "enterprise" }, async (fx) => {
     const device = testInfo.project.use;
     const deskContext = await browser.newContext({ ...device, baseURL });
     const publicContext = await anybody(browser, baseURL, device);
@@ -433,7 +433,7 @@ test("a logo that cannot be taken is refused in words where it was pressed, and 
 test("a second picture replaces the first, and removing it brings TourneyHQ's mark back", async ({ browser, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked on the desktop and the phone");
   const errors: string[] = [];
-  await withClub(testInfo.project.name, "swap", { plan: "club" }, async (fx) => {
+  await withClub(testInfo.project.name, "swap", { plan: "enterprise" }, async (fx) => {
     const device = testInfo.project.use;
     const deskContext = await browser.newContext({ ...device, baseURL });
     const publicContext = await anybody(browser, baseURL, device);
@@ -506,7 +506,7 @@ test("a second picture replaces the first, and removing it brings TourneyHQ's ma
 test("who may change the club's branding: the secretary; not a member, not a stranger, not a visiting event Admin", async ({ browser, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked on the desktop and the phone");
   const errors: string[] = [];
-  await withClub(testInfo.project.name, "doors", { plan: "club" }, async (fx) => {
+  await withClub(testInfo.project.name, "doors", { plan: "enterprise" }, async (fx) => {
     const device = testInfo.project.use;
     const memberContext = await browser.newContext({ ...device, baseURL });
     const strangerContext = await anybody(browser, baseURL, device);
@@ -560,7 +560,7 @@ test("who may change the club's branding: the secretary; not a member, not a str
 test("the printed scorecard carries the club's logo", async ({ browser, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "printing is desk work");
   const errors: string[] = [];
-  await withClub(testInfo.project.name, "card", { plan: "club" }, async (fx) => {
+  await withClub(testInfo.project.name, "card", { plan: "enterprise" }, async (fx) => {
     const device = testInfo.project.use;
     const deskContext = await browser.newContext({ ...device, baseURL });
     try {
