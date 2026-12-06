@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { notFound } from "next/navigation";
 import type { Event } from "@prisma/client";
 import { prisma } from "@/lib/db";

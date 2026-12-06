@@ -2,7 +2,7 @@ import { playedOnBy } from "@/lib/services/courses";
 // The timeline's own styles, sent with this route alone, never in the sheet every page downloads.
 import "./rounds-timeline.css";
 import { screenMetadata } from "@/lib/screen-metadata";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound, hasKnockoutStage, isKnockoutRound } from "@/lib/stage-types";

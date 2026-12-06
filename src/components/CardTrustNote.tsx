@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import { MoreInfo } from "@/components/MoreInfo";
 import { cardTrustNote, type CardTrust } from "@/lib/domain/card-trust";

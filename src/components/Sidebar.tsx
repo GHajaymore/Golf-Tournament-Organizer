@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
 import type { NavSection } from "@/lib/nav";

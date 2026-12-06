@@ -4,7 +4,7 @@ import { DeniedNotice } from "@/components/DeniedNotice";
 import { ArchiveBanner } from "@/components/ArchiveBanner";
 import { ArchiveReadOnly } from "@/components/ArchiveReadOnly";
 import { archiveRefusalFor, paymentDueNoticeFor } from "@/lib/services/club-archive";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { golfRegisterForEvent, golfRegisterForOrganization } from "@/lib/services/organization";
 import { GolfTermsProvider } from "@/components/GolfTermsProvider";
 import { golfTermsFor } from "@/lib/domain/golf-terms";

@@ -5,6 +5,7 @@ import { shortDate } from "@/lib/domain/round-dates";
 import FieldInfo from "@/components/FieldInfo";
 import { isKnockoutRound } from "@/lib/stage-types";
 import type { RoundCtx } from "./use-round-ctx";
+import Link from "@/components/RoomLink";
 
 export function RoundDayControl({ ctx }: { ctx: RoundCtx }) {
   const { stage, allStages, locale, playedOn, dateRefused, dateSaid, doors, shut, pending, commitPlayedOn } = ctx;
@@ -54,7 +55,7 @@ export function RoundDayControl({ ctx }: { ctx: RoundCtx }) {
           {dateRefused && (
             <span role="alert" style={{ fontSize: 13, marginTop: 4, display: "block", color: "var(--color-danger)" }}>
               {/* The plan's window has a plan to see; the rounds rule's refusal has its own way out in its words. */}
-              {dateRefused} {dateRefused !== COMPLETED_DATES && <a href="/organization#plan">See plans</a>}
+              {dateRefused} {dateRefused !== COMPLETED_DATES && <Link href="/organization#plan">See plans</Link>}
             </span>
           )}
           {dateSaid && (
