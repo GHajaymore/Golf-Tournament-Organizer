@@ -164,6 +164,9 @@ const RED_TODAY = new Set<string>([
   "all · C9 'Setup locked' appears nowhere",
 ]);
 
+const EXPECTED_RED = 57;
+const INVARIANTS = ["A1 one answer", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
+
 function cell(name: string, body: () => void) {
   (RED_TODAY.has(name) ? it.fails : it)(name, body);
 }
@@ -264,5 +267,3 @@ describe("the ratchet", () => {
   });
 });
 
-const EXPECTED_RED = 57;
-const INVARIANTS = ["A1 one answer", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];

@@ -281,8 +281,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
   const stepOf = (key: StopKey) => st.setup.steps.find((s) => s.key === STEP_OF[key]);
   const entriesClosesWords = facts.entries.closesOn && isIso(facts.entries.closesOn) ? day(facts.entries.closesOn) : "";
 
+  const stops: Stop[] = [];
+
   const setupStop = (key: StopKey): Stop => {
-    const scope = STOP_SCOPE[key];
     if (key === "publish") {
       return { key: "setup-publish", group: "setup", label: ACT_WORDS.publish, href: "/dashboard", state: settingUp ? "todo" : "done", reason: settingUp ? "Waits for the stops before it." : "", required: true, roundId: null };
     }
@@ -339,7 +340,6 @@ export function eventNext(input: EventNextInput): EventNext | null {
     return { ...base, state: "todo", reason: reason || `${label} is not finished.`, required: true };
   };
 
-  const stops: Stop[] = [];
   // A stop the machine does not ask of this event (a league that needs no teams) is not drawn: the track never invents a step.
   for (const key of order.setup) if (!(key in STEP_OF) || stepOf(key) || (key === "flights" && st.family === "flightedKnockout")) stops.push(setupStop(key));
 
