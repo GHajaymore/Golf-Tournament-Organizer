@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readSource } from "./source";
-import type { ScreenKey } from "@/lib/domain/console-merges";
 
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
@@ -13,22 +12,27 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { LifecycleStepper } = await import("@/components/LifecycleStepper");
-const { ShellLaunch } = await import("@/components/launch/ShellLaunch");
-const { lifecycleTrack } = await import("@/lib/domain/lifecycle-track");
+const { trackFrom } = await import("@/lib/domain/lifecycle-track");
+const { eventNext } = await import("@/lib/domain/event-next");
+const { nowPressDrawn } = await import("@/lib/domain/now-press");
 const { tournamentJob } = await import("@/lib/domain/needs-you-now");
 const { shortDate } = await import("@/lib/domain/round-dates");
 const { launchDialogOf, lockFactsOf, statusCardOf, tournamentStatus } = await import("@/lib/domain/tournament-status");
 const { launchListsOf } = await import("@/lib/domain/launch-lists");
-const { launchInShell, launchBelongsToShell } = await import("@/lib/domain/launch-in-shell");
 const { facts, round } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
+const { nextFactsOf } = await import("@/lib/domain/__tests__/track-fixtures");
+import type { ScreenKey } from "@/lib/domain/console-merges";
 import type { TournamentJobFacts } from "@/lib/domain/needs-you-now";
 import type { TournamentFacts } from "@/lib/domain/tournament-status";
 
 /**
- * LAUNCH IS PRESSED FROM ONE PLACE PER PAGE (R10b). While Home is shown the shell draws it on every set-up screen and the
- * dashboard's status card and the stepper draw none; while it is not shown the card draws it (on the dashboard) and the stepper
- * keeps its quiet link, as today. Across `home` on and off and every set-up screen, a page holds exactly one control that says
- * "Launch tournament", ready or refused. The count is the instrument, and CONTROL below plants a second to prove it counts.
+ * THE NOW PRESS IS DRAWN ONCE PER PAGE (navigation slice S2; it was "Launch is pressed from one place per page", R10b).
+ *
+ * `NowPress` replaced `ShellLaunch`: the event's one job, drawn inside the stepper (the strip's trailing action in a room, the Now
+ * panel's button on the event home) and by nothing else. While Home is shown the status card draws no Launch and the Now press
+ * does, on every screen; while it is not, the card draws it on the dashboard and the strip everywhere else. Across both and every
+ * set-up screen, a page holds exactly one control that says "Launch tournament", ready or refused. The count is the instrument, and
+ * CONTROL below plants a second to prove it counts.
  *
  * Every name is invented.
  */
@@ -39,33 +43,38 @@ const summary = { name: "zz-r10b Medal", dates: "Nov 28", course: "zz Links", fo
 
 const medal = (o: Partial<TournamentFacts> = {}) =>
   facts({ startOn: "2026-11-28", endOn: "2026-11-29", confirmed: 24, groups: 0, rounds: [round({ id: "r1", position: 0 }), round({ id: "r2", position: 1 })], ...o });
-/** Nobody entered: Launch is refused, with its way out. */
-const nobody = () => medal({ confirmed: 0 });
 
-function pageOf(f: TournamentFacts, here: string, home: boolean, extraShell = false): string {
-  const status = tournamentStatus(f);
-  const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
-  const job = tournamentJob(t, TODAY, day);
-  const track = lifecycleTrack(status, job);
-  const shown: ReadonlySet<ScreenKey> = new Set<ScreenKey>(home ? ["home"] : []);
-  const inShell = launchInShell({ shown, viewRole: "admin", step: status.step, nextAction: status.nextAction, archived: false });
+/** What the layout builds for a draft event: the machine, `eventNext` and the press's facts. `refuse` makes the machine refuse the launch. */
+function setup(f: TournamentFacts, refuse: boolean) {
+  const real = tournamentStatus(f);
+  const status = refuse
+    ? { ...real, nextAction: { ...real.nextAction!, enabled: false, disabledBecause: "Nobody is entered yet.", wayOut: { says: "Open Players", href: "/registration" } } }
+    : real;
+  const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: true }), today: TODAY, day })!;
   const check = launchDialogOf(status, false);
-  const shell = (
-    <ShellLaunch
-      action={status.nextAction!}
-      summary={summary}
-      launchOpen={check}
-      lists={launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", teeSheetPublished: false, teeSheetAsked: true })}
-    />
-  );
+  const publish = {
+    label: status.nextAction!.label,
+    summary,
+    launchOpen: check,
+    lists: launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", teeSheetPublished: false, teeSheetAsked: true }),
+  };
+  return { status, next, track: trackFrom(next, status), publish };
+}
+
+function pageOf(f: TournamentFacts, refuse: boolean, here: string, home: boolean, extraPress = false): string {
+  const { status, next, track, publish } = setup(f, refuse);
+  const shown: ReadonlySet<ScreenKey> = new Set<ScreenKey>(home ? ["home"] : []);
+  const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null };
+  const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
+  const stepper = <LifecycleStepper track={track} here={here} press={press} />;
   return renderToStaticMarkup(
     <div>
-      <LifecycleStepper track={track} here={here} launchInShell={inShell} />
-      {inShell && shell}
-      {extraShell && shell}
+      {stepper}
+      {extraPress && stepper}
       {here === "/dashboard" && (
-        <LifecycleBar launchHere={!home} status={statusCardOf(f, status)} job={job} isAdmin summary={summary} shown={shown} />
+        <LifecycleBar launchHere={!home} status={statusCardOf(f, status)} job={tournamentJob(t, TODAY, day)} isAdmin summary={summary} shown={shown} />
       )}
+      {void next}
     </div>,
   );
 }
@@ -74,80 +83,75 @@ function pageOf(f: TournamentFacts, here: string, home: boolean, extraShell = fa
 function launchControls(html: string): number {
   return (html.match(/<(button|a)\b[^>]*>(?:(?!<\/\1>)[\s\S])*?Launch tournament(?:(?!<\/\1>)[\s\S])*?<\/\1>/g) ?? []).length;
 }
+const nowPresses = (html: string) => (html.match(/data-now-press=/g) ?? []).length;
 
 /** The set-up screens the track names, and the dashboard. */
 const SCREENS = ["/dashboard", "/event", "/stages", "/registration", "/grouping", "/prizes", "/foursomes"];
 
-describe("exactly one Launch control per page", () => {
-  for (const [name, f] of [["ready to launch", medal()], ["refused: nobody is entered", nobody()]] as const) {
+describe("exactly one Launch control per page, and one Now press", () => {
+  for (const [name, refuse] of [["ready to publish", false], ["refused by the machine", true]] as const) {
     for (const home of [false, true]) {
       for (const here of SCREENS) {
         it(`${name}, Home ${home ? "shown" : "not shown"}, on ${here}`, () => {
-          const html = pageOf(f, here, home);
-          // Home on draws it in the shell only, on every screen. Home off draws it on the dashboard's card, and elsewhere only as
-          // the stepper's own link (or, open on Tournament details, its refused button) while Launch is the job: never two.
+          const html = pageOf(medal(), refuse, here, home);
+          // The job must be publishing, or the cell proves nothing (the fixture is ready).
+          expect(setup(medal(), refuse).next.job.key, "the fixture is not at the publish stop").toBe("publish");
+          // Home shown: the Now press draws it everywhere and the card none. Home off: the card draws it on the dashboard, the strip elsewhere.
           const n = launchControls(html);
-          if (home || here === "/dashboard") expect(n, html).toBe(1);
-          else expect(n, html).toBeLessThanOrEqual(1);
-          expect(html.includes("data-shell-launch"), "the shell draws Launch only while Home is shown").toBe(home);
+          // A refused press in a room is the strip's refusal and way out, never a second button that does nothing.
+          expect(n, html).toBe(refuse && here !== "/dashboard" ? 0 : 1);
+          // The Now press is on the page once, except on the dashboard with Home off, where the card holds the button.
+          expect(nowPresses(html), html).toBe(here === "/dashboard" && !home ? 0 : refuse && here !== "/dashboard" ? 0 : 1);
         });
       }
     }
   }
 
-  it("CONTROL: a second Launch on the page is counted as two", () => {
-    const html = pageOf(medal(), "/stages", true, true);
+  it("CONTROL: a second stepper (a second Now press) is counted as two", () => {
+    const html = pageOf(medal(), false, "/stages", true, true);
+    expect(nowPresses(html)).toBe(2);
     expect(launchControls(html)).toBe(2);
   });
 
-  it("CONTROL: the counter reads a launch the stepper offers while Home is off", () => {
-    expect(launchControls(pageOf(medal(), "/stages", false))).toBe(1);
-  });
-
-  it("the machine's refusal is drawn under the shell's button, with its way out", () => {
-    const html = pageOf(nobody(), "/stages", true);
-    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Launch tournament/);
-    const status = tournamentStatus(nobody());
-    expect(html).toContain(status.refusals.launch!);
-    expect(html).toContain(status.nextAction!.wayOut!.says);
-  });
-});
-
-describe("an assistant is offered no Launch anywhere while Home is shown", () => {
-  it("the stepper hands Launch to the shell for every role, so its quiet link is drawn for nobody", () => {
-    const f = medal();
-    const status = tournamentStatus(f);
-    const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
-    const track = lifecycleTrack(status, tournamentJob(t, TODAY, day));
-    const belongs = launchBelongsToShell({ shown: new Set<ScreenKey>(["home"]), step: status.step, nextAction: status.nextAction, archived: false });
-    expect(belongs).toBe(true);
-    // CONTROL: handed back to the stepper (Home off) it does draw the link, so the count below is of something.
-    expect(launchControls(renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" launchInShell={false} />))).toBe(1);
-    expect(launchControls(renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" launchInShell={belongs} />))).toBe(0);
-    expect(launchInShell({ shown: new Set<ScreenKey>(["home"]), viewRole: "assistant", step: status.step, nextAction: status.nextAction, archived: false })).toBe(false);
+  it("the machine's refusal is drawn under the Now button on the home, with its way out; in a room the strip says it and links the way out", () => {
+    const home = pageOf(medal(), true, "/dashboard", true);
+    expect(home).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Launch tournament/);
+    expect(home).toContain("Nobody is entered yet.");
+    expect(home).toContain("Open Players");
+    const room = pageOf(medal(), true, "/stages", true);
+    expect(room).toContain("Nobody is entered yet.");
+    expect(room).toContain("Open Players");
+    expect(room).toContain("Needs you");
   });
 });
 
-describe("who is offered Launch in the shell", () => {
-  const status = tournamentStatus(medal());
-  const ask = (over: Partial<Parameters<typeof launchInShell>[0]> = {}) =>
-    launchInShell({ shown: new Set<ScreenKey>(["home"]), viewRole: "admin", step: status.step, nextAction: status.nextAction, archived: false, ...over });
+describe("who is offered the press", () => {
+  const { track, publish } = setup(medal(), false);
+  const draw = (over: Partial<Parameters<typeof LifecycleStepper>[0]["press"]> = {}) =>
+    renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, ...over }} />);
 
-  it("the Organizer, while setting up, on a tournament that is not archived", () => {
-    expect(ask()).toBe(true);
+  it("the Organizer is offered Publish (it opens the dialog), staff with no dialog are offered none", () => {
+    expect(draw()).toContain("Launch tournament");
+    // The layout hands an assistant no dialog (publish null), so the press has nothing to open and is not drawn.
+    expect(launchControls(draw({ publish: null }))).toBe(0);
   });
-  it("not an assistant, not a player, not Home off, not an archive, not once launched", () => {
-    expect(ask({ viewRole: "assistant" })).toBe(false);
-    expect(ask({ viewRole: "player" })).toBe(false);
-    expect(ask({ shown: new Set() })).toBe(false);
-    expect(ask({ archived: true })).toBe(false);
-    expect(ask({ step: "live" })).toBe(false);
-    expect(ask({ nextAction: { kind: "complete" } })).toBe(false);
-    expect(ask({ nextAction: null })).toBe(false);
+  it("a read-only archive disables it and says why", () => {
+    const html = draw({ archived: "This event is archived and read-only." });
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Launch tournament/);
+    expect(html).toContain("This event is archived and read-only.");
+  });
+  it("nowPressDrawn: a quiet wait, a go door to this very room, and the card's own buttons are not drawn", () => {
+    expect(nowPressDrawn({ door: { kind: "none" }, here: "/stages", homeShown: true })).toBe(false);
+    expect(nowPressDrawn({ door: { kind: "go", href: "/entry" }, here: "/entry", homeShown: true })).toBe(false);
+    expect(nowPressDrawn({ door: { kind: "go", href: "/entry" }, here: "/stages", homeShown: true })).toBe(true);
+    expect(nowPressDrawn({ door: { kind: "go", href: "/entry" }, here: "/dashboard", homeShown: true })).toBe(false);
+    expect(nowPressDrawn({ door: { kind: "press", act: "final" }, here: "/stages", homeShown: true })).toBe(false);
+    expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/dashboard", homeShown: false })).toBe(false);
+    expect(nowPressDrawn({ door: { kind: "press", act: "publish" }, here: "/dashboard", homeShown: true })).toBe(true);
   });
 });
 
-/** THE WIRING, read from source: the dashboard hands the card one boolean, the layout mounts the shell once. */
+/** THE WIRING, read from source: the dashboard hands the card one boolean, the layout mounts the stepper (and so the press) once. */
 describe("the pages are wired to one answer", () => {
   const dash = readSource("src", "app", "(app)", "dashboard", "page.tsx");
   const layout = readSource("src", "app", "(app)", "layout.tsx");
@@ -156,27 +160,28 @@ describe("the pages are wired to one answer", () => {
     expect(dash).toMatch(/launchHere=\{!shown\.has\("home"\)\}/);
   });
 
-  it("the layout draws Launch through launchInShell and tells the stepper it has", () => {
-    expect(layout).toMatch(/launchInShell\(\{ shown: merges,/);
-    // The lazy wrapper (B180) forwards the prop to the stepper, which is where the suppression happens.
-    expect(layout).toMatch(/<LifecycleStepperLazy [^>]*launchInShell=\{launchHandedToShell\}/);
-    expect(readSource("src", "components", "LifecycleStepperLazy.tsx")).toMatch(/launchInShell=\{launchInShell\}/);
-    expect(layout).toMatch(/launchBelongsToShell\(\{ shown: merges,/);
-    expect(layout).toMatch(/\{shellLaunch && <ShellLaunch /);
+  it("the layout draws the press through the stepper, and Suspend play is told the phase", () => {
+    expect(layout).toMatch(/<LifecycleStepperLazy [^>]*press=\{press\}/);
+    expect(layout).toMatch(/homeShown: merges\.has\("home"\)/);
+    expect(layout).toMatch(/const playStep = playStepFor\(next\)/);
+    expect(layout).toMatch(/step=\{playStep\}/);
+    expect(layout).not.toContain("ShellLaunch");
   });
 
-  /** Every `<ShellLaunch` in the source, outside tests. */
+  /** Every `<NowPress` in the source, outside tests. */
   function mounts(dir = "src", out: string[] = []): string[] {
     for (const e of readdirSync(dir)) {
       const rel = join(dir, e);
       if (e === "__tests__" || e === "node_modules") continue;
       if (statSync(rel).isDirectory()) mounts(rel, out);
-      else if (/\.tsx$/.test(e) && /<ShellLaunch[\s/>]/.test(readSource(rel))) out.push(rel.replace(/\\/g, "/"));
+      else if (/\.tsx$/.test(e) && /<NowPress[\s/>]/.test(readSource(rel))) out.push(rel.replace(/\\/g, "/"));
     }
     return out;
   }
-  it("ShellLaunch is mounted by the layout and by nothing else", () => {
-    expect(mounts()).toEqual(["src/app/(app)/layout.tsx"]);
+  it("NowPress is mounted by the stepper, once, and by nothing else; ShellLaunch is gone", () => {
+    expect(mounts()).toEqual(["src/components/LifecycleStepper.tsx"]);
+    expect((readSource("src", "components", "LifecycleStepper.tsx").match(/<NowPress[\s/>]/g) ?? []).length).toBe(1);
+    expect(() => statSync("src/components/launch/ShellLaunch.tsx")).toThrow();
   });
 });
 
@@ -185,7 +190,7 @@ describe("the dialog closes when its own link is followed", () => {
   const bad = (src: string) => [...src.matchAll(/<Link [^>]*href=\{keep\(w\.href\)\}[^>]*>/g)].filter((m) => !m[0].includes("onClick={onClose}")).length;
   it("every list link calls onClose, and the shell keys its open state to the screen", () => {
     expect(bad(readSource("src", "components", "launch", "LaunchConfirm.tsx"))).toBe(0);
-    expect(readSource("src", "components", "launch", "ShellLaunch.tsx")).toMatch(/const confirming = openOn === path;/);
+    expect(readSource("src", "components", "next", "NowPress.tsx")).toMatch(/const confirming = openOn === path;/);
   });
   it("CONTROL: a link without onClose is counted", () => {
     expect(bad("<Link href={keep(w.href)}>x</Link>")).toBe(1);

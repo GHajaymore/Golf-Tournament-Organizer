@@ -109,7 +109,7 @@ export function NowPress({
   if (door.kind === "go") {
     const href = previewMode ? consoleUrl(door.href, previewMode) : keep(door.href);
     return (
-      <span data-now-press="" data-act={door.kind === "press" ? door.act : "go"} data-variant={variant}>
+      <span data-now-press="" data-act="go" data-variant={variant}>
         <Link href={href} className={cls}>
           {words}
         </Link>

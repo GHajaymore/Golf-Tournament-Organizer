@@ -347,7 +347,10 @@ span.ls-stop-link {
   background: var(--color-surface-2);
   color: var(--color-text);
 }
-.ls-chip[data-phase="live"],
+.ls-chip[data-phase="live"] {
+  background: var(--color-accent-900);
+  color: var(--color-accent-100);
+}
 .ls-chip[data-state="now"] {
   background: var(--color-accent-900);
   color: var(--color-accent-100);

@@ -1,7 +1,7 @@
 import { navForRole, type NavItem, type NavSection } from "../nav";
-import { lifecycleTrack, type LifecycleTrack } from "../domain/lifecycle-track";
-import { tournamentJob } from "../domain/needs-you-now";
-import { tournamentStatus, type Family, type TournamentFacts } from "../domain/tournament-status";
+import type { LifecycleTrack } from "../domain/lifecycle-track";
+import { trackOfFacts } from "../domain/__tests__/track-fixtures";
+import type { Family, TournamentFacts } from "../domain/tournament-status";
 import { FAMILIES, FAMILY_FIXTURES, completed, launched, playedOut } from "../domain/__tests__/tournament-facts-fixtures";
 import { DEFAULT_SETTINGS, type TournamentSettings } from "../tournament-settings";
 import type { Role } from "../roles";
@@ -22,13 +22,7 @@ import type { Role } from "../roles";
 const TODAY = "2026-11-20";
 
 function trackOf(f: TournamentFacts): LifecycleTrack {
-  const status = tournamentStatus(f);
-  const job = tournamentJob(
-    { eventId: "e1", name: "zz-menu Quillstone Autumn Medal", awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, startOn: f.startOn, endOn: f.endOn, status },
-    TODAY,
-    (iso: string) => iso,
-  );
-  const track = lifecycleTrack(status, job);
+  const track = trackOfFacts(f);
   if (!track) throw new Error("a tournament that is not a casual round has a track");
   return track;
 }
