@@ -36,11 +36,11 @@ export const HOME_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "**What players see the moment you launch** says who can see the leaderboard (launching does not change that; you set it under Share on Home), says when tee times are already published, and says that no message goes out.",
+          text: "**What players see the moment you launch** says who can see the leaderboard (launching does not change that; you set it under Share on Home), says whether tee times are published yet (players see their times only once a tee sheet is published), and says that no message goes out.",
         },
         {
           kind: "p",
-          text: "**Not done yet, and not stopping you** lists what is still open: no flights, no tee sheet, a player with no handicap index in a net round. Each line links to the screen where it is done, and none of them stops you launching. The list is left out when nothing is open.",
+          text: "**Not done yet, and not stopping you** lists what is still open: no flights, a round with no tee sheet or one saved but not published, a round whose day has already passed, a player with no handicap index in a net round. Each line links to the screen where it is done, and none of them stops you launching. The list is left out when nothing is open.",
         },
       ],
     },
