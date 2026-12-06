@@ -625,7 +625,10 @@ export async function setStageAllowance(
    */
   const was = current ? effectiveAllowance(current.format, current.handicapAllowance, current.type) : 0;
   const now = current ? effectiveAllowance(current.format, next, current.type) : 0;
-  const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: !!current && was !== now, force });
+  // A Best Ball round has a figure per side (S7), so one round figure cannot say whether every side's is unchanged:
+  // there any change to the committee's figure is asked about.
+  const perSide = !!current && findFormat(current.format).name === "Best Ball" && current.handicapAllowance !== next;
+  const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: !!current && (was !== now || perSide), force });
   if ("refused" in gate) return gate.refused;
   if ("asked" in gate) return gate.asked;
   await prisma.stage.update({

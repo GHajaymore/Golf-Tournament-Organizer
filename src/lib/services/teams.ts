@@ -24,6 +24,7 @@ import {
   SCRAMBLE_WEIGHTS_4,
   type TeamHole,
 } from "../domain/team";
+import { effectiveCountBest } from "../round-allowance";
 
 export interface TeamMemberView {
   playerId: string;
@@ -96,6 +97,17 @@ export interface TeamView {
   playingHandicap: number;
 }
 
+/** A side as `teamsForStage` prices it for one round. */
+export interface PricedTeamView extends TeamView {
+  /**
+   * WHAT EACH PARTNER'S OWN BALL IS PRICED AT, in per cent: the committee's figure,
+   * else this side's own (a Best Ball side by its shape, S7), else the round's
+   * recommendation. What `aggregateTeamCard` is handed, so the board, the card's
+   * dots and `members[].playing` are one figure.
+   */
+  allowance: number;
+}
+
 /**
  * Teams available to a round.
  *
@@ -111,7 +123,7 @@ export async function teamsForStage(
   allowanceOverride = 0,
   holes = 18,
   weightsOverride?: number[] | null,
-): Promise<TeamView[]> {
+): Promise<PricedTeamView[]> {
   // Side handicaps are built from Course Handicaps, not roster Indexes — a
   // foursomes pair off the blues receives different strokes to the same pair
   // off the reds, which is the whole reason tees are rated.
@@ -204,6 +216,8 @@ export async function teamsForStage(
   const pricing = { format, type: stage?.type, scoringBasis: stage?.scoringBasis, handicapAllowance: allowanceOverride };
 
   return use.map((t) => {
+    // What each member's ball is priced at — one figure for the side (S7).
+    const allowances: number[] = [];
     const members = t.members.map((m) => {
       // The parts and the figure from one calculation: the round's handicap,
       // its allowance, and the strokes for tees of a higher par (Rule 6.2b),
@@ -213,6 +227,7 @@ export async function teamsForStage(
         exact: courseHcp.exact(m.playerId) ?? m.player.handicap,
         parStrokes: courseHcp.parStrokes(m.playerId),
       });
+      if (!hasLeftTheField(m.player.status)) allowances.push(priced.allowance);
       return {
       playerId: m.playerId,
       name: m.player.name,
@@ -236,6 +251,7 @@ export async function teamsForStage(
       seed: t.seed,
       stageId: t.stageId,
       members,
+      allowance: allowances[0] ?? effectiveAllowance(format, allowanceOverride, stage?.type),
       playingHandicap: sideHandicapFromPartners(
         members.map((m) => ({ exact: m.handicapExact, withdrawn: m.withdrawn })),
         { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride },
@@ -340,20 +356,11 @@ export function sidePlayingHandicap(
 export { effectiveAllowance, recommendedAllowance };
 
 /**
- * How many partners' scores count on each hole for this round.
- *
- * Zero means the organizer has said nothing, which is one — the single best
- * ball, as four-ball and best ball are normally played. A stored zero must
- * never read as "count none", which would score every hole as blank.
- *
- * Capped at the number of players a side can hold: "best 6 of 4" is not a
- * format, and letting it through would just be a confusing way of writing
- * "everyone counts".
+ * How many partners' scores count on each hole — in `round-allowance.ts` since
+ * S7, because a Best Ball side's allowance is worked from it, and exported from
+ * here as it always was.
  */
-export function effectiveCountBest(format: string, override: number): number {
-  if (!Number.isFinite(override) || override <= 0) return 1;
-  return Math.min(Math.round(override), sideSizeRange(format).max);
-}
+export { effectiveCountBest };
 
 export interface TeamProblem {
   teamId: string;
@@ -569,7 +576,8 @@ export async function teamStandingsWithCards(
               })),
               pars,
               strokeIndex,
-              effectiveAllowance(format, allowanceOverride, stageRow?.type),
+              // The side's own figure (a Best Ball side by its shape, S7).
+              t.allowance,
               countBest,
               basis.trim().toLowerCase() === "gross" ? "gross" : "net",
             );

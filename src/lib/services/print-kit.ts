@@ -994,7 +994,7 @@ async function pricedRound(state: EventState, stage: Stage) {
     if (!confirmed) return new Array(cardStrokeIndex.length).fill(0);
     const low = lowForPlayer.get(id);
     return low === undefined
-      ? allocatedStrokes(frozenExactOf(id), allowance, cardStrokeIndex, parStrokesOf(id))
+      ? allocatedStrokes(frozenExactOf(id), partsOf(id).allowance, cardStrokeIndex, parStrokesOf(id))
       : matchStrokesPerHole(playsOff(id), low, cardStrokeIndex);
   };
   const kitPlayers = new Map<string, KitPlayer>();

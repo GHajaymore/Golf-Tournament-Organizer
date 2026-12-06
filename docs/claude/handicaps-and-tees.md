@@ -90,6 +90,17 @@ stage.type)`); the round's type is a required argument, so a caller cannot ask t
 and `round-allowance.test.ts` refuses a file that reads `findFormat(x).allowance` for a round.
 Best Ball's figure for a side of four is still not the table's — see the register.
 
+**Superseded 2026-12-06 (S7): Best Ball is priced per SIDE.** Appendix C prices a shape — how many balls a side has
+and how many count — so `bestBallAllowance(sideSize, countBest, headToHead)` is the one rule, every argument
+required: sides of four 75/85/100/100 by count, a pair 85 (90 in a match, 100 when both count), three of
+three 100; a side of three counting one or two and any side bigger than a pair in a match keep 85 (90) as a
+club convention until Ajay rules. The size is the side AS DRAWN (a withdrawn partner does not change it).
+`roundHandicapRows` puts each player's side figure on their row (`sideAllowance`), so every reader that
+prices a ball through `playingHandicapPartsInRound` gets it; a committee's own figure still wins for every
+side. A round frozen before `RoundHandicap.frozenAllowance` existed (a frozen row with none —
+`roundFrozenBeforeSideAllowance`, no date) keeps 85 (90) for every side, and a player frozen into it later
+is frozen the old way too.
+
 **And the table is read against the SOURCE each time, not against the test that says it was.**
 `handicap-allowances.test.ts` held the scrambles to being "a club convention, not a published
 standard", with a paragraph explaining why that was the honest thing to say. Appendix C has carried

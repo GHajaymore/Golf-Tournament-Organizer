@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
-import { roundHandicapsFor, roundHasReturnedCard } from "@/lib/services/round-handicap";
+import { allowanceToFreezeFor, roundHandicapsFor, roundHasReturnedCard } from "@/lib/services/round-handicap";
 import { netSideGamesFor } from "@/lib/services/committee-figure";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { isFinished } from "@/lib/domain/lifecycle-state";
@@ -145,10 +145,13 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
   const parStrokes =
     before?.frozenParStrokes ?? (await roundHandicapsFor(eventId, stageId)).find((v) => v.playerId === playerId)?.parStrokes ?? 0;
   const frozenAt = new Date();
+  // The allowance the ball is recommended, written with the frozen figure (S7), only where this row
+  // freezes now: a row frozen before keeps what it froze with.
+  const frozenAllowance = before?.frozen == null ? await allowanceToFreezeFor(eventId, stageId, playerId) : undefined;
   await prisma.roundHandicap.upsert({
     where: { stageId_playerId: { stageId, playerId } },
-    update: { override: strokes, frozen: strokes, frozenExact: null, frozenParStrokes: parStrokes, frozenAt },
-    create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenParStrokes: parStrokes, frozenAt },
+    update: { override: strokes, frozen: strokes, frozenExact: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
+    create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
   });
   await logAudit(
     eventId,

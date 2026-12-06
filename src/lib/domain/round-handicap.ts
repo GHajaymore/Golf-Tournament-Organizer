@@ -145,6 +145,36 @@ export interface RoundHandicapRow {
   override?: number | null;
   /** The strokes for tees of a higher par, as they stood when the round froze. See `roundParStrokesOf`. */
   frozenParStrokes?: number | null;
+  /**
+   * WHAT THIS PLAYER'S BALL IS RECOMMENDED, where that is worked per side (Best
+   * Ball, S7): the figure for the side as drawn, or the old 85/90 for a round
+   * frozen before it was (`bestBallSideAllowances`). Resolved by the loader
+   * (`roundHandicapRows`), never by a screen. Absent: the round's own
+   * recommendation, `recommendedAllowance(format, type)`.
+   */
+  sideAllowance?: number | null;
+}
+
+/**
+ * WHETHER A ROUND FROZE BEFORE THE ALLOWANCE WAS WRITTEN DOWN WITH IT (S7, 2026-12-06).
+ *
+ * The freeze keeps the course handicap and, since `RoundHandicap.frozenAllowance`,
+ * the allowance the player's ball was recommended. A frozen row WITHOUT one was
+ * frozen before that column existed — the same marker `frozenExact` and
+ * `frozenParStrokes` use, and no date: a date in the code is the day it was
+ * written, not the day it reached the club.
+ *
+ * Asked of the ROUND, not of one row: a round part-played under the old figure
+ * keeps it for every side, and a player frozen into it later does not start a
+ * second rule beside the first.
+ */
+export function roundFrozenBeforeSideAllowance(
+  rows: Iterable<{ frozen?: number | null; frozenAllowance?: number | null }>,
+): boolean {
+  for (const r of rows) {
+    if (typeof r.frozen === "number" && (r.frozenAllowance === null || r.frozenAllowance === undefined)) return true;
+  }
+  return false;
 }
 
 /**
