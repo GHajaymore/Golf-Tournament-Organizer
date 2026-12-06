@@ -41,6 +41,15 @@ Described from `src/lib/qr.ts` on `claude/scoring-by-group-2a`, not yet on `main
 - **Four-module quiet zone** round the code (ISO/IEC 18004).
 - **The wordmark goes under the code, never inside it**, on signs **30 mm and wider** (`QR_WORDMARK_MIN_MM = 30`, `showsWordmark`), in the brand colours. A scorecard's small corner code carries no name. (Ajay, 2026-11-05.)
 
+## TourneyHQ's own code ("Powered by")
+
+Ajay, 2026-12-06: a code beside "Powered by TourneyHQ" ("go with what team decide"). Source: `src/lib/domain/tourneyhq-code.ts`, sizes in `src/lib/qr.ts`.
+- **It points at TourneyHQ's home page and carries nothing else:** `https://tourneyhq.club/?qr=<surface>`, surface one of `top`, `card`, `share`. Never a club, event, player or token. The origin is fixed, not the deployment's.
+- **In the header it is a glyph, not a code:** three finder squares and four modules, at the logo's size, right after TourneyHQ's lockup. At 19 px a real code is under one camera pixel a module and cannot scan. Pressing the glyph opens the real code at 240 px with "Powered by" and the lockup under it (wide enough for the name).
+- **Real codes:** level H with the mark in the centre (the rules above), four-module quiet zone. The printed card's foot will be 15 mm (0.37 mm a module; no name under it, below 30 mm) and a share card 150 px of 1200, level M without the mark: both sizes are set and tested, neither is drawn yet (the card and the 1200 x 630 picture have no free space for it without a layout decision).
+- **Never where a white-label club's own logo leads** (`codeShows`): there is no "Powered by" to follow.
+- Real-phone scans of the 240 px sheet and a printed card are the QA Director's before sign-off; the figures behind the sizes are a simulation.
+
 ## Pictures
 
 - **Real app screens only.** Never an AI-made picture of the app. Landing pictures are unedited captures (`docs/claude/landing-page.md`).

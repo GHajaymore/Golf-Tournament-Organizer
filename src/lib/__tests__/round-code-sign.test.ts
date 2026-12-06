@@ -147,6 +147,7 @@ describe("the encoder is in no screen's first download", () => {
     expect(lazy.sort()).toEqual([
       "src/components/PlayerLinkPanel.tsx",
       "src/components/SignUpPoster.tsx",
+      "src/components/TourneyHQCodeButton.tsx",
       "src/components/print/PlayerLinkSlips.tsx",
       "src/lib/landing/demo-qr.ts",
       "src/lib/services/print-kit.ts",

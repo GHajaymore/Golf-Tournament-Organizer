@@ -156,7 +156,7 @@ export async function PublicBoard({
               nav label. The same argument as the landing lockup: on the one
               page whose job is to say whose competition this is, the mark
               should not read as chrome. */}
-          <OrgBrand brand={board.brand} size={LOGO_SIZE.lg} tagline />
+          <OrgBrand brand={board.brand} size={LOGO_SIZE.lg} tagline code={!clubhouse} />
         </div>
 
         {/* Read off the event row above, which is uncached, so a suspension

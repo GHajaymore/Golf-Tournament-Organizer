@@ -1,5 +1,6 @@
 import { LOGO_SIZE, markSizeFor } from "./Logo";
 import { Lockup } from "./Lockup";
+import { TourneyHQCodeButton } from "./TourneyHQCodeButton";
 
 export interface Brand {
   name: string;
@@ -35,6 +36,16 @@ export function clubLeads(brand?: Brand | null): boolean {
 }
 
 /**
+ * Whether TourneyHQ's code stands beside TourneyHQ's name (2026-12-06): wherever TourneyHQ's name does. That is the
+ * whole of "never on Albatross with a logo": `clubLeads` is true exactly when a white-label club has put its own
+ * logo in TourneyHQ's place, which is when no "Powered by" exists. It lives here, beside `clubLeads`, because the
+ * button it gates is drawn here and the print kit and the share cards ask the same question of the same brand.
+ */
+export function codeShows(brand?: Brand | null): boolean {
+  return !clubLeads(brand);
+}
+
+/**
  * The mark at the top of every screen.
  *
  * TOURNEYHQ FIRST: the mark and the wordmark, in TourneyHQ's own colours
@@ -46,8 +57,14 @@ export function OrgBrand({
   brand,
   size = LOGO_SIZE.md,
   tagline = false,
+  code = true,
 }: {
   brand?: Brand | null;
+  /**
+   * The button after TourneyHQ's name that opens TourneyHQ's code (default on). Never drawn where the club's own
+   * mark leads (`codeShows`), and left off where nobody taps: the clubhouse TV.
+   */
+  code?: boolean;
   size?: number;
   /**
    * Show "From Registration to Recognition." under the wordmark. Off by
@@ -113,7 +130,10 @@ export function OrgBrand({
   const indent = markSizeFor(size) + Math.round(size * 0.35);
   return (
     <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 4, lineHeight: 1.15 }}>
-      <Lockup size={size} />
+      <span style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+        <Lockup size={size} />
+        {code && codeShows(brand) && <TourneyHQCodeButton />}
+      </span>
       <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2, paddingLeft: indent }}>
         {/* Wraps, in even lines, where the header is narrow. It was `nowrap`
             at 10.5px; #801 raised it to the 13px floor and it then ran 35px
