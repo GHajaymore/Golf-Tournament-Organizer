@@ -39,6 +39,10 @@ import {
   type ClubTheme,
   pairVerdict,
   hueDistance,
+  cardRolesFor,
+  cardRolesForPresets,
+  cardCss,
+  type ThemePreset,
 } from "../themes";
 
 describe("the preset list", () => {
@@ -1125,5 +1129,166 @@ describe("Chakra and Tiranga", () => {
     expect(keys.indexOf("tiranga")).toBeGreaterThan(keys.indexOf("classic"));
     expect(keys.indexOf("tiranga")).toBeLessThan(keys.indexOf("azalea-week"));
     expect(pairFor("chakra", "fairway")?.key).toBe("tiranga");
+  });
+});
+
+/**
+ * THE CARD'S ROLES (6 Dec 2026): the six-plus colours design C's blocks are drawn
+ * with, solved for both grounds and for every pair, never picked by eye.
+ *
+ * The mock aliased its link to accent-300, which is 6.87:1 (Violet) on the dark
+ * card and fails the 7:1 this app asks of dark; the roles take accent-200. The
+ * band and the Now cell do not invert on the dark ground (the spec's order of
+ * authority: the look follows the UI/UX spec, the tokens follow the plan).
+ */
+describe("the card's roles", () => {
+  const mixed = /^color-mix\(in srgb, (#[0-9a-f]{6}) (\d{1,3})%, (transparent|#[0-9a-f]{6})\)$/i;
+  /** What a role paints over `backdrop`: a hex stays, a mix is worked channel by channel. */
+  function paint(value: string, backdrop: string): string {
+    const m = mixed.exec(value);
+    if (!m) return value;
+    const p = Number(m[2]) / 100;
+    const under = m[3] === "transparent" ? backdrop : m[3];
+    const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+    const out = [0, 1, 2].map((i) => Math.round(ch(m[1], i) * p + ch(under, i) * (1 - p)));
+    return `#${out.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+  }
+  /** The 7% band tint a leader's row and the lifted hole column sit on. */
+  const tintOn = (link: string, surface: string) => paint(`color-mix(in srgb, ${link} 7%, ${surface})`, surface);
+
+  const grounds = [DARK_GROUND, LIGHT_GROUND];
+  const presetPair = (accentKey: string, secondaryKey: string): [ThemePreset, ThemePreset] => [
+    resolveTheme(accentKey, ""),
+    resolveSecondary(secondaryKey, ""),
+  ];
+  const pairs: Array<[string, ThemePreset, ThemePreset]> = [];
+  for (const a of ACCENT_PRESETS) for (const s of SECONDARY_PRESETS) pairs.push([`${a.key}+${s.key}`, ...presetPair(a.key, s.key)]);
+  for (const p of THEME_PAIRS) pairs.push([`pair ${p.key}`, ...presetPair(p.accentKey, p.secondaryKey)]);
+  // Every hue at three saturations, as both colours (the colour a club types can be anything).
+  for (const sat of [0.25, 0.62, 0.95]) {
+    for (let hue = 0; hue < 360; hue += 3) {
+      const p: ThemePreset = { key: `h${hue}s${sat}`, name: "x", blurb: "x", hue, saturation: sat };
+      pairs.push([`hue ${hue} sat ${sat}`, p, p]);
+    }
+  }
+
+  function faults(): string[] {
+    const bad: string[] = [];
+    const need = (label: string, ratio: number, floor: number) => {
+      if (ratio < floor) bad.push(`${label}: ${ratio.toFixed(2)} < ${floor}`);
+    };
+    for (const [name, accent, secondary] of pairs) {
+      for (const g of grounds) {
+        const r = cardRolesForPresets(accent, secondary, g);
+        const at = `${name} on ${g.key}`;
+        need(`${at} on-band/band`, contrastRatio(r["--color-on-band"], r["--color-band"]), 7);
+        need(
+          `${at} on-band-muted/band`,
+          contrastRatio(paint(r["--color-on-band-muted"], r["--color-band"]), r["--color-band"]),
+          7,
+        );
+        need(`${at} on-hi/hi`, contrastRatio(r["--color-on-hi"], r["--color-hi"]), 7);
+        // Link: 7 on a dark card and page (the sunlight bar), 4.5 on paper.
+        const linkBar = g.key === "dark" ? 7 : 4.5;
+        need(`${at} link/surface`, contrastRatio(r["--color-link"], g.surface), linkBar);
+        need(`${at} link/bg`, contrastRatio(r["--color-link"], g.bg), linkBar);
+        // The ring is a mark, not text: 3.
+        need(`${at} ring/surface`, contrastRatio(r["--color-ring"], g.surface), 3);
+        // Text and muted words on the 7% tint.
+        const tint = tintOn(r["--color-link"], g.surface);
+        need(`${at} text/tint`, contrastRatio(g.text, tint), 7);
+        need(
+          `${at} muted/tint`,
+          contrastRatio(paint(`color-mix(in srgb, ${g.text} ${g.mutedWeight}%, transparent)`, tint), tint),
+          g.key === "dark" ? 7 : 4.5,
+        );
+      }
+    }
+    return bad;
+  }
+
+  it("clear their bars for every preset pair and every hue, on both grounds", () => {
+    expect(pairs.length, "the sweep found no pairs").toBeGreaterThan(400);
+    const bad = faults();
+    expect(bad, bad.slice(0, 12).join("\n")).toEqual([]);
+  });
+
+  it("is solved against a bar it can fail: Violet's accent-300 on the dark card is under 7", () => {
+    // The control for the sweep above: the mock's alias, measured.
+    const violet = ACCENT_PRESETS.find((p) => p.key === "violet")!;
+    expect(contrastRatio(themeScale(violet, DARK_GROUND)[300], DARK_GROUND.surface)).toBeLessThan(7);
+    expect(contrastRatio(themeScale(violet, DARK_GROUND)[200], DARK_GROUND.surface)).toBeGreaterThan(9);
+  });
+
+  it("the link is accent-200 on both grounds, the ring accent-2-300", () => {
+    for (const [, accent, secondary] of pairs.slice(0, 40)) {
+      for (const g of grounds) {
+        const r = cardRolesForPresets(accent, secondary, g);
+        expect(r["--color-link"]).toBe(themeScale(accent, g)[200]);
+        expect(r["--color-ring"]).toBe(themeScale(secondary, g)[300]);
+      }
+    }
+  });
+
+  it("the band and the Now cell do not invert on the dark ground", () => {
+    for (const [, accent, secondary] of pairs.slice(0, 40)) {
+      const dark = cardRolesForPresets(accent, secondary, DARK_GROUND);
+      const light = cardRolesForPresets(accent, secondary, LIGHT_GROUND);
+      for (const k of ["--color-band", "--color-on-band", "--color-on-band-muted", "--color-hi", "--color-on-hi"]) {
+        expect(dark[k], k).toBe(light[k]);
+      }
+    }
+  });
+
+  it("pins Tiranga (Chakra + Fairway)", () => {
+    const t = (g: typeof LIGHT_GROUND) => cardRolesFor({ ...DEFAULT_CLUB_THEME, accentKey: "chakra", secondaryKey: "fairway" }, g);
+    const light = t(LIGHT_GROUND);
+    const dark = t(DARK_GROUND);
+    // The band and the Now cell, the same on both grounds.
+    for (const r of [light, dark]) {
+      expect(r["--color-band"]).toBe("#101a42");
+      expect(r["--color-on-band"]).toBe("#ffffff");
+      expect(r["--color-hi"]).toBe("#cff0cc");
+      expect(r["--color-on-hi"]).toBe("#0b2009");
+    }
+    expect(light["--color-link"]).toBe("#101a42");
+    expect(dark["--color-link"]).toBe("#d2d9f4");
+    expect(light["--color-ring"]).toBe("#215f1c");
+    expect(dark["--color-ring"]).toBe("#8dde85");
+  });
+
+  it("lets nothing club-typed reach the stylesheet, through cardCss too", () => {
+    const attacks = [
+      "#fff}body{display:none}",
+      "red;} * {background:url(https://evil.example/x)",
+      "#ff0000</style><script>alert(1)</script>",
+      "expression(alert(1))",
+      "#ab\\3c script",
+    ];
+    for (const hex of attacks) {
+      for (const appearance of ["dark", "light", "auto"] as const) {
+        const css = cardCss(
+          { ...DEFAULT_CLUB_THEME, accentKey: "custom", accentHex: hex, secondaryKey: "custom", secondaryHex: hex, appearance },
+          "#club-theme[data-card]",
+        );
+        expect(css, hex).not.toContain("<");
+        expect(css, hex).not.toContain("script");
+        expect(css, hex).not.toContain("url(");
+        expect(css, hex).not.toContain("expression");
+        expect((css.match(/\{/g) ?? []).length, hex).toBe(appearance === "auto" ? 3 : 1);
+        // Every role arrived: a value the safety pattern refused would be missing.
+        expect(css, hex).toContain("--color-band:");
+        expect(css, hex).toContain("--color-on-band-muted:");
+        expect(css, hex).toContain("--color-hi:");
+      }
+    }
+  });
+
+  it("cardCss follows the club's appearance like themeCss does", () => {
+    const sel = "#club-theme[data-card]";
+    expect(cardCss({ ...DEFAULT_CLUB_THEME, appearance: "dark" }, sel)).toContain(`${sel}{`);
+    expect(cardCss({ ...DEFAULT_CLUB_THEME, appearance: "auto" }, sel)).toContain("prefers-color-scheme:light");
+    const light = cardCss({ ...DEFAULT_CLUB_THEME, appearance: "light" }, sel);
+    expect(light).toContain(cardRolesFor({ ...DEFAULT_CLUB_THEME, appearance: "light" }, LIGHT_GROUND)["--color-link"]);
   });
 });

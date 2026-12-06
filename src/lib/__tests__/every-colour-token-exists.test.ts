@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
-import { themeVarsFor, themeCss, DEFAULT_CLUB_THEME, LIGHT_GROUND, DARK_GROUND } from "../themes";
+import { themeVarsFor, themeCss, cardCss, DEFAULT_CLUB_THEME, LIGHT_GROUND, DARK_GROUND } from "../themes";
 
 /**
  * EVERY `var(--color-*)` NAMES A TOKEN THAT EXISTS.
@@ -189,6 +189,29 @@ describe("every colour token a component names is declared somewhere", () => {
       ),
     );
     expect(css.length, "themeCss wrote nothing — the check would pass vacuously").toBeGreaterThan(200);
+
+    /**
+     * THE CARD'S ROLES (design C, 6 Dec 2026) are emitted by `cardCss`, not `themeCss`: they are
+     * solved for the card and put on the page only under `[data-card]`, so production's stylesheet
+     * does not carry them. They count as themed when `cardCss` writes them on both grounds, and
+     * the tokens `card.css` declares itself (the rules and the tint) when that file does.
+     */
+    const cardSheet = [DARK_GROUND, LIGHT_GROUND]
+      .map((g) => cardCss({ ...DEFAULT_CLUB_THEME, appearance: g.key }, "#x"))
+      .join("
+");
+    const cardFile = read("src/components/card/card.css");
+    const cardThemed = [
+      ...new Set(
+        [...cardSheet.matchAll(/(--color-[a-z0-9-]+):/g)].map((m) => m[1]),
+      ),
+      ...new Set([...cardFile.matchAll(/(--color-[a-z0-9-]+):/g)].map((m) => m[1])),
+    ];
+    // The control: the new family is seen at all, so this cannot pass on an empty read.
+    expect(cardThemed, "cardCss wrote no card roles").toContain("--color-band");
+    expect(DECLARED.has("--color-band"), "--color-band is not declared").toBe(true);
+    expect(cardThemed, "card.css declares no rule colour").toContain("--color-rule");
+    for (const t of cardThemed) themed.add(t);
 
     const frozen = [...REFERENCED.keys()]
       .filter((name) => !themed.has(name) && !DECK_ONLY.includes(name))
