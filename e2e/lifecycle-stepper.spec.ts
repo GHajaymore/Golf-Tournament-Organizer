@@ -194,7 +194,8 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     }
     await prisma.stage.update({ where: { id: r2 }, data: { closedAt: new Date() } });
     d = await dashboard(page);
-    await expect(d.current).toContainText("Results");
+    // The Finish group's first stop is named for its act (docs/navigation.md: "Finish: Make results final, then Winners & money").
+    await expect(d.current).toContainText("Make results final");
     await expect(d.stepper).toContainText("Every round closed · results not released");
     await expect(page.getByRole("button", { name: "Make results final" })).toBeVisible();
 
