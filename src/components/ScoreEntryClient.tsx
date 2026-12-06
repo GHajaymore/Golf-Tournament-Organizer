@@ -422,6 +422,12 @@ export function ScoreEntryClient({
   const [bStrokesById, setBStrokesById] = useState<Record<string, (number | null)[]>>(() =>
     Object.fromEntries(matches.map((m) => [m.id, m.bStrokes])),
   );
+  /**
+   * EACH SIDE'S CARD AS THE SERVER LAST HELD IT, by match and side (6 Dec 2026): named in every card save, so only the
+   * holes tapped here are written and only where the stored hole is still the one read here (`writeWhatChanged`).
+   * Moves on with each accepted save, and to the stored card when one is refused.
+   */
+  const sideRead = useRef<Record<string, (number | null)[]>>({});
   const [selectedId, setSelectedId] = useState<string>(matches[0]?.id ?? "");
   const [filter, setFilter] = useState<MatchFilter>(EMPTY_FILTER);
   const [showAll, setShowAll] = useState(false);
@@ -1043,7 +1049,19 @@ export function ScoreEntryClient({
     const derived = deriveNetHoles(nextA, nextB, effAHandicap, effBHandicap, strokeIndex.length ? strokeIndex : new Array(totalHoles).fill(18));
     writeHoles(active.id, derived);
     setStatusById((prev) => ({ ...prev, [active.id]: "pending" }));
-    save(() => saveMatchScorecard(active.id, slot, next));
+    const key = `${active.id}:${slot}`;
+    const read = sideRead.current[key] ?? (slot === "A" ? active.aStrokes : active.bStrokes);
+    save(async () => {
+      const res = await saveMatchScorecard(active.id, slot, next, read);
+      if (res.ok) {
+        sideRead.current[key] = next;
+      } else {
+        // Refused in words (the note says which hole and what is there now); the card shows what is stored.
+        sideRead.current[key] = res.theirs;
+        (slot === "A" ? setAStrokesById : setBStrokesById)((prev) => ({ ...prev, [active.id]: res.theirs }));
+      }
+      return res;
+    });
   };
 
   /**
