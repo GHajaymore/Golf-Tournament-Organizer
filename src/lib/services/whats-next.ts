@@ -9,26 +9,31 @@ import { todayForEvent, zoneOfEvent } from "./club-clock";
 import { clubToday } from "../domain/club-clock";
 import { formattingForEvent } from "./organization";
 import { awaitingApproval, parseDeadlineIso } from "../registration";
-import { tournamentJob, whatsNext, type ClubJob, type TournamentJob, type TournamentJobFacts } from "../domain/needs-you-now";
+import { lineDue, resultsReadyShare, tournamentJob, whatsNext, type NextLine, type NextLineInput, type TournamentJob, type TournamentJobFacts } from "../domain/needs-you-now";
 import { shortDate } from "../domain/round-dates";
 import { isFinished } from "../domain/lifecycle-state";
-import { tournamentStatus, type TournamentStatus } from "../domain/tournament-status";
-import { tournamentFactsForMany } from "./tournament-facts";
-import { tournamentStatusFor } from "./tournament-status";
 import { roundLabel } from "../domain/round-label";
 import { isPlayingRound } from "../stage-types";
 import { TEAM_SESSION } from "./cup";
-import { entriesClosedFact } from "./registration";
-import { needsStrokesFor, playersNeedingFigure, type NeedsStrokesRound } from "./committee-figure";
+import { playersNeedingFigure, type NeedsStrokesRound } from "./committee-figure";
+import { tournamentStatusFor } from "./tournament-status";
+import { eventNextForMany } from "./event-next";
 
 /**
- * THE SECRETARY'S HOME — what's next for every tournament of the open
+ * THE SECRETARY'S HOME — what's next for every OTHER tournament of the open
  * tournament's club, and the tournaments "Copy last event" may start from.
+ *
+ * ONE LINE PER EVENT, FROM `eventNext` (S3): the open tournament's own next job is on its own home (the head, the status
+ * card), so its line is not drawn here, and no line links to the page it is drawn on. Each other event's line is its
+ * `eventNext(...).job`, read for the whole club in one batch (`eventNextForMany`), never worked out in this file.
  *
  * WHOSE TOURNAMENTS: the ones this person runs (admin or assistant) in the club
  * the open tournament belongs to — `accessibleEvents`, the same list every
  * door asks, narrowed to staff and to one club. Another club's tournaments are
  * never in it, even for somebody who runs both: the home is the club's.
+ *
+ * A COMPLETED tournament is a line only while it has something left: prizes still to award (its phase is "Results final"),
+ * or results lately made final and not yet shared (B32: `resultsReadyShare`, a window, not a stored flag).
  *
  * WHO MAY ACT: `canEdit` — the club's Commissioner or an Admin (or an ownerless
  * club's organizer, `canAdministerOrganization`). Anybody else on the console
@@ -37,7 +42,8 @@ import { needsStrokesFor, playersNeedingFigure, type NeedsStrokesRound } from ".
  */
 
 export interface SecretaryHome {
-  jobs: ClubJob[];
+  /** One line per other event; a waiting event's line is quiet, with no button. */
+  jobs: NextLine[];
   /** Whether this person may press the jobs' buttons and copy a tournament. */
   mayAct: boolean;
   /**
@@ -55,11 +61,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
   const open = await prisma.event.findUnique({ where: { id: session.eventId }, select: { organizationId: true } });
   if (!open) return { jobs: [], mayAct: false, copyable: [], today };
 
-  const [reach, club, formatting] = await Promise.all([
-    accessibleEvents(session.email),
-    organizationAccess(session),
-    formattingForEvent(session.eventId),
-  ]);
+  const [reach, club] = await Promise.all([accessibleEvents(session.email), organizationAccess(session)]);
   const staffOf = new Map(reach.filter((r) => r.role === "admin" || r.role === "assistant").map((r) => [r.eventId, r.role]));
   const mayAct = !!club?.canEdit;
 
@@ -85,7 +87,6 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
       archivedAt: true,
       completedAt: true,
       createdAt: true,
-      guestEntryOpen: true,
       stages: { select: { type: true, closedAt: true, playedOn: true } },
     },
     orderBy: { createdAt: "desc" },
@@ -105,95 +106,49 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
         }))
     : [];
 
-  // A finished tournament is waiting on nobody; nor is one in a lapsed club's archive.
-  const running = events.filter((e) => !isFinished(e.status) && !e.archivedAt);
-  // B32: but one completed lately is offered, once, to share its results (`resultsReadyJobs` keeps the window).
-  const zone = await zoneOfEvent(session.eventId);
-  const completed = events
-    .filter((e) => isFinished(e.status) && !e.archivedAt && e.completedAt)
-    .map((e) => ({ eventId: e.id, name: e.name, completedOn: clubToday(zone, e.completedAt!) }));
-  if (running.length === 0) return { jobs: whatsNext({ tournaments: [], today, locale: formatting.locale, completed }), mayAct, copyable, today };
+  // One nobody has archived; and not the open one, whose job is on its own home.
+  const others = events.filter((e) => !e.archivedAt && e.id !== session.eventId);
+  const running = others.filter((e) => !isFinished(e.status));
+  const finished = others.filter((e) => isFinished(e.status));
 
-  // Entries awaiting approval, by the rule Entries reads its list with.
-  const entrants = await prisma.player.findMany({
-    where: { eventId: { in: running.map((e) => e.id) } },
-    select: { eventId: true, status: true },
-  });
-  const waitingIn = new Map<string, number>();
-  for (const p of awaitingApproval(entrants)) waitingIn.set(p.eventId, (waitingIn.get(p.eventId) ?? 0) + 1);
-  const hasField = new Set(entrants.filter((p) => p.status === "confirmed").map((p) => p.eventId));
-
-  /**
-   * EACH TOURNAMENT'S STEP AND NEXT ACTION ARE THE MACHINE'S (state machine PR
-   * 6): `tournamentStatus` of the facts, read for the whole club in one batch
-   * (`tournamentFactsForMany`, the grouped read PR 2 measured on this home).
-   * The open tournament is the one the layout and the dashboard have already
-   * asked (`tournamentStatusFor`, request-cached on the same club day), so it
-   * is not read twice.
-   */
-  const others = running.filter((e) => e.id !== session.eventId).map((e) => e.id);
-  const [opened, batch, strokes] = await Promise.all([
-    running.some((e) => e.id === session.eventId) ? tournamentStatusFor(session.eventId, today) : null,
-    tournamentFactsForMany(others, today),
-    // Who needs strokes from the committee, for every running tournament at once (`needsCommitteeFigure`).
-    needsStrokesFor(running.map((e) => e.id)),
-  ]);
-  const statusOf = new Map<string, TournamentStatus>();
-  if (opened) statusOf.set(session.eventId, opened.status);
-  for (const [id, f] of batch) statusOf.set(id, tournamentStatus(f));
-
-  const tournaments: TournamentJobFacts[] = [];
-  for (const e of running) {
-    const status = statusOf.get(e.id);
-    if (!status) continue;
-    const facts: TournamentJobFacts = {
-      eventId: e.id,
-      name: e.name,
-      awaitingApproval: waitingIn.get(e.id) ?? 0,
-      entriesClose: parseDeadlineIso(e.regDeadline),
-      nextSheet: null,
-      board: null,
-      status,
-      startOn: e.startOn,
-      endOn: e.endOn,
-      strokes: strokesJobFactsOf(strokes.get(e.id) ?? []),
-      scratch: scratchJobFactsOf(strokes.get(e.id) ?? []),
-      // Only the club's own people with the buttons are reminded (`mayAct`); everybody else reads the same lines with none.
-      guestMorning: mayAct ? await guestMorningOf(e, today) : null,
-    };
-    /**
-     * THE ROUND FACTS ARE THE TOURNAMENT'S OWN STATE — `loadEventState`, the
-     * call the tee-sheet screen, score entry and the dashboard make — and only
-     * for a tournament with a field and a round still open, where there can be
-     * a sheet to publish or a card to chase. Everything else is answered from
-     * the rows above without building a tournament's whole state.
-     */
-    const roundOpen = e.stages.some((s) => isPlayingRound(s.type) && s.closedAt == null);
-    if (roundOpen && hasField.has(e.id)) {
-      const state = await loadEventState(e.id);
-      if (state) Object.assign(facts, roundJobFactsOf(state));
-    }
-    tournaments.push(facts);
+  // B32: a tournament completed lately is offered, once, to share its results (the window is `resultsReadyShare`'s).
+  const zone = finished.length > 0 ? await zoneOfEvent(session.eventId) : "UTC";
+  const completedOn = new Map(finished.filter((e) => e.completedAt).map((e) => [e.id, clubToday(zone, e.completedAt!)]));
+  const share = new Map<string, { text: string; href: string }>();
+  for (const [id, on] of completedOn) {
+    const s = resultsReadyShare(on, today);
+    if (s) share.set(id, s);
   }
+  // A completed one with a placing prize nobody has been awarded is "Results final", with the prizes to award as its job.
+  const owing =
+    finished.length > 0
+      ? await prisma.prize.groupBy({ by: ["eventId"], where: { eventId: { in: finished.map((e) => e.id) }, countsForOnePrize: true, winnerId: null } })
+      : [];
+  const owes = new Set(owing.map((r) => r.eventId));
 
-  return { jobs: whatsNext({ tournaments, today, locale: formatting.locale, completed }), mayAct, copyable, today };
-}
+  const listed = [...running, ...finished.filter((e) => share.has(e.id) || owes.has(e.id))];
+  if (listed.length === 0) return { jobs: [], mayAct, copyable, today };
 
-/**
- * THE MORNING REMINDER'S FACT (J39/J40 PR 3B, A16b, N3): guests may enter themselves, entries are not open, and today is
- * a day of play at the club. Judged here, on the club's day; `whatsNext` only words and orders it.
- */
-async function guestMorningOf(
-  e: { id: string; startOn: string; endOn: string; guestEntryOpen: boolean; stages: { playedOn: string | null }[] },
-  today: string,
-): Promise<{ closedDay: string } | null> {
-  if (!e.guestEntryOpen) return null;
-  const first = e.startOn;
-  const last = e.endOn || e.startOn;
-  const dayOfPlay = (!!first && first <= today && today <= last) || e.stages.some((st) => st.playedOn === today);
-  if (!dayOfPlay) return null;
-  const fact = await entriesClosedFact(e.id);
-  return fact.closed ? { closedDay: fact.day } : null;
+  const nexts = await eventNextForMany(listed.map((e) => e.id), today, share);
+
+  const lines: NextLineInput[] = [];
+  for (const e of listed) {
+    const next = nexts.get(e.id);
+    if (!next) continue;
+    // The next round to be played (its own day), for what is due on it: a tee sheet, a quiet wait.
+    const nextRoundDay =
+      e.stages
+        .filter((s) => isPlayingRound(s.type) && s.closedAt == null && !!s.playedOn)
+        .map((s) => s.playedOn as string)
+        .sort()[0] ?? "";
+    lines.push({
+      eventId: e.id,
+      name: e.name.trim() || "Untitled tournament",
+      next,
+      due: lineDue(next, { today, startOn: e.startOn, entriesClose: parseDeadlineIso(e.regDeadline), nextRoundDay, completedOn: completedOn.get(e.id) ?? "" }),
+    });
+  }
+  return { jobs: whatsNext({ events: lines }), mayAct, copyable, today };
 }
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
@@ -211,8 +166,7 @@ function scratchJobFactsOf(rounds: readonly NeedsStrokesRound[]): TournamentJobF
 }
 
 /**
- * THE ROUND FACTS OF A TOURNAMENT'S JOBS — one builder, for the home's lines and for the open
- * tournament's one button (`openTournamentJob`), so the two read the same figures: the round the tee
+ * THE ROUND FACTS OF A TOURNAMENT'S JOBS — one builder for the open tournament's one button (`openTournamentJob`): the round the tee
  * sheet opens on, the board's round and its `boardProgress`, and the disputes `needsYouNow` counts.
  */
 function roundJobFactsOf(state: EventState): Pick<TournamentJobFacts, "nextSheet" | "board" | "disputed"> {
@@ -240,10 +194,12 @@ function roundJobFactsOf(state: EventState): Pick<TournamentJobFacts, "nextSheet
 }
 
 /**
+ * @deprecated S3: the open tournament's one button is `eventNextFor(...).job` now (`services/event-next.ts`); the dashboard no longer
+ * asks this. Kept, with `tournamentJob`, for the legacy readers `next-has-one-owner.test.ts` lists, until S6 deletes both.
+ *
  * THE OPEN TOURNAMENT'S ONE BUTTON (the panel's ruling on the stepper, 9 Nov): `tournamentJob` of the
  * same facts the home reads, from the status the layout and the dashboard already asked
- * (`tournamentStatusFor`, request-cached on the club's day). The dashboard's status card presses it and
- * the lifecycle stepper marks it. Null for a casual round, which has neither.
+ * (`tournamentStatusFor`, request-cached on the club's day). Null for a casual round, which has neither.
  */
 export const openTournamentJob = cache(async (eventId: string, today: string): Promise<TournamentJob | null> => {
   const [event, told, state, formatting, strokes] = await Promise.all([
@@ -251,7 +207,6 @@ export const openTournamentJob = cache(async (eventId: string, today: string): P
     tournamentStatusFor(eventId, today),
     loadEventState(eventId),
     formattingForEvent(eventId),
-    // As the home reads it, so the one button and the home's first line cannot disagree.
     playersNeedingFigure(eventId),
   ]);
   if (!event || !told || !state) return null;
@@ -268,7 +223,6 @@ export const openTournamentJob = cache(async (eventId: string, today: string): P
     endOn: event.endOn,
     strokes: strokesJobFactsOf(strokes),
     scratch: scratchJobFactsOf(strokes),
-    // As the home reads them: a sheet to publish or a card to chase only with a field and a round open.
     ...(state.confirmed.length > 0 && state.stages.some((s) => isPlayingRound(s.type) && s.closedAt == null) ? roundJobFactsOf(state) : {}),
   };
   return tournamentJob(facts, today, (iso) => shortDate(iso, formatting.locale));
