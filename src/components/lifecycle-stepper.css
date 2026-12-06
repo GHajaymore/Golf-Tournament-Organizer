@@ -350,11 +350,22 @@
 
 /* ------------------------------------------------- narrow: the bar */
 @container (max-width: 859px) {
+  /* B189: phases WRAP, never squeeze. Each stop is given 30px (a 24px target and its gap), so at 320 "Set up"
+     takes a row and the rest follow; at 393 two phases often share one. No stop is ever under 24px wide. */
   .ls-track {
     gap: 6px;
+    flex-wrap: wrap;
   }
   .ls-phase {
     gap: 0;
+    flex: var(--n, 1) 1 calc(var(--n, 1) * 30px);
+    min-width: 84px;
+  }
+  .ls-stop {
+    min-width: 24px;
+  }
+  .ls-stop-link {
+    min-width: 24px;
   }
   .ls-phase-title {
     font-size: 13px;
