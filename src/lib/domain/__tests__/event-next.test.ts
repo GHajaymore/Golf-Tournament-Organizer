@@ -238,7 +238,9 @@ describe("Not used after Publish: optional stops never read To do under a lock (
     const n = eventNext({ status, facts: c.next, today: TODAY, day })!;
     expect(stop(n, "setup-draw").state).toBe("not-used");
     expect(stop(n, "setup-draw").reason).toBe("Not used · published without tee times.");
-    expect(stop(n, "setup-draw").required).toBe(false);
+    // Required is fixed by the event’s shape: the denominator does not move at Publish.
+    expect(stop(n, "setup-draw").required).toBe(true);
+    expect(n.count.required).toBe(at("stroke", "upcoming").n.count.required);
   });
 
   it("no stop reads To do or Now while its own scope is locked, in any cell", () => {
@@ -252,6 +254,30 @@ describe("Not used after Publish: optional stops never read To do under a lock (
         }
       }
     }
+  });
+});
+
+describe("a flighted knockout’s Flights are done only when every entrant is in a flight", () => {
+  it("is not done with a player in no flight, and is done with all placed", () => {
+    const base = cellOf("knockout", "ready")!;
+    const status = tournamentStatus(FAMILY_FIXTURES.flightedKnockout());
+    const open = eventNext({ status, facts: { ...base.next, groups: 3, unplacedInFlights: 2 }, today: TODAY, day })!;
+    expect(stop(open, "setup-flights").state).not.toBe("done");
+    expect(stop(open, "setup-flights").required).toBe(true);
+    const placed = eventNext({ status, facts: { ...base.next, groups: 3, unplacedInFlights: 0 }, today: TODAY, day })!;
+    expect(stop(placed, "setup-flights").state).toBe("done");
+    const one = eventNext({ status, facts: { ...base.next, groups: 1, unplacedInFlights: 0 }, today: TODAY, day })!;
+    expect(stop(one, "setup-flights").state).not.toBe("done");
+  });
+
+  it("on a finished event a never-made OPTIONAL stop is Not used and a REQUIRED set-up stop reads Done", () => {
+    const c = cellOf("stroke", "complete")!;
+    const n = eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
+    expect(stop(n, "setup-flights").state).toBe("not-used");
+    expect(n.stops.filter((s) => s.group === "setup" && s.required).every((s) => s.state === "done")).toBe(true);
+    // Tees asked only while setting up: a published event is not held to them.
+    const tees = eventNext({ status: c.status, facts: { ...c.next, teesChosen: false }, today: TODAY, day })!;
+    expect(stop(tees, "setup-details").state).toBe("done");
   });
 });
 

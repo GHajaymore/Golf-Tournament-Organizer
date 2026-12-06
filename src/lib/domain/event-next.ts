@@ -215,6 +215,9 @@ export interface EventNextFacts extends Omit<TournamentJobFacts, "status"> {
    * is not held against the Event details stop.
    */
   teesChosen: boolean | null;
+  /** Flights made, and the confirmed players in none (`TournamentFacts.groups`, `unplacedInFlights`): a flighted knockout’s Flights stop is done only when every entrant is in one. */
+  groups: number;
+  unplacedInFlights: number;
   /** A team cup's next lineup, when a captain owes one. */
   lineup?: { roundId: string; round: string } | null;
   /** #1401's "results are ready to share" line, inside its window, as the complete phase's quiet job. */
@@ -291,7 +294,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const label = screenName(href);
     const base = { key: `setup-${key}`, group: "setup" as const, label, href, roundId: null as string | null };
     const step = stepOf(key);
-    const missing = step ? sentence(step.missing || step.question) : key === "flights" ? "Make the flights, then the draw." : "";
+    const missing = step ? sentence(step.missing || step.question) : key === "flights" ? "Make the flights and put every player in one." : "";
     // Optional by the family (prizes; a medal’s flights), or because the machine says nothing waits for it (a league’s teams when none are needed).
     const machineOptional = !!step?.optional && (key === "teams" || key === "cup" || (key === "flights" && st.family !== "flightedKnockout"));
     const optionalByFamily = key === "prizes" || (key === "flights" && st.family !== "flightedKnockout") || machineOptional;
@@ -325,11 +328,13 @@ export function eventNext(input: EventNextInput): EventNext | null {
       if (needs.length > 0) return { ...base, state: "todo", reason: needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" "), required: true };
       return { ...base, state: "done", reason: "", required: true };
     }
-    // A flighted knockout is flighted before it is drawn: the machine holds the draw until the flights are made, and has no step of its own.
-    const flightsMade = !(first?.needs ?? []).some((n) => n.key === "draw");
+    // A flighted knockout is flighted before it is drawn and has no machine step of its own: its Flights are done when there are
+    // flights and every confirmed entrant is in one (the Product Lead, 6 Dec). The draw stop is done when no round owes a draw.
+    const flightsMade = facts.groups >= 2 && facts.unplacedInFlights === 0;
     let done = step ? !!step.done : key === "flights" && flightsMade;
     let reason = done ? "" : missing;
-    if (key === "details" && facts.teesChosen === false) {
+    // GP-2 is asked only while setting up: a published event’s tees are the ones it was played from.
+    if (key === "details" && settingUp && facts.teesChosen === false) {
       done = false;
       reason = "The tees are not chosen yet.";
     }
@@ -409,16 +414,21 @@ export function eventNext(input: EventNextInput): EventNext | null {
       s.reason = lock.locked ? lock.because : "Locked.";
     }
   }
-  // A finished event has no open stop: whatever optional work was never done is not used (A5).
+  // A finished event has no open stop (A5). An OPTIONAL stop never made reads Not used; a REQUIRED set-up stop reads Done (a legacy
+  // event’s details were what they were). Whether a stop is required is fixed by the event’s shape, never by its state: a required
+  // stop that reads Not used still counts, and counts as done.
   if (finished) {
     for (const s of stops) {
-      if (s.group === "setup" && s.state !== "done" && s.state !== "not-used") {
+      if (s.group !== "setup" || s.state === "done" || s.state === "not-used") continue;
+      if (s.required) {
+        s.state = "done";
+        s.reason = "";
+      } else {
         s.state = "not-used";
         s.reason = "Not used.";
       }
     }
   }
-  for (const s of stops) if (s.state === "not-used") s.required = false;
 
   /* -------------------------------------------------------------- the phase */
   const beforePublish = stops.filter((s) => s.key !== "setup-publish" && s.group === "setup" && s.required);
@@ -581,7 +591,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
   const drawn = stops.filter((s) => s.group === group);
   const count = {
     group,
-    done: drawn.filter((s) => s.required && s.state === "done").length,
+    done: drawn.filter((s) => s.required && (s.state === "done" || s.state === "not-used")).length,
     required: drawn.filter((s) => s.required).length,
     optional: drawn.filter((s) => !s.required).length,
   };

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { cardPressOf, lifecycleTrack, type LifecycleTrack } from "../domain/lifecycle-track";
+import { cardPressOf, lifecycleTrack, trackCount, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
 import { consoleOffersPlayStop } from "../domain/play-status";
-import { STOP_SCOPE, eventNext, type EventNext, type StopKey } from "../domain/event-next";
+import { STOP_SCOPE, countWords, eventNext, type EventNext, type StopKey } from "../domain/event-next";
 import type { LockScope } from "../domain/tournament-status";
 import { ALL_CELLS, TODAY, day, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
@@ -69,7 +69,16 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
       // A2 the count is over the stops drawn; both figures; done never above required.
       expect(n.count.required + n.count.optional, "A2 drawn").toBe(drawn.length);
       expect(n.count.done, "A2 done").toBeLessThanOrEqual(n.count.required);
-      expect(n.count.done, "A2 done = drawn done").toBe(drawn.filter((s) => s.required && s.state === "done").length);
+      expect(n.count.done, "A2 done = drawn done").toBe(drawn.filter((s) => s.required && (s.state === "done" || s.state === "not-used")).length);
+      // The count says its optional stops, and an optional stop is never counted as required.
+      expect(n.count.optional, "A2 optional").toBe(drawn.filter((s) => !s.required).length);
+      if (n.count.optional > 0) expect(countWords(n.count), "A2 words").toMatch(/· \d+ optional$/);
+      // From Upcoming on, no required set-up stop reads To do (Product Lead, 6 Dec).
+      if (["upcoming", "live", "between-rounds", "play-over", "results-final", "complete"].includes(c.phase)) {
+        for (const s of n.stops) if (s.group === "setup" && s.required) expect(["done", "not-used", "locked"], `A2 ${s.key}`).toContain(s.state);
+      }
+      // On a finished event no required set-up stop reads Not used, bar the tee times published without a sheet.
+      if (c.phase === "complete") for (const s of n.stops) if (s.group === "setup" && s.required && s.key !== "setup-draw") expect(s.state, `A5 ${s.key}`).not.toBe("not-used");
       // A3 no To do (or Now, or Optional) under a lock.
       for (const s of n.stops) {
         const scope = s.group === "setup" ? STOP_SCOPE[s.key.replace(/^setup-/, "") as StopKey] : null;
@@ -110,6 +119,7 @@ const RED_TODAY = new Set<string>([
   "stroke · setting-up · C8 tee times and the draw come before Publish",
   "stroke · ready · A1 one answer",
   "stroke · ready · A2 count equals the stops drawn",
+  "stroke · ready · A2 the denominator does not move when a flight is made",
   "stroke · ready · C8 tee times and the draw come before Publish",
   "stroke · upcoming · A1 one answer",
   "stroke · upcoming · A4 a skipped optional stop is not To do",
@@ -164,8 +174,8 @@ const RED_TODAY = new Set<string>([
   "all · C9 'Setup locked' appears nowhere",
 ]);
 
-const EXPECTED_RED = 57;
-const INVARIANTS = ["A1 one answer", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
+const EXPECTED_RED = 58;
+const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
 
 function cell(name: string, body: () => void) {
   (RED_TODAY.has(name) ? it.fails : it)(name, body);
@@ -182,15 +192,30 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       const cardWords = card.kind === "move" ? card.action.label : card.kind === "link" ? card.label : null;
       const home = SURFACES.home(c).map((l) => l.action);
       const want = n().job.action;
-      expect({ track: track.press.action, card: cardWords, home }).toEqual({ track: want, card: want, home: [want] });
+      // A complete event has NO line on What's next, bar #1401's quiet share line inside its window (none in these cells).
+      const wantHome = ph === "complete" ? [] : [want];
+      expect({ track: track.press.action, card: cardWords, home }).toEqual({ track: want, card: want, home: wantHome });
     });
 
     cell(id(c, "A2 count equals the stops drawn"), () => {
       const track = SURFACES.track(c);
       const p = track.phases.find((x) => x.steps.includes(track.steps[track.current]))!;
-      expect(p.counted).toBe(p.steps.length);
-      expect(p.done).toBe(p.steps.filter((s) => s.state === "done").length);
+      // Required and optional are counted APART: optional stops are never required, and the words say them.
+      expect(p.counted + p.steps.filter((s) => s.optional).length).toBe(p.steps.length);
+      expect(p.done).toBe(p.steps.filter((s) => !s.optional && s.state === "done").length);
+      if (p.steps.some((s) => s.optional)) expect(trackCount(track)).toMatch(/· \d+ optional$/);
     });
+
+    if (c.family === "stroke" && ph === "ready") {
+      cell(id(c, "A2 the denominator does not move when a flight is made"), () => {
+        const count = (status: Cell["status"]) => {
+          const t = lifecycleTrack(status, tournamentJob({ ...c.jobFacts, status }, TODAY, day))!;
+          return t.phases.find((x) => x.steps.includes(t.steps[t.current]))!.counted;
+        };
+        const flighted = { ...c.status, setup: { ...c.status.setup, steps: c.status.setup.steps.map((x) => (x.key === "grouping" ? { ...x, done: true, optional: false } : x)) } };
+        expect(count(flighted)).toBe(count(c.status));
+      });
+    }
 
     cell(id(c, "A3 no To do under a lock"), () => {
       const track = SURFACES.track(c);

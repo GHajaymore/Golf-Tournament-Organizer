@@ -116,9 +116,11 @@ export function cellOf(family: CellFamily, phase: EventPhase): Cell | null {
     rounds: tf.rounds.map((r, i) => ({ id: r.id, day: dayFor(i), teeSheetSaved: r.teeSheetSaved, teeSheetPublished: published && r.teeSheetSaved === true })),
     finish,
     teesChosen: true,
+    groups: tf.groups,
+    unplacedInFlights: tf.unplacedInFlights,
   };
-  const { confirmed: _c, entries: _e, rounds: _r, finish: _f, teesChosen: _t, lineup: _l, share: _s, ...jobBase } = next;
-  void [_c, _e, _r, _f, _t, _l, _s];
+  const { groups: _g, unplacedInFlights: _u, confirmed: _c, entries: _e, rounds: _r, finish: _f, teesChosen: _t, lineup: _l, share: _s, ...jobBase } = next;
+  void [_g, _u, _c, _e, _r, _f, _t, _l, _s];
   const jobFacts: TournamentJobFacts = { ...jobBase, status };
   return { family, phase, tf, status, next, jobFacts };
 }

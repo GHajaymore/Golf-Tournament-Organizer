@@ -120,6 +120,8 @@ export async function eventNextForMany(eventIds: readonly string[], today: strin
       finish: prizesOf.get(e.id) ?? { offered: false, placing: 0, placingAwarded: 0 },
       // GP-2 (the tees asked, never defaulted) is N9's fact; until the machine carries it, it is not held against Event details.
       teesChosen: null,
+      groups: tf.groups,
+      unplacedInFlights: tf.unplacedInFlights,
     };
 
     // A sheet to publish or a card to chase only with a field and a round still open (as What's next reads it).
