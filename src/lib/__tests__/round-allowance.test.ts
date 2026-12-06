@@ -24,9 +24,9 @@ import { allowanceMeans, effectiveAllowance, playsOffWords, recommendedAllowance
  * stageType)`. The round's type is a required argument, so a caller cannot ask
  * the format alone — that is the half this file reads the source for.
  *
- * WHAT IT DOES NOT COVER: Appendix C also gives best 1 of 4 at 75% and best 3
- * of 4 at 100%, which the app's Best Ball does not follow at stroke play (it
- * plays 85% whatever the side; 90% in a match, below). That is written down in
+ * BEST BALL is worked per side since S7 (`matrix-best-ball-allowance.test.ts`); before it, Appendix C's best 1 of 4 at 75% and best 3
+ * of 4 at 100% were not followed at stroke play (Best Ball
+ * played 85% whatever the side; 90% in a match, below), as the register records in
  * `docs/deferred-register.md`.
  */
 
@@ -124,10 +124,10 @@ describe("what an allowance is a share of, and the words for a side", () => {
   });
 
   it("a scramble is told Appendix C's three tables, lowest handicap first", () => {
-    expect(teamAllowanceWords({ format: "Scramble", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [] })).toBe(
+    expect(teamAllowanceWords({ format: "Scramble", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [] }, null)).toBe(
       "Lowest handicap first. Two: 35 / 15. Three: 30 / 20 / 10. Four: 25 / 20 / 15 / 10. The Rules' figure.",
     );
-    expect(teamAllowanceWords({ format: "Scramble", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [30, 20, 10] })).toBe(
+    expect(teamAllowanceWords({ format: "Scramble", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [30, 20, 10] }, null)).toBe(
       "30% / 20% / 10% of the players' handicaps, lowest first, set by the committee",
     );
   });

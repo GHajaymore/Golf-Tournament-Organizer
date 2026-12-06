@@ -1384,6 +1384,17 @@ The two can differ by a stroke for the higher handicaps in a match. Ajay's call
 whether a club should be able to choose; nothing is wrong for a club outside
 those four.
 
+**CLOSED 2026-12-06 (S7):** Best Ball is now priced per SIDE, from the side's
+size as drawn and the round's count (`bestBallAllowance` in `round-allowance.ts`;
+the Golf Pro's ruling golfpro-s7-f1504g1). Sides of four 75/85/100/100 by count,
+a pair 85 (90 in a match, 100 both balls), three of three 100. The shapes the
+table does not give — a side of three counting one or two, a side bigger than a
+pair in a match — keep 85 (90) as a club convention, awaiting Ajay on the Golf
+Pro's proposed 80/95 and "stroke play + 5, capped at 100". A round frozen before
+`RoundHandicap.frozenAllowance` existed keeps 85 (90) for every side. Left open:
+a FOUR-BALL pair counting both balls still plays at 85 where Appendix C's
+aggregate figure is 100. The entry below is kept as it was written.
+
 **Best Ball plays at 85% whatever the size of the side or the number of balls
 that count, and Appendix C does not.** The table gives best 1 of 4 at 75%, best
 2 of 4 at 85% and best 3 of 4 (and all four) at 100%; a pair playing their best

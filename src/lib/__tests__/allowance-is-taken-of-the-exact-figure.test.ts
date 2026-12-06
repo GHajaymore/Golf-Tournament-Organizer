@@ -446,7 +446,8 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     // The printed card, built in the Print kit's service since 2026-10-23.
     const card = codeOf.get("src/lib/services/print-kit.ts")!;
     expect(card).toMatch(/const frozenExactOf = \(id: string\): number =>\s*roundHandicapExactOf\(/);
-    expect(card).toMatch(/allocatedStrokes\(frozenExactOf\(id\), allowance, cardStrokeIndex, parStrokesOf\(id\)\)/);
+    // The allowance is the player's own ball's (a Best Ball side's figure, S7); the figure it is taken of is the exact one.
+    expect(card).toMatch(/allocatedStrokes\(frozenExactOf\(id\), partsOf\(id\)\.allowance, cardStrokeIndex, parStrokesOf\(id\)\)/);
     expect(card).not.toMatch(/\broundHandicapOf\(/);
   });
 
@@ -476,9 +477,11 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     const rows = codeOf.get("src/lib/services/round-handicap.ts")!;
     const reader = rows.slice(rows.indexOf("export async function roundHandicapRows("));
     expect(reader.slice(0, 600)).toMatch(
-      /select: \{ playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true \}/,
+      // `frozenAllowance` beside them since S7: the marker of a round frozen before Best Ball was priced per side.
+      /select: \{ playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true, frozenAllowance: true \}/,
     );
-    expect(reader.slice(0, 600)).toMatch(/frozenExact: r\.frozenExact/);
+    // The reader also loads the round's stage since S7, so the mapping sits further down.
+    expect(reader.slice(0, 1200)).toMatch(/frozenExact: r\.frozenExact/);
     const board = codeOf.get("src/lib/services/tournament.ts")!;
     expect(board).toMatch(
       /\{ frozen: r\.frozen, frozenExact: r\.frozenExact, frozenParStrokes: r\.frozenParStrokes, override: r\.override \}/,
@@ -486,7 +489,7 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     // And the freeze writes the two in one statement, both ways it can write.
     expect(rows).toMatch(/frozen: valueFor\(p\),\s*frozenExact: exactFor\(p\),/);
     expect(rows).toMatch(
-      /data: \{ frozen: valueFor\(p\), frozenExact: exactFor\(p\), frozenParStrokes: parFor\(p\), frozenAt \}/,
+      /data: \{ frozen: valueFor\(p\), frozenExact: exactFor\(p\), frozenParStrokes: parFor\(p\), frozenAllowance: allowanceFor\(p\.id\), frozenAt \}/,
     );
     // Un-freezing clears both.
     const actions = codeOf.get("src/app/actions/tournament.ts")!;

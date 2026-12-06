@@ -287,7 +287,11 @@ describe("individual standings play off the Playing Handicap", () => {
     // taken there by `playingHandicapInRound` — or its parts, which is the same
     // call with the working kept (`playingHandicapPartsInRound`, 2026-10-24) —
     // which this resolver hands the stage.
-    expect(read("src/lib/round-allowance.ts")).toMatch(/effectiveAllowance\(round\.format, round\.handicapAllowance, round\.type\)/);
+    // Through `allowanceForBall` since S7: the committee's figure, else a Best Ball side's own, else the round's.
+    const allowance = read("src/lib/round-allowance.ts");
+    expect(allowance).toMatch(/const allowance = round \? allowanceForBall\(round, row\) : 100;/);
+    expect(allowance).toMatch(/if \(round\.handicapAllowance > 0\) return round\.handicapAllowance;/);
+    expect(allowance).toMatch(/return recommendedAllowance\(round\.format, round\.type\);/);
     expect(src).toMatch(/playingHandicap(Parts)?InRound\(stage, ctx\.roundHandicapFor/);
     // The per-round Course Handicap still reaches playingHandicapFrom with the
     // round's allowance. Asserted on the two facts rather than on one exact
