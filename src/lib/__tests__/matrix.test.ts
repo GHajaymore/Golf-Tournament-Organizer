@@ -79,7 +79,8 @@ import {
   resolveRoundHandicap,
   roundHandicapKey,
 } from "@/lib/domain/round-handicap";
-import { playingHandicapFrom, courseHandicapMap, teeIdFor, courseHandicapExact, courseHandicap } from "@/lib/domain/handicap";
+import { playingHandicapFrom, courseHandicapMap, teeIdFor, courseHandicapExact, courseHandicap, roundPlayingHandicap } from "@/lib/domain/handicap";
+import { teeRatingsOf, type TeeWithCard } from "@/lib/services/handicaps";
 import { TEE_POLICY } from "@/lib/tournament-settings";
 import { teeAfterVenue } from "@/lib/domain/venue";
 import {
@@ -2079,6 +2080,106 @@ describe("tee policy, on every field size", () => {
     expect(teeIdFor("own", "home-blue", null, "home-white", atThisCourse, null)).toBe("home-blue");
     // And the round's own set is taken whether or not the predicate likes it.
     expect(teeIdFor("one", "home-blue", null, "away-red", atThisCourse, null)).toBe("away-red");
+  });
+});
+
+/**
+ * THE PAR A COURSE HANDICAP IS WORKED FROM IS THE CARD'S, AT EVERY TYPED TEE PAR, ALLOWANCE AND HOLE
+ * COUNT (GP-1a, 6 Dec 2026; the Golf Pro's check and follow-up (a)).
+ *
+ * The invariant, by the Golf Pro's route (Rules of Handicapping 6.1), which never builds a Course
+ * Handicap the way the code does: for every player, whatever their tees,
+ *
+ *     net to-par (100%) = gross - Course Rating - Index x Slope / 113    (to within rounding)
+ *
+ * so the playing handicap must be the whole number nearest `allowance x (Index x Slope/113 + CR - P)`
+ * where P is the par of the CARD the holes are scored on, not the par typed for the tee. Worked here in
+ * WHOLE NUMBERS (index and rating in tenths, everything over 1130, or 113000 with the allowance in
+ * per cent), half up, sharing neither formula nor floating point with `domain/handicap.ts`.
+ *
+ * Tees typed ABOVE, EQUAL TO and BELOW the card, on a card of 72 and on a par-71 card of 35 and 36, at
+ * 100% and 95%, with decimal indexes, one of them (12.5) only ONE stroke out at 95% under the old par,
+ * where 4.2 and 18.3 are two. With one card per round, Rule 6.2b gives nobody anything. A nine halves the
+ * eighteen's Course Handicap (CR / 2, par / 2: a par-71 card is 35.5 a nine), and Stableford points with
+ * no hole on the floor are 18 + the playing handicap for a round of bogeys.
+ */
+describe("a Course Handicap is worked from the par of the card being scored, at every typed par, allowance and hole count", () => {
+  const halfUp = (num: number, den: number) => Math.floor((2 * num + den) / (2 * den));
+  const CARD_72 = new Array(18).fill(4);
+  const CARD_71 = [4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4];
+  const sumOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  /** Ratings in tenths: zz-White as in the ruling, typed at the par named; zz-Red a ladies' set. */
+  const setsFor = (card: number[]) => [
+    { id: "above", name: "zz-Above", cr10: 694, slope: 124, typed: sumOf(card) + 2 },
+    { id: "equal", name: "zz-Equal", cr10: 694, slope: 124, typed: sumOf(card) },
+    { id: "below", name: "zz-Below", cr10: 694, slope: 124, typed: sumOf(card) - 2 },
+    { id: "red", name: "zz-Red", cr10: 731, slope: 130, typed: sumOf(card) - 1 },
+  ];
+  const INDEXES10 = [42, 125, 183];
+
+  for (const card of [CARD_72, CARD_71]) {
+    const P = sumOf(card);
+    const sets = setsFor(card);
+    const tees: TeeWithCard[] = sets.map((s, i) => ({
+      id: s.id,
+      courseId: "zz-course",
+      name: s.name,
+      courseRating: s.cr10 / 10,
+      slopeRating: s.slope,
+      par: s.typed,
+      position: i,
+      course: { pars: JSON.stringify(card) },
+    }));
+    const players = sets.flatMap((s) =>
+      INDEXES10.map((i10) => ({ id: `${s.id}-${i10}`, handicap: i10 / 10, teeId: s.id, flightTeeId: null, set: s, i10 })),
+    );
+    /** The numerator over 1130 of `Index x Slope/113 + CR - P`, by the Rules, with the CARD's par. */
+    const numer = (p: (typeof players)[number]) => p.i10 * p.set.slope + 113 * (p.set.cr10 - 10 * P);
+
+    for (const allowance of [100, 95]) {
+      it(`card of ${P}, ${allowance}%: every typed par plays off the card's, and 6.2b gives nothing`, () => {
+        const map = courseHandicapMap(players, teeRatingsOf(tees), "equal", 18, "own", players);
+        for (const p of players) {
+          const want = halfUp(allowance * numer(p), 113000);
+          const got = roundPlayingHandicap(map.exact(p.id)!, allowance, map.parStrokes(p.id));
+          expect(got, `${p.set.name} typed ${p.set.typed}, index ${p.i10 / 10}`).toBe(want);
+          expect(map.parStrokes(p.id)).toBe(0);
+          // The invariant itself, for a round of 90: net to-par within half a stroke of gross - CR - I x S/113.
+          if (allowance === 100) {
+            const netToPar = 90 - got - P;
+            const rules = (1130 * 90 - 113 * p.set.cr10 - p.i10 * p.set.slope) / 1130;
+            expect(Math.abs(netToPar - rules)).toBeLessThanOrEqual(0.5);
+          }
+        }
+      });
+    }
+
+    it(`card of ${P}, a nine: half the eighteen's Course Handicap, the par the card's halved`, () => {
+      const map = courseHandicapMap(players, teeRatingsOf(tees), "equal", 9, "own", players);
+      for (const p of players) {
+        // (I/2) x S/113 + CR/2 - P/2 = (Index x S/113 + CR - P) / 2: over 2260.
+        expect(map.get(p.id), `${p.set.name}, index ${p.i10 / 10}`).toBe(halfUp(numer(p), 2260));
+      }
+    });
+
+    it(`card of ${P}, Stableford at 95%: a round of bogeys scores 18 + the card's playing handicap`, () => {
+      const map = courseHandicapMap(players, teeRatingsOf(tees), "equal", 18, "own", players);
+      const si = Array.from({ length: 18 }, (_, h) => h + 1);
+      for (const p of players) {
+        const ph = playingHandicapFrom(map.exact(p.id)!, 95);
+        // Every hole a bogey and at least one point, so no hole is on the floor (the Golf Pro's correction B).
+        const points = card.reduce((sum, par, h) => sum + stablefordPointsForHole(par + 1, par, holeStrokesReceived(ph, si[h], 18)), 0);
+        expect(points, `${p.set.name} typed ${p.set.typed}, index ${p.i10 / 10}`).toBe(18 + halfUp(95 * numer(p), 113000));
+      }
+    });
+  }
+
+  it("12.5 at 95% is only one stroke out under a typed par two below the card, where 4.2 and 18.3 are two", () => {
+    // The Golf Pro's correction A, worked on zz-White (CR 69.4, S124) against a card of 72 and a typed 70.
+    const at = (i10: number, par: number) => halfUp(95 * (i10 * 124 + 113 * (694 - 10 * par)), 113000);
+    expect(at(125, 70) - at(125, 72)).toBe(1);
+    expect(at(42, 70) - at(42, 72)).toBe(2);
+    expect(at(183, 70) - at(183, 72)).toBe(2);
   });
 });
 
