@@ -44,7 +44,9 @@ async function typeIt(page: Page, first: Locator, last: Locator, refusal: Locato
   await first.pressSequentially(year.slice(0, 1));
   // The year so far is 0002 and the person is told so, in words, beside the field.
   await expect(refusal).toContainText(/year 2\b/);
-  await first.pressSequentially(year.slice(1));
+  // The browser's year segment starts afresh once the first digit has been read back (CI, 6 Dec: the rest
+  // typed after the pause landed as 0031, not 2031), so the whole year is typed again, in one burst.
+  await first.pressSequentially(year);
   await expect(first).toHaveValue(`${YEAR}-12-05`);
   // The last day went with it, and nothing says year 2 any more.
   await expect(last).toHaveValue(`${YEAR}-12-05`);

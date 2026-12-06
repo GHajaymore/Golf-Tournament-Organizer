@@ -2375,7 +2375,7 @@ export async function setTournamentDates(
   const end = cleanIsoDate(endOn);
   const ordered = start && end && end < start ? start : end;
   // A year nobody plays in is refused in words, not stored (WA-8).
-  const badYear = dayYearRefusal(start, "first") ?? dayYearRefusal(ordered, "last");
+  const badYear = dayYearRefusal(start, "first") ?? dayYearRefusal(end, "last");
   if (badYear) return { ok: false, error: badYear };
   const owner = await prisma.event.findUnique({
     where: { id: eventId },
