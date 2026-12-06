@@ -145,7 +145,7 @@ describe("the dashboard asks the rules where they are kept", () => {
     expect(service).toMatch(/organizationId: open\.organizationId/);
     expect(service).toMatch(/accessibleEvents\(session\.email\)/);
     // Each event's line is its `eventNext` job (S3), the club in ONE batch, never decided here; the open event is not in it.
-    expect(service).toMatch(/eventNextForMany\(listed\.map\(\(e\) => e\.id\), today, share\)/);
+    expect(service).toMatch(/eventNextForMany\(listed\.filter\(\(e\) => e\.id !== session\.eventId\)\.map\(\(e\) => e\.id\), today, share\)/);
     expect(service).toMatch(/e\.id !== session\.eventId/);
     expect(service).not.toMatch(/playOverOf|isLaunched|whatsNextLegacy/);
   });

@@ -5,12 +5,14 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-f
 /**
  * @redesign: THE HOME'S HEAD AND ITS WAITING LINES (navigation S3; Ajay's one-answer faults, 6 Dec 2026).
  *
- * Two published tournaments whose first round is six club days ahead ("Spring Medal" is open, "Autumn Medal" is the club's other):
+ * Two published tournaments whose first round is six club days ahead ("Spring Medal" is open, "Autumn Medal" is the club's other),
+ * and a third still being set up ("Winter Medal", no rounds yet):
  *
  *   the head          reads "<event name> · Upcoming", and "Tournament dashboard" is gone
  *   the status card   says the round tees off on its day, as a line with no button (a wait), and holds no "Setup locked"
  *   What's next       lists ONLY the other event, as a QUIET line (no button) that says the same: tees off, on the same day
  *   the open event    has no line there (no line links to the page it is drawn on)
+ *   a job's press     on the set-up event's line ENTERS that event; its home's head then reads "Winter Medal · Setting up"
  *
  * Journey: a season, a member of staff on the day before. Just before: the secretary publishes (the tee sheet is out). Just after:
  * on the day, the same two places say Live and offer the cards. Not walked here: Suspend play, which the layout draws (S2).
@@ -37,6 +39,7 @@ test.describe("@redesign the home's head and its waiting lines", () => {
       await prisma.stage.update({ where: { id: made.stages[0].id }, data: { teeSheetPublished: true } });
       if (name === "Spring Medal") openId = made.event.id;
     }
+    await makeEvent(club, "Winter Medal", { stages: [] });
   });
   test.afterAll(async () => {
     await dropClub(MARK);
@@ -66,7 +69,7 @@ test.describe("@redesign the home's head and its waiting lines", () => {
       const next = page.getByRole("region", { name: "What's next" });
       await expect(next).toBeVisible();
       const line = next.locator('[data-job="waiting"]');
-      await expect(line, "one waiting line: the other event's").toHaveCount(1);
+      await expect(line, "one waiting line: the Autumn event's").toHaveCount(1);
       await expect(line).toContainText("Autumn Medal");
       await expect(line).toContainText("Upcoming");
       await expect(line).toContainText(/tees off .* · nothing to do until then/);
@@ -80,6 +83,14 @@ test.describe("@redesign the home's head and its waiting lines", () => {
       const onLine = dayOf(await line.textContent());
       expect(onCard, "the card did not name a day").not.toBe("");
       expect(onLine, "the card and What's next name different days").toBe(onCard);
+
+      // The set-up event's line has a job and one button; the press ENTERS that event, and its head says where it is.
+      const setup = next.locator('[data-job="setup"]').filter({ hasText: "Winter Medal" });
+      await expect(setup).toContainText("Setting up");
+      await setup.getByRole("button", { name: /^Open / }).click();
+      await expect(page.locator(".event-context-bar"), "the press did not open the Winter Medal").toContainText("Winter Medal", { timeout: 30_000 });
+      await page.goto(consoleUrl("/dashboard", "build"));
+      await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText(/Winter Medal · Setting up$/);
     } finally {
       await context.close();
     }

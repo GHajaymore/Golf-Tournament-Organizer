@@ -383,11 +383,12 @@ export function whatsNextLegacy(input: {
   tournaments: readonly TournamentJobFacts[];
   /** Today at the club, `clubToday(zone)`. Required: this module has no clock. */
   today: string;
-  /** How the club writes a day — `shortDate`'s locale. */
-  locale: string;
+  /** How the club writes a day — `shortDate`'s locale (or hand `day` itself). */
+  locale?: string;
+  day?: (iso: string) => string;
 }): ClubJob[] {
-  const { today, locale } = input;
-  const day = (iso: string) => shortDate(iso, locale);
+  const { today } = input;
+  const day = input.day ?? ((iso: string) => shortDate(iso, input.locale ?? "en-US"));
   return byDue(input.tournaments.flatMap((t) => jobsOf(t, today, day, true)));
 }
 
@@ -705,7 +706,7 @@ export function tournamentJob(t: TournamentJobFacts, today: string, day: (iso: s
   if (t.status.step === "completed") {
     return { key: "reopen", text: "Completed", action: next.label, href: next.href, enabled: next.enabled, disabledBecause: next.disabledBecause, wayOut: next.wayOut, moves: true, quiet: true, roundId: null };
   }
-  const home = t.status.step === "setting-up" ? undefined : byDue(jobsOf(t, today, day, true))[0];
+  const home = t.status.step === "setting-up" ? undefined : whatsNextLegacy({ tournaments: [t], today, day })[0];
   const own = home ?? byDue(jobsOf(t, today, day, false))[0];
   if (own) return jobFrom(own, t);
 
