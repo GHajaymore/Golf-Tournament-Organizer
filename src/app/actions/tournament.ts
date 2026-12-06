@@ -96,6 +96,7 @@ import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRou
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import {
@@ -4001,6 +4002,13 @@ export async function saveScorecard(
    * is the console's own entry screen.
    */
   expectedRevision?: string,
+  /**
+   * The card this screen READ before anything was changed on it. The console's
+   * entry screen sends it (6 Dec 2026): only the holes it changed are written,
+   * and only where the stored hole is still the one it read — see
+   * `writeWhatChanged`. Omitted writes the whole card, as every caller did.
+   */
+  readCard?: (number | null)[],
 ): Promise<SaveCardResult> {
   const { eventId, session, settings } = await requireScoreEntryForStage(stageId);
   // Both ids, not just the player's. The upsert below is keyed on
@@ -4054,6 +4062,7 @@ export async function saveScorecard(
     settings,
     role: session.role,
     expectedRevision,
+    ...(readCard !== undefined ? { readCard } : {}),
   });
   if (result.ok && correcting) {
     const [before, stage] = correcting;
@@ -4098,22 +4107,39 @@ const MAX_CARDS_IN_ONE_SAVE = 24;
  */
 export async function saveScorecards(
   stageId: string,
-  cards: Array<{ playerId: string; strokes: (number | null)[] }>,
-): Promise<Array<{ playerId: string; ok: boolean; error?: string }>> {
+  cards: Array<{ playerId: string; strokes: (number | null)[]; read?: (number | null)[] }>,
+): Promise<Array<{ playerId: string; ok: boolean; error?: string; stored?: (number | null)[]; theirs?: (number | null)[] }>> {
   const { eventId } = await requireScoreEntryForStage(stageId);
   await assertEventStage(eventId, stageId);
   if (!Array.isArray(cards) || cards.length > MAX_CARDS_IN_ONE_SAVE) {
     return [{ playerId: "", ok: false, error: "Too many cards in one save." }];
   }
-  const out: Array<{ playerId: string; ok: boolean; error?: string }> = [];
+  const out: Array<{ playerId: string; ok: boolean; error?: string; stored?: (number | null)[]; theirs?: (number | null)[] }> = [];
   for (const card of cards) {
     const playerId = typeof card?.playerId === "string" ? card.playerId : "";
     try {
       // Checked here as well as inside `saveScorecard`: the id arrived through
       // this door, so this door says whose it is.
       await assertEventPlayer(eventId, playerId);
-      const r = await saveScorecard(stageId, playerId, Array.isArray(card?.strokes) ? card.strokes : []);
-      out.push(r.ok ? { playerId, ok: true } : { playerId, ok: false, error: "This card was changed elsewhere — reload to see it." });
+      const r = await saveScorecard(
+        stageId,
+        playerId,
+        Array.isArray(card?.strokes) ? card.strokes : [],
+        undefined,
+        // What the screen read, when it says: only what it changed is written.
+        card?.read === undefined ? undefined : Array.isArray(card.read) ? card.read : [],
+      );
+      out.push(
+        r.ok
+          ? { playerId, ok: true, stored: r.stored }
+          : {
+              playerId,
+              ok: false,
+              error: r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
+              // The newer card, so the screen can put both in front of the person.
+              theirs: r.conflict.strokes,
+            },
+      );
     } catch (e) {
       out.push({ playerId, ok: false, error: e instanceof Error && e.message ? e.message : "It didn't save — try again." });
     }
@@ -4127,11 +4153,17 @@ export async function saveScorecards(
  * players' cards net of their handicap allowance. Everything downstream
  * (standings, leaderboard, bracket) keeps reading Match.holes unchanged.
  */
-export async function saveMatchScorecard(matchId: string, slot: "A" | "B", strokes: (number | null)[]) {
+export async function saveMatchScorecard(
+  matchId: string,
+  slot: "A" | "B",
+  strokes: (number | null)[],
+  /** The side's card as this screen READ it: only what changed is written (`writeMatchSideCard`). */
+  readCard?: (number | null)[],
+): Promise<{ ok: true } | { ok: false; error: string; theirs: (number | null)[] }> {
   const { eventId, session, settings } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
-  if (!match || match.eventId !== eventId) return;
+  if (!match || match.eventId !== eventId) return { ok: true };
   // Not on a round kept by tapping: this card would rebuild over the taps.
   const keptByHoles = await keptByRefusal(match.stageId, "cards");
   if (keptByHoles) throw new Error(keptByHoles);
@@ -4146,7 +4178,7 @@ export async function saveMatchScorecard(matchId: string, slot: "A" | "B", strok
   // row — it decides who won the hole.
   const cardStage = await prisma.stage.findUnique({
     where: { id: match.stageId },
-    select: { holes: true },
+    select: { holes: true, nine: true },
   });
   const clean = cleanStrokes(strokes, holesPlayed(cardStage?.holes));
   // Names the hole and the number — see `strokeFault`. The old sentence told a
@@ -4158,17 +4190,22 @@ export async function saveMatchScorecard(matchId: string, slot: "A" | "B", strok
     if (filled < clean.length) throw new Error("Enter the full round, then submit it.");
   }
 
-  await prisma.matchScorecard.upsert({
-    where: { matchId_slot: { matchId, slot } },
-    update: { strokes: JSON.stringify(clean) },
-    create: { eventId, matchId, slot, strokes: JSON.stringify(clean) },
+  const wrote = await writeMatchSideCard({
+    eventId,
+    stageId: match.stageId,
+    matchId,
+    slot,
+    strokes: clean,
+    readCard,
+    holes: holesPlayed(cardStage?.holes),
+    firstHole: cardStage?.nine === "back" ? 10 : 1,
   });
-  // Net match play prices this card off a handicap too, so the same round is
-  // frozen by the same rule as a stroke round.
-  if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, match.stageId);
-
+  // Said where the press was, with the newer card, and nothing was written.
+  if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs };
+  // The round is frozen by the writer, as for a stroke card.
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
   await refresh();
+  return { ok: true };
 }
 
 /**
