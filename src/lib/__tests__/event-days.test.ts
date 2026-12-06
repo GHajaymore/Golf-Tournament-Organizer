@@ -24,6 +24,10 @@ describe("the last day while the first day is typed", () => {
     expect(followFirstDay("2026-12-05", "2026-12-07", "2026-12-04")).toBe("2026-12-07");
   });
 
+  it("follows a last day that was never chosen, even when the first day moves earlier", () => {
+    expect(followFirstDay("2026-12-05", "2026-12-05", "2026-12-03")).toBe("2026-12-03");
+  });
+
   it("moves a last day that the new first day has passed", () => {
     expect(followFirstDay("2026-12-05", "2026-12-07", "2026-12-09")).toBe("2026-12-09");
   });
