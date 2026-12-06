@@ -18,6 +18,7 @@
  *   - UPCOMING lasts until the club's own day: no "Live", no "Suspend play" before it.
  */
 import { screenName } from "../nav";
+import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
 import type { Family, Lock, LockScope, TournamentStatus, WayOut } from "./tournament-status";
@@ -331,7 +332,8 @@ export function eventNext(input: EventNextInput): EventNext | null {
     // A flighted knockout is flighted before it is drawn and has no machine step of its own: its Flights are done when there are
     // flights and every confirmed entrant is in one (the Product Lead, 6 Dec). The draw stop is done when no round owes a draw.
     const flightsMade = facts.groups >= 2 && facts.unplacedInFlights === 0;
-    let done = step ? !!step.done : key === "flights" && flightsMade;
+    // Launch needs the flights (the division IS the draw), so once launched a flighted knockout's Flights are made: Set up never reads to do.
+    let done = step ? !!step.done : key === "flights" && (flightsMade || !settingUp);
     let reason = done ? "" : missing;
     // GP-2 is asked only while setting up: a published event’s tees are the ones it was played from.
     if (key === "details" && settingUp && facts.teesChosen === false) {
@@ -358,7 +360,8 @@ export function eventNext(input: EventNextInput): EventNext | null {
       reason = "";
     } else if (r.state === "under-way") {
       state = "todo";
-      reason = "Under way.";
+      // B139: a card round waits for its last card, a match round (a knockout too) for its last match: closing-words' one answer.
+      reason = `Under way. Close ${r.label || "the round"} when ${lastToComeIn(r.kind)}.`;
     } else {
       state = "todo";
       reason = d && d > today ? `Tees off ${day(d)}.` : "Not started.";
@@ -553,6 +556,8 @@ export function eventNext(input: EventNextInput): EventNext | null {
       return { ...base, key: "waiting", text: `${when} · nothing to do until then`, action: null, door: none, quiet: true, roundId: s.roundId, stop };
     }
     // live
+    // B139: a round under way names what closing it waits for (a match round its last match, a card round its last card).
+    const underWayText = r && r.state === "under-way" ? `${label} is being played. Close ${label} when ${lastToComeIn(r.kind)}` : `${label} is being played`;
     const b = facts.board;
     const here = !b || !s.roundId || !b.roundId || b.roundId === s.roundId;
     if (b && here && !b.closed && (b.unit === "cards" || b.unit === "sides")) {
@@ -565,9 +570,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
       }
     }
     if (r && r.state === "under-way" && b && b.unit !== "cards" && b.unit !== "sides") {
-      return { ...base, key: "waiting", text: `${label} is being played`, action: null, door: none, quiet: true, roundId: s.roundId, stop };
+      return { ...base, key: "waiting", text: underWayText, action: null, door: none, quiet: true, roundId: s.roundId, stop };
     }
-    return { ...base, key: "cards", text: `${label} is being played`, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
+    return { ...base, key: "cards", text: underWayText, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
   }
 
   // 3. Complete: the quiet share line inside its window, else nothing at all (Reopen sits in More).

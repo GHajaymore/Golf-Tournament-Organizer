@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, stopFamilyOf, type EventNext } from "../event-next";
 import { tournamentStatus } from "../tournament-status";
-import { FAMILIES, FAMILY_FIXTURES } from "./tournament-facts-fixtures";
+import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
 import { ALL_CELLS, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
 
 /**
@@ -338,5 +338,39 @@ describe("the finish: Make results final -> Winners & money -> Complete (WA-10)"
     expect(live.lockLine).toMatch(/^Fixed: .*· Open: .*prizes until results are final/);
     expect(live.lockLine).not.toMatch(/Setup locked/);
     expect(at("stroke", "setting-up").n.lockLine).toBe("");
+  });
+});
+
+describe("what a round under way waits for is closing-words' one answer (B139)", () => {
+  const underWay = (family: "knockout" | "flightedKnockout" | "stroke") => {
+    const base = launched(FAMILY_FIXTURES[family]());
+    const tf = { ...base, rounds: base.rounds.map((r) => ({ ...r, hasResult: true, closed: false })) };
+    const cell = cellOf("knockout", "ready")!;
+    return eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, rounds: tf.rounds.map((r) => ({ id: r.id, day: "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: true })) }, today: TODAY, day })!;
+  };
+  it("a knockout round says it closes when the last match is finished, never a card", () => {
+    for (const family of ["knockout", "flightedKnockout"] as const) {
+      const round = underWay(family).stops.find((s) => s.group === "play")!;
+      expect(round.reason, family).toMatch(/Close .+ when the last match is finished\.$/);
+      expect(round.reason).not.toContain("card");
+    }
+  });
+  it("a card round says it closes when the last card is in", () => {
+    expect(underWay("stroke").stops.find((s) => s.group === "play")!.reason).toMatch(/Close .+ when the last card is in\.$/);
+  });
+});
+
+describe("a flighted knockout that has launched shows Set up done, with THREE flights (bracketDraws)", () => {
+  const facts = FAMILY_FIXTURES.flightedKnockout();
+  const cell = cellOf("knockout", "ready")!;
+  const read = (tf: typeof facts) => eventNext({ status: tournamentStatus(tf), facts: cell.next, today: TODAY, day })!;
+  it("three draws, launched: the Flights stop is done and no Set up stop is to do", () => {
+    expect(facts.knockout!.draws).toHaveLength(3);
+    const n = read(launched(facts));
+    expect(stop(n, "setup-flights").state).toBe("done");
+    expect(n.stops.filter((s) => s.group === "setup" && s.required && s.state !== "done")).toEqual([]);
+  });
+  it("CONTROL: before launch, with no flights made, the Flights stop is still to do", () => {
+    expect(stop(read(facts), "setup-flights").state).not.toBe("done");
   });
 });
