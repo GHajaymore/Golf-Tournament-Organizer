@@ -88,7 +88,7 @@ beforeAll(async () => {
   teamId = (
     await prisma.team.create({ data: { eventId, stageId: teamStage, name: `${TAG} side`, members: { create: [{ playerId: played }, { playerId: newcomer }] } } })
   ).id;
-  matchStage = (await prisma.stage.create({ data: { eventId, position: 2, type: "Team Session", format: "Match Play", holes: 18 } })).id;
+  matchStage = (await prisma.stage.create({ data: { eventId, position: 2, type: "Team Session", format: "Match Play", holes: 18, lineupPublished: true } })).id;
   dee = (await prisma.player.create({ data: { eventId, name: `${TAG} Dee`, email: `${TAG}.dee@example.invalid`, seed: 4, status: "confirmed" } })).id;
   eli = (await prisma.player.create({ data: { eventId, name: `${TAG} Eli`, email: `${TAG}.eli@example.invalid`, seed: 5, status: "confirmed" } })).id;
   const group = await prisma.group.create({ data: { eventId, name: `${TAG} flight`, position: 0 } });
