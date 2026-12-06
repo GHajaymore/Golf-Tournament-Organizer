@@ -1,3 +1,4 @@
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, sessionOf, signInWith } from "./rounds-fixture";
@@ -118,21 +119,23 @@ test("a player who has won the front nine sees it settled on /me/money while the
     const page = await ctx.newPage();
     watchPageErrors(page, errors);
 
-    const open = async () => {
-      await page.goto(`/me/money?bust=${Date.now()}`);
-      await expect(page.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible({ timeout: 30_000 });
-      await expect(page.getByText("The pots", { exact: true }), "the pots card has not drawn").toBeVisible();
+    // `ready` is the content the screen draws when loaded: asked for before any "nothing here" check.
+    const open = async (on: Page, path: string, ready: Locator) => {
+      await on.goto(`${path}?bust=${Date.now()}`);
+      await expect(on.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible({ timeout: 30_000 });
+      await expect(ready, "the pots card has not drawn").toBeVisible();
     };
+    const potsHeading = page.getByText("The pots", { exact: true });
     const settledLines = page.getByText(/Nassau\s+—\s+settled so far/);
 
     // ── CONTROL: eight holes in, the front nine has a leader and no result ────
-    await open();
+    await open(page, "/me/money", potsHeading);
     await expect(page.getByText("Nothing settled yet."), "the round is not shown as still being played").toBeVisible();
     await expect(settledLines, "CONTROL: a front nine with a leader and one hole to play is shown as settled").toHaveCount(0);
 
     // ── the front nine is won 2 up; ten, eleven and twelve are in ─────────────
     await prisma.match.update({ where: { id: match.id }, data: { holes: card([...FRONT, ...BACK_THREE]) } });
-    await open();
+    await open(page, "/me/money", potsHeading);
     await expect(settledLines, "the won front nine is not on the player's money screen").toHaveCount(1);
     const row = settledLines.first().locator("xpath=..");
     // One stake, from the winner's side, and nothing after it: +$10.00 is the whole line.
