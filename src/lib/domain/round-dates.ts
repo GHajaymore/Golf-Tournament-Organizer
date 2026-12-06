@@ -26,6 +26,12 @@ export function isYearInRange(year: number): boolean {
   return Number.isInteger(year) && year >= MIN_YEAR && year <= MAX_YEAR;
 }
 
+/** The year of a "yyyy-…" string, held to the same bound (for callers that check only the shape). */
+export function isoYearInRange(v: string): boolean {
+  const [y] = v.split("-").map(Number);
+  return isYearInRange(y);
+}
+
 export function isIsoDate(v: string): v is IsoDate {
   if (!ISO_DATE.test(v)) return false;
   const [y, m, d] = v.split("-").map(Number);
