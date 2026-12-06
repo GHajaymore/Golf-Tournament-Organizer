@@ -1,0 +1,165 @@
+import "dotenv/config";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+
+/**
+ * SKINS WITH A PICK-UP, THROUGH THE MONEY LEDGER (S4, Golf Pro, 6 Dec 2026).
+ *
+ * A skin goes to the low score among the players who HOLE OUT. A lone finisher
+ * wins it, with the carry; one blank hole on a card no longer keeps the pot
+ * "provisional" for ever once the round is CLOSED; while the round is open the
+ * pot stays unsettled and `moneyFor` shows nothing (final only, never live,
+ * enforced at the sink `gameNets`). A standard Stableford pick-up is recorded
+ * as net double bogey and must never beat a worse score or halve a skin.
+ *
+ * Four invented players, a $10 gross skins pot ($40). Worked by hand:
+ *   hole 1  Ann 3 (a birdie), the others 4          Ann takes it: 1
+ *   hole 2  Ann 5, the others have no return        Ann is the only one to hole out: 1
+ *   holes 3-17 level, and 18: Dot has no return     ties carry, none are won
+ *   Ann 2 skins of 2 won: she takes the $40 pot, +$30; the others -$10.
+ *
+ *   npx vitest run --config vitest.audit.config.ts
+ */
+
+const prisma = new PrismaClient();
+const TAG = "ZZ-AUDIT-SKINSPICKUP";
+const PARS = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4];
+const NAMES = ["ann", "bea", "cat", "dot"] as const;
+type Who = (typeof NAMES)[number];
+
+let session: { eventId: string; email: string; viewRole: string; name: string; role: string; userId: string; accountId: string } | null = null;
+vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+
+const { moneyFor } = await import("@/lib/services/expenses");
+const { skinsPotFor } = await import("@/lib/services/skins-pot");
+
+let eventId = "";
+let stageId = "";
+const id = {} as Record<Who, string>;
+const email = (w: Who) => `${TAG}.${w}@example.invalid`.toLowerCase();
+
+async function cleanup() {
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+}
+
+async function card(w: Who, strokes: (number | null)[]) {
+  await prisma.scorecard.create({ data: { eventId, stageId, playerId: id[w], strokes: JSON.stringify(strokes), status: "entered" } });
+}
+/** Par on every hole, then the given holes (1-based) changed; null is no return. */
+const round = (change: Record<number, number | null> = {}) => PARS.map((p, i) => (i + 1 in change ? change[i + 1] : p));
+
+/** The medal: Ann birdies 1, is alone on 2 (the others did not return it), Dot has no return on 18. */
+async function aMedalWithPickUps() {
+  await card("ann", round({ 1: 3, 2: 5 }));
+  await card("bea", round({ 2: null }));
+  await card("cat", round({ 2: null }));
+  await card("dot", round({ 2: null, 18: null }));
+}
+
+beforeAll(async () => {
+  await cleanup();
+  const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" } });
+  const event = await prisma.event.create({
+    data: {
+      organizationId: org.id,
+      name: `${TAG} medal`,
+      status: "live",
+      shape: "single",
+      moneyMode: "split",
+      dates: "",
+      course: "Home",
+      city: "",
+      address: "",
+      regDeadline: "",
+      shareToken: `${TAG}-${process.pid}`,
+      customPars: JSON.stringify(PARS),
+      customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+    },
+  });
+  eventId = event.id;
+  for (const [i, w] of NAMES.entries()) {
+    const p = await prisma.player.create({
+      data: { eventId, name: `${TAG} ${w}`, email: email(w), seed: i + 1, status: "confirmed", handicap: 0 },
+    });
+    id[w] = p.id;
+  }
+  const stage = await prisma.stage.create({
+    data: { eventId, position: 0, type: "Stroke Play Round", format: "Individual Stroke Play", holes: 18, scoringBasis: "gross" },
+  });
+  stageId = stage.id;
+  const pot = await prisma.skinsPot.create({ data: { eventId, stageId, buyInCents: 1000, net: false } });
+  await prisma.skinsEntry.createMany({ data: NAMES.map((w) => ({ potId: pot.id, playerId: id[w], confirmed: true })) });
+});
+
+beforeEach(async () => {
+  await prisma.scorecard.deleteMany({ where: { eventId } });
+  await prisma.stage.update({ where: { id: stageId }, data: { closedAt: null, format: "Individual Stroke Play", scoringBasis: "gross" } });
+  session = null;
+});
+
+afterAll(async () => {
+  await cleanup();
+  await prisma.$disconnect();
+});
+
+describe("a skins pot with holes nobody returned", () => {
+  it("while the round is open stays unsettled and shows no money", async () => {
+    await aMedalWithPickUps();
+    const view = await skinsPotFor(eventId, stageId, false, "full", "");
+    expect(view?.result?.provisional).toBe(true);
+    expect(view?.transfers).toEqual([]);
+    const ann = await moneyFor(eventId, email("ann"));
+    expect(ann.gamesCents, "a blank on an open round is not yet, never a result").toBe(0);
+    expect(ann.transfers).toEqual([]);
+  });
+
+  it("once the round is closed a blank is no score: the lone finisher wins and the pot settles", async () => {
+    await aMedalWithPickUps();
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    const view = await skinsPotFor(eventId, stageId, false, "full", "");
+    expect(view?.result?.provisional).toBe(false);
+    expect(view?.holes.find((h) => h.hole === 2)?.playerId, "Ann alone holed out on 2").toBe(id.ann);
+    expect((await moneyFor(eventId, email("ann"))).gamesCents).toBe(3000);
+    expect((await moneyFor(eventId, email("dot"))).gamesCents).toBe(-1000);
+    expect((await moneyFor(eventId, email("bea"))).gamesCents).toBe(-1000);
+  });
+
+  it("is also settled when the event is completed", async () => {
+    await aMedalWithPickUps();
+    await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+    try {
+      expect((await moneyFor(eventId, email("ann"))).gamesCents).toBe(3000);
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
+    }
+  });
+
+  it("when everybody picked up a hole it carries to the next one somebody wins", async () => {
+    // Hole 3: all four have no return. Hole 4: Ann alone wins, taking hole 3's skin too.
+    await card("ann", round({ 3: null, 4: 3 }));
+    await card("bea", round({ 3: null, 4: null }));
+    await card("cat", round({ 3: null, 4: null }));
+    await card("dot", round({ 3: null, 4: null }));
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    const view = await skinsPotFor(eventId, stageId, false, "full", "");
+    expect(view?.holes.find((h) => h.hole === 3)?.carried).toBe(true);
+    const hole4 = view?.holes.find((h) => h.hole === 4);
+    expect([hole4?.playerId, hole4?.value]).toEqual([id.ann, 2]);
+  });
+});
+
+describe("a Stableford pick-up", () => {
+  it("is no score: it does not beat a worse score or halve a skin", async () => {
+    await prisma.stage.update({ where: { id: stageId }, data: { format: "Stableford", scoringBasis: "net" } });
+    // Hole 1, par 4, no strokes: net double bogey is 6, how a pick-up is recorded.
+    // Bea picked up (6); Ann holed out in 7, the others in 8. Ann is the low score who HOLED OUT.
+    await card("ann", round({ 1: 7 }));
+    await card("bea", round({ 1: 6 }));
+    await card("cat", round({ 1: 8 }));
+    await card("dot", round({ 1: 8 }));
+    const view = await skinsPotFor(eventId, stageId, false, "full", "");
+    expect(view?.holes.find((h) => h.hole === 1)?.playerId).toBe(id.ann);
+  });
+});
