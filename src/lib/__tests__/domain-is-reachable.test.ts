@@ -202,6 +202,8 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/match-tiebreak.ts:defaultCountback",
   "lib/domain/messaging.ts:canStartThreadIn",
   "lib/domain/money-rules-version.ts:moneyRulesFingerprint",
+  // pointsProblem — part 1 of D7; part 2 (the saveScoring call, held by the PRs on tournament.ts) removes this line, by 20 Dec
+  "lib/domain/points-problem.ts:pointsProblem",
   "lib/domain/quick-match.ts:matchNeedsCard",
   "lib/domain/round-expiry.ts:isExpired",
   "lib/domain/score-import.ts:isNetShape",
