@@ -59,6 +59,7 @@ export function EventContextBar({
     >
       <Icon name="flag-pennant" weight="fill" style={{ color: "var(--color-accent-200)", fontSize: 15, flex: "none" }} />
       <span
+        className="ecb-name"
         style={{
           fontWeight: 600,
           fontSize: 13,
@@ -69,7 +70,7 @@ export function EventContextBar({
       </span>
       {/* The round's screen says where it is played, under its heading. */}
       {!compact && (
-        <span className="text-muted" style={{ fontSize: 13 }}>
+        <span className="text-muted ecb-meta" style={{ fontSize: 13 }}>
           {[dates, location].filter(Boolean).join(" · ")}
         </span>
       )}

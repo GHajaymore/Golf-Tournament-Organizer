@@ -1,51 +1,30 @@
 /**
- * THE LIFECYCLE STEPPER, READ FROM THE MACHINE (backlog B03, J16; the panel's ruling of 9 Nov).
+ * THE TRACK: A PROJECTION OF `eventNext` (navigation slice S2; `docs/navigation.md`).
  *
- * The "Setting up n of 5" rail, grown to the whole of running a tournament:
- * Set up · Tee times (Draw for a knockout) · Play · Results. One connected
- * track, a stop for each step, each stop in one of four states with its reason
- * in words:
+ * It was, until S2, a second judge of what is next: it read the machine's steps and `tournamentJob` and decided which stop was
+ * "now". It is now a PROJECTION. `eventNext` (`event-next.ts`) says the stops, their states, the Now, the count, the job and the
+ * lock line; this file only arranges them for the screens that draw them and decides NOTHING:
  *
- *   done   finished (said by its tick and the word; no "Done." sentence)
- *   now    the stop the tournament is on, and its press is allowed
- *   held   something waits on it: it holds launch, or the one button is refused
- *          on it (the refusal, word for word, is its reason)
- *   todo   not yet, or optional ("Optional — one field.")
+ *   groups   Set up, Play, Finish (`GROUP_WORDS`): what the stepper draws, with the count over the stops of the Now's group
+ *   phases   the menu's four places (Set up, Tee times, Play, Results): `lifecycleNav` arranges the console's menu by them, and a
+ *            stop's place is a function of its key (`menuPhaseOf`), never a judgement
+ *   steps    every stop, in `STOP_ORDER`'s order; `current` indexes the Now (the last stop once the event is Complete, for the menu)
  *
- * IT DECIDES NOTHING. The stops are the machine's (`tournamentStatus(facts)`):
- *
- *   Set up      `st.setup.steps` — their own `done`, `holds`, `optional`, `missing` — then Launch
- *   Tee times   the first round's draw and tee times (`st.rounds[0].needs`)
- *   Play        one stop per playing round (`st.rounds[i].state` and its needs)
- *   Results     `st.step`
- *
- * and the stop it marks is where the ONE BUTTON is: `tournamentJob` (needs-you-
- * now.ts), the job the dashboard's card presses and the home's first line for
- * this tournament. The track carries that job as `press`, unchanged, so the
- * track, the dashboard and What's next are one answer and cannot disagree
- * (`lifecycle-track.test.ts` holds it over every family at every stage, and over
- * generated tournaments):
- *
- *   launch, refused, a step holds it   that setup stop (held; its way out opens it)
- *   launch                             the Launch stop
- *   entries                            Entries
- *   tee-sheet, draw, schedule          the round it names: the first round's is the
- *                                      Tee times stop, a later one's is its Play stop
- *   settle, cards, close, waiting      the round being played (or next to play)
- *   results, reopen                    Results
- *
- * A casual round has no track: it is created live, on one screen, and the rail
- * never drew for one either. Pure, so the server works it out once and the
- * tests read the same answer.
+ * Optional stops stay DRAWN (Optional, Not used); a stop under a lock never reads To do (it reads Locked, or Not used); Upcoming
+ * is not Live and offers no Suspend play (`playStepFor`). A casual round has no event home, so no track (`eventNext` is null).
+ * Pure, so the server works it out once and the tests read the same answer.
  */
-import { lastToComeIn } from "./closing-words";
 import type { TournamentJob } from "./needs-you-now";
-import type { Family, NextAction, RoundNeed, StatusRound, TournamentStatus } from "./tournament-status";
+import { GROUP_WORDS, countWords, type EventNext, type EventPhase, type NextJob, type Stop, type StopGroup, type StopState } from "./event-next";
+import type { Family, NextAction, RoundNeed, TournamentStatus } from "./tournament-status";
 
-export type TrackState = "done" | "now" | "held" | "todo";
+export type TrackState = StopState;
+/** The four places the console's menu is arranged in (`nav-lifecycle.ts`). The stepper draws `groups`, not these. */
 export type PhaseKey = "setup" | "draw" | "day" | "after";
+/** What a menu section says of itself. A section is `held` while its Now is refused. */
+export type MenuState = "done" | "now" | "held" | "todo";
 
-// `STATE_WORD` is written in `lifecycle-words.ts` (B180) so the menu does not download this state machine to draw it.
+// `STATE_WORD` is written in `lifecycle-words.ts` (B180) so the menu does not download this module to draw it.
 import { STATE_WORD } from "./lifecycle-words";
 export { STATE_WORD };
 
@@ -54,9 +33,8 @@ export { STATE_WORD };
  * lineups, a league works week by week; everything else gets tee times (the console structure
  * review, 9 Nov; the Golf Pro: "a knockout organizer says the draw").
  *
- * THE ONE PLACE THE STOPS ARE NAMED: the stepper's track reads it (`lifecycleTrack`), and the
- * console's menu takes its headings from that track (`lifecycleNav`, nav-lifecycle.ts), so the
- * stepper and the menu cannot call one stop two things.
+ * THE ONE PLACE THE MENU'S PLACES ARE NAMED: the console's menu takes its headings from the track's phases (`lifecycleNav`,
+ * nav-lifecycle.ts), so the menu and the track cannot call one place two things.
  */
 export function phaseTitle(key: PhaseKey, family: Family): string {
   if (key === "setup") return "Set up";
@@ -72,250 +50,145 @@ export function phaseTitle(key: PhaseKey, family: Family): string {
 
 export interface TrackStep {
   key: string;
+  /** The menu's place for it (`menuPhaseOf`). */
   phase: PhaseKey;
+  /** The stepper's group. */
+  group: StopGroup;
   label: string;
   href: string;
   state: TrackState;
   /** Why it is in that state, as a sentence. Empty only for a finished stop. */
   reason: string;
-  /** Nothing waits for it (a medal's flights, the money answer): left out of the count. */
+  /** Nothing waits for it (a medal's flights, the money answer): left out of the required count. */
   optional: boolean;
-  /** The round it is, for a Play stop (and the round a draw is about). */
+  /** The round it is, for a Play stop. */
   roundId: string | null;
 }
 
+/** A place in the console's menu. */
 export interface TrackPhase {
   key: PhaseKey;
   title: string;
-  /** The current stop's state when it is in this phase; else done when every stop is, else held/todo. */
-  state: TrackState;
+  state: MenuState;
   steps: TrackStep[];
-  /** "4 of 5 done": the stops finished, of the ones that count (optional ones left out). */
+  /** The required stops finished (done or not used), of the required ones. */
   done: number;
   counted: number;
 }
 
+/** A group of the stepper's track: Set up, Play or Finish. */
+export interface TrackGroup {
+  key: StopGroup;
+  title: string;
+  steps: TrackStep[];
+}
+
 export interface LifecycleTrack {
   family: Family;
-  /** The machine's step: where the track is drawn in full depends on it (`stepperOpenOn`). */
+  /** The machine's step, kept for the callers that ask it. */
   step: TournamentStatus["step"];
-  /** The machine's chip — "Setting up", "Live · Suspended", "Play over" — said once, in the stepper's head. */
-  chip: string;
-  chipDetail: string;
+  phase: EventPhase;
+  /** "Setting up", "Upcoming", "Live · Suspended", "Complete": said once, in the stepper's head and the strip. */
+  phaseWord: string;
+  /** The count over the stops drawn in the Now's group, both figures. */
+  count: EventNext["count"];
+  /** "Set up · 5 of 5 done · 2 optional". */
+  countWords: string;
+  lockLine: string;
+  groups: TrackGroup[];
   phases: TrackPhase[];
-  /** Every stop, in order — `phases` flattened. */
+  /** Every stop, in order. */
   steps: TrackStep[];
-  /** Index into `steps` of the one current stop. */
+  /** Index into `steps` of the Now; the last stop once Complete (the menu marks a place), which is then `done`. */
   current: number;
-  /** THE one button — `tournamentJob`, unchanged. */
-  press: TournamentJob;
+  /** The one Now, or null once the event is Complete. */
+  now: number | null;
+  /** THE one job: `eventNext`'s, unchanged. */
+  job: NextJob;
+  playStopOffered: boolean;
 }
 
-/** The first round's draw, by family: what a golfer calls it, and where it is done. */
-function drawStop(family: Family, needs: RoundNeed[]): { label: string; href: string } {
-  const teeSheet = needs.some((n) => n.fix === "tee-sheet");
-  if (family === "stroke" || family === "stableford" || teeSheet) return { label: "Tee sheet", href: "/foursomes" };
-  if (family === "knockout" || family === "flightedKnockout") return { label: "The draw", href: "/bracket" };
-  if (family === "match") return { label: "The match", href: "/stages" };
-  return { label: "Pairings", href: "/stages" };
+/** The menu's place for a stop: a function of its key, so nothing is decided. */
+export function menuPhaseOf(s: Pick<Stop, "key" | "group">): PhaseKey {
+  if (s.group === "play") return "day";
+  if (s.group === "finish") return "after";
+  return s.key === "setup-draw" ? "draw" : "setup";
 }
-
-const DRAW_KEYS = new Set(["draw", "teeSheet"]);
 
 /** "Round 2 has no date, so players cannot see when they play." */
 export function needSentence(label: string, n: RoundNeed): string {
   return `${label} ${n.missing}, so ${n.consequence}.`;
 }
 
-function sentence(s: string): string {
-  const t = s.trim();
-  if (!t) return t;
-  const up = t[0].toUpperCase() + t.slice(1);
-  return /[.!?]$/.test(up) ? up : `${up}.`;
-}
-
-/** The machine's own name for a round (`roundLabel`, never counted here); the machine's own stand-in when it has none. */
-function roundLabel(r: StatusRound): string {
-  return r.label || "A round";
+/**
+ * The step the console's `ConsolePlayStatus` is told: Suspend play is offered on the day only, never while Upcoming (A6).
+ * The layout passes this instead of the machine's step, so `play-status.ts` keeps its one rule and the day is `eventNext`'s.
+ */
+export function playStepFor(next: Pick<EventNext, "playStopOffered"> | null): "live" | "not-in-play" | null {
+  if (!next) return null;
+  return next.playStopOffered ? "live" : "not-in-play";
 }
 
 /**
- * THE TRACK — or null for a casual round (no setup, no lifecycle to walk).
- * `job` is the tournament's one button (`tournamentJob`); null only for a casual round.
+ * THE TRACK, from `eventNext`. `family` and `step` ride along from the machine's status (the menu's words, and the callers that
+ * ask the step); no state is worked out here.
  */
-export function lifecycleTrack(st: TournamentStatus, job: TournamentJob | null): LifecycleTrack | null {
-  if (!job || st.family === "casual") return null;
-  const settingUp = st.step === "setting-up";
-  const over = st.step === "play-over" || st.step === "completed";
-
-  /* ---------------------------------------------------------------- set up */
-  const setup: TrackStep[] = st.setup.steps.map((s) => {
-    const missing = s.missing || s.question;
-    const reason = s.done
-      ? ""
-      : s.holds
-        ? `${sentence(missing)} Launch waits for this.`
-        : /^optional/i.test(missing)
-          ? sentence(missing)
-          : `Optional — ${sentence(missing)}`;
-    return {
-      key: `setup-${s.key}`,
-      phase: "setup",
-      label: s.label,
-      href: s.href,
-      state: s.done ? "done" : s.holds ? "held" : "todo",
-      reason,
-      optional: s.optional,
-      roundId: null,
-    };
-  });
-
-  /* ------------------------------------------------------------- tee times */
-  const first = st.rounds[0] ?? null;
-  const firstDrawNeeds = first ? first.needs.filter((n) => DRAW_KEYS.has(n.key)) : [];
-  const ds = drawStop(st.family, firstDrawNeeds);
-  const entries = st.setup.steps.find((s) => s.key === "registration");
-  const drawBase = { key: "draw", phase: "draw" as const, ...ds, optional: false, roundId: first?.id ?? null };
-  let drawStep: TrackStep;
-  if (!first) {
-    drawStep = { ...drawBase, state: "todo", reason: "Waits for a round to play." };
-  } else if (firstDrawNeeds.length > 0) {
-    drawStep = {
-      ...drawBase,
-      state: firstDrawNeeds.some((n) => n.holds) ? "held" : "todo",
-      reason: firstDrawNeeds.map((n) => needSentence(roundLabel(first), n)).join(" "),
-    };
-  } else if (settingUp && entries && !entries.done) {
-    drawStep = { ...drawBase, state: "todo", reason: `Waits for ${entries.label}: it is made from the field.` };
-  } else {
-    drawStep = { ...drawBase, state: "done", reason: "" };
-  }
-  const launch: TrackStep = {
-    key: "launch",
-    // The last step of setting up: launched, the tee times come next (the panel, 9 Nov).
-    phase: "setup",
-    label: "Launch",
-    href: "/dashboard",
-    state: settingUp ? "todo" : "done",
-    reason: settingUp ? (st.setup.current ? `Waits for ${st.setup.current.label}.` : "Nothing holds launch.") : "",
-    optional: false,
-    roundId: null,
-  };
-
-  /* ------------------------------------------------------------------ play */
-  const day: TrackStep[] = st.rounds.map((r, i) => {
-    const label = roundLabel(r);
-    // The first round's draw and tee times are the Tee times stop's; a round's other needs are its own
-    // once the tournament is live (before launch they are the Rounds & formats step's).
-    const own = r.needs.filter((n) => !(i === 0 && DRAW_KEYS.has(n.key)));
-    let state: TrackState;
-    let reason: string;
-    if (r.state === "closed") {
-      state = "done";
-      reason = "";
-    } else if (over) {
-      state = "done";
-      reason = r.state === "under-way" ? "" : "Not played: play is over.";
-    } else if (r.state === "under-way") {
-      state = "todo";
-      reason = `Under way. Close ${label} when ${lastToComeIn(r.kind)}.`;
-    } else {
-      state = "todo";
-      reason = settingUp || own.length === 0 ? "Not started." : `Not started. ${own.map((n) => needSentence(label, n)).join(" ")}`;
-    }
-    return { key: `round-${r.id}`, phase: "day", label, href: r.state === "under-way" && !over ? "/entry" : "/stages", state, reason, optional: false, roundId: r.id };
-  });
-
-  /* --------------------------------------------------------------- results */
-  const results: TrackStep = {
-    key: "results",
-    phase: "after",
-    label: "Results",
-    href: "/dashboard",
-    state: st.step === "completed" ? "done" : "todo",
-    reason: st.step === "completed" ? "" : "Completing releases the results.",
-    optional: false,
-    roundId: null,
-  };
-
-  const steps = [...setup, launch, drawStep, ...day, results];
-
-  /* ------------------------------------------------- where the one button is */
-  const playStop = (roundId: string | null) => (roundId ? steps.findIndex((s) => s.phase === "day" && s.roundId === roundId) : -1);
-  /** A round's stop: the first round's tee times and draw are the Tee times stop. */
-  const roundStop = (roundId: string | null) => (first && roundId === first.id ? steps.indexOf(drawStep) : playStop(roundId));
-  /** The round being played or next to play — or, every round closed while play goes on (a knockout's Final still to decide), the last. */
-  const openRound = () => {
-    const open = st.rounds.find((r) => r.state !== "closed") ?? st.rounds[st.rounds.length - 1];
-    return open ? playStop(open.id) : -1;
-  };
-  let current: number;
-  switch (job.key) {
-    case "launch": {
-      const held = !job.enabled && st.setup.current ? steps.findIndex((s) => s.key === `setup-${st.setup.current!.key}`) : -1;
-      current = held >= 0 ? held : steps.indexOf(launch);
-      break;
-    }
-    case "entries": {
-      const at = steps.findIndex((s) => s.key === "setup-registration");
-      current = at >= 0 ? at : steps.indexOf(launch);
-      break;
-    }
-    case "tee-sheet":
-      current = job.roundId ? roundStop(job.roundId) : steps.indexOf(drawStep);
-      break;
-    case "draw":
-    case "schedule":
-      current = roundStop(job.roundId);
-      break;
-    case "settle":
-    case "cards":
-    case "close":
-    case "waiting": {
-      const at = playStop(job.roundId);
-      current = at >= 0 ? at : openRound();
-      break;
-    }
-    default:
-      current = steps.indexOf(results);
-  }
-  // Never backwards: a job with no stop of its own sits at Launch while setting up, at Results after.
-  if (current < 0) current = settingUp ? steps.indexOf(launch) : steps.indexOf(results);
-
-  // The current stop takes the button's verdict: refused is held, its reason the refusal word for word;
-  // allowed is now, its reason the job's own line. Completed stays done — its button reopens.
+export function trackFrom(next: EventNext, status: Pick<TournamentStatus, "family" | "step">): LifecycleTrack {
+  const steps: TrackStep[] = next.stops.map((s) => ({
+    key: s.key,
+    phase: menuPhaseOf(s),
+    group: s.group,
+    label: s.label,
+    href: s.href,
+    state: s.state,
+    reason: s.reason,
+    optional: !s.required,
+    roundId: s.roundId,
+  }));
+  const current = next.now ?? steps.length - 1;
   const cur = steps[current];
-  if (st.step === "completed") {
-    cur.state = "done";
-  } else if (!job.enabled) {
-    cur.state = "held";
-    cur.reason = job.disabledBecause ?? cur.reason;
-  } else {
-    cur.state = "now";
-    if (job.text) cur.reason = sentence(job.text);
-  }
+  const refused = !next.job.enabled;
 
   const keys: PhaseKey[] = ["setup", "draw", "day", "after"];
   const phases: TrackPhase[] = keys.map((key) => {
     const own = steps.filter((s) => s.phase === key);
     const counted = own.filter((s) => !s.optional);
-    const state: TrackState = own.includes(cur)
-      ? cur.state
-      : own.every((s) => s.state === "done")
-        ? "done"
-        : own.some((s) => s.state === "held")
+    const state: MenuState = own.includes(cur)
+      ? cur.state === "now"
+        ? refused
           ? "held"
-          : "todo";
-    return { key, title: phaseTitle(key, st.family), state, steps: own, done: counted.filter((s) => s.state === "done").length, counted: counted.length };
+          : "now"
+        : cur.state === "done" || cur.state === "not-used"
+          ? "done"
+          : "todo"
+      : own.every((s) => s.state === "done" || s.state === "not-used")
+        ? "done"
+        : "todo";
+    return { key, title: phaseTitle(key, status.family), state, steps: own, done: counted.filter((s) => s.state === "done" || s.state === "not-used").length, counted: counted.length };
   });
+  const groups: TrackGroup[] = (["setup", "play", "finish"] as const).map((key) => ({ key, title: GROUP_WORDS[key], steps: steps.filter((s) => s.group === key) }));
 
-  return { family: st.family, step: st.step, chip: st.chip, chipDetail: st.chipDetail, phases, steps, current, press: job };
+  return {
+    family: status.family,
+    step: status.step,
+    phase: next.phase,
+    phaseWord: next.phaseWord,
+    count: next.count,
+    countWords: countWords(next.count),
+    lockLine: next.lockLine,
+    groups,
+    phases,
+    steps,
+    current,
+    now: next.now,
+    job: next.job,
+    playStopOffered: next.playStopOffered,
+  };
 }
 
-/** "Set up · 4 of 5 done" — the current stop's phase, counted without its optional stops. */
-export function trackCount(track: LifecycleTrack): string {
-  const p = track.phases.find((x) => x.steps.includes(track.steps[track.current]))!;
-  return `${p.title} · ${p.done} of ${p.counted} done`;
+/** "Set up · 5 of 5 done · 2 optional": the Now's group, counted over the stops drawn. */
+export function trackCount(track: Pick<LifecycleTrack, "countWords">): string {
+  return track.countWords;
 }
 
 /* ------------------------------------------------- the dashboard card's button */
@@ -404,9 +277,9 @@ export function stepperShown(search: string, viewer: { owner: boolean }, deploym
  */
 
 /**
- * WHERE THE TRACK IS DRAWN IN FULL (the panel, 9 Nov): the dashboard always; Tournament details only
- * while the tournament is being set up. Everywhere else it is folded to one line.
+ * WHERE THE TRACK IS DRAWN IN FULL: the event home, and nowhere else (the navigation design, S2). Every room keeps its first
+ * screen for its own job, so everywhere else, Tournament details included, it is folded to ONE line of 48px at most.
  */
-export function stepperOpenOn(here: string, step: TournamentStatus["step"] | string): boolean {
-  return here === "/dashboard" || (here === "/event" && step === "setting-up");
+export function stepperOpenOn(here: string): boolean {
+  return here === "/dashboard";
 }

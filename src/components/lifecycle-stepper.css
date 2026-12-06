@@ -1,20 +1,40 @@
 /*
- * THE LIFECYCLE STEPPER (B03) — "Course day" style, tokens only (`--color-*`,
+ * THE LIFECYCLE STEPPER (B03; navigation slice S2) — "Course day" style, tokens only (`--color-*`,
  * `--shadow-*`, `--radius-*`). Words on fills are held to 7:1 on the dark ground
  * and 4.5:1 on the light one by `lifecycle-stepper.test.tsx`, which reads these
  * rules and resolves them against the club's real tokens. Muted words are 13px
  * or more, and every target is 44px tall (the panel, 9 Nov).
  *
  * One list, two presentations, chosen by the stepper's OWN width (a container
- * query, so the sidebar never decides it): a track of stops under their phases
- * from 860px, a bar of one segment a stop below it — a phone, and a tablet from
- * 768 to 1024 with the sidebar beside it.
+ * query, so the sidebar never decides it): a track of stops under their groups
+ * (Set up, Play, Finish) from 860px, a bar of one segment a stop below it — a
+ * phone, and a tablet from 768 to 1024 with the sidebar beside it. Off the event
+ * home the whole thing is ONE line of 48px at most (`.ls-folded`), at every width.
  */
 
 /* While the stepper is shown, the rail and the journey card it replaces stand aside: never two rails. */
 [data-stepper] .setup-flow-rail,
 [data-stepper] .tournament-journey {
   display: none;
+}
+
+/* WA-28, part 1: on a phone the event bar is ONE line while the stepper is drawn, so the shell above a room's heading stays
+   within a sixth of the screen. The dates and course are on Event details, and while Upcoming in the Now line. */
+@media (max-width: 820px) {
+  [data-stepper] .event-context-bar {
+    flex-wrap: nowrap !important;
+    min-height: 36px;
+  }
+  [data-stepper] .event-context-bar .ecb-meta {
+    display: none;
+  }
+  [data-stepper] .event-context-bar .ecb-name {
+    min-width: 0;
+    flex: 0 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .ls {
@@ -37,9 +57,15 @@
   align-items: center;
   gap: 10px;
   padding: 0 14px;
-  min-height: 44px;
+  min-height: 48px;
   max-height: 48px;
   overflow: hidden;
+  margin-bottom: 12px;
+}
+@media (min-width: 820px) {
+  .ls.ls-folded {
+    margin-bottom: 16px;
+  }
 }
 .ls-line {
   flex: 1 1 auto;
@@ -54,20 +80,32 @@
   flex: none;
   white-space: nowrap;
 }
+/* The strip's press is a 48px target; its words are never truncated, the context is. */
+.ls-strip-press {
+  min-height: 48px;
+  white-space: nowrap;
+  flex: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-accent-200);
+  cursor: pointer;
+}
+.ls-folded [data-now-press] {
+  flex: none;
+  display: inline-flex;
+  margin-left: auto;
+}
 
 .ls-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   min-width: 0;
-}
-.ls-kick {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
 }
 .ls-title {
   margin: 0;
@@ -75,15 +113,6 @@
   font-size: 20px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-.ls-preview {
-  margin-left: auto;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--color-surface-2);
-  color: var(--color-text);
 }
 
 /* ---------------------------------------------------------------- the track */
@@ -112,8 +141,7 @@
   border-bottom: 2px solid var(--color-divider);
 }
 .ls-phase[data-state="done"] .ls-phase-title,
-.ls-phase[data-state="now"] .ls-phase-title,
-.ls-phase[data-state="held"] .ls-phase-title {
+.ls-phase[data-state="now"] .ls-phase-title {
   color: var(--color-text);
   border-bottom-color: var(--color-accent-500);
 }
@@ -125,7 +153,7 @@
   position: relative;
   min-width: 0;
 }
-/* The line the stops sit on: one track across the phase. */
+/* The line the stops sit on: one track across the group. */
 .ls-stops::before {
   content: "";
   position: absolute;
@@ -150,12 +178,20 @@
   color: var(--color-text);
   text-decoration: none;
 }
+/* A stop that is not a link (Not used, Locked, or this very room) is drawn as plainly. */
+span.ls-stop-link {
+  cursor: default;
+}
 .ls-stop-label {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
   min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .ls-stop-word {
   font-size: 13px;
@@ -163,6 +199,12 @@
 }
 .ls-stop[aria-current="step"] .ls-stop-label {
   color: var(--color-accent-200);
+}
+.ls-none {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
 }
 
 .ls-dot {
@@ -176,18 +218,17 @@
   z-index: 1;
   font-size: 13px;
   font-weight: 700;
-  border: 2px dashed var(--color-text-muted);
+  /* To do: a solid ring, hollow. The shape says it as well as the colour. */
+  border: 2px solid var(--color-text-muted);
   background: var(--color-surface);
   color: var(--color-text);
 }
 .ls-dot[data-state="done"] {
-  border-style: solid;
   border-color: var(--color-accent-500);
   background: var(--color-accent-500);
   color: var(--color-on-accent);
 }
 .ls-dot[data-state="now"] {
-  border-style: solid;
   border-color: var(--color-accent-500);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent-500) 25%, transparent);
 }
@@ -198,41 +239,104 @@
   border-radius: 50%;
   background: var(--color-accent-500);
 }
-.ls-dot[data-state="held"] {
-  border-style: solid;
+/* Optional: a dashed ring. Nothing waits for it. */
+.ls-dot[data-state="optional"] {
+  border-style: dashed;
+}
+/* Not used: a faint struck ring. The window shut, or it was never needed. */
+.ls-dot[data-state="not-used"] {
+  border-color: var(--color-divider);
+  background: var(--color-surface-2);
+}
+.ls-dot[data-state="not-used"]::after {
+  content: "";
+  width: 10px;
+  height: 2px;
+  background: var(--color-text-muted);
+}
+/* Locked: a solid square inside the ring. Fixed by the event's own locks. */
+.ls-dot[data-state="locked"] {
+  border-color: var(--color-text-muted);
+  background: var(--color-surface-2);
+}
+.ls-dot[data-state="locked"]::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--color-text-muted);
+}
+/* Refused: the Now the machine will not let through is ringed in the warning colour. */
+.ls-now[data-state="held"] ~ .ls-track .ls-dot[data-state="now"] {
   border-color: var(--color-warning);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-warning) 22%, transparent);
 }
 
-/* ------------------------------------------------- the current stop, in words */
-.ls-focus {
+/* ------------------------------------------------------- the Now, in words */
+.ls-now {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 10px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
   border-radius: var(--radius-md, 10px);
   background: var(--color-surface-2);
   min-width: 0;
 }
-.ls-focus-head {
+.ls-now-kick {
   margin: 0;
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
-.ls-reason {
+.ls-now-text {
   margin: 0;
-  flex: 1 1 260px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
   min-width: 0;
-  font-size: 14px;
-  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ls-now-act {
+  display: flex;
+  width: 100%;
+}
+.ls-now-act [data-now-press] {
+  display: flex;
+  width: 100%;
+}
+/* The one filled press: 48px, full width on a phone. */
+.ls-now-press {
+  min-height: 48px;
+  width: 100%;
+  justify-content: center;
+}
+@media (min-width: 600px) {
+  .ls-now-act {
+    justify-content: flex-end;
+  }
+  .ls-now-act [data-now-press],
+  .ls-now-press {
+    width: auto;
+  }
+}
+.ls-lock {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 .ls-chip {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   flex: none;
   min-height: 24px;
   padding: 0 9px;
@@ -243,6 +347,7 @@
   background: var(--color-surface-2);
   color: var(--color-text);
 }
+.ls-chip[data-phase="live"],
 .ls-chip[data-state="now"] {
   background: var(--color-accent-900);
   color: var(--color-accent-100);
@@ -250,28 +355,6 @@
 .ls-chip[data-state="held"] {
   background: var(--color-surface-2);
   color: var(--color-warning);
-}
-.ls-press {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.ls-press-off {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-md, 10px);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  box-shadow: inset 0 0 0 1px var(--color-divider);
-  cursor: not-allowed;
 }
 .ls-link {
   display: inline-flex;
@@ -288,7 +371,7 @@
   cursor: pointer;
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 48px;
   font-size: 14px;
   font-weight: 600;
   color: var(--color-accent-200);
@@ -296,7 +379,7 @@
 .ls-cols {
   margin-top: 6px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 .ls-col {
@@ -350,11 +433,22 @@
 
 /* ------------------------------------------------- narrow: the bar */
 @container (max-width: 859px) {
+  /* B189: groups WRAP, never squeeze. Each stop is given 30px (a 24px target and its gap), so at 320 "Set up" takes a row
+     and the rest follow; at 393 two groups often share one. No stop is ever under 24px wide (WCAG 2.5.8). */
   .ls-track {
     gap: 6px;
+    flex-wrap: wrap;
   }
   .ls-phase {
     gap: 0;
+    flex: var(--n, 1) 1 calc(var(--n, 1) * 30px);
+    min-width: 84px;
+  }
+  .ls-stop {
+    min-width: 24px;
+  }
+  .ls-stop-link {
+    min-width: 24px;
   }
   .ls-phase-title {
     font-size: 13px;
@@ -397,18 +491,30 @@
     font-size: 0;
     box-shadow: none;
   }
-  .ls-stop .ls-dot[data-state="now"]::after {
+  .ls-stop .ls-dot[data-state="now"]::after,
+  .ls-stop .ls-dot[data-state="not-used"]::after,
+  .ls-stop .ls-dot[data-state="locked"]::after {
     display: none;
   }
   .ls-stop .ls-dot[data-state="now"] {
     background: color-mix(in srgb, var(--color-accent-500) 45%, var(--color-surface));
     border-width: 2px;
   }
-  .ls-stop .ls-dot[data-state="held"] {
+  /* Optional and Not used are the slimmer segments: the eye reads "required" without a word. */
+  .ls-stop .ls-dot[data-state="optional"],
+  .ls-stop .ls-dot[data-state="not-used"] {
+    height: 6px;
+  }
+  .ls-now[data-state="held"] ~ .ls-track .ls-stop .ls-dot[data-state="now"] {
     background: color-mix(in srgb, var(--color-warning) 35%, var(--color-surface));
     border-width: 2px;
   }
   .ls-cols {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* "Every step" is the phone's list of targets: one 48px row a stop. */
+  .ls-row {
+    min-height: 48px;
+    align-items: center;
   }
 }
