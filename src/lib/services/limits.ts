@@ -9,6 +9,7 @@ import {
   type LimitKey,
   type LimitResult,
 } from "../plans";
+import { runsOverWeeks } from "../domain/runs-over-weeks";
 import { storedLimitOverrides } from "./platform-limits";
 
 /**
@@ -78,9 +79,12 @@ const NOT_ARCHIVED = { archivedAt: null };
  * deletes somebody's tournament.
  */
 export async function activeEventCount(organizationId: string): Promise<number> {
-  return prisma.event.count({
+  const open = await prisma.event.findMany({
     where: { organizationId, NOT: { status: "completed" }, shape: { not: "match" }, ...NOT_ARCHIVED },
+    select: { shape: true, leaguePoints: true, attendanceMode: true },
   });
+  // A knockout or a league that runs over weeks is not "at a time" (Ajay, 2026-12-06): see `runsOverWeeks`.
+  return open.filter((e) => !runsOverWeeks(e)).length;
 }
 
 /**
