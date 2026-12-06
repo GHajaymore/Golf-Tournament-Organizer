@@ -677,7 +677,8 @@ function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null,
     if (s.key === "event") {
       // D4: the details step asks for the DATES the launch gate asks for — a
       // venue alone no longer ticks it while Launch refuses "no dates".
-      done = f.named && f.dated;
+      // WA-9 / GP-2: setup-flow's own verdict also holds the step open (a round owes a course, the tees were never chosen) — only before launch.
+      done = f.named && f.dated && s.done;
       missing = !f.dated ? "It needs its dates — mark them tentative if they are not fixed." : s.missing;
       // J27: tees that cannot give a Course Handicap are a to-do on this step, never a hold
       // (the launch dialog warns of the same fact, `unratedTeesWarning`, on this same screen).

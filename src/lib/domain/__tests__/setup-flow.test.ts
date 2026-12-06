@@ -158,6 +158,14 @@ describe("what counts as done", () => {
     expect(flowOf({ named: true, dated: true }).steps[0].done).toBe(true);
   });
 
+  it("a launched event is never reopened by the course or the tees", () => {
+    const live = { named: true, dated: true, launched: true };
+    expect(flowOf({ ...live, teesUnchosen: true }).steps[0].done).toBe(true);
+    expect(flowOf({ ...live, missingCards: [{ label: "Round 1", course: "" }] }).steps[0].done).toBe(true);
+    // Control: the same facts before launch are not done.
+    expect(flowOf({ ...live, launched: false, teesUnchosen: true }).steps[0].done).toBe(false);
+  });
+
   it("teesUnchosenFact: only a fixed course with tees, with nobody having chosen", () => {
     const base = { fixedCourse: true, teesOnCourse: 3, eventTeeId: null, roundTeeIds: [null], teePolicy: "own" };
     expect(teesUnchosenFact(base)).toBe(true);

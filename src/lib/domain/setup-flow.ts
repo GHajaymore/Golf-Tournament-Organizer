@@ -349,6 +349,7 @@ export interface SetupFlow {
  * fact the launch gate holds and the WHERE section calls "Required before
  * launch", so the Details step is not "Done" while it is true.
  */
+/* WA-9 and GP-2 hold the step open only BEFORE the event is launched: a live event is never reopened by them. */
 function roundOwesCourse(f: SetupFacts): boolean {
   return (f.missingCards ?? []).some((c) => !c.course);
 }
@@ -386,9 +387,9 @@ const STEPS: ReadonlyArray<{
     missing: (f) =>
       !f.named
         ? "It still needs a name."
-        : roundOwesCourse(f)
+        : !f.launched && roundOwesCourse(f)
           ? "Add the course it is played on."
-          : f.teesUnchosen
+          : !f.launched && f.teesUnchosen
             ? "Choose the tees it is played from."
             : "Say where it is played, or what day.",
     /**
@@ -405,7 +406,7 @@ const STEPS: ReadonlyArray<{
      * neither is a name and nothing else, and there is nothing downstream that
      * can be decided about it.
      */
-    done: (f) => f.named && (f.dated || f.venued) && !roundOwesCourse(f) && !f.teesUnchosen,
+    done: (f) => f.named && (f.dated || f.venued) && (f.launched || (!roundOwesCourse(f) && !f.teesUnchosen)),
   },
   {
     key: "stages",
