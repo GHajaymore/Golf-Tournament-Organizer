@@ -104,6 +104,16 @@ export function hasUsableIndex(strokeIndexJson: string): boolean {
 }
 
 /**
+ * THE answer to "is this a card": par AND stroke index, each a list of 9 or 18. `hasCourseData` (the gate) and
+ * `resolveCourse` (the reader) both ask it, so the gate can never say "card" for one the reader will not return.
+ */
+function storedCard(parsJson: string, strokeIndexJson: string): { pars: number[]; strokeIndex: number[] } | null {
+  const pars = parseHoleArray(parsJson);
+  const strokeIndex = parseHoleArray(strokeIndexJson);
+  return pars && strokeIndex ? { pars, strokeIndex } : null;
+}
+
+/**
  * True once real course data backs this event — either a known preset name,
  * or a custom course the organizer has saved (pars/yards/stroke index all
  * present). False for a blank or unrecognized course name, which is when
@@ -124,9 +134,11 @@ export function hasCourseData(
    * course data" and the entry screen blocks a tournament whose venue is
    * perfectly well known.
    */
-  if (event.courseRef && parseHoleArray(event.courseRef.pars)) return true;
+  // A card is par AND stroke index, the same two `resolveCourse` asks (C2, F-1463-1): par alone is not a card, or
+  // entry would open on a course that resolves to UNKNOWN_COURSE and score par 0 / index 18.
+  if (event.courseRef && storedCard(event.courseRef.pars, event.courseRef.strokeIndex)) return true;
   // Par and stroke index; yardage is optional — see `yardsFor`.
-  return !!(parseHoleArray(event.customPars) && parseHoleArray(event.customStrokeIndex));
+  return !!storedCard(event.customPars, event.customStrokeIndex);
 }
 
 /**
@@ -192,9 +204,9 @@ export function needsCourseData(stages: ScoringShape[]): boolean {
 export function resolveCourse(event: EventCourseFields): CoursePreset {
   // The id the organizer picked, before the name they picked it by.
   if (event.courseRef) {
-    const pars = parseHoleArray(event.courseRef.pars);
-    const strokeIndex = parseHoleArray(event.courseRef.strokeIndex);
-    if (pars && strokeIndex) {
+    const card = storedCard(event.courseRef.pars, event.courseRef.strokeIndex);
+    if (card) {
+      const { pars, strokeIndex } = card;
       return {
         name: event.courseRef.name,
         city: event.courseRef.city,
@@ -205,9 +217,9 @@ export function resolveCourse(event: EventCourseFields): CoursePreset {
       };
     }
   }
-  const pars = parseHoleArray(event.customPars);
-  const strokeIndex = parseHoleArray(event.customStrokeIndex);
-  if (pars && strokeIndex) {
+  const own = storedCard(event.customPars, event.customStrokeIndex);
+  if (own) {
+    const { pars, strokeIndex } = own;
     return {
       name: event.course || "Custom course",
       city: event.city,
