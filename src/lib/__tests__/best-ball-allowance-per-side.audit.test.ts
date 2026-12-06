@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-import { freezeRoundHandicaps, roundHandicapsFor } from "../services/round-handicap";
+import { freezeRoundHandicaps, joinerTakesSideFigure, roundHandicapsFor } from "../services/round-handicap";
 import { teamsForStage, teamStandings } from "../services/teams";
 
 /**
@@ -214,5 +214,22 @@ describe("a partner who has withdrawn does not change the side", () => {
   it("drawn as four, the fourth withdrawn, best 1: the three who play stay at 75% (9, 14, 4)", async () => {
     const figures = await playing("withdrawn", "E");
     expect(figures.slice(0, 3)).toEqual([9, 14, 4]);
+  });
+});
+
+describe("F-1515-1: a side changed after its first card keeps its frozen figure", () => {
+  // Runs after "the freeze writes each player's side figure": the mixed round is frozen, A at 75, B at 85.
+  it("P4 moved from the four to the three joins at the three's 85 [s3]; the four's others stay at 75", async () => {
+    await prisma.teamMember.deleteMany({ where: { teamId: side.A, playerId: player.a4 } });
+    await prisma.teamMember.create({ data: { teamId: side.B, playerId: player.a4, position: 3 } });
+    await joinerTakesSideFigure(eventId, side.B, player.a4);
+    const row = await prisma.roundHandicap.findUnique({
+      where: { stageId_playerId: { stageId: stage.mixed, playerId: player.a4 } },
+      select: { frozenAllowance: true },
+    });
+    expect(row?.frozenAllowance).toBe(85); // [s3]
+    expect(await playing("mixed", "A")).toEqual([9, 14, 4]);
+    // 85% of 12.4, 18.7, 5.2, 22.0: 11, 16, 4, 19 [s3]. Live, a four would be 75%: 9, 14, 4, 17.
+    expect(await playing("mixed", "B")).toEqual([11, 16, 4, 19]);
   });
 });

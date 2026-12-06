@@ -7,7 +7,9 @@ import {
   BEST_BALL_SIDE_OF_THREE_CONVENTION,
   bestBallAllowance,
   bestBallSideAllowances,
+  joinerFrozenAllowance,
   playingHandicapInRound,
+  sideAllowancesFor,
   teamAllowanceWords,
 } from "@/lib/round-allowance";
 
@@ -261,5 +263,99 @@ describe("the rules sheet names the figure for each size of side", () => {
     expect(teamAllowanceWords({ ...round, handicapAllowance: 85 }, { sizes: [4, 3], countBest: 1, pinned: false })).toBe(
       "85% of each player's handicap, set by the committee",
     );
+  });
+});
+
+/**
+ * F-1515-1: A SIDE'S MEMBERSHIP CHANGED AFTER ITS FIRST CARD (Golf Pro ruling golfpro-f1515-1, 6 Dec 2026).
+ *
+ * The allowance is a term of the competition, fixed by the shape the side STARTED in and frozen at
+ * the round's first card. So on a frozen row the stored `frozenAllowance` is what the ball plays at
+ * (after a committee's flat figure, which wins), then the old 85/90 pin for a round frozen without
+ * one, and only a round with no card works the figure from the live shape. A move or a substitute
+ * joins at the RECEIVING side's frozen figure; a withdrawal changes nobody's.
+ *
+ * Fixture: stroke play, best 1. Side A is P1-P4 (a1-a4); side B is Q1-Q3 (q1-q3, indexes 12.4, 18.7,
+ * 5.2). A card is in, so every row is frozen: A at 75 (10, 15, 4, 18), B at 85 (11, 17, 4).
+ *
+ * [s3] marks a cell that depends on Ajay's pending side-of-three decision (S7 "Decisions for Ajay" 1):
+ * kept at 85 here. If he approves 80, those cells read [80: ...] instead.
+ */
+describe("F-1515-1: a side changed after its first card keeps its frozen figure", () => {
+  const ROUND = { format: "Best Ball", type: STROKE, countBest: 1 };
+  type Row = { frozen: number | null; frozenAllowance: number | null };
+  /** Every player frozen at their side's figure when the first card came in. */
+  const frozenAt = (ids: string[], pct: number | null): [string, Row][] => ids.map((id) => [id, { frozen: 1, frozenAllowance: pct }]);
+  const A = ["a1", "a2", "a3", "a4"];
+  const B = ["q1", "q2", "q3"];
+  const priced = (sides: string[][], rows: Map<string, Row>, handicapAllowance = 0, withdrawn: string[] = []) => {
+    const figures = sideAllowancesFor(ROUND, sides.map((s) => side(s, withdrawn)), rows);
+    const out: Record<string, number> = {};
+    for (const s of sides) for (const id of s) out[id] = playsOff(id, { type: STROKE, handicapAllowance }, figures.get(id));
+    return out;
+  };
+  const at = (r: Record<string, number>, ids: string[]) => ids.map((id) => r[id]);
+
+  it("F6: the stored figure is read, not worked out: A's rows hold 90, so 12, 18, 5, 22 (the live shape would give 10, 15, 4, 18)", () => {
+    const rows = new Map([...frozenAt(A, 90), ...frozenAt(B, 85)]);
+    expect(at(priced([A, B], rows), A)).toEqual([12, 18, 5, 22]);
+  });
+
+  it("F1: P4 removed from A (a withdrawal recorded as a removal): A stays at 75, 10, 15, 4; B unchanged", () => {
+    const rows = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    const r = priced([["a1", "a2", "a3"], B], rows);
+    // Live, A would now be a side of three at 85 [s3]: 11, 17, 4 [80: 11, 16, 4].
+    expect(at(r, ["a1", "a2", "a3"])).toEqual([10, 15, 4]);
+    expect(at(r, B)).toEqual([11, 17, 4]); // [s3]
+  });
+
+  it("F1b: a withdrawn partner left on the side changes nobody either", () => {
+    const rows = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    expect(at(priced([A, B], rows, 0, ["a4"]), ["a1", "a2", "a3"])).toEqual([10, 15, 4]);
+  });
+
+  it("F2: P4 moved from A to B, no re-price: A 10, 15, 4 at 75; B Q 11, 17, 4 and P4 21, all at B's 85 [s3]", () => {
+    const before = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    // The move writes P4's figure as the receiving side's: B's frozen figure.
+    const joined = joinerFrozenAllowance(ROUND, B.map((id) => before.get(id)!), false, B.length + 1);
+    expect(joined).toBe(85); // [s3] [80]
+    const rows = new Map(before);
+    rows.set("a4", { frozen: 1, frozenAllowance: joined });
+    const r = priced([["a1", "a2", "a3"], [...B, "a4"]], rows);
+    expect(at(r, ["a1", "a2", "a3"])).toEqual([10, 15, 4]);
+    expect(at(r, [...B, "a4"])).toEqual([11, 17, 4, 21]); // [s3] [80: 11, 16, 4, 19]
+    // One side, one figure: every frozen member of B holds the same one.
+    expect(new Set([...B, "a4"].map((id) => rows.get(id)!.frozenAllowance)).size).toBe(1);
+  });
+
+  it("F4: P4 out of A, a substitute in (index 22.0): A 10, 15, 4 and the substitute 18, at A's 75, in either order", () => {
+    const rows = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    // Remove, then add: A's others are P1-P3. Add, then remove: A's others are P1-P4.
+    const removeFirst = joinerFrozenAllowance(ROUND, ["a1", "a2", "a3"].map((id) => rows.get(id)!), false, 4);
+    const addFirst = joinerFrozenAllowance(ROUND, A.map((id) => rows.get(id)!), false, 5);
+    expect([removeFirst, addFirst]).toEqual([75, 75]);
+    rows.set("s4", { frozen: 1, frozenAllowance: removeFirst });
+    expect(at(priced([["a1", "a2", "a3", "s4"], B], rows), ["a1", "a2", "a3", "s4"])).toEqual([10, 15, 4, 18]);
+  });
+
+  it("F5: the same substitution in a round frozen before the per-side figure: the pin, 85, so 11, 17, 4 and the substitute 21", () => {
+    const rows = new Map([...frozenAt(A, null), ...frozenAt(B, null)]);
+    const joined = joinerFrozenAllowance(ROUND, ["a1", "a2", "a3"].map((id) => rows.get(id)!), true, 4);
+    expect(joined).toBeNull();
+    rows.set("s4", { frozen: 1, frozenAllowance: joined });
+    expect(at(priced([["a1", "a2", "a3", "s4"], B], rows), ["a1", "a2", "a3", "s4"])).toEqual([11, 17, 4, 21]);
+  });
+
+  it("F7: a committee's flat 85 set after the freeze wins for every player on both sides", () => {
+    const rows = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    const r = priced([A, B], rows, 85);
+    expect(at(r, A)).toEqual([11, 17, 4, 21]);
+    expect(at(r, B)).toEqual([11, 17, 4]);
+  });
+
+  it("a round with no card yet still works the figure from the live shape: a three at 85 [s3], a four at 75", () => {
+    const r = priced([["a1", "a2", "a3"], [...B, "a4"]], new Map());
+    expect(at(r, ["a1", "a2", "a3"])).toEqual([11, 17, 4]); // [s3] [80: 11, 16, 4]
+    expect(at(r, [...B, "a4"])).toEqual([10, 15, 4, 18]);
   });
 });
