@@ -409,6 +409,59 @@ export function draftAppliesPendingRefusal(dir) {
   );
 }
 
+/** True when dir is inside the MAIN checkout itself (not a linked worktree); false outside a repository. */
+function inMainCheckout(dir) {
+  let top;
+  try {
+    top = git(dir, ["rev-parse", "--show-toplevel"]).trim();
+  } catch {
+    return false;
+  }
+  const main = mainCheckout(dir);
+  return !!main && path.resolve(top) === path.resolve(main);
+}
+
+/**
+ * The shared tree's other movers: `git branch -f/-M`, `git reset --hard` or `git reset <commit>`, and
+ * `git restore --source` over the whole tree each move or rewrite what every session stands on. Refused in the main
+ * checkout for everybody (the main session has no reason to reset the shared tree either). Allowed: `git reset` with
+ * no commit (unstage, or paths only), `git restore <file>` / `--staged <file>` without --source, and a linked worktree.
+ */
+export function treeMoveRefusal(sub, args, dir) {
+  if (sub !== "branch" && sub !== "reset" && sub !== "restore") return null;
+  if (!inMainCheckout(dir)) return null;
+  const dd = args.indexOf("--");
+  const before = dd === -1 ? args : args.slice(0, dd);
+  const after = dd === -1 ? [] : args.slice(dd + 1);
+  let what = null;
+  if (sub === "branch" && before.some((a) => /^-[a-zA-Z]*[fMm]/.test(a) && !a.startsWith("--") || /^--(force|move)$/.test(a))) {
+    what = "`git branch -f/-M` moves or renames a branch under other sessions";
+  }
+  if (sub === "reset") {
+    const positional = before.filter((a) => !a.startsWith("-"));
+    if (before.includes("--hard") || before.includes("--merge") || before.includes("--keep")) {
+      what = "`git reset --hard` rewrites the shared tree";
+    } else if (dd === -1 && positional.length && positional.some((a) => a !== "HEAD" && !existsSync(path.resolve(dir, a)))) {
+      what = "`git reset <commit>` moves the shared HEAD";
+    }
+  }
+  if (sub === "restore") {
+    const takesValue = before.findIndex((a) => a === "-s" || a === "--source");
+    const hasSource = takesValue !== -1 || before.some((a) => /^--source=/.test(a) || /^-s./.test(a));
+    if (hasSource) {
+      const paths = [...before.filter((a, i) => !a.startsWith("-") && i !== takesValue + 1), ...after];
+      const wide = !paths.length || paths.some((p) => p === "." || p === ":/" || p === "*" || p.startsWith(":(") || p.endsWith("/") || (existsSync(path.resolve(dir, p)) && statSync(path.resolve(dir, p)).isDirectory()));
+      if (wide) what = "`git restore --source` over the whole tree rewrites every session's files";
+    }
+  }
+  if (!what) return null;
+  return refuse(
+    `Shared tree rule: this is the MAIN checkout, shared by every session, and ${what}. Do it in a worktree of your own ` +
+      "(`git worktree add <scratch dir> -b claude/<name> origin/main`). Unstaging (`git reset` or `git reset -- <file>`) and " +
+      "`git restore <file>` / `--staged <file>` are still allowed here.",
+  );
+}
+
 /**
  * The main checkout is shared by every session, so its branch is not anybody's to move: on 5 Dec a subagent ran
  * `git checkout -b <branch> origin/main` there and left the shared tree on a side branch. `git checkout <branch>`,
@@ -419,19 +472,13 @@ export function draftAppliesPendingRefusal(dir) {
  */
 export function branchSwitchRefusal(sub, args, dir, who = {}) {
   if (sub !== "checkout" && sub !== "switch") return null;
-  let top;
-  try {
-    top = git(dir, ["rev-parse", "--show-toplevel"]).trim();
-  } catch {
-    return null; // not in a repository: nothing shared to protect
-  }
-  const main = mainCheckout(dir);
-  if (!main || path.resolve(top) !== path.resolve(main)) return null; // a linked worktree: switch freely
+  if (!inMainCheckout(dir)) return null; // a linked worktree (or no repository): switch freely
   const dd = args.indexOf("--");
   const beforeDashes = dd === -1 ? args : args.slice(0, dd);
   if (sub === "checkout" && dd !== -1 && !beforeDashes.some((a) => /^-[bB]$|^--(orphan|detach)$/.test(a))) return null; // `-- <file>` restore
   const makes = beforeDashes.some((a) => /^-[bBcC]$/.test(a) || /^--(orphan|detach|force-create|create)(=|$)/.test(a));
-  const positional = beforeDashes.filter((a) => !a.startsWith("-"));
+  // A lone "-" (and @{-1}) is "the previous branch", a branch word, not a flag.
+  const positional = beforeDashes.filter((a) => !a.startsWith("-") || a === "-");
   if (!makes && sub === "checkout") {
     // `git checkout <path>` restores a file; only a word that is not a path is a branch or a commit.
     if (!positional.length || positional.every((a) => existsSync(path.resolve(dir, a)))) return null;
@@ -474,6 +521,11 @@ function checkSegment(words, platform, dir, who = {}) {
   if (git?.sub === "checkout" || git?.sub === "switch") {
     const at = git.dir ? path.resolve(dir, nativePath(git.dir, platform)) : dir;
     const hit = branchSwitchRefusal(git.sub, git.args, at, who);
+    if (hit) return hit;
+  }
+  if (git?.sub === "branch" || git?.sub === "reset" || git?.sub === "restore") {
+    const at = git.dir ? path.resolve(dir, nativePath(git.dir, platform)) : dir;
+    const hit = treeMoveRefusal(git.sub, git.args, at);
     if (hit) return hit;
   }
   if (git?.sub === "add") {

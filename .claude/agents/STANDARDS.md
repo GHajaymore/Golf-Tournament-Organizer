@@ -86,3 +86,13 @@ in another agent's folder or in a folder several agents share. Write paths as pl
 *Why:* process ledger slip 85: two builders wrote tsc and vitest output to the same file name in a shared folder,
 and one overwrote the other's results, so a result was read that belonged to someone else's branch.
 *Enforced:* on you; no hook checks it.
+
+**o. A new spec file arrives with its two list lines and waits before every "nothing here" check.** In the same
+commit as a new `e2e/*.spec.ts`: a line in `scripts/qa/spec-durations.json` (the CI shards are cut from it) and
+its place in an area of `scripts/qa/specs-by-area.mjs`. And every `toHaveCount(0)` or `not.toBeVisible()` that
+follows a navigation first waits for something the page draws when it has loaded, so an empty half-loaded page
+cannot pass a check that something is absent.
+*Why:* 5 Dec 2026: three new specs written the same evening all came back NO-GO at gate 1 for the missing
+durations line (CI red), and one also lacked its area and had three absence checks that would pass on a blank page.
+*Enforced:* `ci-e2e-matrix.test.ts` (durations) and `qa-framework.test.ts` (areas) go red; the wait is on you and
+the gate.
