@@ -1,0 +1,74 @@
+# Navigation: one "next", from set-up to Complete
+
+> Added 2026-12-06 (navigation slice S1). Read this when your task touches: the lifecycle track, What's next, the status card, the Now press, Suspend play, the "Launch" / "Publish" words, or any screen that says what an event's next job is. Index: `CLAUDE.md`.
+
+Ajay, 6 Dec 2026: "why do I have to find these issues when I have an expert team?" The track, What's next, the
+status card and the buttons disagreed on one event. The team decided ONE function owns "next", and a sweep that
+fails on any disagreement. This file is the model; the code is `src/lib/domain/event-next.ts`.
+
+## The rule
+
+`eventNext(input)` is pure (no directive, no clock, no I/O; every argument required). It takes the machine's
+`TournamentStatus`, a set of facts, the club's day (`clubToday(zone)`, told, never read) and how the club writes a
+day, and returns the phase, the stops, the one Now, the count, the one job, the lock line and whether Suspend play
+is offered. Nothing in it re-judges a set-up step: the machine's `done`, `holds`, `missing`, its locks and its
+`nextAction` are taken as they are. `services/event-next.ts` reads the rows (`eventNextFor`, request-cached;
+`eventNextForMany`, batched).
+
+Every surface READS it and works nothing out: the track, the folded strip, the Now press, What's next, the status
+card, the chip, Suspend play. `next-has-one-owner.test.ts` refuses a second computation; `LEGACY_NEXT_READERS`
+lists the files that still do, each with the slice that retires it, and may only shrink.
+
+## Stored `live` means published
+
+`Event.status` keeps `draft | live | completed`; there is no schema change. Stored `live` means PUBLISHED, not "being
+played". What the secretary sees is derived, from the rounds and the club's day.
+
+| Phase | When | Word |
+| --- | --- | --- |
+| `setting-up` | stored `draft`, a required stop before Publish is open | Setting up |
+| `ready` | stored `draft`, every required stop before Publish is done | Ready to publish |
+| `upcoming` | published, nothing played, the next round's day is after the club's today | Upcoming |
+| `live` | published, a round is under way or its day has come | Live (· Suspended) |
+| `between-rounds` | a round is closed and the next one's day is ahead | Between rounds |
+| `play-over` | the machine's play over | Play over |
+| `results-final` | stored `completed`, a placing prize is not yet awarded | Results final |
+| `complete` | stored `completed`, nothing left to award | Complete |
+
+**Complete is a state, never a stop and never a button.** **Upcoming lasts until the club's own day:** it never says
+"Live", never offers Suspend play, and its job is a quiet wait ("Round 1 tees off Sat 12 Dec · nothing to do until
+then") or, if the second write of Publish failed, the round's tee sheet.
+
+## The stops (`STOP_ORDER`, one table)
+
+Set up: Event details, Rounds & formats, Entries (the closing date is the hinge: the draw waits for it), Flights
+(optional; required for a flighted knockout), Prizes & side games (optional), Tee times & draw, **Publish to players**
+(the last set-up stop, ONE press: the launch plus Round 1's saved sheet). A cup has its teams in place of the draw
+(lineups are the day's work); a league has teams only when the machine asks them. Play: one stop per round the
+machine lists. Finish: Make results final, then Winners & money (drawn only when something was offered).
+
+Optional stops stay DRAWN, labelled Optional / Not used. The count shows both figures: "Set up · 5 of 5 done · 2
+optional". A stop under a lock never reads To do: an optional one reads Not used, a required one Locked. A room's
+label is `screenName(href)`, never typed in the rule.
+
+Decided by the Golf Product Lead (6 Dec): "Check cards" sits INSIDE each round's close (a Round 1 NR or DQ is settled
+before the cut), so it is not a stop; "Scores for handicap" is reserved, not drawn; the rename "Launch" to "Publish to
+players" ships only with the one press (S4).
+
+## The job, in order
+
+1. Interrupts name their own stop: a dispute, approvals waiting, strokes owed, the guests' morning, a cup lineup.
+2. Otherwise the first required stop not done, in `STOP_ORDER`.
+3. At Complete, the quiet share line inside its window, else nothing (Reopen sits under More).
+
+## The sweep
+
+`one-answer-in-every-state.test.ts`: 4 families x 8 phases (31 cells). Part (a) holds `eventNext` to A1 to A7; part
+(b) holds each surface as drawn TODAY to the same answer, and is `it.fails` while red (`RED_TODAY`). A slice that
+wires a surface repoints its adapter, deletes its cells from `RED_TODAY` and lowers `EXPECTED_RED`; it is 0 by S6.
+
+## Not built yet, said plainly
+
+`teesChosen` (GP-2) is `null` until N9's fact exists; the cup lineup interrupt takes a `lineup` fact the service does
+not read yet; `share` (#1401) is passed by S3. Check cards (`RoundEnding`) and Scores for handicap come after
+Sat 12 Dec.
