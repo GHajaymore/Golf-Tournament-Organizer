@@ -568,6 +568,18 @@ jobs:
           path: shard-proof/
           retention-days: 7
 
+      - name: Keep the branding screenshots of a passing run
+        # Ajay wants to SEE the branded and blank clubs from a green run, and the failure upload below
+        # keeps test-results only when something failed. `branding-two-clubs.spec.ts` writes its
+        # screenshots to test-results/branding/; a shard that ran none has nothing to upload.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: branding-screens-${{ matrix.project }}-${{ matrix.shard }}of${{ matrix.shards }}
+          path: test-results/branding/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Keep the trace of a failed run
         # `cancelled()` too: a job the platform cancels (the 60-minute limit) keeps what it has.
         # (The ledger and proof steps above use `!cancelled()`, true after a STEP timeout, which fails the
