@@ -13,8 +13,10 @@ import { seedCasual, teardownCasual } from "./casual-fixture.mjs";
  *     played, and the back stays live until it is decided or hole 18 is played;
  *   - a nine that ends all square is halved: each side keeps its own stake,
  *     so it moves no money (a half to each, which nets to nothing);
- *   - a nine not yet decided is pending, and money is FINAL ONLY, never live
- *     (docs/claude/money.md): the screen shows no handover and no position.
+ *   - the round screen (/entry) shows NO handover until all three bets are decided
+ *     (PR #821, `moneyWaitsFor`): the waiting line meanwhile. A settled segment
+ *     is shown live only as "settled so far" on /me/money, for a player linked
+ *     to the signed-in user: a follow-up, this spec's players are not.
  *
  * Each expectation below was counted on paper before the spec was written; none
  * was copied from the app or from casual-round.spec.ts. Every game is Ann Zed
@@ -139,10 +141,13 @@ test("abandoned after 12 holes: the front is decided, the back and overall are p
   // Ann wins 3 and 7; Bea wins 10, 11, 12; everything else halved. Holes 13-18 never played.
   const won: Record<number, string> = { 3: ANN, 7: ANN, 10: BEA, 11: BEA, 12: BEA };
 
-  //  Front 1-9 : Ann 2, Bea 0 -> Ann 2 up with 2 left at the 7th is not closed; Ann 2 up after 9: Ann (decided).
-  //  Overall   : Ann 2 holes, Bea 3 -> Bea 1 up through 12, 6 left: pending.
+  // OPEN QUESTION (product ruling pending): whether a front nine won but never followed by a finish is ever shown as money on /entry.
+  // So this asserts ONLY the state after hole 12, never what an abandoned round finally shows.
+  //  Front 1-9 : Ann 2 (3rd, 7th), Bea 0 -> Ann 2 up after 9, decided for Ann (the one match line below is not the front's).
+  //  Overall   : the match line "Bea Zed 1 up through 12" IS THE OVERALL (holes 1-12). Working: Ann wins 3, 7 = 2;
+  //              Bea wins 10, 11, 12 = 3; the rest halved. Bea 3 - Ann 2 = Bea 1 up, 6 holes left: pending.
   //  Back 10-18: Bea 3 up with 6 left: pending.
-  //  Two of three bets unplayed, so nothing is final: no handover, no "+$" or "-$" position.
+  //  /entry (PR #821) holds every handover until front, back and overall are ALL decided, so: the waiting line, no handover, no position.
   await play(page, won, 1, 12);
   const text = await roundScreen(page);
   await expect(page.locator("[data-match-line]")).toHaveText(new RegExp(`^${BEA} 1 up through 12$`, "i"));
