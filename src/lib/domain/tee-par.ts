@@ -72,20 +72,13 @@ export function teeParDisagrees(stored: { par: number }, card: { pars: readonly 
 }
 
 /**
- * THE DAY STROKES BEGAN TO BE WORKED FROM THE CARD'S PAR. A round whose handicaps were FROZEN before it
- * was priced off the typed tee par, and stays so: the freeze records what the field was told on the
- * first tee and played off, and re-pricing a played match invents results nobody played (the Golf Pro's
- * follow-up (b)). Nothing re-scores those rounds; `frozenParWords` tells the committee.
- * Set to the hour GP-1a was built, so every round frozen in CI or on a preview by this code is after it.
- * Production rounds frozen between then and the deploy, by the old code, are not named: before launch
- * every event is test data, and naming a round that WAS priced off the card would be the worse error.
- */
-export const CARD_PAR_FROM = new Date("2026-12-06T07:00:00Z");
-export const CARD_PAR_FROM_WORDS = "6 December 2026";
-
-/**
- * The committee's notice for rounds frozen before `CARD_PAR_FROM` off a set of tees whose typed par is
- * not the card's. Read-only and calm: it gives the facts and changes nothing; whether to reopen a
+ * ROUNDS FROZEN BEFORE STROKES WERE WORKED FROM THE CARD'S PAR were priced off the typed tee par, and
+ * stay so: the freeze records what the field was told on the first tee and played off, and re-pricing a
+ * played match invents results nobody played (the Golf Pro's follow-up (b)). Nothing re-scores them.
+ * They are known by a FACT, not a date: `RoundHandicap.frozenPar` is the card par the freeze worked
+ * from, null on a round frozen by the old code (`frozenParNotice` reads it).
+ *
+ * The committee's notice for those rounds, where a set's typed par is not the card's. Read-only and calm: it gives the facts and changes nothing; whether to reopen a
  * closed result is the committee's decision, not the software's. Null when no set disagrees.
  * Words drafted for the UX Writer.
  */
@@ -94,7 +87,7 @@ export function frozenParWords(tees: readonly { name: string; storedPar: number;
   if (off.length === 0) return null;
   const list = off.map((t) => `${t.name} ${t.storedPar} (the card adds up to ${t.cardPar})`).join(", ");
   return (
-    `Rounds whose handicaps were set before ${CARD_PAR_FROM_WORDS} keep the strokes their players were given. ` +
+    `Rounds whose handicaps were set earlier keep the strokes their players were given. ` +
     `Those strokes were worked out from the par typed for the tees, not the course card's: ${list}. ` +
     `Rounds set from now on use the card's par. Nothing already played has been changed.`
   );

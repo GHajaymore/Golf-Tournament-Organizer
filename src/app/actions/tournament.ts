@@ -1026,7 +1026,7 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     if (isMatch(shape?.shape)) {
       await prisma.roundHandicap.updateMany({
         where: { eventId, playerId, frozen: { not: null } },
-        data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenAt: null },
+        data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAt: null },
       });
     }
   }
@@ -8023,7 +8023,7 @@ export async function clearRoundScores(
   if (!scoped.length) {
     await prisma.roundHandicap.updateMany({
       where: { eventId, stageId },
-      data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenAt: null },
+      data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAt: null },
     });
   }
 

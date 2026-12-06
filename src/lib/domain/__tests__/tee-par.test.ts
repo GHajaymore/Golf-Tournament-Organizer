@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scoredCardPar, teeParDisagrees, frozenParWords, CARD_PAR_FROM_WORDS } from "../tee-par";
+import { scoredCardPar, teeParDisagrees, frozenParWords } from "../tee-par";
 
 /**
  * GP-1a: the par a Course Handicap is worked from is the CARD's (Rules of Handicapping 6.1). Worked
@@ -42,7 +42,7 @@ describe("frozenParWords, the committee's notice", () => {
       { name: "zz-White", storedPar: 72, cardPar: 71 },
       { name: "zz-Red", storedPar: 71, cardPar: 71 },
     ]);
-    expect(words).toContain(`before ${CARD_PAR_FROM_WORDS}`);
+    expect(words).toContain("Rounds whose handicaps were set earlier keep the strokes");
     expect(words).toContain("zz-White 72 (the card adds up to 71)");
     expect(words).not.toContain("zz-Red");
     expect(words).toContain("Nothing already played has been changed.");

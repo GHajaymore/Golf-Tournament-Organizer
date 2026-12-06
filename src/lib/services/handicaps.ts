@@ -18,7 +18,7 @@ import {
 import { parseHoleArray } from "../courses";
 import { formationReadsHandicap } from "../domain/grouping";
 import { defaultTeeFor, type TeeLike } from "../domain/venue";
-import { scoredCardPar, teeCard, CARD_PAR_FROM, frozenParWords } from "../domain/tee-par";
+import { scoredCardPar, teeCard, frozenParWords } from "../domain/tee-par";
 
 /**
  * Turning a roster of Handicap Indexes into the strokes each player receives
@@ -764,14 +764,15 @@ export async function unratedWarning(
 
 /**
  * ROUNDS FROZEN OFF THE TYPED TEE PAR, said to the committee and never re-scored (GP-1a; the Golf Pro's
- * follow-up (b)). A round whose handicaps were frozen before `CARD_PAR_FROM` was priced off `Tee.par`;
+ * follow-up (b)). A round whose handicaps were frozen by the old code (`frozenPar` null: the column records the card par a freeze worked from) was priced off `Tee.par`;
  * where that is not what the course's card adds up to, the strokes its field played off differ from
  * what the card's par gives today. The freeze is what they played off, so it stands; this only says so.
  * Rounds not yet frozen take the card's par by themselves. Read-only: nothing below writes.
  */
 export async function frozenParNotice(eventId: string): Promise<string | null> {
   const frozen = await prisma.roundHandicap.findMany({
-    where: { eventId, frozen: { not: null }, OR: [{ frozenAt: null }, { frozenAt: { lt: CARD_PAR_FROM } }] },
+    // A committee's own figure is a whole number it chose, not worked from any par: left out.
+    where: { eventId, frozen: { not: null }, frozenPar: null, override: null },
     select: { stageId: true },
     distinct: ["stageId"],
   });

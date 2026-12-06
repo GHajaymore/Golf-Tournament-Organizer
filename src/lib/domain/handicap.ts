@@ -512,6 +512,19 @@ export class CourseHandicaps extends Map<string, number> {
     return this;
   }
 
+  private readonly cardPars = new Map<string, number>();
+
+  /** The eighteen-hole card par this player's Course Handicap was worked from, nine or eighteen (what the freeze records). */
+  setCardPar(playerId: string, par: number): this {
+    if (Number.isFinite(par) && par > 0) this.cardPars.set(playerId, par);
+    return this;
+  }
+
+  /** `setCardPar`'s figure, or null for a player priced off no tees. */
+  cardPar(playerId: string): number | null {
+    return this.cardPars.get(playerId) ?? null;
+  }
+
   /** The par of the tees this player's handicap was worked out from. */
   setPar(playerId: string, par: number): this {
     if (Number.isFinite(par) && par > 0) {
@@ -614,6 +627,8 @@ export function courseHandicapMap(
     const index = indexForHoles(p.handicap, p.handicapType, holes);
     const tee = raw && holes === 9 ? nineHoleTee(raw) : raw;
     out.setExact(p.id, courseHandicapExact(index, tee));
+    // The card's par as given, before a nine halves it: what the freeze records (`RoundHandicap.frozenPar`).
+    if (raw) out.setCardPar(p.id, raw.par);
     /**
      * The tees' par, for Rule 6.2b — for an EIGHTEEN only. A tee stores the par
      * of its eighteen and not of each nine: half of 72 is 36 whether the nines

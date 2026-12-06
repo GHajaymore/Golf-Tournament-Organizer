@@ -168,9 +168,11 @@ saw it.
   e2e seeds do (the seeded club's Red set, the print kit's), so 6.2b stays walked. A set's own card of
   a LOWER par than the round's card would give every other player strokes they should not have, so
   that writer, when it comes, needs its own check.
-- **Rounds frozen before `CARD_PAR_FROM` keep what they froze** and are never re-scored (follow-up (b)):
+- **Rounds frozen by the old code keep what they froze** and are never re-scored (follow-up (b)):
   the freeze is what the field was told on the first tee and played off. `frozenParNotice(eventId)`
-  says so to the committee on Rounds & formats where a typed par was not the card's. Rounds not yet
+  says so to the committee on Rounds & formats where a typed par was not the card's. They are known by
+  a fact, not a date: `RoundHandicap.frozenPar` (migration A055) is the card par a freeze worked from,
+  written once with `frozen`, null on a round frozen before the column existed. Rounds not yet
   frozen take the card's par by themselves.
 - The tee editor starts a new set at the card's par and says, under the Par box, when a typed par
   disagrees (`teeParDisagrees`). It never refuses.

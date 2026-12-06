@@ -2105,6 +2105,8 @@ describe("tee policy, on every field size", () => {
  */
 describe("a Course Handicap is worked from the par of the card being scored, at every typed par, allowance and hole count", () => {
   const halfUp = (num: number, den: number) => Math.floor((2 * num + den) / (2 * den));
+  /** Rule 6.1b: a nine's index is half the 18-hole index, ROUNDED TO A TENTH (5.1c, .05 up), in tenths here. */
+  const halfIndex10 = (i10: number) => Math.floor((i10 + 1) / 2);
   const CARD_72 = new Array(18).fill(4);
   const CARD_71 = [4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4];
   const sumOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -2158,8 +2160,9 @@ describe("a Course Handicap is worked from the par of the card being scored, at 
     it(`card of ${P}, a nine: half the eighteen's Course Handicap, the par the card's halved`, () => {
       const map = courseHandicapMap(players, teeRatingsOf(tees), "equal", 9, "own", players);
       for (const p of players) {
-        // (I/2) x S/113 + CR/2 - P/2 = (Index x S/113 + CR - P) / 2: over 2260.
-        expect(map.get(p.id), `${p.set.name}, index ${p.i10 / 10}`).toBe(halfUp(numer(p), 2260));
+        // Rule 6.1b: (I9 x S/113) + CR/2 - P/2, I9 the half index rounded to a tenth, over 2260 in whole numbers.
+        const nine = 2 * halfIndex10(p.i10) * p.set.slope + 113 * (p.set.cr10 - 10 * P);
+        expect(map.get(p.id), `${p.set.name}, index ${p.i10 / 10}`).toBe(halfUp(nine, 2260));
       }
     });
 

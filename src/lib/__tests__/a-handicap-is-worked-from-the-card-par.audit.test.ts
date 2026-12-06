@@ -2,9 +2,8 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { loadEventState } from "../services/tournament";
-import { roundHandicapsFor } from "../services/round-handicap";
+import { roundHandicapsFor, freezeRoundHandicaps } from "../services/round-handicap";
 import { handicapsForRound, frozenParNotice } from "../services/handicaps";
-import { CARD_PAR_FROM } from "../domain/tee-par";
 
 /**
  * A COURSE HANDICAP IS WORKED FROM THE PAR OF THE CARD BEING SCORED, ON REAL ROWS (GP-1a, 6 Dec 2026).
@@ -16,8 +15,8 @@ import { CARD_PAR_FROM } from "../domain/tee-par";
  * numbers by the Golf Pro's route; the old code gave every one of these two strokes more (and 12.5 at
  * 95%, one).
  *
- * And the frozen round (the Golf Pro's follow-up (b)): a round frozen before `CARD_PAR_FROM` keeps the
- * figures it froze, and the committee is told; a round frozen since is not mentioned.
+ * And the frozen round (the Golf Pro's follow-up (b)): a round frozen by the old code (`frozenPar` null)
+ * keeps the figures it froze, and the committee is told; a round whose freeze wrote `frozenPar` is not.
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
@@ -40,6 +39,10 @@ type Who = keyof typeof FIELD;
 /** The numerator over 1130 of `Index x Slope/113 + CR - P`, P the card's par: in whole numbers. */
 const numer = (who: Who, par = CARD_PAR) => FIELD[who].i10 * FIELD[who].set.slope + 113 * (FIELD[who].set.cr10 - 10 * par);
 const halfUp = (num: number, den: number) => Math.floor((2 * num + den) / (2 * den));
+/** Rule 6.1b: a nine's index is half the 18-hole index ROUNDED TO A TENTH (5.1c, .05 up); tenths in, tenths out. */
+const halfIndex10 = (i10: number) => Math.floor((i10 + 1) / 2);
+/** A nine's numerator over 2260: (I9 x S/113 + CR/2 - P/2) in whole numbers. */
+const nineNumer = (who: Who, par = CARD_PAR) => 2 * halfIndex10(FIELD[who].i10) * FIELD[who].set.slope + 113 * (FIELD[who].set.cr10 - 10 * par);
 const byTheRules = (who: Who, pct: number) => halfUp(pct * numer(who), 113_000);
 
 const ids = { event: "", medal: "", ninety: "", nine: "", white: "", red: "" };
@@ -144,13 +147,13 @@ describe("a Course Handicap is worked from the card's par, by every reader of th
   it("a nine is half the eighteen's Course Handicap, off the card's par halved (36), on either nine", async () => {
     const state = (await loadEventState(ids.event))!;
     for (const who of Object.keys(FIELD) as Who[]) {
-      expect(state.strokeHandicapFor(player[who], ids.nine), who).toBe(halfUp(numer(who), 2260));
+      expect(state.strokeHandicapFor(player[who], ids.nine), who).toBe(halfUp(nineNumer(who), 2260));
     }
   });
 });
 
 describe("a round frozen off the typed par keeps it, and the committee is told (follow-up (b))", () => {
-  it("names the whites, typed 70 on a card of 72, for a round frozen before the change", async () => {
+  it("names the whites, typed 70 on a card of 72, for a round the old code froze (frozenPar null)", async () => {
     await prisma.roundHandicap.create({
       data: {
         eventId: ids.event,
@@ -160,7 +163,8 @@ describe("a round frozen off the typed par keeps it, and the committee is told (
         frozen: 4,
         frozenExact: 4.0088,
         frozenParStrokes: 0,
-        frozenAt: new Date(CARD_PAR_FROM.getTime() - 86_400_000),
+        // frozenPar left null: the old code did not write it.
+        frozenAt: new Date(),
       },
     });
     const notice = await frozenParNotice(ids.event);
@@ -171,11 +175,22 @@ describe("a round frozen off the typed par keeps it, and the committee is told (
     expect(state.strokeHandicapFor(player.low, ids.medal)).toBe(4);
   });
 
-  it("says nothing of a round frozen since", async () => {
+  it("says nothing of a round whose freeze recorded the card par (frozenPar 72)", async () => {
     await prisma.roundHandicap.updateMany({
       where: { eventId: ids.event },
-      data: { frozenAt: new Date(CARD_PAR_FROM.getTime() + 86_400_000) },
+      data: { frozenPar: CARD_PAR },
     });
+    expect(await frozenParNotice(ids.event)).toBeNull();
+  });
+});
+
+describe("the freeze writes frozenPar, and the notice says nothing of a round it froze", () => {
+  it("an eighteen and a nine both record the card's 72 (the eighteen's, before a nine halves it)", async () => {
+    for (const stageId of [ids.ninety, ids.nine]) {
+      expect(await freezeRoundHandicaps(ids.event, stageId), stageId).toBe(4);
+      const rows = await prisma.roundHandicap.findMany({ where: { eventId: ids.event, stageId } });
+      expect(rows.map((r) => r.frozenPar), stageId).toEqual([CARD_PAR, CARD_PAR, CARD_PAR, CARD_PAR]);
+    }
     expect(await frozenParNotice(ids.event)).toBeNull();
   });
 });
