@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { randomBytes } from "node:crypto";
 
 const session = { role: "admin", eventId: "", name: "zz-field-index admin", id: "zz-field-index" };
 vi.mock("@/lib/auth", () => ({
@@ -49,6 +50,7 @@ async function eventWith(orgId: string, name: string, status: string) {
       address: "",
       regDeadline: "",
       capacity: 40,
+      shareToken: randomBytes(10).toString("hex"),
     },
     select: { id: true },
   });
