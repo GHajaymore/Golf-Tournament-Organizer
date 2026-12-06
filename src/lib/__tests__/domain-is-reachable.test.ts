@@ -185,6 +185,8 @@ const KNOWN_DEAD: string[] = [
   // holds every control to exactly one part and one screen; the pages ask the booleans that answer it (`prizeTableHalf`,
   // `fieldGamesHome`). It is the audit of the answer, not a caller of it, so it stays here.
   "lib/domain/money-parts.ts:moneyScreenOf",
+  // S2 (6 Dec 2026): read by scripts/count-blank-par-cards.ts, the read-only count of stored cards with a blank par; no screen asks it.
+  "lib/domain/blank-par.ts:storedParsAreBlank",
   "lib/domain/attest.ts:enterableBy",
   "lib/domain/bracket.ts:pickQualifiers",
   "lib/domain/bracket.ts:splitBrackets",
