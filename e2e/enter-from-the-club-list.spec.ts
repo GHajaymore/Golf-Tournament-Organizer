@@ -208,6 +208,11 @@ test("a member takes the last place from their club's list, the next goes on the
     c = await card(mine);
     await expect(c, "the list does not say the tournament is full again").toContainText("Full — waiting list open");
 
+    // ── the promoted member opens it (`openTournament`): nothing on the board yet, so Open lands on Today ──
+    d = await card(theirs);
+    await d.getByRole("button", { name: /^Open/ }).click();
+    await expect(theirs, "pressing Open on an entered tournament did not take the member to their player home").toHaveURL(/\/me(\?.*)?$/, { timeout: 20_000 });
+
     expect(errors, "a screen threw").toEqual([]);
   } finally {
     await closeAll(first, other);

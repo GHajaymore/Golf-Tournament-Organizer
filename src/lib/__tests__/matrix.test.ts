@@ -101,9 +101,12 @@ import type { TeeSheet } from "@/lib/domain/tee-sheet";
 import { acrossRounds, handicapMoves, roundChangeAllowed, roundStepOf, teesFrozenWords, type RoundChangeAsk, type RoundChangeRound, type RoundStep, type RoundVerdict } from "@/lib/domain/round-change";
 import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
+import { defaultTeeFor } from "@/lib/domain/venue";
+import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/handicaps";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
+import { hasCourseData, resolveCourse, type EventCourseFields } from "@/lib/courses";
 
 /**
  * The combination sweep.
@@ -2172,6 +2175,44 @@ describe("a nine-hole round keeps the committee's tees when its nine changes, on
     // A set named with no course to be on is not stored.
     expect(teeAfterVenue({ courseId: "home", teeId: "blue" }, { courseId: null, teeId: "blue" })).toBeNull();
   });
+});
+
+describe("the default tee, with no tournament tee chosen, on every field size (WA-3)", () => {
+  // Position order (Open, Blue, Green) is NOT name order (Blue, Green, Open): the shape a directory import has.
+  const SETS = [
+    { id: "g", name: "Green", position: 2, courseRating: 69.4, slopeRating: 117, par: 70 },
+    { id: "b", name: "Blue", position: 1, courseRating: 72.1, slopeRating: 125, par: 72 },
+    { id: "o", name: "US Open", position: 0, courseRating: 76.5, slopeRating: 138, par: 70 },
+  ];
+  const card = { id: "c", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]" };
+  const views = teeViewsOf({ ...card, tees: SETS.map((t) => ({ ...t, gender: "men", pars: "[]", yards: "[]", strokeIndex: "[]" })) });
+  // Rules of Handicapping 6.1 in 1/1130ths of a stroke (index in tenths): (h x slope + (CR x 10 - par x 10) x 113) / 1130.
+  const exactOf = (h: number, t: { courseRating: number; slopeRating: number; par: number }) =>
+    (h * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113) / 1130;
+
+  for (const n of FIELD_SIZES) {
+    it(`${n}-player field: the tee the card names is the tee every player is priced off`, () => {
+      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, handicap: (i * 17 + 4) / 10 % 36, teeId: null, gender: null }));
+      const named = teeForPlay(views, {}, "c");
+      // The first set by position, whatever the names say, and the same through the bare resolver.
+      expect(views.find((t) => t.id === named)?.name).toBe("US Open");
+      expect(defaultTeeFor("c", views)?.id).toBe(named);
+      const m = roundCourseHandicaps({
+        tees: views,
+        players,
+        field: players,
+        flightTeeOf: new Map(),
+        stage: { courseId: "c" },
+        event: { defaultTeeId: null, courseId: "c", teePolicy: "own" },
+      });
+      const open = SETS[2];
+      for (const p of players) {
+        const h = Math.round(p.handicap * 10);
+        expect(m.exact(p.id)!, `${p.id} off ${p.handicap}`).toBeCloseTo(exactOf(h, open), 9);
+        if (n > 1 && h > 0) expect(exactOf(h, open)).not.toBeCloseTo(exactOf(h, SETS[1]), 3);
+      }
+    });
+  }
 });
 
 /**
@@ -4550,6 +4591,36 @@ describe("stroke allocation: every playing handicap on every valid card, and no 
   }
 });
 
+describe("a nine-hole card played as eighteen, at every playing handicap, on every shape of nine's index (S6)", () => {
+  // Rules of Handicapping, Appendix E, and the R&A / USGA stroke index guidance (Golf Pro, 6 Dec 2026): strokes are
+  // spread evenly across the two nines, odd indexes on one and even on the other — a hole whose nine-hole index is k
+  // is 2k - 1 on loop one and 2k on loop two. So the SAME hole on its two loops differs by at most one stroke, loop one
+  // never has fewer, and the loops hold ceil(H/2) and floor(H/2) of a playing handicap H (a plus figure too: plus 1
+  // gives its stroke back on loop two). The old `[k, k + 9]` put indexes 1-9 all on loop one: off 9, nine and none.
+  const nines: { label: string; strokeIndex: number[] }[] = [
+    { label: "index in hole order", strokeIndex: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+    { label: "index out of hole order", strokeIndex: [5, 9, 1, 3, 7, 8, 2, 4, 6] },
+    { label: "one half of an eighteen's numbers", strokeIndex: [2, 18, 10, 6, 14, 4, 16, 8, 12] },
+  ];
+  for (const nine of nines) {
+    it(`${nine.label}: the two loops split every playing handicap from plus 5 to 54 evenly, hole by hole`, () => {
+      const card = cardForStage({ name: "zz-s6", pars: new Array(9).fill(4), yards: [], strokeIndex: nine.strokeIndex }, { holes: 18, nine: "full" });
+      expect([...card.strokeIndex].sort((a, b) => a - b)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+      for (let ph = -5; ph <= 54; ph += 1) {
+        const dealt = card.strokeIndex.map((si) => holeStrokesReceived(ph, si, 18));
+        const one = dealt.slice(0, 9);
+        const two = dealt.slice(9, 18);
+        expect(one.reduce((a, b) => a + b, 0), `PH ${ph}, loop one`).toBe(Math.ceil(ph / 2) || 0);
+        expect(two.reduce((a, b) => a + b, 0), `PH ${ph}, loop two`).toBe(Math.floor(ph / 2));
+        for (let h = 0; h < 9; h += 1) {
+          expect(one[h] - two[h], `PH ${ph}, hole ${h + 1}`).toBeGreaterThanOrEqual(0);
+          expect(one[h] - two[h], `PH ${ph}, hole ${h + 1}`).toBeLessThanOrEqual(1);
+        }
+      }
+    });
+  }
+});
+
 describe("stroke allocation through cardForStage: a missing index is never invented by the nine narrowing", () => {
   // A card with no index (all zeros) on every round shape: 18 holes, either nine of an 18-hole card, and a nine-hole
   // card played as 18. By the Rules (6.2) a stroke goes on a hole by its stroke index; no index, no strokes.
@@ -4572,4 +4643,99 @@ describe("stroke allocation through cardForStage: a missing index is never inven
       }
     });
   }
+});
+
+describe("nine-hole rounds: the half index is rounded to a tenth before the slope (Rule 6.1b)", () => {
+  // Rules of Handicapping 6.1b: over nine holes the Course Handicap is (Handicap Index / 2, rounded to the nearest
+  // tenth) x Slope / 113 + (9-hole rating - 9-hole par), rounded to a whole number as the final step (6.2a). Worked in
+  // whole numbers: an index is t tenths; its half is t / 2 when t is even and (t + 1) / 2 when odd (.05 towards the
+  // larger number, as 5.1c rounds a plus figure); the course handicap is then an exact count of 2,260ths of a stroke.
+  // Only an ODD-tenth index can tell this from a plain half, so the sweep walks odd tenths only, and the Golf Pro's
+  // four rulings (6 Dec 2026, C2) are pinned by name: each is a stroke below the Rule with the half left unrounded.
+  const nineRule = (t: number, tee: { courseRating: number; slopeRating: number; par: number }, pct: number) => {
+    const half = t % 2 === 0 ? t / 2 : (t + 1) / 2;
+    const n = (2 * half * tee.slopeRating + (Math.round(tee.courseRating * 10) - 10 * tee.par) * 113) * pct;
+    return Math.floor((2 * n + 226_000) / 452_000);
+  };
+  const SETS = {
+    short: { courseRating: 69.4, slopeRating: 124, par: 72 },
+    standard: { courseRating: 71.0, slopeRating: 113, par: 72 },
+  };
+  const ninePlays = (index: number, set: keyof typeof SETS, pct: number) => {
+    const tees = new Map([["t", { ...SETS[set], courseId: "c" }]]);
+    const map = courseHandicapMap([{ id: "p", handicap: index, flightTeeId: null }], tees, "t", 9, "one");
+    return playingHandicapFrom(map.exact("p")!, pct);
+  };
+
+  it("the four rulings: 10.5 plays 5, 9.9 plays 5, 12.5 at 95% plays 6, plus 2.1 plays plus 1", () => {
+    expect(ninePlays(10.5, "short", 100)).toBe(5);
+    expect(ninePlays(9.9, "standard", 100)).toBe(5);
+    expect(ninePlays(12.5, "standard", 95)).toBe(6);
+    expect(ninePlays(-2.1, "standard", 100)).toBe(-1);
+  });
+
+  for (const set of Object.keys(SETS) as (keyof typeof SETS)[]) {
+    for (const pct of [100, 95]) {
+      it(`${set} tees at ${pct}%: every odd-tenth index from plus 4.9 to 53.9 plays what the Rule says`, () => {
+        const wrong: string[] = [];
+        for (let t = -49; t <= 539; t += 2) {
+          const got = ninePlays(t / 10, set, pct);
+          const want = nineRule(t, SETS[set], pct);
+          if (got !== want) wrong.push(`${t / 10}: ${got}, Rule ${want}`);
+        }
+        expect(wrong.slice(0, 10)).toEqual([]);
+      });
+    }
+  }
+});
+
+describe("a course the entry gate calls a card is a card the scorer reads (C2, F-1463-1)", () => {
+  // By the Rules, a card for scoring is a par for every hole AND a stroke index for every hole: par alone gives a gross
+  // total and nothing to allocate strokes on (Rules of Handicapping 6.2). Worked here by an oracle that does not call
+  // the code: a card is two JSON lists of 9 or 18 numbers, and the entry screen may say "known" only when one exists.
+  const full18 = (n: number) => JSON.stringify(Array.from({ length: 18 }, (_, i) => i + n));
+  const parsOnly = { pars: JSON.stringify(new Array(18).fill(4)), strokeIndex: "", yards: "" };
+  const fullCard = { pars: JSON.stringify(new Array(18).fill(4)), strokeIndex: full18(1), yards: "" };
+  const nothing = { pars: "", strokeIndex: "", yards: "" };
+  const indexOnly = { pars: "", strokeIndex: full18(1), yards: "" };
+  const refs = { none: null, fullCard, parsOnly, nothing, indexOnly };
+  const customs = {
+    full: { customPars: fullCard.pars, customStrokeIndex: fullCard.strokeIndex },
+    parsOnly: { customPars: parsOnly.pars, customStrokeIndex: "" },
+    empty: { customPars: "", customStrokeIndex: "" },
+  };
+  const holesOf = (json: string) => {
+    try {
+      const a = JSON.parse(json);
+      return Array.isArray(a) && (a.length === 9 || a.length === 18) ? a.length : 0;
+    } catch {
+      return 0;
+    }
+  };
+  let cells = 0;
+  for (const [refName, ref] of Object.entries(refs)) {
+    for (const [cName, custom] of Object.entries(customs)) {
+      it(`courseRef ${refName}, own card ${cName}: "known" only when a full card exists, and then it scores on real pars`, () => {
+        cells += 1;
+        const event = {
+          course: "zz-cell",
+          city: "",
+          customYards: "",
+          ...custom,
+          courseRef: ref ? { id: "zz", name: "zz-ref", city: "", ...ref } : null,
+        } as unknown as EventCourseFields;
+        const refCard = !!ref && holesOf(ref.pars) > 0 && holesOf(ref.strokeIndex) > 0;
+        const ownCard = holesOf(custom.customPars) > 0 && holesOf(custom.customStrokeIndex) > 0;
+        const known = hasCourseData(event);
+        expect(known).toBe(refCard || ownCard);
+        const course = resolveCourse(event);
+        // The gate and the scorer agree: never "known" with par 0 / stroke index 18 behind it, never "unknown" with a card.
+        expect(course.pars.length > 0 && course.strokeIndex.length === course.pars.length).toBe(known);
+      });
+    }
+  }
+  it("CONTROL: the cell reaches the pars-only courseRef that used to say yes and every combination", () => {
+    expect(Object.keys(refs).length * Object.keys(customs).length).toBe(15);
+    expect(cells).toBe(15);
+  });
 });

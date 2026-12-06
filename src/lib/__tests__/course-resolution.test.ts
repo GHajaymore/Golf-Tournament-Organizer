@@ -168,15 +168,21 @@ describe("an eighteen-hole round on a nine-hole card", () => {
     expect(total).toBe(10);
   });
 
-  it("gives the second lap of a hole the same difficulty order, nine later", () => {
-    // The standard doubled-nine allocation: the hardest hole is SI 1 the first
-    // time round and SI 10 the second.
+  it("gives a hole odd on the first lap and even on the second (S6)", () => {
+    // CHANGED, deliberately (S6, 6 Dec 2026). This used to expect the second
+    // lap to be the first plus nine — SI 1 then SI 10 — and that expectation
+    // was the bug: indexes 1-9 all sat on the first lap, so a player off 9 took
+    // nine strokes on holes 1-9 and none on 10-18. The guidance (Appendix E;
+    // the Golf Pro's ruling) spreads them: nine-hole index k is 2k - 1 the
+    // first time round and 2k the second. Worked examples:
+    // `nine-played-twice.test.ts`.
     const card = cardForStage(nineHole, { holes: 18, nine: "full" });
     expect([...card.strokeIndex].sort((a, b) => a - b)).toEqual(
       Array.from({ length: 18 }, (_, i) => i + 1),
     );
     for (let h = 0; h < 9; h += 1) {
-      expect(card.strokeIndex[h + 9]).toBe(card.strokeIndex[h] + 9);
+      expect(card.strokeIndex[h]).toBe(2 * nineHole.strokeIndex[h] - 1);
+      expect(card.strokeIndex[h + 9]).toBe(2 * nineHole.strokeIndex[h]);
     }
   });
 
