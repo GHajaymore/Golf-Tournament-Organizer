@@ -157,7 +157,12 @@ async function playPageAs(who: string): Promise<string> {
   return renderToStaticMarkup(await PlayPage({ searchParams: Promise.resolve({}) }));
 }
 
-const decode = (s: string) => s.replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"');
+// `&amp;` is decoded LAST: first, "&amp;quot;" (the text `&quot;`) would become `"`.
+const decode = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+it("decodes `&amp;` last, so escaped entity text is not decoded twice", () => {
+  expect(decode("a &amp;quot;b&amp;quot; &amp; c &quot;d&quot;")).toBe('a &quot;b&quot; & c "d"');
+});
 
 /** Hole 1's answers, in the order the card draws them: what each says, and what pressing it records. */
 function holeOneAnswers(html: string): Array<{ says: string; records: string }> {
