@@ -438,6 +438,8 @@ export const FULL_ONLY = [
   "e2e/match-results.spec.ts",
   // A member scores from the cart sign signed out, with or without an email on the list (J39/J40: the guest link must not change it).
   "e2e/members-still-score-from-the-qr.spec.ts",
+  // A player's /me/money shows a decided Nassau front nine live ("settled so far", one stake) while the back and overall are open (money: shared ground).
+  "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
