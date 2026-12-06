@@ -104,7 +104,7 @@ const stopsOf = async (page: Page) => {
 /** What the four surfaces say now. Waits for the page to have drawn first, so an absence is an absence. */
 async function read(page: Page, eventName: string): Promise<Read> {
   await page.goto("/dashboard?stepper=1&build=1");
-  const track = page.getByRole("region", { name: "Where this tournament is" });
+  const track = page.getByRole("region", { name: "Where this tournament is NOT" });
   await expect(track, "the track is not drawn").toBeVisible();
   await expect(page.getByRole("region", { name: "What's next" }).or(page.getByRole("heading", { level: 1 })).first()).toBeVisible();
 
