@@ -4573,3 +4573,47 @@ describe("stroke allocation through cardForStage: a missing index is never inven
     });
   }
 });
+
+describe("nine-hole rounds: the half index is rounded to a tenth before the slope (Rule 6.1b)", () => {
+  // Rules of Handicapping 6.1b: over nine holes the Course Handicap is (Handicap Index / 2, rounded to the nearest
+  // tenth) x Slope / 113 + (9-hole rating - 9-hole par), rounded to a whole number as the final step (6.2a). Worked in
+  // whole numbers: an index is t tenths; its half is t / 2 when t is even and (t + 1) / 2 when odd (.05 towards the
+  // larger number, as 5.1c rounds a plus figure); the course handicap is then an exact count of 2,260ths of a stroke.
+  // Only an ODD-tenth index can tell this from a plain half, so the sweep walks odd tenths only, and the Golf Pro's
+  // four rulings (6 Dec 2026, C2) are pinned by name: each is a stroke below the Rule with the half left unrounded.
+  const nineRule = (t: number, tee: { courseRating: number; slopeRating: number; par: number }, pct: number) => {
+    const half = t % 2 === 0 ? t / 2 : (t + 1) / 2;
+    const n = (2 * half * tee.slopeRating + (Math.round(tee.courseRating * 10) - 10 * tee.par) * 113) * pct;
+    return Math.floor((2 * n + 226_000) / 452_000);
+  };
+  const SETS = {
+    short: { courseRating: 69.4, slopeRating: 124, par: 72 },
+    standard: { courseRating: 71.0, slopeRating: 113, par: 72 },
+  };
+  const ninePlays = (index: number, set: keyof typeof SETS, pct: number) => {
+    const tees = new Map([["t", { ...SETS[set], courseId: "c" }]]);
+    const map = courseHandicapMap([{ id: "p", handicap: index, flightTeeId: null }], tees, "t", 9, "one");
+    return playingHandicapFrom(map.exact("p")!, pct);
+  };
+
+  it("the four rulings: 10.5 plays 5, 9.9 plays 5, 12.5 at 95% plays 6, plus 2.1 plays plus 1", () => {
+    expect(ninePlays(10.5, "short", 100)).toBe(5);
+    expect(ninePlays(9.9, "standard", 100)).toBe(5);
+    expect(ninePlays(12.5, "standard", 95)).toBe(6);
+    expect(ninePlays(-2.1, "standard", 100)).toBe(-1);
+  });
+
+  for (const set of Object.keys(SETS) as (keyof typeof SETS)[]) {
+    for (const pct of [100, 95]) {
+      it(`${set} tees at ${pct}%: every odd-tenth index from plus 4.9 to 53.9 plays what the Rule says`, () => {
+        const wrong: string[] = [];
+        for (let t = -49; t <= 539; t += 2) {
+          const got = ninePlays(t / 10, set, pct);
+          const want = nineRule(t, SETS[set], pct);
+          if (got !== want) wrong.push(`${t / 10}: ${got}, Rule ${want}`);
+        }
+        expect(wrong.slice(0, 10)).toEqual([]);
+      });
+    }
+  }
+});
