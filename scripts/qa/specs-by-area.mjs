@@ -529,6 +529,8 @@ export const FULL_ONLY = [
   "e2e/tournament-access.spec.ts",
   "e2e/tournaments-copied-switched-deleted.spec.ts",
   "e2e/typed-before-load.spec.ts",
+  // A league night part-played: the week sheet ranks on par for the holes each card has played (6 Dec 2026).
+  "e2e/week-night-in-play-ranks-on-holes-played.spec.ts",
   "e2e/week-sheet-after-the-cut.spec.ts",
   "e2e/weekly-sign-up.spec.ts",
   "e2e/weight.spec.ts",
