@@ -122,3 +122,17 @@ export function playSkins(
 
   return { holes: results, standings, unclaimed: carry };
 }
+
+/**
+ * IS THE ROUND CLOSED, for skins: the committee closed it (`Stage.closedAt`) or
+ * the event completed. The ONE answer the pot (`skinsPotFor`) and the live
+ * board (`skinsBoard`) both ask, so they say the same thing about a blank
+ * hole and a third reader cannot forget it. Closed: pass `settled: true` to
+ * `playSkins`. Open: a blank is "not yet" and the pot stays provisional.
+ */
+export function skinsRoundClosed(
+  stage: { closedAt: Date | string | null },
+  event: { status: string },
+): boolean {
+  return stage.closedAt != null || event.status === "completed";
+}

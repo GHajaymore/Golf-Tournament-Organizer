@@ -33,6 +33,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { moneyFor } = await import("@/lib/services/expenses");
 const { skinsPotFor } = await import("@/lib/services/skins-pot");
+const { skinsBoard } = await import("@/lib/services/points-standings");
+const SI = Array.from({ length: 18 }, (_, i) => i + 1);
 
 let eventId = "";
 let stageId = "";
@@ -161,5 +163,29 @@ describe("a Stableford pick-up", () => {
     await card("dot", round({ 1: 8 }));
     const view = await skinsPotFor(eventId, stageId, false, "full", "");
     expect(view?.holes.find((h) => h.hole === 1)?.playerId).toBe(id.ann);
+  });
+});
+
+describe("the live board and the pot say the same thing", () => {
+  const winnerOf2 = (o: { holes: { hole: number; playerId: string | null }[] }) => o.holes.find((h) => h.hole === 2)?.playerId ?? null;
+
+  it("on a closed round the lone finisher's hole is won on the board AND paid by the pot", async () => {
+    await aMedalWithPickUps();
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    const board = await skinsBoard(eventId, stageId, 18, false, SI);
+    expect(winnerOf2(board.outcome), "the board shows Ann winning hole 2").toBe(id.ann);
+    expect(board.outcome.standings.find((s) => s.playerId === id.ann)?.skins).toBe(2);
+    const view = await skinsPotFor(eventId, stageId, false, "full", "");
+    expect(winnerOf2(view!)).toBe(id.ann);
+    expect((await moneyFor(eventId, email("ann"))).gamesCents).toBe(3000);
+  });
+
+  it("on an open round neither shows hole 2 as won", async () => {
+    await aMedalWithPickUps();
+    const board = await skinsBoard(eventId, stageId, 18, false, SI);
+    expect(winnerOf2(board.outcome)).toBeNull();
+    const view = await skinsPotFor(eventId, stageId, false, "full", "");
+    expect(winnerOf2(view!)).toBeNull();
+    expect(view?.result?.provisional).toBe(true);
   });
 });

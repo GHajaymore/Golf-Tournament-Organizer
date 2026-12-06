@@ -4,7 +4,7 @@ import { playedOnBy } from "./courses";
 import { roundHandicapRows } from "./round-handicap";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER } from "./handicaps";
 import { prisma } from "../db";
-import { playSkins } from "../domain/skins";
+import { playSkins, skinsRoundClosed } from "../domain/skins";
 import { rankStrokeIndex, holeStrokesReceived } from "../domain/stroke";
 import { holesPlayed } from "../domain/handicap";
 import { playingHandicapInRound } from "../round-allowance";
@@ -495,7 +495,7 @@ export async function skinsPotFor(
    * score (a pick-up or no return) and the pot may settle; while it is open a
    * blank is "not yet" and the pot stays provisional.
    */
-  const roundClosed = stage.closedAt != null || event.status === "completed";
+  const roundClosed = skinsRoundClosed(stage, event);
 
   const playingOff = (p: (typeof inPot)[number]): number =>
     playingHandicapInRound(stage, round.get(p.id), {
