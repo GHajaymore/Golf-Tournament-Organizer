@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { useId, useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { saveTee, deleteTee } from "@/app/actions/courses";
@@ -230,7 +231,7 @@ export function TeeEditor({
           which is a few strokes out on most courses, and further out the harder the course plays.
         </MoreInfo>
       ) : (
-        <div className="table-scroll">
+        <TableScroll label="Tees and ratings">
           <table className="table" style={{ fontSize: 13 }}>
             <thead>
               <tr>
@@ -337,7 +338,7 @@ export function TeeEditor({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
 
       {unrated.length > 0 && (

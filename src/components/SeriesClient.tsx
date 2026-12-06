@@ -1,4 +1,5 @@
 "use client";
+import { TableScroll } from "@/components/TableScroll";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -383,7 +384,7 @@ export function SeriesClient({
             No finished rounds yet. The table fills in as tournaments in this season are completed.
           </p>
         ) : (
-          <div className="table-scroll">
+          <TableScroll label="Season standings">
             <table className="table" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
@@ -487,7 +488,7 @@ export function SeriesClient({
                 {active.minEvents} round{active.minEvents === 1 ? "" : "s"} played.
               </p>
             )}
-          </div>
+          </TableScroll>
         )}
       </div>
     </div>

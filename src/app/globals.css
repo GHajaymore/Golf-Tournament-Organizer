@@ -556,6 +556,12 @@ body {
 .table-scroll {
   overflow-x: auto;
 }
+/* Reached by keyboard (`TableScroll`, B187): a ring from the accent token, which
+   both grounds define, drawn inside the box so the scroll clip cannot cut it. */
+.table-scroll:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
 
 /*
  * A page-level two column layout: the work on one side, a panel on the other.

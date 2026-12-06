@@ -1,3 +1,4 @@
+import { TableScroll } from "@/components/TableScroll";
 import { MoreInfo } from "./MoreInfo";
 import type { AttendanceReport as Report } from "@/lib/services/attendance-report";
 
@@ -72,7 +73,7 @@ export function AttendanceReport({ report }: { report: Report }) {
         )}
       </div>
 
-      <div className="table-scroll">
+      <TableScroll label="Attendance by round">
         <table className="table" style={{ fontSize: 13 }}>
           <thead>
             <tr>
@@ -170,7 +171,7 @@ export function AttendanceReport({ report }: { report: Report }) {
             </tr>
           </tbody>
         </table>
-      </div>
+      </TableScroll>
 
       {/* The key the grid is read with — an instruction, so it stays on
           screen, at reading size (2026-10-05). */}
