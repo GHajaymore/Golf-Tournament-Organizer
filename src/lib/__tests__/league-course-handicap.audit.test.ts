@@ -120,12 +120,13 @@ beforeAll(async () => {
   const carrier = await prisma.group.create({ data: { eventId, name: `${TAG} fixtures`, position: 2, isCarrier: true }, select: { id: true } });
   clubBId = clubB.id;
 
-  // Side A: two scratch players. Side B: one scratch and one 10-index — the one
-  // the slope conversion moves (index 10 -> Course Handicap 12). Everyone plays
+  // Side A: two scratch players. Side B: one scratch and one 6-index — the one
+  // the slope conversion moves (index 6 -> Course Handicap 8 at slope 155). Kept under ten strokes so
+  // the match is never closed out (10 holes up on the 10th) and the count can still move. Everyone plays
   // a flat 4, so the match turns entirely on who receives a stroke where.
   const sideSpecs = [
     { club: clubA.id, tag: "A", players: [0, 0] },
-    { club: clubB.id, tag: "B", players: [0, 10] },
+    { club: clubB.id, tag: "B", players: [0, 6] },
   ];
   const sideId: string[] = [];
   for (const spec of sideSpecs) {
@@ -187,9 +188,9 @@ describe("a league four-ball is scored off the Course Handicap", () => {
       return m.clubBId === clubBId ? m.pointsB : m.pointsA;
     };
 
-    // Slope 155: the 10-index player's Course Handicap is round(10 x 155/113) =
-    // 14 — four strokes more than his raw index would give, so those strokes
-    // reach four more holes and flip them.
+    // Slope 155: the 6-index player's Course Handicap is round(6 x 155/113) =
+    // round(8.23) = 8 — two strokes more than his raw index would give, so those
+    // strokes reach two more holes and flip them: B wins holes 1-8.
     const rated = await holesForB();
 
     // Flatten the slope to 113 and the rating to par: a Course Handicap then
@@ -205,6 +206,8 @@ describe("a league four-ball is scored off the Course Handicap", () => {
     // Reverting the fix (scoring off Player.handicap) makes these equal and
     // turns this red.
     expect(rated, "holes won under a rated tee vs a neutral one").not.toBe(neutral);
+    // Worked by hand: 8 holes on the rated tee, 6 (the index itself) on the neutral one.
+    expect([rated, neutral]).toEqual([8, 6]);
   });
 });
 
