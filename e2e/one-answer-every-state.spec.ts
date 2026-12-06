@@ -53,18 +53,22 @@ const KNOWN_RED_UNTIL = "2026-12-20";
 
 const ZONE = process.env.E2E_TZ || "America/New_York";
 
-type JobKey = "entries" | "draw" | "publish" | "wait" | "score" | "close" | "final" | "award" | "none";
+type JobKey = "entries" | "strokes" | "settle" | "guests" | "lineup" | "draw" | "publish" | "wait" | "score" | "close" | "final" | "award" | "none";
 
 /** Words to a job, most specific first. The ONE table every surface goes through. COUPLING: it must equal `ACT_WORDS` of `event-next.ts` once S1 merges (a unit test then checks each act word maps to its key). */
 const JOBS: Array<{ key: JobKey; re: RegExp }> = [
   { key: "final", re: /Make results final/i },
   { key: "award", re: /Award prizes|Winners (&|and) money/i },
-  { key: "close", re: /Close Round \d|Close the round/i },
+  { key: "close", re: /Close (Round|Week|Session) \d+|Close the round/i }, // `ACT_WORDS.closeRound(label)`: the machine's own label, so a league reads Week, a cup Session
   { key: "score", re: /score entry|Enter scores|\d+ of \d+ cards in/i },
   { key: "publish", re: /Publish to players|Launch/i },
   { key: "draw", re: /tee sheet|tee times|\bdraw\b/i },
+  { key: "strokes", re: /Give strokes|needs? strokes/i },
+  { key: "settle", re: /Settle it|disputed/i },
+  { key: "guests", re: /Check in guests/i },
+  { key: "lineup", re: /lineup/i },
   { key: "entries", re: /entries|registration/i },
-  { key: "wait", re: /tees off|Upcoming|nothing to do until|nothing is waiting/i },
+  { key: "wait", re: /tees off|Upcoming|nothing to do until|nothing is waiting|is being played/i },
 ];
 
 function jobOf(text: string): JobKey | null {
