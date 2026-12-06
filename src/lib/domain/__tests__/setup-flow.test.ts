@@ -148,6 +148,17 @@ describe("what counts as done", () => {
     expect(flowOf({ dated: true, venued: true }).steps[0].done).toBe(false);
   });
 
+  it("is not done while a round owes a course (WA-9), and says so", () => {
+    const owes = flowOf({ named: true, dated: true, missingCards: [{ label: "Round 1", course: "" }] });
+    expect(owes.steps[0].done).toBe(false);
+    expect(owes.steps[0].missing).toBe("Add the course it is played on.");
+    // Controls: an open-course event (no missing card) is done, and a round whose
+    // course is chosen but whose card is missing is the Rounds step's business.
+    expect(flowOf({ named: true, dated: true, missingCards: [] }).steps[0].done).toBe(true);
+    expect(flowOf({ named: true, dated: true }).steps[0].done).toBe(true);
+    expect(flowOf({ named: true, dated: true, missingCards: [{ label: "Round 1", course: "zz-Links" }] }).steps[0].done).toBe(true);
+  });
+
   it("needs flights AND a schedule, not just flights", () => {
     // The one that would pass on shape alone. Generating produces both, but
     // flights built and then left is a tournament with groups, no fixtures,

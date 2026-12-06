@@ -339,6 +339,15 @@ export interface SetupFlow {
   launched: boolean;
 }
 
+/**
+ * A round that owes a course (a missing card with no course name) — the same
+ * fact the launch gate holds and the WHERE section calls "Required before
+ * launch", so the Details step is not "Done" while it is true.
+ */
+function roundOwesCourse(f: SetupFacts): boolean {
+  return (f.missingCards ?? []).some((c) => !c.course);
+}
+
 /** The order, and the test for each step. Labels arrive from the nav. */
 const STEPS: ReadonlyArray<{
   key: string;
@@ -353,7 +362,12 @@ const STEPS: ReadonlyArray<{
     key: "event",
     href: "/event",
     question: "What is this tournament, and where or when?",
-    missing: (f) => (!f.named ? "It still needs a name." : "Say where it is played, or what day."),
+    missing: (f) =>
+      !f.named
+        ? "It still needs a name."
+        : f.dated || f.venued
+          ? "Add the course it is played on."
+          : "Say where it is played, or what day.",
     /**
      * A name, and EITHER a date OR a venue — not both.
      *
@@ -368,7 +382,7 @@ const STEPS: ReadonlyArray<{
      * neither is a name and nothing else, and there is nothing downstream that
      * can be decided about it.
      */
-    done: (f) => f.named && (f.dated || f.venued),
+    done: (f) => f.named && (f.dated || f.venued) && !roundOwesCourse(f),
   },
   {
     key: "stages",
