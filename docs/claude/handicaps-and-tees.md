@@ -41,6 +41,10 @@ wrong, printed 14 where the Rule gives 13.
 - **`wholeStrokes()` is the only rounding.** 33.9 off an 85 slope is 25.5 exactly and arrives as
   25.499999999999996, which a bare `Math.round` calls 25.
 
+- **Rounded ONCE; the only earlier rounding is the Rule's own, the nine-hole half index to a tenth (6.1b)**:
+  `indexForHoles` halves an eighteen-hole index for nine holes and rounds it to the nearest tenth, .05 to the
+  larger number (10.5 is 5.3, plus 2.1 is plus 1.0), before the slope; until 6 Dec 2026 it did not, "on purpose".
+
 **Why eleven thousand green tests could not see it, three ways:**
 
 - **Nearly every fixture hands the engine a WHOLE-number handicap**, where rounding first and
