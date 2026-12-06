@@ -46,6 +46,12 @@ model User {
    */
   sessionsValidFrom DateTime?
   /**
+   * "Know another club?" (Ajay, 2026-12-06): when this person pressed Dismiss on the one-time card an organizer
+   * sees after an event is completed. Per PERSON, so it never comes back on another event or another device.
+   * Null: not yet dismissed. Read by `domain/know-another-club.ts`.
+   */
+  knowAnotherClubDismissedAt DateTime?
+  /**
    * When this person proved they read this address's mail (2026-10-21): a
    * six-digit code typed back (`EmailCode`), or a password reset finished from
    * its emailed link. NULL is nobody's proof, and `createSession` makes no
