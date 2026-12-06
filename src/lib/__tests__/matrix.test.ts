@@ -101,9 +101,12 @@ import type { TeeSheet } from "@/lib/domain/tee-sheet";
 import { acrossRounds, handicapMoves, roundChangeAllowed, roundStepOf, teesFrozenWords, type RoundChangeAsk, type RoundChangeRound, type RoundStep, type RoundVerdict } from "@/lib/domain/round-change";
 import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
+import { defaultTeeFor } from "@/lib/domain/venue";
+import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/handicaps";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
+import { hasCourseData, resolveCourse, type EventCourseFields } from "@/lib/courses";
 
 /**
  * The combination sweep.
@@ -2172,6 +2175,44 @@ describe("a nine-hole round keeps the committee's tees when its nine changes, on
     // A set named with no course to be on is not stored.
     expect(teeAfterVenue({ courseId: "home", teeId: "blue" }, { courseId: null, teeId: "blue" })).toBeNull();
   });
+});
+
+describe("the default tee, with no tournament tee chosen, on every field size (WA-3)", () => {
+  // Position order (Open, Blue, Green) is NOT name order (Blue, Green, Open): the shape a directory import has.
+  const SETS = [
+    { id: "g", name: "Green", position: 2, courseRating: 69.4, slopeRating: 117, par: 70 },
+    { id: "b", name: "Blue", position: 1, courseRating: 72.1, slopeRating: 125, par: 72 },
+    { id: "o", name: "US Open", position: 0, courseRating: 76.5, slopeRating: 138, par: 70 },
+  ];
+  const card = { id: "c", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]" };
+  const views = teeViewsOf({ ...card, tees: SETS.map((t) => ({ ...t, gender: "men", pars: "[]", yards: "[]", strokeIndex: "[]" })) });
+  // Rules of Handicapping 6.1 in 1/1130ths of a stroke (index in tenths): (h x slope + (CR x 10 - par x 10) x 113) / 1130.
+  const exactOf = (h: number, t: { courseRating: number; slopeRating: number; par: number }) =>
+    (h * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113) / 1130;
+
+  for (const n of FIELD_SIZES) {
+    it(`${n}-player field: the tee the card names is the tee every player is priced off`, () => {
+      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, handicap: (i * 17 + 4) / 10 % 36, teeId: null, gender: null }));
+      const named = teeForPlay(views, {}, "c");
+      // The first set by position, whatever the names say, and the same through the bare resolver.
+      expect(views.find((t) => t.id === named)?.name).toBe("US Open");
+      expect(defaultTeeFor("c", views)?.id).toBe(named);
+      const m = roundCourseHandicaps({
+        tees: views,
+        players,
+        field: players,
+        flightTeeOf: new Map(),
+        stage: { courseId: "c" },
+        event: { defaultTeeId: null, courseId: "c", teePolicy: "own" },
+      });
+      const open = SETS[2];
+      for (const p of players) {
+        const h = Math.round(p.handicap * 10);
+        expect(m.exact(p.id)!, `${p.id} off ${p.handicap}`).toBeCloseTo(exactOf(h, open), 9);
+        if (n > 1 && h > 0) expect(exactOf(h, open)).not.toBeCloseTo(exactOf(h, SETS[1]), 3);
+      }
+    });
+  }
 });
 
 /**
@@ -4602,4 +4643,55 @@ describe("stroke allocation through cardForStage: a missing index is never inven
       }
     });
   }
+});
+
+describe("a course the entry gate calls a card is a card the scorer reads (C2, F-1463-1)", () => {
+  // By the Rules, a card for scoring is a par for every hole AND a stroke index for every hole: par alone gives a gross
+  // total and nothing to allocate strokes on (Rules of Handicapping 6.2). Worked here by an oracle that does not call
+  // the code: a card is two JSON lists of 9 or 18 numbers, and the entry screen may say "known" only when one exists.
+  const full18 = (n: number) => JSON.stringify(Array.from({ length: 18 }, (_, i) => i + n));
+  const parsOnly = { pars: JSON.stringify(new Array(18).fill(4)), strokeIndex: "", yards: "" };
+  const fullCard = { pars: JSON.stringify(new Array(18).fill(4)), strokeIndex: full18(1), yards: "" };
+  const nothing = { pars: "", strokeIndex: "", yards: "" };
+  const indexOnly = { pars: "", strokeIndex: full18(1), yards: "" };
+  const refs = { none: null, fullCard, parsOnly, nothing, indexOnly };
+  const customs = {
+    full: { customPars: fullCard.pars, customStrokeIndex: fullCard.strokeIndex },
+    parsOnly: { customPars: parsOnly.pars, customStrokeIndex: "" },
+    empty: { customPars: "", customStrokeIndex: "" },
+  };
+  const holesOf = (json: string) => {
+    try {
+      const a = JSON.parse(json);
+      return Array.isArray(a) && (a.length === 9 || a.length === 18) ? a.length : 0;
+    } catch {
+      return 0;
+    }
+  };
+  let cells = 0;
+  for (const [refName, ref] of Object.entries(refs)) {
+    for (const [cName, custom] of Object.entries(customs)) {
+      it(`courseRef ${refName}, own card ${cName}: "known" only when a full card exists, and then it scores on real pars`, () => {
+        cells += 1;
+        const event = {
+          course: "zz-cell",
+          city: "",
+          customYards: "",
+          ...custom,
+          courseRef: ref ? { id: "zz", name: "zz-ref", city: "", ...ref } : null,
+        } as unknown as EventCourseFields;
+        const refCard = !!ref && holesOf(ref.pars) > 0 && holesOf(ref.strokeIndex) > 0;
+        const ownCard = holesOf(custom.customPars) > 0 && holesOf(custom.customStrokeIndex) > 0;
+        const known = hasCourseData(event);
+        expect(known).toBe(refCard || ownCard);
+        const course = resolveCourse(event);
+        // The gate and the scorer agree: never "known" with par 0 / stroke index 18 behind it, never "unknown" with a card.
+        expect(course.pars.length > 0 && course.strokeIndex.length === course.pars.length).toBe(known);
+      });
+    }
+  }
+  it("CONTROL: the cell reaches the pars-only courseRef that used to say yes and every combination", () => {
+    expect(Object.keys(refs).length * Object.keys(customs).length).toBe(15);
+    expect(cells).toBe(15);
+  });
 });
