@@ -13,7 +13,9 @@ Priced per **organization** — players are free forever, by rule.
 |---|---|---|---|---|
 | **Free** | $0 | — | 1 active tournament, 1 organizer | no |
 | **Society** | $12 | $120 | unlimited tournaments, 3 organizers | no |
-| **Club** | $29 | $290 | unlimited tournaments, 10 organizers | yes |
+| **Club** | $29 | $290 | unlimited tournaments, 10 organizers | no (Albatross only, since 6 Dec 2026) |
+
+The club's own look (name, logo, colours) is a separate key, `clubBranding`: off on Free (Par shows TourneyHQ's logo and colours, nothing of the club), on from Society (Birdie) up; clubs that predate the free terms keep it. A stored logo is hidden, never deleted.
 
 Definitions live in `src/lib/plans.ts` (`PLANS`). The season table, all money
 games, the player app and the public board are on every paid tier; the metered

@@ -5,6 +5,7 @@ import { TournamentFormatting } from "@/components/TournamentFormatting";
 import { requireScreen } from "@/lib/page-helpers";
 import { roundCodeName } from "@/lib/domain/round-label";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
+import { clubLookForEvent } from "@/lib/services/club-look";
 import { strandedEntrantCount } from "@/lib/services/round-codes";
 import { hasKnockoutStage, isPlayingRound } from "@/lib/stage-types";
 import { PlaySettings } from "@/components/PlaySettings";
@@ -233,7 +234,8 @@ export default async function EventPage({
   const checklist = statusChecklist(told?.status.setup.steps ?? [], {
     isMatch: matchEvent,
     ...state,
-    branding: clubBrandingState(org),
+    // Not asked of a club whose plan does not show a logo or colours (Par): never nudge to do what it cannot.
+    branding: (await clubLookForEvent(e.id)).branding ? clubBrandingState(org) : undefined,
     orgKind: org?.kind,
   });
 

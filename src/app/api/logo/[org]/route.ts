@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { isDataUrl, dataUrlProblem, logoVersion } from "@/lib/domain/logo-upload";
+import { clubLookForOrganization } from "@/lib/services/club-look";
 
 /**
  * An uploaded club logo, served as an image rather than inlined in the page.
@@ -27,6 +28,14 @@ export async function GET(
   { params }: { params: Promise<{ org: string }> },
 ) {
   const { org } = await params;
+
+  /**
+   * A logo the club's plan does not show is not served (Ajay, 6 Dec 2026: Par shows nothing of the
+   * club). The page never asks for a held logo; this closes the direct address too. The bytes stay
+   * stored, and the same address answers again the day the club upgrades.
+   */
+  const look = await clubLookForOrganization(org);
+  if (!look.branding) return new Response("Not found", { status: 404 });
 
   const row = await prisma.organization.findUnique({
     where: { id: org },

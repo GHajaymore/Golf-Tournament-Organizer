@@ -2,6 +2,7 @@ import { byAddress } from "../domain/my-entry";
 import "server-only";
 import { prisma } from "../db";
 import { brandForEvent, type EventBrand } from "./organization";
+import { clubLookForEvent } from "./club-look";
 import { entriesOpen, formatDeadline, parseDeadlineIso } from "../registration";
 import type { Event } from "@prisma/client";
 import { archiveRefusalFor } from "./club-archive";
@@ -225,7 +226,7 @@ export async function openRegistrationView(token: string): Promise<PublicRegistr
     // listed in the order they are played.
     include: {
       stages: { select: { type: true, format: true }, orderBy: { position: "asc" } },
-      organization: { select: { name: true, locale: true, country: true, golfTerms: true, timeZone: true } },
+      organization: { select: { locale: true, country: true, golfTerms: true, timeZone: true } },
     },
   });
   if (!event || !event.registrationOpen) return null;
@@ -264,7 +265,8 @@ export async function openRegistrationView(token: string): Promise<PublicRegistr
     requirePhone: phoneRequiredFor(event.requirePhone),
     brand,
     organizer: golfTermsFor(golfRegister(event.organization?.country, event.organization?.golfTerms)).organizer,
-    clubName: event.organization?.name ?? "",
+    // The club's name only where its plan shows it (Par shows nothing of the club): `clubLook`.
+    clubName: (await clubLookForEvent(event.id)).displayName,
     // Entries are open (above), so the guest button is the switch, asked of a club that is not archived (`guestEntryRefusal`).
     guestEntry: event.guestEntryOpen && !(await archiveRefusalFor(event.id, "player")),
   };

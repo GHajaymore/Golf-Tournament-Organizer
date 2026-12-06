@@ -21,7 +21,8 @@ Two, in `src/lib/plans.ts`: **Free** ($0) and **Club** ($29/month).
 | Active tournaments | 1 | unlimited | **yes** — `createEvent`, `cloneEvent` |
 | Staff seats | 1 | 10 | **yes** — `addOrganizationMember`, `approveJoinRequest`, and per-event roles in `tournament.ts` (an event organizer consumes a seat, or the limit would be bypassed one event at a time) |
 | Players per tournament | unlimited | unlimited | **no limit exists** — see the conflict below |
-| Attribution hidden (`whiteLabel`) | no | yes | **yes** — `showAttribution` in `services/organization.ts` |
+| The club's name, logo and colours (`clubBranding`) | **no** — Par shows TourneyHQ's logo and colours, nothing of the club (Ajay, 6 Dec 2026); a club that predates the terms keeps it | yes | **yes** — one resolver, `clubLook` (`domain/club-look.ts`), for every display; refused at the two save doors (`saveOrganizationBranding`, `saveOrganizationTheme`); a stored logo is hidden, never deleted |
+| Attribution hidden (`whiteLabel`) | no | no (Eagle shows TourneyHQ; only Albatross hides it, Ajay 6 Dec 2026) | **yes** — `clubLook(...).attribution`, subordinate to `clubBranding` |
 | Season standings | no | yes | **yes** — `services/series.ts` |
 | SMS · card scan · AI assist | off | **off** | entitlement checks exist and work; all three are dark on **both** tiers, switched off by cost rather than by tier |
 | Honours board (`honours`) | on | on | **gateable, deliberately ungated** — sink in `services/honours.ts` |
@@ -97,7 +98,8 @@ Each row of the proposal's feature table, against the code:
 | Roster & handicap history from Society up | **none** — the Members screen is present for every kind and plan |
 | Season standings from Society up | **exists** (`seasonStandings`) |
 | Honours board on Club | **gateable, and ON for everybody** — `honours`, withheld at the sink in `services/honours.ts` (returns an empty list) |
-| Club branding on Club | **exists** (`whiteLabel`) |
+| The club's look from Birdie up | **exists** (`clubBranding`, 6 Dec 2026) |
+| White-label on Albatross only | **exists** (`whiteLabel`; Eagle shows TourneyHQ since 6 Dec 2026) |
 | Course library: 1 on Event, unlimited above | **no limit, but the door is built** — every `Course` is now created through `addCourseToLibrary` (#446) and nothing else may; the cap is one `refusalFor` call on that line. Its `origin` already carries the exemption a cap needs: a casual round naming its own venue must never be refused |
 | Staff seats 1 / 2 / 5 / 10 | **exists** (`staffSeats`), enforced in three places |
 | Results kept 24h / 12mo / for good | `retentionHours` exists per plan; **nothing enforces it** |

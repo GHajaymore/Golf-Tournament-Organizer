@@ -25,6 +25,7 @@ import { screensShownFor } from "@/lib/services/screens-shown";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
 import { orgSetupFactsFor, organizationsFor, organizationsForOrganizer } from "@/lib/services/organization";
+import { CLUB_LOOK_SELECT, lookOfRow } from "@/lib/services/club-look";
 import { myAsks } from "@/lib/services/join-requests";
 import { orgSetupState } from "@/lib/domain/org-setup";
 import { isMatch } from "@/lib/tournament-shape";
@@ -46,7 +47,7 @@ export default async function ChooseTournamentPage({
   const access = await accessibleEvents(session.email);
   const events = await prisma.event.findMany({
     where: { id: { in: access.map((a) => a.eventId) } },
-    include: { _count: { select: { players: true } }, organization: { select: { name: true, kind: true, country: true, communityNoun: true, golfTerms: true, timeZone: true, locale: true } } },
+    include: { _count: { select: { players: true } }, organization: { select: { ...CLUB_LOOK_SELECT, kind: true, country: true, communityNoun: true, golfTerms: true, timeZone: true, locale: true } } },
     orderBy: { createdAt: "desc" },
   });
   // Two of one name — only completed ones may share it — are told apart by their date (`tellApart`).
@@ -121,7 +122,7 @@ export default async function ChooseTournamentPage({
    */
   const lastOpen = accounts.length === 0 ? verify((await cookies()).get("ng_active_event")?.value) : null;
   const gone = lastOpen ? !(await prisma.event.findUnique({ where: { id: lastOpen }, select: { id: true } })) : false;
-  const greeting = chooseGreeting({ tournaments: accounts.length, lastOpenRemoved: gone, clubName: club?.name ?? null });
+  const greeting = chooseGreeting({ tournaments: accounts.length, lastOpenRemoved: gone, clubName: (club ? lookOfRow(club).displayName : "") || null });
 
   return (
     <main
@@ -231,7 +232,7 @@ export default async function ChooseTournamentPage({
                         org name is their own and adds nothing. Asked via the
                         profile rather than compared, so a society gets it too. */}
                     {a.event.organization && orgProfile(a.event.organization.kind, a.event.organization.country, a.event.organization.communityNoun).sharedRoster
-                      ? ` · ${a.event.organization.name}`
+                      ? lookOfRow(a.event.organization).displayName ? ` · ${lookOfRow(a.event.organization).displayName}` : ""
                       : ""}
                   </div>
                 </div>

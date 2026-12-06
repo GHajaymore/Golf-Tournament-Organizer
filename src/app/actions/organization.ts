@@ -24,6 +24,8 @@ import {
   isThemeKey, hexToHsl, isAppearance, DEFAULT_CLUB_THEME, SECONDARY_PRESETS, DEFAULT_APPEARANCE, pairVerdict, type Appearance,
 } from "@/lib/themes";
 import { checkLogoUrl } from "@/lib/services/logo-check";
+import { organizationAllows } from "@/lib/services/entitlements";
+import { CLUB_BRANDING_REFUSED } from "@/lib/plans";
 import { organizationAccess } from "@/lib/services/org-access";
 import { isBrandDisplay } from "@/lib/brand";
 import {
@@ -362,7 +364,8 @@ export async function saveOrganizationBranding(
     country: (location.country ?? "").trim(),
   });
 
-  const cleanLogo = logoUrl.trim();
+  // A string by the time it is trimmed: this is a public endpoint, and a number here was a 500.
+  const cleanLogo = String(logoUrl ?? "").trim();
 
   // Only hit the network when the URL actually changed — renaming the club
   // shouldn't cost an outbound request.
@@ -371,6 +374,16 @@ export async function saveOrganizationBranding(
     where: { id: org.organizationId },
     select: { logoUrl: true, name: true },
   });
+  /**
+   * ADDING a logo needs a plan that shows one (Ajay, 6 Dec 2026: Par shows nothing of the club).
+   * Asked BEFORE `checkLogoUrl`, so a Par club can never make the server fetch an outside address.
+   * Removing a logo, renaming, and sending back the logo already stored (a rename on a Par club
+   * whose logo is held, which is never deleted) are never refused.
+   */
+  const adding = cleanLogo !== "" && cleanLogo !== (current?.logoUrl ?? "");
+  if (adding && !(await organizationAllows(org.organizationId, "clubBranding"))) {
+    return { ok: false, error: CLUB_BRANDING_REFUSED };
+  }
   if (cleanLogo !== current?.logoUrl) {
     const check = await checkLogoUrl(cleanLogo);
     if (!check.ok) return { ok: false, error: check.error };
@@ -426,15 +439,22 @@ export async function saveOrganizationBranding(
  * readable. The hex is stored, never emitted.
  */
 export async function saveOrganizationTheme(
-  themeKey: string,
-  themeHex = "",
-  secondaryKey = DEFAULT_CLUB_THEME.secondaryKey,
-  secondaryHex = "",
-  appearance = DEFAULT_APPEARANCE as string,
+  themeKeyIn: string,
+  themeHexIn = "",
+  secondaryKeyIn = DEFAULT_CLUB_THEME.secondaryKey,
+  secondaryHexIn = "",
+  appearanceIn = DEFAULT_APPEARANCE as string,
 ): Promise<OrgResult> {
   const org = await currentOrganization();
   if (!org) return { ok: false, error: "No organization found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can change branding." };
+
+  // Strings by the time anything reads them: this is a public endpoint and TypeScript is erased.
+  const themeKey = String(themeKeyIn ?? "");
+  const themeHex = String(themeHexIn ?? "");
+  const secondaryKey = String(secondaryKeyIn ?? "");
+  const secondaryHex = String(secondaryHexIn ?? "");
+  const appearance = String(appearanceIn ?? "");
 
   // "custom" is a legitimate key that isn't in the preset list, so it is
   // checked separately rather than widening isThemeKey and letting an unknown
@@ -457,14 +477,36 @@ export async function saveOrganizationTheme(
 
   if (!isAppearance(appearance)) return { ok: false, error: "Unknown appearance." };
 
+  /**
+   * A COLOUR CHANGE needs a plan that shows one (Ajay, 6 Dec 2026: Par shows nothing of the club).
+   * Compared in the STORED form (the hex is kept only for "custom"), so a Par club saving only its
+   * light or dark choice, or resetting to TourneyHQ's own colours, is never refused.
+   */
+  const stored = await prisma.organization.findUnique({
+    where: { id: org.organizationId },
+    select: { themeKey: true, themeHex: true, themeSecondaryKey: true, themeSecondaryHex: true },
+  });
+  const newHex = themeKey === "custom" ? themeHex.trim() : "";
+  const newSecondaryHex = secondaryKey === "custom" ? secondaryHex.trim() : "";
+  const colourChanged =
+    themeKey !== stored?.themeKey ||
+    newHex !== (stored?.themeHex ?? "") ||
+    secondaryKey !== stored?.themeSecondaryKey ||
+    newSecondaryHex !== (stored?.themeSecondaryHex ?? "");
+  const toDefault = themeKey === DEFAULT_CLUB_THEME.accentKey && secondaryKey === DEFAULT_CLUB_THEME.secondaryKey;
+  const mayColour = await organizationAllows(org.organizationId, "clubBranding");
+  if (colourChanged && !toDefault && !mayColour) return { ok: false, error: CLUB_BRANDING_REFUSED };
+
   // The same rule the picker enforces, because the picker's gate means nothing
   // here: a second colour indistinguishable from the accent erases the
-  // information it carries on every leaderboard.
+  // information it carries on every leaderboard. On a plan that does not show the club's colours it
+  // judges what WILL show (TourneyHQ's pair), or a Par club holding an indistinct custom pair could
+  // never change light or dark.
   const pair = pairVerdict({
-    accentKey: themeKey,
-    accentHex: themeHex,
-    secondaryKey,
-    secondaryHex,
+    accentKey: mayColour ? themeKey : DEFAULT_CLUB_THEME.accentKey,
+    accentHex: mayColour ? themeHex : "",
+    secondaryKey: mayColour ? secondaryKey : DEFAULT_CLUB_THEME.secondaryKey,
+    secondaryHex: mayColour ? secondaryHex : "",
     appearance: appearance as Appearance,
   });
   if (pair.kind === "indistinct") return { ok: false, error: pair.message };

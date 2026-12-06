@@ -1,5 +1,6 @@
 import { byAddress } from "@/lib/domain/my-entry";
 import { playedOnBy } from "@/lib/services/courses";
+import { clubLookForEvent } from "@/lib/services/club-look";
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -625,7 +626,8 @@ export default async function DashboardPage() {
   const checklist = settingUp
     ? statusChecklist(status?.setup.steps ?? [], {
         ...state,
-        branding: clubBrandingState(brandingOrg),
+        // Not asked of a club whose plan does not show a logo or colours (Par): never nudge to do what it cannot.
+        branding: (await clubLookForEvent(event.id)).branding ? clubBrandingState(brandingOrg) : undefined,
         orgKind: brandingOrg?.kind,
         orgCountry: brandingOrg?.country,
         orgNoun: brandingOrg?.communityNoun,

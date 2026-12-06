@@ -222,7 +222,8 @@ const eventSize = (s: string) => (s.length <= 46 ? 11 : s.length <= 64 ? 9.5 : 8
 /** Club 9 pt bold, down to 7 pt, at most two lines. */
 const clubSize = (s: string) => (s.length <= 30 ? 9 : s.length <= 44 ? 8 : 7);
 
-function Head({ kit, card, start, sub }: { kit: PrintKit; card: KitCard; start: string; sub: string }) {
+/** Exported for `par-shows-nothing-of-the-club.test.tsx`. */
+export function Head({ kit, card, start, sub }: { kit: PrintKit; card: KitCard; start: string; sub: string }) {
   const club = card.clubName || kit.club.name;
   return (
     <header className="pk-head">
@@ -231,11 +232,11 @@ function Head({ kit, card, start, sub }: { kit: PrintKit; card: KitCard; start: 
           // An arbitrary external host or the app's own logo route: a plain <img>.
           // eslint-disable-next-line @next/next/no-img-element
           <img src={card.clubLogoUrl} alt={club} className="pk-logo" />
-        ) : (
+        ) : club ? (
           <span className="pk-clubname" style={{ fontSize: `${clubSize(club)}pt` }}>
             {club}
           </span>
-        )}
+        ) : null}
       </div>
       <div className="pk-title">
         <div className="pk-event" style={{ fontSize: `${eventSize(card.eventName)}pt` }}>

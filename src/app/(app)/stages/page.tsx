@@ -32,6 +32,7 @@ import { SetupNotices } from "@/components/SetupNotices";
 import { cleanIsoDate, datedSaid, proposedDayWords, proposedRoundDays } from "@/lib/domain/round-dates";
 import { formatDay } from "@/lib/domain/locale";
 import { formattingForEvent } from "@/lib/services/organization";
+import { clubLookForEvent } from "@/lib/services/club-look";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { thirdPlaceViewFor } from "@/lib/services/third-place-view";
 import type { ThirdPlaceView } from "@/components/StagesClient";
@@ -802,7 +803,7 @@ async function courseDayFor(
   // WHICH CARD A ROUND IS SCORED AGAINST is `roundCardLines`' question, the same reader launch
   // refuses with — never a second reading here (one rule, one place).
   const [owner, teeRows, { locale }, cardLines] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { organization: { select: { name: true } } } }),
+    clubLookForEvent(eventId),
     prisma.tee.findMany({
       where: { course: playedOnBy(eventId) },
       select: { courseId: true, name: true, par: true, courseRating: true, slopeRating: true },
@@ -851,7 +852,7 @@ async function courseDayFor(
       : "",
     courses.length === 1 ? courses[0] : courses.length > 1 ? `${courses.length} courses` : "",
   ].filter(Boolean);
-  return { club: owner?.organization?.name ?? "", headline, facts };
+  return { club: owner.displayName, headline, facts };
 }
 
 /**

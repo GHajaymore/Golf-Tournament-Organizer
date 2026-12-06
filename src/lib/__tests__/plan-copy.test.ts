@@ -61,6 +61,7 @@ describe("what a club gets for its money is actually said", () => {
       // and must never be the flag name in a sentence.
       const words: Record<string, RegExp> = {
         whiteLabel: /branding/i,
+        clubBranding: /logo and colou?rs/i,
         seasonStandings: /season table/i,
         honours: /honours board/i,
       };

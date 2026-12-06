@@ -133,7 +133,12 @@ describe("the default is resolved in one place", () => {
      * Read through `readSource` so the comments explaining that history do not
      * satisfy the search themselves.
      */
-    for (const file of ["src/lib/services/organization.ts", "src/app/actions/organization.ts"]) {
+    for (const file of [
+      "src/lib/services/organization.ts",
+      "src/app/actions/organization.ts",
+      "src/lib/services/club-look.ts",
+      "src/lib/domain/club-look.ts",
+    ]) {
       expect(readSource(file), `${file} hard-codes a default secondary`).not.toMatch(/\?\?\s*FAIRWAY\.key|=\s*FAIRWAY\.key/);
     }
   });

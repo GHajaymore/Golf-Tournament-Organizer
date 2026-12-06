@@ -18,6 +18,7 @@ import { money, minorUnitDigits } from "../domain/money-format";
 import { canSeeLeaderboard } from "../tournament-settings";
 import { isPlayingRound } from "../stage-types";
 import { clubEventsFor } from "./club-events";
+import { clubLookForOrganization } from "./club-look";
 import { liveBoard, type LiveBoardView } from "./live-board";
 import { reportPlace, reportStandings, unrankedWords } from "./event-report";
 import { organizationAllows } from "./entitlements";
@@ -144,10 +145,12 @@ export async function mySeasonFor(email: string, activeEventId: string): Promise
   const club = organizationId
     ? await prisma.organization.findUnique({
         where: { id: organizationId },
-        select: { name: true, timeZone: true, seasonStartsOn: true, seasonEndsOn: true },
+        select: { timeZone: true, seasonStartsOn: true, seasonEndsOn: true },
       })
     : null;
   if (!club) return EMPTY("", null);
+  // The club's name only where its plan shows it (Par shows nothing of the club): `clubLook`.
+  const clubName = (await clubLookForOrganization(organizationId)).displayName;
 
   const window = seasonWindow(club.seasonStartsOn, club.seasonEndsOn);
   const season = currentSeason(clubToday(club.timeZone), window);
@@ -172,7 +175,7 @@ export async function mySeasonFor(email: string, activeEventId: string): Promise
     if (entry) entryOf.set(r.eventId, entry);
   }
   const theirs = rows.filter((r) => entryOf.has(r.eventId));
-  if (theirs.length === 0) return EMPTY(club.name, season);
+  if (theirs.length === 0) return EMPTY(clubName, season);
 
   const eventIds = theirs.map((r) => r.eventId);
   const myIds = mine.filter((p) => entryOf.has(p.eventId)).map((p) => p.id);
@@ -270,7 +273,7 @@ export async function mySeasonFor(email: string, activeEventId: string): Promise
   // Newest first: the season as it has gone, most recent at the top.
   out.sort((a, b) => b.startOn.localeCompare(a.startOn));
   return {
-    clubName: club.name,
+    clubName,
     season,
     events: out,
     tournaments: out.filter((e) => heldAPlace(e.entry)).length,

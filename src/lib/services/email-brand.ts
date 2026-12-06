@@ -1,8 +1,5 @@
 import "server-only";
-import { prisma } from "@/lib/db";
-import { brandLines, isBrandDisplay } from "@/lib/brand";
-import { logoSrc } from "@/lib/domain/logo-upload";
-import { planFor } from "@/lib/plans";
+import { clubLookForOrganization } from "@/lib/services/club-look";
 import type { EmailBrand } from "@/lib/domain/email-layout";
 
 /**
@@ -20,18 +17,15 @@ import type { EmailBrand } from "@/lib/domain/email-layout";
 export async function emailBrandFor(organizationId: string | null | undefined, base: string): Promise<EmailBrand | undefined> {
   if (!organizationId) return undefined;
   try {
-    const org = await prisma.organization.findUnique({
-      where: { id: organizationId },
-      select: { id: true, name: true, shortName: true, brandDisplay: true, logoUrl: true, subscription: { select: { plan: true } } },
-    });
-    if (!org) return undefined;
-    const lines = brandLines(org.name, org.shortName, isBrandDisplay(org.brandDisplay) ? org.brandDisplay : "short");
-    const src = logoSrc(org.id, org.logoUrl);
+    const look = await clubLookForOrganization(organizationId);
+    // Par (and a club that set nothing): the email is TourneyHQ's alone (Ajay, 6 Dec 2026).
+    if (look.mode === "tourneyhq" || !look.brand) return undefined;
+    const src = look.brand.logoUrl;
     const absolute = !src ? "" : /^https?:\/\//i.test(src) ? src : src.startsWith("/") ? `${base}${src}` : "";
     return {
-      clubName: lines.primary || org.name,
+      clubName: look.displayName,
       clubLogoUrl: absolute,
-      whiteLabel: planFor(org.subscription?.plan).features.whiteLabel,
+      whiteLabel: look.mode === "club",
     };
   } catch (err) {
     console.error("[email] could not read the club's brand:", err instanceof Error ? err.message : err);

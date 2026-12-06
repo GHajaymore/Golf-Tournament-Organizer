@@ -6646,6 +6646,7 @@ describe("club settings", () => {
     const props = {
       name: "Ridgeline National", shortName: "", logoUrl: "", city: "", region: "", country: "",
       brandDisplay: "short", kind: "club", communityNoun: "", plan: "free", eventCount: 2, memberCount: 9, canEdit: true,
+      branding: { allowed: true, held: { logo: false, colour: false } },
       ...over,
     } as Parameters<typeof OrganizationClient>[0];
     return render(

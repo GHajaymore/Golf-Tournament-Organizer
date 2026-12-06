@@ -100,7 +100,8 @@ describe("every feature key is actually read", () => {
 describe("the tier and the club's own exceptions", () => {
   it("falls back to the tier when there is no exception", () => {
     expect(featureAllowed("free", "", "whiteLabel")).toBe(false);
-    expect(featureAllowed("club", "", "whiteLabel")).toBe(true);
+    expect(featureAllowed("enterprise", "", "whiteLabel")).toBe(true);
+    expect(featureAllowed("club", "", "whiteLabel")).toBe(false);
   });
 
   it("lets one club have what its tier does not", () => {
@@ -162,6 +163,14 @@ describe("what the tiers say today", () => {
     // And the club that predates the terms keeps what the free plan gave it.
     expect(featureAllowed("free", "", "honours", false), "a grandfathered club lost its honours board").toBe(true);
     expect(featureAllowed("free", "", "honours", true), "a new Par club has the honours board").toBe(false);
+    // The club's look (Ajay, 6 Dec 2026): Par shows nothing of the club; the other three do; a club that
+    // predates the terms keeps its look.
+    expect(PLANS.free.features.clubBranding, "Par shows the club's look").toBe(false);
+    for (const key of ["society", "club", "enterprise"] as const) {
+      expect(PLANS[key].features.clubBranding, `${key} lost the club's look`).toBe(true);
+    }
+    expect(featureAllowed("free", "", "clubBranding", false), "a grandfathered club lost its look").toBe(true);
+    expect(featureAllowed("free", "", "clubBranding", true), "a new Par club has the club's look").toBe(false);
     // Grandfathering keeps what WAS there, and gives nothing new.
     expect(featureAllowed("free", "", "whiteLabel", false)).toBe(false);
     expect(featureAllowed("free", "", "seasonStandings", false)).toBe(false);
