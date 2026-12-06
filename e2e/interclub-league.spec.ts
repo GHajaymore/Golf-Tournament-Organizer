@@ -173,6 +173,18 @@ function result(holes: Hole[]) {
   }
   return { winner: "H", text: "AS" };
 }
+/**
+ * The holes that COUNT: up to the hole the match was won on (Rule 3.2a(3)). Holes played on after
+ * that are worth nothing under the hole systems; a Nassau reads each of its three matches on its own.
+ */
+function counted(holes: Hole[]): Hole[] {
+  let lead = 0;
+  for (let h = 0; h < holes.length; h += 1) {
+    lead += holes[h] === "A" ? 1 : holes[h] === "B" ? -1 : 0;
+    if (Math.abs(lead) > holes.length - 1 - h) return holes.slice(0, h + 1);
+  }
+  return holes;
+}
 const SYSTEMS = {
   match: "Match play — 1 point a win, ½ a half",
   "holes-and-match": "Holes won, plus a bonus for the match",
@@ -195,8 +207,9 @@ function points(holes: Hole[], system: System, bonus: number): [number, number] 
     }
     return [a, b];
   }
-  const a = won(holes, "A") + halves(holes) / 2;
-  const b = won(holes, "B") + halves(holes) / 2;
+  const played = counted(holes);
+  const a = won(played, "A") + halves(played) / 2;
+  const b = won(played, "B") + halves(played) / 2;
   if (system === "holes") return [a, b];
   return r.winner === "A" ? [a + bonus, b] : r.winner === "B" ? [a, b + bonus] : [a + bonus / 2, b + bonus / 2];
 }
@@ -303,7 +316,7 @@ test("a secretary runs a four-club league from its first week to its champion, a
           m.px += d.a.club === x ? pa : pb;
           m.py += d.a.club === x ? pb : pa;
           meetings.set(`${x}:${y}`, m);
-          const diff = holes.filter((h) => h === "A").length - holes.filter((h) => h === "B").length;
+          const diff = counted(holes).filter((h) => h === "A").length - counted(holes).filter((h) => h === "B").length;
           rows[d.a.club].holes += diff;
           rows[d.b.club].holes -= diff;
         }
@@ -844,17 +857,18 @@ test("a league week played as foursomes is priced by Appendix C, not at scratch,
     const holes = oneBallEach({ off: kippenOff, strokes: kippenCard }, { off: lussOff, strokes: lussCard });
     expect(result(holes).text).toBe("4&2");
     const [kPts, lPts] = points(holes, "holes", 0);
-    expect([kPts, lPts]).toEqual([11, 7]);
+    // 4&2: four holes won and twelve halved over the sixteen that count (the last two are not counted).
+    expect([kPts, lPts]).toEqual([10, 6]);
     // CONTROLS: the two wrong ways of pricing a side give a different week, so the screen can tell them apart.
     const atScratch = oneBallEach({ off: 0, strokes: kippenCard }, { off: 0, strokes: lussCard });
     expect(result(atScratch).text).toBe("10&8");
-    expect(points(atScratch, "holes", 0)).toEqual([18, 0]);
+    expect(points(atScratch, "holes", 0)).toEqual([10, 0]);
     const roundedFirst = oneBallEach(
       { off: foursomesOffRoundedFirst(indexesOf(kippen)), strokes: kippenCard },
       { off: foursomesOffRoundedFirst(indexesOf(luss)), strokes: lussCard },
     );
     expect(foursomesOffRoundedFirst(indexesOf(kippen)), "the control's own figure").toBe(8);
-    expect(points(roundedFirst, "holes", 0)).toEqual([11.5, 6.5]);
+    expect(points(roundedFirst, "holes", 0), "a side priced the wrong way is a different week").not.toEqual([kPts, lPts]);
 
     await context.addCookies([
       { name: "ng_session", value: sign(signedInNow(fx.organizer.id)), url: baseURL! },
