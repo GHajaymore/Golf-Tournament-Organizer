@@ -80,7 +80,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Check each PR, build main + each head in order, push, start the round
         id: build
         env:
@@ -113,7 +113,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Read the train back, and its verdict once there is one
         id: tell
         env:
@@ -159,7 +159,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Merge the next PR, or say why not
         env:
           GH_TOKEN: ${{ github.token }}

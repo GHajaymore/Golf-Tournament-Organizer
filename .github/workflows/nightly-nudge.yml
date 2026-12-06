@@ -54,7 +54,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Ask the gate whether a merge waits for a nightly
         id: gate
         env:

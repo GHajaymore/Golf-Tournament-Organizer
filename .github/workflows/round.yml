@@ -153,7 +153,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Read the parts of a round
         id: plan
         env:
@@ -314,7 +314,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - name: Install (the Playwright of this branch, nothing else run)
         run: npm ci --ignore-scripts
@@ -393,8 +393,6 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
         with:
-          # StrykerJS 10 needs Node 22; every other part keeps the app's 20 (.github/actions/setup).
-          node-version: ${{ matrix.part.id == 'mutation' && '22' || '20' }}
           # In the container its database is the service's name; the action forwards localhost to it.
           database-host: ${{ matrix.part.image && 'postgres' || '' }}
       - name: Take the build
@@ -539,7 +537,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Take the build (the reach report is read against it)
         uses: actions/download-artifact@v4
         with:

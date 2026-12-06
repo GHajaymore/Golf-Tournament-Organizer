@@ -55,3 +55,5 @@ time: the rule ranged over two axes and the test walked one.
   through one of the two.
 - `figures-are-read-in-every-language.test.ts` walks every language and currency a club can
   choose, from the app's own lists; `e2e/side-bet-named-winner.spec.ts` does it as a German club.
+
+> Update, 2026-12-06 (B93): CI and the production build now run Node 22 (`engines` in `package.json`, `.github/actions/setup`). The paragraph above is kept as written; the trap is the same on any Node that is not this machine's, and `npx -y node@22 file.cjs` runs anything under CI's Node.

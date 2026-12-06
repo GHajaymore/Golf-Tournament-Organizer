@@ -14,12 +14,11 @@ description: Node, dependencies, a generated Prisma client and a migrated databa
 
 inputs:
   node-version:
-    # 20 for the app and every test. The mutation ratchet's part asks for 22: StrykerJS 10
-    # refuses to start on anything older ("requires version to match >=22.0.0"), which is how
-    # the first nightly with it (2026-11-01) reported no scores at all.
+    # 22 for the app, every test and the mutation ratchet (StrykerJS 10 refuses anything older:
+    # "requires version to match >=22.0.0"). Vercel builds on the Node `engines` in package.json.
     description: The Node.js version to set up
     required: false
-    default: "20"
+    default: "22"
 
   database-host:
     # Set ONLY by a job that runs in Playwright's container image: the name of its Postgres
