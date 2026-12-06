@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
-import { enteredCardCount, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { canKeepHistory, playedOnCourse } from "@/lib/services/course-played";
+import { lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
@@ -62,6 +63,8 @@ export interface CourseResult {
   cards?: number;
   /** The tournaments those cards belong to, so the question names them. */
   events?: string[];
+  /** Some of those results are on a round or match, which cannot keep the old card. */
+  cannotKeep?: boolean;
   courseId?: string;
 }
 
@@ -226,29 +229,6 @@ function strokeIndexProblem(values: number[], holes = 18): string | null {
   return null;
 }
 
-/**
- * The events whose scores are worked out from this course's card.
- *
- * An event counts when it points at the course, has no card of its own to
- * fall back on, and something has actually been scored — an empty event
- * has no history to protect and should simply follow the corrected card.
- */
-async function playedEventsOn(
-  courseId: string,
-  organizationId: string,
-): Promise<Array<{ id: string; name: string; cards: number }>> {
-  const events = await prisma.event.findMany({
-    where: { courseId, organizationId, customPars: "" },
-    select: { id: true, name: true },
-  });
-  const out: Array<{ id: string; name: string; cards: number }> = [];
-  for (const e of events) {
-    const cards = await enteredCardCount(e.id);
-    if (cards > 0) out.push({ ...e, cards });
-  }
-  return out;
-}
-
 /** What an organizer has decided about the rounds already scored on a card. */
 export type { PlayedCardChoice };
 
@@ -268,8 +248,11 @@ async function settlePlayedCards(
   organizationId: string,
   mode: PlayedCardChoice,
 ): Promise<CourseResult | null> {
-  const scoredOn = await playedEventsOn(course.id, organizationId);
+  // EVERY way a round or match can reach this course (`playedOnCourse`), not
+  // only the tournament's own: the question and "keep history" ask the same one.
+  const scoredOn = await playedOnCourse(course.id, organizationId);
   if (scoredOn.length === 0) return null;
+  const cannotKeep = scoredOn.filter((e) => !canKeepHistory(e));
 
   if (mode === "ask") {
     return {
@@ -277,6 +260,20 @@ async function settlePlayedCards(
       needsConfirm: true,
       cards: scoredOn.reduce((n, e) => n + e.cards, 0),
       events: scoredOn.map((e) => e.name),
+      cannotKeep: cannotKeep.length > 0,
+    };
+  }
+
+  if (mode === "keep-history" && cannotKeep.length > 0) {
+    /**
+     * A round or a match carries no card of its own, so the old card cannot be
+     * copied onto it, and cutting its course would score it on another one.
+     * Refused whole, writing nothing: keeping SOME results and re-scoring the
+     * rest is the silent half-answer this exists to stop.
+     */
+    return {
+      ok: false,
+      error: `Some rounds or matches were played on this course away from the tournament's own course (${cannotKeep.map((e) => e.name).join(", ")}), and they cannot keep the old card. Re-score them on the new card, or leave this course as it is and add the corrected card as a new course.`,
     };
   }
 
@@ -286,12 +283,12 @@ async function settlePlayedCards(
      * `resolveCourse` reads `courseRef` FIRST, so a snapshot left beside a
      * live reference would change nothing at all.
      *
-     * Only events with no card of their own: a deliberate custom card
-     * outranks the club's, and overwriting it would be this function
-     * deciding it knows better. Same words as the delete path.
+     * An event that ALSO holds a card of its own is scored on the course's, because
+     * the link is read first; so the course's card replaces that custom card, which
+     * was never the one in use.
      */
     await prisma.event.updateMany({
-      where: { id: { in: scoredOn.map((e) => e.id) }, customPars: "" },
+      where: { id: { in: scoredOn.map((e) => e.id) } },
       data: {
         customPars: course.pars,
         customYards: course.yards,

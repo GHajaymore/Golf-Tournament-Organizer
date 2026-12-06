@@ -110,7 +110,7 @@ export async function enteredCardCount(eventId: string, stageId?: string, db: Lo
  * round refuse to have its venue set, which is the one moment setting it is
  * completely safe.
  */
-function hasAStroke(json: string): boolean {
+export function hasAStroke(json: string): boolean {
   try {
     const arr = JSON.parse(json) as unknown;
     return Array.isArray(arr) && arr.some((v) => typeof v === "number" && v > 0);
@@ -127,7 +127,7 @@ function hasAStroke(json: string): boolean {
  * looks for a positive NUMBER — sees nothing in it. Two shapes of score, two
  * readers; one reader would have quietly meant "no scores here".
  */
-function hasAResult(json: string): boolean {
+export function hasAResult(json: string): boolean {
   try {
     const arr = JSON.parse(json) as unknown;
     return Array.isArray(arr) && arr.some((v) => typeof v === "string" && v.trim() !== "");
