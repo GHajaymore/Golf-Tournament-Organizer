@@ -39,14 +39,14 @@ export function readsOf(source: string): Kind[] {
 
 /** Every file that still reads "next" its own way today, and the slice that retires it (the plan, nav-decision section 7). */
 const LEGACY_NEXT_READERS: Record<string, string> = {
-  "src/app/(app)/dashboard/page.tsx": "S3",
+  "src/app/(app)/dashboard/page.tsx": "S6",
   "src/app/(app)/foursomes/page.tsx": "S4",
   "src/app/(app)/layout.tsx": "S2",
   "src/app/(app)/reports/page.tsx": "S5",
-  "src/components/LifecycleBar.tsx": "S3",
+  "src/components/LifecycleBar.tsx": "S6",
   "src/components/launch/LaunchConfirm.tsx": "S4",
   "src/lib/services/launch-shell.ts": "S2",
-  "src/lib/services/whats-next.ts": "S3",
+  "src/lib/services/whats-next.ts": "S6",
 };
 
 function walk(dir: string, out: string[] = []): string[] {
