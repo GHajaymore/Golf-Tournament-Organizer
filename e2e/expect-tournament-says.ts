@@ -58,10 +58,8 @@ export interface TournamentSays {
   /** The phase the journey card marks "You are here". */
   journey?: "Set up" | "Launch" | "Play" | "Finish";
   /**
-   * The tournament's own line on the secretary's home (dashboard → What's next;
-   * state machine PR 6): its words and its one button — the dashboard's next
-   * action, or the way out of its refusal. Null: no such line. The fixture's
-   * club runs this one tournament, so its line is the only one of these kinds.
+   * The tournament's own job, once on the secretary's home (state machine PR 6). Since S3 it is the status card's press and the home
+   * lists only the club's OTHER events, so either value asserts that What's next holds no line for this tournament.
    */
   home?: { text: string | RegExp; action: string } | null;
   /**
@@ -72,9 +70,6 @@ export interface TournamentSays {
    */
   timeline?: boolean;
 }
-
-/** The home's lines that are a tournament's own next action (`lifecycleJob` in needs-you-now.ts). */
-const OWN_LINE = '[data-job="launch"], [data-job="schedule"], [data-job="draw"], [data-job="results"]';
 
 /** The dashboard's lifecycle buttons — never "Unlock configuration" or a quick action. */
 const LIFECYCLE = /^(Launch|Complete|Reopen|Generate|Set |End this event early)/;
@@ -126,17 +121,12 @@ export async function expectTournamentSays(page: Page, says: TournamentSays): Pr
   }
 
   if (says.home !== undefined) {
+    // S3: What's next lists the club's OTHER events. This tournament's own job is its status card's press (asserted above through
+    // `nextAction`), so the home draws NO line for it, whatever `home` says: the fixture's club runs this one tournament, so the
+    // list holds no line at all. (The words of the job's line are the card's now; `home.text` is kept only so a spec can say it.)
     const next = page.getByRole("region", { name: "What's next" });
     await expect(next, "the dashboard has no What's next").toBeVisible();
-    const own = next.locator(OWN_LINE);
-    if (says.home === null) {
-      await expect(own, "the home offers a next step the dashboard does not").toHaveCount(0);
-    } else {
-      await expect(own, "the home's line for this tournament").toHaveCount(1);
-      await expect(own, "the home says something else than the dashboard").toContainText(says.home.text);
-      // The open tournament's line is a link to the screen that does it (`WhatsNext`).
-      await expect(own.getByRole("link", { name: says.home.action }), "the home's button").toBeVisible();
-    }
+    await expect(next.locator("[data-job]"), "the home drew a line for the tournament that is open").toHaveCount(0);
   }
 
   const stillToDo = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: /Still to set up|Getting started/ }) });

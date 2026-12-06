@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import { StalePaperLine } from "./StalePaperLine";
 

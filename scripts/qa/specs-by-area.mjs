@@ -266,8 +266,10 @@ export const AREAS = {
       "e2e/closing-from-the-status-card.spec.ts",
       // B186: the dashboard's knockout line (a reported result) follows its room to Score entry.
       "e2e/needs-you-now-knockout-line-follows-score-entry.spec.ts",
-      // The same door from What's next (`/stages@close`).
+      // The same door from the status card, and What's next entering ANOTHER event on its round (`/stages@close`).
       "e2e/whats-next-close-follows-score-entry.spec.ts",
+      // S3: the home's head says "<event> · <phase>", and a waiting event is a quiet line that says the same day as the card.
+      "e2e/home-head-says-the-phase.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
     ],
@@ -467,6 +469,8 @@ export const FULL_ONLY = [
   "e2e/prizes.spec.ts",
   // B137-c: a refused prize amount stays said and never has Saved beside it (F2 of #1270).
   "e2e/refused-prize-amount-never-says-saved.spec.ts",
+  // B32: "Results are ready" on the secretary's What's next after a completion, its press lands on the Share card, Reopen takes it away (the home: shared ground).
+  "e2e/results-ready-on-whats-next.spec.ts",
   "e2e/roster-handicap-and-field.spec.ts",
   "e2e/roster.spec.ts",
   "e2e/round-code-before-the-script.spec.ts",

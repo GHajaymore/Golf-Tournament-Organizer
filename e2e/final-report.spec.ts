@@ -69,7 +69,7 @@ test("the organizer opens the conclusion from Reports; the public link names win
     await open(page, "/reports");
     await expect(page.getByText("The tournament on one page")).toBeVisible();
     await page.getByRole("link", { name: "Open the final report", exact: true }).click();
-    await page.waitForURL(/\/reports\/final$/);
+    await page.waitForURL(/\/reports\/final(\?.*)?$/); // the building preview keeps its words on the link (WA-36)
   });
 
   const report = page.locator(".fr");
@@ -165,7 +165,7 @@ test.describe("@redesign the story is written from Results and kept", () => {
     await expect(results.releaseVerb(), "a finished tournament offers the verb again").toHaveCount(0);
 
     await page.getByRole("link", { name: "Open the final report", exact: true }).click();
-    await page.waitForURL(/\/reports\/final$/);
+    await page.waitForURL(/\/reports\/final(\?.*)?$/); // the building preview keeps its words on the link (WA-36)
     await page.locator("#report-recap").fill(STORY);
     await page.getByRole("button", { name: "Save the story" }).click();
     await expect(page.getByText("Story saved.")).toBeVisible({ timeout: 20_000 });

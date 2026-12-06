@@ -8,9 +8,7 @@ import { playKindWord, PLAY_KIND_KEYS } from "../domain/play-kind";
 import { COMMUNITY_VOICE_KEYS, ORG_KINDS, orgProfile } from "../domain/org-profile";
 import { lifecycleNav } from "../nav-lifecycle";
 import { navForRole } from "../nav";
-import { lifecycleTrack } from "../domain/lifecycle-track";
-import { tournamentJob } from "../domain/needs-you-now";
-import { tournamentStatus } from "../domain/tournament-status";
+import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
 
 /**
@@ -55,13 +53,7 @@ describe("the scope word has one home", () => {
 
 describe("the scope word is never the club's heading or a kind's word", () => {
   const facts = { ...FAMILY_FIXTURES.stroke(), startOn: "2026-11-28", endOn: "2026-11-29" };
-  const status = tournamentStatus(facts);
-  const job = tournamentJob(
-    { eventId: "e1", name: "zz-scope Quillstone Medal", awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, startOn: facts.startOn, endOn: facts.endOn, status },
-    "2026-11-20",
-    (iso: string) => iso,
-  );
-  const track = lifecycleTrack(status, job)!;
+  const track = trackOfFacts(facts)!;
 
   const collides = (scope: string, label: string) => scope === label;
 

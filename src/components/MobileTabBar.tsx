@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
 import { primaryTabs } from "@/lib/nav-tabs";
@@ -10,7 +10,7 @@ import { OrgBrand, type Brand } from "./OrgBrand";
 import { LOGO_SIZE } from "./Logo";
 import { Icon } from "./Icon";
 import { NavSections } from "./NavSections";
-import { consoleUrl } from "@/lib/console-url";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { roleName } from "@/lib/roles";
 
 type Role = "admin" | "assistant" | "player";
@@ -41,6 +41,7 @@ export function MobileTabBar({ sections, name, role, viewRole, initials, brand, 
    * A tab the sidebar hides is a tab that bounces straight back to /dashboard.
    */
   const tabs = primaryTabs(sections);
+  const keep = useKeepingPreview(preview);
 
   return (
     <>
@@ -48,7 +49,7 @@ export function MobileTabBar({ sections, name, role, viewRole, initials, brand, 
         {tabs.map((t) => (
           <Link
             key={t.key}
-            href={preview ? consoleUrl(t.href, "preview") : t.href}
+            href={keep(t.href)}
             className="m-tab"
             aria-current={pathname === t.href ? "page" : undefined}
           >

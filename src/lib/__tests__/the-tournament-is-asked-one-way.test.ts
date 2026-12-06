@@ -483,7 +483,7 @@ describe("the home, the switcher, the Tournaments list and the public event page
       expect(src.length, `${f} is empty or missing`).toBeGreaterThan(0);
     }
     // The four readers themselves, by the name they ask the machine with.
-    expect(readSource("src/lib/services/whats-next.ts")).toMatch(/tournamentStatus\(/);
+    expect(readSource("src/lib/services/whats-next.ts")).toMatch(/eventNextForMany\(/); // S3: the machine, asked through eventNext
     expect(readSource("src/lib/domain/needs-you-now.ts")).toMatch(/st\.nextAction/);
     expect(readSource("src/lib/services/club-events.ts")).toMatch(/tournamentStepsFor\(/);
     expect(readSource("src/app/live/[token]/event/page.tsx")).toMatch(/tournamentStepsFor\(/);

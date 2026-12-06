@@ -438,6 +438,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         stableford: isStablefordRound(s.scoringBasis, s.format),
         scorable: roundShapeMismatch(s.type, s.format) === null,
         scheduled: roundIsScheduled(s.playedOn, roundDueDay(s)),
+        playedOn: s.playedOn ?? "",
         drawsPairings: generatesPairings(s.type),
         cutFed: s.cutEnabled,
         matches: own.length,
