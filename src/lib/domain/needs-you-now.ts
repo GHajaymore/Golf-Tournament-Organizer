@@ -200,7 +200,8 @@ export type ClubJobKey =
   | "close"
   | "results"
   | "waiting"
-  | "reopen";
+  | "reopen"
+  | "share";
 
 export interface ClubJob {
   key: ClubJobKey;
@@ -247,12 +248,42 @@ const JOB_ORDER: Record<ClubJobKey, number> = {
   results: 9,
   waiting: 10,
   reopen: 11,
+  share: 12,
 };
+
+const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+/**
+ * "RESULTS ARE READY, SHARE THEM" (B32): a tournament the secretary completed within this many club days
+ * is offered once on the home, linking to the existing Share card (`#home-share`). It is a window, not a
+ * stored "seen" flag: it falls away on its own, and a Reopen clears `completedAt` so it goes at once.
+ */
+export const RESULTS_READY_DAYS = 7;
+
+/** A completed tournament and the club day it was completed on (`clubToday(zone, completedAt)`), `yyyy-mm-dd`. */
+export interface CompletedFacts {
+  eventId: string;
+  name: string;
+  completedOn: string;
+}
+
+function resultsReadyJobs(done: readonly CompletedFacts[], today: string): ClubJob[] {
+  return done
+    .filter((c) => isIso(c.completedOn) && c.completedOn <= today && c.completedOn >= addDays(today, -RESULTS_READY_DAYS))
+    .map((c) => ({
+      eventId: c.eventId,
+      eventName: c.name,
+      key: "share" as const,
+      text: "Results are ready · share them with the players",
+      href: "/dashboard" as const,
+      action: "Share the results",
+      due: c.completedOn,
+      hash: "home-share",
+    }));
+}
 
 /** A launch is a job once the first day is this near — the tee sheet's fortnight. */
 export const LAUNCH_AHEAD_DAYS = TEE_SHEET_AHEAD_DAYS;
-
-const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /**
  * THE TOURNAMENT'S OWN JOB — its next action, as the machine gives it.
@@ -324,10 +355,12 @@ export function whatsNext(input: {
   today: string;
   /** How the club writes a day — `shortDate`'s locale. */
   locale: string;
+  /** Tournaments completed lately (B32); optional, absent is none. Only the home lists these, never a tournament's one button. */
+  completed?: readonly CompletedFacts[];
 }): ClubJob[] {
   const { today, locale } = input;
   const day = (iso: string) => shortDate(iso, locale);
-  return byDue(input.tournaments.flatMap((t) => jobsOf(t, today, day, true)));
+  return byDue([...input.tournaments.flatMap((t) => jobsOf(t, today, day, true)), ...resultsReadyJobs(input.completed ?? [], today)]);
 }
 
 function byDue(jobs: ClubJob[]): ClubJob[] {
