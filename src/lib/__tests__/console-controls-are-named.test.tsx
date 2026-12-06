@@ -146,7 +146,7 @@ describe("console form controls are named", () => {
     const html = render(
       <OrganizationClient
         name="zz-Ridgeline" shortName="" logoUrl="" city="" region="" country=""
-        brandDisplay="short" kind="club" communityNoun="" plan="free" eventCount={2} memberCount={9} canEdit />,
+        brandDisplay="short" kind="club" communityNoun="" plan="free" branding={{ allowed: true, held: { logo: false, colour: false } }} eventCount={2} memberCount={9} canEdit />,
     );
     expect(html).toContain("Organization name");
     expect(unnamedControls(html)).toEqual([]);

@@ -32,6 +32,8 @@ import {
   type Ground,
   type SunGrade,
 } from "@/lib/themes";
+import Link from "next/link";
+import { CLUB_BRANDING_LOCKED, CLUB_COLOURS_HELD } from "@/lib/plans";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
@@ -213,10 +215,18 @@ function HexField({
 export function ThemePicker({
   theme,
   readOnly,
+  colourLocked = false,
+  coloursHeld = false,
 }: {
   theme: ClubTheme;
   readOnly: boolean;
+  /** The club's plan does not show its own colours (Par): the swatches and hex boxes are drawn off. Light or dark stays live. */
+  colourLocked?: boolean;
+  /** A colour is stored but not shown on this plan. */
+  coloursHeld?: boolean;
 }) {
+  // The colour controls only; appearance and the reset to TourneyHQ's colours stay live on every plan.
+  const coloursOff = readOnly || colourLocked;
   const noun = useOrgProfile().noun;
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -304,13 +314,13 @@ export function ThemePicker({
     return (
       <button
         type="button"
-        disabled={pending || readOnly || !!disabledReason}
+        disabled={pending || coloursOff || !!disabledReason}
         onClick={onPick}
         style={{
           textAlign: "left",
           padding: "10px 12px",
           borderRadius: 10,
-          cursor: readOnly || disabledReason ? "default" : "pointer",
+          cursor: coloursOff || disabledReason ? "default" : "pointer",
           // Was 0.4, which put the reason below it at about the contrast of a
           // watermark. Dimmed enough to read as unavailable, not so far that
           // the sentence explaining why cannot be read.
@@ -435,6 +445,14 @@ export function ThemePicker({
         </summary>
       <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 12 }}>
 
+      {colourLocked && (
+        <p className="text-muted" data-testid="club-colours-locked" style={{ fontSize: 13, margin: 0 }}>
+          {CLUB_BRANDING_LOCKED}
+          {coloursHeld && ` ${CLUB_COLOURS_HELD}`}{" "}
+          <Link href="/organization#plan">See plans</Link>
+        </p>
+      )}
+
       {/* Appearance first: it changes the ground every colour below is judged
           against, and it matters more outdoors than any colour does. */}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -511,7 +529,7 @@ export function ThemePicker({
                 key={pair.key}
                 type="button"
                 className="card"
-                disabled={pending || readOnly}
+                disabled={pending || coloursOff}
                 onClick={() =>
                   set({
                     accentKey: pair.accentKey,
@@ -521,7 +539,7 @@ export function ThemePicker({
                   })
                 }
                 style={{
-                  cursor: readOnly ? "default" : "pointer",
+                  cursor: coloursOff ? "default" : "pointer",
                   textAlign: "left",
                   gap: 6,
                   padding: "10px 12px",
@@ -634,7 +652,7 @@ export function ThemePicker({
         <HexField
           label="Main colour hex"
           ground={ground}
-          readOnly={readOnly}
+          readOnly={coloursOff}
           pending={pending}
           value={accentHexDraft}
           onChange={setAccentHexDraft}
@@ -677,7 +695,7 @@ export function ThemePicker({
         <HexField
           label="Second colour hex"
           ground={ground}
-          readOnly={readOnly}
+          readOnly={coloursOff}
           pending={pending}
           value={secondaryHexDraft}
           onChange={setSecondaryHexDraft}
@@ -740,12 +758,12 @@ export function ThemePicker({
                 draft.accentHex === DEFAULT_CLUB_THEME.accentHex &&
                 draft.secondaryKey === DEFAULT_CLUB_THEME.secondaryKey &&
                 draft.secondaryHex === DEFAULT_CLUB_THEME.secondaryHex &&
-                draft.appearance === NEW_CLUB_APPEARANCE)
+                (colourLocked || draft.appearance === NEW_CLUB_APPEARANCE))
             }
             onClick={() => {
               // Where a NEW club starts — colours and appearance both. The
               // fallback theme's appearance is Dark, which no new club is on.
-              setDraft({ ...DEFAULT_CLUB_THEME, appearance: NEW_CLUB_APPEARANCE });
+              setDraft({ ...DEFAULT_CLUB_THEME, appearance: colourLocked ? draft.appearance : NEW_CLUB_APPEARANCE });
               setAccentHexDraft("#138808");
               setSecondaryHexDraft("#138808");
               setSaved(false);

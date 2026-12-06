@@ -19,7 +19,8 @@ import {
 } from "@/lib/brand";
 import { orgProfile, type OrgKind } from "@/lib/domain/org-profile";
 import { leadingNoun } from "./OrgProfileProvider";
-import { planFor } from "@/lib/plans";
+import Link from "next/link";
+import { planFor, CLUB_BRANDING_LOCKED, CLUB_BRANDING_HELD } from "@/lib/plans";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { PLACE_MAX, SHORT_NAME_MAX, TITLE_MAX } from "@/lib/domain/typed-limits";
@@ -115,6 +116,12 @@ interface Props {
   /** The outfit's own word for itself; "" follows the country. */
   communityNoun: string;
   plan: string;
+  /**
+   * What of the club shows on its plan (`clubLook`): when not allowed (Par) the logo is drawn off, a
+   * stored logo is shown greyed as KEPT, and only Remove stays live. The box's state stays equal to
+   * the stored logo, so renaming the club sends the logo back unchanged and never deletes it.
+   */
+  branding: { allowed: boolean; held: { logo: boolean; colour: boolean } };
   eventCount: number;
   memberCount: number;
   canEdit: boolean;
@@ -211,6 +218,7 @@ export function OrganizationClient(props: Props) {
 
   const preview = brandLines(name, shortName, isBrandDisplay(brandDisplay) ? brandDisplay : "short");
   const uploaded = isDataUrl(logoUrl);
+  const logoLocked = !props.branding.allowed;
 
   /**
    * Take a picked file, shrink it, and put it where the URL used to go.
@@ -358,6 +366,13 @@ export function OrganizationClient(props: Props) {
               Logo <span className="text-muted">· upload a file, or link to one</span>
             </label>
 
+            {logoLocked && (
+              <p className="text-muted" data-testid="club-logo-locked" style={{ fontSize: 13, margin: "0 0 8px" }}>
+                {CLUB_BRANDING_LOCKED} <Link href="/organization#plan">See plans</Link>
+                {props.branding.held.logo && <> {CLUB_BRANDING_HELD}</>}
+              </p>
+            )}
+
             {/* An UPLOADED logo is held in the same field as a URL, so the box
                 would otherwise show a quarter of a megabyte of base64. Nobody
                 needs to read that, and it cannot be usefully edited — so an
@@ -373,6 +388,7 @@ export function OrganizationClient(props: Props) {
                   padding: "8px 10px",
                   border: "1px solid var(--color-divider)",
                   borderRadius: "var(--radius-md)",
+                  opacity: logoLocked ? 0.6 : 1,
                 }}
               >
                 {
@@ -405,10 +421,26 @@ export function OrganizationClient(props: Props) {
                 id={`${fid}-logo`}
                 className="input"
                 value={logoUrl}
-                disabled={!props.canEdit || pending}
+                disabled={!props.canEdit || pending || logoLocked}
+                aria-disabled={logoLocked || undefined}
                 onChange={(e) => setLogoUrl(e.target.value)}
                 placeholder="https://example.com/logo.png"
               />
+            )}
+            {/* A linked logo that is held: the box is off, and Remove is the one live control. */}
+            {logoLocked && logoUrl && !uploaded && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ marginTop: 8, fontSize: 13, alignSelf: "flex-start" }}
+                disabled={!props.canEdit || pending}
+                onClick={() => {
+                  setLogoUrl("");
+                  setUploadError("");
+                }}
+              >
+                <Icon name="x" /> Remove
+              </button>
             )}
 
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
@@ -432,7 +464,8 @@ export function OrganizationClient(props: Props) {
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={!props.canEdit || pending}
+                disabled={!props.canEdit || pending || logoLocked}
+                aria-disabled={logoLocked || undefined}
                 onClick={() => fileRef.current?.click()}
               >
                 <Icon name="upload-simple" /> {uploaded ? "Replace image" : "Upload an image"}

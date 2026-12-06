@@ -95,6 +95,20 @@ export interface Plan {
     whiteLabel: boolean;
 
     /**
+     * The club's own look on what players, spectators and recipients see: its
+     * logo, its colour and its name. Off on Par (Ajay, 6 Dec 2026: "there should
+     * not be any club branding for the par membership"). Removing a logo or
+     * renaming the club is never refused, and a stored logo is KEPT while it is
+     * hidden: it comes back on upgrade. A club that predates the terms keeps
+     * it (`GRANDFATHERED_FEATURES`).
+     *
+     * Read in ONE place, `clubLook` (`domain/club-look.ts`), and at the two
+     * doors that save a logo or a colour. `whiteLabel` is subordinate to it: a
+     * club whose look may not show cannot be white-labelled.
+     */
+    clubBranding: boolean;
+
+    /**
      * The season table ACROSS SEPARATE TOURNAMENTS — the `/series` order of
      * merit, gated in `seriesTable` and nowhere else.
      *
@@ -214,6 +228,7 @@ const EVERY_PLAN_WORDS: Record<IncludedKey | FeatureKey, string> = {
   sideGames: "Skins, side games and the settle-up, worked out",
   playersPayNothing: "Nothing for a player to pay, ever",
   whiteLabel: "Your club's branding in place of ours",
+  clubBranding: "Your club's name, logo and colours",
   seasonStandings: "A season table across events",
   sms: "Text alerts",
   cardScan: "Reading a photographed card",
@@ -253,7 +268,7 @@ export const PLANS: Record<PlanKey, Plan> = {
     // Honours OFF from 2026-09-29 (Ajay): a Par tournament is deleted when it
     // completes, so its honours board could only ever be empty. Clubs that
     // predate the terms keep it — see `GRANDFATHERED_FEATURES`.
-    features: { whiteLabel: false, seasonStandings: false, sms: false, cardScan: false, aiAssist: false, honours: false, publicBoard: true },
+    features: { whiteLabel: false, clubBranding: false, seasonStandings: false, sms: false, cardScan: false, aiAssist: false, honours: false, publicBoard: true },
     includes: { ...ON_EVERY_PLAN_TODAY },
   },
   society: {
@@ -289,7 +304,7 @@ export const PLANS: Record<PlanKey, Plan> = {
     // White-label OFF — and on Eagle too: only Albatross hides TourneyHQ's
     // name and logo (Ajay, 6 Dec 2026). The metered three stay dark here
     // as everywhere, switched off by cost until revenue covers them.
-    features: { whiteLabel: false, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
+    features: { whiteLabel: false, clubBranding: true, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
     includes: { ...ON_EVERY_PLAN_TODAY },
   },
   club: {
@@ -325,7 +340,7 @@ export const PLANS: Record<PlanKey, Plan> = {
     // the switch move together.
     // White-label is OFF on Eagle: only Albatross may hide the TourneyHQ name
     // and logo (Ajay, 6 Dec 2026, "Yes, only Albatross").
-    features: { whiteLabel: false, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
+    features: { whiteLabel: false, clubBranding: true, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
     includes: { ...ON_EVERY_PLAN_TODAY },
   },
   enterprise: {
@@ -345,7 +360,7 @@ export const PLANS: Record<PlanKey, Plan> = {
     // it and every gate answers for it, not because that engine is sold.
     limits: { activeEvents: null, staffSeats: null, playersPerEvent: null },
     retentionHours: null,
-    features: { whiteLabel: true, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
+    features: { whiteLabel: true, clubBranding: true, seasonStandings: true, sms: false, cardScan: false, aiAssist: false, honours: true, publicBoard: true },
     includes: { ...ON_EVERY_PLAN_TODAY },
   },
 };
@@ -1081,6 +1096,24 @@ export const HONOURS_LOCKED =
   `The {honoursBoard} comes with ${PLANS.society.name} and above. On ${PLANS.free.name} a ` +
   "tournament is deleted when it is completed, so there would be no champions to keep on it.";
 
+/**
+ * THE CLUB'S LOOK ON A PLAN WITHOUT IT (Ajay, 6 Dec 2026). Par shows nothing of
+ * the club: TourneyHQ's logo and TourneyHQ's colours. The tier is named from
+ * PLANS so a renamed tier cannot leave these saying the old one.
+ */
+export const CLUB_BRANDING_LOCKED =
+  `Your club's name, logo and colours come with ${PLANS.society.name}. Until then your events show TourneyHQ's logo and colours.`;
+
+/** Shown beside a logo or colour that is stored but not shown on this plan. */
+export const CLUB_BRANDING_HELD = `Your logo is saved. It shows again on ${PLANS.society.name} or above.`;
+
+/** Shown beside colours that are stored but not shown on this plan. */
+export const CLUB_COLOURS_HELD = `Your colours are saved. They show again on ${PLANS.society.name} or above.`;
+
+/** The refusal under Save, where the press was. */
+export const CLUB_BRANDING_REFUSED =
+  `Adding a logo or a club colour needs ${PLANS.society.name} or above. Your name and light or dark choice still save.`;
+
 /** Whether this plan keeps data indefinitely. */
 export function keepsDataForever(planKey: string): boolean {
   return planFor(planKey).retentionHours === null;
@@ -1157,7 +1190,8 @@ export function featureOverrides(stored: string | null | undefined): Partial<Rec
  * (`planTermsApply`) get the ladder as written; everybody else keeps these.
  */
 export const GRANDFATHERED_FEATURES: Partial<Record<PlanKey, FeatureKey[]>> = {
-  free: ["honours"],
+  // clubBranding: Ajay, 6 Dec 2026 — a club that was here before the free terms keeps its look.
+  free: ["honours", "clubBranding"],
 };
 
 /**
@@ -1253,6 +1287,9 @@ export function upgradeBenefits(planKey: string | null | undefined): string[] {
   }
   if (plan.limits.staffSeats !== null && plan.limits.staffSeats < 10) {
     out.push("Bring your committee in — up to ten {organizers} and assistants.");
+  }
+  if (!plan.features.clubBranding) {
+    out.push("Your club's name, logo and colours on every screen, the board and the printed card, with a small Powered by TourneyHQ.");
   }
   // No white-label line: Eagle does not have it (only Albatross does, and that
   // plan is "let's talk", never pitched here), so promising it sold what Eagle

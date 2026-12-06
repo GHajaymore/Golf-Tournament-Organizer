@@ -13,7 +13,8 @@ import { orgNamesLookLikeOne, inTheSameArea, mayStartNamesakeNotice, nameWithout
 import { isOrgKind, orgProfile, type OrgKind } from "../domain/org-profile";
 import { moneyModeFlipsOnKindChange } from "../domain/kind-change-money";
 import type { OrgSetupFacts } from "../domain/org-setup";
-import { logoSrc } from "../domain/logo-upload";
+import type { EventBrand } from "../domain/club-look";
+import { clubLookForEvent } from "./club-look";
 import { golfRegister, golfTermsFor, type GolfRegister, type GolfTerm } from "../domain/golf-terms";
 
 /**
@@ -813,64 +814,20 @@ export async function settingsForNewEvent(organizationId: string) {
   return { ...settings, maxPerMatch: org?.defaultMaxPerMatch ?? 0, shareToken: generateShareToken() };
 }
 
-export interface EventBrand {
-  name: string;
-  /** Second line, when the club asked for both names. Empty otherwise. */
-  secondary: string;
-  /** Initials for the fallback mark. */
-  monogram: string;
-  logoUrl: string;
-  /** Whether to keep a "Powered by TourneyHQ" line alongside the club's mark.
-   *  True on plans without white-labelling — that attribution is how other
-   *  organizers discover the product. */
-  showAttribution: boolean;
-}
+// The shape lives with the rule (`domain/club-look.ts`); re-exported so its readers did not change.
+export type { EventBrand } from "../domain/club-look";
 
 /**
  * Branding for whichever organization owns this event, for the console header
  * and anything printed or sent to players.
  *
- * Returns null when the club hasn't set a name/logo, so callers fall back to
- * TourneyHQ's own mark rather than rendering an empty header.
+ * Returns null when the club hasn't set a name/logo, OR when its plan does not
+ * show them (Par), so callers fall back to TourneyHQ's own mark rather than
+ * rendering an empty header.
  */
 export async function brandForEvent(eventId: string): Promise<EventBrand | null> {
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: {
-      organization: {
-        select: {
-          // `id` is here only to build the logo's own URL — see logoSrc.
-          id: true,
-          name: true,
-          shortName: true,
-          brandDisplay: true,
-          logoUrl: true,
-          subscription: { select: { plan: true } },
-        },
-      },
-    },
-  });
-  const org = event?.organization;
-  if (!org) return null;
-  const lines = brandLines(org.name, org.shortName, isBrandDisplay(org.brandDisplay) ? org.brandDisplay : "short");
-  if (!lines.primary && !org.logoUrl) return null;
-  return {
-    name: lines.primary,
-    secondary: lines.secondary,
-    monogram: brandMonogram(org.name, org.shortName),
-    /**
-     * Converted HERE, where the brand is built, so no screen has to remember.
-     *
-     * A linked logo passes through unchanged; an uploaded one becomes a URL
-     * pointing at `/api/logo/...` instead of the image itself, which keeps a
-     * measured 81KB per render out of a board that reloads every 30 seconds.
-     * Every consumer — the sidebar, the public board, the printed scorecard —
-     * reads this one field, so doing it at the source is the difference
-     * between one decision and six.
-     */
-    logoUrl: logoSrc(org.id, org.logoUrl),
-    showAttribution: !planFor(org.subscription?.plan).features.whiteLabel,
-  };
+  // Par shows nothing of the club, so this is null there (Ajay, 6 Dec 2026): `clubLook` is the one answer.
+  return (await clubLookForEvent(eventId)).brand;
 }
 
 /**
@@ -1075,29 +1032,8 @@ export async function golfRegisterForOrganization(organizationId: string): Promi
 }
 
 export async function themeForEvent(eventId: string): Promise<ClubTheme> {
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: {
-      organization: {
-        select: {
-          themeKey: true, themeHex: true,
-          themeSecondaryKey: true, themeSecondaryHex: true, themeAppearance: true,
-        },
-      },
-    },
-  });
-  const org = event?.organization;
-  const appearance = org?.themeAppearance ?? "";
-  return {
-    accentKey: org?.themeKey ?? DEFAULT_THEME,
-    accentHex: org?.themeHex ?? "",
-    // DEFAULT_CLUB_THEME, not a literal. This is the line that decides what a
-    // club with no stored secondary actually sees, so a second copy of the
-    // default here silently outranks the one everybody reads.
-    secondaryKey: org?.themeSecondaryKey ?? DEFAULT_CLUB_THEME.secondaryKey,
-    secondaryHex: org?.themeSecondaryHex ?? "",
-    appearance: isAppearance(appearance) ? appearance : DEFAULT_APPEARANCE,
-  };
+  // On Par this is TourneyHQ's default pair with the club's own light or dark choice.
+  return (await clubLookForEvent(eventId)).theme;
 }
 
 /**

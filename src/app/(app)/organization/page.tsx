@@ -32,6 +32,7 @@ import { storedPricingOverrides } from "@/lib/services/platform-pricing";
 import { MoneySetup } from "@/components/MoneySetup";
 import { houseDefaultsOf } from "@/lib/tournament-settings";
 import { isAppearance, DEFAULT_APPEARANCE } from "@/lib/themes";
+import { clubLook } from "@/lib/domain/club-look";
 import type { SettingsSection } from "@/components/SettingsNav";
 import { SettingsTabs, SettingsTabPanel } from "@/components/SettingsTabs";
 import { OrganizationHeading } from "@/components/OrganizationClient";
@@ -77,6 +78,8 @@ export default async function OrganizationPage() {
     },
   });
   if (!org) redirect("/dashboard");
+  // What of the club shows on its plan, computed purely from the rows already loaded: the one rule.
+  const look = clubLook(org, org.subscription);
 
   /**
    * ONE STAFF NUMBER, and it is the one that can refuse somebody.
@@ -218,6 +221,7 @@ export default async function OrganizationPage() {
         kind={org.kind}
         communityNoun={org.communityNoun}
         plan={org.subscription?.plan ?? "free"}
+        branding={{ allowed: look.branding, held: look.held }}
         eventCount={org._count.events}
         memberCount={standing.staffSeats.current}
         canEdit={canEdit}
@@ -297,6 +301,8 @@ export default async function OrganizationPage() {
             appearance: isAppearance(org.themeAppearance) ? org.themeAppearance : DEFAULT_APPEARANCE,
           }}
           readOnly={!canEdit}
+          colourLocked={!look.branding}
+          coloursHeld={look.held.colour}
         />
       </SettingsTabPanel>
       <SettingsTabPanel id="defaults">

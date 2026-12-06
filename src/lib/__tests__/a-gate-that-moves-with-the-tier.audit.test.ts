@@ -24,6 +24,12 @@ import { honoursBoard } from "@/lib/services/honours";
 import { confirmChampion } from "@/app/actions/roster";
 import { HONOURS_LOCKED, PLANS } from "@/lib/plans";
 import { liveBoard } from "@/lib/services/live-board";
+import { saveOrganizationBranding, saveOrganizationTheme } from "@/app/actions/organization";
+import { clubLookForEvent } from "@/lib/services/club-look";
+import { emailBrandFor } from "@/lib/services/email-brand";
+import { GET } from "@/app/api/logo/[org]/route";
+import { CLUB_BRANDING_REFUSED } from "@/lib/plans";
+import { DEFAULT_CLUB_THEME } from "@/lib/themes";
 
 /**
  * A GATE THAT MOVES WITH THE TIER, PROVED AGAINST REAL ROWS.
@@ -253,6 +259,126 @@ describe("one club's exceptions to its tier", () => {
       await setOverrides(junk);
       expect(await organizationAllows(orgId, "honours"), `${junk} changed the answer`).toBe(true);
       expect((await honoursBoard(orgId)).flatMap((y) => y.entries).length, junk).toBe(2);
+    }
+  });
+});
+
+/**
+ * CLUB BRANDING, GATED WHERE IT IS RESOLVED AND WHERE IT IS SAVED (Ajay, 6 Dec 2026:
+ * Par shows nothing of the club). The fixture club is `free` with `planTermsApply`
+ * false, so it is GRANDFATHERED and keeps its look; each cell that needs a real
+ * Par club sets `planTermsApply: true` and the group restores it.
+ */
+describe("club branding, gated where it is resolved and where it is saved", () => {
+  const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const PIXEL_2 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const setPlan = (plan: string, termsApply: boolean) =>
+    prisma.subscription.update({ where: { organizationId: orgId }, data: { plan, planTermsApply: termsApply } });
+  const stored = () =>
+    prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { name: true, logoUrl: true, themeKey: true, themeHex: true, themeAppearance: true } });
+
+  beforeEach(async () => {
+    auth.session = { eventId, role: "admin", viewRole: "admin", email: "zz-tiergate@example.invalid", name: `${TAG} Secretary` };
+    await setOverrides("");
+    await setPlan("free", true);
+    await prisma.organization.update({ where: { id: orgId }, data: { logoUrl: "", themeKey: "verdigris", themeHex: "", themeAppearance: "light" } });
+  });
+  afterAll(async () => {
+    auth.session = null;
+    await setOverrides("");
+    await setPlan("free", false);
+  });
+
+  it("Par refuses a new logo, and the row is unchanged", async () => {
+    const r = await saveOrganizationBranding(`${TAG} Heathland Club`, "", PIXEL);
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe(CLUB_BRANDING_REFUSED);
+    expect((await stored()).logoUrl).toBe("");
+  });
+
+  it("Par refuses a logo link before the server fetches it", async () => {
+    const r = await saveOrganizationBranding(`${TAG} Heathland Club`, "", "https://example.invalid/logo.png");
+    expect(r.error).toBe(CLUB_BRANDING_REFUSED);
+  });
+
+  it("a Par rename keeps the stored logo's bytes", async () => {
+    await prisma.organization.update({ where: { id: orgId }, data: { logoUrl: PIXEL } });
+    const r = await saveOrganizationBranding(`${TAG} Heathland Club Renamed`, "", PIXEL);
+    expect(r.ok, r.error).toBe(true);
+    const row = await stored();
+    expect(row.name).toBe(`${TAG} Heathland Club Renamed`);
+    expect(row.logoUrl).toBe(PIXEL);
+    await prisma.organization.update({ where: { id: orgId }, data: { name: `${TAG} Heathland Club` } });
+  });
+
+  it("a Par club can remove its logo, and a non-string payload is refused cleanly rather than thrown", async () => {
+    await prisma.organization.update({ where: { id: orgId }, data: { logoUrl: PIXEL } });
+    expect((await saveOrganizationBranding(`${TAG} Heathland Club`, "", "")).ok).toBe(true);
+    expect((await stored()).logoUrl).toBe("");
+    const odd = await saveOrganizationBranding(`${TAG} Heathland Club`, "", 42 as unknown as string);
+    expect(odd.ok).toBe(false);
+  });
+
+  it("Par refuses a colour change, and accepts light or dark and the reset to TourneyHQ's colours", async () => {
+    const refused = await saveOrganizationTheme("custom", "#3a6ea5", "fairway", "", "light");
+    expect(refused.error).toBe(CLUB_BRANDING_REFUSED);
+    expect((await stored()).themeKey).toBe("verdigris");
+    const appearance = await saveOrganizationTheme("verdigris", "", DEFAULT_CLUB_THEME.secondaryKey, "", "dark");
+    expect(appearance.ok, appearance.error).toBe(true);
+    expect((await stored()).themeAppearance).toBe("dark");
+    // A held custom colour: the reset to the default is never refused.
+    await prisma.organization.update({ where: { id: orgId }, data: { themeKey: "custom", themeHex: "#3a6ea5" } });
+    const reset = await saveOrganizationTheme(DEFAULT_CLUB_THEME.accentKey, "", DEFAULT_CLUB_THEME.secondaryKey, "", "dark");
+    expect(reset.ok, reset.error).toBe(true);
+  });
+
+  it("an override allows what Par refuses, and the look then shows", async () => {
+    await setOverrides('{"clubBranding":true}');
+    const r = await saveOrganizationBranding(`${TAG} Heathland Club`, "", PIXEL);
+    expect(r.ok, r.error).toBe(true);
+    expect((await clubLookForEvent(eventId)).brand).not.toBeNull();
+  });
+
+  it("a grandfathered club keeps its look", async () => {
+    await setPlan("free", false);
+    await prisma.organization.update({ where: { id: orgId }, data: { logoUrl: PIXEL } });
+    expect((await clubLookForEvent(eventId)).brand?.name).toBeTruthy();
+  });
+
+  it("a downgrade hides the look everywhere but keeps the bytes, and an upgrade brings it back", async () => {
+    await prisma.organization.update({ where: { id: orgId }, data: { logoUrl: PIXEL, themeKey: "sunset" } });
+    await setPlan("society", true);
+    expect((await clubLookForEvent(eventId)).brand).not.toBeNull();
+    expect((await liveBoard(eventId))?.brand).not.toBeNull();
+    expect(await emailBrandFor(orgId, "https://example.invalid")).toBeDefined();
+    const shown = await GET(new Request("http://x"), { params: Promise.resolve({ org: orgId }) });
+    expect(shown.status).toBe(200);
+
+    await setPlan("free", true);
+    expect((await clubLookForEvent(eventId)).brand).toBeNull();
+    expect((await clubLookForEvent(eventId)).theme.accentKey).toBe(DEFAULT_CLUB_THEME.accentKey);
+    expect((await liveBoard(eventId))?.brand ?? null).toBeNull();
+    expect(await emailBrandFor(orgId, "https://example.invalid")).toBeUndefined();
+    expect((await GET(new Request("http://x"), { params: Promise.resolve({ org: orgId }) })).status).toBe(404);
+    const kept = await stored();
+    expect(kept.logoUrl).toBe(PIXEL);
+    expect(kept.themeKey).toBe("sunset");
+
+    await setPlan("society", true);
+    expect((await clubLookForEvent(eventId)).brand).not.toBeNull();
+    expect((await GET(new Request("http://x"), { params: Promise.resolve({ org: orgId }) })).status).toBe(200);
+    expect(PIXEL_2).not.toBe(PIXEL);
+  });
+
+  it("the resolver and the doors agree in every state", async () => {
+    const states: Array<[string, boolean, string]> = [
+      ["free", true, ""], ["free", false, ""], ["society", true, ""], ["club", true, ""], ["enterprise", true, ""],
+      ["free", true, '{"clubBranding":true}'], ["society", true, '{"clubBranding":false}'],
+    ];
+    for (const [plan, terms, overrides] of states) {
+      await setPlan(plan, terms);
+      await setOverrides(overrides);
+      expect((await clubLookForEvent(eventId)).branding, `${plan} ${terms} ${overrides}`).toBe(await organizationAllows(orgId, "clubBranding"));
     }
   });
 });

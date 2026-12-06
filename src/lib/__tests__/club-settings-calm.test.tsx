@@ -123,7 +123,7 @@ const CARDS: [string, () => string][] = [
   ["branding", () => render(
     <OrganizationClient
       name="zz-Ridgeline" shortName="" logoUrl="https://example.invalid/logo.png" city="" region="" country=""
-      brandDisplay="short" kind="club" communityNoun="" plan="free" eventCount={2} memberCount={2} canEdit />,
+      brandDisplay="short" kind="club" communityNoun="" plan="free" branding={{ allowed: true, held: { logo: false, colour: false } }} eventCount={2} memberCount={2} canEdit />,
   )],
   ["colour, dark", () => render(<ThemePicker theme={{ ...DEFAULT_CLUB_THEME, appearance: "dark" }} readOnly={false} />)],
   ["colour, light", () => render(<ThemePicker theme={{ ...DEFAULT_CLUB_THEME, appearance: "light" }} readOnly={false} />)],
@@ -194,7 +194,7 @@ describe("the long explanations are still there, one tap away", () => {
     const none = render(
       <OrganizationClient
         name="zz-Ridgeline" shortName="" logoUrl="" city="" region="" country=""
-        brandDisplay="short" kind="club" communityNoun="" plan="free" eventCount={2} memberCount={2} canEdit />,
+        brandDisplay="short" kind="club" communityNoun="" plan="free" branding={{ allowed: true, held: { logo: false, colour: false } }} eventCount={2} memberCount={2} canEdit />,
     );
     expect(none).not.toContain("Logo not showing?");
   });
