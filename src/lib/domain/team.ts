@@ -129,7 +129,11 @@ export function aggregateTeamCard(
   const ring = allocationHoles(Math.max(holeCount, strokeIndex.length));
   const card = { pars, strokeIndex };
   const playingOf = new Map(
-    members.map((m) => [m.playerId, roundPlayingHandicap(m.courseHandicap, allowancePct, m.parStrokes ?? 0)]),
+    members.map((m) => {
+      // The UNROUNDED course handicap (see `TeamMemberCard`): the allowance is taken of it and rounded once.
+      const courseHandicapExact = m.courseHandicap;
+      return [m.playerId, roundPlayingHandicap(courseHandicapExact, allowancePct, m.parStrokes ?? 0)];
+    }),
   );
   const perPlayerStrokes = new Map(
     members.map((m) => {

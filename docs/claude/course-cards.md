@@ -140,5 +140,12 @@ by a shorter one) or a hole holds the stored 0.
   `a-missing-par-or-index-fails-closed.test.ts` is the matrix-style cell, worked by dealing strokes by hand.
 - The card's Net (`PlayerCard`) and the full card's Net total (`ScorecardTable`) read `netKnown` and show "–" part-way
   round when a played hole cannot be priced (`no-net-is-shown-before-it-can-be-worked.test.tsx`).
+- Teams and reports (P44-B1b, 7 Dec 2026): `team.ts`, `report-graphics.ts` and `report-highlights.ts` read `holeOnCard`.
+  A side's card (`TeamCard`) carries `parKnown`, `netKnown` and `pointsKnown`; a hole past the card (a round of eighteen
+  on a nine-entry card) is the card's gap, never a par of 0; a single ball's finished round is net = gross less the
+  playing handicap; a four-ball hole whose strokes cannot be placed is not scored on a net round; a team match hole with
+  no index is undecided where the balls play off different figures; the report leaves out a hole strip or a side's card
+  that has a hole with no par, and an ace on such a hole says no par. The sinks that print `TeamCard` (`services/teams.ts`,
+  `entry/page.tsx`, held by #1515, #1507, #1493, #1506) do not yet read the three flags: owed with them.
 - Owed: the readers in OWED; the to-par on the cards and `ranked-score.ts` reading `parKnown`; the board pricing an
   index-less hole fail-closed (P44-B1c, due 13 Dec 2026, in #1407 and #1381/#1392).
