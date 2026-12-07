@@ -4,54 +4,85 @@ import { TeeEditor } from "@/components/TeeEditor";
 
 /**
  * F1 (QA gate, 7 Dec 2026): the course library's "14.0 plays" column is worked from the par of the
- * CARD, as the board is (GP-1a, `scoredCardPar`), not from the par typed for the set.
+ * card the BOARD uses (`cardParOf`: the set's own card, else the course's, else the typed par).
  *
- * Worked by hand, by Rule 6.1 (Course Handicap = Index x Slope / 113 + (CR - Par)), index 14.0,
- * slope 129, CR 71.3:
- *   14 x 129 / 113 = 1806 / 113 = 15.9823
- *   card par 70:  15.9823 + (71.3 - 70) = 17.2823  -> 17
- *   typed par 72: 15.9823 + (71.3 - 72) = 15.2823  -> 15   (what the column used to say)
+ * Worked by hand, by Rule 6.1 (Course Handicap = Index x Slope / 113 + (CR - Par)), index 14.0:
+ *  Blue, slope 129, CR 71.3: 14 x 129 / 113 = 1806 / 113 = 15.9823
+ *    card par 70:  15.9823 + 1.3 = 17.2823 -> 17
+ *    typed par 72: 15.9823 - 0.7 = 15.2823 -> 15   (what the column used to say)
+ *  Red, slope 127, CR 72.9: 14 x 127 / 113 = 1778 / 113 = 15.7345
+ *    its OWN card par 72: 15.7345 + 0.9 = 16.6345 -> 17
+ *    the course's card, par 71: 15.7345 + 1.9 = 17.6345 -> 18   (wrong: the board never uses it for Red)
  */
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 // Par 70: sixteen 4s and two 3s. Summed, never taken from the words (7 Dec lesson).
 const CARD_70 = [...new Array(16).fill(4), 3, 3];
+// Par 71: fifteen 4s, one 5, two 3s. Par 72: sixteen 4s, one 5, one 3.
+const CARD_71 = [...new Array(15).fill(4), 5, 3, 3];
+const CARD_72 = [...new Array(16).fill(4), 5, 3];
 
-const tee = (id: string, name: string, par: number) => ({
-  id, name, gender: "men", courseRating: 71.3, slopeRating: 129, par, rated: true,
+const tee = (id: string, name: string, par: number, pars: number[] | null = null, cr = 71.3, slope = 129) => ({
+  id, name, gender: "men", courseRating: cr, slopeRating: slope, par, pars, rated: true,
 });
-
 const hand = (par: number) => Math.floor((14 * 129) / 113 + (71.3 - par) + 0.5);
+const cell = (html: string, n: number) => new RegExp(`font-weight:600">${n}</td>`).test(html);
 
-describe("the 14.0 plays column asks the card, not the par box", () => {
-  it("the card is par 70 (sum asserted) and the hand working is 17 on it, 15 on a typed 72", () => {
+describe("the 14.0 plays column asks the board's card, not the par box", () => {
+  it("the cards are the pars they say (sums asserted) and the hand working is as written above", () => {
     expect(sum(CARD_70)).toBe(70);
-    expect(CARD_70).toHaveLength(18);
+    expect(sum(CARD_71)).toBe(71);
+    expect(sum(CARD_72)).toBe(72);
+    for (const c of [CARD_70, CARD_71, CARD_72]) expect(c).toHaveLength(18);
     expect(hand(70)).toBe(17);
     expect(hand(72)).toBe(15);
+    expect(Math.floor((14 * 127) / 113 + (72.9 - 72) + 0.5)).toBe(17);
+    expect(Math.floor((14 * 127) / 113 + (72.9 - 71) + 0.5)).toBe(18);
   });
 
-  it("shows the card's figure where the typed par disagrees, and says so", () => {
+  it("shows the course card's figure where the typed par disagrees, and says so", () => {
     const html = renderToStaticMarkup(
       <TeeEditor courseId="c1" cardPars={CARD_70} canEdit={false} tees={[tee("t1", "Blue", 72)]} />,
     );
-    expect(html).toMatch(/font-weight:600">17<\/td>/);
-    expect(html).not.toMatch(/font-weight:600">15<\/td>/);
-    expect(html).toContain("Blue: card adds to 70; the par box says 72.");
+    expect(cell(html, 17)).toBe(true);
+    expect(cell(html, 15)).toBe(false);
+    expect(html).toContain("Blue: the course card adds to 70; the par box says 72.");
+  });
+
+  it("a set with its OWN card is worked from it, not the course's: Red is 17, not 18, and says nothing", () => {
+    const html = renderToStaticMarkup(
+      <TeeEditor
+        courseId="c1"
+        cardPars={CARD_71}
+        canEdit={false}
+        tees={[tee("t2", "Red", 72, CARD_72, 72.9, 127)]}
+      />,
+    );
+    expect(cell(html, 17)).toBe(true);
+    expect(cell(html, 18)).toBe(false);
+    expect(html).not.toContain("adds to");
+  });
+
+  it("names the set's own card when its par box disagrees with it", () => {
+    const html = renderToStaticMarkup(
+      <TeeEditor courseId="c1" cardPars={CARD_71} canEdit={false} tees={[tee("t2", "Red", 70, CARD_72, 72.9, 127)]} />,
+    );
+    expect(html).toContain("Red: its own card adds to 72; the par box says 70.");
+    expect(cell(html, 17)).toBe(true);
   });
 
   it("says nothing where the par box agrees with the card", () => {
     const html = renderToStaticMarkup(
       <TeeEditor courseId="c1" cardPars={CARD_70} canEdit={false} tees={[tee("t1", "Blue", 70)]} />,
     );
-    expect(html).toMatch(/font-weight:600">17<\/td>/);
-    expect(html).not.toContain("card adds to");
+    expect(cell(html, 17)).toBe(true);
+    expect(html).not.toContain("adds to");
   });
 
-  it("uses the typed par where the course has no card", () => {
+  it("uses the typed par where there is no card at all", () => {
     const html = renderToStaticMarkup(
       <TeeEditor courseId="c1" cardPars={null} canEdit={false} tees={[tee("t1", "Blue", 72)]} />,
     );
-    expect(html).toMatch(/font-weight:600">15<\/td>/);
-    expect(html).not.toContain("card adds to");
+    expect(cell(html, 15)).toBe(true);
+    expect(html).not.toContain("adds to");
   });
 });
