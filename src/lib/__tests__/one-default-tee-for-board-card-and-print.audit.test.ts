@@ -55,7 +55,10 @@ beforeAll(async () => {
   await cleanup();
   const org = await prisma.organization.create({ data: { name: `${TAG} society`, kind: "club" } });
   orgId = org.id;
-  const pars = JSON.stringify(new Array(18).fill(4));
+  // The CARD is par 70, the par typed on the set the test prices (US Open): a Course Handicap is worked from the
+  // par of the card the holes are scored on (GP-1a, `cardParOf`), so the fixture's card must say what its tees mean.
+  // An all-fours card is par 72 and gives 18 here, which is right for THAT card; 20 is right for this one.
+  const pars = JSON.stringify([...new Array(14).fill(4), ...new Array(4).fill(3)]);
   const course = await prisma.course.create({
     data: {
       organizationId: org.id,
