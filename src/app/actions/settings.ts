@@ -10,6 +10,7 @@ import { generateAccessCode } from "@/lib/codes";
 import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/services/round-codes";
 import { organizationAccess } from "@/lib/services/org-access";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
+import { acrossRoundsRefusal } from "@/lib/services/round-change";
 
 /**
  * Tournament settings and the organization defaults new tournaments copy.
@@ -96,6 +97,11 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
     : 0;
   const refusal = lockoutRefusal({ wasUsingCodes, nowUsingCodes, strandedCount });
   if (refusal) return { ok: false, error: refusal };
+
+  // Which tees a player plays off is a term of every round: once a card is scored a change of policy is refused,
+  // as the tee doors in actions/courses.ts refuse (D6). The same value resent is no change, so the whole form may be resent.
+  const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
+  if (teeRefusal) return { ok: false, error: teeRefusal };
 
   await prisma.event.update({ where: { id: eventId }, data: next });
 
