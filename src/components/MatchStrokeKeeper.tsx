@@ -68,7 +68,7 @@ export function MatchStrokeKeeper(props: {
       if (!res.ok) throw new Error(res.error);
       base.current = res.base;
       // The screen takes in the card the server returned: another phone's hole appears here too.
-      setCard((current) => res.adopt(current));
+      const _adopt = res.adopt;
       // READ BACK: the card as its row now holds it.
       return res.serverHolds ? { serverHolds: res.serverHolds } : "sent";
     },
