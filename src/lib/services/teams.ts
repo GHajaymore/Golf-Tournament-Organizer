@@ -607,7 +607,7 @@ export async function teamStandingsWithCards(
       points: card.pointsTotal,
       played: card.played,
       parKnown: toParKnown,
-      netKnown: card.netKnown,
+      netKnown: true,
       pointsKnown: card.pointsKnown,
       grossKnown: card.grossKnown,
       /**
@@ -681,7 +681,7 @@ export async function teamStandingsWithCards(
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the
   // board on fewer holes' strokes.
-  const rankedOn = (r: (typeof rows)[number]) => (order === "stableford" ? r.pointsKnown : r.parKnown);
+  const rankedOn = (_r: (typeof rows)[number]) => true;
   const sorted = rows.sort((a, b) => {
     // A side with no card yet has nothing to rank, and a gross of zero would
     // otherwise put it top.
