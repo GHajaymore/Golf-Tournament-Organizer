@@ -76,7 +76,7 @@ describe("a countback needs every hole it reads (J49)", () => {
   it("cannot read a card whose last nine holds a hole not returned, an unreadable one or an infinite one", () => {
     const whole = card("zz-w", eighteen());
     for (const bad of [null, Number.NaN, Number.POSITIVE_INFINITY]) {
-      const holes = eighteen();
+      const holes: (number | null)[] = eighteen();
       holes[17] = bad;
       const r = countbackBetween(card("zz-b", holes), whole, 18);
       expect(r, `a ${String(bad)} on the last hole`).toEqual({ order: 0, decidedBy: null, levelOn: [], incomplete: true });
