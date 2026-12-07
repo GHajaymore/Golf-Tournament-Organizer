@@ -1,11 +1,14 @@
 "use client";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
-import { Fragment, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { Fragment, useId, useOptimistic, useRef, useState } from "react";
+import { useSaveQueue } from "./useSaveQueue";
+import { ScopeLockMark } from "./ScopeLockBanner";
 import {
   PRIZE_CATEGORY_BLANK,
   PRIZE_CATEGORY_MAX,
   PRIZE_DETAIL_MAX,
   prizeAmountRefusal,
+  amountNeedsSaving,
 } from "@/lib/domain/prize-amount";
 import {
   addPrize,
@@ -56,9 +59,15 @@ export function PrizesClient({
   byScore,
   onePrizePerPlayer = false,
   locked = false,
+  awardRefusal = null,
 }: {
   /** Which half of the table this mount draws; the whole table when absent (the old screen's). Every page mount says it. */
   part?: PrizeTableHalf;
+  /**
+   * Why no prize can be awarded yet (`prizeAwardRefusal`: play is not over), or null. The winner picker is drawn disabled with
+   * these words beside it; taking an award back stays open. The server asks the same predicate (`setPrizeWinner`).
+   */
+  awardRefusal?: string | null;
   /** Where the prize list is offered (Prizes & side games), for the settle half's empty text to link to. */
   offerHref?: string;
   prizes: PrizeRow[];
@@ -133,10 +142,15 @@ export function PrizesClient({
   const [addRefused, setAddRefused] = useState("");
   const [amountRefused, setAmountRefused] = useState<{ id: string; error: string; server?: true } | null>(null);
   const amountBoxRef = useRef<HTMLInputElement>(null);
-  const [pending, startTransition] = useTransition();
+  /** The amount each row last SENT while its save is on its way; a typed amount is compared with this, not the stale stored one. */
+  const amountSent = useRef(new Map<string, number>());
+  /** Saves wait their turn (`useSaveQueue`): a box is shut only by the lock, never by another box's save (WA-4). */
+  const queue = useSaveQueue();
+  const pending = queue.pending;
+  const startTransition = queue.run;
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the table is shut. The winner picker asks only `pending`. */
-  const offerBusy = pending || locked;
+  const offerBusy = pending || locked; // BUTTONS only; a typed-in box asks `locked` alone
   // One press, one verdict (B137-b): a press clears every refusal this screen holds before it runs, so a stale
   // one from another control can never hide a true "Saved"; the badge is told whether THIS press ended refused.
   const refusalHeld = Boolean(structureRefused || ruleRefused || addRefused || rowRefused || amountRefused?.server);
@@ -176,16 +190,16 @@ export function PrizesClient({
         <input
           type="checkbox"
           checked={p.counts}
-          disabled={offerBusy}
+          disabled={locked}
           aria-label={`${p.category}: ${COUNTS_LABEL.toLowerCase()}`}
           onChange={(e) => {
             const want = e.target.checked;
             setRowRefused(null);
-            press(async () => {
+            press(queue.tag(p.id, async () => {
               showCounts({ id: p.id, counts: want });
               const result = caughtUp(await setPrizeCounts(p.id, want));
               if (!result.ok) setRowRefused({ prizeId: p.id, text: result.error ?? "That could not be saved." });
-            });
+            }));
           }}
         />
         <span aria-hidden="true">{short ? "Counts" : COUNTS_LABEL}</span>
@@ -200,6 +214,10 @@ export function PrizesClient({
    */
   const controls = (p: PrizeRow, asCells = false) => {
     const picker = pickerFor(optionsFor(p.category), holdings, p.id, on);
+    // A sent amount is let go once the screen shows it (the props caught up) and nothing is saving for this row: until then a
+    // typed amount is compared with what was SENT, never with the stale stored figure (WA-4).
+    const sentAlready = amountSent.current.get(p.id);
+    if (sentAlready !== undefined && sentAlready === p.amount && !queue.saving.has(p.id)) amountSent.current.delete(p.id);
     // What a prize is worth is offered; on Winners & money it is only read beside the winner.
     const amountBox = !offerHere ? (
       <span style={{ fontVariantNumeric: "tabular-nums" }}>{money(p.amount)}</span>
@@ -209,7 +227,7 @@ export function PrizesClient({
         type="number"
         min={0}
         defaultValue={p.amount || ""}
-        disabled={offerBusy}
+        disabled={locked}
         aria-label={`Amount for ${p.category}`}
         style={{ width: asCells ? 100 : 84, textAlign: "right" }}
         onKeyDown={leaveOnEnter}
@@ -225,15 +243,20 @@ export function PrizesClient({
           const refused = prizeAmountRefusal(typed);
           if (refused) {
             saidAfterPress(() => setAmountRefused({ id: p.id, error: refused }));
-            box.value = p.amount ? String(p.amount) : "";
+            const shown = amountSent.current.get(p.id) ?? p.amount; // what the row holds now: the amount on its way, else the stored one
+            box.value = shown ? String(shown) : "";
             return;
           }
           setAmountRefused(null);
-          if (typed !== p.amount) {
-            press(async () => {
+          if (amountNeedsSaving(typed, p.amount, amountSent.current.get(p.id))) {
+            amountSent.current.set(p.id, typed);
+            press(queue.tag(p.id, async () => {
               const result = caughtUp(await updatePrize(p.id, { amount: typed }));
-              if (!result.ok) setAmountRefused({ id: p.id, error: result.error ?? "That amount didn't save.", server: true });
-            });
+              if (!result.ok) {
+                if (amountSent.current.get(p.id) === typed) amountSent.current.delete(p.id);
+                setAmountRefused({ id: p.id, error: result.error ?? "That amount didn't save.", server: true });
+              }
+            }));
           }
         }}
       />
@@ -244,22 +267,28 @@ export function PrizesClient({
           <Icon name="warning-circle" /> {amountRefused.error}
         </p>
       ) : null;
+    const savingNote = queue.saving.has(p.id) ? (
+      <span className="text-muted" aria-live="polite" style={{ fontSize: 13 }}>
+        Saving…
+      </span>
+    ) : null;
     const winnerPick = !settleHere ? null : (
+      <>
       <select
         className="input"
         value={p.winnerId ?? ""}
-        disabled={pending}
+        disabled={Boolean(awardRefusal) && !p.winnerId}
         aria-label={`Winner of ${p.category}`}
         style={asCells ? undefined : { flex: 1, minWidth: 0 }}
         onChange={(e) => {
           const chosen = e.target.value;
           setRowRefused(null);
-          press(async () => {
+          press(queue.tag(p.id, async () => {
             const result = await setPrizeWinner(p.id, chosen);
             if (result.ok) return;
             const said = result.error ?? "That award could not be recorded.";
             setRowRefused({ prizeId: p.id, text: result.choose ? said : `${said} Reload the screen and award it again.` });
-          });
+          }));
         }}
       >
         <option value="">— Not awarded —</option>
@@ -285,6 +314,12 @@ export function PrizesClient({
           </optgroup>
         )}
       </select>
+      {awardRefusal && !p.winnerId && (
+        <span className="text-muted" data-award-waits="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+          {awardRefusal}
+        </span>
+      )}
+      </>
     );
     const remove = !offerHere ? null : (
       <ConfirmButton
@@ -308,6 +343,7 @@ export function PrizesClient({
       <>
         <td style={{ textAlign: "right" }}>
           {amountBox}
+          {savingNote}
           {amountSaid}
         </td>
         {settleHere && <td>{winnerPick}</td>}
@@ -319,6 +355,7 @@ export function PrizesClient({
         {amountBox}
         {winnerPick}
         {remove}
+        {savingNote}
         {amountSaid}
       </>
     );
@@ -467,6 +504,7 @@ export function PrizesClient({
           <button type="button" className="btn btn-primary" disabled={offerBusy} onClick={() => submit(amountBoxRef.current)}>
             <Icon name="plus" /> Add
           </button>
+          {locked && <ScopeLockMark />}
           {addRefused && (
             <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
               <Icon name="warning-circle" /> {addRefused}
@@ -502,7 +540,7 @@ export function PrizesClient({
             <input
               type="checkbox"
               checked={on}
-              disabled={offerBusy}
+              disabled={locked}
               onChange={(e) => {
                 const want = e.target.checked;
                 setRuleRefused("");

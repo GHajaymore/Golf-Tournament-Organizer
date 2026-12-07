@@ -20,7 +20,7 @@ describe("the prize pickers", () => {
   });
 
   it("are read through the one loader, by both screens that draw a winner picker or its offer", () => {
-    for (const p of pages) expect(p).toContain("prizeFieldFor(state)");
+    for (const p of pages) expect(p).toContain("prizeFieldFor(state,");
   });
 
   it("number nothing of their own", () => {
