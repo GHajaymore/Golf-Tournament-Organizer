@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { pairingPoints, meetingPoints, meetingsIn, LEAGUE_POINTS_SYSTEMS, type PairingResult } from "../domain/league-meeting";
-import { seriesStandings, pointsForRank, type EventFinish, type SeriesConfig } from "../domain/series";
+import { seriesStandings, pointsForRank, DEFAULT_POINTS_TABLE as DEFAULT, type EventFinish, type SeriesConfig } from "../domain/series";
 import type { HoleResult } from "../domain/types";
 
 /**
@@ -256,15 +256,32 @@ describe("seriesStandings: the order of merit from finishing positions", () => {
   });
 
   it("best 1 of 2 keeps the better round and marks the other dropped, not deleted", () => {
-    // ann best 100 (round 1), bea best 100 (round 2); ann [1, 3] against bea [1, 2]: level on wins, bea has the second -> bea ahead.
+    // ann best 100 (round 1), bea best 100 (round 2). Countback reads only the COUNTING finishes (ruling 7 Dec 2026):
+    // ann [1] against bea [1] (ann's 3rd and bea's 2nd are dropped and decide nothing) -> level, they SHARE 1st.
     const s = seriesStandings([R1, R2], cfg({ bestOf: 1 }));
     expect(row(s, "ann").total).toBe(100);
     expect(row(s, "bea").total).toBe(100);
     expect(row(s, "cal").total).toBe(80);
     expect(row(s, "bea").position).toBe(1);
-    expect(row(s, "ann").position).toBe(2);
+    expect(row(s, "ann").position).toBe(1);
+    expect(row(s, "cal").position).toBe(3);
     expect(row(s, "ann").entries.filter((e) => !e.counted)).toHaveLength(1);
     expect(row(s, "ann").entries).toHaveLength(2);
+  });
+
+  it("level points: a dropped round and a round that scored nothing decide nothing, the members share the place", () => {
+    // Default table 100, 80, 65, 55, 50, 45, ... 8 (20 places). Case 1, best of 2: ann 1st, 5th, 6th = 100 + 50 (45 dropped) = 150;
+    // bea 1st, 5th = 150. Case 2, all count: ann 1st and 25th (past the table, 0) = 100; bea 1st = 100.
+    const one = (id: string, m: string, rank: number): EventFinish => ev(id, [[m, rank]]);
+    const c1 = seriesStandings(
+      [one("1", "ann", 1), one("2", "bea", 1), one("3", "ann", 5), one("4", "bea", 5), one("5", "ann", 6)],
+      cfg({ pointsTable: DEFAULT, bestOf: 2 }),
+    );
+    expect([row(c1, "ann").total, row(c1, "bea").total]).toEqual([150, 150]);
+    expect([row(c1, "ann").position, row(c1, "bea").position]).toEqual([1, 1]);
+    const c2 = seriesStandings([one("1", "ann", 1), one("2", "bea", 1), one("3", "ann", 25)], cfg({ pointsTable: DEFAULT }));
+    expect([row(c2, "ann").total, row(c2, "bea").total]).toEqual([100, 100]);
+    expect([row(c2, "ann").position, row(c2, "bea").position]).toEqual([1, 1]);
   });
 
   it("a member short of the minimum is shown, unranked, after everybody ranked", () => {

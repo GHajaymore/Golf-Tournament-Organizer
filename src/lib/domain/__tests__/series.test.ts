@@ -189,6 +189,57 @@ describe("ties in the season table", () => {
   });
 });
 
+// Golf ruling 7 Dec 2026 (series countback): countback reads only the finishes that COUNT toward the total, those kept by
+// best-of AND worth more than 0 points. A dropped round and a round that scored nothing decide nothing. Worked by hand
+// from the default table (100, 80, 65, 55, 50, 45, 40, ... 8 for 20th).
+describe("countback reads only the counting finishes", () => {
+  it("A1: best of 2, a dropped 6th does not beat a member who never played a third round", () => {
+    // Ann 1st (100), 5th (50), 6th (45): best 2 = 100 + 50 = 150, the 6th is dropped. Bea 1st, 5th = 150.
+    // Level on 150 and on the counting finishes [1, 5], so they share 1st; Ann's dropped 6th decides nothing.
+    const events = [
+      ev("1", [["ann", 1]]), ev("2", [["bea", 1]]),
+      ev("3", [["ann", 5]]), ev("4", [["bea", 5]]),
+      ev("5", [["ann", 6]]),
+    ];
+    const rows = seriesStandings(events, cfg({ pointsTable: DEFAULT_POINTS_TABLE, bestOf: 2 }));
+    expect(find(rows, "ann").total).toBe(150);
+    expect(find(rows, "bea").total).toBe(150);
+    expect(find(rows, "ann").position).toBe(1);
+    expect(find(rows, "bea").position).toBe(1);
+  });
+
+  it("A2: a 25th place, past the 20-place table, scores 0 and decides nothing", () => {
+    // Ann 1st (100) and 25th (0) = 100. Bea 1st = 100. Level, counting finishes [1] each: shared 1st.
+    const events = [ev("1", [["ann", 1]]), ev("2", [["bea", 1]]), ev("3", [["ann", 25]])];
+    const rows = seriesStandings(events, cfg({ pointsTable: DEFAULT_POINTS_TABLE }));
+    expect(find(rows, "ann").total).toBe(100);
+    expect(find(rows, "bea").total).toBe(100);
+    expect(find(rows, "ann").position).toBe(1);
+    expect(find(rows, "bea").position).toBe(1);
+  });
+
+  it("A3 (control): counting [1, 3] against counting [1, 4] on level totals, the 3rd is ahead", () => {
+    // Table 100, 70, 60, 60: Ann 1st + 3rd = 160, Bea 1st + 4th = 160. Both finishes count, so the countback is read.
+    const events = [
+      ev("1", [["ann", 1]]), ev("2", [["bea", 1]]),
+      ev("3", [["ann", 3]]), ev("4", [["bea", 4]]),
+    ];
+    const rows = seriesStandings(events, cfg({ pointsTable: [100, 70, 60, 60] }));
+    expect(find(rows, "ann").total).toBe(160);
+    expect(find(rows, "bea").total).toBe(160);
+    expect(find(rows, "ann").position).toBe(1);
+    expect(find(rows, "bea").position).toBe(2);
+  });
+
+  it("A4: a dropped result still shows in entries, marked not counted, and leaves only the countback", () => {
+    const events = [ev("1", [["ann", 1]]), ev("2", [["ann", 5]]), ev("3", [["ann", 6]])];
+    const ann = find(seriesStandings(events, cfg({ pointsTable: DEFAULT_POINTS_TABLE, bestOf: 2 })), "ann");
+    expect(ann.entries.map((e) => [e.rank, e.counted])).toEqual([[1, true], [5, true], [6, false]]);
+    expect(ann.played).toBe(3);
+    expect(ann.finishes).toEqual([1, 5]);
+  });
+});
+
 describe("robustness", () => {
   it("uses the default table when none is configured", () => {
     const rows = seriesStandings([ev("a", [["ann", 1]])], cfg({ pointsTable: [] }));

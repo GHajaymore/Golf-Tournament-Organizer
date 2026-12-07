@@ -68,7 +68,7 @@ export interface SeriesStanding {
   played: number;
   /** Null when the member hasn't met the minimum. */
   position: number | null;
-  /** Finishing positions, best first — the countback for ties. */
+  /** Finishing positions of the COUNTING results only (kept by best-of, scored above 0), best first: the countback for ties. */
   finishes: number[];
 }
 
@@ -167,7 +167,8 @@ export function seriesStandings(events: EventFinish[], config: SeriesConfig): Se
       ...s,
       played: s.entries.length,
       total: s.entries.filter((e) => e.counted).reduce((sum, e) => sum + e.points, 0),
-      finishes: s.entries.map((e) => e.rank).sort((a, b) => a - b),
+      // Countback reads only the finishes that make up the total: not dropped by best-of, and worth more than 0.
+      finishes: s.entries.filter((e) => e.counted && e.points > 0).map((e) => e.rank).sort((a, b) => a - b),
     };
   });
 
