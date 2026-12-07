@@ -478,6 +478,8 @@ export interface TeamStanding {
    * CLOSED ... Never a default"; the sinks "treat cardIncomplete as not final").
    */
   ranked?: boolean;
+  /** Par-for-holes-played term of the points figure (a closed round: every hole). Nought off Stableford (required: a producer that forgets it fails tsc). */
+  levelPoints: number;
   /**
    * THE SIDE'S PLACE, decided here and printed as it is: level on the round's
    * figure AND level on countback (last nine, six, three, then the last hole,

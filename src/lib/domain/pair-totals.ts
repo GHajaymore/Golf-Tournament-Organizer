@@ -33,6 +33,8 @@ export interface PairRoundRow {
   points: number;
   played: number;
   toPar: number;
+  /** The par-for-holes-played term of a points total: a closed round charges every hole, an open one the holes played. */
+  levelPoints: number;
   /** `TeamStanding`'s flags: what the round's card could not work. Absent is known. */
   parKnown?: boolean;
   pointsKnown?: boolean;
@@ -51,7 +53,7 @@ export interface PairTotal {
   /** Holes with a counting score, across every round. */
   played: number;
   toPar: number;
-  /** Nought: a season's total charges every round in full, so points rank as points (`compareTeamRows`). */
+  /** The sum of each round's own level figure (a closed round in full, the round in flight by the holes played), so a side furthest through the last round does not lead on raw points (`compareTeamRows`). */
   levelPoints: number;
   /**
    * Every round with play has a ranked figure that can be trusted (`rankedFigureKnown`). False: the total is a partial
@@ -96,7 +98,7 @@ export function pairTotals(rounds: readonly (readonly PairRoundRow[])[], basis: 
       points: own.reduce((s, r) => s + r.points, 0),
       played: own.reduce((s, r) => s + r.played, 0),
       toPar: own.reduce((s, r) => s + (r.played > 0 ? r.toPar : 0), 0),
-      levelPoints: 0,
+      levelPoints: own.reduce((s, r) => s + r.levelPoints, 0),
       ranked: own.every((r) => r.played === 0 || rankedFigureKnown(basis, r)),
     };
   });

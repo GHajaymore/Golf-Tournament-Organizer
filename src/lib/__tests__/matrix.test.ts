@@ -3320,6 +3320,7 @@ describe("what a team board and the rules sheet say about handicap, on every tea
             points: 0,
             played: 18,
             toPar: -2,
+            levelPoints: 0,
             place: 1,
           };
           if (isHeadToHead(type)) {

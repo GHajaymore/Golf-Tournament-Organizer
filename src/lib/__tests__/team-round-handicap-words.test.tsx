@@ -161,6 +161,7 @@ const side = (over: Partial<TeamStanding>): TeamStanding => ({
   points: 0,
   played: 18,
   toPar: -2,
+  levelPoints: 0,
   place: 1,
   ...over,
 });

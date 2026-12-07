@@ -911,9 +911,9 @@ describe("leaderboards for every format", () => {
       <TeamLeaderboard format="Scramble" basis="net"
         rows={[
           { teamId: "t1", name: "Side A", members: ["Ann", "Bob"], memberIds: ["p1", "p2"], memberPlaying: [], playingHandicap: 7,
-            gross: 72, net: 65, points: 0, played: 18, toPar: 0, place: 1 },
+            gross: 72, net: 65, points: 0, played: 18, toPar: 0, levelPoints: 0, place: 1 },
           { teamId: "t2", name: "Side B", members: [], memberIds: [], memberPlaying: [], playingHandicap: 0,
-            gross: 0, net: 0, points: 0, played: 0, toPar: 0, place: null },
+            gross: 0, net: 0, points: 0, played: 0, toPar: 0, levelPoints: 0, place: null },
         ]} />,
     );
     expect(html).toContain("Side A");
@@ -1047,11 +1047,11 @@ describe("leaderboards for every format", () => {
       <TeamLeaderboard format="Four-Ball" basis="net"
         rows={[
           { teamId: "t1", name: "Ants", members: ["Ann"], memberIds: ["p1"], memberPlaying: [], playingHandicap: 7,
-            gross: 72, net: 65, points: 0, played: 18, toPar: -7, place: 1 },
+            gross: 72, net: 65, points: 0, played: 18, toPar: -7, levelPoints: 0, place: 1 },
           { teamId: "t2", name: "Bees", members: ["Bob"], memberIds: ["p2"], memberPlaying: [], playingHandicap: 9,
-            gross: 74, net: 65, points: 0, played: 18, toPar: -7, place: 1 },
+            gross: 74, net: 65, points: 0, played: 18, toPar: -7, levelPoints: 0, place: 1 },
           { teamId: "t3", name: "Cats", members: ["Cal"], memberIds: ["p3"], memberPlaying: [], playingHandicap: 4,
-            gross: 71, net: 67, points: 0, played: 18, toPar: -5, place: 3 },
+            gross: 71, net: 67, points: 0, played: 18, toPar: -5, levelPoints: 0, place: 3 },
         ]} />,
     );
     expect(placeOf(html, "Ants")).toBe("T1");
@@ -1069,9 +1069,9 @@ describe("leaderboards for every format", () => {
       <TeamLeaderboard format="Four-Ball" basis="stableford"
         rows={[
           { teamId: "t1", name: "Ants", members: ["Ann"], memberIds: ["p1"], memberPlaying: [], playingHandicap: 7,
-            gross: 72, net: 65, points: 38, played: 18, toPar: 0, place: 1 },
+            gross: 72, net: 65, points: 38, played: 18, toPar: 0, levelPoints: 0, place: 1 },
           { teamId: "t2", name: "Bees", members: ["Bob"], memberIds: ["p2"], memberPlaying: [], playingHandicap: 9,
-            gross: 80, net: 71, points: 38, played: 18, toPar: 0, place: 1 },
+            gross: 80, net: 71, points: 38, played: 18, toPar: 0, levelPoints: 0, place: 1 },
         ]} />,
     );
     expect(placeOf(html, "Ants")).toBe("T1");
@@ -1116,7 +1116,7 @@ describe("leaderboards for every format", () => {
           memberPlaying: [],
           playingHandicap: 0,
           gross: card.grossTotal, net: card.netTotal, points: card.pointsTotal,
-          played: card.played, toPar: card.toPar, place: 1,
+          played: card.played, toPar: card.toPar, levelPoints: 0, place: 1,
         }]} />,
     );
     expect(html, "one par returned should read level, not four under").toContain(">E<");
@@ -1128,9 +1128,9 @@ describe("leaderboards for every format", () => {
       <TeamLeaderboard format="Scramble" basis="net"
         rows={[
           { teamId: "t1", name: "Ants", members: ["Ann"], memberIds: ["p1"], memberPlaying: [], playingHandicap: 7,
-            gross: 72, net: 65, points: 0, played: 18, toPar: -7, place: 1 },
+            gross: 72, net: 65, points: 0, played: 18, toPar: -7, levelPoints: 0, place: 1 },
           { teamId: "t2", name: "Bees", members: [], memberIds: [], memberPlaying: [], playingHandicap: 0,
-            gross: 0, net: 0, points: 0, played: 0, toPar: 0, place: null },
+            gross: 0, net: 0, points: 0, played: 0, toPar: 0, levelPoints: 0, place: null },
         ]} />,
     );
     expect(placeOf(html, "Ants")).toBe("1");
