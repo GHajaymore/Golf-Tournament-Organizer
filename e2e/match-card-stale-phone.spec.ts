@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from "./coverage";
+import { test, expect, closeAll, type Browser, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
@@ -178,7 +178,7 @@ test("a phone showing an old card keeps what another phone saved, and is refused
       expect(held.slice(0, 5)).toEqual([3, 4, null, null, 4]);
     });
   } finally {
-    await Promise.all(contexts.map((ctx) => ctx.close()));
+    await closeAll(...contexts);
   }
   expect(errors, "a page threw").toEqual([]);
 });
