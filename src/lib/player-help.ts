@@ -242,7 +242,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Your net waits until you finish the round.",
       "A side's net, points or to-par may show a dash.",
       "The card lacks what it needs to work it.",
-      "To-par needs a par. Net and points need a par and a stroke index.",
+      "To-par needs a par. Net needs a stroke index. Points need both.",
       "Ask your {organizer} to add it from the club's card.",
     ],
   },

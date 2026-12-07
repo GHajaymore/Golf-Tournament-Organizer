@@ -142,7 +142,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       },
       {
         kind: "tip",
-        text: "A hole the round's card has no par for scores no Stableford points, and on a round played off handicap a hole with no stroke index scores none either: the strokes cannot be placed there, so the net waits until the round is finished. Tapping the hole says why; add the par or index from the club's scorecard. A round played on such a card is not counted in a member's suggested club handicap. In the final report, a hole strip or a winning side's card is left out when a hole has no par, and a hole-in-one on such a hole is named without a par. A side's net, points or to-par shows a dash until the card holds what is needed to work it (a par for to-par, a par and a stroke index for net and points), and a side is not placed on a figure that is only part worked.",
+        text: "A hole the round's card has no par for scores no Stableford points, and on a round played off handicap a hole with no stroke index scores none either: the strokes cannot be placed there, so the net waits until the round is finished. Tapping the hole says why; add the par or index from the club's scorecard. A round played on such a card is not counted in a member's suggested club handicap. In the final report, a hole strip or a winning side's card is left out when a hole has no par, and a hole-in-one on such a hole is named without a par. A side's net, points or to-par shows a dash until the card holds what is needed to work it (a par for to-par, a stroke index for net, both for points), and a side is not placed on a figure that is only part worked.",
       },
       { kind: "h", text: "Or set it up yourself" },
       { kind: "where", text: "Club → Tournaments" },
