@@ -558,8 +558,6 @@ function PlayScreens(props: Props) {
    * refused in words at the hole. Moves on with each accepted save.
    */
   const serverCard = useRef<(number | null)[] | null>(drawnCard);
-  /** Per ball kept on this phone (match:holder): the match card as the server last held it, below at `keepMatchCard`. */
-  const matchRead = useRef<Record<string, (number | null)[]>>({});
   const readOpts = () => {
     const base = keeperOpts();
     return serverCard.current ? { ...base, read: serverCard.current } : base;
@@ -1744,27 +1742,16 @@ function PlayScreens(props: Props) {
     return res;
   };
   /**
-   * THE MATCH CARD AS THE SERVER LAST SAID IT HELD IT, per ball kept on this phone
-   * (keyed by match and holder), named in every match-card save as `read`, so a
-   * stale phone writes only the holes it changed and never over a newer hole
-   * (`writeWhatChanged`). Starts as the card drawn; moves on with each accepted save.
+   * A MATCH-CARD SAVE NAMES THE CARD THE SCREEN READ. The keeper (`MatchStrokeKeeper`) holds it — the card as the
+   * server last said it held it, taken into its own screen after each accepted save — and hands it here as `read`,
+   * so a stale phone writes only the holes it changed and never over a newer hole (`writeWhatChanged`).
    */
-  const keepMatchCard = async (
-    matchId: string,
-    strokes: (number | null)[],
-    holderId: string,
-    drawn: readonly (number | null)[],
-    extra?: { playerId?: string },
-  ) => {
-    const key = `${matchId}:${holderId}`;
-    const read = matchRead.current[key] ?? fitted(drawn);
+  const keepMatchCard = async (matchId: string, strokes: (number | null)[], read: (number | null)[], extra?: { playerId?: string }) => {
     const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
     heardKeeper(res);
-    if (res.ok && res.card) matchRead.current[key] = fitted(res.card);
     return res;
   };
-  const keptCard = (matchId: string, strokes: (number | null)[]) =>
-    keepMatchCard(matchId, strokes, props.playerId ?? "code", props.strokeCard?.strokes ?? []);
+  const keptCard = (matchId: string, strokes: (number | null)[], read: (number | null)[]) => keepMatchCard(matchId, strokes, read);
 
   if (following && props.match) {
     return (
@@ -1836,8 +1823,8 @@ function PlayScreens(props: Props) {
               roundLabel={props.roundLabel}
               eventName={props.eventName}
               otherMatches={otherMatches}
-              save={async (matchId, strokes) => {
-                return keepMatchCard(matchId, strokes, b.id, b.card.strokes, { playerId: b.id });
+              save={async (matchId, strokes, read) => {
+                return keepMatchCard(matchId, strokes, read, { playerId: b.id });
               }}
               next={next}
               footer={footer}

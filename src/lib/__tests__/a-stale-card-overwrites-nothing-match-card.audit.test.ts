@@ -8,7 +8,7 @@ import { readSource } from "./source";
  *
  * The server's `savePlayMatchCard` has taken `opts.read` since #1506, but the phone never sent it, so a phone that
  * had been out of signal wrote its whole stale card over what another phone and the committee had saved since.
- * `PlayClient` now keeps the last card the server held per ball and sends it as `read` in both match-card saves.
+ * `MatchStrokeKeeper` now keeps the card the server last held, sends it as `read` and takes it into its screen (`match-card-base.ts`); `PlayClient` forwards it in both match-card saves.
  *
  * Two halves: the BEHAVIOUR on real rows (phone A and the committee both write; phone B's stale save, sending `read`,
  * keeps their holes and is refused a hole both changed; a control with nothing in between), and the WIRING (both
@@ -211,10 +211,10 @@ describe("the phone sends what it read (wiring)", () => {
     const calls = src.match(/savePlayMatchCard\([^;]*\);/g) ?? [];
     expect(calls.length, "the one place that calls it").toBe(1);
     expect(calls[0]).toMatch(/\bread\b/);
-    // Both the single card and each ball of the group's scorer go through that one call.
-    expect(src).toMatch(/keepMatchCard\(matchId, strokes, props\.playerId/);
-    expect(src).toMatch(/keepMatchCard\(matchId, strokes, b\.id/);
-    // The ref advances from the card an accepted save returns.
-    expect(src).toMatch(/matchRead\.current\[key\] = fitted\(res\.card\)/);
+    // Both the single card and each ball of the group's scorer go through that one call, with the keeper's read.
+    expect(src).toMatch(/keepMatchCard\(matchId, strokes, read\)/);
+    expect(src).toMatch(/keepMatchCard\(matchId, strokes, read, \{ playerId: b\.id \}\)/);
+    // The phone no longer keeps a second idea of the server's card: the keeper's is the only one.
+    expect(src).not.toMatch(/matchRead/);
   });
 });
