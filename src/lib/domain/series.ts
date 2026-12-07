@@ -199,12 +199,13 @@ export function seriesStandings(events: EventFinish[], config: SeriesConfig): Se
  * in a different order can differ in the last float digits, and ROUNDING does not cure that: two values a hair
  * either side of a rounding boundary round apart. So compare with a relative tolerance instead.
  *
- * Why it is sound: with ties of at most k members, every truly possible total is a fraction whose denominator
- * divides lcm(1..k), so two truly different totals differ by at least 1/lcm(1..k). Float error on a season of up
- * to ~40 additions is about 1e-14 relative, far below 1e-12. Checked for realistic k with totals up to 4,000
- * (default table x10, 40 results): k=9 gives gaps >= 1/2520, k=12 >= 1/27720, k=16 >= 1/720720 (1.4e-6), all far
- * above 1e-12 * 4,000 = 4e-9. The bound only starts to bite near k=20 (lcm 2.3e8, gap 4e-9): a 20-way shared place
- * AND a rival total differing only by such a fraction is beyond any real season.
+ * Why it is sound: the denominator that matters is the lcm of the two members' OWN points-bearing tie sizes (the
+ * shared places each of them actually scored from), not of every tie in the field. Truly different totals then differ
+ * by at least 1/lcm of those sizes, and float error on a season of ~40 additions is about 1e-14 relative, far below
+ * 1e-12. Worked for the default table x10 (totals up to about 4,000; a x100 table is valid and gives about 40,000,
+ * so scale the figures below by ten): k=9 gives gaps >= 1/2520, k=12 >= 1/27720, k=16 >= 1/720720 (1.4e-6), against
+ * 1e-12 * 4,000 = 4e-9. It only starts to bite near k=20 (lcm 2.3e8, gap 4e-9): two members whose own scoring ties
+ * include a 20-way place AND whose totals differ only by such a fraction is beyond any real season.
  */
 export function sameTotal(a: number, b: number): boolean {
   return Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b), 1);

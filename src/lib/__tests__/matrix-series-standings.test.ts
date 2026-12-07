@@ -161,7 +161,7 @@ describe("seriesStandings: best N of M, the minimum, and ties on the table", () 
     const c = ev("c", [["ivy", 2], ["kim", 3], ["lou", 1]]);
     const d = ev("d", [["kim", 1], ["ivy", 2], ["lou", 3]]);
     const s = seriesStandings([c, d], cfg({ bestOf: 1 }));
-    // kim [1,3] and lou [1,3] are level on 100 and on finishes, so share 1st; ivy is 3rd (two ahead of her).
+    // Best 1 keeps one result each: kim [1] and lou [1] (a win) are level on 100 and on finishes, so share 1st; ivy [2] is 3rd (two ahead of her).
     expect(shape(s)).toEqual([["kim", 100, 1], ["lou", 100, 1], ["ivy", 80, 3]]);
   });
 });
