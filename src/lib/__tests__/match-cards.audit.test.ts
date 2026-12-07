@@ -6,6 +6,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 import { loadEventState, matchSettled, standingRows } from "@/lib/services/tournament";
 import { roundMoneyFor } from "@/lib/services/expenses";
+import { skinsPotFor } from "@/lib/services/skins-pot";
 
 /**
  * "Complete" means two different things, and merging them costs a club money.
@@ -114,6 +115,7 @@ async function flightOfFour(name: string, opts: { leaveOneLive?: boolean } = {})
           eventId: event.id,
           groupId: group.id,
           name: `${TAG} ${who}`,
+          email: `${TAG}.${who}.${name}@example.invalid`.toLowerCase(),
           seed: i + 1,
           status: "confirmed",
           // Scratch throughout, so gross and net are the same number and a
@@ -210,10 +212,27 @@ describe("a match-play round with a card that stopped short", () => {
     // that will be played is returned OR every match is settled — and a match
     // round that waited for eighteen holes from a match that ended on the 14th
     // would hold its pot open forever.
-    const money = await roundMoneyFor(event.id, "");
+    //
+    // A match decided 5&4 ends the MATCH, not the skins game: holes 15-18 may
+    // still be played out or corrected, and on close the blanks become pick-ups
+    // that can pay skins. So while the round is OPEN its skins pot is provisional,
+    // the round is not final and Ainsley's $5 shows as at stake; closing the
+    // round settles the pot (QA, 7 Dec 2026).
+    const money = await roundMoneyFor(event.id, players.p1.email!);
     const roundMoney = money.rounds.find((r) => r.stageId === round.id);
     expect(roundMoney, "the round is in the money view").toBeTruthy();
-    expect(roundMoney!.final, "a settled match round pays out").toBe(true);
+    expect(roundMoney!.final, "an open match round's skins pot is not settled").toBe(false);
+    expect(money.stake.cents, "the stake at risk is shown").toBe(500);
+
+    await prisma.stage.update({ where: { id: round.id }, data: { closedAt: new Date() } });
+    const closed = await roundMoneyFor(event.id, players.p1.email!);
+    expect(closed.rounds.find((r) => r.stageId === round.id)!.final, "a closed match round pays out").toBe(true);
+    const pot = await skinsPotFor(event.id, round.id, false, "full", "");
+    expect(pot?.result?.provisional, "closing the round settles the pot").toBe(false);
+    expect(
+      (pot?.result?.shares ?? []).reduce((a, s) => a + s.netCents, 0),
+      "the shares sum to nothing",
+    ).toBe(0);
 
     // The bracket is drawn from the standings, so the winner of the 5&4 is in
     // it — the match having produced a result, not a partial card.
