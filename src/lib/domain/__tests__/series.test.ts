@@ -240,6 +240,28 @@ describe("countback reads only the counting finishes", () => {
   });
 });
 
+describe("best-of keeps the better place when two results score the same", () => {
+  it("gives the same answer whichever order the rounds are listed in", () => {
+    // Default table: 5th shared three ways = (50 + 45 + 40) / 3 = 45, the same as a clear 6th (45).
+    // Ann: 1st (100), a three-way tie for 5th (45), 6th (45). Bea: 1st (100), 6th (45). Best of 2: both total 145.
+    // Ann keeps the better place, so her counting finishes are [1, 5] against Bea's [1, 6]: Ann is 1st, Bea 2nd.
+    const e1 = ev("1", [["ann", 1]]);
+    const e2 = ev("2", [["bea", 1]]);
+    const e3 = ev("3", [["ann", 5], ["x", 5], ["y", 5]]);
+    const e4 = ev("4", [["ann", 6]]);
+    const e5 = ev("5", [["bea", 6]]);
+    const c = cfg({ pointsTable: DEFAULT_POINTS_TABLE, bestOf: 2 });
+    for (const list of [[e1, e2, e3, e4, e5], [e1, e2, e4, e5, e3], [e5, e4, e3, e2, e1]]) {
+      const rows = seriesStandings(list, c);
+      expect(find(rows, "ann").total).toBe(145);
+      expect(find(rows, "bea").total).toBe(145);
+      expect(find(rows, "ann").finishes).toEqual([1, 5]);
+      expect(find(rows, "ann").position).toBe(1);
+      expect(find(rows, "bea").position).toBe(2);
+    }
+  });
+});
+
 describe("robustness", () => {
   it("uses the default table when none is configured", () => {
     const rows = seriesStandings([ev("a", [["ann", 1]])], cfg({ pointsTable: [] }));

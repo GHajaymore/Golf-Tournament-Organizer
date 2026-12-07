@@ -158,7 +158,8 @@ export function seriesStandings(events: EventFinish[], config: SeriesConfig): Se
   const standings = [...byMember.values()].map((s) => {
     // Best-of: keep the highest-scoring results, mark the rest as dropped
     // rather than deleting them — an organizer needs to see what was left out.
-    const order = [...s.entries].sort((a, b) => b.points - a.points);
+    // Equal points at different places: keep the better place, so the countback never depends on the order rounds are listed.
+    const order = [...s.entries].sort((a, b) => b.points - a.points || a.rank - b.rank);
     const keep = config.bestOf > 0 ? Math.min(config.bestOf, order.length) : order.length;
     const kept = new Set(order.slice(0, keep));
     for (const e of s.entries) e.counted = kept.has(e);
