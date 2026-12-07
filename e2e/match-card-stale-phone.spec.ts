@@ -211,3 +211,116 @@ test("a phone showing an old card keeps what another phone saved, and is refused
   }
   expect(errors, "a page threw").toEqual([]);
 });
+
+/**
+ * THE TWO WAYS A BEHIND PHONE STILL BLANKED ANOTHER PHONE'S HOLES (QA ruling TRAIN-28, 7 Dec 2026).
+ * Worked from the ruling, not from the keeper's code. Phone A saved hole 1 = 3 and hole 2 = 5. Phone B opened the
+ * blank card first and has since scored holes 5 and 6 (par, 4 each). The row must end [3, 5, _, _, 4, 4], B's
+ * holes read "Sent", and B is never told the club's copy "does not say what this phone says".
+ *
+ *   race      B taps hole 6 while its hole-5 save is still out. The server answers the hole-5 save with A's holes,
+ *             and the hole-6 card, built before that answer, must not go out as "B cleared holes 1 and 2".
+ *   waiting   B saves hole 5 and then simply walks to the next tee. The answer holds A's holes, which B did not
+ *             touch; that is a save that landed, not a refusal, and the retry (every 15 s) must not re-send a card
+ *             that blanks them. A real wait: the retry is a timer in the page.
+ */
+test.describe("a behind phone", () => {
+  // The first test owns the serial chain; these two stand alone, each on a row it clears for itself.
+  test.describe.configure({ mode: "default" });
+
+  /** Phone B's saves wait at the network until `letGo()`: the server-action POSTs only, counted so a hold that never fired fails. */
+  async function holdSaves(page: Page) {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let held = 0;
+    await page.route("**/*", async (route) => {
+      const req = route.request();
+      if (req.method() !== "POST" || !req.headers()["next-action"]) return route.continue();
+      held += 1;
+      await gate;
+      await route.continue().catch(() => {});
+    });
+    return { letGo: () => release(), held: () => held };
+  }
+
+  const holeSync = (page: Page, hole: number) => page.locator(".hole-nav-btn").nth(hole - 1).getAttribute("data-sync");
+
+  /** The row cleared, then phone A and phone B both open the blank card, then A saves 3 and 5 and B is behind. */
+  async function bothOpenThenASaves(browser: Browser, baseURL: string | undefined, use: Parameters<typeof phone>[2], errors: string[]) {
+    await prisma.matchScorecard.deleteMany({ where: { matchId: ids.match } });
+    const contexts = await Promise.all([1, 2].map(() => phone(browser, baseURL, use)));
+    const [a, b] = await Promise.all(contexts.map((ctx) => ctx.newPage()));
+    watchPageErrors(a, errors, "phone A");
+    watchPageErrors(b, errors, "phone B");
+    await openCard(a);
+    await openCard(b);
+    // A: a birdie (3) on hole 1, then a bogey (5) on hole 2; the pad moves on by itself after a score.
+    await a.getByRole("button", { name: /Birdie$/ }).click();
+    await expect(a.getByLabel("Strokes on hole 2")).toBeVisible();
+    await a.getByRole("button", { name: /Bogey$/ }).click();
+    await expect.poll(async () => (await row()).slice(0, 2), { timeout: 20_000, message: "phone A's two holes did not land" }).toEqual([3, 5]);
+    return { contexts, a, b };
+  }
+
+  test("a behind phone's next hole, tapped while its last save is still out, keeps the other phone's holes", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    const { contexts, b } = await bothOpenThenASaves(browser, baseURL, testInfo.project.use, errors);
+    try {
+      const hold = await holdSaves(b);
+      await test.step("phone B taps hole 5 and its save is held in flight", async () => {
+        await goTo(b, 5);
+        await b.getByRole("button", { name: /Par$/ }).click();
+        await expect.poll(() => hold.held(), { timeout: 10_000, message: "phone B's hole-5 save never left the page, so the hold is not in force" }).toBeGreaterThan(0);
+        expect((await row())[4], "the held save reached the server anyway").toBeNull();
+      });
+      await test.step("phone B taps hole 6 while that save is out, then the answer comes back", async () => {
+        await goTo(b, 6);
+        await b.getByRole("button", { name: /Par$/ }).click();
+        hold.letGo();
+        await expect.poll(async () => (await row())[5], { timeout: 30_000, message: "phone B's hole 6 did not land" }).toBe(4);
+      });
+      await test.step("the row still holds phone A's holes, and phone B's screen and holes say so", async () => {
+        expect((await row()).slice(0, 6), "phone B's hole-6 save wrote blanks over phone A's holes 1 and 2").toEqual([3, 5, null, null, 4, 4]);
+        await goTo(b, 1);
+        await expect(b.getByLabel("Strokes on hole 1"), "phone B's screen never took in phone A's hole 1").toHaveValue("3");
+        for (const hole of [5, 6]) {
+          await expect.poll(() => holeSync(b, hole), { timeout: 20_000, message: `phone B's hole ${hole} never read Sent` }).toBe("sent");
+        }
+        await expect(b.getByText(/does not say what this phone says/), "phone B was told the club's copy disagrees").toHaveCount(0);
+        expect((await row()).slice(0, 6), "the row changed after the saves settled").toEqual([3, 5, null, null, 4, 4]);
+      });
+    } finally {
+      await closeAll(...contexts);
+    }
+    expect(errors, "a page threw").toEqual([]);
+  });
+
+  test("a behind phone that just waits past the retry window keeps the other phone's holes and reads Sent", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    const { contexts, b } = await bothOpenThenASaves(browser, baseURL, testInfo.project.use, errors);
+    try {
+      await test.step("phone B saves hole 5 and the row holds it beside phone A's holes", async () => {
+        await goTo(b, 5);
+        await b.getByRole("button", { name: /Par$/ }).click();
+        await expect.poll(async () => (await row()).slice(0, 5), { timeout: 20_000, message: "phone B's hole 5 did not land" }).toEqual([3, 5, null, null, 4]);
+      });
+      await test.step("the retry window passes with phone B doing nothing", async () => {
+        // RETRY_EVERY_MS is 15 s (pending-card.ts) and the page looks every 5 s: 25 s is past the longest a retry can take
+        // to fire. A wait for an ABSENCE has nothing to poll for; the rows are read after it.
+        await b.waitForTimeout(25_000);
+      });
+      await test.step("the row still holds phone A's holes, and hole 5 reads Sent with no refusal", async () => {
+        expect((await row()).slice(0, 5), "a retry from phone B blanked phone A's holes").toEqual([3, 5, null, null, 4]);
+        await expect.poll(() => holeSync(b, 5), { timeout: 20_000, message: "phone B's hole 5 never read Sent" }).toBe("sent");
+        await expect(b.getByText(/does not say what this phone says/), "phone B was told the club's copy disagrees").toHaveCount(0);
+        await goTo(b, 1);
+        await expect(b.getByLabel("Strokes on hole 1"), "phone B's screen lost phone A's hole 1").toHaveValue("3");
+      });
+    } finally {
+      await closeAll(...contexts);
+    }
+    expect(errors, "a page threw").toEqual([]);
+  });
+});
