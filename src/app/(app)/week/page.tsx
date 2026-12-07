@@ -1,3 +1,4 @@
+import { keepingPreview } from "@/lib/services/screens-shown";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { redirect } from "next/navigation";
@@ -23,7 +24,7 @@ export default async function WeekPage({
   const params = await searchParams;
 
   const view = await weekViewFor(session.eventId, params.round);
-  if (!view) redirect("/dashboard");
+  if (!view) redirect(await keepingPreview("/dashboard"));
 
   return <WeekView eventId={session.eventId} view={view} canManageMoney={session.viewRole === "admin" || session.viewRole === "assistant"} />;
 }

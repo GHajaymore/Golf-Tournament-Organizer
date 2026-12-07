@@ -8,6 +8,7 @@ import { Icon } from "@/components/Icon";
 import { useSaveBeforeLeaving } from "@/components/useSaveBeforeLeaving";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { playsOffWords } from "@/lib/round-allowance";
+import Link from "@/components/RoomLink";
 
 /**
  * The cards scored together on the hole view: everybody in one MATCH (both
@@ -424,7 +425,7 @@ export function TeamEntryClient({
           <span className="card-title" style={{ fontSize: 15 }}>No sides drawn yet</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
             This round is played by teams, so the sides have to exist before anyone can return a
-            card. Draw them on <a href="/teams">Teams</a>.
+            card. Draw them on <Link href="/teams">Teams</Link>.
           </p>
         </div>
       )}

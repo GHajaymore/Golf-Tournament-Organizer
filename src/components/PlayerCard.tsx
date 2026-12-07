@@ -598,7 +598,13 @@ export function PlayerCard({
       setError("");
       setState("disputed");
       try {
-        await disputeScorecard(stageId, playerId);
+        const res = await disputeScorecard(stageId, playerId);
+        if (!res.ok) {
+          // A completed event answers with a returned refusal, not a throw.
+          setState(before);
+          setError(res.error ?? "Couldn't flag that card.");
+          return;
+        }
         setNote("");
       } catch (e) {
         setState(before);

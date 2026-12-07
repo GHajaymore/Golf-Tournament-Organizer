@@ -116,6 +116,37 @@ describe("what launch only warns about", () => {
     );
   });
 
+  /**
+   * THE TD'S LIST 3, #1339 (PE ruling F1, a `home` flip blocker): a sheet SAVED and never published gives players no time
+   * either, because a player is shown only a published sheet (`me.ts`, P4 of the 12 Aug audit). Worked from that, not
+   * from the code: saved-not-published is named, published is not, and a round with none and a round unpublished are
+   * ONE row for the one screen that puts both right.
+   */
+  it("names a round whose tee sheet is saved but not published, and only that one", () => {
+    const r = launchOf({ rounds: [medal({ teeSheetSaved: true, teeSheetPublished: false })] });
+    expect(r.refusal).toBeNull();
+    expect(r.warnings).toEqual([
+      "Round 1's tee sheet is saved but not published, so players cannot see their times. Publish it on Tee sheet — you can still do this after launch.",
+    ]);
+    // CONTROL: published, nothing is said; and a round whose sheet is not the question (undefined) says nothing either.
+    expect(launchOf({ rounds: [medal({ teeSheetSaved: true, teeSheetPublished: true })] }).warnings).toEqual([]);
+    expect(launchOf({ rounds: [medal({ teeSheetSaved: undefined, teeSheetPublished: false })] }).warnings).toEqual([]);
+  });
+
+  it("says a round with no sheet and a round with one unpublished in one row, with the link that does both", () => {
+    const two = [
+      medal({ teeSheetSaved: false }),
+      medal({ label: "Round 2", teeSheetSaved: true, teeSheetPublished: false }),
+      medal({ label: "Round 3", teeSheetSaved: true, teeSheetPublished: false }),
+    ];
+    const l = setupFlow({ ...READY, rounds: two, playingRounds: 3 }, screenName).launch;
+    const tee = l.warnings.filter((w) => w.href === "/foursomes");
+    expect(tee).toHaveLength(1);
+    expect(warningText(tee[0])).toBe(
+      "Round 1 has no tee sheet saved, so nobody has a time to turn up for. The tee sheets of Round 2 and Round 3 are saved but not published, so players cannot see their times. Draw and publish them on Tee sheet — you can still do this after launch.",
+    );
+  });
+
   it("warns about players left off a side once sides exist", () => {
     const r = launchOf({ teams: { needed: true, sides: 2, unsided: 1 } });
     expect(r.refusal).toBeNull();

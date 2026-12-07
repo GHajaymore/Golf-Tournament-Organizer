@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { useState, useTransition } from "react";
 import { setReportSettings } from "@/app/actions/report-settings";
 import {

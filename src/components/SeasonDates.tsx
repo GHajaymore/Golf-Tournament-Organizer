@@ -5,6 +5,7 @@ import { dateUndatedRounds } from "@/app/actions/tournament";
 import { weekdayOf, isIsoDate, shortDate, INTERVAL_OPTIONS } from "@/lib/domain/round-dates";
 import { Icon } from "./Icon";
 import { useFormatting } from "./CurrencyProvider";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
  * DATE THE SEASON IN ONE GO — for a tournament whose rounds have no dates.
@@ -32,6 +33,8 @@ export function SeasonDates({
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   // The club's own date order — see `shortDate`.
   const { locale } = useFormatting();
 
@@ -49,7 +52,7 @@ export function SeasonDates({
         // no date" notice this form sits in, so a note set here was never seen. The page keeps the notice
         // as the success line instead, from these two values, until OK or leaving the screen.
         setNote(`${res.dated} ${res.dated === 1 ? "round" : "rounds"} dated.`);
-        if (bare) router.replace(`/stages?dated=${res.dated}&first=${encodeURIComponent(res.first ?? "")}`, { scroll: false });
+        if (bare) router.replace(keep(`/stages?dated=${res.dated}&first=${encodeURIComponent(res.first ?? "")}`), { scroll: false });
       } catch (e) {
         setError(e instanceof Error ? e.message : "Couldn't date the rounds.");
       }

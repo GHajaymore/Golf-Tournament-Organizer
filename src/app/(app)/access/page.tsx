@@ -3,7 +3,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { loadEventState } from "@/lib/services/tournament";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { EventHelpers } from "@/components/club/EventHelpers";
