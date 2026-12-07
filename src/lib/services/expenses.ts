@@ -571,7 +571,7 @@ function anyNotStarted(
 async function gameNets(
   eventId: string,
   onlyStageId?: string,
-): Promise<{ nets: Net[]; nassauNets: Net[]; lines: GameLine[]; pots: SidePotOutcome[] }> {
+): Promise<{ nets: Net[]; nassauNets: Net[]; lines: GameLine[]; pots: SidePotOutcome[]; pending: boolean }> {
   /**
    * TWO lists, because a withdrawal separates two questions.
    *
@@ -625,6 +625,14 @@ async function gameNets(
     totals.set(playerId, (totals.get(playerId) ?? 0) + cents);
   };
 
+  /**
+   * TRUE WHEN A POT WAS SKIPPED AS PROVISIONAL (below). The caller must read it:
+   * a round whose cards are all in can still owe a pot that cannot yet be
+   * settled (a leaver's part card, an open round with one counted card), and an
+   * empty standing beside it must not read as "nothing changed hands".
+   */
+  let pending = false;
+
   // ── Skins, through the pot's own service ────────────────────────────────
   const pots = await prisma.skinsPot.findMany({
     where: { eventId, ...stageWhere },
@@ -676,7 +684,10 @@ async function gameNets(
      * riding on the pot — through `stakeFor`, which reads membership and never
      * touches a card. That is the honest half and it is unaffected.
      */
-    if (view?.result?.provisional) continue;
+    if (view?.result?.provisional) {
+      pending = true;
+      continue;
+    }
     // A pot with nobody in it has no result and no money — `result` is null
     // until somebody is entered, which is not the same as everyone at zero.
     for (const share of view?.result?.shares ?? []) {
@@ -1091,6 +1102,7 @@ async function gameNets(
     nassauNets: [...nassauTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
     lines,
     pots: sidePots,
+    pending,
   };
 }
 
@@ -1986,7 +1998,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
      * The SAME reader the derived pots use, because this used to be a second
      * copy of it and the two had drifted. See `roundMoneyFinality`.
      */
-    const { final, holesReturned, matchesTotal, matchesOver } = roundMoneyFinality({
+    const { final: cardsFinal, holesReturned, matchesTotal, matchesOver } = roundMoneyFinality({
       stageId: stage.id,
       holeCount,
       cards,
@@ -2006,6 +2018,9 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
     // surfaces before a round finishes, and it goes on the round's own line
     // rather than into the outing total.
     const gn = await gameNets(eventId, stage.id);
+    // Final means every card is in AND no pot was withheld as provisional: a pot
+    // that cannot settle yet keeps the round outstanding, with its stake shown.
+    const final = cardsFinal && !gn.pending;
     const nets = final ? gn.nets : [];
     const settledSoFarCents =
       !final && me ? gn.nassauNets.find((n) => n.playerId === me.id)?.netCents ?? 0 : 0;

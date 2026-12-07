@@ -136,9 +136,12 @@ describe("one counted card among two entrants", () => {
     expect(view?.result?.provisional, "an open round with one counted card read as final").toBe(true);
     const money = await roundMoneyFor(c.eventId, c.email.ann);
     const row = money.rounds.find((r) => r.stageId === c.stageId);
-    // The round's cards may all be in; the SKINS money is still not final, so none is reported.
-    expect(row?.standing ?? [], "the open pot's money was reported as final").toEqual([]);
-    expect(row?.yourCents ?? 0).toBe(0);
+    // Every card owed is in (Bea left), but the pot cannot settle: the round is NOT final,
+    // so the screen says "Nothing settled yet" and shows Ann's $10 at stake, never
+    // "no pot changed hands".
+    expect(row?.final, "an open round with a withheld pot read as final").toBe(false);
+    expect(row?.standing ?? []).toEqual([]);
+    expect(money.stake.cents, "Ann's exposure was not shown").toBe(1000);
   });
 
   it("CLOSED round: final, Ann +$10.00 and Bea -$10.00 (the lone finisher wins every hole)", async () => {
