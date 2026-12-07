@@ -269,6 +269,18 @@ describe("seriesStandings: the order of merit from finishing positions", () => {
     expect(row(s, "ann").entries).toHaveLength(2);
   });
 
+  it("best of 2 on equal points at different places keeps the better place, whatever order the rounds are listed in", () => {
+    // Default table. Ann: 1st (100), a three-way tie for 5th ((50 + 45 + 40) / 3 = 45), 6th (45). Bea: 1st (100), 6th (45).
+    // Best of 2: both 145. Ann keeps the 5th over the 6th (better place), so [1, 5] against Bea's [1, 6]: Ann 1st, Bea 2nd.
+    const e = (id: string, order: Array<[string, number]>) => ev(id, order);
+    const rounds = [e("1", [["ann", 1]]), e("2", [["bea", 1]]), e("3", [["ann", 5], ["x", 5], ["y", 5]]), e("4", [["ann", 6]]), e("5", [["bea", 6]])];
+    for (const list of [rounds, [...rounds].reverse(), [rounds[3], rounds[0], rounds[4], rounds[2], rounds[1]]]) {
+      const s = seriesStandings(list, cfg({ pointsTable: DEFAULT, bestOf: 2 }));
+      expect([row(s, "ann").total, row(s, "bea").total]).toEqual([145, 145]);
+      expect([row(s, "ann").position, row(s, "bea").position]).toEqual([1, 2]);
+    }
+  });
+
   it("level points: a dropped round and a round that scored nothing decide nothing, the members share the place", () => {
     // Default table 100, 80, 65, 55, 50, 45, ... 8 (20 places). Case 1, best of 2: ann 1st, 5th, 6th = 100 + 50 (45 dropped) = 150;
     // bea 1st, 5th = 150. Case 2, all count: ann 1st and 25th (past the table, 0) = 100; bea 1st = 100.

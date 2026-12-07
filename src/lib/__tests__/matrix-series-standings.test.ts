@@ -97,13 +97,13 @@ describe("seriesStandings across three rounds with ties in two of them", () => {
 describe("seriesStandings: best N of M, the minimum, and ties on the table", () => {
   // Best 2 of 3: ann keeps 100 and 80 (drops 72.5) = 180; bea keeps 100 and 80 (drops 55) = 180;
   // cal keeps 100 and 65 (drops 60) = 165; dee keeps 72.5 and 60 (drops 55) = 132.5; eli 50.
-  // ann and bea are level on 180: countback on finishes ann [1,2,2] against bea [1,2,4] - one win each, ann has two seconds
-  // to bea's one, so ann ranks ahead and the two do NOT share a position.
-  it("best 2 of 3 keeps each member's two best and ranks the level pair on countback", () => {
+  // ann and bea are level on 180 and the countback reads only the COUNTING finishes (golf ruling 7 Dec 2026): ann's 72.5 and
+  // bea's 55 are dropped and decide nothing, so both read [1,2] - level, and they SHARE 1st (cal is then 3rd).
+  it("best 2 of 3 keeps each member's two best and the level pair share the place on their counting finishes", () => {
     const s = seriesStandings(SEASON, cfg({ bestOf: 2 }));
     expect(shape(s)).toEqual([
       ["ann", 180, 1],
-      ["bea", 180, 2],
+      ["bea", 180, 1],
       ["cal", 165, 3],
       ["dee", 132.5, 4],
       ["eli", 50, 5],

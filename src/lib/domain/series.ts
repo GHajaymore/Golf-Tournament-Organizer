@@ -167,7 +167,8 @@ export function seriesStandings(events: EventFinish[], config: SeriesConfig): Se
     return {
       ...s,
       played: s.entries.length,
-      total: s.entries.filter((e) => e.counted).reduce((sum, e) => sum + e.points, 0),
+      // Shared places split points into thirds etc., so the decimal sum depends on the order added: round once, here.
+      total: Math.round(s.entries.filter((e) => e.counted).reduce((sum, e) => sum + e.points, 0) * 1e6) / 1e6,
       // Countback reads only the finishes that make up the total: not dropped by best-of, and worth more than 0.
       finishes: s.entries.filter((e) => e.counted && e.points > 0).map((e) => e.rank).sort((a, b) => a - b),
     };
