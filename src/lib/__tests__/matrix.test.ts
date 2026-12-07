@@ -19,7 +19,7 @@ import {
   sideSizeRange,
   GOLF_FORMATS,
 } from "@/lib/formats";
-import { sideHandicap, aggregateTeamCard, matchHolesOffTheLow } from "@/lib/domain/team";
+import { sideHandicap, aggregateTeamCard, singleBallTeamCard, matchHolesOffTheLow } from "@/lib/domain/team";
 import { leagueSideBalls } from "@/lib/services/league";
 import { STAGE_TYPES, generatesPairings, isPlayingRound, stageTypeInfo, roundIsStroke, isHeadToHead, boardKindForRound } from "@/lib/stage-types";
 import {
@@ -4874,5 +4874,61 @@ describe("a course the entry gate calls a card is a card the scorer reads (C2, F
   it("CONTROL: the cell reaches the pars-only courseRef that used to say yes and every combination", () => {
     expect(Object.keys(refs).length * Object.keys(customs).length).toBe(15);
     expect(cells).toBe(15);
+  });
+});
+
+describe("cell: a team side on a damaged card (P44-B1b)", () => {
+  // Par 4 throughout, index 1..18 in order, the 16th hole's index stored as 0 (none); gross 5 a hole.
+  const PARS = new Array(18).fill(4);
+  const SI_BLANK = Array.from({ length: 18 }, (_, i) => (i === 15 ? 0 : i + 1));
+  const SI_FULL = Array.from({ length: 18 }, (_, i) => i + 1);
+  const FIVES = new Array(18).fill(5);
+  let cells = 0;
+  for (let ph = -5; ph <= 54; ph += 1) {
+    it(`single ball off ${ph}: a finished round nets gross less the handicap; part-way, the net is unknown iff a returned hole cannot be priced`, () => {
+      cells += 1;
+      // By hand: over the whole ring the strokes dealt add up to the playing handicap wherever they fall.
+      const done = singleBallTeamCard(FIVES, PARS, ph, SI_BLANK);
+      expect(done.netTotal).toBe(90 - ph);
+      expect(done.netKnown).toBe(true);
+      // Part-way through the 15th: the blank hole (the 16th) is not in, so the net is known.
+      expect(singleBallTeamCard(FIVES.slice(0, 15), PARS, ph, SI_BLANK).netKnown).toBe(true);
+      // Part-way through the 17th: the blank hole is in. Unknown unless nobody is dealt a stroke.
+      const part = singleBallTeamCard(FIVES.slice(0, 17), PARS, ph, SI_BLANK);
+      expect(part.netKnown).toBe(ph === 0);
+      // The hole with no index adds nothing to the points, and the whole card says it cannot count them.
+      expect(part.holes[15].points).toBe(ph === 0 ? 2 - (5 - 4) : 0);
+      expect(part.pointsKnown).toBe(ph === 0);
+      // The same round on a whole card is known throughout.
+      const whole = singleBallTeamCard(FIVES.slice(0, 17), PARS, ph, SI_FULL);
+      expect(whole.netKnown && whole.pointsKnown && whole.parKnown).toBe(true);
+    });
+  }
+  for (const ch of [-4.6, 0, 3.4, 12.5, 26.7, 41.2]) {
+    it(`four-ball, course handicap ${ch}: a gross round's order and countback ignore a missing index; a net round never counts an unscored hole`, () => {
+      cells += 1;
+      const members = [
+        { playerId: "a", strokes: FIVES, courseHandicap: ch },
+        { playerId: "b", strokes: FIVES.map((g, i) => g + (i % 3)), courseHandicap: 0 },
+      ];
+      const whole = aggregateTeamCard(members, PARS, SI_FULL, 85, 1, "gross");
+      const damaged = aggregateTeamCard(members, PARS, SI_BLANK, 85, 1, "gross");
+      // The gross is nobody's strokes: hole by hole and in total, a missing index changes none of it.
+      expect(damaged.holes.map((h) => h.gross)).toEqual(whole.holes.map((h) => h.gross));
+      expect(damaged.grossTotal).toBe(whole.grossTotal);
+      expect(damaged.toPar).toBe(whole.toPar);
+      expect(damaged.parKnown).toBe(true);
+      // A net round: the unscored hole adds nothing and the side's net is unknown (unless nobody is dealt a stroke there).
+      const net = aggregateTeamCard(members, PARS, SI_BLANK, 85, 1, "net");
+      // By hand: a ball off a non-zero figure is dealt strokes that cannot be placed on the blank hole, so on a
+      // NET round the best ball cannot be chosen there and the hole is not scored; off scratch both are known.
+      const priced = Math.round(ch * 0.85) === 0; // the partner is off scratch, so is always priced
+      expect(net.holes[15].net === null).toBe(!priced);
+      expect(net.netKnown).toBe(priced);
+      expect(net.holes[15].points === 0 || net.holes[15].net !== null).toBe(true);
+    });
+  }
+  it("CONTROL: the cell reached every handicap and every course handicap", () => {
+    expect(cells).toBe(60 + 6);
   });
 });
