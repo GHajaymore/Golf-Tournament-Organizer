@@ -1758,7 +1758,7 @@ function PlayScreens(props: Props) {
   ) => {
     const key = `${matchId}:${holderId}`;
     const read = matchRead.current[key] ?? fitted(drawn);
-    const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
+    const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra });
     heardKeeper(res);
     if (res.ok && res.card) matchRead.current[key] = fitted(res.card);
     return res;
