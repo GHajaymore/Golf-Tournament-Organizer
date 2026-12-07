@@ -169,22 +169,19 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     await expect(page.getByTestId("default-tee-door")).toBeInViewport();
     expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).defaultTeeId).toBe(at.white.id);
 
-    // D6: the POLICY of who may play other tees is refused after play too, said beside Save, and nothing is stored.
+    // D6: the POLICY of who may play other tees is drawn shut too, with the reason, never offered and then refused
+    // (round-change.ts). The server's refusal is held by a-tee-policy-change-after-play-is-refused.audit.test.ts.
     const ONE = "Everyone plays the tournament's tees";
     expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).teePolicy, "the fixture's policy is not the default").toBe("own");
-    const policyRadio = page.getByRole("radio", { name: ONE });
-    await centre(policyRadio);
-    await pressRadio(policyRadio);
-    const saveSettings = page.getByRole("button", { name: /^Save settings/ }).first();
-    await expect(saveSettings).toBeEnabled();
-    await saveSettings.click();
-    const refusal = page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: "frozen off its tees" });
-    await expect(refusal, "a changed tee policy on a played tournament was not refused beside Save").toHaveCount(1);
-    await expect(refusal).toBeInViewport();
+    const policyRadios = page.getByRole("group", { name: "Who may play other tees" }).getByRole("radio");
+    await expect(policyRadios, "the tee policy does not draw its three choices").toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      await expect(policyRadios.nth(i), `tee policy choice ${i + 1} is offered while a scored round would be reached`).toBeDisabled();
+    }
+    await centre(policyRadios.first());
+    await expect(page.getByTestId("default-tee-door")).toContainText(FROZEN);
+    await expect(page.getByTestId("default-tee-door")).toBeInViewport();
     expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).teePolicy).toBe("own");
-    await page.reload();
-    await expect(page.getByRole("radio", { name: ONE })).toBeVisible();
-    await expect(page.getByRole("radio", { name: ONE }), "the refused policy came back after a reload").not.toBeChecked();
 
     // ── the medal with no card anywhere ─────────────────────────────────────
     await context.clearCookies();
