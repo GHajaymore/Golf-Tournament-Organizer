@@ -1760,7 +1760,6 @@ function PlayScreens(props: Props) {
     const read = matchRead.current[key] ?? fitted(drawn);
     const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
     heardKeeper(res);
-    if (res.ok && res.card) matchRead.current[key] = fitted(res.card);
     return res;
   };
   const keptCard = (matchId: string, strokes: (number | null)[]) =>
