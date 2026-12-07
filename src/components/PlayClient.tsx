@@ -1741,11 +1741,29 @@ function PlayScreens(props: Props) {
     heardKeeper(res);
     return res;
   };
-  const keptCard = async (matchId: string, strokes: (number | null)[]) => {
-    const res = await savePlayMatchCard(matchId, strokes, keeperOpts());
+  /**
+   * THE MATCH CARD AS THE SERVER LAST SAID IT HELD IT, per ball kept on this phone
+   * (keyed by match and holder), named in every match-card save as `read`, so a
+   * stale phone writes only the holes it changed and never over a newer hole
+   * (`writeWhatChanged`). Starts as the card drawn; moves on with each accepted save.
+   */
+  const matchRead = useRef<Record<string, (number | null)[]>>({});
+  const keepMatchCard = async (
+    matchId: string,
+    strokes: (number | null)[],
+    holderId: string,
+    drawn: readonly (number | null)[],
+    extra?: { playerId?: string },
+  ) => {
+    const key = `${matchId}:${holderId}`;
+    const read = matchRead.current[key] ?? fitted(drawn);
+    const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
     heardKeeper(res);
+    if (res.ok && res.card) matchRead.current[key] = fitted(res.card);
     return res;
   };
+  const keptCard = (matchId: string, strokes: (number | null)[]) =>
+    keepMatchCard(matchId, strokes, props.playerId ?? "code", props.strokeCard?.strokes ?? []);
 
   if (following && props.match) {
     return (
@@ -1818,9 +1836,7 @@ function PlayScreens(props: Props) {
               eventName={props.eventName}
               otherMatches={otherMatches}
               save={async (matchId, strokes) => {
-                const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), playerId: b.id });
-                heardKeeper(res);
-                return res;
+                return keepMatchCard(matchId, strokes, b.id, b.card.strokes, { playerId: b.id });
               }}
               next={next}
               footer={footer}
