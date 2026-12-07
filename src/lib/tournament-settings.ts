@@ -483,6 +483,33 @@ export function allowsAutoConfirm(settings: TournamentSettings): boolean {
   return settings.scoreApproval === "players";
 }
 
+/**
+ * WHO SIGNS OFF A RESULT IS A TERM OF THE DAY, AND IS SHUT ONCE PLAY IS UNDER WAY (Golf Product Lead, 7 Dec 2026).
+ *
+ * The server's refusal (`saveTournamentSettings`) and the screen's shut control (`PlaySettings`) both speak from these, so
+ * the two cannot differ. No "attest", "marker" or "pending" on screen.
+ */
+export const SIGN_OFF_CARDS_IN_REFUSAL =
+  "Cards are already in for this round, so who signs off a result cannot change now. Close the round first, or change it before the next round starts.";
+
+/** The count of results still waiting, said in the same words the screen shows beside the shut control. */
+export function signOffWaitingRefusal(waiting: number): string {
+  const n = Math.max(1, Math.floor(waiting));
+  return `${n} ${n === 1 ? "result is" : "results are"} still waiting to be signed off. Settle them first, then change who signs off.`;
+}
+
+/** Why who signs off a result is shut, and the sentence the press would be refused with. */
+export interface SignOffDoor {
+  why: "completed" | "cards" | "waiting";
+  says: string;
+}
+
+/** The one line under "Who signs off a result" while a round has cards in it. */
+export const SIGN_OFF_FIXED_NOTE = "Fixed for this round. Cards are already in.";
+
+/** Under the saved control between rounds, once the change is allowed. */
+export const SIGN_OFF_NEXT_CARD_NOTE = "Applies from the next card. Cards already signed off stay as they are.";
+
 /** Whether a signed-in role may approve a submitted card. */
 export function canApproveScores(settings: TournamentSettings, role: Role): boolean {
   if (IS_STAFF[role]) return true;

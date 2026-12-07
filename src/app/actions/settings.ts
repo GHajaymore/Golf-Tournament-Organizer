@@ -10,7 +10,7 @@ import { generateAccessCode } from "@/lib/codes";
 import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/services/round-codes";
 import { organizationAccess } from "@/lib/services/org-access";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
-import { acrossRoundsRefusal } from "@/lib/services/round-change";
+import { acrossRoundsRefusal, signOffSettingsRefusal } from "@/lib/services/round-change";
 
 /**
  * Tournament settings and the organization defaults new tournaments copy.
@@ -102,6 +102,14 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   // as the tee doors in actions/courses.ts refuse (D6). The same value resent is no change, so the whole form may be resent.
   const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (teeRefusal) return { ok: false, error: teeRefusal };
+
+  // Who signs off a result is a term of the day: once a round has cards in it, or results wait, a change is refused (Golf
+  // Product Lead, 7 Dec 2026), read from the rows. Only a CHANGE asks: the tee form, the share card and the entries card
+  // resend the same two values and must still save during play. Not a lock scope; the reader is `signOffSettingsState`.
+  const stored = cleanSettings(event);
+  const signOffRefusal =
+    next.scoreApproval !== stored.scoreApproval || next.attestBy !== stored.attestBy ? await signOffSettingsRefusal(eventId) : null;
+  if (signOffRefusal) return { ok: false, error: signOffRefusal };
 
   await prisma.event.update({ where: { id: eventId }, data: next });
 
