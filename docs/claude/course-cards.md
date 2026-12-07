@@ -138,5 +138,7 @@ by a shorter one) or a hole holds the stored 0.
 - `no-par-or-index-is-made-up.test.ts` refuses `pars[i] ?? 0`, `?? 4` and `strokeIndex[i] ?? 18` in `src`, with an OWED
   ledger naming each file's holder, under a ceiling frozen on 6 Dec 2026 (a count may only come down).
   `a-missing-par-or-index-fails-closed.test.ts` is the matrix-style cell, worked by dealing strokes by hand.
-- Owed: the readers in OWED, and the screens (`PlayerCard`, `ScorecardTable`, `ranked-score.ts`) reading `parKnown` /
-  `netKnown` to show "–".
+- The card's Net (`PlayerCard`) and the full card's Net total (`ScorecardTable`) read `netKnown` and show "–" part-way
+  round when a played hole cannot be priced (`no-net-is-shown-before-it-can-be-worked.test.tsx`).
+- Owed: the readers in OWED; the to-par on the cards and `ranked-score.ts` reading `parKnown`; the board pricing an
+  index-less hole fail-closed (P44-B1c, due 13 Dec 2026, in #1407 and #1381/#1392).
