@@ -74,9 +74,12 @@ async function play(page: Page, winners: Record<number, string>, from: number, t
     const w = winners[h];
     const answer = page.getByRole("button", { name: w ? `Hole ${h} to ${w}` : `Hole ${h} halved` });
     await expect(answer).toBeVisible();
-    // Centre the button first, as the rest of the suite does (dialog.spec.ts, expect-tournament-locks.ts):
-    // at 320 px the sticky `.m-topbar` covered it, so Playwright backed off 100 ms then 500 ms, twice a tap.
-    await answer.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    // Wait until the button is ENABLED (it is aria-disabled while the previous hole saves), THEN centre it, and
+    // instantly: globals.css has `html { scroll-behavior: smooth }`, which animates a plain scrollIntoView, and a
+    // centring done while the save was still landing ended up back under the sticky `.m-topbar` at 320 px, so
+    // Playwright backed off 100 ms then 500 ms, twice a tap (traces of run 47807229208).
+    await expect(answer).toBeEnabled();
+    await answer.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await answer.click();
     await expect(page.getByRole("button", { name: `Hole ${h}, ${w ? `won by ${w}` : "halved"}` })).toBeVisible();
   }
@@ -97,10 +100,11 @@ const A_PAYS_B = /\S+ Zed pays \S+ Zed \$\d/;
  * Budget for an 18-hole card. MEASURED: trace of run 47793145142 (small-phone, 320 px) showed this test at
  * about 30.1 s of steady work against the 30 s default, of which about 10.4 s was Playwright retrying taps the
  * top bar covered (now scrolled clear, above) and the rest about 0.86 s a tap (0.2 s waiting for the previous
- * save, the save itself) plus about 6 s of setup and 4 page loads. Even with the retries gone, 19.7 s is the
- * floor on a slow runner; 45 s is the 30.1 s worst seen times 1.5 for runner variance, under the 60 s cap.
+ * save, the save itself) plus about 6 s of setup and 4 page loads. With the retries gone the expected work is
+ * 30.1 - 10.4 = 19.7 s; 40 s is twice that, headroom for a slow runner and still under the 60 s cap. If repeat
+ * traces confirm about 20 s with no intercepts, this can come down toward the 30 s default.
  */
-const EIGHTEEN_HOLES_MS = 45_000;
+const EIGHTEEN_HOLES_MS = 40_000;
 
 test("overall closed early, back nine still played and lost: three bets, one handover", async ({ page }) => {
   test.setTimeout(EIGHTEEN_HOLES_MS);
