@@ -294,6 +294,18 @@ export function compareTeamRows(
 }
 
 /**
+ * THE ONE RULE FOR "THIS SIDE'S RANKED FIGURE CAN BE TRUSTED" (P44-B1b): points on a Stableford round, the to-par on the
+ * others (which on a net basis already needs the net). Absent is known; only `false` is a refusal. A side that fails it is
+ * never ordered or placed on its partial figure: `teamStandings` and a pair's total both ask this and nothing else.
+ */
+export function rankedFigureKnown(
+  basis: WeekBasis,
+  row: { pointsKnown?: boolean; parKnown?: boolean },
+): boolean {
+  return basis === "stableford" ? row.pointsKnown !== false : row.parKnown !== false;
+}
+
+/**
  * The figure a team board's `#` column places on, matching `compareTeamRows`:
  * points for Stableford, the to-par otherwise. Placing on the raw net while
  * ordering on the to-par would number a part-played board out of sequence.

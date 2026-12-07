@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -45,7 +46,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("source files hold no control bytes", () => {
-  it("finds none anywhere under src", () => {
+  it("finds none anywhere under src", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     // Swept from the filesystem rather than a list, for the reason the layout
     // sweep is: a hand-written list covers the files somebody thought of, and
     // this bug survived in the one file nobody thought of.

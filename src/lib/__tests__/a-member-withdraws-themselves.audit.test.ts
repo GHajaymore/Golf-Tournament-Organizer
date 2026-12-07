@@ -210,3 +210,126 @@ describe("what it will not do", () => {
     }
   });
 });
+
+/**
+ * P26: A MEMBER'S OWN WITHDRAWAL OBEYS THE DRAW AND NEVER DELETES A LAUNCHED ENTRY.
+ *
+ * A second member, because the limiter allows six presses an hour per address and the five above spend it.
+ * Marked `zz-withdraw-self-p26`, deleted by that mark in `finally`.
+ */
+const TAG2 = "zz-withdraw-self-p26";
+
+describe("P26: in the draw, and once launched", () => {
+  let drawnEvent = "";
+  let drawnRowId = "";
+  let launchedEvent = "";
+  let launchedRowId = "";
+  let openEvent = "";
+  let openRowId = "";
+  let before: { status: string } | null = null;
+  const held = { email: "", name: "", id: "" };
+
+  beforeAll(async () => {
+    await prisma.event.deleteMany({ where: { name: { startsWith: TAG2 } } });
+    await prisma.organization.deleteMany({ where: { name: { startsWith: TAG2 } } });
+    await prisma.user.deleteMany({ where: { email: { startsWith: TAG2 } } });
+    Object.assign(held, { email: session.email, name: session.name, id: session.id });
+
+    const org = await prisma.organization.create({ data: { name: `${TAG2} club`, kind: "club" }, select: { id: true } });
+    const user = await prisma.user.create({
+      data: { email: `${TAG2}-${randomBytes(4).toString("hex")}@example.invalid`, name: `${TAG2} Member` },
+      select: { id: true, email: true, name: true },
+    });
+    await prisma.organizationMember.create({ data: { organizationId: org.id, userId: user.id, role: "member" } });
+    Object.assign(session, { email: user.email, name: user.name, id: user.id });
+
+    const make = async (name: string, extra: Record<string, unknown>) =>
+      (
+        await prisma.event.create({
+          data: {
+            organizationId: org.id,
+            name: `${TAG2} ${name}`,
+            status: "draft",
+            shape: "single",
+            format: "stroke",
+            formationRule: "balanced",
+            dates: "",
+            course: `${TAG2} Course`,
+            city: `${TAG2} Town`,
+            address: "",
+            regDeadline: "",
+            capacity: 40,
+            registrationOpen: true,
+            registrationApproval: "auto",
+            registrationToken: randomBytes(6).toString("hex"),
+            shareToken: randomBytes(10).toString("hex"),
+            ...extra,
+          },
+          select: { id: true },
+        })
+      ).id;
+    const player = (eventId: string) =>
+      prisma.player.create({
+        data: { eventId, name: `${TAG2} Pat`, email: user.email, handicap: 10, seed: 1, status: "confirmed" },
+        select: { id: true },
+      });
+
+    // DRAWN: entries open, a PUBLISHED sheet with the member in group 1.
+    drawnEvent = await make("drawn", {});
+    drawnRowId = (await player(drawnEvent)).id;
+    await prisma.stage.create({
+      data: {
+        eventId: drawnEvent,
+        position: 0,
+        type: "Stroke Play Round",
+        format: "Stroke Play",
+        teeSheetPublished: true,
+        teeSheet: JSON.stringify({
+          savedAt: "2026-01-01T00:00:00.000Z",
+          startType: "tee",
+          groups: [{ name: "Group 1", startHole: 1, time: "09:00", playerIds: [drawnRowId] }],
+        }),
+      },
+    });
+
+    // LAUNCHED, entries still open, no card, no sheet: the entry must be KEPT.
+    launchedEvent = await make("launched", { status: "live" });
+    launchedRowId = (await player(launchedEvent)).id;
+
+    // NOT DRAWN: an ordinary draft with entries open.
+    openEvent = await make("not drawn", {});
+    openRowId = (await player(openEvent)).id;
+  });
+
+  afterAll(async () => {
+    Object.assign(session, held);
+    await prisma.event.deleteMany({ where: { name: { startsWith: TAG2 } } });
+    await prisma.organization.deleteMany({ where: { name: { startsWith: TAG2 } } });
+    await prisma.user.deleteMany({ where: { email: { startsWith: TAG2 } } });
+  });
+
+  it("refuses a member who is on a published tee sheet, and leaves the row as it was", async () => {
+    before = await prisma.player.findUnique({ where: { id: drawnRowId }, select: { status: true } });
+    const res = await withdrawMyEntry(drawnEvent);
+    expect(res.ok).toBe(false);
+    expect(res.error).toBe("You're in the draw now, so ask the organizer to take you out — they'll fill your place.");
+    const row = await prisma.player.findUnique({ where: { id: drawnRowId }, select: { status: true } });
+    expect(row, "a drawn entry was deleted").toBeTruthy();
+    expect(row).toEqual(before);
+    expect(row!.status).toBe("confirmed");
+  });
+
+  it("keeps a launched member with no card as withdrawn, never deleting the row", async () => {
+    const res = await withdrawMyEntry(launchedEvent);
+    expect(res).toEqual({ ok: true });
+    const row = await prisma.player.findUnique({ where: { id: launchedRowId }, select: { status: true } });
+    expect(row, "a launched entry was DELETED").toBeTruthy();
+    expect(row!.status).toBe("withdrawn");
+  });
+
+  it("still withdraws a member who is not drawn, as before (a draft with no card is deleted)", async () => {
+    const res = await withdrawMyEntry(openEvent);
+    expect(res).toEqual({ ok: true });
+    expect(await prisma.player.count({ where: { id: openRowId } })).toBe(0);
+  });
+});

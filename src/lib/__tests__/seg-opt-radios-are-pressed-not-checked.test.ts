@@ -83,7 +83,7 @@ export function radioChecks(src: string, labels: string[]): string[] {
     // A variable means its LAST declaration above this line (names are reused per test).
     const before = lines.slice(0, i + 1).join("\n");
     const decl = (name: string): string | null => {
-      const re = new RegExp(`(?:const|let)\\s+${name.replace(/\$/g, "\\$")}\\s*=\\s*([^;]*);`, "g");
+      const re = new RegExp(`(?:const|let)\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*=\\s*([^;]*);`, "g");
       const all = [...before.matchAll(re)];
       return all.length ? all[all.length - 1][1] : null;
     };

@@ -161,6 +161,66 @@ test("a completed team cup: the report, the season and the honours board name th
 });
 
 /**
+ * A COMPLETED CUP KEEPS ITS POINTS (B56). Once the committee completes the cup its result is final (Rule 20.2e), so a point
+ * outside the matches can no longer be awarded: `awardCupPoint` asks the cup scope completion-only. The secretary's Team
+ * cup screen was drawn while the cup was live; the cup is completed elsewhere (Prisma, as the dashboard's Complete would
+ * leave it); she then awards the point from the screen she has. The refusal is said in the point's own row, in the
+ * machine's words with Reopen, nothing is written, and the screen catches up: the award radios are greyed with the reason
+ * beside them, and Add point is gone.
+ *
+ * The teams are the fixture's two flights, read from the fixture. A throwaway club, dropped in `finally`. Saves through the
+ * app, so the service worker is blocked. One browser context, about 150 MB.
+ */
+test("a cup completed while its screen is open refuses an award where it was pressed, writes nothing, and shuts its points", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const mark = `zz-cup-done-${testInfo.project.name}`;
+  const club = await fixtureClub(mark);
+  const secretary = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const { event, flights } = await fixtureEvent(club, "Spring Cup", {
+      status: "live",
+      stages: [{ type: "Team Session", format: "Match Play", scoringBasis: "net" }],
+      players: 4,
+      flights: 2,
+      event: { format: "match" },
+    });
+    // Set-up: a point outside the matches, still to be decided.
+    const point = await prisma.cupPoint.create({ data: { eventId: event.id, label: "Team net total", points: 1, position: 0 } });
+    const winner = flights[0].name;
+
+    await fixtureSignIn(secretary, baseURL!, club, event.id);
+    const page = await secretary.newPage();
+    watchPageErrors(page, errors, "secretary");
+    await page.goto(consoleUrl("/cup", "build"));
+    const other = page.getByRole("region", { name: "Other points" });
+    const row = other.getByRole("listitem").filter({ hasText: "Team net total" });
+    const award = row.getByRole("radiogroup", { name: "Who has Team net total" });
+    await expect(award.getByRole("radio", { name: winner }), "the live cup's award is not offered").toBeEnabled({ timeout: 30_000 });
+
+    // The committee completes the cup elsewhere; this screen was drawn before it.
+    await prisma.event.update({ where: { id: event.id }, data: { status: "completed", completedAt: new Date() } });
+    await award.getByText(winner, { exact: true }).click();
+
+    // Refused where the press was, in the machine's words, with the way out.
+    await expect(row.locator('p[role="alert"]'), "the award was not refused in its own row").toHaveText(
+      "Locked because the tournament is completed. Reopen it on the dashboard to award a point.",
+      { timeout: 30_000 },
+    );
+    expect((await prisma.cupPoint.findUniqueOrThrow({ where: { id: point.id } })).groupId, "a completed cup's point was awarded").toBe("");
+
+    // The screen caught up: the radios are greyed with the reason beside them, and no point can be added.
+    await expect(award.getByRole("radio", { name: winner })).toBeDisabled({ timeout: 30_000 });
+    await expect(other.locator("#cup-points-why")).toContainText("Locked because the tournament is completed.");
+    await expect(other.getByRole("button", { name: "Add point" })).toHaveCount(0);
+  } finally {
+    await secretary.close();
+    await fixtureDrop(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
  * @redesign: THE CUP AS THE LEADERBOARD'S OWN BOARD (R11). A team cup's default board IS the cup, so it has no tab of its own:
  * `?view=cup` draws the cup. The secretary adds a point outside the matches on the Team cup screen, where it is entered, then
  * reads it on the board; staff are offered the Print kit under the score and a player is not. On a blind event the player has

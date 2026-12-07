@@ -218,19 +218,31 @@ test("the board a player sees matches the one the share link shows", async ({ pa
   // Both render PlayerLeaderboard from the same standings. If these ever
   // differ, meFor and standingRows have drifted apart — which is the failure
   // that ends with two screens disagreeing about who is winning.
-  await page.goto("/me/board");
-  await expect(page.locator("ol li").first()).toBeVisible();
-  const inApp = await page.locator("ol li").allInnerTexts();
-
+  //
+  // The fixture is shared: another test in this file scores and clears holes on it. Two reads
+  // taken a moment apart can straddle such a change (F-1462-1: "thru 10 +4" then "thru 9 -2").
+  // So the pair is read back to back, and retried until a pair agrees. A disagreement that
+  // lasts (the drift this test is for) never agrees, so it still fails when the time runs out,
+  // with the last pair's full row-by-row difference. The comparison itself is unchanged.
   const anon = await context.browser()!.newContext();
-  const anonPage = await anon.newPage();
-  await anonPage.goto(`${page.url().split("/me")[0]}/live/${data.shareToken}`);
-  await expect(anonPage.locator("ol li").first()).toBeVisible();
-  const publicBoard = await anonPage.locator("ol li").allInnerTexts();
-  await anon.close();
-
-  expect(inApp.length, "the board should list the field").toBeGreaterThan(0);
-  expect(inApp).toEqual(publicBoard);
+  try {
+    const anonPage = await anon.newPage();
+    await page.goto("/me/board");
+    const base = page.url().split("/me")[0];
+    await anonPage.goto(`${base}/live/${data.shareToken}`);
+    await expect(async () => {
+      await page.reload();
+      await anonPage.reload();
+      await expect(page.locator("ol li").first()).toBeVisible();
+      await expect(anonPage.locator("ol li").first()).toBeVisible();
+      const inApp = await page.locator("ol li").allInnerTexts();
+      const publicBoard = await anonPage.locator("ol li").allInnerTexts();
+      expect(inApp.length, "the board should list the field").toBeGreaterThan(0);
+      expect(inApp).toEqual(publicBoard);
+    }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] });
+  } finally {
+    await anon.close();
+  }
 });
 
 test("the rules a player sees lead with this tournament, not the rule book", async ({ page }) => {

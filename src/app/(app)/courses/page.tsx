@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { redirect } from "next/navigation";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireOrgScreen } from "@/lib/page-helpers";
@@ -7,7 +7,7 @@ import { screenName } from "@/lib/nav";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { cameFromPath } from "@/lib/domain/came-from";
 import { COURSE_KEEPER_WORDS } from "@/lib/domain/course-words";
-import { screensShownFor } from "@/lib/services/screens-shown";
+import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { courseLibraryFor } from "@/lib/services/course-library-view";
 import { organizationAccessFor } from "@/lib/services/org-access";
 import { CourseLibrary } from "@/components/CourseLibrary";
@@ -35,7 +35,7 @@ export default async function CoursesPage({
 }) {
   const { session, organizationId } = await requireOrgScreen("event");
   const shown = await screensShownFor(session);
-  if (!shown.has("courses")) redirect("/event#courses");
+  if (!shown.has("courses")) redirect(await keepingPreview("/event#courses"));
 
   const params = await searchParams;
   const eventId = session.eventId || null;

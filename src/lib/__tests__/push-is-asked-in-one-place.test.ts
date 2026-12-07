@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import {
   PUSH_WAIT_MS,
   releaseThisDevicesPush,
@@ -109,7 +109,7 @@ describe("push is asked in one place: src/lib/push-client.ts", () => {
     expect(BARE.some((re) => re.test(readSource("src", "lib", "push-client.ts"))), "the sweep reads nothing").toBe(true);
   });
 
-  it("no file but push-client.ts asks one", () => {
+  it("no file but push-client.ts asks one", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = files("src")
       .filter((f) => f !== "src/lib/push-client.ts")
       .filter((f) => BARE.some((re) => re.test(readSource(f))));

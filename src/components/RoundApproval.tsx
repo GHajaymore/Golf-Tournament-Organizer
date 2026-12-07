@@ -37,6 +37,8 @@ export function RoundApproval({
 }) {
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState("");
+  // A completed tournament refuses an approval or a reopen in the machine's words; said here, where the press was.
+  const [refusal, setRefusal] = useState("");
 
   const review = useMemo(() => reviewCards(cards), [cards]);
   const summary = approvalSummary(review);
@@ -49,7 +51,13 @@ export function RoundApproval({
 
   const approveAll = () =>
     startTransition(async () => {
+      setRefusal("");
       const r = await approveRound(stageId);
+      if (!r.ok) {
+        setNote("");
+        setRefusal(r.error ?? "That could not be approved.");
+        return;
+      }
       setNote(
         r.exceptions.length
           ? `Approved ${r.approved}. ${r.exceptions.length} still need attention.`
@@ -78,6 +86,12 @@ export function RoundApproval({
         </button>
         <span style={{ fontSize: 13, color: "var(--color-neutral-400)" }}>{summary}</span>
       </div>
+
+      {refusal && (
+        <p role="alert" style={{ fontSize: 13, margin: "10px 0 0", color: "var(--color-danger)" }}>
+          {refusal}
+        </p>
+      )}
 
       {note && (
         <p style={{ fontSize: 13, margin: "10px 0 0", color: "var(--color-accent-2-200)" }}>
@@ -129,7 +143,13 @@ export function RoundApproval({
                     disabled={pending}
                     onClick={() =>
                       startTransition(async () => {
-                        await approveScorecard(stageId, e.playerId);
+                        setRefusal("");
+                        const r = await approveScorecard(stageId, e.playerId);
+                        if (!r.ok) {
+                          setNote("");
+                          setRefusal(r.error ?? "That could not be approved.");
+                          return;
+                        }
                         setNote(`Approved ${e.playerName}'s card individually.`);
                       })
                     }
@@ -145,7 +165,13 @@ export function RoundApproval({
                     disabled={pending}
                     onClick={() =>
                       startTransition(async () => {
-                        await reopenScorecard(stageId, e.playerId);
+                        setRefusal("");
+                        const r = await reopenScorecard(stageId, e.playerId);
+                        if (!r.ok) {
+                          setNote("");
+                          setRefusal(r.error ?? "That could not be reopened.");
+                          return;
+                        }
                         setNote(`Reopened ${e.playerName}'s card.`);
                       })
                     }
@@ -179,7 +205,13 @@ export function RoundApproval({
                     disabled={pending}
                     onClick={() =>
                       startTransition(async () => {
-                        await reopenScorecard(stageId, e.playerId);
+                        setRefusal("");
+                        const r = await reopenScorecard(stageId, e.playerId);
+                        if (!r.ok) {
+                          setNote("");
+                          setRefusal(r.error ?? "That could not be reopened.");
+                          return;
+                        }
                         setNote(`Reopened ${e.playerName}'s card.`);
                       })
                     }

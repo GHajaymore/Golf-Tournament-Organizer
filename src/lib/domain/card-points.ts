@@ -1,4 +1,5 @@
 import { stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived } from "./stroke";
+import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 
 /** Which Stableford table a round is scored on, or none. */
 export type PointsTable = "standard" | "modified";
@@ -15,18 +16,33 @@ export type PointsTable = "standard" | "modified";
  * (`aggregateStroke` via `stablefordTableFor`), from the same par and the same
  * shots on each hole, so the card and the board cannot disagree. A hole with
  * no score adds nothing, as on the board.
+ *
+ * A hole the card cannot score adds nothing either (P44-B1, the ruling's "adds
+ * nothing to points"): a point is counted against par and net of the strokes
+ * received there (Rule 21.1b). So a hole with no par scores nothing, never a
+ * point against par 0, and on a round that gives strokes a hole with no stroke
+ * index scores nothing, never a point at 0 strokes. `holeOnCard` /
+ * `strokesOnCardHole` are the one answer. `playingHandicap` null is a card
+ * priced by nobody (gross): par alone decides.
  */
 export function cardPoints(
   strokes: readonly (number | null)[],
   pars: readonly number[],
+  strokeIndex: readonly number[],
   shotsPerHole: readonly number[],
+  playingHandicap: number | null,
+  holes: number,
   table: PointsTable,
 ): number {
   const perHole = table === "modified" ? modifiedStablefordForHole : stablefordPointsForHole;
+  const card = { pars, strokeIndex };
   let points = 0;
   strokes.forEach((s, i) => {
-    if (typeof s !== "number" || s <= 0 || !pars[i]) return;
-    points += perHole(s, pars[i], shotsPerHole[i] ?? 0);
+    if (typeof s !== "number" || s <= 0 || i >= holes) return;
+    const { par } = holeOnCard(card, i, holes);
+    const shots = strokesOnCardHole(card, i, holes, playingHandicap, shotsPerHole);
+    if (par === null || shots === null) return;
+    points += perHole(s, par, shots);
   });
   return points;
 }
@@ -56,6 +72,11 @@ export function stablefordPickUp(par: number, strokesReceived: number): number {
  * card itself reads it back (`PlayerCard`, "a hole already at that figure
  * reads as picked up"). For the server's readers, which hold the playing
  * handicap and the stroke index rather than the card's own shots.
+ *
+ * A hole the card has no par or no index for is never "picked up" (P44-B1):
+ * the pick-up figure is par + 2 + the strokes received there, and with either
+ * missing there is no such figure. It used to be worked off an invented par 4
+ * and index 18, so a 6 on a hole with no par read as a pick-up on the report.
  */
 export function pickedUpHoles(
   strokes: readonly (number | null)[],
@@ -65,7 +86,10 @@ export function pickedUpHoles(
   holes: number,
 ): boolean[] {
   const alloc = allocationHoles(holes);
-  return strokes.map(
-    (v, i) => v != null && v === stablefordPickUp(pars[i] ?? 4, holeStrokesReceived(playingHandicap, strokeIndex[i] ?? 18, alloc)),
-  );
+  return strokes.map((v, i) => {
+    if (v == null) return false;
+    const hole = holeOnCard({ pars, strokeIndex }, i, holes);
+    if (hole.par === null || hole.strokeIndex === null) return false;
+    return v === stablefordPickUp(hole.par, holeStrokesReceived(playingHandicap, hole.strokeIndex, alloc));
+  });
 }

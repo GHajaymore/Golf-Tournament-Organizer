@@ -21,8 +21,8 @@ import {
 
 /**
  * Examples worked by hand for `domain/cut.ts` (J49, 2026-11-09) — each from the committee's cut
- * terms ("the leading N and ties", a play-off, a countback; Committee Procedures 5A(6), "Deciding
- * ties") or from plain arithmetic, never from what the code prints.
+ * terms ("the leading N and ties", a play-off, a countback; Committee Procedures 5A(6), "How Ties Will Be
+ * Decided") or from plain arithmetic, never from what the code prints.
  */
 const rule = (over: Partial<CutRule> = {}): CutRule => ({ scope: "overall", mode: "count", count: 2, percent: 50, ...over });
 const row = (id: string, rank: number, score: number, groupId: string | null = null): CutLineRow => ({ id, rank, score, groupId });

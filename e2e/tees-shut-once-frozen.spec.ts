@@ -83,7 +83,7 @@ async function ratedCourse(c: Club) {
     },
   });
   const set = (name: string, courseRating: number, slopeRating: number, position: number, gender = "any") =>
-    prisma.tee.create({ data: { courseId: course.id, name, courseRating, slopeRating, par: 72, position, gender } });
+    prisma.tee.create({ data: { courseId: course.id, name, courseRating, slopeRating, par: CARD_PARS.reduce((a, b) => a + b, 0), position, gender } });
   const [blue, white, red] = await Promise.all([set("Blue", 72.4, 134, 0), set("White", 70.1, 127, 1), set("Red", 71.0, 120, 2, "women")]);
   return { course, blue, white, red };
 }

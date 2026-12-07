@@ -14,6 +14,7 @@ import { StickySave } from "./StickySave";
 import { TournamentJourney, type JourneyPhase } from "./TournamentJourney";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { bringIntoView } from "@/lib/bring-into-view";
+import Link from "@/components/RoomLink";
 
 interface EventForm {
   name: string;
@@ -487,7 +488,7 @@ export function EventSetupClient({
             page keeps the event's facts and says where the rest went. */}
         <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", borderTop: "1px solid var(--color-divider)", paddingTop: 12 }}>
           When entries open and close, how many places there are, and whether you approve each one are set on{" "}
-          <a href="/registration">Entries</a>.
+          <Link href="/registration">Entries</Link>.
         </p>
         <span className="card-kicker" style={{ marginTop: 8, borderTop: "1px solid var(--color-divider)", paddingTop: 12 }}>Where the field size comes from</span>
         <div className="field">

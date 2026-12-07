@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
-import { refuseIfLocked } from "@/lib/services/tournament-status";
+import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-status";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { matchCarrierGroup } from "@/lib/services/match-carrier";
 import { lookupFormat } from "@/lib/formats";
@@ -25,6 +25,14 @@ import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
  * replacing a player on the morning goes through the field rule
  * (`field-change.ts`), not through an open cup scope. A match is only
  * removed before a shot has been recorded in it.
+ *
+ * ONCE THE CUP IS COMPLETED ITS RESULT IS FINAL (B56; Rule 20.2e: the result is
+ * final once the Committee closes the competition). The lineup and the points
+ * are the day's work, so the LAUNCH lock never reaches them, but completion does:
+ * adding, removing, announcing or taking back a match, and adding, awarding or
+ * removing a point outside the matches, each ask the `cup` scope COMPLETION-ONLY
+ * (`refuseIfCompleted`, the league's reading), and Reopen is the way out. The
+ * session's name and the final report's story stay open: neither moves a point.
  *
  * Every id a caller sends is narrowed to this event: the session, both teams'
  * flights, and every player, who must be confirmed and on the right team.
@@ -248,6 +256,8 @@ export async function setCupSettings(pointsToWin: number, holderGroupId: string)
 
 export async function addCupMatch(stageId: string, teamAPlayers: string[], teamBPlayers: string[]): Promise<Result> {
   const eventId = await requireStaffEvent();
+  const locked = await refuseIfCompleted(eventId, "cup", "add a match");
+  if (locked) return locked;
   const stage = await prisma.stage.findFirst({
     where: { id: String(stageId), eventId, type: TEAM_SESSION },
     select: { id: true, format: true, holes: true, position: true, description: true, lineupPublished: true },
@@ -340,6 +350,8 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
  */
 export async function publishCupLineup(stageId: string): Promise<Result> {
   const eventId = await requireStaffEvent();
+  const locked = await refuseIfCompleted(eventId, "cup", "announce a lineup");
+  if (locked) return locked;
   const stage = await prisma.stage.findFirst({
     where: { id: String(stageId), eventId, type: TEAM_SESSION },
     select: { id: true, description: true, lineupPublished: true },
@@ -365,6 +377,8 @@ export async function publishCupLineup(stageId: string): Promise<Result> {
  */
 export async function hideCupLineup(stageId: string): Promise<Result> {
   const eventId = await requireStaffEvent();
+  const locked = await refuseIfCompleted(eventId, "cup", "take a lineup back");
+  if (locked) return locked;
   const stage = await prisma.stage.findFirst({
     where: { id: String(stageId), eventId, type: TEAM_SESSION },
     select: { id: true, description: true },
@@ -394,6 +408,8 @@ export async function hideCupLineup(stageId: string): Promise<Result> {
 
 export async function removeCupMatch(matchId: string): Promise<Result> {
   const eventId = await requireStaffEvent();
+  const locked = await refuseIfCompleted(eventId, "cup", "remove a match");
+  if (locked) return locked;
   const m = await prisma.match.findFirst({
     where: { id: String(matchId), eventId, stage: { type: TEAM_SESSION } },
     select: { id: true, holes: true, teamAId: true, teamBId: true, forfeitedBy: true },
@@ -430,6 +446,8 @@ function cleanPoints(points: unknown): number | null {
 
 export async function addCupPoint(label: string, points: number): Promise<Result> {
   const eventId = await requireStaffEvent();
+  const locked = await refuseIfCompleted(eventId, "cup", "add a point");
+  if (locked) return locked;
   const name = String(label ?? "").trim().slice(0, 80);
   if (!name) return { ok: false, error: "Name the point — for example, Team net total." };
   const worth = cleanPoints(points);
@@ -446,6 +464,8 @@ export async function addCupPoint(label: string, points: number): Promise<Result
 /** Award it to a team, or "" to take it back to "to be decided". */
 export async function awardCupPoint(pointId: string, groupId: string): Promise<Result> {
   const eventId = await requireStaffEvent();
+  const locked = await refuseIfCompleted(eventId, "cup", "award a point");
+  if (locked) return locked;
   const point = await prisma.cupPoint.findFirst({ where: { id: String(pointId), eventId }, select: { id: true, label: true } });
   if (!point) return { ok: false, error: "That point isn't in this cup." };
   groupId = String(groupId ?? "").trim();
@@ -462,6 +482,8 @@ export async function awardCupPoint(pointId: string, groupId: string): Promise<R
 
 export async function removeCupPoint(pointId: string): Promise<Result> {
   const eventId = await requireStaffEvent();
+  const locked = await refuseIfCompleted(eventId, "cup", "remove a point");
+  if (locked) return locked;
   const point = await prisma.cupPoint.findFirst({ where: { id: String(pointId), eventId }, select: { id: true, label: true } });
   if (!point) return { ok: false, error: "That point isn't in this cup." };
   await prisma.cupPoint.delete({ where: { id: point.id } });

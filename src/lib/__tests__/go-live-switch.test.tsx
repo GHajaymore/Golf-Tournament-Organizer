@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, readVerbatim } from "./source";
+import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 // The switch's row: answered by each test, or thrown — a database fault.
 let row: () => Promise<unknown> = async () => null;
@@ -362,7 +362,7 @@ describe("held and live words are written in one place", () => {
   };
   walk("src");
 
-  it("nowhere but src/lib/go-live.ts (comments aside)", () => {
+  it("nowhere but src/lib/go-live.ts (comments aside)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = files.flatMap((f) => offences(f, readSource(f)));
     expect(found, found.join("\n")).toEqual([]);
   });

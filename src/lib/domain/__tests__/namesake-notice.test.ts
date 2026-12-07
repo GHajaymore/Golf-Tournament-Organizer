@@ -41,10 +41,15 @@ describe("what the existing club's Commissioner reads", () => {
       for (const country of ["us", "gb", "au", ""]) {
         const noun = orgProfile(kind, country, "").noun;
         const w = namesakeNoticeWords({ name: "Heath", noun, day: "7 Nov 2026" });
-        expect(w, `${kind}/${country}`).toMatch(new RegExp(`^An? ${noun} named “Heath” was set up on 7 Nov 2026\. If it is the same ${noun} as yours`));
+        expect(w, `${kind}/${country}`).toMatch(new RegExp(`^An? ${noun} named “Heath” was set up on 7 Nov 2026\\. If it is the same ${noun} as yours`));
         expect(w).not.toMatch(/ or |personal named/i);
       }
     }
+    // The dot is literal: in a template literal a bare `\.` is just `.` (any character), which
+    // would let "2026X If" pass. The old pattern matched it; this one must not.
+    const wrongStop = "An association named “Heath” was set up on 7 Nov 2026X If it is the same association as yours";
+    expect(wrongStop).toMatch(new RegExp(`^An? association named “Heath” was set up on 7 Nov 2026. If it is the same association as yours`));
+    expect(wrongStop).not.toMatch(new RegExp(`^An? association named “Heath” was set up on 7 Nov 2026\\. If it is the same association as yours`));
     expect(namesakeNoticeWords({ name: "Heath", noun: orgProfile("community", "gb", "").noun, day: "d" })).toContain("A society named");
     expect(namesakeNoticeWords({ name: "Heath", noun: "association", day: "d" })).toContain("An association named");
   });

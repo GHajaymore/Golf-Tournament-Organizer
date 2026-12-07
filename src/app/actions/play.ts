@@ -18,12 +18,13 @@ import { assertSignsCards } from "@/lib/services/scorecard-write";
 import { checkRateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/client-address";
 // The machine's play refusal (`refusals.play`, state machine PR 4).
-import { playRefusedBecause } from "@/lib/services/tournament-status";
+import { playRefusedBecause, refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal, marginToHoles } from "@/lib/domain";
 import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
+import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
@@ -88,6 +89,14 @@ export interface ClaimResult {
 export interface PlaySaveOptions {
   epoch?: number;
   playerId?: string;
+  /**
+   * The card this phone READ — what the server last said it held — before the
+   * holes it is now sending were changed. With it, only the changed holes are
+   * written and only where the stored hole is still the one read
+   * (`writeWhatChanged`); a hole the committee or the group's scorer saved
+   * since survives, and a hole both changed is refused with the newer value.
+   */
+  read?: (number | null)[];
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -290,6 +299,8 @@ export async function savePlayMatchHoles(
   // tournament already under way is deliberately NOT stopped halfway.
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
+  const scoresClosed = await refuseScoreWriteIfCompleted(session.eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
 
   // Scoped three ways: the right tournament, the right round, and a match this
   // player may write.
@@ -414,6 +425,8 @@ export async function savePlayMatchResult(
   // tournament already under way is deliberately NOT stopped halfway.
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
+  const scoresClosed = await refuseScoreWriteIfCompleted(session.eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
 
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
@@ -579,13 +592,13 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
       strokes,
       settings,
       role: "player",
-      // The phone is holding the card it just typed, and this surface has no
-      // offline queue behind it — the console's conflict path is for a replay
-      // arriving minutes late, which cannot happen here.
       expectedRevision: undefined,
+      ...(opts?.read !== undefined ? { readCard: opts.read } : {}),
     });
     if (!result.ok) {
-      return { ok: false, error: "Somebody else has changed this card. Reload and try again." };
+      // Said with the holes in dispute and the newer card, so the phone can show
+      // what is there now; nothing was written.
+      return { ok: false, error: result.conflict.words ?? "Somebody else has changed this card. Reload and try again.", card: result.conflict.strokes };
     }
     stored = result.stored;
   } catch (e) {
@@ -629,6 +642,9 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
 export async function certifyPlayCard(): Promise<ClaimResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
+  // A signed card is an accepted one: a completed event takes no new signature until it is reopened.
+  const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "certify a card");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   // Paused in a lapsed club's read-only archive (2026-10-21), said beside the press.
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
@@ -705,6 +721,8 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
   if (refused) return { ok: false, error: refused };
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
+  const scoresClosed = await refuseScoreWriteIfCompleted(session.eventId);
+  if (scoresClosed) return { ok: false, error: scoresClosed };
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
   }
@@ -714,7 +732,7 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
 
   const stage = await prisma.stage.findUnique({
     where: { id: match.stageId },
-    select: { holes: true, type: true, lineupPublished: true, format: true, scoreInput: true, scoringBasis: true },
+    select: { holes: true, nine: true, type: true, lineupPublished: true, format: true, scoreInput: true, scoringBasis: true },
   });
   if (!stage) return { ok: false, error: "Round not found." };
   if (lineupHidden(stage)) return { ok: false, error: LINEUP_HIDDEN };
@@ -755,14 +773,19 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
   let stored: (number | null)[] = [];
   try {
     if (slot) {
-      const row = await prisma.matchScorecard.upsert({
-        where: { matchId_slot: { matchId: match.id, slot } },
-        update: { strokes: JSON.stringify(clean) },
-        create: { eventId: session.eventId, matchId: match.id, slot, strokes: JSON.stringify(clean) },
-        select: { strokes: true },
+      const wrote = await writeMatchSideCard({
+        eventId: session.eventId,
+        stageId: match.stageId,
+        matchId: match.id,
+        slot,
+        strokes: clean,
+        readCard: opts?.read,
+        holes: holeCount,
+        firstHole: stage.nine === "back" ? 10 : 1,
       });
-      stored = storedCard(row.strokes, holeCount);
-      if (isReturnedCard(clean)) await freezeRoundHandicaps(session.eventId, match.stageId);
+      // Nothing was written: the newer card comes back with the holes in words.
+      if (!wrote.ok) return { ok: false, error: wrote.words, card: wrote.theirs };
+      stored = wrote.stored;
       await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId });
     } else {
       // A side playing one ball keeps one card between them; otherwise each
@@ -909,6 +932,8 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
+  const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "confirm a result");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   const [event, match] = await Promise.all([
     prisma.event.findUnique({ where: { id: session.eventId } }),
     prisma.match.findFirst({ where: { id: String(matchId ?? ""), eventId: session.eventId } }),
@@ -972,6 +997,8 @@ export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
+  const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "dispute a result");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   const [event, match] = await Promise.all([
     prisma.event.findUnique({ where: { id: session.eventId } }),
     prisma.match.findFirst({ where: { id: String(matchId ?? ""), eventId: session.eventId } }),
@@ -1012,6 +1039,8 @@ export async function disputePlayCard(): Promise<ClaimResult> {
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
   const archived = await archiveRefusalFor(session.eventId, "player");
   if (archived) return { ok: false, error: archived };
+  const resultsClosed = await refuseScoreWriteIfCompleted(session.eventId, "dispute a card");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   const event = await prisma.event.findUnique({ where: { id: session.eventId } });
   if (!event) return { ok: false, error: "Round not found." };
   const refused = await entryRefusal(session, settingsOf(event));

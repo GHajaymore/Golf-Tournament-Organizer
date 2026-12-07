@@ -1,7 +1,7 @@
 import "server-only";
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
-import { parseHoleArray } from "../courses";
+import { hasUsableIndex, parseHoleArray } from "../courses";
 import { roundCardStatus, type CardSource, type RoundCardStatus } from "../domain/round-card-status";
 import { courseModeOf } from "../domain/venue";
 import { isPlayingRound } from "../stage-types";
@@ -49,17 +49,19 @@ export async function roundCardLines(eventId: string): Promise<RoundCardLine[]> 
   const sourceOf = (c: { name: string; pars: string; strokeIndex: string; source: string; verifiedAt: Date | null }): CardSource => ({
     name: c.name,
     hasCard: parseHoleArray(c.pars) !== null && parseHoleArray(c.strokeIndex) !== null,
+    hasIndex: hasUsableIndex(c.strokeIndex),
     unchecked: c.source === "imported" && c.verifiedAt === null,
   });
   const venueById = new Map(venues.map((v) => [v.id, sourceOf(v)]));
   const cardedVenues = [...venueById.values()].filter((v) => v.hasCard).length;
+  const indexedVenues = [...venueById.values()].filter((v) => v.hasCard && v.hasIndex).length;
 
   // The tournament's own answer, in the order `fromEvent` walks it: the course
   // it points at, then a card typed onto it, then its only venue.
   const ref = event.courseRef ? sourceOf(event.courseRef) : null;
   const custom: CardSource | null =
     parseHoleArray(event.customPars) && parseHoleArray(event.customStrokeIndex)
-      ? { name: event.course, hasCard: true, unchecked: false }
+      ? { name: event.course, hasCard: true, hasIndex: hasUsableIndex(event.customStrokeIndex), unchecked: false }
       : null;
   const sole = venues.length === 1 ? sourceOf(venues[0]) : null;
   const eventCard = ref?.hasCard ? ref : custom ?? (sole?.hasCard ? sole : ref ?? sole);
@@ -76,7 +78,7 @@ export async function roundCardLines(eventId: string): Promise<RoundCardLine[]> 
         // A name, never the type's blurb every round is added with — `roundKicker`.
         label: roundKicker(s.description, roundLabel(stages, s.id)),
         course: (roundVenue ?? eventCard)?.name ?? "",
-        status: roundCardStatus({ round: s, roundVenue, eventCard, cardedVenues, openCourse }),
+        status: roundCardStatus({ round: s, roundVenue, eventCard, cardedVenues, indexedVenues, openCourse }),
       };
     });
 }

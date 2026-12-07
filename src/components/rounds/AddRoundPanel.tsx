@@ -12,6 +12,7 @@ import { InfoOrFace } from "@/components/setup/InfoOrFace";
 import { StandingsOverPick } from "@/components/rounds/StandingsOverPick";
 import { standingsOverFor, standingsOverForGap } from "@/lib/domain/standings-over";
 import { isStablefordFormat } from "@/lib/domain/week-basis";
+import Link from "@/components/RoomLink";
 
 /**
  * THE ROUND BUILDER, "Add a round" (R4, the move): what kind of round, how many, the format, the holes and the first day,
@@ -448,7 +449,7 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
         )}
         {addRefused && (
           <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }}>
-            {addRefused} <a href="/organization#plan">See plans</a>
+            {addRefused} <Link href="/organization#plan">See plans</Link>
           </p>
         )}
 

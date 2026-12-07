@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { NAV, navForRole, primaryTabs, type NavSection } from "../nav";
 import { activeEntryKey, everyEntry, lifecycleNav, EVENT_SCOPE, UNPLACED_SECTION } from "../nav-lifecycle";
-import { lifecycleTrack, type LifecycleTrack } from "../domain/lifecycle-track";
-import { tournamentJob } from "../domain/needs-you-now";
-import { tournamentStatus, type Family, type TournamentFacts } from "../domain/tournament-status";
+import type { LifecycleTrack } from "../domain/lifecycle-track";
+import { trackOfFacts } from "../domain/__tests__/track-fixtures";
+import type { Family, TournamentFacts } from "../domain/tournament-status";
 import { FAMILIES, FAMILY_FIXTURES, completed, launched, playedOut } from "../domain/__tests__/tournament-facts-fixtures";
 import { DEFAULT_SETTINGS, type TournamentSettings } from "../tournament-settings";
 import type { Role } from "../roles";
@@ -30,19 +30,11 @@ import FROZEN_STEP2 from "./step2-menus.json";
  * Pure: `navForRole` in, sections out. Every name is invented.
  */
 
-const TODAY = "2026-11-20";
-const day = (iso: string) => iso;
 
 function trackOf(f: TournamentFacts): LifecycleTrack {
-  const status = tournamentStatus(f);
-  const job = tournamentJob(
-    { eventId: "e1", name: "zz-menu Quillstone Autumn Medal", awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, startOn: f.startOn, endOn: f.endOn, status },
-    TODAY,
-    day,
-  );
-  const track = lifecycleTrack(status, job);
-  expect(track, "a tournament that is not a casual round has a track").not.toBeNull();
-  return track!;
+  const track = trackOfFacts(f);
+  if (!track) throw new Error("a tournament that is not a casual round has a track");
+  return track;
 }
 
 const TRACKED = FAMILIES.filter((f) => f !== "casual");
@@ -61,7 +53,7 @@ const SETTINGS: Array<[string, TournamentSettings | undefined]> = [
   ["blind", { ...DEFAULT_SETTINGS, leaderboardVisibility: "staff", scoreEntryBy: "players" }],
   ["staff-scored", { ...DEFAULT_SETTINGS, leaderboardVisibility: "participants", scoreEntryBy: "staff" }],
 ];
-const FLAGS = ["hasTeamRound", "hasKnockout", "hasCup", "isLeague", "isPlayerToo"] as const;
+const FLAGS = ["hasTeamRound", "hasKnockout", "hasCup", "hasWeeks", "isPlayerToo"] as const;
 type Shape = Partial<Record<(typeof FLAGS)[number], boolean>>;
 /** Every combination of the five facts that show or hide a screen: 32 shapes. */
 const SHAPES: Shape[] = Array.from({ length: 1 << FLAGS.length }, (_, n) => Object.fromEntries(FLAGS.map((f, i) => [f, (n & (1 << i)) !== 0])));
@@ -377,7 +369,7 @@ describe("the redesign's screens in the menu", () => {
     let checked = 0;
     for (const shown of sets) {
       for (const role of ROLES) {
-        for (const shape of [EVERYTHING, {}, { hasKnockout: true }, { hasCup: true }, { isLeague: true, isPlayerToo: true }]) {
+        for (const shape of [EVERYTHING, {}, { hasKnockout: true }, { hasCup: true }, { hasWeeks: true, isPlayerToo: true }]) {
           const flat = navForRole(role, { ...DEFAULT_SETTINGS, leaderboardVisibility: "participants", scoreEntryBy: "players" }, shape);
           const menu = merged(role, flat, undefined, shown);
           const where = `${[...shown].join(",")}: ${role}, ${JSON.stringify(shape)}`;
@@ -459,7 +451,7 @@ describe("the redesign's screens in the menu", () => {
   });
 
   it("CONTROL: a door that moves is re-pointed where it stays, retired where it does not — and a retired door with no room in the menu is seen as lost", () => {
-    const flat = navForRole("player", { ...DEFAULT_SETTINGS, leaderboardVisibility: "participants", scoreEntryBy: "players" }, { hasKnockout: true, isLeague: true, isPlayerToo: true });
+    const flat = navForRole("player", { ...DEFAULT_SETTINGS, leaderboardVisibility: "participants", scoreEntryBy: "players" }, { hasKnockout: true, hasWeeks: true, isPlayerToo: true });
     const moves: Move[] = [
       { from: "/bracket", roles: ["player"], homes: { "read-the-bracket": "leaderboard" }, room: "leaderboard", to: () => "/leaderboard?view=bracket" },
       { from: "/week", roles: ["player"], homes: { "read-the-week": "leaderboard" }, room: "leaderboard", to: () => "/leaderboard?view=week" },
@@ -470,7 +462,7 @@ describe("the redesign's screens in the menu", () => {
     expect(longer("player", flat, menu, ALL_SCREENS, moves)).toEqual([]);
     // An organizer's week retired into Winners & money, while no entry of THIS table opens that room
     // (its Winners & money row is left out): the check names the door.
-    const admin = navForRole("admin", undefined, { isLeague: true });
+    const admin = navForRole("admin", undefined, { hasWeeks: true });
     const toMoney: Move[] = [{ from: "/week", roles: ["admin"], homes: { "read-the-week": "money" }, room: "money", to: () => "/money" }];
     expect(longer("admin", admin, merged("admin", admin, toMoney), ALL_SCREENS, toMoney)).toEqual(["/week"]);
   });
