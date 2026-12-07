@@ -1,7 +1,9 @@
 import { byAddress } from "@/lib/domain/my-entry";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
-import { scopeLockFor } from "@/lib/services/tournament-status";
+import { roundHandicapsFor } from "@/lib/services/round-handicap";
+import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
+import { lockRefusalWords } from "@/lib/domain/tournament-status";
 import { roundLabel } from "@/lib/domain/round-label";
 import { playedOnBy, clubCourses } from "@/lib/services/courses";
 import { pickedCardNote } from "@/lib/domain/picked-card";
@@ -223,6 +225,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    * the side's), of the round's own field (after a cut, the players it left in; never those marked out for the week) and of
    * the cards that hold a stroke (`hasAnyStroke`, the close check's own line).
    */
+  /**
+   * A COMPLETED TOURNAMENT TAKES NO CORRECTION HERE (WA-7): the `rounds` scope read COMPLETION-ONLY, ONCE, the reading
+   * `writeScorecard` and `setRoundClosed` ask. The sentence is the machine's own (`lockRefusalWords`), "" while it is live.
+   */
+  const completedLock = await completionLockFor(session.eventId, "rounds");
+  const completedWords = completedLock
+    ? lockRefusalWords(completedLock, "correct a card", session.viewRole === "admin" ? "organizer" : "staff")
+    : "";
   const closingFor = async (markedOut: readonly string[]): Promise<ReactNode> => {
     if (!shown.has("scoreEntry") || !isStaff || casualRound || !activeStage || !isPlayingRound(activeStage.type)) return null;
     const launched = isLaunched(state.event.status);
@@ -282,6 +292,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         today={state.today}
         missing={missing}
         withdrawDoor={withdrawDoor}
+        lockedBecause={completedWords}
       />
     );
   };
@@ -1258,6 +1269,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           stageId: stage.id,
           cardsByPlayer,
           cardStatus,
+          // What each player plays off IN THIS ROUND, from the round's own resolver (READ only): the figure the net is worked from,
+          // frozen at the first card, so the picker never prints a live index beside a net worked from another (WA-5).
+          playsOff: Object.fromEntries(
+            (await roundHandicapsFor(session.eventId, stage.id)).flatMap((r) => (r.playing === null ? [] : [[r.playerId, r.playing] as const])),
+          ),
           // Who shares a card. Entry follows the tee group; the flight is a
           // different axis and decides who you are compared against, not who
           // is standing next to you writing the scores down.
@@ -1443,6 +1459,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <EntryModes
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+      completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}
       sessionNav={cupNav}
       cardScanAvailable={(await entitlementForEvent(session.eventId, "cardScan")).allowed}

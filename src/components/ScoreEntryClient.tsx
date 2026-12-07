@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import {
   resolveMatch,
   matchIsOver,
@@ -899,7 +899,12 @@ export function ScoreEntryClient({
     setSaveNote("");
     startTransition(async () => {
       try {
-        await reopenMatch(id);
+        const res = await reopenMatch(id);
+        if (!res.ok) {
+          setSaveState("failed");
+          setSaveNote(res.error ?? "That result could not be reopened.");
+          return;
+        }
         setStatus(id, "pending");
         setSaveState("saved");
       } catch {

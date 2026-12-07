@@ -31,7 +31,7 @@
  */
 import { isFinished, isLaunched } from "./lifecycle-state";
 import { playedAsMatches } from "./closing-words";
-import { formatDayAt } from "./locale";
+import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
 import { SINK_LIVE, needsFigureTodo, type NeedsStrokes } from "./committee-figure";
@@ -59,6 +59,8 @@ export interface RoundFacts {
   scorable: boolean;
   /** It has a day OR a deadline (`roundIsScheduled`). */
   scheduled: boolean;
+  /** The day it is played on (`Stage.playedOn`, an ISO day), "" when it has none. A day, never an instant. */
+  playedOn: string;
   /** The scheduler draws its pairings (`generatesPairings`). */
   drawsPairings: boolean;
   /** Its field is the survivors of a cut, so it cannot be drawn during setup. */
@@ -461,7 +463,7 @@ export function setupFactsOf(f: SetupSideFacts): SetupFacts {
       scorable: r.scorable,
       cutFed: r.cutFed,
       matches: r.matches,
-      ...(r.teeSheetSaved === null ? {} : { teeSheetSaved: r.teeSheetSaved }),
+      ...(r.teeSheetSaved === null ? {} : { teeSheetSaved: r.teeSheetSaved, teeSheetPublished: r.teeSheetPublished }),
     })),
     groups: f.groups,
     named: f.named,
@@ -1083,6 +1085,30 @@ export const CASUAL_IS_NEVER_COMPLETED = "A casual round is not completed: keep 
 /** The launch dialog's warning for a tournament whose last day has gone by unlaunched — and the Tournaments list's word (PR 6). */
 export const DATES_PASSED_UNLAUNCHED = "Its dates have passed and it was never launched.";
 
+/**
+ * A ROUND WHOSE DAY HAS GONE BY UNLAUNCHED (the TD's list 3, #1339; PE ruling F1). The rule beside
+ * `DATES_PASSED_UNLAUNCHED`, one step finer: a playing round whose day is before the CLUB's day (`f.today`,
+ * never the server's), not played and not closed, in a tournament not launched. Asked only while the
+ * tournament's own dates have not all passed — then that one line says it, and this would say it twice. A
+ * warning, never a refusal: launching is how its scores are taken, and Rounds & formats gives it a new day.
+ */
+function roundDayPassedWarning(f: TournamentFacts, launched: boolean): StatusWarning | null {
+  if (launched || !/^\d{4}-\d{2}-\d{2}$/.test(f.today)) return null;
+  const due = f.rounds.filter((r) => r.playing && !r.hasResult && !r.closed && /^\d{4}-\d{2}-\d{2}$/.test(r.playedOn) && r.playedOn < f.today);
+  if (due.length === 0) return null;
+  const label = (r: RoundFacts) => r.label || "A round";
+  const one = due.length === 1;
+  return {
+    says: one
+      ? `${label(due[0])} was due on ${formatDay(due[0].playedOn)}, which has passed. Launch to take its scores, or change its day.`
+      : `${andList(due.map((r) => `${label(r)} (${formatDay(r.playedOn)})`))} were due on days that have passed. Launch to take their scores, or change their days.`,
+    fix: `${one ? "Change its day" : "Change their days"} on ${screenName("/stages")}`,
+    href: "/stages",
+    screen: screenName("/stages"),
+    afterLaunch: "open",
+  };
+}
+
 export function tournamentStatus(f: TournamentFacts): TournamentStatus {
   const family = tournamentFamily(f);
   const launched = isLaunched(f.status);
@@ -1229,6 +1255,9 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
       screen: screenName("/event"),
       afterLaunch: "open",
     });
+  } else {
+    const due = roundDayPassedWarning(f, launched);
+    if (due) warnings.push(due);
   }
 
   // Once play is over its rounds need nothing: a round never played will not be (completing closes

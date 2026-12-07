@@ -7,6 +7,7 @@ import { PrintPages } from "./PrintPages";
 import { recordPrinted } from "@/app/actions/print-kit";
 import { PAPER_MM, PAPER_NAME, sheetsFor, staleSentence, type CardsBy, type DocKind, type PaperSize, type SignsBy } from "@/lib/domain/print-kit";
 import type { PrintKit } from "@/lib/services/print-kit";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 export interface HubDoc {
   kind: DocKind;
@@ -46,6 +47,8 @@ export function PrintKitClient({
   children: ReactNode;
 }) {
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   const stageId = kit.round!.id;
   const [paper, setPaper] = useState<PaperSize>(paperDefault);
   const [ticked, setTicked] = useState<Set<DocKind>>(new Set(preticked));
@@ -128,7 +131,7 @@ export function PrintKitClient({
             ["player", "One card per player"],
             ["group", "One per group"],
           ]}
-          onPick={(v) => router.push(hrefWith({ cards: v as CardsBy }))}
+          onPick={(v) => router.push(keep(hrefWith({ cards: v as CardsBy })))}
         />
       );
     if (kind === "signs")
@@ -140,7 +143,7 @@ export function PrintKitClient({
             ["cart", `One per ${kit.words.cart}`],
             ["group", "One per group (walking)"],
           ]}
-          onPick={(v) => router.push(hrefWith({ signs: v as SignsBy }))}
+          onPick={(v) => router.push(keep(hrefWith({ signs: v as SignsBy })))}
         />
       );
     return null;
@@ -157,7 +160,7 @@ export function PrintKitClient({
           {kit.rounds.length > 1 && (
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               Round
-              <select className="input" value={stageId} onChange={(e) => router.push(hrefWith({ round: e.target.value }))} style={{ minHeight: "var(--tap-min, 40px)" }}>
+              <select className="input" value={stageId} onChange={(e) => router.push(keep(hrefWith({ round: e.target.value })))} style={{ minHeight: "var(--tap-min, 40px)" }}>
                 {kit.rounds.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.label}
