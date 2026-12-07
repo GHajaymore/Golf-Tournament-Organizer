@@ -685,7 +685,8 @@ async function gameNets(
      * touches a card. That is the honest half and it is unaffected.
      */
     if (view?.result?.provisional) {
-      pending = true;
+      // Only a pot that can still CHANGE keeps the round outstanding: with no counted score it is 0 while open and stakes back when closed.
+      if (view.countedCards > 0) pending = true;
       continue;
     }
     // A pot with nobody in it has no result and no money — `result` is null
