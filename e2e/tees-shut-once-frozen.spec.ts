@@ -175,7 +175,7 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     const policyRadio = page.getByRole("radio", { name: ONE });
     await centre(policyRadio);
     await pressRadio(policyRadio);
-    const saveSettings = page.getByRole("button", { name: /^Save/ }).first();
+    const saveSettings = page.getByRole("button", { name: /^Save settings/ }).first();
     await expect(saveSettings).toBeEnabled();
     await saveSettings.click();
     const refusal = page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: "frozen off its tees" });
@@ -194,7 +194,7 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     const freshRadio = page.getByRole("radio", { name: ONE });
     await centre(freshRadio);
     await pressRadio(freshRadio);
-    await page.getByRole("button", { name: /^Save/ }).first().click();
+    await page.getByRole("button", { name: /^Save settings/ }).first().click();
     await expect
       .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: fresh.event.id } })).teePolicy, { timeout: 20_000, message: "the policy was not stored" })
       .toBe("one");
