@@ -218,7 +218,7 @@ export function aggregateStroke(cards: StrokeCard[], opts: StrokeAggOptions): Ma
 
     let returned = 0;
     card.strokes.forEach((s, i) => {
-      if (typeof s !== "number" || s <= 0) return;
+      if (!holeReturned(s)) return;
       returned += 1;
       a.gross += s;
       a.thru += 1;
@@ -342,9 +342,30 @@ export function noReturnRound(
   closedRounds: readonly { id: string; holesOwed: number }[],
   opts: { stableford: boolean; everyRoundCounts: boolean },
 ): string | null {
-  if (opts.stableford) {
-    if (!opts.everyRoundCounts) return null;
-    return closedRounds.find((r) => (a.holesPlayedByStage.get(r.id) ?? 0) === 0)?.id ?? null;
-  }
-  return closedRounds.find((r) => (a.holesPlayedByStage.get(r.id) ?? 0) < r.holesOwed)?.id ?? null;
+  if (opts.stableford && !opts.everyRoundCounts) return null;
+  return closedRounds.find((r) => !returnedRound(a.holesPlayedByStage.get(r.id) ?? 0, r.holesOwed, opts))?.id ?? null;
+}
+
+/**
+ * DID THE HOLES ON A PLAYER'S CARD RETURN THIS CLOSED ROUND? The one per-round test, asked by `noReturnRound` (the board's
+ * sink) and by the words on Entries (`closedRoundsNotReturned`, B161 F-h), so Entries can never tell a stroke player with a
+ * short card that he "has a total as usual" while the board holds him no place.
+ *
+ * `holesReturned` is the holes with a score on his card for the round (`holeReturned`, the count `holesPlayedByStage` keeps);
+ * `holesOwed` is the round's own answer (`holesToComplete`).
+ *
+ *   - STROKE PLAY: every hole the round owes. A short card is no return (Rule 3.3a: the score is the total of every hole;
+ *     Rule 3.3c: hole out at each), and no card is none.
+ *   - STABLEFORD: any hole with a score. A short card is a return: a hole without a score is a hole of zero points
+ *     (Rule 21.1). No card at all is not a round of zero points.
+ *
+ * Whether NOT returning a round costs the total is `noReturnRound`'s further question (`everyRoundCounts`), not this one's.
+ */
+export function returnedRound(holesReturned: number, holesOwed: number, opts: { stableford: boolean }): boolean {
+  return opts.stableford ? holesReturned > 0 : holesReturned >= holesOwed;
+}
+
+/** Whether one hole of a card holds a score: what `aggregateStroke` counts into `holesPlayedByStage`. */
+export function holeReturned(stroke: unknown): stroke is number {
+  return typeof stroke === "number" && stroke > 0;
 }

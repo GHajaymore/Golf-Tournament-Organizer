@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * ONE WRITER OF `Stage.scoreInput` (R4, the move). Two controls used to write it: the round card's radio list and
@@ -28,7 +28,7 @@ export function writersOfScoreInput(all: string[], read: (f: string) => string):
 
 describe("one writer of Stage.scoreInput", () => {
   const all = files("src");
-  it("only RoundScoreInput.tsx calls setStageScoreInput", () => {
+  it("only RoundScoreInput.tsx calls setStageScoreInput", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(writersOfScoreInput(all, (f) => readSource(f))).toEqual([THE_WRITER]);
   });
 

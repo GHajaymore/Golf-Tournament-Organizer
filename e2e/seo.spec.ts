@@ -154,7 +154,15 @@ test("the structured data on a public page parses, and says what it is", async (
         for (const thing of things) {
           if (!thing["@type"]) faults.push(`${path}: a block of structured data does not say what it is`);
         }
-        if (!String(data["@context"] ?? things[0]?.["@context"] ?? "").includes("schema.org")) faults.push(`${path}: structured data without the schema.org vocabulary`);
+        const context = String(data["@context"] ?? things[0]?.["@context"] ?? "");
+        const contextHost = (() => {
+          try {
+            return new URL(context).host;
+          } catch {
+            return "";
+          }
+        })();
+        if (contextHost !== "schema.org") faults.push(`${path}: structured data without the schema.org vocabulary`);
       } catch (e) {
         faults.push(`${path}: structured data that does not parse — ${String(e).slice(0, 80)}`);
       }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { entriesChange, entriesOpen, formatDeadline, type RegistrationInput } from "../registration";
 import { decideIntake } from "../domain/registration-intake";
 
@@ -162,7 +162,7 @@ function joinsByHand(src: string): boolean {
 }
 
 describe("nobody joins the link and the dates by hand", () => {
-  it("only registration.ts does", () => {
+  it("only registration.ts does", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = sources().filter((f) => f !== "src/lib/registration.ts" && joinsByHand(readSource(f)));
     expect(offenders, "ask `entriesOpen(...).open` instead").toEqual([]);
   });

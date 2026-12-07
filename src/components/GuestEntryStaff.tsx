@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { useState, useTransition } from "react";
 import { approveSignup, removeSignup, setGuestEntry } from "@/app/actions/tournament";
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";

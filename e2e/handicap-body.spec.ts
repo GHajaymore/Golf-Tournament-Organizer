@@ -101,12 +101,12 @@ test("a club's handicap body follows its country on Club settings, Members and E
 
         await open(page, "/roster", page.getByRole("button", { name: /Add member/ }).first());
         await page.getByRole("button", { name: /Add member/ }).first().click();
-        await expect(page.getByLabel(new RegExp(`^${place.number.replace(/[()]/g, "\\$&")}`, "i"))).toBeVisible();
+        await expect(page.getByLabel(new RegExp(`^${place.number.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i"))).toBeVisible();
 
         await open(page, "/registration");
         const add = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Add someone new$/ }) }).first();
         await expect(add.locator("label.seg-opt", { hasText: new RegExp(`^\\s*${place.short}\\s*$`) })).toBeVisible();
-        await expect(add.getByText(new RegExp(`^${place.number.replace(/[()]/g, "\\$&")}$`, "i"))).toBeVisible();
+        await expect(add.getByText(new RegExp(`^${place.number.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"))).toBeVisible();
         if (place.id !== "ghin") expect(await add.innerText(), "the Entries form still says GHIN").not.toMatch(/GHIN/);
       });
     }

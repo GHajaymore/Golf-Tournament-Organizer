@@ -25,7 +25,7 @@ import { NAV } from "../nav";
 import { ROLES, SCREEN_ACCESS, canAccessScreen, type Role } from "../roles";
 import { JOB_SCREENS } from "../domain/needs-you-now";
 import { SETUP_ORDER } from "../domain/setup-flow";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * THE REDESIGN'S SWITCH AND ITS ONE MAP FROM OLD DOORS TO NEW ROOMS (redesign phase 2, R0; the step 3
@@ -347,7 +347,7 @@ function mergesCallerRefusal(file: string, src: string): string | null {
 }
 
 describe("the only callers of mergesShown( are the layout and screensShownFor (R1c)", () => {
-  it("no other file under src calls it", () => {
+  it("no other file under src calls it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const refused: string[] = [];
     const callers: string[] = [];
     for (const file of sourceFiles("src")) {

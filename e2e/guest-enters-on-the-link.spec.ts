@@ -128,6 +128,15 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     const html = await (await guestPage.request.get("/me")).text();
     expect(html, "the waiting page carries a player link code").not.toMatch(/[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/);
 
+    // 4a. THE DRAFT'S ONE PRESS (Golf Product Lead, 6 Dec 2026): the event is still a draft and the guest is waiting, so the status card's
+    // one primary press is "Approve entries", which lands on /registration; Launch is not the primary (it is the secondary offer).
+    const draftCard = deskPage.locator(".card").filter({ has: deskPage.locator(".card-kicker", { hasText: "Tournament status" }) });
+    await open(deskPage, "/dashboard", draftCard);
+    await expect(draftCard.locator("a.btn-primary, button.btn-primary"), "a draft with a guest waiting has ONE primary press").toHaveCount(1);
+    await expect(draftCard.getByRole("link", { name: /Approve entries/ }), "the primary press is the waiting guest").toHaveClass(/btn-primary/);
+    await draftCard.getByRole("link", { name: /Approve entries/ }).click();
+    await expect(deskPage).toHaveURL(/\/registration/, { timeout: 30_000 });
+
     // 4. The SECRETARY sees them waiting, with the committee's figure pre-filled, and approves.
     await open(deskPage, `/registration?bust=${Date.now()}`, deskPage.getByTestId("guests-waiting"));
     const waiting = deskPage.getByTestId("guests-waiting");
@@ -228,12 +237,13 @@ test.describe("a guest enters themselves on the sign-up link", () => {
 
     // 10. THE MORNING: guests on, entries closed, and today is a day of play: What's next reminds the secretary.
     const today = dayIn(ZONE);
-    await prisma.event.update({ where: { id: eventId }, data: { startOn: today, endOn: today } });
-    await open(deskPage, "/dashboard", deskPage.getByRole("region", { name: "What's next" }));
-    const next = deskPage.getByRole("region", { name: "What's next" });
-    const reminder = next.locator('[data-job="guests-today"]').filter({ hasText: eventName });
-    await expect(reminder).toContainText("Guests arriving today?");
-    await reminder.getByRole("link", { name: /Reopen entries/ }).click();
+    // The guests' morning is a launched event's (docs/navigation.md), so the event is launched before the day arrives.
+    await prisma.event.update({ where: { id: eventId }, data: { status: "live", launchedAt: new Date(), startOn: today, endOn: today } });
+    // The OPEN event's own job is its status card's press (S3: What's next lists the club's OTHER events), so the reminder is read there.
+    const status = deskPage.locator(".card").filter({ has: deskPage.locator(".card-kicker", { hasText: "Tournament status" }) });
+    await open(deskPage, "/dashboard", status);
+    await expect(status).toContainText("Guests arriving today?");
+    await status.getByRole("link", { name: /Reopen entries/ }).click();
     await expect(deskPage).toHaveURL(/\/registration/, { timeout: 30_000 });
     await desk.close();
 

@@ -152,3 +152,32 @@ describe("launch and the course card", () => {
     expect(await statusNow()).toBe("draft");
   });
 });
+
+describe("launch and a card with pars and no stroke index (what a directory import without one stores)", () => {
+  const zeros = JSON.stringify(new Array(18).fill(0));
+  const zeroIndexCourse = (name: string) =>
+    prisma.course.create({ data: { organizationId: orgId, name, city: "", pars: PARS, yards: "", strokeIndex: zeros, source: "imported" } });
+
+  it("refuses a NET round on it, naming the round: strokes cannot be placed without an index", async () => {
+    const c = await zeroIndexCourse(`${TAG} Zeroes`);
+    await tournament({ format: "Stroke Play", scoringBasis: "net", courseId: c.id });
+    expect((await roundCardLines(eventId)).map((l) => [l.course, l.status])).toEqual([[`${TAG} Zeroes`, "missing"]]);
+    const res = await launchTournament();
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain(`Round 1 at ${TAG} Zeroes`);
+    expect(await statusNow()).toBe("draft");
+  });
+
+  it("CONTROL: a GROSS stroke round on the same card needs par only and launches", async () => {
+    const c = await zeroIndexCourse(`${TAG} Zeroes gross`);
+    await tournament({ format: "Stroke Play", scoringBasis: "gross", courseId: c.id });
+    expect((await roundCardLines(eventId))[0].status).toBe("unchecked");
+    expect((await launchTournament()).ok).toBe(true);
+  });
+
+  it("the tournament's own card with no index stops a net round too", async () => {
+    await tournament({ format: "Stroke Play", scoringBasis: "net" }, true);
+    await prisma.event.update({ where: { id: eventId }, data: { customStrokeIndex: zeros } });
+    expect((await roundCardLines(eventId))[0].status).toBe("missing");
+  });
+});

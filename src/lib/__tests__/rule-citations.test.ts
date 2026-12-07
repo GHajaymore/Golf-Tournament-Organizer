@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { CITE } from "@/lib/domain/figure-working";
 import { RULES, RULE_SOURCE_LABEL } from "@/lib/rules";
-import { readSource } from "./source";
+import { readSource, readVerbatim } from "./source";
 
 /**
  * THE RULE LETTERS A PERSON READS (B160, 2026-12-05).
@@ -100,5 +100,16 @@ describe("the words under a printed scorecard cite who certifies it", () => {
   it.each(SIGN_NOTES)("$format: $prints", ({ prints, never }) => {
     expect(src).toContain(`"${prints}"`);
     if (never) expect(src).not.toContain(never);
+  });
+});
+
+describe("the cut's note on a fixed-size draw cites 5G(1) for the draw", () => {
+  const src = readVerbatim("src/lib/domain/cut.ts"); // the cite is in a comment
+
+  it("cut.ts names 5G(1) for the draw and 5A(6) for a tie at the line", () => {
+    expect(src).toContain('Committee Procedures 5G(1), "The Draw")');
+    expect(src).toContain("Committee Procedures 5A(6) and 5G(1)");
+    expect(src).not.toContain("5A(7), the draw");
+    expect(src).not.toContain("Section 5A), so");
   });
 });

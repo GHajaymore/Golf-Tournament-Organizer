@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { WHOLE_TREE_SWEEP_TIMEOUT } from "@/lib/__tests__/source";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { computeStandings } from "../standings";
@@ -379,7 +380,7 @@ describe("nobody applies head-to-head without the level-group resolver", () => {
    * already read `r.rank`.
    */
   const numbersByPosition = (code: string) => /\$\{i \+ 1\}\. \$\{\w+\.player\.name/.test(code);
-  it("a standings line is numbered by its place, not its position (with a control)", () => {
+  it("a standings line is numbered by its place, not its position (with a control)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(numbersByPosition("`${i + 1}. ${r.player.name} ${r.stats.wins}`"), "CONTROL").toBe(true);
     const offenders = files(SRC).filter((path) => numbersByPosition(readSource(relative(process.cwd(), path))));
     expect(offenders).toEqual([]);

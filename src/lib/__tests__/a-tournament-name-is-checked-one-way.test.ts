@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import {
   NAME_HOLDING_STATUSES,
   freeName,
@@ -193,7 +193,7 @@ describe("the sweeps", () => {
     expect(HAND_KEY.test("const key = p.name.toLowerCase();")).toBe(false);
   });
 
-  it("no tournament name is normalised outside the rule", () => {
+  it("no tournament name is normalised outside the rule", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = sources("src");
     expect(files.length).toBeGreaterThan(200);
     const strays = files.filter((f) => !f.endsWith("domain/tournament-name.ts") && HAND_KEY.test(readSource(f)));

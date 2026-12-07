@@ -84,6 +84,7 @@ export function ScopeLockBanner({
         {lines.map((l) => (
           <p key={l.scope} style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
             <b>{SCOPE_WORDS[l.scope]}</b> · {l.because}{" "}
+            {l.scope === "money" && <span>Who has paid, settling up and awarding prizes stay open. </span>}
             {l.correctable ? (
               isAdmin ? null : (
                 <span className="text-muted">Only the Organizer can make a committee correction.</span>

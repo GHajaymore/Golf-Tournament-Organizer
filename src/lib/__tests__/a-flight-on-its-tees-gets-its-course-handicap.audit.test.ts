@@ -81,10 +81,10 @@ describe("the Course Handicap off the flight's tees", () => {
   });
 
   it("Mara is the one a double rounding gets wrong", () => {
-    // 22 x 95% = 20.9 -> 21; the Rule's 21.5177 x 95% = 20.44 -> 20.
+    // 23 x 95% = 21.85 -> 22; the Rule's 22.5177 x 95% = 21.39 -> 21.
     const mara = PLAYERS.find((p) => p.key === "mara")!;
-    expect(Math.round(mara.expected.course * 0.95)).toBe(21);
-    expect(mara.expected.playing).toBe(20);
+    expect(Math.round(mara.expected.course * 0.95)).toBe(22);
+    expect(mara.expected.playing).toBe(21);
   });
 });
 

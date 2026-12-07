@@ -13,7 +13,9 @@
  * board's token, the players' ids and the pars. No secret is in it.
  *
  * WHICH DATABASE: the one DATABASE_URL names, and ONLY if it is this machine's
- * (localhost) or the caller has named its host in LOAD_DATABASE_HOST — so a
+ * (localhost) or the caller has named its host in LOAD_DATABASE_HOST and
+ * confirmed LOAD_DATABASE_IS_PREVIEW=yes (and neither host nor database name
+ * looks like production: seed-guard.mjs) — so a
  * preview's database is a deliberate act, typed out, and production cannot be
  * reached by a variable left over in a shell. It refuses on Vercel's
  * production environment outright. A load test writes 144 cards; production
@@ -26,6 +28,7 @@
 import { PrismaClient } from "@prisma/client";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { seedGuard, markRefusal } from "./seed-guard.mjs";
 
 const MARK = "zz-load";
 const TEARDOWN = process.argv.includes("--teardown");
@@ -35,23 +38,14 @@ const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5];
 const ALPHABET = "ABCDEFGHJKMNPQRTWXYZ2346789";
 
 // ── Which database ─────────────────────────────────────────────────────────
-const url = process.env.PRISMA_DATABASE_URL || process.env.DATABASE_URL || "";
-let host = "";
-try {
-  host = new URL(url).hostname;
-} catch {
-  console.error("seed-shotgun: DATABASE_URL is not set or not a URL. Run it as: node --env-file=.env scripts/load/seed-shotgun.mjs");
+// The decision lives in seed-guard.mjs so a test can press it. When unsure it refuses.
+const verdict = seedGuard(process.env);
+const markProblem = markRefusal(MARK);
+if (!verdict.ok || markProblem) {
+  console.error(`seed-shotgun: refusing — ${verdict.ok ? markProblem : verdict.reason} (README.md, "Seed guard")`);
   process.exit(2);
 }
-const local = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host);
-if (process.env.VERCEL_ENV === "production") {
-  console.error("seed-shotgun: refusing — this is Vercel's production environment.");
-  process.exit(2);
-}
-if (!local && process.env.LOAD_DATABASE_HOST !== host) {
-  console.error(`seed-shotgun: refusing to write to ${host}. A database that is not this machine's is used only when its host is typed out: LOAD_DATABASE_HOST=${host} — and only for a PREVIEW's copy, never production (README.md).`);
-  process.exit(2);
-}
+const host = verdict.host;
 
 const prisma = new PrismaClient();
 const FIRST = ["Ailsa", "Brodie", "Calum", "Effie", "Fergus", "Greer", "Hamish", "Isla", "Jock", "Kirsty", "Lachlan", "Morag", "Niall", "Oona", "Ruaridh", "Seona"];

@@ -9,6 +9,9 @@
 // read as a command, so a commit message may quote the rules it is about.
 //
 // What it refuses, and the rule each comes from:
+//   git checkout <branch> / -b, git switch, in the MAIN checkout (cwd, cd, or git -C)
+//                                     Switch branches only in your own worktree (5 Dec); allowed:
+//                                     git checkout -- <file>, and the main session back to main
 //   git add -A / --all / . / :/       Hard rule 4 — commit with explicit paths
 //   git stash (any form)              Hard rule 5 — the working tree is shared
 //   prisma migrate reset, db push --force-reset / --accept-data-loss, npm run db:reset
@@ -33,6 +36,9 @@
 //   gh run watch, gh pr checks --watch
 //                                     Agent standard (a), .claude/agents/STANDARDS.md — never
 //                                     wait on CI; the GitHub API budget is shared
+//   an until/while loop that sleeps with no deadline (timeout N, a seq counter, -ge/-lt, $SECONDS)
+//                                     Agent standard (p), .claude/agents/STANDARDS.md — every wait has
+//                                     a deadline (5-6 Dec: 15 loops ran 2 to 12 hours)
 //   on Windows only: Playwright, next dev/start/build, npm run dev/build/start/test:e2e/
 //   smoke:all/electron:*              Ajay's ruling: no builds, servers or browsers on
 //                                     the desktop; CI and the cloud run them.
@@ -406,6 +412,156 @@ export function draftAppliesPendingRefusal(dir) {
   );
 }
 
+/** True when dir is inside the MAIN checkout itself (not a linked worktree); false outside a repository. */
+function inMainCheckout(dir) {
+  let top;
+  try {
+    top = git(dir, ["rev-parse", "--show-toplevel"]).trim();
+  } catch {
+    return false;
+  }
+  const main = mainCheckout(dir);
+  return !!main && path.resolve(top) === path.resolve(main);
+}
+
+/**
+ * The shared tree's other movers: `git branch -f/-M`, `git reset --hard` or `git reset <commit>`, and
+ * `git restore --source` over the whole tree each move or rewrite what every session stands on. Refused in the main
+ * checkout for everybody (the main session has no reason to reset the shared tree either). Allowed: `git reset` with
+ * no commit (unstage, or paths only), `git restore <file>` / `--staged <file>` without --source, and a linked worktree.
+ */
+export function treeMoveRefusal(sub, args, dir) {
+  if (sub !== "branch" && sub !== "reset" && sub !== "restore") return null;
+  if (!inMainCheckout(dir)) return null;
+  const dd = args.indexOf("--");
+  const before = dd === -1 ? args : args.slice(0, dd);
+  const after = dd === -1 ? [] : args.slice(dd + 1);
+  let what = null;
+  if (sub === "branch" && before.some((a) => /^-[a-zA-Z]*[fMm]/.test(a) && !a.startsWith("--") || /^--(force|move)$/.test(a))) {
+    what = "`git branch -f/-M` moves or renames a branch under other sessions";
+  }
+  if (sub === "reset") {
+    const positional = before.filter((a) => !a.startsWith("-"));
+    if (before.includes("--hard") || before.includes("--merge") || before.includes("--keep")) {
+      what = "`git reset --hard` rewrites the shared tree";
+    } else if (dd === -1 && positional.length && positional.some((a) => a !== "HEAD" && !existsSync(path.resolve(dir, a)))) {
+      what = "`git reset <commit>` moves the shared HEAD";
+    }
+  }
+  if (sub === "restore") {
+    const takesValue = before.findIndex((a) => a === "-s" || a === "--source");
+    const hasSource = takesValue !== -1 || before.some((a) => /^--source=/.test(a) || /^-s./.test(a));
+    if (hasSource) {
+      const paths = [...before.filter((a, i) => !a.startsWith("-") && i !== takesValue + 1), ...after];
+      const wide = !paths.length || paths.some((p) => p === "." || p === ":/" || p === "*" || p.startsWith(":(") || p.endsWith("/") || (existsSync(path.resolve(dir, p)) && statSync(path.resolve(dir, p)).isDirectory()));
+      if (wide) what = "`git restore --source` over the whole tree rewrites every session's files";
+    }
+  }
+  if (!what) return null;
+  return refuse(
+    `Shared tree rule: this is the MAIN checkout, shared by every session, and ${what}. Do it in a worktree of your own ` +
+      "(`git worktree add <scratch dir> -b claude/<name> origin/main`). Unstaging (`git reset` or `git reset -- <file>`) and " +
+      "`git restore <file>` / `--staged <file>` are still allowed here.",
+  );
+}
+
+/**
+ * The main checkout is shared by every session, so its branch is not anybody's to move: on 5 Dec a subagent ran
+ * `git checkout -b <branch> origin/main` there and left the shared tree on a side branch. `git checkout <branch>`,
+ * `-b/-B`, `--orphan`, `--detach`, `git switch` are refused when the command runs in the main checkout (cwd, a `cd`
+ * into it, or `git -C`); a linked worktree is where a branch is made (`git worktree add <dir> -b <branch> origin/main`).
+ * Allowed: a file restore (`git checkout -- <file>`, `git checkout <existing path>`), and the main session returning
+ * the checkout to `main`.
+ */
+export function branchSwitchRefusal(sub, args, dir, who = {}) {
+  if (sub !== "checkout" && sub !== "switch") return null;
+  if (!inMainCheckout(dir)) return null; // a linked worktree (or no repository): switch freely
+  const dd = args.indexOf("--");
+  const beforeDashes = dd === -1 ? args : args.slice(0, dd);
+  if (sub === "checkout" && dd !== -1 && !beforeDashes.some((a) => /^-[bB]$|^--(orphan|detach)$/.test(a))) return null; // `-- <file>` restore
+  const makes = beforeDashes.some((a) => /^-[bBcC]$/.test(a) || /^--(orphan|detach|force-create|create)(=|$)/.test(a));
+  // A lone "-" (and @{-1}) is "the previous branch", a branch word, not a flag.
+  const positional = beforeDashes.filter((a) => !a.startsWith("-") || a === "-");
+  if (!makes && sub === "checkout") {
+    // `git checkout <path>` restores a file; only a word that is not a path is a branch or a commit.
+    if (!positional.length || positional.every((a) => existsSync(path.resolve(dir, a)))) return null;
+  }
+  if (!makes && sub === "switch" && !positional.length) return null; // `git switch` alone, or only --help
+  const target = positional[0];
+  if (!makes && target === "main" && !mainSessionRefusal("returning the main checkout to main", dir, who)) return null;
+  return refuse(
+    "Switch branches only in your own worktree: this is the MAIN checkout, shared by every session, and moving its branch " +
+      "leaves everybody else's work on a side branch (5 Dec: a subagent ran `git checkout -b <branch> origin/main` here). " +
+      "Make your branch in a worktree of your own: `git worktree add <scratch dir> -b claude/<name> origin/main`, and work there. " +
+      "`git checkout -- <file>` (restoring a file) is still allowed here, and the main session may return the checkout to `main`.",
+  );
+}
+
+const NO_DEADLINE =
+  "Agent standard (p), .claude/agents/STANDARDS.md: every wait has a deadline. An `until` or `while` loop that sleeps needs a " +
+  "counter (`for i in $(seq 1 90)`, `[ $i -ge N ]`), a `$SECONDS` check, or `timeout N` around it, and on giving up prints " +
+  "`TIMEOUT: <what> after <time>` and exits non-zero. Never wait on a file a dead process was writing: check the process too " +
+  "(5-6 Dec: 15 deadline-less loops ran 2 to 12 hours on test runs that had died).";
+
+/** Text with quoted words blanked, so a quoted `until ... sleep` is text and not a loop. */
+function blankQuotes(s) {
+  let out = "";
+  let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === quote) {
+        quote = null;
+        out += c;
+      } else if (c === "\\" && quote === '"') i++;
+      continue;
+    }
+    if (c === "\\") {
+      out += " ";
+      i++;
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    out += c;
+  }
+  return out;
+}
+
+/**
+ * A refusal when the script holds an `until`/`while` loop that sleeps and carries no deadline: a `timeout N` wrapping
+ * it (`wrapped`, or in the text), a `for ... in $(seq ...)` or `{1..N}` counter, a numeric comparison in the loop, or $SECONDS.
+ */
+export function waitLoopRefusal(script, wrapped = false) {
+  const text = blankQuotes(stripHeredocs(script));
+  const loop = /(^|[;&|(\n{]|\bdo\b|\bthen\b)\s*(until|while)\b/g;
+  let m;
+  while ((m = loop.exec(text))) {
+    const start = m.index + m[1].length;
+    const marks = /(?:^|[;&|(\n])\s*(do|done)\b/g; // keywords at command position: "grep -q done" is an argument
+    marks.lastIndex = start;
+    let depth = 0;
+    let end = text.length;
+    let t;
+    while ((t = marks.exec(text))) {
+      depth += t[1] === "do" ? 1 : -1;
+      if (depth <= 0) {
+        end = marks.lastIndex;
+        break;
+      }
+    }
+    const body = text.slice(start, end);
+    if (!/\bsleep\b/.test(body)) continue;
+    const deadline =
+      wrapped ||
+      /\btimeout\s+(-\S+\s+)*\d/.test(text.slice(0, start)) ||
+      /\bSECONDS\b/.test(text) ||
+      /\bfor\s+\w+\s+in\s+(\$\(\s*seq\b|\{\d+\.\.\d+\})/.test(text) ||
+      /\s-(ge|gt|le|lt)\s/.test(body);
+    if (!deadline) return refuse(NO_DEADLINE);
+  }
+  return null;
+}
+
 function checkSegment(words, platform, dir, who = {}) {
   // A word holding spaces came from quotes (a message, a title): text, not part of the command.
   const joined = words.map((w) => (/\s/.test(w) ? "_" : w)).join(" ");
@@ -418,6 +574,10 @@ function checkSegment(words, platform, dir, who = {}) {
       const hit = checkSegment(inner, platform, dir, who);
       if (hit) return hit;
     }
+    const shellAt = words.findIndex((w) => /(^|[\\/])(ba|z|da)?sh(\.exe)?$/i.test(w));
+    const wrapped = words.slice(0, Math.max(shellAt, 0)).some((w) => /(^|[\\/])timeout(\.exe)?$/.test(w));
+    const sleepy = waitLoopRefusal(script, wrapped);
+    if (sleepy) return sleepy;
   }
 
   const gh = ghCall(words);
@@ -429,6 +589,16 @@ function checkSegment(words, platform, dir, who = {}) {
   }
   if (git?.sub === "stash") {
     return refuse("Hard rule 5: never `git stash` — the working tree and its stash are shared with other sessions. Commit to a WIP branch instead.");
+  }
+  if (git?.sub === "checkout" || git?.sub === "switch") {
+    const at = git.dir ? path.resolve(dir, nativePath(git.dir, platform)) : dir;
+    const hit = branchSwitchRefusal(git.sub, git.args, at, who);
+    if (hit) return hit;
+  }
+  if (git?.sub === "branch" || git?.sub === "reset" || git?.sub === "restore") {
+    const at = git.dir ? path.resolve(dir, nativePath(git.dir, platform)) : dir;
+    const hit = treeMoveRefusal(git.sub, git.args, at);
+    if (hit) return hit;
   }
   if (git?.sub === "add") {
     const bad = git.args.find((a) => a === "." || a === ":/" || a === "*" || a === "--all" || a === "--no-ignore-removal" || /^-[a-zA-Z]*A/.test(a));
@@ -599,6 +769,10 @@ export function verdict(input, platform = process.platform) {
   if (input.tool_name === "PowerShell") {
     const ps = checkPowerShell(cmd);
     if (ps) return ps;
+  }
+  if (input.tool_name !== "PowerShell") {
+    const waits = waitLoopRefusal(cmd);
+    if (waits) return waits;
   }
   let dir = input.cwd || process.cwd();
   const who = { sessionId: input.session_id, agentId: input.agent_id, agentType: input.agent_type };

@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { prisma } from "../db";
 import { accessibleEvents } from "./access";
-import { entriesOpen, entryDatesOf, ownWithdrawalOpen } from "../registration";
+import { drawnInto, entriesOpen, entryDatesOf, ownWithdrawalOpen } from "../registration";
 import { todayIso } from "../deadline";
 import { clubDay } from "../domain/club-clock";
 import { resolveLocale } from "../domain/locale";
@@ -213,7 +213,7 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
       organization: { select: { locale: true, country: true, golfTerms: true, timeZone: true } },
       // The rounds' own days — see `roundDaysOf` below.
       stages: {
-        select: { id: true, playedOn: true, type: true, closedAt: true, cutEnabled: true },
+        select: { id: true, playedOn: true, type: true, closedAt: true, cutEnabled: true, teeSheet: true, teeSheetPublished: true },
         orderBy: { position: "asc" },
       },
     },
@@ -491,6 +491,8 @@ async function clubEventsUncached(email: string): Promise<ClubEventRow[]> {
       canWithdraw:
         (entered || waiting) &&
         ownWithdrawalOpen({
+          // In a published group, the committee's (P26): the same `drawnInto` the press asks.
+          drawn: drawnInto(event.stages, mine.filter((p) => p.eventId === event.id).map((p) => p.id)),
           registrationOpen: event.registrationOpen,
           eventStatus: event.status,
           deadline: event.regDeadline,

@@ -81,7 +81,10 @@ test("a Stableford says the same thing on every panel through setup and launch (
 
     // D1: dated, one field — ready to launch, Flights optional.
     const day = dayFromNow(12);
-    await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Sunday Stableford", startOn: day, endOn: day } });
+    // GP-2: Tournament details is not done until the tees are chosen, so the organizer chooses the fixture's one rated set (read from it).
+    const { courseId: playedAt } = await prisma.stage.findUniqueOrThrow({ where: { id: f.stageIds[0] }, select: { courseId: true } });
+    const chosen = await prisma.tee.findFirstOrThrow({ where: { courseId: playedAt! }, select: { id: true } });
+    await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Sunday Stableford", startOn: day, endOn: day, defaultTeeId: chosen.id } });
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
@@ -183,7 +186,8 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await scoreEntry.open(round1);
     const closeSection = await scoreEntry.openClose();
     await scoreEntry.finishedTick(closeSection).click();
-    await expect(scoreEntry.finishedTick(closeSection)).toBeChecked();
+    // The tick stays pending until the close answers: round G785-2 server.log measured 4721 ms to first byte, 5403 ms streaming (F-T27-3).
+    await expect(scoreEntry.finishedTick(closeSection)).toBeChecked({ timeout: 20_000 });
     await expect
       .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: round1 }, select: { closedAt: true } })).closedAt, { message: "the tick did not close the round" })
       .not.toBeNull();

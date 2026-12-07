@@ -9,7 +9,7 @@ import { decimalPoint, readDecimal } from "@/lib/domain/decimal-text";
 import { readHandicapIndex } from "@/lib/domain/handicap-label";
 import { parseHandicapInput } from "@/lib/domain/registration-intake";
 import { parseHandicap } from "@/lib/domain/quick-match";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * WHAT THE APP WRITES IN A CLUB'S LANGUAGE, IT READS BACK IN THAT LANGUAGE.
@@ -139,7 +139,7 @@ describe("there is one reader of a typed amount", () => {
     for (const not of ["-3", "−3", "", "abc", "0", "0,00"]) expect(stakeMinorUnits(not, "EUR"), JSON.stringify(not)).toBe(0);
   });
 
-  it("nothing in the app strips a typed figure down to digits and a point for itself", () => {
+  it("nothing in the app strips a typed figure down to digits and a point for itself", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     // The spelling both hand-rolled readers shared: every comma thrown away. A reader written
     // later with the same idea is refused here and sent to `minorUnitsFrom` or `decimalPoint`.
     const own: string[] = [];

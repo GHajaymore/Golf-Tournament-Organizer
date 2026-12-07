@@ -2,7 +2,7 @@ import "server-only";
 import { playedOnByAny } from "./courses";
 import { prisma } from "../db";
 import { COURSE_REF, courseForRound, applyNine, cleanNine } from "./course-resolution";
-import { teeRatingFor, teeForPlay } from "./handicaps";
+import { teeRatingFor, teeForPlay, TEE_CARD } from "./handicaps";
 import { courseHandicap, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn } from "../domain/handicap";
 import { resolveRoundHandicap } from "../domain/round-handicap";
 import {
@@ -132,7 +132,7 @@ export async function memberHandicapRecord(
     }),
     prisma.event.findMany({ where: { id: { in: eventIds } }, include: COURSE_REF }),
     prisma.course.findMany({ where: playedOnByAny(eventIds) }),
-    prisma.tee.findMany({ where: { course: playedOnByAny(eventIds) } }),
+    prisma.tee.findMany({ where: { course: playedOnByAny(eventIds) }, include: TEE_CARD }),
     // What each round was actually played off, where it has been frozen. This
     // is the point of the freeze: a differential must be computed from the
     // handicap in force ON THE DAY, not from whatever the roster says now.

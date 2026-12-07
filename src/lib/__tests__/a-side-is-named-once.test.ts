@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A SIDE IS NAMED ONCE: `sideNamesOf` (services/side-names.ts).
@@ -86,7 +86,7 @@ describe("a side's name", () => {
     ).toHaveLength(0);
   });
 
-  it("is looked up in services/side-names.ts and nowhere else", () => {
+  it("is looked up in services/side-names.ts and nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const where = sources("src")
       .filter((f) => copies(readSource(f)).length > 0)
       .map((f) => f.replace(/\\/g, "/"));
