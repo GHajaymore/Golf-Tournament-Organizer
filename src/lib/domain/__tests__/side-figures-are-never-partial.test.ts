@@ -62,17 +62,17 @@ describe("both rules meet: holes played order the sides that can be worked, a ca
   // One net round, par 72, worked by hand (strokes taken from the Rules, not from the code):
   //   Cats  thru 18, net 71  -> 1 under
   //   Dogs  thru  6, net 20  -> 4 under (par 24 for six holes of a 72)
-  //   Eels  thru  9, net 28  -> would be 8 under, but a returned hole has no stroke index, so the net is not worked
-  // Raw net order is Dogs 20, Eels 28, Cats 71; relative to par it is Dogs, Cats, with Eels unplaced at the foot.
+  //   Ants  thru  9, net 28  -> would be 8 under, but a returned hole has no stroke index, so the net is not worked
+  // Raw net order is Dogs 20, Ants 28, Cats 71; relative to par it is Dogs, Cats, with Ants unplaced at the foot.
   const mk = (id: string, net: number, played: number, toPar: number, over: Partial<PairRoundRow> = {}): PairRoundRow => ({
     teamId: id, name: id, members: [id], memberIds: [id], playingHandicap: 0, gross: net, net, points: 0, played, toPar, ...over,
   });
-  const round = [mk("Cats", 71, 18, -1), mk("Dogs", 20, 6, -4), mk("Eels", 28, 9, -8, { parKnown: false }), mk("Fox", 0, 0, 0)];
+  const round = [mk("Cats", 71, 18, -1), mk("Dogs", 20, 6, -4), mk("Ants", 28, 9, -8, { parKnown: false }), mk("Fox", 0, 0, 0)];
 
   it("the worked sides go by par for the holes played; the unworkable one follows them; the empty one is last", () => {
     const before = round.map((r) => mk(r.name, 0, 0, 0)); // round one not yet played: the total is round two alone
     const rows = pairTotals([before, round], "net");
-    expect(rows.map((r) => r.name)).toEqual(["Dogs", "Cats", "Eels", "Fox"]);
+    expect(rows.map((r) => r.name)).toEqual(["Dogs", "Cats", "Ants", "Fox"]);
     expect(pairTotalPlaces(rows, "net")).toEqual([1, 2, null, null]);
   });
 });
