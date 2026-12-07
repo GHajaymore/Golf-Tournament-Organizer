@@ -231,6 +231,19 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     ],
   },
   {
+    id: "uncarded",
+    question: "Why does a hole score no points?",
+    href: "/me/card",
+    steps: [
+      "The round's card may have no par for it.",
+      "Or no stroke index, so your strokes cannot go there.",
+      "That hole then scores no points.",
+      "Tap the hole to see which.",
+      "Your net waits until you finish the round.",
+      "Ask your {organizer} to add it from the club's card.",
+    ],
+  },
+  {
     id: "sign",
     question: "How do I sign my card?",
     href: "/me/card",

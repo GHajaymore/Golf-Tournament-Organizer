@@ -124,13 +124,19 @@ by a shorter one) or a hole holds the stored 0.
 
 - `holeOnCard(card, i, holes)` (`domain/hole-on-card.ts`) is the one answer: `{ par, strokeIndex }`, each null when the
   card holds nothing usable (par: a whole number above 0; index: a whole number in 1..9 or 1..18 by the round's length).
-  Par and index are answered separately because a gross round needs par alone.
-- Through it: `cardPoints` (no par, no points), `pickedUpHoles` (no pick-up without par and index), `cardFigures`
-  (`parKnown` false, `parThru` counts only carded holes), `cardWorking` (the hole's "why" says no par / no index, never
-  "stroke index 18"), `shotsOnCard` (the player's card dots: no index, no stroke) and `adjustedGrossScore` (any uncarded
-  hole and the round is skipped from the club handicap record as `no-card`).
+  Par and index are answered separately because a gross round needs par alone. `strokesOnCardHole` is the strokes a hole
+  receives: the caller's allocation where the card has an index, 0 off scratch, and null (unknown) on a hole with no
+  index in a round that gives strokes.
+- Through them: `cardPoints` (no par, or no index when strokes are given: no points, never points at 0 strokes),
+  `pickedUpHoles` (no pick-up without par and index), `cardFigures` (`parKnown`; `netKnown`, false part-way round when a
+  played hole's strokes are unknown; a FINISHED round's net is gross less the whole playing handicap, because the strokes
+  dealt add up to it wherever they fall), `cardWorking` (the hole's "why" says no par / no index, "no strokes are given
+  here" only beside an empty box, never "stroke index 18"; "No net yet" in place of a net that cannot be worked) and
+  `adjustedGrossScore` (any uncarded hole and the round is skipped from the club handicap record as `no-card`).
+- The player's card dots (`me/card/page.tsx`) still read `?? 18`, ON PURPOSE: they move together with the board's
+  readers (`stroke.ts`, `stroke-agg.ts`), so the card and the board never show two nets for one round.
 - `no-par-or-index-is-made-up.test.ts` refuses `pars[i] ?? 0`, `?? 4` and `strokeIndex[i] ?? 18` in `src`, with an OWED
-  ledger of the sites still defaulting (held by other PRs on the day): lower a count as each is fixed.
+  ledger naming each file's holder, under a ceiling frozen on 6 Dec 2026 (a count may only come down).
   `a-missing-par-or-index-fails-closed.test.ts` is the matrix-style cell, worked by dealing strokes by hand.
-- Owed: the held readers in OWED (`stroke.ts`, `stroke-agg.ts`, `team.ts`, `PlayerCard.tsx`, `entry/page.tsx`,
-  `play/page.tsx`, `skins.ts`, …), and the screens reading `parKnown` to show "–" for to-par.
+- Owed: the readers in OWED, and the screens (`PlayerCard`, `ScorecardTable`, `ranked-score.ts`) reading `parKnown` /
+  `netKnown` to show "–".

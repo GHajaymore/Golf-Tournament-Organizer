@@ -26,7 +26,7 @@ import type { CountbackDecision } from "./stroke-countback";
 import type { HandicapSource } from "./round-handicap";
 import { cardPoints, type PointsTable } from "./card-points";
 import { holeNumber } from "./hole-number";
-import { holeOnCard } from "./hole-on-card";
+import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 import { DEFAULT_LOCALE } from "./locale";
 
 /** One sentence of working, and the Rule it follows. */
@@ -133,30 +133,6 @@ export function strokesOnHole(playing: number, strokeIndex: number, holes: numbe
   };
 }
 
-/**
- * THE STROKES ON EVERY HOLE OF A ROUND'S CARD — the dots a player's card draws,
- * one `strokesOnHole` call a hole, so each dot and its sentence stay one call.
- *
- * A hole the card has no stroke index for receives nothing (P44-B1): strokes go
- * on holes by index (Rules of Handicapping 6.2, Appendix E), and a hole with no
- * index is not "the easiest hole", which is what the `?? 18` this replaces
- * made it — a player off 18 or more was given a stroke there that no Rule
- * places. `cardWorking` says why on that hole. `known` false (no card behind
- * the round at all) gives nothing anywhere, as before.
- */
-export function shotsOnCard(
-  playing: number,
-  card: { readonly pars: readonly number[]; readonly strokeIndex: readonly number[] },
-  holes: number,
-  known: boolean,
-): number[] {
-  return Array.from({ length: holes }, (_, i) => {
-    if (!known) return 0;
-    const si = holeOnCard(card, i, holes).strokeIndex;
-    return si === null ? 0 : strokesOnHole(playing, si, holes).shots;
-  });
-}
-
 /** What a round's playing handicap was priced from — `playingHandicapPartsInRound`. */
 export interface HandicapParts {
   /** The figure before the allowance was taken (`resolved.exact`). */
@@ -216,7 +192,24 @@ export interface CardFigures {
   parKnown: boolean;
   /** Strokes received on the holes played (negative for a plus handicap). */
   received: number;
+  /**
+   * The net, when it can be worked (`netKnown`). When it cannot, it is the
+   * gross less the strokes the caller drew, and must not be shown: a screen
+   * shows "–" and the working (`cardWorking`'s `net`) says why.
+   */
   net: number;
+  /**
+   * False when a hole was played on which the round's strokes cannot be placed:
+   * the card has no stroke index there and the playing handicap is not 0
+   * (P44-B1). A FINISHED round is the exception: its strokes add up to the
+   * playing handicap whichever holes they fall on (Rules of Handicapping 6.2,
+   * Appendix E), so its net is the gross less the playing handicap.
+   */
+  netKnown: boolean;
+  /** Played holes (0-based) the card has no par for. */
+  noPar: number[];
+  /** Played holes (0-based) whose strokes the card cannot place (no index). */
+  noIndex: number[];
 }
 
 /**
@@ -228,33 +221,58 @@ export interface CardFigures {
  * the running strip above the hole both print these figures, and the net
  * sentence is worded from the same object.
  *
- * A played hole with no par on the card adds nothing to `parThru` and turns
- * `parKnown` off, never a par of 0 (`holeOnCard`).
+ * Fails closed (P44-B1), never a default: a played hole with no par on the card
+ * adds nothing to `parThru` and turns `parKnown` off, never a par of 0; a played
+ * hole with no index, on a round that gives strokes, turns `netKnown` off
+ * unless the round is finished (`holeOnCard`, `strokesOnCardHole`).
+ * `playingHandicap` null is a card priced by nobody: the caller's strokes stand.
  */
 export function cardFigures(
   strokes: readonly (number | null)[],
   pars: readonly number[],
+  strokeIndex: readonly number[],
   shotsPerHole: readonly number[],
+  playingHandicap: number | null,
   holes: number,
 ): CardFigures {
+  const card = { pars, strokeIndex };
   let gross = 0;
   let played = 0;
   let parThru = 0;
-  let parKnown = true;
   let received = 0;
+  const noPar: number[] = [];
+  const noIndex: number[] = [];
   for (let i = 0; i < holes; i += 1) {
     const s = strokes[i];
     if (typeof s !== "number" || !Number.isFinite(s) || s <= 0) continue;
     gross += s;
     played += 1;
-    const { par } = holeOnCard({ pars, strokeIndex: [] }, i, holes);
-    if (par === null) parKnown = false;
+    const { par } = holeOnCard(card, i, holes);
+    if (par === null) noPar.push(i);
     else parThru += par;
-    // The caller's allocation (`shotsOnCard`), empty for a round given no
-    // strokes: an absent entry is "no strokes given", not a figure off the card.
-    received += shotsPerHole[i] ?? 0;
+    const here = strokesOnCardHole(card, i, holes, playingHandicap, shotsPerHole);
+    if (here === null) noIndex.push(i);
+    else received += here;
   }
-  return { gross, played, parThru, parKnown, received, net: gross - Math.round(received) };
+  const finished = played >= holes;
+  if (noIndex.length > 0 && finished && playingHandicap !== null) {
+    // The whole round's strokes are the playing handicap, wherever they fall.
+    received = Math.round(playingHandicap);
+  } else if (noIndex.length > 0) {
+    // Not a figure to show (`netKnown` false): the strokes the caller drew.
+    received = noIndex.reduce((sum, i) => sum + (shotsPerHole[i] ?? 0), received);
+  }
+  return {
+    gross,
+    played,
+    parThru,
+    parKnown: noPar.length === 0,
+    received,
+    net: gross - Math.round(received),
+    netKnown: noIndex.length === 0 || finished,
+    noPar,
+    noIndex,
+  };
 }
 
 /**
@@ -469,6 +487,7 @@ export function boardNetWorking(r: { gross: number; net: number; parThru: number
 export const NOT_ON_CARD = {
   index: "No stroke index for this hole on the round's card, so no strokes are given here until the committee adds it.",
   par: "No par for this hole on the round's card, so it scores no points until the committee adds it.",
+  indexPoints: "No stroke index for this hole on the round's card, so its strokes cannot be placed and it scores no points until the committee adds it.",
 } as const;
 
 /** What a card is drawn from — the scorecard's own props. */
@@ -499,8 +518,11 @@ export function cardWorking(c: CardWorkingInput): {
   net: Working | null;
   pointsWhy: Working | null;
 } {
-  const figures = cardFigures(c.strokes, c.pars, c.shotsPerHole, c.holes);
-  const points = c.pointsTable ? cardPoints(c.strokes.slice(0, c.holes), c.pars, c.shotsPerHole, c.pointsTable) : 0;
+  const playing = c.playingHandicap ?? null;
+  const figures = cardFigures(c.strokes, c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes);
+  const points = c.pointsTable
+    ? cardPoints(c.strokes.slice(0, c.holes), c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes, c.pointsTable)
+    : 0;
   const hasSi = c.strokeIndex.some((n) => typeof n === "number" && n > 0);
   const hole = (i: number): string => {
     const lines: string[] = [];
@@ -508,58 +530,82 @@ export function cardWorking(c: CardWorkingInput): {
     // What the card holds for this hole, or that it holds nothing (P44-B1):
     // never an index of 18 or a par of 0 put in its place.
     const onCard = holeOnCard(c, i, c.holes);
-    if (hasSi && c.playingHandicap != null && c.shotsPerHole.length > 0) {
-      if (onCard.strokeIndex === null) {
-        lines.push(`${NOT_ON_CARD.index} (${CITE.allocation})`);
-      } else {
-        const w = strokesOnHole(c.playingHandicap, onCard.strokeIndex, c.holes);
+    if (hasSi && playing !== null && c.shotsPerHole.length > 0) {
+      if (onCard.strokeIndex !== null) {
+        const w = strokesOnHole(playing, onCard.strokeIndex, c.holes);
         if (w.shots === shots) lines.push(`${w.says} (${w.cite})`);
+      } else if (shots === 0) {
+        // Only beside an empty box: a sentence never contradicts the dot drawn.
+        lines.push(`${NOT_ON_CARD.index} (${CITE.allocation})`);
       }
     }
     const g = c.strokes[i];
     if (c.pointsTable && typeof g === "number" && g > 0 && c.pars.length > 0) {
+      const cite = c.pointsTable === "modified" ? CITE.modified : CITE.stableford;
+      const here = strokesOnCardHole(c, i, c.holes, playing, c.shotsPerHole);
       if (onCard.par === null) {
-        lines.push(`${NOT_ON_CARD.par} (${c.pointsTable === "modified" ? CITE.modified : CITE.stableford})`);
+        lines.push(`${NOT_ON_CARD.par} (${cite})`);
+      } else if (here === null) {
+        lines.push(`${NOT_ON_CARD.indexPoints} (${cite})`);
       } else {
-        const p = pointsOnHole(g, onCard.par, shots, c.pointsTable);
+        const p = pointsOnHole(g, onCard.par, here, c.pointsTable);
         lines.push(`${p.says} (${p.cite})`);
       }
     }
     return lines.length ? `Hole ${holeNumber(i, c.firstHole ?? 1)}: ${lines.join(" ")}` : "";
   };
+  const first = c.firstHole ?? 1;
   return {
     figures,
     points,
     hole,
-    net: c.playingHandicap != null ? netWorking(figures, c.holes, c.playingHandicap, c.handicapParts, c.locale) : null,
+    net:
+      playing === null
+        ? null
+        : figures.netKnown
+          ? netWorking(figures, c.holes, playing, c.handicapParts, c.locale)
+          : noNetWorking(figures, first),
     pointsWhy:
       c.pointsTable && c.pars.length > 0
-        ? figures.parKnown
+        ? figures.noPar.length === 0 && figures.noIndex.length === 0
           ? pointsTotalWorking(points, figures.played, c.pointsTable)
-          : pointsShortWorking(points, c, c.pointsTable)
+          : pointsShortWorking(points, figures, first, c.pointsTable)
         : null,
   };
 }
 
+/** "Hole 12 has" / "Holes 10, 11 and 12 have", from 0-based positions. */
+function holesHave(positions: readonly number[], first: number): string {
+  const n = positions.map((i) => holeNumber(i, first));
+  return n.length === 1 ? `Hole ${n[0]} has` : `Holes ${n.join(", ")} have`;
+}
+
 /**
- * A POINTS TOTAL ON A CARD SHORT OF A PAR: what it counts, and which played
- * holes it cannot count. The total is `cardPoints`' own figure, which adds
- * nothing for a hole with no par.
+ * NO NET YET (P44-B1): a hole was played on which the round's strokes cannot be
+ * placed, and the round is not finished, so the strokes received so far are
+ * not known. Shown in place of a net, never beside one.
  */
-function pointsShortWorking(points: number, c: CardWorkingInput, table: PointsTable): Working {
-  const missing: number[] = [];
-  let scored = 0;
-  for (let i = 0; i < c.holes; i += 1) {
-    const s = c.strokes[i];
-    if (typeof s !== "number" || !Number.isFinite(s) || s <= 0) continue;
-    if (holeOnCard(c, i, c.holes).par === null) missing.push(holeNumber(i, c.firstHole ?? 1));
-    else scored += 1;
-  }
-  const list = missing.length === 1 ? `Hole ${missing[0]} has` : `Holes ${missing.join(", ")} have`;
+function noNetWorking(fig: CardFigures, first: number): Working {
   return {
-    says: `${points} ${points === 1 ? "point" : "points"} over the ${scored} ${scored === 1 ? "hole" : "holes"} with a par on the round's card. ${list} no par on it, so ${
-      missing.length === 1 ? "it scores" : "they score"
-    } nothing until the committee adds the par from the club's scorecard.`,
+    says: `No net yet. ${holesHave(fig.noIndex, first)} no stroke index on the round's card, so the strokes received there cannot be placed until the committee adds it. Once every hole is in, the net is the gross less the whole playing handicap.`,
+    cite: CITE.allocation,
+  };
+}
+
+/**
+ * A POINTS TOTAL ON A CARD SHORT OF A PAR OR AN INDEX: what it counts, and which
+ * played holes it cannot count. The total is `cardPoints`' own figure, which
+ * adds nothing on such a hole.
+ */
+function pointsShortWorking(points: number, fig: CardFigures, first: number, table: PointsTable): Working {
+  const short = [...new Set([...fig.noPar, ...fig.noIndex])].sort((a, b) => a - b);
+  const scored = fig.played - short.length;
+  const what =
+    fig.noIndex.length === 0 ? "no par" : fig.noPar.length === 0 ? "no stroke index" : "no par or no stroke index";
+  return {
+    says: `${points} ${points === 1 ? "point" : "points"} over the ${scored} ${scored === 1 ? "hole" : "holes"} the round's card can score. ${holesHave(short, first)} ${what} on it, so ${
+      short.length === 1 ? "it scores" : "they score"
+    } nothing until the committee adds ${fig.noIndex.length === 0 ? "the par" : fig.noPar.length === 0 ? "the index" : "them"} from the club's scorecard.`,
     cite: table === "modified" ? CITE.modified : CITE.stableford,
   };
 }

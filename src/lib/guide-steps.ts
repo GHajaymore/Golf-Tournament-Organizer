@@ -140,6 +140,10 @@ export const GUIDE_STEPS: GuideSection[] = [
         kind: "tip",
         text: "Left for you, on purpose: the entries, flights (divided once the field is in), the tee sheet (drawn once entries are in, first tee 08:00 unless you change it), contests and side games (off until you add them). Everything the questions set stays editable on the screens below.",
       },
+      {
+        kind: "tip",
+        text: "A hole the round's card has no par for scores no Stableford points, and on a round played off handicap a hole with no stroke index scores none either: the strokes cannot be placed there, so the net waits until the round is finished. Tapping the hole says why; add the par or index from the club's scorecard. A round played on such a card is not counted in a member's suggested club handicap.",
+      },
       { kind: "h", text: "Or set it up yourself" },
       { kind: "where", text: "Club → Tournaments" },
       {

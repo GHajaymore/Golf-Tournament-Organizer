@@ -1,5 +1,5 @@
 import { stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived } from "./stroke";
-import { holeOnCard } from "./hole-on-card";
+import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 
 /** Which Stableford table a round is scored on, or none. */
 export type PointsTable = "standard" | "modified";
@@ -17,26 +17,32 @@ export type PointsTable = "standard" | "modified";
  * shots on each hole, so the card and the board cannot disagree. A hole with
  * no score adds nothing, as on the board.
  *
- * A hole with no par on the card adds nothing either (P44-B1): a point is
- * counted against par (Rule 21.1b), so without one there is no point to count,
- * never a point against par 0. `holeOnCard` is the one answer to "is there a
- * par". The strokes are the caller's allocation, already worked off the index
- * (`shotsOnCard`), and empty for a round given no strokes, so an absent entry
- * there is "no strokes given", not a figure read off the card.
+ * A hole the card cannot score adds nothing either (P44-B1, the ruling's "adds
+ * nothing to points"): a point is counted against par and net of the strokes
+ * received there (Rule 21.1b). So a hole with no par scores nothing, never a
+ * point against par 0, and on a round that gives strokes a hole with no stroke
+ * index scores nothing, never a point at 0 strokes. `holeOnCard` /
+ * `strokesOnCardHole` are the one answer. `playingHandicap` null is a card
+ * priced by nobody (gross): par alone decides.
  */
 export function cardPoints(
   strokes: readonly (number | null)[],
   pars: readonly number[],
+  strokeIndex: readonly number[],
   shotsPerHole: readonly number[],
+  playingHandicap: number | null,
+  holes: number,
   table: PointsTable,
 ): number {
   const perHole = table === "modified" ? modifiedStablefordForHole : stablefordPointsForHole;
+  const card = { pars, strokeIndex };
   let points = 0;
   strokes.forEach((s, i) => {
-    if (typeof s !== "number" || s <= 0) return;
-    const { par } = holeOnCard({ pars, strokeIndex: [] }, i, strokes.length);
-    if (par === null) return;
-    points += perHole(s, par, shotsPerHole[i] ?? 0);
+    if (typeof s !== "number" || s <= 0 || i >= holes) return;
+    const { par } = holeOnCard(card, i, holes);
+    const shots = strokesOnCardHole(card, i, holes, playingHandicap, shotsPerHole);
+    if (par === null || shots === null) return;
+    points += perHole(s, par, shots);
   });
   return points;
 }

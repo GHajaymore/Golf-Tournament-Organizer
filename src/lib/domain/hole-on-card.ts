@@ -50,3 +50,26 @@ export function holeOnCard(
     strokeIndex: typeof si === "number" && Number.isInteger(si) && si >= 1 && si <= n ? si : null,
   };
 }
+
+/**
+ * THE STROKES ONE HOLE OF A CARD RECEIVES, or null when nobody can say.
+ *
+ * `allocated` is the caller's allocation (worked off the index by
+ * `strokesOnHole`); it is believed only on a hole the card has an index for.
+ * On a hole with no index a round that gives strokes cannot place them there
+ * (Rules of Handicapping 6.2, Appendix E: strokes go by index), so the answer is
+ * null and the hole adds nothing to points (the ruling's "adds nothing to
+ * points or strokes received"), whatever the caller drew there. A playing
+ * handicap of 0 gives nothing anywhere, so it needs no index; `playing` null is
+ * a card priced by nobody (gross), read as the caller drew it.
+ */
+export function strokesOnCardHole(
+  card: { readonly pars: readonly number[]; readonly strokeIndex: readonly number[] },
+  i: number,
+  holes: number,
+  playing: number | null,
+  allocated: readonly number[],
+): number | null {
+  if (playing === null || holeOnCard(card, i, holes).strokeIndex !== null) return allocated[i] ?? 0;
+  return Math.round(playing) === 0 ? 0 : null;
+}

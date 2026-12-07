@@ -9,7 +9,7 @@ import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { mayReportPartialCard, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { entryRefusalFor, ORGANIZER_KEEPS_THIS_ROUND } from "@/lib/domain/round-scoring";
-import { shotsOnCard } from "@/lib/domain/figure-working";
+import { strokesOnHole } from "@/lib/domain/figure-working";
 import { meFor } from "@/lib/services/me";
 import { cardBrand, golfTermsForEvent } from "@/lib/services/organization";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
@@ -455,11 +455,12 @@ export default async function PlayCardPage() {
    * One player's shots per hole, off the same chain as the holder's own —
    * through `strokesOnHole`, the function whose sentence the card shows when
    * a dot is tapped, so the dot and its "why" are one call (2026-10-24).
-   * A hole the card has no stroke index for gets no dot (P44-B1, `shotsOnCard`).
    */
   const shotsFor = (playerId: string) => {
     const hcp = playerId === me.playerId ? playing : state.strokeHandicapFor(playerId, me.round!.stageId);
-    return shotsOnCard(hcp, card, holes, known);
+    return Array.from({ length: holes }, (_, i) =>
+      known ? strokesOnHole(hcp, card.strokeIndex[i] ?? 18, holes).shots : 0,
+    );
   };
   /**
    * What the holder's playing handicap was priced from, for the net's working —
