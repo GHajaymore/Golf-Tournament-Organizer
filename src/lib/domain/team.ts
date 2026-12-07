@@ -543,10 +543,12 @@ export function matchHolesOffTheLow(
       out.push(aOut && bOut ? "H" : aOut ? "B" : "A");
       continue;
     }
-    // A hole the card has no index for cannot place the strokes between balls that play off different
-    // figures: it is undecided, never won on strokes taken as nought (P44-B1b). Balls all off the same
-    // figure need none, so their hole is still played.
-    if (holeOnCard({ pars: [], strokeIndex }, h, strokeIndex.length).strokeIndex === null && playing.some((p) => p !== low)) {
+    // A hole PAST THE END of the card (a round of ten holes on a card of nine) has no index to place the
+    // strokes between balls that play off different figures: it is undecided, never won on strokes taken
+    // as nought (P44-B1b). Balls all off the same figure need none, so their hole is still played. A
+    // stored 0 inside the card is the "pars only" marker of a gross round, and a net round on it is
+    // refused upstream (`roundCardStatus`), so it is left as it was.
+    if (h >= strokeIndex.length && playing.some((p) => p !== low)) {
       out.push(null);
       continue;
     }
