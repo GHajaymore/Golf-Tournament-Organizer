@@ -22,6 +22,7 @@ const row = (over: Partial<PairRoundRow> & { memberIds: string[]; name: string }
   points: 0,
   played: 18,
   toPar: 0,
+  levelPoints: 0,
   ...over,
 });
 

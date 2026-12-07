@@ -43,6 +43,7 @@ describe("the sides board prints it", () => {
     points: 0,
     played: 9,
     toPar: net - 32,
+    levelPoints: 0,
     place,
   });
 

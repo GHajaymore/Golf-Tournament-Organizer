@@ -34,7 +34,7 @@ export interface PairRoundRow {
   played: number;
   toPar: number;
   /** The par-for-holes-played term of a points total: a closed round charges every hole, an open one the holes played. */
-  levelPoints?: number;
+  levelPoints: number;
   /** `TeamStanding`'s flags: what the round's card could not work. Absent is known. */
   parKnown?: boolean;
   pointsKnown?: boolean;
@@ -98,7 +98,7 @@ export function pairTotals(rounds: readonly (readonly PairRoundRow[])[], basis: 
       points: own.reduce((s, r) => s + r.points, 0),
       played: own.reduce((s, r) => s + r.played, 0),
       toPar: own.reduce((s, r) => s + (r.played > 0 ? r.toPar : 0), 0),
-      levelPoints: own.reduce((s, r) => s + (r.levelPoints ?? 0), 0),
+      levelPoints: own.reduce((s, r) => s + r.levelPoints, 0),
       ranked: own.every((r) => r.played === 0 || rankedFigureKnown(basis, r)),
     };
   });

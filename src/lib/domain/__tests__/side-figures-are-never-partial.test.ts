@@ -38,7 +38,7 @@ describe("R3: the week sheet's gross cell", () => {
 
 describe("R2: a pair's total is never placed on a partial figure", () => {
   const row = (id: string, name: string, net: number, toPar: number, over: Partial<PairRoundRow> = {}): PairRoundRow => ({
-    teamId: id, name, members: [name], memberIds: [id], playingHandicap: 0, gross: net, net, points: 0, played: 18, toPar, ...over,
+    teamId: id, name, members: [name], memberIds: [id], playingHandicap: 0, gross: net, net, points: 0, played: 18, toPar, levelPoints: 0, ...over,
   });
   // Round two leaves Ants' hole 16 out of the net: their total is 60 + 44 over 36 holes, a figure that LOOKS best.
   const r1 = [row("a", "Ants", 70, -2), row("b", "Bees", 72, 0)];
@@ -65,7 +65,7 @@ describe("both rules meet: holes played order the sides that can be worked, a ca
   //   Ants  thru  9, net 28  -> would be 8 under, but a returned hole has no stroke index, so the net is not worked
   // Raw net order is Dogs 20, Ants 28, Cats 71; relative to par it is Dogs, Cats, with Ants unplaced at the foot.
   const mk = (id: string, net: number, played: number, toPar: number, over: Partial<PairRoundRow> = {}): PairRoundRow => ({
-    teamId: id, name: id, members: [id], memberIds: [id], playingHandicap: 0, gross: net, net, points: 0, played, toPar, ...over,
+    teamId: id, name: id, members: [id], memberIds: [id], playingHandicap: 0, gross: net, net, points: 0, played, toPar, levelPoints: 0, ...over,
   });
   const round = [mk("Cats", 71, 18, -1), mk("Dogs", 20, 6, -4), mk("Ants", 28, 9, -8, { parKnown: false }), mk("Fox", 0, 0, 0)];
 

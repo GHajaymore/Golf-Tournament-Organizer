@@ -13,7 +13,7 @@ import type { TeamStanding } from "@/lib/services/teams";
 
 const side = (over: Partial<TeamStanding>): TeamStanding => ({
   teamId: "t1", name: "Side A", members: ["Ann", "Bob"], memberIds: ["p1", "p2"], memberPlaying: [], playingHandicap: 7,
-  gross: 81, net: 777, points: 33, played: 18, toPar: 9, place: 1, ...over,
+  gross: 81, net: 777, points: 33, played: 18, toPar: 9, levelPoints: 0, place: 1, ...over,
 });
 
 /** The cells of the one body row, as text. */
