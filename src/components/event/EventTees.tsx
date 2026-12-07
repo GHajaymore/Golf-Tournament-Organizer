@@ -113,7 +113,7 @@ export function EventTees({
         options={TEE_POLICY}
         labels={TEE_POLICY_LABEL}
         help={TEE_POLICY_HELP}
-        disabled={!canEdit || pending || !!teesDoor}
+        disabled={!canEdit || pending}
         onChange={onTeePolicy}
       />
       {/* WHY BOTH ARE SHUT, under them, before anybody presses (J12, PR 7b): the rounds rule's own
