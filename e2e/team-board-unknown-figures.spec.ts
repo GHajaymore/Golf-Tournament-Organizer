@@ -45,7 +45,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./roun
  * Fixture: a throwaway club per walk (`zz-tub-*`), invented names, `@example.invalid`, dropped in a `finally`.
  */
 
-const DASH = /^[–—-]$/;
+// An exact cell, and not a hyphen: the board draws a dash, and a bare "-" must never pass for one beside a negative figure.
+const DASH = /^[–—]$/;
 const DESKTOP = "desktop";
 /** The Net column's own figure for a side that nobody could work, whichever dash the screen draws. */
 const dashed = (cell: string | undefined) => DASH.test((cell ?? "").trim());

@@ -167,6 +167,7 @@ export const AREAS = {
       "e2e/round-day.spec.ts",
       "e2e/round-allowance.spec.ts",
       "e2e/team-allowance.spec.ts",
+      "e2e/team-board-unknown-figures.spec.ts",
       "e2e/round-handicap.spec.ts",
       // Lane N, PR A: a player with no handicap index in a net round — the note on Entries, the band, Give by keyboard.
       "e2e/no-handicap-net-round.spec.ts",
