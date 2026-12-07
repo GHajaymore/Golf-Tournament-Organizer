@@ -18,7 +18,8 @@ import { keepCardOf } from "./keep-on-play";
  *   scores on  the second phone then saves hole 6: the row still holds the first phone's holes 1 and 2, and the
  *              second phone's own screen now shows them (it took in the card the server returned). Before that,
  *              every save after a phone's first sent its screen's blank holes against a `read` that held the other
- *              phone's values, and wrote blanks over them.
+ *              phone's values, and wrote blanks over them. It then corrects its own hole 5 (4 to 5), which lands
+ *              only if its read is the card the last save returned.
  *   refused    a third phone, also behind, saves hole 1 itself: refused in the screen's words naming the newer
  *              value, and the row is untouched
  *
@@ -187,6 +188,11 @@ test("a phone showing an old card keeps what another phone saved, and is refused
       // And its own screen has taken in the card the server returned: hole 1 reads 3.
       await goTo(b, 1);
       await expect(b.getByLabel("Strokes on hole 1"), "phone B's screen never took in phone A's hole 1").toHaveValue("3");
+      // It can correct its own saved hole 5 (4 to 5): its read is the card the last save returned, not the one it opened with.
+      await goTo(b, 5);
+      await b.getByRole("button", { name: /Bogey$/ }).click();
+      await expect.poll(async () => (await row())[4], { timeout: 20_000, message: "phone B's own change to hole 5 was refused or lost" }).toBe(5);
+      await expect(b.getByText(/hole 5 is now/), "phone B was refused a change to its own hole").toHaveCount(0);
     });
 
     await test.step("phone C, also behind, changes hole 1 itself: refused in words, row untouched", async () => {
@@ -198,7 +204,7 @@ test("a phone showing an old card keeps what another phone saved, and is refused
       ).toBeVisible({ timeout: 20_000 });
       const held = await row();
       expect(held[0], "the refused hole was written anyway").toBe(3);
-      expect(held.slice(0, 5)).toEqual([3, 5, null, null, 4]);
+      expect(held.slice(0, 5)).toEqual([3, 5, null, null, 5]);
     });
   } finally {
     await closeAll(...contexts);
