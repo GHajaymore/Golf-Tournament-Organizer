@@ -1,11 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { HoleByHoleCard } from "./HoleByHoleCard";
 import { matchStandingText, resolveMatch } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
-import { fitCard, sendAgainstBase, type MatchCardSave } from "@/lib/domain/match-card-base";
+import { fitCard, sendAgainstBase, type MatchCardSave, type QueuedMatchCard } from "@/lib/domain/match-card-base";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 
 /**
@@ -44,43 +44,47 @@ export function MatchStrokeKeeper(props: {
   footer?: ReactNode;
 }) {
   const holeCount = props.holes || props.pars.length || 18;
-  const [card, setCard] = useState<(number | null)[]>(() =>
-    Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null),
-  );
-  const filled = card.filter((v) => typeof v === "number" && v > 0).length;
-
   // The card as the server held it when this was drawn: every hole on it is "Sent".
   const [drawn] = useState(() => Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null));
-  // THE CARD AS THE SERVER LAST SAID IT HELD IT: sent as the save's `read`, moved on by each accepted save, and
-  // taken into the screen (`sendAgainstBase`), so what the screen holds and what the read says are one thing.
-  const base = useRef<(number | null)[]>(drawn);
-  // Onto the phone first, to the server a moment later — the queue every card uses.
-  const queue = usePendingCard<(number | null)[]>({
+  // THE SCREEN AND ITS BASE ARE ONE STATE, so they can never be read at different moments. `base` is the card as the
+  // server last said it held it: moved on by each accepted save, and the screen takes that card in with it.
+  const [screen, setScreen] = useState<{ cells: (number | null)[]; base: (number | null)[] }>(() => ({
+    cells: drawn,
+    base: drawn,
+  }));
+  const card = screen.cells;
+  const filled = card.filter((v) => typeof v === "number" && v > 0).length;
+  // Onto the phone first, to the server a moment later — the queue every card uses. Each queued card carries the
+  // read it was BUILT FROM (`QueuedMatchCard`), never the newest one.
+  const queue = usePendingCard<QueuedMatchCard>({
     stageId: props.stageId,
     playerId: `${props.holderId}:${props.match.id}`,
     holding: !!props.submitWhole && filled < holeCount,
-    drawnFrom: drawn,
-    cells: (v) => v,
+    drawnFrom: { strokes: drawn, read: drawn },
+    cells: (v) => v.strokes,
     send: async (value) => {
-      const res = await sendAgainstBase({ save: props.save, matchId: props.match.id, sent: fitCard(value, holeCount), base: base.current, holes: holeCount });
+      const res = await sendAgainstBase({ save: props.save, matchId: props.match.id, sent: fitCard(value.strokes, holeCount), base: fitCard(value.read, holeCount), holes: holeCount });
       // The server says WHY it refused, and that sentence is shown — at the hole
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
       if (!res.ok) throw new Error(res.error);
-      base.current = res.base;
-      // The screen takes in the card the server returned: another phone's hole appears here too.
-      setCard((current) => res.adopt(current));
-      // READ BACK: the card as its row now holds it.
-      return res.serverHolds ? { serverHolds: res.serverHolds } : "sent";
+      // The screen takes in the card the server returned (another phone's hole appears here too) and the base moves on.
+      setScreen((s) => ({ cells: res.adopt(s.cells), base: res.serverHolds ?? s.base }));
+      // READ BACK: the card as its row now holds it. Another phone's holes it brought back do not make it unsent.
+      return res.serverHolds
+        ? { serverHolds: { strokes: res.serverHolds, read: res.serverHolds }, theirsWins: res.theirsWins }
+        : "sent";
     },
   });
   const { recovered, clearRecovered, push } = queue;
   useEffect(() => {
     if (!recovered) return;
-    const back = Array.from({ length: holeCount }, (_, i) => recovered[i] ?? null);
-    setCard(back);
+    // A copy kept by an older build is the strokes alone; its read is the card as drawn.
+    const kept = Array.isArray(recovered) ? { strokes: recovered as (number | null)[], read: drawn } : recovered;
+    const back = Array.from({ length: holeCount }, (_, i) => kept.strokes?.[i] ?? null);
+    setScreen({ cells: back, base: fitCard(kept.read ?? drawn, holeCount) });
     clearRecovered();
-    push(back);
-  }, [recovered, clearRecovered, push, holeCount]);
+    push({ strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
+  }, [recovered, clearRecovered, push, holeCount, drawn]);
 
   const [sideA, sideB] = matchSideLabels(props.match);
   const padded = Array.from({ length: holeCount }, (_, i) => props.match.holes[i] ?? null);
@@ -134,8 +138,9 @@ export function MatchStrokeKeeper(props: {
           onSet={(_id, hole, value) => {
             const nextCard = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
             nextCard[hole] = value;
-            setCard(nextCard);
-            queue.push(nextCard);
+            // The read goes with the card: the base the screen held when this was pressed.
+            setScreen((s) => ({ cells: nextCard, base: s.base }));
+            queue.push({ strokes: nextCard, read: screen.base });
           }}
           meId="me"
           showVoice={props.voiceEntry ?? true}

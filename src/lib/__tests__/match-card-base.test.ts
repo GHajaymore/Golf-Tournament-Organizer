@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fitCard, sendAgainstBase, type MatchCardCells, type MatchCardSave } from "@/lib/domain/match-card-base";
+import { differsOnlyWhereUntouched, fitCard, sendAgainstBase, type MatchCardCells, type MatchCardSave } from "@/lib/domain/match-card-base";
 import { readSource } from "./source";
 
 /**
@@ -89,14 +89,57 @@ describe("a stale phone's second save", () => {
   });
 });
 
+describe("path 1: a card queued while the previous save was out is sent with the read it was built on", () => {
+  it("never turns another phone's hole to blank, though the base has moved on since it was queued", async () => {
+    // Phone A's holes 1-2 (3, 5) are on the row. B's hole-5 save is out; B presses hole 6 on a screen that has
+    // not yet taken A's holes in: the card [_,_,_,_,4,4] was built on the BLANK read.
+    const s = server(at(blank(), [0, 3], [1, 5], [4, 4]));
+    const queuedStrokes = at(blank(), [4, 4], [5, 4]);
+    const builtOn = at(blank(), [4, 4]); // the base the screen held when hole 6 was pressed (after hole 5 saved here)
+    const res = await sendAgainstBase({ save: s.save, matchId: "m", sent: queuedStrokes, base: builtOn, holes: HOLES });
+    if (!res.ok) throw new Error("refused");
+    expect(s.row().slice(0, 6), "B's second save wrote blanks over A's holes").toEqual([3, 5, null, null, 4, 4]);
+    expect(res.theirsWins).toBe(true);
+  });
+  it("CONTROL: the same card against the NEWEST read (what the keeper used to send) does blank A's holes", async () => {
+    const s = server(at(blank(), [0, 3], [1, 5], [4, 4]));
+    const newest = at(blank(), [0, 3], [1, 5], [4, 4]);
+    await sendAgainstBase({ save: s.save, matchId: "m", sent: at(blank(), [4, 4], [5, 4]), base: newest, holes: HOLES });
+    expect(s.row().slice(0, 6)).toEqual([null, null, null, null, 4, 4]);
+  });
+});
+
+describe("path 2: a save that landed with another phone's holes is landed", () => {
+  it("is theirsWins when the stored card differs only on holes this phone did not change", async () => {
+    const s = server(at(blank(), [0, 3], [1, 5]));
+    const res = await sendAgainstBase({ save: s.save, matchId: "m", sent: at(blank(), [4, 4]), base: blank(), holes: HOLES });
+    if (!res.ok) throw new Error("refused");
+    expect(res.serverHolds?.slice(0, 5)).toEqual([3, 5, null, null, 4]);
+    expect(res.theirsWins, "the queue would be refused and re-sent 15 s later").toBe(true);
+  });
+  it("is NOT theirsWins when a hole this phone changed came back different", () => {
+    // sent hole 1 = 4 against a read of blank; the row says 3 on that very hole.
+    expect(differsOnlyWhereUntouched(at(blank(), [0, 4]), blank(), at(blank(), [0, 3]))).toBe(false);
+    // a deliberate clear (3 -> blank) that the row did not take is also real.
+    expect(differsOnlyWhereUntouched(blank(), at(blank(), [0, 3]), at(blank(), [0, 3]))).toBe(false);
+  });
+  it("a card that is exactly what was sent is landed", () => {
+    expect(differsOnlyWhereUntouched(at(blank(), [2, 4]), blank(), at(blank(), [2, 4]))).toBe(true);
+  });
+});
+
 describe("the keeper is wired to it (wiring)", () => {
   const src = readSource("src/components/MatchStrokeKeeper.tsx");
-  it("holds a base that starts as the card drawn, sends it as the read, and moves it on", () => {
-    expect(src).toMatch(/const base = useRef<\(number \| null\)\[\]>\(drawn\)/);
-    expect(src).toMatch(/base: base\.current/);
-    expect(src).toMatch(/base\.current = res\.base/);
+  it("keeps the screen and its base in one state, queues each card WITH its read, and sends that read", () => {
+    expect(src).toMatch(/useState<\{ cells: \(number \| null\)\[\]; base: \(number \| null\)\[\] \}>/);
+    expect(src).toMatch(/queue\.push\(\{ strokes: nextCard, read: screen\.base \}\)/);
+    expect(src).toMatch(/base: fitCard\(value\.read, holeCount\)/);
+    expect(src).not.toMatch(/base\.current/);
   });
-  it("sets its screen from the card the save returned", () => {
-    expect(src).toMatch(/setCard\(\(current\) => res\.adopt\(current\)\)/);
+  it("moves the base on with the card the save returned, and sets its screen from it", () => {
+    expect(src).toMatch(/setScreen\(\(s\) => \(\{ cells: res\.adopt\(s\.cells\), base: res\.serverHolds \?\? s\.base \}\)\)/);
+  });
+  it("tells the queue a save that brought back another phone's holes landed", () => {
+    expect(src).toMatch(/theirsWins: res\.theirsWins/);
   });
 });

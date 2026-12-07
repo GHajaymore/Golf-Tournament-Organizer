@@ -24,8 +24,42 @@ export type MatchCardSave = (
 ) => Promise<{ ok: boolean; error?: string; card?: MatchCardCells }>;
 
 export type MatchCardSent =
-  | { ok: true; base: MatchCardCells; serverHolds: MatchCardCells | null; adopt: (current: readonly (number | null)[]) => MatchCardCells }
+  | {
+      ok: true;
+      base: MatchCardCells;
+      serverHolds: MatchCardCells | null;
+      /** The stored card differs from the sent one only on holes this phone did not change: the save LANDED. */
+      theirsWins: boolean;
+      adopt: (current: readonly (number | null)[]) => MatchCardCells;
+    }
   | { ok: false; error: string };
+
+/**
+ * A QUEUED CARD TRAVELS WITH THE READ IT WAS BUILT ON (7 Dec 2026, QA ruling).
+ *
+ * The strokes are what the screen held when the person pressed; the read is the base the screen held at that same
+ * moment. They are sent as a pair, never the strokes with a newer read, because a hole the person did not touch
+ * reads as "unchanged" only against the read they started from.
+ */
+export type QueuedMatchCard = { strokes: MatchCardCells; read: MatchCardCells };
+
+/**
+ * A SAVE THAT LANDED WITH ANOTHER PHONE'S HOLES. Every hole where the stored card differs from what was sent is
+ * one this phone did not change against its read: those are the other phone's, the server kept them, and the save
+ * is done. A difference on a hole this phone DID change is a real refusal.
+ */
+export function differsOnlyWhereUntouched(
+  sent: readonly (number | null)[],
+  read: readonly (number | null)[],
+  stored: readonly (number | null)[],
+): boolean {
+  const n = Math.max(sent.length, read.length, stored.length);
+  for (let i = 0; i < n; i += 1) {
+    const s = sent[i] ?? null;
+    if ((stored[i] ?? null) !== s && s !== (read[i] ?? null)) return false;
+  }
+  return true;
+}
 
 /** The card as the server held it, fitted to the round. */
 export function fitCard(card: readonly (number | null)[] | undefined, holes: number): MatchCardCells {
@@ -43,7 +77,13 @@ export async function sendAgainstBase(input: {
   const { save, matchId, sent, base, holes } = input;
   const res = await save(matchId, sent, base);
   if (!res.ok) return { ok: false, error: res.error ?? "Couldn't save that card." };
-  if (!res.card) return { ok: true, base, serverHolds: null, adopt: (current) => fitCard(current, holes) };
+  if (!res.card) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard(current, holes) };
   const stored = fitCard(res.card, holes);
-  return { ok: true, base: stored, serverHolds: stored, adopt: (current) => adoptStored(fitCard(current, holes), sent, stored) };
+  return {
+    ok: true,
+    base: stored,
+    serverHolds: stored,
+    theirsWins: differsOnlyWhereUntouched(sent, base, stored),
+    adopt: (current) => adoptStored(fitCard(current, holes), sent, stored),
+  };
 }
