@@ -1,7 +1,7 @@
 import { hasLeftTheField } from "../domain/left-the-field";
 import "server-only";
 import { cache } from "react";
-import { roundTeeId, teeForPlay } from "./handicaps";
+import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke, isStructuralStage } from "../stage-types";
 import {
@@ -1229,7 +1229,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     prisma.course.findMany({ where: { ...playedOnBy(eventId) } }),
     // Tees carry the Course Rating and Slope that turn a Handicap Index into
     // the strokes a player actually receives here.
-    prisma.tee.findMany({ where: { course: playedOnBy(eventId) }, orderBy: [{ position: "asc" }] }),
+    prisma.tee.findMany({ where: { course: playedOnBy(eventId) }, include: TEE_CARD, orderBy: [{ position: "asc" }] }),
     // What each round says a player plays off — a committee's override, or the
     // value frozen when that round's first card came in. Rows exist only where
     // there is something to say; no row means the roster handicap, read live.
@@ -1319,7 +1319,9 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
       {
         courseRating: t.courseRating,
         slopeRating: t.slopeRating,
-        par: t.par,
+        // The CARD's par (`cardParOf`, the GP-1a ruling), as `teeRatingsOf` gives score entry, print
+        // and the pots: the Course Handicap and the net are measured against one par.
+        par: cardParOf(t),
         /**
          * Carried so `courseHandicapMap` can tell which sets are at the course
          * the round is played on.

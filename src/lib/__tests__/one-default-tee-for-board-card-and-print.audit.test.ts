@@ -55,7 +55,13 @@ beforeAll(async () => {
   await cleanup();
   const org = await prisma.organization.create({ data: { name: `${TAG} society`, kind: "club" } });
   orgId = org.id;
-  const pars = JSON.stringify(new Array(18).fill(4));
+  // The CARD is par 70, the par typed on the set the test prices (US Open): a Course Handicap is worked from the
+  // par of the card the holes are scored on (GP-1a, `cardParOf`), so the fixture's card must say what its tees mean.
+  // An all-fours card is par 72 and gives 18 here, which is right for THAT card; 20 is right for this one.
+  // 16 fours and 2 threes: 64 + 6 = 70, ADDED UP below rather than trusted.
+  const holePars: number[] = [...new Array(16).fill(4), ...new Array(2).fill(3)];
+  if (holePars.reduce((a, b) => a + b, 0) !== OPEN.par) throw new Error("fixture: the card must add up to the par of the set it prices");
+  const pars = JSON.stringify(holePars);
   const course = await prisma.course.create({
     data: {
       organizationId: org.id,

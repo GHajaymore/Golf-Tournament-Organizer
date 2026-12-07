@@ -6,7 +6,7 @@ import { matchHolesOffTheLow, type MatchBall } from "../domain/team";
 import { NO_PAR_STROKES } from "../domain/handicap";
 import { effectiveCountBest, sideHandicapFromPartners } from "./teams";
 import { playingHandicapInRound } from "../round-allowance";
-import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER } from "./handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { roundHandicapRows } from "./round-handicap";
 import { roundHandicapExactOf } from "../domain/round-handicap";
 import { sharedBallRound } from "../domain/shared-ball";
@@ -238,6 +238,7 @@ export async function leagueMeetings(
    */
   const teeRows = await prisma.tee.findMany({
     where: { course: playedOnBy(eventId) },
+    include: TEE_CARD,
     orderBy: [{ position: "asc" }],
   });
   const teamFlightTee = await flightTeeByPlayer(eventId);
