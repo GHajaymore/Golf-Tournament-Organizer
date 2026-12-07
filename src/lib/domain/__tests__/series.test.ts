@@ -3,6 +3,7 @@ import {
   seriesStandings,
   pointsForRank,
   countback,
+  sameTotal,
   describeTable,
   DEFAULT_POINTS_TABLE,
   type EventFinish,
@@ -291,11 +292,11 @@ describe("identical results listed in a different order share the place", () => 
   it("a season total does not depend on the order the thirds are added in", () => {
     // Default table. Three tied for 1st = (100 + 80 + 65) / 3, for 3rd = (65 + 55 + 50) / 3, for 4th = (55 + 50 + 45) / 3.
     // Ann meets them in the order 1st, 3rd, 4th; Bea in the order 4th, 3rd, 1st. Same three results, so the same total
-    // (245 + 170 + 150) / 3 = 188.33333 and they SHARE the place. Added unrounded in those orders the sums differ in the last digit.
+    // (245 + 170 + 150) / 3 = 188.33333 and they SHARE the place. Added in those orders the raw sums differ in the last digit; the tolerance sees them equal.
     const tied = (id: string, who: string, rank: number) => ev(id, [[who, rank], [`x${id}`, rank], [`y${id}`, rank]]);
     const events = [tied("a1", "ann", 1), tied("b4", "bea", 4), tied("a3", "ann", 3), tied("b3", "bea", 3), tied("a4", "ann", 4), tied("b1", "bea", 1)];
     const rows = seriesStandings(events, cfg({ pointsTable: DEFAULT_POINTS_TABLE }));
-    expect(find(rows, "ann").total).toBe(find(rows, "bea").total);
+    expect(sameTotal(find(rows, "ann").total, find(rows, "bea").total)).toBe(true);
     expect(find(rows, "ann").position).toBe(find(rows, "bea").position);
   });
 });
