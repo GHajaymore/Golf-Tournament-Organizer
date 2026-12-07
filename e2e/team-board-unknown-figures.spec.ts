@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession, CARD_PARS } from "./rounds-fixture";
 
 /**
  * A TEAM BOARD NEVER SHOWS A FIGURE THE CARD CANNOT SUPPORT (P44-B1b, QA gate on #1528: blockers B1 and B2).
@@ -75,41 +75,45 @@ async function build(
   o: {
     basis: "gross" | "net";
     strokeIndex: number[];
+    /** How many rounds, each with the same pairs and the same cards (2 for the pair totals). Default 1. */
+    rounds?: number;
     sides: { name: string; balls: { index: number; strokes: number[] }[] }[];
   },
 ) {
   const club = await makeClub(mark, { timeZone: "UTC" });
   const made = await makeEvent(club, "Pairs", {
     status: "live",
-    stages: [{ type: "Stroke Play Round", format: "Four-Ball", scoringBasis: o.basis }],
+    stages: Array.from({ length: o.rounds ?? 1 }, () => ({ type: "Stroke Play Round", format: "Four-Ball", scoringBasis: o.basis })),
     players: 4,
     event: { customStrokeIndex: JSON.stringify(o.strokeIndex) },
   });
-  const stage = made.stages[0];
-  await prisma.stage.update({ where: { id: stage.id }, data: { lineupPublished: true } });
+  for (const st of made.stages) await prisma.stage.update({ where: { id: st.id }, data: { lineupPublished: true } });
   let next = 0;
-  for (const [seed, s] of o.sides.entries()) {
-    const members = s.balls.map((b) => {
-      const p = made.players[next++];
-      return { player: p, ...b };
-    });
+  const sideRows: { name: string; balls: { index: number; strokes: number[] }[]; players: typeof made.players }[] = [];
+  for (const s of o.sides) {
+    const members = s.balls.map((b) => ({ player: made.players[next++], ...b }));
     for (const m of members) await prisma.player.update({ where: { id: m.player.id }, data: { handicap: m.index } });
-    const team = await prisma.team.create({
-      data: {
-        eventId: made.event.id,
-        stageId: stage.id,
-        name: s.name,
-        seed: seed + 1,
-        members: { create: members.map((m, position) => ({ playerId: m.player.id, position })) },
-      },
-    });
-    for (const m of members) {
-      await prisma.teamScorecard.create({
-        data: { eventId: made.event.id, stageId: stage.id, teamId: team.id, playerId: m.player.id, strokes: JSON.stringify(m.strokes) },
+    sideRows.push({ name: s.name, balls: s.balls, players: members.map((m) => m.player) });
+  }
+  for (const stage of made.stages) {
+    for (const [seed, s] of sideRows.entries()) {
+      const team = await prisma.team.create({
+        data: {
+          eventId: made.event.id,
+          stageId: stage.id,
+          name: s.name,
+          seed: seed + 1,
+          members: { create: s.players.map((p, position) => ({ playerId: p.id, position })) },
+        },
       });
+      for (const [i, p] of s.players.entries()) {
+        await prisma.teamScorecard.create({
+          data: { eventId: made.event.id, stageId: stage.id, teamId: team.id, playerId: p.id, strokes: JSON.stringify(s.balls[i].strokes) },
+        });
+      }
     }
   }
-  return { club, eventId: made.event.id, stageId: stage.id };
+  return { club, eventId: made.event.id, stageId: made.stages[0].id, stageIds: made.stages.map((st) => st.id), players: made.players };
 }
 
 const PARS = CARD_PARS;
@@ -161,6 +165,26 @@ test("a gross four-ball on a pars-only card: every Net is a dash, never 0, and t
     // B1, the order: the last nine decides (Whites 34, Blues 36), though the name would put Blues first.
     expect(rows.map((r) => r.side), "sides in the order printed").toEqual(["Zz Whites", "Zz Blues"]);
     expect(rows.map((r) => r.place), "places: separated by the countback, not shared").toEqual(["1", "2"]);
+
+    // R1, the player's own Today screen: a member of the Blues side (the first ball of the first side).
+    // Hand working: Blues' better ball is 71 gross over 18 holes (above) and no net exists, so the line must read
+    // "71 gross, — net" and never "0 net" (what a side with no worked net prints if the flag is not read).
+    const member = await memberSession(built.eventId, `${MARK}-p0@example.invalid`, built.players[0].name);
+    await prisma.user.update({ where: { id: member.userId }, data: { emailVerifiedAt: new Date() } });
+    const phone = await context.browser()!.newContext({ baseURL });
+    try {
+      await signInWith(phone, baseURL!, member.session, built.eventId);
+      const me = await phone.newPage();
+      watchPageErrors(me, errors, "member");
+      await me.goto(`/me?bust=${Date.now()}`);
+      const line = me.locator("p", { hasText: /Round complete · / }).first();
+      await expect(line, "the player's Today line for their side").toBeVisible();
+      const said = (await line.innerText()).replace(/\s+/g, " ");
+      expect(said, `the player's line was "${said}"`).toContain("71 gross, — net");
+      expect(said, `the player's line was "${said}"`).not.toMatch(/\b0 net/);
+    } finally {
+      await phone.close();
+    }
 
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
@@ -214,6 +238,68 @@ test("a net four-ball on a card with one stored 0: the side that needs the missi
     expect(lone.place, "Lone was placed on a net that cannot be worked").not.toMatch(/^T?1$/);
     expect(lone.net, "Lone's net is the partial 69").not.toBe("69");
 
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await dropClub(MARK);
+  }
+});
+
+test("a net four-ball over two rounds on a card with one stored 0: the pair totals leave the partial side unplaced, every figure a dash", async ({
+  page, context, baseURL,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== DESKTOP, "one size: the figures do not depend on the width");
+  test.setTimeout(150_000);
+  const MARK = "zz-tub-total";
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  try {
+    // R2. The B2 card and the B2 pairs, played twice (same card, same cards in each round).
+    // Hand working per round (as the walk above): Zz Scratch 72 gross = 72 net, ranked; Zz Lone 90 gross, net unknown
+    // (hole 16 has no index). Over two rounds Scratch totals 72 + 72 = 144 and is placed 1st; Lone's round cells, total
+    // and to-par are all unknown and it has no place. Two 69s over 17 holes (138) would be lower than 144 and would put
+    // Lone first if the totals read the partial figure.
+    const strokeIndex = [7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 0, 10, 14];
+    const loneBall = new Array<number>(18).fill(5);
+    const built = await build(MARK, {
+      basis: "net",
+      strokeIndex,
+      rounds: 2,
+      sides: [
+        { name: "Zz Lone", balls: [{ index: 18.4, strokes: loneBall }, { index: 7.3, strokes: loneBall }] },
+        { name: "Zz Scratch", balls: [{ index: 0, strokes: parWith({ 1: 1 }) }, { index: 0, strokes: parPlus(1) }] },
+      ],
+    });
+    // CONTROL: the cards sum to what the working uses (Scratch's first ball 72, Lone's 90), and there are two rounds.
+    expect(parWith({ 1: 1 }).reduce((a, b) => a + b, 0), "Scratch's first ball").toBe(72);
+    expect(loneBall.reduce((a, b) => a + b, 0), "Lone's ball").toBe(90);
+    expect(built.stageIds, "two rounds").toHaveLength(2);
+
+    await signIn(context, baseURL!, built.club, built.eventId);
+    await page.goto(`/leaderboard?round=${built.stageId}&bust=${Date.now()}`);
+    const heading = page.getByRole("heading", { name: /^Total over 2 rounds$/ });
+    await expect(heading, "the pair totals table is drawn").toBeVisible();
+    const table = page.locator("div.card", { has: heading }).locator("table").first();
+    await expect(table).toBeVisible();
+    const heads = (await table.locator("thead th").allInnerTexts()).map((h) => h.trim().toLowerCase());
+    const cells = await table.locator("tbody tr").evaluateAll((trs) =>
+      trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => ((td as HTMLElement).innerText ?? "").trim().split("\n")[0].trim())),
+    );
+    expect(heads, "the totals' headings").toEqual(["#", "side", "r1", "r2", "total", "to par"]);
+    expect(cells, `the totals were ${JSON.stringify(cells)}`).toHaveLength(2);
+    const [first, second] = cells;
+
+    // The side whose figures are known: first, placed 1, rounds 72 and 72, total 144.
+    expect(first[1], `the totals were ${JSON.stringify(cells)}`).toBe("Zz Scratch");
+    expect(first[0], "Scratch's place").toBe("1");
+    expect(first.slice(2, 5), "Scratch's R1, R2 and total").toEqual(["72", "72", "144"]);
+
+    // R2: the partial side follows, unplaced, and every figure of it is a dash.
+    expect(second[1], "the partial side follows").toBe("Zz Lone");
+    for (const [i, name] of [[0, "place"], [2, "R1"], [3, "R2"], [4, "total"], [5, "to par"]] as const) {
+      expect(DASH.test(second[i]), `Lone's ${name} cell was "${second[i]}"`).toBe(true);
+    }
+
+    // R3, the week sheet, is not walked: it needs a club league week, which this fixture has not got.
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await dropClub(MARK);
