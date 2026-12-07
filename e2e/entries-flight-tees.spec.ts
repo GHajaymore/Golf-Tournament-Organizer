@@ -32,8 +32,8 @@ test.beforeAll(async () => {
     },
   });
   ids.courseId = course.id;
-  const blue = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: 72 } });
-  const white = await prisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 69.8, slopeRating: 120, par: 72 } });
+  const blue = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: CARD_PARS.reduce((a, b) => a + b, 0) } });
+  const white = await prisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 69.8, slopeRating: 120, par: CARD_PARS.reduce((a, b) => a + b, 0) } });
   await prisma.eventCourse.create({ data: { eventId, courseId: course.id } });
   await prisma.event.update({ where: { id: eventId }, data: { courseId: course.id, course: course.name, defaultTeeId: white.id, teePolicy: "flight" } });
   await prisma.group.update({ where: { id: made.flights[0].id }, data: { teeId: blue.id } });

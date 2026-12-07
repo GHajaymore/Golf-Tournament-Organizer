@@ -227,6 +227,12 @@ function rng(seed) {
  */
 const PARS_18 = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4];
 const SI_18 = [5, 11, 17, 1, 9, 3, 15, 7, 13, 6, 2, 18, 4, 12, 8, 16, 10, 14];
+/**
+ * THE LADIES' CARD: the same holes, the 441-yard 4th a par 5 from the Reds, so par 72. The Red set
+ * carries it as its own card (`Tee.pars`), and its par is that card's (GP-1a): a par-72 set on a par-71
+ * course, so Rule 6.2b gives a woman on it the stroke for tees of a higher par.
+ */
+const PARS_18_RED = PARS_18.map((p, i) => (i === 3 ? 5 : p));
 const YARDS_18 = [389, 512, 168, 441, 402, 417, 154, 398, 527, 411, 436, 171, 448, 533, 385, 162, 407, 394];
 
 /**
@@ -492,13 +498,14 @@ export async function seed() {
       [home.id, [
         ["Blue", "any", 72.4, 134, 71, 0],
         ["White", "any", 70.8, 129, 71, 1],
-        ["Red", "female", 72.9, 127, 72, 2],
+        ["Red", "female", 72.9, 127, 72, 2, PARS_18_RED],
       ]],
       [away.id, [["Ardmore", "any", 58.6, 96, 62, 0]]],
     ]) {
-      for (const [name, gender, courseRating, slopeRating, par, position] of list) {
+      for (const [name, gender, courseRating, slopeRating, par, position, card] of list) {
         const tee = await prisma.tee.create({
-          data: { courseId, name, gender, courseRating, slopeRating, par, position },
+          // A set with its own card carries it; the rest inherit the course's ("" on the row).
+          data: { courseId, name, gender, courseRating, slopeRating, par, position, ...(card ? { pars: JSON.stringify(card) } : {}) },
         });
         tees[`${courseId}:${name}`] = tee;
       }

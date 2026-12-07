@@ -2,7 +2,7 @@ import "server-only";
 import { COURSE_REF, roundCard as roundCardOf } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { roundHandicapRows } from "./round-handicap";
-import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER } from "./handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { prisma } from "../db";
 import { playSkins } from "../domain/skins";
 import { rankStrokeIndex, holeStrokesReceived } from "../domain/stroke";
@@ -217,6 +217,7 @@ export async function skinsPotFor(
     roundStrokes(eventId, stageId),
     prisma.tee.findMany({
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
   ]);
