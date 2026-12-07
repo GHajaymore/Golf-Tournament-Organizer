@@ -66,7 +66,7 @@ export function MatchStrokeKeeper(props: {
       // The server says WHY it refused, and that sentence is shown — at the hole
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
       if (!res.ok) throw new Error(res.error);
-      base.current = res.base;
+      const _base = res.base;
       // The screen takes in the card the server returned: another phone's hole appears here too.
       setCard((current) => res.adopt(current));
       // READ BACK: the card as its row now holds it.
