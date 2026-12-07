@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import { clubToday } from "../domain/club-clock";
-import { cutsMadeAfter } from "../domain/cut-ready";
+import { cardsNotFinal, cutsMadeAfter } from "../domain/cut-ready";
 import {
   acrossRounds,
   handicapMoves,
@@ -20,7 +20,12 @@ import { logAudit } from "./action-shared";
 import { zoneOfEvent } from "./club-clock";
 import { enteredCardCount } from "./round-cards";
 import { freezeRoundHandicaps, roundHandicapsFor } from "./round-handicap";
-import { tournamentFactsFor } from "./tournament-facts";
+import { roundsWithResultIn, tournamentFactsFor } from "./tournament-facts";
+import { refuseIfCompleted } from "./tournament-status";
+import { effectiveScoreStatus } from "./tournament";
+import { storedMatchIsOver } from "../domain/match";
+import { reviewsScores } from "../tournament-shape";
+import { allowsAutoConfirm, cleanSettings, SIGN_OFF_CARDS_IN_REFUSAL, signOffWaitingRefusal, type SignOffDoor } from "../tournament-settings";
 
 /**
  * THE SERVER'S DOOR TO THE ONE ROUNDS-AND-FORMAT RULE (`domain/round-change.ts`,
@@ -114,6 +119,64 @@ export async function acrossRoundsRefusal(eventId: string, ask: Extract<RoundCha
   if (!facts) return null;
   const v = acrossRounds(facts, ask, facts.cutsMade);
   return v.ok ? null : v.says;
+}
+
+export interface SignOffState {
+  /** The refusal and its kind (the tournament is completed, a round has cards in it, or results wait), or null while the setting may change. */
+  door: SignOffDoor | null;
+  /** Open (not shut) and at least one round already has cards: a change applies from the next card only. */
+  between: boolean;
+}
+
+/**
+ * MAY WHO SIGNS OFF A RESULT CHANGE NOW (Golf Product Lead, 7 Dec 2026): the ONE reader both the action
+ * (`saveTournamentSettings`) and the screen (Players & scoring, drawn shut) ask, so a control is never offered and then refused.
+ * Read fresh from the rows, never from the client.
+ *
+ *   completed  the tournament is final; Reopen is the way (`refuseIfCompleted`, the rounds scope read completion-only).
+ *   cards      a round that is NOT closed has a result in it (`roundsWithResultIn`, the one rule for "has a card come in":
+ *              a drawn match nobody has played is not a card).
+ *   waiting    a result anywhere in the event waits for a signature: a finished match still pending (`effectiveScoreStatus`,
+ *              as the review queue reads it) or a card not yet final (`cardsNotFinal`, as the cut and the close read it).
+ *
+ * Free before the first card, and between rounds once every round with cards is closed and nothing waits. A signed-off
+ * result is never read, so never touched. Not a lock scope (docs/claude/lock-scopes.md): it follows the open round and the
+ * waiting list, which no scope names, and a committee correction is not the way out.
+ */
+export async function signOffSettingsState(eventId: string): Promise<SignOffState> {
+  const done = await refuseIfCompleted(eventId, "rounds", "change who signs off a result");
+  if (done) return { door: { why: "completed", says: done.error }, between: false };
+
+  const [event, stages, withResult] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId } }),
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
+    roundsWithResultIn(eventId),
+  ]);
+  if (!event) return { door: null, between: false };
+  if (stages.some((s) => s.closedAt === null && withResult.has(s.id))) {
+    return { door: { why: "cards", says: SIGN_OFF_CARDS_IN_REFUSAL }, between: false };
+  }
+
+  // A casual round puts nothing up for review (`reviewsScores`), so nothing in one waits on a signature.
+  if (reviewsScores(event.shape)) {
+    const autoConfirm = allowsAutoConfirm(cleanSettings(event));
+    const [matches, cards, field] = await Promise.all([
+      prisma.match.findMany({ where: { eventId, scoreStatus: "pending" }, select: { holes: true, forfeitedBy: true, scoreStatus: true, scoredAt: true } }),
+      prisma.scorecard.findMany({ where: { eventId }, select: { playerId: true, status: true, strokes: true } }),
+      prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } }),
+    ]);
+    const inField = new Set(field.map((p) => p.id));
+    const waitingMatches = matches.filter((m) => storedMatchIsOver(m) && effectiveScoreStatus(m, autoConfirm) === "pending").length;
+    const waitingCards = cardsNotFinal(cards.filter((c) => inField.has(c.playerId)), !autoConfirm).pending.length;
+    const waiting = waitingMatches + waitingCards;
+    if (waiting > 0) return { door: { why: "waiting", says: signOffWaitingRefusal(waiting) }, between: false };
+  }
+  return { door: null, between: withResult.size > 0 };
+}
+
+/** The refusal in a sentence, or null while it may change. */
+export async function signOffSettingsRefusal(eventId: string): Promise<string | null> {
+  return (await signOffSettingsState(eventId)).door?.says ?? null;
 }
 
 /**

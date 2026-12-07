@@ -25,7 +25,7 @@ import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
 import { isMatch } from "@/lib/tournament-shape";
 import { soleVenueCourse } from "@/lib/services/course-resolution";
 import { fieldCapFor } from "@/lib/services/limits";
-import { acrossRoundsRefusal } from "@/lib/services/round-change";
+import { acrossRoundsRefusal, signOffSettingsState } from "@/lib/services/round-change";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { EventScreen } from "@/components/event/EventScreen";
 import { whereOf } from "@/lib/domain/event-where";
@@ -79,7 +79,7 @@ export default async function EventPage({
    * for it buys the other eleven their parallelism on every request that is
    * actually served.
    */
-  const [state, flow, eventTees, params, strandedCount, teesDoor] = await Promise.all([
+  const [state, flow, eventTees, params, strandedCount, teesDoor, signOff] = await Promise.all([
     loadEventState(session.eventId),
     // The rail, as the state machine draws it (PR 3).
     setupRailFor(session.eventId),
@@ -104,6 +104,11 @@ export default async function EventPage({
      * refused at Save (round G594-1, 10 Nov).
      */
     acrossRoundsRefusal(session.eventId, { kind: "field-tees" }),
+    /**
+     * Whether who signs off a result may change now, and if not why — the very reader `saveTournamentSettings` refuses with
+     * (`signOffSettingsState`), so the two controls are drawn shut with the reason rather than offered and then refused.
+     */
+    signOffSettingsState(session.eventId),
   ]);
   if (!state) redirect("/");
   const e = state.event;
@@ -457,6 +462,8 @@ export default async function EventPage({
           }))}
           defaultTeeId={e.defaultTeeId}
           teesDoor={teesDoor}
+          signOffDoor={signOff.door}
+          signOffBetween={signOff.between}
           howInHere={!shown.has("players")}
           shareHere={!shown.has("home")}
           teesHere={!shown.has("event")}

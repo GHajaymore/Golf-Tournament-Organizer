@@ -18,7 +18,10 @@ import {
   ATTEST_BY,
   ATTEST_BY_LABEL,
   ATTEST_BY_HELP,
+  SIGN_OFF_FIXED_NOTE,
+  SIGN_OFF_NEXT_CARD_NOTE,
   usesAccessCodes,
+  type SignOffDoor,
   type TournamentSettings,
 } from "@/lib/tournament-settings";
 import { Icon } from "./Icon";
@@ -77,6 +80,14 @@ interface Props {
    */
   teesDoor?: string | null;
   /**
+   * Tournament mode only — why who signs off a result cannot change now, or null: the very reader
+   * `saveTournamentSettings` refuses with (`signOffSettingsState`): a round has cards in it, results wait, or the
+   * tournament is completed. Both controls are drawn shut with it, never offered and then refused.
+   */
+  signOffDoor?: SignOffDoor | null;
+  /** Tournament mode only — the change is allowed and earlier rounds have cards: it applies from the next card. */
+  signOffBetween?: boolean;
+  /**
    * WHERE EACH LIFTED BLOCK IS DRAWN (R3-1). REQUIRED, never defaulted: a block that leaves this
    * card for a redesigned room is drawn there and not here, by ONE boolean per block, set from
    * `screensShownFor` by the page. While the redesign switch is off every one is true and nothing
@@ -100,6 +111,8 @@ export function PlaySettings({
   tees = [],
   defaultTeeId = null,
   teesDoor = null,
+  signOffDoor = null,
+  signOffBetween = false,
   howInHere,
   shareHere,
   teesHere,
@@ -148,6 +161,8 @@ export function PlaySettings({
   };
 
   const codesOn = usesAccessCodes(form);
+  // Shut means shut for everybody who could press it; a tournament only (the club's house defaults have no round to be in).
+  const signOffShut = isTournament && !!signOffDoor;
 
   return (
     // The tournament's own settings are locked in an archived tournament; the club's house
@@ -265,13 +280,21 @@ export function PlaySettings({
         blurb="Before a score counts on the board."
       />
 
+      {/* WHY BOTH CONTROLS ARE SHUT, under the heading, before anybody presses: the one reader Save is refused with
+          (`signOffSettingsState`), so a control is never offered and then refused (round-change.ts). Said to whoever may edit. */}
+      {canEdit && signOffDoor && (
+        <p data-testid="sign-off-door" className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
+          <Icon name="lock-simple" /> {signOffDoor.why === "cards" ? SIGN_OFF_FIXED_NOTE : signOffDoor.says}
+        </p>
+      )}
+
       <Choice
         label=""
         value={form.scoreApproval}
         options={SCORE_APPROVAL}
         labels={SCORE_APPROVAL_LABEL}
         help={SCORE_APPROVAL_HELP}
-        disabled={!canEdit || pending}
+        disabled={!canEdit || pending || signOffShut}
         onChange={(v) => set("scoreApproval", v)}
       />
 
@@ -286,9 +309,16 @@ export function PlaySettings({
           options={ATTEST_BY}
           labels={ATTEST_BY_LABEL}
           help={ATTEST_BY_HELP}
-          disabled={!canEdit || pending}
+          disabled={!canEdit || pending || signOffShut}
           onChange={(v) => set("attestBy", v)}
         />
+      )}
+
+      {/* Between rounds, once the change is allowed: what it does and does not reach. */}
+      {isTournament && canEdit && signOffBetween && !signOffDoor && (
+        <p data-testid="sign-off-between" className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
+          {SIGN_OFF_NEXT_CARD_NOTE}
+        </p>
       )}
 
       {howInHere && (
