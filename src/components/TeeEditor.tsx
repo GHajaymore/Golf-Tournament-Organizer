@@ -4,7 +4,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { saveTee, deleteTee } from "@/app/actions/courses";
 import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
-import { scoredCardPar, teeParDisagrees } from "@/lib/domain/tee-par";
+import { scoredCardPar, teeCard, teeParDisagrees } from "@/lib/domain/tee-par";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
@@ -16,6 +16,8 @@ export interface TeeRow {
   courseRating: number;
   slopeRating: number;
   par: number;
+  /** The set's OWN card (`Tee.pars`), or null where it inherits the course's. Required: the board reads it. */
+  pars: readonly number[] | null;
   rated: boolean;
 }
 
@@ -77,7 +79,11 @@ export function TeeEditor({
      a screen above Save on a phone (round G247-1, "Slope Rating is between …", 2026-10-21). */
   const [errorFromSave, setErrorFromSave] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const card = cardPars ? { pars: cardPars } : null;
+  // THE BOARD'S OWN COMPOSITION (`cardParOf`, services/handicaps.ts): the set's own card where it has
+  // one (`Tee.pars`), else the course's, else the typed par. The only place this screen works a par.
+  const cardOfSet = (own: readonly number[] | null) => teeCard(own, cardPars);
+  const parOfSet = (t: TeeRow) => scoredCardPar(cardOfSet(t.pars), t);
+  const card = cardOfSet(null);
   // A new set starts at the card's par: the pre-filled 72 on a par-70 or 71 course was the commonest
   // way a tee came to disagree with its card (the Golf Pro's check, GP-1a).
   const startPar = String(scoredCardPar(card, { par: 72 }));
@@ -148,8 +154,9 @@ export function TeeEditor({
   const previewRating = figureOr(readDecimal(draft.courseRating), 0);
   const typedPar = figureOr(readWhole(draft.par), 72);
   // The preview prices off the par the round will: the card's, where the course has one.
-  const previewPar = scoredCardPar(card, { par: typedPar });
-  const parDisagrees = readWhole(draft.par).kind !== "unreadable" && teeParDisagrees({ par: typedPar }, card);
+  const draftCard = cardOfSet(tees.find((t) => t.id === editing)?.pars ?? null);
+  const previewPar = scoredCardPar(draftCard, { par: typedPar });
+  const parDisagrees = readWhole(draft.par).kind !== "unreadable" && teeParDisagrees({ par: typedPar }, draftCard);
   const preview =
     previewSlope > 0
       ? courseHandicap(14, { slopeRating: previewSlope, courseRating: previewRating, par: previewPar })
@@ -284,7 +291,8 @@ export function TeeEditor({
                       ? courseHandicap(14, {
                           slopeRating: t.slopeRating,
                           courseRating: t.courseRating,
-                          par: t.par,
+                          // The par of the CARD, as the board works it (`scoredCardPar`), not the typed box.
+                          par: parOfSet(t),
                         })
                       : "14"}
                   </td>
@@ -354,6 +362,16 @@ export function TeeEditor({
           </table>
         </div>
       )}
+
+      {/* Where a set's typed par is not the card's, the column above shows the CARD's figure, and says so. */}
+      {tees
+        .filter((t) => teeParDisagrees(t, cardOfSet(t.pars)))
+        .map((t) => (
+          <p key={t.id} className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+            {t.name}: {t.pars && teeCard(t.pars, null) ? "its own card" : "the course card"} adds to {parOfSet(t)}; the
+            par box says {t.par}. &ldquo;14.0 plays&rdquo; uses {parOfSet(t)}, as the board does.
+          </p>
+        ))}
 
       {unrated.length > 0 && (
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
@@ -443,7 +461,7 @@ export function TeeEditor({
               card either way (GP-1a). Words drafted for the UX Writer. */}
           {parDisagrees && (
             <p id={`${uid}-par-card`} className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-              This course&rsquo;s card adds up to par {previewPar}. Strokes are worked out from {previewPar}, the
+              The card adds up to par {previewPar}. Strokes are worked out from {previewPar}, the
               par every card is scored against.
             </p>
           )}
@@ -505,7 +523,8 @@ export function PlaysExplainer() {
   return (
     <MoreInfo short={<><b>14.0 plays</b>: what a 14.0 index gets off each set.</>} style={{ marginTop: 10 }}>
       <b>14.0 plays</b> is the course handicap a 14.0 index gets off each set — worked out from
-      that set&rsquo;s rating, slope and par. It is what the difference between two sets of tees
+      that set&rsquo;s rating, slope and par, the par being the course card&rsquo;s, the one the board
+      uses (the Par box is only a fallback for a course with no card). It is what the difference between two sets of tees
       actually costs a player.
     </MoreInfo>
   );
