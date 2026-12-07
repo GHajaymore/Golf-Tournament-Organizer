@@ -241,6 +241,7 @@ export function PlayerCard({
       played: fig.played,
       toPar: fig.gross - fig.parThru,
       net: fig.net,
+      netKnown: fig.netKnown,
       received: fig.received,
       points: cw.points,
       netWhy: cw.net,
@@ -803,7 +804,7 @@ export function PlayerCard({
             {knownCourse && shotsPerHole.length > 0 && (
               <Stat
                 label="Net"
-                value={summary.played === 0 ? "–" : String(summary.net)}
+                value={summary.played === 0 || !summary.netKnown ? "–" : String(summary.net)}
                 hint={`Playing handicap ${playingHandicap}`}
                 working={summary.netWhy}
               />
