@@ -343,12 +343,14 @@ describe("frozen at the scratch figure by the round's first card: still named, a
   });
 
   /**
-   * A LATE ENTRANT ON TEES OF A HIGHER PAR (Rule 6.2b; re-review R3). Field on par 71 (71.0/113) and the
-   * late entrant on par 72 (72.0/113): the field's lowest par is 71, so he receives 1 stroke for the par,
-   * after the allowance and with none taken of it. By the Rule, not the code: 14 × 95 = 1330 hundredths,
-   * 13.30 → 13; plus 1 → 14. Without the par strokes kept on the row he would play off 13 for ever.
+   * A LATE ENTRANT ON TEES TYPED AT A HIGHER PAR (Rule 6.2b; re-review R3; GP-1a). The field on the yellows
+   * (typed 71) and the late entrant on the reds (typed 72), all on ONE card of 71. Since GP-1a both sets are
+   * worked from the card's 71 (Rule 6.1: the par in the handicap is the par the card is counted against), so
+   * there is no difference in pars for 6.2b to give: the committee's 14 is her course handicap, and by the
+   * Rule, not the code: 14 × 95 = 1330 hundredths, 13.30 → 13, and nothing for the par. Before GP-1a she
+   * was given 14, a stroke too good against the card.
    */
-  it("a late entrant on higher-par tees keeps the difference: 14 at 95% → 13, + 1 for the par → 14", async () => {
+  it("a late entrant on tees typed at a higher par plays off the card's par: 14 at 95% → 13, and nothing for the par", async () => {
     const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 4];
     const course = await prisma.course.create({
       data: { organizationId: orgId, name: `${TAG} two pars`, pars: JSON.stringify(PARS), yards: JSON.stringify(new Array(18).fill(400)), strokeIndex: JSON.stringify(PARS.map((_, i) => i + 1)) },
@@ -366,14 +368,14 @@ describe("frozen at the scratch figure by the round's first card: still named, a
     });
     const listed = await playersNeedingFigure(t.eventId);
     expect(listed.map((r) => [r.players.map((p) => p.id), r.scratch.map((p) => p.id)]), "a card is in: a correction, not a Give").toEqual([[[], [late.id]]]);
-    expect((await roundHandicapsFor(t.eventId, t.stages[0])).find((v) => v.playerId === late.id)?.parStrokes, "the field gives her 1 for the par").toBe(1);
+    expect((await roundHandicapsFor(t.eventId, t.stages[0])).find((v) => v.playerId === late.id)?.parStrokes, "one card: nothing for the par").toBe(0);
 
     await as("admin", t.eventId);
     expect(await correctRoundStrokes(t.stages[0], late.id, 14, "Late entry, card shown")).toEqual({ ok: true });
     const row = await prisma.roundHandicap.findUniqueOrThrow({ where: { stageId_playerId: { stageId: t.stages[0], playerId: late.id } } });
-    expect([row.frozen, row.frozenParStrokes]).toEqual([14, 1]);
+    expect([row.frozen, row.frozenParStrokes]).toEqual([14, 0]);
     const v = (await roundHandicapsFor(t.eventId, t.stages[0])).find((x) => x.playerId === late.id)!;
-    expect([v.handicap, v.allowance, v.parStrokes, v.playing]).toEqual([14, 95, 1, 14]);
+    expect([v.handicap, v.allowance, v.parStrokes, v.playing]).toEqual([14, 95, 0, 13]);
   });
 
   it("is refused once results are released", async () => {

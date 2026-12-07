@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { defaultTeeFor, type TeeLike } from "@/lib/domain/venue";
 import { roundPlayingHandicap, NO_PAR_STROKES } from "@/lib/domain/handicap";
-import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/handicaps";
+import { teeForPlay, teeViewsOf, roundCourseHandicaps, type TeeWithCard } from "@/lib/services/handicaps";
 
 /**
  * WA-3: NETS WORKED OFF ONE TEE WHILE EVERY SCREEN NAMED ANOTHER.
@@ -98,8 +98,10 @@ describe("the default tee, with no tournament tee chosen (WA-3)", () => {
   it("prices the printed strokes (from views) and the board (from raw rows) off the same set, to the Rule", () => {
     const players = INDEXES.map((h, i) => ({ id: `p${i}`, handicap: h / 10, teeId: null, gender: null }));
     const priced = (tees: TeeLike[]) => {
+      // The card each set is worked from (GP-1a): none is entered here, so the typed par stands in every shape.
+      const withCard: TeeWithCard[] = tees.map((t) => ({ ...t, pars: [] as readonly number[], course: { pars: "[]" } }));
       const m = roundCourseHandicaps({
-        tees,
+        tees: withCard,
         players,
         field: players,
         flightTeeOf: new Map(),

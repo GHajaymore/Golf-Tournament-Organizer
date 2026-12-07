@@ -18,6 +18,7 @@ import {
 import { parseHoleArray } from "../courses";
 import { formationReadsHandicap } from "../domain/grouping";
 import { defaultTeeFor, type TeeLike } from "../domain/venue";
+import { scoredCardPar, teeCard, frozenParWords } from "../domain/tee-par";
 
 /**
  * Turning a roster of Handicap Indexes into the strokes each player receives
@@ -43,16 +44,42 @@ export interface PlayerHandicap {
   detail: string;
 }
 
+/**
+ * A SET OF TEES WITH ITS COURSE'S CARD: what every builder of a rating takes.
+ *
+ * The card is required so the compiler finds every loader. A rating built without it would read the
+ * typed `Tee.par` again, and the Course Handicap would be worked from one par while the card is
+ * counted against another (the GP-1a ruling; `scoredCardPar`). A loader selects it with `TEE_CARD`.
+ */
+export type TeeWithCard = TeeLike & { pars: string | readonly number[]; course: { pars: string } };
+/** `include: TEE_CARD` on a `prisma.tee` read, so the row carries its course's card. */
+export const TEE_CARD = { course: { select: { pars: true } } } as const;
+
+/**
+ * The par these tees' Course Handicap is worked from: THE CARD'S (`scoredCardPar`), the set's own
+ * card where it has one, else the course's (`teeCard`), the typed `Tee.par` only where neither is usable. A nine halves it in `nineHoleTee`, as it
+ * halves the Course Rating: the app holds no nine-hole ratings, so a nine is CR / 2, the 18-hole
+ * slope and the card's par / 2 (the Golf Pro's follow-up (a); a par-71 card gives 35.5).
+ *
+ * Rounds whose handicaps were FROZEN before this change keep what they were frozen with: the
+ * Golf Pro's follow-up (b), nothing re-scores them. `frozenParNotice` tells the committee.
+ */
+export function cardParOf(tee: { par: number; pars: string | readonly number[]; course: { pars: string } }): number {
+  // The set's own card first (`Tee.pars`, a JSON string on a row, already resolved on a `TeeView`), then the course's.
+  const own = typeof tee.pars === "string" ? parseHoleArray(tee.pars) : tee.pars;
+  return scoredCardPar(teeCard(own, parseHoleArray(tee.course.pars)), tee);
+}
+
 /** The tees for a round, with the holes actually being played accounted for. */
 export function teeRatingFor(
-  tee: { courseRating: number; slopeRating: number; par: number } | null,
+  tee: { courseRating: number; slopeRating: number; par: number; pars: string; course: { pars: string } } | null,
   holes: number,
 ): TeeRating | null {
   if (!tee) return null;
   const full: TeeRating = {
     courseRating: tee.courseRating,
     slopeRating: tee.slopeRating,
-    par: tee.par,
+    par: cardParOf(tee),
   };
   return holes === 9 ? nineHoleTee(full) : full;
 }
@@ -84,6 +111,7 @@ export async function handicapsForRound(
       // This club's tees only. An unscoped read let a player's teeId resolve
       // to another organization's rating, quietly changing their handicap.
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
   ]);
@@ -307,9 +335,13 @@ export function teeForPlay(
  * priced correctly, which is what made it invisible.
  *
  * One function, so a seventh caller cannot omit it by not knowing.
+ *
+ * AND THE PAR IS THE CARD'S (`cardParOf`): the par the holes are counted against, so the Course
+ * Handicap, the strokes for tees of a higher par (Rule 6.2b) and the net all read one figure. With one
+ * card per round every set on the course carries the same par, so 6.2b gives nothing by itself.
  */
 export function teeRatingsOf(
-  tees: readonly TeeLike[],
+  tees: readonly TeeWithCard[],
 ): Map<string, TeeRating & { courseId: string; gender: string | null }> {
   return new Map(
     tees.map((t) => [
@@ -317,7 +349,7 @@ export function teeRatingsOf(
       {
         courseRating: t.courseRating,
         slopeRating: t.slopeRating,
-        par: t.par,
+        par: cardParOf(t),
         courseId: t.courseId,
         // Whose card the set is rated for: the ladies' default reads it (`ladiesTeeOn`).
         gender: t.gender ?? null,
@@ -360,8 +392,8 @@ export type FieldPlayer = Omit<IndexHolder, "flightTeeId" | "gender"> & { gender
 export const FIELD_PLAYER = { id: true, handicap: true, handicapType: true, teeId: true, gender: true } as const;
 
 export function roundCourseHandicaps(args: {
-  /** This club's tees, whole rows — `teeForPlay`'s fallback sorts on name and rating. */
-  tees: TeeLike[];
+  /** This club's tees, whole rows — `teeForPlay`'s fallback sorts on name and rating — WITH their card (`TEE_CARD`). */
+  tees: TeeWithCard[];
   /**
    * The field, without `flightTeeId`: this resolves that from `flightTeeOf`.
    * WITH `gender`, required: a woman with no set of her own and none from her
@@ -523,6 +555,11 @@ export interface TeeView {
   /** The set's place in the course's order: the default tee is the first by it (WA-3). */
   position: number;
   rated: boolean;
+  /**
+   * The course's card as stored, so a view can be priced like a row (`TeeWithCard`): the Course
+   * Handicap is worked from the par of the card the holes are scored on (`cardParOf`).
+   */
+  course: { pars: string };
   /** Per-hole data, falling back to the course's own where the tee has none. */
   pars: number[];
   yards: number[];
@@ -655,6 +692,7 @@ export function teeViewsOf(c: {
       par: t.par,
       position: t.position,
       rated: isRated(t),
+      course: { pars: c.pars },
       pars: pars.length ? pars : coursePars,
       yards: yards.length ? yards : courseYards,
       strokeIndex: si.length ? si : courseSi,
@@ -726,6 +764,32 @@ export async function unratedWarning(
   const unrated = tees.filter((t) => !t.rated);
   if (unrated.length === 0) return null;
   return `${unrated.map((t) => t.name).join(", ")} ${unrated.length === 1 ? "has" : "have"} no Course Rating or Slope, so players off ${unrated.length === 1 ? "it" : "them"} are scored on their raw index. That understates strokes on a hard course and overstates them on an easy one.`;
+}
+
+/**
+ * ROUNDS FROZEN OFF THE TYPED TEE PAR, said to the committee and never re-scored (GP-1a; the Golf Pro's
+ * follow-up (b)). A round whose handicaps were frozen by the old code (`frozenPar` null: the column records the card par a freeze worked from) was priced off `Tee.par`;
+ * where that is not what the course's card adds up to, the strokes its field played off differ from
+ * what the card's par gives today. The freeze is what they played off, so it stands; this only says so.
+ * Rounds not yet frozen take the card's par by themselves. Read-only: nothing below writes.
+ */
+export async function frozenParNotice(eventId: string): Promise<string | null> {
+  const frozen = await prisma.roundHandicap.findMany({
+    // A committee's own figure is a whole number it chose, not worked from any par: left out.
+    where: { eventId, frozen: { not: null }, frozenPar: null, override: null },
+    select: { stageId: true },
+    distinct: ["stageId"],
+  });
+  if (frozen.length === 0) return null;
+  const [stages, event, tees] = await Promise.all([
+    prisma.stage.findMany({ where: { id: { in: frozen.map((f) => f.stageId) } }, select: { courseId: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { courseId: true } }),
+    teesForEvent(eventId),
+  ]);
+  // The courses those rounds were played on; a round naming none was played on the tournament's.
+  const courses = new Set(stages.map((s) => s.courseId ?? event?.courseId ?? null));
+  const played = courses.has(null) ? tees : tees.filter((t) => courses.has(t.courseId));
+  return frozenParWords(played.map((t) => ({ name: t.name, storedPar: t.par, cardPar: cardParOf(t) })));
 }
 
 /**
