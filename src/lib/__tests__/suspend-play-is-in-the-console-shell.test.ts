@@ -99,9 +99,11 @@ describe("one mount: the console's shell", () => {
   it("the shell hands it the machine's step — the one its chip shows — and the viewer's role", () => {
     const shell = readSource("src/app/(app)/layout.tsx");
     const mount = shell.match(/<ConsolePlayStatus[^>]*\/>/)?.[0] ?? "";
-    expect(mount).toMatch(/step=\{told\?\.status\.step \?\? null\}/);
+    // S2: the phase is eventNext's (playStepFor), so Upcoming is never offered Suspend play (A6).
+    expect(mount).toMatch(/step=\{playStep\}/);
+    expect(shell).toMatch(/const playStep = playStepFor\(next\)/);
+    expect(shell).toMatch(/eventNextFor\(event\.id, roundState\.today\)/);
     expect(mount).toMatch(/viewRole=\{session\.viewRole\}/);
-    expect(shell, "the chip and the control read different steps").toMatch(/step: told\.status\.step/);
   });
 
   it("framed: never on paper, kept in view (sticky under the phone's top bar), kept the server's", () => {

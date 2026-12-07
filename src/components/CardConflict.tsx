@@ -36,7 +36,12 @@ import { holeNumber } from "@/lib/domain/hole-number";
  * destructive one are swapped between the two, so the wording, the order and
  * the footnote all have to swap with them.
  */
-export type CardConflictKind = "conflict" | "recovered";
+/**
+ * A third situation (6 Dec 2026): "opened" — the console's entry screen, where
+ * the card was open on a desk while somebody saved a hole on a phone. Nothing
+ * was offline, so the words do not say it was; the choice is the same.
+ */
+export type CardConflictKind = "conflict" | "recovered" | "opened";
 
 export function CardConflict({
   mine,
@@ -68,6 +73,7 @@ export function CardConflict({
   );
 
   const recovered = kind === "recovered";
+  const opened = kind === "opened";
 
   /**
    * Every word that differs between the two situations, in one place.
@@ -76,6 +82,19 @@ export function CardConflict({
    * situation later cannot half-describe it — which is the failure this whole
    * prop exists to fix.
    */
+  /** The console's own situation (6 Dec 2026): the card was open on a desk, nothing was offline. */
+  const openedCopy = {
+        title: "This card changed while you had it open",
+        body: "Somebody else — a player on their phone, or another scorer — saved this card after you opened it. Your changes are still here and nothing was overwritten. Pick which card is right; only one of you was standing on",
+        mineLabel: "Mine",
+        theirsLabel: "Theirs",
+        keepLabel: "Keep mine",
+        takeLabel: "Use theirs",
+        footnote:
+          "Keeping yours replaces their version. If you are not sure, use theirs and ask the player what they had — a card is a statement under Rule 3.3b, not a race.",
+        aria: "This card was changed somewhere else",
+  };
+
   const copy = recovered
     ? {
         title: "Holes on this phone that were never sent",
@@ -93,6 +112,8 @@ export function CardConflict({
           "Discarding cannot be undone — this phone holds the only copy of these holes. If you are not sure, send them and tell the committee.",
         aria: "Holes on this phone were never sent",
       }
+    : opened
+    ? openedCopy
     : {
         title: "This card changed while you were out of signal",
         body: "Somebody else — usually the committee — edited this card while your phone was offline. Your holes are still here and nothing has been sent. Pick which card is right; only one of you was standing on",

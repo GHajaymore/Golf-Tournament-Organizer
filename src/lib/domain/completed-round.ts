@@ -7,7 +7,8 @@ import { holesPlayed } from "./handicap";
  * COMPLETED, on a board of STROKES. The one answer; the leaderboard's sink
  * (`missedClosedRoundId` in `services/tournament.ts`) and the week sheet's
  * "This week" (`services/week-view.ts`) both ask it, so the two screens that
- * place a field cannot disagree about a short card.
+ * place a field cannot disagree about a short card; and so does the question
+ * before placing a player on Entries (`closedRoundsNotReturned`, B161 F-h).
  *
  * INDIVIDUAL STROKE PLAY, on the ordinary board: every hole of the round. A
  * player must hole out at every hole (Rule 3.3c) and the score is the total of

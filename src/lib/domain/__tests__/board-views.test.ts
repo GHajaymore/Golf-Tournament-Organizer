@@ -15,7 +15,7 @@ function factsOf(types: string[], answered: { week?: boolean; cup?: boolean; vie
     stages: types.map((type) => ({ type })),
     // The round the board shows is, unless a test picks another, the first.
     viewedStageType: answered.viewed ?? types[0],
-    weekReady: f.isLeague && (answered.week ?? true),
+    weekReady: f.hasWeeks && (answered.week ?? true),
     cupReady: f.hasCup && (answered.cup ?? true),
   });
 }
@@ -115,8 +115,8 @@ describe("a league's week", () => {
 
   it("one weekly round is a medal and has no week", () => {
     expect(boardViews(factsOf(["Stroke Play Round"]))).toEqual(["board"]);
-    expect(navFlagsOf(["Stroke Play Round"]).isLeague).toBe(false);
-    expect(navFlagsOf(["Stroke Play Round", "Round Robin"]).isLeague).toBe(true);
+    expect(navFlagsOf(["Stroke Play Round"]).hasWeeks).toBe(false);
+    expect(navFlagsOf(["Stroke Play Round", "Round Robin"]).hasWeeks).toBe(true);
   });
 });
 
@@ -135,10 +135,10 @@ describe("a cup that cannot be scored yet, and a cup with a knockout", () => {
 
 describe("the one place that asks the menu's three questions", () => {
   it("is the menu's own: a knockout type, a cup session, more than one weekly round", () => {
-    expect(navFlagsOf([])).toEqual({ hasKnockout: false, hasCup: false, isLeague: false });
-    expect(navFlagsOf(["Bracket Stage"])).toEqual({ hasKnockout: true, hasCup: false, isLeague: false });
-    expect(navFlagsOf(["Team Session"])).toEqual({ hasKnockout: false, hasCup: true, isLeague: false });
-    expect(navFlagsOf(["Round Robin", "Stroke Play Round"])).toEqual({ hasKnockout: false, hasCup: false, isLeague: true });
+    expect(navFlagsOf([])).toEqual({ hasKnockout: false, hasCup: false, hasWeeks: false });
+    expect(navFlagsOf(["Bracket Stage"])).toEqual({ hasKnockout: true, hasCup: false, hasWeeks: false });
+    expect(navFlagsOf(["Team Session"])).toEqual({ hasKnockout: false, hasCup: true, hasWeeks: false });
+    expect(navFlagsOf(["Round Robin", "Stroke Play Round"])).toEqual({ hasKnockout: false, hasCup: false, hasWeeks: true });
   });
 });
 

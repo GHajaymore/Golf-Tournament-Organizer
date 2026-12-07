@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { BracketClient } from "@/components/BracketClient";
 import { QualificationPanel } from "@/components/QualificationPanel";
 import { byeLine } from "@/lib/domain/bracket";

@@ -68,7 +68,7 @@ export const NOT_A_DOOR: Record<string, string> = {
   // own data
   deleteEvent: "own data",
   // reads
-  enterTournament: "reads", switchEvent: "reads", setPreviewAction: "reads",
+  enterTournament: "reads", openTournament: "reads (only hands to enterTournament; opening an archive to look at it is allowed, and it writes nothing)", switchEvent: "reads", setPreviewAction: "reads",
   claimPlayerSlot: "reads", claimPlayerSlotForm: "reads", leavePlay: "reads", currentPlayStatus: "reads", readThread: "reads",
   markThreadRead: "reads", previewSmsBroadcast: "reads", draftMessage: "reads",
 };

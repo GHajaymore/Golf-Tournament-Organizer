@@ -136,8 +136,8 @@ test.describe("@redesign the report's settings, reached from Results", () => {
       await results.open();
       await expect(results.releaseCard()).toBeVisible();
       // The report is the screen's own link, whichever words it carries for the tournament's state.
-      await page.locator('main a[href="/reports/final"]').first().click();
-      await page.waitForURL(/\/reports\/final$/);
+      await page.locator('main a[href^="/reports/final"]').first().click();
+      await page.waitForURL(/\/reports\/final(\?.*)?$/);
       const line = page.locator("[data-report-settings-line]");
       await page.getByRole("button", { name: "Change" }).click();
       await pressRadio(page.getByRole("radio", { name: "Players in this tournament" }));

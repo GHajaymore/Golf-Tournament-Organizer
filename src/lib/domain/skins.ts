@@ -49,17 +49,31 @@ import { holeStrokesReceived , allocationHoles } from "./stroke";
  *
  * A hole nobody has completed is not scored and does not carry: it hasn't
  * happened yet. Only a genuine tie carries.
+ *
+ * `settled: true` is for a round that is CLOSED (the committee closed it, or
+ * the event completed). A blank is then no score, not "not yet": a player who
+ * picked up or made no return can neither win a hole nor halve it, so the
+ * skin goes to the low score among the players who HOLE OUT, and a lone
+ * finisher takes it with the carry. A hole nobody holed out carries, as a tie
+ * does; blank holes after the last one anybody played were never played and
+ * are left out. Never pass it for a live round: there a blank is "not yet".
  */
 export function playSkins(
   players: SkinsPlayer[],
   holeCount: number,
-  opts: { net: boolean; strokeIndex?: number[] } = { net: false },
+  opts: { net: boolean; strokeIndex?: number[]; settled?: boolean } = { net: false },
 ): SkinsOutcome {
   const results: SkinResult[] = [];
   const skinsBy = new Map<string, SkinsStanding>();
   for (const p of players) skinsBy.set(p.playerId, { playerId: p.playerId, skins: 0, holesWon: [] });
 
   let carry = 0;
+  const settled = opts.settled === true;
+  // The last hole anybody returned: past it, a settled round's blanks were never played.
+  let lastPlayed = -1;
+  for (let h = 0; h < holeCount; h += 1) {
+    if (players.some((p) => p.strokes[h] != null && Number.isFinite(p.strokes[h]))) lastPlayed = h;
+  }
 
   for (let h = 0; h < holeCount; h += 1) {
     const scores = players
@@ -74,8 +88,16 @@ export function playSkins(
       })
       .filter((s): s is { playerId: string; score: number } => s !== null);
 
-    // Fewer than two scores is not a contest — the hole is still in progress.
-    if (scores.length < 2) continue;
+    // Live: fewer than two scores is not a contest, the hole is still in progress.
+    // Settled: every blank is a pick-up, so one finisher is a contest and wins it.
+    if (settled) {
+      if (scores.length === 0) {
+        if (h > lastPlayed) continue;
+        results.push({ hole: h + 1, playerId: null, value: carry + 1, score: null, carried: true });
+        carry += 1;
+        continue;
+      }
+    } else if (scores.length < 2) continue;
 
     const best = Math.min(...scores.map((s) => s.score));
     const winners = scores.filter((s) => s.score === best);
@@ -99,4 +121,18 @@ export function playSkins(
   );
 
   return { holes: results, standings, unclaimed: carry };
+}
+
+/**
+ * IS THE ROUND CLOSED, for skins: the committee closed it (`Stage.closedAt`) or
+ * the event completed. The ONE answer the pot (`skinsPotFor`) and the live
+ * board (`skinsBoard`) both ask, so they say the same thing about a blank
+ * hole and a third reader cannot forget it. Closed: pass `settled: true` to
+ * `playSkins`. Open: a blank is "not yet" and the pot stays provisional.
+ */
+export function skinsRoundClosed(
+  stage: { closedAt: Date | string | null },
+  event: { status: string },
+): boolean {
+  return stage.closedAt != null || event.status === "completed";
 }

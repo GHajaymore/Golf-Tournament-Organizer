@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { switchEvent } from "@/app/actions/tournament";
 import type { TournamentClash } from "@/lib/services/tournament-clash";
 import { Icon } from "./Icon";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
  * "You're already playing one of these today."
@@ -35,12 +36,14 @@ export function TournamentClashNotice({
   group?: string;
 }) {
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   const [pending, startTransition] = useTransition();
 
   const go = (to: string) =>
     startTransition(async () => {
       await switchEvent(clash.eventId);
-      router.push(to);
+      router.push(keep(to));
     });
 
   return (

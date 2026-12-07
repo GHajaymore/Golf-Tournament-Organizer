@@ -8,12 +8,12 @@ const TEAM_SESSION_TYPE: StageTypeKey = "Team Session";
  * league. `stageTypes` are the event's rounds' types. (`(app)/layout.tsx` and the dashboard each ask the same three inline
  * today; they should adopt this in their next change, and nothing here edits them.)
  */
-export function navFlagsOf(stageTypes: readonly string[]): { hasKnockout: boolean; hasCup: boolean; isLeague: boolean } {
+export function navFlagsOf(stageTypes: readonly string[]): { hasKnockout: boolean; hasCup: boolean; hasWeeks: boolean } {
   return {
     hasKnockout: stageTypes.some((t) => (KNOCKOUT_STAGE_TYPES as readonly string[]).includes(t)),
     hasCup: stageTypes.some((t) => t === TEAM_SESSION_TYPE),
     // "This week" earns a slot once there is more than one round to be a week OF: one round is a medal.
-    isLeague: stageTypes.filter((t) => (WEEKLY_ROUND_TYPES as readonly string[]).includes(t)).length > 1,
+    hasWeeks: stageTypes.filter((t) => (WEEKLY_ROUND_TYPES as readonly string[]).includes(t)).length > 1,
   };
 }
 
@@ -32,7 +32,7 @@ export interface BoardViewFacts {
   /** The round the board is showing (`?round=` or its own) is a knockout round: a picked stroke round of a straight knockout shows its table. */
   viewedRoundIsKnockout: boolean;
   hasCup: boolean;
-  isLeague: boolean;
+  hasWeeks: boolean;
   /** `weekViewFor` answered: there is a week to show. */
   weekReady: boolean;
   /** `cupBoard` answered ok: two teams and at least one session. */

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { LeaderboardTable, type StandingRow } from "./LeaderboardTable";
 import { placesWithin } from "@/lib/domain/flight-places";
 
