@@ -122,6 +122,8 @@ describe("B2: a net four-ball with a returned hole the strokes cannot be placed 
     const rows = await teamStandings(eventId, netStage, "Four-Ball", PARS, SI_ONE_BLANK, "net");
     const byName = Object.fromEntries(rows.map((r) => [short(r.name), r]));
     expect(byName.Ants.netKnown).toBe(false);
+    // Ants' two balls made 4 and 6 on the 16th, so who counted there is unknown, and so is the gross over all 18.
+    expect(byName.Ants.grossKnown).toBe(false);
     expect(byName.Bees.netKnown).toBe(true);
     expect(rows.map((r) => short(r.name))).toEqual(["Bees", "Ants"]);
     expect(byName.Bees.place).toBe(1);

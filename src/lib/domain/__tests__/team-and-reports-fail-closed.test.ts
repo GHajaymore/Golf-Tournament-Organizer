@@ -120,7 +120,8 @@ describe("a four-ball, one hole past the card (nine entries, ten holes returned)
   it("on a net round the tenth hole cannot choose a best ball, so it is not scored", () => {
     const c = aggregateTeamCard([m("ann", 20), m("bob", 0)], PARS, SI, 100, 1, "net");
     expect(c.holes).toHaveLength(10);
-    expect(c.holes[9]).toEqual({ net: null, gross: null, playerId: "", points: 0 });
+    // Both balls made 5 there, so whichever counted the side's gross on the hole is 5: the gross needs only the scores.
+    expect(c.holes[9]).toEqual({ net: null, gross: 5, playerId: "", points: 0 });
     expect(c.netTotal).toBe(34);
     expect(c.netKnown).toBe(false);
     expect(c.parKnown).toBe(false);
@@ -129,8 +130,9 @@ describe("a four-ball, one hole past the card (nine entries, ten holes returned)
     expect(c.pointsTotal).toBe(3 + 3 + 7 * 2);
     expect(c.played).toBe(10);
     // Gross counted on the nine holes with a par: 9 x 5 = 45 against par 36.
-    expect(c.grossTotal).toBe(45);
+    expect(c.grossTotal).toBe(50);
     expect(c.toPar).toBe(9);
+    expect(c.grossKnown).toBe(true);
   });
 
   it("on a gross round the tenth hole is chosen on gross, and no par is made up for it", () => {
@@ -151,6 +153,32 @@ describe("a four-ball, one hole past the card (nine entries, ten holes returned)
     expect(c.parKnown).toBe(true);
     expect(c.netKnown).toBe(true);
     expect(c.pointsKnown).toBe(true);
+  });
+});
+
+describe("a gross needs only the scores, and a to-par only the par (a hole with a par and no index)", () => {
+  // Par 4 throughout, index 1..18 with the 16th stored as 0; two balls, both 5 on every hole: 90 gross, par 72.
+  const PARS18 = Array(18).fill(4);
+  const SI_BLANK = Array.from({ length: 18 }, (_, i) => (i === 15 ? 0 : i + 1));
+  const ball = (id: string, ch: number, strokes: number[]): TeamMemberCard => ({ playerId: id, strokes, courseHandicap: ch });
+
+  it("a net four-ball whose 16th has no index still has a gross of 90 and a to-par of +18: 5 x 18 and 90 - 72", () => {
+    const c = aggregateTeamCard([ball("a", 14, Array(18).fill(5)), ball("b", 7, Array(18).fill(5))], PARS18, SI_BLANK, 85, 1, "net");
+    expect(c.grossTotal).toBe(90);
+    expect(c.toPar).toBe(18);
+    expect(c.grossKnown).toBe(true);
+    // The net is what cannot be worked: the strokes on the 16th have nowhere to go.
+    expect(c.netKnown).toBe(false);
+    expect(c.holes[15].net).toBeNull();
+    expect(c.holes[15].gross).toBe(5);
+  });
+
+  it("where the balls scored differently the counted ball is unknown, so is the gross: said, not guessed", () => {
+    const c = aggregateTeamCard([ball("a", 14, Array(18).fill(4)), ball("b", 7, Array(18).fill(6))], PARS18, SI_BLANK, 85, 1, "net");
+    expect(c.grossKnown).toBe(false);
+    expect(c.holes[15].gross).toBeNull();
+    // The 17 holes it can be worked on are a 4 (a's) or a 6 (b's) each: never a total made of the 16th.
+    expect(c.played).toBe(18);
   });
 });
 

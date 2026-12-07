@@ -468,6 +468,8 @@ export interface TeamStanding {
   parKnown?: boolean;
   netKnown?: boolean;
   pointsKnown?: boolean;
+  /** `gross` covers every returned hole; absent is known. */
+  grossKnown?: boolean;
   /**
    * The figure this round is RANKED on is complete: points on a Stableford round, to-par on the others (on a
    * net basis, only with `netKnown`). A side with `ranked` false is never ordered or placed on its partial
@@ -607,6 +609,7 @@ export async function teamStandingsWithCards(
       parKnown: toParKnown,
       netKnown: card.netKnown,
       pointsKnown: card.pointsKnown,
+      grossKnown: card.grossKnown,
       /**
        * THE TO-PAR OF THE FIGURE THIS BOARD IS RANKED ON.
        *

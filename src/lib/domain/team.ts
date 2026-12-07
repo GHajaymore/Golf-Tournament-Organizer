@@ -75,6 +75,11 @@ export interface TeamCard {
    * hole has no par, or no stroke index on a round that gives strokes: that hole scored nothing.
    */
   pointsKnown: boolean;
+  /**
+   * `grossTotal` covers every returned hole. The gross needs only the scores, so it is false only on a net round where
+   * a hole's best ball cannot be chosen (no index) AND the balls made different scores there: which one counted is unknown.
+   */
+  grossKnown: boolean;
 }
 
 /**
@@ -157,6 +162,7 @@ export function aggregateTeamCard(
   let parKnown = true;
   let netKnown = true;
   let pointsKnown = true;
+  let grossKnown = true;
 
   for (let h = 0; h < holeCount; h += 1) {
     const par = holeOnCard(card, h, ring).par;
@@ -201,7 +207,21 @@ export function aggregateTeamCard(
     // is returned but not scored, and the card says so (`netKnown`). A gross round chooses on gross.
     if (basis !== "gross" && candidates.some((c) => c.net === null)) {
       netKnown = false;
-      holes.push({ net: null, gross: null, playerId: "", points: 0 });
+      // Each figure asks only for what it needs: the GROSS needs the scores, and the par needs the par. Who counted
+      // is unknown, so the gross is known only where every ball made the same score (any choice sums alike).
+      const counted = Math.min(candidates.length, Math.max(1, countBest));
+      if (candidates.every((c) => c.gross === candidates[0].gross)) {
+        const held = candidates[0].gross * counted;
+        holes.push({ net: null, gross: held, playerId: "", points: 0 });
+        grossTotal += held;
+        if (par !== null) {
+          parPlayed += par * counted;
+          grossOnPar += held;
+        }
+      } else {
+        grossKnown = false;
+        holes.push({ net: null, gross: null, playerId: "", points: 0 });
+      }
       continue;
     }
 
@@ -243,7 +263,7 @@ export function aggregateTeamCard(
     }
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown };
+  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown };
 }
 
 /**
@@ -396,7 +416,7 @@ export function singleBallTeamCard(
     netKnown = true;
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown };
+  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown: true };
 }
 
 /**

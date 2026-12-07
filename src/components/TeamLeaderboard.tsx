@@ -192,7 +192,7 @@ export function TeamStandingsTable({
                         fontWeight: basis === "gross" ? 600 : 400,
                       }}
                     >
-                      {r.played > 0 ? r.gross : "—"}
+                      {r.played > 0 && r.grossKnown !== false ? r.gross : "—"}
                     </td>
                     {stableford ? (
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
