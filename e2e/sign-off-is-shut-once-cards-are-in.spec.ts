@@ -86,7 +86,8 @@ test("who signs off a result is free before the first card, refused on a stale s
       await centre(staff);
       return staff;
     };
-    const save = () => page.getByRole("button", { name: /^Save settings/ }).first();
+    const card = page.locator("[data-this-tournament]");
+    const save = () => card.getByRole("button", { name: /^Save settings/ });
     const refusal = () => page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: CARDS_IN });
 
     // ── before any card: pressable, nothing said, and stored ──────────────────────────────
@@ -103,7 +104,7 @@ test("who signs off a result is free before the first card, refused on a stale s
     // shows the setting a moment before the action's reply (which carries the redrawn screen) lands; a card put in between is
     // drawn INTO that reply and the screen comes back already shut (first CI run, 7 Dec: "the screen drawn before the card is
     // already shut"). Nothing on this screen polls (`LiveRefresh` is not here), so once Saved shows it stays as drawn.
-    await expect(page.getByRole("button", { name: "Saved", exact: true }), "the first save never read Saved").toBeVisible({ timeout: 20_000 });
+    await expect(card.getByRole("button", { name: "Saved", exact: true }), "the first save never read Saved").toBeVisible({ timeout: 20_000 });
 
     // ── a card comes in while the screen is still as drawn: the press is refused in words, and nothing is stored ──
     // (`LiveRefresh` does not run on this screen, so nothing redraws it; the press is the server's to refuse.)
