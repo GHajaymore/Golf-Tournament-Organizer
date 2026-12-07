@@ -58,6 +58,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   { key: "sunset", name: "Sunset", blurb: "Warm orange, and the original.", hue: 27, saturation: 0.88 },
   { key: "claret", name: "Claret", blurb: "Deep red, after the jug.", hue: 352, saturation: 0.62 },
   { key: "links", name: "Links", blurb: "Cool coastal blue.", hue: 205, saturation: 0.7 },
+  { key: "chakra", name: "Chakra", blurb: "Deep navy, after the wheel at the heart of India's flag.", hue: 228, saturation: 0.62 },
   { key: "heather", name: "Heather", blurb: "Purple, like the rough at Gleneagles.", hue: 280, saturation: 0.45 },
   { key: "bunker", name: "Bunker", blurb: "Soft sand gold.", hue: 42, saturation: 0.72 },
   // THE GREENS SIT ON THE LEAF SIDE OF THE WHEEL (Ajay, 2026-10-10).
@@ -831,6 +832,13 @@ export const THEME_PAIRS: ThemePair[] = [
     blurb: "Sand gold against coastal blue.",
     accentKey: "bunker",
     secondaryKey: "links",
+  },
+  {
+    key: "tiranga",
+    name: "Tiranga",
+    blurb: "Navy and India green; the saffron is TourneyHQ's own flag.",
+    accentKey: "chakra",
+    secondaryKey: "fairway",
   },
 
   /* ── Bold ────────────────────────────────────────────────────────────────

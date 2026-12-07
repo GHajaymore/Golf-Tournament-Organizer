@@ -64,7 +64,7 @@ export interface Plan {
    */
   localMonthly: Record<Exclude<PlanCurrency, "USD">, number>;
   limits: {
-    /** Tournaments that may be active (not completed) at once. null = unlimited. */
+    /** Tournaments that may be active (not completed) at once. null = unlimited. A knockout or league running over weeks is not counted (`runsOverWeeks`). */
     activeEvents: number | null;
     /** Organization staff seats — organizers and assistants. null = unlimited. */
     staffSeats: number | null;
@@ -968,7 +968,7 @@ export function limitRefusal(planName: string, limit: LimitKey, max: number): st
   const plan = `The ${planName} plan`;
   if (limit === "activeEvents") {
     return max === 1
-      ? `${plan} runs one tournament at a time. Complete or delete the one you have to start another, or upgrade to run as many as your season needs.`
+      ? `${plan} runs one tournament at a time (a knockout or a league that runs over weeks does not count). Complete or delete the one you have to start another, or upgrade to run as many as your season needs.`
       : `${plan} runs up to ${max} tournaments at once. Complete or delete one to start another, or upgrade to run more.`;
   }
   if (limit === "staffSeats") {

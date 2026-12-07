@@ -77,7 +77,7 @@ function PlayedCardsQuestion({
   onRescore,
   onCancel,
 }: {
-  scored: { cards: number; events: string[] } | null;
+  scored: { cards: number; events: string[]; cannotKeep?: boolean } | null;
   pending: boolean;
   onKeep: () => void;
   onRescore: () => void;
@@ -105,9 +105,16 @@ function PlayedCardsQuestion({
         {scored.events.length > 0 ? scored.events.join(", ") : "the rounds already played"}.
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-        <button type="button" className="btn btn-secondary" disabled={pending} onClick={onKeep}>
-          Keep those results as they were
-        </button>
+        {scored.cannotKeep ? (
+          <div className="text-muted" style={{ flexBasis: "100%" }}>
+            Some of these were played on this course away from the tournament&apos;s own course, so they cannot
+            keep the old card. Re-score them, or add the corrected card as a new course.
+          </div>
+        ) : (
+          <button type="button" className="btn btn-secondary" disabled={pending} onClick={onKeep}>
+            Keep those results as they were
+          </button>
+        )}
         <button type="button" className="btn btn-ghost" disabled={pending} onClick={onRescore}>
           Re-score them on the new card
         </button>
@@ -193,9 +200,9 @@ export function CourseLibrary({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   /** Set when the server says this card already has rounds scored against it. */
-  const [scored, setScored] = useState<{ cards: number; events: string[] } | null>(null);
+  const [scored, setScored] = useState<{ cards: number; events: string[]; cannotKeep?: boolean } | null>(null);
   /** The same question, asked of the directory's card rather than the editor's. */
-  const [sourceScored, setSourceScored] = useState<{ cards: number; events: string[] } | null>(null);
+  const [sourceScored, setSourceScored] = useState<{ cards: number; events: string[]; cannotKeep?: boolean } | null>(null);
   /** The paste box inside the editor, and what the last paste made of it. */
   const [pasteCard, setPasteCard] = useState("");
   const [pasteNote, setPasteNote] = useState("");
@@ -312,7 +319,7 @@ export function CourseLibrary({
         played,
       });
       if (res.needsConfirm) {
-        setScored({ cards: res.cards ?? 0, events: res.events ?? [] });
+        setScored({ cards: res.cards ?? 0, events: res.events ?? [], cannotKeep: res.cannotKeep });
         return;
       }
       setScored(null);
@@ -338,7 +345,7 @@ export function CourseLibrary({
       setError("");
       const res = await applySourceCard(courseId, played ?? "ask");
       if (res.needsConfirm) {
-        setSourceScored({ cards: res.cards ?? 0, events: res.events ?? [] });
+        setSourceScored({ cards: res.cards ?? 0, events: res.events ?? [], cannotKeep: res.cannotKeep });
         return;
       }
       setSourceScored(null);
@@ -603,6 +610,8 @@ export function CourseLibrary({
                       courseId={c.id}
                       tees={c.tees}
                       canEdit={canEdit}
+                      // The card the tees' strokes are worked from (GP-1a): none until the club has one.
+                      cardPars={c.hasCard ? c.pars : null}
                       /* Unfolded for the course somebody was sent here to fix.
                          Arriving on a deep link to find the thing folded away
                          is the disclosure working against the link. */

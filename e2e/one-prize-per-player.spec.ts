@@ -1,10 +1,10 @@
 import { test, expect, type Locator } from "./coverage";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { inViewOnceSettled } from "./refusal-in-view";
 import * as rf from "./rounds-fixture";
+import { playOverEvent } from "./prize-ready-event";
 import { PrizesScreen } from "./console/prizes";
 import { MoneyScreen } from "./console/money";
 import { savedBeforeReload, prizesCard } from "./save-settled";
@@ -31,7 +31,10 @@ test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
  * That is the committee's to tick; the app keeps the rule once it is ticked.
  */
 
-const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8")) as { eventId: string };
+// Their own event, play over (WA-1: an award waits for the result); the shared one is live with a card part-way out.
+let myMark = "";
+let clubOf: rf.Club;
+const data = { eventId: "" };
 const MARK = "zz-oneprize";
 const GROSS = `${MARK} Best gross`;
 const NET = `${MARK} Best net`;
@@ -41,10 +44,18 @@ const sweep = () => prisma.prize.deleteMany({ where: { eventId: data.eventId, ca
 const ruleOff = () => prisma.event.update({ where: { id: data.eventId }, data: { onePrizePerPlayer: false } });
 const line = (category: string) => prisma.prize.findFirst({ where: { eventId: data.eventId, category } });
 
+test.beforeAll(async ({}, testInfo) => {
+  myMark = `zz-oneprize-main-${testInfo.project.name}`;
+  const made = await playOverEvent(myMark);
+  data.eventId = made.event.id;
+  clubOf = made.club;
+});
+
 test.afterAll(async () => {
   try {
     await sweep();
     await ruleOff();
+    await rf.dropClub(myMark);
   } finally {
     await prisma.$disconnect();
   }
@@ -57,7 +68,8 @@ async function gapBetween(a: Locator, b: Locator): Promise<number> {
   return Math.max(0, x!.y - (y!.y + y!.height), y!.y - (x!.y + x!.height));
 }
 
-test("one prize per player: ticked, the net refused to the gross winner beside the press, given to the next, and nearest the pin still theirs", async ({ page }) => {
+test("one prize per player: ticked, the net refused to the gross winner beside the press, given to the next, and nearest the pin still theirs", async ({ page, context, baseURL }) => {
+  await rf.signIn(context, baseURL!, clubOf, data.eventId);
   test.setTimeout(150_000);
   const errors: string[] = [];
   watchPageErrors(page, errors);
@@ -157,7 +169,8 @@ test.describe("@redesign", () => {
     const mark = `zz-r8a-oneprize-${testInfo.project.name}`;
     const club = await rf.makeClub(mark);
     try {
-      const { event, players } = await rf.makeEvent(club, "Spring Medal", { stages: [{}], players: 4 });
+      const { event, players } = await rf.makeEvent(club, "Spring Medal", { status: "live", stages: [{}], players: 4, event: { launchedAt: new Date() } });
+      await rf.prisma.stage.updateMany({ where: { eventId: event.id }, data: { closedAt: new Date() } }); // play over: an award waits for the result (WA-1)
       const best = `${mark} Best gross`;
       await rf.prisma.prize.create({ data: { eventId: event.id, category: best, position: 1, countsForOnePrize: true } });
       await rf.signIn(context, baseURL!, club, event.id);

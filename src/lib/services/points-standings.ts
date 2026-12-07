@@ -2,7 +2,7 @@ import { allocationHoles } from "../domain/stroke";
 import { playedOnBy } from "./courses";
 import "server-only";
 import { prisma } from "../db";
-import { playSkins, type SkinsOutcome } from "../domain/skins";
+import { playSkins, skinsRoundClosed, type SkinsOutcome } from "../domain/skins";
 import { playNassau, type NassauOutcome } from "../domain/nassau";
 import { modifiedStablefordForHole, holeStrokesReceived } from "../domain/stroke";
 import type { HoleResult } from "../domain/types";
@@ -10,7 +10,7 @@ import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
 import { strokeHandicapResolver } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
-import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER } from "./handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
 
 /**
@@ -74,6 +74,7 @@ async function playingHandicapFor(
     // another organization's rating and silently changes what they play off.
     prisma.tee.findMany({
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
     roundHandicapRows(eventId, stageId),
@@ -140,14 +141,18 @@ export async function skinsBoard(
   net: boolean,
   strokeIndex: number[],
 ): Promise<SkinsBoard> {
-  const [cards, players, playsOff] = await Promise.all([
+  const [cards, players, playsOff, stageRow, eventRow] = await Promise.all([
     prisma.scorecard.findMany({ where: { eventId, stageId } }),
     prisma.player.findMany({
       where: { eventId, status: "confirmed" },
       select: { id: true, name: true, handicap: true },
     }),
     playingHandicapFor(eventId, stageId),
+    prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }),
   ]);
+  // A closed round reads a blank as no score, exactly as the pot does: one helper (`skinsRoundClosed`).
+  const settled = !!stageRow && !!eventRow && skinsRoundClosed(stageRow, eventRow);
   // A card held in dispute scores nothing here (`cardsOnBoard`, domain/board-hold.ts).
   const byPlayer = new Map(cardsOnBoard(cards).map((c) => [c.playerId, parse(c.strokes)]));
   // Only players who have returned something take part — including everyone
@@ -165,7 +170,7 @@ export async function skinsBoard(
     }));
 
   return {
-    outcome: playSkins(entrants, holeCount, { net, strokeIndex }),
+    outcome: playSkins(entrants, holeCount, { net, strokeIndex, settled }),
     nameById: Object.fromEntries(players.map((p) => [p.id, p.name])),
   };
 }

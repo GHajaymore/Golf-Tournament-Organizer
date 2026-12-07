@@ -51,3 +51,15 @@ export function previewModeOf(search: string): ConsoleMode | null {
   if (q.get(STEPPER_PREVIEW) !== "1") return null;
   return q.get(BUILD_PREVIEW) === "1" ? "build" : "preview";
 }
+
+/**
+ * THE ONE LINE THAT TURNS A MODE INTO AN ADDRESS (WA-36): `consoleUrl` where the request is in a preview, the path itself where it is
+ * not. Every link, redirect and `router.push` inside the console reaches its address through this (`keepingPreview` on the server,
+ * `useKeepingPreview` / `RoomLink` in a browser), so a press never carries a walker out of the preview into the screens still live.
+ * A mode of `build` keeps BOTH query words; carrying only `stepper=1` is the fault this exists to prevent.
+ */
+export function keepingPreviewIn(path: string, mode: ConsoleMode | null | undefined): string {
+  // Only an address inside this app: not a `#place`, a `mailto:` or another site.
+  const inApp = path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\");
+  return mode && inApp ? consoleUrl(path, mode) : path;
+}

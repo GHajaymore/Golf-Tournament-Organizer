@@ -318,7 +318,12 @@ export interface TeeLike {
   courseRating: number;
   slopeRating: number;
   par: number;
-  position?: number;
+  /**
+   * REQUIRED (WA-3). `defaultTeeFor` sorts on it, so a list that dropped it
+   * named a different default set (alphabetically first) from the one the
+   * board priced (first by position). A projection that leaves it out must not compile.
+   */
+  position: number;
   /** Whose card the set is rated for. Read by the ladies' default (`ladiesTeeOn`). */
   gender?: string | null;
 }
@@ -341,7 +346,7 @@ export function defaultTeeFor(courseId: string | null, tees: TeeLike[]): TeeLike
   const rated = mine.filter((t) => t.slopeRating > 0 && t.courseRating > 0);
   const pool = rated.length ? rated : mine;
   return [...pool].sort(
-    (a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name),
+    (a, b) => a.position - b.position || a.name.localeCompare(b.name),
   )[0];
 }
 

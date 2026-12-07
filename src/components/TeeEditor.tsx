@@ -4,6 +4,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { saveTee, deleteTee } from "@/app/actions/courses";
 import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
+import { scoredCardPar, teeParDisagrees } from "@/lib/domain/tee-par";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
@@ -36,11 +37,18 @@ export function TeeEditor({
   courseId,
   tees,
   canEdit,
+  cardPars,
   defaultOpen = false,
 }: {
   courseId: string;
   tees: TeeRow[];
   canEdit: boolean;
+  /**
+   * THE COURSE'S CARD (its hole pars), or null when it has none. Required: the strokes are worked
+   * from the par of the card the holes are scored on (GP-1a, `scoredCardPar`), so a new set starts
+   * at the card's par, not 72, and a typed par that disagrees is said under the box.
+   */
+  cardPars: readonly number[] | null;
   /**
    * Start unfolded.
    *
@@ -69,12 +77,16 @@ export function TeeEditor({
      a screen above Save on a phone (round G247-1, "Slope Rating is between …", 2026-10-21). */
   const [errorFromSave, setErrorFromSave] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const card = cardPars ? { pars: cardPars } : null;
+  // A new set starts at the card's par: the pre-filled 72 on a par-70 or 71 course was the commonest
+  // way a tee came to disagree with its card (the Golf Pro's check, GP-1a).
+  const startPar = String(scoredCardPar(card, { par: 72 }));
   const [draft, setDraft] = useState({
     name: "",
     gender: "any",
     courseRating: "",
     slopeRating: "",
-    par: "72",
+    par: startPar,
   });
 
   const open = (t?: TeeRow) => {
@@ -89,7 +101,7 @@ export function TeeEditor({
       });
       setEditing(t.id);
     } else {
-      setDraft({ name: "", gender: "any", courseRating: "", slopeRating: "", par: "72" });
+      setDraft({ name: "", gender: "any", courseRating: "", slopeRating: "", par: startPar });
       setEditing("new");
     }
   };
@@ -134,7 +146,10 @@ export function TeeEditor({
   // What the numbers currently entered would do to a mid-handicapper.
   const previewSlope = figureOr(readWhole(draft.slopeRating), 0);
   const previewRating = figureOr(readDecimal(draft.courseRating), 0);
-  const previewPar = figureOr(readWhole(draft.par), 72);
+  const typedPar = figureOr(readWhole(draft.par), 72);
+  // The preview prices off the par the round will: the card's, where the course has one.
+  const previewPar = scoredCardPar(card, { par: typedPar });
+  const parDisagrees = readWhole(draft.par).kind !== "unreadable" && teeParDisagrees({ par: typedPar }, card);
   const preview =
     previewSlope > 0
       ? courseHandicap(14, { slopeRating: previewSlope, courseRating: previewRating, par: previewPar })
@@ -419,10 +434,19 @@ export function TeeEditor({
                 className="input"
                 inputMode="numeric"
                 value={draft.par}
+                aria-describedby={parDisagrees ? `${uid}-par-card` : undefined}
                 onChange={(e) => setDraft({ ...draft, par: e.target.value })}
               />
             </div>
           </div>
+          {/* A typed par that is not the card's is SAID, never refused: the strokes are worked from the
+              card either way (GP-1a). Words drafted for the UX Writer. */}
+          {parDisagrees && (
+            <p id={`${uid}-par-card`} className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+              This course&rsquo;s card adds up to par {previewPar}. Strokes are worked out from {previewPar}, the
+              par every card is scored against.
+            </p>
+          )}
 
           {/* Slope and rating are abstract numbers off the back of a card. This
               turns them into something an organizer can sanity-check. */}

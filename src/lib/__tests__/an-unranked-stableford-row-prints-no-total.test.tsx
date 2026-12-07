@@ -9,7 +9,7 @@ import { readSource } from "./source";
  * A STABLEFORD ROW THE SINK UNRANKED FOR A ROUND IT HAS NO CARD FOR PRINTS NO OVERALL TOTAL (B152-c, QA ruling of 30 Nov
  * 2026). "No total and no place" means the total cell is empty, as stroke play's unranked row: printing his points there read
  * as UNSORTED beneath the ranked rows (round G726-1, rows 101 to 120), and a member would read it the same way. The words
- * stay ("Not ranked, didn't play Round 1"); a withdrawn or ranked row prints its figure.
+ * stay ("Not ranked — didn't play Round 1"); a withdrawn or ranked row prints its figure.
  */
 const row = (id: string, over: Partial<StandingRow> = {}): StandingRow => ({
   id, rank: 1, ranked: true, started: true, name: `zz Player ${id}`, flight: "", advancing: false, record: "", diff: "", pts: "",

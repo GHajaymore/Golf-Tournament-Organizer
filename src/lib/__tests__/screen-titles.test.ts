@@ -221,7 +221,7 @@ describe("the names themselves", () => {
     for (const kind of ORG_KINDS) {
       for (const isMatch of [false, true]) {
         const sidebar = new Map(
-          navForRole("admin", undefined, { outfit: orgProfile(kind), isMatch, isLeague: true, hasKnockout: true })
+          navForRole("admin", undefined, { outfit: orgProfile(kind), isMatch, hasWeeks: true, hasKnockout: true })
             .flatMap((s) => s.items)
             .map((i) => [i.href, i.label]),
         );

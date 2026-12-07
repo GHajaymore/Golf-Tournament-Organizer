@@ -3,7 +3,7 @@ import { prisma } from "../db";
 import { playedOnBy } from "./courses";
 import type { EventState } from "./tournament";
 import { launchDialogOf, lockFactsOf, type NextAction, type TournamentFacts, type TournamentStatus } from "../domain/tournament-status";
-import { launchListsOf, type LaunchLists } from "../domain/launch-lists";
+import { launchListsOf, teeTimesFactsOf, type LaunchLists } from "../domain/launch-lists";
 import { overallResultLabel } from "../domain/overall-result";
 import { isPlayingRound } from "../stage-types";
 import type { LaunchCheck } from "../domain/launch-check";
@@ -60,7 +60,7 @@ export async function launchShellFor(a: {
     launchOpen: launchDialogOf(told.status, false),
     lists: launchListsOf(launchDialogOf(told.status, false), lockFactsOf(told.facts), {
       leaderboardVisibility: settings.leaderboardVisibility,
-      teeSheetPublished: told.facts.rounds.some((r) => r.teeSheetPublished),
+      ...teeTimesFactsOf(told.facts.rounds),
     }),
   };
 }

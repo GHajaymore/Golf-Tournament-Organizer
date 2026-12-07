@@ -31,6 +31,7 @@ const RUN_BY_A_PERSON_OR_CI = new Set([
   "build-guide-pdf.mjs",
   "capture-demo.mjs",
   "club-access.mjs",
+  "count-blank-par-cards.ts",
   "count-unlocked-events.mjs",
   "export-catalogue.ts",
   "import-course-catalog.ts",

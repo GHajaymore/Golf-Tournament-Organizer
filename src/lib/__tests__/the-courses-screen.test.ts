@@ -72,7 +72,7 @@ describe("the library is mounted once on each screen, and each says what it pick
   it("Courses is held to the Event screen's rule, drawn only when shown, and picks no event's course", () => {
     const page = readSource("src", "app", "(app)", "courses", "page.tsx");
     expect(page).toContain('requireOrgScreen("event")');
-    expect(page).toMatch(/if \(!shown\.has\("courses"\)\) redirect\("\/event#courses"\);/);
+    expect(page).toMatch(/if \(!shown\.has\("courses"\)\) redirect\(await keepingPreview\("\/event#courses"\)\);/);
     expect(page).toContain("eventPick={false}");
     expect(page).toMatch(/screensShownFor\(session\)/);
   });

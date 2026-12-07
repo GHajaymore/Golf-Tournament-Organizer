@@ -1,12 +1,13 @@
 "use client";
-import { useId, useState, useTransition } from "react";
-import Link from "next/link";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import Link from "@/components/RoomLink";
 import { setEventStatus } from "@/app/actions/tournament";
 import { WIPE_ON_CLOSE, LIFESPAN_DAYS, KEPT_AFTER_COMPLETE_DAYS } from "@/lib/domain/close-terms";
 import type { LaunchCheck } from "@/lib/domain/launch-check";
 import type { CorrectionFacts, LockScope, NextAction, StatusCard } from "@/lib/domain/tournament-status";
 import type { TournamentJob } from "@/lib/domain/needs-you-now";
-import { cardPressOf, END_EARLY } from "@/lib/domain/lifecycle-track";
+import { cardPressOf, END_EARLY, type CardPress } from "@/lib/domain/lifecycle-track";
+import { pressOf, type NextView, type PressAct } from "@/lib/domain/next-press";
 import type { ScreenKey } from "@/lib/domain/console-merges";
 import { movedDoor } from "@/lib/domain/moved-door";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -50,11 +51,24 @@ export function LifecycleBar({
   correction = null,
   correctableScopes = [],
   job,
+  next,
+  openJob = null,
   endEarly,
   shown,
   previewMode = null,
   launchHere,
 }: {
+  /**
+   * THE EVENT'S ONE NEXT JOB (S3): `eventNext(...)`'s phase and lock words and its job, so the press below is the SAME answer the
+   * head, What's next and the track give (`one-answer-in-every-state.test.ts`). Absent (a test that hands none), the card reads
+   * `job` as it did, until S6 removes that.
+   */
+  next?: NextView | null;
+  /**
+   * A press door's dialog to open on arrival: What's next enters this event with `?job=publish` or `?job=final` and the dialog is
+   * already open (S3). Opened once, only for the Organizer, only when the card's own press is that move and the machine allows it.
+   */
+  openJob?: PressAct | null;
   /**
    * THE TOURNAMENT'S ONE BUTTON (`tournamentJob`; the panel's ruling on the stepper, 9 Nov; for
    * everyone, the PM, 10 Nov). A job that MOVES the status (Launch, Complete, Reopen) is pressed here
@@ -180,10 +194,19 @@ export function LifecycleBar({
    * inches. One function answers it now, and the dashboard reads the same one
    * to decide whether its own header still deserves a primary button.
    */
-  const press = cardPressOf(status.nextAction, job);
+  const press: CardPress = next ? pressOf(next.job, status.nextAction, !!endEarly) : cardPressOf(status.nextAction, job);
   /** Where the job's link leads NOW: the room that holds the job while its screen is shown (`relocate`), the preview kept. */
-  const jobLink = (href: string) => (job ? movedDoor({ href, job: job.key, role: "admin", roundId: job.roundId ?? undefined }, shown, previewMode).href : href);
-  const action = press.kind === "move" && (press.action.kind !== "launch" || launchHere) ? press.action : null;
+  const own = next?.job ?? job ?? null;
+  const jobLink = (href: string) => (own ? movedDoor({ href, job: own.key, role: "admin", roundId: own.roundId ?? undefined }, shown, previewMode).href : href);
+  // A completed event's Reopen is a remedy, not a next job: it stays as the card's quiet press whatever the job is.
+  const reopen = press.kind !== "move" && status.nextAction?.kind === "reopen" ? status.nextAction : null;
+  const action = press.kind === "move" && (press.action.kind !== "launch" || launchHere) ? press.action : reopen;
+  /**
+   * LAUNCH BESIDE AN INTERRUPT (Golf Product Lead, 6 Dec 2026): a draft whose job is an interrupt (entries to approve, strokes to give)
+   * has that job's link as its one primary press, and Launch stays one press away as the SECONDARY button, here while this card holds
+   * Launch (`launchHere`; with Home shown the stepper's `LaunchOffer` is that secondary).
+   */
+  const launchBeside = launchHere && press.kind === "link" && status.nextAction?.kind === "launch" ? status.nextAction : null;
   /** Ending early, behind "More" (`endEarlyOf`, composed in the page): never a Complete beside the job. */
   const early = press.kind === "move" ? null : (endEarly ?? null);
   /**
@@ -217,6 +240,21 @@ export function LifecycleBar({
       answered(await setEventStatus(to));
     });
   };
+
+  /** The dialog a press door asked to be open on arrival (`?job=`), opened once, and the word taken off the address. */
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !openJob || !isAdmin) return;
+    opened.current = true;
+    const wants = openJob === "publish" ? "launch" : openJob === "final" ? "complete" : "reopen";
+    if (press.kind === "move" && press.action.enabled && press.action.kind === wants) pressMove(press.action);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("job")) {
+      url.searchParams.delete("job");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
 
   return (
     <>
@@ -259,7 +297,7 @@ export function LifecycleBar({
           )}
           {locked && (
             <span className="text-muted" style={{ fontSize: 13, display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <Icon name="lock-simple" /> Setup locked
+              <Icon name="lock-simple" /> {next?.lockLine || "Locked"}
             </span>
           )}
           <div style={{ flex: 1 }} />
@@ -273,6 +311,11 @@ export function LifecycleBar({
             <Link href={jobLink(press.href)} className="btn btn-primary">
               {press.label} <Icon name="arrow-right" />
             </Link>
+          )}
+          {isAdmin && launchBeside && launchBeside.enabled && (
+            <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => pressMove(launchBeside)}>
+              <Icon name="rocket-launch" /> {launchBeside.label}
+            </button>
           )}
           {isAdmin && action && action.enabled && (action.kind === "draw" || action.kind === "schedule") && (
             // A round owes its draw, or the league's next week its day (2e): the
@@ -329,6 +372,9 @@ export function LifecycleBar({
             refuses, its reason directly under it, ending in the way out. It
             was a disabled button with the reason in a tooltip and a second
             card below — "Not yet — launch tournament" — saying it again. */}
+        {isAdmin && launchBeside && !launchBeside.enabled && (
+          <RefusedAction label={launchBeside.label} icon="rocket-launch" reason={launchBeside.disabledBecause ?? ""} wayOut={launchBeside.wayOut} primary={false} />
+        )}
         {isAdmin && action && !action.enabled && (
           <RefusedAction
             label={action.label}

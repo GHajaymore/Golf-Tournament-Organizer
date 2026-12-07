@@ -55,7 +55,7 @@ async function linksOf(menu: Locator): Promise<string[]> {
   return menu.locator("a.side-link").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
 }
 
-const plain = (href: string) => href.replace(/[?&]stepper=1/, "");
+const plain = (href: string) => href.replace(/&build=1/, "").replace(/[?&]stepper=1/, "");
 
 async function noSidewaysScroll(page: Page, where: string) {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -104,12 +104,13 @@ test("with the switch on the menu is the stepper's four stops, and every old des
       await expect(stops.nth(i).locator("[data-nav-heading]"), `stop ${i + 1}`).toContainText(new RegExp(`^${word}`, "i"));
     }
     await expect(menu.locator("[data-nav-scope]")).toHaveText(/^this event$/i);
-    // The stepper names the same four, in the same order.
-    await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Tee times", "Play", "Results"]);
-    // Setting up, ready to launch: the stepper is on Launch, and the menu marks Set up.
-    await expect(stepper.locator('[aria-current="step"]')).toContainText("Launch");
+    // S2 (docs/navigation.md, "the track in three groups"): the stepper draws Set up · Play · Finish; the menu's four stops are the
+    // same stops regrouped (`menuPhaseOf`), so the stop the stepper marks is under the menu stop that holds it.
+    await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Play", "Finish"]);
+    // Setting up, nothing drawn yet: the Now is the first stop not done, the tee sheet, which the menu files under Tee times.
+    await expect(stepper.locator('[aria-current="step"]')).toContainText("Tee sheet");
     await expect(menu.locator('[data-nav-stop] > [aria-current="step"]')).toHaveCount(1);
-    await expect(menu.locator('[data-nav-stop="setup"] > [aria-current="step"]')).toContainText(/set up/i);
+    await expect(menu.locator('[data-nav-stop="draw"] > [aria-current="step"]')).toContainText(/tee times/i);
 
     // The decided entries, and what is grouped beneath them.
     for (const entry of ["Home", "Messages", "Event details", "Rounds & formats", "Players", "Prizes & side games", "Tee times & draw", "Score entry", "Leaderboard", "Results", "Winners & money", "Events", "Members", "Courses", "Seasons & honours", "Club settings", "Guide & rules"]) {
@@ -173,7 +174,7 @@ test("with the switch on the menu is the stepper's four stops, and every old des
     expect(plain((await helpers.getAttribute("href")) ?? "")).toBe(relocate({ href: "/access", role: "admin" }, building));
     expect(relocate({ href: "/access", role: "admin" }, building)).toBe("/organization#access");
     await helpers.click();
-    await expect(page).toHaveURL(/\/organization\?stepper=1#access$/);
+    await expect(page).toHaveURL(/\/organization\?stepper=1&build=1#access$/);
     // Back to the step 2 preview, drawn afresh: the console's layout is not drawn again on a client
     // press, so the menu above (`&build=1`, where Print kit is retired into Tee times & draw) would
     // otherwise still be the one on screen.
@@ -200,13 +201,15 @@ test("with the switch on the menu is the stepper's four stops, and every old des
     menu = await menuOf(page);
     await expect(menu.locator('a.side-link[aria-current="page"]')).toHaveText("Entries");
 
-    // LAUNCHED, the tee sheet not out: the stepper moves to the Tee times stop, and so does the menu's mark.
+    // LAUNCHED, the tee sheet not out: the owed sheet is Round 1's job (docs/navigation.md, "Upcoming"), so the stepper's Now is
+    // Round 1 and the menu's one mark moves to the Play stop; Tee times & draw reads Not used once published.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await page.goto("/dashboard?stepper=1");
-    await expect(page.getByRole("region", { name: "Where this tournament is" }).locator('[aria-current="step"]')).toContainText("Tee sheet");
+    await expect(page.getByRole("region", { name: "Where this tournament is" }).locator('[aria-current="step"]')).toContainText("Round 1");
     menu = await menuOf(page);
     await expect(menu.locator('[data-nav-stop] > [aria-current="step"]')).toHaveCount(1);
-    await expect(menu.locator('[data-nav-stop="draw"] > [aria-current="step"]')).toContainText(/tee times/i);
+    await expect(menu.locator('[data-nav-stop="day"] > [aria-current="step"]')).toHaveCount(1);
+    await expect(menu.locator('[data-nav-stop="draw"] > [aria-current="step"]')).toHaveCount(0);
 
     expect(errors).toEqual([]);
   } finally {
@@ -237,7 +240,7 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
 
     await page.goto("/dashboard?stepper=1");
     const stepper = page.getByRole("region", { name: "Where this tournament is" });
-    await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Draw", "Play", "Results"]);
+    await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Play", "Finish"]); // the menu keeps four stops (below); the stepper draws three groups
     menu = await menuOf(page);
     await expect(menu.locator('[data-nav-stop="draw"] [data-nav-heading]')).toContainText(/^draw/i);
     const offered = new Set((await linksOf(menu)).map(plain));
@@ -256,7 +259,7 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
     expect(plain((await bracket.getAttribute("href")) ?? "")).toBe(relocate({ href: "/bracket", role: "admin" }, building));
     expect(relocate({ href: "/bracket", role: "admin" }, building)).toBe("/leaderboard?view=bracket");
     await bracket.click();
-    await expect(page).toHaveURL(/\/leaderboard\?view=bracket&stepper=1$/);
+    await expect(page).toHaveURL(/\/leaderboard\?view=bracket&stepper=1&build=1$/);
 
     expect(errors).toEqual([]);
   } finally {

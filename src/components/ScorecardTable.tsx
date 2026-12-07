@@ -692,9 +692,9 @@ export function ScorecardTable({
         {hasShots && (
           <Total
             label="Net"
-            value={gross ? String(net) : "—"}
+            value={gross && fig.netKnown ? String(net) : "—"}
             hint={
-              playingHandicap != null
+              playingHandicap != null && fig.netKnown
                 ? `${gross || 0} gross less ${Math.round(received)} of a ${playingHandicap} playing handicap`
                 : undefined
             }

@@ -18,7 +18,7 @@ import { OrgKindPicker } from "@/components/OrgKindPicker";
 import { OrganizationAccess } from "@/components/OrganizationAccess";
 import { limitStatus } from "@/lib/services/limits";
 import { clubStaffView } from "@/lib/services/club-staff-view";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { organizationAccess } from "@/lib/services/org-access";
 import { PlaySettings } from "@/components/PlaySettings";
 import { discountNoteFor } from "@/lib/services/platform-discounts";
@@ -36,7 +36,7 @@ import type { SettingsSection } from "@/components/SettingsNav";
 import { SettingsTabs, SettingsTabPanel } from "@/components/SettingsTabs";
 import { OrganizationHeading } from "@/components/OrganizationClient";
 import { canAccessScreen } from "@/lib/roles";
-import { screensShownFor } from "@/lib/services/screens-shown";
+import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { SectionFold } from "@/components/setup/SectionFold";
 import { EventHelpers } from "@/components/club/EventHelpers";
 
@@ -76,7 +76,7 @@ export default async function OrganizationPage() {
       },
     },
   });
-  if (!org) redirect("/dashboard");
+  if (!org) redirect(await keepingPreview("/dashboard"));
 
   /**
    * ONE STAFF NUMBER, and it is the one that can refuse somebody.

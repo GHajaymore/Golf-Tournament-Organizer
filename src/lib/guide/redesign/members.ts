@@ -32,6 +32,10 @@ export const MEMBERS_GUIDE: GuideVariant = {
           kind: "p",
           text: "Only the club's {organizers} and their assistants can open this screen; a player cannot. Casual rounds are not counted in a member's history, because they are not club competitions and do not build a handicap.",
         },
+        {
+          kind: "p",
+          text: "A member's suggested club handicap leaves out any round played on a card missing a par or stroke index for one of its holes, and says how many rounds that was.",
+        },
       ],
     },
   ],

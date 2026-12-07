@@ -228,8 +228,8 @@ describe("Winners & money's settle half is mounted once, by one boolean (R8b)", 
     expect((moneyPage.match(/<SettleHalf\b/g) ?? []).length).toBe(1);
     expect(moneyPage).toMatch(/<GroupGames session=\{session\} round=\{params\.round\} asSection\b/);
     expect(moneyPage).toContain("settleHalfFor(");
-    expect(moneyPage).toContain("prizeFieldFor(state)");
-    expect(prizesPage).toContain("prizeFieldFor(state)");
+    expect(moneyPage).toContain("prizeFieldFor(state,");
+    expect(prizesPage).toContain("prizeFieldFor(state,");
     // The statement of how money works is above what it decides, here as on Prizes.
     for (const after of ["<PrizesClient", "<SettleHalf", "<GroupGames"]) expect(moneyPage.indexOf("<MoneyModeLine"), after).toBeLessThan(moneyPage.indexOf(after));
   });
