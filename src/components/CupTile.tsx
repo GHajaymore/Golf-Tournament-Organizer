@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { setCupSettings } from "@/app/actions/cup";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { bringIntoView } from "@/lib/bring-into-view";

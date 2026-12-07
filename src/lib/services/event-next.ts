@@ -34,7 +34,12 @@ export const eventNextFor = cache(async (eventId: string, today: string): Promis
 });
 
 /** Several events, batched. An event with no event home (a casual round, a missing id) is absent. `today` is told, never read. */
-export async function eventNextForMany(eventIds: readonly string[], today: string): Promise<Map<string, EventNext>> {
+export async function eventNextForMany(
+  eventIds: readonly string[],
+  today: string,
+  /** A completed event’s share window (`resultsReadyShare`), by event id: the complete phase’s one quiet job (B32). Absent is none. */
+  share: ReadonlyMap<string, { text: string; href: string }> = new Map(),
+): Promise<Map<string, EventNext>> {
   const out = new Map<string, EventNext>();
   if (eventIds.length === 0) return out;
 
@@ -122,6 +127,7 @@ export async function eventNextForMany(eventIds: readonly string[], today: strin
       teesChosen: null,
       groups: tf.groups,
       unplacedInFlights: tf.unplacedInFlights,
+      share: share.get(e.id) ?? null,
     };
 
     // A sheet to publish or a card to chase only with a field and a round still open (as What's next reads it).

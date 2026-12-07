@@ -21,6 +21,7 @@ import { playersRoomFor } from "@/lib/services/players-room";
 import { PLAYER_TABS, cupTeamsHome, playerTabHref } from "@/lib/domain/players-tabs";
 import { PlayersTabs } from "@/components/players/PlayersTabs";
 import { CupTeamsTab } from "@/components/players/CupTeamsTab";
+import Link from "@/components/RoomLink";
 
 /**
  * Drawing sides for the team formats.
@@ -77,7 +78,7 @@ export default async function TeamsPage({
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
             Sides are drawn per round, so this fills in once a round is set to a team format —
             four-ball, best ball, foursomes, a scramble or a shamble. Set one on{" "}
-            <a href="/stages">{screenName("/stages")}</a>.
+            <Link href="/stages">{screenName("/stages")}</Link>.
           </p>
         </div>
       </>

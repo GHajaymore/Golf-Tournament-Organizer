@@ -142,7 +142,7 @@ test("a row A045 moved keeps what members saw, launches like any other, and is n
       // Nobody entered: refused in place, in words, and nothing changes.
       await expect(launch).toHaveAttribute("aria-disabled", "true");
       const reason = s.locator(`#${await launch.getAttribute("aria-describedby")}`);
-      await expect(reason).toContainText("Nobody is entered yet, so there is nobody to launch it for. Add players on Entries, then launch.");
+      await expect(reason).toContainText("Nobody is entered yet, so there is nobody to launch it for. Add players, or approve the entries waiting, on Entries, then launch.");
       expect(await statusOf(wasReady.event.id), "a refused launch changed the tournament").toBe("draft");
 
       // Entered: the same button launches it.

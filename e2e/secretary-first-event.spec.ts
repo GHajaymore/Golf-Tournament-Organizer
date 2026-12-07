@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page, type TestInfo } from "./coverage";
+import { test, expect, type BrowserContext, type Locator, type Page, type TestInfo } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { landingSettled } from "./landing-settled";
 import { verifyByCode } from "./verify-by-code";
@@ -8,6 +8,10 @@ import { expectLaunched } from "./end-early";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
 import * as events from "./console/events";
+import { HomeScreen } from "./console/home";
+import { EventScreen } from "./console/event";
+import { TEE_TIMES_NOT_PUBLISHED } from "../src/lib/domain/launch-lists";
+import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
 
 /**
  * THE SECRETARY'S JOURNEYS, MEASURED (the panel's item 4, approved by Ajay, 2026-10-24: "Time to a
@@ -232,17 +236,10 @@ const EIGHT = [
   ["Thaddeus Quill", "27.3"],
 ] as const;
 
-test("J2: a new club secretary has a first event somebody can PLAY, in under ten minutes", async ({ page, browser, baseURL }, testInfo) => {
-  // Set up at a desk: walked at laptop size, from the console's sidebar.
-  test.skip(testInfo.project.name !== "desktop", "a first event is set up at a desk: walked at laptop size");
-  test.setTimeout(LIMIT_MS + 300_000);
-  const mark = `zz-sechome-real-${projectTag(testInfo.project.name)}`;
+/** The club's course in the catalogue, found by typing, with a complete card and one tee. Returns its id, dropped after. */
+async function seedTheCatalogueCourse(mark: string): Promise<string> {
   const catalogueId = `${mark}-catalogue`;
-  const errors: string[] = [];
-  watchPageErrors(page, errors, "secretary");
-  await teardown(mark);
   await prisma.courseCatalog.deleteMany({ where: { id: catalogueId } });
-  // The club's course is in the catalogue, found by typing, with a complete card and one tee.
   const PARS = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
   const YARDS = [380, 510, 165, 420, 395, 405, 150, 410, 525, 400, 385, 175, 430, 540, 395, 160, 415, 505];
   await prisma.courseCatalog.create({
@@ -259,10 +256,73 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
       tees: JSON.stringify([{ name: "White", gender: "any", courseRating: 72, slopeRating: 113, par: 72, yards: YARDS.reduce((a, b) => a + b, 0) }]),
     },
   });
-  const csv = [
-    "name,email,handicap,handicap id,member or guest",
-    ...EIGHT.map(([name, index], i) => `${name},${mark}-m${i}@example.invalid,${index},,`),
-  ].join("\n");
+  return catalogueId;
+}
+
+/** The eight members' file, under this run's mark. */
+const eightMembersCsv = (mark: string): string =>
+  ["name,email,handicap,handicap id,member or guest", ...EIGHT.map(([name, index], i) => `${name},${mark}-m${i}@example.invalid,${index},,`)].join("\n");
+
+/**
+ * On Entries, where the create lands (cut B), with the members file in hand: so nothing sends the secretary back to
+ * Entries later (cut A). The file also fills the club's Members list.
+ */
+async function importTheEight(walk: Journey, page: Page, csv: string) {
+  await walk.settle();
+  await expect(page.getByRole("button", { name: "Download template" })).toBeVisible({ timeout: 20_000 });
+  await walk.pick(
+    page.locator('input[type="file"][accept*="csv"]'),
+    (l) => l.setInputFiles({ name: "members.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") }),
+    "a file of eight members (CSV)",
+  );
+  const preview = page.getByTestId("csv-preview");
+  await expect(preview.getByText("Check the list")).toBeVisible({ timeout: 20_000 });
+  await walk.press(preview.getByRole("button", { name: "Import 8 players" }), "“Import 8 players”");
+  await expect(page.getByText(/Imported 8/)).toBeVisible({ timeout: 20_000 });
+}
+
+/** The course typed into the picker inside `where`, and the catalogue's own row pressed (it carries the town). */
+async function pickTheCatalogueCourse(walk: Journey, where: Page | Locator) {
+  const course = where.getByRole("combobox", { name: "Golf course" });
+  await walk.type(course, "Larchmere", "Golf course");
+  // The catalogue's row, which carries the town — not the "use what you typed" row beside it.
+  const option = where.locator('#course-picker-list [role="option"]', { hasText: "Quillhaven" }).first();
+  await expect(option, "the course search found nothing").toBeVisible({ timeout: 20_000 });
+  await walk.press(option, "the course in the catalogue");
+}
+
+/**
+ * A member, signed in on their own phone, opens Today and is given their group and tee time. The member's sign-in is the
+ * test's, not the secretary's walk: the import gave the entry its tournament account already (Account is unique on event
+ * and address), so the member needs only a sign-in of their own.
+ */
+async function aMemberSeesTheirTeeTime(memberCtx: BrowserContext, baseURL: string, secretaryEmail: string, errors: string[]) {
+  const secretary = await prisma.user.findUniqueOrThrow({ where: { email: secretaryEmail }, select: { id: true } });
+  const org = await prisma.organizationMember.findFirstOrThrow({ where: { userId: secretary.id }, select: { organizationId: true } });
+  const event = await prisma.event.findFirstOrThrow({ where: { organizationId: org.organizationId }, select: { id: true } });
+  const [name] = EIGHT[3];
+  const entry = await prisma.player.findFirstOrThrow({ where: { eventId: event.id, name }, select: { email: true } });
+  const user = await prisma.user.upsert({ where: { email: entry.email }, create: { email: entry.email, name, password: "x:unusable" }, update: {} });
+  if (!(await prisma.account.findFirst({ where: { eventId: event.id, email: entry.email }, select: { id: true } }))) {
+    await prisma.account.create({ data: { eventId: event.id, name, email: entry.email, role: "player" } });
+  }
+  await signInWith(memberCtx, baseURL, sessionOf(user.id), event.id);
+  const member = await memberCtx.newPage();
+  watchPageErrors(member, errors, "member");
+  await member.goto(`/me?bust=${Date.now()}`);
+  await expect(member.locator("main"), "the member is not given a tee time").toContainText(/Group \d+ · \d/, { timeout: 30_000 });
+}
+
+test("J2: a new club secretary has a first event somebody can PLAY, in under ten minutes", async ({ page, browser, baseURL }, testInfo) => {
+  // Set up at a desk: walked at laptop size, from the console's sidebar.
+  test.skip(testInfo.project.name !== "desktop", "a first event is set up at a desk: walked at laptop size");
+  test.setTimeout(LIMIT_MS + 300_000);
+  const mark = `zz-sechome-real-${projectTag(testInfo.project.name)}`;
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  await teardown(mark);
+  const catalogueId = await seedTheCatalogueCourse(mark);
+  const csv = eightMembersCsv(mark);
 
   const walk = journey(page, "secretary-playable-event");
   const email = `${mark}@example.invalid`;
@@ -275,32 +335,13 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
     await test.step("signs up, as a golf club", () => signUpAsClub(walk, page, email));
     await test.step("names the club and its first tournament", () => createFirstTournament(walk, page, { tournament: `${mark} Opening Medal`, club: `${mark} Golf Club` }));
 
-    // On Entries, where the create lands (cut B), with the members file in hand: so nothing sends the
-    // secretary back to Entries later (cut A). The file also fills the club's Members list.
-    await test.step("the field: eight members, from a file, on Entries", async () => {
-      await walk.settle();
-      await expect(page.getByRole("button", { name: "Download template" })).toBeVisible({ timeout: 20_000 });
-      await walk.pick(
-        page.locator('input[type="file"][accept*="csv"]'),
-        (l) => l.setInputFiles({ name: "members.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") }),
-        "a file of eight members (CSV)",
-      );
-      const preview = page.getByTestId("csv-preview");
-      await expect(preview.getByText("Check the list")).toBeVisible({ timeout: 20_000 });
-      await walk.press(preview.getByRole("button", { name: "Import 8 players" }), "“Import 8 players”");
-      await expect(page.getByText(/Imported 8/)).toBeVisible({ timeout: 20_000 });
-    });
+    await test.step("the field: eight members, from a file, on Entries", () => importTheEight(walk, page, csv));
 
     await test.step("the day and the course", async () => {
       await fromTheSidebar(walk, page, "/event");
       await walk.pick(page.getByLabel("Tournament dates, first day"), (l) => l.fill(day), "the first day");
       await walk.pick(page.getByLabel("Tournament dates, last day"), (l) => l.fill(day), "the last day");
-      const course = page.getByRole("combobox", { name: "Golf course" });
-      await walk.type(course, "Larchmere", "Golf course");
-      // The catalogue's row, which carries the town — not the "use what you typed" row beside it.
-      const option = page.locator('#course-picker-list [role="option"]', { hasText: "Quillhaven" }).first();
-      await expect(option, "the course search found nothing").toBeVisible({ timeout: 20_000 });
-      await walk.press(option, "the course in the catalogue");
+      await pickTheCatalogueCourse(walk, page);
       await walk.press(page.locator("button.btn-primary", { hasText: /Save event|Adding the course/ }), "“Save event”");
       await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
     });
@@ -341,22 +382,7 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
     });
 
     await test.step("a member, on their own phone, sees their tee time on Today", async () => {
-      const secretary = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
-      const org = await prisma.organizationMember.findFirstOrThrow({ where: { userId: secretary.id }, select: { organizationId: true } });
-      const event = await prisma.event.findFirstOrThrow({ where: { organizationId: org.organizationId }, select: { id: true } });
-      const [name] = EIGHT[3];
-      const entry = await prisma.player.findFirstOrThrow({ where: { eventId: event.id, name }, select: { email: true } });
-      // The import gave the entry its tournament account already (Account is unique on event and address):
-      // the member only needs a sign-in of their own.
-      const user = await prisma.user.upsert({ where: { email: entry.email }, create: { email: entry.email, name, password: "x:unusable" }, update: {} });
-      if (!(await prisma.account.findFirst({ where: { eventId: event.id, email: entry.email }, select: { id: true } }))) {
-        await prisma.account.create({ data: { eventId: event.id, name, email: entry.email, role: "player" } });
-      }
-      await signInWith(memberCtx, baseURL!, sessionOf(user.id), event.id);
-      const member = await memberCtx.newPage();
-      watchPageErrors(member, errors, "member");
-      await member.goto(`/me?bust=${Date.now()}`);
-      await expect(member.locator("main"), "the member is not given a tee time").toContainText(/Group \d+ · \d/, { timeout: 30_000 });
+      await aMemberSeesTheirTeeTime(memberCtx, baseURL!, email, errors);
       elapsed = walk.stop();
       walk.note("a member, signed in on another phone, sees their group and tee time on Today");
     });
@@ -435,7 +461,10 @@ test("J3: a returning secretary copies last event to a working entry link", asyn
  *   J1@redesign   the gate: a new club secretary signs up and makes her first event on `/choose` by naming the club and
  *                 pressing Create (the kind, the day and the course are already answered, so none is pressed), then
  *                 opens entries and the link works. Counted as J1 is, with its own ceilings (`secretary-first-event@redesign`).
- *   second event  `/tournaments`, for a club with events: a championship over two days, with the home course
+ *   J2@redesign   R10b's key: J2 through the one create, Event, and Launch pressed in the shell on Tee times & draw, then
+ *                 the sheet published there and a member's tee time on Today (`secretary-playable-event@redesign`). Moved
+ *                 between screens by the menu, the build preview kept on each landing (`keepTheBuildPreview`).
+ *   second event `/tournaments`, for a club with events: a championship over two days, with the home course
  *                 already chosen, is made; the Set for you lines are read before the press; and after a reload the
  *                 event holds two rounds on the two days and the home course. Then a name already in play is refused
  *                 under the button, in words, and nothing more is made.
@@ -447,8 +476,65 @@ test("J3: a returning secretary copies last event to a working entry link", asyn
  * stored by the writer (R5b) and held to it by `one-door-creates-an-event.audit.test.ts`; here "Two or more courses" is
  * pressed and Event shows both after a reload, and `/new` asks the club's name where it is owed.
  */
+/**
+ * The one create on `/choose`, where the emailed code lands, opened at the preview's address of the same path (so not a
+ * visit): the kind, the first day and the course are already answered and the name is pre-filled, so the secretary names
+ * the club and presses Create. The club's kind is pressed only when the screen has not chosen it. Returns the event's name.
+ */
+async function createInTheOneCreate(walk: Journey, page: Page, mark: string): Promise<string> {
+  // The same screen as the one sign-up landed on, in the preview's address: no new visit.
+  await page.goto(consoleUrl("/choose", "build"));
+  const create = events.form(page, "gate");
+  await create.waitFor({ state: "visible", timeout: 30_000 });
+  await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
+  await walk.settle();
+  // CONTROL: no members step stands between the code and the first event (the old gate's link).
+  await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
+  // The three questions are answered before anything is pressed.
+  await expect(events.kind(create, "Tournament"), "the usual kind is not already chosen").toHaveAttribute("aria-pressed", "true");
+  await expect(events.firstDay(create), "no first day is proposed").not.toHaveValue("");
+  const made = await events.name(create).inputValue();
+  expect(made.trim(), "the name is not pre-filled").not.toBe("");
+  await expect(create, "the 'Set for you' lines are not said").toContainText("Set for you");
+  // A club is named once, here, on the way to its first event.
+  await walk.type(page.getByLabel(/Who.s running this\?/), `${mark} Golf Club`, "“Who's running this?”");
+  const outfit = page.getByRole("radiogroup", { name: "What kind of outfit runs it" }).locator("label.seg-opt").filter({ hasText: /club/i }).first();
+  await expect(outfit).toBeVisible();
+  if (await outfit.locator("input").isChecked()) {
+    walk.note("“club” is already chosen for what kind of outfit runs it (from the sign-up): not pressed");
+  } else {
+    await walk.press(outfit, "“club”, for what kind of outfit runs it");
+    await expect(outfit.locator("input")).toBeChecked();
+  }
+  await walk.press(events.createButton(create, "Create tournament"), "“Create tournament”");
+  await page.waitForURL(/\/registration/, { timeout: 60_000 });
+  return made;
+}
+
+/**
+ * KEEPS THE BUILD PREVIEW ON the screen a press landed on: the same path at the preview's own address, so neither a visit
+ * nor a press. While the redesign's keys are "building", only `?stepper=1&build=1` draws the new rooms, and a press in the
+ * menu carries `?stepper=1` alone (`NavSections`, `consoleUrl(href, "preview")`) and the create lands on the plain
+ * `/registration`. Once a key is "preview" the plain `?stepper=1` draws it and this reload changes nothing the person sees.
+ */
+async function keepTheBuildPreview(walk: Journey, page: Page) {
+  const at = new URL(page.url());
+  if (at.searchParams.get(BUILD_PREVIEW) !== "1") await page.goto(consoleUrl(at.pathname, "build"));
+  await walk.settle();
+}
+
+/** A screen opened from the console's menu, as a secretary at a desk opens it, and the build preview kept on it. */
+async function fromTheMenuInThePreview(walk: Journey, page: Page, path: string) {
+  await walk.settle();
+  const link = visible(page.locator(`.app-sidebar a[href="${path}"], .app-sidebar a[href^="${path}?"]`));
+  const words = (await link.innerText()).replace(/\s+/g, " ").trim();
+  await walk.press(link, `“${words}” in the menu`);
+  await page.waitForURL((u) => u.pathname === path, { timeout: 30_000 });
+  await keepTheBuildPreview(walk, page);
+}
+
 test.describe("@redesign", () => {
-  test("J1@redesign: a new club secretary names her club and presses Create, and the entry link works", async ({ page, browser, baseURL }, testInfo) => {
+  test("J1@redesign:a new club secretary names her club and presses Create, and the entry link works", async ({ page, browser, baseURL }, testInfo) => {
     test.setTimeout(LIMIT_MS + 120_000);
     const mark = `zz-sechome-rdsgn-${projectTag(testInfo.project.name)}`;
     const errors: string[] = [];
@@ -465,32 +551,7 @@ test.describe("@redesign", () => {
       walk.start();
       await test.step("signs up, as a golf club", () => signUpAsClub(walk, page, email));
       await test.step("names the club and presses Create: the kind, the day and the course are already answered", async () => {
-        // The same screen as the one sign-up landed on, in the preview's address: no new visit.
-        await page.goto(consoleUrl("/choose", "build"));
-        const create = events.form(page, "gate");
-        await create.waitFor({ state: "visible", timeout: 30_000 });
-        await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
-        await walk.settle();
-        // CONTROL: no members step stands between the code and the first event (the old gate's link).
-        await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
-        // The three questions are answered before anything is pressed.
-        await expect(events.kind(create, "Tournament"), "the usual kind is not already chosen").toHaveAttribute("aria-pressed", "true");
-        await expect(events.firstDay(create), "no first day is proposed").not.toHaveValue("");
-        made = await events.name(create).inputValue();
-        expect(made.trim(), "the name is not pre-filled").not.toBe("");
-        await expect(create, "the 'Set for you' lines are not said").toContainText("Set for you");
-        // A club is named once, here, on the way to its first event.
-        await walk.type(page.getByLabel(/Who.s running this\?/), `${mark} Golf Club`, "“Who's running this?”");
-        const outfit = page.getByRole("radiogroup", { name: "What kind of outfit runs it" }).locator("label.seg-opt").filter({ hasText: /club/i }).first();
-        await expect(outfit).toBeVisible();
-        if (await outfit.locator("input").isChecked()) {
-          walk.note("“club” is already chosen for what kind of outfit runs it (from the sign-up): not pressed");
-        } else {
-          await walk.press(outfit, "“club”, for what kind of outfit runs it");
-          await expect(outfit.locator("input")).toBeChecked();
-        }
-        await walk.press(events.createButton(create, "Create tournament"), "“Create tournament”");
-        await page.waitForURL(/\/registration/, { timeout: 60_000 });
+        made = await createInTheOneCreate(walk, page, mark);
       });
       await test.step("publishes the sign-up link", async () => {
         link = await publishTheLink(walk, page);
@@ -519,6 +580,114 @@ test.describe("@redesign", () => {
     } finally {
       await visitor.close();
       await teardown(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  /**
+   * J2@redesign (R10b's journey key; `secretary-playable-event@redesign`). J2 with the redesign shown: the one create (the
+   * day, Round 1 on it, played off handicap, already answered), eight members by a file on Entries, the course from the
+   * catalogue on Event, LAUNCH FROM THE SHELL on Tee times & draw (no Home visit: `home` is shown, so the dashboard's card
+   * draws none), the tee sheet drawn and published there, and a member sees their tee time on Today. The launch dialog's
+   * list 2 says the tee times are not published yet, because none is (the TD's list 2, #1339).
+   * Desktop only, as J2. Memory: two browser contexts at most (the secretary's and the member's), one page each.
+   */
+  test("J2@redesign: a new club secretary has a first event somebody can PLAY, launched from the shell, with the redesign shown", async ({ page, browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a first event is set up at a desk: walked at laptop size");
+    test.setTimeout(LIMIT_MS + 300_000);
+    const mark = `zz-sechome-rplay-${projectTag(testInfo.project.name)}`;
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    await teardown(mark);
+    const catalogueId = await seedTheCatalogueCourse(mark);
+    const csv = eightMembersCsv(mark);
+
+    const walk = journey(page, "secretary-playable-event@redesign");
+    const email = `${mark}@example.invalid`;
+    const home = new HomeScreen(page);
+    const eventId = async () => {
+      const org = await prisma.organizationMember.findFirstOrThrow({ where: { user: { email } }, select: { organizationId: true } });
+      return (await prisma.event.findFirstOrThrow({ where: { organizationId: org.organizationId }, select: { id: true } })).id;
+    };
+    let elapsed = 0;
+    const memberCtx = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: undefined, serviceWorkers: "block" });
+    try {
+      walk.start();
+      await test.step("signs up, as a golf club", () => signUpAsClub(walk, page, email));
+      await test.step("names the club and presses Create: the day, the round and how it is scored are already answered", async () => {
+        await createInTheOneCreate(walk, page, mark);
+      });
+      // What the create made, read from the rows (never assumed): one round, on the day proposed, played off handicap (net
+      // stroke play, or Stableford where the club's register leads with it), so Rounds & formats has nothing to ask.
+      const made = await prisma.event.findUniqueOrThrow({ where: { id: await eventId() }, select: { startOn: true, stages: { select: { playedOn: true, format: true, scoringBasis: true } } } });
+      expect(made.stages.map((s) => s.playedOn), "the create did not make one round on its day").toEqual([made.startOn]);
+      expect(made.stages[0].scoringBasis === "net" || /stableford/i.test(made.stages[0].format), `the round is not played off handicap: ${made.stages[0].format}, ${made.stages[0].scoringBasis}`).toBe(true);
+
+      await test.step("the field: eight members, from a file, on Entries", async () => {
+        await keepTheBuildPreview(walk, page);
+        await importTheEight(walk, page, csv);
+      });
+
+      await test.step("the course, on Event: the day is the create's already", async () => {
+        await fromTheMenuInThePreview(walk, page, "/event");
+        const event = new EventScreen(page);
+        await page.locator("[data-event-screen]").waitFor({ state: "visible", timeout: 30_000 });
+        await pickTheCatalogueCourse(walk, event.section("where"));
+        await walk.press(event.save(), "“Save”");
+        await expect(event.save()).toHaveText(/Saved/, { timeout: 20_000 });
+      });
+
+      await test.step("launch, from the shell, on Tee times & draw", async () => {
+        await fromTheMenuInThePreview(walk, page, "/foursomes");
+        await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
+        const launch = home.launchButton();
+        await expect(launch, "the shell draws no Launch on Tee times & draw").toBeVisible({ timeout: 30_000 });
+        if ((await launch.getAttribute("aria-disabled")) === "true") {
+          const why = await page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`).innerText().catch(() => "");
+          throw new Error(`Launch is refused in the shell: ${why}`);
+        }
+        await walk.press(launch, "“Launch tournament”, in the shell");
+        const dialog = home.launchDialog();
+        await expect(dialog).toBeVisible({ timeout: 15_000 });
+        await expect(home.launchList(dialog, "players"), "list 2 does not say the tee times are not published").toContainText(TEE_TIMES_NOT_PUBLISHED);
+        await walk.press(dialog.getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
+        const id = await eventId();
+        await expect
+          .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true } })).status, { timeout: 20_000, message: "the shell's Launch did not launch it" })
+          .toBe("live");
+        await expect(dialog, "the launch dialog stayed open").toHaveCount(0, { timeout: 20_000 });
+        expect(new URL(page.url()).pathname, "launching moved her off Tee times & draw").toBe("/foursomes");
+      });
+
+      await test.step("the tee sheet, drawn and published, where she launched", async () => {
+        await walk.settle();
+        const draw = page.locator('[data-section="draw"]');
+        const publish = draw.getByRole("button", { name: /Save & publish/ });
+        await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
+        await walk.press(publish, "“Save & publish”");
+        await walk.press(page.getByRole("button", { name: "Publish the tee sheet" }).first(), "“Publish the tee sheet”");
+        await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+      });
+
+      await test.step("a member, on their own phone, sees their tee time on Today", async () => {
+        await aMemberSeesTheirTeeTime(memberCtx, baseURL!, email, errors);
+        elapsed = walk.stop();
+        walk.note("a member, signed in on another phone, sees their group and tee time on Today");
+      });
+
+      const f = await reportAndHold(walk, testInfo);
+      const figures = `${f.seconds}s at the panel's pace · ${f.screens} screens over ${f.visits} visits (${f.route.join(" → ")}) · ${f.presses} presses · ${f.boxes} boxes · ${f.chars} characters typed`;
+      console.log(`[time-to-playable-event@redesign] ${testInfo.project.name}: ${figures}`);
+      testInfo.annotations.push({ type: "time to a playable event (redesign)", description: figures });
+      // The promise: a first event somebody can play, at the panel's pace, in under ten minutes.
+      expect(elapsed, `a playable first event took ${f.seconds}s at the panel's pace`).toBeLessThan(LIMIT_MS);
+      expect(elapsed, "the clock stopped before the walk was done").toBeGreaterThan(f.presses * READ_MS);
+      // No Home visit: Launch was pressed in the shell.
+      expect(f.route, "the walk went by Home to launch").not.toContain("/dashboard");
+    } finally {
+      await memberCtx.close();
+      await teardown(mark);
+      await prisma.courseCatalog.deleteMany({ where: { id: catalogueId } });
     }
     expect(errors, errors.join("\n")).toEqual([]);
   });

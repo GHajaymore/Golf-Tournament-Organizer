@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
+import { roundFigureLabel } from "@/lib/domain/handicap-label";
 import { readSource } from "./source";
 
 /**
@@ -143,7 +144,26 @@ describe("when approved cards are skipped", () => {
 
   it("is what the entry screen says, with the count of cards it actually sent", () => {
     expect(readSource("src/components/StrokePlayEntry.tsx")).toMatch(
-      /lockedSaveNote\(locked\.map\(named\), targets\.length - locked\.length\)/,
+      /lockedSaveNote\(locked\.map\(named\), targets\.length - locked\.length, !!readOnlyBecause\)/,
     );
+  });
+
+  it("on a COMPLETED tournament points at Reopen on the dashboard, not at the card's own reopen (WA-7)", () => {
+    const note = lockedSaveNote(["Bea Fix"], 0, true);
+    expect(note).toBe("Not saved — Bea Fix is already approved. The tournament is completed: reopen it on the dashboard to correct a card.");
+    expect(note).not.toMatch(/below/);
+    expect(lockedSaveNote(["Bea Fix"], 2, true)).toMatch(/^Saved — except Bea Fix/);
+  });
+});
+
+describe("the picker's figure names the round's own handicap (WA-5)", () => {
+  it("prints the index to one decimal and what the player plays off in this round", () => {
+    expect(roundFigureLabel({ handicap: 24.6, handicapSource: "manual" }, 35)).toBe("Index 24.6 · plays off 35");
+    expect(roundFigureLabel({ handicap: 5, handicapSource: "manual" }, 4)).toBe("Index 5.0 · plays off 4");
+    expect(roundFigureLabel({ handicap: -2.4 }, 0)).toBe("Index +2.4 · plays off 0");
+  });
+  it("says no index when nobody has claimed one, and keeps the old words where a side shares a ball", () => {
+    expect(roundFigureLabel({ handicap: 0, handicapSource: "none" }, 12)).toBe("No index · plays off 12");
+    expect(roundFigureLabel({ handicap: 12.4 }, undefined)).toBe("hcp 12.4");
   });
 });

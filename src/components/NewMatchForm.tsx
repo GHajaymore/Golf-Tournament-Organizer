@@ -20,6 +20,7 @@ import { entryModesFor } from "@/lib/domain/match-entry";
 import { sharedBallRound } from "@/lib/domain/shared-ball";
 import { CASUAL_KEEPING } from "@/lib/domain/keeping-words";
 import { Icon } from "./Icon";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
  * Setting up one casual round, in one screen.
@@ -145,6 +146,8 @@ export function NewMatchForm({
   me?: RosterMember | null;
 }) {
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   const fid = useId();
   // "Two foursomes" or "two fourballs" — the page provides the golfer's words.
   const golfWords = useGolfTerms();
@@ -450,7 +453,7 @@ export function NewMatchForm({
       // Straight to the card. The whole promise of this screen is that setting
       // a round up and starting it are one act, so landing on a dashboard —
       // with a checklist, about a tournament — would undo it at the last step.
-      router.push("/entry");
+      router.push(keep("/entry"));
     });
   };
 
