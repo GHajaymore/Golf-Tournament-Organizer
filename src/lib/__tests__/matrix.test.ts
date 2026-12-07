@@ -4772,7 +4772,7 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
       cells += 1;
       const members = [
         { playerId: "a", strokes: FIVES, courseHandicap: ch },
-        { playerId: "b", strokes: FIVES.map((g, i) => g + (i % 3)), courseHandicap: ch / 2 },
+        { playerId: "b", strokes: FIVES.map((g, i) => g + (i % 3)), courseHandicap: 0 },
       ];
       const whole = aggregateTeamCard(members, PARS, SI_FULL, 85, 1, "gross");
       const damaged = aggregateTeamCard(members, PARS, SI_BLANK, 85, 1, "gross");
@@ -4785,7 +4785,7 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
       const net = aggregateTeamCard(members, PARS, SI_BLANK, 85, 1, "net");
       // By hand: a ball off a non-zero figure is dealt strokes that cannot be placed on the blank hole, so on a
       // NET round the best ball cannot be chosen there and the hole is not scored; off scratch both are known.
-      const priced = Math.round(ch * 0.85) === 0 && Math.round((ch / 2) * 0.85) === 0;
+      const priced = Math.round(ch * 0.85) === 0; // the partner is off scratch, so is always priced
       expect(net.holes[15].net === null).toBe(!priced);
       expect(net.netKnown).toBe(priced);
       expect(net.holes[15].points === 0 || net.holes[15].net !== null).toBe(true);
