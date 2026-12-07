@@ -4932,3 +4932,80 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
     expect(cells).toBe(60 + 6);
   });
 });
+
+// ── Skins and a pick-up (S4, Golf Pro 6 Dec 2026) ───────────────────────────
+// A skin goes to the low score among the players who HOLE OUT. A blank is "not
+// yet" while the round is open and "no score" once it is closed. Worked by hand,
+// not by the code: three players, gross skins, 4 holes, a 1000-cent stake each.
+//   H1  A4 B5 C6            A wins 1.
+//   H2  A -  B -  C4        C holes out alone: C wins 1.
+//   H3  nobody holes out    carries; worth 2 at H4.
+//   H4  A4 B -  C -         A wins the hole and the carry: 2.
+//   A 1+2 = 3 skins, B 0, C 1: weights 3:0:1 over a 3000 pot = 2250 / 0 / 750.
+// Live, a hole with one score is "in progress" and nothing carries: A holds H1 only.
+import { playSkins } from "@/lib/domain/skins";
+import { skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
+import { pickedUpHoles } from "@/lib/domain/card-points";
+
+describe("matrix: skins with a pick-up", () => {
+  const cards = {
+    A: [4, null, null, 4],
+    B: [5, null, null, null],
+    C: [6, 4, null, null],
+  } as Record<string, (number | null)[]>;
+  const field = Object.entries(cards).map(([playerId, strokes]) => ({ playerId, strokes, courseHandicap: 0 }));
+  const ids = ["A", "B", "C"];
+  const skinsOf = (o: ReturnType<typeof playSkins>, id: string) => o.standings.find((s) => s.playerId === id)!.skins;
+
+  it("a lone finisher wins the hole, with the carry, once the round is closed", () => {
+    const o = playSkins(field, 4, { net: false, settled: true });
+    expect(skinsOf(o, "A")).toBe(3);
+    expect(skinsOf(o, "B")).toBe(0);
+    expect(skinsOf(o, "C")).toBe(1);
+    expect(o.holes.map((h) => [h.hole, h.playerId, h.value])).toEqual([[1, "A", 1], [2, "C", 1], [3, null, 1], [4, "A", 2]]);
+    expect(o.unclaimed).toBe(0);
+  });
+
+  it("everyone picking up carries the hole; holes after the last anybody played are not holes", () => {
+    const o = playSkins(
+      [{ playerId: "A", strokes: [4, null, null, null], courseHandicap: 0 }, { playerId: "B", strokes: [5, null, null, null], courseHandicap: 0 }],
+      4,
+      { net: false, settled: true },
+    );
+    expect(o.holes.map((h) => h.hole)).toEqual([1]);
+    expect(o.unclaimed).toBe(0);
+  });
+
+  it("a blank on a closed round settles; on a live round it does not", () => {
+    const closed = skinsPot(playSkins(field, 4, { net: false, settled: true }), 1000, ids, 0);
+    expect(closed.provisional).toBe(false);
+    expect(closed.shares.map((s) => s.wonCents)).toEqual([2250, 0, 750]);
+    const live = playSkins(field, 4, { net: false });
+    expect(skinsOf(live, "A")).toBe(1);
+    expect(skinsOf(live, "C")).toBe(0);
+    expect(skinsPot(live, 1000, ids, holesUnplayedIn(Object.values(cards), 4)).provisional).toBe(true);
+  });
+
+  it("a Stableford pick-up is no score: it neither beats a worse score nor halves a skin", () => {
+    // Par 4, playing handicap 0: net double bogey is 6. B picked up (6), A holed out in 7.
+    const pars = [4];
+    const up = (s: number | null) => pickedUpHoles([s], pars, [1], 0, 1)[0];
+    expect(up(6)).toBe(true);
+    expect(up(7)).toBe(false);
+    const asPlayed = (s: number | null) => (up(s) ? null : s);
+    const o = playSkins(
+      [{ playerId: "A", strokes: [asPlayed(7)], courseHandicap: 0 }, { playerId: "B", strokes: [asPlayed(6)], courseHandicap: 0 }],
+      1,
+      { net: false, settled: true },
+    );
+    expect(skinsOf(o, "A")).toBe(1);
+    expect(skinsOf(o, "B")).toBe(0);
+    // The pick-up left in is the fault: B's 6 would have taken the skin off A's 7.
+    const left = playSkins(
+      [{ playerId: "A", strokes: [7], courseHandicap: 0 }, { playerId: "B", strokes: [6], courseHandicap: 0 }],
+      1,
+      { net: false, settled: true },
+    );
+    expect(skinsOf(left, "B")).toBe(1);
+  });
+});
