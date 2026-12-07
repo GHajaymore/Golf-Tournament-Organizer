@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { Icon } from "./Icon";
 import { screenName } from "@/lib/nav";
 import { setupScreens } from "@/lib/domain/setup-flow";

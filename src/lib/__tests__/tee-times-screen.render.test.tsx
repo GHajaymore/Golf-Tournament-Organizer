@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "./source";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/foursomes" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/foursomes" }));
 
 const { TeeTimesScreen } = await import("@/components/teetimes/TeeTimesScreen");
 const { DRAW_SECTION_KEYS } = await import("@/lib/domain/draw-sections");

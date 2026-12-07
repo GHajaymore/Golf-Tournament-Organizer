@@ -19,7 +19,7 @@ import {
   netSideGamePlayers,
   bandSideGameLeadSaid,
 } from "../committee-figure";
-import { jobHref, whatsNext, type TournamentJobFacts } from "../needs-you-now";
+import { jobHref, whatsNextLegacy, type TournamentJobFacts } from "../needs-you-now";
 import { playingHandicapPartsInRound } from "../../round-allowance";
 
 /**
@@ -208,7 +208,7 @@ describe("the list as one fact, and the What's next line", () => {
   };
 
   it("one line, due on the round's day, opening the band", () => {
-    const jobs = whatsNext({
+    const jobs = whatsNextLegacy({
       tournaments: [{ ...base, strokes: { roundId: "r1", round: "Round 1", day: "2026-11-21", count: 3 } }],
       today: "2026-11-14",
       locale: "en-GB",
@@ -221,12 +221,12 @@ describe("the list as one fact, and the What's next line", () => {
   });
 
   it("no line when nobody needs strokes", () => {
-    expect(whatsNext({ tournaments: [{ ...base, strokes: null }], today: "2026-11-14", locale: "en-GB" })).toEqual([]);
-    expect(whatsNext({ tournaments: [{ ...base, strokes: { roundId: "r1", round: "Round 1", day: "", count: 0 } }], today: "2026-11-14", locale: "en-GB" })).toEqual([]);
+    expect(whatsNextLegacy({ tournaments: [{ ...base, strokes: null }], today: "2026-11-14", locale: "en-GB" })).toEqual([]);
+    expect(whatsNextLegacy({ tournaments: [{ ...base, strokes: { roundId: "r1", round: "Round 1", day: "", count: 0 } }], today: "2026-11-14", locale: "en-GB" })).toEqual([]);
   });
 
   it("a player frozen at the scratch figure is a line too, today, with the correction", () => {
-    const jobs = whatsNext({ tournaments: [{ ...base, scratch: { roundId: "r1", round: "Round 1", count: 1 } }], today: "2026-11-14", locale: "en-GB" });
+    const jobs = whatsNextLegacy({ tournaments: [{ ...base, scratch: { roundId: "r1", round: "Round 1", count: 1 } }], today: "2026-11-14", locale: "en-GB" });
     expect(jobs.map((j) => [j.key, j.text, j.action, j.due, jobHref(j)])).toEqual([
       ["strokes", "1 player with no handicap index is scored as a scratch golfer (handicap index 0) in Round 1", "Correct the strokes", "2026-11-14", "/stages?round=r1#needs-strokes"],
     ]);

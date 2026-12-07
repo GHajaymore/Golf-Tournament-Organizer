@@ -28,6 +28,7 @@ import { ClubNameField } from "./ClubNameField";
 import { JoinAsks } from "./JoinAsks";
 import { NamesakeAsk } from "./NamesakeAsk";
 import { RetentionNotice } from "./RetentionNotice";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /** The three doors that draw this form, and only they (`one-create-three-doors.test.ts`). It owns no route. */
 export type CreateDoor = "gate" | "events" | "new";
@@ -79,6 +80,8 @@ export function CreateEvent({
 }) {
   const fid = useId();
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   const [orgId, setOrgId] = useState(contexts[0]?.organizationId ?? "");
   const ctx = contexts.find((c) => c.organizationId === orgId) ?? contexts[0];
   const register = ctx.register;
@@ -146,7 +149,7 @@ export function CreateEvent({
         confirmedClubName,
       });
       if (res?.ok) {
-        router.push(landingAfterCreate("created"));
+        router.push(keep(landingAfterCreate("created")));
         return;
       }
       setRefusal(res?.error ?? "That could not be created.");

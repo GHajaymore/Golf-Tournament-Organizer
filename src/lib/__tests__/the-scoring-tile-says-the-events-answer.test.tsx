@@ -11,7 +11,7 @@ import { eventAnswerNow as eventAnswerShown, isRoundException, roundsToMoveWith 
  * that never said, over rounds that all agree) as its own case.
  */
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/" }));
 vi.mock("@/app/actions/tournament", () => ({ setEventScoreKeeping: async () => ({ ok: true, moved: 0 }) }));
 
 const round = (id: string, label: string, scoreKeeping: string, hasResult = false): ScoringTileRound => ({ id, label, scoreKeeping, endCheck: "on", hasResult });

@@ -1,9 +1,10 @@
-import Link from "next/link";
+"use client";
+import Link from "@/components/RoomLink";
 import type { CSSProperties } from "react";
 import type { NavItem, NavSection } from "@/lib/nav";
 import { activeEntryKey } from "@/lib/nav-active";
 import { STATE_WORD } from "@/lib/domain/lifecycle-words";
-import { consoleUrl } from "@/lib/console-url";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { Icon } from "./Icon";
 
 /**
@@ -45,10 +46,11 @@ export function NavSections({
   headEmpty?: boolean;
 }) {
   const here = activeEntryKey(sections, pathname);
+  const keep = useKeepingPreview(preview);
   const link = (it: NavItem, beneath: boolean) => (
     <Link
       key={it.key}
-      href={preview ? consoleUrl(it.href, "preview") : it.href}
+      href={keep(it.href)}
       // No automatic prefetch (B112 experiment): every save revalidates the layout and each visible link
       // re-fetched its screen at once, the burst that coincides with the stall. A press still loads it.
       prefetch={false}

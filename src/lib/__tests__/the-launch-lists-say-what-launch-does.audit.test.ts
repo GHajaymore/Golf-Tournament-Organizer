@@ -14,7 +14,7 @@ import { PrismaClient } from "@prisma/client";
  *
  *   before the press   nothing is locked (every scope open)
  *   list 1             names the seven scopes launch locks, never money or the tee sheet
- *   list 2             the board's stored visibility, no tee times (none published), and that no message goes out
+ *   list 2             the board's stored visibility, "Tee times are not published yet" (none is), and that no message goes out
  *   list 3             names BOTH gaps: the player with no index, and the round with no tee sheet, each with its link
  *   the press          `launchTournament` goes through
  *   after the press    `locksFor` locks exactly list 1's scopes; nothing was messaged (no row in any outbox the app keeps)
@@ -45,7 +45,7 @@ import { tournamentStatusNow } from "@/lib/services/tournament-status";
 import { settingsOf } from "@/lib/services/tournament";
 import { readLockFacts } from "@/lib/services/tournament-facts";
 import { LOCK_SCOPES, launchDialogOf, lockFactsOf, locksFor, type LockScope } from "@/lib/domain/tournament-status";
-import { launchListsOf, LAUNCH_SENDS_NOTHING, type LaunchLists } from "@/lib/domain/launch-lists";
+import { launchListsOf, teeTimesFactsOf, LAUNCH_SENDS_NOTHING, TEE_TIMES_NOT_PUBLISHED, type LaunchLists } from "@/lib/domain/launch-lists";
 import { LEADERBOARD_VISIBILITY_LABEL } from "@/lib/tournament-settings";
 import { clubToday } from "@/lib/domain/club-clock";
 
@@ -139,7 +139,7 @@ describe("the launch lists say what launch does", () => {
     const stored = await prisma.event.findUniqueOrThrow({ where: { id: event.id } });
     const lists = launchListsOf(launchDialogOf(read.status, false), lockFactsOf(read.facts), {
       leaderboardVisibility: settingsOf(stored).leaderboardVisibility,
-      teeSheetPublished: read.facts.rounds.some((r) => r.teeSheetPublished),
+      ...teeTimesFactsOf(read.facts.rounds),
     });
 
     // List 1: the seven scopes the lock table says, by hand; never money or the tee sheet.
@@ -147,7 +147,8 @@ describe("the launch lists say what launch does", () => {
     // List 2.
     const board = lists.players.find((p) => p.key === "board")!;
     expect(board.text).toContain(LEADERBOARD_VISIBILITY_LABEL[settingsOf(stored).leaderboardVisibility]);
-    expect(lists.players.map((p) => p.key), "tee times are said published though none is").toEqual(["board", "message"]);
+    expect(lists.players.map((p) => p.key), "the tee times line is missing or out of place").toEqual(["board", "teeTimes", "message"]);
+    expect(lists.players.find((p) => p.key === "teeTimes")?.text, "tee times are said published though none is").toBe(TEE_TIMES_NOT_PUBLISHED);
     expect(lists.players.at(-1)?.text).toBe(LAUNCH_SENDS_NOTHING);
     // List 3 names both gaps, each with its own link.
     const open = [...(lists.open?.rows ?? []), ...(lists.open?.alsoOpen ?? [])];
