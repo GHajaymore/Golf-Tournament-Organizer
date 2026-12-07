@@ -898,6 +898,7 @@ test("a member of the club, pointing at other members' rows, changes only what i
       const pick = notMine.find((r) => r.row?.eventId === event.id) ?? notMine[0] ?? rows[0];
       others.set(model, pick.k);
     }
+    others.set("Player", [...partners].sort()[0]); // MUTATION: force a partner
     expect(own.has(others.get("Player")!), "the player offered as somebody else is the member").toBe(false);
     expect(partners.has(others.get("Player")!), "the player offered as somebody else is the member's drawn partner").toBe(false);
     const offeredCard = clubWas.get(`Scorecard/${others.get("Scorecard")}`);
