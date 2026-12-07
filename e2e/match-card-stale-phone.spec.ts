@@ -10,7 +10,9 @@ import { keepCardOf } from "./keep-on-play";
  * showing an old card wrote its own over what another phone had saved. `PlayClient` now sends it. The audit
  * test proves the server's half on rows; this presses the phone's half, as the people who would.
  *
- *   control    one phone saves hole 1 and then hole 2: both land (its own saves are never "stale")
+ *   control    one phone saves hole 1 and hole 2, then changes its OWN hole 2 from 4 to 5: it lands with no refusal.
+ *              (A new hole always lands, so only the change proves the phone's `read` moved on from the card each
+ *              save returned: deleting that ref update in PlayClient's `keepMatchCard` turns this step red.)
  *   keeps      a second phone, still showing the card as it was before either, saves hole 5: the first phone's
  *              holes 1 and 2 are still in the row
  *   refused    a third phone, also behind, saves hole 1 itself: refused in the screen's words naming the newer
@@ -149,12 +151,17 @@ test("a phone showing an old card keeps what another phone saved, and is refused
     await openCard(b);
     await openCard(c);
 
-    await test.step("control: one phone saves twice and both holes land", async () => {
+    await test.step("control: one phone saves twice, then changes its own saved hole, and all of it lands", async () => {
       // A birdie (3) on hole 1, then a par (4) on hole 2: the pad moves on by itself after a score.
       await a.getByRole("button", { name: /Birdie$/ }).click();
       await expect(a.getByLabel("Strokes on hole 2")).toBeVisible();
       await a.getByRole("button", { name: /Par$/ }).click();
       await expect.poll(async () => (await row()).slice(0, 2), { timeout: 20_000, message: "phone A's two holes did not land" }).toEqual([3, 4]);
+      // Its own, already-saved hole 2 from 4 to 5: lands only if this phone's `read` is the card the server returned.
+      await goTo(a, 2);
+      await a.getByRole("button", { name: /Bogey$/ }).click();
+      await expect.poll(async () => (await row()).slice(0, 2), { timeout: 20_000, message: "phone A's own change to hole 2 was refused or lost" }).toEqual([3, 5]);
+      await expect(a.getByText(/hole 2 is now/), "phone A was refused a change to its own hole").toHaveCount(0);
     });
 
     await test.step("phone B, still showing the old card, saves hole 5 and phone A's holes are still there", async () => {
@@ -163,7 +170,7 @@ test("a phone showing an old card keeps what another phone saved, and is refused
       await expect.poll(async () => (await row())[4], { timeout: 20_000, message: "phone B's hole 5 did not land" }).toBe(4);
       const held = await row();
       expect(held[0], "phone A's hole 1 was written over by a phone that had not seen it").toBe(3);
-      expect(held[1], "phone A's hole 2 was written over by a phone that had not seen it").toBe(4);
+      expect(held[1], "phone A's hole 2 was written over by a phone that had not seen it").toBe(5);
     });
 
     await test.step("phone C, also behind, changes hole 1 itself: refused in words, row untouched", async () => {
@@ -175,7 +182,7 @@ test("a phone showing an old card keeps what another phone saved, and is refused
       ).toBeVisible({ timeout: 20_000 });
       const held = await row();
       expect(held[0], "the refused hole was written anyway").toBe(3);
-      expect(held.slice(0, 5)).toEqual([3, 4, null, null, 4]);
+      expect(held.slice(0, 5)).toEqual([3, 5, null, null, 4]);
     });
   } finally {
     await closeAll(...contexts);
