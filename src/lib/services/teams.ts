@@ -7,7 +7,7 @@ import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound,
 import { holesPlayed } from "../domain/handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
-import { weekBasis, compareTeamRows } from "../domain/week-basis";
+import { weekBasis, compareTeamRows, rankedFigureKnown } from "../domain/week-basis";
 import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
@@ -681,7 +681,7 @@ export async function teamStandingsWithCards(
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the
   // board on fewer holes' strokes.
-  const rankedOn = (r: (typeof rows)[number]) => (order === "stableford" ? r.pointsKnown : r.parKnown);
+  const rankedOn = (r: (typeof rows)[number]) => rankedFigureKnown(order, r);
   const sorted = rows.sort((a, b) => {
     // A side with no card yet has nothing to rank, and a gross of zero would
     // otherwise put it top.

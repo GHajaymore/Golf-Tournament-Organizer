@@ -295,10 +295,10 @@ export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
                   <td key={labels[j]} style={num}>{v ?? "—"}</td>
                 ))}
                 <td style={{ ...num, fontWeight: stableford ? 600 : 400 }}>
-                  {r.played > 0 ? valueOnBasis(basis, r) : "—"}
+                  {r.played > 0 && r.ranked ? valueOnBasis(basis, r) : "—"}
                 </td>
                 {!stableford && (
-                  <td style={{ ...num, fontWeight: 600 }}>{r.played > 0 ? toParText(r.toPar) : "—"}</td>
+                  <td style={{ ...num, fontWeight: 600 }}>{r.played > 0 && r.ranked ? toParText(r.toPar) : "—"}</td>
                 )}
               </tr>
             ))}
