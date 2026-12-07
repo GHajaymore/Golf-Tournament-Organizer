@@ -265,7 +265,9 @@
    "e2e/form-controls-reach.spec.ts": 0,
    "e2e/important-controls-are-changed.spec.ts": 9.7,
    "e2e/tee-sheet-moves.spec.ts": 15,
-   "e2e/tee-sheet-replace.spec.ts": 11.4
+   "e2e/tee-sheet-replace.spec.ts": 11.4,
+   "e2e/a-prize-waits-for-the-result.spec.ts": 14,
+   "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10
   },
   "desktop": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
@@ -531,7 +533,9 @@
    "e2e/form-controls-reach.spec.ts": 53,
    "e2e/important-controls-are-changed.spec.ts": 11.7,
    "e2e/tee-sheet-moves.spec.ts": 16.2,
-   "e2e/tee-sheet-replace.spec.ts": 10.6
+   "e2e/tee-sheet-replace.spec.ts": 10.6,
+   "e2e/a-prize-waits-for-the-result.spec.ts": 14,
+   "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10
   },
   "small-phone": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
@@ -797,7 +801,9 @@
    "e2e/form-controls-reach.spec.ts": 0,
    "e2e/important-controls-are-changed.spec.ts": 11.1,
    "e2e/tee-sheet-moves.spec.ts": 16.2,
-   "e2e/tee-sheet-replace.spec.ts": 11.4
+   "e2e/tee-sheet-replace.spec.ts": 11.4,
+   "e2e/a-prize-waits-for-the-result.spec.ts": 14,
+   "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10
   }
  }
 }

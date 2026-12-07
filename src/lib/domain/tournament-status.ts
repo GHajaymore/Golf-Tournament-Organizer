@@ -1024,7 +1024,7 @@ export const SCOPE_WORDS: Record<LockScope, string> = {
   draw: "The draw",
   sides: "Sides",
   cup: "Cup teams",
-  money: "Money",
+  money: "Prizes and games offered",
   teeSheet: "The tee sheet",
 };
 
