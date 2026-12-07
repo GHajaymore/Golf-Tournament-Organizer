@@ -511,6 +511,7 @@ export const FULL_ONLY = [
   "e2e/side-game-renamed.spec.ts",
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
+  "e2e/skins-waitlisted-payer.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
   "e2e/stale-card-save.spec.ts",
