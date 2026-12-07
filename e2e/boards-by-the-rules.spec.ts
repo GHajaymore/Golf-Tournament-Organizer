@@ -25,7 +25,9 @@ import { heldFromBoard } from "../src/lib/domain/board-hold";
  *           course handicap BEFORE rounding (Rule 6.2a), from their own tees,
  *           AND, in stroke play, one more for each stroke by which the par of
  *           their tees is above the lowest par the field is playing (Rule
- *           6.2b), all spread by the stroke index of the holes actually played
+ *           6.2b), all spread by the stroke index of the holes actually played;
+ *           the par of a set of tees is its CARD's (GP-1a): its own where it
+ *           has one (the seeded ladies' set, 72), else the course's (71)
  *   points  Stableford: two for a net par, one more for each stroke better and
  *           one fewer for each worse, never less than nothing — and NO strokes
  *           for the pars, which the Rule withholds where a round is counted
@@ -40,10 +42,12 @@ import { heldFromBoard } from "../src/lib/domain/board-hold";
  * the round's course and nine — in whole numbers, and each held against the
  * row the board prints for that player.
  *
- * A nine-hole round halves an eighteen-hole index and plays off half the
- * eighteen's rating and par, which is the app's stated approximation where a
- * club has published no nine-hole rating; its strokes fall by the nine's own
- * stroke index, re-ranked one to nine.
+ * A nine-hole round halves an eighteen-hole index AND ROUNDS THE HALF TO THE
+ * NEAREST TENTH, .05 upwards (Rule 6.1b: 15.1 plays as 7.6, not 7.55; until
+ * 6 Dec 2026 this oracle left it unrounded and the app did too), and plays off
+ * half the eighteen's rating and par, which is the app's stated approximation
+ * where a club has published no nine-hole rating; its strokes fall by the
+ * nine's own stroke index, re-ranked one to nine.
  *
  * WHAT IT CANNOT SEE, and says so in what it prints: a card that is not
  * complete (the board shows it "thru" a hole and ranks nobody on it), a player
@@ -75,6 +79,31 @@ test.afterAll(async ({}, testInfo) => {
 const USUAL: Record<string, number> = { "Stroke Play": 95, Stableford: 95 };
 
 type Tee = { courseRating: number; slopeRating: number; par: number; courseId: string };
+/**
+ * EVERY SET OF TEES, ITS PAR THE CARD'S (GP-1a, 6 Dec 2026): the set's own card where it has one, else
+ * the course's, its eighteen pars added up, a nine-hole card twice. The par typed for the tee counts only
+ * where neither is a card.
+ * Worked here from the card itself, not through the app's `scoredCardPar`.
+ */
+async function teesOnTheirCards() {
+  const rows = await prisma.tee.findMany({ include: { course: { select: { pars: true } } } });
+  const holesOf = (json: string): number[] | null => {
+    let card: unknown = null;
+    try {
+      card = JSON.parse(json);
+    } catch {
+      card = null;
+    }
+    const ok = Array.isArray(card) && (card.length === 9 || card.length === 18) && card.every((p) => Number.isInteger(p) && p >= 3 && p <= 6);
+    return ok ? (card as number[]) : null;
+  };
+  return rows.map((t) => {
+    const pars = holesOf(t.pars) ?? holesOf(t.course.pars) ?? [];
+    const sum = pars.reduce((a, b) => a + b, 0);
+    const par = pars.length === 18 ? sum : pars.length === 9 ? 2 * sum : t.par;
+    return { ...t, par };
+  });
+}
 /** Nearest whole number, a half upwards: floor((2n + d) / 2d). */
 const nearest = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
 /** An unrounded eighteen-hole course handicap in 1,130ths of a stroke. */
@@ -87,6 +116,15 @@ function shotsOn(playing: number, rank: number, n: number) {
   const given = -playing;
   return -(Math.floor(given / n) + (rank > n - (given % n) ? 1 : 0));
 }
+/**
+ * An index in tenths, as the round plays it, in tenths of an EIGHTEEN-hole index (so `course1130` of it is
+ * the round's course handicap in 1,130ths for eighteen, 2,260ths for nine). Rule 6.1b: over nine holes an
+ * eighteen-hole index is halved and the half rounded to the nearest tenth, .05 upwards (towards the larger
+ * number, so plus 2.1 halves to plus 1.0): `nearest(tenths, 2)` tenths of a nine-hole index, doubled back.
+ * 15.1 is 151 tenths, half 75.5, so 76: a nine off 7.6, and 152 here, never 151.
+ */
+const tenthsAsPlayed = (indexTenths: number, holes: number, handicapType: string | null | undefined) =>
+  holes === 9 && handicapType !== "9" ? 2 * nearest(indexTenths, 2) : indexTenths;
 /** A nine's stroke indexes as ranks one to nine, hardest first. */
 function ranked(strokeIndex: number[]) {
   const order = strokeIndex.map((value, hole) => ({ value, hole })).sort((a, b) => a.value - b.value || a.hole - b.hole);
@@ -163,7 +201,7 @@ test("every stroke-play and Stableford board the seeded club has prints the gros
   let heldOff = 0;
   const rounds: string[] = [];
 
-  const tees = await prisma.tee.findMany();
+  const tees = await teesOnTheirCards();
   const teeOf = (id: string | null | undefined) => (id ? (tees.find((t) => t.id === id) ?? null) : null);
 
   for (const ev of club.events) {
@@ -257,9 +295,10 @@ test("every stroke-play and Stableford board the seeded club has prints the gros
 
         // ── what they play off ───────────────────────────────────────────────
         const row = said4.find((r) => r.playerId === p.id);
-        const indexTenths = Math.round(p.handicap * 10);
-        // In 1,130ths for eighteen holes. A nine halves an eighteen-hole index and the tee's rating
-        // and par, which is exactly half of this; a nine-hole index is already a nine's.
+        // In 1,130ths for eighteen holes. A nine halves an eighteen-hole index, rounded to a tenth
+        // (Rule 6.1b, `tenthsAsPlayed`), and the tee's rating and par, which is exactly half of this
+        // in 1,130ths: so 2,260ths. A nine-hole index is already a nine's.
+        const indexTenths = tenthsAsPlayed(Math.round(p.handicap * 10), holes, p.handicapType);
         const n18 = tee ? course1130(indexTenths, tee) : indexTenths * 113;
         const unit = holes === 9 && p.handicapType !== "9" ? 2260 : 1130;
         let playing: number;
@@ -401,7 +440,7 @@ test("every team board the seeded club has prints the gross and net its cards an
   let tellApart = 0;
   /** Balls given strokes for tees of a higher par. Printed, not required: the seeded sides may all be off one par. */
   let onHigherPar = 0;
-  const tees = await prisma.tee.findMany();
+  const tees = await teesOnTheirCards();
   const teeOf = (id: string | null | undefined) => (id ? (tees.find((t) => t.id === id) ?? null) : null);
 
   for (const ev of club.events) {
@@ -465,11 +504,12 @@ test("every team board the seeded club has prints the gross and net its cards an
         const playing = t.members.filter((m) => m.player.status === "confirmed");
         if (playing.length !== t.members.length || playing.length === 0) continue; // a side short of a player: not this test
         if (playing.some((m) => m.player.handicapType === "9")) continue;
-        // Each member's unrounded course handicap, in 1,130ths (a nine halves it: 2,260ths).
+        // Each member's unrounded course handicap, in 1,130ths (a nine halves it: 2,260ths), the
+        // half index rounded to a tenth first (Rule 6.1b, `tenthsAsPlayed`).
         const n18 = playing.map((m) => {
           const p = m.player;
           const tee = teeFor(p);
-          const tenths = Math.round(p.handicap * 10);
+          const tenths = tenthsAsPlayed(Math.round(p.handicap * 10), holes, p.handicapType);
           return tee ? course1130(tenths, tee) : tenths * 113;
         });
         const forPars = playing.map((m) => parStrokesFor(teeFor(m.player)));

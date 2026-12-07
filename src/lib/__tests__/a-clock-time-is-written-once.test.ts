@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { LOCALES, formatClock } from "@/lib/domain/locale";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A CLOCK TIME IS WRITTEN BY ONE FUNCTION, ON BOTH SIDES.
@@ -96,7 +96,7 @@ describe("no screen formats a time of day itself", () => {
     expect(readSource("src/components/RecentChanges.tsx"), "the line that was written twice now comes through it").toContain("formatClock(");
   });
 
-  it("nothing calls toLocaleTimeString, and nothing hands toLocaleString an hour", () => {
+  it("nothing calls toLocaleTimeString, and nothing hands toLocaleString an hour", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const direct: string[] = [];
     for (const file of files) {
       const code = readSource(file);

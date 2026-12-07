@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { holesPlayed } from "../domain/handicap";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * HOW LONG A ROUND IS GETS NORMALISED IN ONE PLACE.
@@ -39,7 +39,7 @@ function sourceFiles(dir = SRC, out: string[] = []): string[] {
 }
 
 describe("a round's length", () => {
-  it("is normalised through holesPlayed and nowhere else", () => {
+  it("is normalised through holesPlayed and nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     /**
      * `handicap.ts` is exempt because it DEFINES it — and only that file. The
      * objection `knockout-readers.test.ts` makes to file-level exemptions is

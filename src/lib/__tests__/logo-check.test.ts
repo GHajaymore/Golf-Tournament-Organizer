@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const { blockedHost, problemWithUrl, checkLogoUrl } = await import("../services/logo-check");
+type HopAnswer = import("../services/logo-check").HopAnswer;
 
 describe("blocked hosts", () => {
   it("rejects loopback and internal names", () => {
@@ -67,18 +68,19 @@ describe("url shape", () => {
 });
 
 describe("checkLogoUrl", () => {
-  const withFetch = async (impl: typeof fetch, url: string) => {
-    const original = globalThis.fetch;
-    globalThis.fetch = impl;
-    try {
-      return await checkLogoUrl(url);
-    } finally {
-      globalThis.fetch = original;
-    }
-  };
+  // The network is handed in: every name resolves to one public address (the
+  // private-address refusals are logo-check-ssrf.test.ts), and `impl` answers
+  // the GET the way `fetch` used to in these tests.
+  const PUBLIC = [{ address: "93.184.216.34", family: 4 }];
+  const answer = (r: Response): HopAnswer => ({ status: r.status, header: (n) => r.headers.get(n) });
+  const withFetch = async (impl: () => Promise<Response>, url: string) =>
+    checkLogoUrl(url, {
+      resolve: async () => PUBLIC,
+      get: async () => answer(await impl()),
+    });
 
   const respond = (status: number, headers: Record<string, string> = {}) =>
-    (async () => new Response(null, { status, headers })) as unknown as typeof fetch;
+    async () => new Response(null, { status, headers });
 
   it("treats an empty value as clearing the logo", async () => {
     expect(await checkLogoUrl("")).toEqual({ ok: true });
@@ -131,7 +133,7 @@ describe("checkLogoUrl", () => {
     const res = await withFetch(
       (async () => {
         throw new Error("ETIMEDOUT");
-      }) as unknown as typeof fetch,
+      }),
       "https://club.com/logo.png",
     );
     expect(res.ok).toBe(true);
@@ -146,7 +148,7 @@ describe("checkLogoUrl", () => {
         new Response(null, {
           status: 302,
           headers: { location: "https://169.254.169.254/latest/meta-data/" },
-        })) as unknown as typeof fetch,
+        })),
       "https://club.com/logo.png",
     );
     expect(res.ok).toBe(false);
@@ -162,7 +164,7 @@ describe("checkLogoUrl", () => {
           return new Response(null, { status: 301, headers: { location: "https://cdn.club.com/logo.png" } });
         }
         return new Response(null, { status: 200, headers: { "content-type": "image/webp" } });
-      }) as unknown as typeof fetch,
+      }),
       "https://club.com/logo.png",
     );
     expect(res.ok).toBe(true);
@@ -172,7 +174,7 @@ describe("checkLogoUrl", () => {
   it("gives up on a redirect loop", async () => {
     const res = await withFetch(
       (async () =>
-        new Response(null, { status: 302, headers: { location: "https://club.com/again.png" } })) as unknown as typeof fetch,
+        new Response(null, { status: 302, headers: { location: "https://club.com/again.png" } })),
       "https://club.com/logo.png",
     );
     expect(res.ok).toBe(false);
@@ -196,10 +198,11 @@ describe("an uploaded logo, which is bytes rather than a URL", () => {
   it("accepts one without going near the network", async () => {
     // The guard on the whole idea: a fetch here would be meaningless, and on
     // a 256KB string, slow.
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    await expect(checkLogoUrl(PNG)).resolves.toEqual({ ok: true });
-    expect(fetchSpy, "a data URI has nothing to fetch").not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
+    const resolve = vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]);
+    const get = vi.fn(async (): Promise<HopAnswer> => ({ status: 200, header: () => "image/png" }));
+    await expect(checkLogoUrl(PNG, { resolve, get })).resolves.toEqual({ ok: true });
+    expect(resolve, "a data URI has no host to resolve").not.toHaveBeenCalled();
+    expect(get, "a data URI has nothing to fetch").not.toHaveBeenCalled();
   });
 
   it("is not judged as a URL", async () => {

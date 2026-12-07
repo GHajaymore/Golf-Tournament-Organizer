@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * THE OLD MESSAGING FIELD NAMES ARE GONE FROM EVERY READER, TYPED OR NOT
@@ -61,7 +61,7 @@ export function oldFieldNames(src: string): string[] {
 }
 
 describe("the old messaging field names are gone", () => {
-  it("no source outside prisma/migrations names them the Prisma way", () => {
+  it("no source outside prisma/migrations names them the Prisma way", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const hits = ROOTS.flatMap((r) => files(r))
       .filter((f) => f !== SELF)
       .flatMap((f) => oldFieldNames(readFileSync(f, "utf8")).map((h) => `${f}: ${h}`));

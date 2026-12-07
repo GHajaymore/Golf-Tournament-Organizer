@@ -547,7 +547,8 @@ export function navForRole(
     hasKnockout?: boolean;
     /** The tournament has a Team Session — a team cup. */
     hasCup?: boolean;
-    isLeague?: boolean;
+    /** More than one weekly round, so "This week" earns a slot. Not the ranking decision: that is `leagueOf` (B161 F-d renamed it from `isLeague`). */
+    hasWeeks?: boolean;
     /**
      * This staff member is also in the field.
      *
@@ -718,7 +719,7 @@ export function navForRole(
     // has a single round, and a link reading "This week" next to it would be
     // a second name for the leaderboard — the kind of duplicate door that
     // makes an app feel bigger and worse.
-    if (key === "week" && !opts.isLeague) return false;
+    if (key === "week" && !opts.hasWeeks) return false;
     if (!settings) return true;
     // The bracket is seeded from live standings, so showing it in a blind
     // event would give away the order the leaderboard is hiding.

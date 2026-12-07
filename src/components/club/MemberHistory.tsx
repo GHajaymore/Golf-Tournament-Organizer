@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
 import { memberHistory, type RosterMember } from "@/lib/services/roster";
 import { indexLabel } from "@/lib/domain/handicap-label";

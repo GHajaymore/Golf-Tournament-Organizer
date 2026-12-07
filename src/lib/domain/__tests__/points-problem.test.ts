@@ -1,0 +1,31 @@
+import { describe, it, expect } from "vitest";
+import { pointsProblem, type LeaguePointsInput } from "../points-problem";
+
+const ok: LeaguePointsInput = { winPts: 2, tiePts: 1, lossPts: 0, holeRatioPts: 0, bonusPts: 0, maxPerMatch: 0 };
+
+describe("pointsProblem: the league points a person types", () => {
+  it("accepts the usual 2-1-0 and 3-1-0 and a table with every extra", () => {
+    expect(pointsProblem(ok)).toBeNull();
+    expect(pointsProblem({ ...ok, winPts: 3 })).toBeNull();
+    expect(pointsProblem({ winPts: 3, tiePts: 3, lossPts: 3, holeRatioPts: 0.5, bonusPts: 1, maxPerMatch: 5 })).toBeNull();
+  });
+
+  it("refuses a number that is not a number", () => {
+    for (const bad of [NaN, Infinity, -Infinity]) {
+      expect(pointsProblem({ ...ok, winPts: bad })).toMatch(/win/i);
+    }
+    expect(pointsProblem({ ...ok, holeRatioPts: NaN })).toMatch(/hole/i);
+    expect(pointsProblem({ ...ok, maxPerMatch: "3" as unknown as number })).toMatch(/most/i);
+  });
+
+  it("refuses a negative figure, naming which", () => {
+    expect(pointsProblem({ ...ok, lossPts: -1 })).toMatch(/loss/i);
+    expect(pointsProblem({ ...ok, bonusPts: -0.5 })).toMatch(/bonus/i);
+    expect(pointsProblem({ ...ok, maxPerMatch: -2 })).toMatch(/most/i);
+  });
+
+  it("refuses a tie worth more than a win, or a loss worth more than a tie", () => {
+    expect(pointsProblem({ ...ok, winPts: 1, tiePts: 2 })).toMatch(/tie/i);
+    expect(pointsProblem({ ...ok, tiePts: 0, lossPts: 1 })).toMatch(/loss/i);
+  });
+});

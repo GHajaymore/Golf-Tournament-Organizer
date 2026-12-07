@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
 
@@ -134,7 +134,7 @@ describe("the cup's teams have ONE home (mounted once)", () => {
       .map((f) => f.slice(root.length + 1).replace(/\\/g, "/"))
       .sort();
 
-  it("only the cup page and the Cup teams tab mount CupTeams and CreateCupTeams", () => {
+  it("only the cup page and the Cup teams tab mount CupTeams and CreateCupTeams", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(mounting("CupTeams")).toEqual(["app/(app)/cup/page.tsx", "components/players/CupTeamsTab.tsx"]);
     expect(mounting("CreateCupTeams")).toEqual(["app/(app)/cup/page.tsx", "components/players/CupTeamsTab.tsx"]);
   });

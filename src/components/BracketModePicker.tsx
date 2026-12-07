@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { setBracketMode } from "@/app/actions/tournament";
 import { BRACKET_MODES, type BracketMode } from "@/lib/domain/bracket";
 import { useCaughtUp } from "./useAction";
+import Link from "@/components/RoomLink";
 
 /**
  * How the knockout is arranged.
@@ -87,7 +88,7 @@ export function BracketModePicker({
           ) : (
             <>
               Changing this redraws who plays whom, so it is locked with the rounds. An Organizer can make a committee
-              correction to the rounds on the <a href="/dashboard">dashboard</a> to change it.
+              correction to the rounds on the <Link href="/dashboard">dashboard</Link> to change it.
             </>
           )}
         </p>

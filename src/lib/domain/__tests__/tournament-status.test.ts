@@ -536,3 +536,66 @@ describe("no handicap index in a net round: the launch dialog's first row, whate
     expect(s(launched({ ...FAMILY_FIXTURES.stroke(), needsStrokes: strokes })).warnings.some((w) => w.says.includes("no handicap index"))).toBe(false);
   });
 });
+
+/**
+ * A ROUND'S DAY GONE BY, UNLAUNCHED (the TD's list 3, #1339; PE ruling F1, a `home` flip blocker). Worked from the ruling,
+ * not the code: the CLUB's day is the fact's `today` (here 3 Nov 2026), never the server's; a playing round whose day is
+ * before it, not played, not closed, in a tournament not launched, is named with its day and sent to Rounds & formats. A
+ * warning, never a refusal. When the tournament's own dates have all passed, the one line that says so stands alone.
+ */
+describe("a round whose day has passed before launch: named in list 3, with its day", () => {
+  const TODAY = "2026-11-03";
+  const twoDay = (r1: string, r2: string): TournamentFacts =>
+    facts({
+      today: TODAY,
+      startOn: r1,
+      endOn: "2026-11-20",
+      rounds: [round({ id: "r1", position: 0, playedOn: r1 }), round({ id: "r2", position: 1, playedOn: r2 })],
+    });
+  const dueRows = (f: TournamentFacts) => s(f).warnings.filter((w) => w.says.includes("was due on") || w.says.includes("were due on"));
+
+  it("names Round 1, due on 1 Nov, by its day, with the way to Rounds & formats; it does not stop the launch", () => {
+    expect(s(twoDay("2026-11-01", "2026-11-20")).refusals.launch).toBeNull();
+    expect(dueRows(twoDay("2026-11-01", "2026-11-20"))).toEqual([
+      {
+        says: "Round 1 was due on Nov 1, 2026, which has passed. Launch to take its scores, or change its day.",
+        fix: "Change its day on Rounds & formats",
+        href: "/stages",
+        screen: "Rounds & formats",
+        afterLaunch: "open",
+      },
+    ]);
+  });
+
+  it("names two rounds gone by in one row", () => {
+    expect(dueRows(twoDay("2026-10-31", "2026-11-01")).map((w) => [w.says, w.fix])).toEqual([
+      [
+        "Round 1 (Oct 31, 2026) and Round 2 (Nov 1, 2026) were due on days that have passed. Launch to take their scores, or change their days.",
+        "Change their days on Rounds & formats",
+      ],
+    ]);
+  });
+
+  it("CONTROL: a round on the club's day itself, or later, is not late; nor one already played or closed", () => {
+    expect(dueRows(twoDay(TODAY, "2026-11-20"))).toEqual([]);
+    expect(dueRows(twoDay("2026-11-04", "2026-11-20"))).toEqual([]);
+    const late = twoDay("2026-11-01", "2026-11-20");
+    expect(dueRows({ ...late, rounds: late.rounds.map((r, i) => (i === 0 ? { ...r, hasResult: true } : r)) })).toEqual([]);
+    expect(dueRows({ ...late, rounds: late.rounds.map((r, i) => (i === 0 ? { ...r, closed: true } : r)) })).toEqual([]);
+  });
+
+  it("asks the club's day, never the server's: the same round is late only once the club's day is past it", () => {
+    const f = twoDay("2026-11-01", "2026-11-20");
+    expect(dueRows({ ...f, today: "2026-11-01" })).toEqual([]);
+    expect(dueRows({ ...f, today: "2026-11-02" })).toHaveLength(1);
+    // No club day known (the setup-side reader passes ""): nothing is guessed.
+    expect(dueRows({ ...f, today: "" })).toEqual([]);
+  });
+
+  it("CONTROL: launched, it is not said; and when every date has passed the tournament's own line stands alone", () => {
+    expect(dueRows(launched(twoDay("2026-11-01", "2026-11-20")))).toEqual([]);
+    const over = facts({ today: TODAY, startOn: "2026-10-30", endOn: "2026-10-31", rounds: [round({ id: "r1", position: 0, playedOn: "2026-10-30" })] });
+    expect(dueRows(over)).toEqual([]);
+    expect(s(over).warnings.some((w) => w.says === "Its dates have passed and it was never launched.")).toBe(true);
+  });
+});

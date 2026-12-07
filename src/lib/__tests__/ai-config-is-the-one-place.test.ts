@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { aiAccount, aiKey, jobStatus, JOBS, PROVIDERS } from "@/lib/ai-config";
 
 /**
@@ -63,7 +63,7 @@ describe("the AI account is decided in one place", () => {
     expect(aiConfigOffences(readSource(CONFIG)).length).toBe(2);
   });
 
-  it("no file but ai-config.ts names a model id, a provider key or the account label", () => {
+  it("no file but ai-config.ts names a model id, a provider key or the account label", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = [...sourceFiles("src"), ...sourceFiles("scripts")].filter((f) => f !== CONFIG);
     expect(files.length, "the sweep must have files to read").toBeGreaterThan(100);
     const offenders = files

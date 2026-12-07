@@ -1068,3 +1068,62 @@ describe("what 'Back to default' restores", () => {
     expect(src).toContain("setDraft({ ...DEFAULT_CLUB_THEME, appearance: NEW_CLUB_APPEARANCE })");
   });
 });
+
+/**
+ * Chakra and Tiranga (6 Dec 2026): the navy club colour and its ready-made pair,
+ * for design C, The Scorecard. The hexes are the ones the design spec printed
+ * from the generator; a change to the ramp that moves them is a decision, not a
+ * side effect.
+ */
+describe("Chakra and Tiranga", () => {
+  const chakra = THEME_PRESETS.find((p) => p.key === "chakra");
+  const hexes = (scale: Record<number, string>) => [100, 200, 300, 400, 500, 600, 700, 800, 900].map((s) => scale[s]);
+
+  it("is a navy at hue 228, listed straight after Links, and is not a Pakistani green", () => {
+    expect(chakra).toBeDefined();
+    expect(chakra!.name).toBe("Chakra");
+    expect(chakra!.hue).toBe(228);
+    expect(chakra!.saturation).toBe(0.62);
+    expect(chakra!.blurb).toBe("Deep navy, after the wheel at the heart of India's flag.");
+    const keys = THEME_PRESETS.map((p) => p.key);
+    expect(keys.indexOf("chakra")).toBe(keys.indexOf("links") + 1);
+    // Pakistan's #01411C is hue 145; greens-are-leaf-greens bans 128-172.
+    expect(hueDistance(chakra!.hue, 145)).toBeGreaterThan(60);
+  });
+
+  it("generates the light ramp the spec printed", () => {
+    expect(hexes(themeScale(chakra!, LIGHT_GROUND))).toEqual([
+      "#080d21", "#101a42", "#172663", "#203588", "#2c48ba", "#5a73d8", "#94a4e6", "#c9d2f2", "#eaeefa",
+    ]);
+  });
+
+  it("generates the dark ramp the spec printed", () => {
+    expect(hexes(themeScale(chakra!, DARK_GROUND))).toEqual([
+      "#eef1fb", "#d2d9f4", "#acb9ec", "#7b8fe0", "#627ada", "#2f4dc6", "#253d9d", "#192a6b", "#0e163a",
+    ]);
+  });
+
+  it("is Good in sun on light and Dim on dark, like the other blues", () => {
+    const light = sunlightCheck(chakra!, LIGHT_GROUND);
+    expect(light.ok).toBe(true);
+    expect(light.worstStep).toBe(500);
+    expect(light.worstRatio).toBeCloseTo(6.85, 1);
+    const dark = sunlightCheck(chakra!, DARK_GROUND);
+    expect(dark.ok).toBe(false);
+    expect(dark.worstStep).toBe(500);
+    expect(dark.worstRatio).toBeCloseTo(4.51, 1);
+  });
+
+  it("Tiranga pairs Chakra with Fairway in the traditional group, apart by more than the minimum", () => {
+    const tiranga = THEME_PAIRS.find((p) => p.key === "tiranga");
+    expect(tiranga).toBeDefined();
+    expect(tiranga!.name).toBe("Tiranga");
+    expect(tiranga!.accentKey).toBe("chakra");
+    expect(tiranga!.secondaryKey).toBe("fairway");
+    expect(hueDistance(chakra!.hue, FAIRWAY.hue)).toBeGreaterThan(MIN_HUE_SEPARATION);
+    const keys = THEME_PAIRS.map((p) => p.key);
+    expect(keys.indexOf("tiranga")).toBeGreaterThan(keys.indexOf("classic"));
+    expect(keys.indexOf("tiranga")).toBeLessThan(keys.indexOf("azalea-week"));
+    expect(pairFor("chakra", "fairway")?.key).toBe("tiranga");
+  });
+});

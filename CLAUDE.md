@@ -40,7 +40,9 @@ every Bash and PowerShell command (`.claude/settings.json`) and refuses `git add
 a database reset, a push to `main`, a commit whose changes hold a real-looking email or phone number or a
 local path (`C:\Users\<you>`), PowerShell writing a source file, `gh run watch`, a merge or `round/*` push from
 any session but the one named in the untracked `.claude/main-session` (or from a subagent), a migration applied
-to the shared dev database from anywhere but the main checkout (`--create-only` is fine), and — on the
+to the shared dev database from anywhere but the main checkout (`--create-only` is fine), a branch switch in
+the main checkout (switch in your own worktree; the main session may only put it back on `main`), a branch
+move, a reset or a whole-tree restore in the main checkout, and — on the
 Windows desktop only — builds, dev servers and Playwright.
 A refusal names its rule. Text in quotes and heredocs is never read as a command. To change what it
 allows, edit the script with `src/lib/__tests__/claude-guard-hook.test.ts`.

@@ -7,6 +7,7 @@ import { placesWithin } from "@/lib/domain/flight-places";
 import { todaysThru } from "@/lib/domain/scoreboard";
 import { Icon } from "./Icon";
 import type { ContestBoardLine } from "@/lib/services/contest-board";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 function download(filename: string, rows: string[][]) {
   // Player names on this export can come from the public registration form, so
@@ -130,6 +131,8 @@ export function ReportsClient({
   cartWord?: string;
 }) {
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   /**
    * What the exported sheet says about each player's qualification.
    *
@@ -269,7 +272,7 @@ export function ReportsClient({
     // not claims about who won. The bracket still has to EXIST, which is a
     // different question from what the round is scored by — see `hasBracket`.
     ...(hasBracket
-      ? [{ label: "Bracket sheet", desc: "Open the bracket, then print to PDF.", icon: "ph ph-tree-structure", action: () => router.push("/bracket"), kind: "open" as const }]
+      ? [{ label: "Bracket sheet", desc: "Open the bracket, then print to PDF.", icon: "ph ph-tree-structure", action: () => router.push(keep("/bracket")), kind: "open" as const }]
       : []),
     /**
      * SAYS WHAT IS MISSING RATHER THAN PROMISING WHAT ISN'T THERE.
@@ -310,7 +313,7 @@ export function ReportsClient({
         : "Draw and save a tee sheet first — cards are printed from its groups.",
       icon: "ph ph-cards",
       // The ruling of 30 Oct: Reports is a door to the one renderer, with the morning's paper ticked.
-      action: () => router.push(hasTeeSheet ? "/print?docs=cards,signs,spare,start" : "/foursomes"),
+      action: () => router.push(keep(hasTeeSheet ? "/print?docs=cards,signs,spare,start" : "/foursomes")),
       kind: "open" as const,
     }]),
   ];

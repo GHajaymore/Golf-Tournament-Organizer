@@ -73,16 +73,20 @@ export function ConfirmMatchResult({ matchId, result }: { matchId: string; resul
 export function ReopenMatchResult({ matchId, result }: { matchId: string; result: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | false>(false);
 
   const reopen = () =>
     start(async () => {
       setFailed(false);
       try {
-        await reopenMatch(matchId);
+        const res = await reopenMatch(matchId);
+        if (!res.ok) {
+          setFailed(res.error ?? "That result could not be reopened.");
+          return;
+        }
         router.refresh();
       } catch {
-        setFailed(true);
+        setFailed("That result could not be reopened.");
       }
     });
 
@@ -98,7 +102,7 @@ export function ReopenMatchResult({ matchId, result }: { matchId: string; result
         </button>
         {failed && (
           <span role="alert" style={{ fontSize: 13.5, color: "var(--color-danger)" }}>
-            That result could not be reopened.
+            {failed}
           </span>
         )}
       </div>

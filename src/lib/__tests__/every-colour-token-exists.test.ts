@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { themeVarsFor, themeCss, DEFAULT_CLUB_THEME, LIGHT_GROUND, DARK_GROUND } from "../themes";
 
 /**
@@ -264,7 +264,7 @@ describe("no colour token carries a fallback", () => {
     }), "the fallback detector sees nothing even in Logo.tsx").toBe(true);
   });
 
-  it("has none outside the exemption", () => {
+  it("has none outside the exemption", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = fallbacks();
     expect(found, `colour tokens given a fallback:\n  ${found.join("\n  ")}`).toEqual([]);
   });

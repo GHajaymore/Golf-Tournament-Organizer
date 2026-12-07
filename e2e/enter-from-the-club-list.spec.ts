@@ -208,8 +208,76 @@ test("a member takes the last place from their club's list, the next goes on the
     c = await card(mine);
     await expect(c, "the list does not say the tournament is full again").toContainText("Full — waiting list open");
 
+    // ── the promoted member opens it (`openTournament`): nothing on the board yet, so Open lands on Today ──
+    d = await card(theirs);
+    await d.getByRole("button", { name: /^Open/ }).click();
+    await expect(theirs, "pressing Open on an entered tournament did not take the member to their player home").toHaveURL(/\/me(\?.*)?$/, { timeout: 20_000 });
+
     expect(errors, "a screen threw").toEqual([]);
   } finally {
     await closeAll(first, other);
+  }
+});
+
+/**
+ * P26: ONCE THE DRAW IS OUT, THE MEMBER ASKS THE COMMITTEE. The control comes first: with entries open and
+ * no sheet, the card offers "Can't make it? Withdraw"; the organizer publishes a sheet with the member in
+ * a group and the same card, reloaded, does not (`ownWithdrawalOpen`, widened with `drawn`).
+ */
+test("a member in a published group is no longer offered Can't make it? Withdraw", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const home = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizationId: true, courseId: true, course: true, city: true } });
+  const DRAWN = `${MARK} Drawn Stableford`;
+  const drawn = await prisma.event.create({
+    data: {
+      name: DRAWN,
+      organizationId: home.organizationId,
+      status: "draft",
+      shape: "single",
+      format: "stroke",
+      dates: "",
+      startOn: day(14),
+      course: home.course,
+      city: home.city,
+      address: "",
+      courseId: home.courseId,
+      shareToken: `${MARK}-drawn-token`,
+      leaderboardVisibility: "public",
+      registrationOpen: true,
+      registrationToken: `${MARK}-drawn-reg`,
+      registrationApproval: "auto",
+      regOpens: day(-7),
+      regDeadline: day(21),
+      capacity: 8,
+    },
+    select: { id: true },
+  });
+  const me = await prisma.player.create({ data: { eventId: drawn.id, name: "Pat Holder", email: myEmail, status: "confirmed", handicap: 9, seed: 1 } });
+  const stage = await prisma.stage.create({ data: { eventId: drawn.id, position: 0, description: "Round 1", type: "Stroke Play Round", format: "Individual Stroke Play", holes: 18 } });
+  const device = testInfo.project.use;
+  const ctx = await browser.newContext({ ...device, baseURL, storageState: join(process.cwd(), ".e2e", "player.json") });
+  try {
+    const page = await ctx.newPage();
+    const cardOf = async () => {
+      await page.goto(`/me/events?bust=${Date.now()}`);
+      const c = page.locator("article", { hasText: DRAWN }).first();
+      await expect(c, "the drawn tournament is not on the member's list").toBeVisible();
+      return c;
+    };
+    let c = await cardOf();
+    await expect(c.getByRole("button", { name: /Can.t make it\? Withdraw/ }), "CONTROL: before the draw is out the button is offered").toBeVisible();
+
+    // The organizer publishes the sheet with the member in group 1.
+    await prisma.stage.update({
+      where: { id: stage.id },
+      data: {
+        teeSheetPublished: true,
+        teeSheet: JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "08:10", playerIds: [me.id] }] }),
+      },
+    });
+    c = await cardOf();
+    await expect(c.getByRole("button", { name: /Withdraw/ }), "a member in a published group is still offered Withdraw").toHaveCount(0);
+  } finally {
+    await closeAll(ctx);
   }
 });

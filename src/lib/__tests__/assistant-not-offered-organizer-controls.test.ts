@@ -39,7 +39,7 @@ describe("organizer-only controls are gated on the organizer", () => {
 
   it("clearing a round's scores (clearRoundScores)", () => {
     const src = readSource("src", "components", "EntryModes.tsx");
-    expect(src).toMatch(/\{isAdmin && !casual && !clearing && !bracket && \(/);
+    expect(src).toMatch(/\{isAdmin && !casual && !clearing && !bracket && !completedBecause && \(/);
     expect(src).not.toMatch(/isStaff && !casual && !clearing/);
   });
 

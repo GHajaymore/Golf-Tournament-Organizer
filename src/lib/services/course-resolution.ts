@@ -1,5 +1,7 @@
 import { parseHoleArray, resolveCourse } from "../courses";
 import { holesPlayed } from "../domain/handicap";
+import { needsStrokeIndex } from "../domain/card-trust";
+import { nineTwiceStrokeIndex, rankNine } from "../domain/hole-number";
 
 /**
  * Which course a round or a match was actually played on.
@@ -221,36 +223,6 @@ export function cleanNine(value: string | null | undefined): Nine {
 }
 
 /**
- * Re-rank nine stroke-index values to 1..9, keeping their relative difficulty.
- *
- * An 18-hole card's stroke indexes are ranked across eighteen holes, so one
- * nine of it holds nine values scattered through 1..18 — the odds on one half,
- * the evens on the other, at most clubs. Handicap strokes are allocated by
- * comparing the index against the strokes to give (see holeStrokesReceived),
- * which assumes the indexes run 1..n over the holes being played.
- *
- * Slicing without re-ranking is what made a nine-hole round hand out roughly
- * half the strokes owed. A back nine of [2,4,6,8,10,12,14,16,18] gives a
- * five-stroke player strokes only where the index is <= 5 — two holes, not
- * five. Ranked to [1..9] he gets the five he is due, on the five hardest of
- * the nine he is actually playing, which is what the Rules of Handicapping
- * require.
- *
- * Ties keep their original order, so a card with duplicate indexes still
- * produces a stable 1..9.
- */
-function rerankNine(strokeIndex: number[]): number[] {
-  const byDifficulty = strokeIndex
-    .map((value, hole) => ({ value, hole }))
-    .sort((a, b) => a.value - b.value || a.hole - b.hole);
-  const ranked = new Array<number>(strokeIndex.length);
-  byDifficulty.forEach((entry, i) => {
-    ranked[entry.hole] = i + 1;
-  });
-  return ranked;
-}
-
-/**
  * Narrow an 18-hole card to the nine actually played.
  *
  * A 9-hole round is played on one half of a real course, and which half
@@ -258,7 +230,8 @@ function rerankNine(strokeIndex: number[]): number[] {
  * nine allocates strokes completely differently from the front. Returning the
  * first nine regardless would quietly mis-score half of them.
  *
- * The stroke indexes are re-ranked, not merely sliced — see rerankNine. Every
+ * The stroke indexes are re-ranked, not merely sliced — see `rankNine`
+ * (`domain/hole-number.ts`, beside the rule for a nine played twice). Every
  * consumer of this card allocates strokes on a base of nine, and nine holes
  * carrying eighteen-hole index numbers is a card no handicap system describes.
  */
@@ -287,22 +260,20 @@ export function applyNine<
    *
    * Doubling is what the golf does and what every club running an eighteen on
    * a nine already writes on the card. The second nine repeats the first's
-   * pars and yards, and its stroke indexes are the same order plus nine — so
-   * the hardest hole is SI 1 the first time round and SI 10 the second, which
-   * is the standard allocation for a doubled nine.
-   *
-   * Re-ranked before doubling, because a stored "nine" may carry one half of
-   * an eighteen-hole card's numbers (1,3,5,...,17). Adding nine to those would
-   * produce indexes past eighteen and allocate nothing on the second lap.
+   * pars and yards. Its stroke indexes are NOT the first's plus nine (S6,
+   * 6 Dec 2026: that put every stroke up to nine on the first loop): the
+   * nine's hardest hole is SI 1 the first time round and SI 2 the second,
+   * odd on one loop and even on the other, unless the club's own printed
+   * eighteen-hole index is entered. The rule, the re-ranking of a stored nine
+   * and a missing index staying missing are all `nineTwiceStrokeIndex`.
    */
   if (holes !== 9) {
     if (course.pars.length !== 9) return course;
-    const base = course.strokeIndex.length === 9 ? rerankNine(course.strokeIndex) : course.strokeIndex;
     return {
       ...course,
       pars: [...course.pars, ...course.pars],
       yards: [...course.yards, ...course.yards],
-      strokeIndex: [...base, ...base.map((si) => si + 9)],
+      strokeIndex: nineTwiceStrokeIndex(course.strokeIndex),
     };
   }
   if (course.pars.length < 18) return course;
@@ -338,7 +309,8 @@ export function applyNine<
     yards: slice(course.yards),
     // Only re-rank a full nine; a partial or empty index array is left alone
     // rather than being given invented ranks.
-    strokeIndex: si.length === 9 ? rerankNine(si) : si,
+    // ... and a missing index (all zeros, or none) is not ranked: rankings of zeros would be hole order.
+    strokeIndex: si.length === 9 && !needsStrokeIndex(si) ? rankNine(si) : si,
   };
 }
 

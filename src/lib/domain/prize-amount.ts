@@ -23,3 +23,12 @@ export function prizeAmountRefusal(amount: number): string | null {
   if (!Number.isFinite(amount) || amount > PRIZE_AMOUNT_MAX) return "That amount is too large to record.";
   return null;
 }
+
+/**
+ * DOES A TYPED AMOUNT NEED SAVING (walk A, WA-4 gate fix). Compared with what the row last had SENT while a save is on its way
+ * (`inFlight`), and with the stored figure otherwise. Compared with the stored figure alone, "type 50, Tab, type the old value
+ * back, Tab" sent nothing for the second entry while 50 was still landing: 50 was stored and the box showed the old value.
+ */
+export function amountNeedsSaving(typed: number, stored: number, inFlight: number | undefined): boolean {
+  return typed !== (inFlight ?? stored);
+}

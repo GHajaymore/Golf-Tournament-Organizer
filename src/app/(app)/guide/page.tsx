@@ -207,7 +207,7 @@ export default async function GuidePage() {
         <P>Every format, the scoring, the boards and the money work on every plan. Plans differ in size, administration and how much is kept.</P>
         <Cards
           items={[
-            { title: "Par", where: "Free", lines: [w("Up to 10 players, one tournament at a time, one {organizer}"), "A tournament is removed when it is closed, after a prompt to download it"] },
+            { title: "Par", where: "Free", lines: [w("Up to 10 players, one tournament at a time (a knockout or league that runs over weeks does not count), one {organizer}"), "A tournament is removed when it is closed, after a prompt to download it"] },
             // The plan's own line, so this card and the plan panel cannot name
             // the tier's golfers two ways. It said "Leagues and societies" to a
             // US league until 2026-10-24.

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * ONE SCREEN'S STYLES DO NOT RIDE IN THE SHEET EVERY PAGE DOWNLOADS (3 Nov).
@@ -71,7 +71,7 @@ describe("the Rounds timeline's styles are sent with the Rounds screen only", ()
     }
   });
 
-  it("only the Rounds screen imports the timeline's sheet, and no layout imports a screen's sheet", () => {
+  it("only the Rounds screen imports the timeline's sheet, and no layout imports a screen's sheet", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const all = cssImports(join(process.cwd(), "src"));
     const timeline = all.filter((i) => i.sheet.endsWith("rounds-timeline.css"));
     expect(timeline.map((i) => i.file)).toEqual(["src/app/(app)/stages/page.tsx"]);

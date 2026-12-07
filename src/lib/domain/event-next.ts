@@ -1,0 +1,649 @@
+/**
+ * THE ONE SOURCE OF "WHAT IS NEXT" FOR AN EVENT (navigation slice S1; the Principal Engineer's design of
+ * 6 Dec 2026, with the Golf Product Lead's four overrules).
+ *
+ * The track, What's next, the status card, the status strip and the one Now button will all READ this and
+ * work nothing out themselves (`next-has-one-owner.test.ts` holds that). Nothing reads it yet: S1 only
+ * lays the rule and the sweep that every later slice turns green.
+ *
+ * PURE: no directive, no clock, no I/O. Time is passed in (`today` is `clubToday(zone)`, the club's day;
+ * `docs/claude/club-clock.md`), every argument is REQUIRED, and nothing here re-judges a set-up step: the
+ * machine's `StatusStep.done`, `holds` and `missing`, its locks and its `nextAction` are taken as they are.
+ *
+ * WHAT THE GOLF PRODUCT LEAD DECIDED (`docs/navigation.md`), over the first design:
+ *   - "Check cards" is part of each round's close, never a stop of its own (a Round 1 NR or DQ is settled
+ *     before the cut), so there is no stop for it here;
+ *   - the count shows required and optional stops SEPARATELY ("5 of 5 done · 2 optional");
+ *   - COMPLETE is the end state (`phase === "complete"`), never a stop and never a button;
+ *   - UPCOMING lasts until the club's own day: no "Live", no "Suspend play" before it.
+ */
+import { screenName } from "../nav";
+import { lastToComeIn } from "./closing-words";
+import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
+import { GUEST_WORDS } from "./guest-entry";
+import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
+import type { Family, Lock, LockScope, TournamentStatus, WayOut } from "./tournament-status";
+
+/* ------------------------------------------------------------------ words */
+
+/** The acts, in one place (S2's guard refuses these words typed anywhere else). */
+export const ACT_WORDS = {
+  publish: "Publish to players",
+  final: "Make results final",
+  award: "Award prizes",
+  reopen: "Reopen results",
+  closeRound: (label: string) => `Close ${label}`,
+} as const;
+
+export type EventPhase =
+  | "setting-up"
+  | "ready"
+  | "upcoming"
+  | "live"
+  | "between-rounds"
+  | "play-over"
+  | "results-final"
+  | "complete";
+
+/** What the chip and the home's title say. "Live" is only ever said on the day (A6). */
+export const PHASE_WORDS: Record<EventPhase, string> = {
+  "setting-up": "Setting up",
+  ready: "Ready to publish",
+  upcoming: "Upcoming",
+  live: "Live",
+  "between-rounds": "Between rounds",
+  "play-over": "Play over",
+  "results-final": "Results final",
+  complete: "Complete",
+};
+
+export const GROUP_WORDS = { setup: "Set up", play: "Play", finish: "Finish" } as const;
+
+/* ------------------------------------------------------------------ stops */
+
+export type StopGroup = "setup" | "play" | "finish";
+export type StopState = "done" | "now" | "todo" | "optional" | "not-used" | "locked";
+
+/** The set-up and finish stops a family has. A Play stop is one per round the machine lists. */
+export type StopKey = "details" | "rounds" | "entries" | "flights" | "prizes" | "teams" | "cup" | "draw" | "publish" | "final" | "winners";
+
+/** A family's stops: medal-like (stroke, Stableford, a single match, round-robin flights), knockout, cup, league. */
+export type StopFamily = "medal" | "knockout" | "cup" | "league";
+
+export function stopFamilyOf(family: Family): StopFamily | null {
+  switch (family) {
+    case "stroke":
+    case "stableford":
+    case "match":
+    case "roundRobinFlights":
+      return "medal";
+    case "knockout":
+    case "flightedKnockout":
+      return "knockout";
+    case "teamCup":
+      return "cup";
+    case "league":
+      return "league";
+    case "casual":
+      return null;
+  }
+}
+
+/**
+ * THE ONE TABLE OF ORDER. Changing the order of a secretary's day is editing this table and nothing else.
+ * Entries' closing date is the hinge: the draw waits for it. The tee times and the draw come BEFORE the one
+ * Publish press, which is the last set-up stop. Optional stops stay DRAWN (labelled Optional / Not used),
+ * never hidden; Winners & money is drawn only when something was offered.
+ */
+export const STOP_ORDER: Record<StopFamily, { setup: readonly StopKey[]; finish: readonly StopKey[] }> = {
+  medal: { setup: ["details", "rounds", "entries", "flights", "prizes", "draw", "publish"], finish: ["final", "winners"] },
+  knockout: { setup: ["details", "rounds", "entries", "flights", "prizes", "draw", "publish"], finish: ["final", "winners"] },
+  cup: { setup: ["details", "rounds", "entries", "cup", "prizes", "publish"], finish: ["final", "winners"] },
+  league: { setup: ["details", "rounds", "entries", "teams", "prizes", "publish"], finish: ["final", "winners"] },
+};
+
+/** Which lock scope a stop's own action sits under (A3). Null: the stop is never refused by a lock. */
+export const STOP_SCOPE: Record<StopKey, LockScope | null> = {
+  details: "details",
+  rounds: "rounds",
+  entries: null, // late entries and withdrawals go through the field rule, which stays open
+  flights: "flights",
+  prizes: "money",
+  teams: "sides",
+  cup: "cup",
+  draw: null,
+  publish: null,
+  final: null,
+  winners: null, // awarding is the ledger, which never locks
+};
+
+/** The machine's set-up step behind a stop (`StatusStep.key`), where there is one. */
+const STEP_OF: Partial<Record<StopKey, string>> = {
+  details: "event",
+  rounds: "stages",
+  entries: "registration",
+  flights: "grouping",
+  prizes: "money",
+  teams: "teams",
+  cup: "cup",
+};
+
+/** The room a stop is done in. Names come from `screenName`, never typed here. */
+const ROOM_OF: Record<Exclude<StopKey, "publish" | "final" | "winners">, (family: Family) => string> = {
+  details: () => "/event",
+  rounds: () => "/stages",
+  entries: () => "/registration",
+  flights: () => "/grouping",
+  prizes: () => "/prizes",
+  teams: () => "/teams",
+  cup: () => "/cup",
+  draw: (family) => (family === "knockout" || family === "flightedKnockout" ? "/bracket" : "/foursomes"),
+};
+
+export interface Stop {
+  /** "setup-details", "setup-draw", "round-<id>", "final", "winners". */
+  key: string;
+  group: StopGroup;
+  /** A room: `screenName(href)`. An act: `ACT_WORDS`. A round: the machine's own label. */
+  label: string;
+  href: string;
+  state: StopState;
+  /** A sentence; "" only for a stop that is done. */
+  reason: string;
+  /** Counted. A stop that reads "Not used" is not required. */
+  required: boolean;
+  roundId: string | null;
+}
+
+/* -------------------------------------------------------------------- job */
+
+export type NextJobKey = ClubJobKey | "setup" | "publish" | "close-entries" | "final" | "award" | "share" | "lineup";
+
+export type JobDoor =
+  | { kind: "press"; act: "publish" | "final" | "reopen" }
+  | { kind: "go"; href: string }
+  | { kind: "none" };
+
+export interface NextJob {
+  key: NextJobKey;
+  /** "Round 1 tees off Sat 12 Dec · nothing to do until then" */
+  text: string;
+  /** The button's words; null = nothing to press. */
+  action: string | null;
+  door: JobDoor;
+  enabled: boolean;
+  /** The machine's refusal, word for word. */
+  refusal: string | null;
+  wayOut: WayOut | null;
+  quiet: boolean;
+  roundId: string | null;
+  /** An interrupt (an approval, strokes, a dispute, the guests' morning, a lineup) names its own stop out of order. */
+  interrupt: boolean;
+  /** Index into `stops` of the job's stop, which IS the Now; -1 only when there is none (phase "complete"). */
+  stop: number;
+}
+
+export interface EventNext {
+  phase: EventPhase;
+  phaseWord: string;
+  stops: Stop[];
+  /** Index of the one Now stop; null only when phase === "complete". */
+  now: number | null;
+  /** Over the stops DRAWN in the Now's group (the finish group once complete). */
+  count: { group: StopGroup; done: number; required: number; optional: number };
+  job: NextJob;
+  /** The lock, said per part. "" while setting up. */
+  lockLine: string;
+  /** Suspend play: live only, never upcoming (A6). */
+  playStopOffered: boolean;
+  /** The machine offers Launch (publishing) now, whether or not it is the job: the shell offers it beside an earlier job (`LaunchOffer`). */
+  launchOffered: boolean;
+}
+
+/* ------------------------------------------------------------------ facts */
+
+export interface EventNextFacts extends Omit<TournamentJobFacts, "status"> {
+  /** Confirmed entries. */
+  confirmed: number;
+  /**
+   * The sign-up, as `judgeEntries` (`services/registration.ts`) says it: never opened; open (`closesOn` the
+   * closing day, "" for no date); or closed (by the date or by hand).
+   */
+  entries: { state: "not-opened" | "open" | "closed"; closesOn: string };
+  /** Each playing round's own day and tee sheet, in play order (the machine's `StatusRound` has neither). */
+  rounds: { id: string; day: string; teeSheetSaved: boolean | null; teeSheetPublished: boolean }[];
+  /** Prizes and side games offered, the placing prizes among them, and how many of those have a winner. */
+  finish: { offered: boolean; placing: number; placingAwarded: number };
+  /**
+   * GP-2: the tees were chosen, not defaulted. `null` until the machine asks it (N9 owns that fact): then it
+   * is not held against the Event details stop.
+   */
+  teesChosen: boolean | null;
+  /** Flights made, and the confirmed players in none (`TournamentFacts.groups`, `unplacedInFlights`): a flighted knockout’s Flights stop is done only when every entrant is in one. */
+  groups: number;
+  unplacedInFlights: number;
+  /** A team cup's next lineup, when a captain owes one. */
+  lineup?: { roundId: string; round: string } | null;
+  /** #1401's "results are ready to share" line, inside its window, as the complete phase's quiet job. */
+  share?: { text: string; href: string } | null;
+}
+
+export interface EventNextInput {
+  /** The machine (`tournamentStatus`): steps, rounds, locks, nextAction, refusals. Never re-judged here. */
+  status: TournamentStatus;
+  facts: EventNextFacts;
+  /** The club's day, `clubToday(zone)`. REQUIRED: this module has no clock. */
+  today: string;
+  /** How the club writes a day (`shortDate`). */
+  day: (iso: string) => string;
+}
+
+/* ----------------------------------------------------------------- the rule */
+
+const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** A sentence from a fragment. */
+function sentence(s: string): string {
+  const t = s.trim();
+  if (!t) return t;
+  const up = t[0].toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(up) ? up : `${up}.`;
+}
+
+const lockedOf = (st: TournamentStatus, scope: LockScope | null): Lock => (scope ? st.locks[scope] : { locked: false });
+
+/** Null for a casual round, which has no event home to read. */
+export function eventNext(input: EventNextInput): EventNext | null {
+  const { status: st, facts, today, day } = input;
+  const sf = stopFamilyOf(st.family);
+  if (!sf) return null;
+  const order = STOP_ORDER[sf];
+  const settingUp = st.step === "setting-up";
+  const finished = st.step === "completed";
+  const over = st.step === "play-over" || finished;
+
+  const dayOf = (roundId: string, index: number): string => {
+    const own = facts.rounds.find((r) => r.id === roundId)?.day ?? "";
+    if (isIso(own)) return own;
+    return index === 0 && isIso(facts.startOn) ? facts.startOn : "";
+  };
+  const roundIndex = (id: string | null | undefined) => (id ? st.rounds.findIndex((r) => r.id === id) : -1);
+  const first = st.rounds[0] ?? null;
+
+  /* ---------------------------------------------------------- the phase */
+  let upcoming = false;
+  let between = false;
+  if (st.step === "live") {
+    // The board is the newest round WITH results, which between rounds is the one just closed: its cards are not play under way.
+    const underWay = st.rounds.some((r) => r.state === "under-way") || (!!facts.board && !facts.board.closed && facts.board.started > 0);
+    const openIdx = st.rounds.findIndex((r) => r.state !== "closed");
+    const nextDay = openIdx >= 0 ? dayOf(st.rounds[openIdx].id, openIdx) : "";
+    const ahead = !underWay && nextDay !== "" && nextDay > today;
+    const anyClosed = st.rounds.some((r) => r.state === "closed");
+    upcoming = ahead && !anyClosed;
+    between = ahead && anyClosed;
+  }
+
+  /* ---------------------------------------------------------- set-up stops */
+  const stepOf = (key: StopKey) => st.setup.steps.find((s) => s.key === STEP_OF[key]);
+  const entriesClosesWords = facts.entries.closesOn && isIso(facts.entries.closesOn) ? day(facts.entries.closesOn) : "";
+
+  const stops: Stop[] = [];
+
+  const setupStop = (key: StopKey): Stop => {
+    if (key === "publish") {
+      return { key: "setup-publish", group: "setup", label: ACT_WORDS.publish, href: "/dashboard", state: settingUp ? "todo" : "done", reason: settingUp ? "Waits for the stops before it." : "", required: true, roundId: null };
+    }
+    const href = ROOM_OF[key as keyof typeof ROOM_OF](st.family);
+    const label = screenName(href);
+    const base = { key: `setup-${key}`, group: "setup" as const, label, href, roundId: null as string | null };
+    const step = stepOf(key);
+    const missing = step ? sentence(step.missing || step.question) : key === "flights" ? "Make the flights and put every player in one." : "";
+    // Optional by the family (prizes; a medal’s flights), or because the machine says nothing waits for it (a league’s teams when none are needed).
+    const machineOptional = !!step?.optional && (key === "teams" || key === "cup" || (key === "flights" && st.family !== "flightedKnockout"));
+    const optionalByFamily = key === "prizes" || (key === "flights" && st.family !== "flightedKnockout") || machineOptional;
+
+    if (key === "entries") {
+      // After Publish the field moves through late entries, never through this stop.
+      if (!settingUp) return { ...base, state: "done", reason: "", required: true };
+      if (facts.confirmed < 1) return { ...base, state: "todo", reason: missing || "Nobody has entered yet.", required: true };
+      if (facts.entries.state === "open") {
+        const reason = entriesClosesWords ? `Open · closes ${entriesClosesWords}.` : "Open · no closing date.";
+        return { ...base, state: "todo", reason, required: true };
+      }
+      return { ...base, state: "done", reason: "", required: true };
+    }
+    if (key === "draw") {
+      const needs = first ? first.needs.filter((n) => n.key === "draw" || n.key === "teeSheet") : [];
+      const teeSheetOnly = needs.length > 0 && needs.every((n) => n.key === "teeSheet");
+      if (!first) return { ...base, state: "todo", reason: "Waits for a round to play.", required: true };
+      if (!settingUp) {
+        // Published without tee times is a deliberate choice, not a stop left open.
+        if (teeSheetOnly) return { ...base, state: "not-used", reason: "Not used · published without tee times.", required: true };
+        return needs.length > 0
+          ? { ...base, state: "todo", reason: needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" "), required: true }
+          : { ...base, state: "done", reason: "", required: true };
+      }
+      // THE HINGE: the draw is made from the closed field, so it waits for the entries stop (GP-6).
+      const entriesStop = stops.find((x) => x.key === "setup-entries");
+      if (entriesStop && entriesStop.state !== "done") {
+        return { ...base, state: "todo", reason: entriesClosesWords ? `Waits for entries to close ${entriesClosesWords}.` : "Waits for entries to close.", required: true };
+      }
+      if (needs.length > 0) return { ...base, state: "todo", reason: needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" "), required: true };
+      return { ...base, state: "done", reason: "", required: true };
+    }
+    // A flighted knockout is flighted before it is drawn and has no machine step of its own: its Flights are done when there are
+    // flights and every confirmed entrant is in one (the Product Lead, 6 Dec). The draw stop is done when no round owes a draw.
+    const flightsMade = facts.groups >= 2 && facts.unplacedInFlights === 0;
+    // Launch needs the flights (the division IS the draw), so once launched a flighted knockout's Flights are made: Set up never reads to do.
+    let done = step ? !!step.done : key === "flights" && (flightsMade || !settingUp);
+    let reason = done ? "" : missing;
+    // GP-2 is asked only while setting up: a published event’s tees are the ones it was played from.
+    if (key === "details" && settingUp && facts.teesChosen === false) {
+      done = false;
+      reason = "The tees are not chosen yet.";
+    }
+    if (key === "prizes" && facts.finish.offered) done = true;
+    if (done) return { ...base, state: "done", reason: "", required: !optionalByFamily };
+    if (key === "prizes" && !settingUp) return { ...base, state: "optional", reason: "Optional · open until results are final.", required: false };
+    if (optionalByFamily) return { ...base, state: "optional", reason: sentence(missing) || "Optional.", required: false };
+    return { ...base, state: "todo", reason: reason || `${label} is not finished.`, required: true };
+  };
+
+  // A stop the machine does not ask of this event (a league that needs no teams) is not drawn: the track never invents a step.
+  for (const key of order.setup) if (!(key in STEP_OF) || stepOf(key) || (key === "flights" && st.family === "flightedKnockout")) stops.push(setupStop(key));
+
+  /* ----------------------------------------------------------- play stops */
+  st.rounds.forEach((r, i) => {
+    const d = dayOf(r.id, i);
+    let state: StopState;
+    let reason: string;
+    if (r.state === "closed" || over) {
+      state = "done";
+      reason = "";
+    } else if (r.state === "under-way") {
+      state = "todo";
+      // B139: a card round waits for its last card, a match round (a knockout too) for its last match: closing-words' one answer.
+      reason = `Under way. Close ${r.label || "the round"} when ${lastToComeIn(r.kind)}.`;
+    } else {
+      state = "todo";
+      reason = d && d > today ? `Tees off ${day(d)}.` : "Not started.";
+    }
+    stops.push({
+      key: `round-${r.id}`,
+      group: "play",
+      label: r.label || "A round",
+      href: r.state === "under-way" ? "/entry" : "/stages",
+      state,
+      reason,
+      required: true,
+      roundId: r.id,
+    });
+  });
+
+  /* ---------------------------------------------------------- finish stops */
+  const owed = Math.max(0, facts.finish.placing - facts.finish.placingAwarded);
+  stops.push({
+    key: "final",
+    group: "finish",
+    label: ACT_WORDS.final,
+    href: "/dashboard",
+    state: finished ? "done" : "todo",
+    reason: finished ? "" : "Waits for every round to be closed.",
+    required: true,
+    roundId: null,
+  });
+  if (facts.finish.offered) {
+    stops.push({
+      key: "winners",
+      group: "finish",
+      label: screenName("/money"),
+      href: "/money",
+      state: finished && owed === 0 ? "done" : "todo",
+      reason: finished && owed === 0 ? "" : finished ? `${plural(owed, "prize", "prizes")} to award.` : "Waits for the results to be final.",
+      required: true,
+      roundId: null,
+    });
+  }
+
+  /* ------------------------------ a lock never leaves a stop reading "To do" */
+  for (const s of stops) {
+    const scope = s.group === "setup" ? STOP_SCOPE[s.key.replace(/^setup-/, "") as StopKey] : null;
+    const lock = lockedOf(st, scope);
+    const windowShut = lock.locked || (finished && scope === "money");
+    if (!windowShut || s.state === "done" || s.state === "not-used") continue;
+    if (s.state === "optional") {
+      s.state = "not-used";
+      s.reason = lock.locked ? `Not used · ${lock.because.replace(/^Locked because /, "fixed because ").replace(/\.$/, "")}.` : "Not used.";
+    } else if (s.state === "todo") {
+      s.state = "locked";
+      s.reason = lock.locked ? lock.because : "Locked.";
+    }
+  }
+  // A finished event has no open stop (A5). An OPTIONAL stop never made reads Not used; a REQUIRED set-up stop reads Done (a legacy
+  // event’s details were what they were). Whether a stop is required is fixed by the event’s shape, never by its state: a required
+  // stop that reads Not used still counts, and counts as done.
+  if (finished) {
+    for (const s of stops) {
+      if (s.group !== "setup" || s.state === "done" || s.state === "not-used") continue;
+      if (s.required) {
+        s.state = "done";
+        s.reason = "";
+      } else {
+        s.state = "not-used";
+        s.reason = "Not used.";
+      }
+    }
+  }
+
+  /* -------------------------------------------------------------- the phase */
+  const beforePublish = stops.filter((s) => s.key !== "setup-publish" && s.group === "setup" && s.required);
+  const allBefore = beforePublish.every((s) => s.state === "done");
+  const winnersStop = stops.find((s) => s.key === "winners");
+  let phase: EventPhase;
+  if (finished) phase = winnersStop && winnersStop.state !== "done" ? "results-final" : "complete";
+  else if (st.step === "play-over") phase = "play-over";
+  else if (settingUp) phase = allBefore ? "ready" : "setting-up";
+  else if (upcoming) phase = "upcoming";
+  else if (between) phase = "between-rounds";
+  else phase = "live";
+
+  /* --------------------------------------------------------------- the job */
+  const idx = (key: string) => stops.findIndex((s) => s.key === key);
+  const roundStop = (id: string | null | undefined) => {
+    const at = id ? idx(`round-${id}`) : -1;
+    if (at >= 0) return at;
+    const open = st.rounds.find((r) => r.state !== "closed") ?? st.rounds[st.rounds.length - 1];
+    return open ? idx(`round-${open.id}`) : -1;
+  };
+  const go = (href: string): JobDoor => ({ kind: "go", href });
+  const none: JobDoor = { kind: "none" };
+  const base = { enabled: true, refusal: null, wayOut: null, quiet: false, roundId: null, interrupt: false } as const;
+  const next = st.nextAction;
+  const closeRoundHref = (id: string | undefined) => (id ? `/stages?round=${id}` : "/stages");
+
+  let job: NextJob | null = null;
+
+  // 1. Interrupts name their own stop, out of order.
+  if (!finished) {
+    const entriesAt = idx("setup-entries");
+    if ((facts.disputed ?? 0) > 0 && facts.board) {
+      job = { ...base, key: "settle", text: `${plural(facts.disputed ?? 0, "disputed result", "disputed results")} to settle`, action: "Settle it", door: go("/entry"), roundId: facts.board.roundId ?? null, interrupt: true, stop: roundStop(facts.board.roundId) };
+    } else if (facts.awaitingApproval > 0 && entriesAt >= 0) {
+      const waiting = plural(facts.awaitingApproval, "entry awaiting approval", "entries awaiting approval");
+      job = { ...base, key: "entries", text: entriesClosesWords && facts.entries.closesOn >= today ? `Entries close ${entriesClosesWords} · ${waiting}` : waiting, action: "Approve entries", door: go("/registration"), interrupt: true, stop: entriesAt };
+    } else if (facts.strokes && facts.strokes.count > 0 && entriesAt >= 0) {
+      job = { ...base, key: "strokes", text: `${plural(facts.strokes.count, "player needs", "players need")} strokes from you for ${facts.strokes.round}`, action: GIVE_STROKES, door: go(`/stages?round=${facts.strokes.roundId}#${NEEDS_STROKES_ANCHOR}`), roundId: facts.strokes.roundId, interrupt: true, stop: entriesAt };
+    } else if (facts.scratch && facts.scratch.count > 0 && entriesAt >= 0) {
+      job = { ...base, key: "strokes", text: `${plural(facts.scratch.count, "player was", "players were")} scored at scratch in ${facts.scratch.round}`, action: CORRECT_STROKES, door: go(`/stages?round=${facts.scratch.roundId}#${NEEDS_STROKES_ANCHOR}`), roundId: facts.scratch.roundId, interrupt: true, stop: entriesAt };
+    } else if (facts.guestMorning && st.step !== "setting-up" && entriesAt >= 0) {
+      // The words are the guests' own (`GUEST_WORDS`), said once: the line and its press read the same on every screen.
+      const said = facts.guestMorning.closedDay ? GUEST_WORDS.morningLine(day(facts.guestMorning.closedDay)) : "Entries are closed. Guests arriving today?";
+      job = { ...base, key: "guests-today", text: said, action: GUEST_WORDS.morningAction, door: go("/registration"), interrupt: true, stop: entriesAt };
+    } else if (facts.lineup && roundStop(facts.lineup.roundId) >= 0) {
+      job = { ...base, key: "lineup", text: `${facts.lineup.round} needs its lineup`, action: "Name the lineup", door: go("/cup"), roundId: facts.lineup.roundId, interrupt: true, stop: roundStop(facts.lineup.roundId) };
+    }
+  }
+
+  // 2. Otherwise, the first required stop not done, in order.
+  if (!job && phase !== "complete") {
+    const at = stops.findIndex((s) => s.required && (s.state === "todo" || s.state === "now"));
+    const s = at >= 0 ? stops[at] : null;
+    if (s) job = jobOf(s, at);
+  }
+
+  function jobOf(s: Stop, at: number): NextJob {
+    const stop = at;
+    if (s.key === "setup-publish") {
+      const ok = !next || next.kind !== "launch" ? true : next.enabled;
+      return {
+        ...base,
+        key: "publish",
+        text: ok ? "Ready to publish to players" : (next?.disabledBecause ?? "Publishing is refused."),
+        action: ACT_WORDS.publish,
+        door: { kind: "press", act: "publish" },
+        enabled: ok,
+        refusal: ok ? null : (next?.disabledBecause ?? null),
+        wayOut: ok ? null : (next?.wayOut ?? null),
+        stop,
+      };
+    }
+    if (s.key === "setup-entries" && facts.confirmed >= 1 && facts.entries.state === "open") {
+      return entriesClosesWords && facts.entries.closesOn >= today
+        ? { ...base, key: "waiting", text: `Entries close ${entriesClosesWords} · nothing to do until then`, action: null, door: none, quiet: true, stop }
+        : { ...base, key: "close-entries", text: facts.entries.closesOn ? "The closing date has passed." : "Entries are open with no closing date.", action: "Close entries", door: go(s.href), stop };
+    }
+    if (s.key === "setup-draw") {
+      const waits = stops[idx("setup-entries")]?.state !== "done";
+      return waits
+        ? { ...base, key: "waiting", text: entriesClosesWords ? `Waits for entries to close ${entriesClosesWords}` : "Waits for entries to close", action: null, door: none, quiet: true, stop }
+        : { ...base, key: "draw", text: s.reason || "Make the draw and save the tee times", action: "Make the draw", door: go(s.href), stop };
+    }
+    if (s.group === "setup") return { ...base, key: "setup", text: s.reason, action: `Open ${s.label}`, door: go(s.href), stop };
+
+    if (s.group === "play") return playJob(s, stop);
+
+    if (s.key === "final") {
+      const ok = !next || next.kind !== "complete" ? true : next.enabled;
+      return {
+        ...base,
+        key: "final",
+        text: st.chipDetail || "Every round is closed · results are not final",
+        action: ACT_WORDS.final,
+        door: { kind: "press", act: "final" },
+        enabled: ok,
+        refusal: ok ? null : (next?.disabledBecause ?? null),
+        wayOut: ok ? null : (next?.wayOut ?? null),
+        stop,
+      };
+    }
+    // winners
+    return { ...base, key: "award", text: `${plural(owed, "prize", "prizes")} to award`, action: ACT_WORDS.award, door: go("/money"), stop };
+  }
+
+  function playJob(s: Stop, stop: number): NextJob {
+    const r = st.rounds.find((x) => x.id === s.roundId);
+    const label = s.label;
+    const i = roundIndex(s.roundId);
+    const d = r ? dayOf(r.id, i) : "";
+    // The machine's own owed draw or day (a next round's pairings, a league week's day).
+    if (next && (next.kind === "draw" || next.kind === "schedule") && (next.roundId === s.roundId || !next.roundId)) {
+      return { ...base, key: next.kind, text: next.kind === "draw" ? "The next round is not drawn yet" : "The next week has no day or deadline yet", action: next.label, door: go(next.href), roundId: next.roundId, stop };
+    }
+    const sheet = facts.nextSheet;
+    const sheetOwed = !!sheet && !sheet.published && !!sheet.day && sheet.day >= today && (!sheet.roundId || sheet.roundId === s.roundId);
+    if (phase === "upcoming" || phase === "between-rounds") {
+      if (sheetOwed) {
+        return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: "Publish the tee sheet", door: go("/foursomes"), roundId: s.roundId, stop };
+      }
+      const when = d ? `${label} tees off ${day(d)}` : `${label} is next`;
+      return { ...base, key: "waiting", text: `${when} · nothing to do until then`, action: null, door: none, quiet: true, roundId: s.roundId, stop };
+    }
+    // live
+    // B139: a round under way names what closing it waits for (a match round its last match, a card round its last card).
+    const underWayText = r && r.state === "under-way" ? `${label} is being played. Close ${label} when ${lastToComeIn(r.kind)}` : `${label} is being played`;
+    const b = facts.board;
+    const here = !b || !s.roundId || !b.roundId || b.roundId === s.roundId;
+    if (b && here && !b.closed && (b.unit === "cards" || b.unit === "sides")) {
+      const unit = b.unit === "sides" ? "sides" : "cards";
+      if (b.total - b.certified > 0) {
+        return { ...base, key: "cards", text: `${b.round} · ${b.certified} of ${b.total} ${unit} in`, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
+      }
+      if (b.total > 0) {
+        return { ...base, key: "close", text: `${b.round} · all ${b.total} ${unit} in`, action: ACT_WORDS.closeRound(b.round), door: go(closeRoundHref(s.roundId ?? undefined)), roundId: s.roundId, stop };
+      }
+    }
+    if (r && r.state === "under-way" && b && b.unit !== "cards" && b.unit !== "sides") {
+      return { ...base, key: "waiting", text: underWayText, action: null, door: none, quiet: true, roundId: s.roundId, stop };
+    }
+    return { ...base, key: "cards", text: underWayText, action: "Open score entry", door: go("/entry"), roundId: s.roundId, stop };
+  }
+
+  // 3. Complete: the quiet share line inside its window, else nothing at all (Reopen sits in More).
+  if (!job) {
+    job = facts.share
+      ? { ...base, key: "share", text: facts.share.text, action: null, door: go(facts.share.href), quiet: true, stop: -1 }
+      : { ...base, key: "waiting", text: PHASE_WORDS.complete, action: null, door: none, quiet: true, stop: -1 };
+  }
+
+  /* ---------------------------------------------------------------- the Now */
+  let nowAt: number | null = job.stop >= 0 ? job.stop : null;
+  if (phase === "complete") nowAt = null;
+  if (nowAt !== null) {
+    const s = stops[nowAt];
+    if (s.state !== "locked") s.state = "now";
+    if (job.key !== "settle" && job.text && s.state === "now" && s.group === "play") s.reason = sentence(job.text);
+  }
+
+  /* -------------------------------------------------------------- the count */
+  const group: StopGroup = nowAt !== null ? stops[nowAt].group : "finish";
+  const drawn = stops.filter((s) => s.group === group);
+  const count = {
+    group,
+    done: drawn.filter((s) => s.required && (s.state === "done" || s.state === "not-used")).length,
+    required: drawn.filter((s) => s.required).length,
+    optional: drawn.filter((s) => !s.required).length,
+  };
+
+  return {
+    phase,
+    phaseWord: phase === "live" && st.chip.includes("Suspended") ? `${PHASE_WORDS.live} · Suspended` : PHASE_WORDS[phase],
+    stops,
+    now: nowAt,
+    count,
+    job,
+    lockLine: lockLineOf(st, phase),
+    // Suspend play is offered while live, never before the day (A6); a suspended play keeps the way back.
+    launchOffered: next?.kind === "launch",
+    playStopOffered: phase === "live" || (st.chip.includes("Suspended") && st.step === "live"),
+  };
+}
+
+/* ----------------------------------------------------------- the lock line */
+
+const FIXED_WORDS: [LockScope, string][] = [
+  ["details", "details"],
+  ["rounds", "formats"],
+  ["flights", "flights"],
+  ["sides", "teams & pairs"],
+  ["cup", "cup teams"],
+];
+
+/** "Fixed: details, formats, flights · Open: late entries, tee times, prizes until results are final". "" while setting up. */
+export function lockLineOf(st: TournamentStatus, phase: EventPhase): string {
+  if (phase === "setting-up" || phase === "ready") return "";
+  if (phase === "results-final" || phase === "complete") {
+    return phase === "complete" ? "Fixed: everything · Reopen to change" : "Fixed: details, formats, flights, prizes offered · Open: awarding and the money record";
+  }
+  const fixed = FIXED_WORDS.filter(([scope]) => st.locks[scope].locked).map(([, words]) => words);
+  const open = ["late entries on the tee sheet"];
+  if (st.rounds.some((r) => r.state !== "closed")) open.push("each round's day and tees until it has scores");
+  if (!st.locks.money.locked) open.push("prizes until results are final");
+  return `${fixed.length ? `Fixed: ${fixed.join(", ")} · ` : ""}Open: ${open.join(", ")}`;
+}
+
+/** "Set up · 5 of 5 done · 2 optional" — both figures, over the stops drawn. */
+export function countWords(c: EventNext["count"]): string {
+  return `${GROUP_WORDS[c.group]} · ${c.done} of ${c.required} done${c.optional > 0 ? ` · ${c.optional} optional` : ""}`;
+}

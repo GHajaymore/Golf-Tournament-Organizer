@@ -35,7 +35,7 @@ export function boardViews(f: BoardViewFacts): BoardView[] {
   const out: BoardView[] = ["board"];
   if (f.hasKnockout && base !== "bracket") out.push("bracket");
   if (f.hasCup && f.cupReady && base !== "cup") out.push("cup");
-  if (f.isLeague && f.weekReady) out.push("week");
+  if (f.hasWeeks && f.weekReady) out.push("week");
   return out;
 }
 

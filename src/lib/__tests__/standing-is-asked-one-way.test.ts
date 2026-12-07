@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * MEMBER OR GUEST IS ASKED ONE WAY (the no-email player identity, PR 1).
@@ -68,7 +68,7 @@ describe("member or guest is decided in one place", () => {
     }
   });
 
-  it("finds no second decision outside entry-standing.ts", () => {
+  it("finds no second decision outside entry-standing.ts", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders: string[] = [];
     for (const file of files) {
       if (file === THE_ONE_PLACE) continue;

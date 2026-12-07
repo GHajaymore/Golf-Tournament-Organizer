@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { execSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { readVerbatim } from "./source";
+import { readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * THE REPOSITORY IS PUBLIC, SO NOTHING IN IT MAY BE A KEY.
@@ -88,7 +88,7 @@ describe("nothing committed is a credential", () => {
     expect(env, "an environment file is in the repository").toEqual([]);
   });
 
-  it("no tracked file carries a key, a token or an address with a password in it", () => {
+  it("no tracked file carries a key, a token or an address with a password in it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found: string[] = [];
     let read = 0;
     for (const file of tracked) {

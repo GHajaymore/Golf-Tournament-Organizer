@@ -5,6 +5,9 @@ import { cupPoints } from "@/lib/domain/cup";
 import { readDecimal } from "@/lib/domain/decimal-text";
 import { ConfirmButton } from "./ConfirmButton";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { useCaughtUp } from "./useAction";
+import { CupDayLock } from "./CupDayLock";
+import type { ScopeLock } from "@/lib/domain/tournament-status";
 
 /**
  * POINTS OUTSIDE THE MATCHES, kept by the organizer (2026-10-19). The first
@@ -12,15 +15,29 @@ import { bringIntoView } from "@/lib/bring-into-view";
  * total; Pines won it, and the cup had nowhere to put it. Add the point when the
  * cup is set up — it counts in the total, so the target is right from the start
  * — and give it to a team when it is decided.
+ *
+ * Shut once the cup is COMPLETED (B56): its result is final, and the actions
+ * refuse (`refuseIfCompleted(eventId, "cup", …)`); the page's banner says why and
+ * offers Reopen. A press from a screen drawn before completion is refused where
+ * it was made and the screen catches up (`useCaughtUp`).
  */
 export function CupOtherPoints({
   teams,
   points,
+  locked,
+  lockWhy,
 }: {
   teams: [{ id: string; name: string }, { id: string; name: string }];
   points: Array<{ id: string; label: string; points: number; side: "A" | "B" | null }>;
+  /** The cup is completed (`completionLockFor(eventId, "cup")`): every control here is shut. */
+  locked: boolean;
+  /** That lock, whose reason and way out are said beside the greyed controls. */
+  lockWhy: ScopeLock | null;
 }) {
   const [pending, start] = useTransition();
+  const caughtUp = useCaughtUp();
+  const shut = pending || locked;
+  const why = locked && lockWhy ? "cup-points-why" : undefined;
   const [label, setLabel] = useState("");
   const [worth, setWorth] = useState("1");
   /**
@@ -37,7 +54,7 @@ export function CupOtherPoints({
   const run = (act: () => Promise<{ ok: boolean; error?: string }>, after?: () => void, at = "add") => {
     setError("");
     start(async () => {
-      const res = await act();
+      const res = caughtUp(await act());
       if (!res.ok) setError(res.error ?? "Couldn't save that.", at);
       else after?.();
     });
@@ -67,13 +84,15 @@ export function CupOtherPoints({
                 <b>
                   {p.label} · {cupPoints(p.points)} {p.points === 1 ? "point" : "points"}
                 </b>
-                <ConfirmButton
-                  onConfirm={() => run(() => removeCupPoint(p.id), undefined, p.id)}
-                  label="Remove"
-                  confirmLabel={`Remove ${p.label}`}
-                  title={`Remove ${p.label} from the cup`}
-                  disabled={pending}
-                />
+                {!locked && (
+                  <ConfirmButton
+                    onConfirm={() => run(() => removeCupPoint(p.id), undefined, p.id)}
+                    label="Remove"
+                    confirmLabel={`Remove ${p.label}`}
+                    title={`Remove ${p.label} from the cup`}
+                    disabled={shut}
+                  />
+                )}
               </div>
               <div role="radiogroup" aria-label={`Who has ${p.label}`} style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 14 }}>
                 {[
@@ -86,12 +105,13 @@ export function CupOtherPoints({
                       type="radio"
                       name={`cup-point-${p.id}`}
                       checked={(p.id in chosen ? chosen[p.id] : p.side) === o.side}
-                      disabled={pending}
+                      disabled={shut}
+                      aria-describedby={why}
                       onChange={() => {
                         setChosen((c) => ({ ...c, [p.id]: o.side }));
                         setError("");
                         start(async () => {
-                          const res = await awardCupPoint(p.id, o.key);
+                          const res = caughtUp(await awardCupPoint(p.id, o.key));
                           if (!res.ok) {
                             setError(res.error ?? "Couldn't save that.", p.id);
                             setChosen((c) => {
@@ -113,6 +133,8 @@ export function CupOtherPoints({
         </ul>
       )}
 
+      {locked && lockWhy && <CupDayLock id="cup-points-why" lock={lockWhy} what="change the cup’s points" />}
+      {!locked && (
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -153,11 +175,12 @@ export function CupOtherPoints({
             onChange={(e) => setWorth(e.target.value)}
           />
         </div>
-        <button type="submit" className="btn btn-primary" disabled={pending || !label.trim()} style={{ minHeight: 44 }}>
+        <button type="submit" className="btn btn-primary" disabled={shut || !label.trim()} style={{ minHeight: 44 }}>
           Add point
         </button>
         {saidAt("add")}
       </form>
+      )}
     </section>
   );
 }
