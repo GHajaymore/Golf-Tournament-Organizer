@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { HoleByHoleCard } from "./HoleByHoleCard";
 import { matchStandingText, resolveMatch } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
+import { fitCard, sendAgainstBase, type MatchCardSave } from "@/lib/domain/match-card-base";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 
 /**
@@ -37,7 +38,7 @@ export function MatchStrokeKeeper(props: {
   roundLabel?: string;
   eventName?: string;
   /** Answers its refusal in words, and the card as its row holds it after the write (the read-back). */
-  save: (matchId: string, strokes: (number | null)[]) => Promise<{ ok: boolean; error?: string; card?: (number | null)[] }>;
+  save: MatchCardSave;
   otherMatches?: Array<{ href: string; label: string }>;
   next?: ReactNode;
   footer?: ReactNode;
@@ -50,6 +51,9 @@ export function MatchStrokeKeeper(props: {
 
   // The card as the server held it when this was drawn: every hole on it is "Sent".
   const [drawn] = useState(() => Array.from({ length: holeCount }, (_, i) => props.card.strokes[i] ?? null));
+  // THE CARD AS THE SERVER LAST SAID IT HELD IT: sent as the save's `read`, moved on by each accepted save, and
+  // taken into the screen (`sendAgainstBase`), so what the screen holds and what the read says are one thing.
+  const base = useRef<(number | null)[]>(drawn);
   // Onto the phone first, to the server a moment later — the queue every card uses.
   const queue = usePendingCard<(number | null)[]>({
     stageId: props.stageId,
@@ -58,12 +62,15 @@ export function MatchStrokeKeeper(props: {
     drawnFrom: drawn,
     cells: (v) => v,
     send: async (value) => {
-      const res = await props.save(props.match.id, value);
+      const res = await sendAgainstBase({ save: props.save, matchId: props.match.id, sent: fitCard(value, holeCount), base: base.current, holes: holeCount });
       // The server says WHY it refused, and that sentence is shown — at the hole
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
-      if (!res.ok) throw new Error(res.error ?? "Couldn't save that card.");
+      if (!res.ok) throw new Error(res.error);
+      base.current = res.base;
+      // The screen takes in the card the server returned: another phone's hole appears here too.
+      setCard((current) => res.adopt(current));
       // READ BACK: the card as its row now holds it.
-      return res.card ? { serverHolds: Array.from({ length: holeCount }, (_, i) => res.card?.[i] ?? null) } : "sent";
+      return res.serverHolds ? { serverHolds: res.serverHolds } : "sent";
     },
   });
   const { recovered, clearRecovered, push } = queue;
