@@ -150,3 +150,46 @@ describe("one counted card among two entrants", () => {
     expect(share(c.bea)?.netCents).toBe(-1000);
   });
 });
+
+describe("QA's hand example, CLOSED round, Stableford: a leaver's part card and a pick-up both count for nothing", () => {
+  /**
+   * Three at $10 (pot $30). Cat withdrew at the turn (no card). Bea picked up on
+   * hole 3 (recorded 6, net double bogey on a scratch par 4), where Ann holed
+   * out in 7: Ann is alone on it and wins it. Bea birdies holes 1, 2, 4, 5, 6
+   * outright. 6 skins won, 12 unclaimed: Ann 1/6 = $5.00, Bea 5/6 = $25.00.
+   * Ann -$5.00 (+$5 -$10), Bea +$15.00, Cat -$10.00. They sum to nothing.
+   */
+  it("pays Ann -500, Bea +1500, Cat -1000", async () => {
+    const c = await makeCase("stab", true);
+    await prisma.stage.update({ where: { id: c.stageId }, data: { format: "Stableford", scoringBasis: "stableford" } });
+    const cat = await prisma.player.create({
+      data: { eventId: c.eventId, name: `${TAG} cat`, email: `${tag}.stab.cat@example.invalid`, handicap: 0, seed: 3, status: "withdrawn" },
+    });
+    await prisma.scorecard.deleteMany({ where: { stageId: c.stageId } });
+    const strokes = (f: (h: number) => number | null) => JSON.stringify(Array.from({ length: 18 }, (_, i) => f(i + 1)));
+    await prisma.scorecard.create({
+      data: { eventId: c.eventId, stageId: c.stageId, playerId: c.ann, strokes: strokes((h) => (h === 3 ? 7 : 4)), status: "entered" },
+    });
+    await prisma.scorecard.create({
+      data: {
+        eventId: c.eventId,
+        stageId: c.stageId,
+        playerId: c.bea,
+        strokes: strokes((h) => (h === 3 ? 6 : [1, 2, 4, 5, 6].includes(h) ? 3 : 4)),
+        status: "entered",
+      },
+    });
+    await prisma.scorecard.create({
+      data: { eventId: c.eventId, stageId: c.stageId, playerId: cat.id, strokes: strokes((h) => (h <= 9 ? 4 : null)), status: "entered" },
+    });
+    await prisma.player.update({ where: { id: c.bea }, data: { status: "confirmed" } });
+    const pot = await prisma.skinsPot.findFirstOrThrow({ where: { stageId: c.stageId } });
+    await prisma.skinsEntry.create({ data: { potId: pot.id, playerId: cat.id, confirmed: true } });
+    const view = await skinsPotFor(c.eventId, c.stageId, false, "full", "");
+    const net = (id: string) => view?.result?.shares.find((s) => s.playerId === id)?.netCents;
+    expect(view?.result?.potCents).toBe(3000);
+    expect(net(c.ann)).toBe(-500);
+    expect(net(c.bea)).toBe(1500);
+    expect(net(cat.id)).toBe(-1000);
+  });
+});
