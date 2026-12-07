@@ -558,6 +558,8 @@ function PlayScreens(props: Props) {
    * refused in words at the hole. Moves on with each accepted save.
    */
   const serverCard = useRef<(number | null)[] | null>(drawnCard);
+  /** Per ball kept on this phone (match:holder): the match card as the server last held it, below at `keepMatchCard`. */
+  const matchRead = useRef<Record<string, (number | null)[]>>({});
   const readOpts = () => {
     const base = keeperOpts();
     return serverCard.current ? { ...base, read: serverCard.current } : base;
@@ -1747,7 +1749,6 @@ function PlayScreens(props: Props) {
    * stale phone writes only the holes it changed and never over a newer hole
    * (`writeWhatChanged`). Starts as the card drawn; moves on with each accepted save.
    */
-  const matchRead = useRef<Record<string, (number | null)[]>>({});
   const keepMatchCard = async (
     matchId: string,
     strokes: (number | null)[],
