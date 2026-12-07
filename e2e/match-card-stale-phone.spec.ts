@@ -31,7 +31,8 @@ import { keepCardOf } from "./keep-on-play";
  * Its own club, one singles match on stroke cards, two invented people, deleted afterwards.
  */
 
-test.describe.configure({ mode: "serial" });
+// Not serial: the three tests below each clear the row they use (one worker, in file order), so a red one must not
+// skip the others (a serial group would have skipped the second new test behind the first).
 
 const prisma = new PrismaClient();
 const MARK = "zz-match-card-stale";
@@ -225,8 +226,7 @@ test("a phone showing an old card keeps what another phone saved, and is refused
  *             that blanks them. A real wait: the retry is a timer in the page.
  */
 test.describe("a behind phone", () => {
-  // The first test owns the serial chain; these two stand alone, each on a row it clears for itself.
-  test.describe.configure({ mode: "default" });
+  // These two stand alone, each on a row it clears for itself.
 
   /** Phone B's saves wait at the network until `letGo()`: the server-action POSTs only, counted so a hold that never fired fails. */
   async function holdSaves(page: Page) {
