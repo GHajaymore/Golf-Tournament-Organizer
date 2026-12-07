@@ -12,10 +12,9 @@ import { readSource } from "./source";
  */
 const COMPONENTS = join(process.cwd(), "src", "components");
 
-/** Calls of courseHandicap(Exact)(...) whose `par:` is a bare member read,. */
+/** Calls of courseHandicap(Exact)(...) whose `par:` is a bare member read. */
 function parsTakenOutsideTheResolver(src: string): string[] {
   const out: string[] = [];
-  for (const m of src.matchAll(/courseHandicap(?:Exact)?\(([\s\S]*?)\n?\s*\)\s*:/g)) void m;
   for (const m of src.matchAll(/courseHandicap(?:Exact)?\(/g)) {
     const body = src.slice(m.index!, m.index! + 400);
     const par = /\bpar:\s*([^,}\n]+)/.exec(body);
