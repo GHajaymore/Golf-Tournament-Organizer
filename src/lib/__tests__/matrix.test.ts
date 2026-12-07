@@ -70,6 +70,8 @@ import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolutio
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/domain/match-cards";
 import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from "@/lib/domain/stroke-agg";
+import { closedRoundsNotReturned } from "@/lib/domain/rounds-returned";
+import { holesToComplete } from "@/lib/domain/completed-round";
 import { resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn } from "@/lib/domain/stroke-countback";
@@ -3678,6 +3680,37 @@ describe("a late entrant placed for the remaining rounds holds no total and no p
     // A full card is not a no-return.
     const full = aggregateStroke([cardOf(0, "r1", 81)], optionsFor(STROKES)).get("p1")!;
     expect(noReturnRound(full, CLOSED, { stableford: false, everyRoundCounts: false })).toBeNull();
+  });
+
+  /**
+   * B161 F-h: THE QUESTION ON ENTRIES NAMES EXACTLY THE ROUNDS THE SINK UNRANKS. Every card a closed round can hold (none,
+   * all pick-ups recorded as blanks, one hole, twelve, seventeen, eighteen, and nine of a nine-hole round) × stroke and a
+   * one-competition Stableford: the Entries reader (`closedRoundsNotReturned`) and the sink (`noReturnRound` over
+   * `aggregateStroke`) agree on every cell. By the Rules: stroke play returns a round only with every hole (Rule 3.3a, 3.3c),
+   * Stableford with any hole (Rule 21.1); the hand column below is that, counted by hand.
+   */
+  it("B161 F-h: the rounds Entries names are the rounds the sink unranks, every card × stroke and Stableford", () => {
+    const cardsBy: Record<string, { holes: 9 | 18; strokes: (number | null)[]; strokeReturns: boolean; sfReturns: boolean }> = {
+      none: { holes: 18, strokes: [], strokeReturns: false, sfReturns: false },
+      blank: { holes: 18, strokes: new Array(18).fill(null), strokeReturns: false, sfReturns: false },
+      one: { holes: 18, strokes: [4, ...new Array(17).fill(null)], strokeReturns: false, sfReturns: true },
+      twelve: { holes: 18, strokes: [...new Array(12).fill(4), ...new Array(6).fill(null)], strokeReturns: false, sfReturns: true },
+      seventeen: { holes: 18, strokes: [...new Array(17).fill(5), null], strokeReturns: false, sfReturns: true },
+      eighteen: { holes: 18, strokes: new Array(18).fill(5), strokeReturns: true, sfReturns: true },
+      nineOfNine: { holes: 9, strokes: new Array(9).fill(4), strokeReturns: true, sfReturns: true },
+    };
+    for (const stableford of [false, true]) {
+      for (const [kind, c] of Object.entries(cardsBy)) {
+        const stage = { id: "r1", type: "Stroke Play Round", format: stableford ? "Stableford" : "Stroke Play", scoringBasis: "net", holes: c.holes, position: 0, closedAt: new Date("2026-06-01T12:00:00Z") };
+        const stored = kind === "none" ? [] : [{ playerId: "p1", stageId: "r1", strokes: JSON.stringify(c.strokes) }];
+        const named = closedRoundsNotReturned([stage], stored, ["p1"]).get("p1")!;
+        const a = aggregateStroke(kind === "none" ? [] : [{ playerId: "p1", stageId: "r1", strokes: c.strokes, finished: true }], optionsFor(STROKES)).get("p1") ?? { holesPlayedByStage: new Map<string, number>() };
+        const sink = noReturnRound(a, [{ id: "r1", holesOwed: holesToComplete(stage) }], { stableford, everyRoundCounts: true });
+        const byHand = stableford ? c.sfReturns : c.strokeReturns;
+        expect(named, `${kind}, ${stableford ? "Stableford" : "stroke"}: Entries`).toEqual(byHand ? [] : ["Round 1"]);
+        expect(sink, `${kind}, ${stableford ? "Stableford" : "stroke"}: the sink`).toBe(byHand ? null : "r1");
+      }
+    }
   });
 });
 
