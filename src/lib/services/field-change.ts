@@ -7,8 +7,7 @@ import { lastTeeTime, parseTeeSheet } from "../domain/tee-sheet";
 import type { TournamentFacts } from "../domain/tournament-status";
 import { zoneOfEvent } from "./club-clock";
 import { tournamentFactsFor } from "./tournament-facts";
-import { isPlayingRound } from "../stage-types";
-import { roundLabel } from "../domain/round-label";
+import { closedRoundsNotReturned } from "../domain/rounds-returned";
 
 /**
  * THE SERVER'S DOOR TO THE ONE FIELD RULE (`domain/field-change.ts`).
@@ -65,26 +64,22 @@ async function lastTeeFor(facts: TournamentFacts): Promise<LastTeeTime | null> {
 }
 
 /**
- * THE CLOSED PLAYING ROUNDS EACH OF THESE PLAYERS HOLDS NO CARD IN (B152-b, B152-c QA W2): the rounds he missed, by player,
- * labelled as the window labels them ("Round 1"). One reader for the audit line and for the question on Entries, so the
- * record and the screen name the same rounds. "A card" is a card with a score on it, as the board counts one.
+ * THE CLOSED PLAYING ROUNDS EACH OF THESE PLAYERS HAS NOT RETURNED (B152-b, B152-c QA W2, B161 F-h): the rounds he missed,
+ * by player, labelled as the window labels them ("Round 1"). One reader for the audit line and for the question on Entries,
+ * so the record and the screen name the same rounds; and the board's own per-round test decides it
+ * (`closedRoundsNotReturned` → `returnedRound`), so a stroke card short of the round's holes is a round not returned here
+ * exactly as it is on the board.
  */
 export async function closedRoundsMissedBy(eventId: string, playerIds: readonly string[]): Promise<Map<string, string[]>> {
   const [stages, cards] = await Promise.all([
-    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, closedAt: true } }),
+    prisma.stage.findMany({
+      where: { eventId },
+      orderBy: { position: "asc" },
+      select: { id: true, type: true, format: true, scoringBasis: true, holes: true, position: true, closedAt: true },
+    }),
     prisma.scorecard.findMany({ where: { eventId, playerId: { in: [...playerIds] } }, select: { playerId: true, stageId: true, strokes: true } }),
   ]);
-  const played = new Map<string, Set<string>>();
-  for (const c of cards) {
-    if (!/[1-9]/.test(c.strokes)) continue;
-    const set = played.get(c.playerId) ?? new Set<string>();
-    set.add(c.stageId);
-    played.set(c.playerId, set);
-  }
-  const closed = stages.filter((st) => isPlayingRound(st.type) && st.closedAt);
-  return new Map(
-    playerIds.map((id) => [id, closed.filter((st) => !played.get(id)?.has(st.id)).map((st) => roundLabel(stages, st.id) || "a round")]),
-  );
+  return closedRoundsNotReturned(stages, cards, playerIds);
 }
 
 /** The refusal in a sentence, or null when the change may be made. */

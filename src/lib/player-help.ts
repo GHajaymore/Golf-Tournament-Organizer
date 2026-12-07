@@ -233,6 +233,22 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     ],
   },
   {
+    id: "uncarded",
+    question: "Why does a hole score no points?",
+    href: "/me/card",
+    steps: [
+      "The round's card may have no par for it.",
+      "Or no stroke index, so your strokes cannot go there.",
+      "That hole then scores no points.",
+      "Tap the hole to see which.",
+      "Your net waits until you finish the round.",
+      "A side's net, points or to-par may show a dash.",
+      "The card lacks what it needs to work it.",
+      "To-par needs a par. Net needs a stroke index. Points need both.",
+      "Ask your {organizer} to add it from the club's card.",
+    ],
+  },
+  {
     id: "sign",
     question: "How do I sign my card?",
     href: "/me/card",
@@ -391,6 +407,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Open Money, when your tournament uses it.",
       "It shows your share of costs and any winnings.",
+      "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one.",
       "TourneyHQ records money. It never moves it.",
     ],
   },

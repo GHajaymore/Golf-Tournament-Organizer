@@ -200,7 +200,13 @@ test("the season table holds who finished, in the board's order, on the season's
   await expect(main, "the medal is not said to be waiting to finish").toContainText(`${medal.name} — not finished yet, so it doesn't count`);
 
   // ── the season's points, by finishing place ───────────────────────────────
-  expect(rows.map((r) => r.place), "the places do not run from first to sixteenth").toEqual(rows.map((_, i) => i + 1));
+  // Golf ruling 7 Dec 2026 (series countback): a finish worth 0 points decides nothing. Places 1-10 are worth different
+  // points, so each is its own place. The six past the table's tenth place have 0 points and no counting finish, so they are
+  // level and SHARE the next place, 11. Worked by another route: a place is one more than the rows with more points.
+  expect(rows.map((r) => r.place), "places 1-10 are separate and the six on no points share 11th").toEqual(
+    rows.map((r) => 1 + rows.filter((o) => o.points > r.points).length),
+  );
+  expect(rows.map((r) => r.place)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 11, 11, 11, 11]);
   expect(rows.map((r) => r.points), "a finishing place is not worth what the season's table says").toEqual(rows.map((_, i) => POINTS[i] ?? 0));
 
   // ── the order the club's own board has them in ────────────────────────────
@@ -210,8 +216,10 @@ test("the season table holds who finished, in the board's order, on the season's
     await pub.goto(`/live/${club.shareTokens.champs}?bust=${Date.now()}`);
     await expect(pub.locator("body"), "the public board has not drawn the season table's first name").toContainText(rows[0].name);
     const text = await pub.locator("body").innerText();
-    const at = rows.map((r) => text.indexOf(r.name));
-    expect(at.every((i) => i >= 0), "somebody in the season table is not on the championship's board").toBe(true);
+    const all = rows.map((r) => text.indexOf(r.name));
+    expect(all.every((i) => i >= 0), "somebody in the season table is not on the championship's board").toBe(true);
+    // Only the ten with their own place are in the board's order; the six who share 11th are level and sit alphabetically.
+    const at = all.slice(0, 10);
     expect(at, "the season table and the championship's board have the finishers in different orders").toEqual([...at].sort((a, b) => a - b));
   } finally {
     await outsider.close();

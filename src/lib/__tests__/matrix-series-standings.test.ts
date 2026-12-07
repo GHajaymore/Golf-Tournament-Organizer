@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { seriesStandings, type EventFinish, type SeriesConfig, type SeriesStanding } from "../domain/series";
+import { seriesStandings, DEFAULT_POINTS_TABLE, type EventFinish, type SeriesConfig, type SeriesStanding } from "../domain/series";
 
 /**
  * THE SEASON TABLE ACROSS A SEASON (matrix gap cell: seriesStandings).
@@ -97,13 +97,13 @@ describe("seriesStandings across three rounds with ties in two of them", () => {
 describe("seriesStandings: best N of M, the minimum, and ties on the table", () => {
   // Best 2 of 3: ann keeps 100 and 80 (drops 72.5) = 180; bea keeps 100 and 80 (drops 55) = 180;
   // cal keeps 100 and 65 (drops 60) = 165; dee keeps 72.5 and 60 (drops 55) = 132.5; eli 50.
-  // ann and bea are level on 180: countback on finishes ann [1,2,2] against bea [1,2,4] - one win each, ann has two seconds
-  // to bea's one, so ann ranks ahead and the two do NOT share a position.
-  it("best 2 of 3 keeps each member's two best and ranks the level pair on countback", () => {
+  // ann and bea are level on 180 and the countback reads only the COUNTING finishes (golf ruling 7 Dec 2026): ann's 72.5 and
+  // bea's 55 are dropped and decide nothing, so both read [1,2] - level, and they SHARE 1st (cal is then 3rd).
+  it("best 2 of 3 keeps each member's two best and the level pair share the place on their counting finishes", () => {
     const s = seriesStandings(SEASON, cfg({ bestOf: 2 }));
     expect(shape(s)).toEqual([
       ["ann", 180, 1],
-      ["bea", 180, 2],
+      ["bea", 180, 1],
       ["cal", 165, 3],
       ["dee", 132.5, 4],
       ["eli", 50, 5],
@@ -161,7 +161,7 @@ describe("seriesStandings: best N of M, the minimum, and ties on the table", () 
     const c = ev("c", [["ivy", 2], ["kim", 3], ["lou", 1]]);
     const d = ev("d", [["kim", 1], ["ivy", 2], ["lou", 3]]);
     const s = seriesStandings([c, d], cfg({ bestOf: 1 }));
-    // kim [1,3] and lou [1,3] are level on 100 and on finishes, so share 1st; ivy is 3rd (two ahead of her).
+    // Best 1 keeps one result each: kim [1] and lou [1] (a win) are level on 100 and on finishes, so share 1st; ivy [2] is 3rd (two ahead of her).
     expect(shape(s)).toEqual([["kim", 100, 1], ["lou", 100, 1], ["ivy", 80, 3]]);
   });
 });
@@ -247,6 +247,72 @@ describe("seriesStandings: a second route to the points, over many generated sea
       expect(s[0].position).toBe(1);
       s.forEach((r, k) => expect(r.position!).toBeLessThanOrEqual(k + 1));
       for (let k = 1; k < s.length; k += 1) expect(s[k].total).toBeLessThanOrEqual(s[k - 1].total + 1e-9);
+    }
+  });
+});
+
+describe("seriesStandings: equal totals share a place whatever order the results are added in", () => {
+  // The table is the default one, times ten. A shared place pays a fraction, so the same results added in another order
+  // end in different float digits; the place must not follow those digits.
+  const TEN = DEFAULT_POINTS_TABLE.map((p) => p * 10);
+  const tenCfg = (o: Partial<SeriesConfig> = {}): SeriesConfig => ({ pointsTable: TEN, bestOf: 0, minEvents: 0, ...o });
+  const group = (id: string, n: number, first: string, rank = 1): Array<[string, number]> =>
+    Array.from({ length: n }, (_, k) => [k === 0 ? first : `${id}-f${k}`, rank] as [string, number]);
+
+  it("a seven-way tie for 1st, a win and a six-way tie for 1st total 95750/42 in any order: both members share 1st", () => {
+    // Worked by hand: (100+80+65+55+50+45+40)*10/7 + 1000 + (100+80+65+55+50+45)*10/6 = 4350/7 + 1000 + 3950/6 = 95750/42.
+    const X = (m: string, id: string) => ev(id, group(id, 7, m));
+    const Y = (m: string, id: string) => ev(id, [[m, 1], [`${id}-o`, 2]]);
+    const Z = (m: string, id: string) => ev(id, group(id, 6, m));
+    // zed is listed X, Y, Z; yan is listed X, Z, Y: the same three results added in a different order.
+    const list = [X("zed", "x1"), Y("zed", "y1"), Z("zed", "z1"), X("yan", "x2"), Z("yan", "z2"), Y("yan", "y2")];
+    for (const events of [list, [...list].reverse()]) {
+      const rows = seriesStandings(events, tenCfg());
+      expect(row(rows, "zed").position).toBe(1);
+      expect(row(rows, "yan").position).toBe(1);
+      expect(row(rows, "zed").total).toBeCloseTo(95750 / 42, 9);
+      expect(row(rows, "yan").total).toBeCloseTo(95750 / 42, 9);
+    }
+  });
+
+  it("over seeded seasons (ties up to 9, 20 to 40 results) shuffling the listing never moves any member's place", () => {
+    let seed = 20261207;
+    const rnd = (k: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor(seed / 65536) % k;
+    };
+    const shuffled = <T,>(xs: T[]): T[] => {
+      const a = [...xs];
+      for (let i = a.length - 1; i > 0; i -= 1) {
+        const j = rnd(i + 1);
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    for (let season = 0; season < 1200; season += 1) {
+      const members = Array.from({ length: 12 + rnd(13) }, (_, k) => `m${k}`);
+      const half = 10 + rnd(11); // 10..20 events, twice over = 20..40 results for the twins
+      const base: Array<Array<[string, number]>> = [];
+      for (let e = 0; e < half; e += 1) {
+        const order = shuffled(members);
+        const finish: Array<[string, number]> = [];
+        let next = 0;
+        while (next < order.length) {
+          const size = Math.min(order.length - next, 1 + rnd(9));
+          for (let k = 0; k < size; k += 1) finish.push([order[next + k], next + 1]);
+          next += size;
+        }
+        base.push(finish);
+      }
+      // The second copy swaps the twins m0 and m1 everywhere, so their results are the same set in a different order.
+      const swapped = base.map((f) => f.map(([m, r]) => [m === "m0" ? "m1" : m === "m1" ? "m0" : m, r] as [string, number]));
+      const events = [...base.map((f, i) => ev(`a${i}`, f)), ...swapped.map((f, i) => ev(`b${i}`, f))];
+      const places = (list: EventFinish[]) => seriesStandings(list, tenCfg()).map((r) => [r.memberId, r.position] as const).sort();
+      const want = places(events);
+      expect(places(shuffled(events)), `season ${season}`).toEqual(want);
+      expect(places([...events].reverse()), `season ${season}`).toEqual(want);
+      const byId = Object.fromEntries(want);
+      expect(byId["m0"], `twins, season ${season}`).toBe(byId["m1"]);
     }
   });
 });
