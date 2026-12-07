@@ -99,6 +99,8 @@ export interface ClubTee {
   courseRating: number;
   slopeRating: number;
   par: number;
+  /** The set's OWN card (`Tee.pars`), null where it inherits the course's: what `cardParOf` reads first. */
+  pars: number[] | null;
   /** The set's place in the course's order, so `defaultTeeFor` names the set the board prices (WA-3). */
   position: number;
   rated: boolean;
@@ -187,6 +189,7 @@ export async function clubCourses(
       courseRating: t.courseRating,
       slopeRating: t.slopeRating,
       par: t.par,
+      pars: parseHoleArray(t.pars),
       position: t.position,
       rated: t.slopeRating > 0,
     })),
@@ -231,6 +234,7 @@ export async function eventCourses(eventId: string): Promise<ClubCourse[]> {
         courseRating: t.courseRating,
         slopeRating: t.slopeRating,
         par: t.par,
+        pars: parseHoleArray(t.pars),
         position: t.position,
         rated: t.slopeRating > 0,
       })),
