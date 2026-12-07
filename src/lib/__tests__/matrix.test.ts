@@ -4783,7 +4783,11 @@ describe("cell: a team side on a damaged card (P44-B1b)", () => {
       expect(damaged.parKnown).toBe(true);
       // A net round: the unscored hole adds nothing and the side's net is unknown (unless nobody is dealt a stroke there).
       const net = aggregateTeamCard(members, PARS, SI_BLANK, 85, 1, "net");
-      expect(net.netKnown).toBe(net.holes[15].net !== null);
+      // By hand: a ball off a non-zero figure is dealt strokes that cannot be placed on the blank hole, so on a
+      // NET round the best ball cannot be chosen there and the hole is not scored; off scratch both are known.
+      const priced = Math.round(ch * 0.85) === 0 && Math.round((ch / 2) * 0.85) === 0;
+      expect(net.holes[15].net === null).toBe(!priced);
+      expect(net.netKnown).toBe(priced);
       expect(net.holes[15].points === 0 || net.holes[15].net !== null).toBe(true);
     });
   }
