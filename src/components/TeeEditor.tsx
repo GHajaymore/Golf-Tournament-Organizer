@@ -516,8 +516,8 @@ export function PlaysExplainer() {
   return (
     <MoreInfo short={<><b>14.0 plays</b>: what a 14.0 index gets off each set.</>} style={{ marginTop: 10 }}>
       <b>14.0 plays</b> is the course handicap a 14.0 index gets off each set — worked out from
-      that set&rsquo;s rating and slope and the par of the course card, the same par the board uses
-      (the Par box is only a fallback for a course with no card). It is what the difference between two sets of tees
+      that set&rsquo;s rating, slope and par, the par being the course card&rsquo;s, the one the board
+      uses (the Par box is only a fallback for a course with no card). It is what the difference between two sets of tees
       actually costs a player.
     </MoreInfo>
   );
