@@ -183,7 +183,8 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await scoreEntry.open(round1);
     const closeSection = await scoreEntry.openClose();
     await scoreEntry.finishedTick(closeSection).click();
-    await expect(scoreEntry.finishedTick(closeSection)).toBeChecked();
+    // The tick stays pending until the close answers: round G785-2 server.log measured 4721 ms to first byte, 5403 ms streaming (F-T27-3).
+    await expect(scoreEntry.finishedTick(closeSection)).toBeChecked({ timeout: 20_000 });
     await expect
       .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: round1 }, select: { closedAt: true } })).closedAt, { message: "the tick did not close the round" })
       .not.toBeNull();
