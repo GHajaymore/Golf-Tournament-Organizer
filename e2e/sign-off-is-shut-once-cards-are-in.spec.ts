@@ -99,6 +99,11 @@ test("who signs off a result is free before the first card, refused on a stale s
     await pressRadio(players);
     await save().click();
     await expect.poll(rule, { timeout: 20_000, message: "Players confirm between themselves was not stored" }).toBe("players/marker");
+    // The save has answered and the screen has taken it (the button reads Saved) before the card arrives behind it. The database
+    // shows the setting a moment before the action's reply (which carries the redrawn screen) lands; a card put in between is
+    // drawn INTO that reply and the screen comes back already shut (first CI run, 7 Dec: "the screen drawn before the card is
+    // already shut"). Nothing on this screen polls (`LiveRefresh` is not here), so once Saved shows it stays as drawn.
+    await expect(page.getByRole("button", { name: "Saved", exact: true }), "the first save never read Saved").toBeVisible({ timeout: 20_000 });
 
     // ── a card comes in while the screen is still as drawn: the press is refused in words, and nothing is stored ──
     // (`LiveRefresh` does not run on this screen, so nothing redraws it; the press is the server's to refuse.)
