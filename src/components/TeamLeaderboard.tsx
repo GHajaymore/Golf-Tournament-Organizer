@@ -196,7 +196,7 @@ export function TeamStandingsTable({
                     </td>
                     {stableford ? (
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
-                        {r.played > 0 ? r.points : "—"}
+                        {r.played > 0 && r.pointsKnown !== false ? r.points : "—"}
                       </td>
                     ) : (
                       <>
@@ -207,10 +207,10 @@ export function TeamStandingsTable({
                             fontWeight: basis === "net" ? 600 : 400,
                           }}
                         >
-                          {r.played > 0 ? r.net : "—"}
+                          {r.played > 0 && r.netKnown !== false ? r.net : "—"}
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {r.played > 0 ? toParText(r.toPar) : "—"}
+                          {r.played > 0 && r.parKnown !== false ? toParText(r.toPar) : "—"}
                         </td>
                       </>
                     )}
