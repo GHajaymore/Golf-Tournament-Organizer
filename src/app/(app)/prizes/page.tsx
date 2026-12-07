@@ -20,7 +20,7 @@ import { MoneySetup } from "@/components/MoneySetup";
 import { MoneyModeLine } from "@/components/MoneyModeLine";
 import { SettleHalf } from "@/components/money/SettleHalf";
 import { settleHalfFor } from "@/lib/services/money-settle";
-import { prizeFieldFor } from "@/lib/services/prize-field";
+import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
 import { playedOnceRoundIsOver, sidePotResults } from "@/lib/services/expenses";
 import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
@@ -54,7 +54,7 @@ export default async function PrizesPage({
   const week = weeks.find((s) => s.id === params.round) ?? state.boardStage ?? weeks[0] ?? null;
 
   // The field a prize is awarded from, in the orders the winner picker opens on: ONE answer for this screen and Winners & money (R8b).
-  const prizeField = prizeFieldFor(state);
+  const prizeField = prizeFieldFor(state, await prizeAwardWhenNow(session.eventId));
   /**
    * Every game this round runs, not a fixed gross-and-net pair.
    *
@@ -318,6 +318,7 @@ export default async function PrizesPage({
         players={prizeField.players}
         flights={prizeField.flights}
         byScore={prizeField.byScore}
+        awardRefusal={prizeField.awardRefusal}
         onePrizePerPlayer={state.event.onePrizePerPlayer}
         locked={moneyLocked}
       />

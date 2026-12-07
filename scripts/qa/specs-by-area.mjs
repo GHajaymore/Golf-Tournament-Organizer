@@ -167,6 +167,7 @@ export const AREAS = {
       "e2e/round-day.spec.ts",
       "e2e/round-allowance.spec.ts",
       "e2e/team-allowance.spec.ts",
+      "e2e/team-board-unknown-figures.spec.ts",
       "e2e/round-handicap.spec.ts",
       // Lane N, PR A: a player with no handicap index in a net round — the note on Entries, the band, Give by keyboard.
       "e2e/no-handicap-net-round.spec.ts",
@@ -472,6 +473,9 @@ export const FULL_ONLY = [
   // (one JOURNEY line each). Shared ground: sign-in, the player link, the card and the board at once.
   "e2e/player-journey.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
+  // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
+  "e2e/a-prize-waits-for-the-result.spec.ts",
+  "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   "e2e/prizes.spec.ts",
   // B137-c: a refused prize amount stays said and never has Saved beside it (F2 of #1270).
   "e2e/refused-prize-amount-never-says-saved.spec.ts",

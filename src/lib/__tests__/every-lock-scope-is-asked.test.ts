@@ -257,6 +257,16 @@ describe("money and the cup: which side each action is on (PR L)", () => {
   }
 
   /**
+   * THE LEDGER NEVER LOCKS, BUT AN AWARD WAITS FOR THE RESULT (walk A, WA-1): `setPrizeWinner` asks no lock scope, yet it asks
+   * `prizeAwardRefusal` before its transaction, and only to AWARD (clearing a winner is never refused).
+   */
+  it("setPrizeWinner asks prizeAwardRefusal before it writes, and only when a winner is named", () => {
+    const b = body("tournament.ts", "setPrizeWinner");
+    expect(b).toMatch(/if \(id\) \{[\s\S]*?prizeAwardRefusal\(prizeAwardWhenOf\(told\)\)[\s\S]*?return \{ ok: false, error: waits \};/);
+    expect(b.indexOf("prizeAwardRefusal("), "asked after the write").toBeLessThan(b.indexOf("$transaction("));
+  });
+
+  /**
    * BOTH SIDES IN ONE ACTION: `setSkinsEntrants` upserts its pot, so naming entrants for a pot that is not there STARTS it
    * (the offer's, shut at completion) while changing the entrants of a pot that is there is the ledger's and stays open.
    * It asks `money` only when no pot exists, and before the upsert.
@@ -348,7 +358,9 @@ describe("the screens hand their controls the lock the actions ask (PR L)", () =
     const prizes = readSource("src", "components", "PrizesClient.tsx");
     expect(prizes).toMatch(/aria-label=\{`Winner of \$\{p\.category\}`\}/);
     const winner = prizes.slice(prizes.indexOf("const winnerPick"), prizes.indexOf("const remove ="));
-    expect(winner).toMatch(/disabled=\{pending\}/);
+    // Shut only by "play is not over" (`awardRefusal`), never by the money lock: a completed tournament still takes an award.
+    expect(winner).toMatch(/disabled=\{Boolean\(awardRefusal\) && !p\.winnerId\}/);
+    expect(winner).not.toMatch(/\blocked\b/);
     expect(winner).not.toMatch(/offerBusy/);
   });
 });

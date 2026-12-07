@@ -24,6 +24,7 @@
  *
  * Pure, so it is tested by hand.
  */
+import { holeOnCard } from "./hole-on-card";
 import { placeIn, type MovementRound } from "./report-movement";
 import type { HighlightRound } from "./report-highlights";
 import { placeOrdinal } from "../format";
@@ -157,7 +158,10 @@ export const HOLE_STRIP_CARDS = 8;
 export function holeStrip(round: HighlightRound): HoleStripGraphic | null {
   const returned = round.cards.filter((c) => c.strokes.some((s, i) => written(s) && !c.pickedUp?.[i]));
   if (returned.length < HOLE_STRIP_CARDS) return null;
-  if (round.pars.slice(0, round.holes).some((p) => !(p > 0))) return null;
+  // EVERY hole of the round needs a par on the card (P44-B1b): a card short of holes is a card
+  // with no par there, and `slice(0, holes)` of a short list passed it while the cell read NaN.
+  const parsOf = Array.from({ length: round.holes }, (_, i) => holeOnCard({ pars: round.pars, strokeIndex: [] }, i, round.holes).par);
+  if (parsOf.some((p) => p === null)) return null;
   const cells: HoleCell[] = [];
   for (let i = 0; i < round.holes; i += 1) {
     let sum = 0;
@@ -168,7 +172,7 @@ export function holeStrip(round: HighlightRound): HoleStripGraphic | null {
       sum += s;
       n += 1;
     }
-    const par = round.pars[i];
+    const par = parsOf[i] as number;
     // In whole tenths, so the figure is the average it prints, less par — never
     // two roundings that can disagree ("3.5 on average", "+0.4").
     const tenths = n > 0 ? Math.round((sum * 10) / n) : null;
@@ -309,15 +313,19 @@ export function sideGraphic(input: {
   level?: ReadonlyArray<boolean>;
 }): SideGraphic | null {
   const net = input.basis !== "gross";
+  // A hole the card has no par for cannot be drawn: "par 0" is not a par. The side's card is
+  // left out whole (P44-B1b), as the hole strip is, rather than printed with a figure made up.
+  const pars = input.holes.map((_, i) => holeOnCard({ pars: input.pars, strokeIndex: [] }, i, input.holes.length).par);
+  if (pars.some((p) => p === null)) return null;
   const holes: SideHole[] = input.holes.map((h, i) => {
     const score = net ? h.net : h.gross;
-    const par = input.pars[i] ?? 0;
+    const par = pars[i] as number;
     return {
       hole: input.firstHole + i,
       par,
       score,
       by: input.shared ? "" : input.level?.[i] && score !== null ? BOTH : (input.names.get(h.playerId) ?? ""),
-      toPar: score === null || !(par > 0) ? null : score - par,
+      toPar: score === null ? null : score - par,
     };
   });
   if (holes.filter((h) => h.score !== null).length < 2) return null;

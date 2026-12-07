@@ -244,21 +244,18 @@ describe("editing a club course that rounds were scored on", () => {
     expect(course.yards).toBe(arr(18, 455));
   });
 
-  it("leaves a tournament with a card of its own alone", async () => {
+  it("still asks about a tournament that holds a card of its own beside the course", async () => {
     /**
-     * A deliberate custom card outranks the club's, so it is neither counted
-     * nor overwritten — the same rule the delete path states.
+     * `resolveCourse` reads the linked course FIRST, so the event's own card is
+     * not the one it is scored on and an edit re-scores it (proved in
+     * `course-edit-finds-every-round.audit.test.ts`). It is counted, not skipped.
      */
     const { courseId, eventId } = await venue(true);
     await prisma.event.update({
       where: { id: eventId },
       data: { customPars: arr(18, 3), customYards: arr(18, 150), customStrokeIndex: SI },
     });
-    expect(await edit(courseId, FOURS_WITH_A_FIVE), "nothing scores off this card now").toMatchObject({
-      ok: true,
-    });
-    const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId } });
-    expect(event.customPars, "its own card was overwritten").toBe(arr(18, 3));
+    expect(await edit(courseId, FOURS_WITH_A_FIVE)).toMatchObject({ ok: false, needsConfirm: true });
   });
 });
 
