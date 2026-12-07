@@ -187,6 +187,9 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/money-parts.ts:moneyScreenOf",
   // S2 (6 Dec 2026): read by scripts/count-blank-par-cards.ts, the read-only count of stored cards with a blank par; no screen asks it.
   "lib/domain/blank-par.ts:storedParsAreBlank",
+  // WA-2b (6 Dec 2026): `cardsNotReturned` is read by money-final-needs-returned-cards.audit.test.ts; its one caller,
+  // `roundMoneyFinality` (services/expenses.ts:451), is held by #1443. EXPIRES when #1443 merges: wire it, drop this line.
+  "lib/domain/money-layout.ts:cardsNotReturned",
   "lib/domain/attest.ts:enterableBy",
   "lib/domain/bracket.ts:pickQualifiers",
   "lib/domain/bracket.ts:splitBrackets",
