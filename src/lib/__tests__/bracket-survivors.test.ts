@@ -273,5 +273,8 @@ describe("how a draw reads before a ball is struck (J49)", () => {
  *  - L702 `p ? p.name : "—"`: a slot's id always comes from the seeded list the map was made from.
  *  - L741 `else if (bId && !aId)`: the seed order pairs each seed with a lower-numbered one first, so the
  *    place that is missing is always the second of its pair; the first is never missing alone.
+ *  - L506 `!json` -> false and L509 `!Array.isArray(arr)` -> false in `parseBracketDraw`: an empty string, an
+ *    object, a number, a string or `null` each make the next statement (`JSON.parse`, `arr.filter`) throw,
+ *    and the `catch` answers null, as the guard did.
  *  - L798 and L799 `?.` removed: a bracket always has at least one round, and its last round one match.
  */

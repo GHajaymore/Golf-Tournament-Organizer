@@ -124,6 +124,8 @@ describe("a results sheet's words for the step that decided it (J49)", () => {
  *  - L126 `i += 1` -> `i -= 1`: an endless loop (a Stryker timeout), which no assertion can fail.
  *  - L129 `g != null` / `n != null` (to true, and `&&` to `||`): the two `Number.isFinite` checks beside them
  *    already refuse a null or an undefined, so the null checks are a second guard for the same fact.
+ *  - L154 `v == null` -> false: `Number.isFinite(null)` and `Number.isFinite(undefined)` are false, so the
+ *    second half of the condition returns null for a hole not returned all the same.
  *  - L150 `holes.length < n` -> false: a card shorter than the step makes `holes[i]` undefined on the first
  *    pass, and the loop returns null on it. (The `<=` form, which is not equivalent, is killed above.)
  */

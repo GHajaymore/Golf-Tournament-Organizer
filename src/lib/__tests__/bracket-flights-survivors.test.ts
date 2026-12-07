@@ -482,6 +482,13 @@ describe("a stored plan read back (J49)", () => {
  *    would show when ranks are present (`return byHandicap` always, `return -1` always) are killed above.
  *  - L328 `tries < counts.length` -> true / `<=`, L330 `tries += 1` -> `-= 1`: `tries` only stops a deal when
  *    every bracket is full, which cannot happen while the counts add up to the field (checked just above).
+ *    L328 `&&` -> `||` is the same: it spins once round the brackets before it looks, lands on the bracket it
+ *    started at, and then keeps going while that one is full, so it stops at the same bracket with room
+ *    (run by hand against the three deals above: unchanged).
+ *  - L197 `a.counts.length - b.counts.length` -> `+`: the shapes are listed fewest brackets first (the one
+ *    bracket, then flights of 64, 32, 16, 8), and the sort is stable, so breaking a tie on byes by "keep the
+ *    list's order" picks the same shape. Checked for every field from 2 to 2000: no field recommends a
+ *    different shape. (The tie itself is pinned above, so a change that lets a bigger shape win is seen.)
  *  - L115 `i += 1` -> `i -= 1` in `flightNames`: an endless loop (a Stryker timeout), which no assertion can fail.
  *  - L440 `!json` -> false, L443 (`!raw`, `typeof raw`, `Array.isArray(raw)`), L445 `typeof o.criterion`,
  *    L449 (`!f`, `typeof f`), L451 `typeof name !== "string"`, and L452 `typeof v === "string"` / `v.trim() !== ""`
