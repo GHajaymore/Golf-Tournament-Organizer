@@ -284,7 +284,8 @@ export function TeeEditor({
                       ? courseHandicap(14, {
                           slopeRating: t.slopeRating,
                           courseRating: t.courseRating,
-                          par: t.par,
+                          // The par of the CARD, as the board works it (`scoredCardPar`), not the typed box.
+                          par: scoredCardPar(card, t),
                         })
                       : "14"}
                   </td>
@@ -354,6 +355,16 @@ export function TeeEditor({
           </table>
         </div>
       )}
+
+      {/* Where a set's typed par is not the card's, the column above shows the CARD's figure, and says so. */}
+      {tees
+        .filter((t) => teeParDisagrees(t, card))
+        .map((t) => (
+          <p key={t.id} className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+            {t.name}: card adds to {scoredCardPar(card, t)}; the par box says {t.par}. &ldquo;14.0 plays&rdquo; uses{" "}
+            {scoredCardPar(card, t)}, as the board does.
+          </p>
+        ))}
 
       {unrated.length > 0 && (
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
@@ -505,7 +516,8 @@ export function PlaysExplainer() {
   return (
     <MoreInfo short={<><b>14.0 plays</b>: what a 14.0 index gets off each set.</>} style={{ marginTop: 10 }}>
       <b>14.0 plays</b> is the course handicap a 14.0 index gets off each set — worked out from
-      that set&rsquo;s rating, slope and par. It is what the difference between two sets of tees
+      that set&rsquo;s rating and slope and the par of the course card, the same par the board uses
+      (the Par box is only a fallback for a course with no card). It is what the difference between two sets of tees
       actually costs a player.
     </MoreInfo>
   );
