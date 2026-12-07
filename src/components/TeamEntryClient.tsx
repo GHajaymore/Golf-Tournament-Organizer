@@ -73,6 +73,8 @@ export interface TeamEntryRow {
   /** Running side score, computed server-side from the saved cards. */
   grossTotal: number;
   netTotal: number;
+  /** False where the net cannot be worked (a hole with no stroke index): the row says "–". Absent is known. */
+  netKnown?: boolean;
   played: number;
   /**
    * The match as the players kept it hole by hole on a round code — "Oaks 2 up
@@ -564,7 +566,7 @@ export function TeamEntryClient({
             )}
             <span className="text-muted" style={{ fontSize: 13, marginLeft: "auto" }}>
               {t.played > 0
-                ? `${t.grossTotal} gross · ${t.netTotal} net · ${t.played} holes`
+                ? `${t.grossTotal} gross · ${t.netKnown === false ? "–" : t.netTotal} net · ${t.played} holes`
                 : t.matchLine
                   ? `${t.matchLine} · kept hole by hole`
                   : "No score yet"}

@@ -1,5 +1,6 @@
 "use client";
-import { WEEK_BASIS_LABEL, WEEK_BASIS_COLUMN, valueOnBasis } from "@/lib/domain/week-basis";
+import { WEEK_BASIS_LABEL, WEEK_BASIS_COLUMN, valueOnBasis, rankedFigureKnown } from "@/lib/domain/week-basis";
+import { sideGrossCell } from "@/lib/domain/side-figures-words";
 import { weekReturnsNote } from "@/lib/domain/attendance";
 import { namedAfterPlayers } from "@/lib/domain/side-name";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
@@ -511,10 +512,10 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                         )}
                       </td>
                       {view.basis !== "gross" && (
-                        <td style={num}>{s.played > 0 ? s.gross : "—"}</td>
+                        <td style={num}>{s.played > 0 ? sideGrossCell(s) : "—"}</td>
                       )}
                       <td style={{ ...num, fontWeight: 600 }}>
-                        {s.played > 0 ? valueOnBasis(sideBasis, s) : "—"}
+                        {s.played > 0 && rankedFigureKnown(sideBasis, s) ? valueOnBasis(sideBasis, s) : "—"}
                       </td>
                     </tr>
                   ))}

@@ -27,6 +27,7 @@ const REASONS: Record<string, string> = {
   "unrated-tee": "played off a tee with no Course Rating and Slope",
   "nine-hole": "nine holes — the Rules pair two of those into one score",
   incomplete: "more than a third of the card missing",
+  "no-card": "the course card has no par or stroke index for a hole of that round",
 };
 
 export function ClubHandicapPanel({

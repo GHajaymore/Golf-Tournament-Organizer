@@ -3,7 +3,7 @@ import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSeries, updateSeries, deleteSeries, setEventSeries } from "@/app/actions/series";
-import { describeTable, type SeriesStanding } from "@/lib/domain/series";
+import { describeTable, seasonTotalShown, type SeriesStanding } from "@/lib/domain/series";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
@@ -431,7 +431,7 @@ export function SeriesClient({
                       <td style={{ fontWeight: 500 }}>{s.name}</td>
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{s.played}</td>
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
-                        {Number.isInteger(s.total) ? s.total : s.total.toFixed(1)}
+                        {Number.isInteger(seasonTotalShown(s.total)) ? seasonTotalShown(s.total) : seasonTotalShown(s.total).toFixed(1)}
                       </td>
                       <td style={{ textAlign: "right" }}>
                         <button

@@ -255,8 +255,14 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   course = (await stored())!;
   expect(course.verifiedBy, "who checked the card is not kept").not.toBe("");
   await expect(listed().getByRole("img", { name: `Card checked by ${course.verifiedBy}` }), "the list does not say who checked the card").toBeVisible({ timeout: 20_000 });
+  // Wait for the SCREEN to settle, not only the database, before the next press (G781-1, WebKit phone): the
+  // row is written before the action's response lands, and the "Unverified" pill then adds a line (about 24 px)
+  // and moves every row below it, so a tap on Add tees at that instant landed 2 px above the moved button.
+  await expect(listed().getByRole("button", { name: "Unverify" }), "the screen is still busy after the card was checked").toBeEnabled({ timeout: 20_000 });
   await listed().getByRole("button", { name: "Unverify" }).click();
   await expect.poll(async () => !!(await stored())?.verifiedAt, { timeout: 20_000, message: "unchecking the card was not stored" }).toBe(false);
+  await expect(listed().getByRole("button", { name: "Verify card" }), "the screen does not say the card is unchecked").toBeEnabled({ timeout: 20_000 });
+  await expect(listed().getByRole("note"), "the row does not show the card as unchecked").toContainText("Unverified");
 
   // ── tees: a rating typed the way half of Europe types it ──────────────────
   // THIS course's tees: the row under its own. The first draft took "the tees that say No tees yet",

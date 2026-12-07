@@ -708,6 +708,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         cards: cardRows,
         grossTotal: card.grossTotal,
         netTotal: card.netTotal,
+        netKnown: card.netKnown,
         played: card.played,
         matchLine: matchLineOf(matchId),
       });
