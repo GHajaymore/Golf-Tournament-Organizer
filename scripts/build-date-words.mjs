@@ -157,7 +157,7 @@ function rangeTemplate(tag, opts, names, a, b) {
 /** A range in the words of one day: the day's own template, cut into its fields, with a mark between the ends. */
 function rangeAsDay(dayTemplate, mark) {
   const pieces = dayTemplate.match(/\{[a-zA-Z]+\}[^{]*/g) ?? [];
-  const numbered = (n) => pieces.map((p) => p.replace("}", `${n}}`));
+  const numbered = (n) => pieces.map((p) => p.replace(/}/g, `${n}}`));
   const start = numbered(1);
   const end = numbered(2);
   const from = (key) => end.slice(end.findIndex((p) => p.startsWith(`{${key}`)));
