@@ -175,6 +175,8 @@ export const AREAS = {
       "e2e/round-changes-after-scores.spec.ts",
       // …and a scored round's tees drawn shut with the reason on Score entry and Tournament details (round G594-1).
       "e2e/tees-shut-once-frozen.spec.ts",
+      // Who signs off a result drawn shut once a card is in, and refused in words on a screen drawn before it (GPL ruling, 7 Dec).
+      "e2e/sign-off-is-shut-once-cards-are-in.spec.ts",
       // QA gate 1 of #1373: "Who keeps the card" (set on this screen) on two phones — the card moves while the keeper's save is
       // answering; the old keeper is told it follows, never "not saved" for a stored hole, and takes the card back.
       "e2e/follower-told-the-truth.spec.ts",
