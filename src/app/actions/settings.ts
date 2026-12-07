@@ -108,8 +108,8 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   // resend the same two values and must still save during play. Not a lock scope; the reader is `signOffSettingsState`.
   const stored = cleanSettings(event);
   const signOffRefusal =
-    next.scoreApproval !== stored.scoreApproval || next.attestBy !== stored.attestBy ? null : null;
-  if (signOffRefusal) return { ok: false, error: signOffRefusal };
+    next.scoreApproval !== stored.scoreApproval || next.attestBy !== stored.attestBy ? await signOffSettingsRefusal(eventId) : null;
+  if (signOffRefusal === "never") return { ok: false, error: signOffRefusal };
 
   await prisma.event.update({ where: { id: eventId }, data: next });
 
