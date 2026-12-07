@@ -71,6 +71,22 @@ describe("a single ball, an eighteen-hole round on a nine-entry card (Case A)", 
   });
 });
 
+describe("a hole with no par scores no points, however good the score (a 1 against 'par 0' would be one)", () => {
+  it("a single ball: a scratch side's 1 on a hole past the card is nothing, not 2 - (1 - 0) = 1 point", () => {
+    const c = singleBallTeamCard([...FRONT, 1], PARS9, 0, SI9);
+    expect(c.holes[9].points).toBe(0);
+    // Off scratch each hole is gross against par: one over on eight holes (1 point), level on the third (2).
+    expect(c.pointsTotal).toBe(1 + 1 + 2 + 1 + 1 + 1 + 1 + 1 + 1);
+  });
+
+  it("a four-ball: the same, off the best ball on a gross round", () => {
+    const one: TeamMemberCard = { playerId: "ann", strokes: [...Array(9).fill(4), 1], courseHandicap: 0 };
+    const c = aggregateTeamCard([one], Array(9).fill(4), [1, 2, 3, 4, 5, 6, 7, 8, 9], 100, 1, "gross");
+    expect(c.holes[9].points).toBe(0);
+    expect(c.pointsTotal).toBe(9 * 2);
+  });
+});
+
 describe("a single ball, a full card with one index missing (Case B)", () => {
   // Par 4 throughout, index 1..18 in order, the 16th hole's index stored as 0 (none).
   const PARS18 = Array(18).fill(4);
