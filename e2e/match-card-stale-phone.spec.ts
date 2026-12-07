@@ -10,9 +10,15 @@ import { keepCardOf } from "./keep-on-play";
  * showing an old card wrote its own over what another phone had saved. `PlayClient` now sends it. The audit
  * test proves the server's half on rows; this presses the phone's half, as the people who would.
  *
- *   control    one phone saves hole 1 and hole 2, then changes its OWN hole 2 from 4 to 5: it lands with no refusal.
- *              (A new hole always lands, so only the change proves the phone's `read` moved on from the card each
- *              save returned: deleting that ref update in PlayClient's `keepMatchCard` turns this step red.)
+ *   control    one phone saves hole 1 and hole 2, then changes its OWN hole 2 from 4 to 5: it lands with no refusal
+ *              (a control for A's own change; with the page's props refreshed after each save it does not by itself
+ *              prove where `read` comes from)
+ *   no signal  the same phone's page refreshes (the `RSC: 1` requests) are HELD, and it changes its own hole 2 twice
+ *              more: each lands unrefused, which needs `read` to move on from the card each save returned (the
+ *              `matchRead` update in PlayClient's `keepMatchCard`), not from the page's props. On a course the
+ *              refresh is what is slow. Deleting that update turns this step red. CAVEAT: a server action's reply
+ *              carries the refreshed tree itself, so if no separate refresh request is ever made the hold is idle
+ *              and this step cannot tell the two apart; the repeat-spec mutation run is what shows which.
  *   keeps      a second phone, still showing the card as it was before either, saves hole 5: the first phone's
  *              holes 1 and 2 are still in the row
  *   refused    a third phone, also behind, saves hole 1 itself: refused in the screen's words naming the newer
@@ -162,6 +168,31 @@ test("a phone showing an old card keeps what another phone saved, and is refused
       await a.getByRole("button", { name: /Bogey$/ }).click();
       await expect.poll(async () => (await row()).slice(0, 2), { timeout: 20_000, message: "phone A's own change to hole 2 was refused or lost" }).toEqual([3, 5]);
       await expect(a.getByText(/hole 2 is now/), "phone A was refused a change to its own hole").toHaveCount(0);
+    });
+
+    await test.step("no signal: with the page's refreshes held, phone A changes its own saved hole twice and both land", async () => {
+      const held: Array<() => Promise<void>> = [];
+      await a.route("**/*", async (route) => {
+        // A refresh of the page's data (a router refresh), not a document, a script or a save: hold, do not fulfil.
+        if (route.request().headers()["rsc"] === "1" && !route.request().headers()["next-action"]) {
+          held.push(() => route.continue().catch(() => {}));
+          return;
+        }
+        await route.fallback();
+      });
+      try {
+        await goTo(a, 2);
+        await a.getByRole("button", { name: /Par$/ }).click();
+        await expect.poll(async () => (await row()).slice(0, 2), { timeout: 20_000, message: "phone A's change to hole 2 did not land while its refresh was held" }).toEqual([3, 4]);
+        await goTo(a, 2);
+        await a.getByRole("button", { name: /Bogey$/ }).click();
+        await expect.poll(async () => (await row()).slice(0, 2), { timeout: 20_000, message: "phone A's second change to hole 2 was refused or lost while its refresh was held" }).toEqual([3, 5]);
+        await expect(a.getByText(/hole 2 is now/), "phone A was refused a change to its own hole while its refresh was held").toHaveCount(0);
+      } finally {
+        // Release what was held, then stop holding.
+        for (const release of held) await release();
+        await a.unroute("**/*");
+      }
     });
 
     await test.step("phone B, still showing the old card, saves hole 5 and phone A's holes are still there", async () => {
