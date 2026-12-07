@@ -85,8 +85,32 @@ export function roundMoneyIsFinal(input: {
   holeCount: number;
   /** The organizer has closed the round. */
   roundComplete: boolean;
+  /**
+   * How many of the field's cards are written down but NOT RETURNED
+   * (`cardsNotReturned`). Rule 3.3b(2): a card is returned when it is
+   * certified, or approved. An `entered` card can still be changed, so while
+   * any remains the amount can still change, and the round waits for the tick
+   * or for completion (ruled 6 Dec 2026, WA-2b).
+   *
+   * OPTIONAL ONLY BECAUSE THE CALL SITE, `roundMoneyFinality` in
+   * services/expenses.ts, is held by #1443 and does not pass it yet: until it
+   * does, the fallback still counts entered cards. OWED: wire it, then make
+   * this required.
+   */
+  cardsNotReturned?: number;
 }): boolean {
   if (input.holeCount <= 0) return false;
   if (input.roundComplete) return true;
+  if ((input.cardsNotReturned ?? 0) > 0) return false;
   return input.holesReturned >= input.holeCount;
+}
+
+/**
+ * HOW MANY CARDS ARE NOT YET RETURNED (Rule 3.3b(2)): everything that is not
+ * `certified` or `approved` — `entered` (written down) and `disputed`. The
+ * same line `cardsReturned` draws for the Score entry page and the
+ * secretary's "N of M cards in", so they cannot disagree.
+ */
+export function cardsNotReturned(cards: ReadonlyArray<{ status: string }>): number {
+  return cards.filter((c) => c.status !== "certified" && c.status !== "approved").length;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roundMoneyIsFinal, paysWhen, SIDE_GAME_PAYS, CARD_SIDE_GAMES } from "../domain/money-layout";
+import { roundMoneyIsFinal, cardsNotReturned, paysWhen, SIDE_GAME_PAYS, CARD_SIDE_GAMES } from "../domain/money-layout";
 import { derivedNets, nassauNets, matchBetNets, DERIVED_KINDS, type PotCard, type Net } from "../domain/derived-games";
 import type { HoleResult } from "../domain/types";
 
@@ -33,6 +33,14 @@ describe("roundMoneyIsFinal: every combination of holes returned and the organiz
   it("one hole short is not final: the 17th hole of 18 is still live", () => {
     expect(roundMoneyIsFinal({ holesReturned: 17, holeCount: 18, roundComplete: false })).toBe(false);
     expect(roundMoneyIsFinal({ holesReturned: 18, holeCount: 18, roundComplete: false })).toBe(true);
+  });
+
+  it("WA-2b: every hole in but a card only entered (Rule 3.3b(2)) is not final; closing the round still is", () => {
+    expect(roundMoneyIsFinal({ holesReturned: 18, holeCount: 18, roundComplete: false, cardsNotReturned: 1 })).toBe(false);
+    expect(roundMoneyIsFinal({ holesReturned: 18, holeCount: 18, roundComplete: false, cardsNotReturned: 0 })).toBe(true);
+    expect(roundMoneyIsFinal({ holesReturned: 18, holeCount: 18, roundComplete: true, cardsNotReturned: 3 })).toBe(true);
+    expect(cardsNotReturned([{ status: "certified" }, { status: "approved" }])).toBe(0);
+    expect(cardsNotReturned([{ status: "entered" }, { status: "disputed" }, { status: "certified" }])).toBe(2);
   });
 
   it("a round with no holes is never final, even if marked closed (nothing was played to report)", () => {
