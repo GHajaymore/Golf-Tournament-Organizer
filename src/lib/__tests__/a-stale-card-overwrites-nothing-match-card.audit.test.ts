@@ -43,6 +43,9 @@ let eventId = "";
 let matchStage = "";
 let matchId = "";
 let bea = "";
+let fbStage = "";
+let fbMatch = "";
+let fbBea = "";
 
 async function scrub() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -77,6 +80,28 @@ beforeAll(async () => {
   matchId = (
     await prisma.match.create({
       data: { eventId, stageId: matchStage, groupId: group.id, round: 1, playerAId: ann, playerBId: bea, holes: JSON.stringify(new Array(18).fill(null)) },
+    })
+  ).id;
+  // A four-ball: two sides of two, each player keeping their own ball on a stroke card.
+  fbStage = (
+    await prisma.stage.create({
+      data: { eventId, position: 1, type: "Team Session", format: "Four-Ball", holes: 18, scoringBasis: "gross", matchKeptBy: "cards", lineupPublished: true },
+    })
+  ).id;
+  const fbPlayers = await Promise.all(
+    ["cal", "dee", "eve", "fay"].map((who, i) =>
+      prisma.player.create({ data: { eventId, groupId: group.id, name: `${TAG} ${who}`, email: `${TAG}.${who}@example.invalid`.toLowerCase(), handicap: 0, seed: 10 + i, status: "confirmed" } }),
+    ),
+  );
+  fbBea = fbPlayers[0].id;
+  const carrier = await prisma.group.create({ data: { eventId, name: "Four-Ball", position: 1, stageId: fbStage, isCarrier: true } });
+  const side = (name: string, members: string[]) =>
+    prisma.team.create({ data: { eventId, stageId: fbStage, name, clubGroupId: group.id, members: { create: members.map((playerId, position) => ({ playerId, position })) } } });
+  const sa = await side(`${TAG} blues`, [fbPlayers[0].id, fbPlayers[1].id]);
+  const sb = await side(`${TAG} whites`, [fbPlayers[2].id, fbPlayers[3].id]);
+  fbMatch = (
+    await prisma.match.create({
+      data: { eventId, stageId: fbStage, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: sa.id, teamBId: sb.id, holes: JSON.stringify(new Array(18).fill(null)) },
     })
   ).id;
   play = { eventId, stageId: matchStage, playerId: bea, playerName: `${TAG} bea`, roundLabel: "Round 1" };
@@ -131,6 +156,52 @@ describe("the phone's match card after phone A and the committee both wrote", ()
     expect(b.error).toMatch(/hole 4 is now 6, you have 5/);
     expect(b.card?.[3]).toBe(6);
     expect(await stored()).toEqual(withHole(FRONT, 3, 6));
+  });
+});
+
+/** The four-ball ball as its row holds it, set to `card` ("given"). */
+async function givenBall(card: Card) {
+  await prisma.teamScorecard.deleteMany({ where: { matchId: fbMatch } });
+  const teamId = (await prisma.match.findUniqueOrThrow({ where: { id: fbMatch } })).teamAId;
+  await prisma.teamScorecard.create({ data: { eventId, stageId: fbStage, matchId: fbMatch, teamId, playerId: fbBea, strokes: JSON.stringify(card), pickedUp: "[]" } });
+}
+const ballOf = async () => JSON.parse((await prisma.teamScorecard.findFirstOrThrow({ where: { matchId: fbMatch } })).strokes) as Card;
+
+describe("a four-ball's own ball (the team-side branch)", () => {
+  const asBall = () => {
+    play = { eventId, stageId: fbStage, playerId: fbBea, playerName: `${TAG} cal`, roundLabel: "Round 1" };
+  };
+
+  it("CONTROL: nothing changed between the read and the save, so it lands", async () => {
+    asBall();
+    await givenBall(FRONT);
+    const res = await savePlayMatchCard(fbMatch, withHole(FRONT, 9, 5), { read: FRONT });
+    expect(res.ok, res.error).toBe(true);
+    expect((await ballOf())[9]).toBe(5);
+  });
+
+  it("a stale phone keeps the other phone's hole and lands its own", async () => {
+    asBall();
+    await givenBall(FRONT);
+    // Another phone saved hole 4 since this one read FRONT.
+    await prisma.teamScorecard.updateMany({ where: { matchId: fbMatch }, data: { strokes: JSON.stringify(withHole(FRONT, 3, 6)) } });
+    const res = await savePlayMatchCard(fbMatch, withHole(FRONT, 13, 6), { read: FRONT });
+    expect(res.ok, res.error).toBe(true);
+    const row = await ballOf();
+    expect(row[3], "the other phone's hole survived").toBe(6);
+    expect(row[13], "this phone's hole landed").toBe(6);
+    expect(res.card?.[3]).toBe(6);
+  });
+
+  it("a hole both changed is refused in the same words, and nothing is written", async () => {
+    asBall();
+    await givenBall(FRONT);
+    await prisma.teamScorecard.updateMany({ where: { matchId: fbMatch }, data: { strokes: JSON.stringify(withHole(FRONT, 3, 6)) } });
+    const res = await savePlayMatchCard(fbMatch, withHole(FRONT, 3, 5), { read: FRONT });
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/hole 4 is now 6, you have 5/);
+    expect(res.card?.[3]).toBe(6);
+    expect(await ballOf()).toEqual(withHole(FRONT, 3, 6));
   });
 });
 
