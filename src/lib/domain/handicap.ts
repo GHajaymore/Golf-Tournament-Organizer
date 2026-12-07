@@ -280,8 +280,20 @@ export interface IndexHolder {
  *   -  9-hole index,  9-hole round: unchanged (already a nine-hole number).
  *   -  9-hole index, 18-hole round: doubled.
  *
- * Unrounded on purpose: courseHandicap() rounds once at the end, and rounding
- * the half-index first would lose the .5 that decides a stroke.
+ * THE HALF INDEX IS ROUNDED TO THE NEAREST TENTH (Rule 6.1b): the Course
+ * Handicap for nine holes is (Handicap Index / 2, rounded to the nearest
+ * tenth) x Slope / 113 + (9-hole rating - 9-hole par). That is the Rule's own
+ * rounding of the INPUT, part of the index, and not a second rounding of the
+ * course handicap: courseHandicap() still rounds once, at the end. A half
+ * (.05) goes to the larger number, so a plus figure moves towards nought, as
+ * Rule 5.1c rounds a plus figure: plus 2.1 halves to plus 1.0, not plus 1.1.
+ *
+ * Until 6 Dec 2026 this was left unrounded "on purpose", with a comment saying
+ * rounding first "would lose the .5 that decides a stroke". The Rule decides
+ * that stroke, not the comment: an odd-tenth index (10.5 is 5.3, not 5.25) was
+ * a stroke short for about one such player in eighteen. Worked in whole tenths
+ * so floating point cannot touch it; `nine-hole-half-index-to-a-tenth.test.ts`
+ * and the matrix's nine-hole cell hold it to the Rule.
  */
 /**
  * How many holes a round is actually played over: 9 or 18, never anything else.
@@ -316,8 +328,14 @@ export function holesPlayed(holes: number | null | undefined): 9 | 18 {
 export function indexForHoles(handicap: number, handicapType: string | undefined, holes: number): number {
   if (!Number.isFinite(handicap)) return 0;
   const isNineIndex = handicapType === "9";
-  if (holes === 9) return isNineIndex ? handicap : handicap / 2;
+  if (holes === 9) return isNineIndex ? handicap : halfIndexToATenth(handicap);
   return isNineIndex ? handicap * 2 : handicap;
+}
+
+/** Rule 6.1b: half an index, to the nearest tenth, .05 to the larger number. Never "-0". */
+function halfIndexToATenth(handicap: number): number {
+  const halfTenths = Math.floor((Math.round(handicap * 10) + 1) / 2);
+  return halfTenths === 0 ? 0 : halfTenths / 10;
 }
 
 /**
@@ -512,6 +530,19 @@ export class CourseHandicaps extends Map<string, number> {
     return this;
   }
 
+  private readonly cardPars = new Map<string, number>();
+
+  /** The eighteen-hole card par this player's Course Handicap was worked from, nine or eighteen (what the freeze records). */
+  setCardPar(playerId: string, par: number): this {
+    if (Number.isFinite(par) && par > 0) this.cardPars.set(playerId, par);
+    return this;
+  }
+
+  /** `setCardPar`'s figure, or null for a player priced off no tees. */
+  cardPar(playerId: string): number | null {
+    return this.cardPars.get(playerId) ?? null;
+  }
+
   /** The par of the tees this player's handicap was worked out from. */
   setPar(playerId: string, par: number): this {
     if (Number.isFinite(par) && par > 0) {
@@ -614,6 +645,8 @@ export function courseHandicapMap(
     const index = indexForHoles(p.handicap, p.handicapType, holes);
     const tee = raw && holes === 9 ? nineHoleTee(raw) : raw;
     out.setExact(p.id, courseHandicapExact(index, tee));
+    // The card's par as given, before a nine halves it: what the freeze records (`RoundHandicap.frozenPar`).
+    if (raw) out.setCardPar(p.id, raw.par);
     /**
      * The tees' par, for Rule 6.2b — for an EIGHTEEN only. A tee stores the par
      * of its eighteen and not of each nine: half of 72 is 36 whether the nines

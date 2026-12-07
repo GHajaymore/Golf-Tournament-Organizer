@@ -603,6 +603,8 @@ export function CourseLibrary({
                       courseId={c.id}
                       tees={c.tees}
                       canEdit={canEdit}
+                      // The card the tees' strokes are worked from (GP-1a): none until the club has one.
+                      cardPars={c.hasCard ? c.pars : null}
                       /* Unfolded for the course somebody was sent here to fix.
                          Arriving on a deep link to find the thing folded away
                          is the disclosure working against the link. */

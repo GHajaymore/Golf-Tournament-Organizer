@@ -7,7 +7,12 @@ import {
   isIsoDate,
   cleanIsoDate,
   dayInWords,
+  isYearInRange,
+  MIN_YEAR,
+  MAX_YEAR,
 } from "../round-dates";
+import { isIsoDate as deadlineIsIso, parseDeadlineIso } from "../../deadline";
+import { isIsoDate as sharedIsIso } from "../../../components/rounds/shared";
 
 /**
  * A DAY AS A GOLFER SAYS IT — the In/Out question's dates (2026-10-06).
@@ -126,6 +131,24 @@ describe("validation refuses to guess", () => {
   it("accepts 29 February only in a leap year", () => {
     expect(isIsoDate("2028-02-29")).toBe(true);
     expect(isIsoDate("2027-02-29")).toBe(false);
+  });
+
+  it("refuses a year outside 1900-2100, in all three copies of the check", () => {
+    for (const bad of ["0002-05-19", "1899-12-31", "2101-01-01", "9999-01-01"]) {
+      expect(isIsoDate(bad)).toBe(false);
+      expect(deadlineIsIso(bad)).toBe(false);
+      expect(sharedIsIso(bad)).toBe(false);
+      expect(parseDeadlineIso(bad)).toBe("");
+    }
+    for (const good of ["1900-01-01", "2100-12-31"]) {
+      expect(isIsoDate(good)).toBe(true);
+      expect(deadlineIsIso(good)).toBe(true);
+      expect(sharedIsIso(good)).toBe(true);
+    }
+    expect(parseDeadlineIso("Jun 1, 0002")).toBe("");
+    expect(parseDeadlineIso("Jun 1, 2026")).toBe("2026-06-01");
+    expect(isYearInRange(MIN_YEAR - 1)).toBe(false);
+    expect(isYearInRange(MAX_YEAR + 1)).toBe(false);
   });
 
   it("rejects anything that is not the ISO shape", () => {

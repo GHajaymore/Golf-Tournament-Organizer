@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import FieldInfo from "@/components/FieldInfo";
 import { useAction } from "@/components/useAction";
 import { setEventScoreKeeping } from "@/app/actions/tournament";

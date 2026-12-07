@@ -148,18 +148,35 @@ function warningFor(step: SetupStep, f: LaunchSource): LaunchWarning | null {
   }
 }
 
+const joined = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
 /**
  * THE TEE SHEET — not a setup step (a league whose players arrange their own
- * matches has none), so a warning only: the rounds with no saved tee sheet that
- * the field turns up for together, by name.
+ * matches has none), so a warning only, about the rounds the field turns up for
+ * together, by name: those with no saved tee sheet, and those whose saved sheet
+ * was never published (players see only a published one, `me.ts`), so nobody
+ * has a time either way (the TD's list 3, #1339). ONE row for the one screen
+ * that puts both right, as every other screen has one.
  */
 function teeSheetWarning(f: LaunchSource, teeSheetLabel: string): LaunchWarning | null {
-  const bare = f.rounds.filter((r) => r.teeSheetSaved === false).map((r) => r.label || "A round");
-  if (bare.length === 0) return null;
-  const names = bare.length === 1 ? bare[0] : `${bare.slice(0, -1).join(", ")} and ${bare[bare.length - 1]}`;
+  const label = (r: { label: string }) => r.label || "A round";
+  const bare = f.rounds.filter((r) => r.teeSheetSaved === false).map(label);
+  const unpublished = f.rounds.filter((r) => r.teeSheetSaved === true && r.teeSheetPublished === false).map(label);
+  if (bare.length === 0 && unpublished.length === 0) return null;
+  const says: string[] = [];
+  if (bare.length > 0) says.push(`${joined(bare)} ${bare.length === 1 ? "has" : "have"} no tee sheet saved, so nobody has a time to turn up for.`);
+  if (unpublished.length > 0) {
+    says.push(
+      unpublished.length === 1
+        ? `${unpublished[0]}'s tee sheet is saved but not published, so players cannot see their times.`
+        : `The tee sheets of ${joined(unpublished)} are saved but not published, so players cannot see their times.`,
+    );
+  }
+  const fix = bare.length === 0 ? (unpublished.length === 1 ? "Publish it" : "Publish them") : unpublished.length === 0 ? "Draw one" : "Draw and publish them";
   return {
-    says: `${names} ${bare.length === 1 ? "has" : "have"} no tee sheet saved, so nobody has a time to turn up for.`,
-    fix: `Draw one on ${teeSheetLabel}`,
+    says: says.join(" "),
+    fix: `${fix} on ${teeSheetLabel}`,
     href: "/foursomes",
     screen: teeSheetLabel,
     afterLaunch: "open",
@@ -229,9 +246,6 @@ export function unratedTeesFact(input: {
   const noRating = input.tees.filter((t) => isRated(t) && !(t.courseRating > 0)).map((t) => t.name);
   return noSlope.length === 0 && noRating.length === 0 ? null : { rounds, noSlope, noRating, noTees: false };
 }
-
-const joined = (names: readonly string[]) =>
-  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
 /**
  * WHICH FAULT, ONCE (J27). The launch warning and the rail's to-do both ask

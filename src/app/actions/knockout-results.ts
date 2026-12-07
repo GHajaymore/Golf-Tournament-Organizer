@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { assertEventWritable, archiveRefusalOf } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
+import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { loadEventState } from "@/lib/services/tournament";
 import { clearTieResult, resultHeldBecause, syncThirdPlace } from "@/lib/services/knockout-result";
 import { drawRoundWords } from "@/lib/domain/knockout-ties";
@@ -49,6 +50,8 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
     throw e;
   }
   const { key, players } = input ?? ({} as typeof input);
+  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "take back a tie's result");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   if (typeof key !== "string" || !Array.isArray(players) || players.length !== 2) {
     return { ok: false, error: "Choose the tie to take back." };
   }

@@ -38,7 +38,10 @@ export function CloseThisRound({
   today,
   missing,
   withdrawDoor,
+  lockedBecause = "",
 }: {
+  /** The tournament is completed (WA-7): why the tick is shut, "" while it is open. */
+  lockedBecause?: string;
   stageId: string;
   /** "Round 2". */
   label: string;
@@ -87,7 +90,7 @@ export function CloseThisRound({
         {tick && (
           <div>
             <p className="card-title" style={{ fontSize: 14, margin: "0 0 6px" }}>Is this round over?</p>
-            <RoundClosedControl stageId={stageId} closed={closed} kind={kind} infoBehind />
+            <RoundClosedControl stageId={stageId} closed={closed} kind={kind} infoBehind lockedBecause={lockedBecause} />
           </div>
         )}
         <div>

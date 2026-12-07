@@ -11,22 +11,25 @@ import { PrismaClient } from "@prisma/client";
  * nought: the league table, its holes-won countback and the play-off seeding
  * were decided at scratch while the side's own card gave strokes.
  *
- * The fixture: one rated set (the USGA's own example, 71.0 / 125, par 71), two
- * clubs, one foursomes pairing, and a four on every hole for both sides — so
- * the match turns entirely on the strokes. Worked from the Rules, by hand:
+ * The fixture: one rated set (the USGA's own example, 71.0 / 125, TYPED at par
+ * 71) on a card of eighteen fours (72), two clubs, one foursomes pairing, and a
+ * four on every hole for both sides — so the match turns entirely on the
+ * strokes. Since GP-1a (6 Dec 2026) a Course Handicap is worked from the par of
+ * the card being scored, 72, so each adds 71.0 - 72 = -1. Worked from the
+ * Rules, by hand:
  *
- *   Rule 6.1    8.6 x 125/113 =  9.513     10.3 x 125/113 = 11.394
- *               20.4 x 125/113 = 22.566    24.0 x 125/113 = 26.549
+ *   Rule 6.1    8.6 x 125/113 - 1 =  8.513     10.3 x 125/113 - 1 = 10.394
+ *               20.4 x 125/113 - 1 = 21.566    24.0 x 125/113 - 1 = 25.549
  *   App. C      foursomes: 50% of the side's combined, UNROUNDED (Rule 6.2a)
- *               club A: 20.907 / 2 = 10.45 -> 10   (rounding each partner
- *                                                 first: 21 / 2 = 10.5 -> 11)
- *               club B: 49.115 / 2 = 24.56 -> 25   (rounding first: 50 / 2 = 25)
- *   match play  off the low SIDE: club B receives 25 - 10 = 15 strokes, on the
+ *               club A: 18.907 / 2 = 9.45 -> 9    (rounding each partner
+ *                                                 first: 19 / 2 = 9.5 -> 10)
+ *               club B: 47.115 / 2 = 23.56 -> 24  (rounding first: 48 / 2 = 24)
+ *   match play  off the low SIDE: club B receives 24 - 9 = 15 strokes, on the
  *               holes of stroke index 1-15 (here, holes 1-15). Level gross, so
  *               B's net 3 beats A's 4 on each of them and 16-18 are halved.
  *
- * Chosen so that rounding each partner first moves ONE side only (A to 11,
- * B stays 25), which gives B fourteen and halves the 15th. A first draft had
+ * Chosen so that rounding each partner first moves ONE side only (A to 10,
+ * B stays 24), which gives B fourteen and halves the 15th. A first draft had
  * both sides move up by one, kept the difference at fifteen, and let that
  * mutation through.
  *
@@ -202,7 +205,7 @@ describe("a league week on foursomes is priced by Appendix C", () => {
     const { holes, b } = await thePairing();
     // Holes 1-15 are stroke index 1-15: B's net 3 against A's net 4.
     expect(holes.slice(0, 15), "the fifteen holes B receives a stroke on").toEqual(new Array(15).fill(b));
-    // Hole 15 is the stroke A playing off 11 (each partner rounded first) would take back.
+    // Hole 15 is the stroke A playing off 10 (each partner rounded first) would take back.
     expect(holes.slice(15), "level on the three holes nobody receives a stroke").toEqual(["H", "H", "H"]);
   });
 
@@ -215,13 +218,13 @@ describe("a league week on foursomes is priced by Appendix C", () => {
     expect(row(clubAId).holesLost).toBe(15);
   });
 
-  it("the committee's own allowance wins: at 40%, A plays off 8 and B off 20, so twelve holes", async () => {
-    // 40% of 20.907 = 8.36 -> 8; 40% of 49.115 = 19.65 -> 20; difference 12.
+  it("the committee's own allowance wins: at 40%, A plays off 8 and B off 19, so eleven holes", async () => {
+    // 40% of 18.907 = 7.56 -> 8; 40% of 47.115 = 18.85 -> 19; difference 11 (the card's par, GP-1a).
     await prisma.stage.update({ where: { id: stageId }, data: { handicapAllowance: 40 } });
     try {
       const { holes, b } = await thePairing();
-      expect(holes.slice(0, 12)).toEqual(new Array(12).fill(b));
-      expect(holes.slice(12)).toEqual(new Array(6).fill("H"));
+      expect(holes.slice(0, 11)).toEqual(new Array(11).fill(b));
+      expect(holes.slice(11)).toEqual(new Array(7).fill("H"));
     } finally {
       await prisma.stage.update({ where: { id: stageId }, data: { handicapAllowance: 0 } });
     }

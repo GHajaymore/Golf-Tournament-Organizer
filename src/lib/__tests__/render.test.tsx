@@ -253,14 +253,14 @@ describe("season standings", () => {
 
 describe("tees and ratings", () => {
   it("renders a course with no tees and explains the consequence", () => {
-    const html = render(<TeeEditor courseId="c1" tees={[]} canEdit />);
+    const html = render(<TeeEditor courseId="c1" cardPars={null} tees={[]} canEdit />);
     expect(html).toContain("No tees yet");
     expect(html).toContain("raw handicap index");
   });
 
   it("renders rated and unrated tees, showing what a 14.0 plays off", () => {
     const html = render(
-      <TeeEditor courseId="c1" canEdit
+      <TeeEditor courseId="c1" cardPars={null} canEdit
         tees={[
           { id: "t1", name: "Blue", gender: "men", courseRating: 71.5, slopeRating: 125, par: 72, rated: true },
           { id: "t2", name: "Red", gender: "women", courseRating: 0, slopeRating: 0, par: 72, rated: false },
@@ -303,7 +303,7 @@ describe("tees and ratings", () => {
 
   it("hides the controls from someone who can't edit", () => {
     const html = render(
-      <TeeEditor courseId="c1" canEdit={false}
+      <TeeEditor courseId="c1" cardPars={null} canEdit={false}
         tees={[{ id: "t1", name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: 72, rated: true }]} />,
     );
     expect(html).not.toContain("Add tees");
@@ -325,7 +325,7 @@ describe("tees and ratings", () => {
 
   it("folds the table away but keeps the fact", () => {
     const html = render(
-      <TeeEditor courseId="c1" canEdit tees={[set("t1", "Blue"), set("t2", "White")]} />,
+      <TeeEditor courseId="c1" cardPars={null} canEdit tees={[set("t1", "Blue"), set("t2", "White")]} />,
     );
     // Closed...
     expect(html).toContain("<details");
@@ -347,6 +347,7 @@ describe("tees and ratings", () => {
     const html = render(
       <TeeEditor
         courseId="c1"
+        cardPars={null}
         canEdit
         tees={[set("t1", "White", "men"), set("t2", "White", "women"), set("t3", "Green", "men")]}
       />,
@@ -358,7 +359,7 @@ describe("tees and ratings", () => {
 
   it("stays open when there are no tees at all", () => {
     // Otherwise the disclosure hides the only thing worth doing here.
-    const html = render(<TeeEditor courseId="c1" canEdit tees={[]} />);
+    const html = render(<TeeEditor courseId="c1" cardPars={null} canEdit tees={[]} />);
     expect(html).toContain("<details open");
     expect(html).toContain("No tees yet");
   });
@@ -366,7 +367,7 @@ describe("tees and ratings", () => {
   it("stays open for the course somebody was deep-linked to", () => {
     // Score entry links here to correct a card. Arriving to find it folded
     // away is the disclosure working against the link.
-    const html = render(<TeeEditor courseId="c1" canEdit defaultOpen tees={[set("t1", "Blue")]} />);
+    const html = render(<TeeEditor courseId="c1" cardPars={null} canEdit defaultOpen tees={[set("t1", "Blue")]} />);
     expect(html).toContain("<details open");
   });
 
@@ -374,7 +375,7 @@ describe("tees and ratings", () => {
     // An unrated set produces no course-handicap conversion at all. Folding
     // the table must not fold away the reason a net score looks wrong.
     const html = render(
-      <TeeEditor courseId="c1" canEdit tees={[set("t1", "Blue"), set("t2", "Society", "men", false)]} />,
+      <TeeEditor courseId="c1" cardPars={null} canEdit tees={[set("t1", "Blue"), set("t2", "Society", "men", false)]} />,
     );
     expect(html).toContain("1 unrated");
   });
@@ -1870,7 +1871,7 @@ describe("course library", () => {
     strokeIndex: Array.from({ length: 18 }, (_, i) => i + 1),
     inEvent: true, source: "manual", verified: true, verifiedBy: "", sourceUrl: "", hasCard: true,
     distanceUnit: "yards" as const,
-    tees: [{ id: "t1", courseId: "c1", name: "Blue", gender: "men", courseRating: 71.5, slopeRating: 125, par: 72, rated: true }],
+    tees: [{ id: "t1", courseId: "c1", name: "Blue", gender: "men", courseRating: 71.5, slopeRating: 125, par: 72, position: 0, rated: true }],
   };
 
   it("offers to paste a card when the library is empty", () => {

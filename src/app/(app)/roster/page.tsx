@@ -12,7 +12,7 @@ import { unlinkedPlayers, memberEntryFor, fieldSizeOf } from "@/lib/domain/roste
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
 import { orgSetupFactsFor } from "@/lib/services/organization";
 import { orgSetupState } from "@/lib/domain/org-setup";
-import { screensShownFor, previewModeNow } from "@/lib/services/screens-shown";
+import { screensShownFor, previewModeNow, keepingPreview } from "@/lib/services/screens-shown";
 import { SectionFold } from "@/components/setup/SectionFold";
 import { MemberHistory } from "@/components/club/MemberHistory";
 
@@ -73,7 +73,7 @@ export default async function RosterPage({
         })
       : null,
   ]);
-  if (!org) redirect("/dashboard");
+  if (!org) redirect(await keepingPreview("/dashboard"));
 
   // Who's already in the current field, so the roster shows it inline and
   // "add to this tournament" can never create a duplicate entry. Nobody is,

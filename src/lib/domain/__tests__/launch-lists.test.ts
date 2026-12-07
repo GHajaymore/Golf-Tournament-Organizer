@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LAUNCH_SENDS_NOTHING, launchListsOf, type LaunchListSettings } from "../launch-lists";
+import { LAUNCH_SENDS_NOTHING, TEE_TIMES_NOT_PUBLISHED, launchListsOf, teeTimesFactsOf, type LaunchListSettings } from "../launch-lists";
 import { LOCK_SCOPES, SCOPE_WORDS, lockFactsOf, type Family, type LockScope } from "../tournament-status";
 import { ROUNDS_UNDER_WAY } from "../round-change";
 import type { LaunchWarning } from "../launch-check";
@@ -15,7 +15,7 @@ import { readSource } from "../../__tests__/source";
  */
 
 const BLANKET: readonly LockScope[] = ["details", "rounds", "field", "flights", "draw", "sides", "cup"];
-const settings: LaunchListSettings = { leaderboardVisibility: "participants", teeSheetPublished: false };
+const settings: LaunchListSettings = { leaderboardVisibility: "participants", teeSheetPublished: false, teeSheetAsked: false };
 const warn = (n: number): LaunchWarning => ({ says: `Thing ${n} is open.`, fix: `Do ${n}`, href: `/s${n}`, screen: `Screen ${n}`, afterLaunch: "open" });
 
 /** What the Rules of the app say becomes fixed at launch, by family: the table above, by hand. */
@@ -83,6 +83,34 @@ describe("list 2: what players see the moment it is pressed", () => {
     const f = lockFactsOf(FAMILY_FIXTURES.stroke());
     expect(launchListsOf({ warnings: [] }, f, settings).players.map((p) => p.key)).toEqual(["board", "message"]);
     expect(launchListsOf({ warnings: [] }, f, { ...settings, teeSheetPublished: true }).players.map((p) => p.key)).toEqual(["board", "teeTimes", "message"]);
+  });
+
+  /**
+   * THE TD'S LIST 2, #1339 (PE ruling F1, a `home` flip blocker): where a tee sheet is the question and none is published,
+   * the list says so, rather than saying nothing about tee times. Where no round has a tee sheet (a match, a league whose
+   * players arrange their own, a cup), nothing about tee times is said at all.
+   */
+  it("says the tee times are not published yet where a sheet is the question and none is", () => {
+    const f = lockFactsOf(FAMILY_FIXTURES.stroke());
+    const lines = (s: Partial<LaunchListSettings>) => launchListsOf({ warnings: [] }, f, { ...settings, ...s }).players.map((p) => p.text);
+    expect(lines({ teeSheetAsked: true })).toEqual([expect.stringContaining("The leaderboard"), TEE_TIMES_NOT_PUBLISHED, LAUNCH_SENDS_NOTHING]);
+    expect(TEE_TIMES_NOT_PUBLISHED).toBe("Tee times are not published yet.");
+    expect(lines({ teeSheetAsked: true, teeSheetPublished: true })).toContain("Tee times are published.");
+    expect(lines({ teeSheetAsked: true, teeSheetPublished: true })).not.toContain(TEE_TIMES_NOT_PUBLISHED);
+    // CONTROL: no round asks for a tee sheet, so tee times are not mentioned.
+    expect(lines({ teeSheetAsked: false }).some((t) => /tee times/i.test(t))).toBe(false);
+  });
+
+  it("reads both tee-time facts from the machine's rounds, per family: asked only where a round turns up together", () => {
+    for (const family of FAMILIES) {
+      const rounds = FAMILY_FIXTURES[family]().rounds;
+      const asked = rounds.some((r) => r.teeSheetSaved !== null);
+      expect(teeTimesFactsOf(rounds), family).toEqual({ teeSheetPublished: false, teeSheetAsked: asked });
+    }
+    const medal = FAMILY_FIXTURES.stroke().rounds;
+    expect(teeTimesFactsOf(medal).teeSheetAsked).toBe(true);
+    expect(teeTimesFactsOf(FAMILY_FIXTURES.match().rounds).teeSheetAsked).toBe(false);
+    expect(teeTimesFactsOf(medal.map((r) => ({ ...r, teeSheetPublished: true }))).teeSheetPublished).toBe(true);
   });
 
   it("says that no message goes out, because launching sends none", () => {

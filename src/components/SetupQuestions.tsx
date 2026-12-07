@@ -1,6 +1,6 @@
 "use client";
 import { useId, useState, useTransition, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { useRouter } from "next/navigation";
 import { createEventFromAnswers } from "@/app/actions/tournament";
 import {
@@ -26,6 +26,7 @@ import { ORG_KINDS, isOrgKind, orgProfile } from "@/lib/domain/org-profile";
 import { isKnockoutRound } from "@/lib/stage-types";
 import { readWhole } from "@/lib/domain/decimal-text";
 import { Icon } from "./Icon";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 export interface SetupOrg {
   id: string;
@@ -107,6 +108,7 @@ export function SetupQuestions({
 }) {
   const fid = useId();
   const router = useRouter();
+  const keep = useKeepingPreview();
   const [orgId, setOrgId] = useState(orgs[0]?.id ?? "");
   const org = orgs.find((o) => o.id === orgId) ?? orgs[0];
   const register = org.register;
@@ -167,8 +169,8 @@ export function SetupQuestions({
       });
       if (res?.ok) {
         // Fixing the card: the course library's own card screen, opened on this course.
-        router.push(
-          current.fixCard ? (current.courseId ? `/event?course=${encodeURIComponent(current.courseId)}#courses` : "/event#courses") : "/dashboard",
+        router.push(keep(
+          current.fixCard ? (current.courseId ? `/event?course=${encodeURIComponent(current.courseId)}#courses` : "/event#courses") : "/dashboard"),
         );
         return;
       }

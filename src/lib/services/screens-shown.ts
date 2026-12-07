@@ -2,7 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { mergesShown, type ScreenKey } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
-import { consoleUrl, previewModeOf, type ConsoleMode } from "@/lib/console-url";
+import { keepingPreviewIn, previewModeOf, type ConsoleMode } from "@/lib/console-url";
 
 /**
  * WHICH REDESIGNED SCREENS DOES THIS REQUEST SHOW? (R1c). One answer for a page: the request's own
@@ -41,8 +41,11 @@ export async function previewModeNow(): Promise<ConsoleMode | null> {
   return previewModeOf((await headers()).get("x-search") ?? "");
 }
 
-/** A path as this request should be sent to it: the preview kept while the screen is only previewed. */
+/**
+ * A path as this request should be sent to it: the preview kept while the screen is only previewed. A server redirect is
+ * `redirect(await keepingPreview(path))` (WA-36), never `redirect(path)`: it narrows like `redirect` and keeps both preview words.
+ */
 export async function keepingPreview(path: string): Promise<string> {
   const mode = await previewModeNow();
-  return mode ? consoleUrl(path, mode) : path;
+  return keepingPreviewIn(path, mode);
 }

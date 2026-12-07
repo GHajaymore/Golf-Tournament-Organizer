@@ -1,5 +1,5 @@
 import { relocate, type OldLink, type ScreenKey } from "./console-merges";
-import { consoleUrl, type ConsoleMode } from "../console-url";
+import { keepingPreviewIn, type ConsoleMode } from "../console-url";
 
 /**
  * WHERE A DASHBOARD DOOR LEADS NOW, THE PREVIEW KEPT (B106, B123). The one place a card turns an old address into its room's:
@@ -9,5 +9,5 @@ import { consoleUrl, type ConsoleMode } from "../console-url";
 export function movedDoor(link: OldLink, shown: ReadonlySet<ScreenKey> | undefined, previewMode: ConsoleMode | null | undefined): { href: string; moved: boolean } {
   const to = shown ? relocate(link, shown) : link.href;
   const moved = to !== link.href;
-  return { href: previewMode && moved ? consoleUrl(to, previewMode) : to, moved };
+  return { href: moved ? keepingPreviewIn(to, previewMode) : to, moved };
 }

@@ -61,6 +61,17 @@ function cardWriter(): { name: string; body: string } {
   return cardService("writeScorecard");
 }
 
+/**
+ * The one function that writes a net match's side card (6 Dec 2026). `saveMatchScorecard` and `savePlayMatchCard`
+ * both write through it, so the guarantee — a stored card freezes its round — is held where the write is.
+ */
+function sideCardWriter(): { name: string; body: string } {
+  const src = stripComments(readSource("src", "lib", "services", "match-side-card.ts"));
+  const found = exportedFunctions(src).find((f) => f.name === "writeMatchSideCard");
+  if (!found) throw new Error("writeMatchSideCard not found — these guards would pass vacuously");
+  return found;
+}
+
 describe("every server action is guarded", () => {
   // Auth actions are reachable before sign-in by definition; play actions have
   // their own code-based auth, checked separately below.
@@ -1653,7 +1664,7 @@ describe("a round freezes the handicaps it is scored against", () => {
    * So the doors are enumerated from the SOURCE rather than by hand. A fifth
    * way to store a card fails this test the day it is written.
    */
-  const bodies = [...actions("tournament.ts"), cardWriter()];
+  const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter()];
   const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(/.test(a.body));
 
   it("finds the actions that store cards", () => {
@@ -1667,8 +1678,8 @@ describe("a round freezes the handicaps it is scored against", () => {
       "importScores",
       // A team round's file (2026-10-10).
       "importTeamScores",
-      "saveMatchScorecard",
       "saveTeamScorecard",
+      "writeMatchSideCard",
       "writeScorecard",
     ]);
   });

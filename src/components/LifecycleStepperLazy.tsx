@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import { orNeedsSignal } from "./LazyPanel";
 import type { LifecycleTrack } from "@/lib/domain/lifecycle-track";
+import type { StepperPress } from "./LifecycleStepper";
 
 /**
  * THE LIFECYCLE STEPPER, LOADED ONLY WHEN IT IS DRAWN (B180).
@@ -17,12 +18,12 @@ const Stepper = dynamic(() => orNeedsSignal(() => import("./LifecycleStepper").t
 export function LifecycleStepperLazy({
   track,
   preview = false,
-  launchInShell = false,
+  press,
 }: {
   track: LifecycleTrack;
   preview?: boolean;
-  /** R10b: Launch is the shell's on this page, so the stepper offers no second way to it (`LifecycleStepper`'s own prop). */
-  launchInShell?: boolean;
+  /** What the Now press needs from the server: who may press, the archive, the publish dialog's facts (`StepperPress`). */
+  press: StepperPress;
 }) {
-  return <Stepper track={track} preview={preview} launchInShell={launchInShell} />;
+  return <Stepper track={track} preview={preview} press={press} />;
 }

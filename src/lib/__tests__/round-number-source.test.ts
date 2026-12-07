@@ -73,16 +73,8 @@ const HAND_COUNTED_ALL = new RegExp(`${HAND_COUNTED.source}|${JSX_COUNTED.source
  * may hold as many as its stated keys and no more — a new one fails here.
  */
 const ALLOWED: Record<string, { count: number; reason: string }> = {
-  /**
-   * NOT A LABEL — a database lookup key.
-   *
-   * `matchCarrierGroup` finds-or-creates a Group BY NAME, so this string is how
-   * an existing flight is found again. Renumbering it would not correct old
-   * tournaments; it would create a second flight beside the first and split a
-   * club's matches across the two. Changing it needs a migration, not an edit.
-   */
-  // Two keys: the round's own match carrier and the play-off for third.
-  "app/actions/tournament.ts": { count: 2, reason: "Group name used as a find-or-create key" },
+  // B149-b: `app/actions/tournament.ts` is no longer here. Its two carriers (the single match and the play-off for third)
+  // are named by `carrierNamesFor`, so the old spelling lives only in match-carrier.ts below.
   // B149: the ONE place the old "<format> — Round <n>" spelling lives, offered to `matchCarrierGroup` so a carrier made
   // before `Group.stageId` is still found and adopted. Every NEW league/team carrier is named by `carrierNamesFor`
   // from `roundOrWeekLabel` (league.ts and teams.ts no longer hand-count).
@@ -146,6 +138,11 @@ describe("round numbers come from one place", () => {
     for (const file of ["league.ts", "teams.ts"]) {
       expect(readSource("src", "app", "actions", file), file).toMatch(/carrierNamesFor\(/);
     }
+    // B149-b: the knockout's two carriers (`createSingleMatch`, `createThirdPlaceMatch`) are named by it too, and hand
+    // the legacy spelling on so an old carrier is still adopted.
+    const tournament = readSource("src", "app", "actions", "tournament.ts");
+    expect(tournament.match(/carrierNamesFor\(/g) ?? [], "tournament.ts: both carriers call carrierNamesFor").toHaveLength(2);
+    expect(tournament.match(/matchCarrierGroup\(eventId, stage\.id, \w+\.name, \w+\.legacy\)/g) ?? []).toHaveLength(2);
     // CONTROL: the pattern sees a second template.
     expect("label: `Week ${i + 1}`").toMatch(WEEK_TEMPLATE);
     expect("label: roundOrWeekLabel(weeks, s.id, true)").not.toMatch(WEEK_TEMPLATE);

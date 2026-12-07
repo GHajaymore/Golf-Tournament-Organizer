@@ -29,7 +29,7 @@ import { RoundScoringException } from "@/components/rounds/RoundScoringException
 import { RoundHandicapsBlock } from "@/components/rounds/RoundHandicapsBlock";
 
 import React, { useEffect, useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 
 // Aliased: several components here hold a local `roundLabel` string built from
 // it, and shadowing the import would read as a bug rather than as a value.

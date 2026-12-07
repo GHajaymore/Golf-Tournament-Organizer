@@ -20,6 +20,7 @@ import { useAction } from "./useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
 import FieldInfo from "./FieldInfo";
 import { MoreInfo } from "./MoreInfo";
+import Link from "@/components/RoomLink";
 
 /**
  * How money is handled — for ONE TOURNAMENT, or for the whole club.
@@ -289,7 +290,7 @@ export function MoneySetup({
         <Icon name="buildings" /> The default for every tournament at{" "}
         {clubName || `this ${profile.noun}`} is on{" "}
         {/* To the Money tab: the settings screen shows one section at a time. */}
-        <a href="/organization#money">{profile.settingsLabel}</a>.
+        <Link href="/organization#money">{profile.settingsLabel}</Link>.
       </p>
 
       <p className="text-muted" style={{ fontSize: 13, margin: "2px 0 0" }}>
