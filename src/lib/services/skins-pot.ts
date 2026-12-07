@@ -44,6 +44,8 @@ export interface SkinsPotView {
   scope: SkinsScope;
   /** How many holes the ROUND is. Nine means "Holes" is not a choice: there is only the nine. */
   roundHoles: number;
+  /** How many entrants hold a card that COUNTS with a score on it (`aLeaversCardCounts`). `gameNets` reads it: a provisional pot with none can only return stakes. */
+  countedCards: number;
   /**
    * Players whose STAKE is in the pot — confirmed entries only.
    *
@@ -640,6 +642,7 @@ export async function skinsPotFor(
     roundHoles: stage.holes,
     entrantIds,
     pendingIds,
+    countedCards: countingCards,
     leftIds,
     leftWords,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
