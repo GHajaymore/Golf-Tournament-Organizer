@@ -333,7 +333,7 @@ export function valueOnBasis(
  * (`levelStablefordPoints`: 2 a counted score a hole played), through the same
  * `scoreOnBasis` the individual board uses; a closed round charges every side
  * the whole round, so a finished board ranks on its points exactly as before.
- * A season's pair total passes nought: every round in it is charged in full.
+ * A season's pair total sums its rounds' own `levelPoints`: a closed round in full, the round in flight by the holes played.
  */
 type TeamRowFigures = { gross: number; net: number; points: number; toPar: number; levelPoints: number };
 const teamPoints = (r: TeamRowFigures) =>

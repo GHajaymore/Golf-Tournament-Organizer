@@ -86,3 +86,31 @@ describe("a two-round pairs event", () => {
     expect(pairTotals([r1], "net")).toEqual([]);
   });
 });
+
+describe("a pairs total on Stableford while the last round is in flight (F-T29-1)", () => {
+  // Worked from the Rules: a level Stableford round is 2 points a hole, so 36 through 18 and 18 through 9.
+  // Round one is closed and level for both pairs (36 points, charged 36). In round two:
+  //   X thru 18 on 36 points: level, 0 against a level round
+  //   Y thru  9 on 22 points: 4 better than the level 18
+  // Season: X is 72 against level 72 (0); Y is 58 against level 54 (+4). Y leads, though X has more points.
+  const r = (name: string, points: number, played: number, levelPoints: number): PairRoundRow =>
+    row({ name, memberIds: [name], points, played, levelPoints });
+  const closed = [r("X", 36, 18, 36), r("Y", 36, 18, 36)];
+
+  it("ranks the pair furthest through behind the pair that is better than a level round", () => {
+    const rows = pairTotals([closed, [r("X", 36, 18, 36), r("Y", 22, 9, 18)]], "stableford");
+    expect(rows.map((t) => t.name)).toEqual(["Y", "X"]);
+  });
+
+  it("CONTROL: with every round closed the order is on raw points, as before", () => {
+    const rows = pairTotals([closed, [r("X", 40, 18, 36), r("Y", 38, 18, 36)]], "stableford");
+    expect(rows.map((t) => t.name)).toEqual(["X", "Y"]);
+  });
+
+  it("CONTROL: a stroke-play total ignores the level figure and ranks on to-par", () => {
+    const net = (name: string, toPar: number, played: number, levelPoints: number) =>
+      row({ name, memberIds: [name], net: 70 + toPar, toPar, played, levelPoints });
+    const rows = pairTotals([[net("X", 0, 18, 0), net("Y", 0, 18, 0)], [net("X", 0, 18, 0), net("Y", -3, 9, 0)]], "net");
+    expect(rows.map((t) => t.name)).toEqual(["Y", "X"]);
+  });
+});
