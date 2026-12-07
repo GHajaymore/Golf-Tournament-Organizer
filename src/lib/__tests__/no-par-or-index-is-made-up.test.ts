@@ -55,12 +55,9 @@ const OWED: Record<string, number> = {
   "src/components/PlayClient.tsx": 2, // held by #1506
   "src/components/PlayerCard.tsx": 3, // held by #1506, #1485
   "src/components/TeeSheetPrint.tsx": 1, // held by #1495
-  "src/lib/domain/report-graphics.ts": 1, // no holder: plan item P44-B1b (already closed downstream by its `par > 0` test)
-  "src/lib/domain/report-highlights.ts": 3, // no holder: plan item P44-B1b (already closed downstream by its `par > 0` tests)
   "src/lib/domain/skins.ts": 1, // held by #1504
   "src/lib/domain/stroke-agg.ts": 3, // held by #1392, #1381
   "src/lib/domain/stroke.ts": 5, // held by #1407
-  "src/lib/domain/team.ts": 5, // no holder: plan item P44-B1b (core team arithmetic, its own change)
   "src/lib/services/points-standings.ts": 2, // held by #1507, #1504, #1470, #1461, #1439
 };
 
@@ -134,6 +131,10 @@ describe("no reader makes up a par or a stroke index", () => {
       "src/lib/domain/card-points.ts",
       "src/lib/domain/handicap-record.ts",
       "src/components/GroupScoring.tsx",
+      // P44-B1b (7 Dec 2026): the team and report readers, routed through `holeOnCard`.
+      "src/lib/domain/team.ts",
+      "src/lib/domain/report-graphics.ts",
+      "src/lib/domain/report-highlights.ts",
     ]) {
       expect(count(rel), rel).toBe(0);
     }
