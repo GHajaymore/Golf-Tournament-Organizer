@@ -30,7 +30,10 @@ export function RoundClosedControl({
   closed,
   kind,
   infoBehind,
+  lockedBecause = "",
 }: {
+  /** The tournament is completed (WA-7): the sentence that says why the tick is shut, "" while it is open. */
+  lockedBecause?: string;
   stageId: string;
   closed: boolean;
   /** REQUIRED: the words the round speaks (`closingKind`) — a points round changes nobody's position, a match round has no card or place. */
@@ -61,7 +64,7 @@ export function RoundClosedControl({
         <input
           type="checkbox"
           checked={closed}
-          disabled={pending || !!asking}
+          disabled={pending || !!asking || !!lockedBecause}
           onChange={(e) => close(e.target.checked)}
           style={{ marginTop: 3, accentColor: "var(--color-accent)" }}
         />
@@ -72,6 +75,12 @@ export function RoundClosedControl({
           </span>
         </span>
       </label>
+
+      {lockedBecause && (
+        <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          <Icon name="lock-simple" /> {lockedBecause}
+        </p>
+      )}
 
       {infoBehind && (
         <div>

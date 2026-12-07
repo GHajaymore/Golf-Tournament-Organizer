@@ -14,7 +14,12 @@
  * `applyNine` stamps `firstHole: 10` on the card it narrows to the back nine,
  * and every screen reads it through `firstHoleOf`. DISPLAY ONLY: every score,
  * stroke and pin is still stored and scored by index.
+ *
+ * Below those, the INDEX the course gives a hole on a nine: `rankNine` (one nine
+ * ranked 1..9) and `nineTwiceStrokeIndex` (a nine played as eighteen).
  */
+
+import { needsStrokeIndex } from "./card-trust";
 
 export function firstHoleOf(card: object | null | undefined): number {
   const n = (card as { firstHole?: unknown } | null | undefined)?.firstHole;
@@ -42,4 +47,67 @@ export function firstHoleForRound(stage: { holes?: number | null; nine?: string 
  */
 export function startHoleNumber(startHole: number, firstHole = 1): number {
   return startHole - 1 + firstHole;
+}
+
+/**
+ * Rank nine stroke-index values 1..9, keeping their relative difficulty.
+ *
+ * An 18-hole card's stroke indexes are ranked across eighteen holes, so one
+ * nine of it holds nine values scattered through 1..18 — the odds on one half,
+ * the evens on the other, at most clubs. Handicap strokes are allocated by
+ * comparing the index against the strokes to give (see holeStrokesReceived),
+ * which assumes the indexes run 1..n over the holes being played.
+ *
+ * Slicing without re-ranking is what made a nine-hole round hand out roughly
+ * half the strokes owed. A back nine of [2,4,6,8,10,12,14,16,18] gives a
+ * five-stroke player strokes only where the index is <= 5 — two holes, not
+ * five. Ranked to [1..9] he gets the five he is due, on the five hardest of
+ * the nine he is actually playing, which is what the Rules of Handicapping
+ * require.
+ *
+ * Ties keep their original order, so a card with duplicate indexes still
+ * produces a stable 1..9.
+ */
+export function rankNine(strokeIndex: readonly number[]): number[] {
+  const byDifficulty = strokeIndex
+    .map((value, hole) => ({ value, hole }))
+    .sort((a, b) => a.value - b.value || a.hole - b.hole);
+  const ranked = new Array<number>(strokeIndex.length);
+  byDifficulty.forEach((entry, i) => {
+    ranked[entry.hole] = i + 1;
+  });
+  return ranked;
+}
+
+/**
+ * THE STROKE INDEX OF A NINE PLAYED TWICE — the one place this rule lives (S6, 6 Dec 2026).
+ *
+ * An eighteen-hole round on a nine-hole course plays the nine twice, and the
+ * eighteen-hole index of those two loops is not the nine's index and the same
+ * plus nine. That put indexes 1-9 all on the first loop: a player off 9 took
+ * nine strokes on holes 1-9 and none on 10-18. The net total did not move, so
+ * no board showed it; the front and back of a Nassau, every match hole, net
+ * skins and the countback's last nine all did.
+ *
+ * The Rules (Rules of Handicapping, Appendix E, and the R&A / USGA stroke
+ * index guidance; the Golf Pro's ruling, 6 Dec 2026) spread strokes evenly
+ * across both nines, odd numbers on one and even on the other. A hole whose
+ * nine-hole index is k is 2k - 1 on the first loop and 2k on the second: off
+ * 9, five strokes on loop one and four on loop two.
+ *
+ * `cardIndex` is the index the card carries, as stored:
+ *   - EIGHTEEN long: the club's own printed index for its two loops. It wins;
+ *     odd-first is only the default. Kept exactly as entered.
+ *   - NINE long: ranked within the nine first (`rankNine`), because a stored
+ *     nine may carry one half of an eighteen's numbers (1,3,...,17), then
+ *     spread odd and even.
+ *   - MISSING (all zeros, or none): stays missing, eighteen zeros. Ranking
+ *     zeros would invent an index in hole order (`needsStrokeIndex`).
+ * Returns eighteen indexes, loop one then loop two.
+ */
+export function nineTwiceStrokeIndex(cardIndex: readonly number[]): number[] {
+  if (needsStrokeIndex(cardIndex)) return new Array<number>(18).fill(0);
+  if (cardIndex.length === 18) return [...cardIndex];
+  const nine = rankNine(cardIndex);
+  return [...nine.map((k) => 2 * k - 1), ...nine.map((k) => 2 * k)];
 }

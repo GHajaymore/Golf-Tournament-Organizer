@@ -366,7 +366,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       expect(await inViewOnceTheLockIsDrawn(said), "Money · Add a prize: the refusal is neither in view nor ended at the Locked banner once it is drawn").toMatch(RIGHT_ENDS);
       await expect(page.getByRole("heading", { level: 1, name: /^Prizes & payouts$/ }), "Money · the screen was replaced by an error page").toBeVisible();
       const moneyBanner = page.getByRole("region", { name: "Locked" });
-      await expect(moneyBanner, "Money · the screen did not catch up with the lock").toContainText(/Money · Locked because the tournament is completed\./, { timeout: 20_000 });
+      await expect(moneyBanner, "Money · the screen did not catch up with the lock").toContainText(/Prizes and games offered · Locked because the tournament is completed\./, { timeout: 20_000 });
       await expect(moneyBanner.getByRole("link", { name: "Reopen it on the dashboard" }), "Money · Reopen is not offered on the banner").toBeVisible();
       await expect(moneyBanner.getByRole("button", { name: "Make a committee correction" }), "Money · a committee correction is offered for a lock it cannot open").toHaveCount(0);
       expect(await prizeCount(), "Money · a prize was written while locked").toBe(prizesBefore);
@@ -389,7 +389,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     await pressedAfterTheLock(entriesPress);
     const button = page.getByRole("region", { name: "Locked" }).getByRole("button", { name: "Make a committee correction" });
     const box = await button.boundingBox();
-    expect(box?.height ?? 0, "the banner's button is under 48 px high on a phone").toBeGreaterThanOrEqual(48);
+    expect(box?.height ?? 0, "the banner's button is under 48 px high on a phone").toBeGreaterThanOrEqual(47.99); // 48 px less a Firefox float (47.99998)
     await button.click();
     const dialog = page.getByRole("dialog", { name: "Make a committee correction" });
     await expect(dialog.getByLabel("Open which part"), "the dialog did not open on the refused part").toHaveValue("field");

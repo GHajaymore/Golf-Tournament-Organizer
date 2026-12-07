@@ -144,6 +144,8 @@ test.describe("@redesign interclub: Draw this week on Tee times & draw", () => {
         await expect(refusal).toContainText("Reopen it on the dashboard");
         expect(await matchIds(), "a refused press changed the four-balls").toEqual(drawnIds);
 
+        // The refusal refreshes the screen; let the banner arrive so the reload does not cancel that refresh (Firefox NS_BINDING_ABORTED).
+        await expect(live.locator('[data-locked-once="locked"]').getByText(/Locked because the tournament is completed/).first(), "the banner does not appear after the refusal").toBeVisible();
         await page.reload();
         const shut = await screen.openSection("draw");
         // The banner's own sides line, in words (the tee sheet's lock also draws the banner, so its presence alone proves nothing).
@@ -229,6 +231,8 @@ test.describe("@redesign interclub: Draw this week on Tee times & draw", () => {
         await expect(refusal, "the refusal is not said beside the press").toBeVisible();
         expect(await matchIds(), "a refused press changed the four-balls").toEqual(drawnIds);
 
+        // The refusal refreshes the screen; let the banner arrive so the reload does not cancel that refresh (Firefox NS_BINDING_ABORTED).
+        await expect(page.locator("#scope-lock-banner").getByText(/Locked because the tournament is completed/).first(), "the banner does not appear after the refusal").toBeVisible();
         await page.reload();
         await expect(page.getByRole("button", { name: "Redraw this week" }), "the button is open on a completed league").toBeDisabled();
         await expect(page.locator("#scope-lock-banner").getByText(/Locked because the tournament is completed/).first(), "the banner does not say why").toBeVisible();

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * GOLFCOURSEAPI IS ASKED ONLY WHEN SOMEBODY SEARCHES (Ajay, 7 Nov 2026: "Switch it off").
@@ -17,6 +17,15 @@ import { readSource } from "./source";
  * Every HTTP call is a stub: no test here reaches the real API, and no key is a
  * real key.
  */
+
+/** Is this URL one for the GolfCourseAPI host? An exact host compare, not a prefix of the string. */
+const isGcaHost = (u: string): boolean => {
+  try {
+    return new URL(u).host === "api.golfcourseapi.com";
+  } catch {
+    return false;
+  }
+};
 
 const store = vi.hoisted(() => ({
   upserts: [] as Array<{ where: { id: string }; create: Record<string, unknown> }>,
@@ -58,7 +67,7 @@ describe("nothing schedules the catalogue walk", () => {
     expect(crons()).toContain("/api/cron/expire-rounds");
   });
 
-  it("the GolfCourseAPI walk is gone, with every importer and script that only it used", () => {
+  it("the GolfCourseAPI walk is gone, with every importer and script that only it used", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(existsSync(join(ROOT, "src/lib/services/catalogue-gca.ts"))).toBe(false);
     expect(existsSync(join(ROOT, "scripts/import-golfcourseapi.ts"))).toBe(false);
     const offenders = walk(join(ROOT, "src"))
@@ -84,12 +93,12 @@ describe("nothing schedules the catalogue walk", () => {
     expect(picker).toMatch(/\bnotice\b/);
   });
 
-  it("nothing outside the live lookup names the GolfCourseAPI host (src, scripts, workflows)", () => {
+  it("nothing outside the live lookup names the GolfCourseAPI host (src, scripts, workflows)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = [...walk(join(ROOT, "src")), ...walk(join(ROOT, "scripts")), ...walk(join(ROOT, ".github"))]
       .filter((f) => /\.(ts|tsx|mjs|js|cjs|yml|yaml|json)$/.test(f))
       .map((f) => f.slice(ROOT.length + 1).replace(/\\/g, "/"))
       .filter((f) => !f.includes("__tests__"));
-    const naming = files.filter((f) => readFileSync(join(ROOT, f), "utf8").includes("api.golfcourseapi.com"));
+    const naming = files.filter((f) => readFileSync(join(ROOT, f), "utf8").match(/api\.golfcourseapi\.com/) !== null);
     expect(naming).toEqual(["src/lib/services/golfcourseapi-live.ts"]);
     // Control: the same scan finds a host we know is named.
     expect(files.some((f) => readFileSync(join(ROOT, f), "utf8").includes("opengolfapi"))).toBe(true);
@@ -146,7 +155,7 @@ describe("search falls back to the live lookup", () => {
         urls.push(url);
         headers.push(init?.headers ?? {});
         // The open directory has nothing; GolfCourseAPI is the scripted one.
-        return url.startsWith("https://api.golfcourseapi.com") ? gcaAnswer() : Response.json({ courses: [] });
+        return isGcaHost(url) ? gcaAnswer() : Response.json({ courses: [] });
       }),
     );
   });
@@ -162,7 +171,7 @@ describe("search falls back to the live lookup", () => {
     gcaAnswer = () => Response.json({ courses: [summary] });
     const hits = await searchDirectory("zz fixture", false, undefined, true);
     expect(hits).toMatchObject([{ id: "gca:7", name: "ZZ Fixture Club", city: "Zzville", country: "GB" }]);
-    const gcaCalls = urls.filter((u) => u.startsWith("https://api.golfcourseapi.com"));
+    const gcaCalls = urls.filter((u) => isGcaHost(u));
     expect(gcaCalls).toEqual(["https://api.golfcourseapi.com/v1/search?search_query=zz%20fixture"]);
     expect(headers[urls.indexOf(gcaCalls[0])].Authorization).toMatch(/^Bearer /);
   });
@@ -171,11 +180,11 @@ describe("search falls back to the live lookup", () => {
     gcaAnswer = () => Response.json({ courses: [summary] });
     const typing = await searchDirectory("zz fixture", false);
     expect(typing).toEqual([]);
-    expect(urls.some((u) => u.startsWith("https://api.golfcourseapi.com"))).toBe(false);
+    expect(urls.some((u) => isGcaHost(u))).toBe(false);
     // Control: the same search, pressed, does reach it.
     const pressed = await searchDirectory("zz fixture", false, undefined, true);
     expect(pressed).toHaveLength(1);
-    expect(urls.some((u) => u.startsWith("https://api.golfcourseapi.com"))).toBe(true);
+    expect(urls.some((u) => isGcaHost(u))).toBe(true);
   });
 
   it("does not ask at all while typing (catalogue only)", async () => {
@@ -189,7 +198,7 @@ describe("search falls back to the live lookup", () => {
     const r = await searchDirectoryWithNotice("zz fixture", false, undefined, true);
     expect(r.hits).toEqual([]);
     expect(r.notice).toBeUndefined();
-    expect(urls.some((u) => u.startsWith("https://api.golfcourseapi.com"))).toBe(false);
+    expect(urls.some((u) => isGcaHost(u))).toBe(false);
   });
 
   it("when the lookup is down it says so in plain words and does not throw", async () => {

@@ -40,7 +40,7 @@ export function imageProblems(job: string, locked: string): string[] {
   const problems: string[] = [];
   const tags = imageTags(job);
   for (const t of tags) {
-    if (!new RegExp(`^v${locked.replace(/\./g, "\\.")}-noble@sha256:[0-9a-f]{64}$`).test(t)) {
+    if (!new RegExp(`^v${locked.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-noble@sha256:[0-9a-f]{64}$`).test(t)) {
       problems.push(`tag ${t} is not v${locked}-noble@sha256:<digest>`);
     }
   }

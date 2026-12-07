@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { playingHandicapInRound, playingHandicapPartsInRound } from "../round-allowance";
 
 /**
@@ -76,7 +76,7 @@ describe("a round's playing handicap", () => {
     expect(playingHandicapInRound({ ...MEDAL, handicapAllowance: 80 }, null, off(10.4, 1))).toBe(9);
   });
 
-  it("is priced in round-allowance.ts and nowhere else", () => {
+  it("is priced in round-allowance.ts and nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = sources("src");
     // The sweep reads the files it means to: the one place it is allowed is found.
     expect(files.some((f) => f.endsWith("lib/round-allowance.ts") && PRICED_BY_HAND.test(readSource(f)))).toBe(true);

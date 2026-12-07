@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { matchIsOver, resolveMatch } from "@/lib/domain/match";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * "IS THIS MATCH OVER" IS ASKED OF `matchIsOver` (2026-10-23, foundation pass).
@@ -53,7 +53,7 @@ describe("a match is over", () => {
     expect(DIRECT.test("complete: matchIsOver(holes),")).toBe(false);
   });
 
-  it("is asked of resolveMatch directly nowhere but in matchIsOver itself", () => {
+  it("is asked of resolveMatch directly nowhere but in matchIsOver itself", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = sources("src");
     expect(files.length).toBeGreaterThan(200);
     const strays = files.filter((f) => !f.endsWith("domain/match.ts") && DIRECT.test(readSource(f)));

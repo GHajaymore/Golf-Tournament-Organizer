@@ -67,6 +67,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { setRoundClosed } from "@/app/actions/tournament";
 import { loadEventState } from "@/lib/services/tournament";
+import { closedRoundsMissedBy } from "@/lib/services/field-change";
 
 const prisma = new PrismaClient();
 const TAG = "zz-g2-short-card";
@@ -284,6 +285,16 @@ for (const basis of ["gross", "net"] as const) {
       expect(row("E"), "a withdrawn player is still in the field the cut and the draw read").toBeUndefined();
       const e = state.withdrawnStandings.find((s) => s.player.id === b.id.E)!;
       expect([e.ranked, e.rank, e.withdrew, e.gross]).toEqual([false, 0, true, 73]);
+    });
+
+    it("B161 F-h: the question on Entries names the rounds the board unranks: C's short Round 2 is not returned, A's 36 holes are", async () => {
+      // The reader behind "Place for the remaining rounds" and its audit line. Before F-h it counted any hole with a score as
+      // played, so C, unplaced, would have been told he "has a total as usual" while the board above holds him no place.
+      const { row, b } = await rowsOf();
+      const missed = await closedRoundsMissedBy(b.eventId, [b.id.A, b.id.B, b.id.C, b.id.D]);
+      expect([b.id.A, b.id.B, b.id.C, b.id.D].map((p) => missed.get(p))).toEqual([[], [], ["Round 2"], ["Round 2"]]);
+      // And it agrees with the board, row by row: named exactly where the board gives no place.
+      for (const w of ["A", "B", "C", "D"] as Who[]) expect((missed.get(b.id[w]) ?? []).length > 0, w).toBe(!row(w)!.ranked);
     });
   });
 }

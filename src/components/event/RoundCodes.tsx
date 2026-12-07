@@ -1,6 +1,6 @@
 "use client";
 import type { TransitionStartFunction } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { screenName } from "@/lib/nav";
 import { regenerateRoundCode } from "@/app/actions/settings";
 import { formatAccessCode, roundCodeLink } from "@/lib/code-format";

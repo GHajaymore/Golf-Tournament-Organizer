@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { MoreInfo } from "@/components/MoreInfo";
 import { RoundPicker, type PickableRound } from "@/components/RoundPicker";

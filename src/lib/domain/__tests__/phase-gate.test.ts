@@ -245,3 +245,10 @@ describe("where the gates are enforced", () => {
     expect(machine).toMatch(/export type NextKind = "launch" \| "complete" \| "reopen" \| "draw" \| "schedule";/);
   });
 });
+
+describe("the words when nobody is confirmed", () => {
+  it("do not send a secretary with entries waiting to add players: the way out also names approving them", () => {
+    const r = launchRefusal({ ...SET_UP, playingRounds: 2, confirmed: 0, dated: true, missingCards: [], unscorable: [] });
+    expect(r).toMatch(/approve the entries waiting/i);
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * ONE LIST OF KINDS, ONE SET OF WORDS (2026-11-09). The kinds a club is offered
@@ -63,7 +63,7 @@ function offences(file: string, code: string): string[] {
 }
 
 describe("the kinds of play follow the club's country, from one place", () => {
-  it("no screen builds its own list of kinds or types a kind's word", () => {
+  it("no screen builds its own list of kinds or types a kind's word", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(FILES.length).toBeGreaterThan(100);
     const bad = FILES.flatMap((f) => offences(f, readSource(f)).map((o) => `${f}: ${o}`));
     expect(bad).toEqual([]);

@@ -1,7 +1,7 @@
 "use client";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { useMemo, useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { addMembersToEvent } from "@/app/actions/roster";
 import { listNames } from "@/lib/format";
 import { CODES_TURNED_ON, rosterNoEmailYet } from "@/lib/domain/entry-standing";

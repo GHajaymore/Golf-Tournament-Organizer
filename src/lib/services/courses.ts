@@ -99,6 +99,8 @@ export interface ClubTee {
   courseRating: number;
   slopeRating: number;
   par: number;
+  /** The set's place in the course's order, so `defaultTeeFor` names the set the board prices (WA-3). */
+  position: number;
   rated: boolean;
 }
 
@@ -185,6 +187,7 @@ export async function clubCourses(
       courseRating: t.courseRating,
       slopeRating: t.slopeRating,
       par: t.par,
+      position: t.position,
       rated: t.slopeRating > 0,
     })),
   }));
@@ -228,6 +231,7 @@ export async function eventCourses(eventId: string): Promise<ClubCourse[]> {
         courseRating: t.courseRating,
         slopeRating: t.slopeRating,
         par: t.par,
+        position: t.position,
         rated: t.slopeRating > 0,
       })),
       yards: parseHoleArray(l.course.yards) ?? DEFAULT_YARDS,

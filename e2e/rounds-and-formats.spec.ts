@@ -501,7 +501,7 @@ test("choosing Which nine keeps the tees the round was given on Score entry", as
       },
     });
     const set = (name: string, courseRating: number, slopeRating: number, position: number) =>
-      prisma.tee.create({ data: { courseId: course.id, name, courseRating, slopeRating, par: 72, position } });
+      prisma.tee.create({ data: { courseId: course.id, name, courseRating, slopeRating, par: CARD_PARS.reduce((a, b) => a + b, 0), position } });
     const [blue, white] = await Promise.all([set("Blue", 73.4, 135, 0), set("White", 71.2, 126, 1)]);
     const { event, stages } = await makeEvent(club, "Twilight Nine", {
       status: "live",

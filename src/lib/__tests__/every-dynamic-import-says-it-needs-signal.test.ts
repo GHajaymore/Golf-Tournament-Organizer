@@ -44,8 +44,8 @@ describe("every next/dynamic goes through LazyPanel", () => {
   });
 
   it("the shell's dialog is fetched through orNeedsSignal, whatever it is fetched with", () => {
-    const src = readSource("src", "components", "launch", "ShellLaunch.tsx");
-    expect(src).toMatch(/orNeedsSignal\(\(\) => import\("\.\/LaunchConfirm"\)/);
+    const src = readSource("src", "components", "next", "NowPress.tsx");
+    expect(src).toMatch(/orNeedsSignal\(\(\) => import\("\.\.\/launch\/LaunchConfirm"\)/);
     expect(src).toMatch(/PanelLoading/);
   });
 

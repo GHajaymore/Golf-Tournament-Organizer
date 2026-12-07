@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { importedNames } from "./imported-names";
 import { WHERE_IT_IS_READERS } from "./retired-readers";
 
@@ -219,7 +219,7 @@ describe("the Course day timeline reads the machine (PR 5c, J16)", () => {
     expect(readSource("src/lib/domain/round-ring.ts")).toMatch(/\.needs\b/);
   });
 
-  it("roundNeeds, the strip's second source, is gone from src", () => {
+  it("roundNeeds, the strip's second source, is gone from src", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const left = allSource().filter((f) => /\broundNeeds\b/.test(readSource(f)));
     expect(left).toEqual([]);
     // CONTROL: the walk reads src — the machine's own module is in it.

@@ -21,7 +21,7 @@ import { openScreen } from "./console";
  *   a result recorded in another tab,
  *   then a reseed                      → refused, in words, beside the press; the
  *                                        order stored does not move (Committee
- *                                        Procedures 5F(1): the draw is fixed once play
+ *                                        Procedures 5A(8) and 6G(2): the draw is fixed once play
  *                                        in it has begun)
  *   Start again → Undo the flights     → the division is gone, stored and on screen:
  *                                        the field is undivided and offered afresh,

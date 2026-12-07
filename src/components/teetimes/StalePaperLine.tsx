@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import { staleSentence } from "@/lib/domain/print-kit";
 import { screenName } from "@/lib/nav";

@@ -1,6 +1,6 @@
 import "server-only";
 import { playedOnBy } from "./courses";
-import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER, type FieldPlayer } from "./handicaps";
+import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER, type FieldPlayer, TEE_CARD } from "./handicaps";
 import { prisma } from "../db";
 import { type CourseHandicaps } from "../domain/handicap";
 import { findFormat } from "../formats";
@@ -90,6 +90,7 @@ async function roundCourseHandicaps(
       // to another organization's rating and quietly changes the number being
       // written into history.
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
     /**
@@ -189,6 +190,12 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
    * where the round is priced (`parStrokesApply`).
    */
   const parFor = (p: (typeof pending)[number]) => courseHcp.parStrokes(p.id);
+  /**
+   * AND THE PAR OF THE CARD IT WAS WORKED FROM (`cardParOf`, the eighteen's, before a nine halves it).
+   * 0 for a player on no tees (nothing was worked from a par), so null stays "the old code". A fact written once, so a round frozen BEFORE this column existed (null) is known to have been
+   * priced off the typed `Tee.par` with no clock to guess it from (`frozenParNotice`).
+   */
+  const cardParFor = (p: (typeof pending)[number]) => courseHcp.cardPar(p.id) ?? 0;
 
   const missing = pending.filter((p) => !byPlayer.has(p.id));
   const held = pending.filter((p) => byPlayer.has(p.id));
@@ -208,6 +215,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
               frozen: valueFor(p),
               frozenExact: exactFor(p),
               frozenParStrokes: parFor(p),
+              frozenPar: cardParFor(p),
               frozenAt,
             })),
             skipDuplicates: true,
@@ -217,7 +225,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
     ...held.map((p) =>
       prisma.roundHandicap.updateMany({
         where: { eventId, stageId, playerId: p.id, frozen: null },
-        data: { frozen: valueFor(p), frozenExact: exactFor(p), frozenParStrokes: parFor(p), frozenAt },
+        data: { frozen: valueFor(p), frozenExact: exactFor(p), frozenParStrokes: parFor(p), frozenPar: cardParFor(p), frozenAt },
       }),
     ),
   ]);

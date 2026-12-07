@@ -12,10 +12,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 vi.mock("@/app/actions/auth", () => ({ enterTournament: vi.fn(async () => {}) }));
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
-const { WhatsNext } = await import("@/components/NeedsYouNow");
 const { RoundReadyCard } = await import("@/components/RoundReadyCard");
 const { statusCardOf, tournamentStatus } = await import("@/lib/domain/tournament-status");
-const { tournamentJob, whatsNext } = await import("@/lib/domain/needs-you-now");
+const { tournamentJob } = await import("@/lib/domain/needs-you-now");
 const { shortDate } = await import("@/lib/domain/round-dates");
 const { facts, round, launched } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
 import type { TournamentJobFacts } from "@/lib/domain/needs-you-now";
@@ -39,7 +38,6 @@ const t: TournamentJobFacts = {
 };
 const day = (iso: string) => shortDate(iso, "en-GB");
 const job = tournamentJob(t, TODAY, day)!;
-const club = whatsNext({ tournaments: [t], today: TODAY, locale: "en-GB" });
 
 const decode = (s: string) => s.replace(/&amp;/g, "&");
 const hrefOf = (html: string, name: RegExp) => decode([...html.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].find((m) => name.test(m[2]))?.[1] ?? "");
@@ -47,8 +45,6 @@ const pathOf = (href: string) => href.split("?")[0];
 
 const card = (shown?: ReadonlySet<ScreenKey>, previewMode?: "build" | "preview" | null) =>
   hrefOf(renderToStaticMarkup(<LifecycleBar launchHere status={statusCardOf(f, status)} job={job} isAdmin summary={summary} shown={shown} previewMode={previewMode} />), /Close Round 1/);
-const next = (shown?: ReadonlySet<ScreenKey>, previewMode?: "build" | "preview" | null) =>
-  hrefOf(renderToStaticMarkup(<WhatsNext jobs={club} mayAct openEventId="e1" shown={shown} previewMode={previewMode} />), /Close Round 1/);
 
 /** The dashboard's "every card is in" card (B123): its Close Round 1 is a press in place, or a link to the room while that has moved. */
 const ready = (shown?: ReadonlySet<ScreenKey>, previewMode?: "build" | "preview" | null) =>
@@ -63,19 +59,17 @@ const STATES: { name: string; shown: ReadonlySet<ScreenKey>; mode: "build" | "pr
   { name: "Score entry on for everyone", shown: new Set<ScreenKey>(["scoreEntry", "teeTimes"]), mode: null, room: "/entry" },
 ];
 
-describe("the card's and What's next's Close Round 1 lead to one room, the one that holds closing", () => {
-  it("CONTROL: both doors are found, with the old address, with the screen off", () => {
+/* What's next no longer draws the OPEN event's close line (S3: it lists other events, and enters them by a press); the status card
+   and the every-card-is-in card are the two doors left, and they lead to one room. */
+describe("the card's Close Round 1 and the every-card-is-in card lead to one room, the one that holds closing", () => {
+  it("CONTROL: the card's door is found, with the old address, with the screen off", () => {
     expect(card()).toBe("/stages?round=r1");
-    expect(next()).toBe("/stages?round=r1");
   });
 
   for (const s of STATES) {
-    it(`${s.name}: both doors lead to ${s.room}, the same round, the preview kept`, () => {
+    it(`${s.name}: the door leads to ${s.room}, the round, the preview kept`, () => {
       const a = card(s.shown, s.mode);
-      const b = next(s.shown, s.mode);
       expect(pathOf(a), "the card").toBe(s.room);
-      expect(pathOf(b), "what's next").toBe(s.room);
-      expect(a, "the two doors disagree").toBe(b);
       expect(new URL(a, "http://x").searchParams.get("round")).toBe("r1");
       const q = new URL(a, "http://x").searchParams;
       // A moved door keeps the preview it was pressed in; an unmoved one is today's address untouched.
@@ -87,7 +81,7 @@ describe("the card's and What's next's Close Round 1 lead to one room, the one t
 
   it("exactly one screen holds the close press for every state: the doors name /entry iff Score entry is shown, never both, never neither", () => {
     for (const s of STATES) {
-      const rooms = new Set([pathOf(card(s.shown, s.mode)), pathOf(next(s.shown, s.mode))]);
+      const rooms = new Set([pathOf(card(s.shown, s.mode))]);
       expect([...rooms], s.name).toEqual([s.shown.has("scoreEntry") ? "/entry" : "/stages"]);
     }
   });
@@ -125,19 +119,18 @@ describe("the dashboard's every-card-is-in card closes a round in one room only 
 describe("the dashboard hands both doors what the request shows", () => {
   const page = readSource("src", "app", "(app)", "dashboard", "page.tsx");
   const bar = readSource("src", "components", "LifecycleBar.tsx");
-  it("passes shown and previewMode to the card and to What's next", () => {
+  it("passes shown and previewMode to the card", () => {
     expect(page).toMatch(/const shown = await screensShownFor\(session\)/);
     expect(page).toMatch(/const previewMode = await previewModeNow\(\)/);
-    expect(page).toMatch(/<WhatsNext [^>]*shown=\{shown\} previewMode=\{previewMode\}/);
-    expect(page).toMatch(/job=\{job\}\s+shown=\{shown\}\s+previewMode=\{previewMode\}/);
+    expect(page).toMatch(/next=\{next \? viewOf\(next\) : null\}\s+openJob=\{openJob\}\s+shown=\{shown\}\s+previewMode=\{previewMode\}/);
   });
   it("the card asks relocate, and holds no screen condition of its own", () => {
-    expect(bar).toMatch(/movedDoor\(\{ href, job: job\.key/);
+    expect(bar).toMatch(/movedDoor\(\{ href, job: own\.key/);
     expect(bar).not.toMatch(/shown\??\.has\(/);
   });
-  it("What's next routes its moved door through movedDoor, with no wrapper of its own", () => {
+  it("What's next holds no door logic of its own: it enters another event through enterTournament", () => {
     const next = readSource("src", "components", "NeedsYouNow.tsx");
-    expect(next).toMatch(/movedDoor\(\{ href: jobHref\(job\)/);
+    expect(next).toMatch(/enterTournament\.bind\(null, line\.eventId, line\.href\)/);
     expect(next).not.toMatch(/relocate\(/);
     expect(next).not.toMatch(/consoleUrl\(/);
   });
