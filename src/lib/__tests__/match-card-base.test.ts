@@ -136,6 +136,10 @@ describe("the keeper is wired to it (wiring)", () => {
     expect(src).toMatch(/base: fitCard\(value\.read, holeCount\)/);
     expect(src).not.toMatch(/base\.current/);
   });
+  it("a pressed hole pairs its cells with the base they were built on, not the newest one", () => {
+    expect(src).toMatch(/setScreen\(\{ cells: nextCard, base: screen\.base \}\)/);
+    expect(src).not.toMatch(/cells: nextCard, base: s\.base/);
+  });
   it("moves the base on with the card the save returned, and sets its screen from it", () => {
     expect(src).toMatch(/setScreen\(\(s\) => \(\{ cells: res\.adopt\(s\.cells\), base: res\.serverHolds \?\? s\.base \}\)\)/);
   });

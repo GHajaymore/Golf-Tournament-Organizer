@@ -139,7 +139,9 @@ export function MatchStrokeKeeper(props: {
             const nextCard = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
             nextCard[hole] = value;
             // The read goes with the card: the base the screen held when this was pressed.
-            setScreen((s) => ({ cells: nextCard, base: s.base }));
+            // Same snapshot as the queued read below: the cells are built on `screen`, so the base is `screen.base`,
+            // never the newest (`s.base`), which a save's answer may have moved on since this render.
+            setScreen({ cells: nextCard, base: screen.base });
             queue.push({ strokes: nextCard, read: screen.base });
           }}
           meId="me"
