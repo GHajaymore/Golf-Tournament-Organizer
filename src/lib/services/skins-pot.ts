@@ -597,10 +597,19 @@ export async function skinsPotFor(
     !needsTeams(stage.format) &&
     !roundClosed &&
     inPot.some((p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
+  /**
+   * ON AN OPEN ROUND THE POT IS FINAL ONLY WHEN TWO ENTRANTS HAVE A COUNTED
+   * CARD WITH A SCORE. `holesUnplayedIn` lets an entrant with no counted card
+   * through, so when only one card (or none) counts it reports 0 holes out and
+   * the pot read "stakes go back" as FINAL — and closing the round then pays
+   * the lone finisher (#1504), a different figure. Final only, never live
+   * (money.md): the amount can still change until the committee closes it.
+   */
+  const countingCards = inPot.filter((p) => potCard(p).some((s) => s != null)).length;
   // A closed round has no hole still to come: a blank is a pick-up, so the pot settles.
   const unplayed = roundClosed
     ? 0
-    : waitingToStart
+    : waitingToStart || countingCards < 2
       ? holeCount
       : holesUnplayedIn(
           inPot.map((p) => potCard(p)),
