@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, CARD_PARS, type Club } from "./rounds-fixture";
+import { pressRadio } from "./press-radio";
 
 /**
  * A ROUND'S TEES ARE DRAWN SHUT ONCE ITS HANDICAPS ARE FROZEN — NOT OFFERED AND
@@ -168,9 +169,38 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     await expect(page.getByTestId("default-tee-door")).toBeInViewport();
     expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).defaultTeeId).toBe(at.white.id);
 
+    // D6: the POLICY of who may play other tees is refused after play too, said beside Save, and nothing is stored.
+    const ONE = "Everyone plays the tournament's tees";
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).teePolicy, "the fixture's policy is not the default").toBe("own");
+    const policyRadio = page.getByRole("radio", { name: ONE });
+    await centre(policyRadio);
+    await pressRadio(policyRadio);
+    const saveSettings = page.getByRole("button", { name: /^Save/ }).first();
+    await expect(saveSettings).toBeEnabled();
+    await saveSettings.click();
+    const refusal = page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: "frozen off its tees" });
+    await expect(refusal, "a changed tee policy on a played tournament was not refused beside Save").toHaveCount(1);
+    await expect(refusal).toBeInViewport();
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).teePolicy).toBe("own");
+    await page.reload();
+    await expect(page.getByRole("radio", { name: ONE })).toBeVisible();
+    await expect(page.getByRole("radio", { name: ONE }), "the refused policy came back after a reload").not.toBeChecked();
+
     // ── the medal with no card anywhere ─────────────────────────────────────
     await context.clearCookies();
     await signIn(context, baseURL!, club, fresh.event.id);
+    box = await playedFrom(page);
+    // CONTROL: the same press, with no card anywhere, is stored and not refused (a resent same value is held by the audit test).
+    const freshRadio = page.getByRole("radio", { name: ONE });
+    await centre(freshRadio);
+    await pressRadio(freshRadio);
+    await page.getByRole("button", { name: /^Save/ }).first().click();
+    await expect
+      .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: fresh.event.id } })).teePolicy, { timeout: 20_000, message: "the policy was not stored" })
+      .toBe("one");
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: "frozen off its tees" })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("radio", { name: ONE })).toBeChecked();
     box = await playedFrom(page);
     await expect(box, "Played from is shut on a tournament with no card").toBeEnabled();
     await expect(page.getByTestId("default-tee-door")).toHaveCount(0);
