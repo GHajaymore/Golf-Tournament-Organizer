@@ -36,6 +36,9 @@
 //   gh run watch, gh pr checks --watch
 //                                     Agent standard (a), .claude/agents/STANDARDS.md — never
 //                                     wait on CI; the GitHub API budget is shared
+//   an until/while loop that sleeps with no deadline (timeout N, a seq counter, -ge/-lt, $SECONDS)
+//                                     Agent standard (p), .claude/agents/STANDARDS.md — every wait has
+//                                     a deadline (5-6 Dec: 15 loops ran 2 to 12 hours)
 //   on Windows only: Playwright, next dev/start/build, npm run dev/build/start/test:e2e/
 //   smoke:all/electron:*              Ajay's ruling: no builds, servers or browsers on
 //                                     the desktop; CI and the cloud run them.
@@ -494,6 +497,71 @@ export function branchSwitchRefusal(sub, args, dir, who = {}) {
   );
 }
 
+const NO_DEADLINE =
+  "Agent standard (p), .claude/agents/STANDARDS.md: every wait has a deadline. An `until` or `while` loop that sleeps needs a " +
+  "counter (`for i in $(seq 1 90)`, `[ $i -ge N ]`), a `$SECONDS` check, or `timeout N` around it, and on giving up prints " +
+  "`TIMEOUT: <what> after <time>` and exits non-zero. Never wait on a file a dead process was writing: check the process too " +
+  "(5-6 Dec: 15 deadline-less loops ran 2 to 12 hours on test runs that had died).";
+
+/** Text with quoted words blanked, so a quoted `until ... sleep` is text and not a loop. */
+function blankQuotes(s) {
+  let out = "";
+  let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === quote) {
+        quote = null;
+        out += c;
+      } else if (c === "\\" && quote === '"') i++;
+      continue;
+    }
+    if (c === "\\") {
+      out += " ";
+      i++;
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    out += c;
+  }
+  return out;
+}
+
+/**
+ * A refusal when the script holds an `until`/`while` loop that sleeps and carries no deadline: a `timeout N` wrapping
+ * it (`wrapped`, or in the text), a `for ... in $(seq ...)` or `{1..N}` counter, a numeric comparison in the loop, or $SECONDS.
+ */
+export function waitLoopRefusal(script, wrapped = false) {
+  const text = blankQuotes(stripHeredocs(script));
+  const loop = /(^|[;&|(\n{]|\bdo\b|\bthen\b)\s*(until|while)\b/g;
+  let m;
+  while ((m = loop.exec(text))) {
+    const start = m.index + m[1].length;
+    const marks = /(?:^|[;&|(\n])\s*(do|done)\b/g; // keywords at command position: "grep -q done" is an argument
+    marks.lastIndex = start;
+    let depth = 0;
+    let end = text.length;
+    let t;
+    while ((t = marks.exec(text))) {
+      depth += t[1] === "do" ? 1 : -1;
+      if (depth <= 0) {
+        end = marks.lastIndex;
+        break;
+      }
+    }
+    const body = text.slice(start, end);
+    if (!/\bsleep\b/.test(body)) continue;
+    const deadline =
+      wrapped ||
+      /\btimeout\s+(-\S+\s+)*\d/.test(text.slice(0, start)) ||
+      /\bSECONDS\b/.test(text) ||
+      /\bfor\s+\w+\s+in\s+(\$\(\s*seq\b|\{\d+\.\.\d+\})/.test(text) ||
+      /\s-(ge|gt|le|lt)\s/.test(body);
+    if (!deadline) return refuse(NO_DEADLINE);
+  }
+  return null;
+}
+
 function checkSegment(words, platform, dir, who = {}) {
   // A word holding spaces came from quotes (a message, a title): text, not part of the command.
   const joined = words.map((w) => (/\s/.test(w) ? "_" : w)).join(" ");
@@ -506,6 +574,10 @@ function checkSegment(words, platform, dir, who = {}) {
       const hit = checkSegment(inner, platform, dir, who);
       if (hit) return hit;
     }
+    const shellAt = words.findIndex((w) => /(^|[\\/])(ba|z|da)?sh(\.exe)?$/i.test(w));
+    const wrapped = words.slice(0, Math.max(shellAt, 0)).some((w) => /(^|[\\/])timeout(\.exe)?$/.test(w));
+    const sleepy = waitLoopRefusal(script, wrapped);
+    if (sleepy) return sleepy;
   }
 
   const gh = ghCall(words);
@@ -697,6 +769,10 @@ export function verdict(input, platform = process.platform) {
   if (input.tool_name === "PowerShell") {
     const ps = checkPowerShell(cmd);
     if (ps) return ps;
+  }
+  if (input.tool_name !== "PowerShell") {
+    const waits = waitLoopRefusal(cmd);
+    if (waits) return waits;
   }
   let dir = input.cwd || process.cwd();
   const who = { sessionId: input.session_id, agentId: input.agent_id, agentType: input.agent_type };
