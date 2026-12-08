@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import { Glossary } from "@/components/Glossary";
 import { requirePlayerViewer } from "@/lib/page-helpers";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { screenName } from "@/lib/nav";
@@ -34,7 +35,9 @@ export default async function PlayerHelpPage() {
     <>
       <div className="page-kicker">Your club</div>
       <h1 className="page-title">Help</h1>
-      <p style={{ margin: "8px 0 16px", fontSize: 14 }}>Tap a question to see how.</p>
+      <p style={{ margin: "8px 0 16px", fontSize: 14 }}>
+        Tap a question to see how. Not sure what a word means? <a href="#glossary">See the glossary</a>.
+      </p>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {topics.map((t) => (
@@ -73,6 +76,8 @@ export default async function PlayerHelpPage() {
           </details>
         ))}
       </div>
+
+      <Glossary words={words} compact />
 
       <p className="text-muted" style={{ margin: "18px 0 0", fontSize: 14 }}>
         Still stuck? Ask your {words.organizer}.
