@@ -19,7 +19,8 @@ export interface EventPairTotals {
  *
  * Each round is read by `teamStandings` on `strokeCourseFor`, the same reader
  * and the same card the round's own board uses, so a round's figure in the
- * total is the figure on that round's board. Null when there is no total to
+ * total is the figure on that round's board. A pair with no card for a CLOSED
+ * round is listed with no total and no place (FA3). Null when there is no total to
  * show: fewer than two team rounds, rounds on different bases, partners
  * changed between rounds, or no card returned anywhere.
  */
@@ -45,7 +46,13 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
       );
     }),
   );
-  const rows = pairTotals(perRound, basis);
+  // CLOSED, NOT MERELY PAST (as the individual board asks it): a pair with no card for a round the organizer has
+  // closed holds no total and no place; a round still open waits for them.
+  const rows = pairTotals(
+    perRound,
+    basis,
+    rounds.map((r) => r.closedAt != null),
+  );
   if (!rows.some((r) => r.played > 0)) return null;
   return { basis, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };
 }
