@@ -121,6 +121,12 @@ afterAll(async () => {
 });
 
 const sum = (nets: Array<{ netCents: number }>) => nets.reduce((a, n) => a + n.netCents, 0);
+/**
+ * One set of balances: the people, less what the pot holding ticked stakes still pays out, is nought. The pot is a party
+ * to the list and never a person (F-g), so it is not a row of `standing`; it is its own line, `pot`.
+ */
+const balanced = (v: { standing: Array<{ netCents: number }>; pot: { toPayOutCents: number } | null }) =>
+  sum(v.standing) - (v.pot?.toPayOutCents ?? 0);
 
 describe("money the cards can work out for themselves", () => {
   it("derives a skins pot per round, without being told a winner", async () => {
@@ -149,7 +155,7 @@ describe("money the cards can work out for themselves", () => {
     const view = await moneyFor(eventId, at("dave"));
     // Four players, $10 each, two rounds = $80 through the side games, and it
     // has to net to zero across the field however it was won.
-    expect(sum(view.standing)).toBe(0);
+    expect(balanced(view)).toBe(0);
 
     // Dave won round 1 outright ($40 pot, $10 of it his own stake) and lost
     // round 2 ($10). Ann is the mirror image.
@@ -192,7 +198,7 @@ describe("money only a person can supply", () => {
     const leading = await moneyFor(eventId, at("rob"));
     expect(leading.gamesCents).toBe(-2_000);
     expect(leading.contests.find((c) => c.name === "KP 7th")).toMatchObject({ decided: true, final: false, yourCents: 0 });
-    expect(sum(leading.standing)).toBe(0);
+    expect(balanced(leading)).toBe(0);
 
     // The committee closes round 1: the KP is final. The $20 KP pot less his
     // own $5 stake puts him back to level on the side games.
@@ -200,7 +206,7 @@ describe("money only a person can supply", () => {
     const view = await moneyFor(eventId, at("rob"));
     expect(view.gamesCents).toBe(-2_000 + 1_500);
     expect(view.contests.find((c) => c.name === "KP 7th")).toMatchObject({ final: true, yourCents: 1_500 });
-    expect(sum(view.standing)).toBe(0);
+    expect(balanced(view)).toBe(0);
   });
 
   it("takes a long drive on the OTHER round, and adds them all up", async () => {
@@ -228,11 +234,11 @@ describe("money only a person can supply", () => {
     // leading. Sam: two skins stakes (-20) and the final KP stake (-5).
     const leading = await moneyFor(eventId, at("sam"));
     expect(leading.gamesCents).toBe(-2_000 - 500);
-    expect(sum(leading.standing)).toBe(0);
+    expect(balanced(leading)).toBe(0);
 
     await prisma.stage.update({ where: { id: round[1] }, data: { closedAt: new Date() } });
     const view = await moneyFor(eventId, at("sam"));
-    expect(sum(view.standing)).toBe(0);
+    expect(balanced(view)).toBe(0);
     // Round 2 closed: Sam: two skins stakes (-20), a KP stake (-5), and half a
     // $40 long-drive pot (+20) less his own $10 stake.
     expect(view.gamesCents).toBe(-2_000 - 500 + 2_000 - 1_000);
@@ -258,7 +264,7 @@ describe("money only a person can supply", () => {
     const view = await moneyFor(eventId, at("dave"));
     expect(view.gamesCents).toBe(before);
     expect(view.contests.find((c) => c.name === "Nearest in two")!.decided).toBe(false);
-    expect(sum(view.standing)).toBe(0);
+    expect(balanced(view)).toBe(0);
   });
 });
 
@@ -296,7 +302,7 @@ describe("the pots the cards settle", () => {
     await withPot({ stageId: round[0], kind: "low-gross", buyInCents: 1_000 }, async () => {
       const view = await moneyFor(eventId, at("dave"));
       expect(view.gamesCents - before).toBe(3_000);
-      expect(sum(view.standing)).toBe(0);
+      expect(balanced(view)).toBe(0);
     });
   });
 
@@ -307,7 +313,7 @@ describe("the pots the cards settle", () => {
     await withPot({ stageId: round[0], kind: "birdies", buyInCents: 500 }, async () => {
       const view = await moneyFor(eventId, at("dave"));
       expect(view.gamesCents - before).toBe(1_500);
-      expect(sum(view.standing)).toBe(0);
+      expect(balanced(view)).toBe(0);
     });
   });
 
@@ -318,7 +324,7 @@ describe("the pots the cards settle", () => {
     await withPot({ stageId: round[1], kind: "eagles", buyInCents: 500 }, async () => {
       const view = await moneyFor(eventId, at("dave"));
       expect(view.gamesCents - before, "an unwon pot moves nobody").toBe(0);
-      expect(sum(view.standing)).toBe(0);
+      expect(balanced(view)).toBe(0);
     });
   });
 
@@ -345,7 +351,7 @@ describe("the pots the cards settle", () => {
       const view = await moneyFor(eventId, at("dave"));
       // Dave wins front, back and overall at $5 a segment.
       expect(view.gamesCents - before).toBe(1_500);
-      expect(sum(view.standing)).toBe(0);
+      expect(balanced(view)).toBe(0);
     });
 
     await prisma.match.delete({ where: { id: match.id } });
@@ -403,7 +409,7 @@ describe("a player putting their own name down", () => {
     expect(paid.contests.find((c) => c.name === "KP 3rd")!.potCents).toBe(3_000);
     // Undecided, so it still costs him nothing — but the pot is now $30.
     expect(paid.gamesCents).toBe(samBefore);
-    expect(sum(paid.standing)).toBe(0);
+    expect(balanced(paid)).toBe(0);
 
     await prisma.contest.delete({ where: { id: kp.id } });
   });
@@ -423,7 +429,7 @@ describe("a player putting their own name down", () => {
     });
 
     const view = await moneyFor(eventId, at("rob"));
-    expect(sum(view.standing)).toBe(0);
+    expect(balanced(view)).toBe(0);
 
     const robPaid = await prisma.sideGameEntry.findFirst({
       where: { sideGameId: game.id, playerId: player.rob },
@@ -442,11 +448,15 @@ describe("a player putting their own name down", () => {
 describe("the whole outing, derived and manual together", () => {
   it("settles square across both rounds", async () => {
     const view = await moneyFor(eventId, at("dave"));
-    expect(sum(view.standing)).toBe(0);
+    expect(balanced(view)).toBe(0);
 
+    // The people, and the pot on its own line (a party, never a person: F-g), by the kind each line is typed.
     const after = new Map(view.standing.map((s) => [s.playerId, s.netCents]));
+    if (view.pot) after.set("the pot", -view.pot.toPayOutCents);
+    const end = (id: string, kind: string) => (kind === "pot" ? "the pot" : id);
     for (const t of view.transfers) {
-      after.set(t.fromPlayerId, (after.get(t.fromPlayerId) ?? 0) + t.cents);
+      expect(t.toKind, "a line pays the pot").toBe("player");
+      after.set(end(t.fromPlayerId, t.fromKind), (after.get(end(t.fromPlayerId, t.fromKind)) ?? 0) + t.cents);
       after.set(t.toPlayerId, (after.get(t.toPlayerId) ?? 0) - t.cents);
       expect(t.cents).toBeGreaterThan(0);
     }

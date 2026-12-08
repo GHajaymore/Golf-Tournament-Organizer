@@ -139,6 +139,12 @@ describe("a player's money is the same on every screen", () => {
       // The stakes already handed in are a part of the figure too (money finding A1): a lost stake is not owed twice.
       expect(mine.netCents).toBe(mine.expensesCents + mine.gamesCents + mine.heldCents - mine.settledCents);
     }
-    expect(everyone.standing.reduce((a, s) => a + s.netCents, 0)).toBe(0);
+    // The people sum to what the pot holding ticked stakes still pays out (nought with no pot): the pot is a party to
+    // the list, never a person, so it is its own line and not a row of the standing (F-g).
+    expect(everyone.standing.map((s) => s.playerId).sort(), "the standing is not the field").toEqual(Object.values(seeded.players).map((p) => p.id).sort());
+    expect(everyone.standing.reduce((a, s) => a + s.netCents, 0)).toBe(everyone.pot?.toPayOutCents ?? 0);
+    expect(everyone.transfers.filter((t) => t.fromKind === "pot").reduce((a, t) => a + t.cents, 0), "the pot pays out what it holds").toBe(
+      everyone.pot?.toPayOutCents ?? 0,
+    );
   });
 });

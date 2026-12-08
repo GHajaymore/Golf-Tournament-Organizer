@@ -208,7 +208,9 @@ describe("state 2: both rounds closed, the tournament not yet Completed", () => 
   it("FINDING contest-live-8dec: /me/money (Split): the pin pays, the event's long drive does not (Ann +$30, the rest -$10)", async () => {
     const v = await ledgerOf("Ann");
     expect(netBy(v.standing)).toEqual(PIN_ONLY);
-    expect(v.standing.find((s) => s.playerId === STAKE_HOLDER_ID)?.netCents, "the organizer pays out the pin's $40").toBe(-4000);
+    // The pot is a party to the list, never a person (F-g): its own line, not a row of the standing.
+    expect(v.standing.some((s) => s.playerId === STAKE_HOLDER_ID), "the pot is a row among the people").toBe(false);
+    expect(v.pot?.toPayOutCents, "the pot pays out the pin's $40").toBe(4000);
     expect(paidTo(v.transfers, "Ann")).toBe(4000);
     expect(paidTo(v.transfers, "Bea"), "Bea is paid for a long drive the committee has not made final").toBe(0);
     expect(v.gamesCents).toBe(3000);
@@ -256,7 +258,8 @@ describe("state 3, the CONTROL: the tournament is Completed, so both contests ar
   it("/me/money (Split): Ann +$25, Bea +$5, Cat and Dan -$15 as results; the organizer hands Ann $40 and Bea $20", async () => {
     const v = await ledgerOf("Ann");
     expect(netBy(v.standing)).toEqual(BOTH);
-    expect(v.standing.find((s) => s.playerId === STAKE_HOLDER_ID)?.netCents).toBe(-6000);
+    expect(v.standing.some((s) => s.playerId === STAKE_HOLDER_ID), "the pot is a row among the people (F-g)").toBe(false);
+    expect(v.pot?.toPayOutCents).toBe(6000);
     expect(paidTo(v.transfers, "Ann")).toBe(4000);
     expect(paidTo(v.transfers, "Bea")).toBe(2000);
     expect(v.transfers.every((t) => t.fromPlayerId === STAKE_HOLDER_ID), "a loser is asked for a stake already held").toBe(true);

@@ -109,7 +109,10 @@ describe("an opt-out birdie pot on a closed round", () => {
     expect(net("Ann")).toBe(3000);
     expect(net("Bea")).toBe(0);
     expect(net("Eve")).toBe(0);
-    expect(net(STAKE_HOLDER_ID), "cash the organizer took is still in the pot").toBe(-3000);
+    // The pot is a party to the list, never a person (F-g): its own line says what it still pays out.
+    expect(net(STAKE_HOLDER_ID), "the pot is a row among the people").toBe(0);
+    const view = await moneyFor(eventId, `${TAG}.ann@example.invalid`.toLowerCase());
+    expect(view.pot?.toPayOutCents, "cash the organizer took is still in the pot").toBe(3000);
   });
 
   it("shows the pot as the settle-up charges it", async () => {

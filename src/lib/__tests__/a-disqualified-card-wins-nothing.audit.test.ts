@@ -86,7 +86,9 @@ afterAll(async () => {
 const nets = async () => {
   const view = await moneyFor(eventId, `${TAG}.bea@example.invalid`.toLowerCase());
   const by = new Map(view.standing.map((s) => [s.playerId, s.netCents]));
-  expect(by.get(STAKE_HOLDER_ID), "the organizer pays out the $30 it holds").toBe(-3000);
+  // The pot is a party to the list, never a person (F-g): its own line, not a row of the standing.
+  expect(by.has(STAKE_HOLDER_ID), "the pot is a row among the people").toBe(false);
+  expect(view.pot?.toPayOutCents, "the pot pays out the $30 it holds").toBe(3000);
   return (n: string) => (by.get(ids[n]) ?? 0) - 1000;
 };
 
