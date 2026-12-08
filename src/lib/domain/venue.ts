@@ -13,6 +13,7 @@
  * completely normal. Everything here either finds a real card or asks for one.
  */
 import { MAX_SLOPE, MIN_SLOPE } from "./handicap";
+import { scoredCardPar } from "./tee-par";
 
 /** How a tournament decides where it is played. */
 export type CourseMode = "fixed" | "open";
@@ -407,8 +408,19 @@ export interface TeeCheck {
 
 /** Ratings at or above this are refused at any par: no tee is rated 90 (the Golf Pro's S5 ruling 2). */
 export const MAX_COURSE_RATING = 90;
-/** Questioned when the rating is further than par / 9 from par (8.0 at par 72, 4.0 at 36, 6.0 at 54). */
+/**
+ * Questioned when the rating is more than par / 9 OVER par (8.0 at par 72, 4.0 at 36, 6.0 at 54). Also
+ * the half-width of the nine-against-eighteen bands the refusal's words are chosen by.
+ */
 export const QUESTION_PAR_DIVISOR = 9;
+/**
+ * Questioned when the rating is more than par / 7.2 UNDER par (10.0 at par 72, 5.0 at 36, 7.5 at 54).
+ * Wider than the over side by the Golf Pro's count review (8 Dec): against par / 9, 678 of the
+ * catalogue's 906 questions were men's forward and family tees at 62-64 on a par 72 — real tees, and a
+ * question that fires on real tees teaches people to press "They're right" without reading it.
+ * By side, not by gender: forward tees run under par for men and women alike.
+ */
+export const UNDER_PAR_QUESTION_DIVISOR = 7.2;
 /** Refused when the rating is further than par / 4.5 from par (16.0 at par 72, 8.0 at 36). */
 export const REFUSE_PAR_DIVISOR = 4.5;
 
@@ -425,8 +437,9 @@ const tenth = (n: number) => (Math.round(Math.abs(n) * 10) / 10).toFixed(1);
  * holes without guessing which:
  *
  * - d = Course Rating - Par, compared at full precision (never rounded first);
- * - QUESTIONED when |d| > par / 9: real but rare (men's family tees near -10, women rated off the
- *   back tees at +9 to +11), and it catches the slipped tens digit (71.3 typed 81.3);
+ * - QUESTIONED when d > par / 9 (over par) or d < -par / 7.2 (under par): real but rare (women rated
+ *   off the back tees at +9 to +11; men's tees under 4,600 yards), and it catches the slipped tens
+ *   digit (71.3 typed 81.3, or 61.3);
  * - REFUSED when |d| > par / 4.5, or the rating is 90 or more: no real tee is there, and what lands
  *   there is a nine-hole rating against an eighteen-hole par (or the reverse), or a figure typed
  *   into the wrong box. Exactly on either line is the milder answer.
@@ -510,8 +523,11 @@ function ratingAgainstPar(rating: number, par: number): { reason: TeeReason; wor
       words: `A Course Rating of ${cr} and par ${par} can't both be right for one set of tees. Check both on the scorecard.`,
     };
   }
-  if (Math.abs(d) > par / QUESTION_PAR_DIVISOR) {
-    const within = Math.round(par / QUESTION_PAR_DIVISOR);
+  const over = d > par / QUESTION_PAR_DIVISOR;
+  const under = d < -par / UNDER_PAR_QUESTION_DIVISOR;
+  if (over || under) {
+    // "Most tees are within N": the line on the side that fired, to a whole stroke (8 over, 10 under at par 72).
+    const within = Math.round(par / (over ? QUESTION_PAR_DIVISOR : UNDER_PAR_QUESTION_DIVISOR));
     return {
       reason: "rating-unusual",
       words: `Check these two figures. A Course Rating of ${cr} is ${tenth(d)} strokes ${d > 0 ? "over" : "under"} par ${par}. Most tees are within ${within}. Look at the scorecard for these tees.`,
@@ -526,6 +542,79 @@ function ratingAgainstPar(rating: number, par: number): { reason: TeeReason; wor
  */
 export function teeProblems(tee: TeeFigures): string[] {
   return teeCheck(tee).refusals;
+}
+
+/** What the directory import does with one tee: what it saves, and the flag the tee list shows. */
+export interface ImportedTee {
+  kind: "fits" | "questioned" | "refused" | "not-judged";
+  /** The figures to store: as published, except a REFUSED tee's rating and slope, which are 0/0 (not rated). */
+  save: { courseRating: number; slopeRating: number; par: number };
+  /** The par it was judged against: the par the round is scored from (`scoredCardPar`). */
+  judgedPar: number;
+  /** The words on the tee list, or null when there is nothing to say. */
+  flag: string | null;
+  /** `teeCheck`'s reasons, for a caller that counts. Empty when not judged or it fits. */
+  reasons: TeeReason[];
+}
+
+/**
+ * AN IMPORTED TEE IS NEVER DROPPED FOR AN ODD FIGURE (the Golf Pro's S5 ruling 2 and count review, 8 Dec).
+ *
+ * Judged by `teeCheck` against the par the round is SCORED from — `scoredCardPar` of the course's card,
+ * the tee's own par only when there is no usable card — because that is the comparator that decides
+ * strokes. Then:
+ * - questioned: saved as published, flagged;
+ * - refused (a rating against par no tee can be, a slope outside 55-155, one of the pair without the
+ *   other): name, gender and par kept, rating and slope saved 0/0, so the round falls back to the raw
+ *   index rather than pricing every player off an impossible figure; the refused figures are in the
+ *   flag. A corrected figure is never invented;
+ * - NO usable par: NOT JUDGED, never refused. The figures are not wrong, they cannot be checked; they are
+ *   saved as published and flagged. Pricing is unchanged by it (`courseHandicapExact` drops the
+ *   Course Rating - Par term when par is 0). A person TYPING a tee is still refused a par outside 27-80
+ *   (`teeCheck`); this is the import's answer only.
+ *
+ * `card` is REQUIRED (null where the course has none): a caller that could leave it out would judge
+ * against the typed par, which is the comparator the round does not use.
+ */
+export function importedTee(tee: TeeFigures, card: { pars: readonly number[] } | null): ImportedTee {
+  const published = { courseRating: tee.courseRating, slopeRating: tee.slopeRating, par: tee.par };
+  const judgedPar = scoredCardPar(card, { par: tee.par });
+  const check = teeCheck({ ...tee, name: tee.name || "-", par: judgedPar });
+  const refusals = check.reasons.slice(0, check.refusals.length).filter((r) => r !== "name");
+  const parKnown = !refusals.includes("par");
+  const figureRefusals = refusals.filter((r) => r !== "par");
+  const cr = tenth(tee.courseRating);
+  if (figureRefusals.length) {
+    return {
+      kind: "refused",
+      save: { ...published, courseRating: 0, slopeRating: 0 },
+      judgedPar,
+      // The ruling's words where there is a par to name; drafted words for the UX Writer where there is not.
+      flag: parKnown
+        ? `Rating not used: ${cr} and slope ${tee.slopeRating} don't fit par ${judgedPar}. Type them from the scorecard.`
+        : `Rating not used: ${cr} and slope ${tee.slopeRating} can't be used together. Type them from the scorecard.`,
+      reasons: figureRefusals,
+    };
+  }
+  if (!parKnown) {
+    return {
+      kind: "not-judged",
+      save: published,
+      judgedPar,
+      flag: "No par for these tees yet. Add the scorecard and the rating will be checked against it.",
+      reasons: [],
+    };
+  }
+  if (check.questions.length) {
+    return {
+      kind: "questioned",
+      save: published,
+      judgedPar,
+      flag: `Check the rating: ${cr} against par ${judgedPar} is unusual.`,
+      reasons: check.reasons.slice(check.refusals.length),
+    };
+  }
+  return { kind: "fits", save: published, judgedPar, flag: null, reasons: [] };
 }
 
 /**
