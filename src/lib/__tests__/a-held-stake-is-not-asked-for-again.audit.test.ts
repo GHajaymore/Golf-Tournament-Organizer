@@ -231,14 +231,19 @@ describe("who may record a payment that names the pot (S1)", () => {
 
   it("refuses 'Bea paid the pot' from Bea and from staff, and writes nothing", async () => {
     await prisma.settlement.deleteMany({ where: { eventId } });
-    await signIn("bea");
-    expect((await recordSettlement(id.bea, STAKE_HOLDER_ID, STAKE)).ok, "a player paid the pot through the list").toBe(false);
-    await signIn("organizer");
-    expect((await recordSettlement(id.bea, STAKE_HOLDER_ID, STAKE)).ok, "staff paid the pot through the list").toBe(false);
-    expect(await rows(), "a payment to the pot was written").toBe(0);
+    try {
+      await signIn("bea");
+      expect((await recordSettlement(id.bea, STAKE_HOLDER_ID, STAKE)).ok, "a player paid the pot through the list").toBe(false);
+      await signIn("organizer");
+      expect((await recordSettlement(id.bea, STAKE_HOLDER_ID, STAKE)).ok, "staff paid the pot through the list").toBe(false);
+      expect(await rows(), "a payment to the pot was written").toBe(0);
+    } finally {
+      await prisma.settlement.deleteMany({ where: { eventId } });
+    }
   });
 
   it("records 'the pot paid Ann' from staff and from Ann, and refuses it from Bea, whom it does not pay", async () => {
+    await prisma.settlement.deleteMany({ where: { eventId } });
     try {
       await signIn("bea");
       expect((await recordSettlement(STAKE_HOLDER_ID, id.ann, 3000)).ok, "Bea recorded a line that names only Ann").toBe(false);
