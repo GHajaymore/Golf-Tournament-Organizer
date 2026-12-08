@@ -12,8 +12,15 @@ twenty-four invented players, no addresses at all, on the club clock of `America
   through `writeScorecard`, approved, the rounds closed and the tournament completed, so its board is Final,
   its event page is in the "afterwards" state and its final report is whole.
 - **Quillstone Club Medal**, playing now: drawn in threes from 08:00, half an hour apart; a hole every
-  fourteen minutes by the club's clock (`holesDueAt`). It starts again on the first replay after the club's
-  midnight, and the championship moves with it so it is always earlier in the week.
+  fourteen minutes of the ROUND (`holesDueAt`). **Since 2026-12-08 the round is under way at every hour**
+  (`demoRoundMinute`). On 7 Dec at 19:37 and 20:15 ET the board read Live, "updated just now", with all 24
+  "not started". Now the club's whole day, midnight to midnight, is stretched over the part of the round
+  when somebody has played a hole and somebody is still out: 8:14 (the first group's first hole) to 15:41
+  (a minute before the last group's last). So a group's hole comes about every 45 minutes of the club's
+  clock, the board moves every few minutes, and it is never "Live with nobody started" and never "All in".
+  The tee sheet still reads 8:00 to 11:30. It starts again on the first replay after the club's midnight,
+  and that replay also writes the first group's first hole. The championship moves with it, so it is
+  always earlier in the week.
 
 Every demo page — the board, the clubhouse screen (`?screen=clubhouse`), the event page, the report and
 `/demo` itself — carries **Demo club, invented players** (`DemoClubLabel`, `data-demo-club`).
@@ -24,14 +31,34 @@ Every demo page — the board, the clubhouse screen (`?screen=clubhouse`), the e
   `actions/owner.ts`) calls `buildDemoClub`. Ajay presses it in production. Nothing else there can, and
   no session, script or runner of ours ever touches production.
 - **The replay** (`/api/cron/demo-replay`, `advanceDemoReplay`) writes the medal's cards up to the club's
-  present minute, through `writeScorecard` — the console's and the round code's own writer. It is called
-  every quarter hour by `.github/workflows/demo-replay.yml` (bearer `DEMO_REPLAY_TOKEN`; the runner holds
-  that token and nothing else) and once a day at the club's early morning by Vercel Cron (`vercel.json`,
-  bearer `CRON_SECRET`). The project's plan runs Vercel crons once a day, which is why the quarter-hourly
-  one is GitHub's. A missed tick is made up by the next: what is written depends on the clock, not on how
-  many ticks ran.
+  present minute, through `writeScorecard` — the console's and the round code's own writer. A missed tick
+  is made up by the next: what is written depends on the clock, not on how many ticks ran. Three things
+  call it:
+  - **A visitor's view (the heartbeat, since 2026-12-08).** `/demo`, every `/demo/<door>` into a built
+    demo, and the medal's own board `/live/<the demo's today token>` (and its clubhouse screen) call
+    `catchUpDemoAfterResponse` (`services/demo-catch-up.ts`): after the page or redirect has been
+    sent (Next's `after`), and at most once every two minutes (`DEMO_CATCH_UP_EVERY_MINUTES`), whoever and
+    however many are looking. The once-every is a `RateLimitHit` row claimed in ONE statement (insert, or
+    update only when the stored claim has expired), so two views at the same moment cannot both write. It
+    takes nothing from the request (the demo is `demoMark()`, the instant is the server's clock), it has no
+    route of its own, and it runs only the replay — never the build.
+  - **GitHub's schedule (the backstop).** `.github/workflows/demo-replay.yml` (bearer `DEMO_REPLAY_TOKEN`;
+    the runner holds that token and nothing else) asks for every quarter hour, but GitHub runs a schedule
+    when it has room: **measured 5-7 Dec 2026, every 6 to 14 hours.** On 7 Dec the public board sat on
+    "Live" with nobody off from 07:53 ET into the evening. Never describe it as quarter-hourly again.
+  - **Vercel Cron, once a day** at the club's early morning (`vercel.json`, bearer `CRON_SECRET`). It starts
+    the day (resets the medal) if no view has since midnight; the project's plan runs Vercel crons once a day.
+- **The demo is asked for at the WRITER, not by the caller.** `advanceDemoReplay` finds the club by its name
+  AND `isDemo`, and reads the tournament every write goes under back with `organization: { isDemo: true }`,
+  so the catch-up, the cron and the build are all held to the demo whatever they pass.
+  `the-demo-club-catch-up.audit.test.ts` holds it with a CONTROL: a non-demo `zz-` club carrying a demo's
+  name and medal token is never written, while the demo-flagged one is.
 - **No reader has a branch for it.** The boards, the report, the scoring readers and the event page treat
-  the demo's rows exactly as a club's. The label is the only difference on screen.
+  the demo's rows exactly as a club's. The label is the only difference on screen. The one exception is
+  the board page `/live/[token]`. It compares the address with the demo's medal token
+  (`demoShareTokens(demoMark()).today`) and, when they match, asks for the catch-up after it has
+  answered. That changes nothing on screen, and the address never reaches the writer. The coordinator
+  asked for it on 8 Dec, because a visitor who kept the board's link saw it idle all evening.
 
 Three promises `services/demo-club.ts` keeps itself:
 
@@ -80,7 +107,10 @@ own line here, and its own test with a control.
 
 - `e2e/demo-club.spec.ts`: a stranger finds no button and builds nothing; the owner creates, then refreshes
   (one club, same boards); a signed-out visitor follows the landing's button and finds the label on every
-  demo page; the replay is shut without its token and with it writes what the club's clock says is due.
+  demo page; the replay is shut without its token and with it writes what the club's clock says is due;
+  and a signed-out visitor's view of the board's own address, with no token, writes it too (the catch-up).
+  "Never Live with nobody started" is held at every minute of the day in `demo-catch-up.test.ts` and on the
+  app's own board reader in `the-demo-club-catch-up.audit.test.ts`.
 - `e2e/landing-demo-doors.spec.ts`: the five front-door borrowings, and the editions — a US visitor never
   reads "society", a British one does.
 
