@@ -8,13 +8,15 @@
  *   node scripts/guide-help-ledger.mjs --add    append every NEW entry to the ledger (never removes; a word
  *                                               count only ever rises)
  *
- * It reads `src/lib/guide-steps.ts`, `src/lib/guide/redesign/*.ts`, `src/lib/player-help.ts` and
- * `src/lib/landing/faq.tsx` (the /faq answers) with plain file reads (the TypeScript ones transpiled in memory,
- * their imports stubbed) and writes only `src/lib/__tests__/fixtures/guide-help-ledger.json`. The guard that
+ * It reads `src/lib/guide-steps.ts`, `src/lib/guide/redesign/*.ts` and `src/lib/player-help.ts` with plain file
+ * reads (transpiled in memory, their imports stubbed), RENDERS every answer of `src/lib/landing/faq.tsx` with React
+ * (the real module and what it imports, in both launch states), and writes only
+ * `src/lib/__tests__/fixtures/guide-help-ledger.json`. An answer is keyed by its content (`answerKey`). The guard that
  * reads the ledger is `src/lib/__tests__/guide-and-help-are-whole.test.ts`; `entriesFrom` below is the ONE place
  * an entry's key is decided, and the test imports it.
  */
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -41,6 +43,23 @@ export function lead(s, n) {
 export function words(s) {
   const p = plain(s);
   return p ? p.split(" ").length : 0;
+}
+
+/**
+ * An answer's content fingerprint: the letters and digits of the whole text, in order. Punctuation, case and
+ * spacing do not count; any change to a word does.
+ */
+export function fingerprint(s) {
+  return createHash("sha1").update(plain(s).replace(/[^\p{L}\p{N}]+/gu, "")).digest("hex").slice(0, 10);
+}
+
+/**
+ * An ANSWER is keyed by its opening words AND the fingerprint of all of it (QA gate 2 on #1555: a word count let
+ * an answer be replaced by any other words of half its length). So a changed answer is the old key LOST and a new
+ * key NEW: a reword is declared, in guide-help-retired.json with `to` naming the new key, or it fails.
+ */
+export function answerKey(base, text) {
+  return `${base}:answer:${lead(text, 8)} ~${fingerprint(text)}`;
 }
 
 /**
@@ -72,7 +91,7 @@ export function entriesFrom(sections, topics, prefix = "guide", replaces = []) {
       } else if (b.kind === "faq") {
         for (const f of b.items) {
           push(`${g}:faq:${plain(f.q)}`, f.q);
-          push(`${g}:faq:${plain(f.q)}:answer`, plain(f.a), f.a);
+          push(answerKey(`${g}:faq:${plain(f.q)}`, f.a), plain(f.a), f.a);
         }
       } else if (b.kind === "table") {
         for (const row of b.rows) push(`${g}:table:${lead(row.join(" "), 8)}`, plain(row.join(" | ")), row.join(" "));
@@ -90,29 +109,90 @@ export function entriesFrom(sections, topics, prefix = "guide", replaces = []) {
   return out;
 }
 
+/** What a person reads in rendered markup: tags out, entities decoded, punctuation kept on its word. */
+export function markupText(html) {
+  return String(html)
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+([,.;:!?)])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
- * The /faq answers, from src/lib/landing/faq.tsx read as TEXT (the answers are JSX that needs the whole app to
- * render): each question by its id, and its answer by the id with the word count of the text it draws.
+ * The /faq entries from its RENDERED answers (`items`: `{ id, q, answers }`, `answers` the text each answer draws
+ * in every context `renderFaq` renders it in): each question by its id, each distinct answer by `answerKey`. An
+ * answer built from a function call (`faqWords(launch).tryFree`, `retentionNotice("free")`) is held by what it
+ * says, in every launch state, so emptying the function or the call is a loss.
  */
-export function faqEntries(source) {
-  let src = source;
+export function faqEntries(items) {
   const out = [];
-  src = src.replace(/\r\n/g, "\n");
-  const re = /\n\s+id: "([^"]+)",\n\s+q: "((?:[^"\\]|\\.)*)",/g;
-  const hits = [...src.matchAll(re)];
-  hits.forEach((m, i) => {
-    const from = m.index + m[0].length;
-    let to = i + 1 < hits.length ? hits[i + 1].index : src.length;
-    const groupEnd = src.indexOf("\n  },\n  {", from);
-    if (groupEnd !== -1 && groupEnd < to) to = groupEnd;
-    const body = src.slice(from, to).replace(/^\s*\/\/.*$/gm, "");
-    const texts = [...body.matchAll(/>([^<>]+)</g)].map((x) => x[1].replace(/\{[^}]*\}/g, " ")).join(" ");
-    const strings = [...body.matchAll(/"((?:[^"\\]|\\.)+)"/g)].map((x) => x[1]).join(" ");
-    const text = `${texts} ${strings}`.replace(/&[a-z]+;/g, " ").replace(/\s+/g, " ").trim();
-    out.push({ k: `faq:${m[1]}`, t: m[2], w: words(m[2]) });
-    out.push({ k: `faq:${m[1]}:answer`, t: lead(text, 14), w: words(text) });
-  });
+  for (const it of items) {
+    out.push({ k: `faq:${it.id}`, t: it.q, w: words(it.q) });
+    const byKey = new Map();
+    for (const text of it.answers) byKey.set(answerKey(`faq:${it.id}`, text), text);
+    for (const [k, text] of byKey) out.push({ k, t: lead(text, 14), w: words(text) });
+  }
   return out;
+}
+
+/**
+ * The contexts each /faq answer is rendered in: both states of the go-live switch, and with and without the
+ * contact address (`several-clubs` reads it). Prices are the US edition's with no overrides.
+ */
+export const FAQ_CONTEXTS = ["held", "live"].flatMap((launch) =>
+  [null, "ledger@example.invalid"].map((email) => ({ launch, email })),
+);
+
+/**
+ * Render every /faq answer with React, from the real `src/lib/landing/faq.tsx` and everything it imports
+ * (transpiled in memory; `@/` resolved to `src/`; packages from node_modules). Returns `{ id, q, answers }`.
+ */
+export function renderFaq(root) {
+  const require = createRequire(join(root, "package.json"));
+  const ts = require("typescript");
+  const cache = new Map();
+  const resolveFile = (spec, fromDir) => {
+    const base = spec.startsWith("@/") ? join(root, "src", spec.slice(2)) : resolve(fromDir, spec);
+    for (const c of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+      if (/\.(ts|tsx)$/.test(c) && existsSync(c)) return c;
+    }
+    throw new Error(`guide-help-ledger: cannot resolve ${spec} from ${fromDir}`);
+  };
+  const load = (file) => {
+    if (cache.has(file)) return cache.get(file).exports;
+    const js = ts.transpileModule(readFileSync(file, "utf8"), {
+      fileName: file,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText;
+    const mod = { exports: {} };
+    cache.set(file, mod);
+    const req = (name) =>
+      name.startsWith("@/") || name.startsWith(".") ? load(resolveFile(name, dirname(file))) : require(name);
+    new Function("exports", "require", "module", js)(mod.exports, req, mod);
+    return mod.exports;
+  };
+  const at = (p) => load(join(root, p));
+  const { FAQ } = at("src/lib/landing/faq.tsx");
+  const { landingPrices } = at("src/lib/landing/pricing.ts");
+  const { editionFor } = at("src/lib/landing/edition.ts");
+  const { parsePricingOverrides } = at("src/lib/plans.ts");
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const prices = landingPrices(editionFor("US"), parsePricingOverrides(undefined));
+  return FAQ.flatMap((g) =>
+    g.items.map((item) => ({
+      id: item.id,
+      q: item.q,
+      answers: FAQ_CONTEXTS.map((c) =>
+        markupText(renderToStaticMarkup(React.createElement(React.Fragment, null, item.a({ prices, ...c })))),
+      ),
+    })),
+  );
 }
 
 const mergeInto = (byKey, list) => {
@@ -124,11 +204,11 @@ const mergeInto = (byKey, list) => {
 };
 
 /** Every entry, from the loaded sources: the guide in both switch states, the variants, the help, the FAQ. */
-export function allEntries({ guides, topics, variants, faqSource }) {
+export function allEntries({ guides, topics, variants, faq }) {
   const byKey = new Map();
   guides.forEach((g, i) => mergeInto(byKey, entriesFrom(g, i === 0 ? topics : [])));
   for (const v of variants) mergeInto(byKey, entriesFrom(v.sections, [], `redesign:${v.screen}`, v.replaces));
-  if (faqSource) mergeInto(byKey, faqEntries(faqSource));
+  if (faq) mergeInto(byKey, faqEntries(faq));
   return [...byKey.values()];
 }
 
@@ -204,8 +284,7 @@ export function loadSources(root) {
     const mod = run(`${dir}/${f}`, {});
     for (const v of Object.values(mod)) if (v && typeof v === "object" && Array.isArray(v.sections)) variants.push(v);
   }
-  const faqSource = readFileSync(join(root, "src/lib/landing/faq.tsx"), "utf8");
-  return { guides, topics: help.PLAYER_HELP_TOPICS, variants, faqSource };
+  return { guides, topics: help.PLAYER_HELP_TOPICS, variants, faq: renderFaq(root) };
 }
 
 export function readLedger(root) {
@@ -233,6 +312,12 @@ function main() {
     mkdirSync(dirname(join(root, LEDGER_PATH)), { recursive: true });
     writeFileSync(join(root, LEDGER_PATH), JSON.stringify(merged) .replace(/\},\{/g, "},\n{").replace(/^\[/, "[\n").replace(/\]$/, "\n]") + "\n");
     console.log(`ledger: ${ledger.length} -> ${merged.length} entries (${fresh.length} added)`);
+    const n = (p) => merged.filter((e) => e.k.startsWith(p)).length;
+    if (fresh.length)
+      console.log(
+        `now set the EXACT counts in src/lib/__tests__/guide-and-help-are-whole.test.ts, in the same commit: ` +
+          `guide ${n("guide:")}, help ${n("help:")}, redesign ${n("redesign:")}, faq ${n("faq:")}`,
+      );
     if (lost.length) console.log(`${lost.length} ledger entries are NOT in the source (not removed): retire them in guide-help-retired.json`);
     return;
   }
