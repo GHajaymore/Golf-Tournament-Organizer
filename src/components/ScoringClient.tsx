@@ -9,6 +9,8 @@ import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { leaveOnEnter } from "@/lib/leave-on-enter";
+import { SaveState, useSaveStatus } from "./SaveState";
 
 /**
  * A ROUND ROBIN'S POINTS, AND HOW ITS TABLE BREAKS A TIE — two controls, not one
@@ -60,18 +62,21 @@ export function PointsControl({ initial, locked = false }: { initial: Values; lo
   const [values, setValues] = useState<Values>(initial);
   const [saving, startTransition] = useTransition();
   const [error, setError] = useState("");
+  // Saved when left, so it says it saved, as the cut's box does; a refused table never says "Saved".
+  const saveStatus = useSaveStatus(saving, error);
   const caughtUp = useCaughtUp();
 
-  // A table the rule refuses (a halve worth more than a win, a figure below 0) is said here, under the boxes (D7).
-  const save = (next: Values) => {
-    setValues(next);
+  // A box is SAVED WHEN IT IS LEFT (Enter leaves it), as the cut's and the qualifiers' boxes on this screen are:
+  // saved on every key, a box cleared to retype sent 0 and flashed a refusal mid-edit. A table the rule refuses
+  // (a halve worth more than a win, a figure below 0) is said here, under the boxes, once the box is left (D7).
+  const save = () => {
     startTransition(async () => {
-      const res = caughtUp(await saveScoring(next));
+      const res = caughtUp(await saveScoring(values));
       setError(res.ok ? "" : (res.error ?? "Couldn't save that."));
     });
   };
   const onChange = (key: keyof Values, raw: string) => {
-    save({ ...values, [key]: figureOr(readDecimal(raw), 0) });
+    setValues({ ...values, [key]: figureOr(readDecimal(raw), 0) });
   };
 
   // Worked example: 2 wins, 1 halve, 12 net holes won — four holes a match
@@ -92,7 +97,7 @@ export function PointsControl({ initial, locked = false }: { initial: Values; lo
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4, maxWidth: 520 }}>
-      {saving && <span className="text-muted" style={{ fontSize: 13 }}>Saving…</span>}
+      <SaveState status={saveStatus} />
       {FIELDS.map((f) => (
         <div key={f.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 48 }}>
           <div>
@@ -108,6 +113,8 @@ export function PointsControl({ initial, locked = false }: { initial: Values; lo
             value={values[f.key]}
             disabled={locked}
             onChange={(e) => onChange(f.key, e.target.value)}
+            onKeyDown={leaveOnEnter}
+            onBlur={save}
           />
         </div>
       ))}

@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, openRound, openCustomize, saidBeside, pick, centre, NAMES } from "./rounds-fixture";
@@ -43,6 +44,13 @@ test.afterAll(async () => {
 });
 
 const GROUP_ROUNDS = [{ type: "Round Robin", format: "Match Play" }, { type: "Round Robin", format: "Match Play" }];
+
+/** A points box is saved when it is LEFT, and Enter leaves it (`leaveOnEnter`), as a secretary finishing a figure does. */
+async function typeAndLeave(card: Locator, label: string, value: string) {
+  const box = card.getByLabel(label);
+  await box.fill(value);
+  await box.press("Enter");
+}
 
 test("group points carry into the next round in part, in full, or not at all", async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
@@ -126,11 +134,12 @@ test("the points for a match are kept, and the worked example is the tournament'
     const rule = card.locator("span", { has: page.locator("b", { hasText: /^Points for a match$/ }) }).first();
     await expect(rule).toContainText("Win 1 · Halve 0.5 · Loss 0");
     await card.getByRole("button", { name: "Change: Points for a match", exact: true }).click();
-    await card.getByLabel("Win — Points for winning a match").fill("2.5");
+    // A box saves when it is left; Enter leaves it (D7, as the cut's box).
+    await typeAndLeave(card, "Win — Points for winning a match", "2.5");
     await expect.poll(stored, { message: "the points for a win were not stored" }).toMatchObject({ win: 2.5 });
-    await card.getByLabel("Halve — Points for a halved match").fill("1");
-    await card.getByLabel("Hole-win ratio — Points per net hole won").fill("0.5");
-    await card.getByLabel("Most from one match — 0 for no limit").fill("3");
+    await typeAndLeave(card, "Halve — Points for a halved match", "1");
+    await typeAndLeave(card, "Hole-win ratio — Points per net hole won", "0.5");
+    await typeAndLeave(card, "Most from one match — 0 for no limit", "3");
     await expect.poll(stored, { message: "the points were not all stored" }).toEqual({ win: 2.5, halve: 1, loss: 0, perHole: 0.5, bonus: 0, cap: 3 });
     // Two wins, a halve and twelve holes won: four holes a match, so a win is 2.5 + 2 = 4.5 and a
     // halve 1 + 2 = 3, and the limit of 3 a match takes the win down to 3 — nine points, not twelve.
@@ -146,6 +155,91 @@ test("the points for a match are kept, and the worked example is the tournament'
     await card.getByRole("button", { name: "Change: Points for a match", exact: true }).click();
     await expect(card.getByLabel("Win — Points for winning a match")).toHaveValue("2.5");
     await expect(card.getByLabel("Most from one match — 0 for no limit")).toHaveValue("3");
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * D7: A POINTS TABLE THE RULE REFUSES IS SAID UNDER THE BOXES AND NOT SAVED (`pointsProblem`, asked by
+ * `saveScoring`). And nothing is sent, or refused, while a box is mid-edit: the box is saved when it is left.
+ */
+test("a points table the rule refuses is said under the boxes and not saved; a box mid-edit sends nothing", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("refused", testInfo.project.name);
+  const club = await makeClub(mark);
+  const HALVE_ABOVE_WIN = "A halved match can't be worth more than a win. Lower Halve or raise Win.";
+  const LOSS_BELOW_0 = "Points for a loss can't be less than 0.";
+  try {
+    const { event, stages } = await makeEvent(club, "Autumn Groups", {
+      stages: GROUP_ROUNDS,
+      event: { winPts: 2, tiePts: 1, lossPts: 0, holeRatioPts: 0, bonusPts: 0, maxPerMatch: 0 },
+    });
+    await signIn(context, baseURL!, club, event.id);
+    const stored = async () => {
+      const e = await prisma.event.findUniqueOrThrow({ where: { id: event.id } });
+      return { win: e.winPts, halve: e.tiePts, loss: e.lossPts };
+    };
+    // Every save of the points the page sends (a server action's POST carries the table).
+    let saves = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.headers()["next-action"] && (r.postData() ?? "").includes("maxPerMatch")) saves++;
+    });
+    const open = async () => {
+      await gotoStages(page);
+      const c = await openRound(page, stages[0].id);
+      await openCustomize(c);
+      await c.getByRole("button", { name: "Change: Points for a match", exact: true }).click();
+      await expect(c.getByLabel("Win — Points for winning a match")).toBeVisible();
+      return c;
+    };
+    const refusal = (c: Locator, words: string) => c.locator('p[role="alert"]').filter({ hasText: words });
+
+    let card = await open();
+    const win = card.getByLabel("Win — Points for winning a match");
+    // MID-EDIT: Win cleared to retype is a 0 under a halve of 1 for a moment. Nothing is sent and nothing is said.
+    await win.fill("");
+    await win.pressSequentially("3");
+    await expect(win).toHaveValue("3");
+    await expect(refusal(card, HALVE_ABOVE_WIN), "a refusal was said while the box was still being typed in").toHaveCount(0);
+    expect(saves, "a box mid-edit sent a save").toBe(0);
+    await win.press("Enter");
+    await expect.poll(stored, { message: "leaving the Win box did not save it" }).toEqual({ win: 3, halve: 1, loss: 0 });
+    expect(saves, "one box typed and left is one save").toBe(1);
+    await expect(refusal(card, HALVE_ABOVE_WIN)).toHaveCount(0);
+
+    // REFUSED: a halve worth more than a win, said under the boxes in the rule's words, and the row is unchanged.
+    await typeAndLeave(card, "Halve — Points for a halved match", "4");
+    await expect(refusal(card, HALVE_ABOVE_WIN), "the refused table was not said under the boxes").toBeVisible();
+    expect(saves).toBe(2);
+    expect(await stored(), "a refused table was saved").toEqual({ win: 3, halve: 1, loss: 0 });
+
+    // Reloaded, the old table stands, on the line and in the boxes, and nothing is refused.
+    card = await open();
+    await expect(card.getByLabel("Halve — Points for a halved match"), "the refused halve survived a reload").toHaveValue("1");
+    await expect(card.getByLabel("Win — Points for winning a match")).toHaveValue("3");
+    await expect(card.locator("span", { has: page.locator("b", { hasText: /^Points for a match$/ }) }).first()).toContainText("Win 3 · Halve 1 · Loss 0");
+    await expect(refusal(card, HALVE_ABOVE_WIN)).toHaveCount(0);
+
+    // A figure below 0 is refused too, naming the box.
+    await typeAndLeave(card, "Loss — Points for losing a match", "-1");
+    await expect(refusal(card, LOSS_BELOW_0)).toBeVisible();
+    expect(await stored(), "a negative loss was saved").toEqual({ win: 3, halve: 1, loss: 0 });
+
+    // A sound table saves, and the refusal goes once it does.
+    await typeAndLeave(card, "Loss — Points for losing a match", "0.5");
+    await typeAndLeave(card, "Halve — Points for a halved match", "1.5");
+    await expect.poll(stored, { message: "the sound table was not saved" }).toEqual({ win: 3, halve: 1.5, loss: 0.5 });
+    await expect(refusal(card, LOSS_BELOW_0), "the refusal stayed after a sound table was saved").toHaveCount(0);
+
+    card = await open();
+    await expect(card.locator("span", { has: page.locator("b", { hasText: /^Points for a match$/ }) }).first(), "the sound table did not survive a reload").toContainText(
+      "Win 3 · Halve 1.5 · Loss 0.5",
+    );
+    await expect(card.getByLabel("Halve — Points for a halved match")).toHaveValue("1.5");
   } finally {
     await dropClub(mark);
   }
