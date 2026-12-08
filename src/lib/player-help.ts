@@ -413,7 +413,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "That is when its round closes, or the tournament completes.",
       "In a casual round nobody closes anything.",
       "Its money shows once every card is in.",
-      "And every side game's winner is named: until then it all waits.",
+      "And once every side game's winner is named.",
       "TourneyHQ records money. It never moves it.",
     ],
   },
