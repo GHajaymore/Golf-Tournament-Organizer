@@ -483,9 +483,9 @@ export const GUIDE_STEPS: GuideSection[] = [
         kind: "list",
         items: [
           "Answer **how money works** before you launch, and write the prize list the players will be told about. Paying out is Part 9, afterwards. TourneyHQ works money out and writes it down; it never moves it.",
-          "**Costs handled outside the app** — fees and prizes happen elsewhere; skins and side games are still worked out.",
-          "**Tournament kitty** — one pot: record money in and out. Nobody owes anybody, so no settle-up.",
-          "**Split shared costs** — record who paid for what; the app works out who pays whom in the fewest payments, with side-game winnings folded in. Choose **Who adds a shared cost**.",
+          "**Costs handled outside the app** — fees and prizes happen elsewhere; skins and side games are still worked out. If their entry money was collected before play, pay the winners from that cash; if not, the players square up between themselves.",
+          "**Tournament kitty** — one pot belonging to the tournament: record money in and out. No player owes another for the kitty. Skins and side games are still worked out, and settled as above.",
+          "**Split shared costs** — record who paid for what; the app works out who pays whom in the fewest payments, with side-game winnings folded in and settled afterwards, from that list. Choose **Who adds a shared cost**.",
           "Under [[Add a prize]], start from a structure (such as flight winners) or enter Category, Detail and Amount, then [[Add]]. The winners are named later, once play is over: each winner list stays shut, with the reason beside it, until every round is closed (a team cup: every session closed), and that holds for skill prizes and single-round prizes too. Taking an award back is always open.",
         ],
       },
