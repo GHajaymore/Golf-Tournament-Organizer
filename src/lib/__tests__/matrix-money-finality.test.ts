@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { roundMoneyIsFinal, paysWhen, SIDE_GAME_PAYS, CARD_SIDE_GAMES } from "../domain/money-layout";
 import { derivedNets, nassauNets, matchBetNets, DERIVED_KINDS, type PotCard, type Net } from "../domain/derived-games";
 import type { HoleResult } from "../domain/types";
+import * as moneyLayout from "../domain/money-layout";
+import { contestNets, type Contest } from "../domain/contests";
 
 /**
  * MONEY FINALITY: "FINAL ONLY, NEVER LIVE" (foundation row M; CLAUDE.md, "Money: what may be reported while a round is live").
@@ -167,5 +169,98 @@ describe("why a bet between two sides may pay when decided: nothing still to pla
       const n = nassauNets(bet(h("AAAAHHHHH" + "HHHHH" + t)));
       expect(n.reduce((a, x) => a + x.netCents, 0), t).toBe(0);
     }
+  });
+});
+
+/**
+ * 3. A NAMED CONTEST (closest to the pin, long drive, the evening's poker) is neither class above. Nobody's card decides it:
+ *    the committee names the winner. So "every hole is in" proves nothing about it, and a winner ticked mid-round is not a
+ *    result either.
+ *
+ * THE RULE (Golf Pro R13, golf money rulings 8 Dec, section 6; GPL S16.5): a closest to the pin can change until the LAST
+ * group has played the hole (the afternoon wave beats the morning leader), and a named winner can still be changed by the
+ * committee (a ball found off the green, a measurement query). So:
+ *
+ *   a contest on ONE round        final when THAT round is closed and a winner is named
+ *   a contest on the whole event  final at the tournament's Completed (stageId "", the outing's contest)
+ *   the tournament Completed      the result is official, so every contest with a winner is final
+ *   before that                   "Leading: <name>", and NO amount owed or won
+ *
+ * FINDING contest-live-8dec (QA Director, 8 Dec, confirmed, go-live blocker): on main a contest pays the moment a winner is
+ * ticked (`contestNets` asks only "is there a winner"; `gameNets` adds it with no finality gate). Main has no answer to
+ * "is this contest final" at all, so every row below that asks it is `it.fails` until PR 2c ("contest final at the sink")
+ * gives one; PR 2c turns each `it.fails` into `it`.
+ *
+ * THE CONTRACT these rows hold PR 2c to: a pure `contestMoneyIsFinal({ stageId, roundClosed, eventCompleted, winnerIds })`
+ * exported from `domain/money-layout.ts`, beside `roundMoneyIsFinal`. If PR 2c names it otherwise, change CONTEST_FINAL_NAME
+ * and nothing else. The real rows (gameNets, yourCents, the ledger, the report, a casual round) are held by
+ * `a-contest-pays-only-when-final.audit.test.ts`.
+ *
+ * Each row's answer is read off R13's sentences above and written out as a literal, never computed by an expression that
+ * could share the fix's mistake.
+ */
+describe("a named contest: final when its round is closed or the tournament Completed, and a winner named (R13)", () => {
+  const CONTEST_FINAL_NAME = "contestMoneyIsFinal";
+  type ContestState = { stageId: string; roundClosed: boolean; eventCompleted: boolean; winnerIds: readonly string[] };
+  const contestMoneyIsFinal = (s: ContestState): boolean => {
+    const fn = (moneyLayout as Record<string, unknown>)[CONTEST_FINAL_NAME];
+    if (typeof fn !== "function") throw new Error(`FINDING contest-live-8dec: main has no ${CONTEST_FINAL_NAME}; a contest has no "final"`);
+    return (fn as (s: ContestState) => boolean)(s);
+  };
+
+  // Four entrants at $10 each, Ann named. Worked by hand: the pot is 4 x $10 = $40; Ann takes it, so Ann is up $40 - $10 = $30
+  // and each of the other three is down their $10. 30 - 10 - 10 - 10 = 0.
+  const kp: Contest = { id: "zz-kp7", kind: "closest-pin", name: "zz Closest to the pin, 7th", buyInCents: 1000, entrantIds: ["ann", "bea", "cat", "dan"], winnerIds: ["ann"] };
+  const FINAL_FIGURE: Array<{ playerId: string; netCents: number }> = [
+    { playerId: "ann", netCents: 3000 },
+    { playerId: "bea", netCents: -1000 },
+    { playerId: "cat", netCents: -1000 },
+    { playerId: "dan", netCents: -1000 },
+  ];
+  /** What a screen may report for the contest: its figure once final, nothing before. */
+  const reported = (s: Omit<ContestState, "winnerIds">, c: Contest = kp) =>
+    contestMoneyIsFinal({ ...s, winnerIds: c.winnerIds }) ? contestNets(c) : [];
+
+  it("the absolute row, once final: a $40 pot of four, Ann named, is Ann +$30 and each other entrant -$10, summing to nothing", () => {
+    expect(contestNets(kp)).toEqual(FINAL_FIGURE);
+    expect(contestNets(kp).reduce((a, n) => a + n.netCents, 0)).toBe(0);
+  });
+
+  it.fails("FINDING contest-live-8dec: one-round contest, round OPEN, winner ticked: not final, no amount (the afternoon wave can beat it)", () => {
+    expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: false, eventCompleted: false, winnerIds: ["ann"] })).toBe(false);
+    expect(reported({ stageId: "r1", roundClosed: false, eventCompleted: false })).toEqual([]);
+  });
+
+  it.fails("FINDING contest-live-8dec: one-round contest, round CLOSED, winner named: final, Ann +$30 (the control that flips at closed)", () => {
+    expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: true, eventCompleted: false, winnerIds: ["ann"] })).toBe(true);
+    expect(reported({ stageId: "r1", roundClosed: true, eventCompleted: false })).toEqual(FINAL_FIGURE);
+  });
+
+  it.fails("FINDING contest-live-8dec: one-round contest, round closed, NO winner named: not final (closing a round names nobody)", () => {
+    expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: true, eventCompleted: false, winnerIds: [] })).toBe(false);
+    expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: true, eventCompleted: true, winnerIds: [] })).toBe(false);
+  });
+
+  it.fails("FINDING contest-live-8dec: one-round contest, round never closed but the tournament Completed: final (the result is official)", () => {
+    expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: false, eventCompleted: true, winnerIds: ["ann"] })).toBe(true);
+  });
+
+  it.fails("FINDING contest-live-8dec: event-wide contest before Completed, winner named: not final, no amount", () => {
+    expect(contestMoneyIsFinal({ stageId: "", roundClosed: false, eventCompleted: false, winnerIds: ["ann"] })).toBe(false);
+    expect(reported({ stageId: "", roundClosed: false, eventCompleted: false })).toEqual([]);
+  });
+
+  it.fails("FINDING contest-live-8dec: event-wide contest at Completed, winner named: final, Ann +$30 (the control that flips at Completed)", () => {
+    expect(contestMoneyIsFinal({ stageId: "", roundClosed: false, eventCompleted: true, winnerIds: ["ann"] })).toBe(true);
+    expect(reported({ stageId: "", roundClosed: false, eventCompleted: true })).toEqual(FINAL_FIGURE);
+  });
+
+  it.fails("FINDING contest-live-8dec: the outing's contest (stageId \"\") is not made final by a round closing, only by Completed", () => {
+    // The outing's poker, or a long drive across both days. A caller that hands it a closed round (the last round closed, the
+    // first round closed, or `over.has("")`) must not pay it: R13 says a contest across the whole event waits for Completed.
+    const poker: Contest = { ...kp, id: "zz-poker", kind: "off-course", name: "zz Saturday poker" };
+    expect(contestMoneyIsFinal({ stageId: "", roundClosed: true, eventCompleted: false, winnerIds: ["ann"] })).toBe(false);
+    expect(reported({ stageId: "", roundClosed: true, eventCompleted: false }, poker)).toEqual([]);
+    expect(reported({ stageId: "", roundClosed: true, eventCompleted: true }, poker)).toEqual(FINAL_FIGURE);
   });
 });
