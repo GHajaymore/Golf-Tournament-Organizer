@@ -200,10 +200,12 @@ test("a points table the rule refuses is said under the boxes and not saved; a b
 
     let card = await open();
     const win = card.getByLabel("Win — Points for winning a match");
-    // MID-EDIT: Win cleared to retype is a 0 under a halve of 1 for a moment. Nothing is sent and nothing is said.
+    // MID-EDIT: Win cleared to retype, as a secretary does. Nothing is sent and nothing is said, and the box holds
+    // what is typed: a box bound to a number refilled the cleared box with 0 and the 3 went beside it, "03" — or
+    // "30" stored, with the caret before the 0 (#1544, F2; `SelfSavingNumber`).
     await win.fill("");
     await win.pressSequentially("3");
-    await expect(win).toHaveValue("3");
+    await expect(win, "the cleared box was refilled while it was typed in").toHaveValue("3");
     await expect(refusal(card, HALVE_ABOVE_WIN), "a refusal was said while the box was still being typed in").toHaveCount(0);
     expect(saves, "a box mid-edit sent a save").toBe(0);
     await win.press("Enter");
@@ -351,6 +353,59 @@ test("the top three of each of two flights is six qualifiers, a draw of eight wi
     await first.locator("button[aria-expanded]").first().click();
     await first.locator("button[aria-expanded]").first().click();
     await expect(first.getByText(/Into Round 2: top 3 per flight/)).toBeVisible();
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * #1544, F2: THE QUALIFIERS' BOX, CLEARED AND RETYPED, KEEPS WHAT WAS TYPED. Bound to a number with a fallback of
+ * 1, a cleared box was "1" again at once and the 6 typed next went beside it: "16" into the knockout, saved when
+ * the box was left.
+ */
+test("the qualifiers' box cleared and retyped as 6 stores 6, and an emptied box saves nothing", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("qualbox", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const { event, stages } = await makeEvent(club, "Club Knockout", {
+      stages: [{ type: "Round Robin", format: "Match Play" }, { type: "Bracket Stage", format: "Match Play" }],
+      players: 8,
+      flights: 2,
+      event: { qualifyMode: "overall", qualifyOverall: 4 },
+    });
+    await signIn(context, baseURL!, club, event.id);
+    const stored = async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).qualifyOverall;
+    expect(await stored()).toBe(4);
+
+    await gotoStages(page);
+    let card = await openRound(page, stages[1].id);
+    await expect(card.getByRole("radiogroup", { name: "Who qualifies for the knockout" }).getByRole("radio", { name: "Overall", exact: true })).toBeChecked();
+    // The box is named by the "Top" beside it.
+    const top = card.getByRole("spinbutton", { name: /^Top/ });
+    await expect(top).toHaveValue("4");
+
+    await top.fill("");
+    await top.pressSequentially("6");
+    await top.press("Enter");
+    await expect.poll(stored, { message: "a cleared qualifiers' box retyped as 6 did not store 6" }).toBe(6);
+    // Six of the eight into a draw of eight: two byes, from the quarter-finals.
+    await expect(card.getByText("6 go through — the draw starts with the quarter-finals, 2 byes.")).toBeVisible();
+
+    await gotoStages(page);
+    card = await openRound(page, stages[1].id);
+    const again = card.getByRole("spinbutton", { name: /^Top/ });
+    await expect(again, "the 6 did not survive a reload").toHaveValue("6");
+
+    // Emptied and left: nothing is saved, the box goes back to 6 and says why under it.
+    await again.fill("");
+    await again.press("Enter");
+    await expect(card.locator('p[role="alert"]').filter({ hasText: "The number who qualify was left at 6: an empty box is not a number." })).toBeVisible();
+    await expect(again).toHaveValue("6");
+    expect(await stored(), "an emptied qualifiers' box saved something").toBe(6);
   } finally {
     await dropClub(mark);
   }

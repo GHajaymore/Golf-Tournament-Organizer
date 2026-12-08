@@ -1,5 +1,4 @@
 "use client";
-import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { useState, useTransition } from "react";
 import { saveScoring, saveTiebreakers } from "@/app/actions/tournament";
 import { pts } from "@/lib/format";
@@ -9,8 +8,8 @@ import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { SaveState, useSaveStatus } from "./SaveState";
+import { SelfSavingNumber } from "./SelfSavingNumber";
 
 /**
  * A ROUND ROBIN'S POINTS, AND HOW ITS TABLE BREAKS A TIE — two controls, not one
@@ -69,14 +68,15 @@ export function PointsControl({ initial, locked = false }: { initial: Values; lo
   // A box is SAVED WHEN IT IS LEFT (Enter leaves it), as the cut's and the qualifiers' boxes on this screen are:
   // saved on every key, a box cleared to retype sent 0 and flashed a refusal mid-edit. A table the rule refuses
   // (a halve worth more than a win, a figure below 0) is said here, under the boxes, once the box is left (D7).
-  const save = () => {
+  // The box holds what is typed and is read once, when it is left (`SelfSavingNumber`): a box cleared to retype
+  // is no longer 0 for a moment, with the next key typed beside that 0 (#1544, F2).
+  const save = (key: keyof Values, figure: number) => {
+    const next = { ...values, [key]: figure };
+    setValues(next);
     startTransition(async () => {
-      const res = caughtUp(await saveScoring(values));
+      const res = caughtUp(await saveScoring(next));
       setError(res.ok ? "" : (res.error ?? "Couldn't save that."));
     });
-  };
-  const onChange = (key: keyof Values, raw: string) => {
-    setValues({ ...values, [key]: figureOr(readDecimal(raw), 0) });
   };
 
   // Worked example: 2 wins, 1 halve, 12 net holes won — four holes a match
@@ -104,17 +104,17 @@ export function PointsControl({ initial, locked = false }: { initial: Values; lo
             <div style={{ fontSize: 14, fontWeight: 500 }}>{f.label}</div>
             <div className="text-muted" style={{ fontSize: 13 }}>{f.hint}</div>
           </div>
-          <input
+          <SelfSavingNumber
             className="input"
-            type="number"
+            whole={false}
             step={f.step}
             style={{ width: 90, textAlign: "right", minHeight: 44 }}
             aria-label={`${f.label} — ${f.hint}`}
             value={values[f.key]}
+            what={f.label}
             disabled={locked}
-            onChange={(e) => onChange(f.key, e.target.value)}
-            onKeyDown={leaveOnEnter}
-            onBlur={save}
+            onSave={(figure) => save(f.key, figure)}
+            onRefused={setError}
           />
         </div>
       ))}

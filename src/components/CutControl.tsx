@@ -1,5 +1,4 @@
 "use client";
-import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { useState, useTransition } from "react";
 import { setStageCut, setStageCutScope, setStageCutTies } from "@/app/actions/tournament";
 import { cutAdvancesEveryone, cutTieRuleOf, type CutTieRule, type CutLineKind } from "@/lib/domain/cut";
@@ -7,8 +6,8 @@ import { Icon } from "./Icon";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { useCaughtUp } from "./useAction";
 import { plural } from "@/lib/format";
-import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { SelfSavingNumber } from "./SelfSavingNumber";
 
 export function CutControl({
   formId,
@@ -186,32 +185,34 @@ export function CutControl({
               Top N%
             </label>
           </div>
+          {/* Saved when left, read only then (`SelfSavingNumber`): a box cleared to retype stays empty,
+              so 6 typed into it is 6 — it was "16" with a fallback of 1 (#1544, F2). */}
           {m === "count" ? (
-            <input
+            <SelfSavingNumber
               className="input"
-              type="number"
+              whole
               min={1}
               style={{ width: 90 }}
               value={n}
+              what="The cut"
               aria-label={`Players who make the cut for ${roundLabel}`}
               disabled={pending}
-              onChange={(e) => setN(figureOr(readWhole(e.target.value), 1) || 1)}
-              onKeyDown={leaveOnEnter}
-              onBlur={() => commit(on, m, n, pct)}
+              onSave={(next) => commit(on, m, next, pct)}
+              onRefused={setRefused}
             />
           ) : (
-            <input
+            <SelfSavingNumber
               className="input"
-              type="number"
+              whole
               min={1}
               max={100}
               style={{ width: 90 }}
               value={pct}
+              what="The cut"
               aria-label={`Percent of the field who make the cut for ${roundLabel}`}
               disabled={pending}
-              onChange={(e) => setPct(figureOr(readWhole(e.target.value), 1) || 1)}
-              onKeyDown={leaveOnEnter}
-              onBlur={() => commit(on, m, n, pct)}
+              onSave={(next) => commit(on, m, n, next)}
+              onRefused={setRefused}
             />
           )}
           <div className="seg" role="radiogroup" aria-label={`Where the cut for ${roundLabel} applies`}>
