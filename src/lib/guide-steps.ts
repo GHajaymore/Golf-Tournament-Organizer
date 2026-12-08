@@ -551,7 +551,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "Choose the round, then the **Player**.",
           "Enter the card **Hole by hole** or as a **Full card**, or use [[Voice entry]] (“four, par, birdie, six…”). Press [[Save scorecard]]. Only the holes you changed are saved: a hole a player saved on their phone after you opened the card stays as they saved it, and appears on your card. If you both changed the same hole, nothing is written: the card shows Mine and Theirs for the holes that differ, and you choose [[Use theirs]] or [[Keep mine]]. Net match play's side cards and a round code's card follow the same rule.",
-          "Many cards at once: [[Import scores]] from a spreadsheet. A finished card comes in as returned, so one press of [[Approve N clean cards]] accepts the whole file; an unfinished one waits under Needs attention. Importing a changed card over an approved one sends it back to be approved again.",
+          "Many cards at once: [[Import scores]] from a spreadsheet. A finished card comes in as returned, so one press of [[Approve N clean cards]] accepts the whole file; an unfinished one waits under Needs attention. Importing a changed card over an approved one sends it back to be approved again. A card that changes while the file is going in is left as it is and named; import the file again to replace it.",
           "Team rounds import the same way, gross only: a row per player for a four-ball (it goes on that player's side), a row per side for a shared ball — name the side or any one of its players.",
           "A match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match and the match is scored from the pair. Somebody with two matches in the round can't be imported by card; use the results for them.",
         ],
@@ -571,6 +571,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "Press [[Approve N clean cards]]. Only approved cards are results.",
           "Work through **Needs attention** (for example “Incomplete — 14 of 18”) with [[Approve anyway]] where right. An {organizer} can [[Reopen]] an approved card.",
+          "A card that changes while you approve it is never approved unseen: [[Approve anyway]] says its holes as they are now, so look again and press it once more if it is right, and [[Approve N clean cards]] names any card it left for another look.",
           "For match play, filter to Awaiting approval and press [[Approve N shown results]].",
           "A team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches with **Awaiting approval** beside any finished result still to be signed off; open it and press [[Confirm result]] above the card. Once signed off, taps on a phone or here no longer change it: to correct it, an {organizer} presses [[Reopen]] above the card, corrects the holes and confirms it again.",
         ],

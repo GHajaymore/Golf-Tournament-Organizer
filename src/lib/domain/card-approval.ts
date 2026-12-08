@@ -17,6 +17,8 @@
  * rows and decides what to do with the verdict.
  */
 
+import { cardRevision } from "./pending-card";
+
 export type CardStatus = "entered" | "certified" | "approved" | "disputed";
 
 export interface CardForReview {
@@ -353,4 +355,83 @@ export function cardsForReview(
     if (playerName === undefined) return [];
     return [{ id: playerId, playerId, playerName, status: status[playerId] ?? "entered", strokes, holes }];
   });
+}
+
+/**
+ * THE CARD AS A SCREEN SHOWED IT (FA4c, 8 Dec 2026): what [[Approve anyway]] sends with its press, as a save sends
+ * the card it read (`readCard`). FA4b made `approveScorecard` approve only the card it READ at the press; a save or a
+ * flag landing between the page drawing and the press was still approved unseen. So the screen says which card it
+ * showed — its strokes' `cardRevision` and its status — and the server approves only that card.
+ */
+export interface ShownCard {
+  revision: string;
+  status: string;
+}
+
+/** The card a screen shows, from the strokes and status it was handed. One rule for the screen and the server. */
+export function shownCard(strokes: ReadonlyArray<number | null>, status: string): ShownCard {
+  return { revision: cardRevision(strokes), status };
+}
+
+/**
+ * A stored card's strokes as the Score entry page hands them to the approval panel: the column parsed, and an
+ * unreadable one as no strokes (`entry/page.tsx` does the same), so the server's revision of a card is the screen's.
+ */
+export function strokesAsShown(json: string): (number | null)[] {
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    return Array.isArray(parsed) ? (parsed as (number | null)[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether what arrived from a caller is a `ShownCard` at all: a `"use server"` argument is anybody's payload. */
+export function isShownCard(v: unknown): v is ShownCard {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    typeof (v as ShownCard).revision === "string" &&
+    (v as ShownCard).revision.length <= 32 &&
+    typeof (v as ShownCard).status === "string" &&
+    (v as ShownCard).status.length <= 32
+  );
+}
+
+const STATUS_WORDS: Record<string, string> = {
+  entered: "not certified yet",
+  certified: "certified",
+  disputed: "disputed",
+  approved: "approved",
+};
+
+/**
+ * Said when [[Approve anyway]] was pressed on a card that changed after the screen showed it (FA4c). Nothing is
+ * approved, and the card is said as it is NOW — its holes, its total and where it stands — so the committee sees what
+ * it would be accepting before it presses again.
+ */
+export function changedSinceShownWords(strokes: ReadonlyArray<number | null>, status: string): string {
+  const holes = strokes.map((s) => (typeof s === "number" ? String(s) : "–")).join(" ");
+  const total = strokes.reduce<number>((sum, s) => sum + (typeof s === "number" ? s : 0), 0);
+  const where = STATUS_WORDS[status] ?? status;
+  const reads = holes ? `It now reads ${holes} (total ${total}), ${where}.` : `It now has no holes, ${where}.`;
+  return `This card changed after your screen showed it, so it was not approved. ${reads} Look at it again, then approve it if it is right.`;
+}
+
+/**
+ * What [[Approve N clean cards]] says it did (FA4c). A card judged clean that changed before its approval was written
+ * (`approveJudgedCards` matched nothing for it) and is STILL clean is neither approved nor an exception — so it is
+ * named here, never left out of the count in silence.
+ */
+export function approveRoundNote(r: { approved: number; exceptions: number; changed: ReadonlyArray<{ playerName: string }> }): string {
+  const parts = [`Approved ${r.approved}.`];
+  const n = r.changed.length;
+  if (n) {
+    const names = r.changed.map((c) => c.playerName).join(", ");
+    parts.push(
+      `${n} ${n === 1 ? "card" : "cards"} changed while you were approving (${names}), so ${n === 1 ? "it was" : "they were"} left for you to look at again.`,
+    );
+  }
+  if (r.exceptions) parts.push(`${r.exceptions} still need attention.`);
+  return parts.join(" ");
 }

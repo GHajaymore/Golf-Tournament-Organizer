@@ -93,7 +93,7 @@ import { defaultFormatFor } from "@/lib/side-style";
 import { formatFitsRound, naturalFormatFor, newRoundBasis } from "@/lib/domain/round-choices";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
 import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
-import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
+import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL, shownCard, isShownCard, strokesAsShown, changedSinceShownWords, type ShownCard } from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
@@ -7477,6 +7477,10 @@ export async function setStageDeadlineOverride(
   await refresh();
 }
 
+/** Said for a card that changed while a file was being imported (FA4c): left as it is, never written over. */
+const cardChangedDuringImport = (who: string) =>
+  `${who}'s card changed while the file was being imported, so it was left as it is. Import the file again to replace it.`;
+
 export interface ScoreImportOutcome {
   ok: boolean;
   written: number;
@@ -7758,11 +7762,35 @@ export async function importScores(
             : finished && before?.status !== "certified"
               ? "certified"
               : null;
-      await prisma.scorecard.upsert({
-        where: { stageId_playerId: { stageId, playerId: row.playerId } },
-        update: { strokes: json, ...(status ? { status, ...returnedBy } : {}) },
-        create: { eventId, stageId, playerId: row.playerId, strokes: json, ...(status ? { status, ...returnedBy } : {}) },
-      });
+      /**
+       * WRITTEN ONLY OVER THE CARD THE STATUS ABOVE WAS WORKED FROM (FA4c, 8 Dec 2026; QA gate on #1581). This was an
+       * upsert keyed on the player alone, so a card that moved after `stored` was read — an approval, a dispute, a
+       * player's save — had its strokes replaced and its status set from the STALE read: an approval landing in
+       * between came out "certified" again, its result taken off the board by a file nobody looked at twice. Now the
+       * update names the status and strokes read, a first card is a create the unique key refuses a second of, and a
+       * card that moved is left as it is and named in the import's problems.
+       */
+      const landed = before
+        ? (
+            await prisma.scorecard.updateMany({
+              where: { eventId, stageId, playerId: row.playerId, status: before.status, strokes: before.strokes },
+              data: { strokes: json, ...(status ? { status, ...returnedBy } : {}) },
+            })
+          ).count === 1
+        : await prisma.scorecard
+            .create({ data: { eventId, stageId, playerId: row.playerId, strokes: json, ...(status ? { status, ...returnedBy } : {}) } })
+            .then(
+              () => true,
+              (e: unknown) => {
+                // P2002: somebody made this card after the read. Anything else is not a race and is not swallowed.
+                if ((e as { code?: string })?.code === "P2002") return false;
+                throw e;
+              },
+            );
+      if (!landed) {
+        problems.push(cardChangedDuringImport(nameOf.get(row.playerId) ?? "A player"));
+        continue;
+      }
       if (isReturnedCard(strokes)) returned = true;
       written += 1;
       continue;
@@ -8188,6 +8216,8 @@ export async function certifyScorecard(stageId: string, playerId: string) {
 
 /** Said when a card changed between the committee's read and its approval (FA4b): an approval judges the card as seen. */
 const CARD_CHANGED_WHILE_APPROVING = "This card changed while you were approving it, so it was not approved. Look at it again.";
+/** Said when a card changed between the organizer's read and the reopen (FA4c): nothing is sent back. */
+const CARD_CHANGED_WHILE_REOPENING = "This card changed while you were reopening it, so nothing was changed. Look at it again.";
 
 /**
  * Someone says this card is wrong. Never silently approved afterwards.
@@ -8243,8 +8273,16 @@ export async function disputeScorecard(stageId: string, playerId: string): Promi
 /**
  * The committee's step, on one card. Staff only — this is the act that turns
  * strokes into a result.
+ *
+ * `shown` is the card as the committee's screen SHOWED it (FA4c, `ShownCard`): a card that changed between the page
+ * drawing and the press is not approved, and the refusal says the card as it is now. Omitted keeps FA4b's rule (the
+ * card as read at the press), for a caller that shows no card.
  */
-export async function approveScorecard(stageId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
+export async function approveScorecard(
+  stageId: string,
+  playerId: string,
+  shown?: ShownCard,
+): Promise<{ ok: boolean; error?: string; now?: ShownCard }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a card");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -8252,6 +8290,8 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
   if (!session) throw new Error("Not authenticated");
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
+  // A `"use server"` argument is anybody's payload: a `shown` that is not a card is refused, never read as "none".
+  if (shown !== undefined && !isShownCard(shown)) return { ok: false, error: "That card could not be read. Look at it again." };
 
   const card = await prisma.scorecard.findFirst({
     where: { eventId, stageId, playerId },
@@ -8260,6 +8300,21 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
   if (!card) throw new Error("There's no card to approve yet.");
   // Approved already: who signed it off stays on it (`reopenScorecard` keeps it for the same reason). Never re-stamped.
   if (isCardLocked(card.status)) return { ok: true };
+
+  /**
+   * APPROVED ONLY AS SHOWN (FA4c, 8 Dec 2026). FA4b closed the window between this read and the write; the window
+   * before it — the page drawn, a player saving or flagging, then the press — approved a card nobody had looked at.
+   * The screen's card is compared with the row: different strokes or a different status is refused with the card as
+   * it is now, and the screen keeps that as the card it has shown (`now`), so the next press approves what was said.
+   */
+  if (shown) {
+    const strokes = strokesAsShown(card.strokes);
+    const now = shownCard(strokes, card.status);
+    if (now.revision !== shown.revision || now.status !== shown.status) {
+      await refresh();
+      return { ok: false, error: changedSinceShownWords(strokes, card.status), now };
+    }
+  }
 
   /**
    * APPROVED ONLY AS READ (FA4b, 8 Dec 2026). The update was keyed on the id alone, so a dispute, new numbers or
@@ -8297,7 +8352,7 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
 export async function approveRound(stageId: string) {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a round");
-  if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"] };
+  if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"], changed: [] as { playerId: string; playerName: string }[] };
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   await assertEventStage(eventId, stageId);
@@ -8349,6 +8404,8 @@ export async function approveRound(stageId: string) {
   const ready = new Set(review.ready.map((c) => c.id));
   const { approved } = await approveJudgedCards({ judged: rows.filter((r) => ready.has(r.id)), by: session.email });
   let exceptions = review.exceptions;
+  /** Judged clean, changed before its approval was written, and STILL clean: left for another look and NAMED (FA4c). */
+  let changed: { playerId: string; playerName: string }[] = [];
   if (approved.length < review.ready.length) {
     // The ones that moved are judged again as they are NOW, and said where they are exceptions.
     const done = new Set(approved);
@@ -8356,7 +8413,10 @@ export async function approveRound(stageId: string) {
       where: { eventId, stageId, id: { in: review.ready.filter((c) => !done.has(c.id)).map((c) => c.id) } },
       select: { id: true, playerId: true, strokes: true, status: true },
     });
-    exceptions = [...exceptions, ...judge(moved).exceptions];
+    const again = judge(moved);
+    exceptions = [...exceptions, ...again.exceptions];
+    // Never silent: the count this press reports would otherwise leave them out of every number on the screen.
+    changed = again.ready.map((c) => ({ playerId: c.playerId, playerName: c.playerName }));
   }
   if (approved.length) {
     const n = approved.length;
@@ -8373,6 +8433,7 @@ export async function approveRound(stageId: string) {
     error: undefined,
     approved: approved.length,
     exceptions,
+    changed,
   };
 }
 
@@ -8392,11 +8453,21 @@ export async function reopenScorecard(stageId: string, playerId: string): Promis
 
   const card = await prisma.scorecard.findFirst({
     where: { eventId, stageId, playerId },
-    select: { id: true },
+    select: { id: true, status: true },
   });
   if (!card) throw new Error("There's no card to reopen.");
 
-  await prisma.scorecard.update({ where: { id: card.id }, data: { status: "entered" } });
+  /**
+   * REOPENED ONLY AS READ (FA4c, 8 Dec 2026; QA gate on #1581). The write was keyed on the id alone, so whatever the
+   * card had become between the read and the write was sent back to "entered" — a dispute raised in between erased
+   * without anyone seeing it. The write names the status read; a card that moved is left as it is and the organizer
+   * is told to look again.
+   */
+  const reopened = await prisma.scorecard.updateMany({ where: { id: card.id, status: card.status }, data: { status: "entered" } });
+  if (reopened.count !== 1) {
+    await refresh();
+    return { ok: false, error: CARD_CHANGED_WHILE_REOPENING };
+  }
   await logAudit(eventId, "card.reopen", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card reopened for correction`);
   await refresh();
   return { ok: true };
