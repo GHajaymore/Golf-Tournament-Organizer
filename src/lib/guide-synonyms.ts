@@ -56,13 +56,15 @@ export const SYNONYM_ROWS: readonly SynonymRow[] = [
   ...both("no show", "no-show", true),
   // The cut.
   ...both("qualify", "cut", true),
-  { said: "qualifier", means: "cut" },
+  // "qualifier" is NOT here: in UK, Irish, Australian, NZ and South African golf it is a round that counts for the handicap.
   // Flights.
   ...both("division", "flight", true),
   // Leaving the field. "scratch" the verb only: it never widens a search for withdrawals.
   { said: "pull out", means: "withdraw", equalRank: true },
   { said: "drop out", means: "withdraw", equalRank: true },
+  // The US / Canadian meaning ("scratch from the field"). In UK and Australian golf "scratch" is also a handicap; that reading ranks first (exact hits), this one below.
   { said: "scratch", means: "withdraw" },
+  { said: "wd", means: "withdraw" },
   // The tee sheet, by the other names clubs give it.
   { said: "pairings", means: "tee sheet" },
   { said: "start sheet", means: "tee sheet" },
@@ -72,14 +74,21 @@ export const SYNONYM_ROWS: readonly SynonymRow[] = [
   { said: "card play-off", means: "countback" },
   { said: "card playoff", means: "countback" },
   // The allowance.
-  { said: "percentage", means: "allowance" },
+  // A bare "percentage" is not here: it is as often a prize split.
   { said: "handicap %", means: "allowance" },
   // Knockouts.
   ...both("bracket", "knockout"),
   { said: "matchplay draw", means: "knockout" },
   { said: "match play draw", means: "knockout" },
+  // Money, scoring and carts, by the word a club uses.
+  { said: "sweepstake", means: "prizes" },
+  { said: "sweep", means: "prizes" },
+  { said: "buy-in", means: "entry fee" },
+  { said: "marker", means: "scorer" },
   // Derived from the club's own words (`golf-terms.ts`): league / society, medal / stroke play, outing / golf day.
   ...acrossCountries("community"),
   ...acrossCountries("strokeCompetition"),
   ...acrossCountries("outing"),
+  ...acrossCountries("cart"),
+  ...acrossCountries("carts"),
 ];

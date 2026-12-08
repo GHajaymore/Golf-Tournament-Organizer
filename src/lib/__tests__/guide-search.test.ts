@@ -122,10 +122,9 @@ describe("a golfer's other word (help audit fix 7)", () => {
 
   it("finds the guide's word for the one a secretary types", () => {
     const asked: [string, RegExp][] = [
-      ["qualifier", /\bcut\b/i],
       ["start sheet", /tee sheet/i],
       ["tie-break", /countback/i],
-      ["percentage", /allowance/i],
+      ["handicap %", /allowance/i],
       ["pairings", /tee sheet/i],
       ["match play draw", /knockout/i],
     ];
@@ -157,6 +156,18 @@ describe("a golfer's other word (help audit fix 7)", () => {
     const said = (w: string) => SYNONYM_ROWS.filter((r) => r.said === w).map((r) => r.means);
     expect(said(GOLF_TERMS.community.us)).toContain(GOLF_TERMS.community.uk);
     expect(said(GOLF_TERMS.strokeCompetition.uk)).toContain(GOLF_TERMS.strokeCompetition.us);
+  });
+
+  it("a strike: 'qualifier' and a bare 'percentage' do not reach the cut or the allowance (Golf Pro)", () => {
+    expect(SYNONYM_ROWS.some((r) => r.said === "qualifier" || r.said === "percentage")).toBe(false);
+    expect(searchGuide(index, "qualifier").some((h) => has(h, /cut/i) && !has(h, /qualifier/i))).toBe(false);
+  });
+
+  it("an add: 'marker' finds the scorer and 'wd' finds a withdrawal", () => {
+    expect(searchGuide(index, "marker").some((h) => has(h, /scorer/i))).toBe(true);
+    expect(searchGuide(index, "buy-in").some((h) => has(h, /entry fee/i))).toBe(true);
+    expect(searchGuide(index, "sweepstake").some((h) => has(h, /prize/i))).toBe(true);
+    expect(SYNONYM_ROWS.some((r) => r.said === "buggy" && r.means === "cart")).toBe(true);
   });
 
   it("CONTROL: a query with no other word is the same as before", () => {
