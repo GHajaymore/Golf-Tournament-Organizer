@@ -5042,3 +5042,96 @@ describe("matrix: skins with a pick-up", () => {
     expect(skinsOf(left, "B")).toBe(1);
   });
 });
+
+import { settle as settleUp } from "@/lib/domain/money";
+import { MONEY_MODES } from "@/lib/domain/money-mode";
+import { receivedBy, seesEveryonesMoney, type Handover } from "@/lib/domain/who-pays-whom";
+
+describe("matrix: who pays whom, the handovers settle the standing and each viewer receives only what is theirs", () => {
+  /**
+   * Golf money Phase 1, PR 2. Every field size from 2 to 9, every shape of nets a pot, a contest and a shared cost leave
+   * (one winner, two tied winners over uneven losers, everybody square, an alternating weekly game), then every money
+   * mode, casual or not, staff or not, and every viewer in the field and one outside it.
+   *
+   * Worked by a route the code does not take: the handovers are APPLIED to the nets one by one (the payer's figure rises,
+   * the payee's falls) and every figure must end at nought; the bound is the one `settle` keeps, at most the people who
+   * are not square less one (`domain/money.ts`, "within one of the minimum", never claimed optimal). Who may read whom is
+   * the ruling's table written out by hand (R9, R12): staff, a casual round's players and a Split group's players read
+   * everybody; a player of a club's default event or a kitty reads only their own figure, and no handover at all.
+   */
+  const shapes = (n: number): number[][] => {
+    const out: number[][] = [];
+    out.push([1000 * (n - 1), ...Array<number>(n - 1).fill(-1000)]);
+    if (n >= 3) {
+      const losers = Array.from({ length: n - 2 }, (_, i) => -(333 + 17 * i));
+      const won = -losers.reduce((a, b) => a + b, 0);
+      out.push([Math.ceil(won / 2), Math.floor(won / 2), ...losers]);
+    }
+    out.push(Array<number>(n).fill(0));
+    const alt = Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 700 + i : -(700 + i)));
+    alt[n - 1] -= alt.reduce((a, b) => a + b, 0);
+    out.push(alt);
+    return out;
+  };
+
+  for (let n = 2; n <= 9; n += 1) {
+    for (const [k, cents] of shapes(n).entries()) {
+      const nets = cents.map((c, i) => ({ playerId: `p${i}`, netCents: c }));
+
+      it(`${n} players, shape ${k}: applying every handover leaves everybody square, in no more than they need`, () => {
+        expect(cents.reduce((a, b) => a + b, 0), "the fixture's nets do not sum to nought").toBe(0);
+        const moves = settleUp(nets);
+        const left = new Map(nets.map((x) => [x.playerId, x.netCents]));
+        for (const t of moves) {
+          expect(Number.isInteger(t.cents) && t.cents > 0, "a handover is whole minor units above nought").toBe(true);
+          left.set(t.fromPlayerId, (left.get(t.fromPlayerId) ?? 0) + t.cents);
+          left.set(t.toPlayerId, (left.get(t.toPlayerId) ?? 0) - t.cents);
+        }
+        for (const [who, c] of left) expect(c, `${who} is not square after the list`).toBe(0);
+        expect(moves.length).toBeLessThanOrEqual(Math.max(0, cents.filter((c) => c !== 0).length - 1));
+      });
+
+      it(`${n} players, shape ${k}: every mode, casual or not, staff or not, receives what the ruling says`, () => {
+        const people = nets.map((x) => ({ ...x, name: `zz ${x.playerId}` }));
+        const handovers: Handover[] = settleUp(nets).map((t) => ({
+          fromKind: "player",
+          fromPlayerId: t.fromPlayerId,
+          fromName: `zz ${t.fromPlayerId}`,
+          toKind: "player",
+          toPlayerId: t.toPlayerId,
+          toName: `zz ${t.toPlayerId}`,
+          cents: t.cents,
+          mayMarkPaid: false,
+        }));
+        const paid = [{ fromPlayerId: "p1", toPlayerId: "p0", cents: 100 }];
+        const standing = people.filter((p) => p.netCents !== 0);
+        const full = { people, handovers, paid, rounds: [{ standing }], outingStanding: standing };
+        for (const mode of MONEY_MODES) {
+          for (const casual of [false, true]) {
+            for (const isStaff of [false, true]) {
+              const byHand = isStaff || casual || mode === "split";
+              const sees = seesEveryonesMoney({ isStaff, mode, casual });
+              expect(sees, `${mode} casual=${casual} staff=${isStaff}`).toBe(byHand);
+              for (const viewer of [...people.map((p) => p.playerId), ""]) {
+                const got = receivedBy(full, { playerId: viewer, seesEveryone: sees });
+                if (sees) {
+                  expect(got).toEqual(full);
+                  continue;
+                }
+                const named = new Set<string>();
+                for (const p of [...got.people, ...got.outingStanding, ...got.rounds.flatMap((r) => r.standing)]) named.add(p.playerId);
+                for (const t of got.handovers) named.add(t.fromPlayerId).add(t.toPlayerId);
+                named.delete(viewer);
+                expect([...named], `${mode} viewer ${viewer || "outside"} received somebody else`).toEqual([]);
+                expect(got.handovers, "a handover reached a player outside the book").toEqual([]);
+                const mine = people.find((p) => p.playerId === viewer);
+                expect(got.people, "the viewer's own figure did not survive").toEqual(mine ? [mine] : []);
+                expect(got.paid.every((s) => s.fromPlayerId === viewer || s.toPlayerId === viewer)).toBe(true);
+              }
+            }
+          }
+        }
+      });
+    }
+  }
+});
