@@ -21,9 +21,11 @@
  * the course's card share its par and get nothing; a set with a card of its own (`teeCard`) of a higher
  * par gets the difference.
  *
- * A NINE takes half of this (`nineHoleTee`), as it takes half the Course Rating: the app holds no
- * nine-hole ratings, and halving the rating and the par together is the Rules' approximation. A par-71
- * card gives 35.5 for either nine, and that is right (the Golf Pro's follow-up (a)).
+ * A NINE takes half of this (`nineHoleTee`). An eighteen-hole rating is halved with it, the Rules'
+ * approximation; a par-71 card gives 35.5 for either nine, and that is right (the Golf Pro's follow-up
+ * (a)). A NINE-hole rating (a nine-hole course's own 36.3) is not halved: the par is still halved back to
+ * the nine's 36, so this doubled figure never meets a nine-hole rating (Rule 6.1b; until 8 Dec 2026 it
+ * did, and a 20.6 played off -8 where the Rule gives 11).
  *
  * Required arguments throughout: a caller that could leave the card out would be the old defect.
  */

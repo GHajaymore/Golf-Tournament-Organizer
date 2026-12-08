@@ -12,7 +12,8 @@
  *   - `CourseCatalog.tees` (a JSON array per row), the directory the import copies from unchecked.
  * Each is judged twice: with no card (the tee's own par), and as the import will judge it — against
  * the par the round is scored from (`scoredCardPar`: the card's sum where a usable card exists, a
- * nine-hole card counted twice). A tee with no usable par is NOT JUDGED (the count review), not refused.
+ * nine-hole card judged at the par of the holes its rating is for, `parOfRatingsHoles`: 36 beside a nine's
+ * 36.3, 72 beside a doubled 72.6). A tee with no usable par is NOT JUDGED (the count review), not refused.
  *
  * Its CONTROLS: two hand-made tees in memory go through the same bucketing as the rows: 35.2 / 128 /
  * par 72 must be refused as nine against eighteen, and 61.9 / 120 / par 72 must be questioned. If

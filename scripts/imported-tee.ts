@@ -11,14 +11,15 @@
  * `src/lib/domain/__tests__/tee-rating-against-par.test.ts` call it.
  */
 import { ratingFigure, teeCheck, type TeeFigures, type TeeReason } from "../src/lib/domain/venue";
-import { scoredCardPar } from "../src/lib/domain/tee-par";
+import { scoredCardPar, teeCard } from "../src/lib/domain/tee-par";
+import { parOfRatingsHoles } from "../src/lib/domain/handicap";
 
 /** What the directory import does with one tee: what it saves, and the flag the tee list shows. */
 export interface ImportedTee {
   kind: "fits" | "questioned" | "refused" | "not-judged";
   /** The figures to store: as published, except a REFUSED tee's rating and slope, which are 0/0 (not rated). */
   save: { courseRating: number; slopeRating: number; par: number };
-  /** The par it was judged against: the par the round is scored from (`scoredCardPar`). */
+  /** The par it was judged against: the par the round is scored from (`scoredCardPar`), a nine-hole card's for the holes its rating is for. */
   judgedPar: number;
   /** The words on the tee list, or null when there is nothing to say. */
   flag: string | null;
@@ -47,7 +48,14 @@ export interface ImportedTee {
  */
 export function importedTee(tee: TeeFigures, card: { pars: readonly number[] } | null): ImportedTee {
   const published = { courseRating: tee.courseRating, slopeRating: tee.slopeRating, par: tee.par };
-  const judgedPar = scoredCardPar(card, { par: tee.par });
+  // `scoredCardPar` counts a nine-hole card twice (the par of an eighteen). Beside a nine-hole course's
+  // own rating (36.3) that doubled 72 would refuse a real figure and save it 0/0; so a nine-hole card's
+  // rating is judged against the par of the holes it is for (`parOfRatingsHoles`, the one answer
+  // `nineHoleTee` prices from): 36 beside 36.3, 72 beside a doubled 72.6. An eighteen-hole card, or none,
+  // is judged as it stands, so a nine's rating against an eighteen's par is still refused (S5).
+  const cardPar = scoredCardPar(card, { par: tee.par });
+  const nineHoleCard = teeCard(card?.pars, null)?.pars.length === 9;
+  const judgedPar = nineHoleCard ? parOfRatingsHoles(tee.courseRating, cardPar) : cardPar;
   const check = teeCheck({ ...tee, name: tee.name || "-", par: judgedPar });
   const refusals = check.reasons.slice(0, check.refusals.length).filter((r) => r !== "name");
   const parKnown = !refusals.includes("par");
