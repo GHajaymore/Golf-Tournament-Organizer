@@ -15,11 +15,16 @@ import { SHELL_ROOMS, shellBreaches, type BackFigure, type ShellFigures, type Sh
  * the phone's Menu, counts the links in the drawer, and presses the browser's Back with it open.
  *
  * WHAT IT CANNOT SEE: the other phases of an event (the fixture is one tournament in one state), a live
- * day's play-status row, and the 320 floor. Every ceiling is DESK-COUNTED until CI's first SHELL lines
+ * day's play-status row, and the 320 floor. BEFORE N2, N4 AND N7 OPEN THEIR GATES an "N0b" must add what
+ * is missing here: a live-day phase (the play-status row N7 moves), the count of elements carrying the Now's
+ * words (N2, N4) and the drawings of the event's progress at 1280 (N2); without them those slices have
+ * nothing to ratchet. Every ceiling is DESK-COUNTED until CI's first SHELL lines
  * confirm it. Runs on the `phone` project only; it makes its own contexts at the two widths.
  */
 
-test.skip(({}, info) => info.project.name !== "phone", "it sets its own two widths; one project runs it");
+test.beforeEach(({}, info) => {
+  test.skip(info.project.name !== "phone", "it sets its own two widths; one project runs it");
+});
 
 const STORAGE = join(process.cwd(), ".e2e", "organizer.json");
 const WIDTHS: { width: ShellWidth; height: number }[] = [
