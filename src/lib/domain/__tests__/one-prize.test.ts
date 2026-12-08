@@ -208,7 +208,52 @@ describe("the winner picker", () => {
       ["bea", true],
       ["cat", false],
     ]);
-    expect(p.holding).toEqual([{ id: "ann", name: "Ann Example", place: 1, holds: "Best gross" }]);
+    expect(p.holding).toEqual([
+      { id: "ann", name: "Ann Example", place: 1, placeText: "1", tied: false, holds: "Best gross" },
+    ]);
+  });
+
+  // FB5. Worked by hand: places 1, 1, 3 -> two level on 1st, so "T1", "T1", "3";
+  // the first free player is level, list order is entry order, so nobody is next in line.
+  it("a place the countback could not break: both T1, and nobody is next in line", () => {
+    const level = [
+      { id: "alder", name: "Alder Example", place: 1 },
+      { id: "birch", name: "Birch Example", place: 1 },
+      { id: "cedar", name: "Cedar Example", place: 3 },
+    ];
+    const p = pickerFor(level, prizes, "n", true);
+    expect(p.free.map((o) => [o.id, o.placeText, o.tied, o.suggested])).toEqual([
+      ["alder", "T1", true, false],
+      ["birch", "T1", true, false],
+      ["cedar", "3", false, false],
+    ]);
+  });
+
+  it("a three-way tie is T1 for all three and suggests nobody", () => {
+    const three = ["a", "b", "c", "d"].map((id, i) => ({ id, name: `Name ${id}`, place: i < 3 ? 1 : 4 }));
+    const p = pickerFor(three, prizes, "n", true);
+    expect(p.free.map((o) => o.placeText)).toEqual(["T1", "T1", "T1", "4"]);
+    expect(p.free.some((o) => o.suggested)).toBe(false);
+  });
+
+  it("level with a holder still counts as level: Ann holds gross, Bea and Ann share 1st, nobody is suggested", () => {
+    const shared = [
+      { id: "ann", name: "Ann Example", place: 1 },
+      { id: "bea", name: "Bea Example", place: 1 },
+      { id: "cat", name: "Cat Example", place: 3 },
+    ];
+    const p = pickerFor(shared, prizes, "n", true);
+    expect(p.holding.map((o) => o.placeText)).toEqual(["T1"]);
+    expect(p.free.map((o) => [o.id, o.suggested])).toEqual([["bea", false], ["cat", false]]);
+  });
+
+  // CONTROL: a countback that DOES separate them is 1, 2, 3 and keeps today's suggestion.
+  it("control: players the countback separated keep the order and the next in line", () => {
+    const p = pickerFor(field, prizes, "n", true);
+    expect(p.free.map((o) => [o.id, o.placeText, o.tied, o.suggested])).toEqual([
+      ["bea", "2", false, true],
+      ["cat", "3", false, false],
+    ]);
   });
 
   it("offers a skill prize, and the box off, in finishing order with nobody set aside", () => {
