@@ -23,6 +23,7 @@
 import { tableInClubWords, type GolfWords } from "./domain/golf-terms";
 import { LIFECYCLE_STEPPER_ON } from "./domain/lifecycle-track";
 import { LAUNCH_WORDS } from "./domain/launch-words";
+import { DAY_PARTS } from "./guide-day-parts";
 
 /**
  * THE LIFECYCLE STEPPER, IN THE GUIDE (B03) — said only once its switch is on, when it takes the place
@@ -523,7 +524,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       {
         kind: "list",
         items: [
-          `**One line for each of the club's OTHER tournaments**, the soonest first, saying its name, where it is (**Setting up**, **${LAUNCH_WORDS.phase}**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**) and the one thing it is waiting on you for: entries waiting for approval ([[Approve entries]]), strokes for a net round, a tee sheet, the next round's draw, a disputed result, the cards in so far (**Round 1 · 18 of 24 cards in**), a round with every card in that nobody has closed, results to make final, or prizes to award. The tournament you have open is not listed: its own job is in its heading and its status card, so no line sends you to the page you are on.`,
+          "**One line for each of the club's OTHER tournaments**, the soonest first, saying its name, where it is (**Setting up**, **Ready to publish**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**) and the one thing it is waiting on you for: entries waiting for approval ([[Approve entries]]), strokes for a net round, a tee sheet, the next round's draw, a disputed result, the cards in so far (**Round 1 · 18 of 24 cards in**), a round with every card in that nobody has closed, results to make final, or prizes to award. The tournament you have open is not listed: its own job is in its heading and its status card, so no line sends you to the page you are on.",
           "**A tournament that is only waiting is a quiet line with no button**, for example **Round 1 tees off Sat 12 Dec · nothing to do until then**. A tournament that is complete has no line, except for a week after you made its results final: **Results are ready · share them with the players**, with a button that opens it on its Share card.",
           `Each line with a job has one button that opens that tournament on the screen that does it, or, for **${LAUNCH_WORDS.act}** and **Make results final**, on its home with that question already open. When the dashboard would refuse the job, the line says why and its button goes where that is put right.`,
           "The buttons are for the club's Commissioner and Admins. Anyone else running a tournament sees the same lines without them.",
@@ -795,38 +796,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       },
     ],
   },
-  {
-    id: "owners",
-    part: "Part 13",
-    title: "For TourneyHQ's owners: the demo club",
-    blocks: [
-      {
-        kind: "p",
-        text: "This part is for the people who run TourneyHQ itself, not for a club. The **demo club** is an invented club with invented players that anybody can watch from the front door's **See a demo club's day**: a medal **playing now**, whose holes appear through the day by the club's own clock, and a finished championship with its event page and final report. Every page of it says **Demo club, invented players**.",
-      },
-      { kind: "where", text: "The owner console, /owner → Content → Demo club" },
-      {
-        kind: "tip",
-        text: "The owner console is in four tabs, each at its own address: **Overview** (the numbers), **Plans & pricing** (prices by region, the months billed for a year, limits, a club's plan, discount codes), **Accounts & launch** (the go-live switch and who registered interest) and **Content** (the demo club and the course catalogue). A price changes what every screen and every new checkout quotes at once, with no deploy; a club already paying keeps the price it signed up at.",
-      },
-      {
-        kind: "steps",
-        items: [
-          "Press [[Create the demo club]] and confirm. It takes a few seconds and builds the club, its course and both tournaments.",
-          "To start it again from nothing at any time, press [[Refresh the demo club]] and confirm. The club, its two boards and their addresses stay the same; every card is written again.",
-          "The card links to the demo's board, event page, clubhouse screen and finished report, and says how many holes are in today.",
-        ],
-      },
-      {
-        kind: "tip",
-        text: "The medal plays itself: groups go off from eight o'clock at the club, a hole every fourteen minutes, and it starts again early each morning. A visitor who opens a player's card can tap a score; the next replay puts the club's day back.",
-      },
-      {
-        kind: "warn",
-        text: "The demo club is left out of everything about real clubs: the console's counts, the deploy freeze, plan limits and billing, the check for a club of the same name, and every email, text and notification. It never messages anybody. Only a club marked as the demo is ever rebuilt; a real club with the same name is refused and left untouched.",
-      },
-    ],
-  },
+  ...DAY_PARTS,
 ];
 
 /** The guide in one club's golf — what the page, its search and the PDF draw. */
