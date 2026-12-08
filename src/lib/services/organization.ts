@@ -101,6 +101,9 @@ export async function organizationsForOrganizer(
           country: true,
           communityNoun: true,
           subscription: { select: { plan: true, planTermsApply: true } },
+          // For `emptyCopiesLast`, which decides the order with the writer.
+          createdAt: true,
+          _count: { select: { events: true } },
         },
       },
     },
@@ -108,7 +111,7 @@ export async function organizationsForOrganizer(
     // that would have been chosen silently.
     orderBy: [{ organization: { kind: "asc" } }, { createdAt: "asc" }],
   });
-  return rows.map((r) => ({
+  return emptyCopiesLast(rows).map((r) => ({
     id: r.organization.id,
     name: r.organization.name,
     kind: r.organization.kind,
@@ -237,14 +240,60 @@ async function organizationThisEventWouldJoin(
     if (chosen) return chosen.organizationId;
   }
 
-  const membership = await prisma.organizationMember.findFirst({
+  const memberships = await prisma.organizationMember.findMany({
     where: { userId, role: { in: ["owner", "admin"] } },
-    include: { organization: true },
+    select: {
+      organizationId: true,
+      organization: { select: { name: true, kind: true, createdAt: true, _count: { select: { events: true } } } },
+    },
     // Prefer a real club over the personal fallback, then oldest first so the
     // choice is stable rather than shifting as rows are added.
     orderBy: [{ organization: { kind: "asc" } }, { createdAt: "asc" }],
   });
-  return membership?.organizationId ?? null;
+  return emptyCopiesLast(memberships)[0]?.organizationId ?? null;
+}
+
+/**
+ * AN EMPTY COPY NEVER COMES FIRST (club name at sign-up, PR 1).
+ *
+ * Somebody whose club was named at sign-up asks to join the club already here under that name, and is let in as
+ * an Admin. They now run two clubs of one name: the one they joined and their own, which has no event. Ordered by
+ * kind and membership age alone, their own (the older seat) came first, so their first event would land in the
+ * empty copy, and the picker would offer it first under an identical name. That is the roster split in two that
+ * the namesake question exists to stop.
+ *
+ * So, among the clubs OF ONE KIND a person runs, one with no event steps behind another of the same name
+ * (`orgNamesLookLikeOne`) that has events or is older. Two clubs that both have events keep their order: both are
+ * in use, and the person picks. KIND STAYS THE FIRST KEY: a secretary whose club still carries their own name and
+ * who played a quick round first also owns a `personal` organization of that name WITH an event, and it must never
+ * step ahead of their club (QA gate 1 on #1562). Nothing else moves.
+ *
+ * ONE rule for every reader of the filing order, so they cannot name different clubs: the writer's fallback
+ * (`organizationThisEventWouldJoin`), the picker's list and its default (`organizationsForOrganizer`, and through it
+ * /new, /choose, the event switcher, the layout, `create-contexts.ts`, `createEventFromAnswers`, roster adds and
+ * club settings with no tournament open), and the setup checklist (`orgSetupFactsFor`).
+ */
+function emptyCopiesLast<
+  T extends { organization: { name: string; kind: string; createdAt?: Date; _count?: { events: number } } },
+>(rows: T[]): T[] {
+  const kind = (r: T) => r.organization.kind;
+  const events = (r: T) => r.organization._count?.events ?? 0;
+  const born = (r: T) => r.organization.createdAt?.getTime() ?? Number.NaN;
+  const yields = (r: T) =>
+    events(r) === 0 &&
+    rows.some(
+      (s) =>
+        s !== r &&
+        kind(s) === kind(r) &&
+        orgNamesLookLikeOne(s.organization.name, r.organization.name) &&
+        (events(s) > 0 || born(s) < born(r)),
+    );
+  // The rows arrive ordered by kind, so a kind's place is where its first row stands; only within it does a copy move.
+  const kindPlace = (r: T) => rows.findIndex((x) => kind(x) === kind(r));
+  return rows
+    .map((r, i) => ({ r, i, place: kindPlace(r), last: yields(r) ? 1 : 0 }))
+    .sort((a, b) => a.place - b.place || a.last - b.last || a.i - b.i)
+    .map((x) => x.r);
 }
 
 /**
@@ -324,17 +373,30 @@ export interface NamesakeOutfit {
  * called after the day they play. `org-name-match.ts` carries that reasoning;
  * this is the half that needs a database.
  *
- * FOUR WAYS IT STAYS QUIET, each of which is a false alarm avoided:
+ * FIVE RULES. Four ways it stays quiet, each of which is a false alarm avoided:
  *
  *   - no name typed: nothing is being named, so nothing can collide;
  *   - the organization they are about to use already HAS a real name — their
  *     club is not being renamed by this box, so a warning would be a lie
- *     (`wouldTakeThisName`, the same rule the write uses);
+ *     (`wouldTakeThisName`, the same rule the write uses) — EXCEPT the fifth
+ *     rule, below;
  *   - the only match is their OWN organization — that is not a duplicate,
  *     that is them typing their club's name again;
  *   - the match is somebody's `personal` tenant. Those are named after a
  *     person by sign-up, they are nobody's club, and "ask them to add you"
  *     is the wrong advice about a stranger's private workspace.
+ *
+ * THE FIFTH RULE: A CLUB NAMED BEFORE ITS FIRST EVENT IS STILL ASKED (Ajay's
+ * 7 Nov ruling, kept when the name moved to sign-up). Their own club, which they
+ * OWN, already carries the name typed and has no event yet: it is compared all
+ * the same, so "join, or mine is different" and "Ask them to add me" still
+ * reach a newcomer whose club shares a name. Narrowed, so it is never nonsense:
+ *
+ *   - only a club made BEFORE theirs is named: the first of two is never asked
+ *     to join the copy made after it (that club is told by `noteNamesake`);
+ *   - never a club they already hold a seat in: once an ask is approved, they
+ *     are not asked again about the club they joined;
+ *   - it ends at their first event, like the question it replaces.
  *
  * A SCAN, and knowingly. There is no normalized name column and no index for
  * one, so every club/society row is read and compared in memory. At this size
@@ -357,7 +419,12 @@ export async function clubNameClash(
   if (!user) return null;
 
   const target = await organizationThisEventWouldJoin(user.id, preferredOrganizationId);
-  if (target && !(await wouldTakeThisName(target, user.id, displayName, email))) return null;
+  let older: { than: Date; notJoinedBy: string } | undefined;
+  if (target && !(await wouldTakeThisName(target, user.id, displayName, email))) {
+    const born = await namedBeforeItsFirstEvent(target, user.id, wanted);
+    if (!born) return null;
+    older = { than: born, notJoinedBy: user.id };
+  }
 
   /**
    * WHERE THEY ARE, when anybody knows. A tenant created at sign-up has no
@@ -373,11 +440,29 @@ export async function clubNameClash(
       })
     : null;
 
-  return otherOrganizationNamed(wanted, target, {
-    city: mine?.city ?? "",
-    region: mine?.region ?? "",
-    country: mine?.country ?? "",
+  return otherOrganizationNamed(
+    wanted,
+    target,
+    {
+      city: mine?.city ?? "",
+      region: mine?.region ?? "",
+      country: mine?.country ?? "",
+    },
+    older,
+  );
+}
+
+/**
+ * The fifth rule's club (`clubNameClash`): when THEY OWN it, it already carries the name typed, and it has no event
+ * yet, when it was made; otherwise null. Made at sign-up with its name, so when it was made is when it was named.
+ */
+async function namedBeforeItsFirstEvent(organizationId: string, userId: string, wanted: string): Promise<Date | null> {
+  const org = await prisma.organization.findFirst({
+    where: { id: organizationId, members: { some: { userId, role: "owner" } } },
+    select: { name: true, createdAt: true, _count: { select: { events: true } } },
   });
+  if (!org || org._count.events > 0 || !orgNamesLookLikeOne(org.name, wanted)) return null;
+  return org.createdAt;
 }
 
 /** Town, or region/country when there is no town: what makes "which one?" answerable. The ONE spelling of it. */
@@ -456,6 +541,8 @@ export async function otherOrganizationNamed(
    * that somebody who signed up an hour ago has no town at all.
    */
   near: Whereabouts = { city: "", region: "", country: "" },
+  /** `clubNameClash`'s fifth rule only: clubs made before `than`, and none `notJoinedBy` already has a seat in. */
+  older?: { than: Date; notJoinedBy: string },
 ): Promise<NamesakeOutfit | null> {
   const wanted = name.trim();
   if (!wanted) return null;
@@ -466,6 +553,7 @@ export async function otherOrganizationNamed(
       // A real club's name only: nobody is asked to join the demo club (docs/claude/demo-club.md).
       isDemo: false,
       ...(exceptOrganizationId ? { id: { not: exceptOrganizationId } } : {}),
+      ...(older ? { createdAt: { lt: older.than }, members: { none: { userId: older.notJoinedBy } } } : {}),
     },
     select: {
       id: true, name: true, kind: true, communityNoun: true,
@@ -737,7 +825,7 @@ export async function orgSetupFactsFor(
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (!user) return null;
 
-  const membership = await prisma.organizationMember.findFirst({
+  const memberships = await prisma.organizationMember.findMany({
     where: { userId: user.id, role: { in: ["owner", "admin"] } },
     orderBy: [{ organization: { kind: "asc" } }, { createdAt: "asc" }],
     select: {
@@ -748,11 +836,14 @@ export async function orgSetupFactsFor(
           country: true,
           communityNoun: true,
           moneyMode: true,
+          createdAt: true,
           _count: { select: { roster: true, events: true, courses: true } },
         },
       },
     },
   });
+  // The club a new tournament would land in, by the writer's own order.
+  const membership = emptyCopiesLast(memberships)[0];
   if (!membership) return null;
 
   return factsFrom(membership.organization, displayName, email);
