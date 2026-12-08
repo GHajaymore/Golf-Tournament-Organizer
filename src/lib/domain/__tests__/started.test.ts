@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { startedTheRound, noReturnRefusal, holesEntered, withoutMark } from "../started";
+import { startedTheRound, holesEntered, withoutMark } from "../started";
 
 /**
  * "STARTED THE ROUND" = a hole entered OR marked NR (the Golf Pro's ruling
@@ -39,20 +39,9 @@ describe("startedTheRound", () => {
   });
 });
 
-describe("noReturnRefusal: which cards may be marked", () => {
-  it("no card, a blank card, an incomplete card not approved: allowed", () => {
-    expect(noReturnRefusal(null, 18)).toBeNull();
-    expect(noReturnRefusal({ status: "entered", strokes: BLANK }, 18)).toBeNull();
-    expect(noReturnRefusal({ status: "certified", strokes: NINE }, 18)).toBeNull();
-  });
-  it("an approved card is refused, in words", () => {
-    expect(noReturnRefusal({ status: "approved", strokes: NINE }, 18)).toMatch(/approved/);
-  });
-  it("a complete card is refused: it was returned", () => {
-    expect(noReturnRefusal({ status: "entered", strokes: FULL }, 18)).toMatch(/Every hole/);
-    expect(noReturnRefusal({ status: "entered", strokes: JSON.stringify(new Array(9).fill(4)) }, 9)).toMatch(/Every hole/);
-  });
+describe("holes entered", () => {
   it("holesEntered counts what is there", () => {
+    expect(holesEntered(FULL)).toBe(18);
     expect(holesEntered(NINE)).toBe(9);
     expect(holesEntered(BLANK)).toBe(0);
   });

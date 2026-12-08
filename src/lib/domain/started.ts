@@ -66,16 +66,3 @@ export function startedTheRound(card: StartCard | null | undefined): boolean {
   if (!card) return false;
   return anyHoleEntered(card.strokes) || markedNoReturn(card);
 }
-
-/**
- * Why a card may NOT be marked NR, in words, or null when it may (ruling 2):
- * a blank, missing or incomplete card that the committee has not approved.
- * An approved card is a result; a complete card is a returned card, which the
- * committee approves or disqualifies through the existing paths.
- */
-export function noReturnRefusal(card: { status: string; strokes: string } | null | undefined, holes: number): string | null {
-  if (!card) return null;
-  if (card.status === "approved") return "That card has been approved, so it was returned. Reopen it first if it is wrong.";
-  if (holesEntered(card.strokes) >= holes) return "Every hole of that card is entered, so it was returned. Approve it, or disqualify the player.";
-  return null;
-}
