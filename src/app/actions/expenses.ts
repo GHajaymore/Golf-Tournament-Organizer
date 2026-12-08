@@ -419,9 +419,9 @@ export async function addExpense(input: ExpenseInput): Promise<ExpenseResult> {
        * per account and nobody chooses another's.
        *
        * The screen shows a name rather than this: the service maps it back
-       * through the field. Rows written before this hold a name and still
-       * match on the name branch, which is the weaker check they were always
-       * relying on.
+       * through the field. Rows written before this hold a name, and since
+       * 8 Dec 2026 the server matches no name at all, so those are changed by
+       * staff only (a name is not an identity: see `updateExpense`).
        */
       createdBy: session.email || session.name,
       shares: { create: clean.shares },
@@ -457,7 +457,12 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
   // The shared rule, so the screen's Edit button and this check cannot
   // disagree — an offered button the server then refuses reads as a broken
   // app rather than as a rule.
-  if (!canChangeExpense(existing.createdBy, { name: session.name, email: session.email, isStaff })) {
+  //
+  // BY ROLE AND ACCOUNT, NEVER BY NAME (QA gate on #1580, 8 Dec). A line has no author id: `createdBy` holds the
+  // author's address (since Aug 2026), which is the account itself, and older rows hold a display name, which is
+  // whatever its owner typed — a player who took the author's name passed that match and could rewrite what somebody
+  // else is owed. So no name is passed: staff by their role, anybody else only on their own account's address.
+  if (!canChangeExpense(existing.createdBy, { email: session.email, isStaff })) {
     return { ok: false, error: "Only whoever entered this, or an organizer, can change it." };
   }
 
@@ -503,7 +508,8 @@ export async function removeExpense(expenseId: string): Promise<ExpenseResult> {
   });
   if (!existing) return { ok: false, error: "That expense isn't in this tournament." };
 
-  if (!canChangeExpense(existing.createdBy, { name: session.name, email: session.email, isStaff })) {
+  // By role and account, never by name: the same rule and the same reason as `updateExpense` above.
+  if (!canChangeExpense(existing.createdBy, { email: session.email, isStaff })) {
     return { ok: false, error: "Only whoever entered this, or an organizer, can remove it." };
   }
 
@@ -651,7 +657,7 @@ export async function recordSettlement(
   return { ok: true };
 }
 
-/** Undo a settlement recorded by mistake. Staff, or whoever recorded it. */
+/** Undo a settlement recorded by mistake. Staff, or either of the two people in it (by id, never by name). */
 export async function removeSettlement(settlementId: string): Promise<ExpenseResult> {
   const { session, isStaff, eventId } = await requireEventSession();
 
@@ -674,17 +680,18 @@ export async function removeSettlement(settlementId: string): Promise<ExpenseRes
   // Undo button reads, so the screen can never show a button the server
   // refuses. It shipped enforced here and askable nowhere, which is why
   // nothing offered it at all.
+  //
+  // BY ID AND ROLE, NEVER BY NAME (QA gate on #1580, 8 Dec). `recordedBy` is a label (`session.name || session.email`),
+  // and a display name is whatever its owner typed: a self-registered player who took the recorder's name passed the
+  // name match and could undo a handover between two other people. Nobody legitimate needs it: a player may only
+  // record a handover they are a party to (`recordSettlement` above), so a recorder who is not staff is always one of
+  // the two, found here by the player row the signed-in address holds; staff are found by their role.
   const me = isStaff ? null : await callerPlayer(eventId, session.email);
-  const allowed = canUndoSettlement(existing, {
-    name: session.name,
-    email: session.email,
-    isStaff,
-    playerId: me?.id,
-  });
+  const allowed = canUndoSettlement(existing, { isStaff, playerId: me?.id });
   if (!allowed) {
     return {
       ok: false,
-      error: "Only the two people involved, whoever recorded it, or an organizer, can undo it.",
+      error: "Only the two people involved, or an organizer, can undo it.",
     };
   }
 

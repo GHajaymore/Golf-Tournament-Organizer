@@ -203,9 +203,12 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
    * and is not in it — `rounds[].final` reads the cards, not the viewer.
    */
   //
-  // AND NO CONTEST STILL ONLY LEADING (R13, `contestMoneyIsFinal`): every card
-  // in does not make a closest to the pin final; the round being closed does.
-  // Until then "Everyone's square" would be a claim the contest can still move.
+  // AND NO CONTEST STILL ONLY LEADING (`contestMoneyIsFinal`). In a casual
+  // round every card in IS the close (Golf Product Lead, 8 Dec 2026), so a
+  // contest with a winner named is final with the cards; one with nobody named
+  // yet is not decided and holds nothing back. A tournament's contest waits for
+  // its round to be closed (R13). Until then "Everyone's square" would be a
+  // claim the contest can still move.
   const final =
     round.rounds.length > 0 && round.rounds.every((r) => r.final) && !book.contests.some((c) => c.decided && !c.final);
   return {

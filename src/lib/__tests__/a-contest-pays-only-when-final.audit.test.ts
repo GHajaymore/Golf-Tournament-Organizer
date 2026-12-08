@@ -278,15 +278,31 @@ describe("state 3, the CONTROL: the tournament is Completed, so both contests ar
 });
 
 /**
- * A CASUAL ROUND: three friends, one round, a $10 closest to the pin on the 3rd, Eve named. Every card is in, so by the cards
- * the round is over and its skins would be final; the contest is not, until the round is closed (R13: closed and a winner
- * named; the finding: `roundMoneyFor` holds a contest only until every card is in). Worked by hand: 3 x $10 = a $30 pot, Eve
- * +$20, Fay and Gus each pay her $10 (a casual round's players settle between themselves: nobody holds the stakes,
- * `stakesAreHeld`, money finding A1).
+ * A CASUAL ROUND (Golf Product Lead, 8 Dec 2026, "casual close"): a casual round has no Close control, so R13's "final when
+ * its round is closed" would leave its contest money hidden for ever. The ruling: in a casual round ONLY, a contest is final
+ * when every card is in AND a winner is named, with no press. Until then "Leading", no amount. (State 1 above is the
+ * tournament control: every card in, not closed, still nothing.)
+ *
+ * Three friends, one round. A $10 closest to the pin on the 3rd, Eve named; a $5 long drive on the 9th, nobody named yet.
+ * Worked by hand:
+ *   pin:   3 x $10 = a $30 pot to Eve: Eve +$20, Fay -$10, Gus -$10
+ *   drive: 3 x $5  = a $15 pot to Gus: Gus +$10, Eve -$5,  Fay -$5
+ *
+ *   step                                               Eve      Fay      Gus
+ *   1. Gus's card one hole short, Eve named on the pin  nothing (Leading; Fay's $15 still riding)
+ *   2. Gus's 18th entered, no press                     +20      -10      -10   (the drive has nobody named: no amount)
+ *   3. the host names Gus on the long drive             +15      -15      0
+ *
+ * A casual round's players settle between themselves: nobody holds the stakes (`stakesAreHeld`, money finding A1), so the
+ * figures above are the handovers as they stand, with no holder on the list ("Fay pays Eve $10").
  */
-describe("a casual round: every card in, the round not closed", () => {
+describe("a casual round: final with every card in and a winner named, no Close", () => {
   let casualId = "";
   let casualStage = "";
+  let gusCard = "";
+  let driveCasual = "";
+  const casualIds: Record<string, string> = {};
+  const positionOf = (cash: Awaited<ReturnType<typeof casualMoney>>, who: string) => cash.positions.find((p) => p.name === nameOf(who))?.text;
   beforeAll(async () => {
     const org = await prisma.organization.create({ data: { name: `${TAG} personal`, kind: "personal" } });
     casualId = (
@@ -314,28 +330,61 @@ describe("a casual round: every card in, the round not closed", () => {
         data: { eventId: casualId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross" },
       })
     ).id;
-    const three: string[] = [];
     for (const [i, who] of ["Eve", "Fay", "Gus"].entries()) {
       const p = await prisma.player.create({ data: { eventId: casualId, name: nameOf(who), email: at(who), seed: i + 1, status: "confirmed", handicap: 0 } });
-      await prisma.scorecard.create({ data: { eventId: casualId, stageId: casualStage, playerId: p.id, strokes: FULL, status: "approved" } });
-      three.push(p.id);
+      casualIds[who] = p.id;
+      // Gus is walking up the 18th: his card is one hole short.
+      const strokes = who === "Gus" ? JSON.stringify([...PARS.slice(0, 17), null]) : FULL;
+      const card = await prisma.scorecard.create({ data: { eventId: casualId, stageId: casualStage, playerId: p.id, strokes, status: "approved" } });
+      if (who === "Gus") gusCard = card.id;
     }
-    await contest(casualId, casualStage, "closest-pin", "Closest to the pin", 3, 1000, three, three[0]);
+    const three = Object.values(casualIds);
+    await contest(casualId, casualStage, "closest-pin", "Closest to the pin", 3, 1000, three, casualIds.Eve);
+    driveCasual = await contest(casualId, casualStage, "long-drive", "Long drive", 9, 500, three, "");
   });
 
-  it("FINDING contest-live-8dec: no handover and no amount beside anybody while the round is open", async () => {
+  it("1. a card one hole short, Eve named: no handover, no amount anywhere; Eve is Leading and Fay's stake is still riding", async () => {
     const cash = await casualMoney(casualId, at("Fay"));
     expect(cash.anyGame).toBe(true);
-    expect(cash.handovers, "the round's screen tells Fay to pay a contest the round has not closed").toEqual([]);
+    expect(cash.final).toBe(false);
+    expect(cash.handovers, "the round's screen tells Fay to pay a contest Gus can still beat").toEqual([]);
     for (const p of cash.positions) expect(p.text, p.name).not.toMatch(/\d/);
+    const book = await moneyFor(casualId, at("Fay"), { name: nameOf("Fay") });
+    const pin = book.contests.find((c) => c.name === "Closest to the pin")!;
+    expect(pin.decided).toBe(true);
+    expect(pin.final, "a casual contest is final before every card is in").toBe(false);
+    expect(pin.winners).toEqual([nameOf("Eve")]);
+    expect(pin.yourCents).toBe(0);
+    expect(book.transfers).toEqual([]);
+    // Exposure (`stakeFor`) still counts the pin's $10 and the drive's $5: a stake at risk, never a result.
+    expect((await roundMoneyFor(casualId, at("Fay"))).stake.cents).toBe(1500);
   });
 
-  it("CONTROL: once the round is closed, Fay and Gus each hand Eve $10 and Eve is +$20", async () => {
-    await prisma.stage.update({ where: { id: casualStage }, data: { closedAt: new Date() } });
+  it("2. Gus enters his 18th and nobody presses anything: Fay and Gus each hand Eve $10, Eve +$20; the unnamed drive pays nobody", async () => {
+    await prisma.scorecard.update({ where: { id: gusCard }, data: { strokes: FULL } });
     const cash = await casualMoney(casualId, at("Fay"));
-    expect(cash.final).toBe(true);
+    expect(cash.final, "every card is in and a winner named, so the casual contest is final with no Close").toBe(true);
     expect(cash.handovers.length).toBe(2);
     for (const h of cash.handovers) expect(h).toMatch(new RegExp(`pays ${nameOf("Eve")} \\D*10\\.00`));
-    expect(cash.positions.find((p) => p.name === nameOf("Eve"))?.text).toMatch(/^\+\D*20\.00$/);
+    expect(positionOf(cash, "Eve")).toMatch(/^\+\D*20\.00$/);
+    const book = await moneyFor(casualId, at("Fay"), { name: nameOf("Fay") });
+    expect(book.contests.find((c) => c.name === "Closest to the pin")?.yourCents).toBe(-1000);
+    const drive = book.contests.find((c) => c.id === driveCasual)!;
+    expect(drive.decided, "a tie nobody has named is not decided").toBe(false);
+    expect(drive.final).toBe(false);
+    expect(drive.yourCents).toBe(0);
+  });
+
+  it("3. the host names Gus on the long drive: that press is when its amount appears (Eve +$15, Fay -$15, Gus square)", async () => {
+    await prisma.contestEntry.updateMany({ where: { contestId: driveCasual, playerId: casualIds.Gus }, data: { won: true } });
+    const cash = await casualMoney(casualId, at("Fay"));
+    expect(cash.final).toBe(true);
+    expect(positionOf(cash, "Eve")).toMatch(/^\+\D*15\.00$/);
+    expect(positionOf(cash, "Fay")).toMatch(/^−\D*15\.00$/);
+    expect(positionOf(cash, "Gus")).toBe("square");
+    const book = await moneyFor(casualId, at("Gus"), { name: nameOf("Gus") });
+    expect(book.contests.find((c) => c.id === driveCasual)?.yourCents).toBe(1000);
+    // Nothing was recorded as settled by the app: the handover is a sentence, never a payment.
+    expect(await prisma.settlement.count({ where: { eventId: casualId } })).toBe(0);
   });
 });
