@@ -834,20 +834,26 @@ describe("who is offered the undo", () => {
  * `moneyFor`), so the button was hidden while the endpoint still said yes. Identity is the player row the signed-in
  * address holds, and the role.
  */
+/** A second person who calls himself "Organizer": a player of this event, a party to nothing. Made once. */
+async function ensureNamesake() {
+  if (userIds.namesake) return;
+  const u = await prisma.user.create({
+    data: { email: at("namesake"), name: "Organizer", password: "x", emailVerifiedAt: new Date() },
+  });
+  userIds.namesake = u.id;
+  player.namesake = (
+    await prisma.player.create({
+      data: { eventId, name: `${TAG} namesake`, email: at("namesake"), seed: 9, status: "confirmed" },
+    })
+  ).id;
+  await prisma.account.create({ data: { eventId, email: at("namesake"), name: "Organizer", role: "player" } });
+}
+
 describe("the undo is decided by id and role, never by a name", () => {
   let settlementId = "";
 
   beforeAll(async () => {
-    // A second person who calls himself "Organizer": a player of this event, a party to nothing.
-    const u = await prisma.user.create({
-      data: { email: at("namesake"), name: "Organizer", password: "x", emailVerifiedAt: new Date() },
-    });
-    userIds.namesake = u.id;
-    await prisma.player.create({
-      data: { eventId, name: `${TAG} namesake`, email: at("namesake"), seed: 9, status: "confirmed" },
-    });
-    await prisma.account.create({ data: { eventId, email: at("namesake"), name: "Organizer", role: "player" } });
-
+    await ensureNamesake();
     await signIn("organizer");
     const res = await recordSettlement(player.sam, player.rob, 4_321);
     expect(res.ok, res.error ?? "").toBe(true);
@@ -870,5 +876,49 @@ describe("the undo is decided by id and role, never by a name", () => {
     expect((await recordSettlement(player.sam, player.rob, 4_322)).ok).toBe(true);
     const again = await prisma.settlement.findFirst({ where: { eventId, cents: 4_322 }, select: { id: true } });
     expect((await removeSettlement(again!.id)).ok, "staff may undo any handover").toBe(true);
+  });
+});
+
+/**
+ * A SHARED COST IS CHANGED BY ITS AUTHOR'S ACCOUNT OR BY STAFF, NEVER BY A NAME (QA gate on #1580, 8 Dec).
+ *
+ * A line has no author id. `createdBy` holds the author's address since Aug 2026, and older rows hold a display
+ * name. The server matched the name too, so a player who signed up as "Organizer" could rewrite or delete a line
+ * the organizer entered under that name, moving what everybody else owes.
+ */
+describe("a shared cost is changed by role and account, never by a name", () => {
+  let legacyId = "";
+
+  beforeAll(async () => {
+    await ensureNamesake();
+    // A line written the old way: labelled with its author's display name.
+    legacyId = (
+      await prisma.expense.create({
+        data: { eventId, description: "ZZ legacy green fees", amountCents: 8_800, paidBy: player.dave, createdBy: "Organizer" },
+      })
+    ).id;
+  });
+
+  const input = { description: "ZZ legacy green fees, rewritten", amountCents: 1, paidBy: player.dave };
+
+  it("refuses a player who only shares the author's name, to change it or to remove it", async () => {
+    await signIn("namesake");
+    expect((await updateExpense(legacyId, input)).ok, "the namesake rewrote the organizer's line").toBe(false);
+    expect((await removeExpense(legacyId)).ok, "the namesake deleted the organizer's line").toBe(false);
+    const row = await prisma.expense.findUnique({ where: { id: legacyId }, select: { amountCents: true } });
+    expect(row?.amountCents, "the line is gone or rewritten").toBe(8_800);
+  });
+
+  it("CONTROL: the author's own account and staff may still change a line", async () => {
+    // The namesake's own line, entered through the action: written with his address, so it is his to change.
+    await signIn("namesake");
+    const own = await addExpense({ description: "ZZ namesake's taxi", amountCents: 2_400, paidBy: player.namesake });
+    expect(own.ok, own.error ?? "").toBe(true);
+    expect((await updateExpense(own.id!, { description: "ZZ namesake's taxi", amountCents: 2_500, paidBy: player.namesake })).ok, "his own line").toBe(true);
+    expect((await removeExpense(own.id!)).ok, "his own line").toBe(true);
+    // Staff by role, on the old-style line.
+    await signIn("organizer");
+    expect((await updateExpense(legacyId, input)).ok, "staff may change any line").toBe(true);
+    expect((await removeExpense(legacyId)).ok, "staff may remove any line").toBe(true);
   });
 });
