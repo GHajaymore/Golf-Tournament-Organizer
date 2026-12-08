@@ -70,6 +70,9 @@ function points(worked: Record<number, number>, holes = 18): number[] {
 
 type Player = { id: string; handicap: number; strokes: (number | null)[] };
 
+// The front nine played as a nine-hole round: its own index, 1-9 in the order of the eighteen's odd indexes.
+const NINE_SI = [4, 8, 9, 1, 6, 2, 7, 5, 3];
+
 /** The board's own path: `aggregateStroke` on the Modified Stableford table, exactly as `loadEventState` wires it. */
 function board(players: Player[], holes = 18) {
   const handicaps = new Map(players.map((p) => [p.id, p.handicap]));
@@ -84,8 +87,6 @@ function board(players: Player[], holes = 18) {
     },
   );
 }
-// The front nine played as a nine-hole round: its own index, 1-9 in the order of the eighteen's odd indexes.
-const NINE_SI = [4, 8, 9, 1, 6, 2, 7, 5, 3];
 
 /** Count back two players exactly as the leaderboard does: the round's card on the "stableford" basis, most wins. */
 function countback(a: Player, b: Player, method: NetCountbackMethod, holes = 18) {
@@ -110,7 +111,17 @@ const METHODS: NetCountbackMethod[] = [
  * `a` and `b` are scores against par; `pa` / `pb` the points worked by hand from the scale; `decided` the step that
  * parts them with each card's points over it, and who is ahead.
  */
-const LADDER = [
+type Rung = {
+  step: string;
+  a: Record<number, number>;
+  b: Record<number, number>;
+  pa: Record<number, number>;
+  pb: Record<number, number>;
+  total: number;
+  decided: { holes: number; a: number; b: number };
+  ahead: "a" | "b";
+};
+const LADDER: Rung[] = [
   {
     step: "the last nine",
     // A: birdie 1st (+2), bogey 18th (-1) = 1; last nine -1.  B: bogey 2nd (-1), birdie 10th (+2) = 1; last nine 2.
@@ -120,7 +131,7 @@ const LADDER = [
     pb: { 2: -1, 10: 2 },
     total: 1,
     decided: { holes: 9, a: -1, b: 2 },
-    ahead: "b" as const,
+    ahead: "b",
   },
   {
     step: "the last six",
@@ -132,7 +143,7 @@ const LADDER = [
     pb: { 11: -1 },
     total: -1,
     decided: { holes: 6, a: -3, b: 0 },
-    ahead: "b" as const,
+    ahead: "b",
   },
   {
     step: "the last three",
@@ -144,7 +155,7 @@ const LADDER = [
     pb: { 14: 2, 17: -1 },
     total: 1,
     decided: { holes: 3, a: 2, b: -1 },
-    ahead: "a" as const,
+    ahead: "a",
   },
   {
     step: "the last hole",
@@ -156,7 +167,7 @@ const LADDER = [
     pb: { 17: -1 },
     total: -1,
     decided: { holes: 1, a: -3, b: 0 },
-    ahead: "b" as const,
+    ahead: "b",
   },
 ];
 

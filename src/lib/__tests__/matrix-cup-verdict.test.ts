@@ -89,6 +89,11 @@ function byHand(a: number, b: number, left: number, win: number, holder: CupSide
   return { kind: "open", needA: win - a, needB: win - b };
 }
 
+const TEAMS: [{ id: string; name: string; players: [] }, { id: string; name: string; players: [] }] = [
+  { id: "zz-fu6-oaks", name: "zz Oaks", players: [] },
+  { id: "zz-fu6-pines", name: "zz Pines", players: [] },
+];
+
 describe("matrix: pointsToWin, odd and even totals", () => {
   it("is more than half of every point there is, in half points", () => {
     for (const [points, hand] of [[28, 14.5], [29, 15], [12, 6.5], [13, 7], [5, 3], [1, 1], [2, 1.5]] as const) {
@@ -155,11 +160,6 @@ describe("matrix: the team cup verdict at its boundaries", () => {
     expect(cells).toBe(2 * 2 * 2 * 3 * 2 * 5);
   });
 });
-
-const TEAMS: [{ id: string; name: string; players: [] }, { id: string; name: string; players: [] }] = [
-  { id: "zz-fu6-oaks", name: "zz Oaks", players: [] },
-  { id: "zz-fu6-pines", name: "zz Pines", players: [] },
-];
 
 describe("matrix: the cup's named boundaries, by hand", () => {
   it("28 matches: the holder keeps the cup on 14 with a match still out; the challenger needs 14½", () => {
