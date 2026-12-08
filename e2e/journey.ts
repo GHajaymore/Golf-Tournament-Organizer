@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Locator, Page, TestInfo } from "./coverage";
-import { JOURNEY_BUDGETS, type Counted, type Limits } from "./journey-budgets";
+import { JOURNEY_BUDGETS, ceilingOf, type Counted, type Limits } from "./journey-budgets";
 
 /**
  * A JOURNEY, COUNTED AS A PERSON WALKS IT (work plan row 0b; Ajay, 14 Nov: "simplify the things while
@@ -88,8 +88,9 @@ const BUDGETS_FILE = "e2e/journey-budgets.ts";
  * under it, seconds over theirs, or a journey with no ceiling at all. Empty when the journey is exactly
  * at its ceilings.
  */
-export function ceilingBreaches(f: JourneyFigures, ceiling: Limits | undefined = JOURNEY_BUDGETS[f.name]?.ceiling): string[] {
+export function ceilingBreaches(f: JourneyFigures, ceiling: Limits | null | undefined = ceilingOf(f.name, f.project)): string[] {
   const who = `${f.name} (${f.project})`;
+  if (ceiling === null) return [`${who}: UNMEASURED — no ceiling yet for this project in ${BUDGETS_FILE} (ceilingByProject). Write this run's figures there, with the run id and sha.`];
   if (!ceiling) return [`${who}: no ceiling in ${BUDGETS_FILE}. Write this run's figures there as the journey's ceiling.`];
   const found: string[] = [];
   for (const k of COUNTED) {
@@ -235,9 +236,11 @@ export function journey(page: Page, name: string) {
     async report(testInfo: TestInfo): Promise<JourneyFigures> {
       const f = figures(testInfo.project.name);
       const budget = JOURNEY_BUDGETS[name];
-      const line = `JOURNEY ${JSON.stringify({ ...f, ceiling: budget?.ceiling ?? null, target: budget?.target ?? null })}`;
+      // Per project where the journey has `ceilingByProject` (U0); a project not yet measured is said, not breached.
+      const held = ceilingOf(name, f.project);
+      const line = `JOURNEY ${JSON.stringify({ ...f, ceiling: held ?? null, target: budget?.target ?? null })}`;
       const lines = steps.map((s, i) => `JOURNEY-STEP ${name} ${i + 1}. at ${(s.at / 1000).toFixed(1)} s · ${s.screen || "(no page yet)"} — ${s.did}`);
-      const breaches = ceilingBreaches(f).map((b) => `JOURNEY-BREACH ${b}`);
+      const breaches = ceilingBreaches(f, held).map((b) => (held === null ? `JOURNEY-UNMEASURED ${b}` : `JOURNEY-BREACH ${b}`));
       console.log(line);
       for (const l of [...lines, ...breaches]) console.log(l);
       testInfo.annotations.push({ type: "journey", description: JSON.stringify(f) });

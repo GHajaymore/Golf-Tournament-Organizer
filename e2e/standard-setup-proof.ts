@@ -220,3 +220,53 @@ export function saturdayAfter(today: string): string {
   t.setUTCDate(t.getUTCDate() + ahead);
   return t.toISOString().slice(0, 10);
 }
+
+/**
+ * A FINDING AGAINST THE APP THAT THE PROOF KNOWS ABOUT, EXACTLY (QA gate 1 of #1577, condition C3). The check still runs on
+ * every run; it passes only when its problems are EXACTLY `says`, and prints `PROOF-CHECK <check> KNOWN`. Any other
+ * problem fails, and the check PASSING fails too ("fixed: remove the entry"), so the list can never outlive the fault.
+ * Never a quarantine and never a softened check. Only Q5 may be listed, and each entry carries a date at most 14 days
+ * ahead (`knownListProblems`).
+ */
+export type KnownFinding = { check: string; says: string; owner: string; plan: string; expires: string };
+
+export const STANDARD_SETUP_KNOWN: readonly KnownFinding[] = [
+  {
+    check: "Q5",
+    says: "no closing date for entries is set (Event.regDeadline is empty)",
+    owner: "the builder of the create's default closing date (a club day); placed at the TOP of the plan by the QA gate of #1577, 8 Dec 2026",
+    plan: "U-Q5",
+    expires: "2026-12-22",
+  },
+];
+
+/** Which checks may be listed: Q5 only (QA gate of #1577). Widening this is the QA Director's ruling, named beside it. */
+export const KNOWN_MAY_LIST: readonly string[] = ["Q5"];
+export const KNOWN_MAX_DAYS = 14;
+
+/** One check's verdict, with the known list applied: ok, KNOWN (exactly the listed words), or fail with what to say. */
+export function knownVerdict(check: string, problems: readonly string[], known: readonly KnownFinding[] = STANDARD_SETUP_KNOWN): { verdict: "ok" | "known" | "fail"; problems: string[] } {
+  const entry = known.find((k) => k.check === check);
+  if (!entry) return problems.length ? { verdict: "fail", problems: [...problems] } : { verdict: "ok", problems: [] };
+  if (problems.length === 1 && problems[0] === entry.says) return { verdict: "known", problems: [] };
+  if (problems.length === 0) return { verdict: "fail", problems: [`${check} passes now: the known finding ${entry.plan} is fixed; remove it from STANDARD_SETUP_KNOWN in e2e/standard-setup-proof.ts`] };
+  return { verdict: "fail", problems: [...problems] };
+}
+
+/** What is wrong with the known list on `today` (yyyy-mm-dd, compared as written). [] when sound. */
+export function knownListProblems(known: readonly KnownFinding[], today: string): string[] {
+  const out: string[] = [];
+  const [y, m, d] = today.split("-").map(Number);
+  const latest = new Date(Date.UTC(y, m - 1, d + KNOWN_MAX_DAYS)).toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  for (const k of known) {
+    if (!KNOWN_MAY_LIST.includes(k.check)) out.push(`${k.check} may not be listed as known: only ${KNOWN_MAY_LIST.join(", ")}`);
+    if (seen.has(k.check)) out.push(`${k.check} is listed twice`);
+    seen.add(k.check);
+    for (const field of ["says", "owner", "plan", "expires"] as const) if (!k[field]?.trim()) out.push(`${k.check} has no ${field}`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k.expires)) out.push(`${k.check}: expires "${k.expires}" is not a yyyy-mm-dd day`);
+    else if (k.expires < today) out.push(`${k.check}: expired on ${k.expires}; fix the app or look again with the QA Director, never extend it quietly`);
+    else if (k.expires > latest) out.push(`${k.check}: expires ${k.expires}, more than ${KNOWN_MAX_DAYS} days ahead`);
+  }
+  return out;
+}

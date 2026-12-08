@@ -2,17 +2,28 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ceilingBreaches, type JourneyFigures } from "../../../e2e/journey";
-import { JOURNEY_BUDGETS, STANDARD_SETUP_CLAIM_KEY, STANDARD_SETUP_CLAIM_PRESSES, STANDARD_SETUP_MEASURED, standardSetupClaim } from "../../../e2e/journey-budgets";
+import {
+  JOURNEY_BUDGETS,
+  STANDARD_SETUP_CLAIM_KEY,
+  STANDARD_SETUP_CLAIM_PRESSES,
+  STANDARD_SETUP_MEASURED,
+  ceilingOf,
+  standardSetupClaim,
+  standardSetupClaimWhy,
+} from "../../../e2e/journey-budgets";
 import {
   COMPETITION_TEE,
   INDIVIDUAL_STROKE_PLAY_ALLOWANCE,
   ROSTER,
   RULES_TABLE,
+  STANDARD_SETUP_KNOWN,
   TRAP_MEMBER,
   counterProblems,
   course1130,
   deadlineProblems,
   handicapProblems,
+  knownListProblems,
+  knownVerdict,
   playingByRule,
   playingRoundedTwice,
   readPlaysOff,
@@ -163,42 +174,107 @@ describe("the closing date and the second counter", () => {
   });
 });
 
-describe("one press more breaches the ceiling, and the claim waits for CI", () => {
-  const at = (name: string, extra: Partial<JourneyFigures> = {}): JourneyFigures => {
-    const c = JOURNEY_BUDGETS[name].ceiling;
-    return { name, project: "desktop", screens: c.screens!, visits: c.visits!, returns: c.returns!, presses: c.presses!, boxes: c.boxes!, chars: c.chars!, seconds: 0, route: [], ...extra };
-  };
+describe("per project: one press more breaches a measured ceiling; the ≤9 goal is the claim gate's", () => {
+  const KEYS = ["secretary-standard-setup@redesign", "secretary-standard-setup"];
+  const CI_PROJECTS = ["desktop", "phone", "small-phone"];
+  const limits = { presses: 12, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 };
+  const walked = (name: string, project: string, extra: Partial<JourneyFigures> = {}): JourneyFigures => ({ name, project, ...limits, seconds: 0, route: [], ...extra });
 
-  for (const key of ["secretary-standard-setup@redesign", "secretary-standard-setup"]) {
-    it(`${key}: exactly at the ceiling passes; one press more, or one screen more, fails`, () => {
+  for (const key of KEYS) {
+    it(`${key}: every CI project has its own ceiling, unmeasured until CI's first run writes it`, () => {
       const b = JOURNEY_BUDGETS[key];
-      expect(b, `${key} has no budget`).toBeDefined();
-      expect(ceilingBreaches(at(key))).toEqual([]);
-      const over = ceilingBreaches(at(key, { presses: b.ceiling.presses! + 1 }));
-      expect(over).toHaveLength(1);
-      expect(over[0]).toContain(`presses is ${b.ceiling.presses! + 1}, over its ceiling of ${b.ceiling.presses}`);
-      expect(ceilingBreaches(at(key, { screens: b.ceiling.screens! + 1 }))[0]).toContain("over its ceiling");
-      // And the ratchet holds downwards: a shorter walk must lower the ceiling in the same pull request.
-      expect(ceilingBreaches(at(key, { presses: b.ceiling.presses! - 1 }))[0]).toContain("under its ceiling");
-      expect(b.target.presses!).toBeLessThanOrEqual(b.ceiling.presses!);
+      expect(b?.ceilingByProject, `${key} has no per-project ceilings`).toBeDefined();
+      expect(Object.keys(b.ceilingByProject!).sort()).toEqual([...CI_PROJECTS].sort());
+      for (const p of CI_PROJECTS) {
+        const c = b.ceilingByProject![p];
+        // Either unmeasured (null) or a full set of counts: a ceiling that misses one lets it grow unseen.
+        if (c !== null) for (const k of ["presses", "screens", "visits", "returns", "boxes", "chars"] as const) expect(c[k], `${key} ${p} has no ${k}`).toEqual(expect.any(Number));
+      }
+      // While every project is unmeasured the claim is not measured, and once it says measured none may be null.
+      const unmeasured = CI_PROJECTS.filter((p) => b.ceilingByProject![p] === null);
+      if (STANDARD_SETUP_MEASURED) expect(unmeasured).toEqual([]);
+      expect(b.target.presses!).toBeLessThanOrEqual(5);
     });
   }
 
-  it("never lets the redesign's desk-counted ceiling sit above 10, nor its target above the GPL's 5", () => {
-    expect(JOURNEY_BUDGETS[STANDARD_SETUP_CLAIM_KEY].ceiling.presses!).toBeLessThanOrEqual(10);
-    expect(JOURNEY_BUDGETS[STANDARD_SETUP_CLAIM_KEY].target.presses!).toBeLessThanOrEqual(5);
+  it("a measured project is held both ways: at its ceiling passes, one press more or one screen more fails, one fewer says lower it", () => {
+    const budgets = { ...JOURNEY_BUDGETS, [STANDARD_SETUP_CLAIM_KEY]: { ...JOURNEY_BUDGETS[STANDARD_SETUP_CLAIM_KEY], ceilingByProject: { desktop: limits, phone: { ...limits, presses: 15 }, "small-phone": null } } };
+    const desk = ceilingOf(STANDARD_SETUP_CLAIM_KEY, "desktop", undefined, budgets);
+    const phone = ceilingOf(STANDARD_SETUP_CLAIM_KEY, "phone", undefined, budgets);
+    expect(desk?.presses).toBe(12);
+    expect(phone?.presses).toBe(15);
+    expect(ceilingBreaches(walked(STANDARD_SETUP_CLAIM_KEY, "desktop"), desk)).toEqual([]);
+    const over = ceilingBreaches(walked(STANDARD_SETUP_CLAIM_KEY, "desktop", { presses: 13 }), desk);
+    expect(over).toHaveLength(1);
+    expect(over[0]).toContain("presses is 13, over its ceiling of 12");
+    expect(ceilingBreaches(walked(STANDARD_SETUP_CLAIM_KEY, "desktop", { screens: 6 }), desk)[0]).toContain("over its ceiling");
+    expect(ceilingBreaches(walked(STANDARD_SETUP_CLAIM_KEY, "desktop", { presses: 11 }), desk)[0]).toContain("under its ceiling");
+    // The phone's 15 is its own: the desk's 12 on a phone would breach under it, never pass by an average.
+    expect(ceilingBreaches(walked(STANDARD_SETUP_CLAIM_KEY, "phone"), phone)[0]).toContain("presses is 12, under its ceiling of 15");
+    // Unmeasured is said as such, and another engine is its own key (WebKit shares Chromium's project names).
+    expect(ceilingOf(STANDARD_SETUP_CLAIM_KEY, "small-phone", undefined, budgets)).toBeNull();
+    expect(ceilingOf(STANDARD_SETUP_CLAIM_KEY, "desktop", "webkit", budgets)).toBeNull();
+    expect(ceilingOf(STANDARD_SETUP_CLAIM_KEY, "desktop", "chromium", budgets)?.presses).toBe(12);
+    expect(ceilingBreaches(walked(STANDARD_SETUP_CLAIM_KEY, "small-phone"), null)[0]).toContain("UNMEASURED");
+    // A journey without per-project ceilings is held to its one ceiling, as before.
+    expect(ceilingOf("player-member", "phone")).toEqual(JOURNEY_BUDGETS["player-member"].ceiling);
   });
 
-  it("makes no claim from a desk count, and none over the cap of 9", () => {
+  it("the claim is the MOST presses of any project, and only when measured, at most 9, with no known finding open", () => {
     expect(STANDARD_SETUP_CLAIM_PRESSES).toBe(9);
     expect(STANDARD_SETUP_MEASURED).toBe(false);
     expect(standardSetupClaim()).toBeNull();
-    const at8 = { ...JOURNEY_BUDGETS, [STANDARD_SETUP_CLAIM_KEY]: { ...JOURNEY_BUDGETS[STANDARD_SETUP_CLAIM_KEY], ceiling: { presses: 8 } } };
-    expect(standardSetupClaim(at8, true)).toBe(8);
-    expect(standardSetupClaim(at8, false)).toBeNull();
-    const at10 = { ...JOURNEY_BUDGETS, [STANDARD_SETUP_CLAIM_KEY]: { ...JOURNEY_BUDGETS[STANDARD_SETUP_CLAIM_KEY], ceiling: { presses: 10 } } };
-    expect(standardSetupClaim(at10, true)).toBeNull();
-    expect(standardSetupClaim({ ...at10, [STANDARD_SETUP_CLAIM_KEY]: { ...at10[STANDARD_SETUP_CLAIM_KEY], ceiling: { presses: 9 } } }, true)).toBe(9);
+    expect(standardSetupClaimWhy().why).toContain("not measured on CI yet");
+    const withCeilings = (desk: number, phone: number, small: number | null) => ({
+      ...JOURNEY_BUDGETS,
+      [STANDARD_SETUP_CLAIM_KEY]: { ...JOURNEY_BUDGETS[STANDARD_SETUP_CLAIM_KEY], ceilingByProject: { desktop: { ...limits, presses: desk }, phone: { ...limits, presses: phone }, "small-phone": small === null ? null : { ...limits, presses: small } } },
+    });
+    expect(standardSetupClaim(withCeilings(8, 9, 9), true, [])).toBe(9);
+    expect(standardSetupClaim(withCeilings(7, 8, 8), true, [])).toBe(8);
+    expect(standardSetupClaim(withCeilings(7, 8, 8), false, [])).toBeNull();
+    expect(standardSetupClaim(withCeilings(7, 8, null), true, [])).toBeNull();
+    // A desk at 8 and a phone at 10 is not "under 10".
+    expect(standardSetupClaimWhy(withCeilings(8, 10, 10), true, []).why).toBe("10 > 9");
+    // Today's desk figures (12 and 15) are no claim, whatever else holds.
+    expect(standardSetupClaim(withCeilings(12, 15, 15), true, [])).toBeNull();
+    // An open known finding holds the claim back even at 8.
+    expect(standardSetupClaim(withCeilings(7, 8, 8), true, STANDARD_SETUP_KNOWN)).toBeNull();
+  });
+});
+
+describe("a known finding passes only on its exact words, and expires", () => {
+  const Q5 = STANDARD_SETUP_KNOWN[0];
+
+  it("lists Q5 only, with an owner, a plan and a date at most 14 days ahead", () => {
+    expect(STANDARD_SETUP_KNOWN.map((k) => k.check)).toEqual(["Q5"]);
+    expect(Q5.says).toBe("no closing date for entries is set (Event.regDeadline is empty)");
+    // The words are exactly what the check says on the app as it is (a mismatch would fail on CI, not pass).
+    expect(deadlineProblems("", "2026-12-12")).toEqual([Q5.says]);
+    // Today's day as written, yyyy-mm-dd, compared as text: the list is judged on the day the suite runs.
+    const today = new Date().toISOString().slice(0, 10);
+    expect(knownListProblems(STANDARD_SETUP_KNOWN, today), "the known list is unsound today: fix the app or look again with the QA Director").toEqual([]);
+  });
+
+  it("refuses a second check, an expired entry, one too far ahead, and a missing owner", () => {
+    expect(knownListProblems([{ ...Q5, check: "Q1" }], "2026-12-08")[0]).toContain("Q1 may not be listed as known");
+    expect(knownListProblems([Q5, Q5], "2026-12-08")).toContain("Q5 is listed twice");
+    expect(knownListProblems([{ ...Q5, expires: "2026-12-07" }], "2026-12-08")[0]).toContain("expired on 2026-12-07");
+    expect(knownListProblems([{ ...Q5, expires: "2026-12-23" }], "2026-12-08")[0]).toContain("more than 14 days ahead");
+    expect(knownListProblems([{ ...Q5, expires: "2026-12-22" }], "2026-12-08")).toEqual([]);
+    expect(knownListProblems([{ ...Q5, owner: " " }], "2026-12-08")).toEqual(["Q5 has no owner"]);
+  });
+
+  it("passes the exact words as KNOWN, fails any other problem, and fails once the check passes while still listed", () => {
+    expect(knownVerdict("Q5", [Q5.says])).toEqual({ verdict: "known", problems: [] });
+    expect(knownVerdict("Q5", ["entries close on 2026-12-13, after Round 1 is played on 2026-12-12"]).verdict).toBe("fail");
+    expect(knownVerdict("Q5", [Q5.says, "Entries does not show the closing date"]).verdict).toBe("fail");
+    const fixed = knownVerdict("Q5", []);
+    expect(fixed.verdict).toBe("fail");
+    expect(fixed.problems[0]).toContain("Q5 passes now: the known finding U-Q5 is fixed; remove it");
+    // A check not on the list is plain: ok when clean, fail on any problem.
+    expect(knownVerdict("Q1", [])).toEqual({ verdict: "ok", problems: [] });
+    expect(knownVerdict("Q1", [Q5.says]).verdict).toBe("fail");
+    expect(knownVerdict("Q5", [], [])).toEqual({ verdict: "ok", problems: [] });
   });
 });
 
@@ -206,7 +282,7 @@ describe("the spec is wired to judge, to be watched, and to run everywhere", () 
   const spec = readSource(SPEC);
 
   it("calls every check on the event it made, and both journeys by their literal names", () => {
-    for (const call of ["sheetProblems(", "handicapProblems(", "deadlineProblems(", "counterProblems(", "ceilingBreaches(", "INDIVIDUAL_STROKE_PLAY_ALLOWANCE"]) {
+    for (const call of ["sheetProblems(", "handicapProblems(", "deadlineProblems(", "counterProblems(", "ceilingBreaches(", "ceilingOf(", "knownVerdict(", "standardSetupClaimWhy(", "PROOF-CLAIM", "Ninth Entrant", "INDIVIDUAL_STROKE_PLAY_ALLOWANCE"]) {
       expect(spec, `the spec no longer calls ${call}`).toContain(call);
     }
     expect(spec).toContain('journey(page, "secretary-standard-setup")');
@@ -221,11 +297,18 @@ describe("the spec is wired to judge, to be watched, and to run everywhere", () 
     expect(quarantine.entries.map((e) => e.spec)).not.toContain(SPEC);
   });
 
-  it("runs on WebKit (desktop and iPhone) in its own step, and keeps its trace and video red or green", () => {
+  it("runs on WebKit in a round's iPhone layer (never on verify's critical path), and keeps its trace and video red or green", () => {
     const ci = strip(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+    // QA gate of #1577, C5: the PR's WebKit job is on verify's critical path; its minutes stay its own.
     const door = ci.slice(ci.indexOf("\n  e2e-webkit-door:"), ci.indexOf("\n  verify:"));
-    expect(door).toContain(`npx playwright test --project=desktop --project=phone ${SPEC}`);
-    expect(door).toMatch(/name: standard-setup-proof-webkit\s+path: test-results\/standard-setup-under-ten-\*/);
+    expect(door).not.toContain(SPEC);
+    expect(door).toMatch(/timeout-minutes:\s*15\b/);
+    // WebKit: the iPhone layer runs the whole suite on WebKit, in a change's round and every night.
+    for (const schedule of ["pr", "nightly"] as const) {
+      const iphone = (layersFor(1, { schedule }) as { key: string; specs: string[]; env?: Record<string, string> }[]).find((l) => l.key === "iphone");
+      expect(iphone?.env?.E2E_ENGINE, `${schedule}: no WebKit iPhone layer`).toBe("webkit");
+      expect(iphone?.specs, `${schedule}: the iPhone layer no longer runs the whole suite`).toEqual([]);
+    }
     const shards = ci.slice(ci.indexOf("\n  e2e:"), ci.indexOf("\n  e2e-cover:"));
     expect(shards).toContain("name: standard-setup-proof-${{ matrix.project }}-${{ matrix.shard }}of${{ matrix.shards }}");
     // Uploaded on a green run too: `!cancelled()`, never `failure()`.

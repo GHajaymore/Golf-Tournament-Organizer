@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { journey, projectTag, ceilingBreaches, READ_MS, type Journey, type JourneyFigures } from "./journey";
+import { ceilingOf, standardSetupClaimWhy } from "./journey-budgets";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, type Club } from "./rounds-fixture";
 import { expectLaunched } from "./end-early";
 import { clubToday } from "../src/lib/domain/club-clock";
@@ -25,6 +26,7 @@ import {
   counterProblems,
   deadlineProblems,
   handicapProblems,
+  knownVerdict,
   playingByRule,
   readPlaysOff,
   saturdayAfter,
@@ -71,23 +73,33 @@ import {
  *   Q6  the 10.5 member scores hole 1 (5 on a par 4 at stroke index 7), confirmed by the database
  *   Q7  the board shows it: net level par through 1 (PH 11 receives a stroke on SI 7)
  *   Q8  the locks hold after publish (details and rounds drawn shut with their reason in words; the tees shut once a
- *       card is in), and the control: the tee sheet still moves
+ *       card is in); the control: the tee sheet still moves, pressed and seen on a fresh load; and a NINTH PLAYER, added
+ *       where the secretary would add one, is answered where the press was: refused in words with the field still eight,
+ *       or taken as a late entry (a stroke medal's window) with the published sheet untouched
  *   Q9  nothing threw on any page, and nothing was refused (no alert) in the counted stretch
- * A low count on a wrong event FAILS.
+ * A low count on a wrong event FAILS. A finding the proof already knows (`STANDARD_SETUP_KNOWN`: today Q5, the closing
+ * date the create leaves empty) passes only on EXACTLY its listed words, prints `PROOF-CHECK Q5 KNOWN`, fails on anything
+ * else, fails when it is fixed and still listed, and the list expires (QA gate of #1577, C3).
  *
- * THE RATCHET: `journey-budgets.ts`, both ways (over fails; under fails, lower it in the same PR); the claim is read only
- * through `standardSetupClaim()` there, capped at `STANDARD_SETUP_CLAIM_PRESSES` (9). Zero retries; never quarantined
- * (`standard-setup-proof.test.ts` refuses it in `e2e/quarantine.json`). Trace and video are on for this spec, and CI keeps
- * them on success as well as failure (`standard-setup-proof-*` artifacts), so the walk can be watched.
+ * THE RATCHET (QA gate of #1577, C1 and C2): per project, `ceilingOf(...)` in `journey-budgets.ts`. A project CI has
+ * measured is held both ways (over fails; under fails, lower it in the same PR). A project not yet measured prints
+ * `PROOF-COUNT unmeasured … write {…}` with the figures to write there, and is held to nothing until they are. The
+ * "under 10" goal is the CLAIM GATE's (`standardSetupClaimWhy`, printed as `PROOF-CLAIM` on every run: the most presses
+ * of any project, at most `STANDARD_SETUP_CLAIM_PRESSES` = 9, measured, and no known finding open), never a ceiling below
+ * the journey as it is. Zero retries; never quarantined (`standard-setup-proof.test.ts` refuses it in
+ * `e2e/quarantine.json`). Trace and video are on for this spec, and CI keeps them on success as well as failure
+ * (`standard-setup-proof-*` artifacts), so the walk can be watched.
  *
- * WHERE IT RUNS: every project of the PR shards (desktop, phone, 320), WebKit desktop and iPhone (the WebKit job), and the
- * every-zone layers of a round (`@far-zone` and the six places abroad, `scripts/qa/layers.mjs`). No skip by project: the
- * claim is "on any screen", and a figure that differs between projects is a finding, not an average.
+ * WHERE IT RUNS: every project of the PR shards (desktop, phone, 320 px); WebKit in a round's and the nightly's iPhone
+ * layer (the whole suite on WebKit), not in the PR's WebKit job, whose minutes are on `verify`'s critical path (QA gate
+ * of #1577, C5); and the every-zone layers of a round (`@far-zone` and the six places abroad, `scripts/qa/layers.mjs`).
+ * No skip by project: the claim is "on any screen", and a figure that differs between projects is a finding, not an
+ * average. Another engine is its own ratchet key (`webkit-phone`).
  *
  * WHERE IT DEPARTS FROM THE PLAN, said: (1) the tees are PRESSED once, on Event (the GPL's press list of 10, and GP-2: the
  * tees are a Rules question the organizer answers; the app leaves them unchosen at the create), so Q2 asserts the chosen
- * tee rather than "nothing was pressed"; (2) Q8 does not assert that a ninth player is refused: a stroke medal takes a
- * late entry after launch by its own rule (the field's late-entry window), which is the Committee's to allow.
+ * tee rather than "nothing was pressed"; (2) Q8 accepts either answer to the ninth player (refused in words, or the late
+ * entry with the sheet untouched): a stroke medal takes a late entry after launch by its own rule, the Committee's.
  *
  * Fixtures: `zz-std10-<projectTag>` (the screens as they are) and `zz-std10r-<projectTag>` (the redesign), invented names,
  * `@example.invalid`, deleted in a `finally`; never an event holding real people. Memory: the secretary's context and at
@@ -190,7 +202,14 @@ function tallied(walk: Journey) {
       await walk.type(l, text, what);
       t.type += 1;
     },
+    /**
+     * A date: the tap on the box that opens its picker is a PRESS (plan §1; QA gate of #1577, C4), counted and seen by the
+     * browser's counter; the day chosen is a BOX. So one pick is one press and one box.
+     */
     async pick(l: Locator, fill: (l: Locator) => Promise<void>, what: string) {
+      await walk.press(l, `${what}'s box (it opens the date picker)`);
+      t.press += 1;
+      said.push(`pressed ${what}'s box (it opens the date picker)`);
       await walk.pick(l, fill, what);
       t.pick += 1;
     },
@@ -470,15 +489,21 @@ async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: 
 
 /* ------------------------------------------------------------------ the evidence */
 
-/** One quality check: a `PROOF-CHECK` line, and a soft expectation, so every check reports and any one red fails the test. */
+/**
+ * One quality check: a `PROOF-CHECK` line, and a soft expectation, so every check reports and any one red fails the test.
+ * A check on the known list (`STANDARD_SETUP_KNOWN`) passes only on EXACTLY its listed words (`PROOF-CHECK Qn KNOWN`);
+ * any other problem fails, and so does the check passing while it is still listed.
+ */
 async function check(q: string, what: string, run: () => Promise<string[]>) {
-  let problems: string[];
+  let found: string[];
   try {
-    problems = await run();
+    found = await run();
   } catch (e) {
-    problems = [`the check could not finish: ${String(e).split("\n")[0]}`];
+    found = [`the check could not finish: ${String(e).split("\n")[0]}`];
   }
-  console.log(`PROOF-CHECK ${q} ${problems.length ? "FAIL" : "ok"} ${what}${problems.length ? ` — ${problems.join(" · ")}` : ""}`);
+  const { verdict, problems } = knownVerdict(q, found);
+  const said = verdict === "known" ? `KNOWN ${what} — ${found.join(" · ")}` : `${verdict === "ok" ? "ok" : "FAIL"} ${what}${problems.length ? ` — ${problems.join(" · ")}` : ""}`;
+  console.log(`PROOF-CHECK ${q} ${said}`);
   expect.soft(problems, `${q} (${what}):\n${problems.join("\n")}`).toEqual([]);
 }
 
@@ -557,8 +582,20 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
 
     const f = await walk.report(testInfo);
     await evidence(testInfo, f, w, browserSaw);
-    const breaches = ceilingBreaches(f);
-    expect.soft(breaches, breaches.join("\n")).toEqual([]);
+    // THE RATCHET, per project (QA gate of #1577, C1): held both ways once CI has measured this project; until then the
+    // figures are printed to be written into `ceilingByProject`, and nothing is held. The ≤9 goal is the claim gate's.
+    const held = ceilingOf(f.name, testInfo.project.name);
+    const projectKey = `${process.env.E2E_ENGINE && process.env.E2E_ENGINE !== "chromium" ? `${process.env.E2E_ENGINE}-` : ""}${testInfo.project.name}`;
+    if (held) {
+      const breaches = ceilingBreaches(f, held);
+      console.log(`PROOF-COUNT ${breaches.length ? "FAIL" : "ok"} ${f.name} (${projectKey}): ${f.presses} presses against a ceiling of ${held.presses}`);
+      expect.soft(breaches, breaches.join("\n")).toEqual([]);
+    } else {
+      const figures = { presses: f.presses, screens: f.screens, visits: f.visits, returns: f.returns, boxes: f.boxes, chars: f.chars };
+      console.log(`PROOF-COUNT unmeasured ${f.name} (${projectKey}): write ${JSON.stringify(figures)} into ceilingByProject["${projectKey}"] in e2e/journey-budgets.ts, with this run's id and sha`);
+    }
+    const claim = standardSetupClaimWhy();
+    console.log(claim.presses === null ? `PROOF-CLAIM not yet: ${claim.why}` : `PROOF-CLAIM ${claim.why}`);
     const disagree = counterProblems(w.t, browserSaw);
     console.log(`PROOF-COUNTER ${disagree.length ? "FAIL" : "ok"} walk ${JSON.stringify(w.t)} · browser ${JSON.stringify({ clicks: browserSaw.clicks, selects: browserSaw.selects, enters: browserSaw.enters })}`);
     expect.soft(disagree, `the two counters disagree:\n${disagree.join("\n")}`).toEqual([]);
@@ -615,7 +652,8 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       if (!round) return ["the tournament has no round"];
       if (!(round.format === "Stroke Play" && round.scoringBasis === "net") && !/stableford/i.test(round.format)) out.push(`Round 1 is ${round.format}, ${round.scoringBasis}: not a net medal`);
       if (round.holes !== 18) out.push(`Round 1 is ${round.holes} holes`);
-      if (round.handicapAllowance !== 0) out.push(`an override of ${round.handicapAllowance}% is stored`);
+      // 0 is "the format's own" (the schema's default); a stored 95 is the same allowance written out. Anything else is an override.
+      if (round.handicapAllowance !== 0 && round.handicapAllowance !== INDIVIDUAL_STROKE_PLAY_ALLOWANCE) out.push(`an override of ${round.handicapAllowance}% is stored`);
       const inForce = round.handicapAllowance > 0 ? round.handicapAllowance : recommendedAllowance(round.format, round.type);
       if (inForce !== INDIVIDUAL_STROKE_PLAY_ALLOWANCE) out.push(`the allowance in force is ${inForce}%, the Rules' is ${INDIVIDUAL_STROKE_PLAY_ALLOWANCE}%`);
       return out;
@@ -777,7 +815,7 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       other = null;
     }
 
-    await check("Q8", "the locks hold after publish: details, rounds and (with a card in) the tees drawn shut with their reason; the tee sheet still moves", async () => {
+    await check("Q8", "the locks hold after publish: details, rounds and (with a card in) the tees drawn shut with their reason; the tee sheet still moves; a ninth player is answered in words", async () => {
       const out: string[] = [];
       const before = await prisma.event.findUniqueOrThrow({ where: { id }, select: { updatedAt: true, defaultTeeId: true, teePolicy: true, courseId: true, name: true } });
       const roundBefore = await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { format: true, scoringBasis: true, handicapAllowance: true, holes: true } });
@@ -844,6 +882,47 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
         if (JSON.stringify(now.sheet?.groups?.map((g) => g.time)) !== JSON.stringify(was.sheet?.groups?.map((g) => g.time))) out.push("CONTROL: the move changed the slots' times");
         if (!now.published) out.push("CONTROL: the move unpublished the tee sheet");
         out.push(...sheetProblems(now.sheet, field).map((p) => `CONTROL, after the move: ${p}`));
+      }
+
+      // THE NINTH PLAYER (the QA gate of #1577): the field locks at launch through the one field rule, and a stroke medal
+      // may still take a late entry by its own window. Either answer is right, SAID WHERE THE PRESS WAS: refused in words
+      // with the field still eight, or taken as a late entry with the published sheet untouched (a late entry is placed by
+      // the Committee; publishing is never undone by an entry). Silence, or a changed sheet, fails.
+      const ninth = `${mark} Ninth Entrant`;
+      const sheetBeforeNinth = await readSheet();
+      const entriesBefore = await prisma.player.count({ where: { eventId: id } });
+      await page.goto(`/registration?bust=${Date.now()}`);
+      await expect(page.getByText(field[1].name).first(), "Entries does not list the field").toBeVisible({ timeout: 30_000 });
+      const nameBox = page.getByLabel("Player name");
+      if (await nameBox.isVisible().catch(() => false)) {
+        await nameBox.fill(ninth);
+        await afterPublish.press(page.getByRole("button", { name: /Add to field/ }));
+        let outcome = "";
+        const until = Date.now() + 20_000;
+        while (!outcome && Date.now() < until) {
+          if ((await prisma.player.count({ where: { eventId: id, name: ninth } })) > 0) outcome = "added";
+          else {
+            const said = (await page.getByRole("alert").allInnerTexts().catch(() => [] as string[])).map((s) => s.trim()).filter((s) => s && !/^Saved\b/.test(s)).join(" · ");
+            if (said) outcome = `refused: ${said}`;
+            else await page.waitForTimeout(500);
+          }
+        }
+        const sheetAfterNinth = await readSheet();
+        if (!outcome) out.push("the ninth player was neither entered nor refused in words where Add was pressed");
+        else if (outcome === "added") {
+          console.log("PROOF-NOTE Q8 the ninth player was taken as a late entry (a stroke medal's late-entry window)");
+          if (sheetAfterNinth.raw !== sheetBeforeNinth.raw) out.push("taking the ninth player as a late entry changed the published tee sheet");
+          if (!sheetAfterNinth.published) out.push("taking the ninth player unpublished the tee sheet");
+        } else {
+          console.log(`PROOF-NOTE Q8 the ninth player was ${outcome}`);
+          const entriesAfter = await prisma.player.count({ where: { eventId: id } });
+          if (entriesAfter !== entriesBefore) out.push(`the ninth player was refused in words, yet the entries went from ${entriesBefore} to ${entriesAfter}`);
+          if (sheetAfterNinth.raw !== sheetBeforeNinth.raw) out.push("a refused ninth player changed the published tee sheet");
+        }
+      } else {
+        const why = (await page.locator("#scope-lock-banner").first().innerText().catch(() => "")).trim();
+        if (!why) out.push("Entries offers no way to add a ninth player after publish and says nothing about why");
+        else console.log(`PROOF-NOTE Q8 Entries offers no add after publish, and says why: ${why}`);
       }
       return out;
     });
