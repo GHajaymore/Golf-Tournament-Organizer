@@ -10,7 +10,7 @@ import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { requirePotAccess } from "@/lib/services/game-access";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
-import { potAudience } from "@/lib/domain/pot-audience";
+import { potAudience, potDoorAudience } from "@/lib/domain/pot-audience";
 import { STAKE_NOTE_MAX } from "@/lib/domain/quick-match";
 import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
@@ -73,7 +73,7 @@ async function actorName(): Promise<string> {
 type GameAccess =
   | {
       ok: true;
-      game: { id: string; kind: string; stageId: string; groupKey: string };
+      game: { id: string; kind: string; stageId: string; groupKey: string; offeredTo: string[] };
       eventId: string;
       /**
        * Carried through from `requirePotAccess`: who is asking, and whether
@@ -90,7 +90,7 @@ const NOT_YOURS = "That side game isn't in this tournament.";
 async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
   const game = await prisma.sideGame.findUnique({
     where: { id: sideGameId },
-    select: { id: true, kind: true, eventId: true, stageId: true, groupKey: true },
+    select: { id: true, kind: true, eventId: true, stageId: true, groupKey: true, offeredTo: true },
   });
   if (!game) return { ok: false, error: NOT_YOURS };
 
@@ -324,8 +324,9 @@ export async function setSideGameEntrants(
     where: { eventId, status: "confirmed" },
     select: { id: true },
   });
+  // At the door: a game kept through a redraw may also tick In whoever the sheet now puts in its group (A2.5).
   const allowed = new Set(
-    potAudience(game.groupKey, stage?.teeSheet ?? "", field.map((p) => p.id)),
+    potDoorAudience(game.groupKey, stage?.teeSheet ?? "", field.map((p) => p.id), game.offeredTo),
   );
   if (rows.some((r) => !allowed.has(r.id))) {
     return { ok: false, error: "Somebody you picked isn't in this game's group." };
@@ -353,6 +354,8 @@ export async function setSideGameEntrants(
     });
     const consented = new Set(asked.flatMap((g) => g.entrants.map((e) => e.playerId)));
     if (found.playerId) consented.add(found.playerId);
+    // The people a redraw kept on the game agreed to it when it was their group's (A2.5).
+    for (const id of game.offeredTo ?? []) consented.add(id);
     const uninvited = rows.filter((r) => !consented.has(r.id));
     if (uninvited.length > 0) {
       return {
@@ -419,7 +422,7 @@ export async function requestSideGameEntry(
     where: { id: sideGameId, eventId: session.eventId },
     // `stageId` and `groupKey` come with it because the audience check below
     // needs both — the round's tee sheet, and which group the game is for.
-    select: { id: true, kind: true, entryMode: true, stageId: true, groupKey: true },
+    select: { id: true, kind: true, entryMode: true, stageId: true, groupKey: true, offeredTo: true },
   });
   if (!game) return { ok: false, error: "That side game isn't in this tournament." };
   if (MATCH_BETS.has(game.kind)) {
@@ -473,7 +476,8 @@ export async function requestSideGameEntry(
     where: { eventId: session.eventId, status: "confirmed" },
     select: { id: true },
   });
-  const audience = potAudience(game.groupKey, stage?.teeSheet ?? "", field.map((p) => p.id));
+  const fieldIds = field.map((p) => p.id);
+  const audience = potDoorAudience(game.groupKey, stage?.teeSheet ?? "", fieldIds, game.offeredTo);
   if (!audience.includes(me.id)) {
     // The same sentence the skins door gives, so two refusals of one rule do
     // not read as two different rules.
@@ -489,8 +493,13 @@ export async function requestSideGameEntry(
    * The same inversion as a contest, and the same reason — an unconfirmed row
    * reads as "not paid", which in this mode moves the player OUT. See
    * `requestContestEntry`.
+   *
+   * Except for somebody a redraw put into the group AFTER the game was kept
+   * (A2.5, Golf Pro ruling 2): they are offered it but were never in by
+   * silence, so for them a tap is an ask, exactly as in opt-in below.
    */
-  if (game.entryMode === "opt-out") {
+  const inBySilence = potAudience(game.groupKey, stage?.teeSheet ?? "", fieldIds, game.offeredTo).includes(me.id);
+  if (game.entryMode === "opt-out" && inBySilence) {
     if (join) {
       if (existing?.excluded) {
         await prisma.sideGameEntry.delete({ where: { id: existing.id } });

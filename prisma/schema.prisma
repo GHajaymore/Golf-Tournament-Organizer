@@ -3401,6 +3401,15 @@ model SideGame {
   /// reasoning as SkinsPot.groupKey — see there.
   groupKey String @default("")
 
+  /// Who a group's game was OFFERED to, written down when a change to the tee
+  /// sheet moved the people under its group's name (A2.5, Golf Pro 8 Dec 2026).
+  /// Empty is the normal case: the game is offered to the group as the sheet
+  /// draws it (`potAudience`). Non-empty, these players are the game's audience
+  /// whatever the sheet says, so a redraw never enters or drops anybody, and an
+  /// opt-out game keeps them in BY SILENCE: in only if they played, unless a
+  /// stake was recorded (`potMembership`'s `played`). Never a paid record.
+  offeredTo String[] @default([])
+
   /// One game of each kind per round, PER GROUP. Without groupKey a second
   /// fourball's Nassau overwrites the first.
   @@unique([stageId, kind, groupKey])

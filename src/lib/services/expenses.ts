@@ -979,7 +979,8 @@ async function gameNets(
         // fourball for a group's. One reader, in domain/pot-audience.ts, and
         // tested there — the rule matters most in opt-out mode, where the
         // audience IS the membership.
-        const audience = potAudience(game.groupKey, stage.teeSheet ?? "", fieldIds);
+        // A group's game whose people were kept through a redraw is theirs alone (`offeredTo`, A2.5).
+        const audience = potAudience(game.groupKey, stage.teeSheet ?? "", fieldIds, game.offeredTo);
 
         const mode = isPotEntryMode(game.entryMode) ? game.entryMode : "opt-in";
         // Who the pot is waiting on — everyone it counts in, played or not.
@@ -1839,6 +1840,7 @@ async function stakeFor(
         kind: true,
         entryMode: true,
         groupKey: true,
+        offeredTo: true,
         entrants: { select: { playerId: true, confirmed: true, excluded: true } },
       },
     }),
@@ -1876,7 +1878,7 @@ async function stakeFor(
     // it has no entrant list to read and its cost depends on who somebody is
     // drawn against. Counting it here would mean inventing a number.
     if (g.kind === "nassau") continue;
-    const audience = potAudience(g.groupKey, teeSheetJson, fieldIds);
+    const audience = potAudience(g.groupKey, teeSheetJson, fieldIds, g.offeredTo);
     const who = potMembership(isPotEntryMode(g.entryMode) ? g.entryMode : "opt-in", audience, g.entrants, stakeholderIds);
     add(who.entrants.includes(playerId) || who.pending.includes(playerId), g.buyInCents);
   }

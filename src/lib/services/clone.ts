@@ -516,6 +516,7 @@ export const NOT_CLONED_SIDE_GAME_FIELDS: Record<string, string> = {
   stageId: "remapped onto the copy's own round",
   groupKey:
     "a four-ball's own game is addressed by a group of a tee sheet the copy does not have, so only the field's game (\"\") is copied, and it is copied as the field's",
+  offeredTo: "last year's group's players, kept through a redraw — people, never a setting, and only a group's game has it",
   entrants: "who entered, paid and won last year — a person's acts, never a setting",
   createdBy: "the secretary who made the copy, not whoever set up last year's",
   createdAt: "set on insert",

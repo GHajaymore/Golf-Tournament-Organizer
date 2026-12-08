@@ -34,9 +34,11 @@ import { PrismaClient } from "@prisma/client";
  * closed the pot holds all six: $30, Eve +$25, Ann, Bea, Cat, Dot and Fay -$5 each. Four players are
  * charged for a game they were never asked into.
  *
- * FIXED (A2.5): the tee sheet's own Save writes a group's opt-out game down as the people it had,
- * in the same transaction as the redraw (`keepGroupGamesWithTheirPlayers`, `groupGameToKeep` in
- * `domain/pot-audience.ts`). Both findings are plain `it` now; do not loosen the figures.
+ * FIXED (A2.5): the tee sheet's own Save writes down who a group's opt-out game was offered to
+ * (`SideGame.offeredTo`), in the same transaction as the redraw (`keepGroupGamesWithTheirPlayers`,
+ * `groupGameToKeep` in `domain/pot-audience.ts`); no paid row is written, so a no-show still owes
+ * nothing (`a-no-show-owes-nothing-after-a-redraw.audit.test.ts`). Both findings are plain `it` now;
+ * do not loosen the figures.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-redraw-does-not-widen-a-groups-game.audit.test.ts
  */
