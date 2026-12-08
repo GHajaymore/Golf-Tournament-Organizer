@@ -169,8 +169,10 @@ export default async function PrivacyPage() {
         <p>
           No payment card details. When a club pays for a plan it pays on Stripe&rsquo;s own page, and
           the card goes to Stripe, never to us. Money in a tournament &mdash; entry fees, skins,
-          payouts &mdash; is worked out and recorded, never taken. No location tracking. No
-          advertising identifiers, no advertising trackers, and no analytics cookies.
+          payouts &mdash; is worked out and recorded, never taken. No location tracking: a
+          device&rsquo;s location is read only when an organizer presses for it, once, to fill in a
+          town (see BigDataCloud below). No advertising identifiers, no advertising trackers, and no
+          analytics cookies.
         </p>
         <p>
           Sign-in and abuse limits are counted against a <strong>hashed</strong> identifier. The code
@@ -210,6 +212,33 @@ export default async function PrivacyPage() {
             our server, a report of the fault is sent: the address of the page, with any link token
             and email address removed, and the technical details of the error. No cookies and no IP
             address are included.
+          </li>
+          <li>
+            <strong>Resend</strong> — email. It delivers the emails TourneyHQ sends: sign-in codes,
+            password resets, invitations and notices about an entry. It receives the address and the
+            email itself.
+          </li>
+          <li>
+            <strong>Twilio</strong> — text messages, where they are switched on. When an organizer
+            sends a message by text, Twilio receives each recipient&rsquo;s phone number and the
+            message.
+          </li>
+          <li>
+            <strong>Your browser&rsquo;s push service</strong> — only on a device where somebody turns
+            notifications on. Each notice goes through the service that device&rsquo;s browser uses
+            (Google&rsquo;s, Apple&rsquo;s or Mozilla&rsquo;s), encrypted so that the service cannot
+            read it.
+          </li>
+          <li>
+            <strong>Zippopotam.us and BigDataCloud</strong> — to fill in the town when an organizer
+            types a course in by hand, and only then. Typing a US zip code there sends that zip code
+            to Zippopotam.us. Pressing the location button beside it (&ldquo;Use my current
+            location&rdquo;) asks the browser for permission and then sends the device&rsquo;s
+            latitude and longitude to BigDataCloud. Like any request a browser makes, each also
+            carries the organizer&rsquo;s IP address. Each answers with a town and state; we keep only
+            the town and address the organizer saves with the event, never the device&rsquo;s
+            location. BigDataCloud says it uses
+            such lookups to improve its own location service and does not link them to a person.
           </li>
           <li>
             <strong>Anthropic</strong> — only for the features your club switches on, and only when
@@ -328,6 +357,13 @@ export default async function PrivacyPage() {
           date below changes and the change is described here rather than made quietly.
         </p>
         <p>
+          <strong>8 December 2026:</strong> five more services are listed. Each was already in use
+          and should have been listed when it began: Resend, which delivers our email; Twilio, which
+          delivers texts; the push service a browser uses for notifications; and Zippopotam.us and
+          BigDataCloud, which find a town for a course typed in by hand. &ldquo;No location
+          tracking&rdquo; now says the one moment a location is read.
+        </p>
+        <p>
           <strong>21 October 2026:</strong> the register-your-interest form is described: what it
           asks, that we hold it ourselves, and that it is deleted on request. And a paid plan that ends
           keeps its tournaments read-only for {ARCHIVE_MONTHS} months, then deletes them, in place of
@@ -349,7 +385,7 @@ export default async function PrivacyPage() {
           deletion on the free plan, which is built and running; the icon stylesheet on a public CDN is
           no longer listed, because the icons are now part of the page and nothing is fetched from it.
         </p>
-        <p className="lg-date">Last updated 21 October 2026.</p>
+        <p className="lg-date">Last updated 8 December 2026.</p>
       </Section>
 
       <p className="lg-back">
