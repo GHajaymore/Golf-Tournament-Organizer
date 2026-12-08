@@ -1,0 +1,11 @@
+[
+  {
+    "what": "F2 undone: Complete and Reopen act on the session's tournament again, not the one on screen (the stale-tab Reopen reopens the other tournament)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);\n  if (\"error\" in gate) return { ok: false, error: gate.error };\n  const { eventId } = gate;\n  // A status is moved, not set",
+    "to": "  const gate = await adminEventOrRefusal();\n  if (\"refused\" in gate) return { ok: false, error: gate.refused || STATUS_STALE_WORDS || shownEventId };\n  const { eventId } = gate;\n  // A status is moved, not set",
+    "spec": "e2e/status-actions-refuse.spec.ts",
+    "project": "desktop",
+    "grep": "presses are refused or asked"
+  }
+]
