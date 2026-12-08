@@ -18,7 +18,7 @@ import {
   type PairingResult,
 } from "../domain/league-meeting";
 import type { HoleResult } from "../domain/types";
-import { matchIsOver } from "../domain/match";
+import { countedHoles, matchIsOver } from "../domain/match";
 import { heldFromBoard } from "../domain/board-hold";
 import { needsTeams } from "../formats";
 import { scoringFrom } from "./tournament";
@@ -647,7 +647,9 @@ export async function leagueTable(
        */
       for (const p of m.pairings) {
         const aIsHome = p.clubA === m.clubAId;
-        for (const h of p.holes) {
+        // Up to the closeout, as the points are: holes played on after a match was won
+        // belong to nobody (Rule 3.2a(3)), and the countback must agree with the points.
+        for (const h of countedHoles(p.holes)) {
           if (h === null || h === "H") continue;
           const homeWon = (h === "A") === aIsHome;
           add(homeWon ? holesWon : holesLost, m.clubAId, 1);

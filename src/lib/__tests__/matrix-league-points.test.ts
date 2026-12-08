@@ -11,8 +11,8 @@ import type { HoleResult } from "../domain/types";
  * a side leads by more holes than remain; halves are the Terms' business) and from the table the club writes down, and is
  * typed in. Cards are "A", "B", "H" per hole and "." for a hole not played.
  *
- * FINDINGS (it.fails below; each says what the Rules and the Golf Pro's 6 Dec ruling want and what main gives):
- *   F1  a Nassau segment that is NOT over scores on its lead. A match-system pairing of the same card scores nothing.
+ * FINDING F1 (was it.fails; fixed by closing out through matchIsOver, the cases below are plain tests):
+ *   F1  a Nassau segment that is NOT over scores nothing, as a match-system pairing of the same card does.
  */
 
 const card = (s: string): HoleResult[] =>
@@ -130,19 +130,19 @@ describe("pairingPoints: 'nassau' is three points a pairing over eighteen holes"
 
   // F1. A nine still being played is not a result: the 'match' system pays nothing for it, a Nassau segment is a match, and
   // Rule 3.2a(3) says it is won only when decided. Main scores the lead.
-  it.fails("F1: a back nine with a hole to play and a lead is pending, worth nothing yet (Example 1, hole 18 not played)", () => {
+  it("F1: a back nine with a hole to play and a lead is pending, worth nothing yet (Example 1, hole 18 not played)", () => {
     // Front A, eighteen A (2&1 on the 17th), back B 1 up with hole 18 to play: pending. [2, 0], not [2, 1].
     expect(pairingPoints(card("AAAHHHHHH" + "BHHHHHHH"), "nassau")).toEqual([2, 0]);
   });
-  it.fails("F1: Example 2, back nine `HB.` (B 1 up, hole 18 unplayed) is pending: [2, 0]", () => {
+  it("F1: Example 2, back nine `HB.` (B 1 up, hole 18 unplayed) is pending: [2, 0]", () => {
     expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH" + "HB."), "nassau")).toEqual([2, 0]);
   });
-  it.fails("F1: Example 2, holes 16-18 not played: the back nine is level with 3 to play, pending, not halved: [2, 0]", () => {
+  it("F1: Example 2, holes 16-18 not played: the back nine is level with 3 to play, pending, not halved: [2, 0]", () => {
     expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH"), "nassau")).toEqual([2, 0]);
   });
-  it.fails("F1: a front nine closed out 5&4 on the 5th pays the front only: [1, 0] (the eighteen has 13 to play and is not over)", () => {
+  it("F1: a front nine closed out 5&4 on the 5th pays the front only: [1, 0] (the eighteen has 13 to play and is not over)", () => {
     // Hand: A 5 up with 4 to play in the nine: 5 > 4, front over, A 1 point. Eighteen: 5 up with 13 to play, not over: nothing.
-    // Back not played: nothing. Rules answer [1, 0]. Main scores the eighteen on its lead too and gives [2, 0].
+    // Back not played: nothing. The Rules answer [1, 0].
     expect(pairingPoints(card("AAAAA"), "nassau")).toEqual([1, 0]);
   });
 });

@@ -1,4 +1,5 @@
-import { matchIsOver, resolveMatch } from "./match";
+import { countedHoles, matchIsOver, resolveMatch } from "./match";
+import { playNassau } from "./nassau";
 import type { HoleResult } from "./types";
 
 /**
@@ -70,9 +71,9 @@ export const LEAGUE_POINTS_HELP: Record<LeaguePointsSystem, string> = {
   "holes-and-match":
     "The common Thursday-league system. A point for every hole a side wins, and a further bonus to whoever wins the match — so a thrashing is worth more than a one-hole win.",
   holes:
-    "Holes won and nothing else. Every hole counts equally and closing a match out early costs a side the holes it never played.",
+    "Holes won and nothing else. Every hole counts equally, up to the hole the match was won on: closing a match out early costs a side the holes it never played, and holes played on afterwards count for nobody.",
   nassau:
-    "Three points a pairing: the front nine, the back nine, and the match overall. Halves split each segment. A nine-hole week is one point — there is only the nine.",
+    "Three points a pairing: the front nine, the back nine, and the match overall. Each is its own match, and halves split each one. A nine scores once it is decided or all its holes are played. If the match is won before the 18th, play on: the remaining holes still count for the back nine. A nine-hole week is one point — there is only the nine.",
 };
 
 /** What the bonus is worth when the system has one. A club may change it. */
@@ -128,7 +129,10 @@ export function pairingPoints(
   matchBonus: number = DEFAULT_MATCH_BONUS,
 ): [number, number] {
   const resolved = resolveMatch(holes);
-  const won = holesWon(holes);
+  // Only the holes up to the closeout: what is played on after a match is won
+  // (Rule 3.2a(3)) is not part of it, and must not be paid to either side.
+  const counted = countedHoles(holes);
+  const won = holesWon(counted);
   // `matchIsOver`, not `resolved.complete`: an empty card has no holes left
   // to play, so `resolveMatch` calls it complete — and a halved one.
   const over = matchIsOver(holes);
@@ -155,14 +159,19 @@ export function pairingPoints(
      * bets"), so a league's points and a fourball's money now agree about
      * what a nine is worth.
      */
-    const segments: HoleResult[][] = holes.length > 9 ? [holes.slice(0, 9), holes.slice(9, 18), holes] : [holes];
+    // A Nassau is THREE matches (Golf Pro ruling, 6 Dec 2026): the eighteen's
+    // closeout ends the overall match only, and the back nine stays live until
+    // it is decided or its own nine holes are played. So the segments are read
+    // off the STORED card by `playNassau` - the one rule the money game uses -
+    // and each stops at its own closeout inside `resolveMatch`. A segment
+    // scores only when it is over (`complete`; never a lead): a nine nobody
+    // finished is pending, not halved.
     let a = 0;
     let b = 0;
-    for (const seg of segments) {
-      if (seg.length === 0 || !seg.some((h) => h !== null)) continue;
-      const s = holesWon(seg);
-      if (s.a > s.b) a += 1;
-      else if (s.b > s.a) b += 1;
+    for (const seg of playNassau(holes).segments) {
+      if (!seg.result || !seg.result.complete) continue;
+      if (seg.result.winner === "A") a += 1;
+      else if (seg.result.winner === "B") b += 1;
       else {
         a += 0.5;
         b += 0.5;
