@@ -52,7 +52,8 @@ describe("the menu's one drawing", () => {
     expect(links).toContain("/event?stepper=1#courses");
     // One door to the field (S6a): Entries carries the one mark.
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(html).toMatch(/aria-current="page"[^>]*><span>Entries<\/span>/);
+    // A top-level entry wears its icon before its name; the one beneath an entry did not.
+    expect(html).toMatch(/aria-current="page"[^>]*>(?:<svg.*?<\/svg>)?<span>Entries<\/span>/);
     // The grouped screens are marked as beneath (a walk counts the entries by it), and a screen
     // reader hears them as a group named for their entry; each stop is a group named for itself.
     const beneath = menu.flatMap((s) => s.items.flatMap((i) => i.children ?? []));
