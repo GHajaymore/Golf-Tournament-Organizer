@@ -1,5 +1,6 @@
 import { resolveMatch, matchIsOver } from "./match";
-import { pairingPoints, type LeaguePointsSystem } from "./league-meeting";
+import { nassauPointsWaiting, pairingPoints, type LeaguePointsSystem } from "./league-meeting";
+import { nassauPointsWaitingWords, type ResultOnly } from "./result-only";
 import type { HoleResult } from "./types";
 
 /**
@@ -40,6 +41,8 @@ export interface TeamMatchPairing {
   teamBId: string;
   /** Per-hole winner, as `matchHolesOffTheLow` returns it. */
   holes: HoleResult[];
+  /** A Final result rather than a card (`readResultOnly`); absent for a card. */
+  resultOnly?: ResultOnly | null;
 }
 
 export interface TeamMatchStanding {
@@ -52,6 +55,13 @@ export interface TeamMatchStanding {
   /** Holes won less holes lost, across the matches actually played. */
   holesDiff: number;
   points: number;
+  /**
+   * Nassau points this side's pairings are still WAITING on — a Final result's
+   * nines nobody has given — one sentence per pairing ("1 of 3 points in. 2
+   * waiting on the front and back nine."). Its points are not complete while
+   * any is here. Empty on a card and under every other system.
+   */
+  waiting?: string[];
   rank: number;
 }
 
@@ -77,6 +87,7 @@ export function teamMatchStandings(
     losses: 0,
     holesDiff: 0,
     points: 0,
+    waiting: [] as string[],
   });
   const acc = new Map<string, ReturnType<typeof blank>>();
   for (const id of teamIds) acc.set(id, blank());
@@ -90,9 +101,14 @@ export function teamMatchStandings(
     const a = of(p.teamAId);
     const b = of(p.teamBId);
 
-    const [pa, pb] = pairingPoints(p.holes, system, matchBonus);
+    const [pa, pb] = pairingPoints(p.holes, system, matchBonus, p.resultOnly ?? null);
     a.points += pa;
     b.points += pb;
+    const waits = nassauPointsWaitingWords(nassauPointsWaiting(p.holes, system, p.resultOnly ?? null));
+    if (waits) {
+      (a.waiting ??= []).push(waits);
+      (b.waiting ??= []).push(waits);
+    }
 
     if (!matchIsOver(p.holes)) continue;
 

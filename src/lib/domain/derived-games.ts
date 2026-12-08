@@ -21,6 +21,7 @@ import { potCents, splitExactly } from "./money";
 import { playNassau } from "./nassau";
 import { resolveMatch } from "./match";
 import type { HoleResult } from "./types";
+import type { ResultOnly } from "./result-only";
 
 export const DERIVED_KINDS = ["low-gross", "low-net", "birdies", "eagles", "twos"] as const;
 export type DerivedKind = (typeof DERIVED_KINDS)[number];
@@ -206,6 +207,13 @@ export interface NassauBet {
   sideA: string[];
   sideB: string[];
   holes: HoleResult[];
+  /**
+   * The match came in as a Final result (`readResultOnly`), with whatever nines
+   * its caller gave. Null or absent: `holes` is a card. Its overall pays at
+   * once; a nine nobody gave waits, unpaid, and never pays off the card a
+   * margin was written out as (QS2).
+   */
+  resultOnly?: ResultOnly | null;
   /** What each PLAYER has on EACH segment, integer cents. A "$5 Nassau" is 500 here. */
   stakeCents: number;
 }
@@ -266,7 +274,9 @@ export function nassauNets(bet: NassauBet): Net[] {
   const b = bet.sideB.filter(Boolean);
   if (stake === 0 || a.length === 0 || b.length === 0) return [];
 
-  const outcome = playNassau(bet.holes);
+  // A nine that WAITS has no result, so it pays nobody here, and nothing else
+  // in the ledger waits on it.
+  const outcome = playNassau(bet.holes, bet.resultOnly ?? null);
   const totals = new Map<string, number>();
   for (const segment of outcome.segments) {
     const result = segment.result;

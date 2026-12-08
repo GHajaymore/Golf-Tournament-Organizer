@@ -224,3 +224,7 @@ Golf Pro + Tournament Director: a GUEST made by "Replace [player] with…" score
 ## A round's due day is `roundDueDay` (2.1a, 21 Nov)
 
 Whether a round has a day asks `roundIsScheduled(playedOn, roundDueDay(stage))`, never the `deadline` alone: a knockout is dated through its play-by dates (`Stage.knockoutPlayBy`, `knockout-play-by.ts`), so its due day is the LATEST of them (the final's when set), else its deadline; every other round's is its deadline. A qualifier plus a knockout dated only on the Bracket's form used to read "has no date" and left Rounds & formats undone. `one-due-day.test.ts` refuses a second spelling. Still owed: `setKnockoutPlayBy` has no completed-event refusal yet.
+
+## A phoned-in result has no holes (QS3, 8 Dec)
+
+A round-robin match entered as a Final result adds its margin to hole difference (`holesDiffOf`, via `resultOnlyLead`) and NO holes won or lost. A tie-break step that counts holes (fewest holes lost, toughest N) is skipped for a whole tied group when anyone in it has a result-only match, recorded as `stepsNotUsed` and said under the table (`matchTableNotes`); a point a hole (`holeRatioPts`) gives such a match its result points only, with a note. An all-square final result goes to no countback: `breakMatchTie(..., resultOnly=true)` returns `needsManualResult` with `RESULT_ONLY_COUNTBACK`. Not yet covered: the interclub `league.ts` pairings rebuild holes from team cards and never read `Match.holes`, and the club league's fewest-holes-lost counts card holes there too.

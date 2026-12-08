@@ -19,6 +19,8 @@ import { HoleResultCard } from "@/components/HoleResultCard";
 import { distinctLabels, initials } from "@/lib/format";
 import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { marginRefusal, marginToHoles } from "@/lib/domain/match";
+import { NO_NINES, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
+import { NassauNinesField } from "./NassauNinesField";
 import { MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
 import { ScoreCell } from "@/components/ScorecardTable";
 import { declaredInput, inputOverrideApplies, resolveScoreInput } from "@/lib/formats";
@@ -166,6 +168,10 @@ export interface EntryMatch {
   /** What the match is called on this screen: "Flight 1 · Round 5", or "Match 3" in a team cup. */
   label: string;
   holes: HoleResult[];
+  /** The match came in as a Final result, with the nines given (QS2); absent for a card. */
+  resultOnly?: ResultOnly | null;
+  /** The Final result form asks who won each nine: a Nassau reads this eighteen-hole match. */
+  asksNines?: boolean;
   status: string;
   aStrokes: (number | null)[];
   bStrokes: (number | null)[];
@@ -565,6 +571,7 @@ export function ScoreEntryClient({
   const activeMode = availableModes.find((m) => m.key === effectiveMode) ?? availableModes[0];
   const [winner, setWinner] = useState<Winner>("A");
   const [margin, setMargin] = useState("");
+  const [ninesFor, setNinesFor] = useState<{ id: string; value: ResultOnly }>({ id: "", value: NO_NINES });
   const [listening, setListening] = useState<string | null>(null);
   /**
    * What the mic last heard. EMPTY until it has heard something; the idle
@@ -966,6 +973,15 @@ export function ScoreEntryClient({
   };
 
   const resultRefusal = marginRefusal(winner, margin, holes.length || 18);
+  /**
+   * THE NASSAU'S NINES, where one reads this match (QS2): asked beside the
+   * result, never insisted on, never of a halve. Kept per match, so moving to
+   * the next match does not carry one match's nines onto another; a match that
+   * came in with its nines given opens on them ("Add the nines").
+   */
+  const asksNines = !!active.asksNines && winner !== "H";
+  const nines: ResultOnly = ninesFor.id === active.id ? ninesFor.value : active.resultOnly ?? NO_NINES;
+  const ninesProblem = asksNines ? ninesRefusal(winner, nines, { a: active.aName, b: active.bName }) : null;
 
   const doApplyResult = () => {
     if (resultRefusal) return;
@@ -977,7 +993,12 @@ export function ScoreEntryClient({
     const card = marginToHoles(winner, margin, total);
     const seq = ++saveSeq.current;
     writeHoles(id, card);
-    save(() => applyMatchResult(id, winner, margin), (outcome) => settle(id, seq, card, outcome));
+    const sent = asksNines ? nines : null;
+    save(() => applyMatchResult(id, winner, margin, sent), (outcome) => {
+      settle(id, seq, card, outcome);
+      // What the Nassau now holds, in its own line's words (QS2).
+      if (sent && outcome === "ok") setSaveNote(savedWithNinesWords(sent));
+    });
   };
 
   const doClear = () => {
@@ -1829,7 +1850,16 @@ export function ScoreEntryClient({
                   {resultRefusal}
                 </p>
               )}
-              <button type="button" className="btn btn-primary btn-block" disabled={!!resultRefusal} onClick={doApplyResult}>
+              {asksNines && (
+                <NassauNinesField
+                  aLabel={active.aName}
+                  bLabel={active.bName}
+                  value={nines}
+                  onChange={(value) => setNinesFor({ id: active.id, value })}
+                  problem={ninesProblem}
+                />
+              )}
+              <button type="button" className="btn btn-primary btn-block" disabled={!!resultRefusal || !!ninesProblem} onClick={doApplyResult}>
                 <Icon name="check" /> Apply result
               </button>
             </div>

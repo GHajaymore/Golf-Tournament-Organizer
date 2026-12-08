@@ -1,0 +1,204 @@
+import type { HoleResult } from "./types";
+
+/**
+ * A PHONED-IN RESULT HAS NO HOLES (QS2, QS3, QG2; the Golf Pro's ruling of 8 Dec 2026).
+ *
+ * A "Final result" is a winner and a margin. That is all the players declared
+ * and all the Committee holds (Rule 3.2a: a match is won by a lead greater than
+ * the holes left, or after the final hole). It is a full and proper result of
+ * the match. It is not a card, and nothing may read a hole out of it.
+ *
+ * It is still STORED as a card (`marginToHoles`), because every MARGIN reader —
+ * who won, by how much, how many holes were played: the result, W/L/H, outcome
+ * points, the bracket, head-to-head, holes won less lost, league "holes"
+ * points, the plain match side game, a Nassau's overall — gets exactly the
+ * right answer from that card. What was wrong is the HOLE readers: a Nassau's
+ * front and back nine (money and league points), fewest holes lost, every
+ * toughest-N step and every all-square countback read sixteen invented halves
+ * and two invented wins as golf that was played. So the match carries a mark
+ * (`Match.resultOnly`), and each hole reader asks it here:
+ *
+ *   - a Nassau's nines are the ones the caller gave, or WAIT (never an
+ *     invented split); a halved match needs none (both halved or one each: the
+ *     two nines net to nothing either way);
+ *   - a standings step that counts holes is not used for a tied group in which
+ *     anybody has a result-only match;
+ *   - a countback has nothing to count, so a halve the round wants decided
+ *     goes to the Committee.
+ *
+ * THE MARK HOLDS ONLY WHILE THE CARD IS THE ONE IT NAMES. The column keeps the
+ * card the Final result wrote; any later write of `holes` — a tap, a recompute
+ * from the stroke cards, a cleared match, a result held in dispute — makes the
+ * two differ and the mark lapses. So entering the card hole by hole clears it
+ * without thirty writers each having to remember to, and nines typed earlier
+ * are dropped in favour of the card.
+ */
+
+export type NineResult = "A" | "B" | "H";
+
+export interface ResultOnly {
+  /** Who won the front nine, as the caller said; null while nobody has said. */
+  front: NineResult | null;
+  /** Who won the back nine; null while nobody has said. */
+  back: NineResult | null;
+}
+
+/** The two nines nobody has given. */
+export const NO_NINES: ResultOnly = { front: null, back: null };
+
+function isNine(v: unknown): v is NineResult {
+  return v === "A" || v === "B" || v === "H";
+}
+
+function asHoles(v: unknown): HoleResult[] | null {
+  if (!Array.isArray(v)) return null;
+  return v.map((h) => (h === "A" || h === "B" || h === "H" ? h : null));
+}
+
+/** What the Final result writes into `Match.resultOnly`: the card it built, and the nines it was told. */
+export function resultOnlyColumn(card: readonly HoleResult[], nines: ResultOnly): string {
+  return JSON.stringify({ card: [...card], front: nines.front, back: nines.back });
+}
+
+/**
+ * Whether this stored match is a result only, and the nines it was given.
+ *
+ * Null for a card (tapped, recomputed from strokes, or nothing yet), for an
+ * unreadable mark, and for a mark whose card is no longer the match's card —
+ * the card was entered since, so the holes are real now.
+ */
+export function readResultOnly(row: { holes: string | readonly HoleResult[]; resultOnly?: string | null }): ResultOnly | null {
+  const raw = row.resultOnly ?? "";
+  if (raw === "") return null;
+  let mark: unknown;
+  let holes: unknown;
+  try {
+    mark = JSON.parse(raw);
+    holes = typeof row.holes === "string" ? JSON.parse(row.holes) : row.holes;
+  } catch {
+    return null;
+  }
+  if (!mark || typeof mark !== "object") return null;
+  const m = mark as { card?: unknown; front?: unknown; back?: unknown };
+  const card = asHoles(m.card);
+  const now = asHoles(holes);
+  if (!card || !now || card.length !== now.length || card.length === 0) return null;
+  if (card.some((h, i) => h !== now[i])) return null;
+  return { front: isNine(m.front) ? m.front : null, back: isNine(m.back) ? m.back : null };
+}
+
+/**
+ * The nines are asked only where they mean something: over eighteen holes (a
+ * nine-hole match is one segment, and its result is the whole Nassau), and only
+ * for a match a Nassau reads — a Nassau side game on the round, a league or
+ * team table counted in Nassau points, or a round played as a Nassau.
+ */
+export function asksForNines(input: { holeCount: number; nassauReadsIt: boolean }): boolean {
+  return input.nassauReadsIt && input.holeCount > 9;
+}
+
+/**
+ * The nines as given, for a match of this result: a halved match needs none
+ * (the two nines net to nothing either way, so nothing waits), and a
+ * nine-hole match has none.
+ */
+export function ninesToKeep(overall: NineResult, holeCount: number, nines: ResultOnly): ResultOnly {
+  if (holeCount <= 9 || overall === "H") return NO_NINES;
+  return { front: nines.front, back: nines.back };
+}
+
+/**
+ * Why these three results cannot all be true, or null when they can.
+ *
+ * Arithmetic, not opinion: a nine that is won leaves its winner at least 1 up on
+ * those nine holes, and a halved nine leaves them level. So over the eighteen:
+ *
+ *   same side wins both nines            the match is that side's
+ *   one side wins a nine, other halved   the match is that side's
+ *   both nines halved                    the match is halved
+ *   one nine each                        anything
+ *
+ * Asked only when both nines are given; one nine alone fits any result.
+ */
+export function ninesRefusal(
+  overall: NineResult,
+  nines: ResultOnly,
+  names: { a: string; b: string },
+): string | null {
+  const { front, back } = nines;
+  if (front === null || back === null) return null;
+  const name = (side: "A" | "B") => (side === "A" ? names.a : names.b);
+  if (front === "H" && back === "H") {
+    return overall === "H" ? null : "A halved front and a halved back is an all-square match. Check the three results.";
+  }
+  if (front === back) {
+    const side = front as "A" | "B";
+    if (overall === side) return null;
+    return overall === "H"
+      ? `${name(side)} can't win both nines and halve the match. Check the three results.`
+      : `${name(side)} can't win both nines and lose the match. Check the three results.`;
+  }
+  if (front === "H" || back === "H") {
+    const side = (front === "H" ? back : front) as "A" | "B";
+    if (overall === side) return null;
+    return overall === "H"
+      ? `${name(side)} won a nine and halved one. That can't halve the match. Check the three results.`
+      : `${name(side)} won a nine and halved one. That can't lose the match. Check the three results.`;
+  }
+  // One nine each: the match can have gone either way, or been halved.
+  return null;
+}
+
+/** Read a nine as sent from a form: "A", "B", "H", or nothing given. */
+export function nineFrom(v: unknown): NineResult | null {
+  return isNine(v) ? v : null;
+}
+
+/* ── The words ───────────────────────────────────────────────────────────── */
+
+/** On a screen that would draw the card. */
+export const RESULT_ONLY_NO_CARD = "Final result only. No hole-by-hole card.";
+
+/** Under the Nassau's line while a nine waits: the ruling's words, on the organizer's board. */
+export const NINES_NO_CARD_NOTE =
+  "This match came in as a final result, so there is no card to read the nines from.";
+
+/**
+ * The same on the player's board, which allows no sentence of twelve words
+ * (`e2e/player-words.spec.ts`), so it is said in two.
+ */
+export const NINES_NO_CARD_NOTE_PLAYER = "Entered as a final result. No card to read the nines from.";
+
+/** The one job a waiting nine names, wherever it is said. */
+export const ADD_THE_NINES = "Add the nines";
+
+/** The heading and help of the nines in the Final result form. */
+export const NINES_HEADING = "Nassau: who won each nine?";
+export const NINES_HELP =
+  "Leave these if you don't know yet. The match result saves now. The front and back nine wait until you add them.";
+
+/** After a save that left a nine waiting. */
+export function savedWithNinesWords(nines: ResultOnly): string {
+  const waiting = [nines.front === null ? "Front nine" : null, nines.back === null ? "back nine" : null].filter(
+    (w): w is string => w !== null,
+  );
+  if (waiting.length === 0) return "Result saved. Nassau: all three recorded.";
+  if (waiting.length === 2) return "Result saved. Nassau: overall recorded. Front nine and back nine waiting.";
+  const one = waiting[0];
+  return `Result saved. Nassau: overall recorded. ${one.charAt(0).toUpperCase()}${one.slice(1)} waiting.`;
+}
+
+/** The countback on a result-only halve: nothing to count back. */
+export const RESULT_ONLY_COUNTBACK =
+  "All square. This match came in as a final result, so there are no holes to count back. Enter the card hole by hole, or record the winner the Committee decides.";
+
+/**
+ * A league or team table counted in Nassau points, against a pairing whose
+ * nines wait: "1 of 3 points in. 2 waiting on the front and back nine."
+ */
+export function nassauPointsWaitingWords(waiting: { front: boolean; back: boolean }): string | null {
+  const n = (waiting.front ? 1 : 0) + (waiting.back ? 1 : 0);
+  if (n === 0) return null;
+  const which = waiting.front && waiting.back ? "the front and back nine" : waiting.front ? "the front nine" : "the back nine";
+  return `${3 - n} of 3 points in. ${n} waiting on ${which}.`;
+}

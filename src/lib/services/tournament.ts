@@ -104,6 +104,8 @@ import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { flightLabel } from "../domain/flight-label";
 import { cardsOnBoard, heldFromBoard, onBoard } from "../domain/board-hold";
+import { readResultOnly } from "../domain/result-only";
+import { matchTableNotes } from "../domain/standings";
 import { endCheckRule, matchSidesOf, sidesAgree } from "./attestation";
 
 export type HoleResultArr = DomainMatch["holes"];
@@ -386,6 +388,9 @@ function toDomainMatch(m: DbMatch): DomainMatch {
     // Carried through so the standings can decide a conceded or walked-over
     // match by the forfeit rather than by whatever holes were on the card.
     forfeitedBy: m.forfeitedBy ?? "",
+    // A Final result holds no hole (QS3): read off the row as the board holds
+    // it, so a result held in dispute (blanked by `onBoard`) is no mark either.
+    resultOnly: readResultOnly(m),
   };
 }
 
@@ -520,6 +525,13 @@ export interface EventState {
   /** Final standings after the full Round Robin sequence, chaining carried points stage to stage. */
   overall: RankedPlayer[];
   groupStandings: GroupStanding[];
+  /**
+   * What the match table owes its reader about a match that came in as a Final
+   * result (QS3): each hole step not used on a tied group, and the per-hole
+   * points a Final result does not carry. One sentence each, said under the
+   * table; empty when there is nothing to say.
+   */
+  standingsNotes: string[];
   /**
    * What the EVENT is, coarsely — `event.format`, "match" or "stroke".
    *
@@ -1544,6 +1556,12 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
 
   const rrMatches = activeStage ? matches.filter((m) => m.stageId === activeStage.id) : [];
   const domainMatches = activeDomainMatches;
+  const standingsNotes = matchTableNotes(
+    [overall, ...groupStandings.map((g) => g.ranked)],
+    domainMatches,
+    scoring,
+    (id) => players.find((p) => p.id === id)?.name ?? "",
+  );
 
   // Stroke-play standings (from submitted scorecards), used when the event format is stroke.
   // Par and stroke index are now resolved per round by `courseFor` below —
@@ -3243,6 +3261,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     domainMatches,
     overall,
     groupStandings,
+    standingsNotes,
     isStroke,
     boardStage,
     boardIsStroke,

@@ -1,4 +1,6 @@
 import { matchIsOver, resolveMatch } from "./match";
+import { ninesWaiting, playNassau } from "./nassau";
+import type { ResultOnly } from "./result-only";
 import type { HoleResult } from "./types";
 
 /**
@@ -84,6 +86,8 @@ export interface PairingResult {
   parentB: string;
   /** Per-hole winner, as `teamMatchHoles` returns it. */
   holes: HoleResult[];
+  /** A Final result rather than a card (`readResultOnly`); absent for a card. */
+  resultOnly?: ResultOnly | null;
 }
 
 export interface MeetingPoints {
@@ -126,7 +130,35 @@ export function pairingPoints(
   holes: HoleResult[],
   system: LeaguePointsSystem,
   matchBonus: number = DEFAULT_MATCH_BONUS,
+  /**
+   * The pairing came in as a Final result (`readResultOnly`). Every system but
+   * Nassau reads only the margin and holes played, which the stored card gives
+   * exactly: "holes" is (played ± lead) / 2 on any card. Nassau's front and
+   * back are HOLE readers, so they are the nines its caller gave, or they wait
+   * (worth nothing yet, `nassauPointsWaiting`). Never the invented card (QS2).
+   */
+  resultOnly: ResultOnly | null = null,
 ): [number, number] {
+  if (system === "nassau" && resultOnly && holes.length > 9) {
+    const outcome = playNassau(holes, resultOnly);
+    let a = 0;
+    let b = 0;
+    for (const s of outcome.segments) {
+      if (s.source === "level") {
+        a += 0.5;
+        b += 0.5;
+        continue;
+      }
+      const w = s.result?.complete ? s.result.winner : null;
+      if (w === "A") a += 1;
+      else if (w === "B") b += 1;
+      else if (w === "H") {
+        a += 0.5;
+        b += 0.5;
+      }
+    }
+    return [a, b];
+  }
   const resolved = resolveMatch(holes);
   const won = holesWon(holes);
   // `matchIsOver`, not `resolved.complete`: an empty card has no holes left
@@ -179,6 +211,21 @@ export function pairingPoints(
 }
 
 /**
+ * The Nassau points a pairing is still WAITING on: the nines of a Final result
+ * nobody has given. Nothing waits under any other system, or on a card.
+ * Said against the pairing as "1 of 3 points in. 2 waiting on the front and
+ * back nine." (`nassauPointsWaitingWords`).
+ */
+export function nassauPointsWaiting(
+  holes: HoleResult[],
+  system: LeaguePointsSystem,
+  resultOnly: ResultOnly | null,
+): { front: boolean; back: boolean } {
+  if (system !== "nassau" || !resultOnly || holes.length <= 9) return { front: false, back: false };
+  return ninesWaiting(playNassau(holes, resultOnly));
+}
+
+/**
  * A whole meeting — every pairing between two club teams — reduced to a point
  * each side.
  *
@@ -198,7 +245,7 @@ export function meetingPoints(
   };
 
   for (const p of pairings) {
-    const [a, b] = pairingPoints(p.holes, system, matchBonus);
+    const [a, b] = pairingPoints(p.holes, system, matchBonus, p.resultOnly ?? null);
     add(p.parentA, a);
     add(p.parentB, b);
   }

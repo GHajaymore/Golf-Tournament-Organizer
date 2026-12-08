@@ -3,6 +3,8 @@
 // single source of truth for the pure engine below — deliberately free of any
 // framework, database, or React dependency so they can be unit-tested directly.
 
+import type { ResultOnly } from "./result-only";
+
 export type Role = "admin" | "player";
 export type EventFormat = "match" | "stroke";
 export type PlayerCountMode = "registration" | "manual";
@@ -219,6 +221,14 @@ export interface Match {
    * matching whichever pair of columns the round uses.
    */
   forfeitedBy?: string;
+  /**
+   * The match came in as a Final result — a winner and a margin, no card
+   * (`readResultOnly`, QS2/QS3). `holes` then answers who won, by how much and
+   * over how many holes, and NOTHING about any one hole: fewest holes lost, the
+   * toughest-N steps and the all-square countback do not read it. Null or
+   * absent: `holes` is a card.
+   */
+  resultOnly?: ResultOnly | null;
 }
 
 export interface Group {
@@ -253,8 +263,20 @@ export interface PlayerStats {
   wins: number;
   losses: number;
   ties: number;
+  /**
+   * Holes won and lost on CARDS. A match that came in as a Final result adds
+   * nothing here: it holds no hole (QS3). Its margin is in `resultOnlyLead`.
+   */
   holesWon: number;
   holesLost: number;
+  /**
+   * Holes won less lost on the matches that came in as a Final result: their
+   * margins, signed (2&1 won is +2). At the finish won less lost IS the lead on
+   * any card, so "holes won less lost" (`holesDiffOf`) is exact either way.
+   */
+  resultOnlyLead?: number;
+  /** How many of this player's matches came in as a Final result, with no card. */
+  resultOnlyMatches?: number;
   /** Points from this stage's matches only (before any carry-forward). */
   points: number;
   /** points + carried-in points from the previous stage. */

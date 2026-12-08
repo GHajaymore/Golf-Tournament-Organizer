@@ -1736,8 +1736,14 @@ function PlayScreens(props: Props) {
     heardKeeper(res);
     return res;
   };
-  const keptResult = async (matchId: string, winner: "A" | "B" | "H", margin: string) => {
-    const res = await savePlayMatchResult(matchId, winner, margin, keeperOpts());
+  const keptResult = async (
+    matchId: string,
+    winner: "A" | "B" | "H",
+    margin: string,
+    nines?: { front: "A" | "B" | "H" | null; back: "A" | "B" | "H" | null } | null,
+  ) => {
+    // The Nassau's nines where the form asked them (QS2).
+    const res = await savePlayMatchResult(matchId, winner, margin, keeperOpts(), nines);
     heardKeeper(res);
     return res;
   };

@@ -14,6 +14,7 @@ import { oneCardPerSide } from "../domain/team-entry";
 import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { onBoard } from "../domain/board-hold";
+import { readResultOnly } from "../domain/result-only";
 import type { HoleResult } from "../domain/types";
 import {
   sideHandicap,
@@ -741,7 +742,7 @@ export async function teamMatchBoard(
     teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
-      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true },
+      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, resultOnly: true },
     }),
     prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } }),
   ]);
@@ -756,7 +757,8 @@ export async function teamMatchBoard(
       // take the whole board down over one row.
       holeResults = [];
     }
-    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults };
+    // A Final result: its Nassau nines are the ones given, or they wait (QS2).
+    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults, resultOnly: readResultOnly(onBoard(m)) };
   });
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";

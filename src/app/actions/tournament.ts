@@ -218,6 +218,8 @@ import {
   FORMATION_RULES,
 } from "@/lib/domain";
 import type { FormationRule, HoleResult } from "@/lib/domain";
+import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { finalResultWrite } from "@/lib/services/final-result";
 import { FORMAT_NAMES } from "@/lib/formats";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
 import type { MatchEntryMode } from "@/lib/domain/match-entry";
@@ -3650,6 +3652,12 @@ export async function applyMatchResult(
   matchId: string,
   winner: "A" | "B" | "H",
   margin: string,
+  /**
+   * Who won each nine, where a Nassau reads the match (QS2): "A", "B", "H",
+   * or left out to wait. Never required; refused only when the three results
+   * cannot all be true (`finalResultWrite`).
+   */
+  nines?: { front?: unknown; back?: unknown } | null,
 ) {
   const { eventId, session } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
@@ -3674,10 +3682,13 @@ export async function applyMatchResult(
   margin = String(margin ?? "");
   const refusal = marginRefusal(winner, margin, total);
   if (refusal) throw new Error(refusal);
-  const holes = marginToHoles(winner, margin, total);
+  // The card every margin reader reads, and the mark that it is a result and
+  // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
+  const written = await finalResultWrite({ match, winner, margin, total, nines });
+  if (!written.ok) throw new Error(written.error);
   await prisma.match.update({
     where: { id: matchId },
-    data: { holes: JSON.stringify(holes), ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
+    data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
   await refresh();
 }
@@ -3720,11 +3731,16 @@ export async function keepMyMatchHoles(
   }
 }
 
-export async function keepMyMatchResult(matchId: string, winner: "A" | "B" | "H", margin: string): Promise<{ ok: boolean; error?: string }> {
+export async function keepMyMatchResult(
+  matchId: string,
+  winner: "A" | "B" | "H",
+  margin: string,
+  nines?: { front?: unknown; back?: unknown } | null,
+): Promise<{ ok: boolean; error?: string }> {
   const { eventId, session } = await requireScoreEntry();
   try {
     await assertOwnMatch(session, eventId, String(matchId));
-    await applyMatchResult(String(matchId), winner, String(margin ?? ""));
+    await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines);
     return { ok: true };
   } catch (err) {
     unstable_rethrow(err);
@@ -7861,7 +7877,9 @@ export async function importScores(
       const synth = marginToHoles(w, rowMargin, matchHoleCount(found.holes));
       await prisma.match.updateMany({
         where: { id: found.id, eventId },
-        data: { holes: JSON.stringify(synth), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+        // A result from a file is a result, not a card (QS2): no nines in it,
+        // so any Nassau's front and back wait for somebody to add them.
+        data: { holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
       });
       written += 1;
       continue;

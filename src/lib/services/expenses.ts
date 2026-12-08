@@ -37,6 +37,7 @@ import { loadEventState, settingsOf, type HoleResultArr, type EventState } from 
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { matchIsOver } from "../domain/match";
 import { nassauIsDecided } from "../domain/nassau";
+import { readResultOnly } from "../domain/result-only";
 import { roundCard } from "./course-resolution";
 import { strokesReceivedOnHolesPlayed } from "../domain";
 import { roundStrokes } from "./round-cards";
@@ -309,7 +310,7 @@ export function roundMoneyFinality(input: {
   stageId: string;
   holeCount: number;
   cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean }>;
-  matches: ReadonlyArray<{ stageId: string; holes: string; forfeitedBy?: string | null }>;
+  matches: ReadonlyArray<{ stageId: string; holes: string; forfeitedBy?: string | null; resultOnly?: string | null }>;
   eventCompleted: boolean;
   /**
    * Who is still PLAYING. When given, a withdrawn player's card is left out —
@@ -385,10 +386,14 @@ export function roundMoneyFinality(input: {
   }
 
   const stageMatches = input.matches.filter((m) => m.stageId === stageId);
-  const isOver = (m: { holes: string; forfeitedBy?: string | null }): boolean => {
+  const isOver = (m: { holes: string; forfeitedBy?: string | null; resultOnly?: string | null }): boolean => {
     if (m.forfeitedBy) return true;
     try {
       const holes = JSON.parse(m.holes) as HoleResultArr;
+      // A Final result's nines that nobody has given WAIT on their own and hold
+      // up nothing else: not another pot, not a prize, not the match result
+      // (QS2). So the round asks only that the match is over.
+      if (readResultOnly(m)) return matchIsOver(holes);
       return input.nassau ? nassauIsDecided(holes) : matchIsOver(holes);
     } catch {
       // An unreadable card is not a finished match. Reading it as one would
@@ -756,7 +761,7 @@ async function gameNets(
        */
       const finalityMatches = await prisma.match.findMany({
         where: { eventId },
-        select: { stageId: true, holes: true, forfeitedBy: true },
+        select: { stageId: true, holes: true, forfeitedBy: true, resultOnly: true },
       });
       /**
        * Every course this tournament may be played on, read once.
@@ -889,6 +894,8 @@ async function gameNets(
                   return [] as HoleResultArr;
                 }
               })(),
+              // A Final result: its nines are the ones given, or they wait (QS2).
+              resultOnly: readResultOnly(m),
               stakeCents: game.buyInCents,
             }))
             .filter((b) => !inBet || [...b.sideA, ...b.sideB].every((id) => inBet.has(id)));
@@ -1959,7 +1966,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
   // currentRoundIndex uses to decide which round a tournament is on.
   const matches = await prisma.match.findMany({
     where: { eventId },
-    select: { stageId: true, holes: true, forfeitedBy: true },
+    select: { stageId: true, holes: true, forfeitedBy: true, resultOnly: true },
   });
   // A round with a Nassau is final only when its last bet is — see
   // `nassauIsDecided`. Read the way `gameNets` reads it.
