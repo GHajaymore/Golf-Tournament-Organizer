@@ -49,6 +49,13 @@ describe("the error screen's way back", () => {
     expect(link(render("/live/zz-token")).href).toBe("/play");
   });
 
+  it("the casual set-up and the other doors never lead to the marketing page", () => {
+    expect(link(render("/match/new"))).toEqual({ href: "/me", text: "Back to my golf" });
+    expect(link(render("/account")).href).toBe("/me");
+    for (const p of ["/owner", "/new", "/start", "/choose"]) expect(link(render(p)).href).toBe("/dashboard");
+    expect(link(render("/live/zz-token")).text).toBe("Enter a round code");
+  });
+
   it("anywhere else it stays the home page, and /pricing is not claimed by /p", () => {
     expect(link(render("/pricing")).href).toBe("/");
     expect(link(render("/")).href).toBe("/");

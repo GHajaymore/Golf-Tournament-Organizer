@@ -58,10 +58,20 @@ export const WAY_BACK_TABLE: ReadonlyArray<{
     href: "/dashboard",
     audience: "organizer" as const,
   })),
+  // The casual set-up and the account are a golfer's own; the organizer's
+  // other doors lead back to the dashboard. None of them may lead to marketing.
+  { prefix: "/match", label: "Back to my golf", href: "/me", audience: "player" },
+  { prefix: "/account", label: "Back to my golf", href: "/me", audience: "player" },
+  ...["owner", "new", "start", "choose"].map((r) => ({
+    prefix: `/${r}`,
+    label: "Back to the dashboard",
+    href: "/dashboard",
+    audience: "organizer" as const,
+  })),
   // A round-code or public route goes back to that route's own root. `/live`
   // has no root page of its own, so it goes to the player's front page.
   { prefix: "/play", label: "Back to my round", href: "/play", audience: "player" },
-  { prefix: "/live", label: "Back to my round", href: "/play", audience: "player" },
+  { prefix: "/live", label: "Enter a round code", href: "/play", audience: "player" },
   { prefix: "/register", label: "Back to registration", href: "/register", audience: "player" },
   { prefix: "/p", label: "Back to my page", href: "/p", audience: "player" },
 ];
