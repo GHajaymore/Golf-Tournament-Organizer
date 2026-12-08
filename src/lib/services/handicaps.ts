@@ -101,8 +101,11 @@ export function eighteenHoleTee(front: TeeRating, back: TeeRating): TeeRating {
  * a nine-hole set it is the nine's rating and par doubled at the nine's slope, the Rule's eighteen for a
  * nine played twice. Until 8 Dec 2026 the nine's 35.8 was set beside its card's doubled par of 72, and
  * an index of 20.6 at slope 118 played off -15 over eighteen where Rule 6.1 gives 21.
+ *
+ * Exported for the two builders outside this file that still read the row's rating as it is
+ * (`loadEventState` in tournament.ts, `regroup.ts`): each is a one-line change to call this.
  */
-function eighteenHoleRatingOf(tee: { courseRating: number; slopeRating: number; par: number; pars: string | readonly number[]; course: { pars: string } }): TeeRating {
+export function eighteenHoleRatingOf(tee: { courseRating: number; slopeRating: number; par: number; pars: string | readonly number[]; course: { pars: string } }): TeeRating {
   const nine = nineHoleTee({ courseRating: tee.courseRating, slopeRating: tee.slopeRating, par: cardParOf(tee) });
   return eighteenHoleTee(nine, nine);
 }
