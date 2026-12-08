@@ -13,9 +13,9 @@ import {
   demoCard,
   demoClubName,
   demoGroups,
+  demoReplayWrites,
+  demoRoundMinute,
   demoShareTokens,
-  demoStrokesDue,
-  holesDueAt,
   minuteAtClub,
 } from "@/lib/domain/demo-club";
 import { writeScorecard } from "@/lib/services/scorecard-write";
@@ -25,6 +25,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { scoringForNewRound } from "@/lib/domain/round-scoring";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
 import { addCourseToLibrary } from "@/lib/services/course-library";
+import { ensureDemoMoney, offerDemoMoney } from "@/lib/services/demo-money";
 
 /**
  * THE DEMO CLUB'S ONE WRITER (2026-10-24). `domain/demo-club.ts` says what the
@@ -46,8 +47,11 @@ import { addCourseToLibrary } from "@/lib/services/course-library";
  *     the senders refuse the demo themselves besides (`demo-guard.ts`): the demo's players have no address at all, and its
  *     rows that need one are on `demo.example.invalid`.
  *
- * Nothing in production runs it but the owner's button on /owner and the replay
- * cron, and the build is the same function a test calls under its own mark.
+ * Nothing in production runs it but the owner's button on /owner, the replay
+ * cron, and the replay's catch-up when somebody views a demo page
+ * (`services/demo-catch-up.ts`: the replay only, never the build, at most once
+ * every few minutes, after the page is sent); the build is the same function a
+ * test calls under its own mark.
  */
 
 /** Said when the name is taken by a club that is not the demo. Nothing has been written. */
@@ -312,6 +316,8 @@ async function buildFinished(orgId: string, courseId: string, teeId: string, tok
       });
     }
   }
+  // Its money: the stakes, contests, side games and shared costs a club would have set, every result left to the app.
+  await offerDemoMoney({ eventId: event.id, which: "finished" });
   const done = new Date(at.getTime() - 3 * 24 * 60 * 60 * 1000);
   await prisma.scorecard.updateMany({
     where: { eventId: event.id },
@@ -346,6 +352,8 @@ async function buildToday(orgId: string, courseId: string, teeId: string, token:
     },
   });
   await ensureRoundCodes(event.id);
+  // What is riding on it, and nothing it has paid: stakes only while anybody is still out (`domain/demo-money.ts`).
+  await offerDemoMoney({ eventId: event.id, which: "today" });
 }
 
 export type DemoReplayResult =
@@ -353,17 +361,24 @@ export type DemoReplayResult =
   | { ok: false; reason: "no demo" | "no medal" };
 
 /**
- * PLAY THE DEMO'S DAY UP TO NOW — the replay cron, every quarter of an hour.
+ * PLAY THE DEMO'S DAY UP TO NOW — the replay cron, and a visitor's view of a
+ * demo page (at most once every few minutes, `services/demo-catch-up.ts`).
  *
  * On a new day at the club (the first tick after its midnight) the medal
  * starts again: its cards are cleared and it is dated today, and the finished
  * championship moves with it so it is always "four days ago". Then every
- * group's card is written up to the holes it has played by the club's clock
- * (`holesDueAt`), through `writeScorecard`. A missed tick is made up by the
+ * group's card is written up to the holes it has played by the ROUND's minute
+ * (`demoRoundMinute`, the club's day stretched over the round so somebody is
+ * always out, then `holesDueAt`), through `writeScorecard`. The first tick
+ * after midnight both starts the day again and writes the first group's first
+ * hole, so the board never reads Live with nobody started. A missed tick is made up by the
  * next, and a second tick in the same minute writes nothing.
  *
- * It only ever writes the demo club's events: the club is found with
- * `isDemo: true`, and every write is under that club's own tournaments.
+ * It only ever writes the demo club's events, and it asks so HERE, at the
+ * writer, whoever called it (the cron, the owner's build, or a visitor's view
+ * of a demo page through `services/demo-catch-up.ts`): the club is found with
+ * `isDemo: true`, and the tournament every write goes under is read back
+ * carrying the mark too, so no caller can point it at a club's rows.
  */
 export async function advanceDemoReplay(input: { mark: string; at?: Date }): Promise<DemoReplayResult> {
   const at = input.at ?? new Date();
@@ -371,7 +386,7 @@ export async function advanceDemoReplay(input: { mark: string; at?: Date }): Pro
   if (!club) return { ok: false, reason: "no demo" };
   const tokens = demoShareTokens(input.mark);
   const event = await prisma.event.findFirst({
-    where: { organizationId: club.id, shareToken: tokens.today },
+    where: { organizationId: club.id, shareToken: tokens.today, organization: { isDemo: true } },
     include: { stages: { orderBy: { position: "asc" }, take: 1 }, players: { orderBy: { seed: "asc" }, select: { id: true, seed: true, handicap: true } } },
   });
   const stage = event?.stages[0];
@@ -390,9 +405,12 @@ export async function advanceDemoReplay(input: { mark: string; at?: Date }): Pro
       data: { startOn: today, endOn: today, dates: formatDayRange(today, today, DEMO_CLUB.locale), status: "live", completedAt: null },
     });
     await redateFinished(club.id, tokens.finished, today);
+    // A demo built before it carried money is given it on its next new day; one that has it is left as it is.
+    await ensureDemoMoney(club.id, tokens);
   }
 
-  const minute = minuteAtClub(zone, at) ?? 0;
+  // The ROUND's minute, stretched over the club's whole day so somebody is always out (`demoRoundMinute`).
+  const minute = demoRoundMinute(minuteAtClub(zone, at) ?? 0, event.players.length, stage.holes);
   const stored = new Map(
     (await prisma.scorecard.findMany({ where: { stageId: stage.id }, select: { playerId: true, strokes: true } })).map((c) => [
       c.playerId,
@@ -402,26 +420,17 @@ export async function advanceDemoReplay(input: { mark: string; at?: Date }): Pro
   const settings = settingsOf(event);
   let holesWritten = 0;
   let cards = 0;
-  for (const group of demoGroups(event.players.length)) {
-    const due = holesDueAt(group.teeMinute, minute, stage.holes);
-    if (due === 0) continue;
-    for (const i of group.players) {
-      const player = event.players[i];
-      if (!player) continue;
-      const before = stored.get(player.id) ?? [];
-      const script = demoCard(`${tokens.today}:${today}`, i, player.handicap);
-      const next = demoStrokesDue(script, due, before);
-      // Nothing to write when every played hole already reads the script.
-      if (next.every((s, h) => s === (before[h] ?? null))) continue;
-      try {
-        await writeScorecard({ eventId: event.id, stageId: stage.id, playerId: player.id, strokes: next, settings, role: "admin" });
-      } catch {
-        // One card that will not take a write (say, locked) does not stop the rest of the field.
-        continue;
-      }
-      holesWritten += next.filter((s, h) => s !== (before[h] ?? null)).length;
-      cards += 1;
+  // Only what has changed by the clock: a second call at the same minute writes nothing (`demoReplayWrites`).
+  const writes = demoReplayWrites({ players: event.players, roundKey: `${tokens.today}:${today}`, minute, holes: stage.holes, stored });
+  for (const write of writes) {
+    try {
+      await writeScorecard({ eventId: event.id, stageId: stage.id, playerId: write.playerId, strokes: write.strokes, settings, role: "admin" });
+    } catch {
+      // One card that will not take a write (say, locked) does not stop the rest of the field.
+      continue;
     }
+    holesWritten += write.holesChanged;
+    cards += 1;
   }
   if (reset || holesWritten > 0) {
     boardChanged(event.id);
@@ -434,7 +443,7 @@ export async function advanceDemoReplay(input: { mark: string; at?: Date }): Pro
 /** The championship stays "four and three days ago", whatever day it is now. */
 async function redateFinished(orgId: string, token: string, today: string) {
   const event = await prisma.event.findFirst({
-    where: { organizationId: orgId, shareToken: token },
+    where: { organizationId: orgId, shareToken: token, organization: { isDemo: true } },
     select: { id: true, stages: { orderBy: { position: "asc" }, select: { id: true } } },
   });
   if (!event) return;

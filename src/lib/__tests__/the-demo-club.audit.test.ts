@@ -135,8 +135,11 @@ describe("the demo club is built, and built again", () => {
     expect(today.status).toBe("live");
     expect(today.stages[0].playedOn).toBe("2031-03-12");
     expect(today.stages[0].accessCode, "the medal has no round code for the QR").not.toBe("");
-    // Seven in the morning at the club: nobody is off yet.
-    expect(await prisma.scorecard.count({ where: { eventId: today.id } })).toBe(0);
+    // Seven in the morning at the club. Since 2026-12-08 the medal is under way at every hour: the club's
+    // day is stretched over the round, 8:14 at midnight to 15:41 at 23:59 (448 round minutes over 1440),
+    // so 07:00 is the round's 494 + floor(420 x 448 / 1440) = 624 (10:24). The groups off at 8:00, 8:30,
+    // 9:00, 9:30 and 10:00 have each played a hole or more: fifteen cards.
+    expect(await prisma.scorecard.count({ where: { eventId: today.id } })).toBe(15);
     // Nobody in the demo has an address: there is nobody to send anything to.
     expect(await prisma.player.count({ where: { eventId: { in: [today.id, finished.id] }, NOT: { email: "" } } })).toBe(0);
   });
@@ -185,7 +188,7 @@ describe("the demo club is built, and built again", () => {
   });
 });
 
-describe("the replay plays the club's day by the club's clock", () => {
+describe("the replay plays the club's day, stretched so the round is always under way", () => {
   it("moves the board between 9:00 and 11:30, writes nothing twice, and starts again the next day", async () => {
     await buildDemoClub({ mark: MARK, at: atClub("07:00") });
     const event = await demoEvent("today");
@@ -197,20 +200,23 @@ describe("the replay plays the club's day by the club's clock", () => {
     const nine = await advanceDemoReplay({ mark: MARK, at: atClub("09:00") });
     expect(nine).toMatchObject({ ok: true, reset: false });
     const atNine = await thru();
-    // 8:00 off: 60 minutes, four holes; 8:30 off: two holes; 9:00 off: none yet.
+    // 9:00 at the club is the round's 494 + floor(540 x 448 / 1440) = 662 (11:02): 8:00 off, 182 minutes,
+    // thirteen holes; 8:30 off, 152, ten; 9:00 off, 122, eight; 11:30 off, not yet.
     const players = await prisma.player.findMany({ where: { eventId: event.id }, orderBy: { seed: "asc" } });
-    expect(atNine.get(players[0].id), "the first group at nine").toBe(4);
-    expect(atNine.get(players[3].id), "the second group at nine").toBe(2);
-    expect(atNine.get(players[6].id) ?? 0, "the third group goes off at nine").toBe(0);
+    expect(atNine.get(players[0].id), "the first group at nine").toBe(13);
+    expect(atNine.get(players[3].id), "the second group at nine").toBe(10);
+    expect(atNine.get(players[6].id), "the third group at nine").toBe(8);
+    expect(atNine.get(players[21].id) ?? 0, "the last group is not off at nine").toBe(0);
 
     const again = await advanceDemoReplay({ mark: MARK, at: atClub("09:00") });
     expect(again).toMatchObject({ ok: true, holesWritten: 0 });
 
     await advanceDemoReplay({ mark: MARK, at: atClub("11:30") });
     const atHalfEleven = await thru();
-    expect(atHalfEleven.get(players[0].id), "the first group at half eleven").toBe(15);
-    expect(atHalfEleven.get(players[6].id), "the third group at half eleven").toBe(10);
-    expect(atHalfEleven.get(players[21].id) ?? 0, "the last group is off at half eleven").toBe(0);
+    // 11:30 is the round's 494 + floor(690 x 448 / 1440) = 708 (11:48): 228, 168 and 18 minutes out.
+    expect(atHalfEleven.get(players[0].id), "the first group at half eleven").toBe(16);
+    expect(atHalfEleven.get(players[6].id), "the third group at half eleven").toBe(12);
+    expect(atHalfEleven.get(players[21].id), "the last group at half eleven").toBe(1);
     // A board that moved, not merely a count: some line reads differently at 11:30 than at 9:00.
     expect([...atHalfEleven.entries()].some(([id, t]) => (atNine.get(id) ?? 0) !== t)).toBe(true);
 
@@ -224,10 +230,12 @@ describe("the replay plays the club's day by the club's clock", () => {
     expect(JSON.parse(after.strokes)).toEqual(scripted);
 
     // The next morning at the club: the medal starts again, dated that day, and the
-    // championship moves with it so it is always earlier in the week.
+    // championship moves with it so it is always earlier in the week. 06:00 is the round's
+    // 494 + floor(360 x 448 / 1440) = 606: 8:00 off nine holes, 8:30 six, 9:00 four, 9:30 two, 10:00 none
+    // — 3 x (9 + 6 + 4 + 2) = 63 holes on twelve fresh cards, none carried from the day before.
     const next = await advanceDemoReplay({ mark: MARK, at: atClub("06:00", "2031-03-13") });
-    expect(next).toMatchObject({ ok: true, reset: true, holesWritten: 0, day: "2031-03-13" });
-    expect(await prisma.scorecard.count({ where: { eventId: event.id } })).toBe(0);
+    expect(next).toMatchObject({ ok: true, reset: true, holesWritten: 63, cards: 12, day: "2031-03-13" });
+    expect(await prisma.scorecard.count({ where: { eventId: event.id } })).toBe(12);
     expect((await demoEvent("today")).stages[0].playedOn).toBe("2031-03-13");
     expect((await demoEvent("finished")).endOn).toBe("2031-03-10");
   });
