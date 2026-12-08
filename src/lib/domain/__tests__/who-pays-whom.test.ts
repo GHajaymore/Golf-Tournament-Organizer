@@ -13,6 +13,7 @@ import {
   type Handover,
 } from "@/lib/domain/who-pays-whom";
 import { MONEY_MODES } from "@/lib/domain/money-mode";
+import { contestMoneyIsFinal } from "@/lib/domain/money-layout";
 
 /**
  * The pure half of Who pays whom (golf money Phase 1, PR 2): who may read whose money (R9, R12), the state of the list
@@ -140,13 +141,41 @@ describe("the state of the list (R1)", () => {
     expect(outingContestsOpen(2, true), "final at the tournament's Completed (R13)").toBe(0);
   });
 
-  it("R13: a round's contest is final only once the round is closed AND its winner named; every card in is not enough", () => {
-    const r = { cardsFinal: true, stakedContests: 1, contestsDecided: 1, roundClosed: true };
-    expect(roundFinalForTheList(r)).toBe(true);
-    expect(roundFinalForTheList({ ...r, roundClosed: false }), "last group through is not final").toBe(false);
-    expect(roundFinalForTheList({ ...r, contestsDecided: 0 }), "closed with no winner named").toBe(false);
-    expect(roundFinalForTheList({ ...r, cardsFinal: false }), "the pools are still out").toBe(false);
-    expect(roundFinalForTheList({ cardsFinal: true, stakedContests: 0, contestsDecided: 0, roundClosed: false }), "no contest: the cards decide").toBe(true);
+  /**
+   * A ROUND WITH ONE STAKED CONTEST, worked by hand from the rulings, not from the code: R13 (a tournament's contest on a
+   * round is final once that round is closed, or the tournament Completed, AND a winner is named; the last group through
+   * is not enough) and the casual close (Golf Product Lead, 8 Dec 2026: a casual round has no Close, so every card in AND a
+   * winner named is final). The list asks the one rule, `contestMoneyIsFinal`, for each contest and holds none of its own
+   * (QA F1, 8 Dec 2026). `everyCardIn` is the same reading as `cardsFinal` (`roundFinalitiesFor`), so a row sets both alike.
+   */
+  const ROWS: ReadonlyArray<[string, { casual: boolean; cardsIn: boolean; closed: boolean; completed: boolean; named: boolean }, boolean]> = [
+    ["tournament: every card in, closed, winner named", { casual: false, cardsIn: true, closed: true, completed: false, named: true }, true],
+    ["tournament: every card in, NOT closed (the last group through is not final)", { casual: false, cardsIn: true, closed: false, completed: false, named: true }, false],
+    ["tournament: closed with no winner named", { casual: false, cardsIn: true, closed: true, completed: false, named: false }, false],
+    ["tournament: closed, named, but the pools are still out", { casual: false, cardsIn: false, closed: true, completed: false, named: true }, false],
+    ["tournament: not closed, but the tournament Completed, named", { casual: false, cardsIn: true, closed: false, completed: true, named: true }, true],
+    ["F1 casual: every card in, winner named, nothing closed", { casual: true, cardsIn: true, closed: false, completed: false, named: true }, true],
+    ["casual: every card in, nobody named", { casual: true, cardsIn: true, closed: false, completed: false, named: false }, false],
+    ["casual: a card one hole short, winner named", { casual: true, cardsIn: false, closed: false, completed: false, named: true }, false],
+  ];
+
+  it.each(ROWS)("a round's contest, by the one rule (R13 and the casual close): %s", (_, f, expected) => {
+    const final = contestMoneyIsFinal({
+      stageId: "r1",
+      roundClosed: f.closed,
+      eventCompleted: f.completed,
+      winnerIds: f.named ? ["eve"] : [],
+      casualRound: f.casual,
+      everyCardIn: f.cardsIn,
+    });
+    expect(roundFinalForTheList({ cardsFinal: f.cardsIn, stakedContests: [{ final }] })).toBe(expected);
+  });
+
+  it("no contest: the cards decide; two contests: the round waits on the one still not final", () => {
+    expect(roundFinalForTheList({ cardsFinal: true, stakedContests: [] })).toBe(true);
+    expect(roundFinalForTheList({ cardsFinal: false, stakedContests: [] })).toBe(false);
+    expect(roundFinalForTheList({ cardsFinal: true, stakedContests: [{ final: true }, { final: false }] })).toBe(false);
+    expect(roundFinalForTheList({ cardsFinal: true, stakedContests: [{ final: true }, { final: true }] })).toBe(true);
   });
 
   it("the handovers are shown only once some money is known", () => {

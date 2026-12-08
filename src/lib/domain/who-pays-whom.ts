@@ -107,21 +107,23 @@ export function listState(args: {
 }
 
 /**
- * IS A ROUND FINISHED FOR THE LIST (the Golf Pro's R13, 8 Dec 2026). Its pools are final when `roundMoneyFor` says so
- * (`cardsFinal`). A closest to the pin or a long drive on it is final only when the round is marked closed by the
- * committee (`Stage.closedAt`, or the whole tournament Completed) AND its winner is named: the last group through, or
- * every card in, is not enough, because an afternoon wave can beat a morning leader and the committee can still change
- * a winner. A staked contest on the whole event is final at the tournament's Completed (`outingContestsOpen`).
+ * IS A ROUND FINISHED FOR THE LIST. Its pools are final when `roundMoneyFor` says so (`cardsFinal`). Each staked contest
+ * on it is final when THE ONE RULE says so: `contestMoneyIsFinal` (money-layout.ts), asked through
+ * `contestFinalityFor(eventId)`, the reader `gameNets` pays by, and handed in here as each contest's `final` (`moneyFor`'s
+ * `contests[].final`). This function holds no finality rule of its own: in a tournament that answer is R13 (the round
+ * closed by the committee, or the tournament Completed, AND a winner named: every card in is not enough), and in a casual
+ * round it is the casual close (every card in AND a winner named; Golf Product Lead, 8 Dec 2026). So the list can never
+ * call a round "still to come" beside handovers the figures already hold as final (QA F1, 8 Dec 2026: it once asked a
+ * second, closed-round-only copy of R13, and a casual round, which has no Close, read "Round 1 is still to come." for
+ * ever). A staked contest on the whole event is counted by `outingContestsOpen`, not here.
  */
 export function roundFinalForTheList(r: {
   cardsFinal: boolean;
-  stakedContests: number;
-  contestsDecided: number;
-  roundClosed: boolean;
+  /** One per staked contest on this round, each with `contestFinalityFor(eventId)`'s answer for it. */
+  stakedContests: ReadonlyArray<{ final: boolean }>;
 }): boolean {
   if (!r.cardsFinal) return false;
-  if (r.stakedContests === 0) return true;
-  return r.roundClosed && r.contestsDecided >= r.stakedContests;
+  return r.stakedContests.every((c) => c.final);
 }
 
 /** The staked contests on the whole event still open (R13: final at the tournament's Completed). */

@@ -154,7 +154,7 @@ export interface WhoPaysWhom {
 
 export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }): Promise<WhoPaysWhom> {
   const { eventId, viewer } = args;
-  const [rule, view, rounds, skins, contests, games, stages, event] = await Promise.all([
+  const [rule, view, rounds, skins, contests, games, event] = await Promise.all([
     whoSeesWhatIn(eventId, viewer),
     // No name (F10): who may undo a paid record or change a cost is worked from the address and the role.
     moneyFor(eventId, viewer.email, { isStaff: viewer.isStaff }),
@@ -163,7 +163,6 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
     prisma.skinsPot.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { stageId: true, groupKey: true } }),
     prisma.contest.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { id: true, stageId: true } }),
     prisma.sideGame.findMany({ where: { eventId }, select: { kind: true, stageId: true, buyInCents: true, stakeNote: true } }),
-    prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
     prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }),
   ]);
   const eventCompleted = event?.status === "completed";
@@ -176,8 +175,15 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
   const staked = new Set<string>(skins.map((r) => r.stageId));
   for (const g of games) if (g.kind !== "nassau" && g.buyInCents > 0) staked.add(g.stageId);
   for (const id of nassauStagesIn(games)) staked.add(id);
-  const decided = new Map(view.contests.map((c) => [c.id, c.decided]));
-  const contestsOn = new Map<string, { staked: number; decided: number }>();
+  /**
+   * Whether each contest's money is final is NOT worked out here (QA F1, 8 Dec 2026): it is `moneyFor`'s own answer,
+   * `contests[].final`, which is `contestFinalityFor(eventId)`, the reader `gameNets` pays the figures by. So a round is
+   * "still to come" exactly while the figures still hold a contest on it back, in a tournament (R13, the committee's close)
+   * and in a casual round (every card in) alike. A contest missing from it reads as not final: the list waits, it never
+   * calls a round finished early.
+   */
+  const contestFinal = new Map(view.contests.map((c) => [c.id, c.final]));
+  const contestsOn = new Map<string, Array<{ final: boolean }>>();
   let outingContests = 0;
   for (const c of contests) {
     // A contest on no round (`stageId` "") is the whole event's: never "still to come", final at Completed (R13).
@@ -186,12 +192,8 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
       continue;
     }
     staked.add(c.stageId);
-    const n = contestsOn.get(c.stageId) ?? { staked: 0, decided: 0 };
-    n.staked += 1;
-    if (decided.get(c.id)) n.decided += 1;
-    contestsOn.set(c.stageId, n);
+    contestsOn.set(c.stageId, [...(contestsOn.get(c.stageId) ?? []), { final: contestFinal.get(c.id) === true }]);
   }
-  const closed = new Map(stages.map((s) => [s.id, s.closedAt != null]));
 
   const { state, waitingFor } = listState({
     anything:
@@ -200,12 +202,7 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
       label: r.label,
       sharedBall: r.sharedBall,
       staked: staked.has(r.stageId),
-      final: roundFinalForTheList({
-        cardsFinal: r.final,
-        stakedContests: contestsOn.get(r.stageId)?.staked ?? 0,
-        contestsDecided: contestsOn.get(r.stageId)?.decided ?? 0,
-        roundClosed: (closed.get(r.stageId) ?? false) || eventCompleted,
-      }),
+      final: roundFinalForTheList({ cardsFinal: r.final, stakedContests: contestsOn.get(r.stageId) ?? [] }),
     })),
     outingOpen: outingContestsOpen(outingContests, eventCompleted),
     costs: view.expenses.length,

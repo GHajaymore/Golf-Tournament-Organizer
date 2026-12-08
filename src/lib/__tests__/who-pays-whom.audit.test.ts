@@ -19,6 +19,8 @@ import { moneyViewerOf, whoPaysWhom, whoSeesWhatIn } from "@/lib/services/who-pa
  *    still to come; a contest whose winner is named while the round is out is in no figure (R13 at the sink, PR 2c) and
  *    pays once the round is closed, with the round still named until then; a Nassau's finished front nine is in the
  *    figures while the round is out. Control: the closed round has the skin.
+ * 5. QA F1: a casual round (no Close) with a named contest and every card in is `complete` with nothing still to come,
+ *    because the list asks the figures' own finality (`contestFinalityFor`, through `moneyFor`'s `contests[].final`).
  *
  * Every row is a throwaway `zz` organization and event with invented names and `@example.invalid` addresses, deleted in a
  * `finally`.
@@ -346,5 +348,57 @@ describe("a Nassau's finished front nine, while the round is out (F13)", () => {
     expect(got.state).toBe("so-far");
     expect(got.handovers.map((h) => [h.fromPlayerId, h.toPlayerId, h.cents])).toEqual([[ids.lost, ids.won, won]]);
     expect(got.waitingFor).toEqual([got.rounds.rounds[0].label]);
+  });
+});
+
+/**
+ * QA F1 (8 Dec 2026): A CASUAL ROUND'S CONTEST IS FINAL WITH ITS CARDS, AND THE LIST SAYS SO. A casual round has no Close,
+ * so its contest is final once every card is in and a winner is named (Golf Product Lead's casual close,
+ * `contestMoneyIsFinal`). The figures already paid it then; the list asked a second, closed-round-only copy of R13, stayed
+ * "so-far" and printed "Round 1 is still to come." beside handovers that were final. Worked by hand: skins 4 x 10 = 40 to
+ * Ann (her birdie on the 2nd), Ann +30, the rest -10; the closest to the pin 4 x 5 = 20 to Cat, Cat +15, the rest -5.
+ * Ann +25, Bea -15, Cat +5, Dan -15 (sum 0). Settled in at most three payments: $25 reaches Ann, $5 reaches Cat, and Bea
+ * and Dan each hand over $15. The tournament control (the same facts on an event with a Close) is the "final only" block
+ * above: every card in and Cat named is "so-far" with the round still to come until the committee closes it.
+ */
+describe("QA F1: a casual round with a named contest and every card in is complete, with nothing still to come", () => {
+  let casual: Made;
+  beforeAll(async () => {
+    casual = await makeEvent("casual-contest", { orgKind: "club", moneyMode: "", shape: "match", live: true });
+    await prisma.settlement.deleteMany({ where: { eventId: casual.eventId } });
+    const contest = await prisma.contest.create({
+      data: { eventId: casual.eventId, stageId: casual.stageId, kind: "closest", name: `${TAG} casual closest`, hole: 3, buyInCents: 500, entryMode: "opt-in" },
+    });
+    for (const n of NAMES) await prisma.contestEntry.create({ data: { contestId: contest.id, playerId: casual.ids[n], confirmed: true, won: n === "Cat" } });
+  }, 120_000);
+
+  it("CONTROL: nine holes in, Cat named: the casual contest is not final either, so the list waits and names the round", async () => {
+    const got = await whoPaysWhom({ eventId: casual.eventId, viewer: staff });
+    expect(got.state).toBe("waiting");
+    expect(got.handovers).toEqual([]);
+    expect(got.waitingFor).toEqual([got.rounds.rounds[0].label]);
+  });
+
+  it("every card in, Cat named, nothing pressed: complete, stillToCome empty, and the handovers are the final figures", async () => {
+    for (const n of NAMES) {
+      await prisma.scorecard.updateMany({ where: { eventId: casual.eventId, playerId: casual.ids[n] }, data: { strokes: card(BIRDIES[n]) } });
+    }
+    const [got, view] = await Promise.all([
+      whoPaysWhom({ eventId: casual.eventId, viewer: staff }),
+      moneyFor(casual.eventId, STAFF_EMAIL, { isStaff: true }),
+    ]);
+    expect(view.contests.find((c) => c.name === `${TAG} casual closest`)?.final, "the figures hold the casual contest as final").toBe(true);
+    expect(got.state, "the list disagrees with the figures (F1)").toBe("complete");
+    expect(got.waitingFor).toEqual([]);
+    expect(got.stillToCome, "\"is still to come\" printed beside final handovers (F1)").toBe("");
+    const net = (n: Name) => got.people.find((p) => p.playerId === casual.ids[n])!.netCents;
+    expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")]).toEqual([2500, -1500, 500, -1500]);
+    expect(got.handovers.map(({ fromPlayerId, toPlayerId, cents }) => ({ fromPlayerId, toPlayerId, cents }))).toEqual(
+      view.transfers.map(({ fromPlayerId, toPlayerId, cents }) => ({ fromPlayerId, toPlayerId, cents })),
+    );
+    expect(got.handovers.length).toBe(3);
+    const to = (n: Name) => got.handovers.filter((h) => h.toPlayerId === casual.ids[n]).reduce((a, h) => a + h.cents, 0);
+    const from = (n: Name) => got.handovers.filter((h) => h.fromPlayerId === casual.ids[n]).reduce((a, h) => a + h.cents, 0);
+    expect([to("Ann"), to("Cat"), from("Bea"), from("Dan")]).toEqual([2500, 500, 1500, 1500]);
   });
 });
