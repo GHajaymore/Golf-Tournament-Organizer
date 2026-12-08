@@ -300,14 +300,17 @@ describe("response headers protect the tokens that live in URLs", () => {
   });
 
   it("names a permissions policy that allows only the features the app uses", () => {
-    // camera (card photo), microphone (voice entry, `dictation.ts`) and
-    // geolocation (courses near us, `EventSetupClient`) to this origin; the
-    // high-risk features nothing here touches are switched off. Read from the
-    // header value, not a comment, so this pins the policy the browser sees.
+    // camera (card photo) and microphone (voice entry, `dictation.ts`) to this
+    // origin; the high-risk features nothing here touches are switched off.
+    // Geolocation is off since 8 Dec 2026: its one user, the course form's
+    // "use my location", was dropped (Golf Product Lead), so no page may ask.
+    // Read from the header value, not a comment, so this pins the policy the
+    // browser sees.
     expect(config).toMatch(/"Permissions-Policy"/);
     expect(config).toMatch(/camera=\(self\)/);
     expect(config).toMatch(/microphone=\(self\)/);
-    expect(config).toMatch(/geolocation=\(self\)/);
+    expect(config).toMatch(/geolocation=\(\)/);
+    expect(config).not.toMatch(/geolocation=\(self\)/);
     // The dangerous ones are named and empty, not merely omitted.
     expect(config).toMatch(/payment=\(\)/);
   });

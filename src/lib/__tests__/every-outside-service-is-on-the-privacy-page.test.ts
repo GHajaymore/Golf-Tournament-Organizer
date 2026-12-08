@@ -11,7 +11,8 @@ import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * BigDataCloud, each with the browser's IP address, and `/privacy` named neither. Sweeping for the
  * rest found Twilio (every phone number a text goes to) and, through their packages, Resend (every
  * address an email goes to) and browsers' push services, also unnamed. A processor list written by
- * hand covers what its author remembered, so this reads the code for what it calls.
+ * hand covers what its author remembered, so this reads the code for what it calls. (The location
+ * button was then dropped, so BigDataCloud is gone from the code and from this table.)
  *
  * Two doors out of the app are swept:
  *
@@ -36,7 +37,6 @@ const PRIVACY = "src/app/privacy/page.tsx";
 /** Hosts that receive somebody's data: the name the privacy page's list must carry. */
 const NAMED: Record<string, string> = {
   "api.anthropic.com": "Anthropic",
-  "api.bigdatacloud.net": "BigDataCloud",
   "api.twilio.com": "Twilio",
   "api.zippopotam.us": "Zippopotam.us",
 };
@@ -134,7 +134,7 @@ describe("every outside service the app talks to is named on the privacy page", 
   it("every external host in the code is named, our own, or allowed with a reason", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found = hostsInCode();
     // A control: the sweep must see the hosts this file was written about, or it is reading nothing.
-    for (const host of ["api.zippopotam.us", "api.bigdatacloud.net", "api.twilio.com"]) {
+    for (const host of ["api.zippopotam.us", "api.twilio.com", "api.anthropic.com"]) {
       expect([...found.keys()], `the sweep no longer finds ${host}`).toContain(host);
     }
     const unclassified = [...found]

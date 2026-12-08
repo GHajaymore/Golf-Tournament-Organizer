@@ -3,7 +3,6 @@ import { useId, useState } from "react";
 import { CoursePicker } from "@/components/CoursePicker";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
 import { useGolfTerms } from "@/components/GolfTermsProvider";
-import { Icon } from "../Icon";
 
 export interface CourseOption {
   id: string;
@@ -15,10 +14,14 @@ export interface CourseOption {
 }
 
 /**
- * WHERE IT IS PLAYED: the course select, an open course, a course typed by hand with its zip and
- * "use my location", and the city and address. Lifted out of `EventSetupClient` (R3-1), no
- * behaviour change; Event (R3) mounts it. The draft stays in the caller's one form; the zip lookup
- * and the locate button are this block's own and keep their state here.
+ * WHERE IT IS PLAYED: the course select, an open course, a course typed by hand with its zip, and
+ * the city and address. Lifted out of `EventSetupClient` (R3-1), no behaviour change; Event (R3)
+ * mounts it. The draft stays in the caller's one form; the zip lookup is this block's own and keeps
+ * its state here.
+ *
+ * No "use my location" (Golf Product Lead, 8 Dec 2026): it filled in where the organizer was
+ * standing, usually home rather than the course, and sent their coordinates to an outside lookup.
+ * The zip and the city are typed instead; the Permissions-Policy now refuses geolocation outright.
  */
 export function EventWhere({
   courses,
@@ -57,7 +60,6 @@ export function EventWhere({
   const fid = useId();
   const [zip, setZip] = useState("");
   const [zipMsg, setZipMsg] = useState("Enter a US zip to fill in the city/state.");
-  const [locating, setLocating] = useState(false);
 
   const lookupZip = async () => {
     const z = zip.trim();
@@ -85,44 +87,6 @@ export function EventWhere({
     } catch {
       setZipMsg("Lookup unavailable — enter the city/address manually.");
     }
-  };
-
-  const useMyLocation = () => {
-    if (!("geolocation" in navigator)) {
-      setZipMsg("Location isn't available in this browser — enter a zip instead.");
-      return;
-    }
-    setLocating(true);
-    setZipMsg("Finding your location…");
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const { latitude, longitude } = pos.coords;
-          const res = await fetch(
-            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`,
-          );
-          const data = (await res.json()) as { city?: string; locality?: string; principalSubdivisionCode?: string; postcode?: string };
-          const found = data.city || data.locality || "";
-          const state = (data.principalSubdivisionCode || "").split("-").pop() || "";
-          if (found) {
-            onPlaceFound(found, `${found}, ${state}`.trim());
-            setZipMsg(`Found ${found}${state ? `, ${state}` : ""}. Add the street address if needed.`);
-            if (data.postcode) setZip(data.postcode);
-          } else {
-            setZipMsg("Couldn't determine your city — enter it manually.");
-          }
-        } catch {
-          setZipMsg("Location lookup failed — enter the city/address manually.");
-        } finally {
-          setLocating(false);
-        }
-      },
-      () => {
-        setZipMsg("Location access denied — enter a zip instead.");
-        setLocating(false);
-      },
-      { timeout: 8000 },
-    );
   };
 
   return (
@@ -173,27 +137,15 @@ export function EventWhere({
           </div>
           <div className="field">
             <label htmlFor={`${fid}-zip`}>Zip code</label>
-            <div style={{ display: "flex", gap: 6 }}>
-              <input
-                id={`${fid}-zip`}
-                className="input"
-                value={zip}
-                onChange={(e) => setZip(e.target.value)}
-                onBlur={lookupZip}
-                placeholder="45202"
-                inputMode="numeric"
-                style={{ flex: 1 }}
-              />
-              <button
-                type="button"
-                className="btn btn-secondary btn-icon"
-                disabled={locating}
-                onClick={useMyLocation}
-                title="Use my current location"
-              >
-                <Icon name={locating ? "ph ph-spinner-gap" : "ph ph-navigation-arrow"} />
-              </button>
-            </div>
+            <input
+              id={`${fid}-zip`}
+              className="input"
+              value={zip}
+              onChange={(e) => setZip(e.target.value)}
+              onBlur={lookupZip}
+              placeholder="45202"
+              inputMode="numeric"
+            />
           </div>
           <p className="text-muted" style={{ fontSize: 13, margin: "-6px 0 0", gridColumn: "1 / -1" }}>{zipMsg}</p>
         </div>

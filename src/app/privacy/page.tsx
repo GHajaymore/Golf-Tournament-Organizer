@@ -169,9 +169,8 @@ export default async function PrivacyPage() {
         <p>
           No payment card details. When a club pays for a plan it pays on Stripe&rsquo;s own page, and
           the card goes to Stripe, never to us. Money in a tournament &mdash; entry fees, skins,
-          payouts &mdash; is worked out and recorded, never taken. No location tracking: a
-          device&rsquo;s location is read only when an organizer presses for it, once, to fill in a
-          town (see BigDataCloud below). No advertising identifiers, no advertising trackers, and no
+          payouts &mdash; is worked out and recorded, never taken. No location tracking: the
+          app never asks a device where it is. No advertising identifiers, no advertising trackers, and no
           analytics cookies.
         </p>
         <p>
@@ -197,7 +196,11 @@ export default async function PrivacyPage() {
             page counts are switched on, Vercel also counts visits to each page — the page&rsquo;s
             address, the referring site, the country, and the kind of browser and device. It uses no
             cookies and does not recognise anyone from one day to the next. Any link token in an
-            address is removed before it is counted.
+            address is removed before it is counted. When somebody signs up for an account, and only
+            then, Vercel&rsquo;s bot check (BotID) runs a script in the browser that checks the
+            sign-up comes from a person using a real browser rather than an automated script; its
+            answer is sent to Vercel with the sign-up. Vercel says the check is made without storing
+            how anybody behaves or any personal details.
           </li>
           <li>
             <strong>Our database provider</strong> — stores the tournament data described above.
@@ -230,15 +233,10 @@ export default async function PrivacyPage() {
             read it.
           </li>
           <li>
-            <strong>Zippopotam.us and BigDataCloud</strong> — to fill in the town when an organizer
-            types a course in by hand, and only then. Typing a US zip code there sends that zip code
-            to Zippopotam.us. Pressing the location button beside it (&ldquo;Use my current
-            location&rdquo;) asks the browser for permission and then sends the device&rsquo;s
-            latitude and longitude to BigDataCloud. Like any request a browser makes, each also
-            carries the organizer&rsquo;s IP address. Each answers with a town and state; we keep only
-            the town and address the organizer saves with the event, never the device&rsquo;s
-            location. BigDataCloud says it uses
-            such lookups to improve its own location service and does not link them to a person.
+            <strong>Zippopotam.us</strong> — to fill in the town when an organizer types a course in
+            by hand, and only then. Typing a US zip code there sends that zip code to Zippopotam.us,
+            and, like any request a browser makes, the organizer&rsquo;s IP address. It answers with
+            a town and state; we keep only the town and address the organizer saves with the event.
           </li>
           <li>
             <strong>Anthropic</strong> — only for the features your club switches on, and only when
@@ -357,11 +355,14 @@ export default async function PrivacyPage() {
           date below changes and the change is described here rather than made quietly.
         </p>
         <p>
-          <strong>8 December 2026:</strong> five more services are listed. Each was already in use
+          <strong>8 December 2026:</strong> four more services are listed. Each was already in use
           and should have been listed when it began: Resend, which delivers our email; Twilio, which
-          delivers texts; the push service a browser uses for notifications; and Zippopotam.us and
-          BigDataCloud, which find a town for a course typed in by hand. &ldquo;No location
-          tracking&rdquo; now says the one moment a location is read.
+          delivers texts; the push service a browser uses for notifications; and Zippopotam.us, which
+          finds a town from a zip code for a course typed in by hand. Vercel&rsquo;s entry describes
+          the bot check it makes when somebody signs up. And the course form&rsquo;s &ldquo;Use my
+          current location&rdquo; button is removed: until today, pressing it sent the
+          device&rsquo;s latitude and longitude, with its IP address, to BigDataCloud to find a town.
+          The app now never asks a device where it is.
         </p>
         <p>
           <strong>21 October 2026:</strong> the register-your-interest form is described: what it
