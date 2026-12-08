@@ -8,6 +8,11 @@
  * says. CLAUDE.md's "Help and docs travel with the change" asks for a run
  * whenever the guide changes.
  *
+ * ON THE WINDOWS DESKTOP (which refuses builds, servers and Playwright) run the workflow
+ * `.github/workflows/guide-pdf.yml` ("Run workflow", Actions tab): it does everything below on a CI
+ * database and uploads the PDF as the `guide-pdf` artifact. It commits nothing; download it and commit it
+ * through a normal PR.
+ *
  * It needs a BUILT server showing the code you are about to commit (a dev
  * server draws its "N" badge into the page):
  *

@@ -1,0 +1,102 @@
+name: Rebuild the guide PDF
+
+# REBUILDS public/guide/tourneyhq-organizer-guide.pdf FROM THE GUIDE ON THE COMMIT YOU RUN IT ON.
+#
+# The Windows desktop refuses builds, dev servers and Playwright, and scripts/build-guide-pdf.mjs needs
+# all three: a built server, a signed-in browser and a database to put its throwaway organizer in. So the
+# PDF is made here (Ajay, 8 Dec 2026: keep every document current).
+#
+# HOW TO ASK: "Run workflow" on the branch holding the guide you want printed. Never on a schedule.
+# WHAT COMES OUT: an artifact named `guide-pdf` holding the file. This workflow commits nothing and opens
+# no pull request; the main session downloads the artifact, puts it at the path above and commits it
+# through a normal PR (with the date stamped, per CLAUDE.md "Help and docs travel with the change").
+# SECRETS: none. The database is this job's own Postgres service, destroyed with the runner, and
+# AUTH_SECRET is a throwaway the server and the script share.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: guide-pdf-${{ github.ref }}
+  cancel-in-progress: true
+
+# Check out, and nothing else.
+permissions:
+  contents: read
+
+env:
+  # Local to the runner and destroyed with it — never a real credential.
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  pdf:
+    name: Print the guide
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # Playwright's official image, as browsers.yml: it holds Chromium and its libraries, so nothing is
+    # installed here (the version is pinned to the lockfile by browser-image-matches-the-lockfile.test.ts).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host --user 1001
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          database-host: postgres
+
+      - name: Build
+        env:
+          NEXT_DIST_DIR: .next-ci
+          NEXT_NO_STANDALONE: "1"
+          AUTH_SECRET: ci-guide-pdf-secret
+        run: npm run build
+
+      - name: Print the guide
+        env:
+          NEXT_DIST_DIR: .next-ci
+          AUTH_SECRET: ci-guide-pdf-secret
+          GUIDE_BASE_URL: http://127.0.0.1:3102
+        run: |
+          npx next start --port 3102 > "$RUNNER_TEMP/guide-server.log" 2>&1 &
+          SERVER_PID=$!
+          READY=0
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null "$GUIDE_BASE_URL"; then READY=1; break; fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat "$RUNNER_TEMP/guide-server.log"
+              echo "::error::the server exited before it began serving."; exit 1
+            fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat "$RUNNER_TEMP/guide-server.log"
+            echo "TIMEOUT: the server never answered on $GUIDE_BASE_URL after 120s"; exit 1
+          fi
+          node scripts/build-guide-pdf.mjs
+          STATUS=$?
+          kill "$SERVER_PID" 2>/dev/null || true
+          exit "$STATUS"
+
+      - name: Keep the PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-pdf
+          path: public/guide/tourneyhq-organizer-guide.pdf
+          if-no-files-found: error
+          retention-days: 14
