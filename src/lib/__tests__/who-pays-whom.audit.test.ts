@@ -16,8 +16,8 @@ import { moneyViewerOf, whoPaysWhom, whoSeesWhatIn } from "@/lib/services/who-pa
  *    and an event whose mode comes from a society's kind receives the whole list.
  * 3. A player who has withdrawn keeps their own lines (S14).
  * 4. Final only (R1, R13, F13): nine holes in on an open round is `waiting` with no handover, and the round is named as
- *    still to come; a contest whose winner is named while the round is out is in the figures today (the sink pays it on a
- *    named winner) and moves the list to `so-far`, with the round still named; a Nassau's finished front nine is in the
+ *    still to come; a contest whose winner is named while the round is out is in no figure (R13 at the sink, PR 2c) and
+ *    pays once the round is closed, with the round still named until then; a Nassau's finished front nine is in the
  *    figures while the round is out. Control: the closed round has the skin.
  *
  * Every row is a throwaway `zz` organization and event with invented names and `@example.invalid` addresses, deleted in a
@@ -227,34 +227,42 @@ describe("final only: what the list holds while a round is out (R1, R13, F13)", 
     expect(got.stillToCome, "only a so-far list says what is to come").toBe("");
   });
 
-  it("a staked contest with its winner named while the round is out is in the figures today, and the round is still to come", async () => {
+  it("a staked contest with its winner named while the round is out is not in the figures (R13), and the round is still to come", async () => {
     const contest = await prisma.contest.create({
       data: { eventId: live.eventId, stageId: live.stageId, kind: "closest", name: `${TAG} closest`, hole: 3, buyInCents: 500, entryMode: "opt-in" },
     });
     for (const n of NAMES) await prisma.contestEntry.create({ data: { contestId: contest.id, playerId: live.ids[n], confirmed: true, won: n === "Cat" } });
     const got = await whoPaysWhom({ eventId: live.eventId, viewer: staff });
-    // What the code does today: the sink pays a contest on a named winner (`contestNets`), whatever the round's state.
-    // R13 says it is final only at the round's close; that is the sink's change (an arithmetic file), not this function's.
-    expect(got.people.find((p) => p.playerId === live.ids.Cat)!.netCents).toBe(1500);
-    expect(got.state).toBe("so-far");
-    expect(got.handovers.length).toBeGreaterThan(0);
+    // R13 at the sink (PR 2c, #1579): a winner named on an open round is only leading, so the contest pays and charges
+    // nobody yet. Nine holes in, the skins pot is not final either: nobody is up or down, no handover, the list waits.
+    expect(got.people.find((p) => p.playerId === live.ids.Cat)!.netCents, "a leader on an open round is paid (R13)").toBe(0);
+    expect(got.people.every((p) => p.netCents === 0)).toBe(true);
+    expect(got.state).toBe("waiting");
+    expect(got.handovers).toEqual([]);
     expect(got.waitingFor, "R13: a contest on an open round keeps the round to come").toEqual([got.rounds.rounds[0].label]);
-    expect(got.stillToCome).toBe(`${got.rounds.rounds[0].label} is still to come.`);
+    expect(got.stillToCome, "only a so-far list says what is to come").toBe("");
     const cat = await whoPaysWhom({ eventId: live.eventId, viewer: player("live", "Cat") });
-    expect(cat.you!.netCents).toBe(1500);
-    expect(cat.you!.gamesRemainderCents, "the contest is not one of gameNets' lines, so it is the remainder").toBe(1500);
+    expect(cat.you!.netCents).toBe(0);
+    expect(cat.you!.gamesRemainderCents, "a contest that is only leading is in no figure, so there is no remainder").toBe(0);
   });
 
   it("R13: every card in is not final for a round with a contest; the committee's close is", async () => {
     for (const n of NAMES) {
       await prisma.scorecard.updateMany({ where: { eventId: live.eventId, playerId: live.ids[n] }, data: { strokes: card(BIRDIES[n]) } });
     }
-    expect((await whoPaysWhom({ eventId: live.eventId, viewer: staff })).state, "the last group through is not final").toBe("so-far");
+    const allIn = await whoPaysWhom({ eventId: live.eventId, viewer: staff });
+    expect(allIn.state, "the last group through is not final").toBe("so-far");
+    // By hand: skins 4 x 10 = 40, every card in, Ann's birdie takes it: Ann +30, the rest -10. The contest (4 x 5, Cat
+    // named) is still only leading, so Cat is down her skins stake and nothing else.
+    expect(allIn.people.find((p) => p.playerId === live.ids.Cat)!.netCents, "a leader on an open round is paid (R13)").toBe(-1000);
     await prisma.stage.update({ where: { id: live.stageId }, data: { closedAt: new Date() } });
     const closed = await whoPaysWhom({ eventId: live.eventId, viewer: staff });
     expect(closed.state).toBe("complete");
     expect(closed.waitingFor).toEqual([]);
     expect(closed.people.find((p) => p.playerId === live.ids.Ann)!.netCents, "CONTROL: the closed round's skin is in").toBeGreaterThan(0);
+    // Closed, the contest is final: Cat -10 + 15 = +5; Ann +30 - 5 = +25; Bea and Dan -10 - 5 = -15 each. Sum 0.
+    const net = (n: Name) => closed.people.find((p) => p.playerId === live.ids[n])!.netCents;
+    expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")], "the closed round's contest is not in the figures").toEqual([2500, -1500, 500, -1500]);
   });
 
   it("a staked contest on the whole event is never named as to come, and holds the list short of complete until Completed", async () => {
