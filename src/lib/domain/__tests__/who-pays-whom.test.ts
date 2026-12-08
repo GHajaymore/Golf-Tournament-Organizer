@@ -4,12 +4,16 @@ import {
   handoversShownIn,
   listState,
   mayMarkPaid,
+  contestLabelForTheList,
+  noWinnerYetLine,
   outingContestsOpen,
   receivedBy,
   roundFinalForTheList,
   seesEveryonesMoney,
   settleUpSentence,
   stillToComeLine,
+  waitingLine,
+  type ContestForTheList,
   type Handover,
 } from "@/lib/domain/who-pays-whom";
 import { MONEY_MODES } from "@/lib/domain/money-mode";
@@ -105,20 +109,27 @@ describe("what a viewer receives", () => {
 });
 
 describe("the state of the list (R1)", () => {
-  const round = (label: string, final: boolean, staked = true, sharedBall = false) => ({ label, final, staked, sharedBall });
-  const base = { anything: true, outingOpen: 0, costs: 0, paid: 0, handovers: 0 };
+  /** A round with no contest on it: its cards decide. */
+  const round = (label: string, final: boolean, staked = true, sharedBall = false) => ({
+    label,
+    staked,
+    sharedBall,
+    cardsFinal: final,
+    stakedContests: [] as ContestForTheList[],
+  });
+  const base = { anything: true, outingContests: [] as ContestForTheList[], costs: 0, paid: 0, handovers: 0 };
 
   it("nothing at all", () => {
-    expect(listState({ ...base, anything: false, rounds: [round("Round 1", false)] })).toEqual({ state: "nothing", waitingFor: [] });
+    expect(listState({ ...base, anything: false, rounds: [round("Round 1", false)] })).toEqual({ state: "nothing", waitingFor: [], noWinnerYet: [] });
   });
 
   it("waiting while no round with a staked game has finished and no money is known", () => {
-    expect(listState({ ...base, rounds: [round("Round 1", false)] })).toEqual({ state: "waiting", waitingFor: ["Round 1"] });
+    expect(listState({ ...base, rounds: [round("Round 1", false)] })).toEqual({ state: "waiting", waitingFor: ["Round 1"], noWinnerYet: [] });
   });
 
   it("so far once one has, naming what is left", () => {
     const r = listState({ ...base, handovers: 2, rounds: [round("Round 1", true), round("Round 2", true), round("Round 3", false), round("Round 4", false)] });
-    expect(r).toEqual({ state: "so-far", waitingFor: ["Round 3", "Round 4"] });
+    expect(r).toEqual({ state: "so-far", waitingFor: ["Round 3", "Round 4"], noWinnerYet: [] });
   });
 
   it("so far, not waiting, when money known in play (a Nassau segment, a cost or a paid record) is on the round still out", () => {
@@ -131,14 +142,127 @@ describe("the state of the list (R1)", () => {
     expect(listState({ ...base, rounds: [round("Round 1", true), round("Round 2", false, false), round("Round 3", false, true, true)] })).toEqual({
       state: "complete",
       waitingFor: [],
+      noWinnerYet: [],
     });
   });
 
   it("a staked contest on the whole event is never named as to come, but holds the list short of complete", () => {
-    expect(listState({ ...base, outingOpen: 1, rounds: [round("Round 1", true)] })).toEqual({ state: "so-far", waitingFor: [] });
-    expect(listState({ ...base, outingOpen: 1, rounds: [] })).toEqual({ state: "waiting", waitingFor: [] });
-    expect(outingContestsOpen(2, false)).toBe(2);
-    expect(outingContestsOpen(2, true), "final at the tournament's Completed (R13)").toBe(0);
+    const leading = { label: "Long drive", final: false, winnerNamed: true };
+    expect(listState({ ...base, outingContests: [leading], rounds: [round("Round 1", true)] })).toEqual({ state: "so-far", waitingFor: [], noWinnerYet: [] });
+    expect(listState({ ...base, outingContests: [leading], rounds: [] })).toEqual({ state: "waiting", waitingFor: [], noWinnerYet: [] });
+  });
+
+  /**
+   * QA FU-F1a and the Golf Pro's ruling b (HOLD, 8 Dec 2026), worked by hand. An outing: four players, A, B, C and D, each
+   * stake $5 on a closest to the pin on the 3rd across the whole event (stageId ""); the pot is $20. Nobody hits the green
+   * and the tournament is Completed. By the one rule (`contestMoneyIsFinal`) a contest with nobody named is never final,
+   * Completed or not, so the figures pay and charge nobody, there is no handover, and the list must wait and say which
+   * contest it waits on; it must never say "complete" (the committee may still name B on Tuesday, and then B is +$15 and
+   * A, C and D are -$5 each: $20 to B less B's own $5, the others out their $5, sum 0). Once B is named at Completed the
+   * contest is final and the list is complete. Before the fix the list read "complete" here because the old count asked
+   * "is the tournament Completed" and nothing else.
+   */
+  describe("an outing contest nobody has won holds the list (FU-F1a, Golf Pro ruling b)", () => {
+    const ctp = (completed: boolean, named: boolean, casual = false, everyCardIn = true) => ({
+      label: contestLabelForTheList("Closest to the pin", 3),
+      winnerNamed: named,
+      final: contestMoneyIsFinal({
+        stageId: "",
+        roundClosed: false,
+        eventCompleted: completed,
+        winnerIds: named ? ["b"] : [],
+        casualRound: casual,
+        everyCardIn,
+      }),
+    });
+
+    it("4 x $5, nobody on the green, Completed: waiting, no handovers, and the line names the contest", () => {
+      const got = listState({ ...base, outingContests: [ctp(true, false)], rounds: [] });
+      expect(got).toEqual({ state: "waiting", waitingFor: [], noWinnerYet: ["Closest to the pin (hole 3)"] });
+      expect(handoversShownIn(got.state)).toBe(false);
+      expect(waitingLine(got.state, got.waitingFor, got.noWinnerYet)).toBe("No winner named yet for Closest to the pin (hole 3).");
+      expect(outingContestsOpen([ctp(true, false)]), "an unwon contest is open at Completed").toBe(1);
+    });
+
+    it("with a closed skins round beside it: so-far, its handovers shown, never 'still to come'", () => {
+      const got = listState({ ...base, handovers: 3, outingContests: [ctp(true, false)], rounds: [round("Round 1", true)] });
+      expect(got.state).toBe("so-far");
+      expect(waitingLine(got.state, got.waitingFor, got.noWinnerYet)).toBe("No winner named yet for Closest to the pin (hole 3).");
+      expect(waitingLine(got.state, got.waitingFor, got.noWinnerYet)).not.toMatch(/still to come/);
+    });
+
+    it("CONTROL: B named at Completed: the contest is final and the list is complete", () => {
+      expect(listState({ ...base, handovers: 3, outingContests: [ctp(true, true)], rounds: [] })).toEqual({
+        state: "complete",
+        waitingFor: [],
+        noWinnerYet: [],
+      });
+      expect(outingContestsOpen([ctp(true, true)])).toBe(0);
+    });
+
+    it("before Completed, B named: open and unnamed in the line (only leading); before any round is over, nobody is named in it", () => {
+      const named = listState({ ...base, outingContests: [ctp(false, true)], rounds: [round("Round 1", true)] });
+      expect(named).toEqual({ state: "so-far", waitingFor: [], noWinnerYet: [] });
+      const early = listState({ ...base, outingContests: [ctp(false, false)], rounds: [round("Round 1", false)] });
+      expect(early).toEqual({ state: "waiting", waitingFor: ["Round 1"], noWinnerYet: [] });
+    });
+
+    it("a casual round's contest across the round, every card in and nobody named, waits the same way", () => {
+      const got = listState({ ...base, handovers: 3, outingContests: [ctp(false, false, true)], rounds: [round("Round 1", true)] });
+      expect(got).toEqual({ state: "so-far", waitingFor: [], noWinnerYet: ["Closest to the pin (hole 3)"] });
+      expect(listState({ ...base, handovers: 3, outingContests: [ctp(false, true, true)], rounds: [round("Round 1", true)] }).state).toBe("complete");
+    });
+  });
+
+  /**
+   * THE SAME RULING ON A ROUND'S OWN CONTEST. A casual round, every card in, a staked closest to the pin on it with nobody
+   * named: the contest is not final (the one rule), so the round is not final for the list; but the golf is over, so the
+   * round is not "still to come" either: the line names the contest. A tournament round closed with nobody named reads
+   * the same. A contest with its winner named waiting on the committee's close keeps the round "still to come".
+   */
+  describe("a round's contest nobody has won is named, not the round", () => {
+    const roundWith = (cardsFinal: boolean, contests: ContestForTheList[]) => ({
+      label: "Round 1",
+      staked: true,
+      sharedBall: false,
+      cardsFinal,
+      stakedContests: contests,
+    });
+    const onRound = (f: { casual: boolean; closed: boolean; named: boolean; cardsIn: boolean }): ContestForTheList => ({
+      label: "Closest to the pin (hole 3)",
+      winnerNamed: f.named,
+      final: contestMoneyIsFinal({
+        stageId: "r1",
+        roundClosed: f.closed,
+        eventCompleted: false,
+        winnerIds: f.named ? ["b"] : [],
+        casualRound: f.casual,
+        everyCardIn: f.cardsIn,
+      }),
+    });
+
+    it("casual, every card in, nobody named: never complete, never 'Round 1 is still to come', the contest named", () => {
+      const got = listState({ ...base, handovers: 3, outingContests: [], rounds: [roundWith(true, [onRound({ casual: true, closed: false, named: false, cardsIn: true })])] });
+      expect(got).toEqual({ state: "so-far", waitingFor: [], noWinnerYet: ["Closest to the pin (hole 3)"] });
+      expect(waitingLine(got.state, got.waitingFor, got.noWinnerYet)).toBe("No winner named yet for Closest to the pin (hole 3).");
+    });
+
+    it("tournament, closed with nobody named: the same", () => {
+      const got = listState({ ...base, outingContests: [], rounds: [roundWith(true, [onRound({ casual: false, closed: true, named: false, cardsIn: true })])] });
+      expect(got).toEqual({ state: "waiting", waitingFor: [], noWinnerYet: ["Closest to the pin (hole 3)"] });
+    });
+
+    it("CONTROL: named but not closed keeps the round to come; cards still out keep it to come and name nobody", () => {
+      const named = listState({ ...base, outingContests: [], rounds: [roundWith(true, [onRound({ casual: false, closed: false, named: true, cardsIn: true })])] });
+      expect(named).toEqual({ state: "waiting", waitingFor: ["Round 1"], noWinnerYet: [] });
+      const out = listState({ ...base, outingContests: [], rounds: [roundWith(false, [onRound({ casual: true, closed: false, named: false, cardsIn: false })])] });
+      expect(out).toEqual({ state: "waiting", waitingFor: ["Round 1"], noWinnerYet: [] });
+    });
+
+    it("CONTROL: casual, every card in, B named: final, complete", () => {
+      const got = listState({ ...base, handovers: 3, outingContests: [], rounds: [roundWith(true, [onRound({ casual: true, closed: false, named: true, cardsIn: true })])] });
+      expect(got).toEqual({ state: "complete", waitingFor: [], noWinnerYet: [] });
+    });
   });
 
   /**
@@ -209,8 +333,20 @@ describe("the words", () => {
     expect(stillToComeLine(["Round 2", "Round 3", "Round 4"])).toBe("Round 2, Round 3 and Round 4 are still to come.");
   });
 
+  it("names the contests waiting with nobody named, and the waiting line says each part only where it belongs", () => {
+    expect(noWinnerYetLine([])).toBe("");
+    expect(noWinnerYetLine(["Long drive"])).toBe("No winner named yet for Long drive.");
+    expect(noWinnerYetLine(["Closest to the pin (hole 3)", "Long drive"])).toBe("No winner named yet for Closest to the pin (hole 3) and Long drive.");
+    expect(contestLabelForTheList("Long drive", 0)).toBe("Long drive");
+    expect(waitingLine("so-far", ["Round 2"], ["Long drive"])).toBe("Round 2 is still to come. No winner named yet for Long drive.");
+    expect(waitingLine("so-far", ["Round 2"], [])).toBe("Round 2 is still to come.");
+    expect(waitingLine("waiting", ["Round 2"], []), "only a so-far list says what is to come").toBe("");
+    expect(waitingLine("complete", [], [])).toBe("");
+    expect(waitingLine("nothing", [], [])).toBe("");
+  });
+
   it("never says bet, and never names a way to send money", () => {
-    for (const s of [settleUpSentence("the club"), stillToComeLine(["Round 2"])]) {
+    for (const s of [settleUpSentence("the club"), stillToComeLine(["Round 2"]), noWinnerYetLine(["Long drive"])]) {
       expect(s).not.toMatch(/\bbet\b|venmo|paypal|transfer|send money/i);
     }
   });

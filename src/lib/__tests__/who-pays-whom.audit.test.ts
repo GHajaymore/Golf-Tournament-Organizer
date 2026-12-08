@@ -21,6 +21,10 @@ import { moneyViewerOf, whoPaysWhom, whoSeesWhatIn } from "@/lib/services/who-pa
  *    figures while the round is out. Control: the closed round has the skin.
  * 5. QA F1: a casual round (no Close) with a named contest and every card in is `complete` with nothing still to come,
  *    because the list asks the figures' own finality (`contestFinalityFor`, through `moneyFor`'s `contests[].final`).
+ * 6. QA FU-F1a (Golf Pro ruling b, HOLD): a staked contest nobody has won holds the list, Completed or not: an outing
+ *    contest at Completed with nobody named is `waiting` with no handover and its line names the contest; a casual round's
+ *    contest with every card in and nobody named is never `complete` and never "Round 1 is still to come". Control: a
+ *    winner named afterwards makes it `complete`, with the figures worked by hand.
  *
  * Every row is a throwaway `zz` organization and event with invented names and `@example.invalid` addresses, deleted in a
  * `finally`.
@@ -60,13 +64,16 @@ async function cleanup() {
 }
 
 /** One club, one stroke round with a 10 skins pot all four are in, every card in, the round closed unless `live`. */
-async function makeEvent(key: string, o: { orgKind: string; moneyMode: string; shape?: string; live?: boolean }): Promise<Made> {
+async function makeEvent(
+  key: string,
+  o: { orgKind: string; moneyMode: string; shape?: string; live?: boolean; noSkins?: boolean; status?: string },
+): Promise<Made> {
   const org = await prisma.organization.create({ data: { name: `${TAG} ${key} outfit`, kind: o.orgKind } });
   const event = await prisma.event.create({
     data: {
       organizationId: org.id,
       name: `${TAG} ${key}`,
-      status: "live",
+      status: o.status ?? "live",
       moneyMode: o.moneyMode,
       shape: o.shape ?? "single",
       dates: "",
@@ -90,7 +97,7 @@ async function makeEvent(key: string, o: { orgKind: string; moneyMode: string; s
       closedAt: o.live ? null : new Date(),
     },
   });
-  const pot = await prisma.skinsPot.create({ data: { eventId: event.id, stageId: stage.id, buyInCents: 1000, net: false } });
+  const pot = o.noSkins ? null : await prisma.skinsPot.create({ data: { eventId: event.id, stageId: stage.id, buyInCents: 1000, net: false } });
   const ids = {} as Record<Name, string>;
   for (const [i, n] of NAMES.entries()) {
     const p = await prisma.player.create({
@@ -100,7 +107,7 @@ async function makeEvent(key: string, o: { orgKind: string; moneyMode: string; s
     await prisma.scorecard.create({
       data: { eventId: event.id, stageId: stage.id, playerId: p.id, strokes: card(BIRDIES[n], o.live ? 9 : 18), status: "approved" },
     });
-    await prisma.skinsEntry.create({ data: { potId: pot.id, playerId: p.id, confirmed: true } });
+    if (pot) await prisma.skinsEntry.create({ data: { potId: pot.id, playerId: p.id, confirmed: true } });
   }
   // Two paid records: Bea's to Ann, and one between two other people that Bea must never receive.
   await prisma.settlement.create({ data: { eventId: event.id, fromPlayerId: ids.Bea, toPlayerId: ids.Ann, cents: 300, recordedBy: "staff" } });
@@ -267,15 +274,26 @@ describe("final only: what the list holds while a round is out (R1, R13, F13)", 
     expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")], "the closed round's contest is not in the figures").toEqual([2500, -1500, 500, -1500]);
   });
 
-  it("a staked contest on the whole event is never named as to come, and holds the list short of complete until Completed", async () => {
-    await prisma.contest.create({
+  it("a staked contest on the whole event is never named as to come, and holds the list short of complete until it is final", async () => {
+    const longest = await prisma.contest.create({
       data: { eventId: live.eventId, stageId: "", kind: "longest", name: `${TAG} season long drive`, hole: 0, buyInCents: 500, entryMode: "opt-in" },
     });
+    for (const n of NAMES) await prisma.contestEntry.create({ data: { contestId: longest.id, playerId: live.ids[n], confirmed: true, won: false } });
     const got = await whoPaysWhom({ eventId: live.eventId, viewer: staff });
     expect(got.state).toBe("so-far");
     expect(got.waitingFor).toEqual([]);
     await prisma.event.update({ where: { id: live.eventId }, data: { status: "completed" } });
-    expect((await whoPaysWhom({ eventId: live.eventId, viewer: staff })).state).toBe("complete");
+    // FU-F1a (Golf Pro ruling b, HOLD): Completed with nobody named is NOT final, so the list is not complete, and its line
+    // names the contest (never "still to come").
+    const unwon = await whoPaysWhom({ eventId: live.eventId, viewer: staff });
+    expect(unwon.state, "an outing contest nobody won read complete at Completed (FU-F1a)").toBe("so-far");
+    expect(unwon.noWinnerYet).toEqual([`${TAG} season long drive`]);
+    expect(unwon.stillToCome).toBe(`No winner named yet for ${TAG} season long drive.`);
+    // CONTROL: Dan named at Completed: final, the list is complete.
+    await prisma.contestEntry.updateMany({ where: { contestId: longest.id, playerId: live.ids.Dan }, data: { won: true } });
+    const named = await whoPaysWhom({ eventId: live.eventId, viewer: staff });
+    expect(named.state).toBe("complete");
+    expect(named.stillToCome).toBe("");
   });
 });
 
@@ -400,5 +418,91 @@ describe("QA F1: a casual round with a named contest and every card in is comple
     const to = (n: Name) => got.handovers.filter((h) => h.toPlayerId === casual.ids[n]).reduce((a, h) => a + h.cents, 0);
     const from = (n: Name) => got.handovers.filter((h) => h.fromPlayerId === casual.ids[n]).reduce((a, h) => a + h.cents, 0);
     expect([to("Ann"), to("Cat"), from("Bea"), from("Dan")]).toEqual([2500, 500, 1500, 1500]);
+  });
+});
+
+/**
+ * QA FU-F1a, the Golf Pro's ruling b (HOLD, 8 Dec 2026): A STAKED CONTEST NOBODY HAS WON HOLDS THE LIST, COMPLETED OR NOT.
+ * Worked by hand: an outing, no other game; Ann, Bea, Cat and Dan each put $5 on a closest to the pin on the 3rd across
+ * the whole event (stageId ""), a $20 pot. Nobody hits the green and the tournament is Completed. Nobody is named, so the
+ * contest is not final (`contestMoneyIsFinal`): nobody is up or down, no handover, and the list waits naming the
+ * contest. The committee then names Bea: Bea takes $20 having put in $5, +$15; Ann, Cat and Dan are each out $5, -$5;
+ * sum 0; three handovers of $5, each to Bea. Before the fix the list read `complete` with nobody named, because the
+ * outing count asked only "is the tournament Completed".
+ */
+describe("FU-F1a: an outing contest nobody won keeps the settle-up waiting at Completed", () => {
+  let outing: Made;
+  let contestId = "";
+  beforeAll(async () => {
+    outing = await makeEvent("outing-unwon", { orgKind: "club", moneyMode: "split", noSkins: true, status: "completed" });
+    await prisma.settlement.deleteMany({ where: { eventId: outing.eventId } });
+    const contest = await prisma.contest.create({
+      data: { eventId: outing.eventId, stageId: "", kind: "closest", name: `${TAG} outing closest`, hole: 3, buyInCents: 500, entryMode: "opt-in" },
+    });
+    contestId = contest.id;
+    for (const n of NAMES) await prisma.contestEntry.create({ data: { contestId, playerId: outing.ids[n], confirmed: true, won: false } });
+  }, 120_000);
+
+  it("4 x $5, nobody on the green, Completed: waiting, no handovers, the line names the contest", async () => {
+    const [got, view] = await Promise.all([whoPaysWhom({ eventId: outing.eventId, viewer: staff }), moneyFor(outing.eventId, STAFF_EMAIL, { isStaff: true })]);
+    expect(view.contests.find((c) => c.id === contestId)?.final, "the figures hold the unwon contest as not final").toBe(false);
+    expect(got.state, "the list said complete while the figures held the contest open (FU-F1a)").toBe("waiting");
+    expect(got.handovers).toEqual([]);
+    expect(got.people.every((p) => p.netCents === 0)).toBe(true);
+    expect(got.waitingFor).toEqual([]);
+    expect(got.noWinnerYet).toEqual([`${TAG} outing closest (hole 3)`]);
+    expect(got.stillToCome).toBe(`No winner named yet for ${TAG} outing closest (hole 3).`);
+    expect(got.stillToCome).not.toMatch(/still to come/);
+  });
+
+  it("CONTROL: Bea named afterwards, at Completed: complete, Bea +$15, the others -$5, three handovers of $5 to Bea", async () => {
+    await prisma.contestEntry.updateMany({ where: { contestId, playerId: outing.ids.Bea }, data: { won: true } });
+    const got = await whoPaysWhom({ eventId: outing.eventId, viewer: staff });
+    expect(got.state).toBe("complete");
+    expect(got.stillToCome).toBe("");
+    const net = (n: Name) => got.people.find((p) => p.playerId === outing.ids[n])!.netCents;
+    expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")]).toEqual([-500, 1500, -500, -500]);
+    expect(got.handovers.map((h) => [h.fromPlayerId, h.toPlayerId, h.cents]).sort()).toEqual(
+      [[outing.ids.Ann, outing.ids.Bea, 500], [outing.ids.Cat, outing.ids.Bea, 500], [outing.ids.Dan, outing.ids.Bea, 500]].sort(),
+    );
+  });
+});
+
+/**
+ * The same ruling on a casual round's own contest: every card in, a staked closest to the pin on the round with nobody
+ * named. Not final by the one rule, so never complete; the golf is over, so the line names the contest and never
+ * "Round 1 is still to come". By hand: skins 4 x $10 = $40 to Ann (her birdie on the 2nd), Ann +$30, the rest -$10;
+ * the contest pays nobody yet. Three handovers of $10 to Ann.
+ */
+describe("FU-F1a: a casual round with every card in and a contest nobody won", () => {
+  let casual: Made;
+  let contestId = "";
+  beforeAll(async () => {
+    casual = await makeEvent("casual-unwon", { orgKind: "club", moneyMode: "", shape: "match" });
+    await prisma.settlement.deleteMany({ where: { eventId: casual.eventId } });
+    const contest = await prisma.contest.create({
+      data: { eventId: casual.eventId, stageId: casual.stageId, kind: "closest", name: `${TAG} casual unwon`, hole: 3, buyInCents: 500, entryMode: "opt-in" },
+    });
+    contestId = contest.id;
+    for (const n of NAMES) await prisma.contestEntry.create({ data: { contestId, playerId: casual.ids[n], confirmed: true, won: false } });
+  }, 120_000);
+
+  it("so-far with the skins handovers, the contest named, never 'Round 1 is still to come'", async () => {
+    const got = await whoPaysWhom({ eventId: casual.eventId, viewer: staff });
+    expect(got.state).toBe("so-far");
+    expect(got.waitingFor).toEqual([]);
+    expect(got.noWinnerYet).toEqual([`${TAG} casual unwon (hole 3)`]);
+    expect(got.stillToCome).toBe(`No winner named yet for ${TAG} casual unwon (hole 3).`);
+    const net = (n: Name) => got.people.find((p) => p.playerId === casual.ids[n])!.netCents;
+    expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")]).toEqual([3000, -1000, -1000, -1000]);
+  });
+
+  it("CONTROL: Cat named: complete, and the contest is in the figures", async () => {
+    await prisma.contestEntry.updateMany({ where: { contestId, playerId: casual.ids.Cat }, data: { won: true } });
+    const got = await whoPaysWhom({ eventId: casual.eventId, viewer: staff });
+    expect(got.state).toBe("complete");
+    expect(got.stillToCome).toBe("");
+    const net = (n: Name) => got.people.find((p) => p.playerId === casual.ids[n])!.netCents;
+    expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")]).toEqual([2500, -1500, 500, -1500]);
   });
 });

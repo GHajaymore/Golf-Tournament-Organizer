@@ -17,12 +17,12 @@ import {
   handoversShownIn,
   listState,
   mayMarkPaid,
-  outingContestsOpen,
+  contestLabelForTheList,
   receivedBy,
-  roundFinalForTheList,
   seesEveryonesMoney,
   settleUpSentence,
-  stillToComeLine,
+  waitingLine,
+  type ContestForTheList,
   type Handover,
   type PersonFigure,
   type WhoPaysWhomState,
@@ -112,9 +112,11 @@ export async function whoSeesWhatIn(
 
 export interface WhoPaysWhom {
   state: WhoPaysWhomState;
-  /** The rounds holding a staked game that are still to finish, by label. */
+  /** The rounds holding a staked game that are still to come, by label (not one held only by a contest nobody won). */
   waitingFor: string[];
-  /** "Round 3 is still to come.", or "". */
+  /** The staked contests the list waits on with nobody named, by `contestLabelForTheList` (Golf Pro, 8 Dec 2026). */
+  noWinnerYet: string[];
+  /** The waiting line (`waitingLine`): "Round 3 is still to come.", "No winner named yet for …", both, or "". */
   stillToCome: string;
   /** Whether this viewer reads everybody's money (staff, Split shared costs, a casual round). */
   seesEveryone: boolean;
@@ -154,18 +156,16 @@ export interface WhoPaysWhom {
 
 export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }): Promise<WhoPaysWhom> {
   const { eventId, viewer } = args;
-  const [rule, view, rounds, skins, contests, games, event] = await Promise.all([
+  const [rule, view, rounds, skins, contests, games] = await Promise.all([
     whoSeesWhatIn(eventId, viewer),
     // No name (F10): who may undo a paid record or change a cost is worked from the address and the role.
     moneyFor(eventId, viewer.email, { isStaff: viewer.isStaff }),
     roundMoneyFor(eventId, viewer.email),
     // Whose pot it is decides nothing here: the club's and every group's hold their round open alike, so every groupKey.
     prisma.skinsPot.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { stageId: true, groupKey: true } }),
-    prisma.contest.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { id: true, stageId: true } }),
+    prisma.contest.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { id: true, stageId: true, name: true, hole: true } }),
     prisma.sideGame.findMany({ where: { eventId }, select: { kind: true, stageId: true, buyInCents: true, stakeNote: true } }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }),
   ]);
-  const eventCompleted = event?.status === "completed";
 
   /**
    * WHICH ROUNDS HOLD A GAME SOMEBODY IS PLAYING FOR (F4), asked of the three pot tables here, because neither reader says
@@ -182,29 +182,38 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
    * and in a casual round (every card in) alike. A contest missing from it reads as not final: the list waits, it never
    * calls a round finished early.
    */
-  const contestFinal = new Map(view.contests.map((c) => [c.id, c.final]));
-  const contestsOn = new Map<string, Array<{ final: boolean }>>();
-  let outingContests = 0;
+  const fromFigures = new Map(view.contests.map((c) => [c.id, c]));
+  const contestsOn = new Map<string, ContestForTheList[]>();
+  const outingContests: ContestForTheList[] = [];
   for (const c of contests) {
-    // A contest on no round (`stageId` "") is the whole event's: never "still to come", final at Completed (R13).
+    const read = fromFigures.get(c.id);
+    const fact: ContestForTheList = {
+      label: contestLabelForTheList(c.name, c.hole),
+      final: read?.final === true,
+      // Words only (who to name in the waiting line); whether it is final is `final`'s alone.
+      winnerNamed: (read?.winners.length ?? 0) > 0,
+    };
+    // A contest on no round (`stageId` "") is the whole event's: never "still to come", and open until it is final by the
+    // one rule, Completed or not (Golf Pro, 8 Dec 2026: a staked contest nobody has won holds the list).
     if (!c.stageId) {
-      outingContests += 1;
+      outingContests.push(fact);
       continue;
     }
     staked.add(c.stageId);
-    contestsOn.set(c.stageId, [...(contestsOn.get(c.stageId) ?? []), { final: contestFinal.get(c.id) === true }]);
+    contestsOn.set(c.stageId, [...(contestsOn.get(c.stageId) ?? []), fact]);
   }
 
-  const { state, waitingFor } = listState({
+  const { state, waitingFor, noWinnerYet } = listState({
     anything:
-      staked.size > 0 || outingContests > 0 || view.expenses.length > 0 || view.settlements.length > 0 || view.transfers.length > 0,
+      staked.size > 0 || outingContests.length > 0 || view.expenses.length > 0 || view.settlements.length > 0 || view.transfers.length > 0,
     rounds: rounds.rounds.map((r) => ({
       label: r.label,
       sharedBall: r.sharedBall,
       staked: staked.has(r.stageId),
-      final: roundFinalForTheList({ cardsFinal: r.final, stakedContests: contestsOn.get(r.stageId) ?? [] }),
+      cardsFinal: r.final,
+      stakedContests: contestsOn.get(r.stageId) ?? [],
     })),
-    outingOpen: outingContestsOpen(outingContests, eventCompleted),
+    outingContests,
     costs: view.expenses.length,
     paid: view.settlements.length,
     handovers: view.transfers.length,
@@ -233,7 +242,8 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
   return {
     state,
     waitingFor,
-    stillToCome: state === "so-far" ? stillToComeLine(waitingFor) : "",
+    noWinnerYet,
+    stillToCome: waitingLine(state, waitingFor, noWinnerYet),
     seesEveryone: rule.seesEveryone,
     sentence: settleUpSentence(rule.collector),
     people: got.people,
