@@ -49,9 +49,9 @@ export const HOME_GUIDE: GuideVariant = {
         {
           kind: "steps",
           items: [
-            "Press [[Launch tournament]]. If something stops it, the reason is said beside it, with a link to the screen that puts it right.",
+            `Press [[${LAUNCH_WORDS.act}]]. If something stops it, the reason is said beside it, with a link to the screen that puts it right.`,
             "Read the three lists in the box that opens.",
-            "Press [[Launch tournament]] again to confirm, or **Cancel** to go back and change something first.",
+            `Press [[${LAUNCH_WORDS.act}]] again to confirm, or **Cancel** to go back and change something first.`,
           ],
         },
         { kind: "h", text: "What the three lists say" },
