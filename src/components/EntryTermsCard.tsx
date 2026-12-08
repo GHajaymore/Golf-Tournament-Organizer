@@ -4,7 +4,8 @@ import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
 import { saveEntryTerms, setEntriesOpen, setRegistrationApproval } from "@/app/actions/tournament";
 import { formatDeadline, parseDeadlineIso, type EntriesOpen } from "@/lib/registration";
-import { figureOr, readWhole } from "@/lib/domain/decimal-text";
+import { FORM_NUMBER_BOXES } from "@/lib/figure-on-leave";
+import { NumberProblem, useFormNumber } from "./FormNumber";
 
 /**
  * ENTRY TERMS — ONE PLACE FOR "ARE ENTRIES OPEN, UNTIL WHEN, HOW MANY, WITH
@@ -63,10 +64,16 @@ export function EntryTermsCard({
   // A deadline saved before the date picker existed is free text and shows empty; it is kept unless a day is picked.
   const [closes, setCloses] = useState(regDeadline);
   const [cap, setCap] = useState(capacity);
+  /**
+   * Held as typed, and a figure only when it is one (`FormNumber.tsx`). Its fallback was 0, which is "Open":
+   * clearing the box to retype hid it, the field went Open, and an unlimited field was what Save stored.
+   */
+  const placesBox = useFormNumber(FORM_NUMBER_BOXES.places.rule, FORM_NUMBER_BOXES.places.what);
   const [saved, setSaved] = useState({ opens: parseDeadlineIso(regOpens), closes: regDeadline, cap: capacity });
   const [error, setError] = useState("");
   const [saidSaved, setSaidSaved] = useState(false);
-  const dirty = opens !== saved.opens || closes !== saved.closes || cap !== saved.cap;
+  // A places box that holds what it does not take is unsaved work too: the button stays "Save entry terms" and says why.
+  const dirty = opens !== saved.opens || closes !== saved.closes || cap !== saved.cap || placesBox.problem !== "";
   const closed = !entries.open;
   // The terms are read-only for the setup lock and for anyone who is not an admin.
   const termsLocked = locked || !isAdmin;
@@ -97,7 +104,9 @@ export function EntryTermsCard({
       }
     });
 
-  const save = () =>
+  const save = () => {
+    // A places box left empty, or holding what it does not take, saves nothing; its words are under it.
+    if (cap > 0 && !placesBox.settle()) return;
     startTransition(async () => {
       setError("");
       setSaidSaved(false);
@@ -113,6 +122,7 @@ export function EntryTermsCard({
         setError("That change was not saved. Check the connection.");
       }
     });
+  };
 
   const tone = entries.open ? "var(--color-accent-200)" : "var(--color-danger)";
 
@@ -211,7 +221,7 @@ export function EntryTermsCard({
                 Fixed
               </label>
               <label className="seg-opt">
-                <input type="radio" name={`${fid}-capmode`} checked={cap <= 0} disabled={pending || termsLocked} aria-describedby={termsWhy} onChange={() => setCap(0)} />
+                <input type="radio" name={`${fid}-capmode`} checked={cap <= 0} disabled={pending || termsLocked} aria-describedby={termsWhy} onChange={() => { placesBox.reset(); setCap(0); }} />
                 Open
               </label>
             </div>
@@ -219,16 +229,15 @@ export function EntryTermsCard({
               <input
                 aria-label="Places in the field (players)"
                 className="input"
-                type="number"
-                value={cap}
+                {...placesBox.input(cap, setCap)}
                 max={planLimit ?? undefined}
                 disabled={pending || termsLocked}
-                aria-describedby={termsWhy}
-                onChange={(e) => setCap(figureOr(readWhole(e.target.value), 0))}
+                aria-describedby={[termsWhy, placesBox.problem ? `${fid}-places-problem` : ""].filter(Boolean).join(" ") || undefined}
                 style={{ width: 90 }}
               />
             )}
           </div>
+          {cap > 0 && <NumberProblem id={`${fid}-places-problem`} words={placesBox.problem} />}
           {planLimit !== null && (
             <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
               Your plan holds up to {planLimit} players, so an open field or anything larger takes {planLimit} while you
