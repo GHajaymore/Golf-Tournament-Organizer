@@ -3,6 +3,7 @@
  "projects": {
   "phone": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
+   "e2e/a-round-line-names-the-countback-winner.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.8,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
@@ -272,6 +273,7 @@
   },
   "desktop": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
+   "e2e/a-round-line-names-the-countback-winner.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.5,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
@@ -541,6 +543,7 @@
   },
   "small-phone": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
+   "e2e/a-round-line-names-the-countback-winner.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.8,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
