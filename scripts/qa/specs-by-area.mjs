@@ -436,6 +436,10 @@ export const FULL_ONLY = [
   // State machine PR 5b: the rest of the app's locked controls (details, entry terms, flights, rounds, clear scores), pressed once each on a
   // stale screen — refused in the scope's words — and the committee correction opened, used and closed, on the record.
   "e2e/locked-setup-refuses-in-words.spec.ts",
+  // F1 part 2: a phone showing an old round-code match card keeps what another phone saved and is refused a hole both changed.
+  // QA gate 1554 (TOP): a phone coming back online does not resend a kept hole over a match the club settled (concession, dispute).
+  "e2e/match-card-resend-over-settled.spec.ts",
+  "e2e/match-card-stale-phone.spec.ts",
   "e2e/match-kept-by.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
