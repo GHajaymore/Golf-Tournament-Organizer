@@ -53,6 +53,14 @@ export const CANNOT_RUN_IN_THE_SANDBOX = [
   // (both on 69d4e840) were NOT CLEAN on exactly that, holding the deploy. It tests the
   // repository's files, not any module under mutation, so leaving it out can kill no mutant falsely.
   "src/lib/__tests__/no-local-paths-in-the-repository.test.ts",
+  // Added 2026-12-08 (a mutation builder's dry run aborted on both). This sweep searches source TEXT for at
+  // least two files holding `case "head-to-head"`, and the instrumented `standings.ts` no longer matches. It
+  // is the sweep half of the old `a-head-to-head-cycle-shares-the-place.test.ts`, split out so the half that
+  // RUNS the rankings keeps killing mutants; it tests no behaviour, so excluding it can kill no mutant falsely.
+  "src/lib/domain/__tests__/a-head-to-head-is-applied-through-the-resolver.test.ts",
+  // Added 2026-12-08. It writes a scratch file under `node_modules` (absent in a worktree sandbox, as above) to
+  // test the source reader, a test helper, not a module under mutation: excluding it can kill no mutant falsely.
+  "src/lib/__tests__/source-reader.test.ts",
 ];
 
 /** A test file whose every call is held to a deadline (`src/lib/__tests__/ends-within.ts`). */

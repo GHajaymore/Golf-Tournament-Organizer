@@ -176,7 +176,7 @@ describe("a paid club that lapses", () => {
     const until = clubDayInWords(ZONE, LOCALE, UNTIL);
     expect(until).toMatch(/\d{4}/);
 
-    const done = await setEventStatus("completed", true);
+    const done = await setEventStatus(kept.league, "completed", true);
     expect(done.ok).toBe(false);
     expect(done.error).toBe(
       `This club's subscription ended on ${lapsed}, so this tournament is paused where it stands. Its tournaments are kept read-only until ${until}, then deleted. Resubscribe in Club settings to carry on from where it stopped.`,
