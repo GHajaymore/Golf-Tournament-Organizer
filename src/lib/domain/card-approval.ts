@@ -18,6 +18,7 @@
  */
 
 import { cardRevision } from "./pending-card";
+import { plural } from "../format";
 
 export type CardStatus = "entered" | "certified" | "approved" | "disputed";
 
@@ -430,9 +431,10 @@ export function approveRoundNote(r: { approved: number; attention: number; chang
   if (n) {
     const names = r.changed.map((c) => c.playerName).join(", ");
     parts.push(
-      `${n} ${n === 1 ? "card" : "cards"} changed while you were approving (${names}), so ${n === 1 ? "it was" : "they were"} left for you to look at again.`,
+      `${plural(n, "card")} changed while you were approving (${names}), so ${n === 1 ? "it was" : "they were"} left for you to look at again.`,
     );
   }
-  if (r.attention) parts.push(`${r.attention} still need attention.`);
+  // In number: "1 card still needs attention", "2 cards still need attention" (`plural`, the one helper for it).
+  if (r.attention) parts.push(`${plural(r.attention, "card")} still ${r.attention === 1 ? "needs" : "need"} attention.`);
   return parts.join(" ");
 }

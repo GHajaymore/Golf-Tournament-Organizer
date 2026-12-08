@@ -60,7 +60,11 @@ describe("what a refused Approve anyway says", () => {
 describe("what Approve N clean cards says it did", () => {
   it("keeps the old words when nothing moved", () => {
     expect(approveRoundNote({ approved: 4, attention: 0, changed: [] })).toBe("Approved 4.");
-    expect(approveRoundNote({ approved: 3, attention: 2, changed: [] })).toBe("Approved 3. 2 still need attention.");
+  });
+
+  it("says what still needs attention in number: one card needs it, two cards need it", () => {
+    expect(approveRoundNote({ approved: 3, attention: 1, changed: [] })).toBe("Approved 3. 1 card still needs attention.");
+    expect(approveRoundNote({ approved: 3, attention: 2, changed: [] })).toBe("Approved 3. 2 cards still need attention.");
   });
 
   it("counts what the server says still needs attention, not every exception it returned", () => {
@@ -74,7 +78,7 @@ describe("what Approve N clean cards says it did", () => {
       "Approved 3. 1 card changed while you were approving (Zz Dana), so it was left for you to look at again.",
     );
     expect(approveRoundNote({ approved: 1, attention: 1, changed: [{ playerName: "Zz Ari" }, { playerName: "Zz Bo" }] })).toBe(
-      "Approved 1. 2 cards changed while you were approving (Zz Ari, Zz Bo), so they were left for you to look at again. 1 still need attention.",
+      "Approved 1. 2 cards changed while you were approving (Zz Ari, Zz Bo), so they were left for you to look at again. 1 card still needs attention.",
     );
   });
 });
