@@ -271,19 +271,24 @@ async function adminEventOrRefusal(): Promise<{ eventId: string } | { refused: s
 }
 
 /**
- * The admin gate for the three presses on "On this event" (add, change a role,
- * remove). An Admin moved down while the screen is open is refused in WORDS,
- * which the screen says beside the press, not thrown into the error screen
- * (B179, S-O2). Anyone with no session is still thrown: that is not a press.
+ * THE ORGANIZER'S GATE FOR A PRESS ON THE TOURNAMENT ON SCREEN: the three presses on "On this event" (add,
+ * change a role, remove; B179, B184) and the status moves, Complete and Reopen (F2). The press says which
+ * tournament its screen shows, and is refused in WORDS, said beside the press rather than thrown into the
+ * error screen (S-O2), when that is not the one the session resolves to, or when the person is not its
+ * Organizer (`staleRoleWords`, the press's own sentence). Anyone with no session is still thrown: that is
+ * not a press.
  */
 const ACCESS_STALE_WORDS = "Only an Organizer can change who has access to this tournament.";
+/** What Complete or Reopen says to somebody who is not the Organizer of the tournament on screen (F2). */
+const STATUS_STALE_WORDS = "Only an Organizer can complete or reopen this tournament.";
 /**
  * What a press says when the screen it came from shows a different tournament from the one the session now
  * resolves to (B184): somebody removed from the tournament on screen whose active-event cookie still names it
- * is quietly resolved to another they can reach. Names no id, club or tournament.
+ * is quietly resolved to another they can reach, and a second tab that switched tournament moves the cookie
+ * under the first (F2). Names no id, club or tournament.
  */
 const ACCESS_WRONG_EVENT_WORDS = "This screen is out of date. Reload it and try again.";
-async function adminForAccessPress(shownEventId: unknown): Promise<{ eventId: string } | { error: string }> {
+async function adminForPress(shownEventId: unknown, staleRoleWords: string): Promise<{ eventId: string } | { error: string }> {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   // A "use server" export is a public endpoint: anything but a non-empty string is refused the same way, and
@@ -291,7 +296,7 @@ async function adminForAccessPress(shownEventId: unknown): Promise<{ eventId: st
   if (typeof shownEventId !== "string" || !shownEventId || shownEventId !== session.eventId) {
     return { error: ACCESS_WRONG_EVENT_WORDS };
   }
-  if (session.role !== "admin") return { error: ACCESS_STALE_WORDS };
+  if (session.role !== "admin") return { error: staleRoleWords };
   try {
     // requireAdminEvent reads the session again (uncached): the tournament it answers is the one every write
     // below is scoped to, so it too must be the one on screen (B184 gate 1, should-fix).
@@ -5070,7 +5075,7 @@ const ACCOUNT_ROLES = ["admin", "assistant", "player"];
 const cleanRole = (role: string) => (ACCOUNT_ROLES.includes(role) ? role : "player");
 
 export async function addAccount(shownEventId: string, name: string, email: string, role: string): Promise<{ ok: boolean; error?: string }> {
-  const gate = await adminForAccessPress(shownEventId);
+  const gate = await adminForPress(shownEventId, ACCESS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
   const clean = String(name ?? "").trim();
@@ -5120,7 +5125,7 @@ async function hasOtherAdmin(eventId: string, accountId: string): Promise<boolea
 }
 
 export async function setAccountRole(shownEventId: string, accountId: string, role: string): Promise<{ ok: boolean; error?: string }> {
-  const gate = await adminForAccessPress(shownEventId);
+  const gate = await adminForPress(shownEventId, ACCESS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
   const next = cleanRole(role);
@@ -5143,7 +5148,7 @@ export async function setAccountRole(shownEventId: string, accountId: string, ro
 }
 
 export async function removeAccount(shownEventId: string, accountId: string): Promise<{ ok: boolean; error?: string }> {
-  const gate = await adminForAccessPress(shownEventId);
+  const gate = await adminForPress(shownEventId, ACCESS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
   const account = await prisma.account.findFirst({ where: { id: accountId, eventId } });
@@ -6139,15 +6144,31 @@ async function landAfterDeleting(session: { email: string; eventId: string }): P
 
 /* ── Lifecycle ────────────────────────────────────────────────────────── */
 
+/**
+ * What "live" on a tournament still setting up says at this door (F2): launching has ONE door, the dashboard's
+ * Launch press (`launchTournament`; S4 renames it Publish to players), which asks the launch gate and tells the
+ * field. This door only completes and reopens.
+ */
+const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Launch tournament” on the dashboard to launch this tournament.";
+
 export async function setEventStatus(
+  /**
+   * The tournament the screen pressed from SHOWS (F2). A status move acted on whatever the session's cookie
+   * named, so a stale tab — this one showing X while another tab switched the cookie to Y — completed or
+   * reopened Y. Refused in words unless it is the session's own tournament (`adminForPress`).
+   */
+  shownEventId: string,
   status: string,
-  /** Must be true to complete a tournament the Free plan deletes on completion. */
+  /**
+   * Must be EXACTLY true to complete a tournament the Free plan deletes on completion. A public endpoint: a
+   * crafted "false" or 1 is truthy, and is answered with the question, not taken as yes (#1553 security review).
+   */
   confirmDelete = false,
-  /** Must be true to complete with rounds nobody has played (`completingCheckFor`). */
+  /** Must be EXACTLY true to complete with rounds nobody has played (`completingCheckFor`), as above. */
   confirmUnplayed = false,
 ): Promise<{ ok: boolean; error?: string; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
-  const gate = await adminEventOrRefusal();
-  if ("refused" in gate) return { ok: false, error: gate.refused };
+  const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);
+  if ("error" in gate) return { ok: false, error: gate.error };
   const { eventId } = gate;
   // A status is moved, not set: see `statusMove` for the three things that
   // followed from writing whatever arrived, an unknown word read as "draft"
@@ -6167,7 +6188,13 @@ export async function setEventStatus(
   if (!told) return { ok: false, error: "That tournament no longer exists." };
   const request = statusRequestOf(told.status, current.status, status);
   if (request.kind === "refuse") return { ok: false, error: request.error };
-  if (request.kind === "launch") return launchNow(eventId);
+  /**
+   * GOING LIVE FROM SETTING UP IS NOT A STATUS MOVE HERE (F2, QA's C1). This door launched (`launchNow`) and no
+   * screen meant it to: the Reopen dialog sends "live", so a stale tab's Reopen launched the draft the cookie had
+   * moved to. A launch the machine would allow is refused and pointed at Launch; one it would not is refused above,
+   * in the launch gate's own words, as the Launch press would say them.
+   */
+  if (request.kind === "launch") return { ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS };
   const s = status;
   /**
    * REOPENING BRINGS A NAME BACK INTO PLAY (Ajay, 2026-11-01). A completed Spring Medal may share
@@ -6217,7 +6244,7 @@ export async function setEventStatus(
      * the golf, that one about keeping the tournament. A public endpoint, so a caller that did not
      * ask is answered with the question, as `confirmDelete` is.
      */
-    if (request.asks && !confirmUnplayed) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
+    if (request.asks && confirmUnplayed !== true) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
 
     /**
      * ON THE FREE PLAN, COMPLETING IS DELETING (Ajay, 2026-09-29) — for a club
@@ -6237,7 +6264,7 @@ export async function setEventStatus(
      * first: the organizer is told when it goes.
      */
     if (await wipesOnCloseFor(eventId)) {
-      if (!confirmDelete) return { ok: false, needsDeleteConfirm: true, error: WIPE_ON_CLOSE };
+      if (confirmDelete !== true) return { ok: false, needsDeleteConfirm: true, error: WIPE_ON_CLOSE };
       await prisma.event.update({
         where: { id: eventId },
         data: { closesAt: closesAtOnComplete(current.closesAt) },
@@ -6324,10 +6351,10 @@ export async function launchTournament(): Promise<{ ok: boolean; error?: string 
 }
 
 /**
- * LAUNCH, behind the Organizer's gate — the one body both doors reach
- * (`launchTournament`, and `setEventStatus("live")` on a tournament setting up).
- * Not exported: a `"use server"` export is a public endpoint, and this one has
- * no gate of its own.
+ * LAUNCH, behind the Organizer's gate — reached from ONE door, `launchTournament`
+ * (F2: `setEventStatus("live")` on a tournament setting up launched too, and is
+ * now refused). Not exported: a `"use server"` export is a public endpoint, and
+ * this one has no gate of its own.
  */
 async function launchNow(eventId: string): Promise<{ ok: boolean; error?: string }> {
   /**
