@@ -19,7 +19,7 @@ let session: { eventId: string; email: string; name: string; role: string; viewR
 vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { addCupMatch, removeCupMatch, setCupSettings, publishCupLineup } = await import("@/app/actions/cup");
+const { addCupMatch, addCupPoint, removeCupMatch, setCupSettings, publishCupLineup } = await import("@/app/actions/cup");
 const { cupBoard } = await import("@/lib/services/cup");
 
 const prisma = new PrismaClient();
@@ -217,6 +217,43 @@ describe("the score", () => {
     expect((await setCupSettings(0, "not-a-team")).ok).toBe(false);
     expect(await setCupSettings(0, f.usa)).toEqual({ ok: true });
     expect((await board(f.eventId)).verdict).toEqual({ kind: "retained", by: "B" });
+  });
+
+  /**
+   * POINTS TO WIN MUST BE MORE THAN HALF (the target finding, after #1601). By hand: four singles and two four-balls
+   * lined up (drafts count: they are what the sessions hold) and one point outside the matches is 7 points, 14 halves;
+   * more than half is 8 halves, 4 points. 3½ is half: both teams can reach it. Refused in words naming 4; 4 and the empty
+   * box are saved. And a cup that already holds 3½ (saved before the rule) still renders, decided at 4, never "needs 0".
+   */
+  it("refuses points to win at or below half the points in play, naming the smallest that stands", async () => {
+    const f = await seed();
+    for (let i = 0; i < 4; i += 1) await addCupMatch(f.singles, [f.e[i]], [f.u[i]]);
+    await addCupMatch(f.fourball, [f.e[0], f.e[1]], [f.u[0], f.u[1]]);
+    await addCupMatch(f.fourball, [f.e[2], f.e[3]], [f.u[2], f.u[3]]);
+    expect(await addCupPoint(`${TAG} team net total`, 1)).toEqual({ ok: true });
+    await openCorrectionOn(prisma, f.eventId, "rounds");
+    const before = await prisma.event.findUniqueOrThrow({ where: { id: f.eventId }, select: { cupPointsToWin: true } });
+
+    const half = await setCupSettings(3.5, "");
+    expect(half).toEqual({
+      ok: false,
+      error: "Points to win must be more than half of the 7 points in play: 4 or more — or leave it empty for more than half.",
+    });
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: f.eventId }, select: { cupPointsToWin: true } })).cupPointsToWin).toBe(before.cupPointsToWin);
+    expect(await setCupSettings(4, "")).toEqual({ ok: true });
+    expect(await setCupSettings(0, "")).toEqual({ ok: true });
+
+    // A cup saved with 3½ before the rule: Europe win three singles and halve the fourth (3½–½), the four-balls and the
+    // outside point still to come. Under 3½ Europe "needed 0" without having won; decided at 4 they need ½, USA 3½.
+    await prisma.event.update({ where: { id: f.eventId }, data: { cupPointsToWin: 3.5 } });
+    const ms = await prisma.match.findMany({ where: { stageId: f.singles }, orderBy: { round: "asc" } });
+    for (const m of ms.slice(0, 3)) await prisma.match.update({ where: { id: m.id }, data: { holes: holes("AAAA" + "H".repeat(11)) } });
+    await prisma.match.update({ where: { id: ms[3].id }, data: { holes: holes("H".repeat(18)) } });
+    await announce(f.singles, f.fourball);
+    const b = await board(f.eventId);
+    expect([b.tally.a, b.tally.b]).toEqual([3.5, 0.5]);
+    expect(b.target).toBe(4);
+    expect(b.verdict).toEqual({ kind: "open", needA: 0.5, needB: 3.5 });
   });
 
   it("a match with scores in it cannot be removed from the lineup; an unplayed one can", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cupResultOf, cupTally, cupVerdict, pointsToWin, type CupMatchInput, type CupSide, type CupVerdict } from "../domain/cup";
+import { cupResultOf, cupTally, cupTargetFor, cupVerdict, pointsToWin, type CupMatchInput, type CupSide, type CupVerdict } from "../domain/cup";
 import type { HoleResult } from "../domain/types";
 
 /**
@@ -105,6 +105,47 @@ describe("matrix: pointsToWin, odd and even totals", () => {
     // A typed target is the target, whatever the total.
     expect(pointsToWin(14.5, 29)).toBe(14.5);
     expect(pointsToWin(10, 28)).toBe(10);
+  });
+
+  /**
+   * A HALF-POINT OUTSIDE THE MATCHES (`addCupPoint` takes ½). 28 matches and a ½ point is 28½ points, 57 halves; more
+   * than half is 29 halves, 14½ (the other team can have at most 14). Before this the default was 28½ / 2 + ½ = 14¾, a
+   * score nobody can have: printed "14½ to win" while 14½ was not enough, with "needs 0" (¼) beside it.
+   */
+  it("with a half point outside the matches, the default is still a score a team can have", () => {
+    for (const [points, hand] of [[28.5, 14.5], [29.5, 15], [12.5, 6.5], [0.5, 0.5], [1.5, 1]] as const) {
+      expect(targetByHand(points)).toBe(hand);
+      expect(pointsToWin(0, points)).toBe(hand);
+    }
+  });
+});
+
+/**
+ * THE TARGET THE ORGANIZER TYPES (`cupTargetFor`, and `setCupSettings`, which refuses with the same rule). It stands
+ * only when it is more than half of every point in play; at or below half both teams can reach it. By hand, in half
+ * points: a typed target of t points stands on p points exactly when 2t halves is more than p halves' worth, i.e. the
+ * other team, left with p - t, has less than t.
+ */
+describe("matrix: a typed target stands only above half the points", () => {
+  it("28 points: 14 is refused and 14½ stands; 29 points: 14½ is refused and 15 stands", () => {
+    expect([cupTargetFor(14, 28), cupTargetFor(14.5, 28)]).toEqual([0, 14.5]);
+    expect([cupTargetFor(14.5, 29), cupTargetFor(15, 29)]).toEqual([0, 15]);
+    // Nothing lined up yet: any target stands (there is no half to be under). 0 is "more than half", never a target.
+    expect([cupTargetFor(14.5, 0), cupTargetFor(0, 28)]).toEqual([14.5, 0]);
+  });
+
+  it("every typed half point against every total up to 40: stands exactly when the other team is left with less", () => {
+    for (let halves = 1; halves <= 80; halves += 1) {
+      const points = halves / 2;
+      for (let t2 = 1; t2 <= 90; t2 += 1) {
+        const typed = t2 / 2;
+        const otherKeeps = points - typed;
+        expect(cupTargetFor(typed, points), `${typed} of ${points}`).toBe(otherKeeps < typed ? typed : 0);
+      }
+      // The smallest that stands is the default, and the default always stands (empty box: always valid).
+      expect(cupTargetFor(pointsToWin(0, points), points)).toBe(targetByHand(points));
+      expect(cupTargetFor(targetByHand(points) - 0.5, points)).toBe(0);
+    }
   });
 });
 
@@ -254,16 +295,50 @@ describe("matrix: the cup's named boundaries, by hand", () => {
   });
 
   /**
-   * A typed target the other team can still DRAW LEVEL with is not yet won. 28 matches and an outside point (29),
-   * typed at 14: B on 14 has reached it with two matches out, but A on 13 can still finish on 15 (or level on 14½).
-   * By hand, the nine futures of the two matches: A wins both, 15-14 to A; A wins one and halves one, 14½-14½ level;
-   * every other future leaves B ahead. Three different finals, so the cup is open. (`byHand` is not asked: it
-   * reads a target nobody else can reach, and says "won by B" the moment B touches 14.) Out of reach is decided:
-   * A 15, B 14, nothing left, is A's.
+   * A TYPED TARGET AT OR BELOW HALF IS NOT READ (the target finding, after #1601). 28 matches and an outside point
+   * (29), typed at 14: half of 29 is 14½, so both teams can reach 14 and #1601's board said B "needs 0" on 14 with two
+   * matches out, a team told it needs nothing that has not won. By hand, by counting half points: 29 points is 58
+   * halves; more than half is 30 halves, 15 points. So the cup is decided at 15: A on 13 needs 2, B on 14 needs 1,
+   * and two matches can still take either there, open. A 15, B 14, nothing left: A reached 15, A's.
    */
-  it("a typed target the other team can still draw level with is open until it cannot", () => {
-    expect(cupVerdict(cupAt(28, 1, 13, 14, 2), 14, null)).toEqual({ kind: "open", needA: 1, needB: 0 });
+  it("a typed target the other team can also reach is not read: 'more than half' decides, and nobody needs 0", () => {
+    expect(cupVerdict(cupAt(28, 1, 13, 14, 2), 14, null)).toEqual({ kind: "open", needA: 2, needB: 1 });
     expect(cupVerdict(cupAt(28, 1, 15, 14, 0), 14, "B")).toEqual({ kind: "won", by: "A" });
+    // A cup saved with 14 of 28 (half exactly) and level 14-14 at the end: shared, or the holder's, never won.
+    expect(cupVerdict(cupAt(28, 0, 14, 14, 0), 14, null)).toEqual({ kind: "tied" });
+    expect(cupVerdict(cupAt(28, 0, 14, 14, 0), 14, "A")).toEqual({ kind: "retained", by: "A" });
+    // 14-13 with one out under the stored 14: not a "needs 0" either. By hand 14½ decides: A needs ½, B 1½.
+    expect(cupVerdict(cupAt(28, 0, 14, 13, 1), 14, null)).toEqual({ kind: "open", needA: 0.5, needB: 1.5 });
+  });
+
+  /**
+   * NO OPEN CUP EVER SAYS "NEEDS 0". Every score of a 12-match cup with an outside point, under every typed target from
+   * ½ to 13 and the empty one: if the verdict is open, both needs are at least ½. By hand, a team that needs nothing has
+   * reached a target over half, so the other team is behind it and cannot draw level: it has won.
+   */
+  it("an open cup never tells a team it needs 0, whatever target was typed", () => {
+    let open = 0;
+    for (let typed = 0; typed <= 13; typed += 0.5) {
+      for (let left = 0; left <= 12; left += 1) {
+        for (let aHalves = 0; aHalves <= 2 * (12 - left) + 2; aHalves += 1) {
+          const a = aHalves / 2;
+          const b = 13 - left - a;
+          if (b < 0) continue;
+          let t;
+          try {
+            t = cupAt(12, 1, a, b, left);
+          } catch {
+            continue; // a score these cards cannot make (the outside point is A's)
+          }
+          const v = cupVerdict(t, typed, null);
+          if (v.kind !== "open") continue;
+          open += 1;
+          expect([v.needA! >= 0.5, v.needB! >= 0.5], `${a}-${b}, ${left} left, typed ${typed}`).toEqual([true, true]);
+        }
+      }
+    }
+    // CONTROL: the sweep met open cups to judge.
+    expect(open).toBeGreaterThan(100);
   });
   it("CONTROL for FU6-b: the same final with the target left to the app (15 of 29) is tied", () => {
     expect(cupVerdict(cupAt(28, 1, 14.5, 14.5, 0), 0, null)).toEqual({ kind: "tied" });
