@@ -19,7 +19,8 @@ import {
   sideSizeRange,
   GOLF_FORMATS,
 } from "@/lib/formats";
-import { sideHandicap, aggregateTeamCard, singleBallTeamCard, matchHolesOffTheLow } from "@/lib/domain/team";
+import { sideHandicap, aggregateTeamCard, singleBallTeamCard, matchHolesOffTheLow, teamStrokeTerms, shortSideLine, NET_DOUBLE_BOGEY, TEAM_MAXIMUM_SCORE_FROM } from "@/lib/domain/team";
+import { compareTeamRows } from "@/lib/domain/week-basis";
 import { leagueSideBalls } from "@/lib/services/league";
 import { STAGE_TYPES, generatesPairings, isPlayingRound, stageTypeInfo, roundIsStroke, isHeadToHead, boardKindForRound } from "@/lib/stage-types";
 import {
@@ -3198,77 +3199,353 @@ describe("a partner who has left the field, in a match", () => {
 });
 
 /**
- * A SIDE'S TO-PAR, AT EVERY STAGE OF A HOLE BEING PLAYED.
+ * A SIDE'S HOLE IS SCORED WHEN ITS COUNTING BALLS ARE RESOLVED, AND A PICK-UP
+ * COUNTS THE MAXIMUM (FA2, 2026-12-08: the Golf Product Lead's ruling, the Golf
+ * Pro's confirmation and the addendum on a side with fewer starters).
  *
- * The block above sweeps what a side plays OFF. This sweeps what its card then
- * SAYS, and the axis is the one nothing had ever varied: how many partners
- * have actually holed out, against how many the format counts.
+ * This replaces "a side's to-par counts the scores it actually has", whose
+ * anchor — one bogey with one partner in, counting two, reads +1 — WAS the
+ * defect: a side that picked up was scored on a shorter sum and ranked ahead of
+ * one that holed out (a bogey and three pick-ups +1, two bogeys +2).
  *
- * `aggregateTeamCard` adds `candidates.slice(0, countBest)` to the gross — so
- * however many are in — and charged `par * countBest` regardless. Where the
- * two differ the side is credited a whole par per missing score: a
- * best-two-of-four with one partner's par in read FOUR UNDER on a hole
- * somebody had parred, and that number reaches `/leaderboard`, `/reports` and
- * the public board through `teamStandings`.
+ * The Rules: best two of four is the Committee's term (Committee Procedures
+ * 9D and the Section 9 introduction), played in the standard set-up as Maximum
+ * Score (Rule 21.2) with the maximum at net double bogey (5A(4)c). A ball that
+ * does not hole out gets the maximum and a holed score above it is capped
+ * (21.2b); the maximum is par + 2 + the strokes the player receives on the hole
+ * from the round's PLAYING handicap (Rules of Handicapping 3.1b's figure, taken
+ * on the competition's allowance). A blank is a score not entered yet: the hole
+ * waits for its count, and only closing the round charges it. A side with
+ * fewer players than it counts is charged the maximum per missing score, once
+ * they are marked not playing or the round closes. Count 1 stays under Rule
+ * 23.2a and is swept in its own cells; Stableford is unchanged (21.1b).
  *
- * It survived because `team.test.ts`'s own best-two cell has all four partners
- * holing out, which is the one column of this table where gross and par cover
- * the same number of scores and agree whatever the code does. Every other
- * column is a state a real side is in while the round is being played, and a
- * pick-up leaves one there for good.
- *
- * ASSERTED AGAINST THE RULE, not against a second copy of the arithmetic:
- * to-par is gross minus par over the scores that COUNTED, and the count is
- * `min(holed out, countBest)` because that is what the slice can return.
+ * EVERY EXPECTATION BELOW IS WORKED FROM THE RULING, by counting resolved balls,
+ * never by calling the engine twice; the handicap cells start from DECIMAL
+ * indexes and the strokes per hole are the Golf Pro's hand-worked table.
  */
-describe("a side's to-par counts the scores it actually has", () => {
+describe("a side's hole is scored when its counting balls are resolved, and a pick-up counts the maximum", () => {
   const PAR = 4;
   const HOLES = 9;
   const pars = new Array(HOLES).fill(PAR);
   const si = Array.from({ length: HOLES }, (_, i) => i + 1);
+  const OPEN = teamStrokeTerms(null, false);
+  // A round closed well after the ruling shipped (a fixed instant, never the server's clock).
+  const CLOSED = teamStrokeTerms(new Date("2027-01-16T18:00:00Z"), false);
 
-  // Scratch, so the allowance cannot move a number this block is not about —
-  // `sideHandicap` above is where the allowance is swept.
-  const member = (id: string, first: number | null) => ({
+  type Kind = number | "picked" | "blank";
+  // Scratch, the first hole as given and every other hole blank, so one hole is all the card can say.
+  const ball = (id: string, kind: Kind, extra: { courseHandicap?: number; notPlaying?: boolean } = {}) => ({
     playerId: id,
-    courseHandicap: 0,
-    strokes: Array.from({ length: HOLES }, (_, i) => (i === 0 ? first : null)),
+    courseHandicap: extra.courseHandicap ?? 0,
+    strokes: Array.from({ length: HOLES }, (_, i) => (i === 0 && typeof kind === "number" ? kind : null)),
+    pickedUp: Array.from({ length: HOLES }, (_, i) => i === 0 && kind === "picked"),
+    notPlaying: extra.notPlaying ?? false,
   });
+  const side = (kinds: Kind[]) => kinds.map((k, i) => ball(`zz-${i}`, k));
 
-  for (let countBest = 1; countBest <= 4; countBest += 1) {
-    for (let holedOut = 1; holedOut <= 4; holedOut += 1) {
-      it(`best ${countBest} of 4, ${holedOut} partner(s) in`, () => {
-        const team = ["a", "b", "c", "d"].map((id, i) =>
-          // Everybody who is in made par, so a miscount shows up as a whole
-          // par of credit rather than as a plausible-looking small number.
-          member(id, i < holedOut ? PAR : null),
-        );
-        const card = aggregateTeamCard(team, pars, si, 100, countBest);
+  // THE SWEEP: count 2 to 4, by holed out 0 to 4, by picked up 0 to (4 less holed out), the rest blank.
+  for (let count = 2; count <= 4; count += 1) {
+    for (let holed = 0; holed <= 4; holed += 1) {
+      for (let picked = 0; picked <= 4 - holed; picked += 1) {
+        const blank = 4 - holed - picked;
+        const kinds: Kind[] = [...Array(holed).fill(PAR), ...Array(picked).fill("picked"), ...Array(blank).fill("blank")];
+        it(`best ${count} of 4: ${holed} holed at par, ${picked} picked up, ${blank} blank — open, and closed`, () => {
+          // OPEN. Resolved = holed + picked; fewer than the count is a hole still waiting.
+          const open = aggregateTeamCard(side(kinds), pars, si, 100, count, "net", OPEN);
+          const resolved = holed + picked;
+          const holedCounted = Math.min(holed, count);
+          const charged = count - holedCounted;
+          if (resolved < count) {
+            expect(open.played, "a hole short of its count is not played").toBe(0);
+            expect(open.grossTotal).toBe(0);
+            expect(open.toPar, "a blank is never a pick-up").toBe(0);
+            expect(open.holes[0].gross).toBeNull();
+            expect(open.holes[0].net).toBeNull();
+          } else {
+            expect(open.played).toBe(1);
+            expect(open.grossTotal, "par for each holed ball that counts, 6 for each charged").toBe(4 * holedCounted + 6 * charged);
+            expect(open.toPar, "two over for every charged score").toBe(2 * charged);
+          }
+          // Stableford is unchanged: a par is 2 points and a pick-up 0, whether or not the hole is complete.
+          expect(open.pointsTotal).toBe(2 * holedCounted);
+          expect(open.short, "nobody is marked, the round is open: nobody is short").toBe(0);
 
-        const counted = Math.min(holedOut, countBest);
-        expect(card.grossTotal, "gross is not the scores that counted").toBe(PAR * counted);
-        expect(
-          card.toPar,
-          `${counted} par(s) returned should be level, not ${card.toPar}`,
-        ).toBe(0);
-        expect(card.played, "the hole was played").toBe(1);
-      });
+          // CLOSED. A blank partner who never started is not in the side; each counting score nobody is left
+          // to return is charged — unless nobody started at all, when the side has no card. And every hole the
+          // side left blank is charged too (21.2b): `count` net double bogeys on each of the other eight.
+          const closed = aggregateTeamCard(side(kinds), pars, si, 100, count, "net", CLOSED);
+          if (resolved === 0) {
+            expect(closed.played, "a side nobody played for has no card").toBe(0);
+            expect(closed.short).toBe(0);
+          } else {
+            expect(closed.played, "closed, every hole is charged").toBe(HOLES);
+            expect(closed.holes[0].gross).toBe(4 * holedCounted + 6 * charged);
+            expect(closed.grossTotal).toBe(4 * holedCounted + 6 * charged + (HOLES - 1) * 6 * count);
+            expect(closed.toPar).toBe(2 * charged + (HOLES - 1) * 2 * count);
+            expect(closed.short, "the counting scores with nobody to return them").toBe(Math.max(0, count - resolved));
+          }
+        });
+      }
     }
   }
 
-  it("a side that is genuinely OVER par still reads over", () => {
-    /**
-     * THE CELL THAT MAKES THE REST MEAN SOMETHING.
-     *
-     * Every assertion above is satisfied by a `toPar` hardcoded to zero, and
-     * the fix it guards is a change to how par is counted — so a sweep of
-     * level-par fixtures alone could not tell the right rule from no rule at
-     * all. One bogey, one partner in, counting the best two: one score, one
-     * par charged, one over.
-     */
-    const team = ["a", "b", "c", "d"].map((id, i) => member(id, i === 0 ? PAR + 1 : null));
-    const card = aggregateTeamCard(team, pars, si, 100, 2);
-    expect(card.toPar).toBe(1);
+  // THE ANCHORS, literal figures, so a sweep that agreed with a wrong formula would still fail here.
+  it("1. a bogey and three pick-ups, counting two: +3, never +1", () => {
+    const card = aggregateTeamCard(side([5, "picked", "picked", "picked"]), pars, si, 100, 2, "net", OPEN);
+    expect(card.toPar).toBe(3);
+    expect(card.grossTotal).toBe(11);
+  });
+
+  it("2. two bogeys, counting two: +2, and ahead of the side that picked up, by the board's own comparator", () => {
+    const two = aggregateTeamCard(side([5, 5, 6, 7]), pars, si, 100, 2, "net", OPEN);
+    const picked = aggregateTeamCard(side([5, "picked", "picked", "picked"]), pars, si, 100, 2, "net", OPEN);
+    expect(two.toPar).toBe(2);
+    const row = (c: typeof two) => ({ gross: c.grossTotal, net: c.netTotal, points: c.pointsTotal, toPar: c.toPar });
+    expect(compareTeamRows("net", row(two), row(picked)), "two bogeys rank ahead of a bogey and pick-ups").toBeLessThan(0);
+  });
+
+  it("3. a bogey in and three BLANK, counting two: not played, level — never +1, never +3", () => {
+    const card = aggregateTeamCard(side([5, "blank", "blank", "blank"]), pars, si, 100, 2, "net", OPEN);
+    expect(card.played).toBe(0);
+    expect(card.toPar).toBe(0);
+  });
+
+  it("4. the cap: a 4 and an 8 with two pick-ups is 10, +2; and where the cap bites, holing out costs nothing", () => {
+    expect(aggregateTeamCard(side([4, 8, "picked", "picked"]), pars, si, 100, 2, "net", OPEN).toPar).toBe(2);
+    // Every ball holed out, the second-best an 8: capped at 6 (21.2b), 4 + 6 = 10 — not 4 + 8.
+    const allHoled = aggregateTeamCard(side([4, 8, 9, 10]), pars, si, 100, 2, "net", OPEN);
+    expect(allHoled.grossTotal).toBe(10);
+    expect(allHoled.toPar).toBe(2);
+  });
+
+  it("5. handicap, decimal figure, eighteen-hole card: 13.4 at 85% is 11.39, so 11 strokes", () => {
+    const pars18 = new Array(18).fill(4);
+    const si18 = Array.from({ length: 18 }, (_, i) => i + 1);
+    // Hole index 4 is stroke index 5 (a stroke there), index 14 is stroke index 15 (none).
+    const scratch = { playerId: "zz-scratch", courseHandicap: 0, strokes: si18.map(() => 4), pickedUp: [] as boolean[] };
+    const picker = { playerId: "zz-13.4", courseHandicap: 13.4, strokes: si18.map(() => null), pickedUp: si18.map(() => true) };
+    const card = aggregateTeamCard([scratch, picker], pars18, si18, 85, 2, "net", OPEN);
+    expect(card.holes[4].gross, "SI 5: charged gross 7 (par + 2 + his stroke)").toBe(4 + 7);
+    expect(card.holes[4].net, "SI 5: charged net 6").toBe(4 + 6);
+    expect(card.holes[14].gross, "SI 15: charged gross 6, no stroke there").toBe(4 + 6);
+    expect(card.holes[14].net).toBe(4 + 6);
+  });
+
+  it("6. gross round, par 5: a 6 and three pick-ups is 13, +3 — the pick-ups' strokes take no part", () => {
+    const par5 = new Array(HOLES).fill(5);
+    const kinds: Kind[] = [6, "picked", "picked", "picked"];
+    // The three who picked up receive strokes; on a gross round the maximum is gross double bogey regardless.
+    const team = kinds.map((k, i) => ball(`zz-g${i}`, k, { courseHandicap: i === 0 ? 0 : 20 }));
+    const card = aggregateTeamCard(team, par5, si, 100, 2, "gross", OPEN);
+    expect(card.grossTotal).toBe(13);
+    expect(card.toPar).toBe(3);
+  });
+
+  it("7. every gross 1 to 12 for the second ball: holing out is never worse than picking up, nor better than the score", () => {
+    const pickedUp = aggregateTeamCard(side([4, "picked"]), pars, si, 100, 2, "net", OPEN);
+    expect(pickedUp.toPar).toBe(2);
+    let previous = -Infinity;
+    for (let g = 1; g <= 12; g += 1) {
+      const holed = aggregateTeamCard(side([4, g]), pars, si, 100, 2, "net", OPEN);
+      expect(holed.toPar, `holing out in ${g} is never worse than picking up`).toBeLessThanOrEqual(pickedUp.toPar);
+      // Worth exactly what it scored up to the maximum, and the maximum after: 4 + min(g, 6) against 8.
+      expect(holed.toPar, `a ${g} is worth what it scored, up to the maximum`).toBe(Math.min(g, 6) - 4);
+      expect(holed.toPar, "a worse score never helps the side").toBeGreaterThanOrEqual(previous);
+      previous = holed.toPar;
+    }
+  });
+
+  /**
+   * THE GOLF PRO'S THREE EXAMPLES, from decimal indexes. Course: par 72, Course
+   * Rating 71.2, Slope 128; allowance 85% (Rules of Handicapping, Appendix C,
+   * best two of four). Course handicap = Index x Slope / 113 + (CR - par), kept
+   * exact; the playing handicap is 85% of it, rounded once (his table):
+   *
+   *   zz-Alder 14.7 -> 13   zz-Birch 6.2 -> 5   zz-Cedar 28.3 -> 27
+   *   zz-Dogwood 21.0 -> 20  zz-Elm +1.6 -> +2 (gives back on SI 17, 18)  zz-Fir 9.4 -> 8
+   *
+   * The card: par 4 everywhere but a par 5 at stroke index 3 and a par 3 at 18.
+   */
+  describe("the Golf Pro's worked examples, from decimal indexes", () => {
+    const CH = (index: number) => (index * 128) / 113 + (71.2 - 72);
+    const pars18 = [4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3];
+    const si18 = Array.from({ length: 18 }, (_, i) => i + 1);
+    const INDEX = { Alder: 14.7, Birch: 6.2, Cedar: 28.3, Dogwood: 21.0, Elm: -1.6, Fir: 9.4 } as const;
+    type Name = keyof typeof INDEX;
+    const player = (name: Name, holes: Record<number, number | "picked">, notPlaying = false) => ({
+      playerId: `zz-${name}`,
+      courseHandicap: CH(INDEX[name]),
+      strokes: si18.map((_, h) => (typeof holes[h] === "number" ? (holes[h] as number) : null)),
+      pickedUp: si18.map((_, h) => holes[h] === "picked"),
+      notPlaying,
+    });
+
+    it("the playing handicaps are the table's (85% of the exact figure, rounded once)", () => {
+      expect([14.7, 6.2, 28.3, 21.0, -1.6, 9.4].map((i) => Math.round((CH(i) * 85) / 100))).toEqual([13, 5, 27, 20, -2, 8]);
+      // Allowance before rounding: Alder's 15.85 rounded first is 16, and 85% of 16 rounds to 14, not 13.
+      expect(Math.round(Math.round(CH(14.7)) * 0.85)).toBe(14);
+    });
+
+    it("Example 1, net, par 4 at SI 9: Alder's 9 capped, Dogwood's pick-up charged with his stroke: 5 + 6 = 11, +3", () => {
+      const h = 8; // stroke index 9
+      const team = [
+        player("Alder", { [h]: 9 }), // one stroke: capped at gross 7, net 6
+        player("Birch", { [h]: "picked" }), // none: 6 / 6
+        player("Cedar", { [h]: 7 }), // two strokes: net 5
+        player("Dogwood", { [h]: "picked" }), // one stroke: 7 / 6
+      ];
+      const card = aggregateTeamCard(team, pars18, si18, 85, 2, "net", OPEN);
+      expect(card.holes[h].net, "Cedar's net 5 and a net 6").toBe(11);
+      // Three balls are net 6; the lowest gross of them (Birch's 6) is the one that counts.
+      expect(card.holes[h].gross).toBe(7 + 6);
+      expect(card.holes[h].net! - 2 * 4, "three over on the hole").toBe(3);
+    });
+
+    it("Example 1b, allowance before rounding: Alder picking up at SI 14 is charged 6, no stroke there", () => {
+      const h = 13; // stroke index 14: 13 strokes give none here, 14 would give one
+      const team = [player("Alder", { [h]: "picked" }), player("Birch", { [h]: 4 }), player("Cedar", {}), player("Dogwood", {})];
+      const card = aggregateTeamCard(team, pars18, si18, 85, 2, "net", OPEN);
+      expect(card.holes[h].gross).toBe(4 + 6);
+      expect(card.holes[h].net).toBe(4 + 6);
+    });
+
+    it("Example 2, live, par 3 at SI 18, a plus handicap: waits, then +3, then +2", () => {
+      const h = 17;
+      const live = (fir: number | "picked" | null, alder: number | null) =>
+        aggregateTeamCard(
+          [
+            player("Elm", { [h]: 3 }), // +2 gives a stroke back here: net 4
+            player("Fir", fir === null ? {} : { [h]: fir }),
+            player("Alder", alder === null ? {} : { [h]: alder }),
+            player("Cedar", {}),
+          ],
+          pars18,
+          si18,
+          85,
+          2,
+          "net",
+          OPEN,
+        );
+      const waiting = live(null, null);
+      expect(waiting.holes[h].net, "one of two resolved: not scored").toBeNull();
+      expect(waiting.played).toBe(0);
+      const firPicked = live("picked", null);
+      expect(firPicked.holes[h].net, "Elm's net 4 and Fir's net double bogey 5").toBe(9);
+      expect(firPicked.holes[h].net! - 6).toBe(3);
+      const alderIn = live("picked", 4);
+      expect(alderIn.holes[h].net, "a later, better ball only improves it: 4 + 4").toBe(8);
+    });
+
+    it("Example 3, closed, par 5 at SI 3: the blanks charged net 7, the absent fourth nothing: 5 + 7 = 12", () => {
+      const h = 2;
+      // Cedar and Dogwood played the first hole, so they are in the side; zz-Fir never started.
+      const team = [
+        player("Cedar", { 0: 5 }), // two strokes at SI 3: 9 / 7
+        player("Dogwood", { 0: 5 }), // one stroke at SI 3: 8 / 7
+        player("Birch", { 0: 4, [h]: 6 }), // one stroke at SI 3: net 5
+        player("Fir", {}),
+      ];
+      const live = aggregateTeamCard(team, pars18, si18, 85, 2, "net", OPEN);
+      expect(live.holes[h].net, "live, one of two resolved").toBeNull();
+      const closed = aggregateTeamCard(team, pars18, si18, 85, 2, "net", CLOSED);
+      expect(closed.holes[h].net).toBe(12);
+      expect(closed.holes[h].net! - 10, "two over").toBe(2);
+      // Cedar and Dogwood are both net 7; Dogwood's gross 8 is the lower, so it is the one that counts.
+      expect(closed.holes[h].gross).toBe(6 + 8);
+      expect(closed.short, "three in the side, two count: nobody missing").toBe(0);
+      const gross = aggregateTeamCard(team, pars18, si18, 85, 2, "gross", CLOSED);
+      expect(gross.holes[h].gross, "gross round: 6 + a double bogey 7").toBe(13);
+    });
+  });
+
+  describe("a side with fewer players than it counts (the addendum)", () => {
+    it("1. best 2 of 4, one starter, three marked not playing, a bogey: 5 + 6 = 11, +3, played", () => {
+      const team = [ball("zz-1", 5), ...[2, 3, 4].map((i) => ball(`zz-${i}`, "blank", { notPlaying: true }))];
+      const card = aggregateTeamCard(team, pars, si, 100, 2, "net", OPEN);
+      expect(card.grossTotal).toBe(11);
+      expect(card.toPar).toBe(3);
+      expect(card.played).toBe(1);
+      expect(card.short).toBe(1);
+      expect(shortSideLine(card.short, false)).toBe("Playing 1 short. Each missing score counts as a net double bogey.");
+      expect(shortSideLine(card.short, true)).toBe("Playing 1 short. Each missing score counts as a double bogey.");
+    });
+
+    it("2. the same side, the three NOT marked and the round open: not played, level, not short", () => {
+      const card = aggregateTeamCard(side([5, "blank", "blank", "blank"]), pars, si, 100, 2, "net", OPEN);
+      expect(card.played).toBe(0);
+      expect(card.toPar).toBe(0);
+      expect(card.short).toBe(0);
+    });
+
+    it("3. best 3 of 4, two starters at par, two marked: 4 + 4 + 6 = 14, +2", () => {
+      const team = [ball("zz-1", 4), ball("zz-2", 4), ball("zz-3", "blank", { notPlaying: true }), ball("zz-4", "blank", { notPlaying: true })];
+      const card = aggregateTeamCard(team, pars, si, 100, 3, "net", OPEN);
+      expect(card.grossTotal).toBe(14);
+      expect(card.toPar).toBe(2);
+      expect(card.short).toBe(1);
+    });
+
+    it("4. best 2 of 4, three starters, one marked: nothing charged, the best 2 of the 3", () => {
+      const team = [ball("zz-1", 5), ball("zz-2", 4), ball("zz-3", 6), ball("zz-4", "blank", { notPlaying: true })];
+      const card = aggregateTeamCard(team, pars, si, 100, 2, "net", OPEN);
+      expect(card.grossTotal).toBe(9);
+      expect(card.toPar).toBe(1);
+      expect(card.short).toBe(0);
+    });
+
+    it("5. net: a starter receiving a stroke makes 5 (net 4); the missing ball is net 6 and its gross reads 6, not 7", () => {
+      const team = [ball("zz-1", 5, { courseHandicap: 9 }), ...[2, 3, 4].map((i) => ball(`zz-${i}`, "blank", { notPlaying: true }))];
+      const card = aggregateTeamCard(team, pars, si, 100, 2, "net", OPEN);
+      expect(card.holes[0].net, "4 + 6").toBe(10);
+      expect(card.holes[0].net! - 8).toBe(2);
+      expect(card.holes[0].gross, "the starter's 5 and the missing ball's 6: no player, no strokes").toBe(11);
+    });
+
+    it("a side DRAWN with one player, counting two, is short from the first ball: there is nobody to wait for", () => {
+      const card = aggregateTeamCard([ball("zz-1", 5)], pars, si, 100, 2, "net", OPEN);
+      expect(card.toPar).toBe(3);
+      expect(card.short).toBe(1);
+    });
+
+    it("the board says it under the side's name, and says nothing for a side that is not short", () => {
+      const row = { teamId: "t", name: "zz-Oaks", members: ["zz-A"], memberIds: ["p"], memberPlaying: [0], playingHandicap: 0, gross: 11, net: 11, points: 0, played: 1, toPar: 3, place: 1 };
+      const html = (short: number, basis: "net" | "gross") => renderToStaticMarkup(createElement(TeamStandingsTable, { basis, rows: [{ ...row, short }] }));
+      expect(html(1, "net")).toContain("Playing 1 short. Each missing score counts as a net double bogey.");
+      expect(html(1, "gross")).toContain("Playing 1 short. Each missing score counts as a double bogey.");
+      expect(html(0, "net")).toContain("zz-Oaks");
+      expect(html(0, "net")).not.toContain("Playing ");
+    });
+  });
+
+  describe("which rounds are scored this way", () => {
+    const bogeyAndBlanks = side([5, "blank", "blank", "blank"]);
+    it("the switch is the ruling day, fixed at 2026-12-09 00:00 UTC — never moved to a merge or deploy day (GPL)", () => {
+      expect(TEAM_MAXIMUM_SCORE_FROM.toISOString()).toBe("2026-12-09T00:00:00.000Z");
+    });
+    it("a round closed BEFORE the ruling keeps the result it was closed on (5A(7)): +1, as it was posted", () => {
+      const before = teamStrokeTerms(new Date(TEAM_MAXIMUM_SCORE_FROM.getTime() - 86_400_000), false);
+      expect(before.form).toBe("as-returned");
+      const card = aggregateTeamCard(bogeyAndBlanks, pars, si, 100, 2, "net", before);
+      expect(card.played).toBe(1);
+      expect(card.toPar).toBe(1);
+    });
+    it("a round closed after it: the three who never started are out, and the missing score is charged: +3", () => {
+      const after = teamStrokeTerms(new Date(TEAM_MAXIMUM_SCORE_FROM.getTime() + 86_400_000), false);
+      expect(after).toEqual({ form: "maximum-score", overPar: NET_DOUBLE_BOGEY, roundClosed: true });
+      const card = aggregateTeamCard(bogeyAndBlanks, pars, si, 100, 2, "net", after);
+      expect(card.holes[0].gross! - 8, "5 + a missing 6 against 8").toBe(3);
+      expect(card.short).toBe(1);
+    });
+    it("a round played as matches never takes a maximum (Rule 21.2 is stroke play's; FA1d)", () => {
+      expect(teamStrokeTerms(null, true).form).toBe("as-returned");
+      expect(teamStrokeTerms(new Date("2027-01-16T18:00:00Z"), true).form).toBe("as-returned");
+    });
+    it("counting ONE stays under Rule 23: a blank is no score, nothing is charged, whatever the terms", () => {
+      const one = aggregateTeamCard(side(["blank", "picked", "blank", "blank"]), pars, si, 100, 1, "net", CLOSED);
+      expect(one.played).toBe(0);
+      expect(one.short).toBe(0);
+    });
   });
 });
 

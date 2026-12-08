@@ -169,6 +169,30 @@ hole. `teamProblems(teams, format, countBest)` — the count is REQUIRED — say
 left are fewer than the count. Cells: the matrix's "a partner who has left the field, in a match";
 real rows: `a-withdrawn-partner-is-not-waited-on.audit.test.ts`.
 
+**IN STROKE PLAY A BEST-TWO SIDE IS PLAYED TO A MAXIMUM, NEVER SCORED ON A SHORTER SUM** (FA2,
+2026-12-08; Golf Product Lead ruling, Golf Pro confirmation). `aggregateTeamCard` summed whatever
+balls were in and charged par for them, so a bogey and three pick-ups read +1 and ranked ahead of two
+bogeys at +2. Counting two or more it now plays Maximum Score (Rule 21.2) at net double bogey
+(5A(4)c): a pick-up and a holed score above it are charged par + 2 + the player's strokes on the
+hole from the round's playing handicap (`TeamMemberCard.pickedUp`); a BLANK is a score still to come,
+so the hole is scored only once it has its count of resolved balls; closing the round charges every
+blank; and a side with fewer players in the round than it counts (`notPlaying`, from
+`hasLeftTheField`, or nothing returned by the close) is charged par + 2 per missing score and the
+board says "Playing 1 short. Each missing score counts as a net double bogey." The terms are a
+REQUIRED argument counting two or more (`teamStrokeTerms(closedAt, playedAsMatches)`, the one
+answer): a match round never takes a maximum, and a round closed before `TEAM_MAXIMUM_SCORE_FROM`
+(the ruling day, 2026-12-09 00:00 UTC, fixed: never moved to a merge day) keeps the result it was
+closed on (5A(7)). Accepted gap: a best-two-or-more stroke round closed between that moment and the
+deploy is re-scored at the deploy; if the stack is not live by 16 Dec 00:00 UTC the constant becomes a
+stamp written at the close, with a migration backfill. Count 1 stays under Rule 23; Stableford is unchanged.
+Cells: the matrix's "a side's hole is scored when its counting balls are resolved, and a pick-up
+counts the maximum". NOT YET BUILT (the ruling allows it; each needs a press and a spec): the
+scorer's **Picked up** in stroke play (`saveTeamScorecard` still refuses picks off a match round, so
+until then a stroke-play ball that picks up stays blank and is charged at the close); a per-round
+**Not playing** for a partner who is not withdrawn from the event (a league week; FA1d asks it to set
+`MatchBall.leftTheField` too); and the secretary's count before closing ("3 holes have a blank where
+a score should count…", which lives in `setRoundClosed`).
+
 **AN AWAY WEEK'S HALVED MATCH IS DECIDED ON THE AWAY CARD** (J26, 2026-11-06). A
 committee that settles a halve on "the toughest N holes" ranks holes by stroke
 index, and the index is the PLAYED course's. The standings, the week view, the

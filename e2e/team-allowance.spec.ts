@@ -87,17 +87,25 @@ const shotsOn = (playing: number, strokeIndex: number) => Math.floor(playing / 1
 type Ball = { name: string; indexTenths: number; tee: Tee; strokes: (number | null)[]; parStrokes: number };
 type Side = { name: string; balls: Ball[] };
 
-/** A side's gross and net over the round, counting its best `count` balls on each hole. */
-function sideTotals(side: Side, strokeIndex: number[], pct: number, count: number, method = byTheRule) {
+/**
+ * A side's gross and net over the round, counting its best `count` balls on each hole.
+ *
+ * COUNTING TWO OR MORE, A BALL COUNTS AT MOST NET DOUBLE BOGEY (FA2, 2026-12-08): the round is played as
+ * Maximum Score (Rule 21.2b), so a holed score above par + 2 + the player's strokes on the hole is charged
+ * that. Counting one (Rule 23) nothing is capped. The seeded cards are complete (checked below), so a
+ * blank or a pick-up, which FA2 also charges, never arises here.
+ */
+function sideTotals(side: Side, strokeIndex: number[], pars: number[], pct: number, count: number, method = byTheRule) {
   let gross = 0;
   let net = 0;
   for (let h = 0; h < strokeIndex.length; h += 1) {
     const holed = side.balls
       .filter((b) => typeof b.strokes[h] === "number")
       .map((b) => {
-        const g = b.strokes[h] as number;
         // Rule 6.2b: every player in a four-ball plays their own ball, so their strokes for the pars count.
-        return { gross: g, net: g - shotsOn(method(b.indexTenths, b.tee, pct) + b.parStrokes, strokeIndex[h]) };
+        const shots = shotsOn(method(b.indexTenths, b.tee, pct) + b.parStrokes, strokeIndex[h]);
+        const g = count >= 2 ? Math.min(b.strokes[h] as number, pars[h] + 2 + shots) : (b.strokes[h] as number);
+        return { gross: g, net: g - shots };
       })
       // The lower net counts; on a tie, the lower gross.
       .sort((a, b) => a.net - b.net || a.gross - b.gross)
@@ -220,10 +228,22 @@ test("a committee changes a live four-ball's allowance and how many balls count,
   const scored = sides.filter((s) => s.balls.some((b) => b.strokes.some((x) => typeof x === "number")));
   expect(scored.length, "no side has a card in").toBeGreaterThanOrEqual(4);
   const expected = (pct: number, count: number, method = byTheRule) =>
-    new Map(scored.map((s) => [s.name, sideTotals(s, strokeIndex, pct, count, method)]));
+    new Map(scored.map((s) => [s.name, sideTotals(s, strokeIndex, pars, pct, count, method)]));
+
+  // The model above charges no blank: every scored ball's card is complete.
+  for (const s of scored) {
+    for (const b of s.balls) {
+      expect(b.strokes.filter((x) => typeof x === "number").length, `${b.name}'s seeded card is not complete`).toBe(strokeIndex.length);
+    }
+  }
+  // CONTROL: with both balls counting, the maximum (FA2) bites somewhere in this field — or the cap goes unchecked.
+  // Both balls counting and every card complete, the uncapped gross is simply every stroke on the side's cards.
+  const everyStroke = (s: Side) => s.balls.reduce((sum, b) => sum + b.strokes.reduce<number>((t, x) => t + (typeof x === "number" ? x : 0), 0), 0);
+  const capBites = scored.filter((s) => sideTotals(s, strokeIndex, pars, 85, 2).gross < everyStroke(s));
+  expect(capBites.length, "no ball in this field is over net double bogey with both counting, so the cap is unchecked").toBeGreaterThan(0);
 
   // CONTROL: this field can tell the Rule from rounding first — on the board, not only on paper.
-  const told = scored.filter((s) => sideTotals(s, strokeIndex, 85, 1).net !== sideTotals(s, strokeIndex, 85, 1, roundedFirst).net);
+  const told = scored.filter((s) => sideTotals(s, strokeIndex, pars, 85, 1).net !== sideTotals(s, strokeIndex, pars, 85, 1, roundedFirst).net);
   expect(
     told.length,
     "no seeded side's net differs between the Rule and rounding first at 85%, so the board check below could not fail",

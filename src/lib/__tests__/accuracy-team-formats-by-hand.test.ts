@@ -7,6 +7,7 @@ import {
   SCRAMBLE_WEIGHTS_2,
   SCRAMBLE_WEIGHTS_3,
   SCRAMBLE_WEIGHTS_4,
+  teamStrokeTerms,
 } from "../domain/team";
 import { playingHandicapFrom } from "../domain/handicap";
 import { resolveMatch } from "../domain/match";
@@ -93,7 +94,8 @@ describe("Best balls of four (the same operation, counting N)", () => {
   ];
 
   it("best two of four: 21, three under, 15 points", () => {
-    const card = aggregateTeamCard(four, pars, si, 100, 2);
+    // Every ball holed out, none over net double bogey: Maximum Score (FA2) changes nothing here.
+    const card = aggregateTeamCard(four, pars, si, 100, 2, "net", teamStrokeTerms(null, false));
     expect(card.grossTotal).toBe(21);
     expect(card.toPar).toBe(-3);
     expect(card.pointsTotal).toBe(15);
@@ -106,7 +108,7 @@ describe("Best balls of four (the same operation, counting N)", () => {
   });
 
   it("all four count: 18 + 12 + 20 = 50, two up on par 48", () => {
-    const card = aggregateTeamCard(four, pars, si, 100, 4);
+    const card = aggregateTeamCard(four, pars, si, 100, 4, "net", teamStrokeTerms(null, false));
     expect(card.grossTotal).toBe(50);
     expect(card.toPar).toBe(2);
   });

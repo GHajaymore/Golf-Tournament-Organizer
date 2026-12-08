@@ -1089,24 +1089,26 @@ describe("leaderboards for every format", () => {
    *
    * The state is a best-two-of-four side with one partner's par in — which is
    * where `parPlayed` used to charge two pars against one score and the board
-   * read "-4" under a hole somebody had parred. `toParText` maps level to "E",
-   * so this cell fails loudly on the old arithmetic rather than on a number
-   * that merely looks plausible.
+   * read "-4" under a hole somebody had parred. Since FA2 (2026-12-08) the
+   * other three PICKED UP, and each pick-up is charged net double bogey: 4 + 6
+   * against 8 is "+2". Read "E" (par for the one score in, the shorter sum
+   * FA2 removed) or "-4" (two pars against one score), the board is wrong.
    */
   it("prints the side's to-par as the engine computed it", async () => {
-    const { aggregateTeamCard } = await import("@/lib/domain/team");
+    const { aggregateTeamCard, teamStrokeTerms } = await import("@/lib/domain/team");
     const pars = new Array(9).fill(4);
     const si = Array.from({ length: 9 }, (_, i) => i + 1);
     const holes = (first: number | null) =>
       Array.from({ length: 9 }, (_, i) => (i === 0 ? first : null));
+    const pickUp = Array.from({ length: 9 }, (_, i) => i === 0);
     const card = aggregateTeamCard(
       [
         { playerId: "a", courseHandicap: 0, strokes: holes(4) },
-        { playerId: "b", courseHandicap: 0, strokes: holes(null) },
-        { playerId: "c", courseHandicap: 0, strokes: holes(null) },
-        { playerId: "d", courseHandicap: 0, strokes: holes(null) },
+        { playerId: "b", courseHandicap: 0, strokes: holes(null), pickedUp: pickUp },
+        { playerId: "c", courseHandicap: 0, strokes: holes(null), pickedUp: pickUp },
+        { playerId: "d", courseHandicap: 0, strokes: holes(null), pickedUp: pickUp },
       ],
-      pars, si, 100, 2,
+      pars, si, 100, 2, "net", teamStrokeTerms(null, false),
     );
     const html = render(
       <TeamLeaderboard format="Best Ball" basis="net"
@@ -1119,8 +1121,9 @@ describe("leaderboards for every format", () => {
           played: card.played, toPar: card.toPar, place: 1,
         }]} />,
     );
-    expect(html, "one par returned should read level, not four under").toContain(">E<");
+    expect(html, "a par and three pick-ups should read two over, not level").toContain(">+2<");
     expect(html, "the board must not credit a par nobody returned").not.toContain(">-4<");
+    expect(html, "nor score the side on the one score it returned").not.toContain(">E<");
   });
 
   it("still leaves a side that has not returned a card unplaced", () => {

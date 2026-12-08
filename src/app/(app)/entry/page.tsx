@@ -33,7 +33,7 @@ import { generatesPairings, isHeadToHead, isKnockoutRound, isIndividualStrokeRou
 import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { teamsForStage, effectiveAllowance, effectiveCountBest } from "@/lib/services/teams";
-import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
+import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount, teamStrokeTerms } from "@/lib/domain/team";
 import { TeamEntryClient, type TeamEntryRow } from "@/components/TeamEntryClient";
 import { TeamScoreImport } from "@/components/TeamScoreImport";
 import { isNetBasis } from "@/lib/domain/match-entry";
@@ -686,6 +686,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               cardRows.map((c) => ({
                 playerId: c.playerId,
                 strokes: c.strokes,
+                // The same pick-ups and absences the board charges (FA2), so this total is the board's.
+                pickedUp: c.pickedUp,
+                notPlaying: t.members.find((m) => m.playerId === c.playerId)?.withdrawn ?? false,
                 // What the board takes the allowance of — see `TeamMemberView.handicapExact`.
                 courseHandicap: t.members.find((m) => m.playerId === c.playerId)?.handicapExact ?? c.handicap,
                 // And the strokes for tees of a higher par, as the board gives them (Rule 6.2b).
@@ -697,6 +700,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               effectiveCountBest(activeStage.format, activeStage.countBest),
               // The same ball the board counts — see `aggregateTeamCard`.
               activeStage.scoringBasis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              teamStrokeTerms(activeStage.closedAt, teamMatchPlay),
             );
       rows.push({
         teamId,
