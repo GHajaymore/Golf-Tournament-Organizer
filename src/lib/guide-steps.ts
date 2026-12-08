@@ -269,7 +269,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         rows: [
           ["Stroke Play", "Total strokes", "Gross, net or both."],
           ["Stableford", "Points per hole", "Always off handicap."],
-          ["Modified Stableford", "Points, can go below zero", "Bigger rewards for birdies and eagles."],
+          ["Modified Stableford", "Points, can go below zero", "Bigger rewards for birdies and eagles. A pick-up scores −3, as a double bogey does, and so does a hole left blank once the round is closed."],
           ["Match Play", "Holes won", "Needs an opponent: round robin, single match or bracket."],
           ["Nassau", "Front, back and overall, three games in one", "Needs a head-to-head round."],
           ["Skins", "Each hole a prize; ties carry", "No finishing position."],

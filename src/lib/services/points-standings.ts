@@ -4,7 +4,7 @@ import "server-only";
 import { prisma } from "../db";
 import { playSkins, skinsRoundClosed, type SkinsOutcome } from "../domain/skins";
 import { playNassau, type NassauOutcome } from "../domain/nassau";
-import { modifiedStablefordForHole, holeStrokesReceived } from "../domain/stroke";
+import { modifiedStablefordForHole, holeStrokesReceived, blankHolePoints } from "../domain/stroke";
 import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
@@ -251,7 +251,7 @@ export async function modifiedStablefordBoard(
   pars: number[],
   strokeIndex: number[],
 ): Promise<ModStablefordRow[]> {
-  const [cards, players, playsOff] = await Promise.all([
+  const [cards, players, playsOff, stageRow, eventRow] = await Promise.all([
     prisma.scorecard.findMany({ where: { eventId, stageId } }),
     prisma.player.findMany({
       where: { eventId, status: "confirmed" },
@@ -259,7 +259,11 @@ export async function modifiedStablefordBoard(
       orderBy: { seed: "asc" },
     }),
     playingHandicapFor(eventId, stageId),
+    prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true } }),
   ]);
+  // A closed round: no more holes are coming, so a blank is a hole not holed out (`blankHolePoints`).
+  const closed = !!stageRow && !!eventRow && skinsRoundClosed(stageRow, eventRow);
   // A card held in dispute scores nothing here (`cardsOnBoard`, domain/board-hold.ts).
   const byPlayer = new Map(cardsOnBoard(cards).map((c) => [c.playerId, parse(c.strokes)]));
 
@@ -284,6 +288,15 @@ export async function modifiedStablefordBoard(
       points += onHole;
       gross += s;
       played += 1;
+    }
+    // A blank on a closed round scores the worst band, -3, never the 0 that read as par (Golf Pro, 8 Dec 2026).
+    const blank = blankHolePoints("modified", closed, played > 0);
+    if (blank !== null) {
+      for (let h = 0; h < pars.length; h += 1) {
+        if (holePoints[h] !== null) continue;
+        holePoints[h] = blank;
+        points += blank;
+      }
     }
     return {
       playerId: p.id,

@@ -129,6 +129,8 @@ export function playSkins(
  * board (`skinsBoard`) both ask, so they say the same thing about a blank
  * hole and a third reader cannot forget it. Closed: pass `settled: true` to
  * `playSkins`. Open: a blank is "not yet" and the pot stays provisional.
+ * The points boards ask it too: closed, a Modified Stableford blank is -3
+ * (`blankHolePoints`, Golf Pro, 8 Dec 2026).
  */
 export function skinsRoundClosed(
   stage: { closedAt: Date | string | null },

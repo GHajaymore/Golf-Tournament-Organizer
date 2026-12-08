@@ -31,6 +31,7 @@ import { playingHandicapInRound, playingHandicapPartsInRound } from "../round-al
 import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
   holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
+import { skinsRoundClosed } from "../domain/skins";
 import {
   aggregateStroke,
   chargedHoles,
@@ -2139,6 +2140,14 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
         modifiedStablefordForHole,
       ),
       allocationHoles,
+      // A blank on a closed Modified round is -3, never 0 (Golf Pro, 8 Dec 2026; `blankHolePoints`).
+      blankHole: (stageId) => {
+        const s = stageById.get(stageId);
+        return {
+          table: boardKind(s?.format) === "modified-stableford" ? "modified" : "standard",
+          closed: !!s && skinsRoundClosed(s, event),
+        };
+      },
     },
   );
   // Stableford ranks by points descending (higher is better). Everything else

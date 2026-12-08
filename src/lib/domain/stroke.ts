@@ -119,6 +119,9 @@ export function stablefordPointsForHole(grossOnHole: number, par: number, stroke
   return Math.max(0, 2 - (net - par));
 }
 
+/** The worst band of the Modified Stableford table: a net double bogey or worse. */
+export const MODIFIED_STABLEFORD_WORST = -3;
+
 /**
  * Modified Stableford points for one hole.
  *
@@ -146,9 +149,6 @@ export function modifiedStablefordForHole(
   if (diff === 1) return -1; // bogey
   return MODIFIED_STABLEFORD_WORST; // double bogey or worse
 }
-
-/** The worst band of the Modified Stableford table: a net double bogey or worse. */
-export const MODIFIED_STABLEFORD_WORST = -3;
 
 /**
  * WHAT A STABLEFORD HOLE WITH NO SCORE ON IT IS WORTH (Golf Pro, 8 Dec 2026), or

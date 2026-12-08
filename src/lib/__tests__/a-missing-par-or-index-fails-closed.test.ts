@@ -146,7 +146,7 @@ describe("case A, worked by hand: a nine-hole card under an eighteen-hole round,
   it("Stableford: 22 points, all from the front nine (Rule 21.1b by hand)", () => {
     // Net front nine 4,4,3,4,3,3,2,4,5 against par 4,4,3,5,4,4,3,4,5: 2,2,2,3,3,3,3,2,2 = 22.
     expect(cw.points).toBe(22);
-    expect(cardPoints(strokes, PARS9, SI9, drawn, 20, 18, "standard")).toBe(22);
+    expect(cardPoints(strokes, PARS9, SI9, drawn, 20, 18, "standard", false)).toBe(22);
     expect(cw.pointsWhy?.says).toContain("22 points over the 9 holes the round's card can score");
     expect(cw.pointsWhy?.says).toContain("Holes 10, 11, 12, 13, 14, 15, 16, 17, 18 have no par or no stroke index on it");
   });
@@ -244,7 +244,7 @@ describe("matrix cell: a card short of a par or an index scores nothing there, a
 
           for (const table of ["standard", "modified"] as PointsTable[]) {
             const byHand = gross.reduce((sum, g, i) => (scores(i) ? sum + pointsByHand(g, fullPars[i], want[i], table) : sum), 0);
-            expect(cardPoints(gross, c.pars, c.strokeIndex, drawn, ph, holes, table), `${c.name} off ${ph} ${table}`).toBe(byHand);
+            expect(cardPoints(gross, c.pars, c.strokeIndex, drawn, ph, holes, table, false), `${c.name} off ${ph} ${table}`).toBe(byHand);
             cells += 1;
           }
 

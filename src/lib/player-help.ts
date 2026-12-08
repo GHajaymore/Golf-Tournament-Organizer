@@ -105,6 +105,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "No buttons at all? Your club is keeping the cards.",
       "Can't save a score? The event may not be launched yet. Ask your {organizer}.",
       "Then follow the round on the board.",
+      "Modified Stableford: a pick-up scores −3, like a double bogey.",
+      "A hole left blank scores the same once the round closes.",
     ],
   },
   {

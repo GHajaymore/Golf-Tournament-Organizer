@@ -4608,9 +4608,11 @@ describe("the organizer's Voice entry setting reaches the player's card", () => 
 describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () => {
   /**
    * In Stableford a player who cannot score a point may pick up; a medal must
-   * be holed out. So the control is on a STANDARD Stableford card and on no
-   * other — not a medal, and not modified Stableford, where a double bogey
-   * costs points and there is no "cannot score" to pick up from.
+   * be holed out. So the control is on a Stableford card of EITHER table and
+   * never on a medal. Modified Stableford was left out on the reading that a
+   * double bogey costs points there; but -3 is that table's floor, so a player
+   * at net double bogey has nothing left to lose and may pick up, scoring -3
+   * (Golf Pro, 8 Dec 2026).
    */
   const card = async (pointsTable: "standard" | "modified" | null) => {
     const { PlayerCard } = await import("@/components/PlayerCard");
@@ -4629,9 +4631,12 @@ describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () 
     expect(await card("standard")).toContain("N. Calloway picked up on hole 1");
   });
 
-  it("offers it on no medal card, and no modified Stableford card (controls)", async () => {
+  it("offers it on a modified Stableford card too (Golf Pro, 8 Dec 2026)", async () => {
+    expect(await card("modified")).toContain("N. Calloway picked up on hole 1");
+  });
+
+  it("offers it on no medal card (control)", async () => {
     expect(await card(null)).not.toContain("picked up on hole");
-    expect(await card("modified")).not.toContain("picked up on hole");
   });
 });
 
