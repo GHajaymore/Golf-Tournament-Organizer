@@ -1,0 +1,128 @@
+import { test, expect } from "./coverage";
+import { watchPageErrors } from "./page-errors";
+import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, openRound, centre, CARD_PARS } from "./rounds-fixture";
+
+/**
+ * FC2: A SEEDED FINAL NEVER TAKES A PLAYER FROM A TIE NOBODY BROKE.
+ *
+ * The secretary's journey: a medal round is scored, then a Single match round
+ * set to "first against second" decides the final. Before FC2 the rule read
+ * LIST positions, so with two players level on 2nd (and the countback level
+ * too) whichever the list held second played the final, and the round looked
+ * properly drawn. Now the round draws nobody, names the level players and the
+ * place, and leaves it to the committee.
+ *
+ *   shared 2nd    1st on 71; two players on 89 with the same card hole for
+ *                 hole, so the countback cannot split them. No match drawn,
+ *                 Create this match grey, the sentence names both and 2nd,
+ *                 and no Match row exists.
+ *   CONTROL       the same, but one of the two takes one more on the 18th
+ *                 (90): 2nd is clear, the round reads "1st v 2nd", and the
+ *                 press makes that match.
+ *
+ * Every player is given the same handicap, so the two are level on net as well
+ * as gross: the tie does not depend on which basis the board ranks.
+ */
+
+const WALKED = ["desktop", "phone"];
+const markFor = (what: string, project: string) => `zz-fc2-${what}-${project}`;
+
+test.describe.configure({ timeout: 120_000 });
+test.use({ actionTimeout: 15_000 });
+test.beforeAll(async () => {
+  await dropClub("zz-fc2-").catch(() => {});
+});
+test.afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+const LEVEL = CARD_PARS.map((p) => p + 1);
+const ONE_MORE_ON_THE_LAST = LEVEL.map((s, i) => (i === LEVEL.length - 1 ? s + 1 : s));
+
+/** A medal round with three cards in, and a final set to first against second. */
+async function medalThenFinal(mark: string, thirdCard: number[]) {
+  const club = await makeClub(mark);
+  const { event, stages, players } = await makeEvent(club, "Medal and final", {
+    stages: [
+      { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" },
+      { type: "Single Match Stage", format: "Match Play", scoringBasis: "gross" },
+    ],
+    players: 3,
+  });
+  const [medal, final] = stages;
+  await prisma.player.updateMany({ where: { eventId: event.id }, data: { handicap: 10 } });
+  await prisma.stage.update({ where: { id: final.id }, data: { singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }) } });
+  const cards: Array<[string, number[]]> = [
+    [players[0].id, CARD_PARS],
+    [players[1].id, LEVEL],
+    [players[2].id, thirdCard],
+  ];
+  for (const [playerId, strokes] of cards) {
+    await prisma.scorecard.create({
+      data: { eventId: event.id, stageId: medal.id, playerId, strokes: JSON.stringify(strokes), status: "entered" },
+    });
+  }
+  return { club, event, final, players };
+}
+
+test("a shared 2nd draws no final: the round names the two level players and the place", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("tie", testInfo.project.name);
+  try {
+    const { club, event, final, players } = await medalThenFinal(mark, LEVEL);
+    const [first, levelA, levelB] = players;
+    await signIn(context, baseURL!, club, event.id);
+
+    await gotoStages(page);
+    const card = await openRound(page, final.id);
+    const picker = card.locator(".card", { has: page.getByText("Who plays this match", { exact: true }) });
+    await expect(picker.getByText("First against second in the standings", { exact: true })).toBeVisible();
+
+    const why = picker.getByText(/share 2nd place/);
+    await centre(why);
+    await expect(why, "the round does not say 2nd is shared").toBeVisible();
+    await expect(why).toContainText(levelA.name);
+    await expect(why).toContainText(levelB.name);
+    await expect(why, "the leader is named as level").not.toContainText(first.name);
+    await expect(why).toContainText("committee");
+
+    // Neither "1st v whoever the list held second" is drawn.
+    await expect(picker.getByText(`${first.name} v ${levelA.name}`, { exact: true })).toHaveCount(0);
+    await expect(picker.getByText(`${first.name} v ${levelB.name}`, { exact: true })).toHaveCount(0);
+    await expect(picker.getByRole("button", { name: "Create this match", exact: true })).toBeDisabled();
+    expect(await prisma.match.count({ where: { eventId: event.id, stageId: final.id } }), "a final was made from a tie").toBe(0);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("CONTROL: a clear 2nd draws 1st v 2nd, and the press makes that match", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("clear", testInfo.project.name);
+  try {
+    const { club, event, final, players } = await medalThenFinal(mark, ONE_MORE_ON_THE_LAST);
+    const [first, second] = players;
+    await signIn(context, baseURL!, club, event.id);
+
+    await gotoStages(page);
+    const card = await openRound(page, final.id);
+    const picker = card.locator(".card", { has: page.getByText("Who plays this match", { exact: true }) });
+    await expect(picker.getByText(`${first.name} v ${second.name}`, { exact: true }), "1st v 2nd is not drawn").toBeVisible();
+    await expect(picker.getByText(/share \d+\w\w place/)).toHaveCount(0);
+
+    const createIt = picker.getByRole("button", { name: "Create this match", exact: true });
+    await centre(createIt);
+    await createIt.click();
+    await expect(picker.getByText("The match is made. Enter its result on Score entry.")).toBeVisible({ timeout: 20_000 });
+    const made = await prisma.match.findMany({ where: { eventId: event.id, stageId: final.id } });
+    expect(made.map((m) => [m.playerAId, m.playerBId].sort()), "the final is not 1st v 2nd").toEqual([[first.id, second.id].sort()]);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
