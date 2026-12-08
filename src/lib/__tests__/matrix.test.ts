@@ -2972,6 +2972,101 @@ describe("a league week on a shared ball, on every one-ball format and side size
 });
 
 /**
+ * A SIDE SHORT OF ITS COUNTING SCORES, IN A MATCH (FA1, 2026-12-08).
+ *
+ * `matchHolesOffTheLow` summed `nets.slice(0, countBest)` without asking that
+ * the side HAD `countBest` nets, so counting two, a net 4 and a pick-up (4)
+ * beat a net 4 and a 5 (9) and won the hole — and a blank, a partner not yet
+ * entered, did the same live. It decides the stored match, the bracket and the
+ * league points.
+ *
+ * WORKED FROM THE RULES, by hand, not by the function's arithmetic. Rules of
+ * Golf 23 (a side's score for the hole) and 3.2 (match play), with the
+ * committee's term that N scores count:
+ *   - a side that cannot return N scores (its balls picked up) has NO SCORE;
+ *     a side with no score loses the hole to a side with one, and two sides
+ *     with none halve it; every ball picked up concedes the hole (3.2b(1));
+ *   - a BLANK is not a pick-up: while a score the side needs is not entered,
+ *     and could still change the result, the hole is undecided (null);
+ *   - counting one (true Four-Ball) is unchanged: one partner is enough.
+ * Every ball here plays off scratch, so a net is the gross, except the one
+ * cell that says otherwise. `P` = picked up, `_` = blank.
+ */
+describe("a side short of its counting scores, in a match", () => {
+  type Mark = number | "P" | "_";
+  const P = "P" as const;
+  const _ = "_" as const;
+  const side = (marks: Mark[], playingHandicap = 0) =>
+    marks.map((m) => ({
+      strokes: [typeof m === "number" ? m : null],
+      playingHandicap,
+      pickedUp: [m === P],
+    }));
+  const hole = (a: Mark[], b: Mark[], countBest: number) => matchHolesOffTheLow(side(a), side(b), [1], 1, countBest)[0];
+
+  const CELLS: { name: string; count: number; a: Mark[]; b: Mark[]; want: "A" | "B" | "H" | null }[] = [
+    // Counting ONE — true Four-Ball, exactly as before.
+    { name: "1 of 2: a 4 and a pick-up halves a 4 and a 5", count: 1, a: [4, P], b: [4, 5], want: "H" },
+    { name: "1 of 2: one ball in is a score, partner still out", count: 1, a: [4, _], b: [5, 5], want: "A" },
+    { name: "1 of 2: both picked up concedes to a side not yet in", count: 1, a: [P, P], b: [_, _], want: "B" },
+    { name: "1 of 2: both sides picked up, halved", count: 1, a: [P, P], b: [P, P], want: "H" },
+    { name: "1 of 2: a pick-up and a blank is undecided", count: 1, a: [P, _], b: [5, 5], want: null },
+    // Counting TWO of two.
+    { name: "2 of 2: full sides, 4+4 beats 4+5", count: 2, a: [4, 4], b: [4, 5], want: "A" },
+    { name: "2 of 2: a 4 and a pick-up has no score and loses to 4+5", count: 2, a: [4, P], b: [4, 5], want: "B" },
+    { name: "2 of 2: a 4 and a blank is undecided against 4+5", count: 2, a: [4, _], b: [4, 5], want: null },
+    { name: "2 of 2: both sides short, halved", count: 2, a: [4, P], b: [3, P], want: "H" },
+    { name: "2 of 2: short against a side with a blank is undecided", count: 2, a: [4, P], b: [4, _], want: null },
+    { name: "2 of 2: both picked up concedes to a side not yet in", count: 2, a: [P, P], b: [4, _], want: "B" },
+    // Counting TWO of four.
+    { name: "2 of 4: one score and three pick-ups loses to 5+5", count: 2, a: [3, P, P, P], b: [5, 5, 6, 7], want: "B" },
+    { name: "2 of 4: two pick-ups still returns two, 4+4 beats 4+5", count: 2, a: [4, 4, P, P], b: [4, 5, 5, 5], want: "A" },
+    { name: "2 of 4: one score, one blank, two pick-ups is undecided", count: 2, a: [3, _, P, P], b: [5, 5, 6, 7], want: null },
+    // Counting THREE of four.
+    { name: "3 of 4: full sides, 4+4+4 beats 4+4+5", count: 3, a: [4, 4, 5, 6], b: [4, 4, 4, 7], want: "B" },
+    { name: "3 of 4: two pick-ups has no score and loses to 4+5+5", count: 3, a: [3, 3, P, P], b: [4, 5, 5, 6], want: "B" },
+    { name: "3 of 4: one pick-up still returns three, 3+4+5 beats 4+4+5", count: 3, a: [3, 4, 5, P], b: [4, 4, 5, 6], want: "A" },
+    { name: "3 of 4: a pick-up and a blank is undecided", count: 3, a: [3, 3, P, _], b: [4, 5, 5, 6], want: null },
+    { name: "3 of 4: both sides short, halved", count: 3, a: [3, 3, P, P], b: [4, 4, P, P], want: "H" },
+    // The count is never more than the match's larger side has balls.
+    { name: "a count of 2 stored on a one-card side still plays the one card", count: 2, a: [4], b: [5], want: "A" },
+    { name: "2 to count, a side of one cannot return two and loses", count: 2, a: [3], b: [4, 5], want: "B" },
+    { name: "a side with nobody drawn decides nothing", count: 2, a: [], b: [4, 5], want: null },
+  ];
+
+  for (const c of CELLS) {
+    it(c.name, () => {
+      expect(hole(c.a, c.b, c.count)).toBe(c.want);
+      // The same hole seen from the other side: the answer is the mirror of it.
+      const mirror = c.want === "A" ? "B" : c.want === "B" ? "A" : c.want;
+      expect(hole(c.b, c.a, c.count), "mirrored").toBe(mirror);
+    });
+  }
+
+  it("on nets: B receives a stroke each on S.I. 1, and A's pick-up still leaves A with no score", () => {
+    // A off 0, B's balls off 1: B's 5s are net 4s. Counting two, B 4+4 = 8.
+    const b = side([5, 5], 1);
+    expect(matchHolesOffTheLow(side([4, P]), b, [1], 1, 2)[0]).toBe("B");
+    // CONTROL: A holes out in 4 and 4 = 8 against B's net 8: halved, so the strokes are taken.
+    expect(matchHolesOffTheLow(side([4, 4]), b, [1], 1, 2)[0]).toBe("H");
+  });
+
+  it("a league week counting two awards nothing on a partner not yet entered", () => {
+    const round = { format: "Four-Ball", handicapAllowance: 0, allowanceWeights: [] as number[] };
+    const off = () => 0;
+    const nobody = [] as { exact: number; withdrawn: boolean }[];
+    const b = leagueSideBalls(round, [{ playerId: "b1", strokes: "[4]" }, { playerId: "b2", strokes: "[5]" }], nobody, off);
+    const blank = leagueSideBalls(round, [{ playerId: "a1", strokes: "[4]" }, { playerId: "a2", strokes: "[null]" }], nobody, off);
+    const none = leagueSideBalls(round, [{ playerId: "a1", strokes: "[4]" }, { playerId: "a2", strokes: "[]" }], nobody, off);
+    expect(matchHolesOffTheLow(blank, b, [1], 1, 2)).toEqual([null]);
+    expect(matchHolesOffTheLow(none, b, [1], 1, 2)).toEqual([null]);
+    // CONTROL: the partner's 4 entered, 4+4 = 8 beats 4+5 = 9.
+    const full = leagueSideBalls(round, [{ playerId: "a1", strokes: "[4]" }, { playerId: "a2", strokes: "[4]" }], nobody, off);
+    expect(matchHolesOffTheLow(full, b, [1], 1, 2)).toEqual(["A"]);
+  });
+});
+
+/**
  * A SIDE'S TO-PAR, AT EVERY STAGE OF A HOLE BEING PLAYED.
  *
  * The block above sweeps what a side plays OFF. This sweeps what its card then

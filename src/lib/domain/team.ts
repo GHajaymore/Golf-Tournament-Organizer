@@ -535,32 +535,70 @@ export function matchHolesOffTheLow(
   // Off the low there is nothing to place: a ball on the low figure takes none, whatever the card holds.
   const shotOn = (b: MatchBall, h: number): number => (Math.round(b.playingHandicap) === low ? 0 : (shotsOf.get(b) as number[])[h]);
 
-  // Every ball on the side out of this hole: the side has conceded it.
-  const conceded = (side: MatchBall[], h: number): boolean =>
-    side.length > 0 && side.every((b) => b.pickedUp?.[h] === true);
+  /**
+   * HOW MANY SCORES EACH SIDE MUST RETURN ON A HOLE (FA1, 2026-12-08).
+   *
+   * The committee's count, but never more than the larger side has balls: a
+   * round played to one card a side (a shared ball, or a two-ball side entered
+   * as one card) has one ball each whatever count was stored for the format
+   * before, and a count nobody in the match can return would halve every hole.
+   */
+  const counted = Number.isFinite(countBest) ? Math.round(countBest) : 1;
+  const required = Math.max(1, Math.min(counted, Math.max(sideA.length, sideB.length)));
 
-  const sideScore = (side: MatchBall[], h: number): number | null => {
-    const nets = side
-      .map((b) => {
-        // A ball out of the hole has no score on it, whatever was typed.
-        if (b.pickedUp?.[h] === true) return null;
-        const gross = b.strokes[h];
-        if (gross == null || !Number.isFinite(gross)) return null;
-        return gross - shotOn(b, h);
-      })
-      .filter((n): n is number => n !== null)
-      .sort((x, y) => x - y);
-    if (nets.length === 0) return null;
-    return nets.slice(0, Math.max(1, countBest)).reduce((sum, n) => sum + n, 0);
+  /**
+   * WHERE A SIDE STANDS ON A HOLE — Rules of Golf 23 and 3.2, and the
+   * committee's term for how many scores a side counts.
+   *
+   * - `score`: it has returned the scores it must (`required`), so its best
+   *   `required` nets are its score. A partner still out on the course does not
+   *   hold it up: with one to count, one ball in is a score, as it always was.
+   * - `none`: it CANNOT return them, because too many of its balls picked up.
+   *   A side short of its counting scores has no score for the hole — never a
+   *   shorter sum, which made a net 4 and a pick-up (4) beat a net 4 and a 5 (9).
+   *   Every ball picked up is the side conceding the hole (Rule 3.2b(1)).
+   * - `pending`: it still could, but a score it needs is BLANK. A blank is a
+   *   score not entered yet, not a pick-up (`pickedUp` is kept beside the
+   *   strokes for exactly this), so a live board awards nothing on it.
+   */
+  type SideOnHole = { kind: "score" } | { kind: "none"; conceded: boolean } | { kind: "pending" };
+  const holeIn = (b: MatchBall, h: number): boolean => {
+    if (b.pickedUp?.[h] === true) return false; // out of the hole, whatever was typed
+    const gross = b.strokes[h];
+    return gross != null && Number.isFinite(gross);
   };
+  const sideOnHole = (side: MatchBall[], h: number): SideOnHole => {
+    // Nobody drawn on the side: nothing has been played, so nothing is decided.
+    if (side.length === 0) return { kind: "pending" };
+    const out = side.filter((b) => b.pickedUp?.[h] === true).length;
+    if (side.length - out < required) return { kind: "none", conceded: out === side.length };
+    if (side.filter((b) => holeIn(b, h)).length < required) return { kind: "pending" };
+    return { kind: "score" };
+  };
+  const sideScore = (side: MatchBall[], h: number): number =>
+    side
+      .filter((b) => holeIn(b, h))
+      .map((b) => (b.strokes[h] as number) - shotOn(b, h))
+      .sort((x, y) => x - y)
+      .slice(0, required)
+      .reduce((sum, n) => sum + n, 0);
 
   const out: ("A" | "B" | "H" | null)[] = [];
   for (let h = 0; h < holeCount; h += 1) {
-    // A conceded hole needs no score from the other side.
-    const aOut = conceded(sideA, h);
-    const bOut = conceded(sideB, h);
-    if (aOut || bOut) {
-      out.push(aOut && bOut ? "H" : aOut ? "B" : "A");
+    const aOn = sideOnHole(sideA, h);
+    const bOn = sideOnHole(sideB, h);
+    // A side with no score for the hole needs no strokes placed to lose it.
+    if (aOn.kind === "none" || bOn.kind === "none") {
+      if (aOn.kind === "none" && bOn.kind === "none") {
+        out.push("H"); // neither side has a score: halved
+      } else if (aOn.kind === "none") {
+        // B wins once B has its score — or at once when A conceded the hole by
+        // every ball picking up. While B's own scores are blank, B could still
+        // end with none, and the hole would be halved: undecided.
+        out.push(bOn.kind === "score" || aOn.conceded ? "B" : null);
+      } else {
+        out.push(aOn.kind === "score" || (bOn.kind === "none" && bOn.conceded) ? "A" : null);
+      }
       continue;
     }
     // A hole PAST THE END of the card (a round of ten holes on a card of nine) has no index to place the
@@ -572,10 +610,13 @@ export function matchHolesOffTheLow(
       out.push(null);
       continue;
     }
+    if (aOn.kind === "pending" || bOn.kind === "pending") {
+      out.push(null);
+      continue;
+    }
     const a = sideScore(sideA, h);
     const b = sideScore(sideB, h);
-    if (a == null || b == null) out.push(null);
-    else if (a < b) out.push("A");
+    if (a < b) out.push("A");
     else if (b < a) out.push("B");
     else out.push("H");
   }
