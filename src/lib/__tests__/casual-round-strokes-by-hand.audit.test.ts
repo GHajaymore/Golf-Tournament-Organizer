@@ -272,7 +272,7 @@ async function sideCardShots(r: Round): Promise<{ shots: Map<string, number[]> |
  * the match, allocated by `matchStrokesPerHole` over the round's card.
  */
 async function entryTeamShots(r: Round, strokeIndex: number[]) {
-  const teams = await teamsForStage(r.eventId, r.stage.id, r.stage.format, r.stage.handicapAllowance, r.stage.holes, r.stage.allowanceWeights);
+  const teams = await teamsForStage(r.eventId, r.stage.id, r.stage.format, r.stage.handicapAllowance, r.stage.holes, r.stage.allowanceWeights, null);
   const sharedBall = r.stage.format === "Foursomes";
   const figures = sharedBall ? teams.map((t) => t.playingHandicap) : teams.flatMap((t) => t.members.map((m) => m.playing ?? 0));
   const low = Math.min(...figures.map((n) => Math.round(n)));

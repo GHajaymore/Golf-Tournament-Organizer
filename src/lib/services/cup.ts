@@ -24,7 +24,7 @@ import { oneCardPerSide } from "../domain/team-entry";
 import { holesPlayed } from "../domain/handicap";
 import { roundKicker } from "../domain/round-label";
 import { loadEventState } from "./tournament";
-import { teamsForStage } from "./teams";
+import { teamsByMatch } from "./teams";
 import { onBoard } from "../domain/board-hold";
 
 /**
@@ -275,7 +275,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     await prisma.match.findMany({
       where: { eventId, stageId: { in: stages.map((s) => s.id) } },
       orderBy: [{ round: "asc" }, { id: "asc" }],
-      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true },
+      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true },
     })
   ).map(onBoard);
   const teamIds = matches.flatMap((m) => [m.teamAId, m.teamBId]).filter((id): id is string => !!id);
@@ -476,7 +476,7 @@ async function cardLinesFor(
     handicapAllowance: number;
     allowanceWeights: number[];
   }>,
-  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }>,
+  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null }>,
   sideById: Map<string, { id: string; members: Array<{ playerId: string; player: { name: string } }> }>,
   playerById: Map<string, { id: string; name: string }>,
 ): Promise<Map<string, { A: CardLine[]; B: CardLine[]; holes: number }>> {
@@ -507,13 +507,15 @@ async function cardLinesFor(
   const state = await loadEventState(eventId);
   if (!state) return out;
   const stageById = new Map(onCards.map((s) => [s.id, s]));
-  // A side's playing handicap, per session that plays one ball a side.
+  // A side's playing handicap IN EACH MATCH, per session that plays one ball a
+  // side: off the tees that match was played from, as a singles line is
+  // (`matchHandicapFor`) and as the stored result is (8 Dec 2026).
   const sidePlaying = new Map<string, number>();
   for (const s of onCards) {
     if (!oneCardPerSide(s.format, s.scoreInput, s.scoringBasis)) continue;
-    for (const t of await teamsForStage(eventId, s.id, s.format, s.handicapAllowance, holesPlayed(s.holes), s.allowanceWeights)) {
-      sidePlaying.set(t.id, t.playingHandicap);
-    }
+    const inSession = cardMatches.filter((m) => m.stageId === s.id);
+    const sidesOf = await teamsByMatch(eventId, s.id, s.format, s.handicapAllowance, holesPlayed(s.holes), s.allowanceWeights, inSession);
+    for (const m of inSession) for (const t of sidesOf(m.id).values()) sidePlaying.set(`${m.id}:${t.id}`, t.playingHandicap);
   }
 
   for (const m of cardMatches) {
@@ -538,7 +540,7 @@ async function cardLinesFor(
         if (oneBall) {
           const row = sides.find((c) => c.matchId === m.id && c.teamId === side.id && c.playerId === "");
           const l = row
-            ? line(side.members.map((x) => x.player.name).join(" & "), row.strokes, sidePlaying.get(side.id) ?? 0)
+            ? line(side.members.map((x) => x.player.name).join(" & "), row.strokes, sidePlaying.get(`${m.id}:${side.id}`) ?? 0)
             : null;
           if (l) lines[slot].push(l);
           continue;

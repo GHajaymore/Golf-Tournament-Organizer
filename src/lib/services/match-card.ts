@@ -209,7 +209,11 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
     const ordered = [...membersA, ...membersB];
     const named = (x: (typeof ordered)[number]) => ({ playerId: x.playerId, name: x.player.name });
     if (stage && findFormat(stage.format).ball === "single") {
-      const teams = await teamsForStage(event.id, match.stageId, stage.format, stage.handicapAllowance, holeCount, stage.allowanceWeights);
+      // THIS match's tees and course where it names its own, as the stored result is priced (8 Dec 2026).
+      const teams = await teamsForStage(event.id, match.stageId, stage.format, stage.handicapAllowance, holeCount, stage.allowanceWeights, {
+        teeId: match.teeId,
+        courseId: match.courseId,
+      });
       const figure = (teamId: string) => teams.find((t) => t.id === teamId)?.playingHandicap ?? 0;
       sideShots = sideMatchShots({
         ball: "side",

@@ -10,6 +10,11 @@ const { createMatch } = await import("@/app/actions/match-setup");
 const { nameMatchVenue } = await import("@/app/actions/courses");
 const { matchCardFor } = await import("@/lib/services/match-card");
 const { recomputeTeamMatch } = await import("@/lib/services/match-from-cards");
+const { loadEventState } = await import("@/lib/services/tournament");
+const { teamsByMatch } = await import("@/lib/services/teams");
+const { matchStrokesPerHole } = await import("@/lib/domain/team");
+const { holesPlayed } = await import("@/lib/domain/handicap");
+const { readSource } = await import("./source");
 
 /**
  * A MATCH PLAYED FROM ITS OWN TEES GIVES THE SAME STROKES ON EVERY CARD
@@ -174,6 +179,22 @@ async function tapCard(r: Round) {
 }
 
 /**
+ * Score entry's side card, as `/entry` composes it: each match's sides from
+ * `teamsByMatch` over the round's matches, the higher side receiving the
+ * difference (`matchStrokesPerHole`) over the round's card. The sweep below
+ * holds the page to this route.
+ */
+async function scoreEntry(r: Round) {
+  const state = (await loadEventState(r.eventId))!;
+  const stageMatches = state.matches.filter((m) => m.stageId === r.stage.id && m.teamAId && m.teamBId);
+  const sidesOf = await teamsByMatch(r.eventId, r.stage.id, r.stage.format, r.stage.handicapAllowance, holesPlayed(r.stage.holes), r.stage.allowanceWeights, stageMatches);
+  const ab = sidesOf(r.match.id).get(r.ab.id)!.playingHandicap;
+  const cd = sidesOf(r.match.id).get(r.cd.id)!.playingHandicap;
+  const low = Math.min(ab, cd);
+  return { playing: [ab, cd], ab: matchStrokesPerHole(ab, low, SI), cd: matchStrokesPerHole(cd, low, SI) };
+}
+
+/**
  * The strokes the STORED RESULT gave Cedar & Damson, read back from the result.
  *
  * Both sides hand in cards. Alder & Birch score par everywhere; Cedar & Damson
@@ -223,13 +244,39 @@ describe("a foursomes match played from its own tees: the tap card and the store
     const tap = await tapCard(r);
     for (const g of [ALDER, BIRCH]) expect(tap.get(g.name), `${g.typed} on the tap card`).toEqual(dealt(0, SI));
     for (const g of [CEDAR, DAMSON]) expect(tap.get(g.name), `${g.typed} on the tap card`).toEqual(want);
+    const entry = await scoreEntry(r);
+    expect(entry.playing, "Score entry: each side plays off (the Blues)").toEqual([...ON_PAPER.blue]);
+    expect(entry.ab, "Score entry: Alder & Birch").toEqual(dealt(0, SI));
+    expect(entry.cd, "Score entry: Cedar & Damson").toEqual(want);
   });
 
-  it("CONTROL: the same match with no tees of its own is played off the round's Whites — 13, on both", async () => {
+  it("CONTROL: the same match with no tees of its own is played off the round's Whites — 13, on all three", async () => {
     const r = await foursomesOnTheBlues("round tees", false);
     const want = dealt(ON_PAPER.white[1] - ON_PAPER.white[0], SI);
     const tap = await tapCard(r);
     for (const g of [CEDAR, DAMSON]) expect(tap.get(g.name), `${g.typed} on the tap card`).toEqual(want);
     expect(await storedStrokes(r), "the stored result").toEqual(want);
+    const entry = await scoreEntry(r);
+    expect(entry.playing, "Score entry: each side plays off (the Whites)").toEqual([...ON_PAPER.white]);
+    expect(entry.cd, "Score entry: Cedar & Damson").toEqual(want);
+  });
+});
+
+describe("every reader of a match's sides is given the match", () => {
+  it("Score entry prices its side cards per match through `teamsByMatch`, over the round's matches", () => {
+    const page = readSource("src", "app", "(app)", "entry", "page.tsx");
+    expect(page).toMatch(/teamsByMatch\([^)]*stageMatches\)/);
+    // The rows and the match's low are read per match, never from the round-wide map.
+    expect(page).toMatch(/const t = sidesOf\(matchId\)\.get\(teamId\)/);
+    expect(page).toMatch(/const a = sidesOf\(matchId\)\.get\(m\.teamAId\)/);
+  });
+  it("the tap card hands `teamsForStage` the match's own tee and course", () => {
+    const card = readSource("src", "lib", "services", "match-card.ts");
+    expect(card).toMatch(/teamsForStage\([^;]*\{\s*teeId: match\.teeId,\s*courseId: match\.courseId,?\s*\}\)/);
+  });
+  it("a cup's card lines price each side per match (`teamsByMatch`), keyed by the match", () => {
+    const cup = readSource("src", "lib", "services", "cup.ts");
+    expect(cup).toMatch(/teamsByMatch\(/);
+    expect(cup).toMatch(/sidePlaying\.get\(`\$\{m\.id\}:\$\{side\.id\}`\)/);
   });
 });
