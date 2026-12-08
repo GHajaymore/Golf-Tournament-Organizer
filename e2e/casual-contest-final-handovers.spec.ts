@@ -4,26 +4,27 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, sessionOf, signInWith } from "./rounds-fixture";
 
 /**
- * A CASUAL ROUND'S SIDE GAME IS FINAL WITH ITS CARDS, AND THE MONEY SCREEN SAYS SO (QA finding F1, 8 Dec 2026; #1584).
+ * A CASUAL ROUND'S SIDE GAME IS FINAL WITH ITS CARDS, AND THE LOSER'S MONEY SHOWS THE HANDOVER (the casual close, #1584, 8 Dec 2026).
+ *
+ * This spec guards the casual close only. QA's finding F1 (the list's "still to come" sentence) was data only, never on a screen a
+ * person reaches; it is guarded by `who-pays-whom.audit.test.ts` and `domain/__tests__/who-pays-whom.test.ts`, not here.
  *
  * The journey: four friends play a casual round (no Close, no committee) with a closest-to-the-pin side game on the 3rd,
  * five in each. Cat is named the winner on the tee. While the cards are out the side game is not final, so nobody is shown
  * a figure for it and nobody is told to hand anything over; the moment the last card is in it is final, and the member who
- * lost opens Money and reads the handover they owe, with no "still to come" beside it.
+ * lost opens Money and reads the handover they owe.
  *
  * THE FIGURE, BY HAND from the Rules of the side game, not from the code: four in at 5 each is a pot of 20, Cat takes it,
  * so Cat is +15 and each of the other three is down their own stake of 5; settled in the fewest payments, the three
  * of them each hand Cat 5 (sum of the three nets: 0).
  *
- * WHAT THE PERSON CAN REACH. A casual round has no Prizes or Winners & money screen (`TOURNAMENT_ONLY_SCREENS`: the
- * host is sent to Score entry), and those two are the only screens that print "<round> is still to come." (`SettleHalf`'s
- * `data-still-to-come`). So the spec first says so, by pressing both addresses as the host and asserting where they land
- * and that the line is not drawn. What a casual round DOES have is Money in the player's own tab (`/me/money`), which reads
- * the same finality (`contestFinalityFor`, `moneyFor`'s `contests[].final`) for the side game's row and the settle-up. The
- * list's own sentence (F1's wrong words) is guarded by `who-pays-whom.audit.test.ts`; this spec guards what a person on a
- * casual round actually sees of the same fact, and that "still to come" is never printed beside it.
+ * WHAT THE PERSON CAN REACH. A casual round has no Prizes screen: `TOURNAMENT_ONLY_SCREENS` lists `prizes`, and
+ * `requireScreen` sends the host to Score entry (`/entry`); `/money` calls `requireScreen("prizes")` itself, so it lands on
+ * `/entry` the same way. So the spec first presses both addresses as the host and asserts where they land. What a casual round
+ * DOES have is Money in the player's own tab (`/me/money`), which reads the finality (`contestFinalityFor`, `moneyFor`'s
+ * `contests[].final`) for the side game's row and the settle-up.
  *
- * CONTROL: with the cards nine holes in, the same side game reads "Leading", shows no amount against it and no Settle up.
+ * CONTROL: with the cards nine holes in, the same side game reads "Leading", shows no winnings against it and no Settle up.
  * Final only, never live.
  *
  * Fixture: one `zz-` club, four invented players, `@example.invalid`; removed in the `finally`.
@@ -36,7 +37,7 @@ const WINNER = "Zz Pin Winner";
 const ME = "Zz Pin Loser";
 const OTHERS = ["Zz Pin Second", "Zz Pin Third"];
 
-test("a casual round's side game, final with its cards, shows the handover and never 'still to come'", async ({ browser, baseURL }, testInfo) => {
+test("a casual round's side game, final with its cards, shows the loser's Money the handover", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(150_000);
   const size = testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase();
   const mark = `zz-casualfinal-${size}`;
@@ -102,9 +103,7 @@ test("a casual round's side game, final with its cards, shows the handover and n
     for (const path of ["/prizes", "/money"]) {
       await host.goto(`${path}?bust=${Date.now()}`);
       await host.waitForURL(/\/entry/, { timeout: 30_000 });
-      await expect(host.locator("main, body").first(), `${path} on a casual round has not drawn the host's own screen`).toBeVisible();
-      await expect(host.locator("[data-still-to-come]"), `${path}: a casual round drew a still-to-come line`).toHaveCount(0);
-      await expect(host.getByText("The ledger", { exact: true }), `${path}: a casual round drew the organizer's ledger`).toHaveCount(0);
+      await expect(host.getByRole("heading", { level: 1, name: "Score entry", exact: true }), `${path} on a casual round did not land on a drawn Score entry`).toBeVisible({ timeout: 30_000 });
     }
 
     // ── The member who lost reads their own Money ────────────────────────────────────────────────────────────────
@@ -118,13 +117,12 @@ test("a casual round's side game, final with its cards, shows the handover and n
       await expect(sideGameRow(page), "the side game's card has not drawn").toBeVisible();
     };
 
-    // CONTROL: nine holes in, the winner named but the cards are out: leading, no amount, no handover.
+    // CONTROL: nine holes in, the winner named but the cards are out: leading, no winnings, no handover.
     await open();
     await expect(sideGameRow(page), "the side game is not marked as leading while the cards are out").toContainText(`Leading: ${WINNER}`);
     await expect(sideGameRow(page), "CONTROL: a side game with cards still out already says it was won").not.toContainText("won by");
     await expect(sideGameRow(page), "CONTROL: a live figure is shown against a side game still to be settled").not.toContainText(/\$5\.00/);
     await expect(page.getByText("Settle up", { exact: true }), "CONTROL: a handover is listed while the cards are out").toHaveCount(0);
-    await expect(page.getByText(/is still to come/i), "the player's Money printed a still-to-come line").toHaveCount(0);
 
     // The last card goes in: every card in and a winner named is final in a casual round, with no Close pressed.
     await prisma.scorecard.updateMany({ where: { eventId: event.id, stageId: stage.id }, data: { strokes: card(18) } });
@@ -136,8 +134,6 @@ test("a casual round's side game, final with its cards, shows the handover and n
     await expect(settle, "the handover is not 'You pay the winner'").toContainText(WINNER);
     await expect(settle, "the handover is not one stake, $5.00").toContainText("$5.00");
     await expect(page.getByText("You owe", { exact: true }), "the one number does not say the member owes").toBeVisible();
-    await expect(page.getByText(/is still to come/i), "a final handover is called still to come (F1)").toHaveCount(0);
-    await expect(page.locator("[data-still-to-come]"), "a final handover has a still-to-come line beside it (F1)").toHaveCount(0);
 
     expect(errors, "a screen threw").toEqual([]);
   } finally {
