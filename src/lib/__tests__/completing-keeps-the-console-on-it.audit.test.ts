@@ -71,7 +71,7 @@ describe("completing the tournament the console landed on", () => {
     // No active-event cookie: the console lands on one of the two live ones.
     const landed = (await getSession())!.eventId;
     expect([ids.older, ids.newer]).toContain(landed);
-    expect((await setEventStatus("completed")).ok).toBe(true);
+    expect((await setEventStatus(landed, "completed")).ok).toBe(true);
     expect((await prisma.event.findUnique({ where: { id: landed }, select: { status: true } }))?.status).toBe("completed");
     expect((await getSession())!.eventId, "the console moved to the other live tournament").toBe(landed);
   });
