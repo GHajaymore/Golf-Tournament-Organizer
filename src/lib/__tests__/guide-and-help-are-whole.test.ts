@@ -22,7 +22,7 @@ import * as ledgerScript from "../../../scripts/guide-help-ledger.mjs";
  * a variant carries counts as kept, so nothing is lost when the redesign guide replaces today's.
  */
 type Entry = { k: string; t: string; n?: number };
-const entriesFrom = ledgerScript.entriesFrom as (sections: unknown[], topics: readonly unknown[]) => Entry[];
+const entriesFrom = ledgerScript.entriesFrom as (sections: unknown[], topics: readonly unknown[], prefix?: string) => Entry[];
 const missingFrom = ledgerScript.missingFrom as (ledger: Entry[], current: Entry[]) => Entry[];
 const newIn = ledgerScript.newIn as (ledger: Entry[], current: Entry[]) => Entry[];
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
