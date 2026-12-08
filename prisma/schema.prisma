@@ -2802,6 +2802,16 @@ model Scorecard {
   approvedBy String    @default("")
   approvedAt DateTime?
 
+  /**
+   * NR, "no return": the committee says this player STARTED the round and no
+   * card came back (the Golf Pro's ruling of 8 Dec 2026). Null = no mark; a
+   * blank card with no mark means "did not start". Who set it: the email, as
+   * `approvedBy` records it; null when there is no mark.
+   * Read ONLY through `domain/started.ts`; written ONLY by `services/no-return.ts`.
+   */
+  noReturnAt DateTime?
+  noReturnBy String?
+
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@unique([stageId, playerId])

@@ -24,6 +24,8 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
+import { cutStartersOf } from "../domain/cut-base";
+import { anyHoleEntered, withoutMark } from "../domain/started";
 import { roundReadyForCut, cutProgress, cutHasBeenMade } from "../domain/cut-ready";
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
@@ -212,12 +214,8 @@ function parseHoles(holesJson: string): (number | null)[] {
 }
 
 export function hasAnyHole(holesJson: string): boolean {
-  try {
-    const holes = JSON.parse(holesJson) as HoleResultArr;
-    return Array.isArray(holes) && holes.some((h) => h !== null);
-  } catch {
-    return false;
-  }
+  // The one "is a hole entered" test, which `startedTheRound` asks too.
+  return anyHoleEntered(holesJson);
 }
 
 /**
@@ -2418,27 +2416,23 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
    * the cards that came back, and never of the original field. So a cut after
    * 36 holes is sized on who started round 1, and a second cut after 54 on who
    * made the first and started round 3. A no-return started; so did a player
-   * withdrawn or disqualified after teeing off (`withdrawnPlayed` holds the ones
-   * with a hole on a card); a player with no hole on that round's card never
-   * did, even holding a card the cut gave them. A player an earlier cut left
+   * withdrawn or disqualified after teeing off; a player whose card for that
+   * round is blank and unmarked never did, even holding a card the cut gave
+   * them. A player an earlier cut left
    * out is no longer in this cut's field (`cutAfter`, and for a player who has
    * since left the field, no card for a round a cut was made into).
    */
-  // Started = a hole entered; the committee's NR mark (RULING started-mark) is to be added to this test.
-  const firstStrokeRound = [...strokeRounds].reverse().find((r) => cutMadeInto(r)) ?? strokeRounds[0];
-  const madeCutFields = playRounds
-    .filter((r, i) => i > 0 && strokeRoundIds.has(r.id) && cutMadeInto(r))
-    .map((r) => new Set(scorecards.filter((c) => c.stageId === r.id).map((c) => c.playerId)));
-  const teedOffFirst = new Set(
-    firstStrokeRound
-      ? [...scorecards, ...joinedMatchCards]
-          .filter((c) => c.stageId === firstStrokeRound.id && hasAnyHole(c.strokes))
-          .map((c) => c.playerId)
-      : [],
-  );
-  const cutStarters: CutCandidate[] = [...confirmed, ...withdrawnPlayed]
-    .filter((p) => teedOffFirst.has(p.id) && !cutAfter.has(p.id) && madeCutFields.every((f) => f.has(p.id)))
-    .map((p) => ({ id: p.id, groupId: p.groupId ?? null }));
+  // The rule itself is `cutStartersOf` (domain/cut-base.ts); "started" is
+  // `startedTheRound` (domain/started.ts): a hole entered, or the committee's
+  // NR mark (RULING started-mark). Everybody who has left the field is a
+  // candidate, so a player marked NR and then withdrawn or disqualified counts.
+  const cutStarters: CutCandidate[] = cutStartersOf({
+    rounds: strokeRounds.map((r) => ({ id: r.id, cutMadeInto: cutMadeInto(r) })),
+    candidates: [...confirmed, ...players.filter(leftField)],
+    cards: [...scorecards, ...joinedMatchCards.map(withoutMark)],
+    fieldCards: scorecards,
+    cutOut: cutAfter,
+  });
 
   const standingOf = (p: (typeof confirmed)[number]): StrokeStanding => {
       const a = strokeAgg.get(p.id) ?? emptyAgg();
