@@ -138,7 +138,7 @@ export function sheetProblems(sheet: StoredSheet | null, field: readonly { id: s
   sheet.groups.forEach((g, i) => {
     const ids = g.playerIds ?? [];
     if (ids.length === 0) out.push(`group ${i + 1} (${g.name ?? "unnamed"}) is empty`);
-    if (!/^\d{1,2}:\d{2}$/.test(g.time ?? "")) out.push(`group ${i + 1} (${g.name ?? "unnamed"}) has no tee time`);
+    if (!clockOf(g.time)) out.push(`group ${i + 1} (${g.name ?? "unnamed"}) has no tee time (stored: “${g.time ?? ""}”)`);
     for (const id of ids) {
       seen.set(id, (seen.get(id) ?? 0) + 1);
       if (!nameOf.has(id)) out.push(`group ${i + 1} holds somebody who is not in the field (${id})`);
@@ -150,8 +150,8 @@ export function sheetProblems(sheet: StoredSheet | null, field: readonly { id: s
     if (n > 1) out.push(`${p.name} is drawn ${n} times`);
   }
   const minutes = sheet.groups.map((g) => {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(g.time ?? "");
-    return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+    const c = clockOf(g.time);
+    return c ? c.h * 60 + c.m : NaN;
   });
   for (let i = 1; i < minutes.length; i++) {
     if (Number.isFinite(minutes[i]) && Number.isFinite(minutes[i - 1]) && minutes[i] < minutes[i - 1]) out.push(`group ${i + 1} tees off before group ${i}`);
@@ -159,24 +159,74 @@ export function sheetProblems(sheet: StoredSheet | null, field: readonly { id: s
   return out;
 }
 
-/** "08:10" as a screen may write it: "8:10", "08:10", "8.10", "8:10 AM", "20:10" or "8:10 PM". */
-export function timeShownPattern(hhmm: string): RegExp {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
-  if (!m) return /$^/;
-  const h = Number(m[1]);
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return new RegExp(`(?<!\\d)(0?${h}|0?${h12})[:.]${m[2]}(?!\\d)`);
+/**
+ * A stored tee time as the app writes it: "08:10" (a 24-hour club) or "8:10 AM" (a 12-hour club; FoursomeMaker stores the
+ * time as drawn, in the club's clock). The hour on the 24-hour clock, and the minutes; null when it is not a time.
+ */
+export function clockOf(time: string | undefined | null): { h: number; m: number } | null {
+  const m = /^(\d{1,2}):(\d{2})(?:\s*([AaPp])\.?[Mm]\.?)?$/.exec((time ?? "").trim());
+  if (!m) return null;
+  let h = Number(m[1]);
+  const mins = Number(m[2]);
+  if (mins > 59) return null;
+  if (m[3]) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (m[3].toLowerCase() === "p" ? 12 : 0);
+  } else if (h > 23) return null;
+  return { h, m: mins };
 }
 
-/** A page's visible words out of its HTML: comments and tags dropped, entities for the two marks a time uses read back. */
+/** A stored time as a screen may write it: "8:10", "08:10", "8.10", "8:10 AM", "20:10" or "8:10 PM". */
+export function timeShownPattern(stored: string): RegExp {
+  const c = clockOf(stored);
+  if (!c) return /$^/;
+  const h12 = c.h % 12 === 0 ? 12 : c.h % 12;
+  return new RegExp(`(?<!\\d)(0?${c.h}|0?${h12})[:.]${String(c.m).padStart(2, "0")}(?!\\d)`);
+}
+
+/**
+ * A page's visible words out of its HTML, read as TEXT by a scan and never by a pattern: a pattern that strips tags is
+ * the "incomplete multi-character sanitization" CodeQL names (`<!--` survives, `</script >` is missed). Comments,
+ * script and style bodies and tags are skipped; the entities for the two marks a time uses are read back.
+ */
 export function wordsOfHtml(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;|&#160;/g, " ")
-    .replace(/&#183;|&middot;/g, "·")
+  const lower = html.toLowerCase();
+  let out = "";
+  let i = 0;
+  while (i < html.length) {
+    if (html[i] !== "<") {
+      out += html[i];
+      i++;
+      continue;
+    }
+    if (lower.startsWith("<!--", i)) {
+      const end = html.indexOf("-->", i + 4);
+      i = end < 0 ? html.length : end + 3;
+      out += " ";
+      continue;
+    }
+    const raw = ["script", "style"].find((t) => lower.startsWith(`<${t}`, i) && !/[a-z0-9]/.test(lower[i + t.length + 1] ?? ""));
+    if (raw) {
+      const close = lower.indexOf(`</${raw}`, i);
+      const end = close < 0 ? -1 : html.indexOf(">", close);
+      i = end < 0 ? html.length : end + 1;
+      out += " ";
+      continue;
+    }
+    if (/[A-Za-z/!?]/.test(html[i + 1] ?? "")) {
+      const end = html.indexOf(">", i + 1);
+      i = end < 0 ? html.length : end + 1;
+      out += " ";
+      continue;
+    }
+    out += html[i];
+    i++;
+  }
+  return out
+    .split("&nbsp;").join(" ")
+    .split("&#160;").join(" ")
+    .split("&#183;").join("·")
+    .split("&middot;").join("·")
     .replace(/\s+/g, " ")
     .trim();
 }

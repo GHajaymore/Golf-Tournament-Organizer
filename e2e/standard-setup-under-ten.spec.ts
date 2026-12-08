@@ -805,7 +805,8 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
         const figure = stableford
           ? String(Math.max(0, 2 + hole1.par - (5 - received)))
           : ((n: number) => (n === 0 ? "E" : n > 0 ? `\\+${n}` : `[-−]${-n}`))(5 - received - hole1.par);
-        const row = new RegExp(`${escape(trap.name)}\\s+1\\s+${figure}(?![\\d])`);
+        // The board writes it "Name thru 1 E – Partner": the word "thru" sits between the name and the holes played.
+        const row = new RegExp(`${escape(trap.name)}\\s+(?:thru\\s+)?1\\s+${figure}(?![\\d])`);
         if (row.test(text)) return [];
         const at = text.indexOf(trap.name);
         return [`the board's line for ${trap.name} reads “${text.slice(at, at + trap.name.length + 30)}”, not through 1 at ${figure.replace(/\\/g, "")}`];
@@ -896,7 +897,7 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       const nameBox = page.getByLabel("Player name");
       if (await nameBox.isVisible().catch(() => false)) {
         await nameBox.fill(ninth);
-        await afterPublish.press(page.getByRole("button", { name: /Add to field/ }));
+        await afterPublish.press(page.getByRole("button", { name: /Add to field|Add late entry/ }));
         let outcome = "";
         const until = Date.now() + 20_000;
         while (!outcome && Date.now() < until) {

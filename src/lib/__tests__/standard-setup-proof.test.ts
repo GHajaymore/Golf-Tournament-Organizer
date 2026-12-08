@@ -31,6 +31,7 @@ import {
   sheetProblems,
   strokesOnHole,
   timeShownPattern,
+  wordsOfHtml,
 } from "../../../e2e/standard-setup-proof";
 import { layersFor } from "../../../scripts/qa/layers.mjs";
 import { AREAS } from "../../../scripts/qa/specs-by-area.mjs";
@@ -134,7 +135,14 @@ describe("every drawn player has a tee time", () => {
     const empty = { groups: [...good.groups, { name: "Group 3", startHole: 1, time: "08:20", playerIds: [] }] };
     expect(sheetProblems(empty, field)).toEqual(["group 3 (Group 3) is empty"]);
     const untimed = { groups: [good.groups[0], { ...good.groups[1], time: "" }] };
-    expect(sheetProblems(untimed, field)).toEqual(["group 2 (Group 2) has no tee time"]);
+    expect(sheetProblems(untimed, field)).toEqual(["group 2 (Group 2) has no tee time (stored: “”)"]);
+    // A 12-hour club's sheet stores "8:10 AM" (FoursomeMaker writes the time as drawn): that IS a tee time, and in order.
+    const twelve = { groups: [{ ...good.groups[0], time: "8:00 AM" }, { ...good.groups[1], time: "8:10 AM" }] };
+    expect(sheetProblems(twelve, field)).toEqual([]);
+    const noon = { groups: [{ ...good.groups[0], time: "11:50 AM" }, { ...good.groups[1], time: "12:00 PM" }] };
+    expect(sheetProblems(noon, field)).toEqual([]);
+    const pmBackwards = { groups: [{ ...good.groups[0], time: "1:00 PM" }, { ...good.groups[1], time: "11:00 AM" }] };
+    expect(sheetProblems(pmBackwards, field)).toEqual(["group 2 tees off before group 1"]);
     const stranger = { groups: [good.groups[0], { ...good.groups[1], playerIds: ["p5", "p6", "p7", "p8", "zz"] }] };
     expect(sheetProblems(stranger, field)).toEqual(["group 2 holds somebody who is not in the field (zz)"]);
     const backwards = { groups: [good.groups[1], good.groups[0]] };
@@ -148,6 +156,20 @@ describe("every drawn player has a tee time", () => {
     expect("18:10").not.toMatch(at);
     expect("8:100").not.toMatch(at);
     expect(timeShownPattern("20:10").test("8:10 PM")).toBe(true);
+    expect(timeShownPattern("8:10 PM").test("20:10")).toBe(true);
+    expect(timeShownPattern("8:10 AM").test("Tees off 8:10 AM")).toBe(true);
+    expect(timeShownPattern("soon").test("anything")).toBe(false);
+  });
+
+  it("reads a page's words without being fooled by what a pattern misses", () => {
+    expect(wordsOfHtml("<p>Tees off <b>8:10</b>&nbsp;AM</p>")).toBe("Tees off 8:10 AM");
+    expect(wordsOfHtml("a<!-- hidden <b>x</b> -->b")).toBe("a b");
+    expect(wordsOfHtml("a<!--<!-- x -->-->b")).toBe("a -->b");
+    expect(wordsOfHtml("a<script>var s = 1</script >b<SCRIPT >x</SCRIPT>c")).toBe("a b c");
+    expect(wordsOfHtml("a<style>p{}</style\t\n>b")).toBe("a b");
+    expect(wordsOfHtml("1 < 2 and 3 > 2")).toBe("1 < 2 and 3 > 2");
+    expect(wordsOfHtml("Hole 1 &#183; Group 2 &middot; 8:10")).toBe("Hole 1 · Group 2 · 8:10");
+    expect(wordsOfHtml("kept<script>never closed")).toBe("kept");
   });
 });
 
