@@ -22,6 +22,9 @@ const PRIMARY_TABS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "entry", label: "Scores" },
 ];
 
+/** The first tab's word under the redesign's menu, as the menu's own first entry says it (`nav-lifecycle.ts`, `ABOVE`). */
+export const HOME_WORD = "Home";
+
 /**
  * The tab bar's primary tabs, DERIVED from the same filtered sections the
  * sidebar renders.
@@ -44,5 +47,3 @@ export function primaryTabs(sections: NavSection[], opts: { preview?: boolean } 
   });
 }
 
-/** The first tab's word under the redesign's menu, as the menu's own first entry says it (`nav-lifecycle.ts`, `ABOVE`). */
-export const HOME_WORD = "Home";
