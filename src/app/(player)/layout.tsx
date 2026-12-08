@@ -224,7 +224,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             href="/me/messages"
             aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}
             className="btn btn-secondary"
-            style={{ fontSize: 12.5, position: "relative", padding: "6px 10px" }}
+            style={{ fontSize: 13, position: "relative", padding: "6px 10px" }}
           >
             <Icon name="chat-circle-dots" style={{ fontSize: 17 }} />
             {unread > 0 && (
@@ -239,7 +239,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
                   borderRadius: 999,
                   background: "var(--color-accent-300)",
                   color: "var(--color-on-accent)",
-                  fontSize: 10.5,
+                  fontSize: 13,
                   fontWeight: 700,
                   display: "grid",
                   placeItems: "center",
@@ -255,7 +255,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             <Link
               href="/dashboard"
               className="btn btn-secondary"
-              style={{ fontSize: 12.5, whiteSpace: "nowrap" }}
+              style={{ fontSize: 13, whiteSpace: "nowrap" }}
             >
               <Icon name="gear" /> {roleName("admin", organizer)}
             </Link>
@@ -311,7 +311,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             <p className="text-muted" style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
               Your club is still setting it up. Nothing to do — it opens here when ready.
             </p>
-            <p className="text-muted" style={{ fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>
+            <p className="text-muted" style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
               Playing in something else today? Use the switcher above.
             </p>
           </div>
