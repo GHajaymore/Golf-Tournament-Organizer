@@ -125,9 +125,14 @@ test.beforeEach(async () => {
   });
 });
 
-/** Ailsa's phone, signed in, with service workers blocked. */
-async function ailsaPhone(browser: import("@playwright/test").Browser, baseURL: string, project: object) {
-  const phone = await browser.newContext({ ...project, baseURL, serviceWorkers: "block" });
+/** Ailsa's phone, signed in, with service workers blocked — opened again from what it `kept`, when given. */
+async function ailsaPhone(
+  browser: import("@playwright/test").Browser,
+  baseURL: string,
+  project: object,
+  kept?: Awaited<ReturnType<import("@playwright/test").BrowserContext["storageState"]>>,
+) {
+  const phone = await browser.newContext({ ...project, baseURL, serviceWorkers: "block", ...(kept ? { storageState: kept } : {}) });
   await phone.clearCookies();
   await phone.addCookies([
     { name: "ng_session", value: ailsaCookie, url: baseURL },
@@ -160,17 +165,25 @@ async function tapOneThenTwoOffline(phone: import("@playwright/test").BrowserCon
  * card said the club's copy is settled.
  */
 async function walk(browser: import("@playwright/test").Browser, baseURL: string, project: object, settle: () => Promise<void>) {
-  const phone = await ailsaPhone(browser, baseURL, project);
+  let phone = await ailsaPhone(browser, baseURL, project);
   const errors: string[] = [];
   try {
     const first = await phone.newPage();
     watchPageErrors(first, errors, "Ailsa");
     await tapOneThenTwoOffline(phone, first);
-    await first.close();
+    /**
+     * The tab is lost with hole 2 unsent: the WHOLE phone is put away while it still has no signal, its storage kept.
+     * Not `first.close()`, which answers while the tab is still closing and outside the offline switch, so the tab can
+     * send its kept hole on the way out (`staff-card-offline.spec.ts`, `putThePhoneAway`; docs/claude/e2e-traps.md).
+     */
+    const kept = await phone.storageState();
+    await phone.close();
+    expect(await firstTwo(), "the closed tab sent hole 2 on its way out: nothing is left kept on the phone").toBe("A,");
 
     await settle();
 
-    await phone.setOffline(false);
+    // Her phone again, with signal, holding what it kept.
+    phone = await ailsaPhone(browser, baseURL, project, kept);
     const second = await phone.newPage();
     watchPageErrors(second, errors, "Ailsa");
     await second.goto(matchUrl());
