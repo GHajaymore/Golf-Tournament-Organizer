@@ -10,7 +10,8 @@ vi.mock("next/cache", () => ({
 import { PrismaClient } from "@prisma/client";
 import { moneyFor } from "@/lib/services/expenses";
 import { moneyViewerOf, whoPaysWhom, whoSeesWhatIn } from "@/lib/services/who-pays-whom";
-import { casualMoney } from "@/lib/services/casual-round";
+import { casualMoney, moneyWaitsFor } from "@/lib/services/casual-round";
+import type { EventState } from "@/lib/services/tournament";
 import { eventReport } from "@/lib/services/event-report";
 
 /**
@@ -519,12 +520,21 @@ describe("FU-F1a: a casual round with every card in and a contest nobody won", (
     expect(cash.positions).toEqual([]);
   });
 
-  it("the report's settle-up waits too: no settle-up, no standing, and the one line says side games still settle", async () => {
+  it("the sentence shown with every card in and the contest unnamed NAMES the contest, not 'every card is in' (Fable C-words)", async () => {
+    const cash = await casualMoney(casual.eventId, STAFF_EMAIL);
+    expect(cash.waitingOnSideGames).toEqual([`${TAG} casual unwon (hole 3)`]);
+    // The very sentence both screens draw (`moneyWaitsFor`); the state argument is not read when a side game waits.
+    const sentence = moneyWaitsFor({} as EventState, cash.nassau, cash.waitingOnSideGames);
+    expect(sentence).toBe(`Who pays whom shows here once every side game has its winner. No winner named yet for ${TAG} casual unwon (hole 3).`);
+    expect(sentence).not.toMatch(/every card is in/);
+  });
+
+  it("the report's settle-up waits too: no settle-up, no standing, and the one line names the side game still to be decided", async () => {
     const r = (await eventReport(casual.eventId, { kind: "staff", email: STAFF_EMAIL }))!;
     expect(r, "the casual round has no report").not.toBeNull();
     expect(r.settleUp, "a settle-up drawn while a staked contest has nobody named (Fable, #1629)").toBeNull();
     expect(r.standing).toBeNull();
-    expect(r.moneyPending).not.toBe("");
+    expect(r.moneyPending).toBe(`Side games settle once every side game has its winner. No winner named yet for ${TAG} casual unwon (hole 3).`);
   });
 
   it("CONTROL: Cat named: complete, and the contest is in the figures", async () => {
@@ -539,6 +549,8 @@ describe("FU-F1a: a casual round with every card in and a contest nobody won", (
   it("CONTROL: Cat named: casualMoney is final, Ann +$25, Cat +$5, Bea and Dan -$15 each, and the report draws its settle-up", async () => {
     const cash = await casualMoney(casual.eventId, STAFF_EMAIL);
     expect(cash.final).toBe(true);
+    // CONTROL for the waiting sentence: all final, nothing to wait on, so no side-game sentence.
+    expect(cash.waitingOnSideGames).toEqual([]);
     // By hand: Bea and Dan each owe $15 and Ann is owed $25, Cat $5, so 2 or 3 handovers totalling $30.
     expect(cash.handovers.length).toBeGreaterThan(0);
     const pos = (n: Name) => cash.positions.find((p) => p.name === `${TAG} casual-unwon ${n}`)?.text;

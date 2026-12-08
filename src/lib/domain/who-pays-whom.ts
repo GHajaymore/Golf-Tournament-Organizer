@@ -256,6 +256,32 @@ export function noWinnerYetLine(contests: readonly string[]): string {
 }
 
 /**
+ * THE STAKED CONTESTS NOBODY HAS NAMED A WINNER FOR, by `contestLabelForTheList`, for the two readers that still read
+ * `moneyFor` themselves (the casual round and the report). The same cut the list's `noWinnerYet` makes (`!final` and no
+ * winner named); a contest with no stake holds nothing. No finality rule here: `final` is `contests[].final`.
+ */
+export function unnamedStakedContestLabels(
+  contests: ReadonlyArray<{ name: string; hole: number; buyInCents: number; final: boolean; winners: readonly string[] }>,
+): string[] {
+  return contests.filter((c) => c.buyInCents > 0 && !c.final && c.winners.length === 0).map((c) => contestLabelForTheList(c.name, c.hole));
+}
+
+/**
+ * WHY A CASUAL ROUND'S MONEY IS NOT SHOWN once every card is in but a side game still has nobody named (8 Dec 2026, Fable
+ * C-words): not "when every card is in", which is already true, but the side game still to be decided. Names it, no amount.
+ */
+export function casualMoneyWaitsOnSideGames(contests: readonly string[]): string {
+  if (contests.length === 0) return "";
+  return `Who pays whom shows here once every side game has its winner. ${noWinnerYetLine(contests)}`;
+}
+
+/** The same reason on the report, for a side game with nobody named: "" when none is. */
+export function reportMoneyWaitsOnSideGames(contests: readonly string[]): string {
+  if (contests.length === 0) return "";
+  return `Side games settle once every side game has its winner. ${noWinnerYetLine(contests)}`;
+}
+
+/**
  * THE WAITING LINE under the list, in one place. A so-far list says which rounds are still to come (R1) and which contests
  * have nobody named; a waiting list says only the contests, because "nothing has finished" needs no line but a list
  * waiting after the golf is over must say why. A complete or empty list says nothing.

@@ -17,6 +17,7 @@ import {
   type ReportPot,
 } from "./event-report-sections";
 import { tournamentResult, type RoundOutcome } from "../domain/tournament-result";
+import { reportMoneyWaitsOnSideGames } from "../domain/who-pays-whom";
 import { averageWords, reportHighlights, toParWords, type HoleStat } from "../domain/report-highlights";
 import { movementStory, placeIn, whoWords } from "../domain/report-movement";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
@@ -798,7 +799,10 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     // A tie on the board that the committee's confirmed champion settled was a play-off.
     margin: lead[0]?.lines[1]?.how === "lost the play-off" ? "after a play-off" : margin,
     venue: event.course.trim(),
-    moneyPending: money.pending ? "Side games settle when the last card is in." : "",
+    // A side game with nobody named is the reason to say (it holds the money whether or not the cards are in); else the cards.
+    moneyPending: money.pending
+      ? reportMoneyWaitsOnSideGames(money.unnamedContests) || "Side games settle when the last card is in."
+      : "",
     standing: money.standing,
     foot,
     // What the report calls finished: a knockout with its final played is (`over`).

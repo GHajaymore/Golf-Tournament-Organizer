@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   aStakedContestIsOpen,
+  casualMoneyWaitsOnSideGames,
+  reportMoneyWaitsOnSideGames,
+  unnamedStakedContestLabels,
   collectorWords,
   handoversShownIn,
   listState,
@@ -360,6 +363,24 @@ describe("the words", () => {
     expect(waitingLine("waiting", ["Round 2"], []), "only a so-far list says what is to come").toBe("");
     expect(waitingLine("complete", [], [])).toBe("");
     expect(waitingLine("nothing", [], [])).toBe("");
+  });
+
+  it("the money's waiting sentences name the side game still to be decided, never 'every card is in' (Fable C-words)", () => {
+    const contest = (over: Partial<{ name: string; hole: number; buyInCents: number; final: boolean; winners: string[] }>) => ({
+      name: "Long drive", hole: 9, buyInCents: 500, final: false, winners: [] as string[], ...over,
+    });
+    const unnamed = unnamedStakedContestLabels([contest({}), contest({ name: "Pin", hole: 3, winners: ["Eve"] }), contest({ name: "Free", buyInCents: 0 }), contest({ name: "Done", final: true })]);
+    expect(unnamed, "only a staked contest, not final, with nobody named").toEqual(["Long drive (hole 9)"]);
+    expect(casualMoneyWaitsOnSideGames(unnamed)).toBe("Who pays whom shows here once every side game has its winner. No winner named yet for Long drive (hole 9).");
+    expect(reportMoneyWaitsOnSideGames(unnamed)).toBe("Side games settle once every side game has its winner. No winner named yet for Long drive (hole 9).");
+    // CONTROL: every contest final or named, nothing waits and no sentence is made.
+    const none = unnamedStakedContestLabels([contest({ final: true, winners: ["Eve"] })]);
+    expect(none).toEqual([]);
+    expect(casualMoneyWaitsOnSideGames(none)).toBe("");
+    expect(reportMoneyWaitsOnSideGames(none)).toBe("");
+    for (const s of [casualMoneyWaitsOnSideGames(unnamed), reportMoneyWaitsOnSideGames(unnamed)]) {
+      expect(s).not.toMatch(/every card is in|last card is in|\bbet\b|\$|\d\.\d\d/i);
+    }
   });
 
   it("never says bet, and never names a way to send money", () => {

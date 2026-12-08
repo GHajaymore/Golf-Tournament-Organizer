@@ -8,7 +8,7 @@ import { modifiedStablefordBoard, type ModStablefordRow } from "@/lib/services/p
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { moneyFor, roundMoneyFor, nassauStagesIn } from "@/lib/services/expenses";
-import { aStakedContestIsOpen } from "@/lib/domain/who-pays-whom";
+import { aStakedContestIsOpen, casualMoneyWaitsOnSideGames, unnamedStakedContestLabels } from "@/lib/domain/who-pays-whom";
 import { money } from "@/lib/domain/money-format";
 import { formattingForEvent } from "@/lib/services/organization";
 
@@ -142,7 +142,9 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
  * round's screen and the money page alike. A gross match is written down as
  * who won each hole, with no card to wait for, so it waits for the match.
  */
-export function moneyWaitsFor(state: EventState, nassau = false): string {
+export function moneyWaitsFor(state: EventState, nassau: boolean, waitingOnSideGames: readonly string[]): string {
+  // Every card is in and a staked side game has nobody named: say THAT, not "when every card is in" (already true).
+  if (waitingOnSideGames.length > 0) return casualMoneyWaitsOnSideGames(waitingOnSideGames);
   // A Nassau is three bets, and the overall can be won 8&6 with the back
   // nine still being played for — "when the match is over" under "won 8&6"
   // contradicts itself. See `nassauIsDecided`.
@@ -165,6 +167,8 @@ export interface CasualMoney {
   positions: Array<{ name: string; text: string }>;
   /** While it is live: what the person looking has riding on it, or "". */
   stake: string;
+  /** Every card is in and these staked side games have nobody named, so the money waits (`moneyWaitsFor`); else []. */
+  waitingOnSideGames: string[];
   /** The round carries a Nassau — see `moneyWaitsFor`. */
   nassau: boolean;
 }
@@ -212,10 +216,12 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
   // the whole settle-up (Golf Pro, 8 Dec 2026, ruling b), because naming the
   // winner moves every figure. Until then "Everyone's square" or a handover
   // would be a claim the contest can still move.
-  const final = round.rounds.length > 0 && round.rounds.every((r) => r.final) && !aStakedContestIsOpen(book.contests);
+  const cardsIn = round.rounds.length > 0 && round.rounds.every((r) => r.final);
+  const final = cardsIn && !aStakedContestIsOpen(book.contests);
   return {
     anyGame: round.anyGame,
     final,
+    waitingOnSideGames: cardsIn ? unnamedStakedContestLabels(book.contests) : [],
     handovers: final ? book.transfers.map((t) => `${t.fromName} pays ${t.toName} ${write(t.cents)}`) : [],
     positions: final
       ? book.standing.map((s) => ({
