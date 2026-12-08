@@ -8,6 +8,7 @@ import { roundStrokes } from "./round-cards";
 import { weekViewFor } from "./week-view";
 import { skinsPotFor } from "./skins-pot";
 import { moneyFor, sidePotOutcomes, type SidePotOutcome } from "./expenses";
+import { aStakedContestIsOpen } from "../domain/who-pays-whom";
 import { nassauBoard } from "./points-standings";
 import { formattingForEvent } from "./organization";
 import { formatDay, formatMoney, type Formatting } from "../domain/locale";
@@ -451,12 +452,11 @@ export async function moneySections(
   if (amounts) {
     const email = audience.kind === "public" ? "" : audience.email;
     const view = await moneyFor(eventId, audience.kind === "player" ? email : "");
-    for (const c of view.contests) {
-      // R13: a named leader whose money is not final yet holds back the
-      // settle-up, as a side game still being played does, and prints no pot.
-      if (c.decided && !c.final) pending = true;
-      else if (c.final && c.potCents > 0) contestPots.set(c.id, c.potCents);
-    }
+    // R13 and the Golf Pro's ruling b (8 Dec 2026): a staked contest that is not final holds back the
+    // settle-up, as a side game still being played does, whether a leader is named or nobody is yet
+    // (each contest's own `final`, `aStakedContestIsOpen`; the list reads the same). Only a final pot is printed.
+    if (aStakedContestIsOpen(view.contests)) pending = true;
+    for (const c of view.contests) if (c.final && c.potCents > 0) contestPots.set(c.id, c.potCents);
 
     const org = await prisma.organization.findUnique({
       where: { id: state.event.organizationId },

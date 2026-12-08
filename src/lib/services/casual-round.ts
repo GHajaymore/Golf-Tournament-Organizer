@@ -8,6 +8,7 @@ import { modifiedStablefordBoard, type ModStablefordRow } from "@/lib/services/p
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { moneyFor, roundMoneyFor, nassauStagesIn } from "@/lib/services/expenses";
+import { aStakedContestIsOpen } from "@/lib/domain/who-pays-whom";
 import { money } from "@/lib/domain/money-format";
 import { formattingForEvent } from "@/lib/services/organization";
 
@@ -203,14 +204,15 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
    * and is not in it — `rounds[].final` reads the cards, not the viewer.
    */
   //
-  // AND NO CONTEST STILL ONLY LEADING (`contestMoneyIsFinal`). In a casual
-  // round every card in IS the close (Golf Product Lead, 8 Dec 2026), so a
-  // contest with a winner named is final with the cards; one with nobody named
-  // yet is not decided and holds nothing back. A tournament's contest waits for
-  // its round to be closed (R13). Until then "Everyone's square" would be a
-  // claim the contest can still move.
-  const final =
-    round.rounds.length > 0 && round.rounds.every((r) => r.final) && !book.contests.some((c) => c.decided && !c.final);
+  // AND NO STAKED CONTEST STILL OPEN, by each contest's own `final`
+  // (`aStakedContestIsOpen`, which reads `contests[].final`, the one rule
+  // `contestMoneyIsFinal`). In a casual round every card in IS the close
+  // (Golf Product Lead, 8 Dec 2026), so a contest is final once every card is
+  // in AND its winner is named; one with nobody named is NOT final and holds
+  // the whole settle-up (Golf Pro, 8 Dec 2026, ruling b), because naming the
+  // winner moves every figure. Until then "Everyone's square" or a handover
+  // would be a claim the contest can still move.
+  const final = round.rounds.length > 0 && round.rounds.every((r) => r.final) && !aStakedContestIsOpen(book.contests);
   return {
     anyGame: round.anyGame,
     final,

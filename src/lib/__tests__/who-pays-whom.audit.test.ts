@@ -1,8 +1,17 @@
 import "dotenv/config";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+
+// The report reads the board, which is `unstable_cache`d and throws outside a Next request; the identity runs the real builder.
+vi.mock("next/cache", () => ({
+  unstable_cache: (fn: (...args: unknown[]) => unknown) => fn,
+  revalidateTag: () => {},
+  revalidatePath: () => {},
+}));
 import { PrismaClient } from "@prisma/client";
 import { moneyFor } from "@/lib/services/expenses";
 import { moneyViewerOf, whoPaysWhom, whoSeesWhatIn } from "@/lib/services/who-pays-whom";
+import { casualMoney } from "@/lib/services/casual-round";
+import { eventReport } from "@/lib/services/event-report";
 
 /**
  * WHO PAYS WHOM, AGAINST REAL ROWS (golf money Phase 1, PR 2).
@@ -25,6 +34,10 @@ import { moneyViewerOf, whoPaysWhom, whoSeesWhatIn } from "@/lib/services/who-pa
  *    contest at Completed with nobody named is `waiting` with no handover and its line names the contest; a casual round's
  *    contest with every card in and nobody named is never `complete` and never "Round 1 is still to come". Control: a
  *    winner named afterwards makes it `complete`, with the figures worked by hand.
+ * 7. Fable's DISAGREE on #1629 (8 Dec 2026): the two readers that still read `moneyFor` themselves hold by the same rule.
+ *    On that casual round, the round's own money (`casualMoney`, drawn on the casual screen and the money page) and the
+ *    report's settle-up (`moneySections`' `pending`) show no handover and no position while the contest is unnamed; they
+ *    once asked `decided && !final`, so the skins handovers printed as final and moved when Cat was named.
  *
  * Every row is a throwaway `zz` organization and event with invented names and `@example.invalid` addresses, deleted in a
  * `finally`.
@@ -448,11 +461,12 @@ describe("FU-F1a: an outing contest nobody won keeps the settle-up waiting at Co
     expect(view.contests.find((c) => c.id === contestId)?.final, "the figures hold the unwon contest as not final").toBe(false);
     expect(got.state, "the list said complete while the figures held the contest open (FU-F1a)").toBe("waiting");
     expect(got.handovers).toEqual([]);
+    // Four rows, so the `every` below cannot pass on an empty list.
+    expect(got.people).toHaveLength(4);
     expect(got.people.every((p) => p.netCents === 0)).toBe(true);
     expect(got.waitingFor).toEqual([]);
     expect(got.noWinnerYet).toEqual([`${TAG} outing closest (hole 3)`]);
     expect(got.stillToCome).toBe(`No winner named yet for ${TAG} outing closest (hole 3).`);
-    expect(got.stillToCome).not.toMatch(/still to come/);
   });
 
   it("CONTROL: Bea named afterwards, at Completed: complete, Bea +$15, the others -$5, three handovers of $5 to Bea", async () => {
@@ -497,6 +511,22 @@ describe("FU-F1a: a casual round with every card in and a contest nobody won", (
     expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")]).toEqual([3000, -1000, -1000, -1000]);
   });
 
+  it("the casual round's own money (casualMoney) is NOT final: no handover, no position, while the contest is unnamed", async () => {
+    const cash = await casualMoney(casual.eventId, STAFF_EMAIL);
+    expect(cash.anyGame).toBe(true);
+    expect(cash.final, "every card in and a staked contest unnamed read as final (Fable, #1629)").toBe(false);
+    expect(cash.handovers, "the skins handovers printed as final; naming Cat moves them").toEqual([]);
+    expect(cash.positions).toEqual([]);
+  });
+
+  it("the report's settle-up waits too: no settle-up, no standing, and the one line says side games still settle", async () => {
+    const r = (await eventReport(casual.eventId, { kind: "staff", email: STAFF_EMAIL }))!;
+    expect(r, "the casual round has no report").not.toBeNull();
+    expect(r.settleUp, "a settle-up drawn while a staked contest has nobody named (Fable, #1629)").toBeNull();
+    expect(r.standing).toBeNull();
+    expect(r.moneyPending).not.toBe("");
+  });
+
   it("CONTROL: Cat named: complete, and the contest is in the figures", async () => {
     await prisma.contestEntry.updateMany({ where: { contestId, playerId: casual.ids.Cat }, data: { won: true } });
     const got = await whoPaysWhom({ eventId: casual.eventId, viewer: staff });
@@ -504,5 +534,20 @@ describe("FU-F1a: a casual round with every card in and a contest nobody won", (
     expect(got.stillToCome).toBe("");
     const net = (n: Name) => got.people.find((p) => p.playerId === casual.ids[n])!.netCents;
     expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")]).toEqual([2500, -1500, 500, -1500]);
+  });
+
+  it("CONTROL: Cat named: casualMoney is final, Ann +$25, Cat +$5, Bea and Dan -$15 each, and the report draws its settle-up", async () => {
+    const cash = await casualMoney(casual.eventId, STAFF_EMAIL);
+    expect(cash.final).toBe(true);
+    // By hand: Bea and Dan each owe $15 and Ann is owed $25, Cat $5, so 2 or 3 handovers totalling $30.
+    expect(cash.handovers.length).toBeGreaterThan(0);
+    const pos = (n: Name) => cash.positions.find((p) => p.name === `${TAG} casual-unwon ${n}`)?.text;
+    expect(pos("Ann")).toMatch(/^\+\D*25\.00$/);
+    expect(pos("Cat")).toMatch(/^\+\D*5\.00$/);
+    expect(pos("Bea")).toMatch(/^−\D*15\.00$/);
+    expect(pos("Dan")).toMatch(/^−\D*15\.00$/);
+    const r = (await eventReport(casual.eventId, { kind: "staff", email: STAFF_EMAIL }))!;
+    expect(r.settleUp?.lines.length ?? 0, "the report's settle-up never drew once every contest was final").toBeGreaterThan(0);
+    expect(r.moneyPending).toBe("");
   });
 });

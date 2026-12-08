@@ -109,3 +109,94 @@ test("an unwon side game on a completed event keeps the settle-up waiting; namin
     await rf.dropClub(mark);
   }
 });
+
+/**
+ * THE SAME RULING ON A CASUAL ROUND'S OWN SCREEN (Fable's DISAGREE on #1629, Golf Pro ruling b, 8 Dec 2026).
+ *
+ * The journey: four friends play a casual round (no Close, no committee) with two side games, five dollars each from all four:
+ * a closest to the pin on the 3rd, the first player named on the tee, and a long drive on the 9th nobody has been named for
+ * yet. Every card is in. The host opens the round's own screen (Score entry, `CasualRoundScreen`) and reads "The money".
+ * With a staked side game nobody has won, no figure on it is final: naming the drive's winner moves every one of them.
+ * So the card shows no handover and not "Everyone's square.", and says who pays whom is still to show.
+ *
+ * Before the fix it printed three handovers of 5 to the pin's winner (the pin alone), which changed the moment the drive
+ * was named.
+ *
+ * CONTROL: the host names the same player on the long drive; on reload the handovers appear.
+ * THE FIGURE, BY HAND: each side game is four in at 5, a pot of 20, to one player. Both to the same player: they take 40
+ * having put in 10, +30; each of the other three is down 10. Settled: three handovers of 10, each to the winner (sum 0).
+ *
+ * Absence checks each follow a positive check that the card has drawn. Fixture: one `zz-` club, four invented players,
+ * `@example.invalid`; removed in the `finally`.
+ */
+test("a casual round's screen shows no final handover while a side game has nobody named; naming the winner shows them", async ({ page, context, baseURL }, testInfo) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors);
+  const mark = `zz-unwoncas-${testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
+  const club = await rf.makeClub(mark);
+  try {
+    const { event, stages, players } = await rf.makeEvent(club, "Sunday fourball", {
+      status: "live",
+      stages: [{ scoringBasis: "gross" }],
+      players: 4,
+      event: { shape: "match", moneyMode: "split" },
+    });
+    const stage = stages[0];
+    const winner = players[0];
+    const others = players.filter((p) => p.id !== winner.id);
+    const sideGame = async (kind: string, name: string, hole: number, named: boolean) => {
+      const c = await rf.prisma.contest.create({
+        data: { eventId: event.id, stageId: stage.id, kind, name: `${mark} ${name}`, hole, buyInCents: 500, entryMode: "opt-in" },
+        select: { id: true },
+      });
+      for (const p of players) {
+        await rf.prisma.contestEntry.create({ data: { contestId: c.id, playerId: p.id, confirmed: true, won: named && p.id === winner.id } });
+      }
+      return c.id;
+    };
+    await sideGame("closest-pin", "closest to the pin", 3, true);
+    const drive = await sideGame("long-drive", "long drive", 9, false);
+    for (const p of players) {
+      await rf.prisma.scorecard.create({
+        data: { eventId: event.id, stageId: stage.id, playerId: p.id, strokes: JSON.stringify(rf.CARD_PARS), status: "approved" },
+      });
+    }
+    await rf.signIn(context, baseURL!, club, event.id);
+
+    const money = page.getByRole("region", { name: "The money", exact: true });
+    const open = async () => {
+      await page.goto(`/entry?bust=${Date.now()}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Score entry", exact: true }), "the casual round's screen has not drawn").toBeVisible({ timeout: 30_000 });
+      await expect(money, "the round's money card has not drawn").toBeVisible({ timeout: 30_000 });
+    };
+
+    // ── Every card in, the drive unnamed: the money waits ────────────────────────────────────────────────────────
+    await open();
+    await expect(money, "the money card does not say who pays whom is still to show").toContainText("Who pays whom shows here when");
+    await expect(money.locator("li"), "a handover is listed while a side game has nobody named").toHaveCount(0);
+    await expect(money, "a handover is printed while a side game has nobody named").not.toContainText(" pays ");
+    await expect(money, "'Everyone's square' is said while a side game can still move the money").not.toContainText("square");
+
+    // ── CONTROL: the drive's winner is named; the handovers appear ───────────────────────────────────────────────
+    await rf.prisma.contestEntry.updateMany({ where: { contestId: drive, playerId: winner.id }, data: { won: true } });
+    await open();
+    const lines = money.locator("li");
+    await expect(lines, "the three losers' handovers are not listed").toHaveCount(3, { timeout: 30_000 });
+    const texts = await lines.allInnerTexts();
+    // The amount is read in whatever currency the fixture's club writes; only the figure is the hand-worked one.
+    for (const t of texts) {
+      expect(t, "a handover is not one loser paying the winner").toContain(` pays ${winner.name} `);
+      expect(t, "a handover is not 10.00, two stakes of 5").toMatch(/\D10\.00$/);
+    }
+    expect(
+      texts.map((t) => others.find((p) => t.startsWith(p.name))?.name ?? t).sort(),
+      "the three who hand over are not the three who did not win",
+    ).toEqual(others.map((p) => p.name).sort());
+    await expect(money, "the waiting sentence is still drawn once every side game is final").not.toContainText("Who pays whom shows here when");
+
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await rf.dropClub(mark);
+  }
+});

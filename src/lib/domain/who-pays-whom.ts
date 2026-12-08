@@ -178,6 +178,20 @@ export function outingContestsOpen(stakedOutingContests: ReadonlyArray<{ final: 
   return stakedOutingContests.filter((c) => !c.final).length;
 }
 
+/**
+ * WHETHER A STAKED CONTEST STILL HOLDS THE SETTLE-UP, for the two readers that still read `moneyFor` themselves (the
+ * casual round's `casualMoney` and the report's settle-up; both move onto `whoPaysWhom` later). It holds no finality rule:
+ * each contest's `final` is `moneyFor`'s `contests[].final`, i.e. `contestFinalityFor` and `contestMoneyIsFinal`, the
+ * answer the list reads. A contest with a stake that is not final holds the money whether a winner is named or not (Golf
+ * Pro, 8 Dec 2026, ruling b: a staked contest nobody has won is NOT final, so the settle-up is not final; naming the winner
+ * moves every figure). Both readers once asked `decided && !final`, so a contest with nobody named held nothing back and
+ * a casual round with every card in printed final handovers that moved when the winner was named (Fable read, PR #1629).
+ * A contest with no stake carries no money and holds nothing, as on the list.
+ */
+export function aStakedContestIsOpen(contests: ReadonlyArray<{ buyInCents: number; final: boolean }>): boolean {
+  return contests.some((c) => c.buyInCents > 0 && !c.final);
+}
+
 /** Whether the handovers may be shown in this state: only once some money is known. */
 export function handoversShownIn(state: WhoPaysWhomState): boolean {
   return state === "so-far" || state === "complete";

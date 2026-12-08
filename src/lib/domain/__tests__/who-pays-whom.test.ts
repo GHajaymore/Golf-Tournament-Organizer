@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  aStakedContestIsOpen,
   collectorWords,
   handoversShownIn,
   listState,
@@ -188,7 +189,6 @@ describe("the state of the list (R1)", () => {
       const got = listState({ ...base, handovers: 3, outingContests: [ctp(true, false)], rounds: [round("Round 1", true)] });
       expect(got.state).toBe("so-far");
       expect(waitingLine(got.state, got.waitingFor, got.noWinnerYet)).toBe("No winner named yet for Closest to the pin (hole 3).");
-      expect(waitingLine(got.state, got.waitingFor, got.noWinnerYet)).not.toMatch(/still to come/);
     });
 
     it("CONTROL: B named at Completed: the contest is final and the list is complete", () => {
@@ -211,6 +211,23 @@ describe("the state of the list (R1)", () => {
       const got = listState({ ...base, handovers: 3, outingContests: [ctp(false, false, true)], rounds: [round("Round 1", true)] });
       expect(got).toEqual({ state: "so-far", waitingFor: [], noWinnerYet: ["Closest to the pin (hole 3)"] });
       expect(listState({ ...base, handovers: 3, outingContests: [ctp(false, true, true)], rounds: [round("Round 1", true)] }).state).toBe("complete");
+    });
+
+    /**
+     * The two readers that still read `moneyFor` themselves (the casual round's money and the report's settle-up) ask
+     * `aStakedContestIsOpen` of the same `final` (Fable, #1629): a staked contest nobody has named holds them, every card in
+     * or not; a free contest carries no money and holds nothing; a named, final one releases them.
+     */
+    it("aStakedContestIsOpen: an unnamed staked contest holds, every card in; named releases; a free one never holds", () => {
+      const staked = (final: boolean) => ({ buyInCents: 500, final });
+      const casualUnnamed = { buyInCents: 500, final: ctp(false, false, true).final };
+      expect(casualUnnamed.final, "the one rule calls an unnamed casual contest final").toBe(false);
+      expect(aStakedContestIsOpen([casualUnnamed]), "an unnamed staked contest released the money").toBe(true);
+      expect(aStakedContestIsOpen([staked(true), casualUnnamed])).toBe(true);
+      // CONTROL: named, every card in: final, so nothing holds.
+      expect(aStakedContestIsOpen([{ buyInCents: 500, final: ctp(false, true, true).final }])).toBe(false);
+      expect(aStakedContestIsOpen([{ buyInCents: 0, final: false }]), "a contest with no stake held the money").toBe(false);
+      expect(aStakedContestIsOpen([])).toBe(false);
     });
   });
 
