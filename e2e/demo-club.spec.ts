@@ -283,7 +283,7 @@ test("the finished championship's money: a visitor reads it whole on the report,
     const nets = (await innerTextsOf(standing)).map(centsOf);
     expect(nets.length, "the report does not say where everybody ends up").toBeGreaterThan(1);
     expect(nets.reduce((a, b) => a + b, 0), "where everybody ends up does not add up to zero").toBe(0);
-    expect((await page.locator("main").innerText()).toLowerCase(), "the demo's money says bet").not.toMatch(/\bbets?\b|\bbetting\b/);
+    expect((await page.locator("main").first().innerText()).toLowerCase(), "the demo's money says bet").not.toMatch(/\bbets?\b|\bbetting\b/);
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await visitor.close();
@@ -315,7 +315,7 @@ test("the finished championship's money: a visitor reads it whole on the report,
     // Record one handover: it leaves the list and is listed as collected.
     await rows.first().click();
     await expect(rows, "marking a handover settled did not take it off the list").toHaveCount(settleUp.length - 1, { timeout: 20_000 });
-    await expect(ledger.getByText("Already collected")).toBeVisible();
+    await expect(ledger.locator(".card-kicker", { hasText: "Already collected" })).toBeVisible();
     expect(await prisma.settlement.count({ where: { eventId: finished.id } })).toBe(1);
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
