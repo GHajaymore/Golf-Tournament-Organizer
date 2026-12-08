@@ -3,6 +3,9 @@ import { prisma } from "../db";
 import type { Prisma } from "@prisma/client";
 import { isLaunched } from "../domain/lifecycle-state";
 import { isMatch } from "../tournament-shape";
+import { storedMatchIsOver } from "../domain/match";
+import { holesPlayed } from "../domain/handicap";
+import { recomputeTeamMatch } from "./match-from-cards";
 
 /** The client a step runs on: the shared one, or a transaction's, so one press can be all-or-nothing. */
 type Db = Prisma.TransactionClient;
@@ -161,8 +164,80 @@ export async function withdrawEntry(
   if (keep) {
     await db.player.update({ where: { id: player.id }, data: { status: "withdrawn" } });
     await keepDefaultStakes(eventId, player.id, db);
+    await rereadMatchesOf(db, eventId, player.id);
   } else {
     await db.player.delete({ where: { id: player.id } });
   }
   return { played, keep };
+}
+
+/**
+ * A MATCH STILL BEING PLAYED IS WORKED OUT AGAIN WHEN SOMEBODY IN IT LEAVES THE FIELD, OR COMES BACK (L1,
+ * 2026-12-08).
+ *
+ * A team match's stored holes are worked out from its cards AND from who is still in the field: a
+ * partner who has left is not waited on (`MatchBall.leftTheField`, FA1d) and a shared ball is priced off
+ * the partners who play (`sideHandicapFromPartners`). They were worked out only when a card was saved. So
+ * the ORDER decided the result: a partner withdrawn after the last card came in left the match as it was —
+ * every hole still waiting on their blank, never over, its bracket or league week stood still — while the
+ * same withdrawal pressed one card earlier ended it. Every door that changes the status asks this, on its
+ * own client (`withdrawEntry`'s transaction, `disqualifyPlayer`, `reinstatePlayer`), so the match is read
+ * from the status just written.
+ *
+ * Only a match that has BEGUN and is NOT OVER:
+ *  - a match already over, or decided by a concession (`storedMatchIsOver`), is never reopened by a later
+ *    change to the field (Rule 3.2: a result decided stands; a ruling to change it is the committee's, on
+ *    Score entry or the Bracket);
+ *  - a match nobody has struck a ball in is ARRANGED, not played: a side that leaves before it starts
+ *    gives the opponent a walkover, which the committee records, never the app (`domain/field-change.ts`).
+ *
+ * A singles match is not touched: its result is worked out from the two cards alone, so nobody leaving
+ * changes it; a walkover there is the committee's (the same ruling). The match keeps who entered its cards
+ * (`enteredBy`), because the press re-read them and wrote none. Answers how many matches were worked out.
+ */
+export async function rereadMatchesOf(db: Db, eventId: string, playerId: string): Promise<number> {
+  const sides = (await db.teamMember.findMany({ where: { playerId }, select: { teamId: true } })).map((m) => m.teamId);
+  if (sides.length === 0) return 0;
+  const matches = await db.match.findMany({
+    where: { eventId, OR: [{ teamAId: { in: sides } }, { teamBId: { in: sides } }] },
+    select: {
+      id: true,
+      stageId: true,
+      teamAId: true,
+      teamBId: true,
+      holes: true,
+      forfeitedBy: true,
+      enteredBy: true,
+      enteredById: true,
+      stage: { select: { format: true, holes: true } },
+    },
+  });
+  let reread = 0;
+  for (const m of matches) {
+    if (storedMatchIsOver(m)) continue;
+    if (!(await matchHasBegun(db, m))) continue;
+    try {
+      await recomputeTeamMatch(eventId, m, m.stage.format, holesPlayed(m.stage.holes), { name: m.enteredBy, playerId: m.enteredById }, db);
+      reread++;
+    } catch {
+      // A net round whose card has no stroke index is refused, in words, at the next card save: leaving the
+      // field is never refused for it, and the match stays exactly as it was.
+    }
+  }
+  return reread;
+}
+
+/** Whether anybody has played a stroke in this match: a hole decided, or a card with a score or a pick-up on it. */
+async function matchHasBegun(db: Db, m: { id: string; holes: string }): Promise<boolean> {
+  const anyIn = (s: string, played: (v: unknown) => boolean) => {
+    try {
+      const v = JSON.parse(s) as unknown;
+      return Array.isArray(v) && v.some(played);
+    } catch {
+      return false;
+    }
+  };
+  if (anyIn(m.holes, (v) => v != null)) return true;
+  const cards = await db.teamScorecard.findMany({ where: { matchId: m.id }, select: { strokes: true, pickedUp: true } });
+  return cards.some((c) => anyIn(c.strokes, (v) => typeof v === "number" && v > 0) || anyIn(c.pickedUp, (v) => v === true));
 }

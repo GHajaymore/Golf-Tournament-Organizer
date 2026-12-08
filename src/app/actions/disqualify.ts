@@ -6,6 +6,7 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
+import { rereadMatchesOf } from "@/lib/services/playing-history";
 
 /**
  * DISQUALIFICATION — the committee's ruling (2026-10-08).
@@ -53,7 +54,12 @@ export async function disqualifyPlayer(
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "confirmed") return { ok: false, error: `${player.name} isn't in the field.` };
 
-  await prisma.player.update({ where: { id: player.id }, data: { status: "disqualified" } });
+  // And the team match they are in, if it is still being played, worked out again from the status just
+  // written: a disqualified partner's blank is not a score still to come (`rereadMatchesOf`).
+  await prisma.$transaction(async (tx) => {
+    await tx.player.update({ where: { id: player.id }, data: { status: "disqualified" } });
+    await rereadMatchesOf(tx, eventId, player.id);
+  });
   await logAudit(eventId, "disqualified", `${player.name} was disqualified: ${why}`);
   boardChanged(eventId);
   revalidatePath("/", "layout");
@@ -68,7 +74,12 @@ export async function reinstatePlayer(playerId: string): Promise<{ ok: true } | 
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "disqualified") return { ok: false, error: `${player.name} isn't disqualified.` };
 
-  await prisma.player.update({ where: { id: player.id }, data: { status: "confirmed" } });
+  // A match still being played waits on their card again; one the disqualification let finish stays as it
+  // is, for the committee to rule on (`rereadMatchesOf`: a match over is never reopened).
+  await prisma.$transaction(async (tx) => {
+    await tx.player.update({ where: { id: player.id }, data: { status: "confirmed" } });
+    await rereadMatchesOf(tx, eventId, player.id);
+  });
   await logAudit(eventId, "reinstated", `${player.name} was reinstated — the disqualification was withdrawn.`);
   boardChanged(eventId);
   revalidatePath("/", "layout");
