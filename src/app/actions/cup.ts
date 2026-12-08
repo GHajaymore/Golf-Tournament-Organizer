@@ -11,7 +11,7 @@ import { lookupFormat } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { TEAM_SESSION, cupBoard, sessionKind } from "@/lib/services/cup";
 import { notifyLineupPublished } from "@/lib/services/cup-notify";
-import { cupPoints, cupTargetFor, pointsToWin as pointsToWinCup } from "@/lib/domain/cup";
+import { cupPointsInPlay, cupTargetRefusal } from "@/lib/domain/cup";
 import { isMatch } from "@/lib/tournament-shape";
 import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
 
@@ -240,18 +240,13 @@ export async function setCupSettings(pointsToWin: number, holderGroupId: string)
   if (!Number.isFinite(target) || target < 0 || target > 200 || Math.round(target * 2) !== target * 2) {
     return { ok: false, error: "Points to win is a whole or half number, like 14½ — or 0 for more than half." };
   }
-  // MORE THAN HALF OF THE POINTS THE CUP IS SET TO PLAY: every match lined up, drafts too (the captains' lineups are
-  // what the sessions hold), and every point outside the matches. At half or below both teams can reach it, and the
-  // board told a team it "needs 0" without having won. Read off the staff board, so the count is the board's own.
+  // "MORE THAN HALF", FIXED EARLY (the Golf Pro, 8 Dec 2026): refused when `cupTargetFor` would not stand it, asked with
+  // exactly what the verdict is asked with — the ANNOUNCED board's points in play and whether every lineup is out — so the
+  // save and the board can never disagree. Before every lineup is out, any figure above half of the points so far.
   if (target > 0) {
-    const board = await cupBoard(eventId, { staff: true });
-    const points = board.ok ? board.board.sessions.reduce((n, s) => n + s.matches.length, 0) + board.board.tally.outside : 0;
-    if (cupTargetFor(target, points) === 0) {
-      return {
-        ok: false,
-        error: `Points to win must be more than half of the ${cupPoints(points)} points in play: ${cupPoints(pointsToWinCup(0, points))} or more — or leave it empty for more than half.`,
-      };
-    }
+    const board = await cupBoard(eventId);
+    const refused = board.ok ? cupTargetRefusal(target, cupPointsInPlay(board.board.tally), board.board.totalKnown) : null;
+    if (refused) return { ok: false, error: refused };
   }
   holderGroupId = String(holderGroupId ?? "").trim();
   // Narrowed to one of THIS event's team flights, in the query itself.

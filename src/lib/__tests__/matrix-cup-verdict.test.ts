@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cupResultOf, cupTally, cupTargetFor, cupVerdict, pointsToWin, type CupMatchInput, type CupSide, type CupVerdict } from "../domain/cup";
+import { cupResultOf, cupTally, cupTargetFor, cupTargetRefusal, cupVerdict, pointsToWin, type CupMatchInput, type CupSide, type CupVerdict } from "../domain/cup";
 import type { HoleResult } from "../domain/types";
 
 /**
@@ -121,31 +121,74 @@ describe("matrix: pointsToWin, odd and even totals", () => {
 });
 
 /**
- * THE TARGET THE ORGANIZER TYPES (`cupTargetFor`, and `setCupSettings`, which refuses with the same rule). It stands
- * only when it is more than half of every point in play; at or below half both teams can reach it. By hand, in half
- * points: a typed target of t points stands on p points exactly when 2t halves is more than p halves' worth, i.e. the
- * other team, left with p - t, has less than t.
+ * THE TARGET THE ORGANIZER TYPES (`cupTargetFor`, and `setCupSettings`, which refuses with the same rule). A typed
+ * target MEANS "more than half", fixed early (the Golf Pro's ruling, 8 Dec 2026). By hand, in half points:
+ *   - at or below half it never stands: the other team, left with p - t, could have t too;
+ *   - before every lineup is out (`totalKnown` false) any figure above half of the points so far stands: the organizer
+ *     may know the planned total;
+ *   - once every lineup is out it stands only as THE more-than-half figure, the smallest t the other team cannot equal.
  */
-describe("matrix: a typed target stands only above half the points", () => {
-  it("28 points: 14 is refused and 14½ stands; 29 points: 14½ is refused and 15 stands", () => {
-    expect([cupTargetFor(14, 28), cupTargetFor(14.5, 28)]).toEqual([0, 14.5]);
-    expect([cupTargetFor(14.5, 29), cupTargetFor(15, 29)]).toEqual([0, 15]);
+describe("matrix: a typed target stands only as more than half", () => {
+  it("28 points: 14 is refused, 14½ stands, 15 stands only before every lineup is out; 29 points: 15 and nothing else", () => {
+    expect([cupTargetFor(14, 28, true), cupTargetFor(14.5, 28, true), cupTargetFor(15, 28, true)]).toEqual([0, 14.5, 0]);
+    expect([cupTargetFor(14, 28, false), cupTargetFor(14.5, 28, false), cupTargetFor(15, 28, false)]).toEqual([0, 14.5, 15]);
+    expect([cupTargetFor(14.5, 29, true), cupTargetFor(15, 29, true), cupTargetFor(15.5, 29, true)]).toEqual([0, 15, 0]);
     // Nothing lined up yet: any target stands (there is no half to be under). 0 is "more than half", never a target.
-    expect([cupTargetFor(14.5, 0), cupTargetFor(0, 28)]).toEqual([14.5, 0]);
+    expect([cupTargetFor(14.5, 0, false), cupTargetFor(14.5, 0, true), cupTargetFor(0, 28, true)]).toEqual([14.5, 14.5, 0]);
   });
 
-  it("every typed half point against every total up to 40: stands exactly when the other team is left with less", () => {
+  it("every typed half point against every total up to 40, both before and after every lineup is out", () => {
     for (let halves = 1; halves <= 80; halves += 1) {
       const points = halves / 2;
       for (let t2 = 1; t2 <= 90; t2 += 1) {
         const typed = t2 / 2;
-        const otherKeeps = points - typed;
-        expect(cupTargetFor(typed, points), `${typed} of ${points}`).toBe(otherKeeps < typed ? typed : 0);
+        const otherCouldHaveIt = points - typed >= typed;
+        expect(cupTargetFor(typed, points, false), `${typed} of ${points}, lineups still to come`).toBe(otherCouldHaveIt ? 0 : typed);
+        expect(cupTargetFor(typed, points, true), `${typed} of ${points}, every lineup out`).toBe(typed === targetByHand(points) ? typed : 0);
       }
-      // The smallest that stands is the default, and the default always stands (empty box: always valid).
-      expect(cupTargetFor(pointsToWin(0, points), points)).toBe(targetByHand(points));
-      expect(cupTargetFor(targetByHand(points) - 0.5, points)).toBe(0);
+      // The default always stands (empty box: always valid), and half a point under it never does.
+      for (const known of [false, true]) {
+        expect(cupTargetFor(pointsToWin(0, points), points, known)).toBe(targetByHand(points));
+        expect(cupTargetFor(targetByHand(points) - 0.5, points, known)).toBe(0);
+      }
     }
+  });
+
+  it("the save's words name the figure that stands", () => {
+    expect(cupTargetRefusal(15, 28, true)).toBe("Points to win for 28 points is 14½, more than half. Type 14½, or leave it empty.");
+    expect(cupTargetRefusal(14, 28, true)).toBe("Points to win for 28 points is 14½, more than half. Type 14½, or leave it empty.");
+    expect(cupTargetRefusal(14.5, 28, true)).toBeNull();
+    expect(cupTargetRefusal(0, 28, true)).toBeNull();
+    // Before every lineup is out: above half of the points so far (8, so 4½ at least).
+    expect(cupTargetRefusal(4, 8, false)).toBe("Points to win must be more than half of the 8 points lined up so far: 4½ at least. Or leave it empty.");
+    expect(cupTargetRefusal(14.5, 8, false)).toBeNull();
+  });
+});
+
+/**
+ * A TYPED TARGET ABOVE HALF (the Golf Pro's ruling, 8 Dec 2026). Once every point is played the side with MORE points
+ * wins; a holder keeps the cup only on LEVEL points, never while behind. Worked by hand on 28 points: 14½–13½ with
+ * nothing left is more than half for A, so A has won, whoever holds it; 14–14 is level, the holder's or shared.
+ * Before the last lineup a typed 15 is "more than half, fixed early": A on 15 has won (15 is more than half of 28).
+ */
+describe("matrix: a typed target above half gives way to more than half", () => {
+  it("typed 15 of 28, every point played, 14½–13½, no holder: won by A, never 'Halved 14½–13½'", () => {
+    const t = cupAt(28, 0, 14.5, 13.5, 0);
+    const verdict = cupVerdict(t, 15, null);
+    expect(verdict).toEqual({ kind: "won", by: "A" });
+    const result = cupResultOf({ teams: TEAMS, tally: t, verdict, holder: null });
+    expect([result.outcome, result.champion, result.scoreLine]).toEqual(["won", "A", "zz Oaks 14½–13½"]);
+  });
+  it("the same with B holding: won by A, not retained by a holder who is behind", () => {
+    expect(cupVerdict(cupAt(28, 0, 14.5, 13.5, 0), 15, "B")).toEqual({ kind: "won", by: "A" });
+  });
+  it("typed 15 of 28, 14–14: retained by the holder B; with no holder, tied", () => {
+    expect(cupVerdict(cupAt(28, 0, 14, 14, 0), 15, "B")).toEqual({ kind: "retained", by: "B" });
+    expect(cupVerdict(cupAt(28, 0, 14, 14, 0), 15, null)).toEqual({ kind: "tied" });
+  });
+  it("typed 15 before the last lineup is out: A reaching 15 has won", () => {
+    // Twenty matches lined up (the last eight not yet): A 15, B 3, two still out.
+    expect(cupVerdict(cupAt(20, 0, 15, 3, 2), 15, null, false)).toEqual({ kind: "won", by: "A" });
   });
 });
 
@@ -329,6 +372,14 @@ describe("matrix: the cup's named boundaries, by hand", () => {
             t = cupAt(12, 1, a, b, left);
           } catch {
             continue; // a score these cards cannot make (the outside point is A's)
+          }
+          // Every point played: more points wins, whoever holds it; a holder keeps it only on level points (the Golf Pro).
+          if (left === 0) {
+            for (const holder of ["A", "B", null] as const) {
+              const end = cupVerdict(t, typed, holder);
+              const byHandEnd = a > b ? { kind: "won", by: "A" } : b > a ? { kind: "won", by: "B" } : holder ? { kind: "retained", by: holder } : { kind: "tied" };
+              expect(end, `${a}-${b} final, typed ${typed}, holder ${holder ?? "none"}`).toEqual(byHandEnd);
+            }
           }
           const v = cupVerdict(t, typed, null);
           if (v.kind !== "open") continue;

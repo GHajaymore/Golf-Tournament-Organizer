@@ -220,36 +220,50 @@ describe("the score", () => {
   });
 
   /**
-   * POINTS TO WIN MUST BE MORE THAN HALF (the target finding, after #1601). By hand: four singles and two four-balls
-   * lined up (drafts count: they are what the sessions hold) and one point outside the matches is 7 points, 14 halves;
-   * more than half is 8 halves, 4 points. 3½ is half: both teams can reach it. Refused in words naming 4; 4 and the empty
-   * box are saved. And a cup that already holds 3½ (saved before the rule) still renders, decided at 4, never "needs 0".
+   * POINTS TO WIN IS MORE THAN HALF (the target finding after #1601, and the Golf Pro's ruling of 8 Dec 2026). The save
+   * and the board ask ONE function (`cupTargetFor`) with ONE count: the ANNOUNCED board's points in play and whether every
+   * lineup is out. Drafts count for neither. By hand:
+   *   Singles (4) announced, four-balls (2) a draft, one point outside: 5 points so far, lineups still to come. Above half
+   *   of 5 is 3 at least: 2½ refused; 3 saved (drafts counted, it would be 7 points and 3 refused); 10 saved (the
+   *   organizer may know the planned total).
+   *   Four-balls announced: 7 points, every lineup out. More than half is 4, and only 4: the stored 10 gives way (the
+   *   board decides at 4), 10, 3½ and 4½ are refused naming 4, 4 and the empty box are saved.
+   *   A cup holding 3½ (saved before the rule): Europe 3½–½ with the four-balls and the outside point to come is open at
+   *   4, Europe need ½, USA 3½ — never "needs 0".
    */
-  it("refuses points to win at or below half the points in play, naming the smallest that stands", async () => {
+  it("points to win is more than half of the announced points: the save and the board count the same thing", async () => {
     const f = await seed();
     for (let i = 0; i < 4; i += 1) await addCupMatch(f.singles, [f.e[i]], [f.u[i]]);
     await addCupMatch(f.fourball, [f.e[0], f.e[1]], [f.u[0], f.u[1]]);
     await addCupMatch(f.fourball, [f.e[2], f.e[3]], [f.u[2], f.u[3]]);
     expect(await addCupPoint(`${TAG} team net total`, 1)).toEqual({ ok: true });
+    await announce(f.singles);
     await openCorrectionOn(prisma, f.eventId, "rounds");
-    const before = await prisma.event.findUniqueOrThrow({ where: { id: f.eventId }, select: { cupPointsToWin: true } });
+    const stored = async () => (await prisma.event.findUniqueOrThrow({ where: { id: f.eventId }, select: { cupPointsToWin: true } })).cupPointsToWin;
 
-    const half = await setCupSettings(3.5, "");
-    expect(half).toEqual({
+    expect(await setCupSettings(2.5, "")).toEqual({
       ok: false,
-      error: "Points to win must be more than half of the 7 points in play: 4 or more — or leave it empty for more than half.",
+      error: "Points to win must be more than half of the 5 points lined up so far: 3 at least. Or leave it empty.",
     });
-    expect((await prisma.event.findUniqueOrThrow({ where: { id: f.eventId }, select: { cupPointsToWin: true } })).cupPointsToWin).toBe(before.cupPointsToWin);
+    expect(await stored()).toBe(0);
+    expect(await setCupSettings(3, "")).toEqual({ ok: true });
+    expect(await setCupSettings(10, "")).toEqual({ ok: true });
+    expect(await stored()).toBe(10);
+
+    await announce(f.fourball);
+    expect((await board(f.eventId)).target, "the stored 10 gives way to more than half").toBe(4);
+    const refusal = { ok: false, error: "Points to win for 7 points is 4, more than half. Type 4, or leave it empty." };
+    expect(await setCupSettings(10, "")).toEqual(refusal);
+    expect(await setCupSettings(3.5, "")).toEqual(refusal);
+    expect(await setCupSettings(4.5, "")).toEqual(refusal);
+    expect(await stored()).toBe(10);
     expect(await setCupSettings(4, "")).toEqual({ ok: true });
     expect(await setCupSettings(0, "")).toEqual({ ok: true });
 
-    // A cup saved with 3½ before the rule: Europe win three singles and halve the fourth (3½–½), the four-balls and the
-    // outside point still to come. Under 3½ Europe "needed 0" without having won; decided at 4 they need ½, USA 3½.
     await prisma.event.update({ where: { id: f.eventId }, data: { cupPointsToWin: 3.5 } });
     const ms = await prisma.match.findMany({ where: { stageId: f.singles }, orderBy: { round: "asc" } });
     for (const m of ms.slice(0, 3)) await prisma.match.update({ where: { id: m.id }, data: { holes: holes("AAAA" + "H".repeat(11)) } });
     await prisma.match.update({ where: { id: ms[3].id }, data: { holes: holes("H".repeat(18)) } });
-    await announce(f.singles, f.fourball);
     const b = await board(f.eventId);
     expect([b.tally.a, b.tally.b]).toEqual([3.5, 0.5]);
     expect(b.target).toBe(4);

@@ -200,19 +200,42 @@ export function pointsToWin(target: number, totalMatches: number): number {
 }
 
 /**
- * THE TYPED TARGET THAT STANDS: the target the organizer typed when it is more
- * than half of every point in play, and 0 ("more than half", `pointsToWin`)
- * when it is not.
+ * THE TYPED TARGET THAT STANDS — the ONE rule `cupVerdict`, `cupBoard`, the
+ * refusal in `setCupSettings` and the note under the settings all read, so they
+ * cannot disagree. A typed target MEANS "more than half", fixed early (the Golf
+ * Pro's ruling, 8 Dec 2026): it is typed so the cup can be won before the last
+ * lineup is out, never as a stricter win condition. So it stands only:
  *
- * A target at or below half is one both teams can reach: 14 of 28 is 14–14,
- * and the board printed "needs 0" for a team that had not won. `setCupSettings`
- * refuses one, but a cup can still come to hold one — saved before this rule,
- * or a point outside the matches added after it was typed (14½ stood for 28;
- * with a 29th point it is half) — so the board never reads the typed figure
- * past this. Before any point exists every positive target stands.
+ *   - above half of the points in play (`points`: announced matches and every
+ *     point outside them). At or below half both teams can reach it: 14 of 28 is
+ *     14–14, and the board printed "needs 0" for a team that had not won;
+ *   - and, once every session is lined up and announced (`totalKnown`), only as
+ *     the more-than-half figure itself. Above it (15 of 28) a side ahead with
+ *     nothing left to play neither won nor tied, and the board printed "Halved
+ *     14½–13½", or kept the cup for a holder who was behind.
+ *
+ * Before `totalKnown` any figure above half of the points lined up so far
+ * stands: the organizer may know the planned total and the app does not yet.
+ * 0 when it does not stand: the cup is decided on "more than half"
+ * (`pointsToWin`). A cup can still hold such a figure — saved before this rule,
+ * or a point outside the matches added after it — and is decided the same way.
  */
-export function cupTargetFor(typed: number, points: number): number {
-  return typed > 0 && typed > points / 2 ? typed : 0;
+export function cupTargetFor(typed: number, points: number, totalKnown: boolean): number {
+  if (!(typed > 0) || typed <= points / 2) return 0;
+  if (totalKnown && points > 0 && typed > pointsToWin(0, points)) return 0;
+  return typed;
+}
+
+/**
+ * The refusal `setCupSettings` says when `cupTargetFor` would not stand a typed
+ * figure, or null when it would (or nothing was typed). Plain words, naming the
+ * figure that does stand.
+ */
+export function cupTargetRefusal(typed: number, points: number, totalKnown: boolean): string | null {
+  if (!(typed > 0) || cupTargetFor(typed, points, totalKnown) > 0) return null;
+  const half = cupPoints(pointsToWin(0, points));
+  if (totalKnown) return `Points to win for ${cupPoints(points)} points is ${half}, more than half. Type ${half}, or leave it empty.`;
+  return `Points to win must be more than half of the ${cupPoints(points)} points lined up so far: ${half} at least. Or leave it empty.`;
 }
 
 export type CupVerdict =
@@ -247,14 +270,19 @@ export type CupVerdict =
  * outside point making 29) is not read at all: `cupTargetFor` hands the cup
  * back to "more than half" (15 of 29), so no team is told it "needs 0" without
  * having won. A team at the target still wins only once the other cannot draw
- * level with it, which a target over half the points always passes, so a Ryder
- * Cup's 14½ of 28 wins the moment it is reached, as before.
+ * level with it, which a target over half the points always passes, so 14½ of
+ * 28 wins the moment it is reached, as before.
+ *
+ * ONCE EVERY POINT IS PLAYED THE SIDE WITH MORE POINTS WINS; level, the holder
+ * keeps it or it is shared. A holder retains only on level points, never while
+ * behind: with the target the more-than-half figure, a side ahead at the end
+ * has reached it.
  */
 export function cupVerdict(t: CupTally, typedTarget: number, holder: CupSide | null, totalKnown = true): CupVerdict {
   // On every point there is — the matches and any points outside them.
   const points = cupPointsInPlay(t);
-  // A typed target at or below half is not a target (`cupTargetFor`): "more than half" decides instead.
-  const target = cupTargetFor(typedTarget, points);
+  // A typed target that does not stand (`cupTargetFor`) is not a target: "more than half" decides instead.
+  const target = cupTargetFor(typedTarget, points, totalKnown);
   if (target <= 0 && !totalKnown) return { kind: "open", needA: null, needB: null };
   const win = pointsToWin(target, points);
   const left = points - cupPointsDecided(t);
