@@ -21,7 +21,7 @@ import { MoneyModeLine } from "@/components/MoneyModeLine";
 import { SettleHalf } from "@/components/money/SettleHalf";
 import { settleHalfFor } from "@/lib/services/money-settle";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
-import { playedOnceRoundIsOver, sidePotResults } from "@/lib/services/expenses";
+import { contestFinalityFor, playedOnceRoundIsOver, sidePotResults } from "@/lib/services/expenses";
 import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
@@ -129,6 +129,9 @@ export default async function PrizesPage({
   // Once the round is over, an opt-out pot holds only those who played it —
   // the reading the settle-up charges by. See `playedOnceRoundIsOver`.
   const playedOnceOver = await playedOnceRoundIsOver(session.eventId, [...contests, ...sideGames]);
+  // Whether each contest's money is final (R13): the reader the ledger pays by, so the card's line under a named
+  // winner ("Leading" or the amount) cannot disagree with the settle-up.
+  const contestIsFinal = await contestFinalityFor(session.eventId);
   // What each card-settled pot paid, once final — see `sidePotResults`.
   const potResults = week ? await sidePotResults(session.eventId, week.id) : new Map<string, never[]>();
 
@@ -379,6 +382,7 @@ export default async function PrizesPage({
             // otherwise, so a weekly contest needs no ticking and a player
             // entered later joins by himself.
             const m = potMembership(modeOf(c.entryMode), fieldIds, c.entrants, stakeholderIds, playedOnceOver(c.stageId));
+            const winnerIds = c.entrants.filter((e) => e.won).map((e) => e.playerId);
             return {
               id: c.id,
               kind: c.kind,
@@ -389,8 +393,9 @@ export default async function PrizesPage({
               sponsorUrl: c.sponsorUrl,
               entryMode: modeOf(c.entryMode),
               entrantIds: m.entrants,
-              winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId),
+              winnerIds,
               potCents: potCents(c.buyInCents, m.entrants.length),
+              final: contestIsFinal({ stageId: c.stageId, winnerIds }),
               pending: m.pending.map((playerId) => ({
                 playerId,
                 name: nameOf(playerId),

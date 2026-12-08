@@ -27,6 +27,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
+import { contestWinnerLine } from "@/lib/domain/money-layout";
 
 /**
  * The derived pots, in the order a club would read them. Nassau is last and
@@ -84,6 +85,12 @@ export interface ContestView {
   entrantIds: string[];
   winnerIds: string[];
   potCents: number;
+  /**
+   * Whether its money is final (R13): `contestFinalityFor(eventId)`, the reader
+   * the ledger pays by. Until then a named winner is only Leading, and the line
+   * under the winners names no amount (`contestWinnerLine`).
+   */
+  final: boolean;
   /** Players who put their own name down and have not paid in yet. */
   pending: Array<{ playerId: string; name: string }>;
   /** opt-in | opt-out — who is in the pot by default. */
@@ -838,11 +845,9 @@ export function ContestsClient({
                 )}
               </div>
               <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                {won.size === 0
-                  ? "Still open — nobody is charged or paid until it's won."
-                  : won.size === 1
-                    ? `${money(c.potCents)} to the winner.`
-                    : `${money(c.potCents)} split ${won.size} ways.`}
+                {/* FINAL ONLY (R13): the same reader the ledger pays by decides
+                    whether an amount shows beside a named winner. */}
+                {contestWinnerLine({ final: c.final, eventWide: !stageId, winnerCount: won.size, pot: money(c.potCents) })}
               </p>
             </div>
 

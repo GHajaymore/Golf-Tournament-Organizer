@@ -199,7 +199,8 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await part(b, /^Winner/).getByRole("button", { name: me.name, exact: true }).click();
     await expect.poll(winners, { timeout: 20_000, message: "the winner was not recorded" }).toEqual([meId]);
     b = await bet();
-    await expect(b, "the organizer is not told what the winner takes").toContainText("$30.00 to the winner.");
+    await expect(b, "the organizer's card does not say the named winner is only leading (R13)").toContainText("Leading — no amount is won until you close this round.");
+    await expect(b, "the organizer's card shows what a leader on an open round takes (R13)").not.toContainText("to the winner");
     mine = await line();
     await expect(mine, "the player's screen does not say who is leading (R13)").toContainText(`Leading: ${me.name}`);
     await expect(mine, "a leader on an open round is shown as the winner (R13)").not.toContainText("won by");
@@ -217,6 +218,8 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await part(b, /^Winner/).getByRole("button", { name: me.name, exact: true }).click();
     await expect.poll(winners, { timeout: 20_000, message: "the winner was not recorded on the closed round" }).toEqual([meId]);
     b = await bet();
+    await expect(b, "the organizer is not told what the winner takes once the round is closed").toContainText("$30.00 to the winner.");
+    await expect(b, "the organizer's card still says Leading on a closed round").not.toContainText("Leading");
     mine = await line();
     await expect(mine, "the player's screen does not name the winner once the round is closed").toContainText(`won by ${me.name}`);
     expect(await standing(phone), "winning a pot of 30 I put 10 into did not leave me 20 better off").toBe(atClose + 2 * STAKE);

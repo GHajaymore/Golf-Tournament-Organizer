@@ -6333,7 +6333,7 @@ describe("side bets", () => {
     const html = await bets({
       contests: [{
         id: "c1", kind: "closest-pin", name: "zz-Closest to the pin", hole: 7, buyInCents: 500,
-        entrantIds: [], winnerIds: [], potCents: 0, pending: [], entryMode: "opt-in", excluded: [],
+        entrantIds: [], winnerIds: [], potCents: 0, final: false, pending: [], entryMode: "opt-in", excluded: [],
       }],
     });
     // The mode IN FORCE is stated visibly, as it was before.
