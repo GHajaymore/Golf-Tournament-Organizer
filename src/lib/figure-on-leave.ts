@@ -105,6 +105,23 @@ export function refusedDrafts(
   return out;
 }
 
+/** No shares box on the form; one value, so the screen's render never sees a fresh `[]`. */
+const NO_SHARE_BOXES: readonly string[] = Object.freeze([]);
+
+/**
+ * WHICH OF A BILL'S SHARES BOXES ARE ON THE FORM (MoneyClient): one per person on the line, and only while the
+ * line has two or more people and is split by shares. With one person left there is nothing to divide, so the
+ * Split choice and every box go, though the mode stays "shares" underneath.
+ *
+ * The screen draws its shares words from this answer and Save settles exactly this answer. They were two
+ * different tests (the render asked for two or more people, Save asked only for the mode), so a box emptied
+ * and then left alone on the line by Pick was hidden and still judged: Save refused with no words on the
+ * screen (QA gate 2 on #1558). One answer for both makes that unrepresentable.
+ */
+export function sharesBoxesOnForm(onLine: readonly string[], splitMode: string): readonly string[] {
+  return onLine.length > 1 && splitMode === "shares" ? onLine : NO_SHARE_BOXES;
+}
+
 /**
  * WHAT EACH FORM'S NUMBER BOX TAKES, in one place, so the screen, its words and its test agree. Each was a
  * box bound to a NUMBER with a fallback for a box that held none, and so refilled itself when cleared

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { FORM_NUMBER_BOXES, figureWhileTyping, formBoxProblem, readFigure, refusedDrafts, type FigureRule } from "@/lib/figure-on-leave";
+import { FORM_NUMBER_BOXES, figureWhileTyping, formBoxProblem, readFigure, refusedDrafts, sharesBoxesOnForm, type FigureRule } from "@/lib/figure-on-leave";
 import { MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
+import { readSource } from "./source";
 
 /**
  * A FORM'S NUMBER BOX, SAVED BY A BUTTON (follow-up to #1544, F2): what is typed stays as typed.
@@ -117,6 +118,36 @@ describe("what a form's button refuses for (QA gate on #1558, NO-GO 2)", () => {
       ana: "The share for Ana Okafor is empty. Type a whole number from 0 to 99.",
       ben: "The share for Ben Adeyemi takes a whole number from 0 to 99.",
     });
+  });
+
+  it("THE DEFECT (gate 2): Pick leaves Ana alone after her box was emptied — no Split, no box, so Save is not refused in silence", () => {
+    const drafts = { ana: { text: "", bad: false } };
+    expect(sharesBoxesOnForm(["ana"], "shares"), "a line of one draws no shares box").toEqual([]);
+    expect(refusedDrafts(drafts, sharesFor, rule, sharesBoxesOnForm(["ana"], "shares"))).toEqual({});
+  });
+
+  it("two or more on a line split by shares: every box is drawn, and an emptied one is judged in its player's words", () => {
+    const drafts = { ana: { text: "", bad: false }, ben: { text: "2", bad: false } };
+    expect(sharesBoxesOnForm(["ana", "ben"], "shares")).toEqual(["ana", "ben"]);
+    expect(refusedDrafts(drafts, sharesFor, rule, sharesBoxesOnForm(["ana", "ben"], "shares"))).toEqual({
+      ana: "The share for Ana Okafor is empty. Type a whole number from 0 to 99.",
+    });
+  });
+
+  it("a line split evenly, by exact amounts or by percent draws no shares box, so a shares draft left behind holds nothing back", () => {
+    const drafts = { ana: { text: "", bad: false } };
+    for (const mode of ["evenly", "exact", "percent"]) {
+      expect(sharesBoxesOnForm(["ana", "ben"], mode), mode).toEqual([]);
+      expect(refusedDrafts(drafts, sharesFor, rule, sharesBoxesOnForm(["ana", "ben"], mode)), mode).toEqual({});
+    }
+  });
+
+  it("the money screen draws its shares words from that one answer and its Save settles exactly that answer", () => {
+    const src = readSource("src/components/MoneyClient.tsx");
+    expect(src, "the boxes on the form are not worked out by sharesBoxesOnForm").toMatch(/const shareBoxesDrawn = sharesBoxesOnForm\(shareIds, splitMode\)/);
+    expect(src, "Save settles something other than the boxes drawn").toMatch(/shareBoxes\.settle\(shareBoxesDrawn\)/);
+    expect(src, "Save settles a second list of boxes").not.toMatch(/shareBoxes\.settle\((?!shareBoxesDrawn\))/);
+    expect(src, "the shares words are drawn from something other than the boxes on the form").toMatch(/shareBoxesDrawn\.map\(\(id\) => <NumberProblem/);
   });
 
   it("with no line named, every box is on the form (one box alone: the interval, the places, the rounds)", () => {

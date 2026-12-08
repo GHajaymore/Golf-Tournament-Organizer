@@ -275,3 +275,90 @@ test("a bill split by shares: my cleared box retyped as 3 stores 3, a player tak
     await prisma.expense.deleteMany({ where: { eventId: data.eventId, description: SHARES_BILL } });
   }
 });
+
+/**
+ * PICK LEAVES ONE PERSON: A HIDDEN SHARES BOX NEVER HOLDS SAVE BACK (QA gate 2 on #1558).
+ *
+ * With one person on a line there is nothing to divide, so the Split choice and every shares box go; the mode
+ * stays "shares" underneath. Save used to judge that person's box anyway, and a box emptied just before was
+ * refused with no words on the screen: the press did nothing. Now, as the member who paid:
+ *
+ *   by shares, Pick, everybody off but me and one other  → two boxes
+ *   my own box emptied and left                          → said under it
+ *   the other taken off                                   → the Split choice, my box and its words go
+ *   Save expense                                          → saved: the line is me alone, at the 1 share my box held
+ *
+ * Worked here, not by the app: I paid all of it and owe all of it, so what I am owed does not move. The field is
+ * read from the screen and the rows. The bill carries the spec's mark and is deleted in a `finally`. Memory: the
+ * `page` fixture, one page.
+ */
+test("Pick leaves one person: my emptied shares box, hidden with the split, does not hold Save back", async ({ page }, testInfo) => {
+  test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size");
+  test.setTimeout(180_000);
+  const SOLO_BILL = `${MARK}: my own range balls, by shares`;
+  const errors: string[] = [];
+  watchPageErrors(page, errors);
+  await sweep();
+  try {
+    const before = await standing(page);
+    await page.getByRole("button", { name: "Add an expense" }).click();
+    const form = page.locator("section", { has: page.getByLabel("What was it for?") }).last();
+    await form.getByLabel("What was it for?").fill(SOLO_BILL);
+    await form.getByLabel("Amount", { exact: true }).fill("12.00");
+    const me = await form.getByLabel("Who paid").inputValue();
+    const myName = (await prisma.player.findUniqueOrThrow({ where: { id: me }, select: { name: true } })).name;
+
+    await form.getByText("By shares", { exact: true }).click();
+    await expect(form.getByRole("radio", { name: "By shares" })).toBeChecked();
+    const boxes = form.getByRole("spinbutton", { name: /^Shares for / });
+    await expect(boxes.first(), "the shares boxes are not drawn").toBeVisible();
+    const names: string[] = [];
+    for (let i = 0; i < (await boxes.count()); i++) names.push(((await boxes.nth(i).getAttribute("aria-label")) ?? "").replace(/^Shares for /, ""));
+    expect(new Set(names).size, "two people on the line share a name").toBe(names.length);
+    expect(names, "I am not on my own bill's line").toContain(myName);
+    const other = names.find((n) => n !== myName);
+    expect(other, "the fixture's line needs somebody besides me").toBeTruthy();
+
+    const mine = form.getByLabel(`Shares for ${myName}`, { exact: true });
+    const words = form.locator('p[role="alert"]').filter({ hasText: `The share for ${myName} is empty.` });
+
+    await test.step("Pick: everybody off but me and one other, and my own box emptied and left says so", async () => {
+      await form.getByText("Pick", { exact: true }).click();
+      await expect(form.getByRole("radio", { name: "Pick" })).toBeChecked();
+      for (const n of names.filter((n) => n !== myName && n !== other)) {
+        const chip = form.getByRole("button", { name: n, exact: true });
+        await chip.click();
+        await expect(chip, `${n} is still on the line`).toHaveAttribute("aria-pressed", "false");
+      }
+      await expect(boxes, "two people on the line, two shares boxes").toHaveCount(2);
+      await mine.fill("");
+      await mine.press("Tab");
+      await expect(words, "my emptied shares box said nothing").toHaveText(`The share for ${myName} is empty. Type a whole number from 0 to 99.`);
+    });
+
+    await test.step("the other taken off: the Split choice, my box and its words all go", async () => {
+      const chip = form.getByRole("button", { name: other!, exact: true });
+      await chip.click();
+      await expect(chip, `${other} is still on the line`).toHaveAttribute("aria-pressed", "false");
+      await expect(form.getByRole("radio", { name: "By shares" }), "a line of one still offers a split").toHaveCount(0);
+      await expect(mine).toHaveCount(0);
+      await expect(words).toHaveCount(0);
+    });
+
+    await test.step("Save expense saves: the hidden box holds nothing back", async () => {
+      await form.getByRole("button", { name: "Save expense" }).click();
+      await expect(page.getByRole("button", { name: "Add an expense" }), "Save expense did nothing: a hidden shares box refused it in silence").toBeVisible({ timeout: 20_000 });
+    });
+
+    await test.step("stored as me alone, at the 1 share my box held, and what I am owed does not move", async () => {
+      const stored = await prisma.expense.findFirstOrThrow({ where: { eventId: data.eventId, description: SOLO_BILL }, include: { shares: true } });
+      expect(stored.amountCents).toBe(1200);
+      expect(stored.paidBy).toBe(me);
+      expect(stored.shares.map((s) => ({ playerId: s.playerId, weight: s.weight, amountCents: s.amountCents })), "the line is not me alone at one share").toEqual([{ playerId: me, weight: 1, amountCents: null }]);
+      expect((await standing(page)) - before, "a bill I paid and owe all of moved what I am owed").toBe(0);
+    });
+    expect(errors, "the Money screen threw").toEqual([]);
+  } finally {
+    await prisma.expense.deleteMany({ where: { eventId: data.eventId, description: SOLO_BILL } });
+  }
+});

@@ -22,7 +22,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { NumberProblem, useFormNumbers } from "./FormNumber";
-import { FORM_NUMBER_BOXES } from "@/lib/figure-on-leave";
+import { FORM_NUMBER_BOXES, sharesBoxesOnForm } from "@/lib/figure-on-leave";
 
 /** What a shares box takes; the words name the player (`FORM_NUMBER_BOXES.shares`). */
 const SHARES_RULE = FORM_NUMBER_BOXES.shares("").rule;
@@ -136,6 +136,9 @@ export function MoneyClient({
     if (scope === "pick") return [...picked];
     return view.field.map((p) => p.id);
   }, [scope, groupIds, picked, view.field]);
+
+  /** The shares boxes on the form: drawn from this and settled from this, never from two tests (`sharesBoxesOnForm`). */
+  const shareBoxesDrawn = sharesBoxesOnForm(shareIds, splitMode);
 
   /**
    * Who may appear as a PAYER, which is not the same list as who shares.
@@ -300,8 +303,9 @@ export function MoneyClient({
   const submit = () => {
     setError("");
     // A shares box left empty, or holding what it does not take, saves nothing; its words are under it. Only the
-    // players still on the line are asked: one taken off it after their box was emptied has no box to put right.
-    if (splitMode === "shares" && !shareBoxes.settle(shareIds)) return;
+    // boxes ON THE FORM are asked: one taken off the line, or left alone on it by Pick (no Split, no box), has
+    // nothing to put right, and asking it refused Save with no words on the screen.
+    if (!shareBoxes.settle(shareBoxesDrawn)) return;
     startTransition(async () => {
       const input = {
         description,
@@ -752,8 +756,7 @@ export function MoneyClient({
                 );
               })}
               {/* A shares box left empty or holding what it does not take, said in words that name the player. */}
-              {splitMode === "shares" &&
-                shareIds.map((id) => <NumberProblem key={`share-problem-${id}`} id={`share-problem-${id}`} words={shareBoxes.problem(id)} />)}
+              {shareBoxesDrawn.map((id) => <NumberProblem key={`share-problem-${id}`} id={`share-problem-${id}`} words={shareBoxes.problem(id)} />)}
 
               {/* What is still missing, said as a number rather than as
                   "invalid". Somebody typing four amounts wants to know how
