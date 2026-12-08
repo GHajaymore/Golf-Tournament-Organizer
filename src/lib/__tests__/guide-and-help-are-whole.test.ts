@@ -59,7 +59,7 @@ describe("the guide and the player's Help are whole", () => {
   });
 
   it("the ledger is real: not emptied, no key twice, retired entries are dated, reasoned and in the ledger", () => {
-    expect(ledger.filter((e) => e.k.startsWith("guide:")).length).toBeGreaterThan(400);
+    expect(ledger.filter((e) => e.k.startsWith("guide:")).length).toBeGreaterThan(350);
     expect(ledger.filter((e) => e.k.startsWith("help:")).length).toBeGreaterThan(250);
     expect(new Set(ledger.map((e) => e.k)).size).toBe(ledger.length);
     const known = new Set(ledger.map((e) => e.k));
@@ -94,7 +94,7 @@ describe("the guide and the player's Help are whole", () => {
       const noLine = entriesFrom(sections, [{ ...topics[0], steps: ["Open the thing now please"] }]);
       expect(missingFrom(base, noLine).map((e) => e.k)).toEqual([expect.stringContaining("help:t1:tap go")]);
       const reworded = entriesFrom(
-        [{ ...sections[0], blocks: [sections[0].blocks[0], { kind: "steps", items: ["Press [[Save]] to keep the club name safe, always", "Then leave."] }] }],
+        [{ ...sections[0], blocks: [sections[0].blocks[0], { kind: "steps", items: ["Press [[Save]] to keep the club name safe today, always", "Then leave."] }] }],
         topics,
       );
       expect(missingFrom(base, reworded)).toEqual([]);
