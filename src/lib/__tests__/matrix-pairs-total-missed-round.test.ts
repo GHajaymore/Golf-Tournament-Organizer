@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { pairTotals, pairTotalPlaces, type PairRoundRow, type PairTotal } from "@/lib/domain/pair-totals";
+import { pairRoundStatus, pairTotals, pairTotalPlaces, type PairRoundRow, type PairRoundStatus, type PairTotal } from "@/lib/domain/pair-totals";
 import { aggregateTeamCard } from "@/lib/domain/team";
 import { courseHandicapExact, roundPlayingHandicap } from "@/lib/domain/handicap";
 import { toParOnBasis } from "@/lib/domain/ranked-score";
@@ -97,6 +97,8 @@ const row = (pair: keyof typeof PAIRS, h: Hand, basis: WeekBasis, roundClosed: b
 });
 
 const BASES: WeekBasis[] = ["gross", "net", "stableford"];
+/** Each round eighteen holes, closed or open in order (the argument is REQUIRED since FA3b). */
+const eighteen = (...closed: boolean[]): PairRoundStatus[] => closed.map((c) => ({ closed: c, holes: 18 }));
 const names = (rows: PairTotal[]) => rows.map((r) => r.name);
 const ALDER = PAIRS.alder.name;
 const CEDAR = PAIRS.cedar.name;
@@ -136,7 +138,7 @@ describe("FA3: a pair with no card for a CLOSED round holds no total and no plac
         [row("alder", HAND.alderR2, basis, r2Closed), row("cedar", HAND.cedar, basis, r2Closed), row("elm", HAND.elmR2, basis, r2Closed)],
       ],
       basis,
-      [true, r2Closed],
+      eighteen(true, r2Closed),
     );
 
   for (const basis of BASES) {
@@ -192,7 +194,7 @@ describe("FA3 CONTROLS: a round still open waits, and a full set of cards is tod
           [row("alder", HAND.alderR2, basis, false), row("cedar", HAND.cedarR2Thru9, basis, false), row("elm", NO_CARD, basis, false)],
         ],
         basis,
-        [true, false],
+        eighteen(true, false),
       );
       expect(names(rows), basis).toEqual([ELM, ALDER, CEDAR]);
       expect(rows.map((r) => r.ranked), basis).toEqual([true, true, true]);
@@ -213,23 +215,25 @@ describe("FA3 CONTROLS: a round still open waits, and a full set of cards is tod
         [row("alder", HAND.alderR1, basis, true), row("cedar", HAND.cedar, basis, true), row("elm", HAND.elmR1, basis, true)],
         [row("alder", HAND.alderR2, basis, true), row("cedar", HAND.cedar, basis, true), row("elm", HAND.elmR2, basis, true)],
       ];
-      const closed = pairTotals(rounds, basis, [true, true]);
+      const closed = pairTotals(rounds, basis, eighteen(true, true));
       expect(names(closed), basis).toEqual(expected[basis]);
       expect(pairTotalPlaces(closed, basis), basis).toEqual([1, 2, 3]);
-      expect(pairTotals(rounds, basis, [false, false]), basis).toEqual(closed);
+      expect(pairTotals(rounds, basis, eighteen(false, false)), basis).toEqual(closed);
     }
   });
 
   it("a closed flag for every round is required to match the rounds", () => {
-    expect(() => pairTotals([[], []], "net", [true])).toThrow(/2 rounds but 1 closed/);
+    expect(() => pairTotals([[], []], "net", eighteen(true))).toThrow(/2 rounds but 1 closed/);
   });
 });
 
 describe("FA3: the event's totals pass the closed rounds (one rule, one place)", () => {
-  it("eventPairTotals hands pairTotals each round's closedAt", () => {
+  it("eventPairTotals hands pairTotals each round's closedAt (through `pairRoundStatus`, FA3b)", () => {
     expect(readSource("src/lib/services/pair-totals.ts")).toMatch(
-      /pairTotals\(\s*perRound,\s*basis,\s*rounds\.map\(\(r\) => r\.closedAt != null\),?\s*\)/,
+      /pairTotals\(\s*perRound,\s*basis,\s*rounds\.map\(pairRoundStatus\),?\s*\)/,
     );
+    expect(pairRoundStatus({ closedAt: new Date(0), holes: 18 }).closed).toBe(true);
+    expect(pairRoundStatus({ closedAt: null, holes: 18 }).closed).toBe(false);
   });
 
   it("the totals table and the final report place on the one numbering, which reads `ranked`", () => {

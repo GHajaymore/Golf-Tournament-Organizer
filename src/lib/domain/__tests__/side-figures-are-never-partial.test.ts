@@ -1,7 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { sideFiguresWords, sideGrossCell } from "../side-figures-words";
-import { pairTotals, pairTotalPlaces, type PairRoundRow } from "../pair-totals";
+import { pairTotals, pairTotalPlaces, type PairRoundRow, type PairRoundStatus } from "../pair-totals";
 import { rankedFigureKnown } from "../week-basis";
+
+// What each round owes a pair's total (REQUIRED since FA3b): an eighteen-hole round, closed or still open.
+const CLOSED: PairRoundStatus = { closed: true, holes: 18 };
+const OPEN: PairRoundStatus = { closed: false, holes: 18 };
 
 /**
  * THE READERS THAT PRINT A SIDE'S FIGURES ASK WHAT THE CARD COULD WORK (P44-B1b, re-gate R1-R3).
@@ -45,13 +49,13 @@ describe("R2: a pair's total is never placed on a partial figure", () => {
   const r2 = [row("a", "Ants", 60, -12, { parKnown: false }), row("b", "Bees", 72, 0)];
 
   it("CONTROL: with every figure known the lower total is first", () => {
-    const rows = pairTotals([r1, [row("a", "Ants", 60, -12), row("b", "Bees", 72, 0)]], "net");
+    const rows = pairTotals([r1, [row("a", "Ants", 60, -12), row("b", "Bees", 72, 0)]], "net", [CLOSED, CLOSED]);
     expect(rows.map((r) => r.name)).toEqual(["Ants", "Bees"]);
     expect(pairTotalPlaces(rows, "net")).toEqual([1, 2]);
   });
 
   it("a pair with a round it could not work follows the known pair and holds no place", () => {
-    const rows = pairTotals([r1, r2], "net");
+    const rows = pairTotals([r1, r2], "net", [CLOSED, CLOSED]);
     expect(rows.map((r) => [r.name, r.ranked])).toEqual([["Bees", true], ["Ants", false]]);
     expect(pairTotalPlaces(rows, "net")).toEqual([1, null]);
     expect(rows[1].rounds[1]).toBeNull();
@@ -71,7 +75,7 @@ describe("both rules meet: holes played order the sides that can be worked, a ca
 
   it("the worked sides go by par for the holes played; the unworkable one follows them; the empty one is last", () => {
     const before = round.map((r) => mk(r.name, 0, 0, 0)); // round one not yet played: the total is round two alone
-    const rows = pairTotals([before, round], "net");
+    const rows = pairTotals([before, round], "net", [OPEN, OPEN]);
     expect(rows.map((r) => r.name)).toEqual(["Dogs", "Cats", "Ants", "Fox"]);
     expect(pairTotalPlaces(rows, "net")).toEqual([1, 2, null, null]);
   });

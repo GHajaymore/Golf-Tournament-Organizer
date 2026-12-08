@@ -1,5 +1,7 @@
 import { compareTeamRows, rankedFigureKnown, teamPlaceValue, valueOnBasis, type WeekBasis } from "./week-basis";
 import { placesByValue } from "./flight-places";
+import { returnedRound } from "./stroke-agg";
+import { holesPlayed } from "./handicap";
 
 /**
  * A PAIRS EVENT OVER MORE THAN ONE ROUND IS WON ON THE TOTAL (2026-10-10).
@@ -56,11 +58,31 @@ export interface PairTotal {
   /** The sum of each round's own level figure (a closed round in full, the round in flight by the holes played), so a side furthest through the last round does not lead on raw points (`compareTeamRows`). */
   levelPoints: number;
   /**
-   * Every round with play has a ranked figure that can be trusted (`rankedFigureKnown`), AND the pair has a card for
-   * every CLOSED round. False: the total is a partial sum, so it is placed nowhere, follows the sides that are known,
-   * and a screen shows "—" for it.
+   * Every round with play has a ranked figure that can be trusted (`rankedFigureKnown`), AND the pair RETURNED every
+   * CLOSED round (`returnedRound`): on strokes a score on every hole of it, on Stableford any hole. False: the total is
+   * a partial sum, so it is placed nowhere, follows the sides that are known, and a screen shows "—" for it.
    */
   ranked: boolean;
+}
+
+/**
+ * WHAT A ROUND OWES A PAIR'S TOTAL: one per round, in round order. `closed`: the organizer has CLOSED it
+ * (`Stage.closedAt`), so no more cards are coming. `holes`: how many holes a whole card for it holds, the round's own
+ * length (`holesPlayed`: nine for a nine-hole round, eighteen otherwise). REQUIRED, both: a caller that forgets either
+ * does not compile, so no total can be worked without saying which rounds are over and how long they are.
+ */
+export interface PairRoundStatus {
+  closed: boolean;
+  holes: number;
+}
+
+/**
+ * The one reading of a stored round into what a pair's total asks of it, so the service holds no rule of its own.
+ * The SIDE's card is judged, never one partner's: in four-ball and best ball only one partner need hole out
+ * (Rule 23.2b), so a hole is missing only when the side has no score on it at all.
+ */
+export function pairRoundStatus(round: { closedAt: Date | string | null; holes: number | null }): PairRoundStatus {
+  return { closed: round.closedAt != null, holes: holesPlayed(round.holes) };
 }
 
 const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
@@ -76,17 +98,17 @@ export function pairTotalPlaces(rows: readonly PairTotal[], basis: WeekBasis): (
 }
 
 /**
- * `closed`: one entry per round, in the same order — true where the organizer has CLOSED that round (`Stage.closedAt`),
- * so no more cards are coming for it. Absent reads every round as open (no round is a missed one). The one production
- * caller, `eventPairTotals`, always passes it, and `matrix-pairs-total-missed-round.test.ts` holds it to that.
+ * `status`: one entry per round, in the same order (`PairRoundStatus`, read by `pairRoundStatus`). REQUIRED, with no
+ * default (FA3b, 8 Dec 2026): a default of "every round open" let a caller that forgot it rank every missing and every
+ * short card, silently. The one production caller is `eventPairTotals`.
  */
 export function pairTotals(
   rounds: readonly (readonly PairRoundRow[])[],
   basis: WeekBasis,
-  closed: readonly boolean[] = rounds.map(() => false),
+  status: readonly PairRoundStatus[],
 ): PairTotal[] {
-  if (closed.length !== rounds.length) {
-    throw new Error(`pairTotals: ${rounds.length} rounds but ${closed.length} closed flags`);
+  if (status.length !== rounds.length) {
+    throw new Error(`pairTotals: ${rounds.length} rounds but ${status.length} closed flags`);
   }
   if (rounds.length < 2) return [];
   /**
@@ -97,8 +119,19 @@ export function pairTotals(
    * against the rows that happen to exist. An OPEN round is different: a pair not yet out in it keeps its total and
    * its place, exactly as a player not yet out does. Stroke, net and Stableford alike: a Stableford one-competition
    * total asks every round too (Rule 21.1, as the individual cell records).
+   *
+   * AND A SHORT CARD IN A CLOSED ROUND OF STROKES IS NO RETURN EITHER (FA3b, 8 Dec 2026). A side with a hole on which
+   * it has no score at all has not returned the round: in stroke play the score is the total of every hole (Rule 3.3a)
+   * and each must be holed out (Rule 3.3c; for a four-ball side, Rule 23.2b), and foursomes or a scramble play one ball
+   * under the same rule. A side "level thru 12" of a closed round was ranked on twelve holes against sides of eighteen,
+   * while the individual board, asked the same question, unranks a player in exactly that state. Stableford is
+   * different and keeps its place on the points it holds: a hole with no score is a hole of no points (Rule 21.1). The
+   * one per-round test is the individual board's own, `returnedRound`, so the two boards cannot disagree. An OPEN round
+   * waits: "thru 12" is a card still in play.
    */
-  const closedRounds = closed.filter(Boolean).length;
+  const stableford = basis === "stableford";
+  const returned = (r: PairRoundRow, i: number) =>
+    !status[i].closed || returnedRound(r.played, status[i].holes, { stableford });
   const keyed = rounds.map((rows) => rows.filter((r) => r.memberIds.length > 0));
   const keys = keyed.map((rows) => new Set(rows.map((r) => keyOf(r.memberIds))));
   const first = keys[0];
@@ -110,7 +143,6 @@ export function pairTotals(
   const totals = last.map((side): PairTotal => {
     const key = keyOf(side.memberIds);
     const own = keyed.map((rows) => rows.find((r) => keyOf(r.memberIds) === key)!);
-    const cardsInClosedRounds = own.filter((r, i) => closed[i] && r.played > 0).length;
     return {
       key,
       name: side.name,
@@ -123,7 +155,7 @@ export function pairTotals(
       played: own.reduce((s, r) => s + r.played, 0),
       toPar: own.reduce((s, r) => s + (r.played > 0 ? r.toPar : 0), 0),
       levelPoints: own.reduce((s, r) => s + r.levelPoints, 0),
-      ranked: own.every((r) => r.played === 0 || rankedFigureKnown(basis, r)) && cardsInClosedRounds === closedRounds,
+      ranked: own.every((r, i) => (r.played === 0 || rankedFigureKnown(basis, r)) && returned(r, i)),
     };
   });
   return totals.sort((a, b) => {
