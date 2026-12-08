@@ -46,6 +46,7 @@ const TARGETS = {
   Event: { eventId: false },
   Organization: { eventId: false },
   Thread: { eventId: true },
+  Settlement: { eventId: true },
 } as const;
 type Target = keyof typeof TARGETS;
 
@@ -142,6 +143,14 @@ const NO_FK: Record<string, Rule> = {
   "ExpensePayment.playerId": { kind: "outlives", to: ["Player"], why: LEDGER },
   "Settlement.fromPlayerId": { kind: "outlives", to: ["Player"], why: LEDGER },
   "Settlement.toPlayerId": { kind: "outlives", to: ["Player"], why: LEDGER },
+  // A recorded payment (R1, A056) keeps its two sides as the ledger does, for the same reason.
+  "PaymentRecord.fromPlayerId": { kind: "outlives", to: ["Player"], why: LEDGER },
+  "PaymentRecord.toPlayerId": { kind: "outlives", to: ["Player"], why: LEDGER },
+  "PaymentRecord.settlementId": {
+    kind: "outlives",
+    to: ["Settlement"],
+    why: "services/payment-records.ts: the Settlement row a settled record wrote; until the follow-up routes removeSettlement through the writer, that older undo can delete it by its own id, and a correction then refuses",
+  },
   "Player.playWith": {
     kind: "outlives",
     to: ["Player"],

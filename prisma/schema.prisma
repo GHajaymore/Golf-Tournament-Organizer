@@ -1647,6 +1647,9 @@ model Event {
   expenses        Expense[]
   fundLines       TournamentFund[]
   settlements     Settlement[]
+  /// Recorded payments and their history (R1, A056): gone with the tournament.
+  paymentRecords       PaymentRecord[]
+  paymentRecordChanges PaymentRecordChange[]
   contests        Contest[]
   sideGames       SideGame[]
   threads         Thread[]
@@ -3230,6 +3233,92 @@ model Settlement {
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@index([eventId])
+}
+
+/**
+ * A PAYMENT SOMEBODY SAYS WAS MADE, and where it stands (R1, A056; Ajay, 8 Dec 2026:
+ * "Record only"). TourneyHQ records it; it never moves, checks or takes money.
+ *
+ * A record is a CLAIM until the person who got the money says so, which is why
+ * it is not a `Settlement`: every `Settlement` row reduces what is owed the
+ * moment it exists. Only a SETTLED player-to-player record writes one
+ * (`settlementId`), and leaving `settled` deletes it again. The one writer of
+ * both tables is `services/payment-records.ts`; the statuses and who may move
+ * them are `domain/payment-record.ts` (`nextStatus`). Nothing confirms a record
+ * by itself: no clock, cron, webhook or account feed is an actor.
+ *
+ * Never deleted by the app: a status replaces a delete, so the history below
+ * only goes with its tournament. The CHECK `PaymentRecord_parties` (in the
+ * migration only; Prisma cannot say it) holds the parties, the kinds, the
+ * statuses and the methods to the lists in the domain file.
+ */
+model PaymentRecord {
+  id      String @id @default(cuid())
+  eventId String
+
+  /// player | club. A club party has no player id; a player party always has one.
+  fromKind     String @default("player")
+  fromPlayerId String @default("")
+  toKind       String @default("player")
+  toPlayerId   String @default("")
+
+  cents    Int
+  /// The event's, when it was recorded; never taken from a payload.
+  currency String
+  /// cash | bank | card | app | other (`PAYMENT_METHODS`).
+  method   String
+  /// yyyy-mm-dd, the club's day the money changed hands; never after the club's today.
+  paidOn   String
+  note     String @default("")
+  /// Club rows only (R2): entry-fee | prize | refund | other. "" on a player-to-player row.
+  purpose  String @default("")
+
+  /// waiting | settled | not-received | withdrawn | undone | not-paid (`PAYMENT_STATUSES`).
+  status          String
+  /// payer | receiver | staff: which side recorded it, worked out from the session, never the payload.
+  recordedAs      String
+  recordedByEmail String
+  recordedByName  String    @default("")
+  settledAt       DateTime?
+  settledByEmail  String    @default("")
+  settledByName   String    @default("")
+  /// The `Settlement` row while this is a settled player-to-player record; "" otherwise.
+  settlementId    String    @default("")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event   Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  changes PaymentRecordChange[]
+
+  @@index([eventId, status])
+  @@index([eventId, fromPlayerId])
+  @@index([eventId, toPlayerId])
+}
+
+/**
+ * Every change to a `PaymentRecord`, one row each, written in the same
+ * transaction as the change: who did what, the status before and after, and
+ * the amount, method, day and note before and after (JSON). Never edited.
+ */
+model PaymentRecordChange {
+  id         String   @id @default(cuid())
+  eventId    String
+  recordId   String
+  act        String
+  fromStatus String
+  toStatus   String
+  byEmail    String
+  byName     String   @default("")
+  before     String   @default("")
+  after      String   @default("")
+  createdAt  DateTime @default(now())
+
+  event  Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  record PaymentRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+  @@index([recordId, createdAt])
 }
 
 /**

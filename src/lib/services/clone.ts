@@ -319,6 +319,9 @@ export const CLONE_IGNORED_RELATIONS = [
   // friends rather than out of a pot.
   "expenses",
   "settlements",
+  // Payments somebody recorded, and their history (R1, A056): what changed hands at THAT event.
+  "paymentRecords",
+  "paymentRecordChanges",
   /**
    * What was sent to a handicapping association, for rounds this copy has not
    * played.

@@ -60,6 +60,10 @@ const UNREACHED: Record<string, string> = {
     "Flights that have fielded a side. The league screens ask `flightsIn` instead, which is the right question before the first nomination — see its comment.",
   "tournament.ts:expectedRrTotal":
     "How many matches a full round robin should have. The draw checks its own arithmetic now.",
+
+  // ── Built ahead of its door, on purpose ──
+  "payment-records.ts:applyPaymentAct":
+    "R1 of the record-only money design (8 Dec 2026): the one writer of recorded payments, its migration and its audit tests land first, in new files, so they do not wait on money PR 3. Its actions (recordSettlement reshaped, paymentGotIt, paymentNotReceived, changePayment, resolvePayment) arrive with the screen in the stacked follow-up, which removes this entry.",
   // `tournament-facts.ts:tournamentFactsFor` came off in the state machine's
   // PR 3: the dashboard, Tournament details, Rounds & formats and every
   // console screen's context bar call it through `tournamentStatusFor`.
