@@ -13,9 +13,12 @@ import { liveBoard } from "@/lib/services/live-board";
 import { loadEventState } from "@/lib/services/tournament";
 import { roundOutcomesFor } from "@/lib/services/tournament-result";
 import { reportStandings } from "@/lib/services/event-report";
+import { weekViewFor } from "@/lib/services/week-view";
+import { teamStandings } from "@/lib/services/teams";
 
 /**
- * THE ROUND'S NAMED WINNER IS THE BOARD'S WINNER (probe FC1, the Golf Product Lead's row 1, 8 Dec 2026).
+ * THE ROUND'S NAMED WINNER IS THE BOARD'S WINNER (probe FC1, the Golf Product Lead's row 1, 8 Dec 2026;
+ * fixed on the Golf Pro's five rulings of the same day).
  *
  * Two readers name who won a stroke round:
  *
@@ -23,29 +26,22 @@ import { reportStandings } from "@/lib/services/event-report";
  *                    countback (last 9, 6, 3, 1 on the round's basis; a net round by FRACTIONS of the
  *                    playing handicap, Committee Procedures 5A(6)), then shared
  *   the round line   `roundOutcomesFor` (services/tournament-result.ts): the "what happened" sentence
- *                    and the final report's each-round table and best round. It names EVERY complete
- *                    card on the best figure, "Tied: A and B", and asks no countback
+ *                    and the final report's each-round table and best round
  *
- * The round line's own header says it "must name the round winner the board names". On a ONE-round
- * event the round is the event, so where the countback separates two level cards the board prints one
- * winner and the round line prints two. Each cell below asserts two things, separately so that the
- * second can be an `it.fails` without hiding a broken fixture:
+ * The round line named EVERY complete card on the best figure, "Tied: A and B", and asked no countback, so
+ * a one-round event printed two winners under a board that printed one. The rulings it now follows:
  *
- *   1. the board places who the Rules place (worked here on paper, by the route below, not the code's);
- *   2. the names the round line gives as the winner are exactly the players the board places 1st.
+ *   1. A round that is a competition in its own right (a one-round event, a league week, a round not added
+ *      to another) names exactly the players the board places 1st after the countback.
+ *   2. A LEG of a multi-round medal shares a level score: it awards nothing, so nothing is counted back.
+ *   3. A tie the countback cannot break is shared, never settled by name, entry or list order.
+ *   4. Net with par strokes: the countback's fraction is of the handicap played off, par strokes included.
+ *      Modified Stableford counts back on its own points table.
+ *   5. Who MAY win (#1467: WD/DQ never, a short card only in standard Stableford, a card out = no winner)
+ *      is asked FIRST; the countback chooses among those who may.
  *
- * Where (2) does not hold today it is `it.fails`, with the ruling beside it: that is FC1, REPORTED, not
- * fixed here (`services/tournament-result.ts` is held by draft #1467). When the fix lands those cells
- * go red as "expected to fail" and become plain `it`.
- *
- * THE TIE RULES. The app has ONE rule for a stroke round's places: the countback, and a tie it cannot
- * break is shared (T1, T1). A play-off exists only for the LAST PLACE AT A CUT (`Stage.cutTies`) and as
- * the committee's champion on the honours board (`HonoursEntry`), neither of which places a round, so
- * there is no "play-off" cell: there is no play-off setting for the board to follow.
- *
- * A ROUND INSIDE A 36-HOLE MEDAL (cell (e)): the product position, pending the Golf Pro's ruling, is that
- * a round with no prize of its own SHARES ("Tied"), and only a one-round event follows the board. That is
- * what the round line does today; asserted so a change to it is a decision, not an accident.
+ * Each cell asserts the board places who the Rules place (worked here on paper, by the route below, not the
+ * code's) separately from the round line naming exactly the board's 1st, so a broken fixture cannot hide.
  *
  * The working, every cell: a card of eighteen 4s (par 72), stroke index 1..18 in hole order, no rating
  * (a Course Handicap IS the index), allowance 100%. A nine is the front nine, its index halved.
@@ -58,21 +54,31 @@ const TAG = "zz-fc1-round-winner";
 const PARS = new Array(18).fill(4);
 const SI = Array.from({ length: 18 }, (_, i) => i + 1);
 
-/** Fours on every hole of the round, with the holes named (1-based) changed. */
-const card = (holes: 9 | 18, changed: Record<number, number> = {}) =>
-  Array.from({ length: holes }, (_, i) => changed[i + 1] ?? 4);
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const last = (xs: number[], n: number) => sum(xs.slice(xs.length - n));
+type Hole = number | null;
+/** Fours on every hole of the round, with the holes named (1-based) changed; null is a hole left blank. */
+const card = (holes: 9 | 18, changed: Record<number, Hole> = {}): Hole[] =>
+  Array.from({ length: holes }, (_, i) => (i + 1 in changed ? changed[i + 1] : 4));
+const sum = (xs: Hole[]) => xs.reduce<number>((a, b) => a + (b ?? 0), 0);
+const last = (xs: Hole[], n: number) => sum(xs.slice(xs.length - n));
+const fives = (holes: number[]) => Object.fromEntries(holes.map((h) => [h, 5]));
+const blanks = (holes: number[]) => Object.fromEntries(holes.map((h) => [h, null]));
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-type Player = { who: string; index: number; cards: number[][]; tee?: "white" | "gold" };
+type Player = { who: string; index: number; cards: Hole[][]; tee?: "white" | "gold"; status?: string };
 type Cell = {
   key: string;
   holes: 9 | 18;
-  format: "Stroke Play" | "Stableford";
+  format: "Stroke Play" | "Stableford" | "Modified Stableford";
   basis: "gross" | "net";
   field: Player[];
-  /** On a course with rated tees (the par-strokes cell) rather than the event's own card. */
+  /** On a course with rated tees (the par-strokes cells) rather than the event's own card. */
   rated?: boolean;
+  /** "completed" unless said: a live event's round is unofficial until it is closed. */
+  status?: "live" | "completed";
+  /** The committee has closed every round. */
+  closed?: boolean;
+  /** `Event.standingsOver`: "" (never asked), "competition" or "season". */
+  standingsOver?: string;
 };
 
 const built = new Map<string, { eventId: string; stageIds: string[]; idOf: Record<string, string> }>();
@@ -86,28 +92,34 @@ async function cleanup() {
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
 }
 
-async function build(cell: Cell) {
-  const rounds = cell.field[0].cards.length;
+async function makeEvent(key: string, o: { rated?: boolean; status?: string; standingsOver?: string }) {
   const event = await prisma.event.create({
     data: {
       organizationId: orgId,
-      name: `${TAG} ${cell.key}`,
-      status: "completed",
+      name: `${TAG} ${key}`,
+      status: o.status ?? "completed",
       shape: "single",
       format: "stroke",
       dates: "",
-      course: cell.rated ? `${TAG} links` : "Home",
+      course: o.rated ? `${TAG} links` : "Home",
       city: "",
       address: "",
       regDeadline: "",
-      shareToken: `${TAG}-${cell.key}-${process.pid}-${Date.now()}`,
+      shareToken: `${TAG}-${key}-${process.pid}-${Date.now()}`,
       leaderboardVisibility: "public",
       customPars: JSON.stringify(PARS),
       customStrokeIndex: JSON.stringify(SI),
-      ...(cell.rated ? { courseId, defaultTeeId: tee.white, teePolicy: "own" } : {}),
+      standingsOver: o.standingsOver ?? "",
+      ...(o.rated ? { courseId, defaultTeeId: tee.white, teePolicy: "own" } : {}),
     },
   });
-  if (cell.rated) await prisma.eventCourse.create({ data: { eventId: event.id, courseId } });
+  if (o.rated) await prisma.eventCourse.create({ data: { eventId: event.id, courseId } });
+  return event;
+}
+
+async function build(cell: Cell) {
+  const rounds = cell.field[0].cards.length;
+  const event = await makeEvent(cell.key, cell);
   const stageIds: string[] = [];
   for (let r = 0; r < rounds; r += 1) {
     stageIds.push(
@@ -123,6 +135,7 @@ async function build(cell: Cell) {
             handicapAllowance: 100,
             holes: cell.holes,
             ...(cell.holes === 9 ? { nine: "front" } : {}),
+            ...(cell.closed ? { closedAt: new Date() } : {}),
           },
         })
       ).id,
@@ -137,7 +150,7 @@ async function build(cell: Cell) {
           name: `${TAG} ${p.who}`,
           email: `${TAG}.${cell.key}.${p.who}@example.invalid`.toLowerCase(),
           seed: i + 1,
-          status: "confirmed",
+          status: p.status ?? "confirmed",
           handicap: p.index,
           ...(p.tee ? { teeId: tee[p.tee] } : {}),
         },
@@ -159,11 +172,15 @@ async function boardFirst(key: string): Promise<string[]> {
   return reportStandings(board).rows.filter((r) => r.ranked && r.rank === 1).map((r) => r.name).sort();
 }
 
-/** The names the round line gives as that round's winner. */
-async function roundWinners(key: string, round = 0): Promise<string[]> {
+async function outcomeOf(key: string, round = 0) {
   const state = await loadEventState(built.get(key)!.eventId);
   if (!state) throw new Error(`${key}: the event did not load`);
-  const outcome = (await roundOutcomesFor(state))[round]?.outcome;
+  return (await roundOutcomesFor(state))[round]?.outcome;
+}
+
+/** The names the round line gives as that round's winner. */
+async function roundWinners(key: string, round = 0): Promise<string[]> {
+  const outcome = await outcomeOf(key, round);
   if (!outcome || (outcome.kind !== "stroke" && outcome.kind !== "team")) {
     throw new Error(`${key}: round ${round + 1} has no winner line (${outcome?.kind})`);
   }
@@ -224,7 +241,6 @@ const GROSS_LAST6: Cell = {
  * Last nine less half the playing handicap: Ann 41 - 5.5 = 35.5, Bea 43 - 6.5 = 36.5. Ann.
  * (Hole by hole the two are level on the last nine, 39 and 39: the method is the one that decides.)
  */
-const fives = (holes: number[]) => Object.fromEntries(holes.map((h) => [h, 5]));
 const NET_LAST9: Cell = {
   key: "net-18-last9",
   holes: 18,
@@ -310,8 +326,114 @@ const PAR_STROKES: Cell = {
   basis: "net",
   rated: true,
   field: [
-    { who: "Ann", index: 11.4, tee: "white", cards: [card(18, fives([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]))] },
-    { who: "Bea", index: 12.6, tee: "gold", cards: [card(18, fives([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))] },
+    { who: "Ann", index: 11.4, tee: "white", cards: [card(18, fives(range(1, 10)))] },
+    { who: "Bea", index: 12.6, tee: "gold", cards: [card(18, fives(range(1, 12)))] },
+  ],
+};
+
+/**
+ * (Golf Pro case 6) PAR STROKES, LEVEL AND SEPARATED. The same tees and handicaps: Ann off 11, Bea off
+ * 13 + 1 = 14. Ann 82 (fives at 1-6 and 10-13: 42 + 40), net 71. Bea 85 (fives at 1-8 and 10-14: 44 +
+ * 41), net 71. Last nine less half the handicap PLAYED OFF: Ann 40 - 5.5 = 34.5; Bea 41 - 7 = 34. Bea.
+ * The wrong route, half of 13: Bea 41 - 6.5 = 34.5, level, and the last six (Ann 25 - 11/3 = 21.33, Bea
+ * 26 - 13/3 = 21.67) would give it to Ann.
+ */
+const PAR_STROKES_LEVEL: Cell = {
+  key: "net-18-par-strokes-level",
+  holes: 18,
+  format: "Stroke Play",
+  basis: "net",
+  rated: true,
+  field: [
+    { who: "Ann", index: 11.4, tee: "white", cards: [card(18, fives([...range(1, 6), ...range(10, 13)]))] },
+    { who: "Bea", index: 12.6, tee: "gold", cards: [card(18, fives([...range(1, 8), ...range(10, 14)]))] },
+  ],
+};
+
+/**
+ * (Golf Pro case 7) MODIFIED STABLEFORD, LEVEL AND SEPARATED ON ITS OWN TABLE. Both scratch. Eagle +5,
+ * birdie +2, par 0, bogey -1, double or worse -3. Ann: 2 at the 10th (+5), 6 at the 11th (-3), 5 at the
+ * 12th (-1): +1, the last nine +1. Bea: 3 at the 1st (+2), 5 at the 2nd (-1): +1, the last nine 0. Ann.
+ * On the STANDARD table Ann is 35 (last nine 4 + 0 + 1 + 12 = 17) and Bea 36 (18 + 18): Bea outright.
+ */
+const MODIFIED: Cell = {
+  key: "modified-18",
+  holes: 18,
+  format: "Modified Stableford",
+  basis: "net",
+  field: [
+    { who: "Bea", index: 0, cards: [card(18, { 1: 3, 2: 5 })] },
+    { who: "Ann", index: 0, cards: [card(18, { 10: 2, 11: 6, 12: 5 })] },
+  ],
+};
+
+/**
+ * (Golf Pro case 8, strokes) WHO MAY WIN, THEN THE COUNTBACK. A closed stroke round: Wes WITHDRAWN on 69,
+ * Kit's fourteen-hole card (birdies at 1 and 2, blank 15-18: 54 strokes), and Ann and Bea level on 72 with
+ * Ann ahead on the last nine (35 to 36). Wes is no contender, Kit's card is no score (Rule 3.3c): Ann alone.
+ */
+const ELIGIBLE_STROKES: Cell = {
+  key: "eligible-strokes",
+  holes: 18,
+  format: "Stroke Play",
+  basis: "gross",
+  closed: true,
+  field: [
+    { who: "Wes", index: 0, status: "withdrawn", cards: [card(18, { 1: 3, 2: 3, 3: 3 })] },
+    { who: "Kit", index: 0, cards: [card(18, { 1: 3, 2: 3, ...blanks(range(15, 18)) })] },
+    { who: "Bea", index: 0, cards: [card(18)] },
+    { who: "Ann", index: 0, cards: [card(18, { 1: 5, 10: 3 })] },
+  ],
+};
+
+/**
+ * (Golf Pro case 8, Stableford) A SHORT CARD MAY WIN STANDARD STABLEFORD, AND IS COUNTED BACK. Closed. Cy
+ * left the first four holes blank (zero points, Rule 21.1b) and made birdies at 5-12, pars 13-18: 24 + 12
+ * = 36, the last nine 9 + 12 = 21. Dee all pars: 36, the last nine 18. Level on 36: Cy on the last nine.
+ */
+const ELIGIBLE_POINTS: Cell = {
+  key: "eligible-stableford",
+  holes: 18,
+  format: "Stableford",
+  basis: "net",
+  closed: true,
+  field: [
+    { who: "Dee", index: 0, cards: [card(18)] },
+    {
+      who: "Cy",
+      index: 0,
+      cards: [card(18, { ...blanks(range(1, 4)), ...Object.fromEntries(range(5, 12).map((h) => [h, 3])) })],
+    },
+  ],
+};
+
+/**
+ * (Golf Pro case 8, a card out) GROSS_LAST9's level pair, and Cal ten holes in, the round open: nobody has
+ * won it yet, whatever the countback would say.
+ */
+const CARD_OUT: Cell = {
+  key: "card-out",
+  holes: 18,
+  format: "Stroke Play",
+  basis: "gross",
+  status: "live",
+  field: [
+    { who: "Bea", index: 0, cards: [card(18)] },
+    { who: "Ann", index: 0, cards: [card(18, { 1: 5, 10: 3 })] },
+    { who: "Cal", index: 0, cards: [card(18, blanks(range(11, 18)))] },
+  ],
+};
+
+/** (Golf Pro case 10) GROSS_LAST9's level pair, every card in, the round NOT closed: Ann, still unofficial. */
+const UNOFFICIAL: Cell = {
+  key: "unofficial",
+  holes: 18,
+  format: "Stroke Play",
+  basis: "gross",
+  status: "live",
+  field: [
+    { who: "Bea", index: 0, cards: [card(18)] },
+    { who: "Ann", index: 0, cards: [card(18, { 1: 5, 10: 3 })] },
   ],
 };
 
@@ -330,7 +452,123 @@ const TWO_ROUNDS: Cell = {
   ],
 };
 
-const CELLS = [CONTROL, GROSS_LAST9, GROSS_LAST6, NET_LAST9, STABLEFORD_LAST9, GROSS_NINE, NET_NINE, SHARED, PAR_STROKES, TWO_ROUNDS];
+/**
+ * (Golf Pro case 5) A SEASON: the Committee said each round stands alone (`standingsOver` "season"). Week 1
+ * is GROSS_LAST9's level pair (Ann on the last nine); week 2 both all fours. Week 1 is a competition of its
+ * own however the season adds the weeks up: Ann alone, as the week sheet places her.
+ */
+const SEASON: Cell = {
+  key: "season-weeks",
+  holes: 18,
+  format: "Stroke Play",
+  basis: "gross",
+  standingsOver: "season",
+  field: [
+    { who: "Bea", index: 0, cards: [card(18), card(18)] },
+    { who: "Ann", index: 0, cards: [card(18, { 1: 5, 10: 3 }), card(18)] },
+  ],
+};
+
+/**
+ * (Golf Pro case 9, checks the BOARD) TWO PLAYERS LEVEL ON 144 OVER 36 HOLES.
+ *
+ * LOWER: Ann 74 (fives at 1, 2) then 70 (threes at 1, 2: 34 + 36); Bea 70 then 74 (fives at 1, 2: 38 + 36).
+ * Ann has the lower last round. Both last rounds read 36, 24, 12, 4 over the last 9, 6, 3, 1.
+ *
+ * INVERTED: Ann 74 then 70 (threes at 1-3, a five at the 10th: 33 + 37); Bea 70 then 74 (fives at 1-3, a
+ * three at the 10th: 39 + 35). Ann has the lower last round, Bea the lower last nine of it.
+ *
+ * The Golf Pro's ruling 2 (Committee Procedures 5A(6) as the Golf Pro reads it): a multi-round total is
+ * counted back on the LAST ROUND'S SCORE first, then that round's last 9, 6, 3, 1. Ann both times.
+ */
+const LEVEL_144_LOWER: Cell = {
+  key: "gross-36-level-lower-r2",
+  holes: 18,
+  format: "Stroke Play",
+  basis: "gross",
+  field: [
+    { who: "Bea", index: 0, cards: [card(18, { 1: 3, 2: 3 }), card(18, { 1: 5, 2: 5 })] },
+    { who: "Ann", index: 0, cards: [card(18, { 1: 5, 2: 5 }), card(18, { 1: 3, 2: 3 })] },
+  ],
+};
+const LEVEL_144_INVERTED: Cell = {
+  key: "gross-36-level-inverted",
+  holes: 18,
+  format: "Stroke Play",
+  basis: "gross",
+  field: [
+    { who: "Bea", index: 0, cards: [card(18, { 1: 3, 2: 3 }), card(18, { 1: 5, 2: 5, 3: 5, 10: 3 })] },
+    { who: "Ann", index: 0, cards: [card(18, { 1: 5, 2: 5 }), card(18, { 1: 3, 2: 3, 3: 3, 10: 5 })] },
+  ],
+};
+
+const CELLS = [
+  CONTROL,
+  GROSS_LAST9,
+  GROSS_LAST6,
+  NET_LAST9,
+  STABLEFORD_LAST9,
+  GROSS_NINE,
+  NET_NINE,
+  SHARED,
+  PAR_STROKES,
+  PAR_STROKES_LEVEL,
+  MODIFIED,
+  ELIGIBLE_STROKES,
+  ELIGIBLE_POINTS,
+  CARD_OUT,
+  UNOFFICIAL,
+  TWO_ROUNDS,
+  SEASON,
+  LEVEL_144_LOWER,
+  LEVEL_144_INVERTED,
+];
+
+/**
+ * A SCRAMBLE (one ball per side), gross, one round: Side A's card is GROSS_LAST9's Ann (a 5 at the 1st, a 3
+ * at the 10th), Side B's all fours. Level on 72; Side A on the last nine, 35 to 36.
+ */
+const SCRAMBLE = { key: "scramble-gross", eventId: "", stageId: "" };
+
+async function buildScramble() {
+  const event = await makeEvent(SCRAMBLE.key, {});
+  const stage = await prisma.stage.create({
+    data: {
+      eventId: event.id,
+      position: 0,
+      description: "Round 1",
+      type: "Stroke Play Round",
+      format: "Scramble",
+      scoringBasis: "gross",
+      holes: 18,
+    },
+  });
+  const sides: Array<{ side: string; members: string[]; strokes: Hole[] }> = [
+    { side: "B", members: ["Cal", "Dot"], strokes: card(18) },
+    { side: "A", members: ["Ann", "Bea"], strokes: card(18, { 1: 5, 10: 3 }) },
+  ];
+  for (const [s, { side, members, strokes }] of sides.entries()) {
+    const team = await prisma.team.create({ data: { eventId: event.id, name: `${TAG} side ${side}`, seed: s + 1 } });
+    for (const [i, who] of members.entries()) {
+      const p = await prisma.player.create({
+        data: {
+          eventId: event.id,
+          name: `${TAG} ${who}`,
+          email: `${TAG}.${SCRAMBLE.key}.${who}@example.invalid`.toLowerCase(),
+          seed: s * 2 + i + 1,
+          status: "confirmed",
+          handicap: 0,
+        },
+      });
+      await prisma.teamMember.create({ data: { teamId: team.id, playerId: p.id, position: i } });
+    }
+    await prisma.teamScorecard.create({
+      data: { eventId: event.id, stageId: stage.id, teamId: team.id, strokes: JSON.stringify(strokes) },
+    });
+  }
+  SCRAMBLE.eventId = event.id;
+  SCRAMBLE.stageId = stage.id;
+}
 
 beforeAll(async () => {
   await cleanup();
@@ -363,7 +601,8 @@ beforeAll(async () => {
     })
   ).id;
   for (const cell of CELLS) await build(cell);
-});
+  await buildScramble();
+}, 120_000);
 
 afterAll(async () => {
   try {
@@ -384,6 +623,15 @@ describe("the fixture's own facts, worked on paper", () => {
     expect(totals(GROSS_NINE)).toEqual([36, 36]);
     expect(totals(NET_NINE)).toEqual([44, 42]);
     expect(totals(PAR_STROKES)).toEqual([82, 84]);
+    expect(totals(PAR_STROKES_LEVEL)).toEqual([82, 85]);
+    expect(PAR_STROKES_LEVEL.field.map((p) => last(p.cards[0], 9))).toEqual([40, 41]);
+    expect(totals(ELIGIBLE_STROKES)).toEqual([69, 54, 72, 72]);
+    expect(totals(LEVEL_144_LOWER, 0).map((t, i) => t + totals(LEVEL_144_LOWER, 1)[i])).toEqual([144, 144]);
+    expect(totals(LEVEL_144_LOWER, 1)).toEqual([74, 70]);
+    expect(LEVEL_144_LOWER.field.map((p) => last(p.cards[1], 9))).toEqual([36, 36]);
+    expect(totals(LEVEL_144_INVERTED, 0).map((t, i) => t + totals(LEVEL_144_INVERTED, 1)[i])).toEqual([144, 144]);
+    expect(totals(LEVEL_144_INVERTED, 1)).toEqual([74, 70]);
+    expect(LEVEL_144_INVERTED.field.map((p) => last(p.cards[1], 9))).toEqual([35, 37]);
   });
 
   it("each player plays off the handicap worked by hand (index halved for a nine; +1 for the par-73 golds)", async () => {
@@ -394,6 +642,7 @@ describe("the fixture's own facts, worked on paper", () => {
     expect([await hcp(NET_LAST9.key, "Ann"), await hcp(NET_LAST9.key, "Bea")]).toEqual([11, 13]);
     expect([await hcp(NET_NINE.key, "Ann"), await hcp(NET_NINE.key, "Bea")]).toEqual([6, 8]);
     expect([await hcp(PAR_STROKES.key, "Ann"), await hcp(PAR_STROKES.key, "Bea")]).toEqual([11, 14]);
+    expect([await hcp(PAR_STROKES_LEVEL.key, "Ann"), await hcp(PAR_STROKES_LEVEL.key, "Bea")]).toEqual([11, 14]);
   });
 });
 
@@ -404,19 +653,21 @@ describe("(g) CONTROL: a clear winner by two strokes", () => {
   });
 });
 
-describe("a tie the countback cannot break is shared, by both readers", () => {
+describe("RULING 3: a tie the countback cannot break is shared, by both readers", () => {
   it("identical 72s: the board places both 1st", async () => {
     expect(await boardFirst(SHARED.key)).toEqual(named("Ann", "Bea"));
   });
-  it("and the round line names both", async () => {
+  it("and the round line names both, on the same score", async () => {
     expect(await roundWinners(SHARED.key)).toEqual(await boardFirst(SHARED.key));
+    const outcome = await outcomeOf(SHARED.key);
+    expect(outcome?.kind === "stroke" ? outcome.winners.map((w) => w.score) : []).toEqual(["72", "72"]);
   });
 });
 
 /**
- * A ONE-ROUND EVENT, LEVEL ON THE SCORE, SEPARATED BY THE COUNTBACK. The board places Ann 1st alone;
- * the round line must name Ann alone (ruling: a one-round event's round winner IS the event's winner,
- * and an event names one winner where its own tie rule separated them).
+ * A ONE-ROUND EVENT, LEVEL ON THE SCORE, SEPARATED BY THE COUNTBACK. The board places Ann 1st alone; the
+ * round line names Ann alone (Ruling 1: a one-round event's round winner IS the event's winner, and an
+ * event names one winner where its own tie rule separated them).
  */
 const SEPARATED: Array<{ cell: Cell; how: string }> = [
   { cell: GROSS_LAST9, how: "gross 18, last nine 35 to 36" },
@@ -435,29 +686,11 @@ describe("a one-round event separated by countback: the board's winner", () => {
   }
 });
 
-/**
- * FC1, FOUND 8 DEC 2026: all six disagree. The board places Ann 1st alone; `roundOutcomesFor` names
- * "Tied: Ann and Bea", so a one-round event's report and "what happened" line print two winners under a
- * board that prints one. RULING (the GPL's product position, for the Golf Pro): a one-round event's
- * round winner follows the board. `it.fails` until `services/tournament-result.ts` (held by #1467)
- * reads the board's rank; the fix turns these red, and they become plain `it`.
- */
-describe("FC1: the round line names the board's winner", () => {
+/** FC1, found 8 Dec 2026 as six `it.fails` cells (draft #1638); fixed by Ruling 1. */
+describe("RULING 1 (FC1): the round line names the board's winner", () => {
   for (const { cell, how } of SEPARATED) {
-    it.fails(`${how}: the round line names Ann alone, as the board does`, async () => {
+    it(`${how}: the round line names Ann alone, as the board does`, async () => {
       expect(await roundWinners(cell.key)).toEqual(await boardFirst(cell.key));
-    });
-  }
-});
-
-/**
- * FC1 AS IT STANDS, pinned so the `it.fails` above cannot pass for another reason (a reader throwing,
- * a fixture gone): today the round line names BOTH level cards, the countback unasked.
- */
-describe("FC1 as it stands: the round line names every level card", () => {
-  for (const { cell, how } of SEPARATED) {
-    it(`${how}: the round line reads Ann and Bea`, async () => {
-      expect(await roundWinners(cell.key)).toEqual(named("Ann", "Bea"));
     });
   }
 });
@@ -472,26 +705,122 @@ describe("(d) net with strokes for the pars: one figure in every reader", () => 
   });
 
   it("the round line names Bea on the board's figure, 70 net", async () => {
-    const state = (await loadEventState(built.get(PAR_STROKES.key)!.eventId))!;
-    const outcome = (await roundOutcomesFor(state))[0].outcome;
-    expect(outcome.kind).toBe("stroke");
-    if (outcome.kind !== "stroke") return;
+    const outcome = await outcomeOf(PAR_STROKES.key);
+    expect(outcome?.kind).toBe("stroke");
+    if (outcome?.kind !== "stroke") return;
     expect(outcome.winners).toEqual([{ name: `${TAG} Bea`, score: "70" }]);
     expect(outcome.unit).toBe("net");
   });
 });
 
-describe("(e) a round inside a 36-hole medal, which has no prize of its own", () => {
+describe("RULING 4: level on 71 net with par strokes, counted back on the handicap played off (14, not 13)", () => {
+  it("the board's net is 71 for both, and Bea is 1st alone (34 to 34.5 on the last nine)", async () => {
+    const board = (await liveBoard(built.get(PAR_STROKES_LEVEL.key)!.eventId))!;
+    const rows = reportStandings(board).rows;
+    const net = (who: string) => rows.find((r) => r.name === `${TAG} ${who}`)?.net;
+    expect([net("Ann"), net("Bea")]).toEqual([71, 71]);
+    expect(await boardFirst(PAR_STROKES_LEVEL.key)).toEqual(named("Bea"));
+  });
+  it("the round line names Bea alone, as the board does", async () => {
+    expect(await roundWinners(PAR_STROKES_LEVEL.key)).toEqual(named("Bea"));
+  });
+});
+
+describe("RULING 4: Modified Stableford counts back on its own table", () => {
+  it("the board places Ann 1st alone (+1 each, the last nine +1 to 0)", async () => {
+    expect(await boardFirst(MODIFIED.key)).toEqual(named("Ann"));
+  });
+  it("the round line names Ann alone on +1 (the standard table would name Bea)", async () => {
+    const outcome = await outcomeOf(MODIFIED.key);
+    expect(outcome?.kind).toBe("stroke");
+    if (outcome?.kind !== "stroke") return;
+    expect(outcome.winners).toEqual([{ name: `${TAG} Ann`, score: "1" }]);
+  });
+});
+
+describe("RULING 5: who may win is asked first, then the countback", () => {
+  it("strokes, closed: the withdrawn 69 and the fourteen-hole card are passed over; Ann alone on the countback", async () => {
+    expect(await boardFirst(ELIGIBLE_STROKES.key)).toEqual(named("Ann"));
+    expect(await roundWinners(ELIGIBLE_STROKES.key)).toEqual(named("Ann"));
+  });
+  it("standard Stableford, closed: the short card is level on 36 and ahead on the last nine, so Cy alone", async () => {
+    expect(await roundWinners(ELIGIBLE_POINTS.key)).toEqual(named("Cy"));
+    expect(await boardFirst(ELIGIBLE_POINTS.key)).toEqual(named("Cy"));
+  });
+  it("a card still out and the round open: no winner yet, whatever the countback would say", async () => {
+    const outcome = await outcomeOf(CARD_OUT.key);
+    expect(outcome?.kind, JSON.stringify(outcome)).toBe("pending");
+  });
+});
+
+describe("case 10: every card in and the round not closed", () => {
+  it("names the countback's one winner, still unofficial", async () => {
+    const outcome = await outcomeOf(UNOFFICIAL.key);
+    expect(outcome?.kind).toBe("stroke");
+    if (outcome?.kind !== "stroke") return;
+    expect(outcome.winners.map((w) => w.name)).toEqual(named("Ann"));
+    expect(outcome.unofficial).toBe(true);
+  });
+});
+
+describe("RULING 2: a round inside a 36-hole medal is a leg, and a leg shares", () => {
   it("the board places Bea 1st on the 36 holes (142 to 144)", async () => {
     expect(await boardFirst(TWO_ROUNDS.key)).toEqual(named("Bea"));
   });
 
-  it("round 1 (level on 72, Ann ahead on the last nine) reads as shared: both named", async () => {
-    // The product position pending the Golf Pro's ruling: a round with no prize of its own shares.
+  it("round 1 (level on 72, Ann ahead on the last nine) is shared: both named, nobody counted back", async () => {
     expect(await roundWinners(TWO_ROUNDS.key, 0)).toEqual(named("Ann", "Bea"));
   });
 
   it("round 2 names Bea alone, 70", async () => {
     expect(await roundWinners(TWO_ROUNDS.key, 1)).toEqual(named("Bea"));
+  });
+});
+
+describe("case 5: a season's week is a competition of its own", () => {
+  it("week 1 (level on 72, Ann on the last nine): the week sheet places Ann 1st alone", async () => {
+    const b = built.get(SEASON.key)!;
+    const week = await weekViewFor(b.eventId, b.stageIds[0]);
+    expect(week?.results.filter((r) => r.position === 1).map((r) => r.name).sort()).toEqual(named("Ann"));
+  });
+  it("and the round line names Ann alone, as the week sheet does", async () => {
+    expect(await roundWinners(SEASON.key, 0)).toEqual(named("Ann"));
+  });
+});
+
+describe("a round played by sides follows the same rulings against the team board", () => {
+  it("the team board places Side A 1st alone (72 each, the last nine 35 to 36)", async () => {
+    const rows = await teamStandings(SCRAMBLE.eventId, SCRAMBLE.stageId, "Scramble", PARS, SI, "gross");
+    expect(rows.filter((r) => r.place === 1).map((r) => r.name)).toEqual([`${TAG} side A`]);
+  });
+  it("and the round line names Side A alone", async () => {
+    const state = (await loadEventState(SCRAMBLE.eventId))!;
+    const outcome = (await roundOutcomesFor(state))[0].outcome;
+    expect(outcome.kind).toBe("team");
+    if (outcome.kind !== "team") return;
+    expect(outcome.winners.map((w) => w.name)).toEqual([`${TAG} side A`]);
+  });
+});
+
+/**
+ * CASE 9, THE BOARD'S OWN MULTI-ROUND TIE-BREAK (not the round line's), verified 8 Dec 2026: the board
+ * counts a 36-hole tie back over the LAST ROUND'S last 9, 6, 3 and 1 (`cbCard` reads `lastStrokeRound`,
+ * services/tournament.ts) and never compares the last round's own score first. So a lower last round
+ * does not decide a level total. Reported as its own finding (FC1-c), not fixed here: the board is not
+ * this change's. `it.fails` until the board asks the last round's score first; the pins beside each say
+ * what it does today, so the `it.fails` cannot pass for another reason.
+ */
+describe("case 9: a 36-hole total level on 144 (the board, as it stands)", () => {
+  it.fails("LOWER: Ann's lower last round (70 to 74) places her 1st alone", async () => {
+    expect(await boardFirst(LEVEL_144_LOWER.key)).toEqual(named("Ann"));
+  });
+  it("LOWER today: the last round's last 9, 6, 3, 1 are level, so the board shares", async () => {
+    expect(await boardFirst(LEVEL_144_LOWER.key)).toEqual(named("Ann", "Bea"));
+  });
+  it.fails("INVERTED: Ann's lower last round places her 1st alone, whatever its last nine", async () => {
+    expect(await boardFirst(LEVEL_144_INVERTED.key)).toEqual(named("Ann"));
+  });
+  it("INVERTED today: the board places Bea, on the last round's last nine (35 to 37)", async () => {
+    expect(await boardFirst(LEVEL_144_INVERTED.key)).toEqual(named("Bea"));
   });
 });
