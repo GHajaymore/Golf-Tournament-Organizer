@@ -36,6 +36,6 @@
     "src/lib/domain/match-tiebreak.ts": 96.05,
     "src/lib/domain/level-places.ts": 94.83,
     "src/lib/domain/league-order.ts": 92.41,
-    "src/lib/domain/flight-places.ts": 90.77
+    "src/lib/domain/flight-places.ts": 98.15
   }
 }
