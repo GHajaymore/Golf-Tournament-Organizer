@@ -45,12 +45,22 @@ export const MONEY_MODE_LABEL: Record<MoneyMode, string> = {
   split: "Split shared costs",
 };
 
+/**
+ * How the side games are settled where the app keeps no settle-up of shared costs (B210, R6 and S15 of the golf money
+ * design, 8 Dec 2026). The pots are worked out in EVERY mode, so the help for `none` and `float` must not say the players
+ * owe each other nothing, and must not promise that every player is shown every figure (R9: outside Split a player sees
+ * their own). What it does say is the one meaning at launch: the figures are settled afterwards, and money a club or the
+ * organizers took before play pays the winners from that cash. True with the list drawn only in Split, as today, and true
+ * once it is drawn in every mode.
+ */
+const SIDE_GAMES_STILL_SETTLED =
+  "Skins, 2s and side games are still worked out here. If their entry money was collected before play, pay the winners from that cash; if not, the players square up between themselves.";
+
 export const MONEY_MODE_HELP: Record<MoneyMode, string> = {
-  none: "Entry fees and prizes are handled outside the app — the shop, the bar, an envelope. Skins, 2s and side games are still worked out and shown to the players.",
-  float:
-    "Track the entry fees in and the costs out — trophies, prizes, the meal — and see whether the tournament balanced and what is left over. One pot belonging to the tournament; nobody owes anybody.",
+  none: `Entry fees and prizes are handled outside the app — the shop, the bar, an envelope. ${SIDE_GAMES_STILL_SETTLED}`,
+  float: `Track the entry fees in and the costs out — trophies, prizes, the meal — and see whether the tournament balanced and what is left over. The kitty belongs to the tournament, so no player owes another for it. ${SIDE_GAMES_STILL_SETTLED}`,
   split:
-    "For costs somebody fronted and everybody owes a share of: the minibus, the green fees, dinner. Works out who pays whom in the fewest transfers, with the side-game winnings folded in.",
+    "For costs somebody fronted and everybody owes a share of: the minibus, the green fees, dinner. Works out who pays whom in the fewest transfers, with the side-game winnings folded in and settled afterwards, from that list.",
 };
 
 /**

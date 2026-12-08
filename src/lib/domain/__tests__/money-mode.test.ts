@@ -6,7 +6,10 @@ import {
   floatSummary,
   isMoneyMode,
   MONEY_MODES,
+  MONEY_MODE_HELP,
+  MONEY_MODE_LABEL,
 } from "@/lib/domain/money-mode";
+import { GUIDE_STEPS } from "@/lib/guide-steps";
 
 describe("which mode is in force", () => {
   it("changes nothing for an organization that has never been asked", () => {
@@ -141,5 +144,59 @@ describe("the kitty", () => {
     const s = floatSummary([line("in", 33.4), line("out", 11.6)]);
     expect(Number.isInteger(s.inCents)).toBe(true);
     expect(Number.isInteger(s.balanceCents)).toBe(true);
+  });
+});
+
+/**
+ * THE WORDS AN ORGANIZER CHOOSES A MODE BY (B210, PR 0 of golf money, 8 Dec 2026). The skins, the 2s and the side games
+ * are worked out in every mode, so every mode's help says so, and none may tell the organizer that players owe each other
+ * nothing or that every player is shown every figure (outside Split a player is shown their own: the GPL's R9). The two
+ * modes without a settle-up of shared costs say what to do when the entry money was taken before play (R6, the words of
+ * record in S15), and Split says its list is how the side games are settled. The guide's Part 5 copy of the three is held
+ * to the same, so the two cannot drift. The guarantee is pinned, not the sentence: reword freely inside it.
+ */
+describe("what each mode's help promises about the side games", () => {
+  const guideLineFor = (mode: (typeof MONEY_MODES)[number]): string => {
+    const items = GUIDE_STEPS.flatMap((s) => s.blocks).flatMap((b) => (b.kind === "list" || b.kind === "steps" ? b.items : []));
+    const found = items.filter((t) => t.startsWith(`**${MONEY_MODE_LABEL[mode]}**`));
+    expect(found, `the guide has one line for ${mode}`).toHaveLength(1);
+    return found[0];
+  };
+  const textsOf = (mode: (typeof MONEY_MODES)[number]) => [MONEY_MODE_HELP[mode], guideLineFor(mode)];
+
+  it("says in every mode that the side games are still worked out", () => {
+    for (const mode of MONEY_MODES) {
+      for (const text of textsOf(mode)) expect(text, `${mode}: ${text}`).toMatch(/side.game/i);
+    }
+    for (const mode of ["none", "float"] as const) {
+      for (const text of textsOf(mode)) expect(text, `${mode}: ${text}`).toMatch(/still worked out/i);
+    }
+  });
+
+  it("never says nobody owes anybody, that there is no settle-up, or that every player is shown the games", () => {
+    for (const mode of MONEY_MODES) {
+      for (const text of textsOf(mode)) {
+        expect(text, `${mode}: ${text}`).not.toMatch(/nobody owes|no settle-up|shown to the players/i);
+      }
+    }
+  });
+
+  it("says, where there is no shared settle-up, what to do with entry money taken before play", () => {
+    for (const mode of ["none", "float"] as const) {
+      for (const text of textsOf(mode)) {
+        const said = /collected before play, pay the winners from that cash/i.test(text) || /settled as above/i.test(text);
+        expect(said, `${mode}: ${text}`).toBe(true);
+      }
+    }
+  });
+
+  it("says Split's list is how the side games are settled, afterwards", () => {
+    for (const text of textsOf("split")) expect(text).toMatch(/settled afterwards/i);
+  });
+
+  it("calls them side games and never a bet, and never calls a stake paid in", () => {
+    for (const mode of MONEY_MODES) {
+      for (const text of textsOf(mode)) expect(text, `${mode}: ${text}`).not.toMatch(/\bbets?\b|\bbetting\b|paid in/i);
+    }
   });
 });
