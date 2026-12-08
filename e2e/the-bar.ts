@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { seriousAxeFaults, type AxeFault } from "./screen-checks";
+import { overflowing, pageSidewaysPx } from "./overflow";
 
 /**
  * THE DELIGHT BAR'S SHARED BROWSER CHECKS (UX-1, 8 Dec 2026).
@@ -21,7 +22,7 @@ import { seriousAxeFaults, type AxeFault } from "./screen-checks";
  * the measuring is proved on a planted fault by `the-bar-controls.spec.ts`. A spec asserts
  * `expect(verdict, "...").toBeNull()` so the sentence is the failure message.
  *
- * Playwright is imported for TYPES only, so the unit tests can load this file.
+ * Playwright is imported for TYPES only (its `expect` arrives through `overflow.ts`, which a unit test may load), so the unit tests can load this file.
  */
 
 /* ── the figures, as the bar writes them ─────────────────────────────────────────────────────────────────── */
@@ -246,25 +247,10 @@ export async function primariesInFirstScreen(page: Page): Promise<Primaries> {
   });
 }
 
-/** O6. The page's own sideways scroll, and anything past the right edge that no scroller holds. */
+/** O6. The page's own sideways scroll, and anything past the right edge that no scroller holds (the shared `overflowing`). */
 export async function noPageScrollX(page: Page): Promise<Sideways> {
-  return page.evaluate(() => {
-    const vw = document.documentElement.clientWidth;
-    const over = document.documentElement.scrollWidth - vw;
-    const offenders: string[] = [];
-    document.querySelectorAll("body *").forEach((el) => {
-      const cs = getComputedStyle(el);
-      if (cs.display === "none" || cs.visibility === "hidden" || cs.position === "fixed") return;
-      const r = el.getBoundingClientRect();
-      if (!r.width || r.right <= vw + 1) return;
-      for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
-        const ox = getComputedStyle(n).overflowX;
-        if (ox === "auto" || ox === "scroll" || ox === "hidden") return;
-      }
-      offenders.push(`${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? "." + el.className.split(" ")[0] : ""}`);
-    });
-    return { over, offenders };
-  });
+  const past = await overflowing(page);
+  return { over: await pageSidewaysPx(page), offenders: past.map((o) => o.cls || o.text || "?") };
 }
 
 /** F7, step 1: call BEFORE `goto`. Records every layout shift from the first paint of the next page. */
@@ -284,8 +270,8 @@ export async function watchLayoutShift(page: Page): Promise<void> {
 
 /** F7, step 2: after the page has settled. `supported: false` where the browser has no such entries (do not judge it). */
 export async function layoutShift(page: Page): Promise<{ score: number; supported: boolean }> {
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await page.waitForTimeout(500);
+  await page.waitForLoadState("load");
+  await page.waitForTimeout(1000);
   return page.evaluate(() => {
     const w = window as unknown as { __barShifts?: { value: number; hadRecentInput: boolean }[] };
     const supported = typeof PerformanceObserver !== "undefined" && (PerformanceObserver.supportedEntryTypes ?? []).includes("layout-shift");
@@ -306,7 +292,7 @@ export async function animationsUnderReducedMotion(page: Page): Promise<string[]
     names = await page.evaluate(() =>
       document
         .getAnimations()
-        .filter((a) => a.playState === "running" || a.playState === "pending")
+        .filter((a) => a.playState === "running" || a.pending)
         .map((a) => {
           const anim = a as CSSAnimation & CSSTransition;
           const target = (a.effect as KeyframeEffect | null)?.target as Element | null;

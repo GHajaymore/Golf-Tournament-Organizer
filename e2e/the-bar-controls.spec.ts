@@ -36,6 +36,8 @@ async function serve(page: Page, name: string, html: string): Promise<void> {
   await page.locator("h1").waitFor();
 }
 
+test.use({ serviceWorkers: "block" });
+
 test.describe("the bar's checks can fail", () => {
   test("F1: a press that answers at once passes; one that answers late, or never, fails", async ({ page }) => {
     await serve(

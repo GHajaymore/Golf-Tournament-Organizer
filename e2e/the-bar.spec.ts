@@ -112,7 +112,6 @@ test.describe("the player's card, with no signal", () => {
 
   test("a hole entered offline is never called Saved or Sent (F3)", async ({ page, context }) => {
     await page.goto("/me/card");
-    await page.waitForLoadState("networkidle");
     await expect(page.getByText("Hole", { exact: true })).toBeVisible();
 
     const drained = () =>

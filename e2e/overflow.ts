@@ -70,3 +70,11 @@ export async function expectFitsAt320(page: Page, screen: Locator, where: string
     if (before) await page.setViewportSize(before);
   }
 }
+
+/**
+ * How far the PAGE scrolls sideways, in pixels (0 when it does not): the document's width past the window's. The
+ * one place this is read besides `expectFitsAt320` (the delight bar's `noPageScrollX` in `the-bar.ts` calls it).
+ */
+export async function pageSidewaysPx(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
