@@ -1,8 +1,10 @@
 "use client";
 import type { RoundCtx } from "./use-round-ctx";
+import { maximumPerHoleLine } from "@/lib/format-maximum-words";
 
 export function RoundFormatInfo({ ctx }: { ctx: RoundCtx }) {
   const { expanded, formatInfoOpen, activeFormat, description } = ctx;
+  const maximum = activeFormat ? maximumPerHoleLine(activeFormat.name, ctx.stage.type) : null;
   return (
     <>
 {expanded && formatInfoOpen && (
@@ -15,6 +17,8 @@ export function RoundFormatInfo({ ctx }: { ctx: RoundCtx }) {
               <b style={{ color: "var(--color-accent-200)" }}>{activeFormat.name}</b> — {activeFormat.desc}
             </p>
           )}
+          {/* Team stroke play with more than one ball counting: the Maximum Score form (Rule 21.2b). */}
+          {maximum && <p style={{ margin: 0 }}>{maximum}</p>}
         </div>
       )}
     </>
