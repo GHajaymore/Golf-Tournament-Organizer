@@ -152,7 +152,9 @@ export function lowScoreWinners(pot: DerivedPot): string[] {
  */
 export function derivedNets(pot: DerivedPot): Net[] {
   const stake = Math.max(0, Math.round(pot.buyInCents));
-  const entrants = [...new Set(pot.entrantIds.filter(Boolean))];
+  // Player-id order: a birdie pot's odd cent goes by position, and the
+  // position was the order the field came back from the database (F5b).
+  const entrants = [...new Set(pot.entrantIds.filter(Boolean))].sort();
   if (stake === 0 || entrants.length === 0) return [];
 
   const totals = new Map<string, number>();

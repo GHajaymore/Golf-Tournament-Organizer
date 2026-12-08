@@ -115,7 +115,9 @@ export interface Net {
 export function contestNets(contest: Contest): Net[] {
   const stake = Math.max(0, Math.round(contest.buyInCents));
   const entrants = [...new Set(contest.entrantIds.filter(Boolean))];
-  const winners = [...new Set(contest.winnerIds.filter(Boolean))];
+  // Player-id order: a three-way tie's odd cent goes by position, and the
+  // position was the order the entry rows came back from the database (F5b).
+  const winners = [...new Set(contest.winnerIds.filter(Boolean))].sort();
 
   if (stake === 0 || entrants.length === 0 || winners.length === 0) return [];
 
