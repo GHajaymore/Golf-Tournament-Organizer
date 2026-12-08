@@ -103,25 +103,13 @@ async function labelOf(eventId: string, stageId: string): Promise<string> {
 }
 
 /**
- * Write a changed sheet only if the stored one is still `was`, and in the same transaction keep every
- * group's opt-out game with the people who agreed to it (`keepGroupGamesWithTheirPlayers`, A2.5). A
- * refused write keeps nothing, so the games and the sheet never disagree.
+ * Before a Place or a Move writes the sheet: every group's opt-out game the change would move keeps the
+ * people who agreed to it (`keepGroupGamesWithTheirPlayers`, A2.5). Done FIRST, in its own transaction,
+ * so the write stays the guarded `prisma.stage.updateMany` the sweeps read. Benign if the write is then
+ * refused (another desk changed the sheet): the game is written down as exactly the people it has now.
  */
-async function writeSheetKeepingGroupGames(
-  session: { eventId: string; name: string },
-  stageId: string,
-  was: string,
-  next: TeeSheet,
-): Promise<{ count: number }> {
-  const json = JSON.stringify(next);
-  return prisma.$transaction(async (tx) => {
-    const written = await tx.stage.updateMany({
-      where: { id: stageId, eventId: session.eventId, teeSheet: was },
-      data: { teeSheet: json },
-    });
-    if (written.count > 0) await keepGroupGamesWithTheirPlayers(tx, session.eventId, stageId, was, json, session.name);
-    return { count: written.count };
-  });
+async function keepGroupGamesBefore(session: { eventId: string; name: string }, stageId: string, was: string, next: TeeSheet): Promise<void> {
+  await prisma.$transaction((tx) => keepGroupGamesWithTheirPlayers(tx, session.eventId, stageId, was, JSON.stringify(next), session.name));
 }
 
 /** A sheet has at most a field's worth of groups; anything bigger is not one. */
@@ -335,7 +323,11 @@ export async function placeInTeeGroup(
 
   // Only if the stored sheet is still the one read above: two desks placing
   // into the same last place must not both succeed. A group's opt-out game keeps its people (A2.5).
-  const written = await writeSheetKeepingGroupGames(session, stageId, stage.teeSheet, next);
+  await keepGroupGamesBefore(session, stageId, stage.teeSheet, next);
+  const written = await prisma.stage.updateMany({
+    where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
+    data: { teeSheet: JSON.stringify(next) },
+  });
   if (written.count === 0) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
 
   if (stage.teeSheetPublished) {
@@ -457,7 +449,11 @@ export async function moveInTeeSheet(
   const settled = settleSheet(applied.sheet, field, locks, stage.teeSheetPublished);
   const next: TeeSheet = { ...settled.sheet, savedAt: new Date().toISOString() };
 
-  const written = await writeSheetKeepingGroupGames(session, stageId, stage.teeSheet, next);
+  await keepGroupGamesBefore(session, stageId, stage.teeSheet, next);
+  const written = await prisma.stage.updateMany({
+    where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
+    data: { teeSheet: JSON.stringify(next) },
+  });
   if (written.count === 0) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
 
   if (stage.teeSheetPublished) {
