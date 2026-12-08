@@ -899,11 +899,12 @@ describe("a shared cost is changed by role and account, never by a name", () => 
     ).id;
   });
 
-  const input = { description: "ZZ legacy green fees, rewritten", amountCents: 1, paidBy: player.dave };
+  // A function, not a constant: `player.dave` is filled in by the file's beforeAll, after this block is collected.
+  const input = () => ({ description: "ZZ legacy green fees, rewritten", amountCents: 1, paidBy: player.dave });
 
   it("refuses a player who only shares the author's name, to change it or to remove it", async () => {
     await signIn("namesake");
-    expect((await updateExpense(legacyId, input)).ok, "the namesake rewrote the organizer's line").toBe(false);
+    expect((await updateExpense(legacyId, input())).ok, "the namesake rewrote the organizer's line").toBe(false);
     expect((await removeExpense(legacyId)).ok, "the namesake deleted the organizer's line").toBe(false);
     const row = await prisma.expense.findUnique({ where: { id: legacyId }, select: { amountCents: true } });
     expect(row?.amountCents, "the line is gone or rewritten").toBe(8_800);
@@ -918,7 +919,9 @@ describe("a shared cost is changed by role and account, never by a name", () => 
     expect((await removeExpense(own.id!)).ok, "his own line").toBe(true);
     // Staff by role, on the old-style line.
     await signIn("organizer");
-    expect((await updateExpense(legacyId, input)).ok, "staff may change any line").toBe(true);
-    expect((await removeExpense(legacyId)).ok, "staff may remove any line").toBe(true);
+    const changed = await updateExpense(legacyId, input());
+    expect(changed.ok, `staff may change any line: ${changed.error ?? ""}`).toBe(true);
+    const removed = await removeExpense(legacyId);
+    expect(removed.ok, `staff may remove any line: ${removed.error ?? ""}`).toBe(true);
   });
 });
