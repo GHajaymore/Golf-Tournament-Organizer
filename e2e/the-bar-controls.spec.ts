@@ -84,11 +84,11 @@ test.describe("the bar's checks can fail", () => {
     expect(scrollXVerdict(await noPageScrollX(page), "the page")).toMatch(/scrolls sideways/);
     await serve(page, "scroller", doc("", `<div style="overflow-x:auto"><div style="width:3000px;height:20px;background:#ccc">wide</div></div>`));
     expect(scrollXVerdict(await noPageScrollX(page), "the page")).toBeNull();
-    // A drawing that reaches past its own <svg> is clipped by it and is not the page's width; an <svg> itself past the edge is, and is named.
-    await serve(page, "clipped-drawing", doc("", `<svg width="20" height="20"><rect x="3000" width="50" height="10"/></svg>`));
-    expect(scrollXVerdict(await noPageScrollX(page), "the page")).toBeNull();
-    await serve(page, "wide-svg", doc("", `<div style="overflow:hidden"><svg width="3000" height="20"><rect width="3000" height="20"/></svg></div>`));
-    expect(scrollXVerdict(await noPageScrollX(page), "the page")).toMatch(/past the edge: svg/);
+    // An icon whose drawing reaches past the edge is caught, by part and class (inside a clipping box, so the page does not scroll).
+    await serve(page, "icon-past-edge", doc("", `<div style="overflow:hidden"><svg class="icon-x" width="20" height="20"><rect class="part-y" x="3000" width="50" height="10"/></svg></div>`));
+    expect(scrollXVerdict(await noPageScrollX(page), "the page")).toMatch(/past the edge: .*rect\.part-y/);
+    await serve(page, "wide-svg", doc("", `<div style="overflow:hidden"><svg class="icon-w" width="3000" height="20"><rect width="3000" height="20"/></svg></div>`));
+    expect(scrollXVerdict(await noPageScrollX(page), "the page")).toMatch(/svg\.icon-w/);
   });
 
   test("F7: content that arrives late and pushes the page down fails; a still page does not", async ({ page, browserName }) => {
