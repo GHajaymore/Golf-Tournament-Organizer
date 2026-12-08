@@ -890,7 +890,11 @@ export function MoneyClient({
                 <span className="text-muted" style={{ fontSize: 13 }}>
                   {money(c.potCents)} pot · {c.entrants} in ·{" "}
                   {c.decided
-                    ? `won by ${c.winners.join(" & ")}`
+                    ? /* FINAL ONLY (R13, `contestMoneyIsFinal`): a winner named on a round
+                         still open is only leading, so no amount shows beside it. */
+                      c.final
+                      ? `won by ${c.winners.join(" & ")}`
+                      : `Leading: ${c.winners.join(" & ")}`
                     : /* An open pot pays and charges nobody, and saying so is
                          better than showing everyone down their stake for a
                          contest that has not been won. */

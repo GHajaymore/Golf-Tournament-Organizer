@@ -141,7 +141,7 @@ describe("state 1: round 1 has every card in, nobody has closed it, the tourname
     }
   });
 
-  it.fails("FINDING contest-live-8dec: /me/money (Split): nobody is up or down, nothing is handed over, the games figure is 0", async () => {
+  it("FINDING contest-live-8dec: /me/money (Split): nobody is up or down, nothing is handed over, the games figure is 0", async () => {
     const v = await ledgerOf("Ann");
     expect(netBy(v.standing), "a contest nobody has made final moved the standing").toEqual(SQUARE);
     expect(v.transfers, "a handover was worked out for a contest still open").toEqual([]);
@@ -149,7 +149,7 @@ describe("state 1: round 1 has every card in, nobody has closed it, the tourname
     expect(v.netCents).toBe(0);
   });
 
-  it.fails("FINDING contest-live-8dec: /me/money (Split): each contest line's yourCents is 0 (yourCents, expenses.ts)", async () => {
+  it("FINDING contest-live-8dec: /me/money (Split): each contest line's yourCents is 0 (yourCents, expenses.ts)", async () => {
     for (const who of ["Ann", "Bea", "Cat"]) {
       const v = await ledgerOf(who);
       for (const c of v.contests) expect(c.yourCents, `${who}, ${c.name}`).toBe(0);
@@ -162,7 +162,7 @@ describe("state 1: round 1 has every card in, nobody has closed it, the tourname
     expect(v.contests.find((c) => c.id === driveId)?.winners).toEqual([nameOf("Bea")]);
   });
 
-  it.fails("FINDING contest-live-8dec: /me/money round lines: every card in is not \"closed\", so round 1 pays nobody (roundMoneyFor)", async () => {
+  it("FINDING contest-live-8dec: /me/money round lines: every card in is not \"closed\", so round 1 pays nobody (roundMoneyFor)", async () => {
     const r = await roundsOf("Ann");
     expect(r.rounds.length).toBe(2);
     for (const round of r.rounds) {
@@ -173,13 +173,13 @@ describe("state 1: round 1 has every card in, nobody has closed it, the tourname
     expect(r.outingStanding).toEqual([]);
   });
 
-  it.fails("FINDING contest-live-8dec: the organizer's ledger shows nobody up or down and nothing to Mark settled (settleHalfFor)", async () => {
+  it("FINDING contest-live-8dec: the organizer's ledger shows nobody up or down and nothing to Mark settled (settleHalfFor)", async () => {
     const ledger = await organizerLedger();
     expect(netBy(ledger.standing)).toEqual(SQUARE);
     expect(ledger.transfers, "Mark settled would record this as a debt cleared").toEqual([]);
   });
 
-  it.fails("FINDING contest-live-8dec: the report's results so far: On the course names the leader with no amount; no settle-up", async () => {
+  it("FINDING contest-live-8dec: the report's results so far: On the course names the leader with no amount; no settle-up", async () => {
     const r = await staffReport();
     expect(r.completed).toBe(false);
     const pin = onTheCourse(r, "Closest to the pin");
@@ -202,7 +202,7 @@ describe("state 2: both rounds closed, the tournament not yet Completed", () => 
   // event and waits for Completed, however many rounds are closed.
   const PIN_ONLY = { Ann: 3000, Bea: -1000, Cat: -1000, Dan: -1000 };
 
-  it.fails("FINDING contest-live-8dec: /me/money (Split): the pin pays, the event's long drive does not (Ann +$30, the rest -$10)", async () => {
+  it("FINDING contest-live-8dec: /me/money (Split): the pin pays, the event's long drive does not (Ann +$30, the rest -$10)", async () => {
     const v = await ledgerOf("Ann");
     expect(netBy(v.standing)).toEqual(PIN_ONLY);
     expect(paidTo(v.transfers, "Ann")).toBe(3000);
@@ -210,7 +210,7 @@ describe("state 2: both rounds closed, the tournament not yet Completed", () => 
     expect(v.gamesCents).toBe(3000);
   });
 
-  it.fails("FINDING contest-live-8dec: /me/money (Split): Bea's long-drive line reads 0, her pin line -$10", async () => {
+  it("FINDING contest-live-8dec: /me/money (Split): Bea's long-drive line reads 0, her pin line -$10", async () => {
     const v = await ledgerOf("Bea");
     expect(v.contests.find((c) => c.id === pinId)?.yourCents).toBe(-1000);
     expect(v.contests.find((c) => c.id === driveId)?.yourCents, "the outing's contest paid before Completed").toBe(0);
@@ -224,13 +224,13 @@ describe("state 2: both rounds closed, the tournament not yet Completed", () => 
     expect(r.yourTotalCents).toBe(3000);
   });
 
-  it.fails("FINDING contest-live-8dec: the organizer's ledger: the pin only, nothing to Bea", async () => {
+  it("FINDING contest-live-8dec: the organizer's ledger: the pin only, nothing to Bea", async () => {
     const ledger = await organizerLedger();
     expect(netBy(ledger.standing)).toEqual(PIN_ONLY);
     expect(paidTo(ledger.transfers, "Bea")).toBe(0);
   });
 
-  it.fails("FINDING contest-live-8dec: the report: the pin's $40 is printed, the long drive's pot is not, and no line pays Bea", async () => {
+  it("FINDING contest-live-8dec: the report: the pin's $40 is printed, the long drive's pot is not, and no line pays Bea", async () => {
     const r = await staffReport();
     expect(onTheCourse(r, "Closest to the pin")?.detail).toMatch(/40/);
     expect(onTheCourse(r, "Long drive")?.detail, "the outing's pot printed before Completed").not.toMatch(/\d/);
@@ -314,7 +314,7 @@ describe("a casual round: every card in, the round not closed", () => {
     await contest(casualId, casualStage, "closest-pin", "Closest to the pin", 3, 1000, three, three[0]);
   });
 
-  it.fails("FINDING contest-live-8dec: no handover and no amount beside anybody while the round is open", async () => {
+  it("FINDING contest-live-8dec: no handover and no amount beside anybody while the round is open", async () => {
     const cash = await casualMoney(casualId, at("Fay"));
     expect(cash.anyGame).toBe(true);
     expect(cash.handovers, "the round's screen tells Fay to pay a contest the round has not closed").toEqual([]);

@@ -45,8 +45,10 @@
  *                             so it pays the moment it is decided — withholding it
  *                             would hide a settled result.
  *   when-a-winner-is-named    nobody's card records who was nearest the pin: the
- *                             committee names the winner, and the naming is the
- *                             result.
+ *                             committee names the winner. A name is NEEDED but
+ *                             not ENOUGH: until the round is closed (or the
+ *                             tournament Completed) the name is only who is
+ *                             leading. `contestMoneyIsFinal` says when it pays.
  *
  * `gameNets` asks this of every game it settles, and `saveSideGame` offers no
  * kind that is not here, so a game added later has to say which it is.
@@ -76,6 +78,40 @@ export function isSideGameKind(kind: string): kind is SideGameKind {
 /** When this game's amount may be reported, or null for a kind the app does not know (which pays nothing). */
 export function paysWhen(kind: string): WhenItPays | null {
   return isSideGameKind(kind) ? SIDE_GAME_PAYS[kind] : null;
+}
+
+/**
+ * WHETHER A NAMED CONTEST'S MONEY IS FINAL (Golf Pro R13, 8 Dec 2026; finding
+ * contest-live-8dec). The one rule; every sink asks it, through
+ * `contestFinalityFor` in services/expenses.ts.
+ *
+ * A closest to the pin can change until the LAST group has played the hole
+ * (the afternoon wave beats the morning's leader), and the committee can
+ * still change a name it ticked. So a ticked winner is only who is LEADING:
+ *
+ *   no winner named              never final (closing a round names nobody)
+ *   the tournament Completed     final: the result is official
+ *   a contest on ONE round       final once THAT round is closed
+ *   a contest on the whole event final only at Completed (stageId ""), however
+ *                                many rounds are closed
+ *
+ * Before final a screen says "Leading: <name>" and reports NO amount owed or
+ * won. Every argument is required, so a caller cannot forget one.
+ */
+export function contestMoneyIsFinal(input: {
+  /** The round the contest belongs to, or "" for a contest across the whole event. */
+  stageId: string;
+  /** That round has been closed by the organizer. Ignored for an event-wide contest. */
+  roundClosed: boolean;
+  /** The tournament is Completed. */
+  eventCompleted: boolean;
+  /** Who the committee has named. */
+  winnerIds: readonly string[];
+}): boolean {
+  if (input.winnerIds.filter(Boolean).length === 0) return false;
+  if (input.eventCompleted) return true;
+  if (!input.stageId) return false;
+  return input.roundClosed;
 }
 
 export function roundMoneyIsFinal(input: {

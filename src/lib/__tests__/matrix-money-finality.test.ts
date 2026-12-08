@@ -226,36 +226,36 @@ describe("a named contest: final when its round is closed or the tournament Comp
     expect(contestNets(kp).reduce((a, n) => a + n.netCents, 0)).toBe(0);
   });
 
-  it.fails("FINDING contest-live-8dec: one-round contest, round OPEN, winner ticked: not final, no amount (the afternoon wave can beat it)", () => {
+  it("FINDING contest-live-8dec: one-round contest, round OPEN, winner ticked: not final, no amount (the afternoon wave can beat it)", () => {
     expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: false, eventCompleted: false, winnerIds: ["ann"] })).toBe(false);
     expect(reported({ stageId: "r1", roundClosed: false, eventCompleted: false })).toEqual([]);
   });
 
-  it.fails("FINDING contest-live-8dec: one-round contest, round CLOSED, winner named: final, Ann +$30 (the control that flips at closed)", () => {
+  it("FINDING contest-live-8dec: one-round contest, round CLOSED, winner named: final, Ann +$30 (the control that flips at closed)", () => {
     expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: true, eventCompleted: false, winnerIds: ["ann"] })).toBe(true);
     expect(reported({ stageId: "r1", roundClosed: true, eventCompleted: false })).toEqual(FINAL_FIGURE);
   });
 
-  it.fails("FINDING contest-live-8dec: one-round contest, round closed, NO winner named: not final (closing a round names nobody)", () => {
+  it("FINDING contest-live-8dec: one-round contest, round closed, NO winner named: not final (closing a round names nobody)", () => {
     expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: true, eventCompleted: false, winnerIds: [] })).toBe(false);
     expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: true, eventCompleted: true, winnerIds: [] })).toBe(false);
   });
 
-  it.fails("FINDING contest-live-8dec: one-round contest, round never closed but the tournament Completed: final (the result is official)", () => {
+  it("FINDING contest-live-8dec: one-round contest, round never closed but the tournament Completed: final (the result is official)", () => {
     expect(contestMoneyIsFinal({ stageId: "r1", roundClosed: false, eventCompleted: true, winnerIds: ["ann"] })).toBe(true);
   });
 
-  it.fails("FINDING contest-live-8dec: event-wide contest before Completed, winner named: not final, no amount", () => {
+  it("FINDING contest-live-8dec: event-wide contest before Completed, winner named: not final, no amount", () => {
     expect(contestMoneyIsFinal({ stageId: "", roundClosed: false, eventCompleted: false, winnerIds: ["ann"] })).toBe(false);
     expect(reported({ stageId: "", roundClosed: false, eventCompleted: false })).toEqual([]);
   });
 
-  it.fails("FINDING contest-live-8dec: event-wide contest at Completed, winner named: final, Ann +$30 (the control that flips at Completed)", () => {
+  it("FINDING contest-live-8dec: event-wide contest at Completed, winner named: final, Ann +$30 (the control that flips at Completed)", () => {
     expect(contestMoneyIsFinal({ stageId: "", roundClosed: false, eventCompleted: true, winnerIds: ["ann"] })).toBe(true);
     expect(reported({ stageId: "", roundClosed: false, eventCompleted: true })).toEqual(FINAL_FIGURE);
   });
 
-  it.fails("FINDING contest-live-8dec: the outing's contest (stageId \"\") is not made final by a round closing, only by Completed", () => {
+  it("FINDING contest-live-8dec: the outing's contest (stageId \"\") is not made final by a round closing, only by Completed", () => {
     // The outing's poker, or a long drive across both days. A caller that hands it a closed round (the last round closed, the
     // first round closed, or `over.has("")`) must not pay it: R13 says a contest across the whole event waits for Completed.
     const poker: Contest = { ...kp, id: "zz-poker", kind: "off-course", name: "zz Saturday poker" };
