@@ -45,8 +45,10 @@
  *                             so it pays the moment it is decided — withholding it
  *                             would hide a settled result.
  *   when-a-winner-is-named    nobody's card records who was nearest the pin: the
- *                             committee names the winner, and the naming is the
- *                             result.
+ *                             committee names the winner. A name is NEEDED but
+ *                             not ENOUGH: until the round is closed (or the
+ *                             tournament Completed) the name is only who is
+ *                             leading. `contestMoneyIsFinal` says when it pays.
  *
  * `gameNets` asks this of every game it settles, and `saveSideGame` offers no
  * kind that is not here, so a game added later has to say which it is.
@@ -78,6 +80,40 @@ export function paysWhen(kind: string): WhenItPays | null {
   return isSideGameKind(kind) ? SIDE_GAME_PAYS[kind] : null;
 }
 
+/**
+ * WHETHER A NAMED CONTEST'S MONEY IS FINAL (Golf Pro R13, 8 Dec 2026; finding
+ * contest-live-8dec). The one rule; every sink asks it, through
+ * `contestFinalityFor` in services/expenses.ts.
+ *
+ * A closest to the pin can change until the LAST group has played the hole
+ * (the afternoon wave beats the morning's leader), and the committee can
+ * still change a name it ticked. So a ticked winner is only who is LEADING:
+ *
+ *   no winner named              never final (closing a round names nobody)
+ *   the tournament Completed     final: the result is official
+ *   a contest on ONE round       final once THAT round is closed
+ *   a contest on the whole event final only at Completed (stageId ""), however
+ *                                many rounds are closed
+ *
+ * Before final a screen says "Leading: <name>" and reports NO amount owed or
+ * won. Every argument is required, so a caller cannot forget one.
+ */
+export function contestMoneyIsFinal(input: {
+  /** The round the contest belongs to, or "" for a contest across the whole event. */
+  stageId: string;
+  /** That round has been closed by the organizer. Ignored for an event-wide contest. */
+  roundClosed: boolean;
+  /** The tournament is Completed. */
+  eventCompleted: boolean;
+  /** Who the committee has named. */
+  winnerIds: readonly string[];
+}): boolean {
+  if (input.winnerIds.filter(Boolean).length === 0) return false;
+  if (input.eventCompleted) return true;
+  if (!input.stageId) return false;
+  return input.roundClosed;
+}
+
 export function roundMoneyIsFinal(input: {
   /** Holes with a returned score, across the pot's entrants. */
   holesReturned: number;
@@ -89,4 +125,36 @@ export function roundMoneyIsFinal(input: {
   if (input.holeCount <= 0) return false;
   if (input.roundComplete) return true;
   return input.holesReturned >= input.holeCount;
+}
+
+/**
+ * THE LINE UNDER A NAMED CONTEST'S WINNER ON THE ORGANIZER'S CARD (R13; the
+ * second read's M1, 8 Dec 2026). The card the committee names the winner on
+ * is a money screen too: it printed "$30.00 to the winner." the moment a name
+ * was ticked on a round still open, while every other screen said "Leading".
+ *
+ * `final` is `contestFinalityFor(eventId)` for this contest, the reader the
+ * ledger (`gameNets`) pays by, so the card and the settle-up cannot disagree.
+ * Before final the line names no amount, won or owed. The pot itself stays in
+ * the card's header, as it does before anybody is named: that money is on the
+ * table, and the player's own line shows it beside "Leading" the same way.
+ */
+export function contestWinnerLine(input: {
+  /** `contestFinalityFor(eventId)({ stageId, winnerIds })`. */
+  final: boolean;
+  /** The contest runs across the whole event (stageId ""), so it is final only at Completed. */
+  eventWide: boolean;
+  /** How many the committee has named; more than one is a tie. */
+  winnerCount: number;
+  /** The pot, already written in the club's money. Shown only once final. */
+  pot: string;
+}): string {
+  if (input.winnerCount <= 0) return "Still open — nobody is charged or paid until it's won.";
+  if (!input.final) {
+    const when = input.eventWide ? "you complete the tournament" : "you close this round";
+    return input.winnerCount === 1
+      ? `Leading — no amount is won until ${when}.`
+      : `Leading, tied ${input.winnerCount} ways — no amount is won until ${when}.`;
+  }
+  return input.winnerCount === 1 ? `${input.pot} to the winner.` : `${input.pot} split ${input.winnerCount} ways.`;
 }

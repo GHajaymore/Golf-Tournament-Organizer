@@ -123,6 +123,57 @@ describe("the arithmetic of a pot is in the money module", () => {
   });
 });
 
+/**
+ * 3. A NAMED CONTEST'S MONEY PASSES THE FINALITY GATE BEFORE IT IS COUNTED (Golf Pro R13; finding contest-live-8dec).
+ *
+ *    `contestNets` / `contestLedger` work out what a contest does to the money; they ask only "is a winner named". A
+ *    winner ticked on a round still open is only LEADING, so every function outside the domain that works a contest's
+ *    money out must first ask `contestFinalityFor` (which asks `contestMoneyIsFinal`, the one rule). A sink written
+ *    later that forgets is refused here, by name. The real rows are held by `a-contest-pays-only-when-final.audit.test.ts`.
+ */
+describe("a contest's money is counted only after the finality gate (R13)", () => {
+  const CONTEST_MONEY = /\bcontest(?:Nets|Ledger)\s*\(/g;
+  const GATE = /\bcontest(?:FinalityFor|MoneyIsFinal)\s*\(/;
+  const DECLARATION = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b/gm;
+
+  /** Each call that works out a contest's money with no gate asked earlier in the same top-level function: "file:line". */
+  function ungated(file: string, src: string): string[] {
+    const out: string[] = [];
+    for (const m of src.matchAll(CONTEST_MONEY)) {
+      const at = m.index ?? 0;
+      let from = 0;
+      for (const d of src.matchAll(DECLARATION)) if ((d.index ?? 0) < at) from = d.index ?? 0;
+      if (!GATE.test(src.slice(from, at))) out.push(`${file}:${src.slice(0, at).split("\n").length}`);
+    }
+    return out;
+  }
+
+  it("CONTROL: a function that works out a contest's money with no gate is named; one that asks first is not", () => {
+    const bare = "export async function sink(id) {\n  const rows = await load(id);\n  return contestLedger(rows);\n}\n";
+    const gated =
+      "export async function sink(id) {\n  const isFinal = await contestFinalityFor(id);\n  return contestLedger(rows.filter(isFinal));\n}\n";
+    const gateInAnotherFunction =
+      "async function a(id) {\n  return contestFinalityFor(id);\n}\nfunction b(c) {\n  return contestNets(c);\n}\n";
+    expect(ungated("x.ts", bare)).toEqual(["x.ts:3"]);
+    expect(ungated("x.ts", gated)).toEqual([]);
+    expect(ungated("x.ts", gateInAnotherFunction)).toEqual(["x.ts:5"]);
+  });
+
+  it("finds the sinks at all (the ledger and the player's own line)", () => {
+    const callers = FILES.filter((f) => !f.startsWith("src/lib/domain/")).filter((f) => {
+      CONTEST_MONEY.lastIndex = 0;
+      return CONTEST_MONEY.test(readSource(f));
+    });
+    expect(callers).toContain("src/lib/services/expenses.ts");
+    expect([...readSource("src/lib/services/expenses.ts").matchAll(CONTEST_MONEY)].length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("every function outside the domain that works out a contest's money asks contestFinalityFor first", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const strays = FILES.filter((f) => !f.startsWith("src/lib/domain/")).flatMap((f) => ungated(f, readSource(f)));
+    expect(strays, "ask contestFinalityFor(eventId) and count only the contests it says are final (R13)").toEqual([]);
+  });
+});
+
 describe("TourneyHQ records money and never moves it", () => {
   const PROVIDER = /from\s+["'](?:stripe|@stripe\/[\w-]+|paypal[\w/-]*|@paypal\/[\w-]+|braintree|square|@square\/[\w-]+|plaid|@adyen\/[\w-]+)["']/;
   const MOVES_MONEY = /\.(?:transfers|payouts|paymentIntents|charges|refunds)\.create\s*\(|api\.(?:stripe|paypal)\.com|venmo:\/\/|paypal\.me\//i;

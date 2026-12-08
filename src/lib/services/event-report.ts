@@ -38,6 +38,7 @@ import { knockoutProgress, stillInTheDraw } from "../domain/bracket";
 import { unrankedNote, type StandingRow } from "@/components/LeaderboardTable";
 import { leadFor, picturesFor, type LeadGroup, type ReportKind } from "./event-report-rich";
 import { casualStanding } from "./casual-round";
+import { contestFinalityFor } from "./expenses";
 import type { HeroGraphic, HoleStripGraphic } from "../domain/report-graphics";
 import type { MovementRound } from "../domain/report-movement";
 import { individualAllowanceFor, effectiveAllowance } from "../round-allowance";
@@ -460,7 +461,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   });
 
   const cardRounds = await highlightRoundsFor(state);
-  const [prizeRows, contests, money, foot] = await Promise.all([
+  const [prizeRows, contests, money, foot, contestIsFinal] = await Promise.all([
     prisma.prize.findMany({
       where: { eventId, winnerId: { not: null } },
       orderBy: { position: "asc" },
@@ -469,10 +470,11 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     prisma.contest.findMany({
       where: { eventId },
       orderBy: { createdAt: "asc" },
-      select: { id: true, name: true, hole: true, entrants: { where: { won: true }, select: { playerId: true } } },
+      select: { id: true, name: true, hole: true, stageId: true, entrants: { where: { won: true }, select: { playerId: true } } },
     }),
     moneySections(state, audience, cardRounds),
     reportFoot(),
+    contestFinalityFor(eventId),
   ]);
   const nameOf = new Map(state.players.map((p) => [p.id, p.name]));
   const prizes = prizeRows
@@ -487,17 +489,22 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
    * pin and the longest drive — each only where it ran and somebody won it.
    * A contest's amount is the pot the money screen holds for it (`moneyFor`),
    * shared where it was shared, and only on a copy that shows amounts.
+   *
+   * Final only (R13, `contestMoneyIsFinal`): a winner named on a round still
+   * open, or on the whole event before Completed, is "Leading", with no amount
+   * (`contestPots` holds only final contests).
    */
   const onTheCourse = [
     ...money.twos,
     ...contests
       .filter((c) => c.entrants.length > 0)
       .map((c) => {
-        const pot = money.contestPots.get(c.id) ?? 0;
+        const final = contestIsFinal({ stageId: c.stageId, winnerIds: c.entrants.map((e) => e.playerId) });
+        const pot = final ? money.contestPots.get(c.id) ?? 0 : 0;
         return {
           what: c.hole > 0 && !c.name.includes(String(c.hole)) ? `${c.name}, hole ${c.hole}` : c.name,
           who: listWords(c.entrants.map((e) => nameOf.get(e.playerId) ?? "").filter(Boolean)),
-          detail: pot > 0 ? `${money.money(pot)}${c.entrants.length > 1 ? ", shared" : ""}` : "",
+          detail: !final ? "Leading" : pot > 0 ? `${money.money(pot)}${c.entrants.length > 1 ? ", shared" : ""}` : "",
         };
       })
       .filter((c) => c.who),

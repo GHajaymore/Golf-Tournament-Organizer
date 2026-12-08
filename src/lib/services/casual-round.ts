@@ -202,7 +202,12 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
    * And a ROUND fact, so it holds for a host who set the round up for others
    * and is not in it — `rounds[].final` reads the cards, not the viewer.
    */
-  const final = round.rounds.length > 0 && round.rounds.every((r) => r.final);
+  //
+  // AND NO CONTEST STILL ONLY LEADING (R13, `contestMoneyIsFinal`): every card
+  // in does not make a closest to the pin final; the round being closed does.
+  // Until then "Everyone's square" would be a claim the contest can still move.
+  const final =
+    round.rounds.length > 0 && round.rounds.every((r) => r.final) && !book.contests.some((c) => c.decided && !c.final);
   return {
     anyGame: round.anyGame,
     final,
