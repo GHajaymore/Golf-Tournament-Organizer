@@ -38,8 +38,9 @@ import { readSource } from "./source";
 const STAFF_GATES = [
   // `requireAdminEvent` with an archived tournament's refusal returned in words (tournament.ts).
   "adminEventOrRefusal(",
-  // The three presses on "On this event", a stale Admin refused in words (tournament.ts, B179).
-  "adminForAccessPress(",
+  // A press on the tournament on screen — the three on "On this event" (B179) and Complete/Reopen (F2): a stale screen
+  // or a stale Admin refused in words (tournament.ts).
+  "adminForPress(",
   // The staff gates likewise (tournament.ts, play-status.ts; attendance.ts for its session form).
   "staffEventOrRefusal(",
   "staffSessionOrRefusal(",
