@@ -93,7 +93,7 @@ describe("the arithmetic of a pot is in the money module", () => {
   });
 
   /**
-   * AND ONE CALLER OF THE SETTLE-UP (golf money Phase 1, PR 2): the fewest handovers are worked out by `moneyFor` and by a
+   * AND ONE CALLER OF THE SETTLE-UP (golf money Phase 1, PR 2): the netted handovers (few, not always the fewest) are worked out by `moneyFor` and by a
    * skins pot's own view, and every screen asks `whoPaysWhom` for them. A third importer of `settle` would be a second
    * list that disagrees with the netted one (a group's own list, S14, is Phase 2 for exactly that reason).
    */

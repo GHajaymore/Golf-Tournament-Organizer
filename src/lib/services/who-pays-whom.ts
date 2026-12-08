@@ -31,8 +31,9 @@ import {
 /**
  * WHO PAYS WHOM: THE ONE FUNCTION every screen that shows the settle-up reads (golf money Phase 1, PR 2).
  *
- * It asks `moneyFor` ONCE and `roundMoneyFor` once, and works out no figure of its own: one net per person, the fewest
- * handovers and the paid records are `moneyFor`'s (`standing`, `transfers`, `settlements`), and final-only is held where
+ * It asks `moneyFor` ONCE and `roundMoneyFor` once, and works out no figure of its own: one net per person, the
+ * handovers (netted into few payments, at most one fewer than the people in it, and no amount changed: `settle` is
+ * greedy and NOT always the fewest: two owed $6 and $4, three owing $4, $3 and $3, takes 4 where 3 would do) and the paid records are `moneyFor`'s (`standing`, `transfers`, `settlements`), and final-only is held where
  * it always was, at the sink (`gameNets`). `who-pays-whom.audit.test.ts` holds that the handovers deep-equal
  * `moneyFor(...).transfers` and the people `moneyFor(...).standing` on the same rows, so this cannot drift from it.
  * `services/expenses.ts` is not edited by it (an arithmetic file; one line there is three rounds).
@@ -125,7 +126,7 @@ export interface WhoPaysWhom {
    * viewer's own row otherwise.
    */
   people: PersonFigure[];
-  /** The fewest payments, `moneyFor`'s order unchanged. Empty until money is known, and empty unless `seesEveryone`. */
+  /** The netted payments (few, at most one fewer than the people in it; not always the fewest), `moneyFor`'s order unchanged. Empty until money is known, and empty unless `seesEveryone`. */
   handovers: Handover[];
   /** Paid records, newest first. Only those naming the viewer unless `seesEveryone`. */
   paid: SettlementRow[];

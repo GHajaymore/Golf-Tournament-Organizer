@@ -644,7 +644,7 @@ export async function recordSettlement(
   return { ok: true };
 }
 
-/** Undo a settlement recorded by mistake. Staff, or whoever recorded it. */
+/** Undo a settlement recorded by mistake. Staff, or either of the two people in it (by id, never by name). */
 export async function removeSettlement(settlementId: string): Promise<ExpenseResult> {
   const { session, isStaff, eventId } = await requireEventSession();
 
@@ -667,17 +667,18 @@ export async function removeSettlement(settlementId: string): Promise<ExpenseRes
   // Undo button reads, so the screen can never show a button the server
   // refuses. It shipped enforced here and askable nowhere, which is why
   // nothing offered it at all.
+  //
+  // BY ID AND ROLE, NEVER BY NAME (QA gate on #1580, 8 Dec). `recordedBy` is a label (`session.name || session.email`),
+  // and a display name is whatever its owner typed: a self-registered player who took the recorder's name passed the
+  // name match and could undo a handover between two other people. Nobody legitimate needs it: a player may only
+  // record a handover they are a party to (`recordSettlement` above), so a recorder who is not staff is always one of
+  // the two, found here by the player row the signed-in address holds; staff are found by their role.
   const me = isStaff ? null : await callerPlayer(eventId, session.email);
-  const allowed = canUndoSettlement(existing, {
-    name: session.name,
-    email: session.email,
-    isStaff,
-    playerId: me?.id,
-  });
+  const allowed = canUndoSettlement(existing, { isStaff, playerId: me?.id });
   if (!allowed) {
     return {
       ok: false,
-      error: "Only the two people involved, whoever recorded it, or an organizer, can undo it.",
+      error: "Only the two people involved, or an organizer, can undo it.",
     };
   }
 
