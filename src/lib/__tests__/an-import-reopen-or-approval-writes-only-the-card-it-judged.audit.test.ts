@@ -278,6 +278,16 @@ describe("(d) Approve N clean cards (approveRound) with a card that moved and is
     expect(res.changed).toEqual([]);
   });
 
+  it("counts as still needing attention only the cards waiting on a decision, never one approved earlier", async () => {
+    await givenCards("certified");
+    await prisma.scorecard.updateMany({ where: { stageId, playerId: ids.ann }, data: approvedByCommittee() });
+    await prisma.scorecard.updateMany({ where: { stageId, playerId: ids.bob }, data: { status: "disputed" } });
+    const res = await approveRound(stageId);
+    expect(res.approved, "cat and dan").toBe(2);
+    expect(res.exceptions.length, "CONTROL: the approved card and the dispute are both exceptions").toBe(2);
+    expect(res.attention, "only the dispute is still waiting on the committee").toBe(1);
+  });
+
   it("is named in what the press reports, not left out of every count", async () => {
     await givenCards("certified");
     // A new signature on the same numbers: still clean, but not the card judged.

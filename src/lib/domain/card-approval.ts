@@ -421,9 +421,10 @@ export function changedSinceShownWords(strokes: ReadonlyArray<number | null>, st
 /**
  * What [[Approve N clean cards]] says it did (FA4c). A card judged clean that changed before its approval was written
  * (`approveJudgedCards` matched nothing for it) and is STILL clean is neither approved nor an exception — so it is
- * named here, never left out of the count in silence.
+ * named here, never left out of the count in silence. `attention` is the cards still waiting on a decision
+ * (`needsAttention`, worked out by `approveRound`), never every exception: an approved card is done.
  */
-export function approveRoundNote(r: { approved: number; exceptions: number; changed: ReadonlyArray<{ playerName: string }> }): string {
+export function approveRoundNote(r: { approved: number; attention: number; changed: ReadonlyArray<{ playerName: string }> }): string {
   const parts = [`Approved ${r.approved}.`];
   const n = r.changed.length;
   if (n) {
@@ -432,6 +433,6 @@ export function approveRoundNote(r: { approved: number; exceptions: number; chan
       `${n} ${n === 1 ? "card" : "cards"} changed while you were approving (${names}), so ${n === 1 ? "it was" : "they were"} left for you to look at again.`,
     );
   }
-  if (r.exceptions) parts.push(`${r.exceptions} still need attention.`);
+  if (r.attention) parts.push(`${r.attention} still need attention.`);
   return parts.join(" ");
 }

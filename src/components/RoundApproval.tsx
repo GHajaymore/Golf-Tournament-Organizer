@@ -71,7 +71,7 @@ export function RoundApproval({
         setRefusal(r.error ?? "That could not be approved.");
         return;
       }
-      setNote(approveRoundNote({ approved: r.approved, exceptions: r.exceptions.length, changed: r.changed }));
+      setNote(approveRoundNote({ approved: r.approved, attention: r.attention, changed: r.changed }));
     });
 
   return (

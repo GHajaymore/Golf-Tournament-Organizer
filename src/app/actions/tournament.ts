@@ -93,7 +93,7 @@ import { defaultFormatFor } from "@/lib/side-style";
 import { formatFitsRound, naturalFormatFor, newRoundBasis } from "@/lib/domain/round-choices";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
 import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
-import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL, shownCard, isShownCard, strokesAsShown, changedSinceShownWords, type ShownCard } from "@/lib/domain/card-approval";
+import { reviewCards, needsAttention, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL, shownCard, isShownCard, strokesAsShown, changedSinceShownWords, type ShownCard } from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
@@ -8352,7 +8352,7 @@ export async function approveScorecard(
 export async function approveRound(stageId: string) {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a round");
-  if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"], changed: [] as { playerId: string; playerName: string }[] };
+  if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"], changed: [] as { playerId: string; playerName: string }[], attention: 0 };
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   await assertEventStage(eventId, stageId);
@@ -8434,6 +8434,12 @@ export async function approveRound(stageId: string) {
     approved: approved.length,
     exceptions,
     changed,
+    /**
+     * THE CARDS STILL WAITING ON A DECISION (FA4c, 8 Dec 2026) — `needsAttention`, the panel's own rule: an approved
+     * card is an exception to the blanket action but is DONE. The note counted every exception, so a round with
+     * cards approved earlier said "N still need attention" over cards nobody had anything left to do with.
+     */
+    attention: needsAttention({ ready: [], exceptions }).length,
   };
 }
 

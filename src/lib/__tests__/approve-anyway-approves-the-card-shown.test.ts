@@ -59,15 +59,21 @@ describe("what a refused Approve anyway says", () => {
 
 describe("what Approve N clean cards says it did", () => {
   it("keeps the old words when nothing moved", () => {
-    expect(approveRoundNote({ approved: 4, exceptions: 0, changed: [] })).toBe("Approved 4.");
-    expect(approveRoundNote({ approved: 3, exceptions: 2, changed: [] })).toBe("Approved 3. 2 still need attention.");
+    expect(approveRoundNote({ approved: 4, attention: 0, changed: [] })).toBe("Approved 4.");
+    expect(approveRoundNote({ approved: 3, attention: 2, changed: [] })).toBe("Approved 3. 2 still need attention.");
+  });
+
+  it("counts what the server says still needs attention, not every exception it returned", () => {
+    const panel = readSource("src/components/RoundApproval.tsx");
+    expect(panel).toMatch(/approveRoundNote\(\{ approved: r\.approved, attention: r\.attention, changed: r\.changed \}\)/);
+    expect(panel, "the note counted approved cards as needing attention").not.toMatch(/r\.exceptions\.length/);
   });
 
   it("names a card that changed while it was approving, never leaving it out of the count", () => {
-    expect(approveRoundNote({ approved: 3, exceptions: 0, changed: [{ playerName: "Zz Dana" }] })).toBe(
+    expect(approveRoundNote({ approved: 3, attention: 0, changed: [{ playerName: "Zz Dana" }] })).toBe(
       "Approved 3. 1 card changed while you were approving (Zz Dana), so it was left for you to look at again.",
     );
-    expect(approveRoundNote({ approved: 1, exceptions: 1, changed: [{ playerName: "Zz Ari" }, { playerName: "Zz Bo" }] })).toBe(
+    expect(approveRoundNote({ approved: 1, attention: 1, changed: [{ playerName: "Zz Ari" }, { playerName: "Zz Bo" }] })).toBe(
       "Approved 1. 2 cards changed while you were approving (Zz Ari, Zz Bo), so they were left for you to look at again. 1 still need attention.",
     );
   });
