@@ -547,15 +547,16 @@ export async function skinsPotFor(
     });
 
   /**
-   * A STANDARD STABLEFORD PICK-UP IS NO SCORE HERE (Golf Pro, 6 Dec 2026). It is
+   * A STABLEFORD PICK-UP IS NO SCORE HERE, on either table (Golf Pro, 6 and 8 Dec 2026). It is
    * recorded as net double bogey (`stablefordPickUp`) so the card is complete,
    * but that is a handicap figure and not a score played: left in, it halved
    * a skin with somebody who really holed out at it and beat a worse score.
    * Read back the way the card reads it (`pickedUpHoles`), over the whole
    * round before the pot's holes are cut out.
    */
+  // The Modified table named on purpose: its pick-up was left in the pot until 8 Dec.
   const stablefordRound =
-    isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
+    isStablefordRound(stage.scoringBasis, stage.format) || boardKind(stage.format) === "modified-stableford";
   const potCard = (p: (typeof inPot)[number]): (number | null)[] => {
     // The leaver rule first (B59 N2), on the card as returned: a pick-up is
     // recorded as a score, so it does not make a withdrawn card incomplete.

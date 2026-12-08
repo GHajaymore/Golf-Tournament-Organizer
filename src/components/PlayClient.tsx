@@ -1450,7 +1450,7 @@ function PlayScreens(props: Props) {
               firstHole={props.firstHole ?? 1}
               showVoice={props.voiceEntry ?? true}
               dense
-              offerPickUp={isStablefordRound(props.scoringBasis, props.roundFormat) && boardKind(props.roundFormat ?? "") !== "modified-stableford"}
+              offerPickUp={isStablefordRound(props.scoringBasis, props.roundFormat)}
               savePartner={savePartnerByCode}
             />
           ) : (
@@ -1486,10 +1486,9 @@ function PlayScreens(props: Props) {
             refusal={cardQueue.refusal}
             // STABLEFORD PICK-UP (Rule 21.1b, 2026-10-08) — the round code is
             // how the charity day's Stableford is scored, so a player here may
-            // pick up exactly as on their own card: net double bogey, zero
-            // points, the card finished. Standard Stableford only.
-            {...(isStablefordRound(props.scoringBasis, props.roundFormat) &&
-            boardKind(props.roundFormat ?? "") !== "modified-stableford"
+            // pick up exactly as on their own card: net double bogey, the
+            // worst result of the table (0, or -3 on Modified), the card finished.
+            {...(isStablefordRound(props.scoringBasis, props.roundFormat)
               ? {
                   pickedUp: {
                     me: card.map((v, i) => v != null && v === stablefordPickUp(pars[i] ?? 4, props.shots?.[i] ?? 0)),

@@ -77,6 +77,7 @@ export function PlayerCard({
   partners = [],
   startHole = 1,
   pointsTable = null,
+  roundOver = false,
   voiceEntry = true,
   pins = [],
   firstHole = 1,
@@ -107,6 +108,11 @@ export function PlayerCard({
    * round is won on — through `cardPoints`, the board's own arithmetic.
    */
   pointsTable?: PointsTable | null;
+  /**
+   * The round is closed (`skinsRoundClosed`): no more holes are coming, so a
+   * blank hole scores as the board scores it (`cardPoints`, -3 on Modified).
+   */
+  roundOver?: boolean;
   /**
    * The rest of the foursome on the round's PUBLISHED tee sheet, whose cards
    * this player may keep (`services/group-cards.ts` — the same rule
@@ -234,7 +240,7 @@ export function PlayerCard({
   const summary = useMemo(() => {
     // The card's own figures and their working (`cardWorking`) — the same call
     // the full card's totals row prints from, so the strip and the card agree.
-    const cw = cardWorking({ holes, pars, strokeIndex, strokes, shotsPerHole, playingHandicap, handicapParts, pointsTable, locale });
+    const cw = cardWorking({ holes, pars, strokeIndex, strokes, shotsPerHole, playingHandicap, handicapParts, pointsTable, roundOver, locale });
     const fig = cw.figures;
     return {
       gross: fig.gross,
@@ -247,7 +253,7 @@ export function PlayerCard({
       netWhy: cw.net,
       pointsWhy: cw.pointsWhy,
     };
-  }, [strokes, pars, strokeIndex, shotsPerHole, holes, pointsTable, playingHandicap, handicapParts, locale]);
+  }, [strokes, pars, strokeIndex, shotsPerHole, holes, pointsTable, roundOver, playingHandicap, handicapParts, locale]);
 
   /**
    * WHY THIS HOLE HAS THE DOTS IT HAS — the sentence from `strokesOnHole`, the
@@ -744,6 +750,7 @@ export function PlayerCard({
             courseName={courseName}
             venueIsHome={venueIsHome}
             pointsTable={pointsTable}
+            roundOver={roundOver}
             firstHole={firstHole}
           />
         </>
@@ -877,8 +884,8 @@ export function PlayerCard({
               pins={pins}
               firstHole={firstHole}
               dense
-              // The partners' pick-ups as well as the holder's (Rule 21.1b).
-              offerPickUp={pointsTable === "standard"}
+              // The partners' pick-ups as well as the holder's (Rule 21.1b), on either table.
+              offerPickUp={pointsTable !== null}
             />
           ) : view === "hole" ? (
             <HoleByHoleCard
@@ -907,11 +914,12 @@ export function PlayerCard({
               // Bogey on the first screen — see `HoleByHoleCard`'s `dense`.
               dense
               // STABLEFORD PICK-UP (Rule 21.1b, 2026-10-08): out of the hole
-              // with no point to play for. Recorded as net double bogey — zero
-              // points, and the handicap system's own figure for the hole — so
-              // the card can be finished. A hole already at that figure reads as
-              // picked up: it scores the same zero either way.
-              {...(pointsTable === "standard"
+              // with no point to play for. Recorded as net double bogey — the
+              // worst result of either table (0, or -3 on Modified: Golf Pro,
+              // 8 Dec 2026), and the handicap system's own figure for the hole —
+              // so the card can be finished. A hole already at that figure reads
+              // as picked up: it scores the same either way.
+              {...(pointsTable !== null
                 ? {
                     pickedUp: {
                       [playerId]: strokes.map(
@@ -988,6 +996,7 @@ export function PlayerCard({
               venueIsHome={venueIsHome}
               onSet={setHole}
               pointsTable={pointsTable}
+              roundOver={roundOver}
               firstHole={firstHole}
               sync={card.holes}
             />

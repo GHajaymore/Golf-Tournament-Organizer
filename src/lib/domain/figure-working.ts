@@ -500,6 +500,8 @@ export interface CardWorkingInput {
   playingHandicap?: number | null;
   handicapParts?: HandicapParts | null;
   pointsTable?: PointsTable | null;
+  /** No more holes are coming for this card (the round is closed): a blank then scores as `cardPoints` says. */
+  roundOver?: boolean;
   firstHole?: number;
   locale?: string;
 }
@@ -521,7 +523,7 @@ export function cardWorking(c: CardWorkingInput): {
   const playing = c.playingHandicap ?? null;
   const figures = cardFigures(c.strokes, c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes);
   const points = c.pointsTable
-    ? cardPoints(c.strokes.slice(0, c.holes), c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes, c.pointsTable)
+    ? cardPoints(c.strokes.slice(0, c.holes), c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes, c.pointsTable, c.roundOver === true)
     : 0;
   const hasSi = c.strokeIndex.some((n) => typeof n === "number" && n > 0);
   const hole = (i: number): string => {

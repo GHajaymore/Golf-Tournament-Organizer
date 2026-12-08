@@ -144,7 +144,36 @@ export function modifiedStablefordForHole(
   if (diff === -1) return 2; // birdie
   if (diff === 0) return 0; // par
   if (diff === 1) return -1; // bogey
-  return -3; // double bogey or worse
+  return MODIFIED_STABLEFORD_WORST; // double bogey or worse
+}
+
+/** The worst band of the Modified Stableford table: a net double bogey or worse. */
+export const MODIFIED_STABLEFORD_WORST = -3;
+
+/**
+ * WHAT A STABLEFORD HOLE WITH NO SCORE ON IT IS WORTH (Golf Pro, 8 Dec 2026), or
+ * null where it adds nothing. The one answer `cardPoints`, `aggregateStroke` and
+ * `modifiedStablefordBoard` ask.
+ *
+ * A player who does not hole out gets the WORST result the form can give, never
+ * a better one (Rules 21.1b, 21.1c, 21.2, 21.3). On the standard table that is
+ * zero, which a blank already adds. On the Modified table it is -3: read as 0, a
+ * blank was PAR, and blanking a disaster hole beat holing out for a double bogey.
+ *
+ *   - `table`: the Stableford table the round is scored on, or null for none.
+ *   - `over`: no more holes are coming for this card: the round is closed (the
+ *     committee closed it, or the event completed: `skinsRoundClosed`), or the
+ *     card is finished. While a round is live a blank is a hole still to come
+ *     ("thru 12"), never a pick-up, so it stays null.
+ *   - `begun`: the card holds a score on at least one hole. No card at all is
+ *     not a round of -3s (`returnedRound`).
+ */
+export function blankHolePoints(
+  table: "standard" | "modified" | null,
+  over: boolean,
+  begun: boolean,
+): number | null {
+  return table === "modified" && over && begun ? MODIFIED_STABLEFORD_WORST : null;
 }
 
 export function computeStrokeCard(
