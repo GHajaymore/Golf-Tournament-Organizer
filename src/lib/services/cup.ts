@@ -5,6 +5,8 @@ import {
   cupMatchState,
   cupTally,
   cupPointsInPlay,
+  cupTargetFor,
+  cupTargetNote,
   cupVerdict,
   cupResultOf,
   pointsToWin,
@@ -112,6 +114,11 @@ export interface CupBoard {
   outside: CupBoardOutsidePoint[];
   target: number;
   verdict: CupVerdict;
+  /**
+   * Every session lined up AND announced, so the points in play (`cupPointsInPlay(tally)`) are the cup's whole total.
+   * With them, the one input `cupTargetFor` is asked with — by the verdict here and by `setCupSettings`' refusal.
+   */
+  totalKnown: boolean;
 }
 
 export type CupBoardResult = { ok: true; board: CupBoard } | { ok: false; reason: "no-sessions" | "teams" };
@@ -379,6 +386,8 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
   // Every session lined up AND announced, so "more than half" is half of the
   // real total. A draft lineup can still change, so it is not a total yet.
   const totalKnown = stages.every((s) => published.has(s.id) && (bySession.get(s.id)?.length ?? 0) > 0);
+  // The typed points to win, when they are more than half of every point in play — the one figure the verdict reads.
+  const typed = cupTargetFor(event.cupPointsToWin, cupPointsInPlay(tally), totalKnown);
   return {
     ok: true,
     board: {
@@ -404,10 +413,24 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       tally,
       outside,
       // Zero when there is no target yet — see `cupVerdict`'s `totalKnown`.
-      target: event.cupPointsToWin > 0 || totalKnown ? pointsToWin(event.cupPointsToWin, cupPointsInPlay(tally)) : 0,
+      target: typed > 0 || totalKnown ? pointsToWin(typed, cupPointsInPlay(tally)) : 0,
       verdict: cupVerdict(tally, event.cupPointsToWin, holder, totalKnown),
+      totalKnown,
     },
   };
+}
+
+/**
+ * WHY A STORED POINTS-TO-WIN NO LONGER STANDS, for the settings card: asked of the ANNOUNCED board (`cupBoard` without
+ * `staff`), exactly as `setCupSettings` and the verdict are, so the note and the board cannot disagree. Null when it stands.
+ */
+export async function cupTargetNoteFor(eventId: string): Promise<string | null> {
+  const [event, r] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true } }),
+    cupBoard(eventId),
+  ]);
+  if (!event || !r.ok) return null;
+  return cupTargetNote(event.cupPointsToWin, cupPointsInPlay(r.board.tally), r.board.totalKnown);
 }
 
 /**

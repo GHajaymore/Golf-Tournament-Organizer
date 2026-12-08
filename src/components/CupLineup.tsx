@@ -56,6 +56,7 @@ export function CupLineup({
   teams,
   sessions,
   pointsToWin,
+  targetNote,
   holder,
   locked,
   lockWhy,
@@ -84,6 +85,8 @@ export function CupLineup({
    */
   dayLock: ScopeLock | null;
   pointsToWin: number;
+  /** Why the stored points to win no longer stands (`cupTargetNote`), or null. */
+  targetNote?: string | null;
   holder: string;
 }) {
   const { pending, error, run } = useAction();
@@ -96,7 +99,7 @@ export function CupLineup({
         </p>
       )}
       {settingsHere ? (
-        <CupTile teams={teams} pointsToWin={pointsToWin} holder={holder} locked={locked} lockWhy={lockWhy} pending={pending} run={run} />
+        <CupTile teams={teams} pointsToWin={pointsToWin} targetNote={targetNote} holder={holder} locked={locked} lockWhy={lockWhy} pending={pending} run={run} />
       ) : (
         <CupSettingsMoved />
       )}

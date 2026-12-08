@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { DATE_WORD_TAGS, dateWordsFor, fieldsAt, fieldsOfDay, writeDate, writeDayRange, type DateFields, type DateWords } from "../date-words";
 import { DATE_WORDS } from "../date-words.data";
 
@@ -258,5 +258,47 @@ describe("fieldsAt", () => {
   });
   it("gives null for a zone the platform refuses", () => {
     expect(fieldsAt(at, "Not/AZone")).toBeNull();
+  });
+});
+
+// Equivalent mutants left standing (J49-e), each with its reason:
+//  - `locale ?? ""` and `iso ?? ""` to any other string: no tag is, and no date matches, that string, so null comes back either way.
+//  - `at.getUTCDate() !== day` to false: a day past the month's end always moves the MONTH, which the check before it already refuses.
+//  - `?.value` to `.value`: a missing part then throws, and the catch answers null, as the NaN check does.
+describe("fieldsAt: what it asks of the platform (J49-e)", () => {
+  const at = new Date(Date.UTC(2026, 4, 14, 13, 5));
+  const platformWith = (parts: { type: string; value: string }[]) =>
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function () {
+      return { formatToParts: () => parts };
+    } as never);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads "UTC" straight off the Date, asking the platform for nothing', () => {
+    const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function () {
+      throw new Error("the platform must not be asked");
+    } as never);
+    expect(fieldsAt(at, "UTC")).toEqual({ year: 2026, month: 5, day: 14, weekday: 4, hour: 13, minute: 5 });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  const whole = [
+    { type: "month", value: "5" },
+    { type: "literal", value: "/" },
+    { type: "day", value: "14" },
+    { type: "year", value: "2026" },
+    { type: "hour", value: "24" },
+    { type: "minute", value: "7" },
+  ];
+  it("control: whole parts are read, midnight written 24 is hour 0", () => {
+    platformWith(whole);
+    expect(fieldsAt(at, "Pacific/Auckland")).toEqual({ year: 2026, month: 5, day: 14, weekday: 4, hour: 0, minute: 7 });
+  });
+  it.each(["year", "month", "day", "hour", "minute"])("gives null when the platform leaves out the %s", (missing) => {
+    platformWith(whole.filter((p) => p.type !== missing));
+    expect(fieldsAt(at, "Pacific/Auckland")).toBeNull();
+  });
+  it("gives null when a part is not a figure", () => {
+    platformWith(whole.map((p) => (p.type === "minute" ? { ...p, value: "x" } : p)));
+    expect(fieldsAt(at, "Pacific/Auckland")).toBeNull();
   });
 });

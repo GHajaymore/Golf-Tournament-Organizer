@@ -390,10 +390,11 @@ test.describe("@redesign a launched cup's settings on Rounds & formats", () => {
 
 /**
  * @redesign: THE CUP'S BOARD SAYS WHAT ROUNDS SAVED (R4d; QA gate 1 of #1221, item 3 — "the step after the save"). Points to win is
- * not a note: it is how the cup is decided, and the board reads it. A cup with one announced match, nothing played, reads
- * "more than half" of the one point on offer, which is 1 (`pointsToWin`, domain/cup.ts: half the points plus a half): "1 to win ·
- * Flight A need 1, Flight B need 1." The organizer saves 2½ on Rounds, goes to the Team cup screen, and the board says "2½ to win ·
- * Flight A need 2½, Flight B need 2½." (2½ is Rules-free arithmetic: the target less the points each side has, which is none.)
+ * not a note: it is how the cup is decided, and the board reads it. A cup with one announced match, nothing played, and a second
+ * session not yet lined up has no target of its own: "Points to win: set once every lineup is out." (`cupVerdict`). The organizer
+ * saves 2½ on Rounds (above half of the 1 point lined up so far, so it stands, `cupTargetFor`), goes to the Team cup screen, and
+ * the board says "2½ to win · Flight A need 2½, Flight B need 2½." (the target less the points each side has, which is none). A
+ * board that ignored the stored figure could not say 2½.
  * Read again after a reload, so the board is not a copy the press left on screen. The CONTROL is the first read. A throwaway club,
  * dropped in `finally`; set-up by Prisma is the announced lineup (the press is the thing under test).
  */
@@ -406,12 +407,16 @@ test.describe("@redesign the cup's board says what Rounds saved", () => {
     const club = await makeClub(mark);
     try {
       const { event, stages, players } = await makeEvent(club, "Autumn Cup", {
-        stages: [{ type: "Team Session", format: "Match Play", scoringBasis: "net" }],
+        stages: [
+          { type: "Team Session", format: "Match Play", scoringBasis: "net" },
+          { type: "Team Session", format: "Match Play", scoringBasis: "net" },
+        ],
         players: 4,
         flights: 2,
         event: { format: "match" },
       });
-      // Set-up: the session's lineup announced, with one match between the first player of each flight, not yet played.
+      // Set-up: the first session's lineup announced, with one match between the first player of each flight, not yet played.
+      // The second session is left with no lineup, so the board has no target of its own and only a saved one can be named.
       await prisma.stage.update({ where: { id: stages[0].id }, data: { lineupPublished: true } });
       const carrier = await prisma.group.create({ data: { eventId: event.id, stageId: stages[0].id, isCarrier: true, name: "Match Play — cup session", position: 10 } });
       await prisma.match.create({
@@ -419,13 +424,15 @@ test.describe("@redesign the cup's board says what Rounds saved", () => {
       });
       await signIn(context, baseURL!, club, event.id);
 
-      // CONTROL: before any target is saved the board names "more than half" of the one point on offer.
+      // CONTROL: with the second session not lined up, the board has no target of its own to name, and nothing is stored.
       await openScreen(page, "/cup");
       const board = () => page.getByRole("region", { name: "The cup" });
-      await expect(board()).toContainText("1 to win · Flight A need 1, Flight B need 1.");
+      await expect(board()).toContainText("Points to win: set once every lineup is out.");
       await expect(board(), "CONTROL: the board already names 2½").not.toContainText("2½ to win");
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin, "CONTROL: a target is already stored").toBe(0);
 
-      // The press, on Rounds.
+      // The press, on Rounds. Before every lineup is out a figure above half of the points lined up so far stands (`cupTargetFor`):
+      // 2½ is above half of the 1 point out, so it is kept, and only the stored figure can put "2½" on the board.
       const screen = new RoundsScreen(page);
       await screen.open();
       await screen.cupSettings().getByLabel("Points to win").fill("2.5");
