@@ -6,8 +6,8 @@ import { settle, type Transfer } from "./money";
  *
  * A pot's entrant is somebody whose stake is in it: `potMembership`'s `entrants` are "stakes actually in the pot", and a
  * ticked entry means "the organizer has the cash" (`domain/pot-entry.ts`). Somebody still owing the stake is `pending` and
- * is never charged. So by the time a pot settles, every stake it charged has ALREADY changed hands, to whoever holds the
- * pot.
+ * is never charged. So by the time a club's pot settles, every stake it charged has ALREADY changed hands, to whoever
+ * holds the pot.
  *
  * Each pot's RESULT is still a player's won less their stake (Bea, out of a $10 skins game she lost, is -$10: that is the
  * game's answer and the round's payout sheet says it). But the settle-up asks a different question, what is LEFT to hand
@@ -19,11 +19,17 @@ import { settle, type Transfer } from "./money";
  * the player to the holder, folded in exactly as a recorded settle-up is: the player +stake, the holder -stake. Bea's
  * standing is then nought, and the one handover left is the holder paying Ann the $30 he holds.
  *
- * ONE function says it (`heldStakeNets`), and every settle-up over a pot asks it through `settleWithHeldStakes` or adds
- * its nets in beside the result (`gameNets`), at exactly the place the pot's result is added, so a pot not yet final holds
- * no stake on the list either (final only, `docs/claude/money.md`). `held-stakes-are-counted-in-one-place.test.ts`
- * refuses a second copy. A Nassau and "the match" hold no stake (nobody collects for a bet between two sides), so they
- * never ask.
+ * WHO HOLDS A STAKE (`stakesAreHeld`). A pot the CLUB runs for its field: the organizer ticks a stake when the cash is in
+ * hand. Not a casual round, whose players set their games up between themselves with nobody collecting (R12; starting a
+ * casual game puts every player in at once, so the tick there says "in", not "paid to somebody"), and not a group's own
+ * game inside a club's event (a fourball's skins, settled on the 18th green among the four). Those settle between the
+ * players, as they always have: "Cat pays Bea $10".
+ *
+ * ONE function says it (`heldStakeNets`), with every fact it needs REQUIRED, and every settle-up over a pot asks it
+ * through `settleWithHeldStakes` or adds its nets in beside the result (`gameNets`), at exactly the place the pot's result
+ * is added, so a pot not yet final holds no stake on the list either (final only, `docs/claude/money.md`).
+ * `held-stakes-are-counted-in-one-place.test.ts` refuses a second copy. A Nassau and "the match" hold no stake (nobody
+ * collects for a bet between two sides), so they never ask.
  *
  * TourneyHQ works money out and records it. It never moves it: the holder is a line on a list, not an account.
  */
@@ -31,18 +37,37 @@ import { settle, type Transfer } from "./money";
 /** The holder's id on the ledger. Never a player's (a player's id is a cuid), and never stored as one. */
 export const STAKE_HOLDER_ID = "stake-holder";
 
-/** What the list calls the holder. */
-export const STAKE_HOLDER_NAME = "The organizer (stakes held)";
+/**
+ * What the list calls the holder: the pot itself, so "The pot (stakes held) pays Ann $30" reads the same at a club in any
+ * country (no "organizer" written by hand) and whoever holds the cash pays from it.
+ */
+export const STAKE_HOLDER_NAME = "The pot (stakes held)";
 
 export function isStakeHolder(id: string): boolean {
   return id === STAKE_HOLDER_ID;
 }
 
+/** Does somebody hold this pot's stakes before play? The club's field pot: yes. A casual round or a group's own game: no. */
+export function stakesAreHeld(pot: { casual: boolean; groupKey: string }): boolean {
+  return !pot.casual && pot.groupKey.trim() === "";
+}
+
+/** A settled pot, as the held-stakes rule needs it. Every field required. */
+export interface HeldPot {
+  stakeCents: number;
+  entrantIds: readonly string[];
+  /** The event is a casual round (`isMatch(event.shape)`). */
+  casual: boolean;
+  /** The group whose own game this is; "" for the field's. A contest is always the field's. */
+  groupKey: string;
+}
+
 /**
  * The stakes a settled pot holds, as payments already made: each entrant +stake, the holder -stake for each. Sums to
- * nought. Nothing for a free pot or an empty one.
+ * nought. Nothing for a free pot, an empty one, or a pot whose stakes nobody holds (`stakesAreHeld`).
  */
-export function heldStakeNets(pot: { stakeCents: number; entrantIds: readonly string[] }): Net[] {
+export function heldStakeNets(pot: HeldPot): Net[] {
+  if (!stakesAreHeld(pot)) return [];
   const stake = Number.isFinite(pot.stakeCents) ? Math.max(0, Math.round(pot.stakeCents)) : 0;
   const entrants = [...new Set(pot.entrantIds.filter((id) => !!id && !isStakeHolder(id)))];
   if (stake === 0 || entrants.length === 0) return [];
@@ -53,9 +78,6 @@ export function heldStakeNets(pot: { stakeCents: number; entrantIds: readonly st
 }
 
 /** Who hands what to whom over ONE settled pot: its result plus the stakes it holds. The pot card's list. */
-export function settleWithHeldStakes(
-  result: readonly Net[],
-  pot: { stakeCents: number; entrantIds: readonly string[] },
-): Transfer[] {
+export function settleWithHeldStakes(result: readonly Net[], pot: HeldPot): Transfer[] {
   return settle(combinedBalances([...result], heldStakeNets(pot)));
 }

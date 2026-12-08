@@ -136,7 +136,8 @@ describe("a player's money is the same on every screen", () => {
         everyone.transfers.filter((t) => t.toPlayerId === p.id).reduce((a, t) => a + t.cents, 0) -
         everyone.transfers.filter((t) => t.fromPlayerId === p.id).reduce((a, t) => a + t.cents, 0);
       expect({ who, own: mine.netCents, standing, handedOver }).toEqual({ who, own: standing, standing, handedOver: standing });
-      expect(mine.netCents).toBe(mine.expensesCents + mine.gamesCents - mine.settledCents);
+      // The stakes already handed in are a part of the figure too (money finding A1): a lost stake is not owed twice.
+      expect(mine.netCents).toBe(mine.expensesCents + mine.gamesCents + mine.heldCents - mine.settledCents);
     }
     expect(everyone.standing.reduce((a, s) => a + s.netCents, 0)).toBe(0);
   });

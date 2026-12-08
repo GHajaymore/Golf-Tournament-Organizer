@@ -186,8 +186,10 @@ function fingerprint(): string {
 
   // A pot whose stakes the organizer holds (money finding A1, 8 Dec 2026): what is left is the holder paying the
   // winners, never a loser paying a stake a second time. Three in at an odd stake, one winner and one refund.
-  const pot = { stakeCents: 333, entrantIds: ["ana", "bo", "cy"] };
+  const pot = { stakeCents: 333, entrantIds: ["ana", "bo", "cy"], casual: false, groupKey: "" };
   parts.push(`held:${sides(heldStakeNets(pot))}`);
+  // ...and a group's own game, whose players settle between themselves: nothing held.
+  parts.push(`held-group:${sides(heldStakeNets({ ...pot, groupKey: "Group 1" }))}`);
   parts.push(
     `held-transfers:${settleWithHeldStakes(
       [

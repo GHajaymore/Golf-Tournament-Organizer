@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 import { moneyFor } from "@/lib/services/expenses";
+import { STAKE_HOLDER_ID } from "@/lib/domain/held-stakes";
 
 /**
  * A DISQUALIFIED PLAYER'S CARD WINS NOTHING, AND THEIR STAKE STAYS IN
@@ -77,10 +78,16 @@ afterAll(async () => {
   }
 });
 
+/**
+ * Each player's RESULT from the pot: what is left on the ledger, less the $10 each already handed the organizer
+ * (every entry is ticked, so every stake is held: money finding A1, `domain/held-stakes.ts`). The organizer's
+ * line is checked beside it: it pays out the whole $30 it holds.
+ */
 const nets = async () => {
   const view = await moneyFor(eventId, `${TAG}.bea@example.invalid`.toLowerCase());
   const by = new Map(view.standing.map((s) => [s.playerId, s.netCents]));
-  return (n: string) => by.get(ids[n]) ?? 0;
+  expect(by.get(STAKE_HOLDER_ID), "the organizer pays out the $30 it holds").toBe(-3000);
+  return (n: string) => (by.get(ids[n]) ?? 0) - 1000;
 };
 
 describe("a skins pot with a disqualified player in it", () => {

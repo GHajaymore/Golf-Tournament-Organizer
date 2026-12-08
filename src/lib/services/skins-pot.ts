@@ -22,6 +22,7 @@ import { parseTeeSheet } from "../domain/tee-sheet";
 import { settleWithHeldStakes, STAKE_HOLDER_ID, STAKE_HOLDER_NAME } from "../domain/held-stakes";
 import { roundStrokes } from "./round-cards";
 import { needsTeams, boardKind } from "../formats";
+import { isMatch } from "../tournament-shape";
 import { isStablefordRound } from "../domain/week-basis";
 import { pickedUpHoles } from "../domain/card-points";
 
@@ -598,13 +599,19 @@ export async function skinsPotFor(
     // on transfers.length, so an empty list hides it while the provisional
     // warning and the running winners table stay.
     //
-    // And the stakes it holds (money finding A1): every entrant here handed the organizer the stake, so the list is the
-    // holder paying the winners, never a loser paying a stake a second time (`domain/held-stakes.ts`).
+    // And the stakes it holds (money finding A1): in a club's field pot every entrant handed the organizer the stake, so
+    // the list is the holder paying the winners, never a loser paying a stake a second time. A casual round's or a group's
+    // own pot is settled between the players, as before (`stakesAreHeld`, `domain/held-stakes.ts`).
     transfers:
       result && !result.provisional
         ? settleWithHeldStakes(
             result.shares.map((s) => ({ playerId: s.playerId, netCents: s.netCents })),
-            { stakeCents: result.stakeCents, entrantIds: result.shares.map((s) => s.playerId) },
+            {
+              stakeCents: result.stakeCents,
+              entrantIds: result.shares.map((s) => s.playerId),
+              casual: isMatch(event.shape),
+              groupKey,
+            },
           )
         : [],
     // The holder is named beside the players, so the list can say who pays.

@@ -14,6 +14,7 @@ import {
 } from "../domain/expenses";
 import { potCents as potCentsOf, settle, type Transfer } from "../domain/money";
 import { heldStakeNets, isStakeHolder, STAKE_HOLDER_NAME } from "../domain/held-stakes";
+import { isMatch } from "../tournament-shape";
 import { parseTeeSheet, groupForPlayer } from "../domain/tee-sheet";
 import { isPlayingRound } from "../stage-types";
 import { resolveMoneyMode, sharedCostsApply, moneyScreenApplies } from "../domain/money-mode";
@@ -673,8 +674,10 @@ async function gameNets(
    * play, a contest not final) holds nothing on the list either.
    */
   const heldTotals = new Map<string, number>();
-  const hold = (stakeCents: number, entrantIds: readonly string[]) => {
-    for (const n of heldStakeNets({ stakeCents, entrantIds })) {
+  // A casual round's players settle between themselves: nobody holds a stake there (`stakesAreHeld`).
+  const casual = isMatch((await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } }))?.shape);
+  const hold = (stakeCents: number, entrantIds: readonly string[], groupKey: string) => {
+    for (const n of heldStakeNets({ stakeCents, entrantIds, casual, groupKey })) {
       heldTotals.set(n.playerId, (heldTotals.get(n.playerId) ?? 0) + n.netCents);
     }
   };
@@ -733,7 +736,7 @@ async function gameNets(
     if (view?.result?.provisional) continue;
     // A pot with nobody in it has no result and no money — `result` is null
     // until somebody is entered, which is not the same as everyone at zero.
-    if (view?.result) hold(view.result.stakeCents, view.result.shares.map((s) => s.playerId));
+    if (view?.result) hold(view.result.stakeCents, view.result.shares.map((s) => s.playerId), pot.groupKey);
     for (const share of view?.result?.shares ?? []) {
       add(share.playerId, share.netCents);
       if (!view) continue;
@@ -1100,7 +1103,7 @@ async function gameNets(
         for (const n of potNets) {
           add(n.playerId, n.netCents);
         }
-        hold(game.buyInCents, entrantIds);
+        hold(game.buyInCents, entrantIds, game.groupKey);
       }
     }
   }
@@ -1150,7 +1153,7 @@ async function gameNets(
     add(n.playerId, n.netCents);
   }
   // Its stakes, when it pays: an undecided contest charges nobody, so it holds nothing on the list either.
-  for (const c of finalContests) if (isDecided(c)) hold(c.buyInCents, c.entrantIds);
+  for (const c of finalContests) if (isDecided(c)) hold(c.buyInCents, c.entrantIds, "");
 
   return {
     nets: [...totals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),

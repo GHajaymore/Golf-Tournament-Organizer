@@ -12,6 +12,7 @@ import { moneyFor, roundMoneyFor } from "@/lib/services/expenses";
 import { settleHalfFor } from "@/lib/services/money-settle";
 import { eventReport } from "@/lib/services/event-report";
 import { casualMoney } from "@/lib/services/casual-round";
+import { STAKE_HOLDER_ID } from "@/lib/domain/held-stakes";
 
 /**
  * A NAMED CONTEST PAYS ONLY WHEN IT IS FINAL (Golf Pro R13; FINDING contest-live-8dec, go-live blocker).
@@ -200,12 +201,15 @@ describe("state 2: both rounds closed, the tournament not yet Completed", () => 
 
   // R13: the round-1 pin is final (its round is closed, Ann named): Ann +$30, the rest -$10. The long drive is across the
   // event and waits for Completed, however many rounds are closed.
-  const PIN_ONLY = { Ann: 3000, Bea: -1000, Cat: -1000, Dan: -1000 };
+  // What is LEFT (money finding A1): every stake is ticked, so the organizer already holds the pin's $40. The rest owe
+  // nothing more; the organizer pays Ann the $40 (her +$30 result and her own $10 back).
+  const PIN_ONLY = { Ann: 4000, Bea: 0, Cat: 0, Dan: 0 };
 
   it("FINDING contest-live-8dec: /me/money (Split): the pin pays, the event's long drive does not (Ann +$30, the rest -$10)", async () => {
     const v = await ledgerOf("Ann");
     expect(netBy(v.standing)).toEqual(PIN_ONLY);
-    expect(paidTo(v.transfers, "Ann")).toBe(3000);
+    expect(v.standing.find((s) => s.playerId === STAKE_HOLDER_ID)?.netCents, "the organizer pays out the pin's $40").toBe(-4000);
+    expect(paidTo(v.transfers, "Ann")).toBe(4000);
     expect(paidTo(v.transfers, "Bea"), "Bea is paid for a long drive the committee has not made final").toBe(0);
     expect(v.gamesCents).toBe(3000);
   });
@@ -245,13 +249,17 @@ describe("state 3, the CONTROL: the tournament is Completed, so both contests ar
 
   // Pin: Ann +30, the rest -10. Long drive: Bea +15, the rest -5. Ann 30 - 5 = +25; Bea -10 + 15 = +5; Cat and Dan -10 - 5 = -15.
   // 25 + 5 - 15 - 15 = 0.
-  const BOTH = { Ann: 2500, Bea: 500, Cat: -1500, Dan: -1500 };
+  // What is LEFT (money finding A1): every stake ($10 + $5 each, $60) is already in the organizer's hands, so each result
+  // gains the $15 handed in: Ann +40, Bea +20, Cat and Dan 0; the organizer pays out the $60.
+  const BOTH = { Ann: 4000, Bea: 2000, Cat: 0, Dan: 0 };
 
-  it("/me/money (Split): Ann +$25, Bea +$5, Cat and Dan -$15; Ann is handed $25 and Bea $5", async () => {
+  it("/me/money (Split): Ann +$25, Bea +$5, Cat and Dan -$15 as results; the organizer hands Ann $40 and Bea $20", async () => {
     const v = await ledgerOf("Ann");
     expect(netBy(v.standing)).toEqual(BOTH);
-    expect(paidTo(v.transfers, "Ann")).toBe(2500);
-    expect(paidTo(v.transfers, "Bea")).toBe(500);
+    expect(v.standing.find((s) => s.playerId === STAKE_HOLDER_ID)?.netCents).toBe(-6000);
+    expect(paidTo(v.transfers, "Ann")).toBe(4000);
+    expect(paidTo(v.transfers, "Bea")).toBe(2000);
+    expect(v.transfers.every((t) => t.fromPlayerId === STAKE_HOLDER_ID), "a loser is asked for a stake already held").toBe(true);
     expect(v.contests.find((c) => c.id === pinId)?.yourCents).toBe(3000);
     expect(v.contests.find((c) => c.id === driveId)?.yourCents).toBe(-500);
   });
@@ -273,7 +281,8 @@ describe("state 3, the CONTROL: the tournament is Completed, so both contests ar
  * A CASUAL ROUND: three friends, one round, a $10 closest to the pin on the 3rd, Eve named. Every card is in, so by the cards
  * the round is over and its skins would be final; the contest is not, until the round is closed (R13: closed and a winner
  * named; the finding: `roundMoneyFor` holds a contest only until every card is in). Worked by hand: 3 x $10 = a $30 pot, Eve
- * +$20, Fay and Gus each pay her $10.
+ * +$20, Fay and Gus each pay her $10 (a casual round's players settle between themselves: nobody holds the stakes,
+ * `stakesAreHeld`, money finding A1).
  */
 describe("a casual round: every card in, the round not closed", () => {
   let casualId = "";
