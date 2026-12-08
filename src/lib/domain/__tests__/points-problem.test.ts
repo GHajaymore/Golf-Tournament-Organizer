@@ -10,6 +10,23 @@ describe("pointsProblem: the league points a person types", () => {
     expect(pointsProblem({ winPts: 3, tiePts: 3, lossPts: 3, holeRatioPts: 0.5, bonusPts: 1, maxPerMatch: 5 })).toBeNull();
   });
 
+  // Accepted controls (Golf Product Lead, 8 Dec): tables real organisers use, so a later tightening cannot refuse one.
+  it("accepts 1 / 0.5 / 0, a match-play league scored as a cup", () => {
+    expect(pointsProblem({ ...ok, winPts: 1, tiePts: 0.5, lossPts: 0 })).toBeNull();
+  });
+
+  it("accepts 3 / 2 / 1, a point for turning up", () => {
+    expect(pointsProblem({ ...ok, winPts: 3, tiePts: 2, lossPts: 1 })).toBeNull();
+  });
+
+  it("accepts 0 / 0 / 0 with a point per hole won, a hole-points league", () => {
+    expect(pointsProblem({ ...ok, winPts: 0, tiePts: 0, lossPts: 0, holeRatioPts: 1 })).toBeNull();
+  });
+
+  it("accepts Win equal to Halve (2 / 2 / 0)", () => {
+    expect(pointsProblem({ ...ok, winPts: 2, tiePts: 2, lossPts: 0 })).toBeNull();
+  });
+
   it("refuses a number that is not a number", () => {
     for (const bad of [NaN, Infinity, -Infinity]) {
       expect(pointsProblem({ ...ok, winPts: bad })).toMatch(/win/i);

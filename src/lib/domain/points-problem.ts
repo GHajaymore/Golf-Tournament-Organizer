@@ -28,7 +28,7 @@ export function pointsProblem(p: LeaguePointsInput): string | null {
     if (typeof v !== "number" || !Number.isFinite(v)) return `${label} must be a number.`;
     if (v < 0) return `${label} can't be less than 0.`;
   }
-  // The screen's own words (ScoringClient's Win, Halve, Loss boxes): a match is halved, never "tied" (D7).
+  // The screen's word is Halve (ScoringClient's Win, Halve, Loss boxes), so the refusals say "halved" (D7).
   if (p.tiePts > p.winPts) return "A halved match can't be worth more than a win. Lower Halve or raise Win.";
   if (p.lossPts > p.tiePts) return "A loss can't be worth more than a halved match. Lower Loss or raise Halve.";
   return null;
