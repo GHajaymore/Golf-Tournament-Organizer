@@ -21,6 +21,11 @@ import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { NumberProblem, useFormNumbers } from "./FormNumber";
+import { FORM_NUMBER_BOXES } from "@/lib/figure-on-leave";
+
+/** What a shares box takes; the words name the player (`FORM_NUMBER_BOXES.shares`). */
+const SHARES_RULE = FORM_NUMBER_BOXES.shares("").rule;
 
 /**
  * The outing's money, on a phone.
@@ -93,6 +98,11 @@ export function MoneyClient({
   const [picked, setPicked] = useState<Set<string>>(() => new Set(view.field.map((p) => p.id)));
   /** Shares per player, where anything unset is one. */
   const [weights, setWeights] = useState<Record<string, number>>({});
+  /**
+   * Each player's shares box, held as typed and a figure only when it is one (`FormNumber.tsx`). Its fallback
+   * was 0, so a cleared 2 retyped as 3 read "03" or "30"; and "1.5" was kept here and rounded by the server.
+   */
+  const shareBoxes = useFormNumbers(SHARES_RULE, (id) => FORM_NUMBER_BOXES.shares(view.field.find((f) => f.id === id)?.name ?? "this player").what);
   /**
    * HOW the bill divides, which is a separate question from WHO is on it.
    *
@@ -232,6 +242,7 @@ export function MoneyClient({
     setScope("everyone");
     setPicked(new Set(view.field.map((p) => p.id)));
     setWeights({});
+    shareBoxes.reset();
     setSplitMode("evenly");
     setTyped({});
     setManyPayers(false);
@@ -264,6 +275,7 @@ export function MoneyClient({
     setPicked(new Set(ids));
 
     const exact = e.shares.some((s) => s.exactCents !== null);
+    shareBoxes.reset();
     if (exact) {
       setSplitMode("exact");
       setTyped(
@@ -287,6 +299,8 @@ export function MoneyClient({
 
   const submit = () => {
     setError("");
+    // A shares box left empty, or holding what it does not take, saves nothing; its words are under it.
+    if (splitMode === "shares" && !shareBoxes.settle()) return;
     startTransition(async () => {
       const input = {
         description,
@@ -715,14 +729,9 @@ export function MoneyClient({
                     {splitMode === "shares" ? (
                       <input
                         className="input"
-                        type="number"
-                        min={0}
-                        max={99}
                         aria-label={`Shares for ${p.name}`}
-                        value={weights[id] ?? 1}
-                        onChange={(e) =>
-                          setWeights((prev) => ({ ...prev, [id]: Math.max(0, figureOr(readDecimal(e.target.value), 0)) }))
-                        }
+                        {...shareBoxes.input(id, weights[id] ?? 1, (n) => setWeights((prev) => ({ ...prev, [id]: n })))}
+                        aria-describedby={shareBoxes.problem(id) ? `share-problem-${id}` : undefined}
                         style={{ width: 68, textAlign: "right", fontVariantNumeric: "tabular-nums" }}
                       />
                     ) : (
@@ -741,6 +750,9 @@ export function MoneyClient({
                   </label>
                 );
               })}
+              {/* A shares box left empty or holding what it does not take, said in words that name the player. */}
+              {splitMode === "shares" &&
+                shareIds.map((id) => <NumberProblem key={`share-problem-${id}`} id={`share-problem-${id}`} words={shareBoxes.problem(id)} />)}
 
               {/* What is still missing, said as a number rather than as
                   "invalid". Somebody typing four amounts wants to know how

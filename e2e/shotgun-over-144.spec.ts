@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, addDays, dayIn } from "./rounds-fixture";
 import { withTeeTimesAs } from "./console/teeTimes";
+import { minutesOfTeeTime } from "../src/lib/domain/tee-sheet";
 
 /**
  * B103: A SHOTGUN FOR MORE THAN A SHOTGUN USUALLY HOLDS IS WARNED ABOUT, NEVER REFUSED.
@@ -97,6 +98,114 @@ test.describe("shotgun over 144", () => {
           await again.getByText("Shotgun", { exact: true }).click();
           await expect(again.getByLabel("Shotgun")).toBeChecked();
           await expect(again.getByTestId("shotgun-over-warning")).toHaveCount(0);
+        });
+      });
+    } finally {
+      await dropClub(mark);
+    }
+  });
+});
+
+/**
+ * THE START INTERVAL: A CLEARED BOX RETYPED IS WHAT WAS TYPED (follow-up to #1544, F2).
+ *
+ * The secretary opens the draw on a round with no sheet, One tee. The interval box shows the screen's minutes; she
+ * clears it and types 8. Until this change the box was bound to a number with a fallback of 10: cleared, it was 10
+ * again at once, React wrote "10" back, and the 8 went beside it, so the box read "108" (or "810") and the sheet was
+ * drawn 108 minutes apart. Now it reads 8, Save sheet stores groups 8 minutes apart, and after a reload the re-draw
+ * starts at 8. Then she empties the box and leaves it: the box says it is empty, under itself, and Save sheet sends
+ * nothing (no request) and the stored sheet is unchanged.
+ *
+ * The field is read from the fixture: 8 invented entries on a zz- club (`makeClub`: `signedInNow`, `@example.invalid`),
+ * deleted in a `finally`. Service workers blocked (`withTeeTimesAs`). Memory: one context and one page, about 150 MB.
+ */
+test.describe("the start interval", () => {
+  test.afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  test("a cleared interval retyped as 8 draws the sheet 8 minutes apart; an empty one saves nothing", async ({ browser, baseURL }, testInfo) => {
+    test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size");
+    test.setTimeout(180_000);
+    const mark = `zz-teeinterval-${testInfo.project.name}`;
+    await dropClub(mark);
+    const club = await makeClub(mark, { timeZone: "UTC" });
+    try {
+      const made = await makeEvent(club, "Interval Medal", { status: "live", stages: [{ playedOn: addDays(dayIn("UTC"), 3) }], players: 8 });
+      const round = made.stages[0].id;
+      const field = await prisma.player.count({ where: { eventId: made.event.id, status: "confirmed" } });
+      expect(field, "the fixture's field must make at least two groups").toBeGreaterThan(4);
+      const stored = async () => {
+        const row = await prisma.stage.findUniqueOrThrow({ where: { id: round }, select: { teeSheet: true } });
+        return { raw: row.teeSheet ?? "", groups: (JSON.parse(row.teeSheet || "{}").groups ?? []) as { time: string; startHole: number }[] };
+      };
+      /** Minutes between the first two groups off the same tee, as stored. */
+      const gap = async () => {
+        const { groups } = await stored();
+        const [a, b] = groups.map((g) => minutesOfTeeTime(g.time));
+        return groups.length > 1 && a !== null && b !== null ? b - a : null;
+      };
+      expect((await stored()).groups, "the round already has a sheet").toEqual([]);
+
+      await withTeeTimesAs(browser, baseURL!, testInfo, { club, eventId: made.event.id }, async (screen, page) => {
+        await screen.open(round);
+        let draw = await screen.openSection("draw");
+        const intervalBox = () => draw.getByLabel("Interval (min)");
+        const emptyWords = () => draw.locator('p[role="alert"]').filter({ hasText: "The interval is empty." });
+
+        await test.step("One tee, the box cleared and 8 typed: it reads 8, never 108", async () => {
+          await draw.getByText("One tee", { exact: true }).click();
+          await expect(draw.getByLabel("One tee")).toBeChecked();
+          const box = intervalBox();
+          await expect(box).toBeVisible();
+          const opening = await box.inputValue();
+          expect(opening, "the interval box opened empty").not.toBe("");
+          expect(opening, "pick a figure the box does not already hold").not.toBe("8");
+          await box.fill("");
+          await box.pressSequentially("8");
+          await expect(box, "the cleared box was refilled beside what was typed").toHaveValue("8");
+          await box.press("Tab");
+          await expect(box).toHaveValue("8");
+          await expect(emptyWords()).toHaveCount(0);
+        });
+
+        await test.step("Save sheet stores the groups 8 minutes apart", async () => {
+          await draw.getByRole("button", { name: "Save sheet" }).click();
+          await expect.poll(gap, { timeout: 30_000, message: "a cleared interval retyped as 8 did not store groups 8 minutes apart" }).toBe(8);
+        });
+
+        await test.step("after a reload, the re-draw starts at 8", async () => {
+          await page.reload();
+          await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
+          draw = await screen.openSection("draw");
+          const redraw = draw.getByRole("button", { name: /^Re-draw this sheet/ });
+          // The button goes once pressed; pressed again only if a press before the page woke was lost.
+          await expect(async () => {
+            if (await redraw.isVisible()) await redraw.click();
+            await expect(intervalBox()).toBeVisible({ timeout: 2_000 });
+          }).toPass({ timeout: 20_000 });
+          await expect(intervalBox(), "the saved sheet's interval did not come back").toHaveValue("8");
+        });
+
+        await test.step("emptied and left, the box says so under itself and Save sheet sends nothing", async () => {
+          const before = (await stored()).raw;
+          const box = intervalBox();
+          await box.fill("");
+          await box.press("Tab");
+          await expect(emptyWords(), "an empty interval box said nothing").toBeVisible();
+          await expect(emptyWords()).toHaveText("The interval is empty. Type a whole number from 1 to 30.");
+          await expect(box, "the empty box was refilled").toHaveValue("");
+          // A server action is a POST carrying `next-action` (as `coverage.ts` counts saves in flight).
+          let posts = 0;
+          const count = (r: { method(): string; headers(): Record<string, string> }) => {
+            if (r.method() === "POST" && r.headers()["next-action"]) posts++;
+          };
+          page.on("request", count);
+          await draw.getByRole("button", { name: "Save sheet" }).click();
+          await expect(emptyWords()).toBeVisible();
+          page.off("request", count);
+          expect(posts, "Save sheet sent a save with an empty interval").toBe(0);
+          expect((await stored()).raw, "an empty interval changed the stored sheet").toBe(before);
         });
       });
     } finally {
