@@ -347,6 +347,7 @@ describe("the resolver itself", () => {
     const line: Record<string, string[]> = { a: ["b", "c"], b: ["c"] };
     const h2hLine = { ...h2h, score: (m: string, group: readonly string[]) =>
       group.reduce((s, o) => s + (line[m]?.includes(o) ? 1 : line[o]?.includes(m) ? -1 : 0), 0) };
+    expect(placesOfLevelGroup(["c", "b", "a"], [h2hLine], (x, y) => x.localeCompare(y))).toEqual([["a"], ["b"], ["c"]]);
     expect(placesOfLevelGroup([], [h2h], () => 0)).toEqual([]);
   });
 });
