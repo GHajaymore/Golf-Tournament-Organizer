@@ -343,6 +343,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "They can take you out on the day. They can put you back too.",
       "Started, then withdrew? The board shows WD, with no place.",
       "Out before teeing off? The results show DNS: did not start.",
+      "Withdraw after paying in? Your stake stays in the pot. A round you did not finish wins no skins. Moved to the waitlist? Your stake stays too. Your card wins no skins.",
     ],
   },
   {
@@ -408,6 +409,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Open Money, when your tournament uses it.",
       "It shows your share of costs and any winnings.",
       "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one.",
+      "A match round's skins pay when the committee closes it.",
       "TourneyHQ records money. It never moves it.",
     ],
   },

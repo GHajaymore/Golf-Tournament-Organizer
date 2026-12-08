@@ -56,6 +56,19 @@ export interface SkinsView {
   entrantIds: string[];
   /** Asked to join and not paid — not in the pot until somebody takes it. */
   pendingIds: string[];
+  /**
+   * Everyone in the pot who is out of the field, and the word said beside the
+   * name — "(withdrawn)", "(disqualified)", "(waitlisted)" — exactly as the pot
+   * service sends it (`outOfThePotsField`, `whyNotPlaying`; B59 N2, N3). Kept
+   * ticked in the picker, never offered as an ask to take.
+   *
+   * The card holds NO status word of its own and works out nobody's status: it
+   * had a "(withdrawn)" fallback, a second copy of the rule that would have
+   * called a waitlisted payer withdrawn. `SkinsPotView` carries this as
+   * required, so every real pot sends it; optional here only so a hand-built
+   * view still draws (it then marks nobody).
+   */
+  leftWords?: Record<string, string>;
   field: Array<{ id: string; name: string; playing: boolean }>;
   result: {
     potCents: number;
@@ -154,7 +167,27 @@ export function SkinsPotClient({
   };
   const setupRefusal = setupPressed ? setupError || error : "";
 
-  const name = (id: string) => view.nameById[id] ?? "—";
+  /** A status word, not a money word: why a paid name is no longer playing — the pot's, never ours. */
+  const leftWords = view.leftWords ?? {};
+  const left = new Set(Object.keys(leftWords));
+  const name = (id: string) => {
+    const n = view.nameById[id] ?? "—";
+    return left.has(id) ? `${n} ${leftWords[id]}` : n;
+  };
+  /**
+   * The picker: the field as it stands, then everyone who left it with a stake
+   * already in (B59 N2). The second half is listed ticked, because it is ticked
+   * — their money is in — and unticking one is the record of handing it back.
+   * Without them here their id rode along in `chosen` unseen, and nobody could
+   * untick a refund.
+   */
+  const inField = new Set(view.field.map((f) => f.id));
+  const paidLeavers = view.entrantIds
+    .filter((id) => left.has(id) && !inField.has(id))
+    .map((id) => ({ id, name: view.nameById[id] ?? "—", playing: false, left: true }));
+  const pickable = [...view.field.map((f) => ({ ...f, left: left.has(f.id) })), ...paidLeavers];
+  /** An ask from somebody who has since left is not money anybody should take. */
+  const asks = view.pendingIds.filter((id) => !left.has(id));
   const r = view.result;
   /**
    * Played for something that is not money — a pint, lunch, pride.
@@ -366,11 +399,11 @@ export function SkinsPotClient({
           confirmed stakes only, which is why this sits below them rather than
           among them.
         */}
-        {!picking && view.pendingIds.length > 0 && (
+        {!picking && asks.length > 0 && (
           <div style={{ marginTop: 10 }}>
             <span className="card-kicker">Asked to join</span>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-              {view.pendingIds.map((id) => (
+              {asks.map((id) => (
                 <button
                   key={id}
                   type="button"
@@ -400,7 +433,7 @@ export function SkinsPotClient({
         {picking && (
           <div style={{ marginTop: 8 }}>
             <div style={{ display: "grid", gap: 4, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
-              {view.field.map((f) => (
+              {pickable.map((f) => (
                 <label key={f.id} className="radio" style={{ fontSize: 13 }}>
                   <input
                     type="checkbox"
@@ -411,7 +444,11 @@ export function SkinsPotClient({
                   />
                   <span className="dot" />
                   {f.name}
-                  {!f.playing && <span className="text-muted" style={{ fontSize: 13 }}> (no card)</span>}
+                  {f.left ? (
+                    <span className="text-muted" style={{ fontSize: 13 }}> {leftWords[f.id]}</span>
+                  ) : (
+                    !f.playing && <span className="text-muted" style={{ fontSize: 13 }}> (no card)</span>
+                  )}
                 </label>
               ))}
             </div>
@@ -434,7 +471,13 @@ export function SkinsPotClient({
                 type="button"
                 className="btn btn-ghost"
                 disabled={pending}
-                onClick={() => setChosen(view.field.filter((f) => f.playing).map((f) => f.id))}
+                // A leaver ticked in stays ticked: their stake is in, and handing it back is its own untick.
+                onClick={() =>
+                  setChosen((prev) => [
+                    ...view.field.filter((f) => f.playing && !left.has(f.id)).map((f) => f.id),
+                    ...prev.filter((id) => left.has(id)),
+                  ])
+                }
               >
                 Everyone with a card
               </button>

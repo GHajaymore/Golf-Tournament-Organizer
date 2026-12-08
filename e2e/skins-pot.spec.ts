@@ -164,6 +164,110 @@ test("a player asks into the skins, the organizer takes the money, two more are 
   }
 });
 
+/**
+ * B59 N2 (ruled 5 Dec 2026): A PLAYER WHO PAID IN AND THEN WITHDREW.
+ *
+ * Withdrawing is not a refund, so their stake stays in the pot; their card for
+ * the round counts only if every hole has a score, so a walk-off at the turn
+ * neither wins a skin nor holds the pot "provisional" for ever. Before the fix
+ * the card named them like everybody else, the picker did not list them at all,
+ * and "Save who paid in" silently deleted their paid stake. Pressed as staff:
+ *
+ *   four paid $10; three cards are in, the leaver's front nine only
+ *   Withdraw on Entries            → kept as withdrawn (their stake is history)
+ *   the pot card                   → "In the pot — 4 players", the name "(withdrawn)"
+ *                                    on the names line and in the table, and NOT
+ *                                    provisional: the three still playing have finished
+ *   Change                         → the leaver listed, ticked, "(withdrawn)"
+ *   Save who paid in               → still four stakes, the leaver's among them
+ *
+ * Its own club (`rounds-fixture`), never the shared fixture. Service workers
+ * blocked (a save spec's WebKit rule). Memory: one browser context and one page,
+ * about 150 MB. Desktop only: the Entries table's Withdraw is a desk press, and the
+ * card's words at every width are held by `skins-pot-says-who-left.test.tsx`.
+ */
+test("a player who paid into the skins and then withdrew stays in the pot, named withdrawn, and Save who paid in keeps their stake", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Withdraw on Entries is pressed at desk width");
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const mark = `zz-b59n2-wdskins-${testInfo.project.name}`;
+  const club = await rf.makeClub(mark);
+  const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+  try {
+    const { event, stages, players } = await rf.makeEvent(club, "Saturday Medal", { status: "live", stages: [{ scoringBasis: "gross" }], players: 4 });
+    const round = stages[0];
+    // Read from the fixture, never assumed: the third entrant is the one who leaves.
+    const leaver = players[2];
+    // Three whole cards, and the leaver's front nine only: walked off at the turn.
+    for (const p of players) await rf.returnCard(event.id, round.id, p.id, p.id === leaver.id ? 9 : 18);
+    // All four paid $10 before anybody left. Rows, not presses: collecting the money is the test above's to walk.
+    await rf.prisma.skinsPot.create({
+      data: {
+        eventId: event.id,
+        stageId: round.id,
+        net: false,
+        scope: "full",
+        groupKey: "",
+        buyInCents: 1000,
+        entrants: { create: players.map((p) => ({ playerId: p.id, confirmed: true })) },
+      },
+    });
+    const stakes = async () =>
+      (await rf.prisma.skinsEntry.findMany({ where: { confirmed: true, pot: { stageId: round.id, groupKey: "" } }, select: { playerId: true } })).map((e) => e.playerId);
+    const statusOf = async () => (await rf.prisma.player.findUnique({ where: { id: leaver.id }, select: { status: true } }))?.status ?? "deleted";
+
+    await rf.signIn(context, baseURL!, club, event.id);
+    const desk = await context.newPage();
+    watchPageErrors(desk, errors);
+
+    // ── staff withdraw the leaver on Entries ────────────────────────────────
+    await desk.goto(`/registration?bust=${Date.now()}`);
+    await expect(desk.getByRole("heading", { name: "Entries" })).toBeVisible();
+    const row = desk.locator("tr", { hasText: leaver.name }).first();
+    await row.getByRole("button", { name: `Withdraw ${leaver.name}` }).click();
+    await row.getByRole("button", { name: "Withdraw", exact: true }).click();
+    await expect.poll(statusOf, { timeout: 20_000, message: "the leaver was not withdrawn, or was deleted with their stake" }).toBe("withdrawn");
+    expect((await stakes()).sort(), "withdrawing took the stake out of the pot").toEqual(players.map((p) => p.id).sort());
+
+    // ── the pot card says who has gone, and still counts their money ─────────
+    const card = async () => {
+      await desk.goto(`/prizes?round=${round.id}&bust=${Date.now()}`);
+      const c = desk.locator(".card", { has: desk.getByLabel(/^Buy-in \(/) }).first();
+      await expect(c, "the prizes screen has no skins pot").toBeVisible();
+      return c;
+    };
+    let pot = await card();
+    await expect(pot, "the withdrawn payer's stake is not counted").toContainText(/In the pot — 4 players/i);
+    await expect(pot, "the names line does not say who has withdrawn").toContainText(`${leaver.name} (withdrawn)`);
+    await expect(pot.locator("tr", { hasText: leaver.name }), "the table does not say who has withdrawn").toContainText("(withdrawn)");
+    // The card the leaver never finished holds nothing open: the three still playing are in.
+    await expect(pot.getByText(/Provisional — some holes have no score yet/), "a walked-off card held the pot open").toHaveCount(0);
+
+    // ── Change: the leaver is listed, ticked ────────────────────────────────
+    await pot.getByRole("button", { name: "Change", exact: true }).click();
+    await expect(pot.getByRole("button", { name: "Save who paid in" }), "Change did not open the picker").toBeVisible();
+    const theirs = pot.locator("label.radio", { hasText: leaver.name });
+    await expect(theirs, "the picker does not list the withdrawn payer").toHaveCount(1);
+    await expect(theirs).toContainText("(withdrawn)");
+    await expect(theirs.getByRole("checkbox"), "the withdrawn payer is not shown as paid").toBeChecked();
+
+    // ── Save who paid in keeps the stake ────────────────────────────────────
+    const saved = () => rf.prisma.auditLog.count({ where: { eventId: event.id, action: "skins.entrants" } });
+    const savesBefore = await saved();
+    await pot.getByRole("button", { name: "Save who paid in" }).click();
+    await expect.poll(saved, { timeout: 20_000, message: "Save who paid in did not save" }).toBe(savesBefore + 1);
+    expect((await stakes()).sort(), "Save who paid in dropped the withdrawn payer's stake").toEqual(players.map((p) => p.id).sort());
+    pot = await card();
+    await expect(pot).toContainText(/In the pot — 4 players/i);
+    await expect(pot).toContainText(`${leaver.name} (withdrawn)`);
+
+    expect(errors, "a screen threw").toEqual([]);
+  } finally {
+    await closeAll(context);
+    await rf.dropClub(mark);
+  }
+});
+
 // R8a: the pot's stake set on the redesigned Prizes & side games, deleted at R17 with the old screen.
 test.describe("@redesign", () => {
   const WALKED = ["desktop", "phone"];
