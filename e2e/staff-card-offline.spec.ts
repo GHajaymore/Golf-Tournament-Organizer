@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./coverage";
+import { test, expect, type BrowserContext, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { seedScoreEntryDay, dropScoreEntryDay, ScoreEntryPage, type ScoreEntryDay } from "./console/scoreEntry";
 import { CARD_PARS, dropClub, makeClub, makeEvent, prisma, signIn, type Club } from "./rounds-fixture";
@@ -15,20 +15,21 @@ import { RECOVERED_MATCH_SETTLED } from "../src/lib/domain/pending-card";
  *   offline   the signal is cut, two holes typed, Save pressed: the line under the card says the scores are kept on this phone
  *             and never "Saved"; the phone holds them; the server does not. Another hole typed afterwards does NOT take the
  *             line away. The signal returns, and every score reaches the row; only then does the card say "Saved."
- *   reload    the signal is cut, a hole typed, Save pressed, and the page CLOSED. A new page, with signal, offers the kept
- *             scores back ("Send these holes"); sent, they are in the row
+ *   reload    the signal is cut, a hole typed, Save pressed, and the page CLOSED — the phone's whole browser, still with no
+ *             signal, its storage kept (`putThePhoneAway`), so the row is proved empty before it is opened again. A new
+ *             page, with signal, offers the kept scores back ("Send these holes"); sent, they are in the row
  *
  * The round, the player and the pars are read from the fixture, never assumed. The player starts with NO card. Service worker
- * blocked (a save spec's rule). Memory: one context, one or two pages, about 150 MB.
+ * blocked (a save spec's rule). Memory: one or two contexts at a time, one page each, about 150 MB.
  *
  * THE MATCH CARD, the same way (PR B): the secretary taps who won each hole of a singles match, which saves on every tap.
  *
  *   offline   the signal is cut and two holes tapped: the line under the match score says they are kept on this phone and
  *             never "Saved"; the phone holds the match's holes; the row does not. A third tap keeps the line. The signal
  *             returns: every hole reaches the row, and only then does the line say "Saved."
- *   reload    the signal is cut, a hole tapped, the page CLOSED. A new page, with signal, finds the kept hole, which only adds to
+ *   reload    the signal is cut, a hole tapped, the page CLOSED (the whole browser, as above). A new page, with signal, finds the kept hole, which only adds to
  *             what the club holds, so it is sent by itself (the rule the player's match card follows) and is in the row
- *   conceded  the signal is cut, a hole tapped, the page CLOSED. Meanwhile the committee, on its own device, records that
+ *   conceded  the signal is cut, a hole tapped, the page CLOSED (as above). Meanwhile the committee, on its own device, records that
  *             the other side concedes. The secretary opens the match again: the kept hole is NOT sent (it would clear the
  *             concession with nobody pressing anything), the card says so, the concession stands and the phone lets go
  *             of its copy (QA gates #1554: only an open or in-play match takes a kept card by itself)
@@ -70,6 +71,23 @@ async function openBlankCard(page: Page) {
 
 /** The line under the card that says where the scores have got to. */
 const statusLine = (page: Page) => page.locator("[data-staff-card-status]");
+
+/**
+ * THE PHONE IS PUT AWAY WITH THE SCORES UNSENT: what it keeps (its storage) is taken, and the whole browser is
+ * closed while it still has no signal. Answers the storage, for the phone to be opened again with.
+ *
+ * NOT `page.close()`. That answers once the tab is CLOSING, not gone, and a closing tab is no longer one of the
+ * context's pages, so the offline switch (and the trace) has let go of it: its queue can still send the card on
+ * its way out, the moment the signal comes back. Run 48021983542 (and #1554's own, 47975081525): the closed tab's only recorded save failed
+ * `ERR_INTERNET_DISCONNECTED`, yet the next page's own server HTML already held that card, so the card rightly
+ * had nothing to offer back and the chooser never came. Disposing the context takes its network with it.
+ * `docs/claude/e2e-traps.md`; `a-closed-tab-spec-closes-the-browser.test.ts` refuses the page form.
+ */
+async function putThePhoneAway(context: BrowserContext) {
+  const kept = await context.storageState();
+  await context.close();
+  return kept;
+}
 
 test.describe("Score entry: the staff card with no signal", () => {
   test.use({ serviceWorkers: "block" });
@@ -129,7 +147,7 @@ test.describe("Score entry: the staff card with no signal", () => {
   test("scores saved with no signal survive the page being closed, and are offered back and sent", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     await prisma.scorecard.deleteMany({ where: { stageId: day.round2, playerId: day.missing.id } });
-    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    let context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
     try {
       await signIn(context, baseURL!, day.club, day.eventId);
       const first = await context.newPage();
@@ -142,10 +160,13 @@ test.describe("Score entry: the staff card with no signal", () => {
       await first.getByRole("button", { name: /^Save scorecard/ }).click();
       await expect(statusLine(first)).toContainText("kept on this phone", { timeout: 20_000 });
       expect(await first.evaluate((k) => window.localStorage.getItem(k), keptKey())).not.toBeNull();
-      // The tab is lost with the scores unsent.
-      await first.close();
+      // The tab is lost with the scores unsent — the whole browser, with no signal (`putThePhoneAway`).
+      const kept = await putThePhoneAway(context);
+      expect(await rowNow(), "the closed tab sent the scores on its way out: nothing is left to offer back").toBeNull();
 
-      await context.setOffline(false);
+      // The phone again, with signal: what it kept is still on it.
+      context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: kept });
+      await signIn(context, baseURL!, day.club, day.eventId);
       const second = await context.newPage();
       const errors: string[] = [];
       watchPageErrors(second, errors);
@@ -275,7 +296,7 @@ test.describe("Score entry: the staff match card with no signal", () => {
   test("a hole tapped with no signal survives the page being closed, and is sent when the card is opened again", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     await clearRow();
-    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    let context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
     try {
       await signIn(context, baseURL!, duel.club, duel.eventId);
       const first = await context.newPage();
@@ -286,11 +307,13 @@ test.describe("Score entry: the staff match card with no signal", () => {
       await toA(1).click();
       await expect(statusLine(first)).toContainText("kept on this phone", { timeout: 20_000 });
       expect((await keptOn(first))?.[0], "the phone does not hold the tap").toBe("A");
-      // The tab is lost with the hole unsent.
-      await first.close();
+      // The tab is lost with the hole unsent — the whole browser, with no signal (`putThePhoneAway`), so the row can
+      // only get the hole from the card opened again below.
+      const kept = await putThePhoneAway(context);
       expect((await matchRow())[0], "the row has a hole the phone never sent").toBeNull();
 
-      await context.setOffline(false);
+      context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: kept });
+      await signIn(context, baseURL!, duel.club, duel.eventId);
       const second = await context.newPage();
       const errors: string[] = [];
       watchPageErrors(second, errors);
@@ -311,7 +334,7 @@ test.describe("Score entry: the staff match card with no signal", () => {
     await clearRow();
     // Two devices: the secretary's phone on the course, and the committee's at the desk. Each its own context, so the
     // phone's signal and its kept card are its own.
-    const phone = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    let phone = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
     const desk = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
     try {
       await signIn(phone, baseURL!, duel.club, duel.eventId);
@@ -325,7 +348,7 @@ test.describe("Score entry: the staff match card with no signal", () => {
       await toA(1).click();
       await expect(statusLine(first)).toContainText("kept on this phone", { timeout: 20_000 });
       expect((await keptOn(first))?.[0], "the phone does not hold the tap").toBe("A");
-      await first.close();
+      const kept = await putThePhoneAway(phone);
       expect((await matchRow())[0], "the row has a hole the phone never sent").toBeNull();
 
       // Meanwhile the committee, at the desk with signal, records that the B side concedes — as a person does it.
@@ -338,8 +361,9 @@ test.describe("Score entry: the staff match card with no signal", () => {
         .poll(async () => (await prisma.match.findUniqueOrThrow({ where: { id: duel.matchId }, select: { forfeitedBy: true } })).forfeitedBy, { timeout: 20_000 })
         .toBe(duel.bId);
 
-      // The secretary opens the match again, with signal.
-      await phone.setOffline(false);
+      // The secretary opens the match again, with signal, on the phone that kept the hole.
+      phone = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: kept });
+      await signIn(phone, baseURL!, duel.club, duel.eventId);
       const second = await phone.newPage();
       const errors: string[] = [];
       watchPageErrors(second, errors);
