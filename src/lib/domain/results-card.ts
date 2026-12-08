@@ -48,6 +48,8 @@ export type ResultsCard =
       event: string;
       subtitle: string;
       rows: CardRow[];
+      /** How many are level on first place (0 when one leads): said on the image so no winner is only a count. */
+      levelAtFirst: number;
       /** How many more are in the field below the rows shown. */
       more: number;
       live: boolean;
@@ -400,6 +402,7 @@ export function resultsCard(
     subtitle,
     rows,
     more: Math.max(0, counted - rows.length),
+    levelAtFirst: ranked.length > 0 && shared(ranked[0].rank) ? ranked.filter((r) => r.rank === ranked[0].rank).length : 0,
     note: clean(board.note ?? ""),
     // "Live" only while somebody is still out there. A finished tournament
     // labelled live is the kind of small lie that makes the rest look unsafe.

@@ -174,7 +174,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
 
         {/* The standings */}
         <div style={{ display: "flex", flexDirection: "column", marginTop: 22, flexGrow: 1 }}>
-          {card.rows.map((r, i) => (
+          {card.rows.map((r) => (
             <div
               key={r.rank + r.name}
               style={{
@@ -184,8 +184,8 @@ export default async function Image({ params }: { params: Promise<{ token: strin
                 padding: "11px 20px",
                 borderRadius: 12,
                 // The leader gets the emphasis, the way the board gives it.
-                background: i === 0 ? SURFACE : "transparent",
-                borderBottom: i === 0 ? "none" : `1px solid ${DIVIDER}`,
+                background: r.rank === card.rows[0].rank ? SURFACE : "transparent",
+                borderBottom: r.rank === card.rows[0].rank ? "none" : `1px solid ${DIVIDER}`,
               }}
             >
               <div style={{ display: "flex", color: MUTED, fontSize: 28, width: 60, fontWeight: 600 }}>{r.place}</div>
@@ -193,7 +193,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
                 style={{
                   color: TEXT,
                   fontSize: 34,
-                  fontWeight: i === 0 ? 700 : 500,
+                  fontWeight: r.rank === card.rows[0].rank ? 700 : 500,
                   flexGrow: 1,
                 }}
               >
@@ -202,7 +202,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
               {r.thru ? <div style={{ display: "flex", color: MUTED, fontSize: 24 }}>{r.thru}</div> : null}
               <div
                 style={{
-                  color: i === 0 ? ACCENT : TEXT,
+                  color: r.rank === card.rows[0].rank ? ACCENT : TEXT,
                   fontSize: 34,
                   fontWeight: 700,
                   width: 130,
@@ -213,6 +213,11 @@ export default async function Image({ params }: { params: Promise<{ token: strin
               </div>
             </div>
           ))}
+          {card.levelAtFirst > 1 ? (
+            <div style={{ display: "flex", color: MUTED, fontSize: 26, padding: "10px 20px 0" }}>
+              {`${card.levelAtFirst} level on T1`}
+            </div>
+          ) : null}
           {card.rows.length === 0 ? (
             <div style={{ display: "flex", color: MUTED, fontSize: 30, paddingTop: 18 }}>
               {card.note || "No scores in yet — the board goes live as cards come in."}

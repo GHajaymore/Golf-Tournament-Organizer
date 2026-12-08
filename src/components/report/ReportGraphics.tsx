@@ -104,7 +104,7 @@ function Ladder({ g }: { g: LadderGraphic }) {
         {g.rows.map((r, i) => {
           const pts = r.places.map((p, c) => ({ p, x: xAt(c), y: yAt(orders[c][i]) })).filter((q) => q.p);
           return (
-            <g key={r.name} className={i === 0 ? "fr-svg-lead" : undefined}>
+            <g key={r.name} className={r.places[r.places.length - 1] === g.rows[0].places[g.rows[0].places.length - 1] ? "fr-svg-lead" : undefined}>
               <polyline points={pts.map((q) => `${q.x},${q.y}`).join(" ")} className="fr-svg-line" />
               {pts.map((q, c) => (
                 <g key={c}>
@@ -209,7 +209,7 @@ function Points({ g }: { g: PointsGraphic }) {
     <>
       <ol className="fr-bars" aria-hidden="true">
         {g.rows.map((r, i) => (
-          <li key={`${r.name}-${i}`} className={i === 0 ? "fr-bar-lead" : undefined}>
+          <li key={`${r.name}-${i}`} className={r.place === g.rows[0].place ? "fr-bar-lead" : undefined}>
             <span className="fr-bar-pl">{r.place}</span>
             <span className="fr-bar-nm">{r.name}</span>
             <span className="fr-bar-track">
