@@ -62,6 +62,13 @@ function cardWriter(): { name: string; body: string } {
 }
 
 /**
+ * Where `writeScorecard` stores a card (FA4, 8 Dec 2026): an update CONDITIONAL on the status the lock check read, no
+ * longer an upsert, so an approval landing between the read and the write is not written over. The guards below that
+ * looked for its `scorecard.upsert(` follow the write here rather than being relaxed.
+ */
+const CARD_WRITE = /prisma\.scorecard\.update\(\{\s*where: \{ id: existing\.id, status: existing\.status \}/;
+
+/**
  * The one function that writes a net match's side card (6 Dec 2026). `saveMatchScorecard` and `savePlayMatchCard`
  * both write through it, so the guarantee — a stored card freezes its round — is held where the write is.
  */
@@ -1180,9 +1187,19 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
   });
 
   it("reads the card's state before it writes, not after", () => {
-    // A check that runs after the upsert is a comment.
+    // A check that runs after the write is a comment.
     const writer = cardWriter().body;
-    expect(writer.indexOf("isCardLocked")).toBeLessThan(writer.indexOf("scorecard.upsert"));
+    const write = writer.search(CARD_WRITE);
+    expect(write, "the conditional write was not found: this guard would pass vacuously").toBeGreaterThan(-1);
+    expect(writer.indexOf("isCardLocked")).toBeLessThan(write);
+  });
+
+  it("asks the lock again IN the write, so an approval landing after the read is not written over (FA4)", () => {
+    // A check on a read is only as good as the write that trusts it: both writes name the status the read saw.
+    const writer = cardWriter().body;
+    expect(writer).toMatch(CARD_WRITE);
+    expect(writer).toMatch(/scorecard\.updateMany\(\{\s*where: \{ id: existing\.id, strokes: existing\.strokes, status: existing\.status \}/);
+    expect(writer, "no unconditional upsert left to write over an approval").not.toMatch(/scorecard\.upsert\(/);
   });
 
   it("leaves exactly one way out of approved, and it is organizer-only", () => {
@@ -1665,7 +1682,9 @@ describe("a round freezes the handicaps it is scored against", () => {
    * way to store a card fails this test the day it is written.
    */
   const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter()];
-  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(/.test(a.body));
+  // A card is stored by an upsert, or by `writeScorecard`'s conditional write (`CARD_WRITE`, FA4).
+  const STORES = new RegExp(`(scorecard|matchScorecard|teamScorecard)\\.upsert\\(|${CARD_WRITE.source}`, "i");
+  const stores = bodies.filter((a) => STORES.test(a.body));
 
   it("finds the actions that store cards", () => {
     /**
@@ -1690,7 +1709,7 @@ describe("a round freezes the handicaps it is scored against", () => {
       // After the write, not before. Freezing first would freeze a round on a
       // card that then failed to store — and a card refused for being invalid
       // would still have stopped an organizer fixing a handicap.
-      expect(a.body.search(/scorecard\.upsert\(/i)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
+      expect(a.body.search(STORES)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
     });
 
     it(`${a.name} only freezes on a card that carries a score`, () => {
@@ -1841,11 +1860,13 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // `services/scorecard-write.ts` — see `cardWriter` — and this went red on
     // the move, which is the assertion working.
     const writer = cardWriter().body;
-    // Off the row the upsert returned. Re-applying `statusAfterEdit` here
+    // Off the row the write returned. Re-applying `statusAfterEdit` here
     // would be a third copy of the rule whose second copy is the bug.
     // And the card as that same row holds it (`stored`, the honest card's read-back), never `clean`.
     expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(clean\), status: saved\.status, stored: storedCard\(saved\.strokes, roundHoles\) \}/);
-    expect(writer).toMatch(/const saved = await prisma\.scorecard\.upsert\(/);
+    // `saved` is the row the conditional write (FA4) or the first card's create returned.
+    expect(writer).toMatch(/saved = existing\s*\?\s*await prisma\.scorecard\.update\(/);
+    expect(writer).toMatch(/:\s*await prisma\.scorecard\.create\(\{ data: \{ eventId, stageId, playerId, strokes: JSON\.stringify\(clean\) \} \}\)/);
     // And the action still hands that answer straight back, rather than
     // rebuilding one of its own on the way out.
     const save = actions("tournament.ts").find((a) => a.name === "saveScorecard")!.body;

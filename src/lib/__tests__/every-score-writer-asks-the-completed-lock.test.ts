@@ -18,11 +18,12 @@ import { readSource } from "./source";
  * through a knockout's winner, a dispute, a reopen, an approval and a disqualification, none of which write a stroke. So the
  * sweep reads every table a result is made of — a match and its card, a side's card, a stroke card, a bracket's winner and
  * its report, a play-off hole, a round's frozen handicap — and a player's STATUS (a disqualification takes the result off
- * every board). The card sink and the knockout sinks (`clearTieResult`, `recordBracketWinner`) count as writes too, so an
+ * every board). The card sinks (`writeScorecard`, `certifyCard`, and `approveJudgedCards` since FA4b) and the knockout
+ * sinks (`clearTieResult`, `recordBracketWinner`) count as writes too, so an
  * action that reaches a table through a helper is found.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|certifyCard|clearTieResult|recordBracketWinner)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|certifyCard|approveJudgedCards|clearTieResult|recordBracketWinner)\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
 

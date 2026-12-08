@@ -97,7 +97,7 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
+import { writeScorecard, certifyCard, approveJudgedCards, CHANGED_WHILE_DISPUTING, DISPUTE_ATTEMPTS, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import {
   freezeRoundHandicaps,
@@ -8186,6 +8186,9 @@ export async function certifyScorecard(stageId: string, playerId: string) {
   return { ok: true };
 }
 
+/** Said when a card changed between the committee's read and its approval (FA4b): an approval judges the card as seen. */
+const CARD_CHANGED_WHILE_APPROVING = "This card changed while you were approving it, so it was not approved. Look at it again.";
+
 /**
  * Someone says this card is wrong. Never silently approved afterwards.
  *
@@ -8207,15 +8210,25 @@ export async function disputeScorecard(stageId: string, playerId: string): Promi
   // Nobody accepts a casual card, so nobody can be asked not to.
   await assertSignsCards(eventId);
 
-  const card = await prisma.scorecard.findFirst({
-    where: { eventId, stageId, playerId },
-    select: { id: true, status: true },
-  });
-  if (!card) throw new Error("There's no card to dispute yet.");
-  if (isCardLocked(card.status)) throw new Error(LOCKED_CARD_REFUSAL);
-  if (card.status === "disputed") return { ok: true };
+  /**
+   * THE FLAG IS CONDITIONAL ON THE STATUS ITS LOCK CHECK READ (FA4b, 8 Dec 2026), as a save (FA4) and a signature are.
+   * Keyed on the id alone, an approval landing between the read and the write was written over: an accepted card left
+   * the results as "disputed" through a door that may not reach past an approval. A moved row matches nothing and is
+   * read again — approved meanwhile is refused in the locked-card words — at most three times.
+   */
+  for (let attempt = 1; ; attempt++) {
+    const card = await prisma.scorecard.findFirst({
+      where: { eventId, stageId, playerId },
+      select: { id: true, status: true },
+    });
+    if (!card) throw new Error("There's no card to dispute yet.");
+    if (isCardLocked(card.status)) throw new Error(LOCKED_CARD_REFUSAL);
+    if (card.status === "disputed") return { ok: true };
 
-  await prisma.scorecard.update({ where: { id: card.id }, data: { status: "disputed" } });
+    const flagged = await prisma.scorecard.updateMany({ where: { id: card.id, status: card.status }, data: { status: "disputed" } });
+    if (flagged.count === 1) break;
+    if (attempt >= DISPUTE_ATTEMPTS) throw new Error(CHANGED_WHILE_DISPUTING);
+  }
   // `logAudit` records who; the detail has to record which, because a card has
   // no matchId to hang the row on. The match-play counterpart has logged its
   // disputes since it existed and stroke play logged nothing at all — the
@@ -8242,14 +8255,28 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
 
   const card = await prisma.scorecard.findFirst({
     where: { eventId, stageId, playerId },
-    select: { id: true },
+    select: { id: true, status: true, strokes: true },
   });
   if (!card) throw new Error("There's no card to approve yet.");
+  // Approved already: who signed it off stays on it (`reopenScorecard` keeps it for the same reason). Never re-stamped.
+  if (isCardLocked(card.status)) return { ok: true };
 
-  await prisma.scorecard.update({
-    where: { id: card.id },
+  /**
+   * APPROVED ONLY AS READ (FA4b, 8 Dec 2026). The update was keyed on the id alone, so a dispute, new numbers or
+   * somebody else's approval landing between the read and the write was approved over: the committee accepted a card
+   * it never saw. The write names the status and strokes read; a card that moved is approved by nobody's press here,
+   * and the committee is told to look again — never retried, because an approval is a judgement of the card as seen.
+   */
+  const won = await prisma.scorecard.updateMany({
+    where: { id: card.id, status: card.status, strokes: card.strokes },
     data: { status: "approved", approvedBy: session.email, approvedAt: new Date() },
   });
+  if (won.count !== 1) {
+    const now = await prisma.scorecard.findFirst({ where: { id: card.id }, select: { status: true } });
+    // Approved meanwhile by somebody else: done, under their name.
+    if (now && isCardLocked(now.status)) return { ok: true };
+    return { ok: false, error: CARD_CHANGED_WHILE_APPROVING };
+  }
   // The act that turns strokes into a result goes on the record — see
   // `holesChanged` for the walk that found it never did.
   await logAudit(eventId, "card.approve", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card approved`);
@@ -8294,33 +8321,45 @@ export async function approveRound(stageId: string) {
     ).map((p) => [p.id, p.name]),
   );
 
-  const review = reviewCards(
-    rows.map((r) => {
-      let strokes: (number | null)[] = [];
-      try {
-        strokes = JSON.parse(r.strokes) as (number | null)[];
-      } catch {
-        // Unparseable strokes cannot be complete, so this card lands in the
-        // exception list rather than being approved on a technicality.
-        strokes = [];
-      }
-      return {
-        id: r.id,
-        playerId: r.playerId,
-        playerName: names.get(r.playerId) ?? "Unknown player",
-        status: r.status,
-        strokes,
-        holes,
-      };
-    }),
-  );
+  const judge = (cards: typeof rows) =>
+    reviewCards(
+      cards.map((r) => {
+        let strokes: (number | null)[] = [];
+        try {
+          strokes = JSON.parse(r.strokes) as (number | null)[];
+        } catch {
+          // Unparseable strokes cannot be complete, so this card lands in the
+          // exception list rather than being approved on a technicality.
+          strokes = [];
+        }
+        return {
+          id: r.id,
+          playerId: r.playerId,
+          playerName: names.get(r.playerId) ?? "Unknown player",
+          status: r.status,
+          strokes,
+          holes,
+        };
+      }),
+    );
+  const review = judge(rows);
 
-  if (review.ready.length) {
-    await prisma.scorecard.updateMany({
-      where: { id: { in: review.ready.map((c) => c.id) } },
-      data: { status: "approved", approvedBy: session.email, approvedAt: new Date() },
+  // Approved only as JUDGED (FA4b): each card's write names the status and strokes read above, so a card disputed,
+  // edited or approved by someone else meanwhile is not swept in. See `approveJudgedCards`.
+  const ready = new Set(review.ready.map((c) => c.id));
+  const { approved } = await approveJudgedCards({ judged: rows.filter((r) => ready.has(r.id)), by: session.email });
+  let exceptions = review.exceptions;
+  if (approved.length < review.ready.length) {
+    // The ones that moved are judged again as they are NOW, and said where they are exceptions.
+    const done = new Set(approved);
+    const moved = await prisma.scorecard.findMany({
+      where: { eventId, stageId, id: { in: review.ready.filter((c) => !done.has(c.id)).map((c) => c.id) } },
+      select: { id: true, playerId: true, strokes: true, status: true },
     });
-    const n = review.ready.length;
+    exceptions = [...exceptions, ...judge(moved).exceptions];
+  }
+  if (approved.length) {
+    const n = approved.length;
     await logAudit(
       eventId,
       "card.approve",
@@ -8332,8 +8371,8 @@ export async function approveRound(stageId: string) {
   return {
     ok: true as const,
     error: undefined,
-    approved: review.ready.length,
-    exceptions: review.exceptions,
+    approved: approved.length,
+    exceptions,
   };
 }
 
