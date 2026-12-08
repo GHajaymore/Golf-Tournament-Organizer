@@ -32,9 +32,11 @@ import { PrismaClient } from "@prisma/client";
  * WHAT IS FOUND ON MAIN (e74656071, 7 Dec 2026): THE DEFECT IS REAL. After the redraw every one of
  * the six has $5 riding on Group 3's pot (Ann, Bea, Cat and Dot included), and once the round is
  * closed the pot holds all six: $30, Eve +$25, Ann, Bea, Cat, Dot and Fay -$5 each. Four players are
- * charged for a game they were never asked into. Both findings are `it.fails` until the fix (a money
- * builder, three rounds); when it lands a `.fails` test goes red as "expected to fail": take the
- * `.fails` off, do not loosen the figures.
+ * charged for a game they were never asked into.
+ *
+ * FIXED (A2.5): the tee sheet's own Save writes a group's opt-out game down as the people it had,
+ * in the same transaction as the redraw (`keepGroupGamesWithTheirPlayers`, `groupGameToKeep` in
+ * `domain/pot-audience.ts`). Both findings are plain `it` now; do not loosen the figures.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-redraw-does-not-widen-a-groups-game.audit.test.ts
  */
@@ -154,7 +156,7 @@ describe("a fourball's opt-out birdie pot", () => {
       expect(names).toEqual(["Group 1", "Group 2"]);
     });
 
-    it.fails("DEFECT (A2.5): before the round, nobody outside Eve and Fay has anything on Group 3's pot", async () => {
+    it("A2.5: before the round, nobody outside Eve and Fay has anything on Group 3's pot", async () => {
       expect({
         ann: await exposure("ann"),
         bea: await exposure("bea"),
@@ -180,7 +182,7 @@ describe("a fourball's opt-out birdie pot", () => {
         expect(pot?.nets.find((n) => n.playerId === id.eve)?.netCents ?? 0).toBeGreaterThan(0);
       });
 
-      it.fails("DEFECT (A2.5): the pot charges only Eve and Fay: $10 in it, Ann's standing $0, Eve +$5", async () => {
+      it("A2.5: the pot charges only Eve and Fay: $10 in it, Ann's standing $0, Eve +$5", async () => {
         const pot = (await sidePotOutcomes(eventId, stageId)).get(gameId);
         const standing = new Map((await moneyFor(eventId, email("eve"))).standing.map((s) => [s.playerId, s.netCents]));
         const net = (w: Who) => standing.get(id[w]) ?? 0;

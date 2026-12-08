@@ -16,8 +16,9 @@ import { parseTeeSheet } from "./tee-sheet";
  *
  * Two deliberate fallbacks, both to the field rather than to nobody:
  *
- *  - a groupKey naming no group on the sheet — a redraw renamed them, or the
- *    key is an ad-hoc bet rather than a fourball;
+ *  - a groupKey naming no group on the sheet — the key is an ad-hoc game
+ *    rather than a fourball (a redraw no longer reaches here with a group's
+ *    OPT-OUT game: `groupGameToKeep` below pins it first);
  *  - a group whose players are all gone from the confirmed field.
  *
  * Stranding a pot is the worse failure of the two. A pot has to settle to
@@ -41,4 +42,46 @@ export function potAudience(
   const inField = new Set(fieldIds);
   const members = group.playerIds.filter((id) => inField.has(id));
   return members.length > 0 ? members : fieldIds;
+}
+
+/**
+ * A GROUP'S GAME KEEPS THE PEOPLE WHO AGREED TO IT, WHATEVER A REDRAW DOES TO
+ * THE GROUP (money finding A2.5, 8 Dec 2026).
+ *
+ * `potAudience` reads a group's game LIVE from the sheet, by the group's NAME.
+ * In opt-out mode the audience is the membership, so a redraw that took
+ * "Group 3" off the sheet entered the whole field in Group 3's $5 birdie pot
+ * (the fallback above), and one that made "Group 3" four other people moved the
+ * pot to them. Either way people were charged for a game they never agreed to,
+ * and the people who did agree could be dropped from it.
+ *
+ * So the change to the sheet is where the game's people are written down: this
+ * answers, for one game, the players it must keep — the audience on the sheet
+ * BEFORE the change — or null when nothing needs keeping:
+ *
+ *  - not a group's game (empty key), or a key the old sheet did not name as a
+ *    group (an ad-hoc game, already the field's to join);
+ *  - the old group had nobody left in the field (it was already the field);
+ *  - the change leaves the same people under that name.
+ *
+ * Asked with the same `potAudience`, so "who was in it" is the reader's own
+ * answer and cannot drift from what the money screens showed before the change.
+ */
+export function groupGameToKeep(
+  groupKey: string,
+  beforeJson: string,
+  afterJson: string,
+  fieldIds: string[],
+): string[] | null {
+  const key = (groupKey ?? "").trim();
+  if (!key) return null;
+  const group = parseTeeSheet(beforeJson ?? "")?.groups.find((g) => g.name === key);
+  if (!group) return null;
+  const inField = new Set(fieldIds);
+  if (!group.playerIds.some((id) => inField.has(id))) return null;
+
+  const before = potAudience(key, beforeJson, fieldIds);
+  const after = new Set(potAudience(key, afterJson, fieldIds));
+  const same = before.length === after.size && before.every((id) => after.has(id));
+  return same ? null : before;
 }

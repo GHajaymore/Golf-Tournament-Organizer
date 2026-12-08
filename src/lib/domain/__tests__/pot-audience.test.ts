@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { potAudience } from "../pot-audience";
+import { groupGameToKeep, potAudience } from "../pot-audience";
 
 /**
  * Who a pot may charge.
@@ -73,5 +73,69 @@ describe("who a pot is offered to", () => {
 
   it("treats whitespace as no group rather than as a group named nothing", () => {
     expect(potAudience("   ", TWO_GROUPS, FIELD)).toEqual(FIELD);
+  });
+});
+
+/**
+ * What a change to the sheet must keep (A2.5). Worked from the game, not from the code: a group's
+ * side game binds the people who agreed to it, so after ANY change to who that name means, the game
+ * keeps the people it had; and when the change leaves the same people under the name, nothing is
+ * written.
+ */
+describe("what a redraw keeps of a group's game", () => {
+  const SIX = ["ann", "bea", "cat", "dot", "eve", "fay"];
+  const THREE_TWOS = sheet([
+    { name: "Group 1", playerIds: ["ann", "bea"] },
+    { name: "Group 2", playerIds: ["cat", "dot"] },
+    { name: "Group 3", playerIds: ["eve", "fay"] },
+  ]);
+
+  it("keeps Eve and Fay when the redraw takes Group 3 off the sheet", () => {
+    const twoThrees = sheet([
+      { name: "Group 1", playerIds: ["ann", "cat", "eve"] },
+      { name: "Group 2", playerIds: ["bea", "dot", "fay"] },
+    ]);
+    expect(groupGameToKeep("Group 3", THREE_TWOS, twoThrees, SIX)).toEqual(["eve", "fay"]);
+  });
+
+  it("keeps Eve and Fay when 'Group 3' now means two other people", () => {
+    const shuffled = sheet([
+      { name: "Group 1", playerIds: ["eve", "fay"] },
+      { name: "Group 2", playerIds: ["cat", "dot"] },
+      { name: "Group 3", playerIds: ["ann", "bea"] },
+    ]);
+    expect(groupGameToKeep("Group 3", THREE_TWOS, shuffled, SIX)).toEqual(["eve", "fay"]);
+  });
+
+  it("keeps Eve and Fay when a third player joins their group", () => {
+    const joined = sheet([
+      { name: "Group 1", playerIds: ["ann", "bea"] },
+      { name: "Group 2", playerIds: ["cat"] },
+      { name: "Group 3", playerIds: ["eve", "fay", "dot"] },
+    ]);
+    expect(groupGameToKeep("Group 3", THREE_TWOS, joined, SIX)).toEqual(["eve", "fay"]);
+  });
+
+  it("keeps nothing when the change leaves Group 3 the same two people, in any order", () => {
+    const sameGroup3 = sheet([
+      { name: "Group 1", playerIds: ["ann", "cat"] },
+      { name: "Group 2", playerIds: ["bea", "dot"] },
+      { name: "Group 3", playerIds: ["fay", "eve"] },
+    ]);
+    expect(groupGameToKeep("Group 3", THREE_TWOS, sameGroup3, SIX)).toBeNull();
+  });
+
+  it("keeps nothing for the field's game or an ad-hoc name the old sheet never drew", () => {
+    expect(groupGameToKeep("", THREE_TWOS, TWO_GROUPS, SIX)).toBeNull();
+    expect(groupGameToKeep("Saturday sweep", THREE_TWOS, TWO_GROUPS, SIX)).toBeNull();
+  });
+
+  it("keeps nothing when the old group had nobody left in the field (it was already the field's)", () => {
+    const ghosts = sheet([{ name: "Group 3", playerIds: ["ghost-a", "ghost-b"] }]);
+    expect(groupGameToKeep("Group 3", ghosts, TWO_GROUPS, SIX)).toBeNull();
+  });
+
+  it("keeps only the people still in the field: a player withdrawn before the redraw is not entered", () => {
+    expect(groupGameToKeep("Group 3", THREE_TWOS, TWO_GROUPS, ["ann", "bea", "cat", "dot", "eve"])).toEqual(["eve"]);
   });
 });
