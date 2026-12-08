@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { GUIDE_STEPS } from "../guide-steps";
-import { PLAYER_HELP_TOPICS } from "../player-help";
 import * as ledgerScript from "../../../scripts/guide-help-ledger.mjs";
 
 /**
@@ -19,8 +17,9 @@ import * as ledgerScript from "../../../scripts/guide-help-ledger.mjs";
  * list item by its section and its first eight words; a recipe by its title; a question by its words; a help
  * topic by its id and each of its lines by the first six words. Paragraphs, tips, warnings, "where" lines,
  * tables and headings carry no id, so each section keeps a COUNT of each that may not fall. A change further
- * into a line than its opening words is a reword and costs nothing. This reads GUIDE_STEPS (today's guide),
- * not the redesign variants in `lib/guide/redesign/`, which are not shown yet.
+ * into a line than its opening words is a reword and costs nothing. Today's guide (both states of LIFECYCLE_STEPPER_ON)
+ * and each redesign variant in lib/guide/redesign/ (keys redesign:<screen>:...) are covered; a step of today's guide that
+ * a variant carries counts as kept, so nothing is lost when the redesign guide replaces today's.
  */
 type Entry = { k: string; t: string; n?: number };
 const entriesFrom = ledgerScript.entriesFrom as (sections: unknown[], topics: readonly unknown[]) => Entry[];
@@ -31,7 +30,8 @@ type Retired = { k: string; date: string; reason: string };
 
 const ledger: Entry[] = JSON.parse(read("src/lib/__tests__/fixtures/guide-help-ledger.json"));
 const retired: Retired[] = JSON.parse(read("src/lib/__tests__/fixtures/guide-help-retired.json"));
-const current: Entry[] = entriesFrom(GUIDE_STEPS, PLAYER_HELP_TOPICS);
+// Read the way the script reads them: the guide in both states of LIFECYCLE_STEPPER_ON, every redesign variant, the help.
+const current: Entry[] = ledgerScript.allEntries(ledgerScript.loadSources(process.cwd())) as Entry[];
 const retiredKeys = new Set(retired.map((r) => r.k));
 
 describe("the guide and the player's Help are whole", () => {
@@ -64,6 +64,7 @@ describe("the guide and the player's Help are whole", () => {
   it("the ledger is real: not emptied, no key twice, retired entries are dated, reasoned and in the ledger", () => {
     expect(ledger.filter((e) => e.k.startsWith("guide:")).length).toBeGreaterThan(350);
     expect(ledger.filter((e) => e.k.startsWith("help:")).length).toBeGreaterThan(250);
+    expect(ledger.filter((e) => e.k.startsWith("redesign:")).length).toBeGreaterThan(100);
     expect(new Set(ledger.map((e) => e.k)).size).toBe(ledger.length);
     const known = new Set(ledger.map((e) => e.k));
     for (const r of retired) {
@@ -111,6 +112,16 @@ describe("the guide and the player's Help are whole", () => {
       const more = entriesFrom(sections, [...topics, { id: "t2", question: "Why?", href: "/y", steps: ["Because."] }]);
       expect(missingFrom(base, more)).toEqual([]);
       expect(newIn(base, more).map((e) => e.k)).toContain("help:t2");
+    });
+    it("a step carried into a redesign variant is kept; a variant step that is deleted is lost", () => {
+      const variant = (items: string[]) => entriesFrom([{ ...sections[0], blocks: [sections[0].blocks[0], { kind: "steps", items }] }], [], "redesign:x");
+      const guideGone = entriesFrom([{ ...sections[0], blocks: [sections[0].blocks[0]] }], topics);
+      const carried = [...guideGone, ...variant(["Press [[Save]] to keep the club name safe today", "Then leave."])];
+      expect(missingFrom(base, carried)).toEqual([]);
+      const dropped = [...guideGone, ...variant(["Then leave."])];
+      expect(missingFrom(base, dropped).map((e) => e.k)).toEqual([expect.stringContaining("press save to keep the club")]);
+      const redesignLedger = variant(["Only here step number one", "Then leave."]);
+      expect(missingFrom(redesignLedger, variant(["Then leave."])).map((e) => e.k)).toEqual([expect.stringContaining("redesign:x:s1:steps:only here")]);
     });
   });
 });

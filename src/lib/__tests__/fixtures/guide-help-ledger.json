@@ -2728,5 +2728,541 @@
  {
   "k": "help:other-devices:sign back in with the same",
   "t": "sign back in with the same password."
+ },
+ {
+  "k": "guide:launch:steps:under the tournament bar on every screen, the",
+  "t": "under the tournament bar on every screen, the stepper shows the whole tournament as one track — set up, tee ti"
+ },
+ {
+  "k": "redesign:clubSettings:clubaccess",
+  "t": "The club - Staff & access"
+ },
+ {
+  "k": "redesign:clubSettings:clubaccess:steps:open on this event and type the helper's",
+  "t": "open on this event and type the helper's name and email."
+ },
+ {
+  "k": "redesign:clubSettings:clubaccess:steps:choose what they may do: assistant opens the",
+  "t": "choose what they may do: assistant opens the console, player only plays."
+ },
+ {
+  "k": "redesign:clubSettings:clubaccess:steps:press add account. they are listed at once,",
+  "t": "press add account. they are listed at once, and they sign in with that email."
+ },
+ {
+  "k": "redesign:clubSettings:clubaccess:steps:to change a helper's role, pick the new",
+  "t": "to change a helper's role, pick the new one and confirm. to end their access, press their remove access and co"
+ },
+ {
+  "k": "redesign:clubSettings:clubaccess:count:p",
+  "t": "p blocks in Staff & access",
+  "n": 2
+ },
+ {
+  "k": "redesign:clubSettings:clubaccess:count:where",
+  "t": "where blocks in Staff & access",
+  "n": 1
+ },
+ {
+  "k": "redesign:courses:clubcourses",
+  "t": "The club's courses - Courses"
+ },
+ {
+  "k": "redesign:courses:clubcourses:steps:press add a course. type the course's name,",
+  "t": "press add a course. type the course's name, then paste its card (par, stroke index and yards for each hole) or"
+ },
+ {
+  "k": "redesign:courses:clubcourses:steps:press add course. the course is listed with",
+  "t": "press add course. the course is listed with its par, marked unverified until somebody has held the saved card "
+ },
+ {
+  "k": "redesign:courses:clubcourses:steps:check the card against the printed one and",
+  "t": "check the card against the printed one and press verify card. who checked it is kept and shown."
+ },
+ {
+  "k": "redesign:courses:clubcourses:steps:open the course's tees to add each set",
+  "t": "open the course's tees to add each set with its course rating and slope, and press save tees. a handicap is wo"
+ },
+ {
+  "k": "redesign:courses:clubcourses:count:p",
+  "t": "p blocks in Courses",
+  "n": 4
+ },
+ {
+  "k": "redesign:courses:clubcourses:count:where",
+  "t": "where blocks in Courses",
+  "n": 1
+ },
+ {
+  "k": "redesign:event:eventscreen",
+  "t": "Set up - Event: what, when and where"
+ },
+ {
+  "k": "redesign:event:eventscreen:steps:type the tournament name and pick what kind",
+  "t": "type the tournament name and pick what kind is this?. the kind changes only the words members see; it changes "
+ },
+ {
+  "k": "redesign:event:eventscreen:steps:pick the first and last day. tick these",
+  "t": "pick the first and last day. tick these dates are tentative if they may still move."
+ },
+ {
+  "k": "redesign:event:eventscreen:steps:under where, choose one course and pick it,",
+  "t": "under where, choose one course and pick it, or more than one course and tick each of the club's courses the ev"
+ },
+ {
+  "k": "redesign:event:eventscreen:steps:beside the course, choose played from, the set",
+  "t": "beside the course, choose played from, the set of tees everyone plays unless you put them on their own, and wh"
+ },
+ {
+  "k": "redesign:event:eventscreen:steps:press save. a refusal is said beside the",
+  "t": "press save. a refusal is said beside the button, and the screen keeps what you typed."
+ },
+ {
+  "k": "redesign:event:eventscreen:count:p",
+  "t": "p blocks in Event: what, when and where",
+  "n": 4
+ },
+ {
+  "k": "redesign:event:eventscreen:count:tip",
+  "t": "tip blocks in Event: what, when and where",
+  "n": 1
+ },
+ {
+  "k": "redesign:event:eventscreen:count:where",
+  "t": "where blocks in Event: what, when and where",
+  "n": 1
+ },
+ {
+  "k": "redesign:event:eventscreen:count:h",
+  "t": "h blocks in Event: what, when and where",
+  "n": 2
+ },
+ {
+  "k": "redesign:events:startevent",
+  "t": "Start an event - Start an event"
+ },
+ {
+  "k": "redesign:events:startevent:steps:press the kind of event. the name is",
+  "t": "press the kind of event. the name is filled in for you; change it if you like."
+ },
+ {
+  "k": "redesign:events:startevent:steps:check the first day. tick more than one",
+  "t": "check the first day. tick more than one day if it runs over a weekend, and say how many."
+ },
+ {
+  "k": "redesign:events:startevent:steps:read set for you. it lists what the",
+  "t": "read set for you. it lists what the draft will hold: the rounds and their days, the course, and that nothing i"
+ },
+ {
+  "k": "redesign:events:startevent:steps:press create tournament. the button says what it",
+  "t": "press create tournament. the button says what it makes, in your country's word for the kind. you land on entri"
+ },
+ {
+  "k": "redesign:events:startevent:count:p",
+  "t": "p blocks in Start an event",
+  "n": 5
+ },
+ {
+  "k": "redesign:events:startevent:count:where",
+  "t": "where blocks in Start an event",
+  "n": 1
+ },
+ {
+  "k": "redesign:home:hometrack",
+  "t": "Set up - Home: the bar, the Now box and the steps"
+ },
+ {
+  "k": "redesign:home:hometrack:count:p",
+  "t": "p blocks in Home: the bar, the Now box and the steps",
+  "n": 4
+ },
+ {
+  "k": "redesign:home:hometrack:count:where",
+  "t": "where blocks in Home: the bar, the Now box and the steps",
+  "n": 1
+ },
+ {
+  "k": "redesign:home:homelaunch",
+  "t": "Set up - Home: launching from any set-up screen"
+ },
+ {
+  "k": "redesign:home:homelaunch:steps:press launch tournament. if something stops it, the",
+  "t": "press launch tournament. if something stops it, the reason is said beside it, with a link to the screen that p"
+ },
+ {
+  "k": "redesign:home:homelaunch:steps:read the three lists in the box that",
+  "t": "read the three lists in the box that opens."
+ },
+ {
+  "k": "redesign:home:homelaunch:steps:press launch tournament again to confirm, or cancel",
+  "t": "press launch tournament again to confirm, or cancel to go back and change something first."
+ },
+ {
+  "k": "redesign:home:homelaunch:count:p",
+  "t": "p blocks in Home: launching from any set-up screen",
+  "n": 4
+ },
+ {
+  "k": "redesign:home:homelaunch:count:where",
+  "t": "where blocks in Home: launching from any set-up screen",
+  "n": 1
+ },
+ {
+  "k": "redesign:home:homelaunch:count:h",
+  "t": "h blocks in Home: launching from any set-up screen",
+  "n": 1
+ },
+ {
+  "k": "redesign:home:homeshare",
+  "t": "Run the day - Home: sharing the results"
+ },
+ {
+  "k": "redesign:home:homeshare:steps:under who can see the leaderboard, choose organizers",
+  "t": "under who can see the leaderboard, choose organizers only, organizers and players or anyone with the link."
+ },
+ {
+  "k": "redesign:home:homeshare:steps:press save who can see the leaderboard. a",
+  "t": "press save who can see the leaderboard. a refusal is said beside the button, and the screen keeps your choice."
+ },
+ {
+  "k": "redesign:home:homeshare:steps:with anyone with the link, the board link",
+  "t": "with anyone with the link, the board link and the clubhouse link appear. copy one and send it to families, or "
+ },
+ {
+  "k": "redesign:home:homeshare:steps:where players sign in with a code, each",
+  "t": "where players sign in with a code, each round has its own under round codes. copy it, share it as a message, o"
+ },
+ {
+  "k": "redesign:home:homeshare:count:p",
+  "t": "p blocks in Home: sharing the results",
+  "n": 4
+ },
+ {
+  "k": "redesign:home:homeshare:count:tip",
+  "t": "tip blocks in Home: sharing the results",
+  "n": 1
+ },
+ {
+  "k": "redesign:home:homeshare:count:where",
+  "t": "where blocks in Home: sharing the results",
+  "n": 1
+ },
+ {
+  "k": "redesign:home:homeshare:count:h",
+  "t": "h blocks in Home: sharing the results",
+  "n": 2
+ },
+ {
+  "k": "redesign:leaderboard:leaderboardviews",
+  "t": "Part 8 - The leaderboard and its views"
+ },
+ {
+  "k": "redesign:leaderboard:leaderboardviews:steps:a knockout that follows a qualifying round has",
+  "t": "a knockout that follows a qualifying round has board and bracket. bracket shows who plays whom and who has gon"
+ },
+ {
+  "k": "redesign:leaderboard:leaderboardviews:steps:a league has board and this week: one",
+  "t": "a league has board and this week: one night's results, the standings and the pot, with the week picker to move"
+ },
+ {
+  "k": "redesign:leaderboard:leaderboardviews:steps:a team cup's board is the cup itself,",
+  "t": "a team cup's board is the cup itself, so it has no tab of its own. its report link, and the print… link for st"
+ },
+ {
+  "k": "redesign:leaderboard:leaderboardviews:steps:to enter a knockout result, use record a",
+  "t": "to enter a knockout result, use record a result above the bracket. it opens score entry on the knockout round,"
+ },
+ {
+  "k": "redesign:leaderboard:leaderboardviews:count:p",
+  "t": "p blocks in The leaderboard and its views",
+  "n": 2
+ },
+ {
+  "k": "redesign:leaderboard:leaderboardviews:count:where",
+  "t": "where blocks in The leaderboard and its views",
+  "n": 1
+ },
+ {
+  "k": "redesign:members:clubmembers",
+  "t": "The club - Members and their history"
+ },
+ {
+  "k": "redesign:members:clubmembers:steps:press a member's name in the list. member",
+  "t": "press a member's name in the list. member history opens under the list."
+ },
+ {
+  "k": "redesign:members:clubmembers:steps:read their tournaments, dates, whether they played and",
+  "t": "read their tournaments, dates, whether they played and the handicap each was played off."
+ },
+ {
+  "k": "redesign:members:clubmembers:steps:a member who has met others in a",
+  "t": "a member who has met others in a match also has a match record: press an opponent's name to read their history"
+ },
+ {
+  "k": "redesign:members:clubmembers:count:p",
+  "t": "p blocks in Members and their history",
+  "n": 3
+ },
+ {
+  "k": "redesign:members:clubmembers:count:where",
+  "t": "where blocks in Members and their history",
+  "n": 1
+ },
+ {
+  "k": "redesign:messages:messagestabs",
+  "t": "Tell players - Messages and announcements"
+ },
+ {
+  "k": "redesign:messages:messagestabs:steps:press the announcements tab.",
+  "t": "press the announcements tab."
+ },
+ {
+  "k": "redesign:messages:messagestabs:steps:type a title, and a message if it",
+  "t": "type a title, and a message if it needs one. tick pin to the top of players' today screen if nobody should mis"
+ },
+ {
+  "k": "redesign:messages:messagestabs:steps:press post. it is listed under the form",
+  "t": "press post. it is listed under the form at once. if the title is empty, the screen says so beside post and pos"
+ },
+ {
+  "k": "redesign:messages:messagestabs:steps:to pin or unpin a notice later, press",
+  "t": "to pin or unpin a notice later, press the pin beside it. to take it down, press the delete button beside it an"
+ },
+ {
+  "k": "redesign:messages:messagestabs:count:p",
+  "t": "p blocks in Messages and announcements",
+  "n": 2
+ },
+ {
+  "k": "redesign:messages:messagestabs:count:where",
+  "t": "where blocks in Messages and announcements",
+  "n": 1
+ },
+ {
+  "k": "redesign:money:winnersmoney",
+  "t": "Part 8 - Winners & money"
+ },
+ {
+  "k": "redesign:money:winnersmoney:steps:under prizes, pick the winner of each line",
+  "t": "under prizes, pick the winner of each line from its list. a winner can be picked once play is over (every roun"
+ },
+ {
+  "k": "redesign:money:winnersmoney:steps:a tournament that keeps a kitty records each",
+  "t": "a tournament that keeps a kitty records each amount: press money in or money out, say what it was for, type th"
+ },
+ {
+  "k": "redesign:money:winnersmoney:steps:groups' side games at the foot are the",
+  "t": "groups' side games at the foot are the games of one group, or of whoever wants in wherever they play. the grou"
+ },
+ {
+  "k": "redesign:money:winnersmoney:steps:pots and contests says how far the field's",
+  "t": "pots and contests says how far the field's games have got, such as 2 of 3 contests have a winner and 5 of 12 s"
+ },
+ {
+  "k": "redesign:money:winnersmoney:count:p",
+  "t": "p blocks in Winners & money",
+  "n": 2
+ },
+ {
+  "k": "redesign:money:winnersmoney:count:where",
+  "t": "where blocks in Winners & money",
+  "n": 1
+ },
+ {
+  "k": "redesign:players:playersroom",
+  "t": "Players - Players: who plays, and in what groups"
+ },
+ {
+  "k": "redesign:players:playersroom:steps:on entries, add a player, approve an entry",
+  "t": "on entries, add a player, approve an entry or move someone off the waiting list. how players get in (how they "
+ },
+ {
+  "k": "redesign:players:playersroom:steps:on flights, divide the field into flights and",
+  "t": "on flights, divide the field into flights and name them, and move a player from one flight to another. a late "
+ },
+ {
+  "k": "redesign:players:playersroom:steps:on teams, name each side and say who",
+  "t": "on teams, name each side and say who is on it, round by round. in an interclub league the clubs' pairs for the"
+ },
+ {
+  "k": "redesign:players:playersroom:steps:on cup teams, make the cup's two teams",
+  "t": "on cup teams, make the cup's two teams and put each player on one. the cup's scoreboard and lineups stay on th"
+ },
+ {
+  "k": "redesign:players:playersroom:count:p",
+  "t": "p blocks in Players: who plays, and in what groups",
+  "n": 2
+ },
+ {
+  "k": "redesign:players:playersroom:count:where",
+  "t": "where blocks in Players: who plays, and in what groups",
+  "n": 1
+ },
+ {
+  "k": "redesign:prizes:prizesoffer",
+  "t": "Part 5 - Prizes & side games"
+ },
+ {
+  "k": "redesign:prizes:prizesoffer:steps:how money works here comes first. answer it",
+  "t": "how money works here comes first. answer it once (follow the club, costs handled outside the app, tournament k"
+ },
+ {
+  "k": "redesign:prizes:prizesoffer:steps:on the add a prize card, type a",
+  "t": "on the add a prize card, type a category and an amount and press add. the prizes card lists the lines and the "
+ },
+ {
+  "k": "redesign:prizes:prizesoffer:steps:under each round's pots, set the buy-in and",
+  "t": "under each round's pots, set the buy-in and press save to start a skins pot; add a game offers a birdie pot, l"
+ },
+ {
+  "k": "redesign:prizes:prizesoffer:steps:a pot and a contest are per round,",
+  "t": "a pot and a contest are per round, so the round is picked on the skins pot's card. a round with one ball per s"
+ },
+ {
+  "k": "redesign:prizes:prizesoffer:count:p",
+  "t": "p blocks in Prizes & side games",
+  "n": 2
+ },
+ {
+  "k": "redesign:prizes:prizesoffer:count:where",
+  "t": "where blocks in Prizes & side games",
+  "n": 1
+ },
+ {
+  "k": "redesign:results:makefinal",
+  "t": "Part 10 - Making the results final"
+ },
+ {
+  "k": "redesign:results:makefinal:steps:finish play: close each round on score entry,",
+  "t": "finish play: close each round on score entry, or decide the final of a knockout, or the last match. when play "
+ },
+ {
+  "k": "redesign:results:makefinal:steps:press make results final. it takes you to",
+  "t": "press make results final. it takes you to where the step asks and confirms."
+ },
+ {
+  "k": "redesign:results:makefinal:steps:to correct a card afterwards, press reopen to",
+  "t": "to correct a card afterwards, press reopen to correct a card on results, correct the card, close the round aga"
+ },
+ {
+  "k": "redesign:results:makefinal:count:p",
+  "t": "p blocks in Making the results final",
+  "n": 2
+ },
+ {
+  "k": "redesign:results:makefinal:count:where",
+  "t": "where blocks in Making the results final",
+  "n": 1
+ },
+ {
+  "k": "redesign:rounds:rounds",
+  "t": "Part 3 - Rounds and formats"
+ },
+ {
+  "k": "redesign:rounds:rounds:steps:open add a round and pick what the",
+  "t": "open add a round and pick what the field plays, or a structure: a single match or a bracket."
+ },
+ {
+  "k": "redesign:rounds:rounds:steps:choose how many, the format and the holes,",
+  "t": "choose how many, the format and the holes, and the first day if you know it. a round added with no day takes t"
+ },
+ {
+  "k": "redesign:rounds:rounds:steps:press add. the round arrives as a column",
+  "t": "press add. the round arrives as a column below; every setting on it can be changed."
+ },
+ {
+  "k": "redesign:rounds:rounds:count:p",
+  "t": "p blocks in Rounds and formats",
+  "n": 7
+ },
+ {
+  "k": "redesign:rounds:rounds:count:tip",
+  "t": "tip blocks in Rounds and formats",
+  "n": 2
+ },
+ {
+  "k": "redesign:rounds:rounds:count:where",
+  "t": "where blocks in Rounds and formats",
+  "n": 1
+ },
+ {
+  "k": "redesign:rounds:rounds:count:h",
+  "t": "h blocks in Rounds and formats",
+  "n": 7
+ },
+ {
+  "k": "redesign:scoreEntry:scoreentry",
+  "t": "Part 7 - Closing a round, on Score entry"
+ },
+ {
+  "k": "redesign:scoreEntry:scoreentry:steps:leave the name as it is to close",
+  "t": "leave the name as it is to close with no card returned. on a stroke board the player is then shown without a p"
+ },
+ {
+  "k": "redesign:scoreEntry:scoreentry:steps:press withdrew beside a name, then confirm, for",
+  "t": "press withdrew beside a name, then confirm, for somebody who has left or will not play again (somebody away on"
+ },
+ {
+  "k": "redesign:scoreEntry:scoreentry:count:p",
+  "t": "p blocks in Closing a round, on Score entry",
+  "n": 8
+ },
+ {
+  "k": "redesign:scoreEntry:scoreentry:count:tip",
+  "t": "tip blocks in Closing a round, on Score entry",
+  "n": 1
+ },
+ {
+  "k": "redesign:scoreEntry:scoreentry:count:where",
+  "t": "where blocks in Closing a round, on Score entry",
+  "n": 1
+ },
+ {
+  "k": "redesign:scoreEntry:scoreentry:count:h",
+  "t": "h blocks in Closing a round, on Score entry",
+  "n": 6
+ },
+ {
+  "k": "redesign:teeTimes:teetimes",
+  "t": "Part 5 - Tee times & draw"
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:steps:find a player, beside the title: type two",
+  "t": "find a player, beside the title: type two letters of a name and the answer drops under the box, at most three "
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:steps:who is in this round: the week's list",
+  "t": "who is in this round: the week's list for a league (mark a player out for the week and the groups are made wit"
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:steps:the draw: for a round of matches, first",
+  "t": "the draw: for a round of matches, first the matches themselves: generate matches pairs a round robin of sides "
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:steps:tee times and start: a late entry or",
+  "t": "tee times and start: a late entry or a reserve is put in a group with room (put in group), and the screen says"
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:steps:on the day: pins and pace of play",
+  "t": "on the day: pins and pace of play for the round."
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:steps:paper: one print… door opens the print kit",
+  "t": "paper: one print… door opens the print kit with this round's scorecards, signs and starting sheet ticked, and "
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:count:p",
+  "t": "p blocks in Tee times & draw",
+  "n": 2
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:count:tip",
+  "t": "tip blocks in Tee times & draw",
+  "n": 1
+ },
+ {
+  "k": "redesign:teeTimes:teetimes:count:where",
+  "t": "where blocks in Tee times & draw",
+  "n": 1
  }
 ]

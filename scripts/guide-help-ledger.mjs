@@ -13,7 +13,7 @@
  * `src/lib/__tests__/guide-and-help-are-whole.test.ts`; `entriesFrom` below is the ONE place an entry's
  * key is decided, and the test imports it.
  */
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -44,7 +44,7 @@ const COUNTED = ["p", "tip", "warn", "where", "table", "h"];
  * a help topic by its id and each line by its topic and opening words. Paragraphs, tips, warnings,
  * "where" lines, tables and headings carry no id, so each section keeps a COUNT of them that may not fall.
  */
-export function entriesFrom(sections, topics) {
+export function entriesFrom(sections, topics, prefix = "guide") {
   const out = [];
   const seen = new Map();
   const push = (k, t, n) => {
@@ -53,7 +53,7 @@ export function entriesFrom(sections, topics) {
     out.push({ k: c === 1 ? k : `${k}#${c}`, t: String(t).replace(/\s+/g, " ").slice(0, 110), ...(n === undefined ? {} : { n }) });
   };
   for (const s of sections) {
-    const g = `guide:${s.id}`;
+    const g = `${prefix}:${s.id}`;
     push(g, `${s.part} - ${s.title}`);
     const counts = Object.fromEntries(COUNTED.map((c) => [c, 0]));
     for (const b of s.blocks) {
@@ -82,10 +82,31 @@ export function entriesFrom(sections, topics) {
 /** Entries the ledger holds that the current entries do not (a count that has fallen is missing too). */
 export function missingFrom(ledger, current) {
   const have = new Map(current.map((e) => [e.k, e]));
+  // What the redesign variants carry, so a step that moved from today's guide into a variant is KEPT.
+  // A step is matched by what it is (its kind and opening words) in any variant section; a section by its id;
+  // a block count by the same section id holding at least as many.
+  const carriedRest = new Set();
+  const carriedSection = new Set();
+  const carriedCount = new Map();
+  for (const e of current) {
+    if (!e.k.startsWith("redesign:")) continue;
+    const parts = e.k.replace(/#\d+$/, "").split(":");
+    const sid = parts[2];
+    if (parts.length === 3) carriedSection.add(sid);
+    else if (parts[3] === "count") carriedCount.set(`${sid}:${parts[4]}`, e.n ?? 0);
+    else carriedRest.add(parts.slice(3).join(":"));
+  }
+  const carried = (e) => {
+    if (!e.k.startsWith("guide:")) return false;
+    const parts = e.k.replace(/#\d+$/, "").split(":");
+    if (parts.length === 2) return carriedSection.has(parts[1]);
+    if (parts[2] === "count") return (carriedCount.get(`${parts[1]}:${parts[3]}`) ?? -1) >= (e.n ?? 0);
+    return carriedRest.has(parts.slice(2).join(":"));
+  };
   return ledger.filter((e) => {
     const c = have.get(e.k);
-    if (!c) return true;
-    return e.n !== undefined && (c.n ?? 0) < e.n;
+    if (c && (e.n === undefined || (c.n ?? 0) >= e.n)) return false;
+    return !carried(e);
   });
 }
 
@@ -112,12 +133,39 @@ export function loadSources(root) {
     return mod.exports;
   };
   const golf = { tableInClubWords: (v) => v };
-  const guide = run("src/lib/guide-steps.ts", {
-    "./domain/golf-terms": golf,
-    "./domain/lifecycle-track": { LIFECYCLE_STEPPER_ON: false },
-  });
+  // The guide is read in BOTH states of LIFECYCLE_STEPPER_ON, so the ledger holds both wordings and the
+  // script and the test see the same thing whichever way the switch is set.
+  const guides = [false, true].map(
+    (on) =>
+      run("src/lib/guide-steps.ts", {
+        "./domain/golf-terms": golf,
+        "./domain/lifecycle-track": { LIFECYCLE_STEPPER_ON: on },
+      }).GUIDE_STEPS,
+  );
   const help = run("src/lib/player-help.ts", { "./domain/golf-terms": golf });
-  return { sections: guide.GUIDE_STEPS, topics: help.PLAYER_HELP_TOPICS };
+  // The redesign variants: every src/lib/guide/redesign/<screen>.ts except the registry.
+  const dir = "src/lib/guide/redesign";
+  const variants = [];
+  for (const f of readdirSync(join(root, dir)).filter((n) => n.endsWith(".ts") && n !== "index.ts").sort()) {
+    const mod = run(`${dir}/${f}`, {});
+    for (const v of Object.values(mod)) if (v && typeof v === "object" && Array.isArray(v.sections)) variants.push(v);
+  }
+  return { guides, topics: help.PLAYER_HELP_TOPICS, variants };
+}
+
+/** Every entry, from the loaded sources: the guide in both switch states, the variants, the help. */
+export function allEntries({ guides, topics, variants }) {
+  const byKey = new Map();
+  const add = (list) => {
+    for (const e of list) {
+      const had = byKey.get(e.k);
+      if (!had) byKey.set(e.k, e);
+      else if (e.n !== undefined) had.n = Math.max(had.n ?? 0, e.n);
+    }
+  };
+  guides.forEach((g, i) => add(entriesFrom(g, i === 0 ? topics : [])));
+  for (const v of variants) add(entriesFrom(v.sections, [], `redesign:${v.screen}`));
+  return [...byKey.values()];
 }
 
 export function readLedger(root) {
@@ -130,8 +178,8 @@ export function readLedger(root) {
 
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const { sections, topics } = loadSources(root);
-  const current = entriesFrom(sections, topics);
+  const sources = loadSources(root);
+  const current = allEntries(sources);
   const ledger = readLedger(root);
   const fresh = newIn(ledger, current);
   const lost = missingFrom(ledger, current);
