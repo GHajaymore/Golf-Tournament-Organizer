@@ -4,6 +4,7 @@ import { TeamStandingsTable } from "@/components/TeamLeaderboard";
 import { tournamentTerms } from "@/lib/rules";
 import { recommendedAllowance, parStrokesApply, playingHandicapInRound } from "@/lib/round-allowance";
 import { describe, it, expect } from "vitest";
+import { readSource } from "./source";
 import {
   DEFAULT_INPUT,
   FORMAT_NAMES,
@@ -20,7 +21,7 @@ import {
   GOLF_FORMATS,
 } from "@/lib/formats";
 import { sideHandicap, aggregateTeamCard, singleBallTeamCard, matchHolesOffTheLow } from "@/lib/domain/team";
-import { leagueSideBalls } from "@/lib/services/league";
+import { matchSideBalls } from "@/lib/services/match-side-balls";
 import { STAGE_TYPES, generatesPairings, isPlayingRound, stageTypeInfo, roundIsStroke, isHeadToHead, boardKindForRound } from "@/lib/stage-types";
 import {
   LEADERBOARD_VISIBILITY,
@@ -3081,8 +3082,8 @@ describe("a league week on a shared ball, on every one-ball format and side size
       it(`${format.name}, side of ${size}`, () => {
         const tenths = TENTHS.slice(0, size);
         const partners = tenths.map((t) => ({ playerId: `p${t}`, exact: t / 10, withdrawn: false }));
-        const round = { format: format.name, handicapAllowance: 0, allowanceWeights: [] as number[] };
-        const balls = leagueSideBalls(round, [{ playerId: "", strokes: LEVEL }], partners, noPlayer);
+        const round = { format: format.name, handicapAllowance: 0, allowanceWeights: [] as number[], scoreInput: "", scoringBasis: "net" };
+        const balls = matchSideBalls(round, [{ playerId: "", strokes: LEVEL, pickedUp: "[]" }], partners, noPlayer);
 
         expect(balls, "a shared ball is ONE ball").toHaveLength(1);
         const got = balls[0].playingHandicap;
@@ -3103,9 +3104,9 @@ describe("a league week on a shared ball, on every one-ball format and side size
 
         // Against a scratch side on level gross: wins exactly the holes it
         // receives a stroke on — the hardest `got` of them, the rest halved.
-        const scratch = leagueSideBalls(
+        const scratch = matchSideBalls(
           round,
-          [{ playerId: "", strokes: LEVEL }],
+          [{ playerId: "", strokes: LEVEL, pickedUp: "[]" }],
           [{ playerId: "s0", exact: 0, withdrawn: false }],
           noPlayer,
         );
@@ -3200,16 +3201,17 @@ describe("a side short of its counting scores, in a match", () => {
   });
 
   it("a league week counting two awards nothing on a partner not yet entered", () => {
-    const round = { format: "Four-Ball", handicapAllowance: 0, allowanceWeights: [] as number[] };
+    const round = { format: "Four-Ball", handicapAllowance: 0, allowanceWeights: [] as number[], scoreInput: "", scoringBasis: "net" };
     const off = () => 0;
-    const nobody = [] as { playerId: string; exact: number; withdrawn: boolean }[];
-    const b = leagueSideBalls(round, [{ playerId: "b1", strokes: "[4]" }, { playerId: "b2", strokes: "[5]" }], nobody, off);
-    const blank = leagueSideBalls(round, [{ playerId: "a1", strokes: "[4]" }, { playerId: "a2", strokes: "[null]" }], nobody, off);
-    const none = leagueSideBalls(round, [{ playerId: "a1", strokes: "[4]" }, { playerId: "a2", strokes: "[]" }], nobody, off);
+    const drawn = (...ids: string[]) => ids.map((playerId) => ({ playerId, exact: 0, withdrawn: false }));
+    const card = (playerId: string, strokes: string) => ({ playerId, strokes, pickedUp: "[]" });
+    const b = matchSideBalls(round, [card("b1", "[4]"), card("b2", "[5]")], drawn("b1", "b2"), off);
+    const blank = matchSideBalls(round, [card("a1", "[4]"), card("a2", "[null]")], drawn("a1", "a2"), off);
+    const none = matchSideBalls(round, [card("a1", "[4]"), card("a2", "[]")], drawn("a1", "a2"), off);
     expect(matchHolesOffTheLow(blank, b, [1], 1, 2)).toEqual([null]);
     expect(matchHolesOffTheLow(none, b, [1], 1, 2)).toEqual([null]);
     // CONTROL: the partner's 4 entered, 4+4 = 8 beats 4+5 = 9.
-    const full = leagueSideBalls(round, [{ playerId: "a1", strokes: "[4]" }, { playerId: "a2", strokes: "[4]" }], nobody, off);
+    const full = matchSideBalls(round, [card("a1", "[4]"), card("a2", "[4]")], drawn("a1", "a2"), off);
     expect(matchHolesOffTheLow(full, b, [1], 1, 2)).toEqual(["A"]);
   });
 });
@@ -3321,26 +3323,187 @@ describe("a partner who has left the field, in a match", () => {
   });
 
   it("a league week: the withdrawn partner's card is not waited on, the same as the stored match", () => {
-    const round = { format: "Best Ball", handicapAllowance: 0, allowanceWeights: [] as number[] };
+    const round = { format: "Best Ball", handicapAllowance: 0, allowanceWeights: [] as number[], scoreInput: "", scoringBasis: "net" };
     const off = () => 0;
-    const bCards = [{ playerId: "b1", strokes: "[4,4]" }, { playerId: "b2", strokes: "[5,5]" }];
+    const bCards = [{ playerId: "b1", strokes: "[4,4]", pickedUp: "[]" }, { playerId: "b2", strokes: "[5,5]", pickedUp: "[]" }];
     const bPartners = [{ playerId: "b1", exact: 0, withdrawn: false }, { playerId: "b2", exact: 0, withdrawn: false }];
-    const aCards = [{ playerId: "a1", strokes: "[4,4]" }, { playerId: "a2", strokes: "[4,null]" }];
-    const b = leagueSideBalls(round, bCards, bPartners, off);
+    const aCards = [{ playerId: "a1", strokes: "[4,4]", pickedUp: "[]" }, { playerId: "a2", strokes: "[4,null]", pickedUp: "[]" }];
+    const b = matchSideBalls(round, bCards, bPartners, off);
     // a2 played hole 1 and withdrew: hole 1 A 8 v 9, hole 2 A cannot return two.
-    const gone = leagueSideBalls(round, aCards, [{ playerId: "a1", exact: 0, withdrawn: false }, { playerId: "a2", exact: 0, withdrawn: true }], off);
+    const gone = matchSideBalls(round, aCards, [{ playerId: "a1", exact: 0, withdrawn: false }, { playerId: "a2", exact: 0, withdrawn: true }], off);
     expect(matchHolesOffTheLow(gone, b, [1, 2], 2, 2)).toEqual(["A", "B"]);
     // CONTROL: a2 still playing, the blank is waited on.
-    const playing = leagueSideBalls(round, aCards, [{ playerId: "a1", exact: 0, withdrawn: false }, { playerId: "a2", exact: 0, withdrawn: false }], off);
+    const playing = matchSideBalls(round, aCards, [{ playerId: "a1", exact: 0, withdrawn: false }, { playerId: "a2", exact: 0, withdrawn: false }], off);
     expect(matchHolesOffTheLow(playing, b, [1, 2], 2, 2)).toEqual(["A", null]);
     // A shared ball whose every partner has left concedes; one partner left plays on.
-    const foursomes = { format: "Foursomes", handicapAllowance: 0, allowanceWeights: [] as number[] };
-    const blankShared = [{ playerId: "", strokes: "[null]" }];
-    const theirs = leagueSideBalls(foursomes, [{ playerId: "", strokes: "[5]" }], [{ playerId: "c1", exact: 0, withdrawn: false }, { playerId: "c2", exact: 0, withdrawn: false }], off);
-    const allGone = leagueSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true }, { playerId: "d2", exact: 0, withdrawn: true }], off);
+    const foursomes = { format: "Foursomes", handicapAllowance: 0, allowanceWeights: [] as number[], scoreInput: "", scoringBasis: "net" };
+    const blankShared = [{ playerId: "", strokes: "[null]", pickedUp: "[]" }];
+    const theirs = matchSideBalls(foursomes, [{ playerId: "", strokes: "[5]", pickedUp: "[]" }], [{ playerId: "c1", exact: 0, withdrawn: false }, { playerId: "c2", exact: 0, withdrawn: false }], off);
+    const allGone = matchSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true }, { playerId: "d2", exact: 0, withdrawn: true }], off);
     expect(matchHolesOffTheLow(allGone, theirs, [1], 1, 1)).toEqual(["B"]);
-    const oneGone = leagueSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true }, { playerId: "d2", exact: 0, withdrawn: false }], off);
+    const oneGone = matchSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true }, { playerId: "d2", exact: 0, withdrawn: false }], off);
     expect(matchHolesOffTheLow(oneGone, theirs, [1], 1, 1)).toEqual([null]);
+  });
+});
+
+/**
+ * A LEAGUE WEEK IS THE SAME MATCH AS THE STORED MATCH (FA1b, 2026-12-08).
+ *
+ * The league table built its sides with its own copy of the balls, and the
+ * copy differed from the stored match's (`recomputeTeamMatch`) in two ways:
+ * it dropped `pickedUp`, so a pick-up read as a blank, and it made a ball only
+ * of a card that EXISTED, so a partner with no card yet left the side a ball
+ * short — counting two, the side LOST the hole to a partner who simply had not
+ * entered a score — and a withdrawn low handicap with no card dropped out of
+ * the low the strokes come off. Both now build through `matchSideBalls`.
+ *
+ * WORKED FROM THE RULES, by hand, by asking who plays the hole, not by the
+ * function's arithmetic:
+ *   - Rule 23.2a: a side's score is its partners' best N (the committee's
+ *     count); a side that cannot return N because its balls picked up has no
+ *     score and loses the hole to a side that has one; every ball picked up is
+ *     the side conceding (3.2b(1)), even before the other side holes out;
+ *   - a BLANK, or a partner whose card is not started, is a score not entered
+ *     yet: the hole stays open while it could still change the result;
+ *   - Rule 23.4: a partner who has left the field and returned nothing on the
+ *     hole is not playing it; the count is NOT lowered for them;
+ *   - Rule 3.2c, and the Golf Pro's ruling of 8 Dec (Q4): strokes are settled
+ *     when the match starts, off the low of ALL drawn, an absent partner too.
+ * And each cell's "stored match" is the balls `recomputeTeamMatch` is meant to
+ * hand the decider, written out by hand — every drawn partner one ball, their
+ * card or none, their pick-ups, whether they left — so the league's answer is
+ * held to the stored match's by a second route, not by sharing its code.
+ * `P` = picked up, `_` = blank, `null` card = no card filed at all.
+ */
+describe("a league week scores its pairing as the stored match does", () => {
+  type Mark = number | "P" | "_";
+  const P = "P" as const;
+  const _ = "_" as const;
+  type Partner = { id: string; card: Mark[] | null; off?: number; left?: boolean };
+  type Want = ("A" | "B" | "H" | null)[];
+  const pp = (id: string, card: Mark[] | null, off = 0, left = false): Partner => ({ id, card, off, left });
+  const W = (id: string, card: Mark[] | null = null, off = 0) => pp(id, card, off, true);
+
+  const round = (format: string, scoringBasis = "net", scoreInput = "") => ({
+    format,
+    handicapAllowance: 100,
+    allowanceWeights: [] as number[],
+    scoreInput,
+    scoringBasis,
+  });
+  const BEST_BALL = round("Best Ball");
+  const FOUR_BALL = round("Four-Ball");
+  const FOURSOMES = round("Foursomes");
+  const SIDE_CARD = round("Four-Ball", "gross", "side-only");
+
+  const gross = (marks: Mark[]) => marks.map((m) => (typeof m === "number" ? m : null));
+  const picks = (marks: Mark[]) => marks.map((m) => m === P);
+
+  /** THE LEAGUE: the cards as `TeamScorecard` files them, through `leagueMeetings`'s builder. */
+  const leagueSide = (r: typeof BEST_BALL, side: Partner[], shared: Mark[] | null = null) => {
+    const filed = shared
+      ? [{ playerId: "", strokes: JSON.stringify(gross(shared)), pickedUp: JSON.stringify(picks(shared)) }]
+      : side.flatMap((p) => (p.card ? [{ playerId: p.id, strokes: JSON.stringify(gross(p.card)), pickedUp: JSON.stringify(picks(p.card)) }] : []));
+    const off = new Map(side.map((p) => [p.id, p.off ?? 0]));
+    return matchSideBalls(
+      r,
+      filed,
+      side.map((p) => ({ playerId: p.id, exact: p.off ?? 0, withdrawn: p.left ?? false })),
+      (id) => off.get(id) ?? 0,
+    );
+  };
+
+  /** THE STORED MATCH, by hand: every drawn partner one ball (or the side's one card). */
+  const storedSide = (side: Partner[], shared: Mark[] | null = null) =>
+    shared
+      ? [{ strokes: gross(shared), playingHandicap: 0, pickedUp: picks(shared), leftTheField: side.every((p) => p.left) }]
+      : side.map((p) => ({
+          strokes: p.card ? gross(p.card) : [],
+          playingHandicap: p.off ?? 0,
+          pickedUp: p.card ? picks(p.card) : [],
+          leftTheField: p.left ?? false,
+        }));
+
+  const mirror = (holes: Want) => holes.map((h) => (h === "A" ? "B" : h === "B" ? "A" : h));
+
+  const CELLS: {
+    name: string;
+    round: typeof BEST_BALL;
+    count: number;
+    a: Partner[];
+    b: Partner[];
+    shared?: { a: Mark[]; b: Mark[] };
+    si?: number[];
+    want: Want;
+  }[] = [
+    // A PICK-UP is out of the hole, never a blank.
+    { name: "2 count: a partner picked up leaves A no score; B's 4+5 wins", round: BEST_BALL, count: 2, a: [pp("a1", [4]), pp("a2", [P])], b: [pp("b1", [4]), pp("b2", [5])], want: ["B"] },
+    { name: "1 count: both of A picked up concedes before B holes out", round: FOUR_BALL, count: 1, a: [pp("a1", [P]), pp("a2", [P])], b: [pp("b1", [_]), pp("b2", [_])], want: ["B"] },
+    { name: "1 count: a 4 and a pick-up is A's 4, halving B's best 4 (control)", round: FOUR_BALL, count: 1, a: [pp("a1", [4]), pp("a2", [P])], b: [pp("b1", [4]), pp("b2", [5])], want: ["H"] },
+    { name: "Foursomes: the side's one ball picked up concedes to a 5", round: FOURSOMES, count: 1, a: [pp("a1", null), pp("a2", null)], b: [pp("b1", null), pp("b2", null)], shared: { a: [P], b: [5] }, want: ["B"] },
+    { name: "one card for the side (gross): picked up concedes to a 5", round: SIDE_CARD, count: 1, a: [pp("a1", null), pp("a2", null)], b: [pp("b1", null), pp("b2", null)], shared: { a: [P], b: [5] }, want: ["B"] },
+    // A BLANK, or no card yet, is a score not entered: open, never lost.
+    { name: "2 count: a partner's blank leaves the hole open", round: BEST_BALL, count: 2, a: [pp("a1", [4]), pp("a2", [_])], b: [pp("b1", [4]), pp("b2", [5])], want: [null] },
+    { name: "2 count: a partner with NO card yet leaves the hole open, never a loss", round: BEST_BALL, count: 2, a: [pp("a1", [4]), pp("a2", null)], b: [pp("b1", [4]), pp("b2", [5])], want: [null] },
+    { name: "2 count: neither side's second partner started: open", round: BEST_BALL, count: 2, a: [pp("a1", [3]), pp("a2", null)], b: [pp("b1", [4]), pp("b2", null)], want: [null] },
+    // A WITHDRAWN PARTNER (Rule 23.4): not waited on, and the count is not lowered.
+    { name: "2 count: withdrawn with no card, A cannot return two and loses to 4+5", round: BEST_BALL, count: 2, a: [pp("a1", [3]), W("a2")], b: [pp("b1", [4]), pp("b2", [5])], want: ["B"] },
+    { name: "1 count: withdrawn with no card, A's lone 4 halves B's 4", round: FOUR_BALL, count: 1, a: [pp("a1", [4]), W("a2")], b: [pp("b1", [4]), pp("b2", [5])], want: ["H"] },
+    { name: "1 count: withdrawn with no card and the lone partner picks up: A conceded", round: FOUR_BALL, count: 1, a: [pp("a1", [P]), W("a2")], b: [pp("b1", [_]), pp("b2", [_])], want: ["B"] },
+    {
+      // Golf Pro, 8 Dec, Q4. Four-Ball, one counts, played on S.I. 7 only.
+      // A1 off 4 WITHDRAWN, no card; A2 off 14, 5.  B1 off 9, 5; B2 off 12, 6.
+      // Off the low of 4: A2 receives 10 (a stroke on 7: net 4); B1 receives 5
+      // (none on 7: net 5); B2 receives 8 (a stroke on 7: net 5). A's 4 v 5: A.
+      // Off the balls still playing (low 9) it would be 5, 5, 6: halved.
+      name: "1 count: a withdrawn LOW handicap with no card still sets the strokes: A wins S.I. 7",
+      round: FOUR_BALL,
+      count: 1,
+      a: [W("a1", null, 4), pp("a2", Array.from({ length: 18 }, (_x, i) => (i === 6 ? 5 : _)), 14)],
+      b: [pp("b1", Array.from({ length: 18 }, (_x, i) => (i === 6 ? 5 : _)), 9), pp("b2", Array.from({ length: 18 }, (_x, i) => (i === 6 ? 6 : _)), 12)],
+      si: Array.from({ length: 18 }, (_x, i) => i + 1),
+      want: Array.from({ length: 18 }, (_x, i) => (i === 6 ? "A" : null)),
+    },
+    {
+      // Eighteen holes, two count. A2 PICKED UP on 1 and BLANK on 2, else 4s; A1 4s; B1 4s, B2 5s.
+      //   1: A cannot return two: B.   2: A2 not entered: open.   3-18: 4+4 = 8 v 9: A.
+      name: "18 holes, 2 count: [B, open, A x16] — the stored match's own fixture (FA1)",
+      round: BEST_BALL,
+      count: 2,
+      a: [pp("a1", new Array(18).fill(4)), pp("a2", [P, _, ...new Array(16).fill(4)])],
+      b: [pp("b1", new Array(18).fill(4)), pp("b2", new Array(18).fill(5))],
+      si: Array.from({ length: 18 }, (_x, i) => i + 1),
+      want: ["B", null, ...new Array(16).fill("A")],
+    },
+  ];
+
+  for (const c of CELLS) {
+    it(c.name, () => {
+      const si = c.si ?? [1];
+      const holes = si.length;
+      const leagueA = leagueSide(c.round, c.a, c.shared?.a ?? null);
+      const leagueB = leagueSide(c.round, c.b, c.shared?.b ?? null);
+      const league = matchHolesOffTheLow(leagueA, leagueB, si, holes, c.count);
+      expect(league, "the league, against the Rule").toEqual(c.want);
+      expect(matchHolesOffTheLow(leagueB, leagueA, si, holes, c.count), "mirrored").toEqual(mirror(c.want));
+      // The same cards as a tournament match: the stored match's balls, by hand.
+      const stored = matchHolesOffTheLow(storedSide(c.a, c.shared?.a ?? null), storedSide(c.b, c.shared?.b ?? null), si, holes, c.count);
+      expect(league, "the league and the stored match differ on the same cards").toEqual(stored);
+    });
+  }
+
+  it("both readers build a side through matchSideBalls, and neither builds a ball of its own", () => {
+    // A ball is built where `playingHandicap:` is written; only match-side-balls.ts may.
+    const buildsOwnBalls = (src: string) => /playingHandicap\s*:/.test(src);
+    for (const file of ["src/lib/services/league.ts", "src/lib/services/match-from-cards.ts"]) {
+      const src = readSource(file);
+      expect(src, `${file} does not ask matchSideBalls`).toMatch(/\bmatchSideBalls\(/);
+      expect(buildsOwnBalls(src), `${file} builds its own MatchBall`).toBe(false);
+    }
+    expect(buildsOwnBalls(readSource("src/lib/services/match-side-balls.ts")), "the one builder").toBe(true);
+    // CONTROL: the league's copy before FA1b is refused.
+    const before = "return cards.map((c) => ({ strokes: parse(c.strokes), playingHandicap: playsOff(c.playerId), leftTheField: left.has(c.playerId) }));";
+    expect(buildsOwnBalls(before)).toBe(true);
   });
 });
 

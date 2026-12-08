@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { leagueSideBalls } from "@/lib/services/league";
+import { matchSideBalls } from "@/lib/services/match-side-balls";
 import { courseHandicapExact } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
 import { parStrokesApply } from "@/lib/round-allowance";
@@ -81,10 +81,12 @@ const ROUND = (format: string, handicapAllowance = 0, allowanceWeights: number[]
   format,
   handicapAllowance,
   allowanceWeights,
+  scoreInput: "",
+  scoringBasis: "net",
 });
 
 /** A side's one shared card. */
-const sharedCard = (strokes: (number | null)[]) => [{ playerId: "", strokes: JSON.stringify(strokes) }];
+const sharedCard = (strokes: (number | null)[]) => [{ playerId: "", strokes: JSON.stringify(strokes), pickedUp: "[]" }];
 
 /** Never consulted for a shared ball: there is no player to ask. */
 const noPlayer = (id: string): number => {
@@ -96,7 +98,7 @@ const priced = (
   partners: { playerId: string; exact: number; withdrawn: boolean }[],
   round = ROUND(format),
 ): number => {
-  const balls = leagueSideBalls(round, sharedCard(new Array(18).fill(4)), partners, noPlayer);
+  const balls = matchSideBalls(round, sharedCard(new Array(18).fill(4)), partners, noPlayer);
   expect(balls, `${format}: a shared ball is ONE ball`).toHaveLength(1);
   return balls[0].playingHandicap;
 };
@@ -216,13 +218,13 @@ describe("and the match is played off the low SIDE", () => {
     // receives the difference, on the holes of stroke index 1 to 4.
     const SI = Array.from({ length: 18 }, (_, i) => i + 1);
     const fours = new Array(18).fill(4);
-    const low = leagueSideBalls(
+    const low = matchSideBalls(
       ROUND("Foursomes"),
       sharedCard(fours),
       [partner(8.6, WHITES), partner(10.3, WHITES)],
       noPlayer,
     );
-    const high = leagueSideBalls(
+    const high = matchSideBalls(
       ROUND("Foursomes"),
       sharedCard(fours),
       [partner(8.6, WHITES), partner(14.7, REDS)],
@@ -233,7 +235,7 @@ describe("and the match is played off the low SIDE", () => {
   });
 
   it("an unplayed side is one ball of no scores — unplayed, never a walkover", () => {
-    const balls = leagueSideBalls(ROUND("Foursomes"), [], [partner(8.6, WHITES), partner(10.3, WHITES)], noPlayer);
+    const balls = matchSideBalls(ROUND("Foursomes"), [], [partner(8.6, WHITES), partner(10.3, WHITES)], noPlayer);
     expect(balls).toHaveLength(1);
     expect(balls[0].strokes).toEqual([]);
     expect(balls[0].playingHandicap).toBe(10);
@@ -241,11 +243,12 @@ describe("and the match is played off the low SIDE", () => {
 
   it("a four-ball is still priced by each player's own card, as before", () => {
     const cards = [
-      { playerId: "p1", strokes: JSON.stringify(new Array(18).fill(4)) },
-      { playerId: "p2", strokes: JSON.stringify(new Array(18).fill(5)) },
+      { playerId: "p1", strokes: JSON.stringify(new Array(18).fill(4)), pickedUp: "[]" },
+      { playerId: "p2", strokes: JSON.stringify(new Array(18).fill(5)), pickedUp: "[]" },
     ];
     const asked: string[] = [];
-    const balls = leagueSideBalls(ROUND("Four-Ball"), cards, [], (id) => {
+    const drawn = ["p1", "p2"].map((playerId) => ({ playerId, exact: 0, withdrawn: false }));
+    const balls = matchSideBalls(ROUND("Four-Ball"), cards, drawn, (id) => {
       asked.push(id);
       return id === "p1" ? 7 : 12;
     });
