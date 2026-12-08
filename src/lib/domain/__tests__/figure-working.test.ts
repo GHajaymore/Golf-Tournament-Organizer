@@ -255,7 +255,8 @@ describe("a countback (Committee Procedures, Section 5A)", () => {
             expect(countbackCompare(A, B, holes, points)).toBe(d.order);
             const w = tieWorking([{ name: "Bea Invented", decision: d }], "E", 3, { points })!;
             const [t] = readTieSentences(w.says);
-            const ladder = holes >= 18 ? [9, 6, 3, 1] : [6, 3, 1];
+            // The last round's own score first (8 Dec 2026), then the steps inside it.
+            const ladder = holes >= 18 ? [18, 9, 6, 3, 1] : [9, 6, 3, 1];
             const first = ladder.find((n) => tail(a, n) !== tail(b, n));
             if (first === undefined) {
               expect(t.kind).toBe("shared");
@@ -288,7 +289,8 @@ describe("a countback (Committee Procedures, Section 5A)", () => {
       "Shares 2nd with Bea Invented for now: level on -2, and a countback is read off finished cards.",
     );
     const four = new Array(18).fill(4);
-    const won = countbackBetween({ playerId: "a", total: 0, holes: [...four.slice(0, 17), 3] }, { playerId: "b", total: 0, holes: [...four.slice(0, 17), 4] }, 18);
+    // Level on the round (a 5 at the 1st, a 3 at the 18th: 72), so the last nine decides it.
+    const won = countbackBetween({ playerId: "a", total: 0, holes: [5, ...four.slice(1, 17), 3] }, { playerId: "b", total: 0, holes: [...four.slice(0, 17), 4] }, 18);
     expect(tieWorking([{ name: "Bea Invented", decision: won, round: "Round 2" }], "+1", 4, { points: false })!.says).toBe(
       "Level with Bea Invented on +1; ahead on the countback over the last 9 holes of Round 2: 35 to 36.",
     );

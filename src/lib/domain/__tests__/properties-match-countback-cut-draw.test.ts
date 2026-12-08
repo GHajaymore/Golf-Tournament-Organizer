@@ -149,7 +149,9 @@ describe("a countback (Committee Procedures 5A(6)): last 9, 6, 3, 1 — last 6, 
           expect(countbackSegments(n)).toEqual(steps);
           const tail = (c: number[], k: number) => c.slice(n - k).reduce((x, y) => x + y, 0);
           let expected = 0;
-          for (const k of steps) {
+          // The last round's own score is compared before the ladder (8 Dec 2026): these random cards are
+          // last-round cards of a longer event, level on the total by their earlier rounds.
+          for (const k of [n, ...steps]) {
             const d = tail(a, k) - tail(b, k);
             if (d !== 0) {
               expected = higherWins ? -Math.sign(d) : Math.sign(d);

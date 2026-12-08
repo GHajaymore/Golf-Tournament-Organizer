@@ -5042,3 +5042,69 @@ describe("matrix: skins with a pick-up", () => {
     expect(skinsOf(left, "B")).toBe(1);
   });
 });
+
+/**
+ * A MULTI-ROUND TIE IS COUNTED BACK ON THE LAST ROUND'S SCORE FIRST, EVERY BASIS AND BOTH HOLE COUNTS
+ * (row 12, 8 Dec 2026).
+ *
+ * Committee Procedures, section 5A, Matching Scorecards: the best score for the LAST ROUND, then (level there,
+ * or a one-round competition) its last 9, 6, 3 and last hole. On net, all of the handicap comes off the round
+ * and 1/2, 1/3, 1/6, 1/18 off the steps (2/3, 1/3, 1/9 on nine holes); points count back most-wins. The table
+ * is written as the guidance writes it, never derived from the code's `n / holes`.
+ *
+ * The board hands in the last round's card only, so a field of last-round cards with DIFFERENT totals is the
+ * multi-round case (their earlier rounds level them). Invariants: the order is the table's, antisymmetric, and
+ * a player is level with themselves. CONTROL: the sweep holds pairs whose round and whose last nine name
+ * different players, so a ladder that skipped the round would be caught.
+ */
+describe("a multi-round tie counted back on the last round first, every basis and hole count", () => {
+  const STEPS: Record<9 | 18, Array<[number, number]>> = {
+    18: [[18, 1], [9, 1 / 2], [6, 1 / 3], [3, 1 / 6], [1, 1 / 18]],
+    9: [[9, 1], [6, 2 / 3], [3, 1 / 3], [1, 1 / 9]],
+  };
+  let roundAgainstNine = 0;
+  for (const H of [18, 9] as const) {
+    for (const basis of ["gross", "net", "stableford"] as const) {
+      it(`${basis} over ${H} holes`, () => {
+        const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
+        const field = Array.from({ length: 8 }, (_, i) => {
+          const playing = (i * 3) % H;
+          const gross = Array.from({ length: H }, (_, j) => 4 + (((j * 5 + i * 7) % H) < i % 4 ? 1 : 0) - (((j * 3 + i) % H) < i % 3 ? 1 : 0));
+          // Stroke index = hole number: one stroke on each of the first `playing` holes.
+          const net = gross.map((g, j) => g - (j < playing ? 1 : 0));
+          const points = net.map((n) => Math.max(0, 2 + 4 - n));
+          return { id: `zz-r12-${i}`, playing, gross, net, points };
+        });
+        /** The guidance's figure for a step, worked from the card: lower strokes or more points. */
+        const figure = (p: (typeof field)[number], k: number, f: number) =>
+          basis === "stableford" ? sum(p.points.slice(H - k)) : sum(p.gross.slice(H - k)) - (basis === "net" ? p.playing * f : 0);
+        const byTable = (a: (typeof field)[number], b: (typeof field)[number]) => {
+          for (const [k, f] of STEPS[H]) {
+            const d = figure(a, k, f) - figure(b, k, f);
+            if (Math.abs(d) > 1e-9) return basis === "stableford" ? -Math.sign(d) : Math.sign(d);
+          }
+          return 0;
+        };
+        const card = (p: (typeof field)[number]) => countbackCardOn(p.id, { gross: p.gross, net: p.net, points: p.points }, basis, "fractions");
+        for (const a of field) {
+          expect(countbackBetween(card(a), card(a), H, basis === "stableford").order).toBe(0);
+          for (const b of field) {
+            const ab = Math.sign(countbackBetween(card(a), card(b), H, basis === "stableford").order);
+            const ba = Math.sign(countbackBetween(card(b), card(a), H, basis === "stableford").order);
+            expect(ab, `${a.id} v ${b.id}, ${basis} over ${H}`).toBe(byTable(a, b));
+            expect(ab + ba, "antisymmetric").toBe(0);
+            const [, f2] = STEPS[H][1];
+            const k2 = STEPS[H][1][0];
+            const round = Math.sign(figure(a, H, 1) - figure(b, H, 1));
+            const nine = Math.sign(figure(a, k2, f2) - figure(b, k2, f2));
+            if (round !== 0 && nine !== 0 && round !== nine) roundAgainstNine += 1;
+          }
+        }
+      });
+    }
+  }
+
+  it("CONTROL: the sweep holds pairs whose last round and last nine name different players", () => {
+    expect(roundAgainstNine).toBeGreaterThan(0);
+  });
+});

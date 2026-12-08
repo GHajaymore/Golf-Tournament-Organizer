@@ -7,8 +7,14 @@
  * answer to this every single week, and "the lower seed wins" is not one.
  *
  * The rule implemented here is the one the Committee Procedures recommend and
- * the one clubs actually print on the sheet: compare the LAST NINE holes, then
- * the last six, then the last three, then the final hole. It is a countback on
+ * the one clubs actually print on the sheet: compare the LAST ROUND'S score,
+ * then its LAST NINE holes, then the last six, then the last three, then the
+ * final hole. (Section 5A, "How Ties Will Be Decided", Matching Scorecards: "the
+ * best score for the last round", then, if level "or if the competition
+ * consisted of a single round", the last 9, 6, 3 and the 18th; read on the
+ * R&A's site 2026-12-08. The last-round step was missing until then, so a
+ * 36-hole tie went straight to the final round's back nine and a player three
+ * worse in that round could win on it.) It is a countback on
  * the same basis the competition was played on — net for a net competition,
  * gross for a scratch one — because a net comp separated on gross would hand
  * the prize to the low handicapper the countback exists to stop.
@@ -30,9 +36,9 @@
  *   - **The countback is only ever a tiebreak.** It never reorders players who
  *     are not level on the score itself.
  *
- * For a nine-hole competition the ladder starts at the last six — a "last
- * nine" of a nine-hole round is the whole round, which is the number that was
- * already equal.
+ * For nine-hole rounds the ladder after the round's score starts at the last
+ * six — a "last nine" of a nine-hole round is the whole round, the step just
+ * compared.
  */
 
 /** One player's card for countback purposes, on the basis being ranked. */
@@ -200,7 +206,12 @@ export interface CountbackDecision {
   /** Negative when `a` ranks ahead, positive when `b` does, 0 when level. */
   order: number;
   decidedBy: { holes: number; a: number; b: number } | null;
-  /** The steps the two were level on before it was decided (or all of them). */
+  /**
+   * The steps INSIDE the round the two were level on before it was decided (or
+   * all of them). The round's own score, compared first, is not listed: when
+   * the ladder was reached it was level, and in a one-round event it is the
+   * competition score itself.
+   */
   levelOn: number[];
   /** A card was not complete over a step, so the countback could not be read. */
   incomplete: boolean;
@@ -218,6 +229,28 @@ export function countbackBetween(
   // `holes` (see `CountbackCard.fractionOf`).
   const holes = Math.max(1, holeCount);
   const scaled = (sum: number, card: CountbackCard, n: number) => sum * holes - (card.fractionOf ?? 0) * n;
+  /**
+   * THE LAST ROUND'S SCORE FIRST (2026-12-08). The card handed in is the last
+   * round's, and the Procedures' first step is the best score for it, with the
+   * WHOLE handicap off on a net basis (n = holes, so the fraction is one). In a
+   * one-round competition that score is the competition's own and already
+   * level, so this step decides only between rounds of a longer event. It is
+   * not listed in `levelOn`: that names the steps inside the round, and in a
+   * one-round event "level on the last 18" would only repeat the score.
+   */
+  const ra = tailTotal(a.holes, holeCount);
+  const rb = tailTotal(b.holes, holeCount);
+  if (ra === null || rb === null) return { order: 0, decidedBy: null, levelOn, incomplete: true };
+  const roundA = scaled(ra, a, holes);
+  const roundB = scaled(rb, b, holes);
+  if (roundA !== roundB) {
+    return {
+      order: (higherWins ? roundB - roundA : roundA - roundB) / holes,
+      decidedBy: { holes: holeCount, a: roundA / holes, b: roundB / holes },
+      levelOn,
+      incomplete: false,
+    };
+  }
   for (const n of countbackSegments(holeCount)) {
     const ta = tailTotal(a.holes, n);
     const tb = tailTotal(b.holes, n);
@@ -268,10 +301,12 @@ export function countbackStep(
 
 /**
  * A countback step as a results sheet words it, after "on countback, ":
- * "back 9" (the last nine of eighteen IS the back nine), "last 6", "last 3",
- * "last hole".
+ * "last round" (the whole card: the step a multi-round tie is decided on
+ * first, and never "the last 18 holes"), "back 9" (the last nine of eighteen
+ * IS the back nine), "last 6", "last 3", "last hole".
  */
 export function countbackStepWords(holes: number, holeCount: number): string {
+  if (holes === holeCount && holeCount > 1) return "last round";
   if (holes === 1) return "last hole";
   if (holes === 9 && holeCount === 18) return "back 9";
   return `last ${holes}`;
