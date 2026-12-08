@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GUIDE_STEPS } from "../guide-steps";
 import { PLAYER_HELP_TOPICS } from "../player-help";
-import { entriesFrom, missingFrom, newIn } from "../../../scripts/guide-help-ledger.mjs";
+import * as ledgerScript from "../../../scripts/guide-help-ledger.mjs";
 
 /**
  * THE ORGANIZER'S GUIDE AND THE PLAYER'S HELP MAY NEVER LOSE A STEP OR AN ANSWER SILENTLY
@@ -22,8 +22,11 @@ import { entriesFrom, missingFrom, newIn } from "../../../scripts/guide-help-led
  * into a line than its opening words is a reword and costs nothing. This reads GUIDE_STEPS (today's guide),
  * not the redesign variants in `lib/guide/redesign/`, which are not shown yet.
  */
-const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 type Entry = { k: string; t: string; n?: number };
+const entriesFrom = ledgerScript.entriesFrom as (sections: unknown[], topics: readonly unknown[]) => Entry[];
+const missingFrom = ledgerScript.missingFrom as (ledger: Entry[], current: Entry[]) => Entry[];
+const newIn = ledgerScript.newIn as (ledger: Entry[], current: Entry[]) => Entry[];
+const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 type Retired = { k: string; date: string; reason: string };
 
 const ledger: Entry[] = JSON.parse(read("src/lib/__tests__/fixtures/guide-help-ledger.json"));
