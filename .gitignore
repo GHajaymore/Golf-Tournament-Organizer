@@ -59,6 +59,7 @@ tsconfig.tsbuildinfo
 /.qa
 /.next-e2e
 /test-results
+/demo-video
 /playwright-report
 
 # The world-walk cursor: the importer's own bookkeeping, not app data.

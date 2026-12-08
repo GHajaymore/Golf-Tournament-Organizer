@@ -3,6 +3,15 @@ import { E2E_OWNER_EMAIL } from "./e2e/owner-email.mjs";
 import { demoTestMark, E2E_DEMO_REPLAY_TOKEN } from "./e2e/demo-fixture.mjs";
 import { slowRequestEnv } from "./scripts/ci/slow-request-env.mjs";
 import { navigationTimeoutMs } from "./e2e/stall-cdp-format";
+import { demoVideoRefusal } from "./e2e/demo-video-guard";
+
+// THE SET-UP DEMO VIDEO (docs/claude/demo-setup-video.md): on only for E2E_DEMO_VIDEO=1, and then only on CI's own
+// throwaway database. Refused here, before the global setup seeds anything, so no other database is ever touched.
+const DEMO_VIDEO = process.env.E2E_DEMO_VIDEO === "1";
+if (DEMO_VIDEO) {
+  const refusal = demoVideoRefusal(process.env);
+  if (refusal) throw new Error(`E2E_DEMO_VIDEO=1 refused: ${refusal}`);
+}
 
 // When this run began, for e2e/global-setup.ts: the server this run starts must print its slow-request
 // control line AFTER this. Set once; the workers that load this file again inherit it.
@@ -138,7 +147,11 @@ export default defineConfig({
   // The text-box crawl (e2e/every-text-box.spec.ts) is a layer of its own, `text-boxes`, cut into
   // shares by `--shard`; the standing suite and every other layer leave it out, so no part of the
   // suite is made an hour longer by it. `E2E_TEXT_BOXES=1` is that layer's switch.
-  testIgnore: process.env.E2E_SCENARIOS === "1" ? [] : ["**/scenarios/**"].concat(process.env.E2E_TEXT_BOXES === "1" ? [] : ["**/every-text-box.spec.ts"]),
+  // The set-up demo video (e2e/demo-setup-video.spec.ts) is a recorder, not a test: it runs only when
+  // `E2E_DEMO_VIDEO=1`, from .github/workflows/demo-video.yml, and then it is the ONLY spec matched. Every other run
+  // (a shard, a round, the nightly) ignores it, so it can neither slow nor flake one.
+  testIgnore: process.env.E2E_SCENARIOS === "1" ? [] : ["**/scenarios/**"].concat(process.env.E2E_TEXT_BOXES === "1" ? [] : ["**/every-text-box.spec.ts"]).concat(DEMO_VIDEO ? [] : ["**/demo-setup-video.spec.ts"]),
+  ...(DEMO_VIDEO ? { testMatch: ["**/demo-setup-video.spec.ts"] } : {}),
   // A real database and one dev server: parallel workers would race on the
   // shared fixture. Correctness over speed for a suite this small.
   workers: 1,
