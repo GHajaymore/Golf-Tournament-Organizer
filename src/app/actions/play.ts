@@ -14,7 +14,7 @@ import { keeperGate, claimGroup, handOverKeeping } from "@/lib/services/group-ke
 import { attestMatch, matchSidesOf, endCheckRule } from "@/lib/services/attestation";
 import { effectiveScoreStatus } from "@/lib/services/tournament";
 import { isCardLocked, isPartnerCardSigned, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
-import { assertSignsCards } from "@/lib/services/scorecard-write";
+import { assertSignsCards, CHANGED_WHILE_DISPUTING, DISPUTE_ATTEMPTS } from "@/lib/services/scorecard-write";
 import { checkRateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/client-address";
 // The machine's play refusal (`refusals.play`, state machine PR 4).
@@ -1091,17 +1091,30 @@ export async function disputePlayCard(): Promise<ClaimResult> {
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "This round's cards aren't signed." };
   }
-  const card = await prisma.scorecard.findFirst({
-    where: { eventId: session.eventId, stageId: session.stageId, playerId: session.playerId },
-    select: { id: true, status: true },
-  });
-  if (!card) return { ok: false, error: "There's no card to dispute yet." };
-  if (isCardLocked(card.status)) return { ok: false, error: LOCKED_CARD_REFUSAL };
-  if (card.status !== "disputed") {
-    await prisma.scorecard.updateMany({ where: { id: card.id, eventId: session.eventId }, data: { status: "disputed" } });
-    await logAudit(session.eventId, "card.dispute", `${session.playerId}'s card disputed via round code`, { actor: session.playerName });
-    boardChanged(session.eventId);
-    revalidatePath("/", "layout");
+  /**
+   * THE FLAG IS CONDITIONAL ON THE STATUS ITS LOCK CHECK READ (FA4b, QA gate condition 1, 8 Dec 2026), exactly as the
+   * committee's `disputeScorecard` is. Keyed on the id alone, an approval landing between the read and the write was
+   * written over: an accepted card left the results as "disputed" from a phone at the end of the round, through a door
+   * that may not reach past an approval. A moved row matches nothing and is read again — approved meanwhile is refused
+   * in the locked-card words — at most `DISPUTE_ATTEMPTS` times, then said in plain words.
+   */
+  for (let attempt = 1; ; attempt++) {
+    const card = await prisma.scorecard.findFirst({
+      where: { eventId: session.eventId, stageId: session.stageId, playerId: session.playerId },
+      select: { id: true, status: true },
+    });
+    if (!card) return { ok: false, error: "There's no card to dispute yet." };
+    if (isCardLocked(card.status)) return { ok: false, error: LOCKED_CARD_REFUSAL };
+    if (card.status === "disputed") return { ok: true };
+    const flagged = await prisma.scorecard.updateMany({
+      where: { id: card.id, eventId: session.eventId, status: card.status },
+      data: { status: "disputed" },
+    });
+    if (flagged.count === 1) break;
+    if (attempt >= DISPUTE_ATTEMPTS) return { ok: false, error: CHANGED_WHILE_DISPUTING };
   }
+  await logAudit(session.eventId, "card.dispute", `${session.playerId}'s card disputed via round code`, { actor: session.playerName });
+  boardChanged(session.eventId);
+  revalidatePath("/", "layout");
   return { ok: true };
 }

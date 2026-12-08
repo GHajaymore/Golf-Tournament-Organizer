@@ -457,6 +457,15 @@ export async function assertSignsCards(eventId: string): Promise<void> {
   if (event && !signsCards(event.shape)) throw new Error(NO_SIGNING_REFUSAL);
 }
 
+/**
+ * Said when a flag found the card's status moving under it on every try and flagged nothing (FA4b). One copy for both
+ * doors that flag a stroke card: the committee's `disputeScorecard` and the player's round-code `disputePlayCard`.
+ */
+export const CHANGED_WHILE_DISPUTING = "This card was changed elsewhere while you were flagging it. Nothing was overwritten.";
+
+/** How many times a flag is tried from a fresh read when the card's status moved under it (as `CARD_WRITE_ATTEMPTS`). */
+export const DISPUTE_ATTEMPTS = CARD_WRITE_ATTEMPTS;
+
 /** Said when a signature found the card changed under it on every try and signed nothing (FA4b). */
 const CHANGED_WHILE_SIGNING = "This card was changed elsewhere while you were signing it. Nothing was overwritten.";
 

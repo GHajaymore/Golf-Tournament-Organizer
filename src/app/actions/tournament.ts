@@ -97,7 +97,7 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { writeScorecard, certifyCard, approveJudgedCards, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
+import { writeScorecard, certifyCard, approveJudgedCards, CHANGED_WHILE_DISPUTING, DISPUTE_ATTEMPTS, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
 import {
   freezeRoundHandicaps,
@@ -8186,8 +8186,6 @@ export async function certifyScorecard(stageId: string, playerId: string) {
   return { ok: true };
 }
 
-/** Said when a flag found the card's status moving under it on every try and flagged nothing (FA4b). */
-const CARD_CHANGED_WHILE_DISPUTING = "This card was changed elsewhere while you were flagging it. Nothing was overwritten.";
 /** Said when a card changed between the committee's read and its approval (FA4b): an approval judges the card as seen. */
 const CARD_CHANGED_WHILE_APPROVING = "This card changed while you were approving it, so it was not approved. Look at it again.";
 
@@ -8229,7 +8227,7 @@ export async function disputeScorecard(stageId: string, playerId: string): Promi
 
     const flagged = await prisma.scorecard.updateMany({ where: { id: card.id, status: card.status }, data: { status: "disputed" } });
     if (flagged.count === 1) break;
-    if (attempt >= 3) throw new Error(CARD_CHANGED_WHILE_DISPUTING);
+    if (attempt >= DISPUTE_ATTEMPTS) throw new Error(CHANGED_WHILE_DISPUTING);
   }
   // `logAudit` records who; the detail has to record which, because a card has
   // no matchId to hang the row on. The match-play counterpart has logged its

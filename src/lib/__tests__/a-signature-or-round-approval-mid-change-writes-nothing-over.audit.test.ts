@@ -83,7 +83,7 @@ vi.mock("@/lib/db", async () => {
 });
 
 const { certifyCard } = await import("@/lib/services/scorecard-write");
-const { certifyPlayCard } = await import("@/app/actions/play");
+const { certifyPlayCard, disputePlayCard } = await import("@/app/actions/play");
 const { approveRound, approveScorecard, disputeScorecard } = await import("@/app/actions/tournament");
 const { LOCKED_CARD_REFUSAL } = await import("@/lib/domain/card-approval");
 
@@ -291,6 +291,67 @@ describe("a flag (disputeScorecard) with an approval landing between its lock ch
     const card = await row("ann");
     expect(card.status, "an accepted card stays in the results").toBe("approved");
     expect(card.approvedBy).toBe(COMMITTEE);
+  });
+});
+
+/**
+ * THE PHONE'S DOOR (QA gate on #1581, condition 1): `disputePlayCard`, a player's "My card is wrong" on the round code,
+ * read the lock and then wrote by `{ id, eventId }` alone — the same defect as `disputeScorecard`, at the end of a round
+ * where a player and the committee are likeliest to press at once. It is open only on a round with the end-of-round
+ * check, so each case turns the check on and puts it back.
+ */
+describe("a player's flag on the round code (disputePlayCard) with an approval landing between its lock check and its write", () => {
+  async function withEndCheck(run: () => Promise<void>) {
+    await prisma.stage.update({ where: { id: stageId }, data: { endCheck: "on" } });
+    try {
+      play = { eventId, stageId, playerId: ids.dan, playerName: `${TAG} dan`, roundLabel: "Round 1" };
+      await run();
+    } finally {
+      await prisma.stage.update({ where: { id: stageId }, data: { endCheck: "off" } });
+    }
+  }
+
+  it("CONTROL: nobody approves in between, so the card is flagged", async () => {
+    await givenCards("certified");
+    await withEndCheck(async () => {
+      const res = await disputePlayCard();
+      expect(res.ok, res.ok ? "" : res.error).toBe(true);
+      expect((await row("dan")).status).toBe("disputed");
+    });
+  });
+
+  it("is refused in the locked-card words, and the approval stands", async () => {
+    await givenCards("certified");
+    await withEndCheck(async () => {
+      inTheGap("sign", "dan", approvedByCommittee());
+      const res = await disputePlayCard();
+      expect(gap.fired, "the gap was made").toBe(1);
+      expect(res.ok).toBe(false);
+      expect(res.ok ? "" : res.error).toBe(LOCKED_CARD_REFUSAL);
+      const card = await row("dan");
+      expect(card.status, "an accepted card stays in the results").toBe("approved");
+      expect(card.approvedBy).toBe(COMMITTEE);
+    });
+  });
+
+  it("a card whose status keeps moving is refused in plain words after a bounded number of tries", async () => {
+    await givenCards("certified");
+    await withEndCheck(async () => {
+      gap.on = "sign";
+      gap.times = 99;
+      gap.run = async () => {
+        const now = await row("dan");
+        await prisma.scorecard.updateMany({
+          where: { stageId, playerId: ids.dan },
+          data: { status: now.status === "certified" ? "entered" : "certified" },
+        });
+      };
+      const res = await disputePlayCard();
+      expect(res.ok).toBe(false);
+      expect(res.ok ? "" : res.error).toMatch(/changed elsewhere while you were flagging it\. Nothing was overwritten\./);
+      expect(gap.fired, "three reads, three misses").toBe(3);
+      expect((await row("dan")).status, "nothing was flagged").not.toBe("disputed");
+    });
   });
 });
 
