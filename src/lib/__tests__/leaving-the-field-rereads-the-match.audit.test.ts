@@ -3,40 +3,44 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
 /**
- * LEAVING THE FIELD WORKS OUT AGAIN THE TEAM MATCH STILL BEING PLAYED (L1, 2026-12-08).
+ * A RULING ON THE FIELD WORKS OUT AGAIN THE TEAM MATCH STILL BEING PLAYED (L1, 2026-12-08).
  *
  * A team match's stored holes are worked out from its cards and from who is still in the field (FA1d:
  * a partner who has left is not waited on). They were worked out only when a CARD was saved, so a
- * partner withdrawn or disqualified after the last card came in left the match as it stood: holes
- * waiting on a blank that will never be filled, the match never over, its bracket still. Pressed
- * through the real doors — the organizer's Withdraw (`removeSignup`) and the committee's
- * Disqualify (`disqualifyPlayer`) — after the cards are in.
+ * partner disqualified after the last card came in left the match as it stood: holes waiting on a
+ * blank that will never be filled, the match never over, its bracket still. Pressed through the
+ * committee's real doors, Disqualify (`disqualifyPlayer`) and Reinstate (`reinstatePlayer`), after
+ * the cards are in.
  *
  * The fixture: tees 71.0 / 125, par 71, every player off index 0 with no allowance, so every Course
  * Handicap is 0 and a net is the gross. Worked by hand from the Rules (23.4 a side may be represented
- * by the partners who remain; the committee's count; 3.2 a hole played stands, a side with nobody to
- * play a hole concedes it), counting each side's scores hole by hole:
+ * by the partners who remain; the committee's count; 3.2 a hole played stands, and a side with nobody
+ * to play a hole concedes it), counting each side's scores hole by hole:
  *
- *   WITHDRAW, Best Ball, TWO count. A1 4s; A2 4s on 1-3, then left the course; B1 4s, B2 5s.
+ *   BEST BALL, TWO count. A1 4s; A2 4s on 1-3, then ruled out; B1 4s, B2 5s.
  *     1-3: A 4+4=8 v B 4+5=9, A's. 4-18 while A2 is in: A2's blank is a score to come, open.
  *     Stored: A 3 up through 3, not over.
- *     A2 withdrawn: from 4 A has one score of the two it must return, so none; B has 9, B's.
+ *     A2 disqualified: from 4 A has one score of the two it must return, so none; B has 9, B's.
  *     After 6 all square; after 13 B 7 up with 5 to play: B wins 7&5. The leader is now the loser.
  *
- *   DISQUALIFY, Four-Ball, ONE counts. A1 4s but picked up on 12; A2 4s on 1-9, then ruled out
- *     at the turn; B1 4s, B2 5s. Every hole but 12: A's best 4 v B's best 4, halved.
- *     12 while A2 is in: A1 out of the hole, A2's blank to come, open. Stored: all square, not over.
+ *   FOUR-BALL, ONE counts. A1 4s but picked up on 12; A2 4s on 1-9, then ruled out; B1 4s, B2 5s.
+ *     Every hole but 12: A's best 4 v B's best 4, halved. 12 while A2 is in: A1 out of the hole,
+ *     A2's blank to come, open. Stored: all square, not over.
  *     A2 disqualified: nobody plays 12 for A, conceded, B's. B 1 up after 18, over.
  *
- *   OVER BEFORE THE WITHDRAWAL (the boundary). Best Ball, TWO count. A1 5s, A2 5s; B1 4s, B2 4s on
- *     1-14, then blank. 1-14 B 8 v A 10, B's; B won 10&8 and it was signed off; 15-18 open on B2's
- *     blank. B2 withdrawn afterwards: worked out again, 15-18 would turn A's — a result posted is
- *     never reopened, so every column stays exactly as it was.
+ *   REINSTATED, FOUR-BALL, ONE counts. A1 4s, picked up on 12 and 13; A2 4s on 1-11; B1 4s and B2 5s
+ *     on 1-15, B's cards not in from 16. Stored: 1-11 and 14-15 halved, 12-13 open on A2, 16-18 open
+ *     on B. A2 disqualified: 12 and 13 conceded, B 2 up through 15, three to play, not over.
+ *     A2 reinstated (the ruling made in error): 12 and 13 wait on A2's card again.
  *
- *   NOBODY HAS STRUCK A BALL (the boundary). Best Ball, TWO count, no card anywhere, both of A
- *     withdrawn. Worked out, a side with nobody left concedes every hole: the app would award B a
- *     walkover. A walkover before a ball is the committee's (`domain/field-change.ts`), so the match
- *     stays unplayed.
+ *   OVER BEFORE THE RULING (the boundary). Best Ball, TWO count. A1 5s, A2 5s; B1 4s, B2 4s on 1-14,
+ *     then blank. 1-14 B 8 v A 10, B's; B won 10&8 and it was signed off; 15-18 open on B2's blank.
+ *     B2 disqualified afterwards: worked out again, 15-18 would turn A's — a result posted is never
+ *     reopened by the press, so every column stays exactly as it was.
+ *
+ *   NOBODY HAS STRUCK A BALL (the boundary). Best Ball, TWO count, no card anywhere, both of A ruled
+ *     out. Worked out, a side with nobody left concedes every hole: the app would award B a walkover.
+ *     A walkover before a ball is the committee's (`domain/field-change.ts`): the match stays unplayed.
  *
  *   npx vitest run --config vitest.audit.config.ts leaving-the-field-rereads-the-match
  */
@@ -55,14 +59,14 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { removeSignup } from "@/app/actions/tournament";
-import { disqualifyPlayer } from "@/app/actions/disqualify";
+import { disqualifyPlayer, reinstatePlayer } from "@/app/actions/disqualify";
 import { recomputeTeamMatch } from "@/lib/services/match-from-cards";
 
 const prisma = new PrismaClient();
 const TAG = "zz-leaving-rereads";
 const SI = Array.from({ length: 18 }, (_, i) => i + 1);
 const PARS = new Array(18).fill(4);
+const WHY = "zz invented breach for the test";
 
 type Hole = "A" | "B" | "H" | null;
 type Card = { strokes: (number | null)[]; pickedUp?: boolean[] } | null;
@@ -70,8 +74,9 @@ type Fixture = { id: string; stageId: string; teamAId: string; teamBId: string; 
 
 let eventId = "";
 let organizerId = "";
-let withdraw: Fixture;
-let disqualify: Fixture;
+let bestTwo: Fixture;
+let fourBall: Fixture;
+let reinstated: Fixture;
 let posted: Fixture;
 let unplayed: Fixture;
 
@@ -135,6 +140,8 @@ const stored = async (id: string) => {
   return { ...row, list: JSON.parse(row.holes) as Hole[] };
 };
 
+const halvedBut = (open: Record<number, Hole>): Hole[] => Array.from({ length: 18 }, (_, h) => (h + 1 in open ? open[h + 1] : "H"));
+
 beforeAll(async () => {
   await cleanup();
   const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" } });
@@ -170,24 +177,32 @@ beforeAll(async () => {
 
   const all = (n: number) => new Array(18).fill(n) as number[];
   const upTo = (n: number, last: number) => all(n).map((s, h) => (h < last ? s : null));
+  const pickedUpOn = (holes: number[]) => ({
+    strokes: all(4).map((s, h) => (holes.includes(h + 1) ? null : s)),
+    pickedUp: all(0).map((_, h) => holes.includes(h + 1)),
+  });
 
-  withdraw = await buildMatch(1, "Best Ball", 2, course.id, carrier.id, [
+  bestTwo = await buildMatch(1, "Best Ball", 2, course.id, carrier.id, [
     [{ strokes: all(4) }, { strokes: upTo(4, 3) }],
     [{ strokes: all(4) }, { strokes: all(5) }],
   ]);
-  disqualify = await buildMatch(2, "Four-Ball", 0, course.id, carrier.id, [
-    [{ strokes: all(4).map((s, h) => (h === 11 ? null : s)), pickedUp: all(0).map((_, h) => h === 11) }, { strokes: upTo(4, 9) }],
+  fourBall = await buildMatch(2, "Four-Ball", 0, course.id, carrier.id, [
+    [pickedUpOn([12]), { strokes: upTo(4, 9) }],
     [{ strokes: all(4) }, { strokes: all(5) }],
   ]);
-  posted = await buildMatch(3, "Best Ball", 2, course.id, carrier.id, [
+  reinstated = await buildMatch(3, "Four-Ball", 0, course.id, carrier.id, [
+    [pickedUpOn([12, 13]), { strokes: upTo(4, 11) }],
+    [{ strokes: upTo(4, 15) }, { strokes: upTo(5, 15) }],
+  ]);
+  posted = await buildMatch(4, "Best Ball", 2, course.id, carrier.id, [
     [{ strokes: all(5) }, { strokes: all(5) }],
     [{ strokes: all(4) }, { strokes: upTo(4, 14) }],
   ]);
-  unplayed = await buildMatch(4, "Best Ball", 2, course.id, carrier.id, [
+  unplayed = await buildMatch(5, "Best Ball", 2, course.id, carrier.id, [
     [null, null],
     [null, null],
   ]);
-  for (const m of [withdraw, disqualify, posted, unplayed]) await lastCardIn(m);
+  for (const m of [bestTwo, fourBall, reinstated, posted, unplayed]) await lastCardIn(m);
   // The posted match was signed off by the other side.
   await prisma.match.update({ where: { id: posted.id }, data: { scoreStatus: "confirmed", attestedBy: JSON.stringify([posted.players[0][0]]), confirmedBy: `${TAG} a1` } });
 
@@ -210,51 +225,64 @@ async function signInAsOrganizer() {
   await setActiveEvent(eventId);
 }
 
-describe("a partner leaves the field after the last card is in", () => {
-  it("Withdraw: the side short of its two scores loses the holes left, and the leader loses 7&5", async () => {
-    const before = await stored(withdraw.id);
+describe("a partner is disqualified after the last card is in", () => {
+  it("counting two: the side short of its two scores loses the holes left, and the leader loses 7&5", async () => {
+    const before = await stored(bestTwo.id);
     // CONTROL: before the press, A three up through three and every later hole waiting on A2.
     expect(before.list).toEqual(["A", "A", "A", ...new Array(15).fill(null)]);
     expect(before.scoredAt).toBeNull();
 
     await signInAsOrganizer();
-    const res = await removeSignup(withdraw.players[0][1]);
-    expect(res).toMatchObject({ ok: true, outcome: "withdrawn" });
+    expect(await disqualifyPlayer(bestTwo.players[0][1], WHY)).toEqual({ ok: true });
 
-    const after = await stored(withdraw.id);
+    const after = await stored(bestTwo.id);
     expect(after.list, "from 4, A returns one score of two: none; B's 9 wins").toEqual(["A", "A", "A", ...new Array(15).fill("B")]);
     expect(after.scoredAt, "B 7 up with 5 to play after 13: over, so the bracket moves on").not.toBeNull();
     expect(after.enteredBy, "the press re-read the cards and wrote none: who entered them stands").toBe(`${TAG} scorer`);
-    expect(after.enteredById).toBe(withdraw.players[0][0]);
+    expect(after.enteredById).toBe(bestTwo.players[0][0]);
   });
 
-  it("Disqualify: nobody plays 12 for A, so B wins it and the match, one up", async () => {
-    const before = await stored(disqualify.id);
+  it("counting one: nobody plays 12 for A, so B wins it and the match, one up", async () => {
+    const before = await stored(fourBall.id);
     // CONTROL: all square with 12 waiting on A2.
-    expect(before.list[11]).toBeNull();
-    expect([...before.list.slice(0, 11), ...before.list.slice(12)]).toEqual(new Array(17).fill("H"));
+    expect(before.list).toEqual(halvedBut({ 12: null }));
     expect(before.scoredAt).toBeNull();
 
     await signInAsOrganizer();
-    const res = await disqualifyPlayer(disqualify.players[0][1], "zz invented breach for the test");
-    expect(res).toEqual({ ok: true });
+    expect(await disqualifyPlayer(fourBall.players[0][1], WHY)).toEqual({ ok: true });
 
-    const after = await stored(disqualify.id);
-    expect(after.list[11], "A1 picked up and A2 is ruled out: A conceded 12").toBe("B");
-    expect([...after.list.slice(0, 11), ...after.list.slice(12)]).toEqual(new Array(17).fill("H"));
+    const after = await stored(fourBall.id);
+    expect(after.list, "A1 picked up and A2 is ruled out: A conceded 12").toEqual(halvedBut({ 12: "B" }));
     expect(after.scoredAt, "B one up after eighteen: over").not.toBeNull();
+  });
+
+  it("reinstated: the holes the ruling decided wait on their card again", async () => {
+    const open = { 12: null, 13: null, 16: null, 17: null, 18: null };
+    // CONTROL: 12 and 13 waiting on A2, 16-18 on B.
+    expect((await stored(reinstated.id)).list).toEqual(halvedBut(open));
+
+    await signInAsOrganizer();
+    expect(await disqualifyPlayer(reinstated.players[0][1], WHY)).toEqual({ ok: true });
+    const ruled = await stored(reinstated.id);
+    expect(ruled.list, "12 and 13 conceded: nobody plays them for A").toEqual(halvedBut({ ...open, 12: "B", 13: "B" }));
+    expect(ruled.scoredAt, "B 2 up through 15 with three to play: not over").toBeNull();
+
+    expect(await reinstatePlayer(reinstated.players[0][1])).toEqual({ ok: true });
+    const back = await stored(reinstated.id);
+    expect(back.list, "A2 is in the field again: 12 and 13 wait on their card").toEqual(halvedBut(open));
+    expect(back.scoredAt).toBeNull();
   });
 });
 
-describe("what leaving the field never changes", () => {
-  it("a match already over and signed off is not reopened by a withdrawal afterwards", async () => {
+describe("what a ruling on the field never changes", () => {
+  it("a match already over and signed off is not reopened by a disqualification afterwards", async () => {
     const before = await stored(posted.id);
     // CONTROL: B won it at the 10th; 15-18 still open on B2's blank, which a re-read WOULD turn to A.
     expect(before.list).toEqual([...new Array(14).fill("B"), null, null, null, null]);
     expect(before.scoredAt).not.toBeNull();
 
     await signInAsOrganizer();
-    expect(await removeSignup(posted.players[1][1])).toMatchObject({ ok: true, outcome: "withdrawn" });
+    expect(await disqualifyPlayer(posted.players[1][1], WHY)).toEqual({ ok: true });
 
     const after = await stored(posted.id);
     expect(after.holes, "the holes as posted").toBe(before.holes);
@@ -265,8 +293,8 @@ describe("what leaving the field never changes", () => {
 
   it("a match nobody has struck a ball in is not given away: the walkover is the committee's", async () => {
     await signInAsOrganizer();
-    expect(await removeSignup(unplayed.players[0][0])).toMatchObject({ ok: true, outcome: "withdrawn" });
-    expect(await removeSignup(unplayed.players[0][1])).toMatchObject({ ok: true, outcome: "withdrawn" });
+    expect(await disqualifyPlayer(unplayed.players[0][0], WHY)).toEqual({ ok: true });
+    expect(await disqualifyPlayer(unplayed.players[0][1], WHY)).toEqual({ ok: true });
 
     const after = await stored(unplayed.id);
     expect(after.list).toEqual(new Array(18).fill(null));

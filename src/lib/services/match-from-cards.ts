@@ -10,7 +10,7 @@
  * so nothing here is callable from a browser; every caller checks who is
  * asking before it gets here.
  */
-import type { Match as MatchRow, Prisma } from "@prisma/client";
+import type { Match as MatchRow } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { COURSE_REF, roundCard, cardForMatch, courseForMatch } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
@@ -225,11 +225,6 @@ export async function deriveMatchFromItsCards(
  * had no `enteredById`: the end-of-round check could not tell the scorer from
  * the other side (`attestMatch` keeps the author from confirming their own
  * result), and a signature given for an earlier scoreline stood on a new one.
- *
- * `db` is the client WHO IS IN THE FIELD is read on, and the result written
- * with: a door that takes a player out of the field inside a transaction
- * (`withdrawEntry`) re-reads their match on it, so the match is worked out from
- * the status that door has just written, not the one before (L1, 2026-12-08).
  */
 export async function recomputeTeamMatch(
   eventId: string,
@@ -237,7 +232,6 @@ export async function recomputeTeamMatch(
   formatName: string,
   holeCount: number,
   enteredBy: { name: string; playerId: string },
-  db: Prisma.TransactionClient = prisma,
 ): Promise<void> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
   if (!event) return;
@@ -331,16 +325,12 @@ export async function recomputeTeamMatch(
   // members below, and the strokes for tees of a higher par (Rule 6.2b) are a
   // difference from the lowest par the field is playing — which two maps of
   // two players each would otherwise each find for themselves.
-  //
-  // On `db`, as `confirmedField` reads it, when a caller's transaction has just
-  // changed who is in the field.
-  const teamField =
-    db === prisma ? await confirmedField(eventId) : await db.player.findMany({ where: { eventId, status: "confirmed" }, select: FIELD_PLAYER });
+  const teamField = await confirmedField(eventId);
 
   const sideCard = async (teamId: string) => {
     const [cards, members] = await Promise.all([
-      db.teamScorecard.findMany({ where: { stageId: match.stageId, matchId: match.id, teamId } }),
-      db.teamMember.findMany({
+      prisma.teamScorecard.findMany({ where: { stageId: match.stageId, matchId: match.id, teamId } }),
+      prisma.teamMember.findMany({
         where: { teamId },
         include: {
           // And who has left the field: a side is priced off the partners who play.
@@ -456,7 +446,7 @@ export async function recomputeTeamMatch(
    */
   const complete = matchIsOver(holes);
 
-  await db.match.update({
+  await prisma.match.update({
     where: { id: match.id },
     data: {
       holes: JSON.stringify(holes),

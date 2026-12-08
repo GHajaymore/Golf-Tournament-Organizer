@@ -164,7 +164,6 @@ export async function withdrawEntry(
   if (keep) {
     await db.player.update({ where: { id: player.id }, data: { status: "withdrawn" } });
     await keepDefaultStakes(eventId, player.id, db);
-    await rereadMatchesOf(db, eventId, player.id);
   } else {
     await db.player.delete({ where: { id: player.id } });
   }
@@ -180,9 +179,12 @@ export async function withdrawEntry(
  * the partners who play (`sideHandicapFromPartners`). They were worked out only when a card was saved. So
  * the ORDER decided the result: a partner withdrawn after the last card came in left the match as it was —
  * every hole still waiting on their blank, never over, its bracket or league week stood still — while the
- * same withdrawal pressed one card earlier ended it. Every door that changes the status asks this, on its
- * own client (`withdrawEntry`'s transaction, `disqualifyPlayer`, `reinstatePlayer`), so the match is read
- * from the status just written.
+ * same withdrawal pressed one card earlier ended it. A door that changes the status asks this once the
+ * status is WRITTEN (`disqualifyPlayer`, `reinstatePlayer`): after its transaction, never inside it, because
+ * the match is worked out on the shared client (`recomputeTeamMatch`) and a transaction stays on its own
+ * (`transactions-stay-on-their-own-connection.test.ts`, B146). Still owed: the Withdraw press
+ * (`removeSignup`) and a tee-sheet replacement, which call `withdrawEntry` in a transaction and must ask
+ * this after it.
  *
  * Only a match that has BEGUN and is NOT OVER:
  *  - a match already over, or decided by a concession (`storedMatchIsOver`), is never reopened by a later
@@ -195,10 +197,10 @@ export async function withdrawEntry(
  * changes it; a walkover there is the committee's (the same ruling). The match keeps who entered its cards
  * (`enteredBy`), because the press re-read them and wrote none. Answers how many matches were worked out.
  */
-export async function rereadMatchesOf(db: Db, eventId: string, playerId: string): Promise<number> {
-  const sides = (await db.teamMember.findMany({ where: { playerId }, select: { teamId: true } })).map((m) => m.teamId);
+export async function rereadMatchesOf(eventId: string, playerId: string): Promise<number> {
+  const sides = (await prisma.teamMember.findMany({ where: { playerId }, select: { teamId: true } })).map((m) => m.teamId);
   if (sides.length === 0) return 0;
-  const matches = await db.match.findMany({
+  const matches = await prisma.match.findMany({
     where: { eventId, OR: [{ teamAId: { in: sides } }, { teamBId: { in: sides } }] },
     select: {
       id: true,
@@ -215,20 +217,21 @@ export async function rereadMatchesOf(db: Db, eventId: string, playerId: string)
   let reread = 0;
   for (const m of matches) {
     if (storedMatchIsOver(m)) continue;
-    if (!(await matchHasBegun(db, m))) continue;
+    if (!(await matchHasBegun(m))) continue;
     try {
-      await recomputeTeamMatch(eventId, m, m.stage.format, holesPlayed(m.stage.holes), { name: m.enteredBy, playerId: m.enteredById }, db);
+      await recomputeTeamMatch(eventId, m, m.stage.format, holesPlayed(m.stage.holes), { name: m.enteredBy, playerId: m.enteredById });
       reread++;
-    } catch {
-      // A net round whose card has no stroke index is refused, in words, at the next card save: leaving the
-      // field is never refused for it, and the match stays exactly as it was.
+    } catch (e) {
+      // A net round whose card has no stroke index is refused in those words at the next card save: the ruling
+      // is never refused for it, and the match stays exactly as it was. Anything else is a fault, and is thrown.
+      if (!(e instanceof Error && e.message.startsWith("This round is scored Net"))) throw e;
     }
   }
   return reread;
 }
 
 /** Whether anybody has played a stroke in this match: a hole decided, or a card with a score or a pick-up on it. */
-async function matchHasBegun(db: Db, m: { id: string; holes: string }): Promise<boolean> {
+async function matchHasBegun(m: { id: string; holes: string }): Promise<boolean> {
   const anyIn = (s: string, played: (v: unknown) => boolean) => {
     try {
       const v = JSON.parse(s) as unknown;
@@ -238,6 +241,6 @@ async function matchHasBegun(db: Db, m: { id: string; holes: string }): Promise<
     }
   };
   if (anyIn(m.holes, (v) => v != null)) return true;
-  const cards = await db.teamScorecard.findMany({ where: { matchId: m.id }, select: { strokes: true, pickedUp: true } });
+  const cards = await prisma.teamScorecard.findMany({ where: { matchId: m.id }, select: { strokes: true, pickedUp: true } });
   return cards.some((c) => anyIn(c.strokes, (v) => typeof v === "number" && v > 0) || anyIn(c.pickedUp, (v) => v === true));
 }
