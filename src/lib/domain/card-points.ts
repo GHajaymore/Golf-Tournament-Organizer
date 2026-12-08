@@ -41,14 +41,28 @@ export function cardPoints(
   table: PointsTable,
   over: boolean,
 ): number {
-  return cardPointsAndBlanks(strokes, pars, strokeIndex, shotsPerHole, playingHandicap, holes, table, over).points;
+  return walkCard(strokes, pars, strokeIndex, shotsPerHole, playingHandicap, holes, table, over).points;
 }
 
 /**
- * `cardPoints`, with how many BLANK holes the total charged (`blankHolePoints`):
- * what the card's working sentence needs to say what its total is a total of.
+ * How many BLANK holes `cardPoints`' total charged (`blankHolePoints`), off the
+ * same walk: what the card's working sentence needs to say what its total holds.
  */
-export function cardPointsAndBlanks(
+export function cardBlanksCharged(
+  strokes: readonly (number | null)[],
+  pars: readonly number[],
+  strokeIndex: readonly number[],
+  shotsPerHole: readonly number[],
+  playingHandicap: number | null,
+  holes: number,
+  table: PointsTable,
+  over: boolean,
+): number {
+  return walkCard(strokes, pars, strokeIndex, shotsPerHole, playingHandicap, holes, table, over).blanks;
+}
+
+/** The one walk of a card's holes both of the above read. */
+function walkCard(
   strokes: readonly (number | null)[],
   pars: readonly number[],
   strokeIndex: readonly number[],

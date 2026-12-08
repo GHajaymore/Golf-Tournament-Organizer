@@ -24,7 +24,7 @@ import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole
 import { holesPlayed, wholeStrokes } from "./handicap";
 import type { CountbackDecision } from "./stroke-countback";
 import type { HandicapSource } from "./round-handicap";
-import { cardPointsAndBlanks, type PointsTable } from "./card-points";
+import { cardPoints, cardBlanksCharged, type PointsTable } from "./card-points";
 import { holeNumber } from "./hole-number";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 import { DEFAULT_LOCALE } from "./locale";
@@ -525,9 +525,9 @@ export function cardWorking(c: CardWorkingInput): {
 } {
   const playing = c.playingHandicap ?? null;
   const figures = cardFigures(c.strokes, c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes);
-  const { points, blanks } = c.pointsTable
-    ? cardPointsAndBlanks(c.strokes.slice(0, c.holes), c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes, c.pointsTable, c.roundOver)
-    : { points: 0, blanks: 0 };
+  const onCard = [c.strokes.slice(0, c.holes), c.pars, c.strokeIndex, c.shotsPerHole, playing, c.holes] as const;
+  const points = c.pointsTable ? cardPoints(...onCard, c.pointsTable, c.roundOver) : 0;
+  const blanks = c.pointsTable ? cardBlanksCharged(...onCard, c.pointsTable, c.roundOver) : 0;
   const hasSi = c.strokeIndex.some((n) => typeof n === "number" && n > 0);
   const hole = (i: number): string => {
     const lines: string[] = [];
