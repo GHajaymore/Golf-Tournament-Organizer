@@ -86,11 +86,27 @@ export function keepAwake(nav: NavigatorLike | undefined, doc: DocumentLike | un
   };
 }
 
-/** Keeps the screen on for as long as the calling component is mounted. */
-export function useKeepAwake(enabled = true): void {
-  useEffect(() => {
-    if (!enabled) return;
-    if (typeof navigator === "undefined" || typeof document === "undefined") return;
-    return keepAwake(navigator as NavigatorLike, document);
-  }, [enabled]);
+/**
+ * The whole of the hook's effect, as a plain function so it can be tested without a DOM:
+ * disabled asks for nothing and listens to nothing; enabled holds the lock. Either way it
+ * returns the function that lets go, which React calls when `enabled` changes or the card
+ * unmounts.
+ */
+export function keepAwakeWhile(
+  enabled: boolean,
+  nav: NavigatorLike | undefined,
+  doc: DocumentLike | undefined,
+): () => void {
+  if (!enabled) return () => {};
+  return keepAwake(nav, doc);
+}
+
+/**
+ * Keeps the screen on while `enabled` and the calling component is mounted.
+ * The effect is an expression body on purpose: it RETURNS keepAwakeWhile's cleanup,
+ * which is the only thing that ever releases the lock (`use-keep-awake.test.ts` pins it).
+ * Effects never run on the server, so `navigator` and `document` are always there.
+ */
+export function useKeepAwake(enabled: boolean): void {
+  useEffect(() => keepAwakeWhile(enabled, navigator, document), [enabled]);
 }

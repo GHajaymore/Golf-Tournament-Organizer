@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { keepAwake } from "../use-keep-awake";
+import { keepAwake, keepAwakeWhile } from "../use-keep-awake";
 import { readSource } from "./source";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -113,10 +113,55 @@ describe("keep the screen awake while scores are entered", () => {
     expect(sentinel.release).toHaveBeenCalledTimes(1);
   });
 
-  it("an approved card does not hold the lock, and turning it off releases it", () => {
+  // keepAwakeWhile IS the hook's effect (the hook is one line, pinned below), so these
+  // three walk what React does with it: run it, and call what it returned on a change
+  // of `enabled` or on unmount.
+  it("(a) disabled, as on an approved card, asks for nothing and listens to nothing", async () => {
+    const f = fakes();
+    const stop = keepAwakeWhile(false, f.nav, f.doc);
+    await flush();
+    expect(f.request).not.toHaveBeenCalled();
+    expect(f.listeners.size).toBe(0);
+    expect(() => stop()).not.toThrow();
+  });
+
+  it("(b) going from enabled to disabled releases the lock exactly once and asks for no other", async () => {
+    const f = fakes();
+    const stop = keepAwakeWhile(true, f.nav, f.doc); // the card opens
+    await flush();
+    expect(f.sentinels).toHaveLength(1);
+    stop(); // the card is approved: React runs the old effect's cleanup ...
+    const next = keepAwakeWhile(false, f.nav, f.doc); // ... then the new effect
+    await flush();
+    expect(f.sentinels[0].release).toHaveBeenCalledTimes(1);
+    expect(f.request).toHaveBeenCalledTimes(1);
+    expect(f.listeners.size).toBe(0);
+    next(); // and leaving the page afterwards releases nothing twice
+    expect(f.sentinels[0].release).toHaveBeenCalledTimes(1);
+  });
+
+  it("(c) unmounting releases a lock the browser grants only afterwards", async () => {
+    const grants: ((s: { release: ReturnType<typeof vi.fn> }) => void)[] = [];
+    const request = vi.fn(
+      () => new Promise<{ release: ReturnType<typeof vi.fn> }>((res) => grants.push(res)),
+    );
+    const f = fakes();
+    const stop = keepAwakeWhile(true, { wakeLock: { request } } as never, f.doc);
+    stop(); // the player leaves /me/card before the browser answers
+    const sentinel = { release: vi.fn(async () => {}) };
+    grants[0](sentinel);
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("(d) the hook's effect RETURNS keepAwakeWhile's cleanup, and an approved card turns it off", () => {
     const hook = readSource("src/lib/use-keep-awake.ts");
-    expect(hook).toContain("if (!enabled) return;");
-    expect(hook).toContain("[enabled]");
+    const body = hook.slice(hook.indexOf("export function useKeepAwake("));
+    expect(body.length).toBeLessThan(hook.length);
+    // An expression body: `() => { keepAwakeWhile(...); }` would drop the cleanup, and
+    // React would never release the lock (it would outlive the card and an approval).
+    expect(body).toMatch(/useEffect\(\s*\(\)\s*=>\s*keepAwakeWhile\(\s*enabled\s*,\s*navigator\s*,\s*document\s*\)\s*,\s*\[\s*enabled\s*\]\s*\)/);
     expect(readSource("src/components/PlayerCard.tsx")).toContain("useKeepAwake(!locked)");
   });
 
