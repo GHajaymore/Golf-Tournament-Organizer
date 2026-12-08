@@ -237,8 +237,13 @@ describe("R9: what a player of a club's default or kitty event receives", () => 
     expect(got.people).toEqual([]);
   });
 
-  it("the sentence names who collected in the outfit's own word", async () => {
-    expect((await whoPaysWhom({ eventId: made.none.eventId, viewer: staff })).sentence).toContain("If the club already collected the entry money");
+  it("the sentence names who collected in the outfit's own word, and says the pot pays once stakes are held", async () => {
+    // A club's pot with every stake ticked in: the stakes are in the pot, so the lines between players are real debts
+    // and are never to be ignored (F-g).
+    const held = (await whoPaysWhom({ eventId: made.none.eventId, viewer: staff })).sentence;
+    expect(held).toContain("Entry money already paid in is in the pot");
+    expect(held).not.toContain("ignore the lines between players");
+    // Nobody collects in a casual round: the sentence in the outfit's own word, as before.
     expect((await whoPaysWhom({ eventId: made.casual.eventId, viewer: staff })).sentence).toContain("If the organizers already collected");
   });
 
