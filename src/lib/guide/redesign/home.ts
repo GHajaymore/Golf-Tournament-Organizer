@@ -19,7 +19,7 @@ export const HOME_GUIDE: GuideVariant = {
         { kind: "where", text: "Every screen → the bar at the top · Home → Now" },
         {
           kind: "p",
-          text: "One bar says where the event is and what is next. On every screen but Home it is a single line: the event's phase (**Setting up**, **Ready to publish**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**, **Complete**), what is next, and one link to the room where it is done. In the room where the job is done it shows no link at all. On Home it opens into the **Now** box (what is next, and its one button) over the steps, in three groups: **Set up**, **Play** and **Finish**.",
+          text: "One bar says where the event is and what is next. On every screen but Home it is a single line: the event's phase (**Setting up**, **Ready to launch**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**, **Complete**), what is next, and one link to the room where it is done. In the room where the job is done it shows no link at all. On Home it opens into the **Now** box (what is next, and its one button) over the steps, in three groups: **Set up**, **Play** and **Finish**.",
         },
         {
           kind: "p",

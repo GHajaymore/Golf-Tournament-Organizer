@@ -27,7 +27,7 @@ played". What the secretary sees is derived, from the rounds and the club's day.
 | Phase | When | Word |
 | --- | --- | --- |
 | `setting-up` | stored `draft`, a required stop before Publish is open | Setting up |
-| `ready` | stored `draft`, every required stop before Publish is done | Ready to publish |
+| `ready` | stored `draft`, every required stop before Publish is done | Ready to launch |
 | `upcoming` | published, nothing played, the next round's day is after the club's today | Upcoming |
 | `live` | published, a round is under way or its day has come | Live (· Suspended) |
 | `between-rounds` | a round is closed and the next one's day is ahead | Between rounds |

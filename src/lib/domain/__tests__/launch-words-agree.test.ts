@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ACT_WORDS, eventNext } from "../event-next";
+import { ACT_WORDS, PHASE_WORDS, eventNext } from "../event-next";
 import { LAUNCH_WORDS } from "../launch-words";
 import { ALL_CELLS, TODAY, day } from "./event-next-fixtures";
 import { readSource } from "../../__tests__/source";
@@ -20,6 +20,13 @@ describe("the machines say the one word", () => {
   it("the act is Launch tournament, and the publish act is that act", () => {
     expect(LAUNCH_WORDS.act).toBe("Launch tournament");
     expect(ACT_WORDS.publish).toBe(LAUNCH_WORDS.act);
+  });
+
+  it("the phase chip and the home title say Ready to launch, not Ready to publish", () => {
+    expect(PHASE_WORDS.ready).toBe(LAUNCH_WORDS.phase);
+    const ready = cells.filter(({ c }) => c.phase === "ready");
+    expect(ready.length).toBeGreaterThan(0);
+    for (const { c, n } of ready) expect(n?.phaseWord, `${c.family} ready`).toBe("Ready to launch");
   });
 
   it("the status card's launch button says it, in every cell that offers one", () => {
@@ -66,7 +73,7 @@ const files = ROOTS.flatMap((r) => walk(join(process.cwd(), r)))
 
 /** Pure, so the control can feed it a planted string. */
 export function wrongSpellings(source: string): string[] {
-  return [/Publish to players/, /Ready to publish to players/, /Publishing is refused/, /["'>]Launch tournament["'<]/]
+  return [/Publish to players/, /Ready to publish/, /Publishing is refused/, /["'>]Launch tournament["'<]/]
     .filter((re) => re.test(source))
     .map(String);
 }

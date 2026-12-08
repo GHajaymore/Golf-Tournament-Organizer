@@ -49,7 +49,7 @@ export type EventPhase =
 /** What the chip and the home's title say. "Live" is only ever said on the day (A6). */
 export const PHASE_WORDS: Record<EventPhase, string> = {
   "setting-up": "Setting up",
-  ready: "Ready to publish",
+  ready: LAUNCH_WORDS.phase,
   upcoming: "Upcoming",
   live: "Live",
   "between-rounds": "Between rounds",

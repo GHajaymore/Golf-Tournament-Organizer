@@ -10,6 +10,8 @@
 export const LAUNCH_WORDS = {
   /** The act: the track stop, the press, the status card's button and the dialog's button. */
   act: "Launch tournament",
+  /** The phase chip and the home title once every stop before the press is done. */
+  phase: "Ready to launch",
   /** The Now / What's next line while nothing refuses it. */
   ready: "Ready to launch the tournament",
   /** The Now / What's next line when the machine gave no reason of its own. */
