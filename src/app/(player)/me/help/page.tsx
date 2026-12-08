@@ -1,4 +1,6 @@
 import { Glossary } from "@/components/Glossary";
+import { PlayerHelpSearch } from "@/components/PlayerHelpSearch";
+import { screenName } from "@/lib/nav";
 import { PlayerHelpGroups, PlayerStartHere } from "@/components/PlayerStartHere";
 import { requirePlayerViewer } from "@/lib/page-helpers";
 import { screenMetadata } from "@/lib/screen-metadata";
@@ -37,6 +39,7 @@ export default async function PlayerHelpPage() {
         Tap a question to see how. Not sure what a word means? <a href="#glossary">See the glossary</a>.
       </p>
 
+      <PlayerHelpSearch topics={topics} opens={Object.fromEntries(topics.map((t) => [t.id, screenName(t.href)]))} />
       <PlayerStartHere words={words} />
       <PlayerHelpGroups topics={topics} />
 
