@@ -22,8 +22,10 @@ import {
   SCRAMBLE_WEIGHTS_2,
   SCRAMBLE_WEIGHTS_3,
   SCRAMBLE_WEIGHTS_4,
+  teamStrokeTerms,
   type TeamHole,
 } from "../domain/team";
+import { isHeadToHead } from "../stage-types";
 
 export interface TeamMemberView {
   playerId: string;
@@ -488,6 +490,12 @@ export interface TeamStanding {
   /** `gross` covers every returned hole; absent is known. */
   grossKnown?: boolean;
   /**
+   * The counting scores this side has nobody to return, each charged the maximum (`TeamCard.short`, FA2). The board
+   * says so under the side's name (`shortSideLine`). Absent or 0: not short. Always 0 on a match round, where a short
+   * side has no score for a hole instead (FA1d).
+   */
+  short?: number;
+  /**
    * The figure this round is RANKED on is complete: points on a Stableford round, to-par on the others (on a
    * net basis, only with `netKnown`). A side with `ranked` false is never ordered or placed on its partial
    * total: it follows the sides that are known, with no place (uncarded-course ruling, 5 Dec 2026, B1: "fail
@@ -559,7 +567,9 @@ export async function teamStandingsWithCards(
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).
     // And the round's TYPE, for the allowance: a four-ball is 85% at stroke
     // play and 90% in a match.
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { scoreInput: true, type: true } }),
+    // And when the committee CLOSED it (FA2): a closed round charges every blank the maximum, and one closed before the
+    // ruling keeps the result it was closed on (`teamStrokeTerms`).
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { scoreInput: true, type: true, closedAt: true } }),
   ]);
   /**
    * ONE CARD FOR THE SIDE ON A TWO-BALL ROUND (2026-10-10): the committee's
@@ -577,6 +587,19 @@ export async function teamStandingsWithCards(
       return [];
     }
   };
+  // The holes a ball picked up on (`TeamScorecard.pickedUp`): charged the maximum where two or more scores count.
+  const picks = (s: string | undefined): boolean[] => {
+    try {
+      const v = JSON.parse(s ?? "[]") as unknown;
+      return Array.isArray(v) ? v.map((p) => p === true) : [];
+    } catch {
+      return [];
+    }
+  };
+  // A match round never charges a maximum, nor says a side is playing short with one: there a short side has no
+  // score for a hole (FA1d), and a match card stops when the match does.
+  const matchRound = isHeadToHead(stageRow?.type ?? "");
+  const terms = teamStrokeTerms(stageRow?.closedAt ?? null, matchRound);
 
   const rows = teams.map((t) => {
     const own = cards.filter((c) => c.teamId === t.id);
@@ -599,6 +622,9 @@ export async function teamStandingsWithCards(
               t.members.map((m) => ({
                 playerId: m.playerId,
                 strokes: parse(own.find((c) => c.playerId === m.playerId)?.strokes ?? "[]"),
+                pickedUp: picks(own.find((c) => c.playerId === m.playerId)?.pickedUp),
+                // Withdrawn or disqualified is the committee's own "not playing" (FA1d's `leftTheField`).
+                notPlaying: m.withdrawn,
                 courseHandicap: m.handicapExact,
                 parStrokes: m.parStrokes,
               })),
@@ -607,6 +633,7 @@ export async function teamStandingsWithCards(
               effectiveAllowance(format, allowanceOverride, stageRow?.type),
               countBest,
               basis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              terms,
             );
     // The to-par is a true figure on a net basis only if the net was worked on every returned hole.
     const toParKnown = card.parKnown && (basis.trim().toLowerCase() === "gross" || card.netKnown);
@@ -627,6 +654,7 @@ export async function teamStandingsWithCards(
       netKnown: card.netKnown,
       pointsKnown: card.pointsKnown,
       grossKnown: card.grossKnown,
+      short: matchRound ? 0 : card.short,
       /**
        * THE TO-PAR OF THE FIGURE THIS BOARD IS RANKED ON.
        *

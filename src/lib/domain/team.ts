@@ -16,7 +16,7 @@ import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 
 export interface TeamMemberCard {
   playerId: string;
-  /** Per-hole gross strokes; null for a hole not yet played or picked up. */
+  /** Per-hole gross strokes; null for a hole with no score (not entered yet, or picked up: `pickedUp` says which). */
   strokes: (number | null)[];
   /**
    * This player's course handicap, before any format allowance — and before
@@ -32,6 +32,105 @@ export interface TeamMemberCard {
    * compare.
    */
   parStrokes?: number;
+  /**
+   * Per hole: this ball PICKED UP (`TeamScorecard.pickedUp`). Out of the hole,
+   * unlike a blank, which is a score not entered yet. Read only where the side
+   * counts two or more scores (`TeamStrokeTerms`): there a pick-up is charged
+   * the maximum. Absent on every card that never recorded one.
+   */
+  pickedUp?: boolean[];
+  /**
+   * The committee has said this player is NOT PLAYING the round: withdrawn or
+   * disqualified (`hasLeftTheField`). A hole they returned before leaving
+   * stands; on every other hole they are not a ball, and where that leaves the
+   * side fewer players than the scores it counts, each missing score is charged
+   * the maximum (FA2 addendum). Absent: still playing.
+   */
+  notPlaying?: boolean;
+}
+
+/**
+ * HOW A SIDE COUNTING TWO OR MORE SCORES ON A HOLE IS SCORED IN STROKE PLAY
+ * (FA2, 2026-12-08; the Golf Product Lead's ruling, confirmed by the Golf Pro).
+ *
+ * "Best two of four" is not a form the Rules define: it is the Committee's
+ * term (Committee Procedures 9D, and the Section 9 introduction). Played to
+ * the Rules' default every counting ball must hole out (3.3c, the 23.2a
+ * pattern) and a side short of one is out of the round, which is not how a
+ * club day is run. So the standard set-up plays it as MAXIMUM SCORE (Rule
+ * 21.2), the maximum set in the Terms (5A(4)c) at NET DOUBLE BOGEY:
+ *
+ *   - a ball that picks up is charged the maximum (21.2b);
+ *   - a ball that holes out in more is charged the maximum too (21.2b), so
+ *     holing out is never worse for the side than picking up;
+ *   - a BLANK is a score not entered yet, never a pick-up: the hole is scored
+ *     for the side only once it has its count of resolved balls, and until then
+ *     it adds nothing to the total, the to-par or the holes played. Only the
+ *     round CLOSING turns a blank into the maximum (21.2b: no score on the card);
+ *   - a side with fewer players in the round than the scores it counts (the
+ *     others marked not playing, or the round closed with nothing from them) is
+ *     charged the maximum for each missing score, on every hole;
+ *   - net double bogey is par + 2 + the strokes the player RECEIVES on the hole
+ *     from the round's playing handicap (allowance first, rounded once), never
+ *     the full course handicap; on a gross round it is par + 2. A missing score
+ *     has no player and so no strokes: par + 2 either way.
+ *
+ * Stableford needs no change: a pick-up, a capped score and a charged blank all
+ * score 0 points (21.1b), so the points are what they always were.
+ *
+ * `as-returned`: the scores that are in, summed, as before the ruling. Only two
+ * rounds are scored so: one CLOSED before the ruling shipped, which keeps the
+ * result it was closed on (5A(7): it is never recomputed), and a round played
+ * as MATCHES, whose holes are decided by `matchHolesOffTheLow` and where Rule
+ * 21.2 has no place (a short side has no score for the hole there, FA1d): a
+ * match card stops when the match does, and its untouched holes are not blanks
+ * to charge. Count 1 (Four-Ball, best ball) stays under Rule 23 whatever the
+ * terms: a side with no ball in has no score for the hole, and nothing is charged.
+ */
+export type TeamStrokeTerms =
+  | {
+      form: "maximum-score";
+      /** The maximum, in strokes over par on the round's basis: 2 is net double bogey. A club's own maximum is a later setting. */
+      overPar: number;
+      /** The committee has closed the round: every blank still short of the count is charged. */
+      roundClosed: boolean;
+    }
+  | { form: "as-returned" };
+
+/** The standard maximum (5A(4)c): net double bogey, two over par after the player's strokes. */
+export const NET_DOUBLE_BOGEY = 2;
+
+/**
+ * ROUNDS CLOSED BEFORE THIS MOMENT KEEP THE RESULT THEY WERE CLOSED ON (5A(7)).
+ *
+ * A team board is worked out when it is read, not stored, so scoring every
+ * round the new way would silently re-order a closed round whose prizes were
+ * given on the old figures. A round still open when this shipped takes the
+ * standard (5A(8): its arithmetic was not a Rules form at all), and a round
+ * re-opened and closed again after it is the committee's own act. Same shape
+ * as `NET_COUNTBACK_FRACTIONS_FROM`.
+ */
+export const TEAM_MAXIMUM_SCORE_FROM = new Date("2026-12-09T00:00:00Z");
+
+/**
+ * THE TERMS A TEAM ROUND'S STROKES ARE SCORED ON — the one answer, both
+ * arguments REQUIRED: when (or whether) the committee closed it, and whether it
+ * is played as matches (`isHeadToHead` of the round's type).
+ */
+export function teamStrokeTerms(closedAt: Date | null | undefined, playedAsMatches: boolean): TeamStrokeTerms {
+  if (playedAsMatches) return { form: "as-returned" };
+  if (closedAt && closedAt.getTime() < TEAM_MAXIMUM_SCORE_FROM.getTime()) return { form: "as-returned" };
+  return { form: "maximum-score", overPar: NET_DOUBLE_BOGEY, roundClosed: closedAt != null };
+}
+
+/**
+ * WHAT A SIDE PLAYING SHORT IS TOLD, under its name on the board (FA2
+ * addendum). `short` is `TeamCard.short`. Never shown on a match round, where a
+ * short side has no score for a hole rather than a maximum (FA1d).
+ */
+export function shortSideLine(short: number, gross: boolean): string {
+  if (short <= 0) return "";
+  return `Playing ${short} short. Each missing score counts as ${gross ? "a double bogey" : "a net double bogey"}.`;
 }
 
 export interface TeamHole {
@@ -80,6 +179,12 @@ export interface TeamCard {
    * a hole's best ball cannot be chosen (no index) AND the balls made different scores there: which one counted is unknown.
    */
   grossKnown: boolean;
+  /**
+   * How many of the scores the side counts it has nobody to return, so that
+   * each is charged the maximum on every hole (`TeamStrokeTerms`, FA2
+   * addendum). 0 on every card that is not short, and always 0 counting one.
+   */
+  short: number;
 }
 
 /**
@@ -109,7 +214,29 @@ export function allocatedStrokes(
  * `countBest` is 1 for four-ball and ordinary best ball. Some club formats
  * count the best two or three of four, which is the same operation with a
  * different count — hence the parameter rather than a hardcoded "best one".
+ *
+ * COUNTING TWO OR MORE, THE TERMS ARE REQUIRED (FA2): the maximum a ball is
+ * charged and whether the round is closed (`TeamStrokeTerms`), so no caller can
+ * score a best-two side on a shorter sum by forgetting them. Counting one, as
+ * Four-Ball is played, nothing is charged (Rule 23) and there are no terms to give.
  */
+export function aggregateTeamCard(
+  members: TeamMemberCard[],
+  pars: number[],
+  strokeIndex: number[],
+  allowancePct: number,
+  countBest?: 1,
+  basis?: "gross" | "net",
+): TeamCard;
+export function aggregateTeamCard(
+  members: TeamMemberCard[],
+  pars: number[],
+  strokeIndex: number[],
+  allowancePct: number,
+  countBest: number,
+  basis: "gross" | "net",
+  terms: TeamStrokeTerms,
+): TeamCard;
 export function aggregateTeamCard(
   members: TeamMemberCard[],
   pars: number[],
@@ -126,6 +253,7 @@ export function aggregateTeamCard(
    * — every other basis is scored off handicap strokes.
    */
   basis: "gross" | "net" = "net",
+  terms?: TeamStrokeTerms,
 ): TeamCard {
   const holeCount = holesReturnedOver(pars.length, members.map((m) => m.strokes));
   // The ring the strokes are dealt round is the ROUND's, not the index list's: an eighteen-hole
@@ -152,6 +280,12 @@ export function aggregateTeamCard(
     }),
   );
 
+  const counted = Number.isFinite(countBest) ? Math.max(1, Math.round(countBest)) : 1;
+  if (counted >= 2 && terms !== undefined && terms.form === "maximum-score") {
+    return maximumScoreCard(members, card, ring, holeCount, playingOf, perPlayerStrokes, counted, basis, terms);
+  }
+
+  // COUNTING ONE (Rule 23), a round closed before FA2 shipped, or a match round (`as-returned`): the scores that are in, as it always was.
   const holes: TeamHole[] = [];
   let grossTotal = 0;
   let netTotal = 0;
@@ -256,6 +390,12 @@ export function aggregateTeamCard(
      *
      * A hole with no par on the card adds nothing to either side of the to-par
      * (`grossOnPar`, `parPlayed`), never a par of nought (P44-B1b).
+     *
+     * SINCE FA2 (2026-12-08) this path scores only a side counting ONE, where
+     * `counting` is a single ball whenever the hole is played, and a round
+     * closed before the ruling or played as matches (`as-returned`). A best-two side short of a score
+     * is no longer credited par for what it returned: `maximumScoreCard` waits
+     * for the score, or charges the maximum for it.
      */
     if (par !== null) {
       parPlayed += par * counting.length;
@@ -263,7 +403,137 @@ export function aggregateTeamCard(
     }
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown };
+  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown, short: 0 };
+}
+
+/**
+ * A SIDE COUNTING `count` (TWO OR MORE) SCORES, PLAYED AS MAXIMUM SCORE —
+ * `TeamStrokeTerms` says why; this is the arithmetic.
+ *
+ * Per hole, each player on the side is one of:
+ *   - out of the hole: marked not playing (or, the round closed, never started)
+ *     and returned nothing here. Not a ball. Where that leaves fewer balls than
+ *     `count`, each missing score is charged par + the maximum (no player, no
+ *     strokes);
+ *   - holed out: charged the lower of the score and the maximum;
+ *   - picked up: charged the maximum;
+ *   - blank: charged the maximum once the round is closed; until then it is a
+ *     score still to come.
+ * The hole is scored once it has `count` charged balls: their best `count`, and
+ * par for `count` balls. With fewer it is waiting: nothing added but points.
+ */
+function maximumScoreCard(
+  members: TeamMemberCard[],
+  card: { pars: number[]; strokeIndex: number[] },
+  ring: number,
+  holeCount: number,
+  playingOf: Map<string, number>,
+  perPlayerStrokes: Map<string, number[]>,
+  count: number,
+  basis: "gross" | "net",
+  terms: { overPar: number; roundClosed: boolean },
+): TeamCard {
+  const closed = terms.roundClosed;
+  const finite = (g: number | null | undefined): g is number => g != null && Number.isFinite(g);
+  const picked = (m: TeamMemberCard, h: number): boolean => m.pickedUp?.[h] === true;
+  const holed = (m: TeamMemberCard, h: number): boolean => !picked(m, h) && finite(m.strokes[h]);
+  const started = (m: TeamMemberCard): boolean => m.strokes.some(finite) || (m.pickedUp ?? []).some((p) => p === true);
+  // Out of the round: the committee marked them not playing, or closed the round with nothing from them at all.
+  const outOfRound = (m: TeamMemberCard): boolean => m.notPlaying === true || (closed && !started(m));
+  // A hole returned before leaving stands (Rule 3.2's "a hole played stands", as FA1d reads it for a match).
+  const outOfHole = (m: TeamMemberCard, h: number): boolean => outOfRound(m) && !holed(m, h) && !picked(m, h);
+  const inTheRound = members.filter((m) => !outOfRound(m)).length;
+  // Nobody left in the round: the side is not playing short, it is not playing. Nothing is charged for it.
+  const short = inTheRound === 0 ? 0 : Math.max(0, count - inTheRound);
+
+  type Ball = { playerId: string; gross: number | null; net: number | null; points: number };
+  const holes: TeamHole[] = [];
+  let grossTotal = 0;
+  let netTotal = 0;
+  let pointsTotal = 0;
+  let played = 0;
+  let parPlayed = 0;
+  let grossOnPar = 0;
+  let parKnown = true;
+  let netKnown = true;
+  let pointsKnown = true;
+  let grossKnown = true;
+
+  for (let h = 0; h < holeCount; h += 1) {
+    const par = holeOnCard(card, h, ring).par;
+    const balls: Ball[] = [];
+    let present = 0;
+    for (const m of members) {
+      if (outOfHole(m, h)) continue;
+      present += 1;
+      // null: the hole has no index and this player is given strokes, so they cannot be placed.
+      const shots = strokesOnCardHole(card, h, ring, playingOf.get(m.playerId) as number, perPlayerStrokes.get(m.playerId) as number[]);
+      if (shots === null) pointsKnown = false;
+      // The most this ball can count (21.2a): par + the maximum, + its strokes on a net round. Unknown without a par,
+      // or on a net round without the strokes.
+      const max = par === null ? null : basis === "gross" ? par + terms.overPar : shots === null ? null : par + terms.overPar + shots;
+      if (holed(m, h)) {
+        const score = m.strokes[h] as number;
+        const gross = max === null ? score : Math.min(score, max);
+        balls.push({
+          playerId: m.playerId,
+          gross,
+          net: shots === null ? null : gross - shots,
+          // Off the score as holed: a score over the maximum scores 0 points either way (21.1b).
+          points: par === null || shots === null ? 0 : stablefordPointsForHole(score, par, shots),
+        });
+      } else if (picked(m, h) || closed) {
+        balls.push({ playerId: m.playerId, gross: max, net: max === null || shots === null ? null : max - shots, points: 0 });
+      }
+      // else: a blank on an open round, still to come.
+    }
+    // The counting scores nobody is left to return: no player, so no strokes — par + the maximum on either basis.
+    const missing = short === 0 ? 0 : Math.max(0, count - present);
+    for (let i = 0; i < missing; i += 1) {
+      const max = par === null ? null : par + terms.overPar;
+      balls.push({ playerId: "", gross: max, net: max, points: 0 });
+    }
+    if (par === null) {
+      parKnown = false;
+      pointsKnown = false;
+    }
+
+    // Lowest on the round's basis counts; the other figure breaks a tie so roster order never decides.
+    const key = (b: Ball): number | null => (basis === "gross" ? b.gross : b.net);
+    const other = (b: Ball): number => (basis === "gross" ? b.net : b.gross) ?? Infinity;
+    balls.sort((a, b) => (key(a) ?? Infinity) - (key(b) ?? Infinity) || other(a) - other(b));
+    const counting = balls.slice(0, count);
+    const holePoints = counting.reduce((sum, b) => sum + b.points, 0);
+    // Stableford is unchanged by FA2: a ball in scores its points the moment it is in, and nothing charged scores any.
+    pointsTotal += holePoints;
+
+    if (balls.length < count) {
+      // WAITING for a score (a blank is never a pick-up): no figure for the side, and not a hole played.
+      holes.push({ net: null, gross: null, playerId: "", points: holePoints });
+      continue;
+    }
+    played += 1;
+    // The ball that counts cannot be chosen, or a charged figure cannot be worked: the hole is returned, not scored.
+    if (balls.some((b) => key(b) === null)) {
+      if (basis !== "gross") netKnown = false;
+      grossKnown = false;
+      holes.push({ net: null, gross: null, playerId: "", points: holePoints });
+      continue;
+    }
+    const countedGross = counting.reduce((sum, b) => sum + (b.gross as number), 0);
+    const countedNet = counting.some((b) => b.net === null) ? null : counting.reduce((sum, b) => sum + (b.net as number), 0);
+    if (countedNet === null) netKnown = false;
+    holes.push({ net: countedNet, gross: countedGross, playerId: counting[0].playerId, points: holePoints });
+    grossTotal += countedGross;
+    netTotal += countedNet ?? 0;
+    // Par for every score that counts: `count` of them, the same scores the gross holds.
+    if (par !== null) {
+      parPlayed += par * count;
+      grossOnPar += countedGross;
+    }
+  }
+
+  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown, short };
 }
 
 /**
@@ -416,7 +686,7 @@ export function singleBallTeamCard(
     netKnown = true;
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown: true };
+  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown: true, short: 0 };
 }
 
 /**

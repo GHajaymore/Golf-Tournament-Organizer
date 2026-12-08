@@ -6,6 +6,7 @@ import { toParText } from "@/lib/domain";
 import { placeTexts } from "@/lib/domain/flight-places";
 import { MoreInfo } from "./MoreInfo";
 import { namedAfterPlayers } from "@/lib/domain/side-name";
+import { shortSideLine } from "@/lib/domain/team";
 
 /**
  * Standings for a team round.
@@ -173,6 +174,12 @@ export function TeamStandingsTable({
                       {!namedAfterPlayers(r.name, r.members) && (
                         <div className="text-muted" style={{ fontSize: 13 }}>
                           {r.members.join(" · ") || "No players"}
+                        </div>
+                      )}
+                      {/* A side with fewer players than the scores it counts (FA2): what each missing one costs. */}
+                      {(r.short ?? 0) > 0 && (
+                        <div className="text-muted" style={{ fontSize: 13 }}>
+                          {shortSideLine(r.short ?? 0, basis === "gross")}
                         </div>
                       )}
                     </td>

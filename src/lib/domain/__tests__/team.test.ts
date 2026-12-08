@@ -6,6 +6,7 @@ import {
   singleBallTeamCard,
   matchHolesOffTheLow,
   SCRAMBLE_WEIGHTS_4,
+  teamStrokeTerms,
   type TeamMemberCard,
 } from "../team";
 import { resolveMatch } from "../match";
@@ -127,7 +128,7 @@ describe("aggregate team card (four-ball / best ball)", () => {
       member("c", [6, null, null, null, null, null, null, null, null], 0),
       member("d", [7, null, null, null, null, null, null, null, null], 0),
     ];
-    const card = aggregateTeamCard(team, PARS_9, SI_9, 100, 2);
+    const card = aggregateTeamCard(team, PARS_9, SI_9, 100, 2, "net", teamStrokeTerms(null, false));
     expect(card.holes[0].gross).toBe(9); // 4 + 5
     expect(card.toPar).toBe(9 - 8); // two players' worth of par
   });
@@ -151,23 +152,24 @@ describe("aggregate team card (four-ball / best ball)", () => {
    * — "plenty of club and society days count the best two or three of four").
    * It is also what a pick-up leaves behind permanently.
    *
-   * The rule is the one the doc comment already states — "a hole where only
-   * some partners hole out still has a team score" — so the hole counts, and
-   * par must be charged for the scores that counted rather than for the ones
-   * the format would have liked.
+   * The fix that stood here charged par for the scores that counted, and so
+   * scored the side on a SHORTER SUM: a bogey and three pick-ups read +1, ahead
+   * of two bogeys at +2 (FA2, 2026-12-08). The ruling: Maximum Score (Rule
+   * 21.2). A blank is a score still to come, so the hole WAITS; a pick-up is
+   * charged net double bogey. Neither credits a par nobody returned.
    */
-  it("charges par for the scores that counted, not for the ones it wanted", () => {
-    const team = [
-      member("a", [4, null, null, null, null, null, null, null, null], 0),
-      member("b", [null, null, null, null, null, null, null, null, null], 0),
-      member("c", [null, null, null, null, null, null, null, null, null], 0),
-      member("d", [null, null, null, null, null, null, null, null, null], 0),
-    ];
-    const card = aggregateTeamCard(team, PARS_9, SI_9, 100, 2);
-    // One par-4 returned, and it was a par.
-    expect(card.holes[0].gross).toBe(4);
-    expect(card.grossTotal).toBe(4);
-    expect(card.toPar).toBe(0);
+  it("waits for a blank and charges a pick-up the maximum, never a shorter sum (FA2)", () => {
+    const blanks = (n: number) => Array.from({ length: n }, (_, i) => member(`b${i}`, new Array(9).fill(null), 0));
+    const parIn = member("a", [4, null, null, null, null, null, null, null, null], 0);
+    const waiting = aggregateTeamCard([parIn, ...blanks(3)], PARS_9, SI_9, 100, 2, "net", teamStrokeTerms(null, false));
+    expect(waiting.played).toBe(0);
+    expect(waiting.grossTotal).toBe(0);
+    expect(waiting.toPar).toBe(0);
+    const pickedUp = blanks(3).map((m) => ({ ...m, pickedUp: [true, false, false, false, false, false, false, false, false] }));
+    const charged = aggregateTeamCard([parIn, ...pickedUp], PARS_9, SI_9, 100, 2, "net", teamStrokeTerms(null, false));
+    // 4 + a net double bogey of 6 = 10, against par for two balls, 8.
+    expect(charged.holes[0].gross).toBe(10);
+    expect(charged.toPar).toBe(2);
   });
 
   it("awards Stableford points off the counting score", () => {
