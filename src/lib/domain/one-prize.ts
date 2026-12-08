@@ -20,6 +20,8 @@
  * these functions, so the screen cannot offer a rule the server does not keep.
  */
 
+import { placeTexts } from "@/lib/domain/flight-places";
+
 export interface PrizeHolding {
   id: string;
   category: string;
@@ -154,6 +156,12 @@ export interface PickerOption {
   place?: number | null;
 }
 
+/** What the picker says of a place two or more are level on: nobody is "next in line" by list order. */
+export const TIED_PLACE_NOTE = "Tied — the committee decides";
+
+/** An option with its place as the boards print it ("T1" when shared, "1" alone, null unplaced). */
+export type PlacedOption = PickerOption & { placeText: string | null; tied: boolean };
+
 /**
  * The winner picker for one line while the rule is on: the players who may
  * take it, in the order offered (finishing order), the first of them marked as
@@ -161,22 +169,30 @@ export interface PickerOption {
  * out of the way and saying what they hold. Nobody is hidden — the organizer
  * sees why a name is down there, and the server says the same if it is chosen.
  * A line that does not count, or the rule off, is offered as it came.
+ *
+ * A PLACE TWO OR MORE ARE LEVEL ON (the countback could not part them) is
+ * shared: each of them carries `tied` and `placeText` "T1", and nobody is
+ * suggested when the first free player is one of them, because list order
+ * there is entry order, not a result. Level is judged over the whole field,
+ * holders included, by `placeTexts` (the boards' own rule).
  */
 export function pickerFor(
   options: PickerOption[],
   prizes: PrizeHolding[],
   prizeId: string,
   on: boolean,
-): { free: Array<PickerOption & { suggested: boolean }>; holding: Array<PickerOption & { holds: string }> } {
+): { free: Array<PlacedOption & { suggested: boolean }>; holding: Array<PlacedOption & { holds: string }> } {
+  const texts = placeTexts(options.map((o) => o.place ?? null));
+  const marked: PlacedOption[] = options.map((o, i) => ({ ...o, placeText: texts[i], tied: texts[i]?.startsWith("T") ?? false }));
   const prize = prizes.find((p) => p.id === prizeId);
-  if (!on || !prize || !prize.counts) return { free: options.map((o) => ({ ...o, suggested: false })), holding: [] };
-  const free: Array<PickerOption & { suggested: boolean }> = [];
-  const holding: Array<PickerOption & { holds: string }> = [];
-  for (const o of options) {
+  if (!on || !prize || !prize.counts) return { free: marked.map((o) => ({ ...o, suggested: false })), holding: [] };
+  const free: Array<PlacedOption & { suggested: boolean }> = [];
+  const holding: Array<PlacedOption & { holds: string }> = [];
+  for (const o of marked) {
     const held = otherPrizeHeld(prizes, prizeId, o.id);
     if (held) holding.push({ ...o, holds: held.category });
     else free.push({ ...o, suggested: false });
   }
-  if (free[0]) free[0].suggested = true;
+  if (free[0] && !free[0].tied) free[0].suggested = true;
   return { free, holding };
 }
