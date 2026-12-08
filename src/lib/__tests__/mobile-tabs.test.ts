@@ -97,7 +97,7 @@ describe("the tab bar keeps no second copy of the nav", () => {
     // Read through readSource: the comment above the call names primaryTabs,
     // and an absence check that a comment can satisfy proves nothing.
     const src = readSource("src/components/MobileTabBar.tsx");
-    expect(src).toMatch(/primaryTabs\(sections\)/);
+    expect(src).toMatch(/primaryTabs\(sections(, \{ preview \})?\)/);
     expect(src, "a hard-coded href is a second source of truth").not.toMatch(/href:\s*["']\//);
   });
 });

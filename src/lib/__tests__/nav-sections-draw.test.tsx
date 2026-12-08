@@ -50,14 +50,14 @@ describe("the menu's one drawing", () => {
     const links = hrefs(html);
     expect(links.filter((h) => !h.includes("stepper=1"))).toEqual([]);
     expect(links).toContain("/event?stepper=1#courses");
-    // Two doors to Entries, one mark: the screen beneath Players.
+    // One door to the field (S6a): Entries carries the one mark.
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-current="page"[^>]*><span>Entries<\/span>/);
     // The grouped screens are marked as beneath (a walk counts the entries by it), and a screen
     // reader hears them as a group named for their entry; each stop is a group named for itself.
     const beneath = menu.flatMap((s) => s.items.flatMap((i) => i.children ?? []));
     expect(html.match(/data-nav-beneath/g)).toHaveLength(beneath.length);
-    expect(html).toMatch(/role="group" aria-label="Players"><a [^>]*href="\/registration\?stepper=1"/);
+    expect(html).toMatch(/role="group" aria-label="Entries"><a [^>]*href="\/teams\?stepper=1"/);
     expect([...html.matchAll(/data-nav-stop="[a-z]+"[^>]*role="group" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(menu.filter((s) => s.stop).map((s) => s.label));
     // And without the preview (the switch on for good) the links are plain.
     expect(hrefs(renderToStaticMarkup(<NavSections sections={menu} pathname="/registration" />)).filter((h) => h.includes("stepper"))).toEqual([]);

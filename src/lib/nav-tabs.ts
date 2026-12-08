@@ -34,10 +34,15 @@ const PRIMARY_TABS: ReadonlyArray<{ key: string; label: string }> = [
  * Taking `sections` rather than a role means this cannot drift from the
  * sidebar: they are the same list, filtered once.
  */
-export function primaryTabs(sections: NavSection[]): NavItem[] {
+export function primaryTabs(sections: NavSection[], opts: { preview?: boolean } = {}): NavItem[] {
   const byKey = new Map(sections.flatMap((s) => s.items).map((i) => [i.key, i]));
   return PRIMARY_TABS.flatMap((tab) => {
     const item = byKey.get(tab.key);
-    return item ? [{ ...item, label: tab.label }] : [];
+    // The redesign's menu calls the first door "Home" (S6a); the tab says what the menu beside it says. Only under the preview.
+    const label = opts.preview && tab.key === "dashboard" ? HOME_WORD : tab.label;
+    return item ? [{ ...item, label }] : [];
   });
 }
+
+/** The first tab's word under the redesign's menu, as the menu's own first entry says it (`nav-lifecycle.ts`, `ABOVE`). */
+export const HOME_WORD = "Home";

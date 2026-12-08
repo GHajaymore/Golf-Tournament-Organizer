@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { tournamentJob, whatsNextLegacy, type TournamentJobFacts } from "../needs-you-now";
 import { readSource } from "../../__tests__/source";
-import { cardPressOf, endEarlyOf, menuPhaseOf, playStepFor, stepperOpenOn, stepperShown, trackFrom, LIFECYCLE_STEPPER_ON } from "../lifecycle-track";
+import { cardPressOf, endEarlyOf, menuPhaseOf, playStepFor, roomWords, stepperOpenOn, stepperShown, trackFrom, LIFECYCLE_STEPPER_ON } from "../lifecycle-track";
 import { eventNext, type EventNextFacts } from "../event-next";
 import { ALL_CELLS, TODAY as CELL_TODAY } from "./event-next-fixtures";
 import { eventNextOfFacts, nextFactsOf, trackOfFacts } from "./track-fixtures";
@@ -85,7 +85,8 @@ describe("the track is eventNext, arranged and never judged again", () => {
       expect(track.now, at).toBe(next.now);
       expect(track.count, at).toBe(next.count);
       expect(track.phaseWord, at).toBe(next.phaseWord);
-      expect(track.steps.map((s) => [s.key, s.state, s.label, s.href]), at).toEqual(next.stops.map((s) => [s.key, s.state, s.label, s.href]));
+      // A room stop wears the redesign's name (`room-names.ts`, S6a), the one the menu draws; every other word is eventNext's.
+      expect(track.steps.map((s) => [s.key, s.state, s.label, s.href]), at).toEqual(next.stops.map((s) => [s.key, s.state, roomWords(s), s.href]));
       // The flat list and the groups are one list.
       expect(track.groups.flatMap((g) => g.steps), at).toEqual(track.steps);
       // The menu's four places hold every stop once.
