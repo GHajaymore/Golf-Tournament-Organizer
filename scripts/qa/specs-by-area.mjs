@@ -449,6 +449,8 @@ export const FULL_ONLY = [
   "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
   // Golf money PR 2 (R9): a player of a club's default event is sent their own money on /me/money and no other player's; Split sends the list.
   "e2e/who-pays-whom-club-default.spec.ts",
+  // QA F1 (#1584): a casual round's side game is final with its cards: /me/money shows the handover, never "still to come"; the host has no screen that prints it.
+  "e2e/casual-contest-final-handovers.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
