@@ -29,6 +29,9 @@
     "src/lib/domain/expenses.ts": 95.56,
     "src/lib/domain/contests.ts": 94.44,
     "src/lib/domain/date-words.ts": 93.87,
-    "src/lib/domain/team.ts": 83.33
+    "src/lib/domain/team.ts": 83.33,
+    "src/lib/domain/hole-number.ts": 95.74,
+    "src/lib/domain/series.ts": 98.4,
+    "src/lib/domain/blank-par.ts": 95.24
   }
 }

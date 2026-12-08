@@ -47,6 +47,10 @@ export const MUTATED_MODULES = [
   "src/lib/domain/contests.ts",
   // what screens say about a date
   "src/lib/domain/date-words.ts",
+  // which hole takes the stroke when a nine is played twice, an order of merit, a blank par is never a 4
+  "src/lib/domain/hole-number.ts",
+  "src/lib/domain/series.ts",
+  "src/lib/domain/blank-par.ts",
 ];
 
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
