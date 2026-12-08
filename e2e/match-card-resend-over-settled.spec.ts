@@ -3,7 +3,7 @@ import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
-import { RECOVERED_MATCH_SETTLED } from "../src/lib/domain/pending-card";
+import { RECOVERED_MATCH_SETTLED, SYNC_WORDS } from "../src/lib/domain/pending-card";
 import { KEPT_MATCH_SETTLED_REFUSAL } from "../src/lib/domain/kept-match-save";
 
 /**
@@ -146,7 +146,10 @@ async function tapOneThenTwoOffline(phone: import("@playwright/test").BrowserCon
   await phone.setOffline(true);
   await first.evaluate(() => window.dispatchEvent(new Event("offline")));
   await tap(first, 2);
-  await expect(statusLine(first)).toContainText("kept on this phone", { timeout: 20_000 });
+  // The card's OFFLINE state, in the player's voice (`SYNC_WORDS.player.offline`: "…saved on this phone and will
+  // send when it returns"). Not the staff card's words ("kept on this phone"), which this line never shows, and never
+  // "Sent": a tap that reached the club reads Sent, so this fails if hole 2 went anywhere.
+  await expect(statusLine(first)).toHaveText(SYNC_WORDS.player.offline, { timeout: 20_000 });
   expect(JSON.parse((await phoneCopy(first)) ?? "null")?.slice(0, 2), "the phone does not hold both taps").toEqual(["A", "A"]);
   expect(await firstTwo(), "CONTROL: hole 2 reached the club with no signal").toBe("A,");
 }
