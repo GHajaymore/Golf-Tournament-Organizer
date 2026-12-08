@@ -109,6 +109,10 @@ helper `lockEventFirst(tx, eventId)` (`services/round-cards.ts`, which `redrawRe
 `generateCutRound`) and the tee sheet's substitute (`actions/tee-sheet.ts`). A new transaction that writes Match or Team rows takes it
 before its first write. Held by `a-staff-write-takes-the-event-lock-first.audit.test.ts`.
 
+## The tee policy follows the tee doors (D6, 7 Dec 2026)
+
+`saveTournamentSettings` asks `acrossRoundsRefusal(eventId, { kind: "field-tees" })` when `teePolicy` differs from the stored one, like `setEventDefaultTee`, `setFlightTee` and `setPlayerTee`; the same value resent saves. Held by `a-tee-policy-change-after-play-is-refused.audit.test.ts`.
+
 ## On screen
 
 A screen that draws a locked control reads `screenLocksFor(eventId, [scope…])`, mounts `ScopeLockBanner`, and hands the control
