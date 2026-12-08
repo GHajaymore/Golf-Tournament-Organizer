@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { formattingFor } from "@/lib/domain/locale";
 import { TournamentFormatting } from "@/components/TournamentFormatting";

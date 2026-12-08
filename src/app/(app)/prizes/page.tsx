@@ -5,7 +5,7 @@ import { loadEventState, playingStages } from "@/lib/services/tournament";
 import { skinsPotFor } from "@/lib/services/skins-pot";
 import { isSkinsScope, type SkinsScope } from "@/lib/domain/skins-pot";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { PrizesClient } from "@/components/PrizesClient";

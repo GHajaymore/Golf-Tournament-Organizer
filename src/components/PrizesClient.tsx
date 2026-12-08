@@ -27,7 +27,7 @@ import { saidAfterPress } from "@/lib/after-the-press";
 import { useMoney } from "@/components/CurrencyProvider";
 import { usePrizeMoney } from "./usePrizeMoney";
 import { ConfirmButton } from "./ConfirmButton";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { Icon } from "./Icon";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { useCaughtUp } from "./useAction";
