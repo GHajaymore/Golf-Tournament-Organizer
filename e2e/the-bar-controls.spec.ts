@@ -84,6 +84,11 @@ test.describe("the bar's checks can fail", () => {
     expect(scrollXVerdict(await noPageScrollX(page), "the page")).toMatch(/scrolls sideways/);
     await serve(page, "scroller", doc("", `<div style="overflow-x:auto"><div style="width:3000px;height:20px;background:#ccc">wide</div></div>`));
     expect(scrollXVerdict(await noPageScrollX(page), "the page")).toBeNull();
+    // A drawing that reaches past its own <svg> is clipped by it and is not the page's width; an <svg> itself past the edge is, and is named.
+    await serve(page, "clipped-drawing", doc("", `<svg width="20" height="20"><rect x="3000" width="50" height="10"/></svg>`));
+    expect(scrollXVerdict(await noPageScrollX(page), "the page")).toBeNull();
+    await serve(page, "wide-svg", doc("", `<div style="overflow:hidden"><svg width="3000" height="20"><rect width="3000" height="20"/></svg></div>`));
+    expect(scrollXVerdict(await noPageScrollX(page), "the page")).toMatch(/past the edge: svg/);
   });
 
   test("F7: content that arrives late and pushes the page down fails; a still page does not", async ({ page, browserName }) => {
@@ -91,7 +96,15 @@ test.describe("the bar's checks can fail", () => {
     await serve(
       page,
       "shifts",
-      doc("p{margin:0;padding:16px;min-height:300px;background:#eee}", `<p>Text that is read</p><p>More text that is read</p><script>addEventListener('load',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const d=document.createElement('div');d.style.cssText='height:400px;background:#ccc';document.querySelector('main').insertBefore(d,document.querySelector('p'));requestAnimationFrame(()=>{document.body.dataset.shifted='1'})})))</script>`),
+      doc("p{margin:0;padding:16px;min-height:300px;background:#eee}", `<p>Text that is read</p><p>More text that is read</p><script>
+// A shift is only counted for content that has been PAINTED: a block put in before the first paint moves nothing the
+// browser had shown (a loaded CI runner can fire load before it has painted, and the score is then 0). So wait for the
+// first contentful paint, then two frames; the timer is only a way out for an engine that reports no paint.
+let done=false;
+const insert=()=>{if(done)return;done=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{const d=document.createElement('div');d.style.cssText='height:400px;background:#ccc';document.querySelector('main').insertBefore(d,document.querySelector('p'));requestAnimationFrame(()=>{document.body.dataset.shifted='1'})}))};
+if(performance.getEntriesByName('first-contentful-paint').length)insert();
+else{try{new PerformanceObserver(()=>insert()).observe({type:'paint',buffered:true})}catch(e){}setTimeout(insert,4000)}
+</script>`),
     );
     // Wait on the state, not a timer: the block is inserted after the first paint, and the page says when it has drawn.
     await page.locator("body[data-shifted]").waitFor({ state: "attached" });

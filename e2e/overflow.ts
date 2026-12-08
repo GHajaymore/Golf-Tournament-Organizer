@@ -17,6 +17,9 @@ export async function overflowing(page: Page) {
       if (cs.display === "none" || cs.visibility === "hidden") return;
       const r = el.getBoundingClientRect();
       if (!r.width || r.right <= vw + 1) return;
+      // The inside of an <svg> (a <use>, <path>, <circle>) is drawn clipped to its own <svg>, which is judged as itself:
+      // a symbol's geometry can reach past its viewBox without being seen or scrolled to.
+      if (el instanceof SVGElement && el.tagName.toLowerCase() !== "svg") return;
       // Inside something that scrolls horizontally is fine — that is a table
       // in its wrapper doing exactly what it should.
       let n = el.parentElement;
@@ -28,7 +31,8 @@ export async function overflowing(page: Page) {
       }
       if (!scrollable) {
         out.push({
-          cls: String((el as HTMLElement).className ?? "").slice(0, 40),
+          // An SVG's `className` is an object (it printed as "[object SVGAnimatedString]"): read the attribute, and name the tag.
+          cls: (el instanceof SVGElement ? `${el.tagName.toLowerCase()}.${el.getAttribute("class") ?? ""}` : String((el as HTMLElement).className ?? "")).slice(0, 40),
           right: Math.round(r.right),
           text: (el.textContent ?? "").trim().slice(0, 40),
         });
