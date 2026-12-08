@@ -12,6 +12,13 @@ import { endsWithin } from "../../__tests__/ends-within";
  * Named `.ends.`: a broken step of the recursion (`at` that never advances) does not end, and an
  * assertion cannot fail a loop that does not end (`ends-within.ts`); Stryker counted eight of these
  * as timeouts, which the ratchet does not count as caught.
+ *
+ * Named EQUIVALENT, not tested (`members.length <= 1` -> `< 1`; `part.length > 1` -> `>= 1` or dropped):
+ * a group of ONE member comes out as `[[member]]` whether it is answered at once or carried through
+ * every remaining step (each step gives its one member one figure, one value, and passes it on), and a
+ * part of one asked again at the same step is answered at once by that same guard. Run under Stryker
+ * they read as timeouts only because every ranking test in the suite covers these two lines, and a
+ * mutant that no test fails must run all of them.
  */
 
 type M = { name: string; a: number; b: number };
