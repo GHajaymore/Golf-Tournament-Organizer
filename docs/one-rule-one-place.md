@@ -199,7 +199,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   control); its `.audit` twin files the match on real rows.
   **2026-12-08: and off the tees the MATCH was played from.** `teamsForStage`
   takes the match as a REQUIRED last argument (null where no one match is
-  priced) and hands it to `roundCourseHandicaps`, the chain the stored result
+  priced, and in the printed kit, the one known exception: it deals on the
+  round's card and tees and is owed the match's) and hands it to `roundCourseHandicaps`, the chain the stored result
   walks; a reader of several matches asks `teamsByMatch`, keyed by the match.
   The tap card and Score entry priced a match that named its own set off the
   round's: 13 strokes on the card, 11 in the result

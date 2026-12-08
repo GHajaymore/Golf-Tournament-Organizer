@@ -9,7 +9,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 const { createMatch } = await import("@/app/actions/match-setup");
 const { nameMatchVenue } = await import("@/app/actions/courses");
 const { matchCardFor } = await import("@/lib/services/match-card");
-const { recomputeTeamMatch } = await import("@/lib/services/match-from-cards");
+const { recomputeTeamMatch, deriveMatchFromItsCards } = await import("@/lib/services/match-from-cards");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { teamsByMatch } = await import("@/lib/services/teams");
 const { matchStrokesPerHole } = await import("@/lib/domain/team");
@@ -146,10 +146,13 @@ afterAll(async () => {
 });
 
 /** A net foursomes, Alder & Birch v Cedar & Damson, set up as `/match/new` does; then the pair names the Blues. */
-async function foursomesOnTheBlues(label: string, ownTees: boolean) {
+const foursomesOnTheBlues = (label: string, ownTees: boolean) => onTheBlues("Foursomes", [ALDER, BIRCH, CEDAR, DAMSON], label, ownTees);
+
+/** A net match in `format` set up as `/match/new` does; then, with `ownTees`, its players name the Blues. */
+async function onTheBlues(format: string, who: Golfer[], label: string, ownTees: boolean) {
   const res = await createMatch({
-    players: [ALDER, BIRCH, CEDAR, DAMSON].map((g) => ({ name: g.name, handicap: g.typed })),
-    format: "Foursomes",
+    players: who.map((g) => ({ name: g.name, handicap: g.typed })),
+    format,
     holes: 18,
     useHandicaps: true,
     courseId,
@@ -167,10 +170,13 @@ async function foursomesOnTheBlues(label: string, ownTees: boolean) {
     expect(match.teeId, "the match now names its own set").toBe(blueId);
   }
   const teams = await prisma.team.findMany({ where: { eventId }, include: { members: { include: { player: { select: { name: true } } } } } });
+  // A singles match has no sides: these are read only by the side cells.
   const sideOf = (g: Golfer) => teams.find((t) => t.members.some((m) => m.player.name === g.name))!;
-  return { eventId, stage, match, ab: sideOf(ALDER), cd: sideOf(CEDAR) };
+  const players = await prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } });
+  const idOf = (g: Golfer) => players.find((p) => p.name === g.name)!.id;
+  return { eventId, stage, match, ab: sideOf(ALDER), cd: sideOf(CEDAR), idOf };
 }
-type Round = Awaited<ReturnType<typeof foursomesOnTheBlues>>;
+type Round = Awaited<ReturnType<typeof onTheBlues>>;
 
 /** The tap card's shots (`matchCardFor`), by player name. */
 async function tapCard(r: Round) {
@@ -262,7 +268,175 @@ describe("a foursomes match played from its own tees: the tap card and the store
   });
 });
 
-describe("every reader of a match's sides is given the match", () => {
+// ─── Each ball its own: a four-ball and a singles match on the Blues ────────
+/** A ball's playing handicap by the whole-number route, at `pct` of its unrounded course handicap, rounded once. */
+const ownBall = (g: Golfer, t: Rating, pct: number) => halfUp(times11300(g, t) * pct, 1_130_000);
+const FOUR = [ALDER, BIRCH, CEDAR, DAMSON];
+/**
+ * Four-ball match play, 90% of each (Appendix C), everybody off the lowest of the four:
+ *
+ *            Blues x 90%            Whites x 90%
+ *   Alder    6.1708 -> 5.5537 -> 6   9.4469 -> 8.5022 -> 9
+ *   Birch   11.2681 -> 10.1413 -> 10 15.2239 -> 13.7015 -> 14
+ *   Cedar   17.7460 -> 15.9714 -> 16 22.5655 -> 20.3090 -> 20
+ *   Damson  22.8434 -> 20.5591 -> 21 28.3425 -> 25.5083 -> 26
+ *   receive  0, 4, 10, 15            0, 5, 11, 17
+ *
+ * Rounding first off the Blues: 6, 11, 18, 23 x 90% = 5.4, 9.9, 16.2, 20.7 -> 5, 10, 16, 21: 0, 5, 11, 16.
+ */
+const FOUR_BALL_ON_PAPER = { blue: [6, 10, 16, 21], white: [9, 14, 20, 26] } as const;
+/** Singles, 100%: Alder v Cedar. Blues 6.1708 -> 6 v 17.7460 -> 18, Cedar receives 12; Whites 9 v 23, 14. */
+const SINGLES_ON_PAPER = { blue: [6, 18], white: [9, 23] } as const;
+
+type Slot = "A" | "B" | "H";
+/**
+ * Each hole's winner, worked by hand: every ball's gross less the strokes it
+ * receives there, a side's best ball against the other's, lowest wins.
+ */
+function holesByHand(sideA: Array<{ gross: number[]; strokes: number[] }>, sideB: Array<{ gross: number[]; strokes: number[] }>): Slot[] {
+  return PARS.map((_, h) => {
+    const best = (side: typeof sideA) => Math.min(...side.map((b) => b.gross[h] - b.strokes[h]));
+    const [a, b] = [best(sideA), best(sideB)];
+    return a < b ? "A" : b < a ? "B" : "H";
+  });
+}
+
+/**
+ * Four-ball cards built so the Blues' strokes halve every hole: Alder par,
+ * Birch and Damson one over exactly where the Blues give them a stroke, Cedar
+ * one over everywhere (never the side's best). Off the Whites Birch also nets
+ * a birdie on S.I. 5 and Damson on S.I. 16 and 17, so the two pricings give
+ * different results.
+ */
+function fourBallGross() {
+  const [, b, , d] = FOUR_BALL_ON_PAPER.blue.map((p) => dealt(p - FOUR_BALL_ON_PAPER.blue[0], SI));
+  return new Map<Golfer, number[]>([
+    [ALDER, [...PARS]],
+    [BIRCH, PARS.map((p, h) => p + b[h])],
+    [CEDAR, PARS.map((p) => p + 1)],
+    [DAMSON, PARS.map((p, h) => p + d[h])],
+  ]);
+}
+function fourBallByHand(on: readonly number[], gross: Map<Golfer, number[]>): { ab: Slot[] } {
+  const low = Math.min(...on);
+  const ball = (g: Golfer) => ({ gross: gross.get(g)!, strokes: dealt(on[FOUR.indexOf(g)] - low, SI) });
+  return { ab: holesByHand([ball(ALDER), ball(BIRCH)], [ball(CEDAR), ball(DAMSON)]) };
+}
+
+/** The four-ball's stored result, from four filed cards: each hole as Alder & Birch's side sees it ("A" = theirs). */
+async function storedFourBall(r: Round, gross: Map<Golfer, number[]>): Promise<Slot[]> {
+  await prisma.teamScorecard.createMany({
+    data: FOUR.map((g) => ({
+      eventId: r.eventId,
+      stageId: r.stage.id,
+      teamId: (g === ALDER || g === BIRCH ? r.ab : r.cd).id,
+      matchId: r.match.id,
+      playerId: r.idOf(g),
+      strokes: JSON.stringify(gross.get(g)),
+    })),
+  });
+  await recomputeTeamMatch(r.eventId, r.match, r.stage.format, 18, { name: `${TAG} host`, playerId: "" });
+  const stored = await prisma.match.findUniqueOrThrow({ where: { id: r.match.id }, select: { holes: true, teamAId: true } });
+  const holes = JSON.parse(stored.holes) as Array<Slot | null>;
+  expect(holes.every((x) => x !== null), "every hole has a stored result").toBe(true);
+  const flip = stored.teamAId !== r.ab.id;
+  return holes.map((x) => (x === "H" ? "H" : (x === "A") !== flip ? "A" : "B"));
+}
+
+/** Score entry's four-ball card, as `/entry` composes it: each ball's `playing` from `teamsByMatch`, off the lowest of the four. */
+async function scoreEntryFourBall(r: Round) {
+  const state = (await loadEventState(r.eventId))!;
+  const stageMatches = state.matches.filter((m) => m.stageId === r.stage.id && m.teamAId && m.teamBId);
+  const sidesOf = await teamsByMatch(r.eventId, r.stage.id, r.stage.format, r.stage.handicapAllowance, holesPlayed(r.stage.holes), r.stage.allowanceWeights, stageMatches);
+  const balls = [r.ab, r.cd].flatMap((t) => sidesOf(r.match.id).get(t.id)!.members);
+  const low = Math.min(...balls.map((m) => Math.round(m.playing ?? 0)));
+  const playing = new Map(balls.map((m) => [m.name, m.playing ?? 0]));
+  return { playing, shots: new Map(balls.map((m) => [m.name, matchStrokesPerHole(m.playing ?? 0, low, SI)])) };
+}
+
+describe("the paper and the whole-number route agree, each ball its own", () => {
+  it("four-ball at 90%: Blues 6, 10, 16, 21; Whites 9, 14, 20, 26. Singles at 100%: Blues 6 v 18, Whites 9 v 23", () => {
+    expect(FOUR.map((g) => ownBall(g, BLUE, 90))).toEqual([...FOUR_BALL_ON_PAPER.blue]);
+    expect(FOUR.map((g) => ownBall(g, WHITE, 90))).toEqual([...FOUR_BALL_ON_PAPER.white]);
+    expect([ownBall(ALDER, BLUE, 100), ownBall(CEDAR, BLUE, 100)]).toEqual([...SINGLES_ON_PAPER.blue]);
+    expect([ownBall(ALDER, WHITE, 100), ownBall(CEDAR, WHITE, 100)]).toEqual([...SINGLES_ON_PAPER.white]);
+  });
+  it("CONTROL: rounding first off the Blues gives the four-ball 5, 10, 16, 21 — a different low and every receiver a stroke more", () => {
+    const whole = (g: Golfer) => halfUp(times11300(g, BLUE), 11_300);
+    expect(FOUR.map((g) => halfUp(whole(g) * 90, 100))).toEqual([5, 10, 16, 21]);
+    // And the cards above tell the two pricings apart: halved throughout off the Blues, three holes decided off the Whites.
+    const gross = fourBallGross();
+    expect(fourBallByHand(FOUR_BALL_ON_PAPER.blue, gross).ab.every((x) => x === "H")).toBe(true);
+    expect(fourBallByHand(FOUR_BALL_ON_PAPER.white, gross).ab.filter((x) => x !== "H")).toHaveLength(3);
+  });
+});
+
+describe("a four-ball match played from its own tees: tap card, Score entry and stored result give the same strokes", () => {
+  for (const ownTees of [true, false]) {
+    const on = ownTees ? FOUR_BALL_ON_PAPER.blue : FOUR_BALL_ON_PAPER.white;
+    const title = ownTees
+      ? "off the match's Blues: 0, 4, 10, 15 on every card, and every hole halved in the stored result"
+      : "CONTROL: no tees of its own, off the round's Whites: 0, 5, 11, 17 on every card";
+    it(title, async () => {
+      const r = await onTheBlues("Four-Ball", FOUR, ownTees ? "fourball own tees" : "fourball round tees", ownTees);
+      const gross = fourBallGross();
+      expect(await storedFourBall(r, gross), "the stored result").toEqual(fourBallByHand(on, gross).ab);
+      const want = (g: Golfer) => dealt(on[FOUR.indexOf(g)] - on[0], SI);
+      const tap = await tapCard(r);
+      const entry = await scoreEntryFourBall(r);
+      for (const g of FOUR) {
+        expect(tap.get(g.name), `${g.typed} on the tap card`).toEqual(want(g));
+        expect(entry.playing.get(g.name), `${g.typed} plays off (Score entry)`).toBe(on[FOUR.indexOf(g)]);
+        expect(entry.shots.get(g.name), `${g.typed} on Score entry`).toEqual(want(g));
+      }
+    });
+  }
+});
+
+describe("a singles match played from its own tees: the tap card and the stored result give the same strokes", () => {
+  for (const ownTees of [true, false]) {
+    const [a, c] = ownTees ? SINGLES_ON_PAPER.blue : SINGLES_ON_PAPER.white;
+    const title = ownTees
+      ? "off the match's Blues, Alder 6 v Cedar 18: Cedar receives 12 (S.I. 1-12), and every hole is halved in the stored result"
+      : "CONTROL: no tees of its own, off the round's Whites, 9 v 23: Cedar receives 14";
+    it(title, async () => {
+      const r = await onTheBlues("Match Play", [ALDER, CEDAR], ownTees ? "singles own tees" : "singles round tees", ownTees);
+      const state = (await loadEventState(r.eventId))!;
+      expect(state.matchHandicapFor(r.idOf(ALDER), r.match.id), "Alder plays off").toBe(a);
+      expect(state.matchHandicapFor(r.idOf(CEDAR), r.match.id), "Cedar plays off").toBe(c);
+      const card = await matchCardFor({ match: r.match });
+      const aIsAlder = r.match.playerAId === r.idOf(ALDER);
+      const [alder, cedar] = aIsAlder ? [card.matchShots!.a, card.matchShots!.b] : [card.matchShots!.b, card.matchShots!.a];
+      expect(alder, "Alder on the tap card").toEqual(dealt(0, SI));
+      expect(cedar, "Cedar on the tap card").toEqual(dealt(c - a, SI));
+      // Alder par; Cedar one over exactly where the Blues give a stroke: halved throughout off the Blues.
+      const grossAlder = [...PARS];
+      const grossCedar = PARS.map((p, h) => p + dealt(SINGLES_ON_PAPER.blue[1] - SINGLES_ON_PAPER.blue[0], SI)[h]);
+      await prisma.matchScorecard.createMany({
+        data: [
+          { eventId: r.eventId, matchId: r.match.id, slot: "A", strokes: JSON.stringify(aIsAlder ? grossAlder : grossCedar) },
+          { eventId: r.eventId, matchId: r.match.id, slot: "B", strokes: JSON.stringify(aIsAlder ? grossCedar : grossAlder) },
+        ],
+      });
+      await deriveMatchFromItsCards(r.eventId, r.match, { name: `${TAG} host`, playerId: "" });
+      const stored = JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: r.match.id }, select: { holes: true } })).holes) as Slot[];
+      const byHand = holesByHand([{ gross: grossAlder, strokes: dealt(0, SI) }], [{ gross: grossCedar, strokes: dealt(c - a, SI) }]);
+      expect(stored.map((x) => (x === "H" ? "H" : (x === "A") === aIsAlder ? "A" : "B")), "the stored result").toEqual(byHand);
+      if (!ownTees) expect(byHand.filter((x) => x === "B"), "off the Whites Cedar also wins S.I. 13 and 14").toHaveLength(2);
+    });
+  }
+});
+
+describe("the readers this change moved are given the match; the printed kit is the one known exception", () => {
+  it("KNOWN EXCEPTION, pinned: the printed kit prices the round's sides with no match (null) while it deals each match's strokes", () => {
+    // Owed, not safe by construction: the kit deals on the round's card and prices its singles off the round too
+    // (`playsOff`), so it is one consistent paper; a match whose venue is set BEFORE printing (`setMatchCourse`)
+    // prints the round's figure. Moving it is the same change as dealing on the match's own card (the queued
+    // stroke-index finding): `teamsByMatch` and `cardForMatch` per match together. When that lands, this pin goes.
+    const kit = readSource("src", "lib", "services", "print-kit.ts");
+    expect(kit).toMatch(/teamsForStage\([^;]*stage\.allowanceWeights, null\)/);
+    expect(kit).not.toMatch(/teamsByMatch\(/);
+  });
   it("Score entry prices its side cards per match through `teamsByMatch`, over the round's matches", () => {
     const page = readSource("src", "app", "(app)", "entry", "page.tsx");
     expect(page).toMatch(/teamsByMatch\([^)]*stageMatches\)/);
