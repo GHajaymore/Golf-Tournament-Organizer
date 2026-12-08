@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pairTotals, type PairRoundRow } from "../pair-totals";
+import { pairTotals, type PairRoundRow, type PairRoundStatus } from "../pair-totals";
 import { compareTeamRows, teamPlaceValue } from "../week-basis";
 import { placesByValue } from "../flight-places";
 
@@ -25,6 +25,10 @@ const row = (over: Partial<PairRoundRow> & { memberIds: string[]; name: string }
   levelPoints: 0,
   ...over,
 });
+
+// What each round owes the total (REQUIRED since FA3b): an eighteen-hole round, closed or still open.
+const CLOSED: PairRoundStatus = { closed: true, holes: 18 };
+const OPEN: PairRoundStatus = { closed: false, holes: 18 };
 
 describe("a team board while the round is on", () => {
   // Par 36 out, 72 round. Ash & Bo are through 9 in 33 net (three under);
@@ -62,7 +66,7 @@ describe("a two-round pairs event", () => {
   ];
 
   it("puts the pair with the lower total first, with both rounds and the sum", () => {
-    const totals = pairTotals([r1, r2], "net");
+    const totals = pairTotals([r1, r2], "net", [CLOSED, CLOSED]);
     expect(totals.map((t) => [t.name, t.rounds, t.net, t.toPar])).toEqual([
       ["Dee & Cal", [70, 67], 137, -7],
       ["Ben & Ann", [66, 74], 140, -4],
@@ -74,17 +78,17 @@ describe("a two-round pairs event", () => {
       row({ name: "Ann & Cal", memberIds: ["ann", "cal"] }),
       row({ name: "Ben & Dee", memberIds: ["ben", "dee"] }),
     ];
-    expect(pairTotals([r1, swapped], "net")).toEqual([]);
+    expect(pairTotals([r1, swapped], "net", [CLOSED, CLOSED])).toEqual([]);
   });
 
   it("totals Stableford points, most first", () => {
     const p1 = [row({ name: "A", memberIds: ["a"], points: 44 }), row({ name: "B", memberIds: ["b"], points: 40 })];
     const p2 = [row({ name: "A", memberIds: ["a"], points: 36 }), row({ name: "B", memberIds: ["b"], points: 43 })];
-    expect(pairTotals([p1, p2], "stableford").map((t) => [t.name, t.points])).toEqual([["B", 83], ["A", 80]]);
+    expect(pairTotals([p1, p2], "stableford", [CLOSED, CLOSED]).map((t) => [t.name, t.points])).toEqual([["B", 83], ["A", 80]]);
   });
 
   it("CONTROL: one round is not a total", () => {
-    expect(pairTotals([r1], "net")).toEqual([]);
+    expect(pairTotals([r1], "net", [CLOSED])).toEqual([]);
   });
 });
 
@@ -99,19 +103,19 @@ describe("a pairs total on Stableford while the last round is in flight (F-T29-1
   const closed = [r("X", 36, 18, 36), r("Y", 36, 18, 36)];
 
   it("ranks the pair furthest through behind the pair that is better than a level round", () => {
-    const rows = pairTotals([closed, [r("X", 36, 18, 36), r("Y", 22, 9, 18)]], "stableford");
+    const rows = pairTotals([closed, [r("X", 36, 18, 36), r("Y", 22, 9, 18)]], "stableford", [CLOSED, OPEN]);
     expect(rows.map((t) => t.name)).toEqual(["Y", "X"]);
   });
 
   it("CONTROL: with every round closed the order is on raw points, as before", () => {
-    const rows = pairTotals([closed, [r("X", 40, 18, 36), r("Y", 38, 18, 36)]], "stableford");
+    const rows = pairTotals([closed, [r("X", 40, 18, 36), r("Y", 38, 18, 36)]], "stableford", [CLOSED, CLOSED]);
     expect(rows.map((t) => t.name)).toEqual(["X", "Y"]);
   });
 
   it("CONTROL: a stroke-play total ignores the level figure and ranks on to-par", () => {
     const net = (name: string, toPar: number, played: number, levelPoints: number) =>
       row({ name, memberIds: [name], net: 70 + toPar, toPar, played, levelPoints });
-    const rows = pairTotals([[net("X", 0, 18, 0), net("Y", 0, 18, 0)], [net("X", 0, 18, 0), net("Y", -3, 9, 0)]], "net");
+    const rows = pairTotals([[net("X", 0, 18, 0), net("Y", 0, 18, 0)], [net("X", 0, 18, 0), net("Y", -3, 9, 0)]], "net", [CLOSED, OPEN]);
     expect(rows.map((t) => t.name)).toEqual(["Y", "X"]);
   });
 });

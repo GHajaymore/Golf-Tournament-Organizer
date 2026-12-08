@@ -4,7 +4,7 @@ import { playingStages } from "./tournament";
 import { teamStandings } from "./teams";
 import { boardKindForRound } from "../stage-types";
 import { weekBasis, type WeekBasis } from "../domain/week-basis";
-import { pairTotals, type PairTotal } from "../domain/pair-totals";
+import { pairRoundStatus, pairTotals, type PairTotal } from "../domain/pair-totals";
 import { roundNumber } from "../domain/round-label";
 
 export interface EventPairTotals {
@@ -20,7 +20,8 @@ export interface EventPairTotals {
  * Each round is read by `teamStandings` on `strokeCourseFor`, the same reader
  * and the same card the round's own board uses, so a round's figure in the
  * total is the figure on that round's board. A pair with no card for a CLOSED
- * round is listed with no total and no place (FA3). Null when there is no total to
+ * round, or on strokes a card short of a hole of one, is listed with no total and no place (FA3, FA3b). Null when
+ * there is no total to
  * show: fewer than two team rounds, rounds on different bases, partners
  * changed between rounds, or no card returned anywhere.
  */
@@ -47,12 +48,8 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
     }),
   );
   // CLOSED, NOT MERELY PAST (as the individual board asks it): a pair with no card for a round the organizer has
-  // closed holds no total and no place; a round still open waits for them.
-  const rows = pairTotals(
-    perRound,
-    basis,
-    rounds.map((r) => r.closedAt != null),
-  );
+  // closed, or on strokes a card short of a hole of it (FA3b), holds no total and no place; a round still open waits.
+  const rows = pairTotals(perRound, basis, rounds.map(pairRoundStatus));
   if (!rows.some((r) => r.played > 0)) return null;
   return { basis, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };
 }
