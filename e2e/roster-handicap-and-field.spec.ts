@@ -119,6 +119,8 @@ test("three approved cards give a club handicap the committee accepts; an associ
     const panel = page.locator(".card", { has: page.getByText(`${NAMES[0]} — what their cards say`, { exact: true }) }).last();
     await expect(panel.getByText("3 approved cards, of which 3 could be scored for handicap.")).toBeVisible({ timeout: 20_000 });
     await expect(panel.getByText(/from the lowest 1 of 3, -2 adjustment/)).toBeVisible();
+    // The working says how a card was counted: net par for a hole not played is TourneyHQ's choice (S9).
+    await expect(panel.getByText("a hole not played counts net par", { exact: false })).toBeVisible();
     const set = panel.getByRole("button", { name: `Set ${NAMES[0]} to ${figure}`, exact: true });
     await expect(set, `the record does not offer the Rule's ${figure}`).toBeVisible();
     await centre(set);

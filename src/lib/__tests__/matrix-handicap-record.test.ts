@@ -4,8 +4,11 @@ import {
   netDoubleBogey,
   scoreDifferential,
   handicapRecordFrom,
+  HOW_A_CARD_IS_COUNTED,
   type RoundForRecord,
 } from "../domain/handicap-record";
+import { stablefordPickUp, pickedUpHoles } from "../domain/card-points";
+import { stablefordPointsForHole } from "../domain/stroke";
 
 /**
  * A PLUS HANDICAP'S NET DOUBLE BOGEY AND NET PAR (S9, 8 Dec 2026).
@@ -201,6 +204,45 @@ describe("a plus handicap's net double bogey is par + 2 minus the strokes given 
     expect(capOn(NINE, -2, 6)).toBe(4);
     expect(capOn(NINE, -2, 7)).toBe(6);
     expect(netParOn(NINE, -2, 2)).toBe(2);
+  });
+});
+
+describe("a plus player's Stableford pick-up is the same net double bogey (Rules of Golf 21.1b, RoH 3.1b)", () => {
+  it("playing plus 3, par 4, SI 18: the pick-up is 5, not 6", () => {
+    // Plus 3 gives a stroke back on SI 18, so net double bogey there is 4 + 2 - 1 = 5.
+    // A 5 is net 6, a double bogey: 0 points. A 4 is net 5, a bogey: 1 point. So 5 is
+    // the lowest score that earns nothing, which is what a pick-up records.
+    expect(stablefordPickUp(4, -1)).toBe(5);
+    expect(stablefordPointsForHole(5, 4, -1)).toBe(0);
+    expect(stablefordPointsForHole(4, 4, -1)).toBe(1);
+    // The same function the handicap cap is: one rule, not two copies of it.
+    expect(stablefordPickUp(4, -1)).toBe(netDoubleBogey(4, -1));
+    expect(stablefordPickUp(3, -1)).toBe(4);
+    expect(stablefordPickUp(4, 0)).toBe(6);
+    expect(stablefordPickUp(4, 1)).toBe(7);
+  });
+
+  it("skins and the report read the plus player's pick-ups back where the card wrote them", () => {
+    // `pickedUpHoles` is what skins (`skins-pot.ts`) and the final report read.
+    // Playing plus 3 on the zz card, par everywhere but:
+    //   hole 18, par 4, SI 18   5   the pick-up (4 + 2 - 1)            picked up
+    //   hole 6,  par 4, SI 1    6   the pick-up (4 + 2, nothing back)  picked up
+    //   hole 7,  par 3, SI 17   5   one over the pick-up of 4          an ordinary 5
+    const strokes: (number | null)[] = [...PARS];
+    strokes[17] = 5;
+    strokes[5] = 6;
+    strokes[6] = 5;
+    const up = pickedUpHoles(strokes, PARS, SI, -3, 18);
+    expect(up.map((u, i) => (u ? i + 1 : 0)).filter(Boolean)).toEqual([6, 18]);
+  });
+});
+
+describe("the working the committee reads", () => {
+  it("says a hole not played counts net par", () => {
+    // TourneyHQ counts net par; the 2024 Rules (3.2b, Interpretation 3.2b/2) make
+    // that an exception to expected score, so the panel says which it did.
+    expect(HOW_A_CARD_IS_COUNTED).toContain("a hole not played counts net par");
+    expect(HOW_A_CARD_IS_COUNTED).toContain("net double bogey");
   });
 });
 
