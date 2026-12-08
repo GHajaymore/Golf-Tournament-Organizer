@@ -158,7 +158,8 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
     // No name (F10): who may undo a paid record or change a cost is worked from the address and the role.
     moneyFor(eventId, viewer.email, { isStaff: viewer.isStaff }),
     roundMoneyFor(eventId, viewer.email),
-    prisma.skinsPot.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { stageId: true } }),
+    // Whose pot it is decides nothing here: the club's and every group's hold their round open alike, so every groupKey.
+    prisma.skinsPot.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { stageId: true, groupKey: true } }),
     prisma.contest.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { id: true, stageId: true } }),
     prisma.sideGame.findMany({ where: { eventId }, select: { kind: true, stageId: true, buyInCents: true, stakeNote: true } }),
     prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
