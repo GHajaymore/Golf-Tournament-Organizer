@@ -333,7 +333,8 @@ of its own with one box changed; the ledger must hold exactly that one).
 
 **Roughly thirteen actions cannot be performed here at all**, because they call a paid service
 that a test must not reach: reading a card from a photograph (3), drafting words with the AI
-(`draftMessage`, `suggestCommentary`, `suggestSetup`, `applySetupProposal`), Stripe
+(`draftMessage`, `suggestCommentary`, `suggestSetup`; `applySetupProposal` IS performed, by
+`e2e/taking-what-an-outside-service-offered.spec.ts`, with the one answer stood in at the network), Stripe
 (`startCheckout`, `openBillingPortal`), a text to a whole club (`broadcastToScope`,
 `broadcastWithText`) and push (`savePushSubscription`, `removePushSubscription`). They are refused
 to the wrong person by the every-action sweep and held by database tests; "done by the right
