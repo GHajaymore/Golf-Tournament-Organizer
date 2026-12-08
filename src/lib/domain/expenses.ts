@@ -104,6 +104,14 @@ const clean = (cents: number): number =>
  * A share with weight 0 is in the list and owes nothing — the difference
  * between "not on this bill" and "not in the outing" is worth keeping, and
  * deleting the row would lose it.
+ *
+ * WHO CARRIES THE ODD CENT IS DECIDED BY PLAYER ID, never by the order the
+ * shares arrive in (F5b, 2026-12-08). The largest-remainder rule breaks a dead
+ * heat by position, and the position was the order Postgres happened to return
+ * the share rows in — an `include` with no ORDER BY — so a $10.00 dinner for
+ * three could charge one player 334 on one load of `/me/money` and another
+ * player 334 on the next, and the settle-up beneath it named different people.
+ * Sorted here, at the sink, so no caller can hand it an order that matters.
  */
 export function shareOf(expense: Expense): Map<string, number> {
   const amount = clean(expense.amountCents);
@@ -127,8 +135,11 @@ export function shareOf(expense: Expense): Map<string, number> {
     const total = [...out.values()].reduce((a, c) => a + c, 0);
     const gap = amount - total;
     if (gap !== 0 && out.size > 0) {
-      let biggest = [...out.keys()][0];
-      for (const [id, cents] of out) if (Math.abs(cents) > Math.abs(out.get(biggest) ?? 0)) biggest = id;
+      // In player-id order, so two equal largest shares settle the gap the
+      // same way on every load (see the note above `shareOf`).
+      const byId = [...out.keys()].sort();
+      let biggest = byId[0];
+      for (const id of byId) if (Math.abs(out.get(id) ?? 0) > Math.abs(out.get(biggest) ?? 0)) biggest = id;
       out.set(biggest, (out.get(biggest) ?? 0) + gap);
     }
     return out;
@@ -141,7 +152,8 @@ export function shareOf(expense: Expense): Map<string, number> {
     weights.set(s.playerId, (weights.get(s.playerId) ?? 0) + w);
   }
 
-  const ids = [...weights.keys()];
+  // Player-id order: the remainder cent's dead heat is broken by position.
+  const ids = [...weights.keys()].sort();
   const parts = splitExactly(Math.abs(amount), ids.map((id) => weights.get(id) ?? 0));
   const sign = amount < 0 ? -1 : 1;
   ids.forEach((id, i) => out.set(id, parts[i] * sign));
@@ -185,7 +197,7 @@ export function paymentsOf(expense: Expense): Map<string, number> {
   if (gap !== 0) {
     // Prefer the named payer; failing that, whoever is first in the list, so
     // the total is right even for a row with no `paidBy` at all.
-    const fallback = expense.paidBy || [...out.keys()][0];
+    const fallback = expense.paidBy || [...out.keys()].sort()[0];
     out.set(fallback, (out.get(fallback) ?? 0) + gap);
   }
   return out;

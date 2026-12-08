@@ -586,8 +586,8 @@ async function gameNets(
    * bucket at all.
    */
   const [fieldRows, stakeholderRows] = await Promise.all([
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } }),
-    prisma.player.findMany({ where: { eventId }, select: { id: true } }),
+    prisma.player.findMany({ where: { eventId, status: "confirmed" }, orderBy: { id: "asc" }, select: { id: true } }),
+    prisma.player.findMany({ where: { eventId }, orderBy: { id: "asc" }, select: { id: true } }),
   ]);
   const fieldIds = fieldRows.map((r) => r.id);
   const stakeholderIds = stakeholderRows.map((r) => r.id);
@@ -628,6 +628,9 @@ async function gameNets(
   // ── Skins, through the pot's own service ────────────────────────────────
   const pots = await prisma.skinsPot.findMany({
     where: { eventId, ...stageWhere },
+    // In the order they were made, so the itemised lines below read the same
+    // on every load (F5b).
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     // The SCOPE too, since a league night runs four pots on one round and
     // (stageId, net) no longer names one of them. Reading without it asked
     // for the same pot four times and missed three lots of money.
@@ -720,7 +723,8 @@ async function gameNets(
     // was missing was never the arithmetic: it was knowing WHO the pot's
     // audience is, which is resolved per game below.
     where: { eventId, ...stageWhere },
-    include: { entrants: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    include: { entrants: { orderBy: { playerId: "asc" } } },
   });
   if (sideGames.length > 0) {
     const state = await loadEventState(eventId);
@@ -1052,7 +1056,8 @@ async function gameNets(
   // ── Contests ────────────────────────────────────────────────────────────
   const contests = await prisma.contest.findMany({
     where: { eventId, ...stageWhere },
-    include: { entrants: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    include: { entrants: { orderBy: { playerId: "asc" } } },
   });
   const playedForContest = await playedOnceRoundIsOver(eventId, contests);
   for (const n of contestLedger(
@@ -1183,8 +1188,8 @@ export async function moneyFor(
   // filtering both questions through the confirmed list dropped a paid stake
   // into no bucket at all, and the player who paid it showed as square.
   const [confirmedField, moneyStakeholders] = await Promise.all([
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } }),
-    prisma.player.findMany({ where: { eventId }, select: { id: true } }),
+    prisma.player.findMany({ where: { eventId, status: "confirmed" }, orderBy: { id: "asc" }, select: { id: true } }),
+    prisma.player.findMany({ where: { eventId }, orderBy: { id: "asc" }, select: { id: true } }),
   ]);
   const moneyFieldIds = confirmedField.map((p) => p.id);
   const moneyStakeholderIds = moneyStakeholders.map((p) => p.id);
@@ -1192,15 +1197,19 @@ export async function moneyFor(
   const [rows, settlements, players, stages, contestRows, sideGameRows, skinsRows, eventRow] = await Promise.all([
     prisma.expense.findMany({
       where: { eventId },
-      orderBy: [{ spentOn: "desc" }, { createdAt: "desc" }],
-      include: { shares: true, payments: true },
+      // F5b: every list here is read in a fixed order. With no ORDER BY Postgres
+      // returns rows as it finds them, and the order of a bill's shares decided
+      // who carried its odd cent — so two loads of one screen could disagree.
+      // `shareOf` no longer depends on it; this keeps the rows on screen steady.
+      orderBy: [{ spentOn: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      include: { shares: { orderBy: { playerId: "asc" } }, payments: { orderBy: { playerId: "asc" } } },
     }),
-    prisma.settlement.findMany({ where: { eventId }, orderBy: { settledAt: "desc" } }),
+    prisma.settlement.findMany({ where: { eventId }, orderBy: [{ settledAt: "desc" }, { id: "desc" }] }),
     prisma.player.findMany({
       // Disqualified with withdrawn: both left the field and both can still
       // owe a share of a cost already spent (see `hasLeftTheField`).
       where: { eventId, status: { in: ["confirmed", ...LEFT_THE_FIELD] } },
-      orderBy: { name: "asc" },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
       select: { id: true, name: true, email: true },
     }),
     prisma.stage.findMany({
@@ -1210,16 +1219,16 @@ export async function moneyFor(
     }),
     prisma.contest.findMany({
       where: { eventId },
-      orderBy: [{ createdAt: "asc" }],
-      include: { entrants: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      include: { entrants: { orderBy: { playerId: "asc" } } },
     }),
     prisma.sideGame.findMany({
       // Every game, the club's and each group's. The label below says which,
       // because a player in both otherwise sees two rows called "Birdie pot"
       // and cannot tell which money is which.
       where: { eventId },
-      orderBy: [{ createdAt: "asc" }],
-      include: { entrants: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      include: { entrants: { orderBy: { playerId: "asc" } } },
     }),
     /**
      * The skins pots, so a player can ask into one from their own screen.
@@ -1236,7 +1245,7 @@ export async function moneyFor(
      */
     prisma.skinsPot.findMany({
       where: { eventId },
-      orderBy: [{ createdAt: "asc" }],
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: {
         id: true,
         stageId: true,
