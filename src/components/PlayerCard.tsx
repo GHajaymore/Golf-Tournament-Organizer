@@ -190,7 +190,6 @@ export function PlayerCard({
    */
   signs?: boolean;
 }) {
-  useKeepAwake();
   const [strokes, setStrokes] = useState<(number | null)[]>(() =>
     Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null),
   );
@@ -222,6 +221,8 @@ export function PlayerCard({
   const filled = strokes.filter((s) => s != null).length;
   const complete = filled >= holes;
   const locked = state === "approved";
+  // An approved card takes no more scores, so the screen is left to sleep.
+  useKeepAwake(!locked);
   const knownCourse = pars.length > 0;
 
   /**

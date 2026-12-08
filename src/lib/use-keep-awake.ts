@@ -35,21 +35,27 @@ export function keepAwake(nav: NavigatorLike | undefined, doc: DocumentLike | un
   const wakeLock = nav.wakeLock;
   let stopped = false;
   let held: WakeLockSentinelLike | null = null;
+  let asking = false;
 
   const acquire = () => {
-    if (stopped || held) return;
+    if (stopped || held || asking) return;
+    asking = true;
     try {
       wakeLock.request("screen").then(
         (sentinel) => {
+          asking = false;
           if (stopped) {
             sentinel.release().catch(() => {});
             return;
           }
           held = sentinel;
         },
-        () => {},
+        () => {
+          asking = false;
+        },
       );
     } catch {
+      asking = false;
       // Refused or missing: the screen simply behaves as before.
     }
   };
@@ -81,9 +87,10 @@ export function keepAwake(nav: NavigatorLike | undefined, doc: DocumentLike | un
 }
 
 /** Keeps the screen on for as long as the calling component is mounted. */
-export function useKeepAwake(): void {
+export function useKeepAwake(enabled = true): void {
   useEffect(() => {
+    if (!enabled) return;
     if (typeof navigator === "undefined" || typeof document === "undefined") return;
     return keepAwake(navigator as NavigatorLike, document);
-  }, []);
+  }, [enabled]);
 }

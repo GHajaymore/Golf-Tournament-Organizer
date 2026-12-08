@@ -96,11 +96,11 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Open My card.",
       "Tap a hole, then your strokes.",
+      "My card keeps your screen on while you score, where your phone allows it.",
       "A tap just after the card moves on is ignored. Tap again.",
       "With a round code? Scan your sign, or type the code.",
       "Tap your group, confirm it once, then pick your card.",
       "It saves as you go, even with no signal.",
-      "Your screen stays on while you enter scores.",
       "Buttons grey? The page is still loading. Wait a moment.",
       "[[Full card]] shows every hole at once.",
       "No buttons at all? Your club is keeping the cards.",

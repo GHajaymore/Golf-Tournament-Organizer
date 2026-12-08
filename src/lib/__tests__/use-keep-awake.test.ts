@@ -82,8 +82,46 @@ describe("keep the screen awake while scores are entered", () => {
     expect(unhandled).not.toHaveBeenCalled();
   });
 
+  it("sends no second request while the first is still pending, and releases the one granted", async () => {
+    const grants: ((s: { release: ReturnType<typeof vi.fn> }) => void)[] = [];
+    const request = vi.fn(
+      () => new Promise<{ release: ReturnType<typeof vi.fn> }>((res) => grants.push(res)),
+    );
+    const f = fakes();
+    const stop = keepAwake({ wakeLock: { request } }, f.doc);
+    f.listeners.forEach((l) => l()); // visible again while the first is pending
+    f.listeners.forEach((l) => l());
+    expect(request).toHaveBeenCalledTimes(1);
+    const sentinel = { release: vi.fn(async () => {}) };
+    grants[0](sentinel);
+    await flush();
+    stop();
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases a lock granted after unmount while a request was pending", async () => {
+    const grants: ((s: { release: ReturnType<typeof vi.fn> }) => void)[] = [];
+    const request = vi.fn(
+      () => new Promise<{ release: ReturnType<typeof vi.fn> }>((res) => grants.push(res)),
+    );
+    const f = fakes();
+    const stop = keepAwake({ wakeLock: { request } }, f.doc);
+    stop();
+    const sentinel = { release: vi.fn(async () => {}) };
+    grants[0](sentinel);
+    await flush();
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("an approved card does not hold the lock, and turning it off releases it", () => {
+    const hook = readSource("src/lib/use-keep-awake.ts");
+    expect(hook).toContain("if (!enabled) return;");
+    expect(hook).toContain("[enabled]");
+    expect(readSource("src/components/PlayerCard.tsx")).toContain("useKeepAwake(!locked)");
+  });
+
   it("is detected by feature, never by user agent, and the player card uses it", () => {
     expect(readSource("src/lib/use-keep-awake.ts")).not.toMatch(/userAgent/);
-    expect(readSource("src/components/PlayerCard.tsx")).toContain("useKeepAwake()");
+    expect(readSource("src/components/PlayerCard.tsx")).toContain("useKeepAwake(");
   });
 });
