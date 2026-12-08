@@ -22,6 +22,11 @@ export const MARK = runMark("zz-print");
 export const CLUB = `${MARK}-Rowan Vale Golf Club`;
 export const CUP_EVENT = `${MARK}-Autumn Cup — Larches v Rowans`;
 export const SF_EVENT = `${MARK}-Captain’s Stableford`;
+/** The two sponsors the sponsor signs name: invented, under the mark. */
+export const SPONSOR_KP = `${MARK} Marlowe Motors`;
+export const SPONSOR_LD = `${MARK} Heron Dental`;
+/** The closest to the pin's own name, so a spec finds its card on Prizes & side games. */
+export const KP_NAME = `${MARK} KP`;
 /** Fifty-nine characters, and a hyphen to break at. */
 export const LONG_NAME = "Wilhelmina Fotheringay-Pemberton-Ashcombe of Lower Hadleigh";
 
@@ -198,11 +203,27 @@ export async function seedPrint({ sfField = 12, zone = process.env.E2E_TZ || "Eu
     }
     await prisma.stage.update({ where: { id: stage.id }, data: { teeSheet: sheet(shotgun, "shotgun"), teeSheetPublished: true } });
 
+    // The sponsor signs' contests (8 Dec 2026): a closest to the pin and a long drive, each with a sponsor, and a
+    // poker school the board never announces (a CONTROL: it must have no sign). The hole numbers are read from
+    // the fixture's own card (`PARS`), never assumed.
+    const contest = (data) => prisma.contest.create({ data: { eventId: sf.id, stageId: stage.id, buyInCents: 0, ...data } });
+    const kp = await contest({ kind: "closest-pin", name: KP_NAME, hole: 7, sponsorName: SPONSOR_KP });
+    const ld = await contest({ kind: "long-drive", name: `${MARK} LD`, hole: 12, sponsorName: SPONSOR_LD });
+    const poker = await contest({ kind: "off-course", name: "Poker school", hole: 0, sponsorName: `${MARK} Poker Sponsor` });
+
     return {
       zone,
       orgId: org.id,
       cup: { eventId: cup.id, singles: singles.id, fourball: fourball.id, codes: [singles.accessCode, fourball.accessCode], players: [...L, ...R].map((p) => ({ id: p.id, name: p.name })) },
-      sf: { eventId: sf.id, stageId: stage.id, code: stage.accessCode, groups: shotgun.length, players: sfPlayers.map((p) => ({ id: p.id, name: p.name })) },
+      sf: {
+        eventId: sf.id,
+        stageId: stage.id,
+        code: stage.accessCode,
+        shareToken: sf.shareToken,
+        groups: shotgun.length,
+        players: sfPlayers.map((p) => ({ id: p.id, name: p.name })),
+        contests: { kp: { id: kp.id, hole: 7, par: PARS[6] }, ld: { id: ld.id, hole: 12, par: PARS[11] }, poker: poker.id },
+      },
       cookies: {
         cup: { session: sign(signedInNow(organizer.id)), event: sign(cup.id) },
         sf: { session: sign(signedInNow(organizer.id)), event: sign(sf.id) },

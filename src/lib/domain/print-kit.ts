@@ -53,10 +53,13 @@ export const PAPER_NAME: Record<PaperSize, string> = { a4: "A4", letter: "US Let
  * The separate "Group cards" document is gone: Scorecards print one per player
  * or one per group, by choice (`CardsBy`), for an individual format.
  */
-export type DocKind = "cards" | "slips" | "cup" | "signs" | "spare" | "start";
+export type DocKind = "cards" | "slips" | "cup" | "signs" | "spare" | "start" | "contest" | "live";
 
-/** In the order the hub lists them, which is the order a secretary prints them on the morning. */
-export const DOC_ORDER: readonly DocKind[] = ["cards", "cup", "slips", "signs", "spare", "start"];
+/**
+ * In the order the hub lists them, which is the order a secretary prints them on the morning. The
+ * contest signs and the live-scores sign are printed once, ahead of the day, so they come last.
+ */
+export const DOC_ORDER: readonly DocKind[] = ["cards", "cup", "slips", "signs", "spare", "start", "contest", "live"];
 
 /**
  * A document's name, in the club's own golf words: a {cart} is a buggy in
@@ -78,7 +81,78 @@ export function docTitle(kind: DocKind, words: { cart: string }): string {
       return "Spare sign";
     case "start":
       return "Starting sheet";
+    case "contest":
+      return "Contest signs";
+    case "live":
+      return "Live scores sign";
   }
+}
+
+/**
+ * THE CONTEST SIGN'S FACTS (sponsor print signs, 8 Dec 2026): one sign for an
+ * announced contest on one of THIS round's holes. The title is the board's own
+ * (`contestTitle`), so the sign says what the board says. Par, never yardage: a
+ * yardage is per tee and the kit holds only the default tee's. No prize and no
+ * rule line either: neither field exists, and money is never on paper.
+ *
+ * `null` when the contest's hole is not on this round (a back-nine contest on a
+ * front-nine round). Hole 0 is a contest with no one hole: a sign with no hole
+ * line and no par. Pure: it imports only `holeNumber`, the one answer to "what
+ * number does the course give this position".
+ */
+export interface ContestSignFacts {
+  title: string;
+  hole: number;
+  par: number | null;
+  sponsor: string;
+}
+
+export function contestSignOf(
+  line: { title: string; hole: number; sponsorName: string },
+  round: { pars: readonly number[]; holes: number; firstHole: number },
+): ContestSignFacts | null {
+  const sponsor = line.sponsorName.trim();
+  if (line.hole <= 0) return { title: line.title, hole: 0, par: null, sponsor };
+  for (let i = 0; i < round.holes; i++) {
+    if (holeNumber(i, round.firstHole) === line.hole) {
+      const par = round.pars[i];
+      return { title: line.title, hole: line.hole, par: Number.isFinite(par) && par > 0 ? par : null, sponsor };
+    }
+  }
+  return null;
+}
+
+/**
+ * THE SPONSORS A STARTING SHEET THANKS: the board's names, once each. `undefined`
+ * (the key left out) when there are none, because a fingerprint drops only
+ * `undefined` keys: `sponsors: []` would mark every starting sheet already
+ * printed, at every club, as out of date the day this shipped.
+ */
+export function startSponsors(names: readonly string[]): string[] | undefined {
+  const clean = names.map((n) => n.replace(/\s+/g, " ").trim()).filter(Boolean);
+  return clean.length > 0 ? clean : undefined;
+}
+
+/** The starting sheet's thank-you line, before the names. Its fit is measured in `print-kit-fits.spec.ts` (six sponsors of 60 characters on a full page). */
+export const SPONSOR_FOOT = "Thank you to our sponsors: ";
+
+/**
+ * ROWS A STARTING-SHEET PAGE HOLDS WHEN IT CARRIES THE SPONSORS' LINE. The page is `overflow: hidden`,
+ * so a foot that does not fit would silently cut rows off the paper. The room for rows is the page's
+ * height less its furniture, worked from the page's own CSS on US Letter, the shorter sheet: 279.4 mm
+ * less 0.5 mm, less the 10 mm and 12 mm the page is inset, less the header (26.2 mm), the title row
+ * (10.4 mm), the column heads (6.5 mm) and the foot (5.8 mm) is 208 mm; a row is a 12 pt name on a
+ * 1.5 line, 7.73 mm; the sponsors' line is 10 pt lines of 5.3 mm, 110 characters to a line (estimated
+ * high) and 1.5 mm below. The line takes the room of the rows it needs. `print-kit-fits.spec.ts`
+ * measures the real page. `base` is REQUIRED: the page's rows with no sponsors, so this never holds a
+ * second copy of that number, and a sponsor line never RAISES it.
+ */
+export function startRowsPerPage(base: number, sponsors: readonly string[] | undefined): number {
+  if (!sponsors || sponsors.length === 0) return base;
+  const chars = SPONSOR_FOOT.length + sponsors.join(" · ").length;
+  const lines = Math.ceil(chars / 110);
+  const rowsRoomMm = 208 - (lines * 5.3 + 1.5);
+  return Math.max(1, Math.min(base, Math.floor(rowsRoomMm / 7.73)));
 }
 
 /** Scorecards: one per player (Rule 3.3b), or one per group — an outing's group card. */

@@ -2,7 +2,8 @@ import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import jsQR from "jsqr";
 import { watchPageErrors } from "./page-errors";
-import { seedPrint, teardownPrint, LONG_NAME } from "./print-kit-fixture.mjs";
+import { seedPrint, teardownPrint, LONG_NAME, SPONSOR_KP, SPONSOR_LD, KP_NAME } from "./print-kit-fixture.mjs";
+import { PrizesScreen } from "./console/prizes";
 import { paperRefusals, staleSentence } from "../src/lib/domain/print-kit";
 import { formatDayAt } from "../src/lib/domain/locale";
 import { pressRadio } from "./press-radio";
@@ -79,7 +80,7 @@ async function open(page: Page, path: string) {
 /** The cards and pages that would be printed: keys, which document, and the sheets they make. */
 async function visible(page: Page) {
   return page.evaluate(() => ({
-    cards: [...document.querySelectorAll<HTMLElement>("#pk-pages [data-card], #pk-pages .pk-startpage")].map((p) => ({ key: p.dataset.key ?? "", doc: p.dataset.doc ?? "", format: p.dataset.card ?? "page" })),
+    cards: [...document.querySelectorAll<HTMLElement>("#pk-pages [data-card], #pk-pages [data-page]")].map((p) => ({ key: p.dataset.key ?? "", doc: p.dataset.doc ?? "", format: p.dataset.card ?? "page" })),
     sheets: document.querySelectorAll("#pk-pages .pk-sheet").length,
   }));
 }
@@ -88,7 +89,7 @@ async function visible(page: Page) {
 async function overflows(page: Page) {
   return page.evaluate(() => {
     const out: string[] = [];
-    for (const b of document.querySelectorAll<HTMLElement>("#pk-pages .pk-safe, #pk-pages .pk-startpage")) {
+    for (const b of document.querySelectorAll<HTMLElement>("#pk-pages .pk-safe, #pk-pages [data-page]")) {
       if (b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1) out.push(`${b.closest<HTMLElement>("[data-key]")?.dataset.key}: ${b.scrollWidth}x${b.scrollHeight} in ${b.clientWidth}x${b.clientHeight}`);
     }
     return out;
@@ -146,7 +147,7 @@ async function decodeQrs(page: Page, opts: { only?: number; damage?: boolean } =
         const bytes = ctx.getImageData(0, 0, size, size).data;
         let bin = "";
         for (let k = 0; k < bytes.length; k += 0x8000) bin += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
-        const card = svg.closest<HTMLElement>("[data-card]");
+        const card = svg.closest<HTMLElement>("[data-card], [data-page]");
         return { drawn: svg.dataset.link ?? "", b64: btoa(bin), doc: card?.dataset.doc ?? "", key: card?.dataset.key ?? "" };
       },
       { i, size: QR_PX, damage: opts.damage ?? false },
@@ -400,5 +401,108 @@ test("the team cup: one fold-out card per match with both nines on it, and a sig
   // The singles session says its card is printed with the four-balls.
   await open(page, `/print?round=${f.cup.singles}`);
   await expect(page.getByText(/Printed with Four-balls — back nine/).first()).toBeVisible();
+  expect(errors, "a screen threw").toEqual([]);
+});
+
+/**
+ * THE SPONSOR SIGNS, AS THE SECRETARY PRINTS THEM AHEAD OF THE DAY (8 Dec 2026): a hole sign per announced
+ * contest carrying today's contest sponsor, a QR sign for the live board, and the sponsors thanked at the
+ * foot of the starting sheet. None is ticked to start, so the address asks for them. Last in the file: it
+ * changes a sponsor and the board's visibility, and puts both back.
+ */
+test("the sponsor signs: a hole sign per contest, the live-scores QR and the sponsors on the starting sheet, stale when a sponsor changes", async ({ page, baseURL }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors);
+  const { kp, ld, poker } = f.sf.contests;
+  const NEW_SPONSOR = `${SPONSOR_KP} and Sons`;
+  const docs = "contest,live,start";
+  await as(page, baseURL!, "sf");
+  try {
+    await open(page, `/print?round=${f.sf.stageId}&docs=${docs}`);
+
+    // The checklist offers them, one hole sign per announced contest on this round and one live sign; the poker school has none.
+    await expect(page.locator("#pk-contest-status")).toBeAttached();
+    await expect(page.getByText("one per closest to the pin, long drive or straightest drive on this round's holes · 2 pages")).toBeVisible();
+    await expect(page.getByText("one for the event, for the clubhouse, the bar, the halfway house · 1 page")).toBeVisible();
+    const shown = await visible(page);
+    expect(shown.cards.filter((p) => p.doc === "contest").map((p) => p.key).sort()).toEqual([`contest:${kp.id}`, `contest:${ld.id}`].sort());
+    expect(shown.cards.some((p) => p.key === `contest:${poker}`), "a poker school got a hole sign").toBe(false);
+    expect(shown.cards.filter((p) => p.doc === "live")).toHaveLength(1);
+    expect(shown.cards.filter((p) => p.doc === "start")).toHaveLength(1);
+    expect(shown.cards.every((p) => p.format === "page"), "a sponsor sign that is not a full page").toBe(true);
+    expect(await overflows(page), "something runs off a sponsor page").toEqual([]);
+
+    // Each hole sign: the contest, the hole, its par from this fixture's card, and the sponsor as text. No prize, no yardage.
+    for (const [c, sponsor] of [[kp, SPONSOR_KP], [ld, SPONSOR_LD]] as const) {
+      const sign = page.locator(`#pk-pages [data-page][data-key="contest:${c.id}"]`);
+      await expect(sign.locator(".pk-bignum")).toHaveText(String(c.hole));
+      await expect(sign.locator(".pk-bigpar")).toHaveText(`Par ${c.par}`);
+      await expect(sign.locator(".pk-bigsponsor")).toContainText("Sponsored by");
+      await expect(sign.locator("[data-sponsor]")).toHaveText(sponsor);
+      await expect(sign, "a prize, a rule or a yardage on a hole sign").not.toContainText(/prize|yards|\byd\b|\$|£/i);
+    }
+    // The starting sheet thanks both sponsors, in the order their contests were made.
+    await expect(page.locator("#pk-pages .pk-startpage .pk-sponsors")).toHaveText(`Thank you to our sponsors: ${SPONSOR_KP} · ${SPONSOR_LD}`);
+
+    // The live sign's QR reads back to the public board's address, and a damaged one does not (CONTROL).
+    const origin = new URL(baseURL!).origin;
+    const qrs = await decodeQrs(page);
+    expect(qrs).toHaveLength(1);
+    expect(qrs[0].doc).toBe("live");
+    expect(qrs[0].read, "the live QR did not decode").toBe(qrs[0].drawn);
+    expect(qrs[0].read).toBe(`${origin}/live/${f.sf.shareToken}`);
+    const [broken] = await decodeQrs(page, { only: 0, damage: true });
+    expect(broken.read === broken.drawn, "a damaged QR still decoded: the decoder is not reading the drawing").toBe(false);
+    await expect(page.locator("#pk-pages [data-doc='live'] [data-code]")).toContainText(`/live/${f.sf.shareToken}`);
+
+    // Nothing on them paper must not carry (an email, a phone number, an amount, a word of a sale).
+    const texts = await printedTexts(page);
+    expect(texts.length, "CONTROL: the sweep read no text").toBeGreaterThan(20);
+    expect(paperRefusals(texts)).toEqual([]);
+
+    // Print: four pages (two hole signs, the live sign, the starting sheet), each stamped.
+    await page.getByRole("button", { name: /^Print 4 sheets$/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
+    await expect(page.locator(`#pk-pages [data-key="live:board"] .pk-stamp`)).toContainText("v1");
+    await expect(page.locator(`#pk-pages [data-key="contest:${kp.id}"] .pk-stamp`)).toContainText("v1");
+    expect((await pdfPages(page)).filter((p) => p.w === 595 || p.w === 612).length, "each sponsor page is one portrait sheet").toBe(4);
+
+    await open(page, `/print?round=${f.sf.stageId}&docs=${docs}`);
+    await expect(page.locator("#pk-contest-status")).toContainText("Printed · version 1");
+    await expect(page.locator("#pk-live-status")).toContainText("Printed · version 1");
+    await expect(page.getByRole("status").filter({ hasText: "out of date" })).toHaveCount(0);
+
+    // The organizer changes the sponsor on Prizes & side games, where the sponsor is named.
+    await new PrizesScreen(page).open(f.sf.stageId);
+    const card = page.locator("div", { hasText: KP_NAME }).filter({ has: page.getByRole("button", { name: /^Remove (this game|the game)$/ }) }).last();
+    await expect(card, "the contest is not on the organizer's screen").toBeVisible({ timeout: 20_000 });
+    await card.getByRole("button", { name: "Change sponsor" }).click();
+    await card.getByLabel("Sponsored by").fill(NEW_SPONSOR);
+    await card.getByRole("button", { name: "Save sponsor" }).click();
+    await expect(card.getByText(NEW_SPONSOR)).toBeVisible({ timeout: 20_000 });
+
+    // That hole sign and the starting sheet now read out of date; the other hole sign and the live sign do not.
+    await open(page, `/print?round=${f.sf.stageId}&docs=${docs}`);
+    await expect(page.getByRole("status").filter({ hasText: "out of date" })).toContainText(staleSentence(2));
+    await expect(page.locator("#pk-contest-status")).toHaveText("1 out of date");
+    await expect(page.locator("#pk-start-status")).toHaveText("1 out of date");
+    await expect(page.locator("#pk-live-status"), "a sponsor change marked the live sign out of date").toContainText("Printed · version 1");
+    await page.getByRole("button", { name: "Reprint these" }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
+    await expect(page.locator(`#pk-pages [data-key="contest:${kp.id}"] .pk-stamp`)).toContainText("v2");
+    await expect(page.locator(`#pk-pages [data-key="contest:${kp.id}"] [data-sponsor]`)).toHaveText(NEW_SPONSOR);
+    await expect(page.locator(`#pk-pages [data-key="live:board"]`), "the live sign was reprinted though nothing on it changed").toHaveCount(0);
+
+    // The board goes private: there is no address to print, and the live sign says why.
+    await prisma.event.update({ where: { id: f.sf.eventId }, data: { leaderboardVisibility: "participants" } });
+    await open(page, `/print?round=${f.sf.stageId}&docs=${docs}`);
+    await expect(page.getByText("The leaderboard is not public, so there is no live-scores address to print")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /Live scores sign/ })).toBeDisabled();
+    await expect(page.locator(`#pk-pages [data-doc="live"]`)).toHaveCount(0);
+  } finally {
+    await prisma.event.update({ where: { id: f.sf.eventId }, data: { leaderboardVisibility: "public" } });
+    await prisma.contest.update({ where: { id: kp.id }, data: { sponsorName: SPONSOR_KP } });
+  }
   expect(errors, "a screen threw").toEqual([]);
 });

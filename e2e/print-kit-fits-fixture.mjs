@@ -201,6 +201,34 @@ export async function seedFits() {
       { key: "singles", name: "Singles — front nine", format: "Match Play", holes: 9, nine: "front" },
       { key: "fourball", name: "Four-balls — back nine", format: "Four-Ball", holes: 9, nine: "back" },
     ]);
+    /* ── Thirty players on one starting-sheet page and no sponsor: the page as it is printed today ── */
+    {
+      const e = await event("full");
+      const ps = await people(e.id, Array.from({ length: 30 }, (_, i) => ({ name: `${FIRST[i % FIRST.length]} Brackley ${i + 1}`, handicap: (i * 2.9) % 30 })));
+      const s = await round(e.id, "medal", { position: 0, type: "Stroke Play Round", format: "Stroke Play" }, groupsOf(ps, Array(10).fill(3)));
+      events.full.rounds = { medal: s.id };
+    }
+
+    /* ── Sponsors (8 Dec 2026): thirty players, six contests each with a 60-character sponsor ── */
+    {
+      const e = await event("sponsored");
+      const ps = await people(e.id, Array.from({ length: 30 }, (_, i) => ({ name: `${FIRST[i % FIRST.length]} Ashdown ${i + 1}`, handicap: (i * 3.1) % 30 })));
+      const s = await round(e.id, "medal", { position: 0, type: "Stroke Play Round", format: "Stroke Play" }, groupsOf(ps, Array(10).fill(3)));
+      // Every kind the board announces, a sponsor of the longest length (SPONSOR_NAME_MAX, 60), and one contest with no hole.
+      const six = [
+        ["closest-pin", 3, "Alderbrook & Finch Veterinary and Equine Supplies of Marlowe"],
+        ["closest-pin", 7, "Heronsgate Dental, Orthodontics and Family Care Partners Ltd"],
+        ["closest-pin", 16, "Marlowe Mutual Building Society and Savings Association Grp"],
+        ["long-drive", 5, "Thornbury Plumbing, Heating, Drainage and Roofing Contractors"],
+        ["long-drive", 14, "Larchmont Downs Garden Centre and Landscape Design Nurseries"],
+        ["straightest-drive", 0, "Wexcombe Brothers Agricultural Machinery and Tractor Dealers"],
+      ];
+      for (const [i, [kind, hole, sponsor]] of six.entries()) {
+        await prisma.contest.create({ data: { eventId: e.id, stageId: s.id, kind, name: `${MARK} contest ${i + 1}`, hole, sponsorName: sponsor.slice(0, 60) } });
+      }
+      events.sponsored.rounds = { medal: s.id };
+      events.sponsored.contests = six.length;
+    }
     return { orgId: org.id, events };
   } finally {
     await prisma.$disconnect();

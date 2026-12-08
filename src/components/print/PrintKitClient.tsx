@@ -186,7 +186,7 @@ export function PrintKitClient({
               <Icon name="warning-circle" /> {staleSentence(stale.length)}
             </strong>
             <p className="text-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-              The groups, a tee time, the tees, a handicap or the round code have changed since these were printed:{" "}
+              The groups, a tee time, the tees, a handicap, a sponsor or the round code have changed since these were printed:{" "}
               {stale.slice(0, 12).map((s) => s.label).join(" · ")}
               {stale.length > 12 ? ` and ${stale.length - 12} more` : ""}.
             </p>
@@ -222,6 +222,8 @@ export function PrintKitClient({
             const outOfDate = d.sheets.filter((s) => s.state === "stale").length;
             const printed = d.sheets.filter((s) => s.state !== "unprinted").length;
             const paperOf = sheetsFor(units.filter((u) => u.doc === d.kind));
+            // A full page of its own (the starting sheet, a contest sign, the live sign) is counted in pages, not cards.
+            const isPage = units.some((u) => u.doc === d.kind && u.format === "page");
             const status = off
               ? d.unavailable
               : outOfDate > 0
@@ -251,8 +253,8 @@ export function PrintKitClient({
                       {!off && (
                         <span className="text-muted" style={{ fontWeight: 400 }}>
                           {" "}
-                          — {d.what} · {d.sheets.length} {d.kind === "start" ? (d.sheets.length === 1 ? "page" : "pages") : d.sheets.length === 1 ? "card" : "cards"}
-                          {d.kind === "start" ? "" : ` on ${sheetWord(paperOf)}`}
+                          — {d.what} · {d.sheets.length} {isPage ? (d.sheets.length === 1 ? "page" : "pages") : d.sheets.length === 1 ? "card" : "cards"}
+                          {isPage ? "" : ` on ${sheetWord(paperOf)}`}
                         </span>
                       )}
                     </span>

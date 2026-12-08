@@ -23,12 +23,17 @@ import { groupKeyForPlayers, groupsOfRound, matchGroupKey } from "@/lib/domain/p
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { indexFigure } from "@/lib/domain/handicap-label";
 import { isLeaderboardPublic, usesAccessCodes } from "@/lib/tournament-settings";
+import { contestBoard } from "@/lib/services/contest-board";
+import { eventLinks } from "@/lib/domain/event-page";
 import { TEAM_SESSION } from "@/lib/services/cup";
 import type { PrintGroup, PrintSide, PrintTeamRound } from "@/components/TeeSheetPrint";
 import { GOLF_TERMS, golfRegister, golfTermsFor, type GolfWords } from "@/lib/domain/golf-terms";
 import {
   DOC_ORDER,
   cardFormat,
+  contestSignOf,
+  startRowsPerPage,
+  startSponsors,
   sideMembersLine,
   defaultPaper,
   type CardFormat,
@@ -99,7 +104,12 @@ export interface KitCode {
  */
 function kitCode(encode: QrEncoder, origin: string, accessCode: string, label: string, group?: string): KitCode {
   const link = roundCodeLink(origin, accessCode, group);
-  return { label, code: formatAccessCode(accessCode), link, qr: qrPath(qrModules(encode, link, { logo: true }), 4, { logo: true }) };
+  return { label, code: formatAccessCode(accessCode), link, qr: kitQr(encode, link) };
+}
+
+/** The square that carries an address, with the TourneyHQ mark in the centre: a printed QR is drawn in this one place. */
+function kitQr(encode: QrEncoder, link: string): QrDrawing {
+  return qrPath(qrModules(encode, link, { logo: true }), 4, { logo: true });
 }
 
 /**
@@ -217,10 +227,30 @@ export interface StartPage extends Paper {
     part: number;
     parts: number;
     rows: Array<{ time: string; start: string; group: string; name: string; playing: string; tee: string; first: boolean }>;
+    /** The contests' sponsors, once each, for the foot of the page; the key is LEFT OUT when there are none (see `startSponsors`). */
+    sponsors?: string[];
   };
 }
 
-export type KitPage = ScorecardPage | SlipPage | CupPage | SignPage | SparePage | StartPage;
+/** A contest hole sign: a full portrait page, one per announced contest on this round's holes. No prize, no rule, no yardage. */
+export interface ContestSignPage extends Paper {
+  doc: "contest";
+  key: string;
+  label: string;
+  fp: string;
+  contest: { title: string; hole: number; par: number | null; sponsor: string };
+}
+
+/** The live-scores sign: a full portrait page whose QR opens the public leaderboard. One for the event. */
+export interface LiveSignPage extends Paper {
+  doc: "live";
+  key: string;
+  label: string;
+  fp: string;
+  live: { eventName: string; code: KitCode; address: string };
+}
+
+export type KitPage = ScorecardPage | SlipPage | CupPage | SignPage | SparePage | StartPage | ContestSignPage | LiveSignPage;
 
 export interface KitDoc {
   kind: DocKind;
@@ -409,7 +439,7 @@ export async function printKit(
 export function printedWords(card: KitCard, docs: KitDoc[]): string[] {
   const out: string[] = [];
   const walk = (v: unknown, key = ""): void => {
-    if (["qr", "code", "codes", "link", "fp", "key", "shots", "liveLine", "host"].includes(key)) return;
+    if (["qr", "code", "codes", "link", "fp", "key", "shots", "liveLine", "host", "address"].includes(key)) return;
     if (typeof v === "string") out.push(v);
     else if (Array.isArray(v)) v.forEach((x) => walk(x));
     else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, k);
@@ -699,7 +729,9 @@ async function roundKit(
 
   /* ── Codes ────────────────────────────────────────────────────────── */
   const shareToken = state.event.shareToken;
-  const liveLine = ctx.publicBoard && shareToken ? `${ctx.host}/live/${shareToken}` : "";
+  /** The contests this club announces and their sponsors: the board's own reader, so a sign says what the board says. */
+  const contests = await contestBoard(eventId, stage.id);
+  const liveLine = ctx.publicBoard && shareToken ? `${ctx.host}${eventLinks(shareToken).board}` : "";
 
   /* ── {Cart} signs: one per {cart}, or one per group for a walking field ── */
   {
@@ -805,12 +837,15 @@ async function roundKit(
     if (!savedSheet) unavailable = noSheet;
     else if (!published) unavailable = notPublished;
     else {
-      // Whole groups to a page: nothing split across a page break.
+      // Whole groups to a page: nothing split across a page break. The contests' sponsors are thanked at the foot,
+      // and the line takes the room of the rows it needs (`startRowsPerPage`).
+      const sponsors = startSponsors(contests.thanks.map((t) => t.name));
+      const rowsPerPage = startRowsPerPage(START_ROWS_PER_PAGE, sponsors);
       const chunks: Array<StartPage["start"]["rows"]> = [];
       let cur: StartPage["start"]["rows"] = [];
       for (const { g, players } of publishedGroups) {
         if (players.length === 0) continue;
-        if (cur.length > 0 && cur.length + players.length > START_ROWS_PER_PAGE) {
+        if (cur.length > 0 && cur.length + players.length > rowsPerPage) {
           chunks.push(cur);
           cur = [];
         }
@@ -833,7 +868,7 @@ async function roundKit(
             doc: "start" as const,
             key: `start:${i + 1}`,
             label: `Starting sheet${chunks.length > 1 ? `, page ${i + 1} of ${chunks.length}` : ""}`,
-            start: { part: i + 1, parts: chunks.length, rows },
+            start: { part: i + 1, parts: chunks.length, rows, ...(sponsors ? { sponsors } : {}) },
             format: "page" as const,
             formatWhy: "",
           }),
@@ -841,6 +876,60 @@ async function roundKit(
       );
     }
     docs.push({ kind: "start", unavailable, what: "for the starter and the noticeboard — print as many as you need", pages });
+  }
+
+  /**
+   * ── The contest signs and the live-scores sign: printed once, ahead of the day ──
+   * Sealed with a NARROW common (the event's and the club's names), not the round's header: a pin
+   * sheet or a stroke index changing must not mark a sponsor sign out of date.
+   */
+  const signCommon = fingerprintOf({ eventName: card.eventName, clubName: card.clubName });
+  {
+    const pages: KitPage[] = [];
+    for (const line of contests.lines) {
+      const facts = contestSignOf(line, { pars: card.pars, holes, firstHole });
+      if (!facts) continue;
+      pages.push(
+        seal(signCommon, {
+          doc: "contest" as const,
+          key: `contest:${line.id}`,
+          label: `${line.title} — contest sign`,
+          contest: { title: facts.title, hole: facts.hole, par: facts.par, sponsor: facts.sponsor },
+          format: "page" as const,
+          formatWhy: "",
+        }),
+      );
+    }
+    docs.push({
+      kind: "contest",
+      unavailable: pages.length === 0 ? "No closest to the pin, long drive or straightest drive on this round (Prizes & side games)." : "",
+      what: "one per closest to the pin, long drive or straightest drive on this round's holes",
+      pages,
+    });
+  }
+  {
+    const board = ctx.publicBoard && shareToken ? eventLinks(shareToken).board : "";
+    docs.push({
+      kind: "live",
+      unavailable: board ? "" : "The leaderboard is not public, so there is no live-scores address to print (Tournament details → Players & scoring).",
+      what: "one for the event, for the clubhouse, the bar, the halfway house",
+      pages: board
+        ? [
+            seal(signCommon, {
+              doc: "live" as const,
+              key: "live:board",
+              label: "Live scores sign",
+              live: {
+                eventName: card.eventName,
+                code: { label: "Live scores", code: "", link: `${ctx.origin}${board}`, qr: kitQr(encode, `${ctx.origin}${board}`) },
+                address: `${ctx.host}${board}`,
+              },
+              format: "page" as const,
+              formatWhy: "",
+            }),
+          ]
+        : [],
+    });
   }
 
   docs.sort((a, b) => DOC_ORDER.indexOf(a.kind) - DOC_ORDER.indexOf(b.kind));
