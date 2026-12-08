@@ -267,3 +267,37 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
     await prisma.$disconnect();
   }
 });
+
+/**
+ * THE PHONE'S FIRST TAB SAYS WHAT THE MENU BESIDE IT SAYS (F2 of the #1545 gate). At 393 px, under `?stepper=1` the menu's first
+ * door is "Home" and the first tab must be too; with no preview it is "Dashboard", as it always was. Nothing else read the tab in a
+ * browser: the unit test draws `primaryTabs`, not the bar the server and the phone put on screen with the preview passed down.
+ * Both tabs are the same door (`/dashboard`).
+ */
+test("at 393 px the first tab reads Home under the preview and Dashboard without it", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "menu-tab", rounds: [{ type: "Stroke Play Round", format: "Stroke Play" }] });
+  try {
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    await page.setViewportSize({ width: 393, height: 852 });
+    const tabs = page.locator("nav.m-tabbar a.m-tab");
+
+    await page.goto(`/dashboard?stepper=1&bust=${Date.now()}`);
+    await expect(page.getByRole("region", { name: "Where this tournament is" })).toBeVisible();
+    await expect(tabs.first(), "the phone's tab bar is not drawn at 393 px").toBeVisible();
+    await expect(tabs.first()).toHaveText("Home");
+    await expect(tabs.first()).toHaveAttribute("href", /^\/dashboard\?stepper=1/);
+
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    await expect(page.locator(".card-kicker", { hasText: "Tournament status" })).toBeVisible();
+    await expect(tabs.first()).toBeVisible();
+    await expect(tabs.first()).toHaveText("Dashboard");
+    await expect(tabs.first()).toHaveAttribute("href", "/dashboard");
+
+    expect(errors).toEqual([]);
+  } finally {
+    await f.done();
+  }
+});
