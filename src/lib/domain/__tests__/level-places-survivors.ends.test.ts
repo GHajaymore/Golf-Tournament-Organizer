@@ -24,6 +24,8 @@ const names = (places: M[][]) => places.map((p) => p.map((x) => x.name));
 describe("placesOfLevelGroup", () => {
   it("nobody gives nobody; one gives one place", () => {
     expect(endsWithin(() => placesOfLevelGroup<M>([], [ownA], byName))).toEqual([]);
+    // With no steps at all an empty group is still no places, not one empty place.
+    expect(endsWithin(() => placesOfLevelGroup<M>([], [], byName))).toEqual([]);
     const only = m("Solo", 1, 1);
     expect(endsWithin(() => placesOfLevelGroup([only], [ownA, ownB], byName))).toEqual([[only]]);
   });
