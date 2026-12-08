@@ -75,6 +75,37 @@ can tap a score and see it save. The replay writes the script over every hole a 
 tournament whose cards are kept by staff offers buttons that then refuse to save — seen while building this,
 and left alone: it is the play surface's, not the demo's.)
 
+## Its money (Ajay, 2026-12-08: "yes add money to the demo club")
+
+What is OFFERED is `domain/demo-money.ts` (`DEMO_MONEY`); `services/demo-money.ts` (`offerDemoMoney`) writes it as the
+rows a club's own presses leave, and writes NO result:
+
+- **The finished championship** keeps its money split (`moneyMode: "split"`) and shows amounts on the report to
+  everybody (`reportAmounts: "everyone"`; the people are invented). Round 2: a net skins pot, $5, the whole field
+  in. Round 1: closest to the pin on the 3rd; round 2: long drive on the 17th, $2 each, the field in. Side games:
+  the field's twos pot (round 1), Group 1's birdie pot (round 1) and Group 2's low net (round 2), among those
+  three only. Shared costs: the entry fee the club captain paid the club for the field, Group 1's cart, the dinner.
+- **The medal playing now** carries stakes only: a net skins pot the field is in and a closest to the pin on the
+  7th with no winner. Final only, never live (`docs/claude/money.md`): its pot is provisional all day (the last
+  group is always out), so `gameNets` pays nothing, the report holds its side games back and the board names nobody.
+
+**Every figure is the app's.** Who won a skin or a pot, what a contest's pot held, every net and who pays whom are
+worked out when the page is read, from the cards, by `skinsPotFor`, `gameNets`, `contestLedger`, `balances` and
+`settle`. The one thing the writer decides is who won each contest, because no card records it, and that is read off
+the cards too (`demoContestWinner`: the lowest score on the hole, then the lower handicap). The stakes and the bills
+are the only amounts in the file, as they are the only ones a club types.
+
+**The replay keeps it.** The medal's daily reset deletes its cards, never its money rows, so the same pot is played
+for each day; the finished cards never change, so its money is the same after every replay. On a new day the replay
+also calls `ensureDemoMoney`, which gives either tournament its money if it has none (a demo built before this) and
+leaves one that has any money row exactly as it is. The writer asks `organization: { isDemo: true }` itself and
+refuses anything else (`DEMO_MONEY_NOT_DEMO`).
+
+Tests: `the-demo-club-money.audit.test.ts` (it adds up to zero; the report's settle-up is the ledger's; final only on
+the live medal, with the finished event as the control; the replay; the refusal) and the last step of
+`e2e/demo-club.spec.ts` (a visitor reads it on the report, the demo's organizer sees the same handovers on Prizes &
+payouts and marks one settled).
+
 ## In dev and in tests
 
 `demoMark()` reads `DEMO_CLUB_MARK`, which production ignores. `playwright.config.ts` and `scripts/qa/round.mjs`

@@ -82,7 +82,10 @@ export default async function DemoPage() {
               <section className="dm-card" aria-labelledby="dm-finished">
                 <span className="dm-kick">Finished</span>
                 <h2 id="dm-finished">{DEMO_EVENTS.finished}</h2>
-                <p>Two rounds, played earlier in the week. What the club sends round afterwards: the result first, then the whole report.</p>
+                <p>
+                  Two rounds, played earlier in the week. What the club sends round afterwards: the result first, then the whole
+                  report, with its skins, contests, side games, shared costs and who pays whom.
+                </p>
                 <div className="dm-links">
                   <a href={demoDoorHref("finished")}>The event page</a>
                   <a href={demoDoorHref("report")}>The final report</a>

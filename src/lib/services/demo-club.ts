@@ -25,6 +25,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { scoringForNewRound } from "@/lib/domain/round-scoring";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
 import { addCourseToLibrary } from "@/lib/services/course-library";
+import { ensureDemoMoney, offerDemoMoney } from "@/lib/services/demo-money";
 
 /**
  * THE DEMO CLUB'S ONE WRITER (2026-10-24). `domain/demo-club.ts` says what the
@@ -315,6 +316,8 @@ async function buildFinished(orgId: string, courseId: string, teeId: string, tok
       });
     }
   }
+  // Its money: the stakes, contests, side games and shared costs a club would have set, every result left to the app.
+  await offerDemoMoney({ eventId: event.id, which: "finished" });
   const done = new Date(at.getTime() - 3 * 24 * 60 * 60 * 1000);
   await prisma.scorecard.updateMany({
     where: { eventId: event.id },
@@ -349,6 +352,8 @@ async function buildToday(orgId: string, courseId: string, teeId: string, token:
     },
   });
   await ensureRoundCodes(event.id);
+  // What is riding on it, and nothing it has paid: stakes only while anybody is still out (`domain/demo-money.ts`).
+  await offerDemoMoney({ eventId: event.id, which: "today" });
 }
 
 export type DemoReplayResult =
@@ -400,6 +405,8 @@ export async function advanceDemoReplay(input: { mark: string; at?: Date }): Pro
       data: { startOn: today, endOn: today, dates: formatDayRange(today, today, DEMO_CLUB.locale), status: "live", completedAt: null },
     });
     await redateFinished(club.id, tokens.finished, today);
+    // A demo built before it carried money is given it on its next new day; one that has it is left as it is.
+    await ensureDemoMoney(club.id, tokens);
   }
 
   // The ROUND's minute, stretched over the club's whole day so somebody is always out (`demoRoundMinute`).
