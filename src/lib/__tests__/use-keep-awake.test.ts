@@ -88,7 +88,7 @@ describe("keep the screen awake while scores are entered", () => {
       () => new Promise<{ release: ReturnType<typeof vi.fn> }>((res) => grants.push(res)),
     );
     const f = fakes();
-    const stop = keepAwake({ wakeLock: { request } }, f.doc);
+    const stop = keepAwake({ wakeLock: { request } } as never, f.doc);
     f.listeners.forEach((l) => l()); // visible again while the first is pending
     f.listeners.forEach((l) => l());
     expect(request).toHaveBeenCalledTimes(1);
@@ -105,7 +105,7 @@ describe("keep the screen awake while scores are entered", () => {
       () => new Promise<{ release: ReturnType<typeof vi.fn> }>((res) => grants.push(res)),
     );
     const f = fakes();
-    const stop = keepAwake({ wakeLock: { request } }, f.doc);
+    const stop = keepAwake({ wakeLock: { request } } as never, f.doc);
     stop();
     const sentinel = { release: vi.fn(async () => {}) };
     grants[0](sentinel);
