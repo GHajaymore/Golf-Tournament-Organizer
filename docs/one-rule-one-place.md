@@ -185,6 +185,14 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `a-withdrawn-partner-is-not-in-the-stored-match.test.ts` works it in whole
   numbers and sweeps for any other call of `sidePlayingHandicap` (with a
   control); its `.audit` twin files the match on real rows.
+  **2026-12-08: and off the tees the MATCH was played from.** `teamsForStage`
+  takes the match as a REQUIRED last argument (null where no one match is
+  priced) and hands it to `roundCourseHandicaps`, the chain the stored result
+  walks; a reader of several matches asks `teamsByMatch`, keyed by the match.
+  The tap card and Score entry priced a match that named its own set off the
+  round's: 13 strokes on the card, 11 in the result
+  (`a-match-on-its-own-tees.audit.test.ts`; the `matrix.test.ts` cell "a side
+  match on its own tees").
 - **A side's name** (2026-11-06): `sideNamesOf(eventId, teamIds)` in
   `services/side-names.ts` — a team match (four-ball, foursomes, a cup's) leaves
   `playerAId`/`playerBId` empty, and its sides are named by the team's own name
