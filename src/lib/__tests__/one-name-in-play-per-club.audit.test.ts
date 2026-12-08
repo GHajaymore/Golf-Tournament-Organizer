@@ -168,7 +168,7 @@ describe("reopen", () => {
     const old = await tournament(`${TAG} Foursomes`, "completed");
     await tournament(`${TAG} FOURSOMES`, "live");
     session.eventId = old.id;
-    const res = await setEventStatus("live");
+    const res = await setEventStatus(session.eventId, "live");
     expect(res.ok).toBe(false);
     expect(res.error ?? "").toMatch(/can’t be reopened under its name/);
     expect(res.error ?? "").toContain(`“${TAG} FOURSOMES” (live)`);
@@ -179,7 +179,7 @@ describe("reopen", () => {
     const old = await tournament(`${TAG} Greensomes`, "completed");
     await tournament(`${TAG} Greensomes`, "completed");
     session.eventId = old.id;
-    expect(await setEventStatus("live")).toEqual({ ok: true });
+    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: true });
   });
 });
 

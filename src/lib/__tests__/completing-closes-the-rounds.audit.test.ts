@@ -160,7 +160,7 @@ describe("completing a tournament closes its rounds", () => {
     earlierClose = new Date("2026-09-01T12:00:00Z");
     await prisma.stage.update({ where: { id: stageIds[0] }, data: { closedAt: earlierClose } });
 
-    expect(await setEventStatus("completed")).toEqual({ ok: true });
+    expect(await setEventStatus(eventId, "completed")).toEqual({ ok: true });
 
     const stages = await prisma.stage.findMany({
       where: { id: { in: stageIds } },
@@ -190,7 +190,7 @@ describe("completing a tournament closes its rounds", () => {
   it("leaves the rounds closed when the tournament is reopened", async () => {
     // A closed round blocks no card, and each can be re-opened on Rounds &
     // formats; reopening the tournament is not a statement about any round.
-    expect(await setEventStatus("live")).toEqual({ ok: true });
+    expect(await setEventStatus(eventId, "live")).toEqual({ ok: true });
     const open = await prisma.stage.count({ where: { id: { in: stageIds }, closedAt: null } });
     expect(open).toBe(0);
   });
