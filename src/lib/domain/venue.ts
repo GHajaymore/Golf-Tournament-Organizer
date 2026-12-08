@@ -12,6 +12,7 @@
  * not a smaller version of the right answer — it is a wrong result that looks
  * completely normal. Everything here either finds a real card or asks for one.
  */
+import { MAX_SLOPE, MIN_SLOPE } from "./handicap";
 
 /** How a tournament decides where it is played. */
 export type CourseMode = "fixed" | "open";
@@ -374,19 +375,157 @@ export function teeAfterVenue(
   return sameCourse && next.courseId ? now.teeId ?? null : null;
 }
 
-/** What is wrong with a tee, in the words the person entering it needs. */
-export function teeProblems(tee: { name: string; courseRating: number; slopeRating: number; par: number }): string[] {
-  const problems: string[] = [];
-  if (!tee.name.trim()) problems.push("Give the tees the name printed on the card — Blue, White, Red.");
-  // USGA slope runs 55–155, 113 being the standard course.
-  if (!(tee.slopeRating >= 55 && tee.slopeRating <= 155)) {
-    problems.push("Slope rating is between 55 and 155 — it's on the scorecard or the club's website.");
+/** The figures of a set of tees, as somebody typed them or a directory sent them. */
+export interface TeeFigures {
+  name: string;
+  courseRating: number;
+  slopeRating: number;
+  par: number;
+}
+
+/** Why a tee was refused or questioned, for a caller that counts or flags rather than shows words. */
+export type TeeReason =
+  | "name"
+  | "par"
+  | "slope-range"
+  | "rating-without-slope"
+  | "slope-without-rating"
+  | "rating-unusual"
+  | "nine-against-eighteen"
+  | "eighteen-against-nine"
+  | "rating-impossible";
+
+/** What a tee's figures are worth: what cannot be saved, and what may be saved after a yes. */
+export interface TeeCheck {
+  /** Cannot be saved as typed. */
+  refusals: string[];
+  /** May be saved once the person has said the figures are right ("They're right, save"). */
+  questions: string[];
+  /** One per refusal or question, in the same order (refusals first). */
+  reasons: TeeReason[];
+}
+
+/** Ratings at or above this are refused at any par: no tee is rated 90 (the Golf Pro's S5 ruling 2). */
+export const MAX_COURSE_RATING = 90;
+/** Questioned when the rating is further than par / 9 from par (8.0 at par 72, 4.0 at 36, 6.0 at 54). */
+export const QUESTION_PAR_DIVISOR = 9;
+/** Refused when the rating is further than par / 4.5 from par (16.0 at par 72, 8.0 at 36). */
+export const REFUSE_PAR_DIVISOR = 4.5;
+
+/** A figure to one decimal, as a scorecard prints a rating: 81.4, 9.4. */
+const tenth = (n: number) => (Math.round(Math.abs(n) * 10) / 10).toFixed(1);
+
+/**
+ * THE ONE RULE FOR A SET OF TEES' FIGURES (the Golf Pro's S5 ruling, 8 Dec 2026).
+ *
+ * Rule 6.1a adds Course Rating - Par to every player's strokes one for one, so a rating typed ten
+ * strokes wrong gives the whole field ten wrong strokes. The Rules print no range for a Course
+ * Rating; what they fix is that the rating and the par describe the SAME holes. So the rating is
+ * judged against the par beside it, scaled by that par, which works for nine, twelve and eighteen
+ * holes without guessing which:
+ *
+ * - d = Course Rating - Par, compared at full precision (never rounded first);
+ * - QUESTIONED when |d| > par / 9: real but rare (men's family tees near -10, women rated off the
+ *   back tees at +9 to +11), and it catches the slipped tens digit (71.3 typed 81.3);
+ * - REFUSED when |d| > par / 4.5, or the rating is 90 or more: no real tee is there, and what lands
+ *   there is a nine-hole rating against an eighteen-hole par (or the reverse), or a figure typed
+ *   into the wrong box. Exactly on either line is the milder answer.
+ *
+ * Slope runs 55 to 155 (Rules of Handicapping, Definitions). 0 and 0 together mean "not rated yet":
+ * the conversion reads it as play off the index. One of the pair without the other is refused.
+ *
+ * There used to be two validators that disagreed (an absolute 25-90 here, an absolute floor of 55
+ * in `saveTee`'s `teeProblem`, which refused every nine-hole and par-3 rating). The floors are gone:
+ * the difference rule replaces them. Wiring `saveTee`, the directory import and VenuePrompt's
+ * question to this is the follow-up once their files are free.
+ */
+export function teeCheck(tee: TeeFigures): TeeCheck {
+  const refusals: string[] = [];
+  const questions: string[] = [];
+  const refusalReasons: TeeReason[] = [];
+  const questionReasons: TeeReason[] = [];
+  const refuse = (reason: TeeReason, words: string) => {
+    refusalReasons.push(reason);
+    refusals.push(words);
+  };
+
+  if (!tee.name.trim()) refuse("name", "Give the tees the name printed on the card — Blue, White, Red.");
+
+  const parOk = Number.isFinite(tee.par) && tee.par >= 27 && tee.par <= 80;
+  if (!parOk) refuse("par", "Par for these tees looks wrong.");
+
+  const rating = tee.courseRating;
+  const slope = tee.slopeRating;
+  const notRated = rating === 0 && slope === 0;
+  if (!notRated) {
+    if (slope !== 0 && !(slope >= MIN_SLOPE && slope <= MAX_SLOPE)) {
+      refuse(
+        "slope-range",
+        `Slope Rating is between ${MIN_SLOPE} and ${MAX_SLOPE} (113 is standard). Leave it at 0 if you don't have it yet.`,
+      );
+    }
+    if (rating !== 0 && slope === 0) {
+      refuse("rating-without-slope", "A Course Rating without a Slope Rating can't be used. Enter both, or neither.");
+    } else if (rating === 0 && slope !== 0) {
+      refuse("slope-without-rating", "A Slope Rating without a Course Rating can't be used. Enter both, or neither.");
+    } else if (parOk) {
+      const verdict = ratingAgainstPar(rating, tee.par);
+      if (verdict) {
+        if (verdict.reason === "rating-unusual") {
+          questionReasons.push(verdict.reason);
+          questions.push(verdict.words);
+        } else {
+          refuse(verdict.reason, verdict.words);
+        }
+      }
+    }
   }
-  if (!(tee.courseRating > 25 && tee.courseRating < 90)) {
-    problems.push("Course rating is the strokes a scratch golfer is expected to take, e.g. 71.5.");
+  return { refusals, questions, reasons: [...refusalReasons, ...questionReasons] };
+}
+
+/** A rating against the par of the same tees: nothing to say, a question, or a refusal (see `teeCheck`). */
+function ratingAgainstPar(rating: number, par: number): { reason: TeeReason; words: string } | null {
+  if (!Number.isFinite(rating)) {
+    return { reason: "rating-impossible", words: "Course Rating: type the figure from the scorecard for these tees, like 71.3." };
   }
-  if (!(tee.par >= 27 && tee.par <= 80)) problems.push("Par for these tees looks wrong.");
-  return problems;
+  const cr = tenth(rating);
+  const d = rating - par;
+  const refused = Math.abs(d) > par / REFUSE_PAR_DIVISOR || rating >= MAX_COURSE_RATING || rating < 0;
+  if (refused) {
+    // Words by WHICH mistake it looks like: a nine against an eighteen, the reverse, or neither.
+    if (Math.abs(rating - par / 2) <= par / QUESTION_PAR_DIVISOR) {
+      return {
+        reason: "nine-against-eighteen",
+        words: `A Course Rating of ${cr} looks like a nine-hole rating, and par ${par} is for eighteen holes. Type both for the same holes.`,
+      };
+    }
+    if (Math.abs(rating - 2 * par) <= (2 * par) / QUESTION_PAR_DIVISOR) {
+      return {
+        reason: "eighteen-against-nine",
+        words: `A Course Rating of ${cr} looks like an eighteen-hole rating, and par ${par} is for nine holes. Type both for the same holes.`,
+      };
+    }
+    return {
+      reason: "rating-impossible",
+      words: `A Course Rating of ${cr} and par ${par} can't both be right for one set of tees. Check both on the scorecard.`,
+    };
+  }
+  if (Math.abs(d) > par / QUESTION_PAR_DIVISOR) {
+    const within = Math.round(par / QUESTION_PAR_DIVISOR);
+    return {
+      reason: "rating-unusual",
+      words: `Check these two figures. A Course Rating of ${cr} is ${tenth(d)} strokes ${d > 0 ? "over" : "under"} par ${par}. Most tees are within ${within}. Look at the scorecard for these tees.`,
+    };
+  }
+  return null;
+}
+
+/**
+ * What stops a tee being saved, in the words the person entering it needs: `teeCheck`'s refusals.
+ * A QUESTION is not here — it is saved after a yes, and a caller that cannot ask it yet saves it.
+ */
+export function teeProblems(tee: TeeFigures): string[] {
+  return teeCheck(tee).refusals;
 }
 
 /**
