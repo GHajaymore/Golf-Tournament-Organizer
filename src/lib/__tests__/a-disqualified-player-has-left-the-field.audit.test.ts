@@ -106,7 +106,7 @@ describe("a side whose partner has been disqualified", () => {
 
   it("is reported to the committee, by name and by what happened", async () => {
     const disqualified = await tournament("disqualified");
-    const problems = teamProblems([disqualified.side], "Foursomes").map((p) => p.problem);
+    const problems = teamProblems([disqualified.side], "Foursomes", 1).map((p) => p.problem);
     expect(problems.join(" | ")).toMatch(/high has been disqualified/);
     expect(problems.join(" | "), "a pair reduced to one still read as a complete pair").toMatch(/1 of 2 players/);
   });

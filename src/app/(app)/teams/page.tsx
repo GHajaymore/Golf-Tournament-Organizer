@@ -166,7 +166,12 @@ export default async function TeamsPage({
           maxCountBest: range.max,
         }}
         teams={teams}
-        problems={teamProblems(teams, active.format)}
+        problems={teamProblems(
+          teams,
+          active.format,
+          // One ball a side (a scramble, foursomes) counts its one score, whatever count was stored before.
+          format.engine === "team-aggregate" ? effectiveCountBest(active.format, active.countBest) : 1,
+        )}
         unassigned={unassigned}
         matchCount={matchCount}
         drawsMatches={generatesPairings(active.type)}

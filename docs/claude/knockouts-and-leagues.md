@@ -158,6 +158,17 @@ left them out. All three now ask `sideHandicapFromPartners` (teams.ts), which
 requires `withdrawn` of every partner; a sweep refuses a fourth pricer
 (`a-withdrawn-partner-is-not-in-the-stored-match.test.ts`).
 
+**A PARTNER WHO HAS LEFT THE FIELD IS NOT WAITED ON** (FA1d, 2026-12-08). After FA1 a side
+short of its counting scores has no score for the hole, and a BLANK is a score still to come — so a
+withdrawn partner's blank card held every hole open counting two, the match never ended and the
+bracket stood still. `MatchBall.leftTheField` (set by `recomputeTeamMatch` and `leagueSideBalls`
+from `hasLeftTheField`) makes their blank an absence: holes they returned before leaving stand,
+then the side is represented by the partners left (Rule 23.4) and must still return the
+committee's count between them, or it has no score (never a shorter sum); nobody left concedes the
+hole. `teamProblems(teams, format, countBest)` — the count is REQUIRED — says when a side's players
+left are fewer than the count. Cells: the matrix's "a partner who has left the field, in a match";
+real rows: `a-withdrawn-partner-is-not-waited-on.audit.test.ts`.
+
 **AN AWAY WEEK'S HALVED MATCH IS DECIDED ON THE AWAY CARD** (J26, 2026-11-06). A
 committee that settles a halve on "the toughest N holes" ranks holes by stroke
 index, and the index is the PLAYED course's. The standings, the week view, the

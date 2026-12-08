@@ -388,7 +388,13 @@ export async function recomputeTeamMatch(
      * league table priced the same side off `partnersWhoPlay`: a scramble of
      * three with one partner withdrawn was a three (30/20/10) in the stored
      * match and a two (35/15) on the screen beside it (2026-11-04).
+     *
+     * And WHO HAS LEFT, on every ball (FA1d): a withdrawn or disqualified
+     * partner's blank is not a score still to come, so the side plays on with
+     * the partners who remain (`MatchBall.leftTheField`). A shared card has
+     * left only when every partner has.
      */
+    const gone = members.length > 0 && members.every((m) => hasLeftTheField(m.player.status));
     if (format.ball === "single") {
       const one = cards.find((c) => c.playerId === "");
       const hcp = sideHandicapFromPartners(
@@ -399,14 +405,14 @@ export async function recomputeTeamMatch(
           allowanceWeights: stage?.allowanceWeights,
         },
       );
-      return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: hcp, pickedUp: picks(one?.pickedUp) }];
+      return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: hcp, pickedUp: picks(one?.pickedUp), leftTheField: gone }];
     }
     // A two-ball round the committee entered as one card for the side: that
     // card is the side's gross (the choice exists only on gross), so it plays
     // off nothing — as the board reads it.
     if (oneCardPerSide(formatName, stage?.scoreInput, stage?.scoringBasis)) {
       const one = cards.find((c) => c.playerId === "");
-      return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: 0, pickedUp: picks(one?.pickedUp) }];
+      return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: 0, pickedUp: picks(one?.pickedUp), leftTheField: gone }];
     }
     return members.map((m) => {
       const card = cards.find((c) => c.playerId === m.playerId);
@@ -418,6 +424,7 @@ export async function recomputeTeamMatch(
           parStrokes: teamHcp.parStrokes(m.player.id),
         }),
         pickedUp: picks(card?.pickedUp),
+        leftTheField: hasLeftTheField(m.player.status),
       };
     });
   };

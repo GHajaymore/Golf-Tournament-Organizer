@@ -481,6 +481,17 @@ export interface MatchBall {
    * recorded one.
    */
   pickedUp?: boolean[];
+  /**
+   * This ball's player has LEFT THE FIELD — withdrawn or disqualified
+   * (`hasLeftTheField`) — so a blank on their card is not a score still to come.
+   * On a hole where they returned nothing (no score, no pick-up) they are not
+   * playing it, and the side is represented by the partners who are (Rule
+   * 23.4). A hole they DID return before leaving keeps their score: a hole
+   * already played stands (Rule 3.2). For a shared ball or one card for the
+   * side, set when every partner has left. Absent on every ball whose player
+   * is still in the field. FA1d, 2026-12-08.
+   */
+  leftTheField?: boolean;
 }
 
 /**
@@ -560,6 +571,18 @@ export function matchHolesOffTheLow(
    * - `pending`: it still could, but a score it needs is BLANK. A blank is a
    *   score not entered yet, not a pick-up (`pickedUp` is kept beside the
    *   strokes for exactly this), so a live board awards nothing on it.
+   *
+   * WHO IS ON THE SIDE FOR THE HOLE (FA1d, 2026-12-08). A partner who has left
+   * the field (`leftTheField`) and returned nothing on the hole is not playing
+   * it: the side is represented by the partners who are (Rule 23.4), so their
+   * blank is not a score the side waits for — it was, and a side counting two
+   * with a partner withdrawn waited on every hole, so the match could never
+   * end and its bracket stood still. The count is NOT lowered with them: the
+   * partners still playing must return the committee's count between them, or
+   * the side has no score for the hole (a lone net 5 against a 4+4 is no
+   * comparison, and summing fewer is the FA1 fault). Counting one, as Four-Ball
+   * is played, one partner is all a side needs. A side with NOBODY left on the
+   * hole has conceded it, as a side whose every ball picked up has (3.2b(1)).
    */
   type SideOnHole = { kind: "score" } | { kind: "none"; conceded: boolean } | { kind: "pending" };
   const holeIn = (b: MatchBall, h: number): boolean => {
@@ -567,9 +590,15 @@ export function matchHolesOffTheLow(
     const gross = b.strokes[h];
     return gross != null && Number.isFinite(gross);
   };
-  const sideOnHole = (side: MatchBall[], h: number): SideOnHole => {
+  // Left the field and returned nothing here: not playing this hole.
+  const absent = (b: MatchBall, h: number): boolean =>
+    b.leftTheField === true && b.pickedUp?.[h] !== true && !holeIn(b, h);
+  const sideOnHole = (drawn: MatchBall[], h: number): SideOnHole => {
     // Nobody drawn on the side: nothing has been played, so nothing is decided.
-    if (side.length === 0) return { kind: "pending" };
+    if (drawn.length === 0) return { kind: "pending" };
+    const side = drawn.filter((b) => !absent(b, h));
+    // Everybody drawn has left the field: nobody plays the hole for the side.
+    if (side.length === 0) return { kind: "none", conceded: true };
     const out = side.filter((b) => b.pickedUp?.[h] === true).length;
     if (side.length - out < required) return { kind: "none", conceded: out === side.length };
     if (side.filter((b) => holeIn(b, h)).length < required) return { kind: "pending" };
