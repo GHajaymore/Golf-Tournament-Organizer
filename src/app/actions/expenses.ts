@@ -17,7 +17,7 @@ import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 import { moneyFor } from "@/lib/services/expenses";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
-import { isStakeHolder, STAKE_HOLDER_ID, STAKE_HOLDER_NAME } from "@/lib/domain/held-stakes";
+import { isStakeHolder, potMayPay, STAKE_HOLDER_ID, STAKE_HOLDER_NAME } from "@/lib/domain/held-stakes";
 import { mayMarkPaid } from "@/lib/domain/who-pays-whom";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
@@ -555,6 +555,8 @@ export async function recordSettlement(
   if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_EXPENSE_CENTS) {
     return { ok: false, error: "Enter what actually changed hands." };
   }
+  // A public endpoint: the ids are whatever the caller sent (Security L1), refused in words rather than a thrown query.
+  if (typeof fromPlayerId !== "string" || typeof toPlayerId !== "string") return { ok: false, error: "Enter what actually changed hands." };
   if (fromPlayerId === toPlayerId) return { ok: false, error: "That's the same player." };
 
   /**
@@ -645,6 +647,16 @@ export async function recordSettlement(
   const standing = view.transfers.find(
     (t) => t.fromPlayerId === fromPlayerId && t.toPlayerId === toPlayerId,
   );
+
+  /**
+   * THE POT PAYS ONLY WHAT THE LIST SAYS IT OWES (F-g, Security F1). Staff or the payee could record the pot paying any
+   * amount to anybody, even in an event holding no stake: a pot appeared from nowhere, or became a creditor whose line
+   * ("Bea pays the pot") can never be marked paid. Asked of `potMayPay` against the ledger's own list, for everybody,
+   * after the double-tap check above so a second press of a line just recorded still answers ok.
+   */
+  if (isStakeHolder(fromPlayerId) && !potMayPay(view.transfers, toPlayerId, amount)) {
+    return { ok: false, error: "The pot has nothing to pay this player, or not that much." };
+  }
 
   await prisma.settlement.create({
     data: {

@@ -5254,7 +5254,7 @@ describe("matrix: who pays whom, the handovers settle the standing and each view
   }
 });
 
-import { partyKindOf, peopleAndPot } from "@/lib/domain/held-stakes";
+import { partyKindOf, peopleAndPot, potMayPay } from "@/lib/domain/held-stakes";
 
 describe("matrix: the pot is a party to the handovers and never a person (F-g)", () => {
   /**
@@ -5369,6 +5369,12 @@ describe("matrix: the pot is a party to the handovers and never a person (F-g)",
           for (const t of lines) {
             expect(t.fromKind, `${t.fromPlayerId} pays ${t.toPlayerId}`).toBe(t.fromPlayerId === TIN ? "pot" : "player");
             expect(t.toKind, `${t.fromPlayerId} pays ${t.toPlayerId}`).toBe("player");
+          }
+          // The pot may be recorded paying exactly its own line and no more, and nobody it owes nothing (Security F1).
+          for (const id of ids) {
+            const owed = lines.filter((t) => t.fromPlayerId === TIN && t.toPlayerId === id).reduce((a, t) => a + t.cents, 0);
+            expect(potMayPay(lines, id, owed), `the pot paying ${id} its line`).toBe(owed > 0);
+            expect(potMayPay(lines, id, owed + 1), `the pot paying ${id} more than its line`).toBe(false);
           }
           // 5. The people are exactly the field: the pot is never one of them.
           expect(people.map((p) => p.playerId).sort(), "the people are not the field").toEqual([...ids].sort());

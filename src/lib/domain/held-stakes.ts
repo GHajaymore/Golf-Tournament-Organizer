@@ -67,6 +67,21 @@ export function partyKindOf(id: string): PartyKind {
   return isStakeHolder(id) ? "pot" : "player";
 }
 
+/**
+ * MAY THE POT BE RECORDED AS PAYING THIS PLAYER THIS MUCH (F-g, Security F1, 8 Dec 2026)? Only when the list as it stands
+ * holds a line from the pot to that player, and never more than that line. Otherwise a record of the pot paying somebody
+ * it owes nothing would make a pot appear where no stake is held, or turn the pot into a creditor ("Bea pays the pot"), a
+ * line nobody can ever mark paid. `lines` is the ledger's own netting (`moneyFor(...).transfers`), never the caller's.
+ */
+export function potMayPay(
+  lines: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>,
+  toPlayerId: string,
+  cents: number,
+): boolean {
+  const line = lines.find((t) => partyKindOf(t.fromPlayerId) === "pot" && t.toPlayerId === toPlayerId);
+  return line !== undefined && cents > 0 && cents <= line.cents;
+}
+
 export function peopleAndPot<N extends { playerId: string; netCents: number }>(
   nets: readonly N[],
 ): { people: N[]; potToPayOutCents: number | null } {

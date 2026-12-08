@@ -261,4 +261,38 @@ describe("who may record a payment that names the pot (S1)", () => {
       await prisma.settlement.deleteMany({ where: { eventId } });
     }
   });
+
+  /**
+   * THE POT PAYS ONLY WHAT THE LIST SAYS IT OWES (Security F1). By hand: the tin holds three $10 stakes and owes Ann the
+   * whole $30 (3000), and nobody else anything. So "the pot paid Ann $30" is the line; $30.01 is more than the pot owes
+   * her; "the pot paid Bea" is a line that does not exist; and with every tick taken back the event holds no stake at all,
+   * so the pot owes nobody. Each case for Ann (the payee) and for staff alike.
+   */
+  for (const who of ["ann", "organizer"] as const) {
+    it(`${who}: refuses the pot paying where no stake is held, paying more than its line, or paying somebody it owes nothing`, async () => {
+      await prisma.settlement.deleteMany({ where: { eventId } });
+      try {
+        await signIn(who);
+        expect((await recordSettlement(STAKE_HOLDER_ID, id.ann, 3001)).ok, "the pot paid Ann more than it owes her").toBe(false);
+        if (who === "organizer") {
+          expect((await recordSettlement(STAKE_HOLDER_ID, id.bea, 500)).ok, "the pot paid Bea, whom it owes nothing").toBe(false);
+        }
+        await prisma.skinsEntry.updateMany({ where: { pot: { eventId } }, data: { confirmed: false } });
+        try {
+          expect((await moneyFor(eventId, email("ann"))).pot, "setup: with no tick the event still holds a stake").toBeNull();
+          expect((await recordSettlement(STAKE_HOLDER_ID, id.ann, 1000)).ok, "a pot was made where no stake is held").toBe(false);
+        } finally {
+          await prisma.skinsEntry.updateMany({ where: { pot: { eventId } }, data: { confirmed: true } });
+        }
+        expect(await rows(), "a refused payment from the pot was written").toBe(0);
+        // CONTROL: exactly the line is recorded, and leaves Ann square.
+        const exact = await recordSettlement(STAKE_HOLDER_ID, id.ann, 3000);
+        expect(exact.ok, `the pot's own line was refused: ${exact.error ?? ""}`).toBe(true);
+        expect(await rows()).toBe(1);
+        expect((await moneyFor(eventId, email("ann"))).netCents).toBe(0);
+      } finally {
+        await prisma.settlement.deleteMany({ where: { eventId } });
+      }
+    });
+  }
 });
