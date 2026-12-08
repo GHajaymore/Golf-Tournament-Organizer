@@ -116,9 +116,18 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
     // nobody having played is not a standing, and neither is one built on a
     // card that stopped short. Seeding a play-off off a rank of 0 would put
     // the unranked at the top of the list.
-    standingIds: state.isStroke
-      ? state.strokeStandings.filter((s) => s.ranked).map((s) => s.player.id)
-      : state.overall.filter((r) => r.stats.played > 0).map((r) => r.player.id),
+    //
+    // Each with the PLACE the board prints (`rank`: 1, 2, 2, 4), never a
+    // position in this list and never a second ranking of our own: two players
+    // the event's tie rule left level share a place, and the domain refuses to
+    // seat one of them by list order (FC2).
+    standing: state.isStroke
+      ? state.strokeStandings
+          .filter((s) => s.ranked)
+          .map((s) => ({ id: s.player.id, name: s.player.name, place: s.rank }))
+      : state.overall
+          .filter((r) => r.stats.played > 0)
+          .map((r) => ({ id: r.player.id, name: r.player.name, place: r.rank })),
     // A result held in dispute decides no round (`onBoard`): it holds the
     // round open, as an unfinished match does, until the Committee rules.
     winnerOfStage: winnerOfStageFrom(matches.map(onBoard)),

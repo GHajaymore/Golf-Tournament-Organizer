@@ -27,6 +27,8 @@
  * longer support.
  */
 
+import { ordinal } from "./figure-working";
+
 export type SingleMatchRule =
   | { kind: "seeds"; a: number; b: number }
   | { kind: "stage-winners"; a: string; b: string }
@@ -118,12 +120,26 @@ export function cloneSingleMatchRule(
   return "";
 }
 
+/** One player in the standings a seed rule reads, with the place the board prints. */
+export interface SeededPlayer {
+  id: string;
+  /** For the sentence that names players level on a place. */
+  name: string;
+  /**
+   * The PLACE the board prints for this player — 1, 2, 2, 4: players nothing
+   * separated (the event's tie rule, countback included, could not) share it.
+   * Never a list position: see `seatHolders`.
+   */
+  place: number;
+}
+
 export interface SingleMatchContext {
   /**
-   * The standings, best first, as player ids — only players who have actually
-   * posted something. A seed rule reads positions off this.
+   * The standings — only players who have actually posted something — each
+   * with the place the board prints. A seed rule reads PLACES off this, never
+   * the order of the list.
    */
-  standingIds: string[];
+  standing: readonly SeededPlayer[];
   /** The winner of a given stage, or null when it has not produced one. */
   winnerOfStage: (stageId: string) => string | null;
   /** Everyone eligible to be in the match. */
@@ -167,13 +183,46 @@ export function resolveSingleMatch(
 
   if (rule.kind === "seeds") {
     const needed = Math.max(rule.a, rule.b);
-    if (ctx.standingIds.length < needed) {
+    const placed = ctx.standing.filter((s) => Number.isInteger(s.place) && s.place >= 1);
+    if (placed.length < needed) {
       return none(
-        `Waiting on the standings — this round is ${rule.a === 1 && rule.b === 2 ? "first against second" : `seed ${rule.a} against seed ${rule.b}`}, and only ${ctx.standingIds.length} ${ctx.standingIds.length === 1 ? "player has" : "players have"} a score so far.`,
+        `Waiting on the standings — this round is ${rule.a === 1 && rule.b === 2 ? "first against second" : `seed ${rule.a} against seed ${rule.b}`}, and only ${placed.length} ${placed.length === 1 ? "player has" : "players have"} a score so far.`,
       );
     }
-    const a = ctx.standingIds[rule.a - 1];
-    const b = ctx.standingIds[rule.b - 1];
+    const seats = [rule.a, rule.b];
+    const holdersA = seatHolders(placed, rule.a);
+    const holdersB = seatHolders(placed, rule.b);
+    // Nobody on a seat, or places that are not the board's 1, 2, 2, 4 (two
+    // places claiming one seat): not a standing a final can be drawn from.
+    const onePlace = (group: readonly SeededPlayer[]) => group.length > 0 && group.every((s) => s.place === group[0].place);
+    if (!onePlace(holdersA) || !onePlace(holdersB)) return none("The standings can't fill both places yet.");
+
+    /**
+     * A TIE AT THE LINE IS THE COMMITTEE'S, NEVER THE LIST'S.
+     *
+     * This read `standingIds[rule.a - 1]` — a list POSITION. With Bea and Cat
+     * level on 2nd and nothing separating them, whichever the list happened to
+     * hold second (entry order, a handicap, a name) played the final, and the
+     * round looked properly drawn. A shared place is settled by the
+     * Committee's published tie rule — which is already in the place the board
+     * prints, so a countback that split them gives 2 and 3 here — or by a
+     * play-off, or by the committee naming the two (Committee Procedures 5A).
+     *
+     * A seat is filled only when everyone sharing its place sits inside the
+     * two seats. That is either one player alone on the place, or two players
+     * sharing a place that spans exactly the two seats (1st shared by two,
+     * first against second): who is A and who is B changes nothing.
+     */
+    const insideTheSeats = (group: readonly SeededPlayer[]) =>
+      seatsOf(placed, group[0].place).every((k) => seats.includes(k));
+    const undecided = [holdersA, holdersB].filter((group) => !insideTheSeats(group));
+    if (undecided.length > 0) {
+      // One sentence per shared place; both seats inside one shared place is one place.
+      const places = undecided.filter((g, i) => i === 0 || g[0].place !== undecided[0][0].place);
+      return none(tieAtTheLine(places));
+    }
+    // Every holder is alone on a place, or the two share the one place both seats are.
+    const [a, b] = holdersA.length === 2 ? [holdersA[0].id, holdersA[1].id] : [holdersA[0].id, holdersB[0].id];
     if (!a || !b || a === b) return none("The standings can't fill both places yet.");
     return { pairing: { playerAId: a, playerBId: b }, problem: "" };
   }
@@ -196,6 +245,33 @@ export function resolveSingleMatch(
     return none("One of the players chosen for this round is no longer in the field.");
   }
   return { pairing: { playerAId: rule.a, playerBId: rule.b }, problem: "" };
+}
+
+/**
+ * The seats a place covers: a place shared by three from 2nd covers seats 2, 3
+ * and 4, because the next player is 5th. Counted from the places, so the order
+ * the list holds level players in decides nothing.
+ */
+function seatsOf(standing: readonly SeededPlayer[], place: number): number[] {
+  const sharing = standing.filter((s) => s.place === place).length;
+  return Array.from({ length: sharing }, (_, i) => place + i);
+}
+
+/** Everyone whose place covers seat `seat` — one player, or everyone sharing it. */
+function seatHolders(standing: readonly SeededPlayer[], seat: number): SeededPlayer[] {
+  return standing.filter((s) => seatsOf(standing, s.place).includes(seat));
+}
+
+/** "Bea and Cat", "Ann, Bea and Cat" — in name order, so no entry order shows through. */
+function namesOf(group: readonly SeededPlayer[]): string {
+  const names = group.map((s) => s.name).sort((x, y) => x.localeCompare(y));
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** Why a seeded round waits: who is level, on which place, and whose decision it is. */
+function tieAtTheLine(places: readonly (readonly SeededPlayer[])[]): string {
+  const level = places.map((g) => `${namesOf(g)} share ${ordinal(g[0].place)} place`).join(", and ");
+  return `${level}, and nothing on the board separates them. Who plays is the committee's to settle — by a tie rule, a play-off, or by picking the two under “Two players I pick”.`;
 }
 
 /** How the rule reads on screen, for the round header and the rules sheet. */
