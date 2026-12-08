@@ -824,3 +824,150 @@ describe("who is offered the undo", () => {
     expect((await removeSettlement(settlementId)).ok, "and allowed for Ann").toBe(true);
   });
 });
+
+/**
+ * A BILL SPLIT BY PERCENTAGES IS STORED AS TYPED (QA finding F5, 2026-12-07).
+ *
+ * The form rounded each percentage to a whole one and the action rounded and
+ * clamped the weights again, so 50.4 / 49.6 was stored as weights 50 / 50 and
+ * paid as $50.00 / $50.00. Now a percent line arrives as basis points
+ * (`splitBy: "percent"`), is stored as them, must come to exactly 100%, and a
+ * shares line that is not whole numbers up to 99 is refused rather than rounded.
+ * Driven through the real action and read back through the real service.
+ */
+describe("a split by percentages", () => {
+  const stored = async (description: string) => {
+    const row = await prisma.expense.findFirst({
+      where: { eventId, description },
+      select: { shares: { select: { playerId: true, weight: true } } },
+    });
+    return new Map((row?.shares ?? []).map((s) => [s.playerId, s.weight]));
+  };
+  const cents = async (description: string) => {
+    const view = await moneyFor(eventId, at("dave"));
+    const row = view.expenses.find((e) => e.description === description);
+    return { row, standing: view.standing };
+  };
+
+  it("stores 50.4 / 49.6 as typed and pays $100.01 as 50.41 / 49.60", async () => {
+    await signIn("dave");
+    const res = await addExpense({
+      description: "ZZ pct corporate day",
+      amountCents: 10_001,
+      paidBy: player.dave,
+      splitBy: "percent",
+      shares: [
+        { playerId: player.dave, weight: 5040 },
+        { playerId: player.ann, weight: 4960 },
+      ],
+    });
+    expect(res.ok, res.error ?? "").toBe(true);
+
+    const weights = await stored("ZZ pct corporate day");
+    expect(weights.get(player.dave), "the 50.4% as typed").toBe(5040);
+    expect(weights.get(player.ann), "the 49.6% as typed").toBe(4960);
+
+    // 100.01 x .504 = 50.40504, x .496 = 49.60496; the odd cent to the larger remainder.
+    const { row, standing } = await cents("ZZ pct corporate day");
+    expect(row!.shares.find((s) => s.playerId === player.dave)?.cents).toBe(5041);
+    expect(row!.shares.find((s) => s.playerId === player.ann)?.cents).toBe(4960);
+    expect(standing.reduce((a, s) => a + s.netCents, 0)).toBe(0);
+  });
+
+  it("stores 33.3 / 33.3 / 33.4 as typed and pays $10.01 as 3.33 / 3.33 / 3.35", async () => {
+    await signIn("dave");
+    const res = await addExpense({
+      description: "ZZ pct thirds",
+      amountCents: 1_001,
+      paidBy: player.dave,
+      splitBy: "percent",
+      shares: [
+        { playerId: player.dave, weight: 3330 },
+        { playerId: player.ann, weight: 3330 },
+        { playerId: player.rob, weight: 3340 },
+      ],
+    });
+    expect(res.ok, res.error ?? "").toBe(true);
+    expect([...(await stored("ZZ pct thirds")).values()].sort()).toEqual([3330, 3330, 3340]);
+    // 10.01 x .333 = 3.33333 twice, x .334 = 3.34334: 3.33 + 3.33 + 3.34 = 10.00, the cent to the .334.
+    const { row } = await cents("ZZ pct thirds");
+    expect(row!.shares.find((s) => s.playerId === player.rob)?.cents).toBe(335);
+    expect(row!.shares.find((s) => s.playerId === player.ann)?.cents).toBe(333);
+    expect(row!.shares.find((s) => s.playerId === player.dave)?.cents).toBe(333);
+  });
+
+  it("keeps the percentages through an edit", async () => {
+    await signIn("dave");
+    const view = await moneyFor(eventId, at("dave"));
+    const id = view.expenses.find((e) => e.description === "ZZ pct thirds")!.id;
+    const res = await updateExpense(id, {
+      description: "ZZ pct thirds",
+      amountCents: 1_001,
+      paidBy: player.dave,
+      splitBy: "percent",
+      shares: [
+        { playerId: player.dave, weight: 1250 },
+        { playerId: player.ann, weight: 1250 },
+        { playerId: player.rob, weight: 7500 },
+      ],
+    });
+    expect(res.ok, res.error ?? "").toBe(true);
+    const weights = await stored("ZZ pct thirds");
+    expect(weights.get(player.rob)).toBe(7500);
+    expect(weights.get(player.dave)).toBe(1250);
+  });
+
+  it("THE DEFECT: refuses a line that the old rounding would have called 100%", async () => {
+    // 50 + 49.6 = 99.6. Rounded, 50 + 50 = 100 was accepted and stored as an even split.
+    await signIn("dave");
+    const res = await addExpense({
+      description: "ZZ pct short",
+      amountCents: 10_000,
+      paidBy: player.dave,
+      splitBy: "percent",
+      shares: [
+        { playerId: player.dave, weight: 5000 },
+        { playerId: player.ann, weight: 4960 },
+      ],
+    });
+    expect(res.ok).toBe(false);
+    expect(res.error).toBe("0.4% still to allocate — the percentages come to 99.6%.");
+    expect(await prisma.expense.count({ where: { eventId, description: "ZZ pct short" } })).toBe(0);
+  });
+
+  it("refuses a figure no percent box could have sent, rather than rounding it", async () => {
+    await signIn("dave");
+    const res = await addExpense({
+      description: "ZZ pct hand-made",
+      amountCents: 10_000,
+      paidBy: player.dave,
+      splitBy: "percent",
+      shares: [
+        { playerId: player.dave, weight: 5040.5 },
+        { playerId: player.ann, weight: 4959.5 },
+      ],
+    });
+    expect(res.ok).toBe(false);
+    expect(res.error).toBe("Each percentage is from 0 to 100, with at most 2 decimal places.");
+    expect(await prisma.expense.count({ where: { eventId, description: "ZZ pct hand-made" } })).toBe(0);
+  });
+
+  it("refuses shares that are not whole numbers up to 99, rather than rounding or clamping them", async () => {
+    await signIn("dave");
+    for (const [weight, what] of [[1.5, "a half share"], [120, "more than 99"], [-1, "below nought"]] as const) {
+      const description = `ZZ shares ${what}`;
+      const res = await addExpense({
+        description,
+        amountCents: 10_000,
+        paidBy: player.dave,
+        shares: [
+          { playerId: player.dave, weight },
+          { playerId: player.ann, weight: 1 },
+        ],
+      });
+      expect(res.ok, what).toBe(false);
+      expect(res.error, what).toBe("Shares are whole numbers from 0 to 99. For a split like 50.4%, choose By percent.");
+      expect(await prisma.expense.count({ where: { eventId, description } }), what).toBe(0);
+    }
+  });
+});
