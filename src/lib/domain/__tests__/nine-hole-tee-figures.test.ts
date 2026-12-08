@@ -14,6 +14,7 @@
 import { describe, expect, it } from "vitest";
 import { courseHandicapExact, indexForHoles, nineHoleTee, ratingIsForNine, wholeStrokes } from "../handicap";
 import { scoredCardPar, teeCard } from "../tee-par";
+import { importedTee } from "../../../../scripts/imported-tee";
 
 /** A nine-hole course's published figures for one set of tees (Rule 6.1b's "nine-hole Course Rating and par"). */
 const NINE = { courseRating: 36.3, slopeRating: 113, par: 36 };
@@ -67,6 +68,35 @@ describe("nineHoleTee on a tee already holding nine-hole figures", () => {
     expect(ratingIsForNine(54.0, 72)).toBe(false);
     expect(ratingIsForNine(26.1, 27)).toBe(true);
     expect(ratingIsForNine(50.2, 54)).toBe(false);
+  });
+
+  it("the directory import judges a nine-hole card's rating on the same basis (one answer, `parOfRatingsHoles`)", () => {
+    // A nine-hole course's own 36.3 / 113 / 36 on its par-36 card: judged against 36, fits, saved as published.
+    // Before: judged against the doubled 72, refused as nine-against-eighteen and saved 0/0.
+    expect(importedTee({ name: "zz-Nine", ...NINE }, { pars: nineHoleCard })).toEqual({
+      kind: "fits",
+      save: NINE,
+      judgedPar: 36,
+      flag: null,
+      reasons: [],
+    });
+    // The same nine stored doubled (72.6 / par 72): judged against 72, fits.
+    expect(importedTee({ name: "zz-Nine", courseRating: 72.6, slopeRating: 113, par: 72 }, { pars: nineHoleCard })).toMatchObject({
+      kind: "fits",
+      judgedPar: 72,
+    });
+    // A par-3 nine's 26.1 on its par-27 card: against 27, fits.
+    expect(importedTee({ name: "zz-Short", courseRating: 26.1, slopeRating: 88, par: 27 }, { pars: new Array(9).fill(3) })).toMatchObject({
+      kind: "fits",
+      judgedPar: 27,
+    });
+    // An EIGHTEEN-hole card still refuses a nine's rating against its par 72 (S5's nine-against-eighteen).
+    const card72 = [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4];
+    expect(importedTee({ name: "zz-Red", courseRating: 36.3, slopeRating: 113, par: 72 }, { pars: card72 })).toMatchObject({
+      kind: "refused",
+      judgedPar: 72,
+      reasons: ["nine-against-eighteen"],
+    });
   });
 
   it("an eighteen-hole rating beside a nine's par is halved, and the par stays the nine's (rating and par on one basis)", () => {

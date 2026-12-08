@@ -190,6 +190,17 @@ export function ratingIsForNine(courseRating: number, par: number): boolean {
 }
 
 /**
+ * THE PAR OF THE HOLES A COURSE RATING IS FOR: the nine's beside a nine-hole rating, the eighteen's
+ * beside an eighteen-hole one, whichever basis the par arrived on (a nine's 36, or a nine-hole card
+ * doubled to 72). The ONE answer to "which par does this rating go with": `nineHoleTee` prices from it
+ * and the directory import judges a nine-hole card's rating against it (`scripts/imported-tee.ts`).
+ */
+export function parOfRatingsHoles(courseRating: number, par: number): number {
+  const eighteen = eighteenHolePar(par);
+  return ratingIsForNine(courseRating, par) ? eighteen / 2 : eighteen;
+}
+
+/**
  * THESE TEES OVER NINE HOLES (Rules of Handicapping 6.1b).
  *
  * The nine-hole Course Handicap is (Index / 2) x (Slope / 113) + (nine-hole Course Rating - nine-hole
@@ -210,10 +221,12 @@ export function ratingIsForNine(courseRating: number, par: number): boolean {
  * eighteen-hole set are half of it.
  */
 export function nineHoleTee(tee: TeeRating): TeeRating {
+  const nine = ratingIsForNine(tee.courseRating, tee.par);
+  const par = parOfRatingsHoles(tee.courseRating, tee.par);
   return {
-    courseRating: ratingIsForNine(tee.courseRating, tee.par) ? tee.courseRating : tee.courseRating / 2,
+    courseRating: nine ? tee.courseRating : tee.courseRating / 2,
     slopeRating: tee.slopeRating,
-    par: eighteenHolePar(tee.par) / 2,
+    par: nine ? par : par / 2,
   };
 }
 
