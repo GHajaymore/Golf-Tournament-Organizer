@@ -177,6 +177,19 @@ test("five J", async ({ page, context, baseURL }, testInfo) => {
       if ((await save.count()) && (await becomesEnabled(save.first()))) await save.first().click();
       await page.waitForTimeout(2500);
     });
+    await test.step("the flights without their own set play the Whites", async () => {
+      // GP-2 interim (8 Dec 2026): launch refuses while anybody has no tees chosen, and the course now has two sets.
+      // The secretary names the tournament's set on Tournament details; the third flight's Red beats it below.
+      await open(page, "/event");
+      const played = page.locator("#default-tee").first();
+      await expect(played, "Tournament details offered no tees to choose").toBeEnabled({ timeout: 30_000 });
+      const white = await played.locator("option", { hasText: /^White/ }).first().getAttribute("value");
+      expect(white, "the course has no White set").toBeTruthy();
+      await played.selectOption(white!);
+      await page.getByRole("button", { name: "Save", exact: true }).first().click();
+      await expect(page.getByRole("button", { name: "Saved", exact: true }).first()).toBeVisible({ timeout: 30_000 });
+      note("tournament's tees: White");
+    });
     await test.step("three handicap divisions; the third off the Reds", async () => {
       await open(page, "/grouping");
       if ((await page.getByLabel(/^Tees for /).count()) === 0) {

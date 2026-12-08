@@ -32,6 +32,7 @@
  */
 
 import { launchCheck, type LaunchCheck, type UnratedTees } from "./launch-check";
+import type { TeesUnresolved } from "./phase-gate";
 
 /**
  * ONE ROUND, as the guide has to judge it.
@@ -194,6 +195,11 @@ export interface SetupFacts {
    * when absent; `tournament-facts.ts` builds it.
    */
   teesUnchosen?: boolean;
+  /**
+   * Players nobody has put on a set of tees (`teesUnresolvedFact`): launch is REFUSED while it holds
+   * (GP-2 interim). Optional, null when absent; `tournament-facts.ts` builds it.
+   */
+  teesUnresolved?: TeesUnresolved | null;
   /**
    * The bracket is the tournament's first round, so the whole field is drawn
    * and there is nothing for flights to decide. See the `grouping` step.
@@ -359,6 +365,11 @@ function roundOwesCourse(f: SetupFacts): boolean {
   return (f.missingCards ?? []).some((c) => !c.course);
 }
 
+/** The Details step owes tees: nobody chose them for the event (GP-2), or launch refuses for a player with none (GP-2 interim). */
+function teesOwed(f: SetupFacts): boolean {
+  return !!f.teesUnchosen || !!f.teesUnresolved;
+}
+
 /**
  * THE ONE RULE FOR "THE TEES WERE NEVER CHOSEN" (GP-2). True only where tees can be chosen (a fixed course that has some)
  * and nobody has: no event tees, no round tees, and a policy that does not choose per flight.
@@ -394,7 +405,7 @@ const STEPS: ReadonlyArray<{
         ? "It still needs a name."
         : !f.launched && roundOwesCourse(f)
           ? "Add the course it is played on."
-          : !f.launched && f.teesUnchosen
+          : !f.launched && teesOwed(f)
             ? "Choose the tees it is played from."
             : "Say where it is played, or what day.",
     /**
@@ -411,7 +422,7 @@ const STEPS: ReadonlyArray<{
      * neither is a name and nothing else, and there is nothing downstream that
      * can be decided about it.
      */
-    done: (f) => f.named && (f.dated || f.venued) && (f.launched || (!roundOwesCourse(f) && !f.teesUnchosen)),
+    done: (f) => f.named && (f.dated || f.venued) && (f.launched || (!roundOwesCourse(f) && !teesOwed(f))),
   },
   {
     key: "stages",
@@ -722,7 +733,7 @@ export function setupFlow(facts: SetupFacts, labelFor: (href: string) => string)
   const readyToLaunch = complete && !facts.launched;
   // The launch gate's verdict from these facts and these steps — see launch-check.ts.
   const launch = launchCheck(
-    { ...facts, playingRounds: facts.playingRounds ?? facts.rounds.length, missingCards: facts.missingCards ?? [], unratedTees: facts.unratedTees ?? null },
+    { ...facts, playingRounds: facts.playingRounds ?? facts.rounds.length, missingCards: facts.missingCards ?? [], unratedTees: facts.unratedTees ?? null, teesUnresolved: facts.teesUnresolved ?? null },
     steps,
     labelFor,
   );

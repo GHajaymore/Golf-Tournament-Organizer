@@ -426,6 +426,8 @@ export const FULL_ONLY = [
   "e2e/landing-legible.spec.ts",
   "e2e/landing-screens.spec.ts",
   "e2e/launch-reads-setup.spec.ts",
+  // GP-2 interim: Launch is refused in place while nobody has chosen the tees, with the way to Tournament details.
+  "e2e/launch-refuses-unchosen-tees.spec.ts",
   "e2e/league.spec.ts",
   // B03: the lifecycle stepper (behind ?stepper=1), the dashboard's button and the folded line agree at every step of a two-day medal.
   "e2e/lifecycle-stepper.spec.ts",

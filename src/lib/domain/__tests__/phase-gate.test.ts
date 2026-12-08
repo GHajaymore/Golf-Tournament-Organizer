@@ -4,7 +4,7 @@ import { readSource } from "../../__tests__/source";
 import { screenName } from "../../nav";
 
 /** Setup that refuses nothing: sides, a cup and draws all as they should be. */
-const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true } as const;
+const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true, teesUnresolved: null } as const;
 
 /**
  * GUIDE WITHIN A PHASE, GATE BETWEEN THEM.
