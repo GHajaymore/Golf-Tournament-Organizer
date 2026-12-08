@@ -21,6 +21,9 @@
  * Merging needs the server to say what it had, and that is a later change.
  */
 
+import { matchIsOverAfter } from "./match";
+import type { HoleResult } from "./types";
+
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
 
@@ -432,6 +435,62 @@ export function syncStatus(s: PendingState): SyncStatus {
   return { tone: "working", label: "Saving…", safeToLeave: false };
 }
 
+/**
+ * WAS IT THE SIGNAL, OR DID THE SERVER SAY NO? A send that failed with no signal is kept and tried again;
+ * one the server answered is a refusal, and retrying cannot help. The fetch behind a server action rejects
+ * with a `TypeError` when nothing came back, and a phone that knows it is offline says so.
+ */
+export function noSignal(err: unknown, online: boolean): boolean {
+  return err instanceof TypeError || !online;
+}
+
+/** One card a staff screen handed to its queue. `status` null: the queue has not yet been given this press. */
+export interface KeptCard {
+  /** Whose card, said before its status ("Zz Ann: …"); "" for the one card on screen. */
+  name: string;
+  status: SyncStatus | null;
+  /** The card on screen is the one handed over, and nothing refused it: only then may it read as saved. */
+  asHanded: boolean;
+}
+
+/** The line under a staff card: what it says, and whether anything is still only on this phone. */
+export interface KeptLine {
+  text: string;
+  /** Something has not reached the club: the page asks before it is left. */
+  unsent: boolean;
+  /** Waiting for signal, or refused: said in the warning colour, not as a passing "Saving…". */
+  onlyOnPhone: boolean;
+}
+
+/**
+ * WHERE THE CARDS A STAFF SCREEN HANDED OVER HAVE GOT TO, as one line (the stroke card and the match card).
+ *
+ * Every card is said by name while any of them is still open, so one card's "Saved." never stands for
+ * another's. The settled word is said only when every card has landed AND the screen still shows what was
+ * handed over — a card put back by a refusal, or typed over since, is not "Saved.".
+ */
+export function keptCardsLine(cards: readonly KeptCard[]): KeptLine {
+  const lines = cards.map((c) => ({
+    name: c.name,
+    // Not yet given this press: it has not landed, whatever the queue said about the last one.
+    status: c.status ?? ({ tone: "working", label: "Saving…", safeToLeave: false } as SyncStatus),
+    asHanded: c.asHanded,
+  }));
+  const open = lines.filter((l) => l.status.tone !== "idle");
+  const said = (l: (typeof lines)[number]) => (l.name ? `${l.name}: ${l.status.label}` : l.status.label);
+  const text =
+    open.length > 0
+      ? lines.map(said).join(" ")
+      : lines.length > 0 && lines.every((l) => l.asHanded)
+        ? SYNC_WORDS.staff.settled
+        : "";
+  return {
+    text,
+    unsent: open.length > 0,
+    onlyOnPhone: open.some((l) => l.status.tone === "queued" || l.status.tone === "warn"),
+  };
+}
+
 /** Should another attempt be made right now? */
 export function shouldRetry(s: {
   queued: boolean;
@@ -686,11 +745,17 @@ export function unanchoredMatchSave(storedStatus: string, stored: string, sent: 
  * A hole cleared on the phone and never sent (null against the server's result)
  * counts as the server's: it is the one loss this accepts, against a stale copy
  * wiping out a committee's correction.
+ *
+ * `settled` (8 Dec 2026): the club's copy is anything but an OPEN or IN-PLAY match (`matchIsSettledAtClub`). Then
+ * nothing kept on a phone may change it by itself, even holes the club does not have: a send would put the result
+ * back to pending, wipe its signatures and, outside a cup, clear the concession, with nobody pressing anything. It
+ * is "conflict" — the club's copy stays, and it is said (`RECOVERED_MATCH_SETTLED`).
  */
 export function recoveredMatchCard(
   recovered: ReadonlyArray<string | null>,
   drawn: ReadonlyArray<string | null>,
   holes: number,
+  settled = false,
 ): "drop" | "send" | "conflict" {
   let phoneHasMore = false;
   let wouldChangeServer = false;
@@ -702,7 +767,56 @@ export function recoveredMatchCard(
     if (there !== null) wouldChangeServer = true;
   }
   if (!phoneHasMore) return "drop";
-  return wouldChangeServer ? "conflict" : "send";
+  return wouldChangeServer || settled ? "conflict" : "send";
+}
+
+/**
+ * WHETHER THE CLUB'S COPY OF A MATCH IS PAST A PHONE'S REACH (QA gates #1554, 7–8 Dec 2026): anything but an OPEN or
+ * IN-PLAY match. A kept card is sent by itself only into a match still being played — "pending", no side conceded,
+ * and not yet decided on the club's card. Everything else is a state somebody PUT it in, and `saveMatchHoles` undoes
+ * every one of them on any write (pending again, signatures wiped, a concession cleared outside a cup):
+ *
+ *   confirmed / auto-confirmed   signed off, by a person or after 24 hours
+ *   disputed                     a side has said the result is wrong: the committee resolves that, not a phone
+ *   conceded                     `forfeitedBy` names a side
+ *   finished                     the club's card is decided (`matchIsOverAfter`, a closeout counts) and waits on approval
+ *   any other status             a state this rule was never told about — held, never overwritten
+ *
+ * Asked as an ALLOW-list ("pending" and not conceded and not over), so a status added later is held until somebody
+ * decides otherwise. The first cut listed the settled states instead and left "disputed" out: a kept card that only
+ * added holes was sent over a dispute and the dispute disappeared with nobody pressing anything.
+ *
+ * `holes` is the club's card as the screen drew it; `holeCount` the round's length.
+ */
+export function matchIsSettledAtClub(
+  status: string,
+  forfeitedBy: string | null | undefined,
+  holes: ReadonlyArray<HoleResult | null>,
+  holeCount: number,
+): boolean {
+  if (status !== "pending") return true;
+  if (forfeitedBy) return true;
+  return matchIsOverAfter(holes, holeCount);
+}
+
+/** What Score entry says when a kept card was not sent because the club's copy is settled (`matchIsSettledAtClub`). */
+export const RECOVERED_MATCH_SETTLED =
+  "The club already has this match finished, conceded, signed off or disputed, so the holes kept on this phone were not sent. The card shows the club’s copy — tap again anything that should change.";
+
+/**
+ * THE CARDS A MATCH SAVE MAY HAVE LEFT ON THE SERVER WITHOUT AN ANSWER (`unknownHoles` on the staff match card), with
+ * one more recorded. A card already on the list is recorded ONCE, under its newest send: a queue retries the same card
+ * every 15 seconds on a weak signal, and every copy used to be kept, so a few minutes of retries pushed a card that
+ * DID land (its reply lost) off the end of the list — and the next save, naming none of what the server held, was
+ * refused as "changed elsewhere", and the taps it carried were dropped.
+ */
+export function recordUnknownCard<C>(
+  list: ReadonlyArray<{ seq: number; card: C }>,
+  entry: { seq: number; card: C },
+  cap: number,
+): Array<{ seq: number; card: C }> {
+  const key = JSON.stringify(entry.card);
+  return [...list.filter((u) => JSON.stringify(u.card) !== key), entry].slice(-cap);
 }
 
 /** What the tap card says when `recoveredMatchCard` finds the server's card has moved on. */

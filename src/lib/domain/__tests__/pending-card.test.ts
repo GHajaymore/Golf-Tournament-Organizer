@@ -13,6 +13,14 @@ import {
   unsentHoles,
   type HoleSync,
   keptCardChanged,
+  keptCardsLine,
+  matchIsSettledAtClub,
+  RECOVERED_MATCH_SETTLED,
+  RECOVERED_MATCH_SUPERSEDED,
+  recordUnknownCard,
+  noSignal,
+  SYNC_WORDS,
+  type SyncStatus,
   mayStartSend,
   SEND_PATIENCE_MS,
   NO_CARD_REVISION,
@@ -884,5 +892,153 @@ describe("whose cards this phone is holding for a round", () => {
   it("is the key's own prefix, so the key format is written in one place", () => {
     expect(pendingKey("s", "p").startsWith(pendingKeyPrefix("s"))).toBe(true);
     expect(playersKeptOn("s", [pendingKey("s", "p-1_x")])).toEqual(["p-1_x"]);
+  });
+});
+
+describe("was it the signal, or did the server say no (`noSignal`)", () => {
+  it("a fetch that never came back, or a phone that knows it is offline, is no signal: kept and tried again", () => {
+    expect(noSignal(new TypeError("Failed to fetch"), true)).toBe(true);
+    expect(noSignal(new Error("Locked because the round is closed."), false)).toBe(true);
+  });
+  it("a sentence from the server with the phone online is a refusal: retrying cannot help", () => {
+    expect(noSignal(new Error("Locked because the round is closed."), true)).toBe(false);
+    expect(noSignal("not an error", true)).toBe(false);
+  });
+});
+
+describe("the line under a staff card (`keptCardsLine`): the stroke card and the match card", () => {
+  const idle: SyncStatus = syncStatus({ ...base, queued: false, voice: "staff" });
+  const offline: SyncStatus = syncStatus({ ...base, queued: true, online: false, voice: "staff" });
+  const saving: SyncStatus = syncStatus({ ...base, queued: true, sending: true, voice: "staff" });
+
+  it("CONTROL: the three states it is read with are what they say", () => {
+    expect(idle.tone).toBe("idle");
+    expect(offline.tone).toBe("queued");
+    expect(saving.tone).toBe("working");
+  });
+
+  it("nothing handed over says nothing", () => {
+    expect(keptCardsLine([])).toEqual({ text: "", unsent: false, onlyOnPhone: false });
+  });
+
+  it("every card landed and still on screen as handed: the settled word, and nothing unsent", () => {
+    const line = keptCardsLine([{ name: "Zz Ann", status: idle, asHanded: true }, { name: "Zz Bea", status: idle, asHanded: true }]);
+    expect(line).toEqual({ text: SYNC_WORDS.staff.settled, unsent: false, onlyOnPhone: false });
+  });
+
+  it("one card still on the phone: every card is said by name, the line is unsent and in the warning colour, and not Saved. alone", () => {
+    const line = keptCardsLine([{ name: "Zz Ann", status: idle, asHanded: true }, { name: "Zz Bea", status: offline, asHanded: true }]);
+    expect(line.text).toBe(`Zz Ann: ${idle.label} Zz Bea: ${offline.label}`);
+    expect(line.unsent).toBe(true);
+    expect(line.onlyOnPhone).toBe(true);
+    expect(line.text).toMatch(/kept on this phone/);
+  });
+
+  it("a card on screen that is not what was handed over (put back by a refusal, typed over) is never Saved.", () => {
+    expect(keptCardsLine([{ name: "", status: idle, asHanded: false }]).text).toBe("");
+    expect(keptCardsLine([{ name: "a", status: idle, asHanded: true }, { name: "b", status: idle, asHanded: false }]).text).toBe("");
+  });
+
+  it("a card the queue has not yet been given reads Saving…, is unsent, and is a moment, not the warning", () => {
+    const line = keptCardsLine([{ name: "", status: null, asHanded: true }]);
+    expect(line).toEqual({ text: "Saving…", unsent: true, onlyOnPhone: false });
+    expect(keptCardsLine([{ name: "", status: saving, asHanded: true }]).onlyOnPhone).toBe(false);
+  });
+
+  it("the one card on screen is said without a name", () => {
+    expect(keptCardsLine([{ name: "", status: offline, asHanded: true }]).text).toBe(offline.label);
+  });
+});
+
+describe("the cards a match save may have left on the server, recorded once each (`recordUnknownCard`, QA gate #1554)", () => {
+  const X = ["A", "H", null] as const;
+  const Y = ["A", "H", "B"] as const;
+  const CAP = 18;
+
+  it("a card that landed with its reply lost stays on the list through any number of retries of the next one", () => {
+    let list = recordUnknownCard<(string | null)[]>([], { seq: 1, card: [...X] }, CAP);
+    // A weak signal: the next card is retried every 15 seconds for ten minutes.
+    for (let seq = 2; seq <= 42; seq += 1) list = recordUnknownCard(list, { seq, card: [...Y] }, CAP);
+    expect(list.map((u) => u.card), "the card the server may hold fell off the list").toContainEqual([...X]);
+    expect(list.filter((u) => JSON.stringify(u.card) === JSON.stringify(Y)), "a retried card is kept once").toHaveLength(1);
+    // Under its newest send, so a later answer to that send is matched to it.
+    expect(list.find((u) => JSON.stringify(u.card) === JSON.stringify(Y))?.seq).toBe(42);
+  });
+
+  it("CONTROL: distinct cards still stop at the cap, newest kept", () => {
+    let list: Array<{ seq: number; card: number[] }> = [];
+    for (let seq = 1; seq <= 30; seq += 1) list = recordUnknownCard(list, { seq, card: [seq] }, CAP);
+    expect(list).toHaveLength(CAP);
+    expect(list[0].seq).toBe(13);
+    expect(list[CAP - 1].seq).toBe(30);
+  });
+});
+
+describe("a kept match card over a result the club has signed off or conceded (QA gate #1554)", () => {
+  const drawn = ["A", "B", null, null];
+  const kept = ["A", "B", "A", null];
+
+  it("CONTROL: over an open result, holes that only add to the club's card are sent", () => {
+    expect(recoveredMatchCard(kept, drawn, 4)).toBe("send");
+    expect(recoveredMatchCard(kept, drawn, 4, false)).toBe("send");
+  });
+
+  it("over a signed-off or conceded result they are never sent by themselves: the club's copy stays, and it is said", () => {
+    expect(recoveredMatchCard(kept, drawn, 4, true)).toBe("conflict");
+  });
+
+  it("a kept card that holds nothing new is still simply dropped", () => {
+    expect(recoveredMatchCard(drawn, drawn, 4, true)).toBe("drop");
+  });
+
+  /**
+   * EVERY STATE A MATCH CAN BE IN, and only two of them take a kept card by itself (QA gate #1554-2, 7 Dec 2026).
+   * Worked from what each state MEANS, not from the function: a match still being played (nothing yet, or holes in
+   * and the match alive) may take holes a phone kept; any state a person put it in — signed off, disputed, conceded
+   * — or a card already decided is the club's, and a phone may not undo it with nobody pressing anything.
+   */
+  const N = 9;
+  const pad = (...first: Array<"A" | "B" | "H">) => Array.from({ length: N }, (_, i) => first[i] ?? null);
+  const open = pad();
+  const inPlay = pad("A", "B", "H");
+  // Four holes won and two halved: 4 up with 3 to play after six holes, so won 4&3 and decided.
+  const closedOut = pad("A", "A", "A", "A", "H", "H");
+  const allPlayed = pad("A", "B", "A", "B", "A", "B", "A", "B", "H");
+
+  it.each([
+    ["open: pending, no holes, nobody conceded", "pending", "", open],
+    ["in play: pending, holes in, the match alive", "pending", "", inPlay],
+    ["in play, with a null concession", "pending", null, inPlay],
+  ] as const)("%s — NOT settled: a kept card may add holes by itself", (_label, status, forfeitedBy, holes) => {
+    expect(matchIsSettledAtClub(status, forfeitedBy, holes, N)).toBe(false);
+  });
+
+  it.each([
+    ["signed off by a person", "confirmed", "", inPlay],
+    ["signed off after 24 hours", "auto-confirmed", "", allPlayed],
+    ["DISPUTED, mid-round", "disputed", "", inPlay],
+    ["disputed, before a hole is in", "disputed", null, open],
+    ["conceded, no holes", "pending", "player-1", open],
+    ["conceded mid-round", "pending", "player-1", inPlay],
+    ["finished by a closeout, awaiting approval", "pending", "", closedOut],
+    ["finished on the last hole, awaiting approval", "pending", "", allPlayed],
+    ["a status this rule was never told about", "abandoned", "", inPlay],
+    ["an empty status", "", "", open],
+  ] as const)("%s — settled: never overwritten by an automatic resend", (_label, status, forfeitedBy, holes) => {
+    expect(matchIsSettledAtClub(status, forfeitedBy, holes, N)).toBe(true);
+  });
+
+  it("over a DISPUTE, a kept card that only adds holes is held and the dispute stays (the gate's case)", () => {
+    const drawnDisputed = pad("A", "B");
+    const keptMore = pad("A", "B", "A");
+    // CONTROL: the same card into the same holes while the match is pending is sent.
+    expect(recoveredMatchCard(keptMore, drawnDisputed, N, matchIsSettledAtClub("pending", "", drawnDisputed, N))).toBe("send");
+    expect(recoveredMatchCard(keptMore, drawnDisputed, N, matchIsSettledAtClub("disputed", "", drawnDisputed, N))).toBe("conflict");
+  });
+
+  it("the note for a held card says the club's copy is settled, in words a secretary reads", () => {
+    expect(RECOVERED_MATCH_SETTLED).toMatch(/not sent/);
+    expect(RECOVERED_MATCH_SETTLED).toMatch(/disputed/);
+    expect(RECOVERED_MATCH_SETTLED).not.toBe(RECOVERED_MATCH_SUPERSEDED);
   });
 });
