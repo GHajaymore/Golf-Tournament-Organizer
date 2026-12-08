@@ -278,7 +278,8 @@ export interface CutOutcome {
  * about one number, and a net cut asked on gross is a different cut.
  *
  * `started` is REQUIRED too (FV5, 8 Dec 2026): the players who teed off in the
- * competition's first round, each with their flight — `EventState.cutStarters`,
+ * first round of the cut's phase (round 1, or the round the last made cut
+ * fed), each with their flight — `EventState.cutStarters`,
  * which counts a withdrawal or a disqualification after starting and leaves out
  * a player who never teed off. Without it a percentage cut was taken of the
  * returned cards: 20 started, 4 no-returns, top 50% sent 8 rather than 10.

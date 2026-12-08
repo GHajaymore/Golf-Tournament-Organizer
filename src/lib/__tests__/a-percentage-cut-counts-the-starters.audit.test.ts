@@ -159,3 +159,44 @@ describe("FV5: a cut after 36 holes is sized on who started round 1", () => {
     expect(made.state.cutStarters.map((p) => p.id).sort()).toEqual(["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"].map((l) => e.ids[l]).sort());
   });
 });
+
+/**
+ * THE SECOND CUT (the Golf Pro's RULING second-cut, 8 Dec 2026): a cut's base is the players in the field of
+ * the first round after the previous cut who STARTED that round (a hole entered on its card). Never the
+ * original field, never the ranked cards alone, and never a survivor who holds a card but never teed off.
+ */
+describe("FV5: a second cut in one event is sized on the players who made the first and started after it", () => {
+  /** Ten play round 1 (closed), a count cut to `survivors` is made into round 2, round 2 is closed. */
+  async function twoCuts(name: string, survivors: number, round2: (i: number) => string | null) {
+    const e = await event(name, 3, 50);
+    const [r1, r2] = e.stages;
+    await prisma.stage.update({
+      where: { id: r2 },
+      data: { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: survivors, cutMadeAt: new Date() },
+    });
+    for (let i = 1; i <= 10; i += 1) {
+      const id = await e.player(`b${i}`);
+      await e.score(r1, id, card(2));
+      // As `applyStrokeCut` leaves it: the survivors, and nobody else, hold a round 2 card.
+      if (i <= survivors) await e.score(r2, id, round2(i) ?? EMPTY, "entered");
+    }
+    return { e, made: (await strokeCutOutcomeOf(e.eventId, r2))! };
+  }
+  const labels = (e: { ids: Record<string, string> }, ...l: string[]) => l.map((x) => e.ids[x]).sort();
+
+  it("six make the first cut, two of them return no round 2 card: 50% of the six is three", async () => {
+    // b1-b4 finish round 2 (36-hole totals 140 to 143); b5 and b6 stop after nine holes: started, no return.
+    const { e, made } = await twoCuts("second-cut", 6, (i) => (i <= 4 ? card(1 + i) : card(4, 9)));
+    // Base b1-b6 = 6: ceil(6 x 50 / 100) = 3 of the 4 ranked. (On the ranked cards 2; on the original 10, 5 capped at 4.)
+    expect(made.state.cutStarters.map((p) => p.id).sort()).toEqual(labels(e, "b1", "b2", "b3", "b4", "b5", "b6"));
+    expect([...made.outcome.through].sort()).toEqual(labels(e, "b1", "b2", "b3"));
+  });
+
+  it("seven make it, one holds a blank round 2 card (never teed off): the base is six, so three, not four", async () => {
+    // b1-b4 finish; b5, b6 nine holes each; b7 a card with nothing on it.
+    const { e, made } = await twoCuts("second-cut-blank", 7, (i) => (i <= 4 ? card(1 + i) : i <= 6 ? card(4, 9) : null));
+    // Base b1-b6 = 6: 3 places. Counting b7, who holds a card but never started round 2, it would be ceil(3.5) = 4.
+    expect(made.state.cutStarters.map((p) => p.id).sort()).toEqual(labels(e, "b1", "b2", "b3", "b4", "b5", "b6"));
+    expect([...made.outcome.through].sort()).toEqual(labels(e, "b1", "b2", "b3"));
+  });
+});

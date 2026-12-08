@@ -689,7 +689,8 @@ export interface EventState {
   countbackBetween: (aheadId: string, behindId: string) => string | null;
   /**
    * THE PLAYERS WHO STARTED, as a stroke cut counts them (FV5, 8 Dec 2026): a
-   * hole on a card of the first round these standings count, withdrawn or
+   * hole on a card of the first round of the cut's phase (the first round these
+   * standings count, or the round the last made cut fed), withdrawn or
    * disqualified since included, a player an earlier cut left out excluded.
    * Handed to `cutLineRows`, so a percentage cut is taken of them.
    */
@@ -2410,17 +2411,21 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   }
 
   /**
-   * WHO STARTED, AS A STROKE CUT COUNTS THEM (FV5, the Golf Pro's ruling of
+   * WHO STARTED, AS A STROKE CUT COUNTS THEM (FV5, the Golf Pro's rulings of
    * 8 Dec 2026). A percentage cut is taken of the players who teed off in the
-   * competition's first round — the first round these standings count, so a cut
-   * after 36 holes is sized on who started round 1 — not of the cards that came
-   * back. A no-return started; so did a player withdrawn or disqualified after
-   * teeing off (`withdrawnPlayed` holds the ones with a hole on a card); a
-   * player with no hole on a first-round card never did. A player an earlier
-   * cut left out is no longer in this cut's field (`cutAfter`, and for a player
-   * who has since left the field, no card for a round a cut was made into).
+   * first round of its PHASE — the first round these standings count, or, once
+   * a cut has been made, the round it was made into (RULING second-cut) — not of
+   * the cards that came back, and never of the original field. So a cut after
+   * 36 holes is sized on who started round 1, and a second cut after 54 on who
+   * made the first and started round 3. A no-return started; so did a player
+   * withdrawn or disqualified after teeing off (`withdrawnPlayed` holds the ones
+   * with a hole on a card); a player with no hole on that round's card never
+   * did, even holding a card the cut gave them. A player an earlier cut left
+   * out is no longer in this cut's field (`cutAfter`, and for a player who has
+   * since left the field, no card for a round a cut was made into).
    */
-  const firstStrokeRound = strokeRounds[0];
+  // Started = a hole entered; the committee's NR mark (RULING started-mark) is to be added to this test.
+  const firstStrokeRound = [...strokeRounds].reverse().find((r) => cutMadeInto(r)) ?? strokeRounds[0];
   const madeCutFields = playRounds
     .filter((r, i) => i > 0 && strokeRoundIds.has(r.id) && cutMadeInto(r))
     .map((r) => new Set(scorecards.filter((c) => c.stageId === r.id).map((c) => c.playerId)));
