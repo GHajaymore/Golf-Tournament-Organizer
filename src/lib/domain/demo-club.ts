@@ -259,3 +259,46 @@ export function demoCard(roundKey: string, playerIndex: number, handicapIndex: n
 export function demoStrokesDue(script: readonly number[], due: number, stored: ReadonlyArray<number | null>): (number | null)[] {
   return script.map((s, h) => (h < due ? s : (stored[h] ?? null)));
 }
+
+/** One card the replay has to write: the whole card as it should read, and how many holes change. */
+export interface DemoReplayWrite {
+  playerId: string;
+  strokes: (number | null)[];
+  holesChanged: number;
+}
+
+/**
+ * WHAT THE REPLAY WRITES AT A MINUTE OF THE CLUB'S DAY (2026-12-08), and
+ * nothing else. Every group's card up to the holes it has played by the clock
+ * (`holesDueAt`), from its script (`demoCard`, seeded by `roundKey`). A card
+ * that already reads the script on every played hole is left out, so this is
+ * IDEMPOTENT: write what it answers, ask again at the same minute, and it
+ * answers nothing. That is what lets a visitor's view of a demo page catch the
+ * replay up (`services/demo-catch-up.ts`) as often as it likes without ever
+ * writing a card twice.
+ */
+export function demoReplayWrites(input: {
+  /** The field in seed order: index i is DEMO_FIELD[i]. */
+  players: ReadonlyArray<{ id: string; handicap: number }>;
+  roundKey: string;
+  minute: number;
+  holes: number;
+  stored: ReadonlyMap<string, ReadonlyArray<number | null>>;
+}): DemoReplayWrite[] {
+  const writes: DemoReplayWrite[] = [];
+  for (const group of demoGroups(input.players.length)) {
+    const due = holesDueAt(group.teeMinute, input.minute, input.holes);
+    if (due === 0) continue;
+    for (const i of group.players) {
+      const player = input.players[i];
+      if (!player) continue;
+      const before = input.stored.get(player.id) ?? [];
+      const next = demoStrokesDue(demoCard(input.roundKey, i, player.handicap), due, before);
+      const holesChanged = next.filter((s, h) => s !== (before[h] ?? null)).length;
+      // Nothing to write when every played hole already reads the script.
+      if (holesChanged === 0) continue;
+      writes.push({ playerId: player.id, strokes: next, holesChanged });
+    }
+  }
+  return writes;
+}

@@ -24,6 +24,8 @@ export function demoTestClubName(mark) {
 
 export async function removeDemoClub(prisma, mark) {
   if (!String(mark).startsWith("zz-")) throw new Error("Only a test's own demo (a zz- mark) is ever removed.");
+  // The demo's catch-up claim (`demoCatchUpKey(mark)` in src/lib/domain/demo-catch-up.ts, written out here).
+  await prisma.rateLimitHit.deleteMany({ where: { key: { startsWith: `demo-replay-catch-up:${mark}` } } });
   const clubs = await prisma.organization.findMany({
     where: { name: { startsWith: mark }, isDemo: true },
     select: { id: true },

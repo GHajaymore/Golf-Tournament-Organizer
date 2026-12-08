@@ -24,14 +24,31 @@ Every demo page — the board, the clubhouse screen (`?screen=clubhouse`), the e
   `actions/owner.ts`) calls `buildDemoClub`. Ajay presses it in production. Nothing else there can, and
   no session, script or runner of ours ever touches production.
 - **The replay** (`/api/cron/demo-replay`, `advanceDemoReplay`) writes the medal's cards up to the club's
-  present minute, through `writeScorecard` — the console's and the round code's own writer. It is called
-  every quarter hour by `.github/workflows/demo-replay.yml` (bearer `DEMO_REPLAY_TOKEN`; the runner holds
-  that token and nothing else) and once a day at the club's early morning by Vercel Cron (`vercel.json`,
-  bearer `CRON_SECRET`). The project's plan runs Vercel crons once a day, which is why the quarter-hourly
-  one is GitHub's. A missed tick is made up by the next: what is written depends on the clock, not on how
-  many ticks ran.
+  present minute, through `writeScorecard` — the console's and the round code's own writer. A missed tick
+  is made up by the next: what is written depends on the clock, not on how many ticks ran. Three things
+  call it:
+  - **A visitor's view (the heartbeat, since 2026-12-08).** `/demo` and every `/demo/<door>` into a built
+    demo call `catchUpDemoAfterResponse` (`services/demo-catch-up.ts`): after the page or redirect has been
+    sent (Next's `after`), and at most once every two minutes (`DEMO_CATCH_UP_EVERY_MINUTES`), whoever and
+    however many are looking. The once-every is a `RateLimitHit` row claimed in ONE statement (insert, or
+    update only when the stored claim has expired), so two views at the same moment cannot both write. It
+    takes nothing from the request (the demo is `demoMark()`, the instant is the server's clock), it has no
+    route of its own, and it runs only the replay — never the build.
+  - **GitHub's schedule (the backstop).** `.github/workflows/demo-replay.yml` (bearer `DEMO_REPLAY_TOKEN`;
+    the runner holds that token and nothing else) asks for every quarter hour, but GitHub runs a schedule
+    when it has room: **measured 5-7 Dec 2026, every 6 to 14 hours.** On 7 Dec the public board sat on
+    "Live" with nobody off from 07:53 ET into the evening. Never describe it as quarter-hourly again.
+  - **Vercel Cron, once a day** at the club's early morning (`vercel.json`, bearer `CRON_SECRET`). It starts
+    the day (resets the medal) before anybody tees off; the project's plan runs Vercel crons once a day.
+- **The demo is asked for at the WRITER, not by the caller.** `advanceDemoReplay` finds the club by its name
+  AND `isDemo`, and reads the tournament every write goes under back with `organization: { isDemo: true }`,
+  so the catch-up, the cron and the build are all held to the demo whatever they pass.
+  `the-demo-club-catch-up.audit.test.ts` holds it with a CONTROL: a non-demo `zz-` club carrying a demo's
+  name and medal token is never written, while the demo-flagged one is.
 - **No reader has a branch for it.** The boards, the report, the scoring readers and the event page treat
-  the demo's rows exactly as a club's. The label is the only difference on screen.
+  the demo's rows exactly as a club's. The label is the only difference on screen. The catch-up is asked
+  only by the demo's OWN pages (`/demo`, `/demo/<door>`), never by `/live/<token>`: a visitor who bookmarked
+  the board itself is moved on by the next demo-page view or the schedule.
 
 Three promises `services/demo-club.ts` keeps itself:
 

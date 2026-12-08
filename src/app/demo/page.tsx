@@ -10,6 +10,7 @@ import { editionNote, iconSprite, landingFooter, landingNav } from "@/components
 import { NOINDEX } from "@/lib/site";
 import { DEMO_CLUB, DEMO_EVENTS, DEMO_LABEL, DEMO_LABEL_NOTE, DEMO_WATCH_LINE, demoDoorHref } from "@/lib/domain/demo-club";
 import { demoMark, demoStatus } from "@/lib/services/demo-club";
+import { catchUpDemoAfterResponse } from "@/lib/services/demo-catch-up";
 
 export const metadata: Metadata = { title: "A demo club's day", robots: NOINDEX };
 export const dynamic = "force-dynamic";
@@ -39,6 +40,8 @@ export default async function DemoPage() {
   const [h, jar] = await Promise.all([headers(), cookies()]);
   const { local, shown, overridden } = landingEdition(h.get("x-vercel-ip-country"), jar.get(US_OVERRIDE_COOKIE)?.value === "1");
   const status = await demoStatus(demoMark()).catch(() => null);
+  // Somebody is looking: play the demo's day up to now, after this page is sent (at most every few minutes).
+  if (status?.built) catchUpDemoAfterResponse();
 
   const page = (
     <div className="thq" lang={shown.locale}>

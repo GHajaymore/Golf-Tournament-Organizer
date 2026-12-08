@@ -6,10 +6,13 @@ import { advanceDemoReplay, demoMark } from "@/lib/services/demo-club";
  * THE DEMO CLUB'S DAY, PLAYED A FEW HOLES AT A TIME (2026-10-24;
  * docs/claude/demo-club.md).
  *
- * Called on a schedule, and by nothing else: every quarter of an hour by
- * `.github/workflows/demo-replay.yml` (bearer `DEMO_REPLAY_TOKEN`), and once a
- * day at the club's early morning by Vercel Cron (`vercel.json`, bearer
- * `CRON_SECRET`, which Vercel sends itself). Each call writes the demo's cards
+ * Called on a schedule, and by nothing else: by `.github/workflows/demo-replay.yml`
+ * (bearer `DEMO_REPLAY_TOKEN`; asked for every quarter hour, run by GitHub
+ * every 6 to 14 hours in practice, so it is the BACKSTOP), and once a day at
+ * the club's early morning by Vercel Cron (`vercel.json`, bearer `CRON_SECRET`,
+ * which Vercel sends itself). What keeps the board current while anybody is
+ * watching is the catch-up a demo page asks for (`services/demo-catch-up.ts`),
+ * which calls the same writer without this route. Each call writes the demo's cards
  * up to the club's present minute through the app's own score writer, and the
  * first call of a new day at the club starts the medal again. A missed call is
  * made up by the next, so the schedule only decides how smoothly the board
