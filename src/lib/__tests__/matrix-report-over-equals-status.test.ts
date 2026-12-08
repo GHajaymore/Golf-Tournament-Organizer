@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildBracket, drawBrackets, firstRoundLosers, flightKind } from "@/lib/domain/bracket";
-import { bracketDraws } from "@/lib/domain/my-tie";
+import { bracketDraws, drawnDraws } from "@/lib/domain/my-tie";
 import { storedMatchIsOver } from "@/lib/domain/match";
 import { leadPlaceWords } from "@/lib/domain/final-report";
 import { tournamentStatus, drawFacts } from "@/lib/domain/tournament-status";
@@ -212,9 +212,16 @@ describe("the report's 'over' equals the status machine's 'play over', knockout 
     const state = { isStroke: true, matches: [], overall: [], strokeStandings: [ranked], brackets: empty };
     // Positions exist (the stroke table ranks somebody) ...
     expect(finishingPositions(state as never).length).toBe(1);
-    // ... but the report's expression is `knockout && ...`, and this is not a knockout.
-    const knockout = false;
+    // ... but the report's expression is `knockout && ...`, where `knockout` is "this event has draws"
+    // (event-report.ts: `board.draws.length > 0`, draws that hold somebody). Derived from the state, not typed in as false.
+    const knockout = drawnDraws(state.brackets as never).length > 0;
+    expect(knockout).toBe(false);
     expect(knockout && finishingPositions(state as never).length > 0).toBe(false);
+    // The same derivation says true for a played knockout, so the line above can fail: give this stroke
+    // state a played draw's brackets and `knockout` is true, `over` follows the positions.
+    const played = CELLS.find((c) => c.over)!;
+    const playedState = stateOf(played.mode, drawsFor(played.mode, played.short), played.third);
+    expect(drawnDraws(playedState.brackets as never).length > 0).toBe(true);
     // The machine: a launched stroke event with a round still open is live.
     expect(tournamentStatus(launched(FAMILY_FIXTURES.stroke())).step).toBe("live");
   });
