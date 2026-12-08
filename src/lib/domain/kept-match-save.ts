@@ -58,7 +58,16 @@ export function keptMatchSaveRefusal(
   if (!matchIsSettledAtClub(club.status, club.forfeitedBy, club.holes, club.holeCount)) return null;
   if (!pressedOnSettled(how)) return KEPT_MATCH_SETTLED_REFUSAL;
   if (by === "staff") return null;
-  return matchIsSettledAtClub(club.status, club.forfeitedBy, [], club.holeCount) ? KEPT_MATCH_SETTLED_REFUSAL : null;
+  return settledByPersonOrClock(club.status, club.forfeitedBy) ? KEPT_MATCH_SETTLED_REFUSAL : null;
+}
+
+/**
+ * Settled by a PERSON or the CLOCK — disputed, conceded, signed off, auto-confirmed — whatever the card says: the
+ * one rule (`matchIsSettledAtClub`) asked of no holes. What no player's write may undo, by any door: the holes, the
+ * "Final result", the stroke card (`mayWriteMatch`, Security Lead on #1578, 8 Dec 2026). `status` is EFFECTIVE.
+ */
+export function settledByPersonOrClock(status: string, forfeitedBy: string | null | undefined): boolean {
+  return matchIsSettledAtClub(status, forfeitedBy, [], 1);
 }
 
 /** Who is writing, for `keptMatchSaveRefusal`: anybody signed in as a player, or a round code, is a player. */

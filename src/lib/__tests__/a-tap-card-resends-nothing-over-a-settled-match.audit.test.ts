@@ -56,8 +56,8 @@ vi.mock("@/lib/play-auth", () => ({
 }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { savePlayMatchHoles } from "@/app/actions/play";
-import { keepMyMatchHoles, saveMatchHoles, forfeitMatch, confirmMatches, disputeMatch } from "@/app/actions/tournament";
+import { savePlayMatchHoles, savePlayMatchResult } from "@/app/actions/play";
+import { keepMyMatchHoles, keepMyMatchResult, saveMatchHoles, forfeitMatch, confirmMatches, disputeMatch } from "@/app/actions/tournament";
 import { effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
 import { allowsAutoConfirm } from "@/lib/tournament-settings";
 import { KEPT_MATCH_SETTLED_REFUSAL } from "@/lib/domain/kept-match-save";
@@ -320,6 +320,75 @@ for (const door of doors) {
 }
 
 /**
+ * THE SAME CARD'S "FINAL RESULT" (Security Lead on #1578, 8 Dec 2026). Beside the holes, `MatchKeeper` has a Final
+ * result tab: "3&2", Save result. Its doors — `keepMyMatchResult` (signed in) and `savePlayMatchResult` (round code) —
+ * asked only for a stored "confirmed", so one press put a dispute, a concession or a sign-off by the clock back to
+ * pending. The sink every player match write asks (`mayWriteMatch`) now refuses them, in the card's own words.
+ */
+const resultDoors: Array<{ name: string; send: (winner: "A" | "B" | "H", margin: string) => Promise<string | null> }> = [
+  {
+    name: "the signed-in player's Final result (keepMyMatchResult)",
+    send: async (winner, margin) => {
+      await signIn("ailsa");
+      return refusalOf(await keepMyMatchResult(matchId, winner, margin));
+    },
+  },
+  {
+    name: "the round code's Final result (savePlayMatchResult)",
+    send: async (winner, margin) => {
+      play = { eventId, stageId, playerId: p.ailsa, playerName: `${TAG} ailsa`, roundLabel: "Round 1" };
+      try {
+        return refusalOf(await savePlayMatchResult(matchId, winner, margin));
+      } finally {
+        play = null;
+      }
+    },
+  },
+];
+
+for (const door of resultDoors) {
+  describe(door.name, () => {
+    it("CONTROL: into a match still being played, the result lands", async () => {
+      expect(await door.send("A", "3&2")).toBeNull();
+      expect((await snapshot()).scoreStatus).toBe("pending");
+      expect((await holesNow()).filter((h) => h !== null).length, "CONTROL: a 3&2 is sixteen holes").toBe(roundHoles - 2);
+    });
+
+    it("CONCEDED by the committee: the player's result is refused in words and the concession stands", async () => {
+      expect(await door.send("A", "3&2")).toBeNull();
+      await signIn("org");
+      expect(await forfeitMatch(matchId, p.bram)).toEqual({ ok: true });
+      const before = await snapshot();
+      expect(before.forfeitedBy, "CONTROL: the concession was recorded").toBe(p.bram);
+      expect(await door.send("B", "2&1"), "a player's result undid a concession").toBe(KEPT_MATCH_SETTLED_REFUSAL);
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it("DISPUTED by the opponent: the player's result is refused in words and the dispute stays", async () => {
+      expect(await door.send("A", "3&2")).toBeNull();
+      await signIn("bram");
+      expect(await disputeMatch(matchId)).toEqual({ ok: true });
+      const before = await snapshot();
+      expect(before.scoreStatus, "CONTROL: the dispute was recorded").toBe("disputed");
+      expect(await door.send("A", "4&3"), "a player's result undid a dispute").toBe(KEPT_MATCH_SETTLED_REFUSAL);
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it("AUTO-CONFIRMED (signed off by the clock): the player's result is refused", async () => {
+      await prisma.event.update({ where: { id: eventId }, data: { scoreApproval: "players" } });
+      expect(await door.send("A", "3&2")).toBeNull();
+      const scoredAt = (await prisma.match.findUniqueOrThrow({ where: { id: matchId } })).scoredAt;
+      expect(scoredAt, "CONTROL: the result was stamped as scored").not.toBeNull();
+      await prisma.match.update({ where: { id: matchId }, data: { scoredAt: new Date(scoredAt!.getTime() - 25 * 60 * 60 * 1000) } });
+      expect(await effectiveNow(), "CONTROL: the row reads as signed off by the clock").toBe("auto-confirmed");
+      const before = await snapshot();
+      expect(await door.send("B", "1 up"), "a player's result undid an auto-confirmed result").toBe(KEPT_MATCH_SETTLED_REFUSAL);
+      expect(await snapshot()).toEqual(before);
+    });
+  });
+}
+
+/**
  * THE STAFF CARD'S RETRY (QA gate 1575/1578, 8 Dec 2026, TOP finding 1). Score entry (`ScoreEntryClient`) sends a
  * starting card with every save, and its queue sends again after no signal. A dispute or a concession leaves the
  * holes as they were, so the starting card still matches and the retry used to write: the dispute or the concession
@@ -382,7 +451,8 @@ describe("the staff card (saveMatchHoles with a starting card)", () => {
     const before = await snapshot();
 
     await signIn("ailsa");
-    const said = refusalOf(await saveMatchHoles(matchId, card("A", "A"), [card("A", "B")], { pressedOnSettled: true }));
+    // Refused at the sink every player write asks (`mayWriteMatch`, thrown) and by the rule after it (returned).
+    const said = await saveMatchHoles(matchId, card("A", "A"), [card("A", "B")], { pressedOnSettled: true }).then(refusalOf, (e: Error) => e.message);
     expect(said, "a player's anchored press undid a dispute").toBe(KEPT_MATCH_SETTLED_REFUSAL);
     expect(await snapshot()).toEqual(before);
   });
