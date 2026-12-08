@@ -32,6 +32,7 @@ import { expiryNotice, expiryShort, hoursLeft } from "@/lib/domain/round-expiry"
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
+import { skinsRoundClosed } from "@/lib/domain/skins";
 
 /**
  * The Round Code surface.
@@ -282,7 +283,8 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       where: { id: session.stageId },
       // `format` too: a Modified Stableford round is won on points whatever the
       // basis says, and `cardTotals` needs the format to know that.
-      select: { id: true, type: true, holes: true, nine: true, scoringBasis: true, format: true, courseId: true },
+      // `closedAt`: a closed round scores a blank as the board does (`blankHolePoints`).
+      select: { id: true, type: true, holes: true, nine: true, scoringBasis: true, format: true, courseId: true, closedAt: true },
     });
 
     /**
@@ -439,6 +441,8 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
              format exists to stop a first-timer reading. */
           scoringBasis={cardStage.scoringBasis}
           roundFormat={cardStage.format}
+          // Closed, or the event completed: a blank then scores as the board scores it (`blankHolePoints`).
+          roundOver={skinsRoundClosed(cardStage, event)}
           shots={shots}
           /* Whether a signed card then waits for a committee. A casual round is
              set to player confirmation because there is not one. */

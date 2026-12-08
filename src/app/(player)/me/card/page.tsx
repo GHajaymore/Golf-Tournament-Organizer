@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { isManualFormat, needsTeams, boardKind } from "@/lib/formats";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { isStablefordRound } from "@/lib/domain/week-basis";
+import { skinsRoundClosed } from "@/lib/domain/skins";
 import { roundIsStroke } from "@/lib/stage-types";
 import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
@@ -506,6 +507,9 @@ export default async function PlayCardPage() {
             : "standard"
           : null
       }
+      // Closed by the committee, or the event completed: a blank hole is then
+      // scored as the board scores it (`blankHolePoints`, -3 on Modified).
+      roundOver={!!stage && skinsRoundClosed(stage, state.event)}
       voiceEntry={settings.voiceEntry}
       // Where the committee cut the holes for this round, shown on each hole.
       pins={stage ? parsePinSheet(stage.pinSheet, holes) : []}

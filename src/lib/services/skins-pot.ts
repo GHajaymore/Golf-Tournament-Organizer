@@ -22,6 +22,7 @@ import {
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
 import { needsTeams, boardKind } from "../formats";
+import { aLeaversCardCounts, outOfThePotsField, whyNotPlaying } from "../domain/left-the-field";
 import { isStablefordRound } from "../domain/week-basis";
 import { pickedUpHoles } from "../domain/card-points";
 
@@ -43,6 +44,8 @@ export interface SkinsPotView {
   scope: SkinsScope;
   /** How many holes the ROUND is. Nine means "Holes" is not a choice: there is only the nine. */
   roundHoles: number;
+  /** How many entrants hold a card that COUNTS with a score on it (`aLeaversCardCounts`). `gameNets` reads it: a provisional pot with none can only return stakes. */
+  countedCards: number;
   /**
    * Players whose STAKE is in the pot — confirmed entries only.
    *
@@ -58,6 +61,20 @@ export interface SkinsPotView {
    * never made.
    */
   pendingIds: string[];
+  /**
+   * Who in this pot (paid or only asked) is OUT OF THE FIELD — withdrawn,
+   * disqualified (B59 N2) or moved to the waitlist (B59 N3):
+   * `outOfThePotsField`. A paid one's stake stays in the pot; the screen says
+   * why beside the name (`leftWords`), lists them in the picker still ticked so
+   * unticking is the record of money handed back, and never offers to take an
+   * unpaid ask from one.
+   */
+  leftIds: string[];
+  /**
+   * The word beside each of `leftIds` — "(withdrawn)", "(disqualified)", "(waitlisted)" (`whyNotPlaying`).
+   * REQUIRED: the card draws who is out, and why, from this alone and holds no status word of its own.
+   */
+  leftWords: Record<string, string>;
   /** Everyone who could be entered, for the picker. */
   field: Array<{ id: string; name: string; playing: boolean }>;
   /** Null until at least one player is entered — there is no pot before that. */
@@ -314,8 +331,9 @@ export async function skinsPotFor(
    *
    * Separate from whose stake is in it. A withdrawn player is not asked to
    * join anything; a withdrawn player who already paid keeps their money in.
+   * Asked of `outOfThePotsField`, the pot's one answer to "in the field" (B59 N3).
    */
-  const inField = players.filter((p) => p.status === "confirmed");
+  const inField = players.filter((p) => !outOfThePotsField(p.status));
   const offered = groupIds ? inField.filter((p) => groupIds.has(p.id)) : inField;
 
   // Confirmed only. `pendingIds` is the asked-but-not-paid half, and the two
@@ -330,13 +348,37 @@ export async function skinsPotFor(
    * someone can pay in and then not play, which is why this reads the whole
    * field rather than only the players still in it.
    *
-   * A withdrawn entrant wins nothing: `playSkins` works from returned scores
-   * and they have no card. What they keep is their stake in the prize.
+   * A withdrawn entrant keeps their STAKE in the prize. Their CARD is another
+   * matter, and it used to be said here that "they have no card" — false the
+   * moment they have played a hole: a player withdrawn at the turn took a skin
+   * off a card never returned and held the pot open for ever (B59 N2). Their
+   * card is asked of `aLeaversCardCounts` below.
    */
   const inPot = players.filter((p) => entrantIds.includes(p.id));
   const holeCount = to - from;
   /** 9 or 18, never anything else — the round's own length, not the pot's. */
   const roundHoles = holesPlayed(stage.holes);
+  /**
+   * Everyone in this pot (paid or only asked) who is not in the field — withdrawn,
+   * disqualified, or moved to the waitlist (B59 N3) — so the screen can say so and why.
+   */
+  const potIds = new Set([...entrantIds, ...pendingIds]);
+  const outOfField = players.filter((p) => potIds.has(p.id) && outOfThePotsField(p.status));
+  const leftIds = outOfField.map((p) => p.id);
+  const leftWords = Object.fromEntries(outOfField.map((p) => [p.id, whyNotPlaying(p.status)]));
+
+  /**
+   * THE CARD THIS POT PLAYS FOR EACH ENTRANT — the pot's holes of their card for
+   * this round, or NO CARD for a leaver whose card does not count
+   * (`aLeaversCardCounts`: withdrawn with a hole of THIS ROUND blank, disqualified, or
+   * moved to the waitlist — not in the field, so no score that counts). Asked
+   * before `playSkins` and before `holesUnplayedIn` alike, so such a card can
+   * neither win a hole nor hold one open. The stake stays: `inPot` is unchanged.
+   */
+  const countedCard = (p: { id: string; status: string }): (number | null)[] => {
+    const card = strokesBy.get(p.id) ?? [];
+    return aLeaversCardCounts(p.status, card, roundHoles) ? card : [];
+  };
 
   /**
    * A real Course Handicap, not the Index off the player row.
@@ -391,8 +433,7 @@ export async function skinsPotFor(
     // The FIELD's lowest par, not the pot's (Rule 6.2b): a pot of players all
     // off the longer par would otherwise give none of them the stroke the
     // board gives every one, and a skin is won hole by hole.
-    field: players
-      .filter((p) => p.status === "confirmed")
+    field: inField
       .map((p) => ({ id: p.id, handicap: p.handicap, handicapType: p.handicapType, teeId: p.teeId, gender: p.gender })),
     flightTeeOf: flightTee,
     stage,
@@ -506,17 +547,21 @@ export async function skinsPotFor(
     });
 
   /**
-   * A STANDARD STABLEFORD PICK-UP IS NO SCORE HERE (Golf Pro, 6 Dec 2026). It is
+   * A STABLEFORD PICK-UP IS NO SCORE HERE, on either table (Golf Pro, 6 and 8 Dec 2026). It is
    * recorded as net double bogey (`stablefordPickUp`) so the card is complete,
    * but that is a handicap figure and not a score played: left in, it halved
    * a skin with somebody who really holed out at it and beat a worse score.
    * Read back the way the card reads it (`pickedUpHoles`), over the whole
    * round before the pot's holes are cut out.
    */
+  // The Modified table named on purpose: its pick-up was left in the pot until 8 Dec.
   const stablefordRound =
-    isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
-  const cardFor = (p: (typeof inPot)[number]): (number | null)[] => {
-    const full = strokesBy.get(p.id) ?? [];
+    isStablefordRound(stage.scoringBasis, stage.format) || boardKind(stage.format) === "modified-stableford";
+  const potCard = (p: (typeof inPot)[number]): (number | null)[] => {
+    // The leaver rule first (B59 N2), on the card as returned: a pick-up is
+    // recorded as a score, so it does not make a withdrawn card incomplete.
+    const full = countedCard(p);
+    if (full.length === 0) return [];
     if (!stablefordRound) return full.slice(from, to);
     const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles);
     return full.map((s, i) => (up[i] ? null : s)).slice(from, to);
@@ -525,7 +570,7 @@ export async function skinsPotFor(
   const outcome = playSkins(
     inPot.map((p) => ({
       playerId: p.id,
-      strokes: cardFor(p),
+      strokes: potCard(p),
       // Falls back to the Index only when the course has no tees on file at
       // all, which is the old behaviour and the best available guess.
       // Steps 2 and 3, and the strokes for tees of a higher par (Rule 6.2b):
@@ -556,21 +601,30 @@ export async function skinsPotFor(
    * $70.00" over four "Mark settled" buttons for players still in the
    * clubhouse.
    *
-   * A withdrawn entrant does not hold it (their stake stays, see above), and
-   * the committee closing the round — or the tournament — releases it, which
-   * is the answer for a no-show.
+   * A withdrawn entrant does not hold it (their stake stays, see above; nor
+   * does their unfinished card, see `potCard`), and the committee closing the
+   * round — or the tournament — releases it, which is the answer for a no-show.
    */
   const waitingToStart =
     !needsTeams(stage.format) &&
     !roundClosed &&
-    inPot.some((p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
+    inPot.some((p) => !outOfThePotsField(p.status) && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
+  /**
+   * ON AN OPEN ROUND THE POT IS FINAL ONLY WHEN TWO ENTRANTS HAVE A COUNTED
+   * CARD WITH A SCORE. `holesUnplayedIn` lets an entrant with no counted card
+   * through, so when only one card (or none) counts it reports 0 holes out and
+   * the pot read "stakes go back" as FINAL — and closing the round then pays
+   * the lone finisher (#1504), a different figure. Final only, never live
+   * (money.md): the amount can still change until the committee closes it.
+   */
+  const countingCards = inPot.filter((p) => potCard(p).some((s) => s != null)).length;
   // A closed round has no hole still to come: a blank is a pick-up, so the pot settles.
   const unplayed = roundClosed
     ? 0
-    : waitingToStart
+    : waitingToStart || countingCards < 2
       ? holeCount
       : holesUnplayedIn(
-          inPot.map((p) => (strokesBy.get(p.id) ?? []).slice(from, to)),
+          inPot.map((p) => potCard(p)),
           holeCount,
         );
 
@@ -589,6 +643,9 @@ export async function skinsPotFor(
     roundHoles: stage.holes,
     entrantIds,
     pendingIds,
+    countedCards: countingCards,
+    leftIds,
+    leftWords,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
     result,
     // No settle-up list while the pot can still change. A skin carries, so one

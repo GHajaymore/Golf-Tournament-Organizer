@@ -41,7 +41,7 @@ const CARD = {
 
 describe("the card names its tees", () => {
   it("prints the set it was scored from", () => {
-    const html = render(<ScorecardTable {...CARD} tee={{ name: "Blue", rated: true }} />);
+    const html = render(<ScorecardTable roundOver={false} {...CARD} tee={{ name: "Blue", rated: true }} />);
     expect(html).toContain("Blue");
     expect(html).toContain("Tees");
   });
@@ -54,7 +54,7 @@ describe("the card names its tees", () => {
      * round." Nothing said it. A player on an unrated set sees a shots
      * allocation off their raw index and no reason why.
      */
-    const html = render(<ScorecardTable {...CARD} tee={{ name: "Societe", rated: false }} />);
+    const html = render(<ScorecardTable roundOver={false} {...CARD} tee={{ name: "Societe", rated: false }} />);
     expect(html).toContain("Societe");
     expect(html).toMatch(/unrated/i);
   });
@@ -63,7 +63,7 @@ describe("the card names its tees", () => {
     // A society on a borrowed card genuinely has no set. Printing "Default" or
     // guessing the first row would be worse than silence — a guessed tee is a
     // wrong Course Handicap that looks exactly like a right one.
-    const html = render(<ScorecardTable {...CARD} />);
+    const html = render(<ScorecardTable roundOver={false} {...CARD} />);
     expect(html).not.toContain("Tees");
     expect(html).not.toMatch(/unrated/i);
   });
@@ -75,7 +75,7 @@ describe("the card names its tees", () => {
      * and a card with neither still has tees — a society's outing scored on a
      * borrowed card is exactly where "which set?" gets asked out loud.
      */
-    const html = render(<ScorecardTable {...CARD} tee={{ name: "White", rated: true }} />);
+    const html = render(<ScorecardTable roundOver={false} {...CARD} tee={{ name: "White", rated: true }} />);
     expect(html).toContain("White");
   });
 });

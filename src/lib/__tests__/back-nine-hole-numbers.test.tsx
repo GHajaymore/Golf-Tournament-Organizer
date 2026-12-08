@@ -61,7 +61,7 @@ describe("what a player and a committee actually read", () => {
 
   it("the player's card heads its columns 10-18 and names each box by the course's hole", () => {
     const html = renderToStaticMarkup(
-      <ScorecardTable holes={9} pars={card.pars} strokeIndex={card.strokeIndex} strokes={new Array(9).fill(null)} firstHole={firstHoleOf(card)} onSet={() => {}} />,
+      <ScorecardTable roundOver={false} holes={9} pars={card.pars} strokeIndex={card.strokeIndex} strokes={new Array(9).fill(null)} firstHole={firstHoleOf(card)} onSet={() => {}} />,
     );
     for (const n of [10, 14, 18]) expect(html).toContain(`<th>${n}</th>`);
     expect(html).not.toContain("<th>1</th>");
@@ -72,7 +72,7 @@ describe("what a player and a committee actually read", () => {
   it("CONTROL: the front nine still reads 1-9", () => {
     const front = applyNine(EIGHTEEN, "front", 9);
     const html = renderToStaticMarkup(
-      <ScorecardTable holes={9} pars={front.pars} strokes={new Array(9).fill(null)} firstHole={firstHoleOf(front)} onSet={() => {}} />,
+      <ScorecardTable roundOver={false} holes={9} pars={front.pars} strokes={new Array(9).fill(null)} firstHole={firstHoleOf(front)} onSet={() => {}} />,
     );
     expect(html).toContain("<th>1</th>");
     expect(html).not.toContain("<th>10</th>");

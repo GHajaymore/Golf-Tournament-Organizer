@@ -82,9 +82,10 @@ export function GroupScoring({
    */
   savePartner?: PartnerSave;
   /**
-   * A STANDARD STABLEFORD round: every row on the hole may pick up (Rule
-   * 21.1b), recorded as that player's own net double bogey — zero points, the
-   * handicap system's figure for the hole (`stablefordPickUp`). The marker
+   * A STABLEFORD round, either table: every row on the hole may pick up (Rule
+   * 21.1b), recorded as that player's own net double bogey — the table's worst
+   * result (0, or -3 on Modified), the handicap system's figure for the hole
+   * (`stablefordPickUp`). The marker
    * keeping the foursome's cards is exactly who records a partner's pick-up,
    * so this is the group view's as much as the holder's own (2026-10-08).
    */

@@ -322,10 +322,13 @@ export function ScorecardTable({
   courseName = "",
   venueIsHome = false,
   pointsTable = null,
+  roundOver,
   firstHole = 1,
   handicapParts = null,
   sync,
 }: {
+  /** The round is closed: a blank hole scores as `cardPoints` says (-3 on the Modified table). */
+  roundOver: boolean;
   /**
    * What `playingHandicap` was priced from — the round's parts
    * (`state.strokeHandicapPartsFor`) — so the net's working can say how the
@@ -419,6 +422,7 @@ export function ScorecardTable({
     playingHandicap,
     handicapParts,
     pointsTable,
+    roundOver,
     firstHole,
     locale,
   });

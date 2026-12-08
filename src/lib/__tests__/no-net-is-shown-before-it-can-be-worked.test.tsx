@@ -41,18 +41,18 @@ describe("the full card's Net total (ScorecardTable)", () => {
   const props = { holes: 18, pars: PARS, strokeIndex: HALF_INDEX, shotsPerHole: DOTS, playingHandicap: 10 };
 
   it("is a dash part-way round with a hole that has no index", () => {
-    expect(figureAfter(renderToStaticMarkup(<ScorecardTable {...props} strokes={TWELVE_IN} />), "Net")).toMatch(/^[–—]$/);
+    expect(figureAfter(renderToStaticMarkup(<ScorecardTable roundOver={false} {...props} strokes={TWELVE_IN} />), "Net")).toMatch(/^[–—]$/);
   });
 
   it("is the gross less the playing handicap once the round is finished (control)", () => {
-    expect(figureAfter(renderToStaticMarkup(<ScorecardTable {...props} strokes={ALL_IN} />), "Net")).toBe("80");
+    expect(figureAfter(renderToStaticMarkup(<ScorecardTable roundOver={false} {...props} strokes={ALL_IN} />), "Net")).toBe("80");
   });
 });
 
 describe("the player's card Net figure (PlayerCard)", () => {
   const render = (strokes: (number | null)[]) =>
     renderToStaticMarkup(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1"
         playerId="p1"
         playerName="N. Calloway"

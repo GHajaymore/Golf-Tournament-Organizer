@@ -15,6 +15,7 @@
  * whether a round is nine holes or eighteen are facts about the event, not
  * about addition.
  */
+import { blankHolePoints } from "./stroke";
 
 export interface StrokeCard {
   playerId: string;
@@ -135,6 +136,16 @@ export interface StrokeAggOptions {
     stageId: string,
   ) => number;
   allocationHoles: (holes: number) => number;
+  /**
+   * WHAT A BLANK HOLE IS WORTH, per ROUND (Golf Pro, 8 Dec 2026): the Stableford
+   * table the round is scored on and whether it is CLOSED (the committee closed
+   * it, or the event completed). A card that is `finished` is over whatever
+   * this says. `blankHolePoints` decides: on a Modified round that is over, a
+   * blank on a card with any score is -3, in the total and in the countback;
+   * otherwise nothing, as before. Absent: a blank adds nothing (a caller that
+   * scores the standard table only).
+   */
+  blankHole?: (stageId: string) => { table: "standard" | "modified" | null; closed: boolean };
 }
 
 export const emptyAgg = (): StrokeAgg => ({
@@ -231,6 +242,20 @@ export function aggregateStroke(cards: StrokeCard[], opts: StrokeAggOptions): Ma
       perHole.net[i] = s - holeStrokes;
       perHole.points[i] = holePoints;
     });
+
+    // A blank on a card no more holes are coming for: `blankHolePoints`, the one answer
+    // (-3 on a Modified round, never the 0 that read as par). Not a hole played: `thru` stays.
+    if (opts.blankHole) {
+      const { table, closed } = opts.blankHole(card.stageId);
+      const blank = blankHolePoints(table, closed || card.finished === true, returned > 0);
+      if (blank !== null) {
+        for (let i = 0; i < pars.length; i += 1) {
+          if (holeReturned(card.strokes[i])) continue;
+          a.points += blank;
+          perHole.points[i] = blank;
+        }
+      }
+    }
 
     // The round's own card decides how many holes are owed, not the length of
     // whatever array was stored — a nine-hole round played off an eighteen-hole
