@@ -11,9 +11,9 @@
  * The once-every is a claim stored as a `RateLimitHit` row that expires at the
  * end of the interval, taken in ONE statement (`services/demo-catch-up.ts`):
  * the claim is won only when there is no row or the stored one has expired, so
- * two views at the same moment cannot both win. These are the rules that
- * statement keeps, written once so a unit test can hold them without a
- * database.
+ * two views at the same moment cannot both win. These are the claim's key and
+ * bounds, which that statement is given; the statement itself is held on real
+ * rows by `the-demo-club-catch-up.audit.test.ts`.
  */
 
 /** A hole is fourteen minutes and the groups go off thirty apart, so two minutes keeps the board within a hole. */
@@ -45,14 +45,4 @@ export function demoCatchUpWindow(at: Date, everyMinutes: number = DEMO_CATCH_UP
     expiresAt: new Date(at.getTime() + every).toISOString(),
     impossiblyAfter: new Date(at.getTime() + 2 * every).toISOString(),
   };
-}
-
-/**
- * May a view in this window take the claim, given when the stored one expires
- * (null: there is none)? The SQL in `claimDemoCatchUp` asks exactly this in its
- * `WHERE`, and the unit test holds the two to the same cases.
- */
-export function mayClaimDemoCatchUp(storedExpiresAt: string | null, window: DemoCatchUpWindow): boolean {
-  if (storedExpiresAt === null) return true;
-  return storedExpiresAt <= window.now || storedExpiresAt > window.impossiblyAfter;
 }

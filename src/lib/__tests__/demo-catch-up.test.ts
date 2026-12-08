@@ -5,10 +5,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * (2026-12-08; docs/claude/demo-club.md).
  *
  * Viewing a demo page plays the demo club's day up to now (`services/demo-catch-up.ts`). Held here
- * without a database: the claim's rule (`mayClaimDemoCatchUp`, which the claim's SQL `WHERE` spells
- * out), the catch-up's own behaviour around the claim, and the replay's idempotence
- * (`demoReplayWrites`). The real rows — the one-statement claim under concurrency, and a non-demo club
- * never written — are `the-demo-club-catch-up.audit.test.ts`.
+ * without a database: the claim's bounds (`demoCatchUpWindow`), the catch-up's own behaviour around
+ * the claim (refused: nothing written), and the replay's idempotence (`demoReplayWrites`). The real
+ * rows — the one-statement claim over half an hour of views and under concurrency, and a non-demo
+ * club never written — are `the-demo-club-catch-up.audit.test.ts`.
  */
 const h = vi.hoisted(() => ({
   claimRows: [] as Array<{ key: string }>,
@@ -37,7 +37,7 @@ vi.mock("@/lib/services/demo-club", () => ({
 }));
 vi.mock("next/server", () => ({ after: (cb: () => unknown) => void h.afterCallbacks.push(cb) }));
 
-import { DEMO_CATCH_UP_EVERY_MINUTES, demoCatchUpKey, demoCatchUpWindow, mayClaimDemoCatchUp } from "@/lib/domain/demo-catch-up";
+import { DEMO_CATCH_UP_EVERY_MINUTES, demoCatchUpKey, demoCatchUpWindow } from "@/lib/domain/demo-catch-up";
 import { catchUpDemoAfterResponse, catchUpDemoReplay } from "@/lib/services/demo-catch-up";
 import { DEMO_FIELD, demoReplayWrites, demoShareTokens } from "@/lib/domain/demo-club";
 
@@ -53,34 +53,23 @@ beforeEach(() => {
   h.afterCallbacks = [];
 });
 
-describe("the claim's rule: once every interval, whoever is looking", () => {
-  it("is free when nobody has claimed, and taken for the interval after a claim", () => {
+describe("the claim's bounds: once every interval, whoever is looking", () => {
+  it("a claim holds for exactly the interval, in UTC instants that sort as text", () => {
     expect(DEMO_CATCH_UP_EVERY_MINUTES).toBeGreaterThan(0);
-    expect(mayClaimDemoCatchUp(null, demoCatchUpWindow(T0))).toBe(true);
-    const stored = demoCatchUpWindow(T0).expiresAt;
-    expect(mayClaimDemoCatchUp(stored, demoCatchUpWindow(T0)), "the same instant again").toBe(false);
-    expect(mayClaimDemoCatchUp(stored, demoCatchUpWindow(plus(1))), "a minute later").toBe(false);
-    expect(mayClaimDemoCatchUp(stored, demoCatchUpWindow(plus(DEMO_CATCH_UP_EVERY_MINUTES - 1 / 60))), "a second short").toBe(false);
-    expect(mayClaimDemoCatchUp(stored, demoCatchUpWindow(plus(DEMO_CATCH_UP_EVERY_MINUTES))), "the interval passed").toBe(true);
-    expect(mayClaimDemoCatchUp(stored, demoCatchUpWindow(plus(600))), "hours later").toBe(true);
+    // Short of a hole (14 minutes), so a watcher's board is never more than a hole behind.
+    expect(DEMO_CATCH_UP_EVERY_MINUTES).toBeLessThan(14);
+    const w = demoCatchUpWindow(T0);
+    expect(w.now).toBe("2031-03-12T15:00:00.000Z");
+    expect(w.expiresAt).toBe(plus(DEMO_CATCH_UP_EVERY_MINUTES).toISOString());
+    // The next view's `now` reaches this claim's expiry exactly when the interval has passed, and not before.
+    expect(demoCatchUpWindow(plus(DEMO_CATCH_UP_EVERY_MINUTES - 1 / 60)).now < w.expiresAt).toBe(true);
+    expect(demoCatchUpWindow(plus(DEMO_CATCH_UP_EVERY_MINUTES)).now >= w.expiresAt).toBe(true);
   });
 
-  it("a stored claim no claim could have written (far in the future) does not shut it for good", () => {
-    const farAhead = plus(24 * 60).toISOString();
-    expect(mayClaimDemoCatchUp(farAhead, demoCatchUpWindow(T0))).toBe(true);
-  });
-
-  it("a view every ten seconds for half an hour catches up once per interval, no more", () => {
-    let stored: string | null = null;
-    let runs = 0;
-    for (let s = 0; s < 30 * 60; s += 10) {
-      const w = demoCatchUpWindow(new Date(T0.getTime() + s * 1000));
-      if (mayClaimDemoCatchUp(stored, w)) {
-        stored = w.expiresAt;
-        runs += 1;
-      }
-    }
-    expect(runs).toBe(30 / DEMO_CATCH_UP_EVERY_MINUTES);
+  it("a claim from this very instant is never 'impossibly far ahead', and a day-ahead one is", () => {
+    const w = demoCatchUpWindow(T0);
+    expect(w.expiresAt <= w.impossiblyAfter, "a real claim would be taken over at once").toBe(true);
+    expect(plus(24 * 60).toISOString() > w.impossiblyAfter).toBe(true);
   });
 
   it("each demo has its own claim, so a test's demo never spends the real one's", () => {

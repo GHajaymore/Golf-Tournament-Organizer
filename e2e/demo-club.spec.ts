@@ -20,6 +20,8 @@ import { demoTestClubName, demoTestMark, E2E_DEMO_REPLAY_TOKEN, removeDemoClub }
  *                                      every one of them tells a crawler to keep out
  *   the replay (the scheduler)         is refused without its token; with it, it plays the
  *                                      cards up to the club's present minute
+ *   a visitor's view (the heartbeat)   opening /demo, signed out, with no token, plays the
+ *                                      cards up to the club's present minute (2026-12-08)
  *
  * THIS SERVER'S DEMO IS THIS WORKTREE'S OWN: playwright.config.ts gives the server
  * `DEMO_CLUB_MARK`, so the owner's press builds a `zz-demo` club, which the `finally`
@@ -175,17 +177,57 @@ test("the replay is shut without its token, and with it plays the cards up to th
   const body = await res.json();
   expect(body.ok, JSON.stringify(body)).toBe(true);
 
-  // What the club's clock says is due now, worked out here by the rule (threes, 30 minutes apart from
-  // 8:00, a hole every 14 minutes), not by asking the app.
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "numeric", minute: "numeric" }).formatToParts(new Date());
-  const minute = Number(parts.find((p) => p.type === "hour")?.value) * 60 + Number(parts.find((p) => p.type === "minute")?.value);
-  const due = Array.from({ length: 8 }, (_, g) => Math.max(0, Math.min(18, Math.floor((minute - (480 + 30 * g)) / 14))));
-  const expected = due.reduce((n, d) => n + d * 3, 0);
+  const expected = holesDueNow();
   if (expected === 0) {
     console.log("NOT WALKED: it is before the first group has finished a hole at the demo club; nothing was due.");
   }
-  const cards = await prisma.scorecard.findMany({ where: { eventId: today.id }, select: { strokes: true } });
-  const holes = cards.reduce((n, c) => n + (JSON.parse(c.strokes) as (number | null)[]).filter((s) => typeof s === "number").length, 0);
+  const holes = await holesOn(today.id);
   // Within one minute's turn of the clock between the reading here and the server's.
   expect(Math.abs(holes - expected), `holes written ${holes}, due by the club's clock ${expected}`).toBeLessThanOrEqual(3);
+});
+
+/**
+ * What the club's clock says is due now, worked out here by the rule (threes, 30 minutes apart from
+ * 8:00, a hole every 14 minutes), not by asking the app.
+ */
+function holesDueNow(): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "numeric", minute: "numeric" }).formatToParts(new Date());
+  const minute = Number(parts.find((p) => p.type === "hour")?.value) * 60 + Number(parts.find((p) => p.type === "minute")?.value);
+  const due = Array.from({ length: 8 }, (_, g) => Math.max(0, Math.min(18, Math.floor((minute - (480 + 30 * g)) / 14))));
+  return due.reduce((n, d) => n + d * 3, 0);
+}
+
+async function holesOn(eventId: string): Promise<number> {
+  const cards = await prisma.scorecard.findMany({ where: { eventId }, select: { strokes: true } });
+  return cards.reduce((n, c) => n + (JSON.parse(c.strokes) as (number | null)[]).filter((s) => typeof s === "number").length, 0);
+}
+
+test("a signed-out visitor's view of the demo page plays the day up to the club's minute, with no token", async ({ browser, baseURL }, testInfo) => {
+  // 2026-12-08: GitHub ran the quarter-hourly schedule every 6-14 hours, so the demo's board sat on a fresh
+  // day with nobody off. A view of /demo now catches it up (services/demo-catch-up.ts), after the page is sent.
+  const [club] = await demoClubs();
+  const today = await prisma.event.findFirstOrThrow({ where: { organizationId: club.id, status: "live" }, select: { id: true } });
+  await prisma.scorecard.deleteMany({ where: { eventId: today.id } });
+  // The visitor above took this demo's claim for the next two minutes; this view is the first of a fresh one.
+  await prisma.rateLimitHit.deleteMany({ where: { key: { startsWith: `demo-replay-catch-up:${MARK}` } } });
+
+  const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`/demo?bust=${Date.now()}`);
+    await isLabelledDemo(page, "the demo page");
+    const expected = holesDueNow();
+    if (expected === 0) {
+      console.log("NOT WALKED: it is before the first group has finished a hole at the demo club; nothing was due to catch up.");
+    }
+    // The catch-up runs after the page has been sent, so the cards arrive a moment later.
+    await expect
+      .poll(async () => {
+        const holes = await holesOn(today.id);
+        return expected === 0 ? holes === 0 : Math.abs(holes - expected) <= 3;
+      }, { message: `the view did not play the demo up to the club's clock (${expected} holes due)`, timeout: 30_000 })
+      .toBe(true);
+  } finally {
+    await ctx.close();
+  }
 });

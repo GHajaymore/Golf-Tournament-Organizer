@@ -44,7 +44,14 @@ import { demoCatchUpKey, demoCatchUpWindow } from "@/lib/domain/demo-catch-up";
  * and for its reason: a JS Date bound into a `timestamp` column is written as
  * the server's local wall clock.
  *
- * The `WHERE` is `mayClaimDemoCatchUp` (`domain/demo-catch-up.ts`), word for word.
+ * The claim is won when there is no row, when the stored one has expired
+ * (`expiresAt <= now`), or when it expires further ahead than any claim could
+ * have set (`impossiblyAfter`: a clock far ahead or a hand edit must not shut
+ * the catch-up for good). The bounds are `demoCatchUpWindow`.
+ *
+ * Deliberately no memory in the server process on top: every view asks the
+ * statement, so the database row is the one answer, and a test (or the owner)
+ * that clears the row gets a fresh claim at once.
  */
 export async function claimDemoCatchUp(mark: string, at: Date): Promise<boolean> {
   const key = demoCatchUpKey(mark);

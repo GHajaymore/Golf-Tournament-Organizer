@@ -97,7 +97,8 @@ own line here, and its own test with a control.
 
 - `e2e/demo-club.spec.ts`: a stranger finds no button and builds nothing; the owner creates, then refreshes
   (one club, same boards); a signed-out visitor follows the landing's button and finds the label on every
-  demo page; the replay is shut without its token and with it writes what the club's clock says is due.
+  demo page; the replay is shut without its token and with it writes what the club's clock says is due;
+  and a signed-out visitor's view of `/demo`, with no token, writes it too (the catch-up).
 - `e2e/landing-demo-doors.spec.ts`: the five front-door borrowings, and the editions — a US visitor never
   reads "society", a British one does.
 

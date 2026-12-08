@@ -13,7 +13,8 @@ import { PrismaClient } from "@prisma/client";
  *                   a demo's name and its medal's board token, with a card already on it, is never
  *                   written — asked at the writer, so it holds whatever the caller passes
  *   once a window   a second view inside the interval writes nothing although holes are due by then;
- *                   the first view after the interval writes exactly those holes
+ *                   the first view after the interval writes exactly those holes; half an hour of
+ *                   views every 20 s wins the claim once per interval; a far-future row is taken over
  *   concurrency     five views at the same instant: one runs, four are refused (the one-statement claim)
  *
  * The rule and the idempotence without a database: `demo-catch-up.test.ts`.
@@ -23,7 +24,7 @@ import { PrismaClient } from "@prisma/client";
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 import { buildDemoClub } from "@/lib/services/demo-club";
-import { catchUpDemoReplay } from "@/lib/services/demo-catch-up";
+import { catchUpDemoReplay, claimDemoCatchUp } from "@/lib/services/demo-catch-up";
 import { DEMO_CATCH_UP_EVERY_MINUTES, demoCatchUpKey } from "@/lib/domain/demo-catch-up";
 import { demoClubName, demoShareTokens } from "@/lib/domain/demo-club";
 import { removeDemoClub, demoTestMark } from "../../../e2e/demo-fixture.mjs";
@@ -32,6 +33,8 @@ const prisma = new PrismaClient();
 const MARK = `${demoTestMark()}-catchup`;
 /** A mark whose demo name and board token are held by a club WITHOUT the demo flag. */
 const NOT_DEMO = `${MARK}-notdemo`;
+/** A mark with no club at all: its claim is asked and nothing can be played. */
+const CLAIM_ONLY = `${MARK}-claim`;
 const ZONE = "America/New_York";
 const NOT_DEMO_STROKES = [4, 5, 4, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null];
 
@@ -45,11 +48,12 @@ const notDemo = { orgId: "", eventId: "", stageId: "", cardId: "" };
 
 async function cleanup() {
   await removeDemoClub(prisma, MARK);
-  const orgs = await prisma.organization.findMany({ where: { name: demoClubName(NOT_DEMO), isDemo: false }, select: { id: true } });
+  // By the mark: the control club's name starts with it (the demo's does too, and `removeDemoClub` took that one).
+  const orgs = await prisma.organization.findMany({ where: { name: { startsWith: MARK }, isDemo: false }, select: { id: true } });
   const ids = orgs.map((o) => o.id);
   await prisma.event.deleteMany({ where: { organizationId: { in: ids } } });
   await prisma.organization.deleteMany({ where: { id: { in: ids } } });
-  await prisma.rateLimitHit.deleteMany({ where: { key: { in: [demoCatchUpKey(MARK), demoCatchUpKey(NOT_DEMO)] } } });
+  await prisma.rateLimitHit.deleteMany({ where: { key: { in: [demoCatchUpKey(MARK), demoCatchUpKey(NOT_DEMO), demoCatchUpKey(CLAIM_ONLY)] } } });
 }
 
 beforeAll(async () => {
@@ -139,6 +143,22 @@ describe("a view catches up at most once an interval", () => {
     const next = await catchUpDemoReplay({ mark: MARK, at: atClub("11:33") });
     expect(next).toMatchObject({ ran: true, replay: { ok: true, holesWritten: 3, cards: 3 } });
     await notDemoUntouched();
+  });
+
+  it("a view every twenty seconds for half an hour takes the claim once per interval, and a bad row does not shut it", async () => {
+    // The claim alone, under a mark that has no demo: nothing is played, only the statement is asked.
+    const mark = CLAIM_ONLY;
+    const start = atClub("15:00");
+    let won = 0;
+    for (let s = 0; s < 30 * 60; s += 20) {
+      if (await claimDemoCatchUp(mark, new Date(start.getTime() + s * 1000))) won += 1;
+    }
+    expect(won).toBe(30 / DEMO_CATCH_UP_EVERY_MINUTES);
+
+    // A row that expires a day ahead (a clock far ahead, a hand edit) is taken over, not obeyed.
+    await prisma.rateLimitHit.update({ where: { key: demoCatchUpKey(mark) }, data: { expiresAt: atClub("16:00", "2031-03-13") } });
+    expect(await claimDemoCatchUp(mark, atClub("16:00"))).toBe(true);
+    expect(await claimDemoCatchUp(mark, atClub("16:01")), "and then it holds again").toBe(false);
   });
 
   it("five views at the same instant: one plays the demo, four are refused", async () => {
