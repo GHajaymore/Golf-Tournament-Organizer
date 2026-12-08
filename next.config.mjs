@@ -122,11 +122,12 @@ const nextConfig = {
    * leaderboard is the one page an attacker can frame for clickjacking, and it
    * is served to people who never signed in to anything.
    *
-   * Permissions-Policy names the three powerful features this app actually uses
-   * — the camera for a card photo, the microphone for voice score entry
-   * (`dictation.ts`), and geolocation for "courses near us"
-   * (`EventSetupClient`) — and grants each of them to this origin only, while
-   * switching OFF the high-risk ones nothing here touches. `browsing-topics=()`
+   * Permissions-Policy names the two powerful features this app actually uses
+   * — the camera for a card photo and the microphone for voice score entry
+   * (`dictation.ts`) — and grants each of them to this origin only, while
+   * switching OFF the high-risk ones nothing here touches. Geolocation is OFF
+   * since 8 Dec 2026: the course form's "use my location" was its one user and
+   * was dropped (Golf Product Lead), so no page can ask. `browsing-topics=()`
    * opts the site out of the Topics API, which is a privacy choice as much as a
    * security one.
    *
@@ -193,7 +194,7 @@ const nextConfig = {
           { key: "Content-Security-Policy", value: ENFORCED_CSP },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+            value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), browsing-topics=()",
           },
         ],
       },
