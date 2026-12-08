@@ -31,8 +31,8 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { MIN_SLOPE, MAX_SLOPE } from "@/lib/domain/handicap";
-import { matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { importedTee, matchCourse, parJudgedFor, teeAfterVenue, teeCheck, type TeeFigures } from "@/lib/domain/venue";
+import { teeCard } from "@/lib/domain/tee-par";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -868,27 +868,28 @@ const GENDERS = ["any", "men", "women"] as const;
 const cleanGender = (g: string) => (GENDERS.includes(g as (typeof GENDERS)[number]) ? g : "any");
 
 /**
- * Validate a set of tees.
+ * WHAT STOPS A TYPED SET OF TEES BEING SAVED: the one tee rule (`teeCheck`, the Golf Pro's S5 ruling),
+ * asked at every door a person types a tee at (`saveTee`, `nameMatchVenue`).
  *
- * Slope and rating decide how many strokes every player in the field
- * receives, so a typo here is not cosmetic — it silently rewrites every net
- * result. Zero is allowed and means "not rated yet", which the conversion
- * reads as a signal to fall back to the raw index rather than as a slope of
- * zero.
+ * Slope and rating decide how many strokes every player in the field receives (Rule 6.1a adds
+ * Course Rating - Par one for one), so a typo here silently rewrites every net result. 0 and 0 mean
+ * "not rated yet", which the conversion reads as play off the raw index.
+ *
+ * Two questions, both `teeCheck`'s, never a range typed here:
+ * - the TYPED tee's own name and par (a par outside 27-80 stays refused for a person typing it);
+ * - the FIGURES against the par the round is scored from (`parJudgedFor` of the card these tees are
+ *   played on), never the typed box or a pre-filled 72.
+ * A QUESTIONED tee (rating unusual against par, not impossible) saves as it did before the rule: the
+ * confirm that asks it is owed in the tee editor.
+ *
+ * `card` is REQUIRED (`teeCard`'s answer, null where there is none).
  */
-function teeProblem(input: TeeInput): string | null {
-  if (!input.name.trim()) return "Give the tees a name — Blue, White, Red.";
-  if (input.slopeRating !== 0 && (input.slopeRating < MIN_SLOPE || input.slopeRating > MAX_SLOPE)) {
-    return `Slope Rating is between ${MIN_SLOPE} and ${MAX_SLOPE} (113 is standard). Leave it at 0 if you don't have it yet.`;
-  }
-  if (input.courseRating !== 0 && (input.courseRating < 55 || input.courseRating > 90)) {
-    return "Course Rating is the strokes a scratch golfer is expected to take — usually within a few of par.";
-  }
-  if (input.par < 27 || input.par > 80) return "Par should be a real par for the holes played.";
-  if (input.courseRating !== 0 && input.slopeRating === 0) {
-    return "A Course Rating without a Slope Rating can't be used. Enter both, or neither.";
-  }
-  return null;
+function typedTeeRefusal(input: TeeFigures, card: { pars: readonly number[] } | null): string | null {
+  // Name and typed par only: the figures are judged below, against the card's par.
+  const own = teeCheck({ ...input, courseRating: 0, slopeRating: 0 });
+  if (own.refusals.length) return own.refusals[0];
+  const figures = teeCheck({ ...input, par: parJudgedFor(input.courseRating, card, input) });
+  return figures.refusals[0] ?? null;
 }
 
 export async function saveTee(courseId: string, input: TeeInput, teeId?: string): Promise<CourseResult> {
@@ -900,7 +901,19 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
   if (!course) return { ok: false, error: "Course not found." };
 
-  const problem = teeProblem(input);
+  const existing = teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId } }) : null;
+  if (teeId && !existing) return { ok: false, error: "Tees not found." };
+
+  // The figures are judged when a tee is created or its rating, slope or par changes; renaming a set or
+  // changing its gender never trips it (the Golf Pro's ruling 4: no stored rating is rewritten).
+  const figuresChanged =
+    !existing ||
+    existing.courseRating !== input.courseRating ||
+    existing.slopeRating !== Math.round(input.slopeRating) ||
+    existing.par !== Math.round(input.par);
+  const problem = figuresChanged
+    ? typedTeeRefusal(input, teeCard(existing ? parseHoleArray(existing.pars) : null, parseHoleArray(course.pars)))
+    : teeCheck({ ...input, courseRating: 0, slopeRating: 0 }).refusals[0] ?? null;
   if (problem) return { ok: false, error: problem };
 
   const data = {
@@ -912,8 +925,6 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
   };
 
   if (teeId) {
-    const existing = await prisma.tee.findFirst({ where: { id: teeId, courseId } });
-    if (!existing) return { ok: false, error: "Tees not found." };
     await prisma.tee.update({ where: { id: teeId }, data });
   } else {
     const max = await prisma.tee.aggregate({ where: { courseId }, _max: { position: true } });
@@ -1361,6 +1372,12 @@ export interface DirectoryImportResult extends CourseResult {
   /** Why the card was refused, when it was. Not an error: the course is still
    *  worth having, and this is the club's next job rather than a failure. */
   cardProblem?: string;
+  /**
+   * The tees the one tee rule had something to say about (`importedTee`): a REFUSED set saved unrated
+   * (0 / 0) with the figures that were refused, a QUESTIONED set saved as published, a set with no par
+   * to judge against. Every tee is saved either way; this says which to check on the scorecard.
+   */
+  teeFlags?: { name: string; kind: "questioned" | "refused" | "not-judged" | "fits"; flag: string }[];
 }
 
 /**
@@ -1421,6 +1438,20 @@ export async function importCourseFromDirectory(directoryId: string): Promise<Di
     };
   }
 
+  /**
+   * EVERY TEE PASSES THE ONE TEE RULE, AND NONE IS DROPPED (S5, the Golf Pro's ruling 2). The directory
+   * is community data: a slope of 0 beside a rating, a slope of 170, a nine-hole rating against an
+   * eighteen-hole par all went straight in, and a rating ten wrong gives every player ten wrong
+   * strokes. `importedTee` judges each against the par the round is scored from (this course's card);
+   * a refused tee keeps its name, gender and par but is saved UNRATED (0 / 0, play off the index), and
+   * is named in the result with the figures that were refused. Yardage is never a reason.
+   */
+  const card = course.card.usable ? { pars: course.card.pars } : null;
+  const judged = course.tees.map((t) => ({ tee: t, answer: importedTee(t, card) }));
+  const teeFlags = judged
+    .filter((j) => j.answer.flag !== null)
+    .map((j) => ({ name: j.tee.name, kind: j.answer.kind, flag: j.answer.flag as string }));
+
   // Adding the same course twice would leave the club choosing between two
   // identical venues with no way to tell them apart. The check used to live
   // here and was case-SENSITIVE; it is the door's now, and applies to the
@@ -1444,12 +1475,12 @@ export async function importCourseFromDirectory(directoryId: string): Promise<Di
       source: "imported",
       sourceUrl: directorySourceUrl(course.id),
       tees: {
-        create: course.tees.map((t, i) => ({
-          name: t.name,
-          gender: t.gender,
-          courseRating: t.courseRating,
-          slopeRating: t.slopeRating,
-          par: t.par,
+        create: judged.map(({ tee, answer }, i) => ({
+          name: tee.name,
+          gender: tee.gender,
+          courseRating: answer.save.courseRating,
+          slopeRating: answer.save.slopeRating,
+          par: answer.save.par,
           position: i,
         })),
       },
@@ -1464,6 +1495,7 @@ export async function importCourseFromDirectory(directoryId: string): Promise<Di
     cardImported: course.card.usable,
     teeCount: course.tees.length,
     cardProblem: course.card.usable ? undefined : course.card.reason,
+    teeFlags,
   };
 }
 
@@ -1790,8 +1822,11 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
     if (!owned) return { ok: false, error: "Those tees aren't on that course." };
     playedFrom = owned.id;
   } else if (input.tee) {
-    const problems = teeProblems(input.tee);
-    if (problems.length) return { ok: false, error: problems[0] };
+    // The one tee rule, against the par of the card this match is scored on (stored just above), never
+    // the prompt's typed or pre-filled par.
+    const venue = await prisma.course.findUnique({ where: { id: courseId }, select: { pars: true } });
+    const problem = typedTeeRefusal(input.tee, teeCard(null, parseHoleArray(venue?.pars ?? "")));
+    if (problem) return { ok: false, error: problem };
     const already = await prisma.tee.findFirst({
       where: { courseId, name: { equals: input.tee.name.trim(), mode: "insensitive" } },
     });
