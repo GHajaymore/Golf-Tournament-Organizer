@@ -112,7 +112,7 @@ describe("completing with a round nobody has played", () => {
   it("asks, in the panel's words, and changes nothing until it is answered", async () => {
     const { eventId, rounds } = await outing("asked", true);
     await setActiveEvent(eventId);
-    expect(await setEventStatus("completed")).toEqual({
+    expect(await setEventStatus(eventId, "completed")).toEqual({
       ok: false,
       needsUnplayedConfirm: true,
       error: "Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.",
@@ -123,14 +123,14 @@ describe("completing with a round nobody has played", () => {
   it("completes when the organizer says so, closing the unplayed round", async () => {
     const { eventId, rounds } = await outing("go-ahead", true);
     await setActiveEvent(eventId);
-    expect(await setEventStatus("completed", false, true)).toEqual({ ok: true });
+    expect(await setEventStatus(eventId, "completed", false, true)).toEqual({ ok: true });
     expect(await state(eventId, rounds[1])).toEqual({ status: "completed", roundClosed: true });
   });
 
   it("refuses when nothing at all has been scored: there is no result", async () => {
     const { eventId, rounds } = await outing("nothing", false);
     await setActiveEvent(eventId);
-    expect(await setEventStatus("completed", false, true)).toEqual({ ok: false, error: NOTHING_SCORED });
+    expect(await setEventStatus(eventId, "completed", false, true)).toEqual({ ok: false, error: NOTHING_SCORED });
     expect(await state(eventId, rounds[0])).toEqual({ status: "live", roundClosed: false });
   });
 });

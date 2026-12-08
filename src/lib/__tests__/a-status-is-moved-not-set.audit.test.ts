@@ -18,7 +18,8 @@ import { PrismaClient } from "@prisma/client";
  *                            screens, and unlocked its structure
  *   "draft" on a live one    the same, on purpose
  *
- * Launching is one act with one gate, whichever door it is asked through. A
+ * Launching is one act with one gate and, since F2 (8 Dec), ONE door: "live" on
+ * a tournament setting up is refused here and pointed at Launch. A
  * status nobody recognises is refused, not guessed at. And a tournament that
  * has been launched does not go back to setting up: correcting it is what
  * Unlock setup is for, and its members keep seeing it while that happens.
@@ -88,18 +89,28 @@ afterAll(async () => {
   }
 });
 
-describe("going live is launching, whichever door asks", () => {
-  it("refuses an empty tournament, with the launch gate's own reason", async () => {
+/** What "live" on a tournament setting up says at the status door (F2): launching has one door. */
+const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Launch tournament” on the dashboard to launch this tournament.";
+
+describe("going live from setting up is refused at the status door; Launch is the one door (F2)", () => {
+  it("refuses an empty tournament, pointing at Launch — and Launch itself gives the launch gate's own reason", async () => {
     const id = await tournament("empty", "draft");
-    const res = await setEventStatus("live");
+    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS });
+    const res = await launchTournament();
     expect(res.ok).toBe(false);
     expect(res.error ?? "").toMatch(/no rounds yet/i);
     expect((await read(id))?.status).toBe("draft");
   });
 
-  it("launches a tournament that can be launched: stamped and locked", async () => {
+  it("refuses a tournament that COULD be launched: still a draft, never stamped, setup still open; Launch then launches it", async () => {
     const id = await tournament("ready", "draft", true);
-    expect(await setEventStatus("live")).toEqual({ ok: true });
+    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS });
+    const refused = await read(id);
+    expect(refused?.status, "the status door launched").toBe("draft");
+    expect(refused?.launchedAt, "the status door stamped a launch time").toBeNull();
+    expect(await setupLocked(id), "the status door locked its setup").toBe(false);
+    // CONTROL: the same draft through the one door goes live, stamped and locked.
+    expect(await launchTournament()).toEqual({ ok: true });
     const after = await read(id);
     expect(after?.status).toBe("live");
     expect(after?.launchedAt, "went live without a launch time").not.toBeNull();
@@ -108,16 +119,16 @@ describe("going live is launching, whichever door asks", () => {
 
   it("CONTROL: reopening a finished tournament is not a launch, and is still allowed", async () => {
     const id = await tournament("finished", "completed");
-    expect(await setEventStatus("live")).toEqual({ ok: true });
+    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: true });
     expect((await read(id))?.status).toBe("live");
   });
 });
 
 describe("the move is asked of the state machine, as the dashboard's button is (PR 4)", () => {
-  it("a knockout of ONE is refused at both doors, in the button's words — the old gate let it go live", async () => {
+  it("a knockout of ONE is refused at Launch in the button's words, and at the status door as not its move", async () => {
     const id = await tournament("knockout-of-one", "draft", true, 1);
     const words = "A knockout needs at least two players, and only one is entered. Add more on Entries, then launch.";
-    expect(await setEventStatus("live")).toEqual({ ok: false, error: words });
+    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS });
     expect(await launchTournament()).toEqual({ ok: false, error: words });
     expect((await read(id))?.status).toBe("draft");
   });
@@ -133,16 +144,16 @@ describe("the move is asked of the state machine, as the dashboard's button is (
 
   it("a draft is not completed by this door — there is nothing to complete until it is launched", async () => {
     const id = await tournament("complete-a-draft", "draft", true);
-    const res = await setEventStatus("completed");
+    const res = await setEventStatus(session.eventId, "completed");
     expect(res).toEqual({ ok: false, error: "This tournament hasn’t been launched yet, so there is nothing to complete. Launch it from the dashboard first." });
     expect((await read(id))?.status).toBe("draft");
   });
 
   it("a completed tournament is not completed twice, and 'live' on a live one is not a reopen", async () => {
     await tournament("complete-twice", "completed", true);
-    expect((await setEventStatus("completed")).error).toBe("This tournament is already completed. To change a result, reopen it on the dashboard.");
+    expect((await setEventStatus(session.eventId, "completed")).error).toBe("This tournament is already completed. To change a result, reopen it on the dashboard.");
     const live = await tournament("reopen-a-live-one", "live", true);
-    expect((await setEventStatus("live")).error).toBe("This tournament isn’t completed, so there is nothing to reopen.");
+    expect((await setEventStatus(session.eventId, "live")).error).toBe("This tournament isn’t completed, so there is nothing to reopen.");
     expect((await read(live))?.status).toBe("live");
   });
 });
@@ -151,7 +162,7 @@ describe("a status nobody recognises is refused, not read as draft", () => {
   for (const sent of ["LIVE", "archived", "", "constructor"]) {
     it(`"${sent}" on a live tournament changes nothing`, async () => {
       const id = await tournament(`unknown-${sent || "blank"}`, "live");
-      const res = await setEventStatus(sent);
+      const res = await setEventStatus(session.eventId, sent);
       expect(res.ok).toBe(false);
       expect((await read(id))?.status).toBe("live");
     });
@@ -163,7 +174,7 @@ describe("a launched tournament does not go back to setting up", () => {
     for (const to of ["draft"]) {
       it(`${from} to ${to} is refused, and says what to use instead`, async () => {
         const id = await tournament(`${from}-${to}`, from);
-        const res = await setEventStatus(to);
+        const res = await setEventStatus(session.eventId, to);
         expect(res.ok).toBe(false);
         expect(res.error ?? "").toMatch(/committee correction/);
         expect((await read(id))?.status).toBe(from);
@@ -176,14 +187,14 @@ describe("a launched tournament does not go back to setting up", () => {
     // offers Launch only. A move between them gates nothing, so it is refused
     // and the stored value stays — the refusal is NOT the launched one.
     const id = await tournament("setting-up", "draft");
-    const res = await setEventStatus("draft");
+    const res = await setEventStatus(session.eventId, "draft");
     expect(res.ok, "draft was written").toBe(false);
     expect(res.error ?? "").toMatch(/one Setting up step/);
     expect(res.error ?? "").not.toMatch(/committee correction/);
     // The old ladder's two later words are not statuses since A045 (state machine PR 8): refused as
     // unknown words, and nothing is written.
     for (const to of ["registration", "ready"]) {
-      const old = await setEventStatus(to);
+      const old = await setEventStatus(session.eventId, to);
       expect(old.ok, `${to} was written`).toBe(false);
       expect(old.error ?? "").toMatch(/not a tournament status/);
     }
