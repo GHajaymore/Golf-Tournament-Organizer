@@ -59,6 +59,8 @@ import {
   MAX_STARTING_CARDS,
   noSignal,
   playersKeptOn,
+  matchIsSettledAtClub,
+  recordUnknownCard,
   recoveredMatchCard,
   refusalWords,
   RECOVERED_MATCH_SUPERSEDED,
@@ -757,7 +759,9 @@ export function ScoreEntryClient({
       const count = m.holes.length || 18;
       const drawn = Array.from({ length: count }, (_, i) => m.holes[i] ?? null);
       const card = Array.from({ length: count }, (_, i) => (rec as HoleResult[])[i] ?? null);
-      const fate = recoveredMatchCard(card, drawn, count);
+      // Over a result the club has signed off or a concession, a kept card is never sent by itself: it would undo them.
+      const settledAtClub = matchIsSettledAtClub(statusById[m.id] ?? m.status, m.forfeitedBy);
+      const fate = recoveredMatchCard(card, drawn, count, settledAtClub);
       queues.current[key]?.clearRecovered();
       if (fate === "send") {
         latestHoles.current[m.id] = card;
@@ -973,7 +977,8 @@ export function ScoreEntryClient({
       unknownHoles.current[id] = unknown.filter((u) => u.seq > seq);
     } else if (outcome === "unknown") {
       // Room for the acknowledged card and the card before the next tap.
-      unknownHoles.current[id] = [...unknown, { seq, card }].slice(-(MAX_STARTING_CARDS - 2));
+      // Once per card, however often the queue retries it (`recordUnknownCard`).
+      unknownHoles.current[id] = recordUnknownCard(unknown, { seq, card }, MAX_STARTING_CARDS - 2);
     }
   };
 
@@ -1768,7 +1773,10 @@ export function ScoreEntryClient({
               {/* WHERE THE TAPS HAVE GOT TO, from each card's own queue (`StaffCardStatus`, the stroke card's line too):
                   kept on this phone and said so in the warning colour while there is no signal, and "Saved." only once
                   the club has them — that last only while the card is where the last press was. */}
-              {(keptLine.unsent || refusalNote || (noteAt === "card" && saveState === "idle")) && (
+              {(keptLine.unsent ||
+                refusalNote ||
+                // "Saved." only under a match that was tapped: it is not said of a match nobody touched.
+                (noteAt === "card" && saveState === "idle" && pushed.some((key) => keptKey(key)?.matchId === active.id))) && (
                 <StaffCardStatus line={keptLine} notes={refusalNote} style={{ marginTop: 4 }} />
               )}
             </div>

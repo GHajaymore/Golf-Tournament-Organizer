@@ -95,6 +95,16 @@ describe("every screen that writes a card keeps it on the phone first", () => {
     expect(src.match(/saveMatchScorecard\(/g)?.length).toBe(1);
   });
 
+  it("ScoreEntryClient records an unanswered card once, and never resends a kept card over a settled result (QA gate #1554)", () => {
+    const src = readSource("src/components/ScoreEntryClient.tsx");
+    // Retries of one card must not push a card the server may hold off the list (`recordUnknownCard`).
+    expect(src).toMatch(/unknownHoles\.current\[id\] = recordUnknownCard\(/);
+    expect(src, "a list that keeps every retry").not.toMatch(/\[\.\.\.unknown, \{ seq, card \}\]/);
+    // A kept card found after a reload is judged with the club's sign-off and concession in view.
+    expect(src).toMatch(/matchIsSettledAtClub\(statusById\[m\.id\] \?\? m\.status, m\.forfeitedBy\)/);
+    expect(src).toMatch(/recoveredMatchCard\(card, drawn, count, settledAtClub\)/);
+  });
+
   it("every exception says why, and still writes a card", () => {
     for (const [file, why] of Object.entries(EXCEPTIONS)) {
       expect(why.length, file).toBeGreaterThan(20);

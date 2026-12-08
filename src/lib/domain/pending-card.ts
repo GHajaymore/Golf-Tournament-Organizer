@@ -742,11 +742,16 @@ export function unanchoredMatchSave(storedStatus: string, stored: string, sent: 
  * A hole cleared on the phone and never sent (null against the server's result)
  * counts as the server's: it is the one loss this accepts, against a stale copy
  * wiping out a committee's correction.
+ *
+ * `settled` (8 Dec 2026): the club's copy is SIGNED OFF or CONCEDED (`matchIsSettledAtClub`). Then nothing kept on
+ * a phone may change it by itself, even holes the club does not have: a send would reopen the result and, outside a
+ * cup, clear the concession, with nobody pressing anything. It is "conflict" — the club's copy stays, and it is said.
  */
 export function recoveredMatchCard(
   recovered: ReadonlyArray<string | null>,
   drawn: ReadonlyArray<string | null>,
   holes: number,
+  settled = false,
 ): "drop" | "send" | "conflict" {
   let phoneHasMore = false;
   let wouldChangeServer = false;
@@ -758,7 +763,28 @@ export function recoveredMatchCard(
     if (there !== null) wouldChangeServer = true;
   }
   if (!phoneHasMore) return "drop";
-  return wouldChangeServer ? "conflict" : "send";
+  return wouldChangeServer || settled ? "conflict" : "send";
+}
+
+/** A match whose result the club has signed off (by a person or after 24 hours), or that a side conceded. */
+export function matchIsSettledAtClub(status: string, forfeitedBy: string | null | undefined): boolean {
+  return status === "confirmed" || status === "auto-confirmed" || !!forfeitedBy;
+}
+
+/**
+ * THE CARDS A MATCH SAVE MAY HAVE LEFT ON THE SERVER WITHOUT AN ANSWER (`unknownHoles` on the staff match card), with
+ * one more recorded. A card already on the list is recorded ONCE, under its newest send: a queue retries the same card
+ * every 15 seconds on a weak signal, and every copy used to be kept, so a few minutes of retries pushed a card that
+ * DID land (its reply lost) off the end of the list — and the next save, naming none of what the server held, was
+ * refused as "changed elsewhere", and the taps it carried were dropped.
+ */
+export function recordUnknownCard<C>(
+  list: ReadonlyArray<{ seq: number; card: C }>,
+  entry: { seq: number; card: C },
+  cap: number,
+): Array<{ seq: number; card: C }> {
+  const key = JSON.stringify(entry.card);
+  return [...list.filter((u) => JSON.stringify(u.card) !== key), entry].slice(-cap);
 }
 
 /** What the tap card says when `recoveredMatchCard` finds the server's card has moved on. */

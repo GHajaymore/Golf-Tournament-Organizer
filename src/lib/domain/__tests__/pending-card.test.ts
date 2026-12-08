@@ -14,6 +14,8 @@ import {
   type HoleSync,
   keptCardChanged,
   keptCardsLine,
+  matchIsSettledAtClub,
+  recordUnknownCard,
   noSignal,
   SYNC_WORDS,
   type SyncStatus,
@@ -943,5 +945,55 @@ describe("the line under a staff card (`keptCardsLine`): the stroke card and the
 
   it("the one card on screen is said without a name", () => {
     expect(keptCardsLine([{ name: "", status: offline, asHanded: true }]).text).toBe(offline.label);
+  });
+});
+
+describe("the cards a match save may have left on the server, recorded once each (`recordUnknownCard`, QA gate #1554)", () => {
+  const X = ["A", "H", null] as const;
+  const Y = ["A", "H", "B"] as const;
+  const CAP = 18;
+
+  it("a card that landed with its reply lost stays on the list through any number of retries of the next one", () => {
+    let list = recordUnknownCard<(string | null)[]>([], { seq: 1, card: [...X] }, CAP);
+    // A weak signal: the next card is retried every 15 seconds for ten minutes.
+    for (let seq = 2; seq <= 42; seq += 1) list = recordUnknownCard(list, { seq, card: [...Y] }, CAP);
+    expect(list.map((u) => u.card), "the card the server may hold fell off the list").toContainEqual([...X]);
+    expect(list.filter((u) => JSON.stringify(u.card) === JSON.stringify(Y)), "a retried card is kept once").toHaveLength(1);
+    // Under its newest send, so a later answer to that send is matched to it.
+    expect(list.find((u) => JSON.stringify(u.card) === JSON.stringify(Y))?.seq).toBe(42);
+  });
+
+  it("CONTROL: distinct cards still stop at the cap, newest kept", () => {
+    let list: Array<{ seq: number; card: number[] }> = [];
+    for (let seq = 1; seq <= 30; seq += 1) list = recordUnknownCard(list, { seq, card: [seq] }, CAP);
+    expect(list).toHaveLength(CAP);
+    expect(list[0].seq).toBe(13);
+    expect(list[CAP - 1].seq).toBe(30);
+  });
+});
+
+describe("a kept match card over a result the club has signed off or conceded (QA gate #1554)", () => {
+  const drawn = ["A", "B", null, null];
+  const kept = ["A", "B", "A", null];
+
+  it("CONTROL: over an open result, holes that only add to the club's card are sent", () => {
+    expect(recoveredMatchCard(kept, drawn, 4)).toBe("send");
+    expect(recoveredMatchCard(kept, drawn, 4, false)).toBe("send");
+  });
+
+  it("over a signed-off or conceded result they are never sent by themselves: the club's copy stays, and it is said", () => {
+    expect(recoveredMatchCard(kept, drawn, 4, true)).toBe("conflict");
+  });
+
+  it("a kept card that holds nothing new is still simply dropped", () => {
+    expect(recoveredMatchCard(drawn, drawn, 4, true)).toBe("drop");
+  });
+
+  it("signed off by a person or after 24 hours, or conceded, is settled; pending and disputed are not", () => {
+    expect(matchIsSettledAtClub("confirmed", "")).toBe(true);
+    expect(matchIsSettledAtClub("auto-confirmed", "")).toBe(true);
+    expect(matchIsSettledAtClub("pending", "player-1")).toBe(true);
+    expect(matchIsSettledAtClub("pending", "")).toBe(false);
+    expect(matchIsSettledAtClub("disputed", null)).toBe(false);
   });
 });
