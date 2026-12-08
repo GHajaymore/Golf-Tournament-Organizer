@@ -25,6 +25,8 @@ export interface GuideEntry {
   heading: string;
   /** The text itself, with the guide's [[button]] and **bold** marks removed. */
   text: string;
+  /** What a long item says first, in a line a result can show: the whole text when it is short. */
+  summary: string;
 }
 
 /** The guide's marks, as plain words. */
@@ -35,6 +37,19 @@ export function plainGuideText(s: string): string {
 /** The anchor a heading block is given on the page — one rule, read by both. */
 export function headingAnchor(sectionId: string, blockIndex: number): string {
   return `${sectionId}-${blockIndex}`;
+}
+
+/** The longest line a result shows, and where a long item is cut. */
+const SUMMARY_MAX = 150;
+
+/** The first sentence of an item, cut on a word if it is still long. Short items are their own summary. */
+export function summaryOf(text: string): string {
+  const t = text.trim();
+  if (t.length <= SUMMARY_MAX) return t;
+  const first = t.match(/^.+?[.!?](?=s|$)/)?.[0] ?? t;
+  if (first.length <= SUMMARY_MAX) return first;
+  const cut = first.slice(0, SUMMARY_MAX);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40))}…`;
 }
 
 function textsOf(b: GuideBlock): string[] {
@@ -64,15 +79,20 @@ export function guideIndex(sections: readonly GuideSection[]): GuideEntry[] {
     const section = `${s.part} · ${s.title}`;
     let heading = "";
     let anchor = s.id;
+    // The part's own title is findable too ("On the day", "Words you will meet"), landing at the top of the part.
+    out.push({ anchor, section, heading: "", text: s.title, summary: s.title });
     s.blocks.forEach((b, i) => {
       if (b.kind === "h") {
         heading = b.text;
         anchor = headingAnchor(s.id, i);
         // The heading itself is findable: "Flights", "Prizes".
-        out.push({ anchor, section, heading, text: b.text });
+        out.push({ anchor, section, heading, text: b.text, summary: b.text });
         return;
       }
-      for (const t of textsOf(b)) out.push({ anchor, section, heading, text: plainGuideText(t) });
+      for (const t of textsOf(b)) {
+        const text = plainGuideText(t);
+        out.push({ anchor, section, heading, text, summary: summaryOf(text) });
+      }
     });
   }
   return out;
@@ -95,6 +115,17 @@ const SAME: readonly (readonly [string, string])[] = [
   ["payout", "prizes"],
   ["play-off", "tie"],
   ["playoff", "tie"],
+  // Another word for the same thing (help audit, 8 Dec 2026): a secretary types what the club says.
+  ["qualify", "cut"],
+  ["division", "flight"],
+  ["pull out", "withdraw"],
+  ["drop out", "withdraw"],
+  ["offline", "no signal"],
+  ["dead phone", "battery"],
+  ["rain", "suspend"],
+  ["mistake", "wrong"],
+
+  ["ranking", "leaderboard"],
 ];
 
 /** The query, and the query with each known phrase swapped for its twin. */
@@ -133,4 +164,16 @@ export function searchGuide(index: readonly GuideEntry[], query: string, limit =
     if (out.length >= limit) break;
   }
   return out;
+}
+
+/**
+ * WHAT A RESULT SHOWS UNDER ITS TITLE: the sentence of the item that holds the query, so a hit in a long item reads as
+ * the answer and not as the first words of a paragraph. Falls back to the item's first-sentence summary.
+ */
+export function snippetFor(entry: GuideEntry, query: string): string {
+  if (entry.text.length <= SUMMARY_MAX) return entry.text;
+  const words = variants(query)[0];
+  const sentences = entry.text.split(/(?<=[.!?])s+/);
+  const hit = sentences.find((s) => words.length > 0 && words.every((w) => s.toLowerCase().includes(w)));
+  return hit ? summaryOf(hit) : entry.summary;
 }
