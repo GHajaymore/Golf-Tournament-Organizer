@@ -78,8 +78,9 @@ export function mayMarkPaid(t: { fromPlayerId: string; toPlayerId: string }, vie
  * rather than a round (`Contest.stageId` ""): they are never named as "still to come", but the list is not complete
  * while one is open.
  *
- * Money the figures already carry while a round is in play (a Nassau's finished segments, and today a contest the moment
- * its winner is named) moves a list from waiting to so-far; the round it was played on is still named as to come.
+ * Money the figures already carry while a round is in play (a Nassau's finished segments; never a contest, which pays
+ * only once final under R13, `contestMoneyIsFinal`) moves a list from waiting to so-far; the round it was played on is
+ * still named as to come.
  *
  * - nothing: no staked game, no cost and no paid record (`anything` false);
  * - complete: no round holding a staked game is still to finish and no outing contest is open;
