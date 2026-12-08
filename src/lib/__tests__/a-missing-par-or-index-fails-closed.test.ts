@@ -176,7 +176,7 @@ describe("case A, worked by hand: a nine-hole card under an eighteen-hole round,
   });
 
   it("no Adjusted Gross Score and no differential: the record counts it out as no card", () => {
-    const adj = adjustedGrossScore({ strokes, pars: PARS9, courseHandicap: 20, strokeIndex: SI9, holes: 18 });
+    const adj = adjustedGrossScore({ strokes, pars: PARS9, courseHandicap: 20, strokeIndex: SI9, holes: 18, blankHole: "refuse-card" });
     expect(adj.usable).toBe(false);
     expect(adj.uncarded).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18]);
     const round: RoundForRecord = {
@@ -187,6 +187,7 @@ describe("case A, worked by hand: a nine-hole card under an eighteen-hole round,
       holes: 18,
       courseHandicap: 20,
       tee: { courseRating: 71.2, slopeRating: 128, par: 72 },
+      feed: { feeds: true, blankHole: "refuse-card" },
     };
     const rec = handicapRecordFrom([round]);
     expect(rec.differentials).toEqual([]);
@@ -283,7 +284,7 @@ describe("matrix cell: a card short of a par or an index scores nothing there, a
         }
 
         if (holes === 18) {
-          const adj = adjustedGrossScore({ strokes: gross, pars: c.pars, courseHandicap: 12, strokeIndex: c.strokeIndex, holes: 18 });
+          const adj = adjustedGrossScore({ strokes: gross, pars: c.pars, courseHandicap: 12, strokeIndex: c.strokeIndex, holes: 18, blankHole: "refuse-card" });
           const uncarded = fullPars.map((_, i) => i + 1).filter((_, i) => !c.parOn[i] || !c.siOn[i]);
           expect(adj.uncarded, c.name).toEqual(uncarded);
           if (uncarded.length > 0) expect(adj.usable, c.name).toBe(false);

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { FORMATS_THAT_FEED_IN_WORDS } from "@/lib/domain/handicap-feed";
 import { memberHandicapSuggestion, acceptClubHandicap } from "@/app/actions/roster";
 import type { MemberRecord } from "@/lib/services/handicap-record";
 import { indexFigure } from "@/lib/domain/handicap-label";
@@ -24,9 +25,11 @@ import { Icon } from "./Icon";
  */
 
 const REASONS: Record<string, string> = {
+  format: `played in a format that does not count for a handicap (only ${FORMATS_THAT_FEED_IN_WORDS} do)`,
+  standing: "the player was disqualified, and whether that card counts is the committee's call",
   "unrated-tee": "played off a tee with no Course Rating and Slope",
   "nine-hole": "nine holes — the Rules pair two of those into one score",
-  incomplete: "more than a third of the card missing",
+  incomplete: "a hole left blank on a Stroke Play card, or more than a third of the card missing",
   "no-card": "the course card has no par or stroke index for a hole of that round",
 };
 

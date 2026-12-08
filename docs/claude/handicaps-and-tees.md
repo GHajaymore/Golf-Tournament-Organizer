@@ -144,6 +144,35 @@ silent, and Replace on the tee sheet printed "no index (gross only)" over a play
   commit, which turns every sentence to "their cards wait". Until it lands, an organizer who ignores every
   notice can still score a player as a scratch golfer; the band and What's next keep naming them.
 
+## Which approved cards feed a club handicap (GPL row 16, 8 Dec 2026)
+
+Until #1657 measured it, `memberHandicapRecord` never read the round's format or the entry's standing:
+all sixteen formats fed a member's club handicap record, a scramble included. A side's 62 off 71.0 / 125
+put -8.1 on each of four members; the record takes the LOWEST differentials, and one press of accept
+would have made a 20-handicapper a plus figure.
+
+The rule (the Golf Pro's re-rule, Rules of Handicapping 2.1a, 2.1b(i), 3.1b, 3.2b, 3.3) is ONE function,
+`feedsClubHandicap({ format, entryStatus, country })` in `src/lib/domain/handicap-feed.ts`, every
+argument required, asked once in `memberHandicapRecord`:
+
+- **Format**: only Stroke Play, Stableford and Modified Stableford feed (individual, own ball,
+  stroke-scored, scored by the app). Match play, Nassau, skins, four-ball, best ball, every shared-ball
+  format and a round scored by hand are counted out as `format`.
+- **Standing**: a disqualified entry's card is counted out as `standing` (the committee's call, and the
+  app holds no reason). A withdrawn entry's approved card feeds.
+- **A blank hole**: on a Stableford or Modified Stableford card it is a hole picked up and counts net
+  double bogey; on a Stroke Play card the card is refused (`incomplete`). Never net par: that needs the
+  association's approval (3.2b/2). `adjustedGrossScore` takes the answer as a required `blankHole`.
+- **Country**: one default everywhere at launch. The argument is required so that widening is one entry
+  in `ASSOCIATION_ALSO_ACCEPTS`, not a second rule.
+- **Formats an association may also accept (match play, four-ball individual scores) are left out on
+  purpose; Golf Pro to verify after launch.** They are scored for handicap by most likely score (3.3),
+  which the app does not record.
+
+Not at the save or approve doors: a four-ball card is still saved and approved as a result. Held by
+`which-rounds-feed-a-handicap.audit.test.ts` (through the real doors), `matrix-handicap-feed.test.ts`
+(format x standing x country) and `one-handicap-feed.test.ts` (no second reader, no second copy).
+
 ## The par is the card's (GP-1a, 6 Dec 2026)
 
 **A COURSE HANDICAP IS WORKED FROM THE PAR OF THE CARD THE HOLES ARE SCORED ON**, never from the par
