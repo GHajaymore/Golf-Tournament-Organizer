@@ -169,18 +169,51 @@ export function roundPlayingHandicap(courseHcpExact: number, allowancePct: numbe
 export const NO_PAR_STROKES = 0;
 
 /**
- * A nine-hole round.
+ * The most par nine holes can carry: nine par-5s. An eighteen is never under 54 (eighteen par-3s), so a
+ * set whose par is 45 or less is a NINE's par, and its eighteen is twice it.
+ */
+export const NINE_HOLE_PAR_MAX = 45;
+
+/** The par of eighteen holes on this set's figures: a nine's par doubled, an eighteen's as it is. */
+function eighteenHolePar(par: number): number {
+  return par <= NINE_HOLE_PAR_MAX ? 2 * par : par;
+}
+
+/**
+ * True when a Course Rating is a NINE-hole rating: nearer half the eighteen's par than the whole of it
+ * (36.3 beside par 36, or beside a nine-hole card's doubled 72). An eighteen-hole rating is never that
+ * far under its par: S5's `teeCheck` refuses a rating more than par / 4.5 from its par (16 at par 72,
+ * 12 at par 54), and the line here is a quarter of the eighteen's par (18 at 72, 13.5 at 54).
+ */
+export function ratingIsForNine(courseRating: number, par: number): boolean {
+  return courseRating < 0.75 * eighteenHolePar(par);
+}
+
+/**
+ * THESE TEES OVER NINE HOLES (Rules of Handicapping 6.1b).
  *
- * Nine-hole ratings are roughly half of eighteen, and a nine-hole index is
- * half an eighteen-hole one. Where a club has published proper nine-hole
- * ratings those should be used directly; this halves an eighteen-hole set as
- * the documented approximation when they haven't.
+ * The nine-hole Course Handicap is (Index / 2) x (Slope / 113) + (nine-hole Course Rating - nine-hole
+ * par). A set may hold EITHER kind of figure: an eighteen-hole set (72.6 / par 72), or a nine-hole
+ * course's own published figures (36.3 / par 36) — every tee validator accepts both, and nothing on
+ * the row says which. So:
+ *
+ * - the RATING says which holes it is for (`ratingIsForNine`). An eighteen-hole rating is halved, the
+ *   Rule's approximation where no nine-hole rating exists; a nine-hole rating is used as it is, and is
+ *   NEVER halved again (until 8 Dec 2026 it was: 36.3 / 36 played as 18.15 / 18, a stroke short at
+ *   index 20.6, and on a nine-hole card, whose par `scoredCardPar` doubles, 18.15 against 36: -8 where
+ *   the Rule gives 11);
+ * - the PAR is taken for the same nine holes whatever basis it arrived on: half the eighteen's
+ *   (`eighteenHolePar`), so a rating and a par are never on different bases.
+ *
+ * The slope is the set's slope either way. The app holds no front- or back-nine rating for an
+ * eighteen-hole set (that is a schema decision, `docs/deferred-register.md`), so both nines of one
+ * eighteen-hole set are half of it.
  */
 export function nineHoleTee(tee: TeeRating): TeeRating {
   return {
-    courseRating: tee.courseRating / 2,
+    courseRating: ratingIsForNine(tee.courseRating, tee.par) ? tee.courseRating : tee.courseRating / 2,
     slopeRating: tee.slopeRating,
-    par: tee.par / 2,
+    par: eighteenHolePar(tee.par) / 2,
   };
 }
 
