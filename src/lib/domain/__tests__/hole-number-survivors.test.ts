@@ -4,9 +4,13 @@ import { firstHoleForRound, rankNine } from "../hole-number";
 /**
  * The survivors of `hole-number.ts` under Stryker (row 3, 8 Dec 2026), each worked by hand.
  *
- * Named EQUIVALENT, not tested: `new Array<number>(n)` -> `new Array()` in `rankNine`. Every index
- * 0..n-1 is assigned before the array is returned, so a plain array grown by those writes is the same
- * array: no input can tell the two apart.
+ * Named EQUIVALENT, not tested:
+ *  - `new Array<number>(n)` -> `new Array()` in `rankNine`. Every index 0..n-1 is assigned before the
+ *    array is returned, so a plain array grown by those writes is the same array.
+ *  - the tie-break `a.hole - b.hole` -> `a.hole + b.hole`. The tie-break is only ever asked as
+ *    (later hole, earlier hole), where `-` is positive and so is `+`; V8's sort never asks it the other
+ *    way round (measured on 200 equal indexes, which is merged rather than insertion-sorted, and still
+ *    the same answer). The tie tests below pin the RESULT (ties in hole order), not that line.
  */
 
 describe("firstHoleForRound: a round with no stage, or no nine, starts at the 1st", () => {
