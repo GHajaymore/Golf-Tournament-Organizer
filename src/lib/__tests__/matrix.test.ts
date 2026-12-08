@@ -5042,3 +5042,97 @@ describe("matrix: skins with a pick-up", () => {
     expect(skinsOf(left, "B")).toBe(1);
   });
 });
+
+import { heldStakeNets, settleWithHeldStakes, STAKE_HOLDER_ID } from "@/lib/domain/held-stakes";
+import { contestNets } from "@/lib/domain/contests";
+import { combinedBalances } from "@/lib/domain/expenses";
+import { settle as settleTheList } from "@/lib/domain/money";
+
+describe("matrix: a stake the organizer holds is never asked for again (money finding A1)", () => {
+  /**
+   * Every field size from 2 to 9, three stakes (a round $10, an odd $3.33 and 7 cents), a skins pot played out on the
+   * cards (one birdie on the 18th takes every carried skin; two players each win a hole; nobody wins one) and a contest
+   * (one winner; a tie; a winner who never paid in).
+   *
+   * Worked by a route the code does not take: the CASH. Before play every entrant hands the organizer the stake, so each
+   * pocket is -stake and the organizer holds stake x entrants. Then the list is applied, handover by handover. By the
+   * rules of the game a player ends exactly at what they won less what they put in, and the organizer, who keeps nothing,
+   * ends at nought. A loser whose stake is held hands over nothing more; every handover is from the organizer. The control
+   * is the old reading (the results settled as debts between players): it sends a loser to pay a winner, so the cash
+   * route leaves the loser out twice and the organizer still holding the pot.
+   */
+  const stakes = [1000, 333, 7];
+  const holes = 18;
+  const par = Array<number>(holes).fill(4);
+  const cardsFor = (n: number, shape: "birdie-18" | "two-winners" | "all-halved") =>
+    Array.from({ length: n }, (_, i) => {
+      const s = [...par];
+      if (shape === "birdie-18" && i === 0) s[17] = 3;
+      if (shape === "two-winners" && i < 2) s[i === 0 ? 4 : 11] = 3;
+      return { playerId: `p${i}`, strokes: s, courseHandicap: 0 };
+    });
+
+  /** Apply a list to pockets that already show the stakes handed in; return every pocket and the organizer's. */
+  const byCash = (ids: string[], stake: number, list: { fromPlayerId: string; toPlayerId: string; cents: number }[]) => {
+    const pocket = new Map<string, number>(ids.map((id) => [id, -stake]));
+    pocket.set(STAKE_HOLDER_ID, stake * ids.length);
+    for (const t of list) {
+      pocket.set(t.fromPlayerId, (pocket.get(t.fromPlayerId) ?? 0) - t.cents);
+      pocket.set(t.toPlayerId, (pocket.get(t.toPlayerId) ?? 0) + t.cents);
+    }
+    return pocket;
+  };
+
+  for (let n = 2; n <= 9; n += 1) {
+    const ids = Array.from({ length: n }, (_, i) => `p${i}`);
+    for (const stake of stakes) {
+      for (const shape of ["birdie-18", "two-winners", "all-halved"] as const) {
+        it(`skins, ${n} in at ${stake}, ${shape}: the cash ends at the game's result and the organizer at nought`, () => {
+          const pot = skinsPot(playSkins(cardsFor(n, shape), holes, { net: false, settled: true }), stake, ids, 0);
+          const results = pot.shares.map((s) => ({ playerId: s.playerId, netCents: s.netCents }));
+          const list = settleWithHeldStakes(results, { stakeCents: pot.stakeCents, entrantIds: ids });
+          const pocket = byCash(ids, stake, list);
+          // The game, by hand: the birdie takes the whole pot; two single holes halve it (the odd cent to the first);
+          // no hole won hands every stake back.
+          const won = (id: string): number =>
+            shape === "birdie-18"
+              ? id === "p0" ? stake * n : 0
+              : shape === "all-halved"
+                ? stake
+                : id === "p0" ? Math.ceil((stake * n) / 2) : id === "p1" ? Math.floor((stake * n) / 2) : 0;
+          for (const id of ids) expect(pocket.get(id), `${id}'s cash`).toBe(won(id) - stake);
+          expect(pocket.get(STAKE_HOLDER_ID), "the organizer keeps nothing").toBe(0);
+          expect(list.every((t) => t.fromPlayerId === STAKE_HOLDER_ID), "a player was asked for a stake already held").toBe(true);
+          // The control: settled as debts between players, the organizer is left holding the whole pot.
+          if (shape !== "all-halved") {
+            expect(byCash(ids, stake, settleTheList(results)).get(STAKE_HOLDER_ID), "the control no longer shows the defect").toBe(stake * n);
+          }
+        });
+      }
+
+      const contestShapes: Array<[string, string[]]> = [
+        ["one winner", ["p0"]],
+        ["a tie", n >= 3 ? ["p0", "p2"] : ["p0", "p1"]],
+        ["a winner who never paid in", ["walk-on"]],
+      ];
+      for (const [label, winners] of contestShapes) {
+        it(`contest, ${n} in at ${stake}, ${label}: the cash ends at the result and the organizer at nought`, () => {
+          const result = contestNets({ id: "c", kind: "other", name: "zz", buyInCents: stake, entrantIds: ids, winnerIds: winners });
+          const list = settleWithHeldStakes(result, { stakeCents: stake, entrantIds: ids });
+          const pocket = byCash(ids, stake, list);
+          const share = (stake * n) / winners.length;
+          for (const id of new Set([...ids, ...winners])) {
+            const i = winners.indexOf(id);
+            const got = i < 0 ? 0 : i === 0 ? Math.ceil(share) : Math.floor(share);
+            expect(pocket.get(id) ?? 0, `${id}'s cash`).toBe(got - (ids.includes(id) ? stake : 0));
+          }
+          expect(pocket.get(STAKE_HOLDER_ID), "the organizer keeps nothing").toBe(0);
+          expect(list.every((t) => t.fromPlayerId === STAKE_HOLDER_ID)).toBe(true);
+          // Held stakes alone sum to nought, so folding them in never invents money.
+          const folded = combinedBalances(result, heldStakeNets({ stakeCents: stake, entrantIds: ids }));
+          expect(folded.reduce((a, x) => a + x.netCents, 0)).toBe(0);
+        });
+      }
+    }
+  }
+});

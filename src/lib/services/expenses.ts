@@ -13,6 +13,7 @@ import {
   type Net,
 } from "../domain/expenses";
 import { potCents as potCentsOf, settle, type Transfer } from "../domain/money";
+import { heldStakeNets, isStakeHolder, STAKE_HOLDER_NAME } from "../domain/held-stakes";
 import { parseTeeSheet, groupForPlayer } from "../domain/tee-sheet";
 import { isPlayingRound } from "../stage-types";
 import { resolveMoneyMode, sharedCostsApply, moneyScreenApplies } from "../domain/money-mode";
@@ -128,6 +129,11 @@ export interface MoneyView {
   expensesCents: number;
   gamesCents: number;
   settledCents: number;
+  /**
+   * The stakes this player already handed in on pots that have settled (`domain/held-stakes.ts`): a payment already
+   * made, so it counts toward what is left. Without it a loser was asked for their stake a second time.
+   */
+  heldCents: number;
   expenses: ExpenseRow[];
   settlements: SettlementRow[];
   /** Everyone's standing position, biggest creditor first. */
@@ -606,7 +612,7 @@ function anyNotStarted(
 async function gameNets(
   eventId: string,
   onlyStageId?: string,
-): Promise<{ nets: Net[]; nassauNets: Net[]; lines: GameLine[]; pots: SidePotOutcome[] }> {
+): Promise<{ nets: Net[]; nassauNets: Net[]; held: Net[]; lines: GameLine[]; pots: SidePotOutcome[] }> {
   /**
    * TWO lists, because a withdrawal separates two questions.
    *
@@ -658,6 +664,19 @@ async function gameNets(
   const add = (playerId: string, cents: number) => {
     if (!playerId || cents === 0) return;
     totals.set(playerId, (totals.get(playerId) ?? 0) + cents);
+  };
+  /**
+   * THE STAKES EACH SETTLED POT HOLDS (money finding A1), kept apart from the results in `totals`: a result is what the
+   * game did to a player, a held stake is a payment already made to whoever holds the pot (`domain/held-stakes.ts`).
+   * `moneyFor` folds them into what is LEFT, the way it folds a recorded settle-up; a round's payout sheet reads the
+   * results alone. Asked at the very line each pot's result is added, so a pot this function withholds (a round still in
+   * play, a contest not final) holds nothing on the list either.
+   */
+  const heldTotals = new Map<string, number>();
+  const hold = (stakeCents: number, entrantIds: readonly string[]) => {
+    for (const n of heldStakeNets({ stakeCents, entrantIds })) {
+      heldTotals.set(n.playerId, (heldTotals.get(n.playerId) ?? 0) + n.netCents);
+    }
   };
 
   // ── Skins, through the pot's own service ────────────────────────────────
@@ -714,6 +733,7 @@ async function gameNets(
     if (view?.result?.provisional) continue;
     // A pot with nobody in it has no result and no money — `result` is null
     // until somebody is entered, which is not the same as everyone at zero.
+    if (view?.result) hold(view.result.stakeCents, view.result.shares.map((s) => s.playerId));
     for (const share of view?.result?.shares ?? []) {
       add(share.playerId, share.netCents);
       if (!view) continue;
@@ -1080,6 +1100,7 @@ async function gameNets(
         for (const n of potNets) {
           add(n.playerId, n.netCents);
         }
+        hold(game.buyInCents, entrantIds);
       }
     }
   }
@@ -1097,8 +1118,7 @@ async function gameNets(
    * charges nobody here, so no reader of `gameNets` can report it early.
    */
   const contestIsFinal = await contestFinalityFor(eventId);
-  for (const n of contestLedger(
-    contests
+  const finalContests = contests
       .filter((c) => contestIsFinal({ stageId: c.stageId, winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId) }))
       .map((c) => ({
       id: c.id,
@@ -1125,14 +1145,17 @@ async function gameNets(
         playedForContest(c.stageId),
       ).entrants,
       winnerIds: c.entrants.filter((e) => e.won).map((e) => e.playerId),
-    })),
-  )) {
+    }));
+  for (const n of contestLedger(finalContests)) {
     add(n.playerId, n.netCents);
   }
+  // Its stakes, when it pays: an undecided contest charges nobody, so it holds nothing on the list either.
+  for (const c of finalContests) if (isDecided(c)) hold(c.buyInCents, c.entrantIds);
 
   return {
     nets: [...totals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
     nassauNets: [...nassauTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
+    held: [...heldTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
     lines,
     pots: sidePots,
   };
@@ -1340,16 +1363,23 @@ export async function moneyFor(
   }
   for (const [playerId, netCents] of settledTotals) settledNets.push({ playerId, netCents });
 
-  const { nets: games, lines: gameLines } = gamesResult;
-  const standingNets = combinedBalances(combinedBalances(expenseNets, games), settledNets);
+  const { nets: games, held, lines: gameLines } = gamesResult;
+  /**
+   * WHAT IS LEFT: the costs, the games' results, the stakes the organizer already holds and the handovers already
+   * recorded. A held stake is a payment already made, so it is folded in exactly as a recorded one is; leaving it out
+   * asked a loser for a stake they had handed in, a second time (money finding A1, `domain/held-stakes.ts`).
+   */
+  const standingNets = combinedBalances(combinedBalances(combinedBalances(expenseNets, games), held), settledNets);
   const position = me
     ? positionFor(me.id, expenseNets, games)
     : { playerId: "", expensesCents: 0, gamesCents: 0, netCents: 0 };
+  // The holder is a party to the list, not a player: named here, never looked up.
+  const partyName = (id: string, otherwise: string) => (isStakeHolder(id) ? STAKE_HOLDER_NAME : nameOf.get(id) ?? otherwise);
 
   const transfers = settle(standingNets).map((t) => ({
     ...t,
-    fromName: nameOf.get(t.fromPlayerId) ?? "Somebody no longer in the field",
-    toName: nameOf.get(t.toPlayerId) ?? "Somebody no longer in the field",
+    fromName: partyName(t.fromPlayerId, "Somebody no longer in the field"),
+    toName: partyName(t.toPlayerId, "Somebody no longer in the field"),
   }));
 
   // The day on a bill, written the way every other day on this screen is: it was printed as the
@@ -1437,13 +1467,14 @@ export async function moneyFor(
     expensesCents: position.expensesCents,
     gamesCents: position.gamesCents,
     settledCents: me ? settledTotals.get(me.id) ?? 0 : 0,
+    heldCents: me ? held.find((n) => n.playerId === me.id)?.netCents ?? 0 : 0,
     expenses,
     settlements: settlements.map((s) => ({
       id: s.id,
       fromPlayerId: s.fromPlayerId,
-      fromName: nameOf.get(s.fromPlayerId) ?? "Unknown",
+      fromName: partyName(s.fromPlayerId, "Unknown"),
       toPlayerId: s.toPlayerId,
-      toName: nameOf.get(s.toPlayerId) ?? "Unknown",
+      toName: partyName(s.toPlayerId, "Unknown"),
       cents: s.cents,
       recordedBy: s.recordedBy,
       settledAt: dayRecorded(s.settledAt),
@@ -1476,7 +1507,7 @@ export async function moneyFor(
       .filter((n) => nameOf.has(n.playerId) || n.netCents !== 0)
       .map((n) => ({
         playerId: n.playerId,
-        name: nameOf.get(n.playerId) ?? "No longer in the field",
+        name: partyName(n.playerId, "No longer in the field"),
         netCents: n.netCents,
       })),
     transfers,

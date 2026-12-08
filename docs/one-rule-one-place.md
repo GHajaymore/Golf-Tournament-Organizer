@@ -280,6 +280,7 @@ typed number. What was found, each read by hand before it was counted:
 | `resolveMatch(...).complete` read directly | 5 (2 writers: the team and singles match rebuilt from cards) | folded into `matchIsOver`; `a-match-is-over-is-asked-one-way.test.ts` |
 | strokes received over the holes played, looped by hand | 2 (the cup's card line, the low-net pot) | `strokesReceivedOnHolesPlayed`; the low-net pot leaves the allocation debt list |
 | a pot multiplied out by hand | 6 (one of them wrong: the report) | `potCents`; `money-is-worked-out-in-one-place.test.ts` |
+| a pot's results settled as debts between players, asking a held stake again (money finding A1, 8 Dec 2026) | 2 (the ledger's `moneyFor`, the skins card's `skinsPotFor`) | `heldStakeNets` / `settleWithHeldStakes` in `domain/held-stakes.ts`; the holder is a party to the list; `held-stakes-are-counted-in-one-place.test.ts`, the cash cell in `matrix.test.ts` |
 | a countback worded twice (`tie-words.ts`, the Stages screen) | 2 | left: two questions (a match's tiebreak, a stroke card's countback), each read off its own rule |
 | an inline `status: "confirmed"` | 2 | left: the one spelling (step 2) |
 | are entries open: the sign-up link joined with the dates by hand (`acceptingEntries && registrationOpen`) | 5 (the intake, the member's list, the public form, the report's coming-up line, the Entries screen) | `entriesOpen` in `registration.ts`; `entries-open-is-asked-once.test.ts` (2026-11-05, the entries cleanup) |

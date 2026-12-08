@@ -17,6 +17,7 @@ import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 import { moneyFor } from "@/lib/services/expenses";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
+import { isStakeHolder, STAKE_HOLDER_ID, STAKE_HOLDER_NAME } from "@/lib/domain/held-stakes";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
@@ -549,11 +550,17 @@ export async function recordSettlement(
   }
   if (fromPlayerId === toPlayerId) return { ok: false, error: "That's the same player." };
 
-  const both = await prisma.player.findMany({
-    where: { eventId, id: { in: [fromPlayerId, toPlayerId] } },
+  /**
+   * The organizer holding the stakes is a party too (money finding A1): once a pot settles, the list's line is the holder
+   * paying the winner, and that payment is recorded here like any other. Every other party must be a player in the field.
+   */
+  const playerIds = [fromPlayerId, toPlayerId].filter((id) => !isStakeHolder(id));
+  const players = await prisma.player.findMany({
+    where: { eventId, id: { in: playerIds } },
     select: { id: true, name: true },
   });
-  if (both.length !== 2) return { ok: false, error: "Both players have to be in this tournament." };
+  if (players.length !== playerIds.length) return { ok: false, error: "Both players have to be in this tournament." };
+  const both = [...players, { id: STAKE_HOLDER_ID, name: STAKE_HOLDER_NAME }];
 
   /**
    * AND THE CALLER HAS TO BE ONE OF THEM.

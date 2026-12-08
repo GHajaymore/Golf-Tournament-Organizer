@@ -26,7 +26,7 @@ import { moneyRulesVersion, moneyRulesFingerprint } from "@/lib/domain/money-rul
  * `moneyRulesVersion() === moneyRulesVersion()` passes forever and protects
  * nothing.
  */
-const RECORDED = "mq0fwl1";
+const RECORDED = "myws8oq";
 
 const HISTORY: Array<{ version: string; note: string }> = [
   // { version: "m…", note: "2026-09-01 — remainder went to the largest share, not the first" },
@@ -46,6 +46,15 @@ const HISTORY: Array<{ version: string; note: string }> = [
       "skins game of three, skins 1/1/7, paid 167/166/1167 where ties-by-order gives 167/167/1166. " +
       "Remainders are whole numbers now ((total x w) mod sum). The fingerprint adds that split, which " +
       "no earlier generation reached; every other figure in it is unchanged.",
+  },
+  {
+    version: "mq0fwl1",
+    note:
+      "2026-12-08 (money finding A1) — a settled pot's stakes the organizer already held were asked for a second " +
+      "time: the results (won less stake) were settled as debts between players, so a $10 loser was listed to pay " +
+      "the winner $10 more. A held stake is now a payment already made to the holder, a party to the list " +
+      "(domain/held-stakes.ts): losers owe nothing further and the holder pays the winners. The fingerprint adds " +
+      "held: and held-transfers:; every earlier figure in it is unchanged.",
   },
 ];
 
