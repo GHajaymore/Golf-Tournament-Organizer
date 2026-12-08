@@ -4,7 +4,7 @@ import { actionShapes, type ActionShape } from "./action-shapes";
 import { watchPageErrors } from "./page-errors";
 import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { signedInNow } from "../scripts/session-cookie.mjs";
-import { completeControl } from "./end-early";
+import { completeControl, statusCard } from "./end-early";
 import { openDisclosure } from "./console/index";
 
 /**
@@ -18,6 +18,10 @@ import { openDisclosure } from "./console/index";
  *                   gate (`launchCheckFor`) let a knockout of one go live.
  *                   Complete, the same way — a card disputed since the page was
  *                   drawn: refused (`setEventStatus`, `refusals.complete`).
+ *                   Reopen from a STALE TAB (F2): the card shows completed X,
+ *                   another tab has moved the session to completed Y — refused
+ *                   as out of date, and neither tournament reopens (it used to
+ *                   reopen Y, the one the screen did not show).
  *                   Closing a round (TD Q4): over a card not approved yet,
  *                   ASKED, naming whose — Keep it open, then Close anyway; over
  *                   a disputed card, REFUSED.
@@ -101,6 +105,45 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await expect(page.locator("main")).toContainText("1 result is disputed, so the tournament can’t be finished yet.", { timeout: 20_000 });
       expect(await f.status(), "completed over a disputed card").toBe("live");
     } finally {
+      await f.done();
+    }
+  });
+
+  await test.step("Reopen from a stale tab: the card shows X, the session has moved to Y — refused in words, neither reopens (F2)", async () => {
+    const f = await statusFixture(browser, baseURL, testInfo, {
+      family: "f2-stale",
+      event: { dates: "Saturday medal", startOn: day, endOn: day, status: "completed", launchedAt: new Date(), completedAt: new Date() },
+      rounds: [{ type: "Stroke Play Round", format: "Stroke Play" }],
+      players: 2,
+    });
+    // A second tournament of the same club, the organizer its Organizer too, also completed: a Reopen that
+    // reached it would be a real write, so "nothing changed" is a claim that could have been false.
+    const other = await prisma.event.create({
+      data: {
+        organizationId: f.orgId, name: `${f.mark} other`, dates: "", course: "Home", city: "", address: "", regDeadline: "",
+        status: "completed", launchedAt: new Date(), completedAt: new Date(), shareToken: `${f.mark}-other-${Date.now()}`,
+      },
+    });
+    await prisma.account.create({ data: { eventId: other.id, email: `${f.mark}@example.invalid`, name: "Zz Status Organizer", role: "admin" } });
+    const statusOf = async (id: string) => (await prisma.event.findUniqueOrThrow({ where: { id } })).status;
+    try {
+      const page = await f.ctx.newPage();
+      watchPageErrors(page, errors);
+      await page.goto(`/dashboard?bust=${Date.now()}`);
+      const reopen = statusCard(page).getByRole("button", { name: "Reopen tournament" });
+      await expect(reopen, "a completed tournament offers no Reopen").toBeVisible({ timeout: 30_000 });
+      // The organizer's other tab switches to the other tournament: the session's cookie now names it.
+      await f.ctx.addCookies([{ name: "ng_active_event", value: sign(other.id), url: baseURL! }]);
+      await reopen.click();
+      const asked = page.getByRole("alertdialog");
+      await expect(asked, "Reopen did not ask first").toBeVisible({ timeout: 15_000 });
+      await asked.getByRole("button", { name: "Reopen tournament" }).click();
+      await expect(asked, "the Reopen dialog stayed open").toHaveCount(0, { timeout: 20_000 });
+      await expect(page.locator("main"), "the stale Reopen was not refused in words").toContainText("This screen is out of date.", { timeout: 20_000 });
+      expect(await statusOf(other.id), "the stale tab reopened the tournament it was NOT showing").toBe("completed");
+      expect(await f.status(), "the tournament on screen was reopened from a stale session").toBe("completed");
+    } finally {
+      await prisma.event.deleteMany({ where: { id: other.id } });
       await f.done();
     }
   });
