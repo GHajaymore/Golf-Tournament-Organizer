@@ -1,0 +1,11 @@
+[
+  {
+    "what": "F1 #1554 undone: the reopened match card never treats a match as settled at the club, so a kept hole is sent over the committee's concession",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "const settledAtClub = matchIsSettledAtClub(statusById[m.id] ?? m.status, m.forfeitedBy, drawn, count);",
+    "to": "const settledAtClub = matchIsSettledAtClub(statusById[m.id] ?? m.status, m.forfeitedBy, drawn, count) && false;",
+    "spec": "e2e/staff-card-offline.spec.ts",
+    "project": "desktop",
+    "grep": "is not sent over a concession the committee recorded meanwhile"
+  }
+]
