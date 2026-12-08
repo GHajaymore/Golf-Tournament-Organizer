@@ -868,7 +868,15 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       const was = await readSheet();
       const second = was.sheet?.groups?.[1];
       if (!second?.name) out.push("CONTROL: the published sheet has no second group to move");
-      else {
+      else if (scored) {
+        // Q6 put a card in: the group that has begun holds its slot (`groupStep` returns null for a locked slot), and with
+        // two groups no other group can pass it. The arrow is drawn and shut: that IS the lock holding, so it is asserted,
+        // not pressed (a press on a disabled button waits out its 20 s: the CI failure of 7beadf581).
+        const arrow = draw.getByRole("button", { name: `Move ${second.name} earlier`, exact: true });
+        await expect(arrow, "the second group's earlier arrow is not drawn").toHaveCount(1, { timeout: 20_000 });
+        if (await arrow.isEnabled()) out.push("CONTROL: a card is in, yet the second group can still be moved earlier past the group that has begun");
+        console.log("PROOF-NOTE Q8 a card is in: the begun group holds its slot, its earlier arrow is shut (the move is not pressed)");
+      } else {
         await afterPublish.press(draw.getByRole("button", { name: `Move ${second.name} earlier`, exact: true }));
         await afterPublish.press(page.getByRole("button", { name: "Save changes", exact: true }));
         const saved = await expect
