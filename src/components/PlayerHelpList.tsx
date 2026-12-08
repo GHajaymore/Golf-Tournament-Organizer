@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { searchHelp } from "@/lib/player-help";
@@ -74,9 +73,9 @@ export function PlayerHelpList({
             <li key={line} style={{ fontSize: 14, lineHeight: 1.5 }}>{line}</li>
           ))}
         </ol>
-        <Link href={t.href} className="btn btn-secondary" style={{ marginTop: 12, minHeight: 44, alignSelf: "flex-start" }}>
+        <a href={t.href} className="btn btn-secondary" style={{ marginTop: 12, minHeight: 44, alignSelf: "flex-start" }}>
           {t.open} <Icon name="arrow-right" />
-        </Link>
+        </a>
       </div>
     </details>
   );

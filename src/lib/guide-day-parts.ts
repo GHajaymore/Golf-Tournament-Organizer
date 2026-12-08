@@ -52,7 +52,7 @@ export const TROUBLE_PART: GuideSection = {
       kind: "list",
       items: [
         "**Flat battery.** Any player in the group presses **Take over the card** on their phone and confirms once. The card moves to their phone and the change is logged under both names.",
-        "**The wrong person is keeping it.** Same press. The scorer can also use **Hand the card to someone else** and pick a name in the group.",
+        "**The wrong person is keeping it.** Same press. The scorer can also hand the card on, by name, to somebody else in the group.",
         "**The old phone enters a hole afterwards.** It is refused with “its last scores weren't saved” and then follows the card.",
         "**No phone in the group will work.** Enter the card yourself on " + ENTRY + ": choose the round and the player, then [[Save scorecard]].",
       ],
@@ -72,7 +72,7 @@ export const TROUBLE_PART: GuideSection = {
       kind: "list",
       items: [
         "**A player has not arrived.** On " + ENTRIES + ", press × on their row, then [[Withdraw]]. They come off the tee sheet and the board. The results list a player who never teed off as **DNS**, and one who had started as **WD**.",
-        "**Their group is now short.** " + SHEET + " says what that leaves, for example “Group 3 goes out as a {groupOfTwo}”. Leave it, or put someone in.",
+        "**Their group is now short.** " + SHEET + " says what that leaves, for example “Group 3 goes out as a {groupOfTwo}”. Leave it, or put somebody in.",
         "**Somebody is on the Waitlist.** While late entries are open the first one moves into the place by themselves and the screen names them. They need a group: [[Put in group]] on " + SHEET + ".",
         "**Withdrawn by mistake.** Press [[Put back]] beside their name under **Withdrawn**.",
         "**A walk-in wants to play.** On " + ENTRIES + ", use [[Add late entry]]. A late entry is taken until the last published tee time of Round 1. After that an {organizer} must [[Make a committee correction]] to the field.",
