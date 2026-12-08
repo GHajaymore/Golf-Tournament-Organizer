@@ -432,6 +432,62 @@ export function syncStatus(s: PendingState): SyncStatus {
   return { tone: "working", label: "Saving…", safeToLeave: false };
 }
 
+/**
+ * WAS IT THE SIGNAL, OR DID THE SERVER SAY NO? A send that failed with no signal is kept and tried again;
+ * one the server answered is a refusal, and retrying cannot help. The fetch behind a server action rejects
+ * with a `TypeError` when nothing came back, and a phone that knows it is offline says so.
+ */
+export function noSignal(err: unknown, online: boolean): boolean {
+  return err instanceof TypeError || !online;
+}
+
+/** One card a staff screen handed to its queue. `status` null: the queue has not yet been given this press. */
+export interface KeptCard {
+  /** Whose card, said before its status ("Zz Ann: …"); "" for the one card on screen. */
+  name: string;
+  status: SyncStatus | null;
+  /** The card on screen is the one handed over, and nothing refused it: only then may it read as saved. */
+  asHanded: boolean;
+}
+
+/** The line under a staff card: what it says, and whether anything is still only on this phone. */
+export interface KeptLine {
+  text: string;
+  /** Something has not reached the club: the page asks before it is left. */
+  unsent: boolean;
+  /** Waiting for signal, or refused: said in the warning colour, not as a passing "Saving…". */
+  onlyOnPhone: boolean;
+}
+
+/**
+ * WHERE THE CARDS A STAFF SCREEN HANDED OVER HAVE GOT TO, as one line (the stroke card and the match card).
+ *
+ * Every card is said by name while any of them is still open, so one card's "Saved." never stands for
+ * another's. The settled word is said only when every card has landed AND the screen still shows what was
+ * handed over — a card put back by a refusal, or typed over since, is not "Saved.".
+ */
+export function keptCardsLine(cards: readonly KeptCard[]): KeptLine {
+  const lines = cards.map((c) => ({
+    name: c.name,
+    // Not yet given this press: it has not landed, whatever the queue said about the last one.
+    status: c.status ?? ({ tone: "working", label: "Saving…", safeToLeave: false } as SyncStatus),
+    asHanded: c.asHanded,
+  }));
+  const open = lines.filter((l) => l.status.tone !== "idle");
+  const said = (l: (typeof lines)[number]) => (l.name ? `${l.name}: ${l.status.label}` : l.status.label);
+  const text =
+    open.length > 0
+      ? lines.map(said).join(" ")
+      : lines.length > 0 && lines.every((l) => l.asHanded)
+        ? SYNC_WORDS.staff.settled
+        : "";
+  return {
+    text,
+    unsent: open.length > 0,
+    onlyOnPhone: open.some((l) => l.status.tone === "queued" || l.status.tone === "warn"),
+  };
+}
+
 /** Should another attempt be made right now? */
 export function shouldRetry(s: {
   queued: boolean;

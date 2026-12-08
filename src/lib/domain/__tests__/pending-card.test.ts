@@ -13,6 +13,10 @@ import {
   unsentHoles,
   type HoleSync,
   keptCardChanged,
+  keptCardsLine,
+  noSignal,
+  SYNC_WORDS,
+  type SyncStatus,
   mayStartSend,
   SEND_PATIENCE_MS,
   NO_CARD_REVISION,
@@ -884,5 +888,60 @@ describe("whose cards this phone is holding for a round", () => {
   it("is the key's own prefix, so the key format is written in one place", () => {
     expect(pendingKey("s", "p").startsWith(pendingKeyPrefix("s"))).toBe(true);
     expect(playersKeptOn("s", [pendingKey("s", "p-1_x")])).toEqual(["p-1_x"]);
+  });
+});
+
+describe("was it the signal, or did the server say no (`noSignal`)", () => {
+  it("a fetch that never came back, or a phone that knows it is offline, is no signal: kept and tried again", () => {
+    expect(noSignal(new TypeError("Failed to fetch"), true)).toBe(true);
+    expect(noSignal(new Error("Locked because the round is closed."), false)).toBe(true);
+  });
+  it("a sentence from the server with the phone online is a refusal: retrying cannot help", () => {
+    expect(noSignal(new Error("Locked because the round is closed."), true)).toBe(false);
+    expect(noSignal("not an error", true)).toBe(false);
+  });
+});
+
+describe("the line under a staff card (`keptCardsLine`): the stroke card and the match card", () => {
+  const idle: SyncStatus = syncStatus({ ...base, queued: false, voice: "staff" });
+  const offline: SyncStatus = syncStatus({ ...base, queued: true, online: false, voice: "staff" });
+  const saving: SyncStatus = syncStatus({ ...base, queued: true, sending: true, voice: "staff" });
+
+  it("CONTROL: the three states it is read with are what they say", () => {
+    expect(idle.tone).toBe("idle");
+    expect(offline.tone).toBe("queued");
+    expect(saving.tone).toBe("working");
+  });
+
+  it("nothing handed over says nothing", () => {
+    expect(keptCardsLine([])).toEqual({ text: "", unsent: false, onlyOnPhone: false });
+  });
+
+  it("every card landed and still on screen as handed: the settled word, and nothing unsent", () => {
+    const line = keptCardsLine([{ name: "Zz Ann", status: idle, asHanded: true }, { name: "Zz Bea", status: idle, asHanded: true }]);
+    expect(line).toEqual({ text: SYNC_WORDS.staff.settled, unsent: false, onlyOnPhone: false });
+  });
+
+  it("one card still on the phone: every card is said by name, the line is unsent and in the warning colour, and not Saved. alone", () => {
+    const line = keptCardsLine([{ name: "Zz Ann", status: idle, asHanded: true }, { name: "Zz Bea", status: offline, asHanded: true }]);
+    expect(line.text).toBe(`Zz Ann: ${idle.label} Zz Bea: ${offline.label}`);
+    expect(line.unsent).toBe(true);
+    expect(line.onlyOnPhone).toBe(true);
+    expect(line.text).toMatch(/kept on this phone/);
+  });
+
+  it("a card on screen that is not what was handed over (put back by a refusal, typed over) is never Saved.", () => {
+    expect(keptCardsLine([{ name: "", status: idle, asHanded: false }]).text).toBe("");
+    expect(keptCardsLine([{ name: "a", status: idle, asHanded: true }, { name: "b", status: idle, asHanded: false }]).text).toBe("");
+  });
+
+  it("a card the queue has not yet been given reads Saving…, is unsent, and is a moment, not the warning", () => {
+    const line = keptCardsLine([{ name: "", status: null, asHanded: true }]);
+    expect(line).toEqual({ text: "Saving…", unsent: true, onlyOnPhone: false });
+    expect(keptCardsLine([{ name: "", status: saving, asHanded: true }]).onlyOnPhone).toBe(false);
+  });
+
+  it("the one card on screen is said without a name", () => {
+    expect(keptCardsLine([{ name: "", status: offline, asHanded: true }]).text).toBe(offline.label);
   });
 });

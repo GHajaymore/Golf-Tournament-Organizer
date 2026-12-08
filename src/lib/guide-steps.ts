@@ -561,7 +561,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         kind: "steps",
         items: [
           "Pick the match from **Matches** (filter by Not started, Live, Awaiting approval, Final or Disputed).",
-          "Enter a **Hole-by-hole result**, a **Full scorecard**, or the **Final result only** — winner and margin such as 3&2, then [[Apply result]]. A margin no match can finish on — 6&3 (that match was over at 5&4), or 3 UP — is refused beside the box, so the board never shows a different result from the one typed.",
+          "Enter a **Hole-by-hole result**, a **Full scorecard**, or the **Final result only** — winner and margin such as 3&2, then [[Apply result]]. A margin no match can finish on — 6&3 (that match was over at 5&4), or 3 UP — is refused beside the box, so the board never shows a different result from the one typed. Every tap and every stroke on the card is kept on your phone first. **With no signal** the line under the match score says so, in the warning colour: “No signal — these scores are kept on this phone and will send when it returns.” They send by themselves when it does, and the line says **Saved.** only once the club has them. Keep the page open; if you close it, the phone asks first. If you did close it, open the match again: holes the club never had are sent by themselves, and a stroke card is offered back beside the club's ([[Send these holes]]). If the match was changed elsewhere meanwhile, the card shows the club's copy and says so.",
           "A finished match can be confirmed ([[Confirm result]]) or disputed ([[Dispute]]); an {organizer} can [[Reopen]] it. Record a concession or walkover with [[‹Player› concedes]].",
         ],
       },

@@ -23,92 +23,13 @@ import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { useSaveBeforeLeaving } from "./useSaveBeforeLeaving";
 import { useWarnBeforeLeaving } from "./useWarnBeforeLeaving";
-import { usePendingCard, type PendingCard } from "./usePendingCard";
-import { cardRevision, playersKeptOn, type SendOutcome, type SyncStatus } from "@/lib/domain/pending-card";
+import type { PendingCard } from "./usePendingCard";
+import { StaffCardQueue, StaffCardStatus } from "./StaffCardQueue";
+import { cardRevision, keptCardsLine, playersKeptOn, type SendOutcome, type SyncStatus } from "@/lib/domain/pending-card";
 import { startDictation, type Dictation } from "@/lib/dictation";
 
 type Strokes = (number | null)[];
 type SaveAnswer = Awaited<ReturnType<typeof saveScorecard>>;
-
-/**
- * ONE PLAYER'S CARD ON ITS WAY TO THE CLUB, kept on this phone first — the staff card's use of
- * `usePendingCard`, the same queue the player's own card and a marker's partners use
- * (`PartnerQueue` in GroupScoring), so "kept on the phone until the server has it" is one rule.
- *
- * Renders nothing. A hook cannot run in a loop, so each player the phone holds a card for gets
- * one of these, and ONLY those: a field of 144 mounts none until somebody presses Save or the
- * phone is found holding a copy from before.
- *
- * `outgoing` is the card to send; a new `seq` is a new press of Save. The queue is written to
- * the device in the same step it is handed the card (`push`), and `reached` tells the screen
- * when that has happened, so the line under the card is never "Saved." for a card the queue has
- * not yet been given.
- */
-function StaffCardQueue({
-  stageId,
-  playerId,
-  drawnFrom,
-  outgoing,
-  readOf,
-  answer,
-  refusedBy,
-  report,
-  registry,
-}: {
-  stageId: string;
-  playerId: string;
-  /** The card as the server held it when this screen was drawn. */
-  drawnFrom: Strokes | null;
-  outgoing: { seq: number; value: Strokes } | undefined;
-  /** The card this screen read from the server, which the save names so only what changed is written. */
-  readOf: (id: string) => Strokes;
-  /** What the screen does with the server's answer (its chooser, its card, what the record holds). */
-  answer: (id: string, sent: Strokes, res: SaveAnswer, queue: PendingCard<Strokes>) => SendOutcome<Strokes>;
-  /** A refusal by the server that is not an outage (the card is locked): the screen says so and settles the queue. */
-  refusedBy: (id: string, err: unknown, queue: PendingCard<Strokes>) => SendOutcome<Strokes> | null;
-  report: (id: string, status: SyncStatus, recovered: Strokes | null, seq: number) => void;
-  registry: { current: Record<string, PendingCard<Strokes>> };
-}) {
-  const me = useRef<PendingCard<Strokes> | null>(null);
-  const queue = usePendingCard<Strokes>({
-    stageId,
-    playerId,
-    voice: "staff",
-    drawnFrom,
-    cells: (v) => v,
-    // A save is a deliberate press: nothing waits to be gathered, so it goes at once.
-    debounceMs: 0,
-    send: async (value) => {
-      try {
-        const res = await saveScorecard(stageId, playerId, value, undefined, readOf(playerId));
-        return answer(playerId, value, res, me.current as PendingCard<Strokes>);
-      } catch (err) {
-        const outcome = me.current ? refusedBy(playerId, err, me.current) : null;
-        if (outcome) return outcome;
-        throw err;
-      }
-    },
-  });
-  me.current = queue;
-
-  const [reached, setReached] = useState(0);
-  const last = useRef(0);
-  useEffect(() => {
-    registry.current[playerId] = queue;
-  });
-  useEffect(() => {
-    if (!outgoing || outgoing.seq === last.current) return;
-    last.current = outgoing.seq;
-    queue.push(outgoing.value);
-    setReached(outgoing.seq);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outgoing]);
-  useEffect(() => {
-    report(playerId, queue.status, queue.recovered, reached);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue.status.label, queue.status.tone, queue.recovered, reached, playerId]);
-  return null;
-}
 
 interface StrokePlayer {
   id: string;
@@ -531,31 +452,25 @@ export function StrokePlayEntry({
   };
 
   /** Where each card handed over on this screen has got to, by name — never "Saved." for one the queue still holds. */
-  const keptLines = pushed
-    .filter((id) => queueIds.includes(id))
-    .map((id) => {
-      const q = queueState[id];
-      // Until the queue says it has been given THIS press, it has not: the line is "Saving…", never the idle "Saved.".
-      const status: SyncStatus =
-        q && q.seq === (outbox[id]?.seq ?? 0) ? q.status : { tone: "working", label: "Saving…", safeToLeave: false };
-      return { id, status };
-    });
-  const stillOpen = keptLines.filter((l) => l.status.tone !== "idle");
-  const keptNote =
-    stillOpen.length > 0
-      ? keptLines.map((l) => `${nameOf(l.id)}: ${l.status.label}`).join(" ")
-      : keptLines.length > 0 && keptLines.every((l) => JSON.stringify(cards[l.id]) === pushedAs.current[l.id])
-        ? "Saved."
-        : "";
+  const keptLine = keptCardsLine(
+    pushed
+      .filter((id) => queueIds.includes(id))
+      .map((id) => {
+        const q = queueState[id];
+        return {
+          name: nameOf(id),
+          // Until the queue says it has been given THIS press, it has not (`keptCardsLine` reads null as "Saving…").
+          status: q && q.seq === (outbox[id]?.seq ?? 0) ? q.status : null,
+          asHanded: JSON.stringify(cards[id]) === pushedAs.current[id],
+        };
+      }),
+  );
   const lockNote = Object.entries(lockNotes)
     .filter(([, why]) => why)
     .map(([id, why]) => `${nameOf(id)}: ${why}`)
     .join(" ");
-  // Anything not yet at the club asks before the page is left, and says so in a colour that is read outdoors.
-  const unsent = stillOpen.length > 0;
-  // "Saving…" is a moment; waiting for signal, a refusal and a held card are not, and are said in the warning colour.
-  const onlyOnPhone = stillOpen.some((l) => l.status.tone === "queued" || l.status.tone === "warn");
-  useWarnBeforeLeaving(unsent);
+  // Anything not yet at the club asks before the page is left.
+  useWarnBeforeLeaving(keptLine.unsent);
 
   /** A copy this phone kept from before: said to the person only where it is NOT what the server holds (as on the player's card). */
   const fitted = (rec: Strokes) => Array.from({ length: holes }, (_, i) => rec[i] ?? null);
@@ -771,15 +686,26 @@ export function StrokePlayEntry({
     <div className={casual && view === "hole" ? undefined : "card elev-sm"}>
       {/* One queue per player this phone keeps a card for (never one per player of the field): see `StaffCardQueue`. */}
       {queueIds.map((id) => (
-        <StaffCardQueue
+        <StaffCardQueue<Strokes>
           key={id}
           stageId={stageId}
-          playerId={id}
+          cardKey={id}
           drawnFrom={readRef.current[id] ?? null}
           outgoing={outbox[id]}
-          readOf={(pid) => readRef.current[pid] ?? blank()}
-          answer={answerQueued}
-          refusedBy={refusedForLock}
+          cells={(v) => v}
+          // A save is a deliberate press: nothing waits to be gathered, so it goes at once.
+          debounceMs={0}
+          // The queue's send: the card goes with what this screen read, so only what changed is written.
+          send={async (value, queue) => {
+            try {
+              const res = await saveScorecard(stageId, id, value, undefined, readRef.current[id] ?? blank());
+              return answerQueued(id, value, res, queue);
+            } catch (err) {
+              const outcome = refusedForLock(id, err, queue);
+              if (outcome) return outcome;
+              throw err;
+            }
+          }}
           report={reportQueue}
           registry={queues}
         />
@@ -1091,25 +1017,8 @@ export function StrokePlayEntry({
         <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>
           <Icon name="check" /> Save scorecard
         </button>
-        {/* WHERE THE SCORES HAVE GOT TO, from each card's own queue. Not derived from the typing: it stays until the
-            club has them, in the warning colour while they are only on this phone, and says "Saved." only then. */}
-        {(keptNote || lockNote) && (
-          <p
-            role="status"
-            aria-live="polite"
-            data-staff-card-status={unsent ? "unsent" : "saved"}
-            style={{
-              flexBasis: "100%",
-              margin: 0,
-              fontSize: 14,
-              lineHeight: 1.45,
-              color: onlyOnPhone || lockNote ? "var(--color-warning)" : "var(--color-neutral-400)",
-              fontWeight: onlyOnPhone || lockNote ? 600 : undefined,
-            }}
-          >
-            {[keptNote, lockNote].filter(Boolean).join(" ")}
-          </p>
-        )}
+        {/* WHERE THE SCORES HAVE GOT TO, from each card's own queue (`StaffCardStatus`, the match card's line too). */}
+        <StaffCardStatus line={keptLine} notes={lockNote} style={{ flexBasis: "100%" }} />
       </div>
       )}
 
