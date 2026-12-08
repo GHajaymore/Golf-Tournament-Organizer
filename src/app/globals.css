@@ -487,6 +487,14 @@ body {
   color: var(--color-accent-200);
   margin: 0 0 2px;
 }
+/* S5b: Score entry shows the card first on a phone. The stack is a column so `order` can move the
+   tools and everything that is not the card below it; DOM order is untouched. Layout only. */
+.entry-stack { display: flex; flex-direction: column; min-width: 0; }
+.entry-stack > * { min-width: 0; }
+@media (max-width: 599px) {
+  .entry-stack > .entry-after-card { order: 2; }
+  .entry-kicker { display: none; }
+}
 /* The title of a console screen.
  *
  * This class used to set `letter-spacing: -0.024em` and nothing else — which

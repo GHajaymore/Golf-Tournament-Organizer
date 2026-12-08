@@ -309,35 +309,54 @@ export function EntryModes({
   }
 
   return (
-    <>
+    <div className="entry-stack">
       {/* NOT ON A CASUAL ROUND (2026-10-06). Its one screen — `CasualRoundScreen`
           — heads itself, says what is being played and where, and has no
           round to pick, no field to import and nothing to clear; every
           control in this header is already gated off for it. What was left
           was a second heading over the card. */}
+      {/* S5b (WA-28 part 2): THE CARD FIRST ON A PHONE. Layout only. The head is the title and the
+          round picker on ONE row, the format/course line sits under it, and the rarely used tools
+          (how to enter, Import, Clear) and everything that is not the card are drawn AFTER the card
+          below 600px by `.entry-after-card` (CSS `order`, globals.css), so the Player picker and the
+          first hole box are on the first screen. DOM order, controls and presses are unchanged:
+          nothing is hidden, so no spec and no screen reader loses a button. */}
       {!casual && (
-      <div style={{ marginBottom: 16 }}>
-        <div className="page-kicker">Manage</div>
-        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+      <div className="entry-head" style={{ marginBottom: 12 }}>
+        <div className="page-kicker entry-kicker">Manage</div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minWidth: 0 }}>
           {/* NOT renamed, though it was briefly. The sidebar calls this
               screen "Score entry" on every shape, and a heading that said
               something else would be the one-name rule broken on the page
               that has it open — see `screenName`. */}
-          <h1 className="page-title">Score entry</h1>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {rounds.length > 1 && !sessionNav && (
-              <select
-                className="input"
-                style={{ width: "auto" }}
-                aria-label="Round to enter scores for"
-                value={roundIdx}
-                onChange={(e) => setRoundIdx(parseInt(e.target.value, 10))}
-              >
-                {rounds.map((r, i) => (
-                  <option key={r.stageId} value={i}>{r.label}</option>
-                ))}
-              </select>
-            )}
+          <h1 className="page-title" style={{ minWidth: 0 }}>Score entry</h1>
+          {rounds.length > 1 && !sessionNav && (
+            <select
+              className="input"
+              style={{ width: "auto", minWidth: 0, flex: "0 1 auto", maxWidth: "70%" }}
+              aria-label="Round to enter scores for"
+              value={roundIdx}
+              onChange={(e) => setRoundIdx(parseInt(e.target.value, 10))}
+            >
+              {rounds.map((r, i) => (
+                <option key={r.stageId} value={i}>{r.label}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        {(courseName || eventDates) && (
+          /* Allowed to wrap (2026-09-26): a long course name once dragged the whole header past the edge of a phone. */
+          <div className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere", marginTop: 6 }}>
+            <Icon name="map-pin" style={{ marginRight: 4 }} />
+            {/* The round's real format leads. */}
+            {[round?.format, courseName, eventDates].filter(Boolean).join(" · ")}
+          </div>
+        )}
+      </div>
+      )}
+
+      {!casual && (
+      <div className="entry-after-card" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16, minWidth: 0 }}>
             {/**
               * How the scores are TYPED IN, which is not what the round is.
               *
@@ -370,21 +389,6 @@ export function EntryModes({
                 </label>
               </div>
             )}
-            {(courseName || eventDates) && (
-              /* Allowed to wrap (2026-09-26). It was `nowrap`, and a real
-                 course name — "Braid Hollow — Championship Course" — made
-                 this line 530px wide, which dragged the whole header and the
-                 hole buttons past the edge of a phone: Score entry scrolled
-                 sideways by up to 170px on six of eleven seeded tournaments,
-                 on the screen an organizer uses standing on the course. */
-              <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
-                <Icon name="map-pin" style={{ marginRight: 4 }} />
-                {/* The round's real format leads, because the control above
-                    used to be the only thing on this screen naming a format
-                    and it was naming the wrong one. */}
-                {[round?.format, courseName, eventDates].filter(Boolean).join(" · ")}
-              </span>
-            )}
             {/* NEITHER OF THESE ON A CASUAL ROUND.
                 Importing is "bring in a whole round from a spreadsheet" — a
                 club typing up Saturday's cards on Monday. Clearing is "remove
@@ -416,8 +420,6 @@ export function EntryModes({
                 <Icon name="eraser" /> Clear scores
               </button>
             )}
-          </div>
-        </div>
       </div>
       )}
 
@@ -426,13 +428,13 @@ export function EntryModes({
       {/* Before the cards, not buried under them: the questions this answers
           are the ones asked walking to the tee, not after the round. */}
       {voice && (
-        <div className="card elev-sm" style={{ marginBottom: 16 }}>
+        <div className="card elev-sm entry-after-card" style={{ marginBottom: 16 }}>
           <VoiceAsk context={{ ...voice, currentRound: roundIdx + 1 }} />
         </div>
       )}
 
       {clearing && isAdmin && (
-        <div style={{ marginBottom: 16 }}>
+        <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ClearScores
             key={round.stageId}
             stageId={round.stageId}
@@ -445,7 +447,7 @@ export function EntryModes({
       )}
 
       {importing && isStaff && (
-        <div style={{ marginBottom: 16 }}>
+        <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ScoreImport
             stageId={round.stageId}
             format={round.format}
@@ -475,6 +477,8 @@ export function EntryModes({
           Goes away again the moment a venue resolves, so the "two pickers for
           one answer is worse than none" rule holds wherever it was true. */}
       {(mode === "stroke" || !round.venue) && !bracket && (
+        // Below the card on a phone once the round HAS its course; with none, it blocks scoring and stays above.
+        <div className={round.venue ? "entry-after-card" : undefined} style={{ minWidth: 0 }}>
         <RoundVenue
           /* `venue-` prefixed, NOT the bare stage id.
              ScoreEntryClient and StrokePlayEntry are siblings of this in the
@@ -501,6 +505,7 @@ export function EntryModes({
           pickersHere={scoreEntryAsksWhere({ onlyForOpenCourse: playedAtOnlyOpen, openCourse })}
           casual={casual}
         />
+        </div>
       )}
 
       {bracket ? (
@@ -612,6 +617,6 @@ export function EntryModes({
           cards={cardsForReview(round.stroke.cardsByPlayer, round.stroke.cardStatus, players, round.stroke.holes)}
         />
       )}
-    </>
+    </div>
   );
 }
