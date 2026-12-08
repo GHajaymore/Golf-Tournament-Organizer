@@ -96,6 +96,30 @@ export function storedCard(json: string, holes: number): (number | null)[] {
   return Array.from({ length: holes }, (_, i) => (typeof list[i] === "number" ? (list[i] as number) : null));
 }
 
+/**
+ * How many times a save is tried from a fresh read when the card's STATUS moved between the read and the write (a
+ * signature or a dispute landing in those milliseconds; FA4). An approval never goes round again: it is refused. Three
+ * misses in a row is a card being changed faster than it can be read, and that is said rather than looped on.
+ */
+const CARD_WRITE_ATTEMPTS = 3;
+
+/** Said when a write found the card changed under it and wrote nothing (the compare-and-swap, and FA4's last try). */
+const CHANGED_WHILE_SAVING = "This card was changed elsewhere while you were saving. Nothing was overwritten.";
+
+/** A conditional write that matched nothing because the card's status moved (not its strokes): read again and retry. */
+const STATUS_MOVED = Symbol("the card's status moved between the read and the write");
+
+/**
+ * The card as it is NOW, after a conditional write matched nothing — and the locked-card refusal if the committee
+ * approved it meanwhile (FA4). Asked of the row, never of the read the write was conditional on: that read is exactly
+ * what went stale.
+ */
+async function cardSinceTheRead(eventId: string, stageId: string, playerId: string) {
+  const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { status: true, strokes: true } });
+  if (now && isCardLocked(now.status)) throw new Error(LOCKED_CARD_REFUSAL);
+  return now;
+}
+
 export async function writeScorecard(input: {
   eventId: string;
   stageId: string;
@@ -115,7 +139,9 @@ export async function writeScorecard(input: {
    * Omitted keeps the older rules above.
    */
   readCard?: (number | null)[];
-}): Promise<SaveCardResult> {
+},
+/** Internal: which try this is after the status moved under a write (`CARD_WRITE_ATTEMPTS`). Callers pass nothing. */
+attempt = 1): Promise<SaveCardResult> {
   const { eventId, stageId, playerId, strokes, settings, role, expectedRevision, readCard } = input;
   /**
    * A COMPLETED TOURNAMENT TAKES NO CARD, NEW OR EDITED (WA-7, Golf Pro ruling on Rule 20.2e): its result is final, and
@@ -148,7 +174,7 @@ export async function writeScorecard(input: {
   }
 
   // The card as already stored, which decides whether this write is allowed at
-  // all. Scoped on eventId as well as the pair for the same reason the upsert
+  // all. Scoped on eventId as well as the pair for the same reason the write
   // below needed assertEventStage/assertEventPlayer: the (stageId, playerId)
   // key is caller-supplied.
   //
@@ -280,23 +306,50 @@ export async function writeScorecard(input: {
    * A caller that said what it READ writes through `swapCard`: conditional on
    * the row still being the one compared above, so a save landing in between
    * makes the update match nothing and the caller is told, never overwritten.
-   * The upsert below is every other caller's, unchanged.
+   * The plain write below is every other caller's.
    */
-  if (compareAndSwap) return swapCard({ eventId, stageId, playerId, existing, clean, reset, roundHoles });
+  /**
+   * THE LOCK ABOVE HOLDS ONLY IF THE WRITE ASKS IT AGAIN (FA4, 8 Dec 2026). The status was checked on a READ, and an
+   * approval landing between that read and the write used to be written over: the strokes replaced under
+   * `approvedBy`, and `reset` worked out from the stale status (a signature given meanwhile kept vouching for numbers
+   * its player never saw). So both writes below are conditional on the status this read saw — the update's WHERE
+   * names it, and a first card is a create the unique key refuses a second of. When the row moved, the write matches
+   * nothing: an approval is refused in the locked-card words (thrown, so a phone keeps its holes on the device, see
+   * `usePendingCard`), and any other move is tried again from a fresh read.
+   */
+  const raced = async (): Promise<SaveCardResult> => {
+    await cardSinceTheRead(eventId, stageId, playerId);
+    if (attempt >= CARD_WRITE_ATTEMPTS) throw new Error(CHANGED_WHILE_SAVING);
+    return writeScorecard(input, attempt + 1);
+  };
 
-  const saved = await prisma.scorecard.upsert({
-    where: { stageId_playerId: { stageId, playerId } },
-    // New strokes retract a certification given for the old ones — the same
-    // rule the match path applies, where any score edit drops the result back
-    // to pending. certifyScorecard re-signs it a moment later on the one
-    // screen that saves and certifies together, so the marker's own flow is
-    // unaffected.
-    update: {
-      strokes: JSON.stringify(clean),
-      ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
-    },
-    create: { eventId, stageId, playerId, strokes: JSON.stringify(clean) },
-  });
+  if (compareAndSwap) {
+    const swapped = await swapCard({ eventId, stageId, playerId, existing, clean, reset, roundHoles });
+    return swapped === STATUS_MOVED ? raced() : swapped;
+  }
+
+  let saved: { status: string; strokes: string };
+  try {
+    saved = existing
+      ? await prisma.scorecard.update({
+          where: { id: existing.id, status: existing.status },
+          // New strokes retract a certification given for the old ones — the same
+          // rule the match path applies, where any score edit drops the result back
+          // to pending. certifyScorecard re-signs it a moment later on the one
+          // screen that saves and certifies together, so the marker's own flow is
+          // unaffected.
+          data: {
+            strokes: JSON.stringify(clean),
+            ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
+          },
+        })
+      : await prisma.scorecard.create({ data: { eventId, stageId, playerId, strokes: JSON.stringify(clean) } });
+  } catch (e) {
+    // P2025: the row no longer holds the status read (or is gone). P2002: somebody made the first card meanwhile.
+    const code = (e as { code?: string })?.code;
+    if (code !== "P2025" && code !== "P2002") throw e;
+    return raced();
+  }
   // The round is now being scored, so what it is scored against stops moving.
   // After the write, never before: a card that failed validation above did not
   // start a round. An empty save does not either — see isReturnedCard.
@@ -307,7 +360,7 @@ export async function writeScorecard(input: {
   // Derived from what was just written, so the caller can keep saving from it
   // without re-reading the card.
   //
-  // The status comes off the ROW the upsert returned, not from re-applying
+  // The status comes off the ROW the write returned, not from re-applying
   // `reset` here. Re-deriving it would be a third copy of the same rule, and
   // the second copy is what this is fixing.
   return { ok: true, revision: cardRevision(clean), status: saved.status, stored: storedCard(saved.strokes, roundHoles) };
@@ -318,7 +371,7 @@ export async function writeScorecard(input: {
  * only while it still holds the strokes that were compared, and creates a first
  * card only where nobody has made one (the unique key refuses a second). When the
  * row moved, answers a conflict carrying the card as it is now; otherwise freezes
- * the round's handicaps and answers as the upsert path does.
+ * the round's handicaps and answers as the plain path does. Answers `STATUS_MOVED` when only the status moved.
  */
 async function swapCard(input: {
   eventId: string;
@@ -328,12 +381,13 @@ async function swapCard(input: {
   clean: (number | null)[];
   reset: string | null;
   roundHoles: number;
-}): Promise<SaveCardResult> {
+}): Promise<SaveCardResult | typeof STATUS_MOVED> {
   const { eventId, stageId, playerId, existing, clean, reset, roundHoles } = input;
   let landed = true;
   if (existing) {
+    // The status read too, not only the strokes (FA4): an approval landing in between matches nothing.
     const won = await prisma.scorecard.updateMany({
-      where: { id: existing.id, strokes: existing.strokes },
+      where: { id: existing.id, strokes: existing.strokes, status: existing.status },
       data: {
         strokes: JSON.stringify(clean),
         ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
@@ -349,18 +403,21 @@ async function swapCard(input: {
     }
   }
   if (!landed) {
-    const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true } });
+    // Approved meanwhile: refused in the locked-card words (thrown by `cardSinceTheRead`).
+    const now = await cardSinceTheRead(eventId, stageId, playerId);
+    // Only the status moved (a signature, a dispute): the holes compared still stand, so the caller reads again.
+    if (existing && now && now.strokes === existing.strokes) return STATUS_MOVED;
     const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
     return {
       ok: false,
       conflict: {
         strokes: theirs,
         revision: cardRevision(theirs),
-        words: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
+        words: CHANGED_WHILE_SAVING,
       },
     };
   }
-  // The round is now being scored (see `isReturnedCard`), as after the upsert above.
+  // The round is now being scored (see `isReturnedCard`), as after the plain write above.
   if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);
   const status = reset ?? existing?.status ?? "entered";
   return { ok: true, revision: cardRevision(clean), status, stored: clean };
