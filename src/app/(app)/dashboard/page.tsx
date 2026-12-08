@@ -1,7 +1,7 @@
 import { byAddress } from "@/lib/domain/my-entry";
 import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { redirect } from "next/navigation";
 import { roundCodeName, roundLabel, roundNameFor, roundNumber } from "@/lib/domain/round-label";
 import { relocate } from "@/lib/domain/console-merges";
@@ -30,16 +30,18 @@ import { CutReadyCard } from "@/components/CutReadyCard";
 import { RoundReadyCard } from "@/components/RoundReadyCard";
 import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domain/round-ready";
 import { NeedsYouNow, WhatsNext } from "@/components/NeedsYouNow";
-import { screensShownFor, previewModeNow } from "@/lib/services/screens-shown";
+import { screensShownFor, previewModeNow, keepingPreview } from "@/lib/services/screens-shown";
 import { CopyLastEvent } from "@/components/CopyLastEvent";
-import { openTournamentJob, secretaryHomeFor } from "@/lib/services/whats-next";
+import { secretaryHomeFor } from "@/lib/services/whats-next";
+import { eventNextFor } from "@/lib/services/event-next";
 import { endEarlyOf } from "@/lib/domain/lifecycle-track";
+import { legacyJobShape, viewOf } from "@/lib/domain/next-press";
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { cupBoard, TEAM_SESSION } from "@/lib/services/cup";
 import { needsYouNow } from "@/lib/domain/needs-you-now";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { navForRole, screenName } from "@/lib/nav";
-import { hasKnockoutStage, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
+import { hasKnockoutStage, isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
@@ -109,8 +111,11 @@ const QUICK_ACTIONS = [
 
 export const generateMetadata = () => screenMetadataForEvent("/dashboard");
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams?: Promise<{ job?: string | string[] }> }) {
   const { session, state } = await requireState();
+  /** A press door's dialog to open on arrival: What's next enters this event with `?job=publish` or `?job=final` (S3). Anything else is ignored. */
+  const askedJob = (await searchParams)?.job;
+  const openJob = askedJob === "publish" || askedJob === "final" ? askedJob : null;
   const { event, groupStandings, brackets } = state;
   // Both places that print it sit under the knockout's rule ("Top 8 overall"),
   // so they count the knockout's line — not the board's lit rows, which show a
@@ -122,7 +127,7 @@ export default async function DashboardPage() {
    * `/entry` — `CasualRoundScreen` — so a dashboard of the same facts beside it
    * would be a second answer to every question on it.
    */
-  if (isMatch(event.shape)) redirect("/entry");
+  if (isMatch(event.shape)) redirect(await keepingPreview("/entry"));
 
   /**
    * The venues attached to this tournament, for the line under the title.
@@ -522,13 +527,13 @@ export default async function DashboardPage() {
   const told = await tournamentStatusFor(session.eventId, state.today);
   const status = told?.status ?? null;
   /**
-   * THE ONE BUTTON (B03; the panel, 9 Nov; the PM, 10 Nov: for everyone, not only behind the stepper's
-   * switch): `tournamentJob`, the job the lifecycle stepper marks and the home's first line for this
-   * tournament, composed here — never in `statusCardOf`. So the card never offers "Make results final"
-   * while golf is being played: the machine offers it from the first card, which at a two-day outing is
-   * one press from ending it before day 2.
+   * THE ONE NEXT JOB (S3): `eventNext`, the answer the head, the status card and What's next all read, so they cannot
+   * disagree (`one-answer-in-every-state.test.ts`). The card never offers "Make results final" while golf is being
+   * played (B03): the job of a live event is its cards or its close, and ending early waits behind the card's More.
    */
-  const job = await openTournamentJob(session.eventId, state.today);
+  const next = await eventNextFor(session.eventId, state.today);
+  /** What the card ends early from: the same rule as ever (`endEarlyOf`), asked of the event's one job. */
+  const jobForEndEarly = next ? legacyJobShape(next.job) : null;
   /** The redesigned screens this request shows, and the preview it is in: the card's and What's next's links follow their room (`relocate`), the preview kept (B106). */
   const shown = await screensShownFor(session);
   const previewMode = await previewModeNow();
@@ -803,7 +808,8 @@ export default async function DashboardPage() {
               all three on every console screen — the same two lines twice
               at the top of a phone. A casual round never reaches here: it is
               one screen of its own, `CasualRoundScreen`. */}
-          <h1 className="page-title">Tournament dashboard</h1>
+          {/* THE HEAD SAYS WHERE THE EVENT IS (S3): its name and its phase, the same word the card, the track and What's next use. */}
+          <h1 className="page-title">{next ? `${event.name.trim() || "Untitled tournament"} · ${next.phaseWord}` : event.name}</h1>
         </div>
         {/**
          * ONE PRIMARY ON THE SCREEN, and the lifecycle wins it when it has
@@ -858,11 +864,17 @@ export default async function DashboardPage() {
             reviewing: reviewsScores(state.event.shape)
               ? state.reviewing
               : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 },
+            // The knockout's one round, so its line opens Score entry at that round while that is shown.
+            ...(state.stages.filter((s) => isKnockoutRound(s.type)).length === 1
+              ? { knockoutRoundId: state.stages.find((s) => isKnockoutRound(s.type))!.id }
+              : {}),
             // A cup's next lineup — drafted and waiting, or not picked yet.
             ...(cupDash
-              ? { cup: { sessions: cupDash.sessions.map((s) => ({ name: s.name, published: s.published, matches: s.matches.length })) } }
+              ? { cup: { sessions: cupDash.sessions.map((s) => ({ id: s.id, name: s.name, published: s.published, matches: s.matches.length })) } }
               : {}),
           })}
+          shown={shown}
+          previewMode={previewMode}
         >
           {/* ONE expression, so nothing to show is `null` and not `[null, null]`
               — NeedsYouNow hides itself only when its children are empty. */}
@@ -895,7 +907,7 @@ export default async function DashboardPage() {
           next job in every tournament this person runs at the club, in the
           order they fall due, each with the button that does it — buttons only
           for somebody who may (`canEdit`). */}
-      {home && <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} shown={shown} previewMode={previewMode} />}
+      {home && <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} />}
 
       {/* THE ORGANIZER GETS THE SHEET IN ONE LINE (Ajay, 2026-10-05). Every
           group and every name was drawn above the heading — one group on the
@@ -959,14 +971,17 @@ export default async function DashboardPage() {
           gates inside the component already say. */}
       {isStaff && told && status && (
         <LifecycleBar
+          // The tournament this card shows: Complete and Reopen send it, so a stale tab moves nothing else (F2).
+          eventId={event.id}
           status={statusCardOf(told.facts, status)}
-          job={job}
+          next={next ? viewOf(next) : null}
+          openJob={openJob}
           shown={shown}
           previewMode={previewMode}
           // Launch is pressed in the shell on every set-up screen while Home is shown, so the card draws none then (R10b).
           launchHere={!shown.has("home")}
           // Ending early, behind the card's "More" — never a Complete beside the job (the PM, 10 Nov).
-          endEarly={endEarlyOf(status, job)}
+          endEarly={endEarlyOf(status, jobForEndEarly)}
           isAdmin={isAdmin}
           // The committee correction (PR 5b): which locked scopes it may open, and the one open now.
           correctableScopes={LOCK_SCOPES.filter((s) => scopeLockOf(locksFor(lockFactsOf(told.facts)), s)?.correctable)}

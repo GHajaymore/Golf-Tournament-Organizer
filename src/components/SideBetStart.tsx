@@ -9,6 +9,7 @@ import { useMoney } from "@/components/CurrencyProvider";
 import { nameHold, type NameHold } from "@/lib/domain/bet-name";
 import { STAKE_NOTE_MAX } from "@/lib/domain/quick-match";
 import { Icon } from "./Icon";
+import { ScopeLockMark } from "./ScopeLockBanner";
 import { useCaughtUp } from "./useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { MoreInfo } from "./MoreInfo";
@@ -232,6 +233,7 @@ export function SideBetStart({
 
   if (!open) {
     return (
+      <>
       <button
         type="button"
         className="btn btn-secondary touch-target"
@@ -241,6 +243,8 @@ export function SideBetStart({
       >
         <Icon name="plus" /> Start a side game
       </button>
+      {locked && <ScopeLockMark />}
+      </>
     );
   }
 

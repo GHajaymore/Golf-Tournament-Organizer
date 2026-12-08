@@ -124,6 +124,7 @@ function expected(family: Family, stage: Stage, change: FieldChange): boolean {
   switch (change) {
     case "withdraw":
     case "reinstate":
+    case "index": // Rule 7.1: a committee may change a handicap before and after launch; only completed refuses (above)
     case "place-in-group": // an undrawn player written into a tee-sheet group with room moves nobody (PR B)
     case "reserve": // onto the waiting list: nobody enters the field (J12)
       return true;
@@ -165,9 +166,9 @@ describe("fieldChangeAllowed: every family × stage × change", () => {
     }
   }
 
-  it("covers all nine families and all twelve changes", () => {
+  it("covers all nine families and all thirteen changes", () => {
     expect(FAMILIES).toHaveLength(9);
-    expect([...FIELD_CHANGES].sort()).toEqual(["add", "add-to-flight", "approve", "bulk", "edit", "move-flight", "place-in-flight", "place-in-group", "place-remaining", "reinstate", "reserve", "withdraw"]);
+    expect([...FIELD_CHANGES].sort()).toEqual(["add", "add-to-flight", "approve", "bulk", "edit", "index", "move-flight", "place-in-flight", "place-in-group", "place-remaining", "reinstate", "reserve", "withdraw"]);
   });
 
   it("the facts name the family the machine names, not a second reading of it", () => {
@@ -216,7 +217,7 @@ describe("the words", () => {
   it("a late entry after the first card names the round, and who can unlock (a round robin: stroke play and Stableford keep the entry open, B152-b)", () => {
     expect(says("stroke", "liveWithResult", "add")).toBe("");
     expect(says("roundRobinFlights", "liveWithResult", "add")).toBe(
-      "The first card of Round 1 is in, so late entries are closed. To add someone anyway, an Organizer can make a committee correction to the field on the dashboard.",
+      "The first card of Round 1 is in, so late entries are closed. To add somebody anyway, an Organizer can make a committee correction to the field on the dashboard.",
     );
   });
 

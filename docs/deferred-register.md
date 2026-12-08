@@ -1558,7 +1558,7 @@ countback, then draw"), and with a play-off the draw waits until the committee n
 through. Test with a field where two players are level on every step of the ladder.
 
 **Net countback off a full handicap. — DONE 2026-11-09 (the Golf Pro and the Tournament
-Director, on Ajay's "decide on best practice").** Committee Procedures 5A(7) recommends taking
+Director, on Ajay's "decide on best practice").** Committee Procedures 5A(6) recommends taking
 1/2, 1/3, 1/6 and 1/18 of the handicap off the last nine, six, three and one in a handicap
 stroke-play competition, and keeps the strokes "as they were applied" only where the stroke
 table scores the competition (four-ball stroke play, Stableford, par/bogey). An individual net
@@ -1602,7 +1602,7 @@ function; `strokeCutOutcome` is its stroke name) asked of the table through
 tie, the board lights and marks it the same way, and the committee records it on the round the
 cut draws (`settleCutTie`, `roundRobinCutOf`). The knockout's qualification tie (J30, ruled for
 after launch) is still list order; it is to call `cutLineOutcome` with its own rows and no
-"ties" (a draw of fixed size, Committee Procedures 5A(7)).
+"ties" (a draw of fixed size, Committee Procedures 5G(1)).
 
 **A head-to-head cycle at a round robin's line is ranked by entry order — SEEN in the J31 review,
 NOT CHANGED (2026-11-07).** Round robin → round robin with a cut → a second cut on countback.
@@ -1631,3 +1631,39 @@ rule by hand in every entry order and sweeps for a second copy. Long form:
 **Net countback off a full handicap** (above) was unchanged then (fractions since 2026-11-09),
 and the cut's countback is the board's: hole-by-hole net at the time. `a-tie-at-the-cut.audit.test.ts` builds its net fixtures so the
 fractional method agrees, and says so.
+
+## A stale tab's Launch still launches the tournament the session names — OPEN, owner S4; must close before the sign-in hold lifts (2026-12-08)
+
+F2 (#1553) made Complete and Reopen carry the id of the tournament on screen.
+`setEventStatus(shownEventId, …)` now goes through `adminForPress`, which refuses
+"This screen is out of date" unless that id is still the session's tournament.
+It also stopped `setEventStatus("live")` from launching. `launchNow` has ONE
+caller, `launchTournament()`, pinned by `launch-facts-built-once.test.ts`.
+
+**`launchTournament()` still takes no shown id.** Say tab A shows draft X and tab B
+switches the session to draft Y. Launch in A then launches Y.
+
+What limits it today:
+
+- It is not a security boundary. Only an Organizer of Y can do it, and only
+  through the full launch gate (`refusals.launch`).
+- It is an integrity defect: the wrong one of the presser's own drafts goes live.
+
+Why it cannot wait past the sign-in hold:
+
+- **Launching tells the field**, and a message sent cannot be taken back.
+- So the gap MUST close before the sign-in hold lifts (`signInsHeld`, the Go live
+  switch).
+
+The fix:
+
+- S4 renames the door to `publishToPlayers(shownEventId)`, gated through
+  `adminForPress`.
+- **BOTH Launch mounts must pass the shown id**: the dashboard's status card
+  (`LifecycleBar`) and the shell's press (`NowPress` / `LaunchOffer` in
+  `next/NowPress.tsx`). Both open `LaunchConfirm.tsx`, which makes the call.
+- The fix is not in #1553 because `LaunchConfirm.tsx` was held by #1543.
+- Security review: `sec-review-1553-8dec.md` §6.
+- Test it the way `a-status-press-moves-the-shown-tournament.audit.test.ts` does:
+  a Launch carrying X's id while the cookie names Y is refused, and neither
+  tournament changes.

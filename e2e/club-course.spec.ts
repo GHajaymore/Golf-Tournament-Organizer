@@ -255,8 +255,14 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   course = (await stored())!;
   expect(course.verifiedBy, "who checked the card is not kept").not.toBe("");
   await expect(listed().getByRole("img", { name: `Card checked by ${course.verifiedBy}` }), "the list does not say who checked the card").toBeVisible({ timeout: 20_000 });
+  // Wait for the SCREEN to settle, not only the database, before the next press (G781-1, WebKit phone): the
+  // row is written before the action's response lands, and the "Unverified" pill then adds a line (about 24 px)
+  // and moves every row below it, so a tap on Add tees at that instant landed 2 px above the moved button.
+  await expect(listed().getByRole("button", { name: "Unverify" }), "the screen is still busy after the card was checked").toBeEnabled({ timeout: 20_000 });
   await listed().getByRole("button", { name: "Unverify" }).click();
   await expect.poll(async () => !!(await stored())?.verifiedAt, { timeout: 20_000, message: "unchecking the card was not stored" }).toBe(false);
+  await expect(listed().getByRole("button", { name: "Verify card" }), "the screen does not say the card is unchecked").toBeEnabled({ timeout: 20_000 });
+  await expect(listed().getByRole("note"), "the row does not show the card as unchecked").toContainText("Unverified");
 
   // ── tees: a rating typed the way half of Europe types it ──────────────────
   // THIS course's tees: the row under its own. The first draft took "the tees that say No tees yet",
@@ -287,6 +293,18 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   // Still open, on what was just saved. The panel used to fold shut the moment a course had tees.
   await expect(teeRow, "the tees just saved are folded out of sight").toBeVisible({ timeout: 20_000 });
   await expect(teeRow, "the tees are not listed with their rating, slope and what a 14.0 plays off").toContainText(/Blue\s*men\s*71\.4\s*128\s*72\s*15/);
+  // ── the par box is not the card: the column keeps the CARD's figure and says so (F1) ──────────────
+  // The card is PARS above: 4+5+4+4+3+5+3+4+4+4+4+3+4+5+4+4+3+5 = 72. Blue is CR 71.4, slope 128, index 14.
+  // 14 x 128 / 113 = 15.8584. Card par 72: 15.8584 + (71.4 - 72) = 15.2584, so 15. Worked from the
+  // typed 70 it would be 15.8584 + 1.4 = 17.2584, so 17 (what the column said before F1).
+  expect(PARS.reduce((a, b) => a + b, 0), "the fixture card is not par 72").toBe(72);
+  await teeRow.getByTitle("Edit these tees").click();
+  await box(teeTable, /^Par$/).fill("70");
+  await teeTable.getByRole("button", { name: "Save tees" }).click();
+  await expect.poll(async () => (await stored())?.tees[0]?.par, { timeout: 20_000, message: "the typed par was not stored" }).toBe(70);
+  await expect(teeRow, "the column is not worked from the card's par").toContainText(/Blue\s*men\s*71\.4\s*128\s*70\s*15/, { timeout: 20_000 });
+  await expect(teeTable.getByText("Blue: the course card adds to 72; the par box says 70."), "the column does not say the card, not the par box, was used").toBeVisible();
+
 
   // ── a slope nobody's course has ───────────────────────────────────────────
   await teeRow.getByTitle("Edit these tees").click();

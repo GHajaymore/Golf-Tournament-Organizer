@@ -1,4 +1,4 @@
-import { compareTeamRows, teamPlaceValue, valueOnBasis, type WeekBasis } from "./week-basis";
+import { compareTeamRows, rankedFigureKnown, teamPlaceValue, valueOnBasis, type WeekBasis } from "./week-basis";
 import { placesByValue } from "./flight-places";
 
 /**
@@ -33,6 +33,9 @@ export interface PairRoundRow {
   points: number;
   played: number;
   toPar: number;
+  /** `TeamStanding`'s flags: what the round's card could not work. Absent is known. */
+  parKnown?: boolean;
+  pointsKnown?: boolean;
 }
 
 export interface PairTotal {
@@ -48,6 +51,11 @@ export interface PairTotal {
   /** Holes with a counting score, across every round. */
   played: number;
   toPar: number;
+  /**
+   * Every round with play has a ranked figure that can be trusted (`rankedFigureKnown`). False: the total is a partial
+   * sum, so it is placed nowhere, follows the sides that are known, and a screen shows "—" for it.
+   */
+  ranked: boolean;
 }
 
 const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
@@ -59,7 +67,7 @@ const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join("|");
  * card to count back on. Rows in board order; null for a pair with no card.
  */
 export function pairTotalPlaces(rows: readonly PairTotal[], basis: WeekBasis): (number | null)[] {
-  return placesByValue(rows, (r) => teamPlaceValue(basis, r), (r) => r.played > 0);
+  return placesByValue(rows, (r) => teamPlaceValue(basis, r), (r) => r.played > 0 && r.ranked);
 }
 
 export function pairTotals(rounds: readonly (readonly PairRoundRow[])[], basis: WeekBasis): PairTotal[] {
@@ -80,16 +88,19 @@ export function pairTotals(rounds: readonly (readonly PairRoundRow[])[], basis: 
       name: side.name,
       members: side.members,
       memberIds: side.memberIds,
-      rounds: own.map((r) => (r.played > 0 ? valueOnBasis(basis, r) : null)),
+      rounds: own.map((r) => (r.played > 0 && rankedFigureKnown(basis, r) ? valueOnBasis(basis, r) : null)),
       gross: own.reduce((s, r) => s + r.gross, 0),
       net: own.reduce((s, r) => s + r.net, 0),
       points: own.reduce((s, r) => s + r.points, 0),
       played: own.reduce((s, r) => s + r.played, 0),
       toPar: own.reduce((s, r) => s + (r.played > 0 ? r.toPar : 0), 0),
+      ranked: own.every((r) => r.played === 0 || rankedFigureKnown(basis, r)),
     };
   });
   return totals.sort((a, b) => {
     if (a.played === 0 !== (b.played === 0)) return a.played === 0 ? 1 : -1;
+    if (a.ranked !== b.ranked) return a.ranked ? -1 : 1;
+    if (!a.ranked) return a.name.localeCompare(b.name);
     return compareTeamRows(basis, a, b) || a.name.localeCompare(b.name);
   });
 }

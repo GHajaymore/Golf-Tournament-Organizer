@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ORG_ROLE_LABEL, orgRoleName } from "../roles";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A CLUB ROLE IS NAMED THE WAY THE SCREEN NAMES IT (sweep 1, d11 and d4,
@@ -53,7 +53,7 @@ describe("the club's roles, in words", () => {
     expect(leaksIn("Only a Commissioner or Admin can manage staff.")).toEqual([]);
   });
 
-  it("no sentence shown to a person names the role by its stored key", () => {
+  it("no sentence shown to a person names the role by its stored key", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = ROOTS.flatMap(sources);
     expect(files.length, "the sweep read almost nothing").toBeGreaterThan(300);
     const found = files.flatMap((file) => leaksIn(readSource(file.split("\\").join("/"))).map((phrase) => `${file}: "${phrase}"`));

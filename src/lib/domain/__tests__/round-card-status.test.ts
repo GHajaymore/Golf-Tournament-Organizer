@@ -8,11 +8,11 @@ import { roundCardStatus, type CardSource } from "../round-card-status";
  * perfectly playable is asserted as a CONTROL beside the way it should refuse —
  * "a guard that refuses a real golf course is worse than no guard".
  */
-const card = (over: Partial<CardSource> = {}): CardSource => ({ name: "zz-Links", hasCard: true, unchecked: false, ...over });
+const card = (over: Partial<CardSource> = {}): CardSource => ({ name: "zz-Links", hasCard: true, hasIndex: true, unchecked: false, ...over });
 const medal = { format: "Stroke Play", scoringBasis: "net" };
 const grossMatch = { format: "Match Play", scoringBasis: "gross" };
 const netMatch = { format: "Match Play", scoringBasis: "net" };
-const base = { roundVenue: null, eventCard: null, cardedVenues: 0, openCourse: false };
+const base = { roundVenue: null, eventCard: null, cardedVenues: 0, indexedVenues: 0, openCourse: false };
 
 describe("a round that needs a card", () => {
   it("is ready when the tournament has one", () => {
@@ -46,10 +46,29 @@ describe("CONTROLS — a round that must never be refused", () => {
   });
 
   it("a round with no venue of its own, in a tournament with carded venues, is scored per match", () => {
-    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2 })).toBe("ready");
+    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 2 })).toBe("ready");
   });
 
   it("a round at its own carded venue is ready whatever the tournament holds", () => {
     expect(roundCardStatus({ ...base, round: medal, roundVenue: card({ name: "zz-Ardmore" }) })).toBe("ready");
+  });
+});
+
+describe("a card with pars and no stroke index (an import without one)", () => {
+  const noIndex = card({ hasIndex: false });
+
+  it("stops a net or Stableford round: strokes cannot be placed (Rules of Handicapping 6.2)", () => {
+    expect(roundCardStatus({ ...base, round: medal, eventCard: noIndex })).toBe("missing");
+    expect(roundCardStatus({ ...base, round: netMatch, roundVenue: noIndex })).toBe("missing");
+    expect(roundCardStatus({ ...base, round: { format: "Stableford", scoringBasis: "stableford" }, eventCard: noIndex })).toBe("missing");
+  });
+
+  it("CONTROL: a gross stroke round on the same card is ready, it needs par only", () => {
+    expect(roundCardStatus({ ...base, round: { format: "Stroke Play", scoringBasis: "gross" }, eventCard: noIndex })).toBe("ready");
+  });
+
+  it("a carded venue without an index does not excuse a net round, one with an index does", () => {
+    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 0 })).toBe("missing");
+    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 1 })).toBe("ready");
   });
 });

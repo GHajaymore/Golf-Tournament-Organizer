@@ -80,15 +80,17 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
 
     // SETTING UP: Launch, on the Launch stop.
     let d = await dashboard(page);
-    await expect(d.current).toContainText("Launch");
+    // S2: the Now is the first stop not done (the tee sheet); Launch is offered beside it, below.
+    await expect(d.current).toContainText("Tee sheet");
     await expect(d.stepper).toContainText(/Set up · \d+ of \d+ done/);
     await expect(page.getByRole("button", { name: "Launch tournament" })).toBeVisible();
 
     // LAUNCHED, BEFORE THE FIRST TEE: publish the tee sheet — a link, on the Tee times stop.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     d = await dashboard(page);
-    await expect(d.current).toContainText("Tee sheet");
-    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes");
+    // S2 (docs/navigation.md, "Upcoming"): the owed sheet is the ROUND's job, and Tee times & draw reads Not used once published.
+    await expect(d.current).toContainText("Round 1");
+    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes?stepper=1");
     await noCompleteButMore(page);
 
     // The sheet out: no button at all, only when it tees off.
@@ -132,6 +134,25 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await expect(page.getByRole("heading", { level: 1, name: "Score entry" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Where this tournament is" }).getByRole("link")).toHaveCount(0);
 
+    // THE SAME COUNT, NAMED (B08): the home's "4 of 6 cards in" opens on a list of who has returned a card and who has
+    // not. Of the two without a signed card one has nine holes typed (from paper or a phone, the list does not say which)
+    // and one has nothing; the typed one is "being written", never "late".
+    const [typed, silent] = await prisma.player.findMany({
+      where: { id: { in: f.playerIds.slice(4) } },
+      select: { id: true, name: true },
+      orderBy: { id: "asc" },
+    });
+    await prisma.scorecard.create({
+      data: { eventId: f.eventId, stageId: r1, playerId: typed.id, strokes: JSON.stringify([...new Array(9).fill(5), ...new Array(9).fill(null)]), status: "entered" },
+    });
+    await page.goto("/entry?stepper=1");
+    const lists = page.locator("[data-cards-returned]");
+    await expect(lists).toContainText("4 of 6 cards returned");
+    await expect(lists.locator("[data-cards-not-returned] li")).toHaveCount(2);
+    await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: typed.name })).toContainText("9 holes in, not signed yet");
+    await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: silent.name })).toContainText("No card yet");
+    await prisma.scorecard.deleteMany({ where: { stageId: r1, playerId: typed.id } });
+
     // EVERY CARD IN, ROUND OPEN: Close Round 1, which opens that round.
     for (const playerId of f.playerIds.slice(4)) {
       await prisma.scorecard.create({
@@ -143,7 +164,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     }
     d = await dashboard(page);
     await expect(d.current).toContainText("Round 1");
-    await expect(page.getByRole("link", { name: /Close Round 1/ }).first()).toHaveAttribute("href", `/stages?round=${r1}`);
+    await expect(page.getByRole("link", { name: /Close Round 1/ }).first()).toHaveAttribute("href", new RegExp(`^/stages\\?round=${r1}(&stepper=1)?$`));
 
     // BETWEEN ROUNDS: Round 1 closed; Round 2's tee sheet, on Round 2's stop.
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
@@ -173,7 +194,8 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     }
     await prisma.stage.update({ where: { id: r2 }, data: { closedAt: new Date() } });
     d = await dashboard(page);
-    await expect(d.current).toContainText("Results");
+    // The Finish group's first stop is named for its act (docs/navigation.md: "Finish: Make results final, then Winners & money").
+    await expect(d.current).toContainText("Make results final");
     await expect(d.stepper).toContainText("Every round closed · results not released");
     await expect(page.getByRole("button", { name: "Make results final" })).toBeVisible();
 

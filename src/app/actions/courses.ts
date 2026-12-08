@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
-import { enteredCardCount, lockEventFirst, refusedIfBusy, VENUE_BUSY_REFUSAL } from "@/lib/services/round-cards";
+import { canKeepHistory, playedOnCourse } from "@/lib/services/course-played";
+import { lockEventFirst, refusedIfBusy, VENUE_BUSY_REFUSAL } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
@@ -15,6 +16,7 @@ import { entryRefusalFor } from "@/lib/domain/round-scoring";
 import { playsInMatch } from "@/lib/services/match-access";
 import { parseHoleArray } from "@/lib/courses";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
+import { clubCardToStore } from "@/lib/domain/club-course-card";
 import type { Near } from "@/lib/domain/course-ranking";
 import {
   searchDirectoryWithNotice,
@@ -25,6 +27,7 @@ import {
   cardDifferences,
   directorySourceUrl,
   directoryIdFrom,
+  catalogueRefusal,
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
@@ -43,6 +46,7 @@ import {
   teeInputProblem,
   type PlayedCardChoice,
 } from "@/lib/domain/course-payload";
+import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
 
 /**
  * The club's course library, and which venue a round or match was played on.
@@ -62,6 +66,8 @@ export interface CourseResult {
   cards?: number;
   /** The tournaments those cards belong to, so the question names them. */
   events?: string[];
+  /** Some of those results are on a round or match, which cannot keep the old card. */
+  cannotKeep?: boolean;
   courseId?: string;
 }
 
@@ -187,21 +193,14 @@ async function requireStaffOrg(): Promise<{ organizationId: string; eventId: str
   return { organizationId: event.organizationId, eventId: session.eventId };
 }
 
-/** Eighteen numbers, as the schema stores them. */
 /**
- * @param holes How long the card is. NOT always eighteen.
- *
- * Hard-coded 18 here would take a real nine-hole course — which the
- * directory import now accepts — and pad it with nine holes of par 4 that no
- * one has ever played. The fabricated card would then look exactly like a
- * real one to every screen downstream.
+ * There is no `holeArray(values, fallback)` any more: a blank box was filled with 4, 400 or 1..18 and
+ * stored as a real card. `clubCardToStore` (domain/club-course-card.ts) refuses a blank instead.
  */
-function holeArray(values: number[], fallback: number, holes = 18): string {
-  const out = Array.from({ length: holes }, (_, i) => {
-    const v = values[i];
-    return Number.isFinite(v) && v > 0 ? Math.round(v) : fallback;
-  });
-  return JSON.stringify(out);
+function cardToStoreOrRefuse(c: { pars: number[]; yards?: number[]; strokeIndex: number[] }) {
+  const s = clubCardToStore({ pars: c.pars, yards: c.yards ?? [], strokeIndex: c.strokeIndex }, 18);
+  if (!s.ok || !s.hasCard) throw new Error(s.ok ? "No card to store." : s.error);
+  return { pars: s.pars, yards: s.yards, strokeIndex: s.strokeIndex };
 }
 
 /**
@@ -226,29 +225,6 @@ function strokeIndexProblem(values: number[], holes = 18): string | null {
   return null;
 }
 
-/**
- * The events whose scores are worked out from this course's card.
- *
- * An event counts when it points at the course, has no card of its own to
- * fall back on, and something has actually been scored — an empty event
- * has no history to protect and should simply follow the corrected card.
- */
-async function playedEventsOn(
-  courseId: string,
-  organizationId: string,
-): Promise<Array<{ id: string; name: string; cards: number }>> {
-  const events = await prisma.event.findMany({
-    where: { courseId, organizationId, customPars: "" },
-    select: { id: true, name: true },
-  });
-  const out: Array<{ id: string; name: string; cards: number }> = [];
-  for (const e of events) {
-    const cards = await enteredCardCount(e.id);
-    if (cards > 0) out.push({ ...e, cards });
-  }
-  return out;
-}
-
 /** What an organizer has decided about the rounds already scored on a card. */
 export type { PlayedCardChoice };
 
@@ -267,9 +243,32 @@ async function settlePlayedCards(
   course: { id: string; pars: string; yards: string; strokeIndex: string },
   organizationId: string,
   mode: PlayedCardChoice,
+  /** What the course will hold after this save, when the save may REMOVE part of the card. */
+  next?: { pars: string; strokeIndex: string },
 ): Promise<CourseResult | null> {
-  const scoredOn = await playedEventsOn(course.id, organizationId);
+  // EVERY way a round or match can reach this course (`playedOnCourse`), not
+  // only the tournament's own: the question and "keep history" ask the same one.
+  const scoredOn = await playedOnCourse(course.id, organizationId);
   if (scoredOn.length === 0) return null;
+  const cannotKeep = scoredOn.filter((e) => !canKeepHistory(e));
+
+  /**
+   * "Rescore" applies the new card to every round already scored, so it may not TAKE AWAY what those
+   * rounds were scored with: a course left with no pars, or no stroke index, resolves to no card at
+   * all and finished results would read against nothing. Only "keep-history" (the old card is copied
+   * onto those events first) may proceed.
+   */
+  if (next && mode === "rescore") {
+    const hadPars = parseHoleArray(course.pars) !== null;
+    const hadIndex = parseHoleArray(course.strokeIndex) !== null;
+    if ((hadPars && parseHoleArray(next.pars) === null) || (hadIndex && parseHoleArray(next.strokeIndex) === null)) {
+      return {
+        ok: false,
+        error:
+          "Rounds have already been scored on this course, and this save would take away its pars or stroke index, which would leave those results with nothing to be scored against. Keep the old card for those results, or fill in every hole.",
+      };
+    }
+  }
 
   if (mode === "ask") {
     return {
@@ -277,6 +276,20 @@ async function settlePlayedCards(
       needsConfirm: true,
       cards: scoredOn.reduce((n, e) => n + e.cards, 0),
       events: scoredOn.map((e) => e.name),
+      cannotKeep: cannotKeep.length > 0,
+    };
+  }
+
+  if (mode === "keep-history" && cannotKeep.length > 0) {
+    /**
+     * A round or a match carries no card of its own, so the old card cannot be
+     * copied onto it, and cutting its course would score it on another one.
+     * Refused whole, writing nothing: keeping SOME results and re-scoring the
+     * rest is the silent half-answer this exists to stop.
+     */
+    return {
+      ok: false,
+      error: `Some rounds or matches were played on this course away from the tournament's own course (${cannotKeep.map((e) => e.name).join(", ")}), and they cannot keep the old card. Re-score them on the new card, or leave this course as it is and add the corrected card as a new course.`,
     };
   }
 
@@ -286,12 +299,12 @@ async function settlePlayedCards(
      * `resolveCourse` reads `courseRef` FIRST, so a snapshot left beside a
      * live reference would change nothing at all.
      *
-     * Only events with no card of their own: a deliberate custom card
-     * outranks the club's, and overwriting it would be this function
-     * deciding it knows better. Same words as the delete path.
+     * An event that ALSO holds a card of its own is scored on the course's, because
+     * the link is read first; so the course's card replaces that custom card, which
+     * was never the one in use.
      */
     await prisma.event.updateMany({
-      where: { id: { in: scoredOn.map((e) => e.id) }, customPars: "" },
+      where: { id: { in: scoredOn.map((e) => e.id) } },
       data: {
         customPars: course.pars,
         customYards: course.yards,
@@ -354,21 +367,18 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
    * pressed save.
    */
   const holes = holesPlayed(input.pars.length);
+  // An empty box is not a par: nothing is invented (domain/club-course-card.ts).
+  const stored = clubCardToStore(input, holes);
+  if (!stored.ok) return { ok: false, error: stored.error };
   const siProblem = strokeIndexProblem(input.strokeIndex, holes);
   if (siProblem) return { ok: false, error: siProblem };
 
-  const siGiven = input.strokeIndex.some((v) => Number.isFinite(v) && v > 0);
   const data = {
     name,
     city: (input.city ?? "").trim(),
-    pars: holeArray(input.pars, 4, holes),
-    yards: holeArray(input.yards, 400, holes),
-    // Left blank entirely, default to 1–18 in hole order: a placeholder that
-    // is at least a valid permutation, so net scoring stays coherent until
-    // the organizer enters the real card.
-    strokeIndex: siGiven
-      ? holeArray(input.strokeIndex, holes, holes)
-      : JSON.stringify(Array.from({ length: holes }, (_, i) => i + 1)),
+    pars: stored.pars,
+    yards: stored.yards,
+    strokeIndex: stored.strokeIndex,
     // Validated at the boundary — this is a public endpoint — and only
     // written when it is one of the two real units. The numbers are never
     // converted; only the label they are read under changes.
@@ -384,17 +394,22 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
    * refused. The editor is where a club types a card by hand, which is
    * exactly where a typo lives.
    *
-   * Checked against what will be STORED, not what was typed: the blanks are
-   * filled in above, and a blank card legitimately becomes a flat par-72
-   * placeholder that the check passes.
+   * Checked against what will be STORED, not what was typed. A course with no
+   * card (name only) has nothing to judge and is stored with no card.
    */
-  const refusal = cardRefusal(
-    JSON.parse(data.pars) as number[],
-    JSON.parse(data.yards) as number[],
-    JSON.parse(data.strokeIndex) as number[],
-    holes,
-  );
-  if (refusal) return { ok: false, error: refusal };
+  if (stored.hasCard) {
+    // Pars known, index missing: judge the pars alone (the same judge the directory import uses
+    // for a card with no index); such a course is stored but reads as "no card" until its index is added.
+    const refusal = stored.hasIndex
+      ? cardRefusal(
+          JSON.parse(data.pars) as number[],
+          JSON.parse(data.yards) as number[],
+          JSON.parse(data.strokeIndex) as number[],
+          holes,
+        )
+      : catalogueRefusal(JSON.parse(data.pars) as number[], new Array(holes).fill(0), holes as 9 | 18);
+    if (refusal) return { ok: false, error: refusal };
+  }
 
   if (input.id) {
     const existing = await prisma.course.findFirst({ where: { id: input.id, organizationId } });
@@ -425,7 +440,7 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
     const mode: PlayedCardChoice = playedChoice(input.played);
 
     if (scoringChanged) {
-      const refusal = await settlePlayedCards(existing, organizationId, mode);
+      const refusal = await settlePlayedCards(existing, organizationId, mode, data);
       if (refusal) return refusal;
     }
 
@@ -1156,9 +1171,8 @@ export async function importClubCourseCard(input: {
       city: (input.city ?? "").trim(),
       pars: JSON.stringify(toEighteen(card.pars)),
       yards: JSON.stringify(card.yards.length ? toEighteen(card.yards) : new Array(18).fill(0)),
-      strokeIndex: JSON.stringify(
-        holes === 9 ? [...card.strokeIndex, ...card.strokeIndex.map((n) => n + 9)] : card.strokeIndex,
-      ),
+      // The nine's two loops: odd on the first, even on the second (S6) — the one rule, not a copy of it.
+      strokeIndex: JSON.stringify(holes === 9 ? nineTwiceStrokeIndex(card.strokeIndex) : card.strokeIndex),
       source: "imported",
       sourceUrl: (input.sourceUrl ?? "").trim().slice(0, 500),
     },
@@ -1700,9 +1714,7 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
           name: c.name.trim(),
           city: c.city.trim(),
           address: c.address.trim(),
-          pars: holeArray(c.pars, 4),
-          yards: holeArray(c.yards, 0),
-          strokeIndex: holeArray(c.strokeIndex, 1),
+          ...cardToStoreOrRefuse(c),
           source: "entered-at-scoring",
         },
       });
@@ -1752,11 +1764,7 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
     if (refusal) return { ok: false, error: refusal };
     await prisma.course.update({
       where: { id: courseId },
-      data: {
-        pars: holeArray(c.pars, 4),
-        yards: holeArray(c.yards, 0),
-        strokeIndex: holeArray(c.strokeIndex, 1),
-      },
+      data: cardToStoreOrRefuse(c),
     });
   }
 

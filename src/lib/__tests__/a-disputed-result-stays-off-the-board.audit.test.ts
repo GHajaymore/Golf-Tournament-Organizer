@@ -41,7 +41,7 @@ import { generateAccessCode } from "@/lib/codes";
  * Proved here on real rows rather than by reading: one stroke round, Ann's
  * card accepted at 72, Bea's DISPUTED at 70. The final result names Ann; the
  * question is what the live board names. A disputed card is a claim that the
- * numbers are wrong (Rule 20.2c: the Committee decides it), so a board that
+ * numbers are wrong (Rule 20.2b: the Committee decides it), so a board that
  * ranks it puts a score nobody agrees on above one everybody does — and the
  * end-of-round check of sprint 2 makes "the other side disputes it" an
  * everyday press, not a rarity.

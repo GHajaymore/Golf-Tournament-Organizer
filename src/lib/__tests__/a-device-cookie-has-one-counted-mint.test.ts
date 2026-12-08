@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A DEVICE COOKIE HAS ONE COUNTED MINT (B96; Security Lead on PR #1199).
@@ -43,7 +43,7 @@ describe("a device cookie has one counted mint", () => {
     expect(mintsIn('jar.set("ng_guest", value);')).toHaveLength(0);
   });
 
-  it("no file but known-device.ts signs or sets a device cookie", () => {
+  it("no file but known-device.ts signs or sets a device cookie", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const strays: string[] = [];
     for (const file of walk(SRC)) {
       const rel = file.replace(/\\/g, "/").replace(/^.*?(src\/)/, "src/");

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, readVerbatim, stripComments } from "./source";
+import { readSource, readVerbatim, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * The guard on the guards.
@@ -47,7 +47,7 @@ describe("the sweep finds the files it is meant to", () => {
 });
 
 describe("there is one comment stripper, and it knows what a string is", () => {
-  it("no test writes its own", () => {
+  it("no test writes its own", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     /**
      * Eleven copies, in ten files, every one the same naive pair:
      * `.replace(block, "").replace(line, "")`. `registration-intake.test.ts`

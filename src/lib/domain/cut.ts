@@ -31,7 +31,7 @@ export type CutMode = "count" | "percent";
  * without someone editing this file.
  */
 export const CUT_SCOPE_HELP =
-  "Overall takes the top players from the whole field, so one strong flight can fill most of the places. Per flight takes the same number out of each flight, so every flight sends someone through regardless of how the others scored.";
+  "Overall takes the top players from the whole field, so one strong flight can fill most of the places. Per flight takes the same number out of each flight, so every flight sends somebody through regardless of how the others scored.";
 
 export const ROUND_CUT_HELP =
   "This trims the field on the way out of this round: whoever survives plays the next one. It is set on each round, so a league can cut differently week to week. In stroke play the cut is made when you mark this round finished — the leaders get a card for the next round, a tie for the last place is settled the way you chose (everyone tied goes through, a play-off, or a countback), and nobody else does. After a round robin it is made when you draw the next round, and a tie for the last place is settled the same way, on points and the table's tie-breaks.";
@@ -119,7 +119,7 @@ export function survivors(rankedInOrder: CutCandidate[], rule: CutRule): Set<str
  *              separate them, a draw by lot the committee records.
  *
  * THE DEFAULT IS "ties", and on purpose. A committee must state its method in
- * the Terms of the Competition (Committee Procedures 5A(6), "Deciding ties"), and
+ * the Terms of the Competition (Committee Procedures 5A(6), "How Ties Will Be Decided"), and
  * for a cut between two stroke rounds the method championships and clubs print
  * is "the leading N and ties": the next round is stroke play, so its field may
  * be any size, nobody is left waiting on a play-off in the dark, and no player
@@ -357,8 +357,9 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
  * (`CutLineRow`), so a stroke board (`cutLineRows`) and a round robin's table
  * (`tableCutLineRows`) are asked the same question; a knockout's qualifying
  * line (J30, ruled for after launch) is meant to be asked it too — its draw is
- * of a FIXED size (Committee Procedures 5A(7), the draw for match play), so it
- * will take a play-off or a countback and never "and ties".
+ * of a FIXED size (Committee Procedures 5G(1), "The Draw"), so a tie for the
+ * last place is decided as the Terms say (Committee Procedures 5A(6) and 5G(1):
+ * a play-off or a countback) — never "and ties".
  */
 export function cutLineOutcome(
   rankedInOrder: readonly CutLineRow[],

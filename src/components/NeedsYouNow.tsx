@@ -1,6 +1,6 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
-import { jobHref, type NeedsYouItem, type ClubJob } from "@/lib/domain/needs-you-now";
+import type { NeedsYouItem, NextLine } from "@/lib/domain/needs-you-now";
 import { enterTournament } from "@/app/actions/auth";
 import { Icon } from "./Icon";
 import type { ScreenKey } from "@/lib/domain/console-merges";
@@ -17,8 +17,22 @@ import type { ConsoleMode } from "@/lib/console-url";
  * Renders nothing when there is nothing to do: an empty to-do list is not a
  * card worth a place at the top of the screen.
  */
-export function NeedsYouNow({ items, children }: { items: NeedsYouItem[]; children?: ReactNode }) {
+export function NeedsYouNow({
+  items,
+  shown,
+  previewMode = null,
+  children,
+}: {
+  items: NeedsYouItem[];
+  /** The redesigned screens shown to this request (`screensShownFor`): a line whose door moved (a reported knockout result) follows its room. Absent, every link is today's. */
+  shown?: ReadonlySet<ScreenKey>;
+  /** The preview the request is in (`previewModeNow`): a moved door stays inside it. */
+  previewMode?: ConsoleMode | null;
+  children?: ReactNode;
+}) {
   if (items.length === 0 && !children) return null;
+  /** Where a line's button leads now: its room while that is shown (`relocate`, through `movedDoor`, as What's next asks it), the preview kept. */
+  const doorOf = (item: NeedsYouItem) => movedDoor({ href: item.href, job: item.key, role: "admin", roundId: item.roundId }, shown, previewMode).href;
   return (
     <section aria-label="Needs you now" style={{ marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
       {items.length > 0 && (
@@ -46,7 +60,7 @@ export function NeedsYouNow({ items, children }: { items: NeedsYouItem[]; childr
                 )}
                 {item.text}
               </span>
-              <Link href={item.href} className="btn btn-secondary" style={{ minHeight: 44 }}>
+              <Link href={doorOf(item)} className="btn btn-secondary" style={{ minHeight: 44 }}>
                 {item.action} <Icon name="arrow-right" />
               </Link>
             </div>
@@ -59,53 +73,44 @@ export function NeedsYouNow({ items, children }: { items: NeedsYouItem[]; childr
 }
 
 /**
- * "WHAT'S NEXT" — the same list, across the club (the secretary's home,
- * 2026-10-24; `whatsNext` decides the lines). One line per job, the tournament
- * it belongs to first, and one button that goes to the screen that does it:
- * a link when the job is in the tournament already open, and otherwise a press
- * that opens that tournament on that screen (`enterTournament` with the job's
- * screen — one of `JOB_SCREENS`, and nothing else).
+ * "WHAT'S NEXT" — the club's OTHER events, one quiet line each (the secretary's home, 2026-10-24; S3, 6 Dec 2026). `whatsNext`
+ * decides the lines, each taken from that event's `eventNext(...).job`: the event's name, its phase and its one job. The OPEN
+ * event is not here: its own job is its home's head and its status card, and no line links to the page it is drawn on.
  *
- * NO BUTTONS FOR SOMEBODY WHO MAY NOT ACT (`mayAct`: the club's `canEdit`). A
- * Guest running one tournament reads the same lines and is handed no doors.
+ * A line with a door has one button, for somebody who may act (`mayAct`: the club's `canEdit`), and it ENTERS that event
+ * (`enterTournament`, with a place `isJobScreen` allows): a press door (Publish to players, Make results final) lands on that
+ * event's home with its dialog open (`?job=`), a room's door on the room. A line that waits has no button at all.
  *
- * Said even when empty, unlike the card above: "nothing is waiting on you" is
- * the answer to the question the home exists for.
+ * Said even when empty: "nothing is waiting on you" is the answer to the question the home exists for.
  */
 export function WhatsNext({
   jobs,
   mayAct,
   openEventId,
-  shown,
-  previewMode = null,
   children,
 }: {
-  jobs: ClubJob[];
+  jobs: NextLine[];
   mayAct: boolean;
   openEventId: string;
-  /** The redesigned screens shown to this request (`screensShownFor`): a job whose door moved (Close Round n) follows its room. Optional: absent, every link is today's. */
-  shown?: ReadonlySet<ScreenKey>;
-  /** The preview the request is in (`previewModeNow`): a moved door stays inside it. Null once the screen is on. */
-  previewMode?: ConsoleMode | null;
   children?: ReactNode;
 }) {
-  /** Where a job's button leads now: its room while that is shown (`relocate`), the preview kept. */
-  const doorOf = (job: ClubJob) => movedDoor({ href: jobHref(job), job: job.key, role: "admin", roundId: job.roundId }, shown, previewMode).href;
+  const lines = jobs.filter((j) => j.eventId !== openEventId);
   return (
     <section aria-label="What's next" style={{ marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="card elev-sm" style={{ gap: 0 }}>
         <span className="card-kicker" style={{ marginBottom: 4 }}>
           What&rsquo;s next
         </span>
-        {jobs.length === 0 && (
+        {lines.length === 0 && (
           <p className="text-muted" style={{ fontSize: 14, margin: "6px 0" }}>
-            Nothing is waiting on you in the club&rsquo;s tournaments.
+            Nothing is waiting on you in the club&rsquo;s other tournaments.
           </p>
         )}
-        {jobs.map((job, i) => (
+        {lines.map((line, i) => (
           <div
-            key={`${job.eventId}-${job.key}`}
-            data-job={job.key}
+            key={`${line.eventId}-${line.key}`}
+            data-job={line.key}
+            data-quiet={line.quiet ? "true" : "false"}
             style={{
               display: "flex",
               alignItems: "center",
@@ -116,28 +121,18 @@ export function WhatsNext({
               borderTop: i === 0 ? "none" : "1px solid var(--color-divider)",
             }}
           >
-            <span style={{ fontSize: 15, minWidth: 0 }}>
-              <span style={{ fontWeight: 600 }}>{job.eventName.trim() || "Untitled tournament"}</span>
-              <span className="text-muted"> · </span>
-              {job.text}
+            <span style={{ fontSize: 15, minWidth: 0 }} className={line.quiet ? "text-muted" : undefined}>
+              <span style={{ fontWeight: 600 }}>{line.eventName}</span>
+              <span className="text-muted"> · {line.phaseWord} · </span>
+              {line.text}
             </span>
-            {mayAct &&
-              (job.eventId === openEventId ? (
-                <Link
-                  // A job on one round ("Close Round 2") opens that round on Rounds & formats, or on Score entry while that is shown.
-                  href={doorOf(job)}
-                  className="btn btn-secondary"
-                  style={{ minHeight: 44 }}
-                >
-                  {job.action} <Icon name="arrow-right" />
-                </Link>
-              ) : (
-                <form action={enterTournament.bind(null, job.eventId, job.href)}>
-                  <button type="submit" className="btn btn-secondary" style={{ minHeight: 44 }}>
-                    {job.action} <Icon name="arrow-right" />
-                  </button>
-                </form>
-              ))}
+            {mayAct && line.action && line.href && (
+              <form action={enterTournament.bind(null, line.eventId, line.href)}>
+                <button type="submit" className="btn btn-secondary" style={{ minHeight: 44 }}>
+                  {line.action} <Icon name="arrow-right" />
+                </button>
+              </form>
+            )}
           </div>
         ))}
       </div>

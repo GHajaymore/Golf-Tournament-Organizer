@@ -30,7 +30,14 @@ const prisma = new PrismaClient();
 const made = {};
 let failures = 0;
 
-const stripComments = (html) => html.replace(/<!--[\s\S]*?-->/g, "");
+const stripComments = (html) => {
+  let out = html;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<!--[\s\S]*?-->/g, "");
+  }
+  return out;
+};
 
 function check(label, html, needle, shouldContain = true) {
   const found = stripComments(html).includes(needle);

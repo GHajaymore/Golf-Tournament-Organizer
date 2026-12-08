@@ -12,6 +12,7 @@
 
 import { holeStrokesReceived, stablefordPointsForHole , allocationHoles } from "./stroke";
 import { roundPlayingHandicap, wholeStrokes } from "./handicap";
+import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 
 export interface TeamMemberCard {
   playerId: string;
@@ -50,8 +51,35 @@ export interface TeamCard {
   netTotal: number;
   pointsTotal: number;
   played: number;
-  /** Gross minus par over the holes played. */
+  /**
+   * Gross minus par over the holes played THAT THE CARD HAS A PAR FOR: a hole with no par adds
+   * its gross to `grossTotal` and nothing to either side of this subtraction (P44-B1b).
+   * Read `parKnown` before showing it as the round's to-par.
+   */
   toPar: number;
+  /**
+   * Every hole the side returned has a par on the card. False: `toPar` covers fewer holes than
+   * `played`, and a screen shows "–" for it, as the individual board does on `parKnown`.
+   */
+  parKnown: boolean;
+  /**
+   * `netTotal` is the side's net over every hole it returned. False where a returned hole has no
+   * stroke index on the card and the side is given strokes: that hole's strokes cannot be placed
+   * (Rules of Handicapping 6.2, Appendix E), so `netTotal` leaves it out and a screen shows "–".
+   * A single ball that has returned every hole of the round is still known: over a whole round the
+   * strokes dealt add up to the playing handicap wherever they fall, so net is gross less it.
+   */
+  netKnown: boolean;
+  /**
+   * `pointsTotal` is the side's Stableford points over every hole it returned. False where a returned
+   * hole has no par, or no stroke index on a round that gives strokes: that hole scored nothing.
+   */
+  pointsKnown: boolean;
+  /**
+   * `grossTotal` covers every returned hole. The gross needs only the scores, so it is false only on a net round where
+   * a hole's best ball cannot be chosen (no index) AND the balls made different scores there: which one counted is unknown.
+   */
+  grossKnown: boolean;
 }
 
 /**
@@ -99,12 +127,29 @@ export function aggregateTeamCard(
    */
   basis: "gross" | "net" = "net",
 ): TeamCard {
-  const holeCount = pars.length;
+  const holeCount = holesReturnedOver(pars.length, members.map((m) => m.strokes));
+  // The ring the strokes are dealt round is the ROUND's, not the index list's: an eighteen-hole
+  // round on a nine-entry card deals over eighteen, and the holes the card has no index for are
+  // the card's gap (`strokesOnCardHole`), never an easy hole.
+  const ring = allocationHoles(Math.max(holeCount, strokeIndex.length));
+  const card = { pars, strokeIndex };
+  const playingOf = new Map(
+    members.map((m) => {
+      // The UNROUNDED course handicap (see `TeamMemberCard`): the allowance is taken of it and rounded once.
+      const courseHandicapExact = m.courseHandicap;
+      return [m.playerId, roundPlayingHandicap(courseHandicapExact, allowancePct, m.parStrokes ?? 0)];
+    }),
+  );
   const perPlayerStrokes = new Map(
-    members.map((m) => [
-      m.playerId,
-      allocatedStrokes(m.courseHandicap, allowancePct, strokeIndex, m.parStrokes ?? 0),
-    ]),
+    members.map((m) => {
+      const playing = playingOf.get(m.playerId) as number;
+      return [
+        m.playerId,
+        Array.from({ length: holeCount }, (_, h) =>
+          holeStrokesReceived(playing, holeOnCard(card, h, ring).strokeIndex ?? 0, ring),
+        ),
+      ];
+    }),
   );
 
   const holes: TeamHole[] = [];
@@ -113,18 +158,25 @@ export function aggregateTeamCard(
   let pointsTotal = 0;
   let played = 0;
   let parPlayed = 0;
+  let grossOnPar = 0;
+  let parKnown = true;
+  let netKnown = true;
+  let pointsKnown = true;
+  let grossKnown = true;
 
   for (let h = 0; h < holeCount; h += 1) {
+    const par = holeOnCard(card, h, ring).par;
     const candidates = members
       .map((m) => {
         const gross = m.strokes[h];
         if (gross == null || !Number.isFinite(gross)) return null;
-        const shots = perPlayerStrokes.get(m.playerId)![h] ?? 0;
+        // null: the hole has no index and this player is given strokes, so they cannot be placed.
+        const shots = strokesOnCardHole(card, h, ring, playingOf.get(m.playerId) as number, perPlayerStrokes.get(m.playerId) as number[]);
         return {
           playerId: m.playerId,
           gross,
-          net: gross - shots,
-          points: stablefordPointsForHole(gross, pars[h] ?? 0, shots),
+          net: shots === null ? null : gross - shots,
+          points: par === null || shots === null ? 0 : stablefordPointsForHole(gross, par, shots),
         };
       })
       .filter((c): c is NonNullable<typeof c> => c !== null)
@@ -132,25 +184,61 @@ export function aggregateTeamCard(
       // better actual score rather than whoever the input order happened to
       // put first — otherwise a team's card would depend on roster order.
       // On a gross round, the other way about: lowest gross, net breaking it.
-      .sort((a, b) => (basis === "gross" ? a.gross - b.gross || a.net - b.net : a.net - b.net || a.gross - b.gross));
+      // A net nobody can work sorts last as the tie-break, and on a net round
+      // the hole is not scored at all (below).
+      .sort((a, b) =>
+        basis === "gross"
+          ? a.gross - b.gross || (a.net ?? Infinity) - (b.net ?? Infinity) || 0
+          : (a.net ?? Infinity) - (b.net ?? Infinity) || a.gross - b.gross,
+      );
 
     if (candidates.length === 0) {
       holes.push({ net: null, gross: null, playerId: "", points: 0 });
       continue;
     }
+    played += 1;
+    if (par === null) {
+      parKnown = false;
+      pointsKnown = false;
+    }
+    if (candidates.some((c) => c.net === null)) pointsKnown = false;
+
+    // On a NET round the best ball cannot be chosen when any ball's net cannot be worked: the hole
+    // is returned but not scored, and the card says so (`netKnown`). A gross round chooses on gross.
+    if (basis !== "gross" && candidates.some((c) => c.net === null)) {
+      netKnown = false;
+      // Each figure asks only for what it needs: the GROSS needs the scores, and the par needs the par. Who counted
+      // is unknown, so the gross is known only where every ball made the same score (any choice sums alike).
+      const counted = Math.min(candidates.length, Math.max(1, countBest));
+      if (candidates.every((c) => c.gross === candidates[0].gross)) {
+        const held = candidates[0].gross * counted;
+        holes.push({ net: null, gross: held, playerId: "", points: 0 });
+        grossTotal += held;
+        if (par !== null) {
+          parPlayed += par * counted;
+          grossOnPar += held;
+        }
+      } else {
+        grossKnown = false;
+        holes.push({ net: null, gross: null, playerId: "", points: 0 });
+      }
+      continue;
+    }
 
     const counting = candidates.slice(0, Math.max(1, countBest));
     const best = counting[0];
+    const countedNet = counting.some((c) => c.net === null) ? null : counting.reduce((sum, c) => sum + (c.net as number), 0);
+    if (countedNet === null) netKnown = false;
+    const countedGross = counting.reduce((sum, c) => sum + c.gross, 0);
     holes.push({
-      net: counting.reduce((sum, c) => sum + c.net, 0),
-      gross: counting.reduce((sum, c) => sum + c.gross, 0),
+      net: countedNet,
+      gross: countedGross,
       playerId: best.playerId,
       points: counting.reduce((sum, c) => sum + c.points, 0),
     });
-    grossTotal += counting.reduce((sum, c) => sum + c.gross, 0);
-    netTotal += counting.reduce((sum, c) => sum + c.net, 0);
+    grossTotal += countedGross;
+    netTotal += countedNet ?? 0;
     pointsTotal += counting.reduce((sum, c) => sum + c.points, 0);
-    played += 1;
     /**
      * PAR FOR THE SCORES THAT COUNTED, not for the ones the format wanted.
      *
@@ -165,11 +253,33 @@ export function aggregateTeamCard(
      * and the last, and a pick-up leaves it there for good. The test above
      * could not see it because all four of its partners hole out, which is the
      * one shape where the two counts agree whatever this line says.
+     *
+     * A hole with no par on the card adds nothing to either side of the to-par
+     * (`grossOnPar`, `parPlayed`), never a par of nought (P44-B1b).
      */
-    parPlayed += (pars[h] ?? 0) * counting.length;
+    if (par !== null) {
+      parPlayed += par * counting.length;
+      grossOnPar += countedGross;
+    }
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossTotal - parPlayed };
+  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown };
+}
+
+/**
+ * HOW MANY HOLES THE SIDE'S CARD COVERS: the card's own, or further where a score was returned past
+ * the end of it. A round of eighteen on a card of nine returned holes ten to eighteen, and those holes
+ * are the card's gap to be reported, not holes that never happened (P44-B1b). Holes past the card
+ * with nothing returned add nothing, so a padded array of blanks does not lengthen a card.
+ */
+function holesReturnedOver(cardHoles: number, strokeLists: ReadonlyArray<ReadonlyArray<number | null>>): number {
+  let last = -1;
+  for (const list of strokeLists) {
+    list.forEach((g, i) => {
+      if (g != null && Number.isFinite(g) && i > last) last = i;
+    });
+  }
+  return Math.max(cardHoles, last + 1);
 }
 
 /**
@@ -186,8 +296,7 @@ export function aggregateTeamCard(
  * ROUNDED ONCE, AT THE END, off each partner's UNROUNDED course handicap. For a
  * format with one team handicap the allowance is applied to each player's
  * unrounded Course Handicap, the results combined, and the total rounded as the
- * final step (USGA, Rules of Handicapping, Committee Procedures: other formats
- * of play). Partners of 10.6 and 9.6 at 50% play off 10; rounding each first
+ * final step (Rules of Handicapping, Rule 6.2a and Appendix C). Partners of 10.6 and 9.6 at 50% play off 10; rounding each first
  * makes it 11.
  */
 export function sideHandicap(
@@ -258,31 +367,56 @@ export function singleBallTeamCard(
   sidePlayingHandicap: number,
   strokeIndex: number[],
 ): TeamCard {
+  const holeCount = holesReturnedOver(pars.length, [strokes]);
+  const ring = allocationHoles(Math.max(holeCount, strokeIndex.length));
+  const card = { pars, strokeIndex };
+  const allocated = Array.from({ length: holeCount }, (_, h) =>
+    holeStrokesReceived(sidePlayingHandicap, holeOnCard(card, h, ring).strokeIndex ?? 0, ring),
+  );
   const holes: TeamHole[] = [];
   let grossTotal = 0;
   let netTotal = 0;
   let pointsTotal = 0;
   let played = 0;
   let parPlayed = 0;
+  let grossOnPar = 0;
+  let parKnown = true;
+  let netKnown = true;
+  let pointsKnown = true;
 
-  for (let h = 0; h < pars.length; h += 1) {
+  for (let h = 0; h < holeCount; h += 1) {
     const gross = strokes[h];
     if (gross == null || !Number.isFinite(gross)) {
       holes.push({ net: null, gross: null, playerId: "", points: 0 });
       continue;
     }
-    const shots = holeStrokesReceived(sidePlayingHandicap, strokeIndex[h] ?? 18, allocationHoles(strokeIndex.length));
-    const net = gross - shots;
-    const points = stablefordPointsForHole(gross, pars[h] ?? 0, shots);
+    const par = holeOnCard(card, h, ring).par;
+    const shots = strokesOnCardHole(card, h, ring, sidePlayingHandicap, allocated);
+    const net = shots === null ? null : gross - shots;
+    const points = par === null || shots === null ? 0 : stablefordPointsForHole(gross, par, shots);
     holes.push({ net, gross, playerId: "", points });
     grossTotal += gross;
-    netTotal += net;
+    netTotal += net ?? 0;
     pointsTotal += points;
     played += 1;
-    parPlayed += pars[h] ?? 0;
+    if (net === null) netKnown = false;
+    if (par === null || shots === null) pointsKnown = false;
+    if (par === null) {
+      parKnown = false;
+    } else {
+      parPlayed += par;
+      grossOnPar += gross;
+    }
+  }
+  // A WHOLE ROUND RETURNED IS A NET THAT CAN BE WORKED, index or no index: over every hole the strokes
+  // dealt add up to the playing handicap wherever they fall (Rules of Handicapping 6.2, Appendix E), so
+  // net is gross less it. Only part-way, with a hole the strokes cannot be placed on, is it unknown.
+  if (!netKnown && played >= ring) {
+    netTotal = grossTotal - Math.round(sidePlayingHandicap);
+    netKnown = true;
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossTotal - parPlayed };
+  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown: true };
 }
 
 /**
@@ -398,6 +532,8 @@ export function matchHolesOffTheLow(
   // drift `allocatedStrokes` documents.
   const shots = all.map((_, i) => matchStrokesPerHole(playing[i], low, strokeIndex));
   const shotsOf = new Map(all.map((b, i) => [b, shots[i]]));
+  // Off the low there is nothing to place: a ball on the low figure takes none, whatever the card holds.
+  const shotOn = (b: MatchBall, h: number): number => (Math.round(b.playingHandicap) === low ? 0 : (shotsOf.get(b) as number[])[h]);
 
   // Every ball on the side out of this hole: the side has conceded it.
   const conceded = (side: MatchBall[], h: number): boolean =>
@@ -410,7 +546,7 @@ export function matchHolesOffTheLow(
         if (b.pickedUp?.[h] === true) return null;
         const gross = b.strokes[h];
         if (gross == null || !Number.isFinite(gross)) return null;
-        return gross - (shotsOf.get(b)![h] ?? 0);
+        return gross - shotOn(b, h);
       })
       .filter((n): n is number => n !== null)
       .sort((x, y) => x - y);
@@ -425,6 +561,15 @@ export function matchHolesOffTheLow(
     const bOut = conceded(sideB, h);
     if (aOut || bOut) {
       out.push(aOut && bOut ? "H" : aOut ? "B" : "A");
+      continue;
+    }
+    // A hole PAST THE END of the card (a round of ten holes on a card of nine) has no index to place the
+    // strokes between balls that play off different figures: it is undecided, never won on strokes taken
+    // as nought (P44-B1b). Balls all off the same figure need none, so their hole is still played. A
+    // stored 0 inside the card is the "pars only" marker of a gross round, and a net round on it is
+    // refused upstream (`roundCardStatus`), so it is left as it was.
+    if (h >= strokeIndex.length && playing.some((p) => p !== low)) {
+      out.push(null);
       continue;
     }
     const a = sideScore(sideA, h);

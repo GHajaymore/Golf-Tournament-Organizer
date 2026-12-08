@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * ONE DUE DAY (design 2.1). Whether a round has a day is asked of `roundIsScheduled(playedOn, dueDay)`,
@@ -45,7 +45,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("one due day", () => {
-  it("every roundIsScheduled( call in src passes roundDueDay( as its second argument", () => {
+  it("every roundIsScheduled( call in src passes roundDueDay( as its second argument", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const bad: string[] = [];
     let seen = 0;
     for (const file of sourceFiles(join(process.cwd(), "src"))) {

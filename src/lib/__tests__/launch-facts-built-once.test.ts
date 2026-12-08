@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { setupFlow } from "../domain/setup-flow";
 import { setupFactsOf, tournamentStatus } from "../domain/tournament-status";
 import { screenName } from "../nav";
@@ -56,7 +56,7 @@ describe("one builder of the launch facts", () => {
     expect(buildsLaunchFacts("// asks launchRefusal( through launchCheckFor\nconst x = 1;")).toBe(false);
   });
 
-  it("no file but the gate and the builder calls launchRefusal or builds LaunchFacts", () => {
+  it("no file but the gate and the builder calls launchRefusal or builds LaunchFacts", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const copies = files.filter((f) => !ALLOWED.has(f) && buildsLaunchFacts(readSource(f)));
     expect(copies, "a second builder of the launch facts").toEqual([]);
   });
@@ -96,7 +96,7 @@ describe("one builder of the launch facts", () => {
     // tournament's rounds and screens, so they must be behind the gate.
     // Since PR 4 the body behind the gate is `launchNow`, which is NOT exported
     // (an export would be an endpoint with no gate) and is reached only from
-    // behind the two doors' gates.
+    // behind the gate of its ONE door (F2: `setEventStatus("live")` launched too, and now refuses).
     const src = readSource("src/app/actions/tournament.ts");
     const body = src.slice(src.indexOf("export async function launchTournament("));
     const gate = body.indexOf("await adminEventOrRefusal()");
@@ -106,10 +106,11 @@ describe("one builder of the launch facts", () => {
     expect(body.slice(gate, facts)).toMatch(/if \("refused" in gate\) return \{ ok: false, error: gate\.refused \}/);
     expect(src).toMatch(/\nasync function launchNow\(eventId: string\)/);
     expect(src).not.toMatch(/export async function launchNow/);
+    // The status door never launches (F2): its body, up to the next export, names no `launchNow(`.
     const status = src.slice(src.indexOf("export async function setEventStatus("));
-    const statusGate = status.indexOf("await adminEventOrRefusal()");
-    expect(statusGate).toBeGreaterThan(-1);
-    expect(status.indexOf("return launchNow(eventId)"), "setEventStatus launches before its gate").toBeGreaterThan(statusGate);
-    expect(src.match(/launchNow\(/g)?.length, "launchNow reached from a third place").toBe(3);
+    const statusBody = status.slice(0, status.indexOf("\nexport ", 1));
+    expect(statusBody.length).toBeGreaterThan(100);
+    expect(statusBody, "setEventStatus launches again: launching has one door").not.toMatch(/launchNow\(/);
+    expect(src.match(/launchNow\(/g)?.length, "launchNow reached from a second place").toBe(2);
   });
 });

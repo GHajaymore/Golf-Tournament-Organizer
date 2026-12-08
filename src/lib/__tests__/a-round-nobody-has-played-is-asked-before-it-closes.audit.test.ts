@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
  * A ROUND NOBODY HAS PLAYED IS ASKED ABOUT BEFORE IT IS CLOSED (B113, the Golf Pro's ruling of 27 Nov 2026).
  *
  * `setRoundClosed` used to close an unplayed round without a word, and on a stroke board that takes every player's place.
- * Abandoning a round without replaying it is the Committee's decision (Rule 5.7; Committee Procedures), so the app ASKS,
+ * Abandoning a round without replaying it is the Committee's decision (Committee Procedures 6E(4)), so the app ASKS,
  * as it does over an unsigned card (Rule 3.3b(2)); it does not refuse. A conceded match is a result (Rule 3.2b(1)), and
  * the app's own rule says so (`roundsWithResultsFrom`: a forfeit is a result), so a round whose only match was conceded is
  * never asked. Against real rows, through the one rule:

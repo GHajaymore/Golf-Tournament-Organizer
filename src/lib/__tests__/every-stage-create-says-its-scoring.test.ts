@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { CLONED_STAGE_FIELDS } from "../services/clone";
 import { roundScoring, scoringDefaults } from "../domain/round-scoring";
 
@@ -57,7 +57,7 @@ export function saysItsScoring(body: string, fileSrc: string): boolean {
 describe("every Stage create says who keeps the card and who checks it", () => {
   const files = filesUnder("src");
 
-  it("each create spreads scoringForNewRound, or carries the copied round's own", () => {
+  it("each create spreads scoringForNewRound, or carries the copied round's own", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const missing: string[] = [];
     let seen = 0;
     for (const f of files) {

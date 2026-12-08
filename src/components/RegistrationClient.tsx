@@ -6,6 +6,7 @@ import { entriesOpen, overCapacity, suggestedInvite } from "@/lib/registration";
 import { dayAsDate } from "@/lib/deadline";
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
 import { promotionState } from "@/lib/domain/promotion";
+import { saidAfterPress } from "@/lib/after-the-press";
 import { setRequirePhone, approveSignup, rotatePublicToken } from "@/app/actions/tournament";
 import { Fragment, useId, useState, useRef, useEffect, useTransition, useSyncExternalStore, useOptimistic } from "react";
 import { setPlayerIndex, indexChangeFacts } from "@/app/actions/player-index";
@@ -58,6 +59,7 @@ import { PlayerLinkPanel } from "./PlayerLinkPanel";
 import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
 import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/typed-limits";
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
+import Link from "@/components/RoomLink";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
 export type FieldDoors = Record<FieldChange, string | null>;
@@ -315,6 +317,15 @@ export function RegistrationClient({
   const [rowSaid, setRowSaid] = useState<{ text: string; at: string }>({ text: "", at: "" });
   const rowError = rowSaid.text;
   const setRowError = (text: string, at = "") => setRowSaid({ text, at: text ? at : "" });
+  /**
+   * A HANDICAP BOX'S OWN REFUSAL STANDS UNTIL THAT BOX IS PUT RIGHT (B166). It is not a press's answer, so no
+   * other press clears it: it was `rowSaid`, which every press of the table clears at its start and its save
+   * clears again on success, so a figure refused as the secretary left the box by ticking another row's box
+   * was said and wiped within the same press (CI run 47464333490, 20 of 20) — never told, the bad figure still
+   * in the box. Cleared when that box is left with a figure it takes, or emptied. Not a `refusalHeld`: the badge
+   * speaks of the press, and the press that left the box did save.
+   */
+  const [handicapRefused, setHandicapRefused] = useState<{ at: string; text: string } | null>(null);
   const [pending, startRawTransition] = useTransition();
   const caughtUp = useCaughtUp();
   // The invite message saves when it is left, on its own transition so its
@@ -928,12 +939,15 @@ export function RegistrationClient({
                           // Emptied: nothing is saved (it never was), and the box says again what is stored.
                           if (typed.ok && typed.source === "none") {
                             e.target.value = indexFigure(p.handicap);
+                            if (handicapRefused?.at === p.id) setHandicapRefused(null);
                             return;
                           }
                           if (!typed.ok) {
-                            setRowError(`${p.name}: ${STAFF_HANDICAP_REFUSAL[typed.why]}`, p.id);
+                            const said = `${p.name}: ${STAFF_HANDICAP_REFUSAL[typed.why]}`;
+                            saidAfterPress(() => setHandicapRefused({ at: p.id, text: said }));
                             return;
                           }
+                          if (handicapRefused?.at === p.id) setHandicapRefused(null);
                           if (typed.value !== p.handicap) commitIndex(p, typed.value);
                           else setRowError("");
                         }}
@@ -1094,12 +1108,19 @@ export function RegistrationClient({
                     />
                   </td>
                 </tr>
-                {rowSaid.at === p.id && rowSaid.text && (
+                {((rowSaid.at === p.id && rowSaid.text) || handicapRefused?.at === p.id) && (
                   <tr>
                     <td colSpan={20} style={{ paddingTop: 0 }}>
-                      <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
-                        <Icon name="warning-circle" /> {rowSaid.text}
-                      </p>
+                      {handicapRefused?.at === p.id && (
+                        <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
+                          <Icon name="warning-circle" /> {handicapRefused.text}
+                        </p>
+                      )}
+                      {rowSaid.at === p.id && rowSaid.text && (
+                        <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
+                          <Icon name="warning-circle" /> {rowSaid.text}
+                        </p>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -1155,7 +1176,7 @@ export function RegistrationClient({
         {noFormatYet && (
           <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 14 }}>
             No format yet — players see &ldquo;Format to be confirmed&rdquo;. Choose it on{" "}
-            <a href="/stages" style={{ color: "var(--color-accent-200)" }}>Rounds &amp; formats</a> when you know the numbers.
+            <Link href="/stages" style={{ color: "var(--color-accent-200)" }}>Rounds &amp; formats</Link> when you know the numbers.
           </p>
         )}
       </div>

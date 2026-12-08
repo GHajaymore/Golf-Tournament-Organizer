@@ -12,7 +12,7 @@ import {
   type OfferSettings,
 } from "@/lib/plans";
 import { cleanOfferInput } from "@/lib/domain/plan-edit";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * EVENT PASSES AND THE SEASONAL PLAN ARE NOT ON SALE (Ajay, 2026-11-10).
@@ -167,7 +167,7 @@ export function leaksOffers(code: string): string | null {
 }
 
 describe("nothing public reads the offers", () => {
-  it("no file outside the owner's reads them, except through publicOffers", () => {
+  it("no file outside the owner's reads them, except through publicOffers", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const leaks = files(SRC)
       .map((f) => ({ rel: relative(SRC, f).split(sep).join("/"), code: readFileSync(f, "utf8") }))
       .filter((f) => !MAY_READ_OFFERS.has(f.rel))

@@ -8,6 +8,7 @@ import { Icon } from "@/components/Icon";
 import { useSaveBeforeLeaving } from "@/components/useSaveBeforeLeaving";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { playsOffWords } from "@/lib/round-allowance";
+import Link from "@/components/RoomLink";
 
 /**
  * The cards scored together on the hole view: everybody in one MATCH (both
@@ -72,6 +73,8 @@ export interface TeamEntryRow {
   /** Running side score, computed server-side from the saved cards. */
   grossTotal: number;
   netTotal: number;
+  /** False where the net cannot be worked (a hole with no stroke index): the row says "–". Absent is known. */
+  netKnown?: boolean;
   played: number;
   /**
    * The match as the players kept it hole by hole on a round code — "Oaks 2 up
@@ -424,7 +427,7 @@ export function TeamEntryClient({
           <span className="card-title" style={{ fontSize: 15 }}>No sides drawn yet</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
             This round is played by teams, so the sides have to exist before anyone can return a
-            card. Draw them on <a href="/teams">Teams</a>.
+            card. Draw them on <Link href="/teams">Teams</Link>.
           </p>
         </div>
       )}
@@ -563,7 +566,7 @@ export function TeamEntryClient({
             )}
             <span className="text-muted" style={{ fontSize: 13, marginLeft: "auto" }}>
               {t.played > 0
-                ? `${t.grossTotal} gross · ${t.netTotal} net · ${t.played} holes`
+                ? `${t.grossTotal} gross · ${t.netKnown === false ? "–" : t.netTotal} net · ${t.played} holes`
                 : t.matchLine
                   ? `${t.matchLine} · kept hole by hole`
                   : "No score yet"}

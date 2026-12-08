@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 
 /**
  * THE OWNER CONSOLE'S SECTIONS, each at its own address.

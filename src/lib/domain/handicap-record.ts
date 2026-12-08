@@ -16,7 +16,7 @@
  *     association is the authority; this is the fallback, which is exactly the
  *     order `docs/requirement-per-round-handicap.md` sets out.
  *
- * The METHOD is public — the Rules of Handicapping publish it, and Appendix E
+ * The METHOD is public — the Rules of Handicapping publish it, and Rule 5.2a
  * gives the table below. It is the DATA that is licensed. Implementing the
  * published method over your own members' cards is the ordinary thing a club
  * did by hand for a century.
@@ -35,6 +35,7 @@
 
 import { holeStrokesReceived, allocationHoles } from "./stroke";
 import { clampSlope, STANDARD_SLOPE, type TeeRating } from "./handicap";
+import { holeOnCard } from "./hole-on-card";
 
 /** The most recent scores a record considers, per the Rules of Handicapping. */
 export const RECORD_WINDOW = 20;
@@ -49,7 +50,7 @@ export const MAX_HANDICAP = 54;
  * How many of the lowest differentials count, and what is taken off the
  * average, by how many scores the record holds.
  *
- * Rules of Handicapping, Appendix E. The adjustments at three and four scores
+ * Rules of Handicapping, Rule 5.2a. The adjustments at three and four scores
  * exist because an average of one score is a poor estimate and the Rules push
  * it down rather than let a single good round set a handicap.
  */
@@ -86,6 +87,14 @@ export interface AdjustedRound {
   cappedHoles: number[];
   /** True when the card is complete enough to count at all. */
   usable: boolean;
+  /**
+   * Holes (1-based) the COURSE card holds no par or no stroke index for
+   * (P44-B1). Any at all and the round is not usable: net double bogey and net
+   * par are both par plus the strokes received there (Rule 3.1, 3.2), and with
+   * either missing neither exists. `adjusted` is then not an Adjusted Gross
+   * Score and must not be read.
+   */
+  uncarded: number[];
 }
 
 /**
@@ -95,6 +104,11 @@ export interface AdjustedRound {
  * net par, so a card with a hole missing still produces an honest differential
  * rather than an absurdly good one. A card missing more than a few holes is
  * refused instead — at some point it stops being a round.
+ *
+ * A hole the COURSE card holds nothing for is a different thing: there is no
+ * par to cap it at and no index to place its strokes, so the round is refused
+ * (`uncarded`), never priced off an invented par 4 and index 18 — a
+ * differential goes into a member's record and stays (P44-B1).
  */
 export function adjustedGrossScore(input: {
   strokes: readonly (number | null)[];
@@ -110,10 +124,16 @@ export function adjustedGrossScore(input: {
   let adjusted = 0;
   let missing = 0;
   const cappedHoles: number[] = [];
+  const uncarded: number[] = [];
 
   for (let i = 0; i < holes; i += 1) {
-    const par = pars[i] ?? 4;
-    const received = holeStrokesReceived(courseHandicap, strokeIndex[i] ?? 18, alloc);
+    const hole = holeOnCard({ pars, strokeIndex }, i, holes);
+    if (hole.par === null || hole.strokeIndex === null) {
+      uncarded.push(i + 1);
+      continue;
+    }
+    const par = hole.par;
+    const received = holeStrokesReceived(courseHandicap, hole.strokeIndex, alloc);
     const cap = netDoubleBogey(par, received);
     const played = strokes[i];
 
@@ -132,7 +152,7 @@ export function adjustedGrossScore(input: {
   // More than a third of the card absent and it is not a round any more. The
   // Rules allow a hole or two; a card with six holes blank is somebody who
   // walked in, and counting it would quietly lower their handicap.
-  return { adjusted, cappedHoles, usable: missing <= Math.floor(holes / 3) };
+  return { adjusted, cappedHoles, usable: uncarded.length === 0 && missing <= Math.floor(holes / 3), uncarded };
 }
 
 /**
@@ -208,7 +228,7 @@ export interface RoundForRecord {
 }
 
 /** Why a returned card did not reach the record. */
-export type SkipReason = "unrated-tee" | "nine-hole" | "incomplete";
+export type SkipReason = "unrated-tee" | "nine-hole" | "incomplete" | "no-card";
 
 export interface HandicapRecord {
   /** The club handicap these rounds support, or null if too few count. */
@@ -236,13 +256,16 @@ export interface HandicapRecord {
  *                 implement yet. Skipping is honest; treating nine holes as
  *                 eighteen would halve every differential.
  *   incomplete  — more than a third of the card missing.
+ *   no-card     — the course card holds no par or no stroke index for a hole
+ *                 of the round, so no hole can be capped or given net par
+ *                 there (P44-B1). Never priced off a par or index made up.
  *
  * Ordered by the date the round was PLAYED, not the date the card was entered.
  * The twenty-score window is about golf, and a club catching up on last
  * month's cards in one evening must not reorder a member's record.
  */
 export function handicapRecordFrom(rounds: readonly RoundForRecord[]): HandicapRecord {
-  const skipped: Record<SkipReason, number> = { "unrated-tee": 0, "nine-hole": 0, incomplete: 0 };
+  const skipped: Record<SkipReason, number> = { "unrated-tee": 0, "nine-hole": 0, incomplete: 0, "no-card": 0 };
   const dated: Array<{ playedOn: string; differential: number }> = [];
 
   for (const round of rounds) {
@@ -262,6 +285,10 @@ export function handicapRecordFrom(rounds: readonly RoundForRecord[]): HandicapR
       strokeIndex: round.strokeIndex,
       holes: 18,
     });
+    if (adj.uncarded.length > 0) {
+      skipped["no-card"] += 1;
+      continue;
+    }
     if (!adj.usable) {
       skipped.incomplete += 1;
       continue;

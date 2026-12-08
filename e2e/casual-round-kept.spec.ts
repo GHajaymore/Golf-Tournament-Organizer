@@ -77,9 +77,15 @@ test("whoever set up a quick round keeps it in one press; their partner is told 
     await openToday(partnerPage);
     await expect(partnerPage.getByText("Deleted after a day — ask whoever set it up to keep it."), "the partner is not told the round is temporary").toBeVisible();
     await expect(partnerPage.getByRole("button", { name: /^Keep (round|this round)$/ }), "the partner was offered a keep they cannot do").toHaveCount(0);
+    // Today's heading is the round's own (`roundKicker` and its venue), read off the screen while the notice proves
+    // it drawn, so the reloads below can wait for THIS round's Today before asking what is no longer on it.
+    const partnerHeading = (await partnerPage.locator("main h1").first().textContent()) ?? "";
+    expect(partnerHeading.trim(), "the partner's Today drew an empty heading").not.toBe("");
 
     await openToday(page);
     await expect(page.getByText("Deleted after a day.", { exact: true }), "the host is not told the round is temporary").toBeVisible();
+    const hostHeading = (await page.locator("main h1").first().textContent()) ?? "";
+    expect(hostHeading.trim(), "the host's Today drew an empty heading").not.toBe("");
     const keep = page.getByRole("button", { name: "Keep round", exact: true });
     await centre(keep);
     await expect(keep).toBeEnabled();
@@ -88,8 +94,10 @@ test("whoever set up a quick round keeps it in one press; their partner is told 
     await expect(page.getByText("Deleted after a day.", { exact: true })).toHaveCount(0);
 
     await openToday(page);
+    await expect(page.locator("main h1").first(), "the host's Today did not draw this round again").toHaveText(hostHeading.trim());
     await expect(page.getByText(/Deleted after a day/), "a kept round still says it will be deleted, after a reload").toHaveCount(0);
     await openToday(partnerPage);
+    await expect(partnerPage.locator("main h1").first(), "the partner's Today did not draw this round again").toHaveText(partnerHeading.trim());
     await expect(partnerPage.getByText(/Deleted after a day/), "the partner is still told a kept round will be deleted").toHaveCount(0);
   } finally {
     await partnerCtx.close();

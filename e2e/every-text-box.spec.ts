@@ -1057,7 +1057,7 @@ for (let share = 1; share <= PARTS; share += 1) {
     // CONTROL on the reach: a crawl that tried almost nothing passes by doing nothing. A share is held
     // to it by `scripts/qa/merge.mjs`, which adds the shares up; the whole crawl is held to it here.
     if (!ONLY_EVENT && !ONLY_SCREEN && !ONLY_BOX && !INVENTORY && PARTS === 1) expect(tally.tried, "the crawl tried almost no boxes — it is not finding them").toBeGreaterThan(40);
-    if (!INVENTORY) expect(tally.outcomes.kept ?? 0, "nothing was ever kept — the crawl is not saving anything").toBeGreaterThan(0);
+    if (!ONLY_EVENT && !ONLY_SCREEN && !ONLY_BOX && !INVENTORY) expect(tally.outcomes.kept ?? 0, "nothing was ever kept — the crawl is not saving anything").toBeGreaterThan(0);
     expect(tally.findings, `${tally.findings.length} findings across ${ledger.length} tries on ${tally.tried} boxes`).toEqual([]);
   });
 }

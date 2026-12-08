@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * NOBODY ASKS `matchSettled` WHETHER A MATCH IS OVER.
@@ -103,7 +103,7 @@ describe("matchSettled is only asked where the loose question is the right one",
     expect(files.length, "no source files found").toBeGreaterThan(200);
   });
 
-  it("finds the declaration, so the sweep is looking at the right name", () => {
+  it("finds the declaration, so the sweep is looking at the right name", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     /**
      * The second control, and the one that matters. `readSource` strips
      * comments; if the name were ever changed, every assertion below would

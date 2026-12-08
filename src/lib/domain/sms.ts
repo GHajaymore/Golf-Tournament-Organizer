@@ -240,7 +240,7 @@ export function planFanOut(recipients: SmsRecipient[], text: string): FanOut {
     // text — not two, and not two charges.
     const key = r.phone.replace(/\D/g, "").slice(-9);
     if (seen.has(key)) {
-      skipped.push({ name: r.name, reason: "same number as someone already on the list" });
+      skipped.push({ name: r.name, reason: "same number as somebody already on the list" });
       continue;
     }
     seen.add(key);

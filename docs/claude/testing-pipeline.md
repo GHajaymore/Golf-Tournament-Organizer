@@ -40,6 +40,11 @@ the two sessions settled, by message: before any Playwright run, one line to the
 Unit tests, a build into your own dist directory and a server on your own port collide with
 nothing.
 
+**A train holds up to eight PRs (QA ruling 5 Dec 2026; `MAX_MEMBERS` in `scripts/qa/train-rules.mjs`).**
+`node scripts/qa/train.mjs build` writes the steps file, `train-<n>-steps.md` in the working directory (or the
+path in `--steps-out=`), on a dry run and on a push alike: the base, each step's PR head, step commit and tree,
+the tip, and the `TRAIN_OF` / `TRAIN_STEPS` lines `chain.sh` and `merge.sh` read.
+
 **A background round stopped with TaskStop is NOT stopped.** The shell dies and its children do
 not: on 2026-10-13 a "stopped" round went on reseeding the club for hours under later trials,
 which read as the app losing a sign-in mid-walk, and then started a build over the working

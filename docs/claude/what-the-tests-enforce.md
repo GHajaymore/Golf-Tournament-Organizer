@@ -176,6 +176,17 @@ the carried fields, so the source's own mode wins (`a-new-event-starts-single.au
 does, so "which screens does this request show" has one answer per page. The control plants a page
 that calls it directly and expects the refusal.
 
+## The club's staff, join requests and namesakes are read for club staff only (B185, 4 Dec 2026)
+
+Club settings opens for an EVENT Admin, who may hold no seat at the club. `clubStaffView(session, organizationId)`
+(`services/club-staff-view.ts`) is the one place a screen reads `organizationAccessReport`, `pendingAsks` and
+`openNamesakeNotices`: it answers `null` unless `organizationAccessFor(...).canEdit`, before it calls any of
+them, and the page mounts `OrganizationAccess` only on a non-null answer (so nothing is in the payload either).
+`the-club-settings-screen.test.ts` refuses any file under `src/app` that names the three readers (with a control
+that the walk finds the sources) and pins the order inside the sink; `club-staff-is-for-club-staff.audit.test.ts`
+runs it on real rows (Commissioner and club Admin see all; a one-event Admin, a plain `member` and a stranger get
+`null`; the ownerless-club hatch is kept); `e2e/access.spec.ts` looks at the delivered document as the event Admin.
+
 ## A server file never calls a client export, anywhere in src (G1, 23 Nov 2026)
 
 `server-never-calls-a-client-export.test.ts` sweeps every `.ts` and `.tsx` under `src/` (tests excluded), not
@@ -232,3 +243,5 @@ runtime` — a `"use server"` export is a public endpoint; validate payloads at 
 
 - `e2e-no-bare-landmark-wait-before-a-press.test.ts` (2026-11-30, B108) — no `expect(page.locator("main"|"body"|"h1") or an unnamed heading).toBeVisible()` right before a fill/click/press/check/selectOption/type in `e2e/**`: a visible landmark is not hydration; wait on the control pressed (`toBeEnabled`). Has two controls; ratchet empty on main.
 - `e2e-no-negative-check-before-a-positive-wait.test.ts` (2026-12-01, B168) — in `e2e/**` no `toHaveCount(0)`, `.not.toContainText`, `toBeHidden`, `.not.toBeVisible` or a `.not.toMatch` on a one-shot `innerText()`/`textContent()` straight after a `goto`, `reload` or `open()` helper with no POSITIVE wait on that page between (a bare landmark `main`/`body`/`h1`/`nav` does not count): it passes on a blank page. Wait for content the next step relies on, then ask what is absent. Control: the five #1296 sites at a6fbc82e. Ratchet: `EXEMPT` lists each SITE (109 on this revision), a fixed one must leave it, and a literal `NEVER_RAISE_CEILING` is compared with the measured count.
+- `every-loose-id-finds-its-row.audit.test.ts` (2026-12-05, backlog 2 Nov) — every `String` id column no `@relation` covers (`…Id`/`…Ids`, plus `NAMED_OTHERWISE`: `Match.forfeitedBy`, `Expense.paidBy`, `Player.playWith`) is in `NO_FK` as `points` (swept), `outlives` (kept when its row goes, with the reason) or `external` (not a row of ours); a new one fails by name, with a planted-model control. Each `points` column is swept read-only over the whole database: every non-empty value names a row of its table, in the same tournament where both carry one. A `zz-` control plants a missing id, the wrong table and another tournament's player. Real drift goes in `KNOWN_DANGLING` with a date and reason (empty on 2026-12-05). PART TWO: ids kept INSIDE a JSON column (`Match.attestedBy`, `Stage.cutTieDecisions`/`teeSheet`/`singleMatchRule`, `Event.bracketDraw`) are parsed by a per-column reader in `JSON_COLUMNS` and swept the same way (same tournament, right table); every other JSON column is listed as `no-ids` with its reason, and a new JSON column (a `Json` type, a `"[]"`/`"{}"` default, or a doc comment saying JSON) fails by name. `JSON_KNOWN_DANGLING` is empty on 2026-12-05.
+- `an-inline-server-action-is-swept.test.ts` (2026-12-06, backlog 13 Dec) — the action sweeps read only `src/app/actions`; this one walks all of `src` for a `"use server"` INSIDE a function body (page, component, lib) and requires a session/access check, or a call to an action, in its body. No allowlist; a silent one wants a check in its body. Controls: a planted bare inline action is seen, and the known one in `(player)/me/events/page.tsx` is found.

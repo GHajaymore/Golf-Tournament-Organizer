@@ -3,9 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NavSections } from "@/components/NavSections";
 import { navForRole } from "../nav";
 import { lifecycleNav } from "../nav-lifecycle";
-import { lifecycleTrack } from "../domain/lifecycle-track";
-import { tournamentJob } from "../domain/needs-you-now";
-import { tournamentStatus } from "../domain/tournament-status";
+import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
 
 /**
@@ -17,15 +15,9 @@ import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
  *         the preview on, and one entry marked as here
  */
 
-const flat = navForRole("admin", undefined, { hasTeamRound: true, hasKnockout: true, hasCup: true, isLeague: true, isPlayerToo: true });
+const flat = navForRole("admin", undefined, { hasTeamRound: true, hasKnockout: true, hasCup: true, hasWeeks: true, isPlayerToo: true });
 const f = { ...FAMILY_FIXTURES.stroke(), startOn: "2026-11-28", endOn: "2026-11-29" };
-const status = tournamentStatus(f);
-const job = tournamentJob(
-  { eventId: "e1", name: "zz-menu Quillstone Autumn Medal", awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, startOn: f.startOn, endOn: f.endOn, status },
-  "2026-11-20",
-  (iso) => iso,
-);
-const track = lifecycleTrack(status, job)!;
+const track = trackOfFacts(f)!;
 
 const hrefs = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]);
 

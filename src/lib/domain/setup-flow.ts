@@ -131,6 +131,11 @@ export interface SetupRound {
    * a league whose players arrange their own times has none.
    */
   teeSheetSaved?: boolean;
+  /**
+   * The saved sheet has been shown to players (`Stage.teeSheetPublished`). Read only by the launch dialog's tee-sheet
+   * warning (`launchCheck`): a sheet saved and never published gives nobody a time either (the TD's list 3, #1339).
+   */
+  teeSheetPublished?: boolean;
 }
 
 /**
@@ -184,6 +189,11 @@ export interface SetupFacts {
    * for the same reason as `missingCards`; `tournament-facts.ts` builds it.
    */
   unratedTees?: UnratedTees | null;
+  /**
+   * Nobody chose the tees (`teesUnchosenFact`, GP-2): the field is scored off the first set by position. Optional, false
+   * when absent; `tournament-facts.ts` builds it.
+   */
+  teesUnchosen?: boolean;
   /**
    * The bracket is the tournament's first round, so the whole field is drawn
    * and there is nothing for flights to decide. See the `grouping` step.
@@ -339,6 +349,32 @@ export interface SetupFlow {
   launched: boolean;
 }
 
+/**
+ * A round that owes a course (a missing card with no course name) — the same
+ * fact the launch gate holds and the WHERE section calls "Required before
+ * launch", so the Details step is not "Done" while it is true.
+ */
+/* WA-9 and GP-2 hold the step open only BEFORE the event is launched: a live event is never reopened by them. */
+function roundOwesCourse(f: SetupFacts): boolean {
+  return (f.missingCards ?? []).some((c) => !c.course);
+}
+
+/**
+ * THE ONE RULE FOR "THE TEES WERE NEVER CHOSEN" (GP-2). True only where tees can be chosen (a fixed course that has some)
+ * and nobody has: no event tees, no round tees, and a policy that does not choose per flight.
+ */
+export function teesUnchosenFact(a: {
+  fixedCourse: boolean;
+  teesOnCourse: number;
+  eventTeeId: string | null;
+  roundTeeIds: readonly (string | null)[];
+  teePolicy: string;
+}): boolean {
+  if (!a.fixedCourse || a.teesOnCourse === 0) return false;
+  if (a.teePolicy === "flight") return false;
+  return a.eventTeeId == null && a.roundTeeIds.every((id) => id == null);
+}
+
 /** The order, and the test for each step. Labels arrive from the nav. */
 const STEPS: ReadonlyArray<{
   key: string;
@@ -353,7 +389,14 @@ const STEPS: ReadonlyArray<{
     key: "event",
     href: "/event",
     question: "What is this tournament, and where or when?",
-    missing: (f) => (!f.named ? "It still needs a name." : "Say where it is played, or what day."),
+    missing: (f) =>
+      !f.named
+        ? "It still needs a name."
+        : !f.launched && roundOwesCourse(f)
+          ? "Add the course it is played on."
+          : !f.launched && f.teesUnchosen
+            ? "Choose the tees it is played from."
+            : "Say where it is played, or what day.",
     /**
      * A name, and EITHER a date OR a venue — not both.
      *
@@ -368,7 +411,7 @@ const STEPS: ReadonlyArray<{
      * neither is a name and nothing else, and there is nothing downstream that
      * can be decided about it.
      */
-    done: (f) => f.named && (f.dated || f.venued),
+    done: (f) => f.named && (f.dated || f.venued) && (f.launched || (!roundOwesCourse(f) && !f.teesUnchosen)),
   },
   {
     key: "stages",
