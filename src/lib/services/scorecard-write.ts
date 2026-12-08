@@ -457,6 +457,9 @@ export async function assertSignsCards(eventId: string): Promise<void> {
   if (event && !signsCards(event.shape)) throw new Error(NO_SIGNING_REFUSAL);
 }
 
+/** Said when a signature found the card changed under it on every try and signed nothing (FA4b). */
+const CHANGED_WHILE_SIGNING = "This card was changed elsewhere while you were signing it. Nothing was overwritten.";
+
 /**
  * Signing a card — Rule 3.3b, and the same three lines wherever it is done.
  *
@@ -483,21 +486,61 @@ export async function certifyCard(input: {
   by: string;
 }): Promise<void> {
   await assertSignsCards(input.eventId);
-  // Scoped on eventId as well as the pair: the (stageId, playerId) unique key
-  // is caller-supplied, and without the event in the filter it would name a
-  // row in any tournament. Same hole that saveScorecard had.
-  const card = await prisma.scorecard.findFirst({
-    where: { eventId: input.eventId, stageId: input.stageId, playerId: input.playerId },
-    select: { id: true, status: true },
-  });
-  if (!card) throw new Error("There's no card to certify yet.");
-  // An approved card is the committee's, not the marker's, to change. Shared
-  // with the write above and with `disputeScorecard` so the doors into this
-  // row cannot drift apart.
-  if (isCardLocked(card.status)) throw new Error(LOCKED_CARD_REFUSAL);
+  /**
+   * THE SIGNATURE IS CONDITIONAL ON THE STATUS ITS LOCK CHECK READ (FA4b, 8 Dec 2026), as `writeScorecard`'s write is
+   * (FA4). The update used to be keyed on the id alone, so a committee approval landing between the read and the
+   * write was written over: "approved" became "certified" again and the card dropped out of the results with
+   * `approvedBy` still on it. Now a moved row matches nothing and is read again: approved meanwhile is refused in the
+   * locked-card words, any other move (a dispute, a save) is signed from the fresh read, at most
+   * `CARD_WRITE_ATTEMPTS` times.
+   */
+  for (let attempt = 1; ; attempt++) {
+    // Scoped on eventId as well as the pair: the (stageId, playerId) unique key
+    // is caller-supplied, and without the event in the filter it would name a
+    // row in any tournament. Same hole that saveScorecard had.
+    const card = await prisma.scorecard.findFirst({
+      where: { eventId: input.eventId, stageId: input.stageId, playerId: input.playerId },
+      select: { id: true, status: true },
+    });
+    if (!card) throw new Error("There's no card to certify yet.");
+    // An approved card is the committee's, not the marker's, to change. Shared
+    // with the write above and with `disputeScorecard` so the doors into this
+    // row cannot drift apart.
+    if (isCardLocked(card.status)) throw new Error(LOCKED_CARD_REFUSAL);
 
-  await prisma.scorecard.update({
-    where: { id: card.id },
-    data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date() },
+    const signed = await prisma.scorecard.updateMany({
+      where: { id: card.id, status: card.status },
+      data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date() },
+    });
+    if (signed.count === 1) return;
+    if (attempt >= CARD_WRITE_ATTEMPTS) throw new Error(CHANGED_WHILE_SIGNING);
+  }
+}
+
+/**
+ * A COMMITTEE'S "APPROVE ALL CLEAN" APPROVES ONLY THE CARDS AS IT JUDGED THEM (FA4b, 8 Dec 2026).
+ *
+ * `approveRound` reads the round's cards, splits them with `reviewCards`, and approves the clean ones. The approval
+ * was an `updateMany` on the ids alone, so a card that changed between the read and the write was approved as it is
+ * NOW, not as it was judged: a dispute landing in between was swept into the results (the rubber stamp the split
+ * exists to prevent), new numbers nobody had signed were accepted, and an approval given meanwhile by someone else
+ * had its `approvedBy` written over.
+ *
+ * So the write names, per card, the status and the strokes it was judged on — one statement, so the database checks
+ * each row as it writes it. A card that moved matches nothing and is NOT approved by this press; it is read again
+ * and, when it is now an exception (disputed, short, unsigned, approved), reported as one. A card that moved and is
+ * still clean is left for the committee's next press, which sees it as it is now. Answers which ids were approved.
+ */
+export async function approveJudgedCards(input: {
+  judged: { id: string; status: string; strokes: string }[];
+  by: string;
+}): Promise<{ approved: string[] }> {
+  if (!input.judged.length) return { approved: [] };
+  // The rows THIS statement wrote, returned by it: never worked out afterwards from a count or a re-read.
+  const won = await prisma.scorecard.updateManyAndReturn({
+    where: { OR: input.judged.map((c) => ({ id: c.id, status: c.status, strokes: c.strokes })) },
+    data: { status: "approved", approvedBy: input.by, approvedAt: new Date() },
+    select: { id: true },
   });
+  return { approved: won.map((c) => c.id) };
 }
