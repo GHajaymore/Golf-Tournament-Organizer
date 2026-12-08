@@ -121,7 +121,7 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
   if (r.complete) {
     if (r.winner === "H" && m.tiebreak) {
       const asMatch: Match = {
-        id: "", stageId: "", groupId: "", round: 0,
+        id: "-", stageId: "-", groupId: "-", round: 0,
         ...m.matchRef,
         playerAId: m.playerAId, playerBId: m.playerBId, holes: m.holes, forfeitedBy: "",
       };

@@ -46,7 +46,7 @@ export function matchLine({ aId, bId, aName, bName, holes, forfeitedBy = "", tie
   if (r.played === 0) return "Not started — no holes on the card yet";
   if (r.complete) {
     if (r.winner === "H" && tiebreak) {
-      const asMatch: Match = { id: "", stageId: "", groupId: "", round: 0, playerAId: aId, playerBId: bId, holes, forfeitedBy: "" };
+      const asMatch: Match = { id: "-", stageId: "-", groupId: "-", round: 0, playerAId: aId, playerBId: bId, holes, forfeitedBy: "" };
       const outcome = decidedOutcome(asMatch, tiebreak);
       if (outcome === "A" || outcome === "B") {
         const detail = countbackDetail(holes, strokeIndexOfMatch(tiebreak.strokeIndex, asMatch), tiebreak.sequence);

@@ -191,7 +191,7 @@ describe("QS5: a match the all-square rule gave to somebody is not 'Halved' to i
 describe("QS5: both callers hand the round's all-square rule over", () => {
   it("me.ts and casual-round.ts pass a tiebreak, so the player's screens cannot skip it", async () => {
     const { readSource } = await import("../../__tests__/source");
-    expect(readSource("src/lib/services/me.ts")).toMatch(/myMatchView\(\{[\s\S]*?tiebreak:/);
-    expect(readSource("src/lib/services/casual-round.ts")).toMatch(/matchLine\(\{[\s\S]*?tiebreak:/);
+    expect(readSource("src/lib/services/me.ts")).toMatch(/myMatchView\(\{[\s\S]*?tiebreak:[^\n]*state\.countbackCardFor/);
+    expect(readSource("src/lib/services/casual-round.ts")).toMatch(/matchLine\(\{[\s\S]*?tiebreak:[\s\S]*?state\.countbackCardFor/);
   });
 });
