@@ -126,8 +126,8 @@ test("a TV in the clubhouse shows the board large, a page at a time, and refresh
   expect(boardNames, "the board does not list the field it is compared with").toEqual(seeded.live.players);
 
   for (const size of [
-    { width: 1280, height: 720, larger: 1.08, rowsOnFirstPage: 18 },
-    { width: 1920, height: 1080, larger: 1.35, rowsOnFirstPage: 24 },
+    { width: 1280, height: 720, larger: 1.08, zoom: 1.12, rowsOnFirstPage: 18 },
+    { width: 1920, height: 1080, larger: 1.35, zoom: 1.45, rowsOnFirstPage: 24 },
   ]) {
     const tv = await visitor(browser, baseURL!, size);
     const page = tv.page;
@@ -167,7 +167,12 @@ test("a TV in the clubhouse shows the board large, a page at a time, and refresh
       });
       expect(firstPage, `${size.width}x${size.height}: ${firstPage} rows on the first page`).toBeGreaterThanOrEqual(size.rowsOnFirstPage);
       const head = await page.locator(".ch-head").evaluate((el) => el.getBoundingClientRect().height);
-      expect(head, `${size.width}x${size.height}: the head is ${head}px`).toBeLessThanOrEqual(size.height * 0.2);
+      // One band of at most 96 board px (the UI/UX pass), drawn at the screen's zoom step.
+      expect(head, `${size.width}x${size.height}: the head is ${head}px`).toBeLessThanOrEqual(96 * size.zoom + 1);
+      // A row is one line, about 44 board px (the body's 1.55 line-height would make it 53+: the TV sets its own).
+      const tallest = await page.evaluate(() =>
+        Math.max(...[...document.querySelectorAll(".ch-rows > li")].filter((li) => !li.querySelector("[role='separator']")).map((li) => li.getBoundingClientRect().height)));
+      expect(tallest, `${size.width}x${size.height}: a row is ${tallest}px`).toBeLessThanOrEqual(50 * size.zoom);
 
       // Thirty players do not fit: pages, each whole.
       await expect.poll(async () => Number(await screen.getAttribute("data-pages")), { timeout: 10_000 }).toBeGreaterThan(1);
@@ -177,6 +182,7 @@ test("a TV in the clubhouse shows the board large, a page at a time, and refresh
       expect(await page.locator(".ch-slide").evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
 
       const seen = new Set<string>();
+      let contestsShown = false;
       for (let p = 1; p <= pages; p += 1) {
         await expect(screen, `page ${p} did not come up`).toHaveAttribute("data-page", String(p));
         await expect(page.getByText(`Page ${p} of ${pages}`)).toBeVisible();
@@ -188,8 +194,17 @@ test("a TV in the clubhouse shows the board large, a page at a time, and refresh
             .flatMap((li) => field.filter((name: string) => (li.textContent ?? "").includes(name)));
         }, seeded.live.players)) seen.add(n);
         // A page stays up 10 to 20 s by its rows (pageDwellMs): one jump of the longest turns it.
+        // What follows the list (the contests) has a page of its own, whole.
+        contestsShown ||= await page.evaluate(() => {
+          const view = document.querySelector(".ch-window")!.getBoundingClientRect();
+          const section = [...document.querySelectorAll(".ch-board section")].find((el) => el.getAttribute("aria-label") === "Contests");
+          if (!section) return false;
+          const r = section.getBoundingClientRect();
+          return r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
+        });
         await page.clock.fastForward(CLUBHOUSE_PAGE_MAX_MS);
       }
+      expect(contestsShown, `${size.width}x${size.height}: the contests were never wholly on a page`).toBe(true);
       // Every player was on some page, and after the last it starts again.
       expect([...seen].sort(), "somebody was never on any page").toEqual([...seeded.live.players].sort());
       await expect(screen, "after the last page it did not start again").toHaveAttribute("data-page", "1");

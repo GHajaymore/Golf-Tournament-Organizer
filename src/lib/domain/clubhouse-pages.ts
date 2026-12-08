@@ -52,6 +52,19 @@ export function rowsPerColumn(view: number, firstTop: number, rowHeight: number)
   return Math.max(1, Math.floor((view - Math.max(0, firstTop) + 0.5) / rowHeight));
 }
 
+/**
+ * Page starts for a board whose rows are seated in columns and that has more
+ * BELOW the list (contests, a note): the row-pages, then the pages of what is
+ * below, from where the list ends. Nothing below, or all of it fitting under
+ * the last row-page, adds no page. `below` are the atoms from the list's foot down.
+ */
+export function tailStarts(rowStarts: readonly number[], listBottom: number, below: readonly Atom[], view: number, total: number): number[] {
+  const last = rowStarts[rowStarts.length - 1] ?? 0;
+  if (!(view > 0) || !(total > last + view + 1) || !(listBottom > last)) return [...rowStarts];
+  const rel = below.map((a) => ({ top: a.top - listBottom, bottom: a.bottom - listBottom }));
+  return [...rowStarts, ...pageStarts(rel, view, total - listBottom).map((s) => s + listBottom)];
+}
+
 /** Where row `index` (from 0) sits: which page, which of the `columns` columns, and which grid row of the whole board (from 1). */
 export function seatFor(index: number, perColumn: number, columns: number): { page: number; column: number; row: number } {
   const per = Math.max(1, Math.floor(perColumn));

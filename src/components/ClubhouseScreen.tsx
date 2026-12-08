@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { nextPage, pageDwellMs, pageHeight, pageStarts, pageWords, rowsPerColumn, seatFor, type Atom } from "@/lib/domain/clubhouse-pages";
+import { nextPage, pageDwellMs, pageHeight, pageStarts, pageWords, rowsPerColumn, seatFor, tailStarts, type Atom } from "@/lib/domain/clubhouse-pages";
 
 /**
  * THE PUBLIC BOARD ON A TV IN THE CLUBHOUSE (2026-10-24).
@@ -58,7 +58,6 @@ const CLUBHOUSE_CSS = `
 .clubhouse .ch-head { padding: 10px 0 8px; flex: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: 28px; row-gap: 6px;
   border-bottom: 1px solid var(--color-divider); }
 .clubhouse .ch-head > .ch-brand { order: -2; flex: none; margin: 0 !important; }
-.clubhouse .ch-head > .ch-brand > span > span:last-child > span:first-child { display: none; }
 .clubhouse .ch-head > header { order: -1; flex: 1 1 0; min-width: 0; margin: 0 !important; display: grid;
   grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 16px; }
 .clubhouse .ch-head > header > div { grid-column: 1; grid-row: 1; }
@@ -68,7 +67,8 @@ const CLUBHOUSE_CSS = `
 .clubhouse .ch-head > aside strong { font-size: 15px !important; }
 .clubhouse .ch-head > aside span { font-size: 13px !important; }
 .clubhouse .ch-head > :not(.ch-brand):not(header):not(aside) { order: 2; flex-basis: 100%; }
-.clubhouse .ch-rows > li > div { padding: 6px 14px !important; gap: 14px !important; }
+.clubhouse .ch-rows > li > div { padding: 6px 14px !important; gap: 14px !important; line-height: 1.2 !important; }
+.clubhouse .ch-rows > li > div > span:last-child { font-size: 26px !important; }
 .clubhouse .ch-rows > li > div > span:nth-child(2) { display: flex !important; align-items: baseline; flex-wrap: nowrap; gap: 4px 14px; }
 .clubhouse .ch-rows > li > div > span:nth-child(2) > span:first-child { flex: none; max-width: 100%; font-size: 19px !important; }
 .clubhouse .ch-rows > li > div > span:nth-child(2) > span:nth-child(2) { margin: 0 !important; flex: 0 1 auto; min-width: 0;
@@ -131,7 +131,12 @@ export function ClubhouseScreen({ head, foot, children }: { head: ReactNode; foo
       if (two && items.length > 0) {
         // Seat each row: places 1..N down the left, N+1.. down the right, the
         // next page below. N is what fits the screen, by the tallest row.
-        const perColumn = rowsPerColumn(view.clientHeight, topOf(items[0]), Math.max(...items.map(heightOf)));
+        // A row with the cut line in it is taller than the rest, once: its
+        // extra comes off the screen, and the column is sized by an ordinary row.
+        const plain = items.filter((li) => !li.querySelector("[role='separator']"));
+        const base = Math.max(...(plain.length ? plain : items).map(heightOf));
+        const extra = Math.max(0, ...items.map(heightOf).map((h) => h - base));
+        const perColumn = rowsPerColumn(view.clientHeight - extra, topOf(items[0]), base);
         items.forEach((li, i) => {
           const seat = seatFor(i, perColumn, 2);
           const column = String(seat.column);
@@ -142,6 +147,12 @@ export function ClubhouseScreen({ head, foot, children }: { head: ReactNode; foo
         // A page is a slice of the grid: it starts at the top of its first row.
         next = [0];
         for (let at = perColumn * 2; at < items.length; at += perColumn * 2) next.push(topOf(items[at]));
+        // What follows the list (contests, notes) is paged after the last row-page.
+        const listBottom = topOf(list!) + heightOf(list!);
+        const below: Atom[] = [...inner.querySelectorAll(ATOMS)]
+          .map((el) => ({ top: topOf(el), bottom: topOf(el) + heightOf(el) }))
+          .filter((a) => a.top >= listBottom - 0.5);
+        next = tailStarts(next, listBottom, below, view.clientHeight, total);
       } else {
         for (const li of items) {
           if (li.style.gridColumn) li.style.gridColumn = "";

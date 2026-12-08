@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CLUBHOUSE_PAGE_MAX_MS, CLUBHOUSE_PAGE_MS, nextPage, pageDwellMs, pageHeight, pageStarts, pageWords, rowsPerColumn, seatFor, type Atom } from "../clubhouse-pages";
+import { CLUBHOUSE_PAGE_MAX_MS, CLUBHOUSE_PAGE_MS, nextPage, pageDwellMs, pageHeight, pageStarts, pageWords, rowsPerColumn, seatFor, tailStarts, type Atom } from "../clubhouse-pages";
 
 /**
  * Where the clubhouse screen breaks a long board into pages (2026-10-24). The
@@ -102,12 +102,14 @@ describe("turning the pages", () => {
 });
 
 describe("rows to a page on a TV (one line a row, two columns)", () => {
-  // 1280x720: a 720px screen less the head band (about 100) and the foot (about 55),
-  // read in the board's own (zoomed) pixels at 1.12; a row is about 43px.
-  const view = (720 - 100 - 55) / 1.12;
+  // A row: the score's 26px at line-height 1.2 (31.2) + 6+6 padding + 1 border = 44.2 board px
+  // (inherited 1.55 would be 53.3: that is what the TV sheet sets 1.2 against).
+  // 1280x720, zoom 1.12: head 76 board px (85 screen), foot 43 (48), so 587 screen = 524 board px.
+  const view = (720 - 76 * 1.12 - 43 * 1.12) / 1.12;
+  const ROW = 31.2 + 13;
 
   it("seats about twenty rows a page at 1280x720 where the old two-line rows seated five", () => {
-    const perColumn = rowsPerColumn(view, 28, 43);
+    const perColumn = rowsPerColumn(view, 26, ROW);
     expect(perColumn).toBe(11);
     expect(perColumn * 2).toBeGreaterThanOrEqual(20);
     // The old layout: 365px head, 77px rows, 720 screen.
@@ -115,8 +117,14 @@ describe("rows to a page on a TV (one line a row, two columns)", () => {
   });
 
   it("seats a 1920x1080 screen with room to spare", () => {
-    const perColumn = rowsPerColumn((1080 - 110 - 70) / 1.45, 28, 43);
-    expect(perColumn * 2).toBeGreaterThanOrEqual(26);
+    const perColumn = rowsPerColumn((1080 - 76 * 1.45 - 43 * 1.45) / 1.45, 26, ROW);
+    expect(perColumn).toBe(13);
+    expect(perColumn * 2).toBeGreaterThanOrEqual(24);
+  });
+
+  it("would seat 18 or fewer on the inherited 1.55 line-height (why the TV sets its own)", () => {
+    expect(rowsPerColumn(view, 26, 26 * 1.55 + 13) * 2).toBe(18);
+    expect(rowsPerColumn(view, 26, 30 * 1.55 + 13) * 2).toBeLessThan(18);
   });
 
   it("sizes the column by the tallest row, so a cut line never pushes a row off the screen", () => {
@@ -152,6 +160,23 @@ describe("rows to a page on a TV (one line a row, two columns)", () => {
     expect(pagesFor(23, 11, 2)).toBe(2);
     expect(pagesFor(22, 11, 2)).toBe(1);
     expect(pagesFor(23, 4, 1)).toBe(6);
+  });
+});
+
+describe("what follows a list seated in columns", () => {
+  const rowStarts = [0, 500];
+  const contests = rows(3, 40, 1000).map((a) => ({ top: a.top + 10, bottom: a.bottom + 10 }));
+
+  it("gets pages of its own after the last row-page when it does not fit under it", () => {
+    const out = tailStarts(rowStarts, 900, contests, 600, 1200);
+    expect(out.slice(0, 2)).toEqual(rowStarts);
+    expect(out.length).toBeGreaterThan(2);
+    expect(out[2]).toBe(900);
+  });
+
+  it("adds no page when it fits under the last row-page", () => {
+    expect(tailStarts(rowStarts, 900, contests, 800, 1200)).toEqual(rowStarts);
+    expect(tailStarts([0], 400, [], 600, 500)).toEqual([0]);
   });
 });
 
