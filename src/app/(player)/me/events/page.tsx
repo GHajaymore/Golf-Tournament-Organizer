@@ -164,7 +164,7 @@ export default async function ClubEventsPage() {
             <Link className="btn btn-secondary" href="/match/new" style={{ minHeight: 44 }}>
               <Icon name="flag" /> Play a casual round
             </Link>
-            <Link className="btn btn-secondary" href="/me/help" style={{ minHeight: 44 }}>
+            <Link href="/me/help" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, gap: 6 }}>
               <Icon name="question" /> How this works
             </Link>
           </div>

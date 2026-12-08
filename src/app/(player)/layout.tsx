@@ -218,7 +218,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         {/* The way back for someone who is both — an organizer who also plays
             should not have to sign out to run their own tournament. Rendered
             only for staff; a player has nothing to switch to. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0 }}>
           {ctx && (
           <Link
             href="/me/messages"
@@ -232,10 +232,11 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
                 aria-hidden
                 style={{
                   position: "absolute",
-                  top: -5,
-                  right: -5,
-                  minWidth: 17,
-                  height: 17,
+                  top: -6,
+                  right: -6,
+                  minWidth: 20,
+                  height: 20,
+                  lineHeight: "20px",
                   borderRadius: 999,
                   background: "var(--color-accent-300)",
                   color: "var(--color-on-accent)",

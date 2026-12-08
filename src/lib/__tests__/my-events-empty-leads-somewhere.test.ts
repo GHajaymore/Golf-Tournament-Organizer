@@ -39,8 +39,19 @@ describe("the empty My events card", () => {
       expect(empty, `${label} label`).toContain(label);
       expect(existsSync(route), `${route} is on disk`).toBe(true);
     }
-    expect(empty).toContain("btn btn-secondary");
     expect(empty).not.toContain("btn-primary");
+  });
+
+  it("has ONE secondary button; How this works is a link with a 44px tap area", () => {
+    expect(empty.match(/btn btn-secondary/g)).toHaveLength(1);
+    const help = empty.slice(empty.indexOf('href="/me/help"'));
+    expect(help.slice(0, help.indexOf("How this works"))).toMatch(/minHeight:\s*44/);
+  });
+
+  it("the header cluster wraps and the unread badge fits its type (320px)", () => {
+    const layout = readSource("src/app/(player)/layout.tsx");
+    expect(layout).toMatch(/flexWrap:\s*"wrap",\s*justifyContent:\s*"flex-end",\s*minWidth:\s*0/);
+    expect(layout).toMatch(/minWidth:\s*20,\s*height:\s*20,\s*lineHeight:\s*"20px"/);
   });
 
   it("keeps each button 44px tall and lets the row wrap", () => {
