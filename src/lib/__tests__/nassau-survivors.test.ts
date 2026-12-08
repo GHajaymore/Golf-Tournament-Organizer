@@ -109,3 +109,12 @@ describe("nassauIsDecided", () => {
     expect(nassauIsDecided([...n(9, "A"), ...n(8, "H"), null])).toBe(false);
   });
 });
+
+/**
+ * EQUIVALENT MUTANTS (named, not killable):
+ *
+ * - `nassau.ts` line 78, `if (!holes.some((h) => h !== null)) return false` replaced by `if (false)` or by
+ *   `some(() => true)`: an untouched card (or an empty one) has no segment with a result, so `decided` is 0 and
+ *   `decided === segments.length` (1 or 3) is false by itself. The guard is the documented intent, and no input
+ *   can tell the two apart.
+ */

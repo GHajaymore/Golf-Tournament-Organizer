@@ -133,3 +133,10 @@ describe("holdsNoOverallTotal", () => {
     expect(holdsNoOverallTotal({ ...missed, didNotStart: true })).toBe(false);
   });
 });
+
+/**
+ * EQUIVALENT MUTANT (named, not killable):
+ *
+ * - `unitIsNet`'s `unit ?? ""` replaced by `unit ?? "Stryker was here!"`: the fallback only has to be a string with
+ *   no word "net" in it, and either is, so an undefined unit reads as gross under both.
+ */
