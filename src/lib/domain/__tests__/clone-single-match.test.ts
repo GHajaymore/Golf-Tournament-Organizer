@@ -89,6 +89,7 @@ describe("a rule that could not be read in the first place", () => {
 describe("what the copied round then says", () => {
   const ctx = (over: Partial<SingleMatchContext> = {}): SingleMatchContext => ({
     standing: [],
+    standingHeld: "",
     winnerOfStage: () => null,
     fieldIds: [],
     ...over,

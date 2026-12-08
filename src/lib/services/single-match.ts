@@ -1,12 +1,15 @@
 import "server-only";
 import { prisma } from "../db";
-import { loadEventState, playingStages } from "./tournament";
+import { loadEventState, playingStages, roundRobinStages, settingsOf } from "./tournament";
+import { allowsAutoConfirm } from "../tournament-settings";
 import { matchIsOver, resolveMatch } from "../domain/match";
-import { onBoard } from "../domain/board-hold";
+import { heldFromBoard, onBoard } from "../domain/board-hold";
 import { roundLabel } from "../domain/round-label";
 import {
   parseSingleMatchRule,
   resolveSingleMatch,
+  standingHeldBy,
+  type FeedingRound,
   describeSingleMatchRule,
   type SingleMatchResolution,
   type SingleMatchRule,
@@ -108,6 +111,42 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
   if (!state || !stage) return null;
 
   const rule = parseSingleMatchRule(stage.singleMatchRule);
+
+  /**
+   * WHETHER THE STANDING IS FINAL (Golf Pro ruling 1, 8 Dec 2026) — asked of
+   * the rounds before this one whose results the standing reads: the board's
+   * card rounds (`strokeRounds`) for a stroke standing, the round robins for a
+   * match-points one. Only a seed rule reads it, so nothing is loaded for the
+   * others. The field's cards only, as the cut counts them: a withdrawn or
+   * disqualified player's card is on the record and nobody's result.
+   */
+  let standingHeld = "";
+  if (rule?.kind === "seeds") {
+    const at = state.stages.find((s) => s.id === stageId)?.position ?? Number.POSITIVE_INFINITY;
+    const feeding = (state.isStroke ? state.strokeRounds : roundRobinStages(state.stages)).filter((s) => s.position < at);
+    const field = new Set(state.confirmed.map((p) => p.id));
+    const cards = state.isStroke
+      ? await prisma.scorecard.findMany({
+          where: { eventId, stageId: { in: feeding.map((s) => s.id) } },
+          select: { stageId: true, playerId: true, status: true, strokes: true },
+        })
+      : [];
+    const rounds: FeedingRound[] = feeding.map((s) => {
+      const label = roundLabel(state.stages, s.id) || "the round before";
+      const closed = !!s.closedAt;
+      return state.isStroke
+        ? { label, closed, kind: "cards", cards: cards.filter((c) => c.stageId === s.id && field.has(c.playerId)) }
+        : {
+            label,
+            closed,
+            kind: "matches",
+            matches: matches
+              .filter((m) => m.stageId === s.id)
+              .map((m) => ({ ...onBoard(m), disputed: heldFromBoard(m.scoreStatus) })),
+          };
+    });
+    standingHeld = standingHeldBy(rounds, !allowsAutoConfirm(settingsOf(state.event)));
+  }
   const nameOf = (id: string) => state.confirmed.find((p) => p.id === id)?.name ?? "Unknown";
   const roundLabelOf = (id: string) => roundLabel(state.stages, id) || "an earlier round";
 
@@ -128,6 +167,7 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
       : state.overall
           .filter((r) => r.stats.played > 0)
           .map((r) => ({ id: r.player.id, name: r.player.name, place: r.rank })),
+    standingHeld,
     // A result held in dispute decides no round (`onBoard`): it holds the
     // round open, as an unfinished match does, until the Committee rules.
     winnerOfStage: winnerOfStageFrom(matches.map(onBoard)),

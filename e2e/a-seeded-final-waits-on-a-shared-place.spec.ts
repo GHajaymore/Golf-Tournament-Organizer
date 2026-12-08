@@ -19,6 +19,14 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, openRound, c
  *   CONTROL       the same, but one of the two takes one more on the 18th
  *                 (90): 2nd is clear, the round reads "1st v 2nd", and the
  *                 press makes that match.
+ *   cards out     (Golf Pro ruling 1, 8 Dec 2026) the CONTROL's cards, but
+ *                 entered and not yet approved: the standing is not final.
+ *                 No match drawn, Create this match grey, the card says how
+ *                 many cards are still out and shows "1st v 2nd" only as it
+ *                 stands, provisionally; no Match row exists.
+ *
+ * The first two approve every card, as a committee does before the draw, so
+ * each is about the tie alone.
  *
  * Every player is given the same handicap, so the two are level on net as well
  * as gross: the tie does not depend on which basis the board ranks.
@@ -39,8 +47,8 @@ test.afterAll(async () => {
 const LEVEL = CARD_PARS.map((p) => p + 1);
 const ONE_MORE_ON_THE_LAST = LEVEL.map((s, i) => (i === LEVEL.length - 1 ? s + 1 : s));
 
-/** A medal round with three cards in, and a final set to first against second. */
-async function medalThenFinal(mark: string, thirdCard: number[]) {
+/** A medal round with three cards in (approved unless said), and a final set to first against second. */
+async function medalThenFinal(mark: string, thirdCard: number[], status = "approved") {
   const club = await makeClub(mark);
   const { event, stages, players } = await makeEvent(club, "Medal and final", {
     stages: [
@@ -59,7 +67,7 @@ async function medalThenFinal(mark: string, thirdCard: number[]) {
   ];
   for (const [playerId, strokes] of cards) {
     await prisma.scorecard.create({
-      data: { eventId: event.id, stageId: medal.id, playerId, strokes: JSON.stringify(strokes), status: "entered" },
+      data: { eventId: event.id, stageId: medal.id, playerId, strokes: JSON.stringify(strokes), status },
     });
   }
   return { club, event, final, players };
@@ -121,6 +129,37 @@ test("CONTROL: a clear 2nd draws 1st v 2nd, and the press makes that match", asy
     await expect(picker.getByText("The match is made. Enter its result on Score entry.")).toBeVisible({ timeout: 20_000 });
     const made = await prisma.match.findMany({ where: { eventId: event.id, stageId: final.id } });
     expect(made.map((m) => [m.playerAId, m.playerBId].sort()), "the final is not 1st v 2nd").toEqual([[first.id, second.id].sort()]);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("cards still out draw no final: the card counts them and shows 1st v 2nd only provisionally", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("out", testInfo.project.name);
+  try {
+    const { club, event, final, players } = await medalThenFinal(mark, ONE_MORE_ON_THE_LAST, "entered");
+    const [first, second] = players;
+    await signIn(context, baseURL!, club, event.id);
+
+    await gotoStages(page);
+    const card = await openRound(page, final.id);
+    const picker = card.locator(".card", { has: page.getByText("Who plays this match", { exact: true }) });
+    await expect(picker.getByText("First against second in the standings", { exact: true })).toBeVisible();
+
+    const why = picker.getByText(/cards are still out in /);
+    await centre(why);
+    await expect(why, "the round does not say the cards are still out").toBeVisible();
+    await expect(why).toContainText("3 cards are still out");
+    await expect(why).toContainText(`As it stands, provisionally: ${first.name} v ${second.name}.`);
+
+    // Drawn as a match it is not: no bare "1st v 2nd", the button grey, no row.
+    await expect(picker.getByText(`${first.name} v ${second.name}`, { exact: true })).toHaveCount(0);
+    await expect(picker.getByRole("button", { name: "Create this match", exact: true })).toBeDisabled();
+    expect(await prisma.match.count({ where: { eventId: event.id, stageId: final.id } }), "a final was made with cards out").toBe(0);
   } finally {
     await dropClub(mark);
   }

@@ -11,6 +11,7 @@ const placed = (ids: string[]) => ids.map((id, i) => ({ id, name: id, place: i +
 
 const ctx = (over: Partial<Parameters<typeof resolveSingleMatch>[1]> = {}) => ({
   standing: placed(["p1", "p2", "p3"]),
+  standingHeld: "",
   winnerOfStage: (id: string) => (id === "s1" ? "p1" : id === "s2" ? "p2" : null),
   fieldIds: ["p1", "p2", "p3", "p4"],
   ...over,

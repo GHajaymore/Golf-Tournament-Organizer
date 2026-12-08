@@ -36,6 +36,7 @@ const at = (p: { id: string; name: string }, place: number): SeededPlayer => ({ 
 const resolve = (rule: SingleMatchRule, standing: SeededPlayer[]) =>
   resolveSingleMatch(rule, {
     standing,
+    standingHeld: "",
     winnerOfStage: () => null,
     fieldIds: standing.map((s) => s.id),
   });
@@ -173,12 +174,12 @@ describe("the other two kinds are untouched", () => {
     const winners: Record<string, string> = { s1: ANN.id, s2: CAT.id };
     const w = resolveSingleMatch(
       { kind: "stage-winners", a: "s1", b: "s2" },
-      { standing, winnerOfStage: (id) => winners[id] ?? null, fieldIds: standing.map((s) => s.id) },
+      { standing, standingHeld: "", winnerOfStage: (id) => winners[id] ?? null, fieldIds: standing.map((s) => s.id) },
     );
     expect(w.pairing).toEqual({ playerAId: ANN.id, playerBId: CAT.id });
     const n = resolveSingleMatch(
       { kind: "named", a: BEA.id, b: CAT.id },
-      { standing, winnerOfStage: () => null, fieldIds: standing.map((s) => s.id) },
+      { standing, standingHeld: "", winnerOfStage: () => null, fieldIds: standing.map((s) => s.id) },
     );
     expect(n.pairing).toEqual({ playerAId: BEA.id, playerBId: CAT.id });
   });
