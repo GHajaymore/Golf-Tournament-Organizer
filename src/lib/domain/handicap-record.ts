@@ -75,9 +75,29 @@ const TABLE: Array<{ upTo: number; lowest: number; adjustment: number }> = [
  * plus two, plus the strokes that player receives on it. The cap is the whole
  * reason one catastrophic hole does not wreck a handicap, and leaving it out
  * would make every record computed here worse than the player is.
+ *
+ * A PLUS HANDICAP GIVES STROKES BACK, AND THE CAP COMES DOWN WITH THEM (S9,
+ * 8 Dec 2026). Rule 3.1b: "Par of the hole + 2 strokes + any handicap stroke(s)
+ * that the player receives on that hole (or minus any handicap stroke(s) that a
+ * plus handicap player gives back on that hole)". So a plus 3 is held to 5 on a
+ * par 4 of stroke index 18, where a scratch player is held to 6.
+ * `holeStrokesReceived` already says -1 on such a hole; this used to floor it at
+ * nought, which let the best golfer in the club post a stroke worse than the
+ * Rule allows on every hole they give a shot back, and so suggested them a club
+ * handicap higher than their cards support.
  */
 export function netDoubleBogey(par: number, strokesReceived: number): number {
-  return par + 2 + Math.max(0, Math.round(strokesReceived));
+  return netPar(par, strokesReceived) + 2;
+}
+
+/**
+ * Par of a hole adjusted for the handicap strokes applied there (Definitions,
+ * "Net Par"): par plus the strokes received, or minus the strokes a plus
+ * handicap gives back. The one place both figures above take the strokes from,
+ * so the cap and the hole not played cannot disagree about a plus player again.
+ */
+function netPar(par: number, strokesReceived: number): number {
+  return par + Math.round(strokesReceived);
 }
 
 export interface AdjustedRound {
@@ -139,8 +159,9 @@ export function adjustedGrossScore(input: {
 
     if (typeof played !== "number" || played <= 0) {
       // Net par for a hole not played — Rule 3.2. Not a zero, which would
-      // hand the player the best round of their life for not finishing.
-      adjusted += par + Math.max(0, Math.round(received));
+      // hand the player the best round of their life for not finishing. For a
+      // plus handicap on a hole they give a stroke back on, that is par - 1.
+      adjusted += netPar(par, received);
       missing += 1;
       continue;
     }
