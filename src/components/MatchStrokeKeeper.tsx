@@ -5,7 +5,7 @@ import { usePendingCard } from "./usePendingCard";
 import { HoleByHoleCard } from "./HoleByHoleCard";
 import { matchStandingText, resolveMatch } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
-import { fitCard, sendAgainstBase, type MatchCardSave, type QueuedMatchCard } from "@/lib/domain/match-card-base";
+import { fitCard, matchCardSender, type MatchCardSave, type QueuedMatchCard } from "@/lib/domain/match-card-base";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 
 /**
@@ -52,6 +52,8 @@ export function MatchStrokeKeeper(props: {
     cells: drawn,
     base: drawn,
   }));
+  // One sender for the life of the card: it remembers what the server last answered and which holes are its own.
+  const [sender] = useState(() => matchCardSender(drawn, holeCount));
   const card = screen.cells;
   const filled = card.filter((v) => typeof v === "number" && v > 0).length;
   // Onto the phone first, to the server a moment later — the queue every card uses. Each queued card carries the
@@ -63,7 +65,9 @@ export function MatchStrokeKeeper(props: {
     drawnFrom: { strokes: drawn, read: drawn },
     cells: (v) => v.strokes,
     send: async (value) => {
-      const res = await sendAgainstBase({ save: props.save, matchId: props.match.id, sent: fitCard(value.strokes, holeCount), base: fitCard(value.read, holeCount), holes: holeCount });
+      // Sent with the read it was built on, lifted past this phone's own landed saves (`readAfterOwnSaves`), so a
+      // correction pressed while the last save was out is not refused against this phone's own hole.
+      const res = await sender({ save: props.save, matchId: props.match.id, value });
       // The server says WHY it refused, and that sentence is shown — at the hole
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
       if (!res.ok) throw new Error(res.error);

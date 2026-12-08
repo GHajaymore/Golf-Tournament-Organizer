@@ -66,6 +66,76 @@ export function fitCard(card: readonly (number | null)[] | undefined, holes: num
   return Array.from({ length: holes }, (_, i) => card?.[i] ?? null);
 }
 
+/**
+ * Per hole, the value this phone's own LANDED saves last wrote there; `undefined` where it has written nothing.
+ * A cleared hole is a write too, so it holds `null`.
+ */
+export type OwnWrites = (number | null | undefined)[];
+
+/**
+ * A PHONE'S OWN CORRECTION, PRESSED WHILE ITS LAST SAVE WAS STILL OUT, IS NOT A CONFLICT WITH ITSELF (8 Dec 2026).
+ *
+ * A queued card travels with the read it was built on (above). But a card pressed while this phone's previous save
+ * was on its way was built on a base from BEFORE that save, so every hole the previous save wrote reads, in it, as
+ * it was before: blank. When the person corrects such a hole (Par, then straight back to Bogey on a slow line) the
+ * server compares "you read blank" with the 4 this same phone has just stored, and refuses the 5 as "hole 2 is now
+ * 4, you have 5". Every retry carried the same old read, so the correction never landed (CI run 47998684979,
+ * `match-card-stale-phone.spec.ts:168`: the 5 was refused three times in 16 s).
+ *
+ * So at SEND time the read is lifted, hole by hole, to the card the server last answered — only where the value it
+ * holds is one this phone's own landed save wrote, and the queued read is older there. Another phone's hole is
+ * never lifted (its value is not in `own`), so a hole the person did not touch still reads as "unchanged" only
+ * against the read they started from, and a hole another phone changed after this one's save is still refused.
+ */
+export function readAfterOwnSaves(input: {
+  /** The read the queued card was built on. */
+  read: readonly (number | null)[];
+  /** The card the server last answered with (as drawn, before any save). */
+  heard: readonly (number | null)[];
+  own: OwnWrites;
+}): MatchCardCells {
+  const { read, heard, own } = input;
+  return read.map((r, i) => {
+    const mine = own[i];
+    const held = heard[i] ?? null;
+    return mine !== undefined && held === mine && (r ?? null) !== held ? held : (r ?? null);
+  });
+}
+
+/** After a save landed: the holes it changed against its read, and the row now holds as sent, are this phone's own. */
+export function ownWritesAfter(input: {
+  own: OwnWrites;
+  sent: readonly (number | null)[];
+  read: readonly (number | null)[];
+  stored: readonly (number | null)[];
+}): OwnWrites {
+  const { own, sent, read, stored } = input;
+  return stored.map((v, i) => {
+    const s = sent[i] ?? null;
+    return s !== (read[i] ?? null) && (v ?? null) === s ? s : own[i];
+  });
+}
+
+/**
+ * THE KEEPER'S SENDER: one per card on screen, holding what the server last answered and which of its holes are
+ * this phone's own writes, so each queued card is sent with its read lifted past this phone's own landed saves
+ * (`readAfterOwnSaves`). Pure apart from that memory, so the whole send can be driven in a unit test.
+ */
+export function matchCardSender(drawn: readonly (number | null)[], holes: number) {
+  let heard = fitCard(drawn, holes);
+  let own: OwnWrites = new Array<number | null | undefined>(holes).fill(undefined);
+  return async function send(input: { save: MatchCardSave; matchId: string; value: QueuedMatchCard }): Promise<MatchCardSent> {
+    const sent = fitCard(input.value.strokes, holes);
+    const read = readAfterOwnSaves({ read: fitCard(input.value.read, holes), heard, own });
+    const res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, holes });
+    if (res.ok && res.serverHolds) {
+      own = ownWritesAfter({ own, sent, read, stored: res.serverHolds });
+      heard = res.serverHolds;
+    }
+    return res;
+  };
+}
+
 /** One save of `sent` against `base`: what the next base is, and how the screen takes in the stored card. */
 export async function sendAgainstBase(input: {
   save: MatchCardSave;
