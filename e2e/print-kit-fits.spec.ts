@@ -300,15 +300,15 @@ test("CONTROL: a sign's number under 80 mm, a sponsor under 15 mm and a QR under
 });
 
 for (const paper of ["letter", "a4"] as const) {
-  test(`${paper === "a4" ? "A4" : "US Letter"}: the starting sheet of thirty players, and the sponsor signs with six 60-character sponsors, fit their pages`, async ({ page, baseURL }) => {
+  test(`${paper === "a4" ? "A4" : "US Letter"}: the full starting sheet of twenty-six players, and the sponsor signs with six 60-character sponsors, fit their pages`, async ({ page, baseURL }) => {
     test.setTimeout(240_000);
-    // Thirty players and no sponsor: the page as it is printed on any ordinary morning.
+    // Twenty-six players and no sponsor: a FULL page, the most `startRowsFor` lets on US Letter.
     await as(page, baseURL!, "full");
     await openPages(page, f.events.full.rounds.medal, paper);
     await page.emulateMedia({ media: "print" });
     const full = await measurePages(page);
-    expect(full.pages.filter((p) => p.doc === "start"), "thirty rows are one page").toHaveLength(1);
-    expect(full.problems, `${paper}: the thirty-row starting sheet`).toEqual([]);
+    expect(full.pages.filter((p) => p.doc === "start"), "twenty-six rows are one page").toHaveLength(1);
+    expect(full.problems, `${paper}: the twenty-six-row starting sheet`).toEqual([]);
     await page.emulateMedia({ media: "screen" });
 
     // Six contests, each with a sponsor of the longest length, and the same thirty players.

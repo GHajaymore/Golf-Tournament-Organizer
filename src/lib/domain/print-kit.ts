@@ -137,22 +137,34 @@ export function startSponsors(names: readonly string[]): string[] | undefined {
 export const SPONSOR_FOOT = "Thank you to our sponsors: ";
 
 /**
- * ROWS A STARTING-SHEET PAGE HOLDS WHEN IT CARRIES THE SPONSORS' LINE. The page is `overflow: hidden`,
- * so a foot that does not fit would silently cut rows off the paper. The room for rows is the page's
- * height less its furniture, worked from the page's own CSS on US Letter, the shorter sheet: 279.4 mm
- * less 0.5 mm, less the 10 mm and 12 mm the page is inset, less the header (26.2 mm), the title row
- * (10.4 mm), the column heads (6.5 mm) and the foot (5.8 mm) is 208 mm; a row is a 12 pt name on a
- * 1.5 line, 7.73 mm; the sponsors' line is 10 pt lines of 5.3 mm, 110 characters to a line (estimated
- * high) and 1.5 mm below. The line takes the room of the rows it needs. `print-kit-fits.spec.ts`
- * measures the real page. `base` is REQUIRED: the page's rows with no sponsors, so this never holds a
- * second copy of that number, and a sponsor line never RAISES it.
+ * ROWS A STARTING-SHEET PAGE HOLDS, WORKED FROM THE PAGE'S OWN CSS. The page is `overflow: hidden`, so a
+ * row too many silently cuts the last groups and the foot (the stamp) off the paper. The room for rows is
+ * the sheet's height less 0.5 mm, less the 10 mm and 12 mm the page is inset (22.5 mm in all), less its
+ * furniture: the header 26.2 mm, the title row 10.4 mm, the column heads 6.5 mm and the foot 5.8 mm
+ * (48.9 mm). A row is a 12 pt name on a 1.5 line, 7.73 mm. That is 208 mm on US Letter, 26 rows, and
+ * 225.6 mm on A4, 29 rows. The old 30 was measured when a line was 1.3 em; the line became 1.5 on 31 Oct
+ * and 30 rows have not fitted Letter since. `paper` is REQUIRED. `print-kit-fits.spec.ts` measures the
+ * real page.
  */
-export function startRowsPerPage(base: number, sponsors: readonly string[] | undefined): number {
-  if (!sponsors || sponsors.length === 0) return base;
+export const START_ROW_MM = 7.73;
+export function startRoomMm(paper: PaperSize): number {
+  return PAPER_MM[paper].h - 22.5 - 48.9;
+}
+export function startRowsFor(paper: PaperSize): number {
+  return Math.floor(startRoomMm(paper) / START_ROW_MM);
+}
+
+/**
+ * The same, when the page carries the sponsors' line: 10 pt lines of 5.3 mm, 110 characters to a line
+ * (estimated high) and 1.5 mm below, taking the room of the rows it needs. Never more than the page
+ * holds without it.
+ */
+export function startRowsPerPage(paper: PaperSize, sponsors: readonly string[] | undefined): number {
+  if (!sponsors || sponsors.length === 0) return startRowsFor(paper);
   const chars = SPONSOR_FOOT.length + sponsors.join(" · ").length;
   const lines = Math.ceil(chars / 110);
-  const rowsRoomMm = 208 - (lines * 5.3 + 1.5);
-  return Math.max(1, Math.min(base, Math.floor(rowsRoomMm / 7.73)));
+  const rowsRoomMm = startRoomMm(paper) - (lines * 5.3 + 1.5);
+  return Math.max(1, Math.min(startRowsFor(paper), Math.floor(rowsRoomMm / START_ROW_MM)));
 }
 
 /** Scorecards: one per player (Rule 3.3b), or one per group — an outing's group card. */

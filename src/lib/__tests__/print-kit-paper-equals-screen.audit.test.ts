@@ -346,6 +346,35 @@ describe("on the club's clock (decision D's stamp)", () => {
   });
 });
 
+describe("the live-scores sign is printed only for a public board", () => {
+  const liveOf = async () => (await printKit(eventId, { stageId: round.medal, origin: ORIGIN })).docs.find((d) => d.kind === "live")!;
+  const visibilityNow = async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { leaderboardVisibility: true } })).leaderboardVisibility;
+
+  it("a private board gives no page and says why; a public one gives one, to its own address", async () => {
+    const before = await visibilityNow();
+    try {
+      await prisma.event.update({ where: { id: eventId }, data: { leaderboardVisibility: "participants" } });
+      const priv = await liveOf();
+      expect(priv.pages, "a private board was given a sign").toEqual([]);
+      expect(priv.unavailable).toContain("The leaderboard is not public");
+      const kit = await printKit(eventId, { stageId: round.medal, origin: ORIGIN });
+      expect(kit.sheets.some((s) => s.doc === "live"), "a private board's sign is in the kit's sheets").toBe(false);
+      const signs = kit.docs.find((d) => d.kind === "signs")!.pages;
+      for (const p of signs) expect((p as Extract<KitPage, { doc: "signs" }>).sign.liveLine, "a private board's address on a cart sign").toBe("");
+
+      // CONTROL: the same event, made public, gives the one page, and it is the board's address.
+      await prisma.event.update({ where: { id: eventId }, data: { leaderboardVisibility: "public" } });
+      const pub = await liveOf();
+      expect(pub.unavailable).toBe("");
+      expect(pub.pages).toHaveLength(1);
+      const token = (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { shareToken: true } })).shareToken;
+      expect((pub.pages[0] as Extract<KitPage, { doc: "live" }>).live.code.link).toBe(`${ORIGIN}/live/${token}`);
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { leaderboardVisibility: before } });
+    }
+  });
+});
+
 describe("one sheet per player, group or match, at the sizes the decision names", () => {
   for (const n of [1, 2, 3, 5, 10, 20, 120]) {
     it(`${n} player${n === 1 ? "" : "s"}${n === 120 ? ", off a shotgun" : ""}`, async () => {
@@ -367,6 +396,8 @@ describe("one sheet per player, group or match, at the sizes the decision names"
       // One sign per cart: a group split in pairs, a three giving a two and a one.
       expect(count("signs")).toBe(groups.reduce((s, g) => s + Math.ceil(g.length / 2), 0));
       // Whole groups to a page — never one split across a break — and one copy (print as many as needed).
+      // START_ROWS_PER_PAGE is 26, not the 30 this once pinned: a row is 7.73 mm on the 1.5 line of 31 Oct, and 30 of
+      // them overflow the starting sheet's page on US Letter, where `overflow: hidden` cut the last groups off silently.
       expect(count("start")).toBe(Math.ceil(groups.length / Math.floor(START_ROWS_PER_PAGE / size)));
       expect(new Set(kit.sheets.map((s) => s.key)).size, "two sheets share a key").toBe(kit.sheets.length);
       // Every card of a medal of threes and fours is the normal card: no fold-out here.

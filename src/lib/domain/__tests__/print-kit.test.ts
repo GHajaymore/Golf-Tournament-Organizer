@@ -13,6 +13,7 @@ import {
   sheetStatuses,
   sheetsFor,
   staleSentence,
+  startRowsFor,
   startRowsPerPage,
   startSponsors,
   strokesByNine,
@@ -243,15 +244,21 @@ describe("the sponsors on the starting sheet", () => {
     expect(fingerprintOf({ ...base, sponsors: ["Marlowe Motors", "Heron Dental Care"] })).not.toBe(fingerprintOf(base));
   });
   it("take the room of the rows they need: none with no sponsors, fewer rows for one short name, fewer again for six long ones", () => {
-    expect(startRowsPerPage(30, undefined)).toBe(30);
-    expect(startRowsPerPage(30, [])).toBe(30);
+    expect(startRowsPerPage("letter", undefined)).toBe(26);
+    expect(startRowsPerPage("letter", [])).toBe(26);
     // One short name: 27 + 14 characters is one 10 pt line. Room 208 − (5.3 + 1.5) = 201.2 mm, at 7.73 mm a row: 26.
-    expect(startRowsPerPage(30, ["Marlowe Motors"])).toBe(26);
+    expect(startRowsPerPage("letter", ["Marlowe Motors"])).toBe(26);
     // Six names of 60 characters: 27 + 360 + 5 × 3 = 402 characters, four lines. Room 208 − (21.2 + 1.5) = 185.3 mm: 23 rows.
     const six = Array.from({ length: 6 }, (_, i) => `${i}`.repeat(60));
-    expect(startRowsPerPage(30, six)).toBe(23);
-    // It never raises the page's own number.
-    expect(startRowsPerPage(20, ["Marlowe Motors"])).toBe(20);
+    expect(startRowsPerPage("letter", six)).toBe(23);
+    // A4 is taller: 225.6 mm, 29 rows; six long names leave 202.9 mm, 26. It never exceeds the page's own number.
+    expect(startRowsPerPage("a4", undefined)).toBe(29);
+    expect(startRowsPerPage("a4", six)).toBe(26);
+    expect(startRowsPerPage("a4", ["Marlowe Motors"])).toBe(28);
+  });
+  it("the page holds what its CSS gives it: 26 rows on US Letter, 29 on A4, never the 30 of the 1.3 line", () => {
+    expect(startRowsFor("letter")).toBe(26);
+    expect(startRowsFor("a4")).toBe(29);
   });
 });
 

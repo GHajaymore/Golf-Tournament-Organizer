@@ -32,6 +32,7 @@ import {
   DOC_ORDER,
   cardFormat,
   contestSignOf,
+  startRowsFor,
   startRowsPerPage,
   startSponsors,
   sideMembersLine,
@@ -352,8 +353,12 @@ function seal<P extends Omit<KitPage, "fp">>(common: string, page: P): P & { fp:
   return { ...page, fp: fingerprintOf([common, drawn]) };
 }
 
-/** Rows a portrait starting sheet holds, measured on US Letter — the shorter of the two — so either prints the same pages. */
-export const START_ROWS_PER_PAGE = 30;
+/**
+ * Rows a portrait starting sheet holds: the shorter of the two sheets, US Letter, so either paper prints the same pages (26; it was 30
+ * until the 1.5 line of 31 Oct made 30 rows overflow Letter and clip silently, see `startRowsFor`).
+ */
+const START_ROWS_PAPER = startRowsFor("letter") <= startRowsFor("a4") ? ("letter" as const) : ("a4" as const);
+export const START_ROWS_PER_PAGE = startRowsFor(START_ROWS_PAPER);
 
 export async function printKit(
   eventId: string,
@@ -840,7 +845,7 @@ async function roundKit(
       // Whole groups to a page: nothing split across a page break. The contests' sponsors are thanked at the foot,
       // and the line takes the room of the rows it needs (`startRowsPerPage`).
       const sponsors = startSponsors(contests.thanks.map((t) => t.name));
-      const rowsPerPage = startRowsPerPage(START_ROWS_PER_PAGE, sponsors);
+      const rowsPerPage = startRowsPerPage(START_ROWS_PAPER, sponsors);
       const chunks: Array<StartPage["start"]["rows"]> = [];
       let cur: StartPage["start"]["rows"] = [];
       for (const { g, players } of publishedGroups) {

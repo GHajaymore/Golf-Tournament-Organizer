@@ -201,11 +201,11 @@ export async function seedFits() {
       { key: "singles", name: "Singles — front nine", format: "Match Play", holes: 9, nine: "front" },
       { key: "fourball", name: "Four-balls — back nine", format: "Four-Ball", holes: 9, nine: "back" },
     ]);
-    /* ── Thirty players on one starting-sheet page and no sponsor: the page as it is printed today ── */
+    /* ── Twenty-six players on one starting-sheet page and no sponsor: a full page on US Letter ── */
     {
       const e = await event("full");
-      const ps = await people(e.id, Array.from({ length: 30 }, (_, i) => ({ name: `${FIRST[i % FIRST.length]} Brackley ${i + 1}`, handicap: (i * 2.9) % 30 })));
-      const s = await round(e.id, "medal", { position: 0, type: "Stroke Play Round", format: "Stroke Play" }, groupsOf(ps, Array(10).fill(3)));
+      const ps = await people(e.id, Array.from({ length: 26 }, (_, i) => ({ name: `${FIRST[i % FIRST.length]} Brackley ${i + 1}`, handicap: (i * 2.9) % 30 })));
+      const s = await round(e.id, "medal", { position: 0, type: "Stroke Play Round", format: "Stroke Play" }, groupsOf(ps, Array(13).fill(2)));
       events.full.rounds = { medal: s.id };
     }
 
