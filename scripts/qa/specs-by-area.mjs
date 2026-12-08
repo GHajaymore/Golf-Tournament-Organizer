@@ -339,6 +339,9 @@ export const AREAS = {
  * where a change is never targeted anyway — or a check of the test harness itself.
  */
 export const FULL_ONLY = [
+  // The set-up demo VIDEO's recorder, listed only so the manifest knows the file. It is NOT a test and runs in NO round:
+  // playwright.config.ts ignores it unless E2E_DEMO_VIDEO=1, which only .github/workflows/demo-video.yml sets (docs/claude/demo-setup-video.md).
+  "e2e/demo-setup-video.spec.ts",
   // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
   "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).

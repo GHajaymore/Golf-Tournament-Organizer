@@ -71,6 +71,7 @@ describe("the Playwright image is the locked @playwright/test version", () => {
       "browsers.yml:suite",
       "ci.yml:e2e",
       "ci.yml:e2e-webkit-door",
+      "demo-video.yml:record",
       "repeat-spec.yml:repeat",
       "round.yml:part",
     ]);

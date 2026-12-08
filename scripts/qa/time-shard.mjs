@@ -24,10 +24,13 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
 
-/** Spec files the standing suite runs (playwright.config.ts leaves scenarios and the text-box crawl out), as `e2e/<name>`. */
+/**
+ * Spec files the standing suite runs (playwright.config.ts leaves scenarios, the text-box crawl and the set-up demo
+ * video's recorder out), as `e2e/<name>`.
+ */
 export function specFiles(root = ROOT) {
   return readdirSync(join(root, "e2e"))
-    .filter((f) => f.endsWith(".spec.ts") && f !== "every-text-box.spec.ts")
+    .filter((f) => f.endsWith(".spec.ts") && f !== "every-text-box.spec.ts" && f !== "demo-setup-video.spec.ts")
     .map((f) => `e2e/${f}`)
     .sort();
 }

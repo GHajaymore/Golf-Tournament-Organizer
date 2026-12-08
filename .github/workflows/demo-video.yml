@@ -1,0 +1,150 @@
+name: Demo video
+
+# THE SET-UP DEMO VIDEO, RECORDED BY THE REAL APP (Ajay, 8 Dec 2026: "I am also good with a real demo/video of the end
+# to end tournament setup"). Read docs/claude/demo-setup-video.md.
+#
+# Run by hand and by nothing else:
+#
+#   gh workflow run demo-video.yml --ref <branch>
+#
+# The recorder is e2e/demo-setup-video.spec.ts: the secretary's set-up journey, sign-up to the board, under the invented
+# demo club's names, once at 1280x800 and once at 393x851, with a caption bar burned in before each step. Re-run it
+# whenever the set-up screens change: a step whose control moved fails in words naming the step.
+#
+# WHAT IT TOUCHES: this job's own throwaway Postgres service, destroyed with the runner. No secret, no deploy, no
+# production, no other database (the spec and the config both refuse any database that is not CI's). Never on push or
+# schedule: workflow_dispatch only.
+#
+# TWO JOBS, because Playwright's container cannot install ffmpeg (it runs as a non-root user) and a plain runner can:
+#   record   builds the app, runs the spec with video on, uploads the .webm files (and the test results if it failed)
+#   convert  turns each .webm into an .mp4 (H.264, yuv420p, even sides) and uploads them as the artifact "demo-video"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Local to the runner and destroyed with it: never a real credential.
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  NODE_OPTIONS: --max-old-space-size=6144
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  record:
+    name: Record the set-up
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host --user 1001
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          database-host: postgres
+
+      - name: Check the image holds this Playwright's browsers
+        run: node scripts/ci/check-browsers-present.mjs chromium
+
+      - name: Record the set-up, at a laptop's size and a phone's
+        timeout-minutes: 30
+        env:
+          AUTH_SECRET: ci-e2e-secret
+          # The one switch that lets the recorder run: playwright.config.ts then matches only that spec, and refuses
+          # to start on any database but CI's own.
+          E2E_DEMO_VIDEO: "1"
+        # The container's default shell is sh, which has no `pipefail`.
+        shell: bash
+        run: |
+          set -o pipefail
+          npx playwright test --project=desktop --reporter=list --global-timeout=1500000 | tee demo-video-output.txt
+          # A run that recorded nothing must not read green (every test skipped exits 0 with no "passed" line).
+          if ! grep -Eq '^[[:space:]]*2 passed' demo-video-output.txt; then
+            echo "::error::both recordings were expected to pass (a laptop's and a phone's); see the list above."
+            exit 1
+          fi
+          test -s demo-video/setup-desktop-1280x800.webm
+          test -s demo-video/setup-phone-393x851.webm
+
+      - name: Keep the recordings
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-webm
+          path: demo-video/*.webm
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep what a failed recording left (its video, trace and screenshots)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-video-failed
+          path: |
+            test-results/
+            demo-video/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  convert:
+    name: Convert to mp4
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Take the recordings
+        uses: actions/download-artifact@v4
+        with:
+          name: demo-webm
+          path: webm
+
+      - name: Make sure ffmpeg is here
+        timeout-minutes: 5
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+
+      - name: Convert each recording
+        timeout-minutes: 8
+        run: |
+          mkdir -p mp4
+          shopt -s nullglob
+          files=(webm/*.webm)
+          if [ "${#files[@]}" -ne 2 ]; then
+            echo "::error::expected two recordings, found ${#files[@]}"
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            out="mp4/$(basename "${f%.webm}").mp4"
+            # H.264 in yuv420p plays everywhere; yuv420p wants even sides, and a phone's 393 is odd.
+            ffmpeg -y -loglevel error -i "$f" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p -movflags +faststart -an "$out"
+            test -s "$out"
+            ls -l "$out"
+          done
+
+      - name: Keep the videos
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-video
+          path: mp4/*.mp4
+          if-no-files-found: error
+          retention-days: 14

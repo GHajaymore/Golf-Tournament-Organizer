@@ -335,6 +335,7 @@ believing a screen is wrong about you (`docs/claude/sweeps-and-screen-walks.md`)
 | building a sweep/audit, walking screens, browser sessions | `docs/claude/sweeps-and-screen-walks.md` | controls, checks that pass on nothing, which session |
 | scoring, draw, cut, bracket, handicap changes | `docs/claude/combination-sweep.md` | `matrix.test.ts`, invariants, constant-offset errors |
 | the demo club, `isDemo`, `/demo`, the replay cron, anything that counts or messages clubs | `docs/claude/demo-club.md` | an invented club in production; every place it is left out, and the test for each |
+| the set-up demo video, `e2e/demo-setup-video.spec.ts`, `demo-video.yml`, re-recording after a set-up screen changes | `docs/claude/demo-setup-video.md` | a recorder run by one press on CI's throwaway database, in no round; captions, names, what is not done |
 | a journey spec, `e2e/journey*.ts`, a `JOURNEY-BREACH` in CI, a press or screen added to a set-up or player path | `docs/claude/journeys.md` | the seven journeys, what is counted, the ratchet both ways, when a ceiling may be raised |
 | a lock scope, `refuseIfLocked`, the cup's teams, what money locks at completion | `docs/claude/lock-scopes.md` | which action asks which scope; the offer side locks at completion, the ledger never |
 | the dashboard's What's next, copy last event | `docs/claude/secretary-home.md` | the home's jobs, `cloneEvent`, who may copy |
