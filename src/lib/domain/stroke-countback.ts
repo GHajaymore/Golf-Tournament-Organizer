@@ -237,7 +237,9 @@ export function countbackBetween(
    * level, so this step decides only between rounds of a longer event. It is
    * not listed in `levelOn`: that names the steps inside the round, and in a
    * one-round event "level on the last 18" would only repeat the score.
+   * A round of no holes has nothing to compare, as before.
    */
+  if (holeCount < 1) return { order: 0, decidedBy: null, levelOn, incomplete: false };
   const ra = tailTotal(a.holes, holeCount);
   const rb = tailTotal(b.holes, holeCount);
   if (ra === null || rb === null) return { order: 0, decidedBy: null, levelOn, incomplete: true };

@@ -225,6 +225,17 @@ describe("(j) one-round events keep their answer: the round step is level by def
   });
 });
 
+describe("a round of no holes compares nothing", () => {
+  it("two net cards with different handicaps over 0 holes are level, not split on the handicap alone", () => {
+    expect(countbackBetween(netCard("ann", [], 9), { ...netCard("bea", [], 0), fractionOf: 14 }, 0)).toEqual({
+      order: 0,
+      decidedBy: null,
+      levelOn: [],
+      incomplete: false,
+    });
+  });
+});
+
 describe("(k) a cut after 36 holes of 54: the card counted back is round 2's, the last played", () => {
   it("level at the line on 148, the better round 2 goes through", () => {
     // Round 1, not handed in: Cat 76, Dan 72. Round 2: Cat 72 (all fours), Dan 76 (5s at 1-4). Both 148.
