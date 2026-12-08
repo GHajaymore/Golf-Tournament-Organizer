@@ -1,6 +1,7 @@
-import { test, expect, type Page } from "./coverage";
-import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
+import { test, expect, type Locator, type Page } from "./coverage";
+import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { expectFitsAt320 } from "./overflow";
 
 /**
  * S5b (WA-28 part 2) — SCORE ENTRY SHOWS THE CARD FIRST ON A PHONE.
@@ -9,10 +10,17 @@ import { watchPageErrors } from "./page-errors";
  * phone. Just before: they launched the round (Rounds). Just after: they press Save scorecard (the
  * save path is untouched by this change).
  *
- * UX delight bar E4: at 393x851 the ENTRY first hole box's top is under 771px (851 less the 80px tab
- * bar) with the Player picker above it. The tools (How to enter, Import scores, Clear scores) come
- * AFTER the card on a phone and stay on the screen (nothing is hidden, so every press is still there).
- * At 1280 they stay above the card, as before. At 320 nothing scrolls sideways.
+ * UX delight bar E4: at 393x851 hole 1's score pad starts above 771px (851 less the 80px tab bar)
+ * with the Player picker above it. The tools (How to enter, Import scores, Clear scores) come AFTER
+ * the card on a phone, on screen AND in the DOM, so Tab and a screen reader meet them in the order
+ * they are shown; nothing is hidden, so every press is still there. At 1280 they stay above the
+ * card, as before, in both orders. At 320 nothing scrolls sideways (the shared `expectFitsAt320`).
+ *
+ * WHICH BOX. The fixture draws no tee sheet, so the card is ONE player's: on a phone (the hole view,
+ * `max-width: 767px`) hole 1 is a pad of par-relative buttons with its typed box "Strokes on hole 1"
+ * under it; at 1280 (the full card) it is the grid's "Hole 1, par N" input. The group view's
+ * `role="img"` score boxes are drawn only for a tee group, which this fixture does not have — the
+ * first version of this spec waited for those, and they never came.
  *
  * This project's phone is 393x727, not 851 tall, so EVERY test sets its own viewport and the E4 test
  * counts the measurements it took (`measured`), failing if none ran.
@@ -20,7 +28,20 @@ import { watchPageErrors } from "./page-errors";
  * Fixture: `zz-s5b` club, invented names, `@example.invalid`, dropped in a `finally`.
  */
 
-const FIRST_HOLE_BOX = '[role="img"][aria-label*=", hole "]';
+/** The par on hole 1, read from the fixture's card, never assumed. */
+const PAR_ONE = CARD_PARS[0];
+
+/** Where hole 1's score is typed: the hole view's box on a phone, the full card's grid box on a wide screen. */
+const holeOneBox = (page: Page): Locator =>
+  page
+    .getByLabel("Strokes on hole 1", { exact: true })
+    .or(page.getByLabel(`Hole 1, par ${PAR_ONE}`, { exact: true }))
+    .first();
+
+/** The hole view's "Par" button for hole 1: the pad's first row, the first thing a phone presses. */
+const parButton = (page: Page): Locator => page.getByRole("button", { name: new RegExp(`^${PAR_ONE}\\s*Par$`) }).first();
+
+const picker = (page: Page): Locator => page.locator('select[id$="-entry-player"]');
 
 async function build(mark: string) {
   const club = await makeClub(mark);
@@ -30,14 +51,23 @@ async function build(mark: string) {
 
 async function open(page: Page) {
   await page.goto(`/entry?bust=${Date.now()}`);
-  await expect(page.locator('select[id$="-entry-player"]'), "Score entry has not drawn the Player picker").toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(FIRST_HOLE_BOX).first(), "Score entry has not drawn the first hole box").toBeVisible({ timeout: 30_000 });
+  await expect(picker(page), "Score entry has not drawn the Player picker").toBeVisible({ timeout: 30_000 });
+  await expect(holeOneBox(page), "Score entry has not drawn hole 1's score box").toBeVisible({ timeout: 30_000 });
 }
+
+/** True when `Import scores` comes after the Player picker in the DOM, which is the order Tab and a screen reader take. */
+const importFollowsPicker = (page: Page) =>
+  page.evaluate(() => {
+    const sel = document.querySelector('select[id$="-entry-player"]');
+    const btn = Array.from(document.querySelectorAll("button")).find((b) => /Import scores/.test(b.textContent ?? ""));
+    if (!sel || !btn) return null;
+    return Boolean(sel.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 
 const markFor = (projectName: string, tag: string) =>
   `zz-s5b-${projectName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${tag}`;
 
-test("at 393x851 the first hole box is on the first screen, under the Player picker, and the tools follow the card", async ({ page, context, baseURL }, testInfo) => {
+test("at 393x851 hole 1's pad is on the first screen, under the Player picker, and the tools follow the card", async ({ page, context, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const mark = markFor(testInfo.project.name, "e4");
   let measured = 0;
@@ -49,18 +79,25 @@ test("at 393x851 the first hole box is on the first screen, under the Player pic
     await page.setViewportSize({ width: 393, height: 851 });
     await open(page);
 
-    const picker = await page.locator('select[id$="-entry-player"]').boundingBox();
-    const box = await page.locator(FIRST_HOLE_BOX).first().boundingBox();
-    expect(picker && box, "could not measure the picker and the first hole box").toBeTruthy();
+    // The phone's hole view: the pad is drawn (the view switches once the page runs).
+    await expect(parButton(page), "the phone did not open on hole 1's pad").toBeVisible({ timeout: 30_000 });
+    const pick = await picker(page).boundingBox();
+    const pad = await parButton(page).boundingBox();
+    expect(pick && pad, "could not measure the picker and hole 1's pad").toBeTruthy();
     measured++;
-    expect(picker!.y, "the Player picker is above the first hole box").toBeLessThan(box!.y);
-    expect(box!.y, `the first hole box top (${box!.y}px) must be under 771px at 393x851`).toBeLessThan(771);
+    expect(pick!.y, "the Player picker is above hole 1's pad").toBeLessThan(pad!.y);
+    expect(pad!.y, `hole 1's pad top (${pad!.y}px) must be under 771px at 393x851`).toBeLessThan(771);
 
     // Nothing is hidden: the tools are still on the page, below the card.
     const importBtn = page.getByRole("button", { name: /Import scores/ });
     await expect(importBtn).toBeVisible();
     const imp = await importBtn.boundingBox();
-    expect(imp!.y, "Import scores follows the card on a phone").toBeGreaterThan(box!.y);
+    expect(imp!.y, "Import scores follows the card on a phone").toBeGreaterThan(pad!.y);
+
+    // And in the order a keyboard and a screen reader take: the DOM follows what is shown.
+    await expect
+      .poll(() => importFollowsPicker(page), { message: "on a phone Import scores is drawn after the card but still comes before it in the DOM (Tab order)", timeout: 10_000 })
+      .toBe(true);
     expect(errors, "the screen threw").toEqual([]);
 
     // The check really ran: a skipped measurement is a failure, not a pass.
@@ -80,8 +117,10 @@ test("at 1280 the tools stay above the card, as before", async ({ page, context,
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page);
     const imp = await page.getByRole("button", { name: /Import scores/ }).boundingBox();
-    const box = await page.locator(FIRST_HOLE_BOX).first().boundingBox();
+    const box = await holeOneBox(page).boundingBox();
+    expect(imp && box, "could not measure Import scores and hole 1's box").toBeTruthy();
     expect(imp!.y, "Import scores is above the card on a wide screen").toBeLessThan(box!.y);
+    expect(await importFollowsPicker(page), "on a wide screen Import scores comes before the card in the DOM too").toBe(false);
   } finally {
     await dropClub(mark);
   }
@@ -93,10 +132,9 @@ test("at 320 Score entry does not scroll sideways", async ({ page, context, base
   try {
     const { club, eventId } = await build(mark);
     await signIn(context, baseURL!, club, eventId);
-    await page.setViewportSize({ width: 320, height: 568 });
     await open(page);
-    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(over, "Score entry scrolls sideways at 320").toBeLessThanOrEqual(0);
+    // The shared check: it sets 320x568, reloads, and asserts the page, the screen and the named controls fit.
+    await expectFitsAt320(page, page.locator("main"), "Score entry", [picker(page), parButton(page)]);
   } finally {
     await dropClub(mark);
   }

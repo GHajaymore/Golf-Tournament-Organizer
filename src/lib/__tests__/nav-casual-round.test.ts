@@ -367,7 +367,7 @@ describe("the card screen on a casual round", () => {
     expect(src, "the casual kicker is back").not.toContain('"Playing"');
     // The whole header (S5b: the head and the tools row) is behind `!casual`.
     expect(src).toMatch(/\{!casual && \(\s*<div className="entry-head"/);
-    expect(src).toMatch(/\{!casual && \(\s*<div className="entry-after-card"/);
+    expect(src).toMatch(/const toolsRow = !casual && \(\s*<div className="entry-after-card"/);
     const screen = readSource("src/components/CasualRoundScreen.tsx");
     expect(screen).toMatch(/<h1 className="page-title"[^>]*>The round<\/h1>/);
   });
