@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { GUIDE_STEPS } from "../guide-steps";
-import { guideIndex, headingAnchor, plainGuideText, searchGuide } from "../guide-search";
+import { guideIndex, headingAnchor, plainGuideText, searchGuide, snippetFor } from "../guide-search";
 import { readSource } from "./source";
 
 /**
@@ -55,6 +55,37 @@ describe("searching the guide", () => {
   it("prints the guide's button and bold marks as plain words", () => {
     expect(plainGuideText("Tap [[Launch tournament]] when **everything** is set.")).toBe("Tap Launch tournament when everything is set.");
     expect(index.some((e) => e.text.includes("[[") || e.text.includes("**"))).toBe(false);
+  });
+});
+
+describe("a result is the answer, not the paragraph (help audit row 7)", () => {
+  // [what a secretary types, the heading the first hit sits under, a word its snippet must hold]
+  const asked: [string, string, RegExp][] = [
+    ["cut", "Set a cut", /cut/i],
+    ["waiting list", "Golf words", /waitlist/i],
+    ["division", "Flights", /flight/i],
+    ["pull out", "On the day: withdrawals and late entries", /withdraw/i],
+    ["side game", "Side games and group games", /side games/i],
+    ["tee times", "Tee sheet", /tee sheet/i],
+  ];
+  it.each(asked)("%s: the right step first, with a short snippet", (q, heading, holds) => {
+    const first = searchGuide(index, q)[0];
+    expect(first.heading).toBe(heading);
+    const snip = snippetFor(first, q);
+    expect(snip).toMatch(holds);
+    expect(snip.length).toBeLessThanOrEqual(151);
+  });
+
+  it("CONTROL: a long item's snippet is cut short, whatever the query", () => {
+    const long = index.filter((e) => e.text.length > 300);
+    expect(long.length).toBeGreaterThan(0);
+    expect(long.every((e) => snippetFor(e, "zz").length <= 151)).toBe(true);
+  });
+
+  it("matches the start of a word, so 'draw' is not found inside 'withdrawals'", () => {
+    const hits = searchGuide(index, "draw", 200);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.every((h) => /\bdraw|tee times/i.test(`${h.heading} ${h.text}`))).toBe(true);
   });
 });
 

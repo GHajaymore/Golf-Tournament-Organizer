@@ -46,7 +46,7 @@ const SUMMARY_MAX = 150;
 export function summaryOf(text: string): string {
   const t = text.trim();
   if (t.length <= SUMMARY_MAX) return t;
-  const first = t.match(/^.+?[.!?](?=s|$)/)?.[0] ?? t;
+  const first = t.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? t;
   if (first.length <= SUMMARY_MAX) return first;
   const cut = first.slice(0, SUMMARY_MAX);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40))}…`;
@@ -126,6 +126,10 @@ const SAME: readonly (readonly [string, string])[] = [
   ["mistake", "wrong"],
 
   ["ranking", "leaderboard"],
+  ["side game", "pot"],
+  ["tee times", "draw"],
+  ["pairings", "groups"],
+  ["no show", "no-show"],
 ];
 
 /** The query, and the query with each known phrase swapped for its twin. */
@@ -147,23 +151,31 @@ export function searchGuide(index: readonly GuideEntry[], query: string, limit =
   const ways = variants(query);
   const wanted = ways[0];
   if (wanted.join("").length < 2) return [];
-  const hits = index.filter((e) => {
-    const hay = `${e.heading} ${e.text}`.toLowerCase();
-    return ways.some((words) => words.every((w) => hay.includes(w)));
-  });
-  const inHeading = (e: GuideEntry) =>
-    ways.some((words) => words.every((w) => e.heading.toLowerCase().includes(w)));
-  const ranked = [...hits.filter(inHeading), ...hits.filter((e) => !inHeading(e))];
-  // One result per place: three steps under one heading are one destination.
-  const seen = new Set<string>();
-  const out: GuideEntry[] = [];
+  // A word matches where a word of the guide STARTS with it: "draw" is not found inside "withdrawals".
+  const has = (hay: string, w: string) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(hay);
+  const all = (hay: string) => ways.some((words) => words.every((w) => has(hay, w)));
+  const phrase = (hay: string) => ways.some((words) => has(hay, words.join(" ")));
+  const hits = index.filter((e) => all(`${e.heading} ${e.text}`.toLowerCase()));
+  const inHeading = (e: GuideEntry) => all(e.heading.toLowerCase());
+  const inText = (e: GuideEntry) => all(e.text.toLowerCase());
+  // Best first: the whole phrase in a heading, then in an item, then every word in a heading, then the rest.
+  const tier = (e: GuideEntry) =>
+    phrase(e.heading.toLowerCase()) ? 0 : phrase(e.text.toLowerCase()) ? 1 : inHeading(e) ? 2 : 3;
+  const ranked = hits
+    .map((e, i) => ({ e, i }))
+    // Among equals the SHORTER item first: a one-line answer beats a long paragraph that mentions the word in passing.
+    .sort((a, b) => tier(a.e) - tier(b.e) || a.e.text.length - b.e.text.length || a.i - b.i)
+    .map((x) => x.e);
+  // One result per place: three steps under one heading are one destination. The one shown is the item that holds
+  // the words itself (the answer), not the bare heading line, so its snippet reads as the answer.
+  const best = new Map<string, GuideEntry>();
   for (const e of ranked) {
-    if (seen.has(e.anchor)) continue;
-    seen.add(e.anchor);
-    out.push(e);
-    if (out.length >= limit) break;
+    const have = best.get(e.anchor);
+    if (!have) best.set(e.anchor, e);
+    else if (!inText(have) && inText(e)) best.set(e.anchor, e);
+    else if (have.text === have.heading && inText(e) && e.text !== e.heading) best.set(e.anchor, e);
   }
-  return out;
+  return [...best.values()].slice(0, limit);
 }
 
 /**
@@ -173,7 +185,7 @@ export function searchGuide(index: readonly GuideEntry[], query: string, limit =
 export function snippetFor(entry: GuideEntry, query: string): string {
   if (entry.text.length <= SUMMARY_MAX) return entry.text;
   const words = variants(query)[0];
-  const sentences = entry.text.split(/(?<=[.!?])s+/);
+  const sentences = entry.text.split(/(?<=[.!?])\s+/);
   const hit = sentences.find((s) => words.length > 0 && words.every((w) => s.toLowerCase().includes(w)));
   return hit ? summaryOf(hit) : entry.summary;
 }
