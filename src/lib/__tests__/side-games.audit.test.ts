@@ -186,10 +186,20 @@ describe("money only a person can supply", () => {
       data: Object.values(player).map((playerId) => ({ contestId: kp.id, playerId, won: playerId === player.rob })),
     });
 
+    // R13 (finding contest-live-8dec): every card is in, but round 1 is not
+    // closed, so Rob is only LEADING the KP — no amount yet. Rob is down $20
+    // on the two skins pots and nothing else.
+    const leading = await moneyFor(eventId, at("rob"));
+    expect(leading.gamesCents).toBe(-2_000);
+    expect(leading.contests.find((c) => c.name === "KP 7th")).toMatchObject({ decided: true, final: false, yourCents: 0 });
+    expect(sum(leading.standing)).toBe(0);
+
+    // The committee closes round 1: the KP is final. The $20 KP pot less his
+    // own $5 stake puts him back to level on the side games.
+    await prisma.stage.update({ where: { id: round[0] }, data: { closedAt: new Date() } });
     const view = await moneyFor(eventId, at("rob"));
-    // Rob was down $20 on skins; the $20 KP pot less his own $5 stake puts
-    // him back to level on the side games.
     expect(view.gamesCents).toBe(-2_000 + 1_500);
+    expect(view.contests.find((c) => c.name === "KP 7th")).toMatchObject({ final: true, yourCents: 1_500 });
     expect(sum(view.standing)).toBe(0);
   });
 
@@ -214,10 +224,17 @@ describe("money only a person can supply", () => {
       })),
     });
 
+    // R13: round 2 is not closed, so the long drive's two names are only
+    // leading. Sam: two skins stakes (-20) and the final KP stake (-5).
+    const leading = await moneyFor(eventId, at("sam"));
+    expect(leading.gamesCents).toBe(-2_000 - 500);
+    expect(sum(leading.standing)).toBe(0);
+
+    await prisma.stage.update({ where: { id: round[1] }, data: { closedAt: new Date() } });
     const view = await moneyFor(eventId, at("sam"));
     expect(sum(view.standing)).toBe(0);
-    // Sam: two skins stakes (-20), a KP stake (-5), and half a $40 long-drive
-    // pot (+20) less his own $10 stake.
+    // Round 2 closed: Sam: two skins stakes (-20), a KP stake (-5), and half a
+    // $40 long-drive pot (+20) less his own $10 stake.
     expect(view.gamesCents).toBe(-2_000 - 500 + 2_000 - 1_000);
   });
 
