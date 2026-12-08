@@ -119,6 +119,16 @@ const RESULT: Record<CardName, { diff: number; res: "W" | "H" | "L" | "-" }> = {
   notStarted: { diff: 0, res: "-" },
 };
 
+/**
+ * A round-robin cell. Under "nassau" these cells carry the Golf Pro's 8 Dec ruling (a pairing is in the table only when
+ * every Nassau segment is decided; a closed-out overall match leaves the back nine live) and the code does not yet
+ * keep it, so they are `it.fails`; the fix PR flips them to plain `it`.
+ */
+const roundRobinCell = (system: LeaguePointsSystem, body: () => void) =>
+  system === "nassau"
+    ? it.fails(`nassau: RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished`, body)
+    : it(system, body);
+
 const pair = (a: string, b: string, name: CardName): TeamMatchPairing => ({
   teamAId: a,
   teamBId: b,
@@ -142,6 +152,19 @@ const table = (system: LeaguePointsSystem, ids: string[], pairings: TeamMatchPai
 describe("one match between two sides: every points system x every result", () => {
   for (const system of SYSTEMS) {
     for (const name of Object.keys(CARDS) as CardName[]) {
+      if (system === "nassau" && (name === "closed65" || name === "conceded54")) {
+        // RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished. Closed out overall, the back nine is
+        // still live (4 or 5 holes, undecided), so the pairing is not finished: Played 0, no result, no points. The code
+        // today shows Played 1 and 2-0, so this is it.fails until the fix PR.
+        it.fails(`nassau: ${name} (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)`, () => {
+          const rows = table(system, ["zz-a", "zz-b"], [pair("zz-a", "zz-b", name)]);
+          expect(rows).toEqual([
+            ["zz-a", 0, 0, 0, 0, 0, 0, 1],
+            ["zz-b", 0, 0, 0, 0, 0, 0, 1],
+          ]);
+        });
+        continue;
+      }
       it(`${system}: ${name}`, () => {
         const [pa, pb] = POINTS[system][name];
         const { diff, res } = RESULT[name];
@@ -197,15 +220,16 @@ describe("a round robin of three sides, worked match by match (S, T, U)", () => 
       ["zz-side-t", 2, 0, 1, 1, -1, 18.5, 2],
       ["zz-side-s", 2, 1, 0, 1, -5, 15, 3],
     ],
-    // S 2.5 + 0 = 2.5; T 0.5 + 1.5 = 2; U 1.5 + 2 = 3.5
+    // RULING (Golf Pro, 8 Dec): U v S (closed 6&5) leaves the back nine live, so that pairing is not finished and is
+    // not in the table. S 2.5 (1 pairing); T 0.5 + 1.5 = 2; U 1.5 (1 pairing).
     nassau: [
-      ["zz-side-u", 2, 1, 1, 0, 6, 3.5, 1],
-      ["zz-side-s", 2, 1, 0, 1, -5, 2.5, 2],
-      ["zz-side-t", 2, 0, 1, 1, -1, 2, 3],
+      ["zz-side-s", 1, 1, 0, 0, 1, 2.5, 1],
+      ["zz-side-t", 2, 0, 1, 1, -1, 2, 2],
+      ["zz-side-u", 1, 0, 1, 0, 0, 1.5, 3],
     ],
   };
   for (const system of SYSTEMS) {
-    it(system, () => expect(table(system, ids, pairings)).toEqual(EXPECT[system]));
+    roundRobinCell(system, () => expect(table(system, ids, pairings)).toEqual(EXPECT[system]));
   }
 });
 
@@ -246,10 +270,17 @@ describe("a round robin of four sides, one pairing not yet started (W, X, Y, Z)"
     // W 11.5 + 10 + 11.5 = 33; X 3.5 + 11.5 + 8.5 = 23.5; Y 10 + 8.5 = 18.5; Z 4.5 + 11.5 = 16
     "holes-and-match": [row("w", 33, 1), row("x", 23.5, 2), row("y", 18.5, 3), row("z", 16, 4)],
     // W 2 + 1.5 + 2 = 5.5; X 0 + 2.5 + 0.5 = 3; Y 1.5 + 0.5 = 2; Z 0 + 2.5 = 2.5
-    nassau: [row("w", 5.5, 1), row("x", 3, 2), row("z", 2.5, 3), row("y", 2, 4)],
+    // RULING (Golf Pro, 8 Dec): W v X (closed 6&5) and W v Z (conceded 5&4) leave the back nine live: not in the table.
+    // W 1.5 (W v Y only, played 1); X 0 + 2.5 + 0.5 = 3; Y 1.5 + 0.5 = 2; Z 2.5 (X v Z only).
+    nassau: [
+      ["zz-side-x", 2, 1, 0, 1, 0, 3, 1],
+      ["zz-side-z", 1, 1, 0, 0, 1, 2.5, 2],
+      ["zz-side-y", 2, 0, 1, 1, -1, 2, 3],
+      ["zz-side-w", 1, 0, 1, 0, 0, 1.5, 4],
+    ],
   };
   for (const system of SYSTEMS) {
-    it(system, () => expect(table(system, ids, pairings)).toEqual(EXPECT[system]));
+    roundRobinCell(system, () => expect(table(system, ids, pairings)).toEqual(EXPECT[system]));
   }
 });
 
@@ -294,10 +325,18 @@ describe("a round robin of five sides, four pairings not drawn or not started (V
     // V 11.5 + 10 + 11.5 = 33; W 3.5 + 8.5 = 12; X 10 + 11.5 = 21.5; Y 11.5 + 11.5 = 23; Z 4.5 + 8.5 + 3.5 = 16.5
     "holes-and-match": [row("v", 33, 1), row("y", 23, 2), row("x", 21.5, 3), row("z", 16.5, 4), row("w", 12, 5)],
     // V 2 + 1.5 + 2 = 5.5; W 0 + 0.5 = 0.5; X 1.5 + 2 = 3.5; Y 2.5 + 2.5 = 5; Z 0 + 0.5 + 1 = 1.5
-    nassau: [row("v", 5.5, 1), row("y", 5, 2), row("x", 3.5, 3), row("z", 1.5, 4), row("w", 0.5, 5)],
+    // RULING (Golf Pro, 8 Dec): V v W (closed 6&5) and X v Z (conceded 5&4) are unfinished: not in the table. V v Z is
+    // played out (A 2, B 1) and finished. V 1.5 + 2 = 3.5; W 0.5 (W v Y); X 1.5 (V v X); Y 2.5 + 2.5 = 5; Z 0.5 + 1 = 1.5.
+    nassau: [
+      ["zz-side-y", 2, 2, 0, 0, 2, 5, 1],
+      ["zz-side-v", 2, 1, 1, 0, 6, 3.5, 2],
+      ["zz-side-x", 1, 0, 1, 0, 0, 1.5, 3],
+      ["zz-side-z", 2, 0, 0, 2, -7, 1.5, 4],
+      ["zz-side-w", 1, 0, 0, 1, -1, 0.5, 5],
+    ],
   };
   for (const system of SYSTEMS) {
-    it(system, () => expect(table(system, ids, pairings)).toEqual(EXPECT[system]));
+    roundRobinCell(system, () => expect(table(system, ids, pairings)).toEqual(EXPECT[system]));
   }
 });
 
@@ -318,13 +357,15 @@ describe("ties: level on points then holes share a place, and the next place ski
     });
 
     it(`${system}: two sides level at the top and two level below are 1, 1, 3, 3`, () => {
-      // A v C: A 6&5. B v D: B 6&5. A v B halved. C v D halved.
+      // A v C: A 6&5. B v D: B 6&5. A v B halved. C v D halved. Under nassau the 6&5 cards are played out (playedOn:
+      // A 2, B 1 each) so the pairings are finished (back nine decided); a bare 6&5 is a separate pending cell below.
+      const decided: CardName = system === "nassau" ? "playedOn" : "closed65";
       // A and B each: a 6&5 win and a half. C and D each: a 6&5 loss and a half. Holes diff A +6, B +6, C -6, D -6.
       const rows = teamMatchStandings(
         ["zz-a", "zz-b", "zz-c", "zz-d"],
         [
-          pair("zz-a", "zz-c", "closed65"),
-          pair("zz-b", "zz-d", "closed65"),
+          pair("zz-a", "zz-c", decided),
+          pair("zz-b", "zz-d", decided),
           pair("zz-a", "zz-b", "halved"),
           pair("zz-c", "zz-d", "halved"),
         ],
@@ -334,10 +375,31 @@ describe("ties: level on points then holes share a place, and the next place ski
       expect(new Set(rows.slice(0, 2).map((r) => r.teamId))).toEqual(new Set(["zz-a", "zz-b"]));
       // winners: match 1.5, holes 9.5 + 9, h&m 11.5 + 10, nassau 2 + 1.5. losers: 0.5, 3.5 + 9, 3.5 + 10, 0 + 1.5.
       const top = { match: 1.5, holes: 18.5, "holes-and-match": 21.5, nassau: 3.5 }[system];
-      const bottom = { match: 0.5, holes: 12.5, "holes-and-match": 13.5, nassau: 1.5 }[system];
+      // nassau (played out): winners 2 + 1.5 = 3.5, losers 1 + 1.5 = 2.5.
+      const bottom = { match: 0.5, holes: 12.5, "holes-and-match": 13.5, nassau: 2.5 }[system];
       expect(rows.map((r) => r.points)).toEqual([top, top, bottom, bottom]);
     });
   }
+
+  it.fails("nassau: two 6&5 pairings with the back nine live are unfinished: all four sides level on 1.5 and 0 holes, ranks 1, 1, 1, 1 (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)", () => {
+    // Only A v B and C v D (halved, finished) count: each side 1.5, holes 0.
+    const rows = teamMatchStandings(
+      ["zz-a", "zz-b", "zz-c", "zz-d"],
+      [
+        pair("zz-a", "zz-c", "closed65"),
+        pair("zz-b", "zz-d", "closed65"),
+        pair("zz-a", "zz-b", "halved"),
+        pair("zz-c", "zz-d", "halved"),
+      ],
+      "nassau",
+    );
+    expect(rows.map((r) => [r.points, r.holesDiff, r.rank])).toEqual([
+      [1.5, 0, 1],
+      [1.5, 0, 1],
+      [1.5, 0, 1],
+      [1.5, 0, 1],
+    ]);
+  });
 
   it("level on points, apart on holes: not a shared place (match; a 6&5 win and a 1 UP win)", () => {
     // P v Q P 6&5 (P +6); R v S R 1 UP (R +1). P and R are on 1, Q and S on 0.
@@ -366,7 +428,7 @@ describe("a side that has played nothing is last, whatever its points", () => {
     ]);
   });
 
-  it("holes: a match still on the course earns its sides points, but they sit below a side with a result", () => {
+  it("holes: sides in a match still on the course sit below sides with a result", () => {
     // Match 1: L1 leads L2 nine holes to none after nine (not over). Match 2: M1 beat M2 6&5. M2 has 3.5 and L1 has 9
     // under the code's "holes" arithmetic, but L1 and L2 have played nothing and M2 has a result: L1, L2 are last.
     const live = "A".repeat(9);
@@ -380,6 +442,18 @@ describe("a side that has played nothing is last, whatever its points", () => {
     );
     expect(rows.map((r) => r.teamId).slice(0, 2)).toEqual(["zz-m1", "zz-m2"]);
     expect(rows.slice(2).every((r) => r.played === 0 && r.rank >= 3)).toBe(true);
+  });
+
+  it.fails("holes: a match still on the course earns its sides nothing (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)", () => {
+    const rows = teamMatchStandings(
+      ["zz-l1", "zz-l2"],
+      [{ teamAId: "zz-l1", teamBId: "zz-l2", holes: card("A".repeat(9)) }],
+      "holes",
+    );
+    expect(rows.map((r) => [r.played, r.points])).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
   });
 });
 
@@ -460,7 +534,7 @@ describe("THE PROBE: a match still on the course (hole 7)", () => {
   }
 
   it.fails("nassau: a match on hole 10 (front nine finished, A 4-1) leaves Points at 0 while Played is 0 (OPEN RULING; the code pays A 1)", () => {
-    // Front nine AAHBAHAHH: A 4 B 1, A 3 up after all nine: the front-nine match is decided, 1 point to A. The overall
+    // Front nine AAHBAHAHH: A 4 B 1, A 3 up, closed 3&2 at the 7th: the front-nine match is decided, 1 point to A. The overall
     // match is on hole 10 and not over.
     const rows = teamMatchStandings(
       ["zz-a", "zz-b"],
