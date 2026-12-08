@@ -1,10 +1,17 @@
 import { readFileSync } from "node:fs";
+import { devices } from "@playwright/test";
 import { describe, expect, it } from "vitest";
 import {
   FIRST_RESPONSE_MS,
   FIRST_RESPONSE_OWED,
+  FIRST_SCREEN_OWED,
   BAR_SCREENS,
+  E4_SCREENS,
+  E4_VIEWPORT,
+  type NotYet,
   firstScreenLimit,
+  firstScreenWalkVerdict,
+  screensJudgedFor,
   noPrimaryAllowance,
   axeVerdict,
   knownAxeRules,
@@ -120,6 +127,11 @@ export function kindsNobodyReads(specSource: string, kinds: readonly string[]): 
   return kinds.filter((k) => !specSource.includes(`notYet("${k}"`));
 }
 
+/** The NOT_YET lines nobody reads: the spec asks about their kind only on `screensJudgedFor(kind)`, and theirs is not one. */
+export function linesNobodyReads(lines: readonly NotYet[], judgedFor: (check: NotYet["check"]) => readonly string[]): string[] {
+  return lines.filter((n) => !judgedFor(n.check).includes(n.screen)).map((n) => `${n.check} ${n.screen} (${n.slice})`);
+}
+
 describe("a NOT_YET line is read by a spec", () => {
   const spec = readSource("e2e/the-bar.spec.ts");
   it("every kind of line on the list is asked about by the-bar.spec.ts, so deleting a line starts an assertion", () => {
@@ -130,8 +142,27 @@ describe("a NOT_YET line is read by a spec", () => {
   it("CONTROL: a kind the spec does not read is found", () => {
     expect(kindsNobodyReads(spec, ["primaries", "no-such-kind"])).toEqual(["no-such-kind"]);
   });
-  it("every line sits on a screen the spec walks", () => {
-    for (const n of NOT_YET) expect(BAR_SCREENS, `${n.check} ${n.screen}`).toContain(n.screen);
+  it("EVERY LINE is read: its screen is one the spec judges for its kind (E4 only where the bar gives a limit)", () => {
+    expect(linesNobodyReads(NOT_YET, screensJudgedFor), "a line no spec reads guards nothing: wire it, or move it to an owed register").toEqual([]);
+  });
+  it("CONTROL: a line on a screen its kind is not judged on is found", () => {
+    const unread: NotYet = { check: "first-screen", screen: "/entry", slice: "S5b", why: "E4 on score entry, measured by the hole box's top" };
+    expect(linesNobodyReads([...NOT_YET, unread], screensJudgedFor)).toEqual(["first-screen /entry (S5b)"]);
+  });
+  it("the spec walks those screens: E3 and F7 over BAR_SCREENS, E4 over E4_SCREENS", () => {
+    expect(spec).toContain("for (const path of BAR_SCREENS)");
+    expect(spec).toContain("for (const path of E4_SCREENS)");
+    expect(screensJudgedFor("primaries")).toEqual(BAR_SCREENS);
+    expect(screensJudgedFor("layout-shift")).toEqual(BAR_SCREENS);
+    expect(screensJudgedFor("first-screen")).toEqual(E4_SCREENS);
+  });
+  it("E4 owed another way is a register that asserts nothing, not a NOT_YET line", () => {
+    for (const o of FIRST_SCREEN_OWED) {
+      expect(SLICES, o.screen).toContain(o.slice);
+      expect(notYet("first-screen", o.screen), `${o.screen} is owed elsewhere; a NOT_YET line for it would be read by nobody`).toBeUndefined();
+      expect(firstScreenLimit(o.screen), `${o.screen} is owed elsewhere, so it has no limit here`).toBeNull();
+    }
+    expect(spec, "the spec does not read the owed register").not.toContain("FIRST_SCREEN_OWED");
   });
   it("F1 owed presses name a known slice and are not claimed as asserted", () => {
     for (const o of FIRST_RESPONSE_OWED) expect(SLICES, o.press).toContain(o.slice);
@@ -145,9 +176,27 @@ describe("E3 and E4 per screen", () => {
     expect(firstScreenLimit("/money")).toBe(771);
     expect(firstScreenLimit("/leaderboard")).toBeNull();
     expect(firstScreenLimit("/entry")).toBeNull();
-    expect(notYet("first-screen", "/entry")?.slice).toBe("S5b");
+    expect(FIRST_SCREEN_OWED.find((o) => o.screen === "/entry")?.slice).toBe("S5b");
+    expect(notYet("first-screen", "/entry")).toBeUndefined();
     expect(notYet("first-screen", "/leaderboard")).toBeUndefined();
     expect(notYet("first-screen", "/dashboard")?.slice).toBe("C1");
+    expect(notYet("first-screen", "/money")?.slice).toBe("C4");
+    expect(E4_SCREENS).toEqual(["/dashboard", "/money"]);
+  });
+  it("E4 is walked at the bar's 393x851, which the spec sets itself: no engine's phone project is that size but Firefox's", () => {
+    expect(E4_VIEWPORT).toEqual({ width: 393, height: 851 });
+    // The gate's finding (8 Dec): Pixel 5's viewport is 393x727 (851 is its screen) and iPhone 13's is 390x664.
+    expect(devices["Pixel 5"].viewport).toEqual({ width: 393, height: 727 });
+    expect(devices["iPhone 13"].viewport).toEqual({ width: 390, height: 664 });
+    expect(readSource("e2e/the-bar.spec.ts"), "the E4 walk sets the bar's size itself").toContain("test.use({ viewport: E4_VIEWPORT })");
+  });
+  it("CONTROL on the E4 walk: the wrong size or a screen not judged fails with the reason; the bar's size, all judged, passes", () => {
+    expect(firstScreenWalkVerdict(E4_VIEWPORT, E4_SCREENS.length)).toBeNull();
+    expect(firstScreenWalkVerdict(devices["Pixel 5"].viewport, E4_SCREENS.length)).toMatch(/ran at 393x727, not the bar's 393x851/);
+    expect(firstScreenWalkVerdict(devices["iPhone 13"].viewport, E4_SCREENS.length)).toMatch(/ran at 390x664/);
+    expect(firstScreenWalkVerdict(null, 0)).toMatch(/no viewport/);
+    expect(firstScreenWalkVerdict(E4_VIEWPORT, 0)).toMatch(/judged 0 of the 2/);
+    expect(firstScreenWalkVerdict(E4_VIEWPORT, E4_SCREENS.length - 1)).toMatch(/judged 1 of the 2/);
   });
   it("a screen allows no primary only if its slice says so: the default is never", () => {
     for (const screen of BAR_SCREENS) expect(noPrimaryAllowance(screen), screen).toBe("never");

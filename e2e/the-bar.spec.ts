@@ -5,12 +5,15 @@ import { test, expect } from "./coverage";
 import { consoleUrl } from "../src/lib/console-url";
 import {
   BAR_SCREENS,
+  E4_SCREENS,
+  E4_VIEWPORT,
   GROUNDS,
   animationsUnderReducedMotion,
   axeSeriousFaults,
   axeVerdict,
   firstScreenLimit,
   firstScreenVerdict,
+  firstScreenWalkVerdict,
   knownAxeRules,
   layoutShift,
   noPageScrollX,
@@ -39,6 +42,8 @@ import {
  * and MEASURED, with the figure printed as `[bar] ...`, where main has not been held to the bar yet: the number
  * of filled primaries (E3), where the first one ends (E4) and the layout shift (F7). Those are the lines of
  * `NOT_YET` in `the-bar.ts`; the slice that owns one deletes it, and from then on this spec ASSERTS it.
+ * E4 has its own walk at the bar's 393x851 (`E4_VIEWPORT`), on each engine's phone project, with a control that
+ * it judged every screen the bar gives a limit; F7 is judged where the engine records shifts (Chromium, controlled).
  *
  * Then F3 on the player's own card: a hole entered with no signal never reads Saved or Sent.
  *
@@ -83,17 +88,13 @@ test.describe("the redesign's first screens", () => {
         const primaryFault = primariesVerdict(primaries, where, noPrimaryAllowance(path));
         if (primaryFault && !notYet("primaries", path)) faults.push(primaryFault);
 
-        // E4 is the bar's figure for 393x851 only, and only where the bar names a limit for the screen.
-        const limit = firstScreenLimit(path);
-        const size = page.viewportSize();
-        if (limit !== null && size?.width === 393 && size.height === 851) {
-          const placed = firstScreenVerdict(primaries, limit, where);
-          if (placed && !notYet("first-screen", path)) faults.push(placed);
-        }
+        // E4 is judged in its own walk below, at the bar's 393x851, on every engine's phone.
 
         // The shift is read on the first load only (the page is then at its first paint, not a repeat visit).
         if (ground === GROUNDS[0]) {
           const shift = await layoutShift(page);
+          // Only WebKit and Firefox may say they record no shift: on Chromium an unsupported reading would skip F7 everywhere.
+          if (browserName === "chromium") expect(shift.supported, `CONTROL: Chromium recorded no layout shift on ${where}`).toBe(true);
           if (shift.supported) {
             console.log(`[bar] layout shift ${where}: ${shift.score.toFixed(3)}`);
             const shiftFault = shiftVerdict(shift.score, where);
@@ -104,6 +105,38 @@ test.describe("the redesign's first screens", () => {
     }
     expect(opened, "CONTROL: no screen was opened").toBe(BAR_SCREENS.length * GROUNDS.length);
     expect(faults, `the bar is not met on a screen main was already meeting it on:\n${faults.join("\n")}`).toEqual([]);
+  });
+});
+
+test.describe("the primary in the first screen, at the bar's phone size (E4)", () => {
+  // The bar's E4 figures are for 393x851, which no engine's phone project is except Firefox's (see E4_VIEWPORT).
+  test.use({ viewport: E4_VIEWPORT });
+
+  test("ends where the bar says, on every screen it gives a limit", async ({ page }, testInfo) => {
+    // The bar's size is set above on every project; walking it three times per engine would judge the same page thrice.
+    test.skip(testInfo.project.name !== "phone", "E4 is walked once per engine, on its phone project, at 393x851");
+    test.setTimeout(120_000);
+    const faults: string[] = [];
+    let judged = 0;
+    // A primary's place does not depend on the ground, so one ground is walked.
+    await page.emulateMedia({ colorScheme: GROUNDS[0] });
+    for (const path of E4_SCREENS) {
+      const where = `${path} (${testInfo.project.name}, ${E4_VIEWPORT.width}x${E4_VIEWPORT.height})`;
+      await page.goto(`${consoleUrl(path, "build")}&bust=${Date.now()}`);
+      await page.locator("h1").first().waitFor({ timeout: 20_000 });
+      expect(new URL(page.url()).pathname, `${where}: sent somewhere else`).toBe(path);
+      const limit = firstScreenLimit(path);
+      expect(limit, `${where}: E4_SCREENS holds a screen with no limit`).not.toBeNull();
+      const primaries = await primariesInFirstScreen(page);
+      const lowest = primaries.count ? Math.round(Math.max(...primaries.bottoms)) : "-";
+      console.log(`[bar] first-screen ${where}: lowest ${lowest}, limit ${limit}, innerHeight ${await page.evaluate(() => window.innerHeight)}`);
+      const placed = firstScreenVerdict(primaries, limit as number, where);
+      judged += 1;
+      if (placed && !notYet("first-screen", path)) faults.push(placed);
+    }
+    // CONTROL: E4 ran at the bar's size and judged every screen it names, so a deleted NOT_YET line truly starts an assertion.
+    expect(firstScreenWalkVerdict(page.viewportSize(), judged)).toBeNull();
+    expect(faults, `the bar's E4 is not met:\n${faults.join("\n")}`).toEqual([]);
   });
 });
 

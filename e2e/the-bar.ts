@@ -56,7 +56,7 @@ export const SLICES = ["C1", "C2", "C3", "C4", "C5", "S4", "S5", "S5b", "NAV-2",
 type OwnedScreen = { screen: string; slice: string; name: string; firstScreenLimit: number | null; noPrimary: "never" | "waiting-or-complete" };
 const OWNED_SCREENS: readonly OwnedScreen[] = [
   { screen: "/dashboard", slice: "C1", name: "the home", firstScreenLimit: 420, noPrimary: "never" },
-  // E4 on score entry is S5b's ("E4 card-first", bar section 7): the first hole box's TOP < 771, not a primary's bottom, so it has no limit here.
+  // E4 on score entry is S5b's ("E4 card-first", bar section 7): the first hole box's TOP < 771, not a primary's bottom, so it has no limit here (see FIRST_SCREEN_OWED).
   { screen: "/entry", slice: "C2", name: "score entry", firstScreenLimit: null, noPrimary: "never" },
   // The bar names no E4 on the board.
   { screen: "/leaderboard", slice: "C3", name: "the board", firstScreenLimit: null, noPrimary: "never" },
@@ -66,6 +66,27 @@ const OWNED_SCREENS: readonly OwnedScreen[] = [
 /** E4's limit for a screen (null: the bar names none here, or it is measured another way). */
 export function firstScreenLimit(screen: string): number | null {
   return OWNED_SCREENS.find((o) => o.screen === screen)?.firstScreenLimit ?? null;
+}
+
+/**
+ * E4's figures are for a phone of exactly this size, and no project in `playwright.config.ts` is it on every engine:
+ * Chromium's `phone` is a Pixel 5, whose VIEWPORT is 393x727 (851 is its screen), WebKit's is an iPhone 13 (390x664),
+ * and only Firefox's is 393x851. So the E4 walk sets this size itself (`test.use`), on every engine's phone project.
+ */
+export const E4_VIEWPORT = { width: 393, height: 851 } as const;
+
+/** The screens the E4 walk judges: those the bar gives a limit. */
+export const E4_SCREENS: readonly string[] = OWNED_SCREENS.filter((o) => o.firstScreenLimit !== null).map((o) => o.screen);
+
+/**
+ * The CONTROL on the E4 walk: it ran at the bar's size and judged every screen that has a limit. A sentence when
+ * not, so an E4 that silently judged nothing (the wrong size, a screen skipped) fails with the reason.
+ */
+export function firstScreenWalkVerdict(size: { width: number; height: number } | null, judged: number): string | null {
+  if (!size || size.width !== E4_VIEWPORT.width || size.height !== E4_VIEWPORT.height)
+    return `E4 CONTROL: the walk ran at ${size ? `${size.width}x${size.height}` : "no viewport"}, not the bar's ${E4_VIEWPORT.width}x${E4_VIEWPORT.height}, so E4 judged nothing`;
+  if (judged !== E4_SCREENS.length) return `E4 CONTROL: the walk judged ${judged} of the ${E4_SCREENS.length} screens the bar gives a limit`;
+  return null;
 }
 
 /** E3's allowance for a room showing no primary, per screen. */
@@ -81,8 +102,6 @@ const NOT_YET_SCREEN_CHECKS: NotYet[] = OWNED_SCREENS.flatMap(({ screen, slice, 
 
 export const NOT_YET: readonly NotYet[] = [
   ...NOT_YET_SCREEN_CHECKS,
-  // E4 on score entry: S5b's own measure (the first hole box's top), asserted by S5b's spec; the line stays until that spec exists.
-  { check: "first-screen", screen: "/entry", slice: "S5b", why: "E4: score entry's first hole box must start above y 771 at 393x851; S5b measures it in its own spec and deletes this line" },
   { check: "layout-shift", screen: "/dashboard", slice: "C1", why: "F7: the home's shift is unmeasured on main; C1 records it, then asserts <= 0.05" },
   { check: "layout-shift", screen: "/entry", slice: "C2", why: "F7: score entry's shift is unmeasured on main; C2 records it, then asserts <= 0.05" },
   { check: "layout-shift", screen: "/leaderboard", slice: "C3", why: "F7: the board's shift is unmeasured on main; C3 records it, then asserts <= 0.05" },
@@ -102,8 +121,27 @@ export const FIRST_RESPONSE_OWED: readonly { press: string; slice: string; why: 
   { press: "Publish", slice: "S4", why: "measured when S4 lands the Publish dialog" },
 ];
 
+/**
+ * E4 measured ANOTHER way, NOT asserted here: a register of who owes one, not a list the spec reads (as
+ * `FIRST_RESPONSE_OWED`). Score entry's E4 is the first hole box's TOP above y 771 at 393x851 (bar section 7,
+ * "E4 card-first"), not a primary's bottom, so `firstScreenVerdict` cannot judge it. S5b measures it in its own
+ * spec and removes its line in the same PR.
+ */
+export const FIRST_SCREEN_OWED: readonly { screen: string; slice: string; why: string }[] = [
+  { screen: "/entry", slice: "S5b", why: "score entry's first hole box must start above y 771 at 393x851; S5b measures the box's top in its own spec" },
+];
+
 /** The screens the first-screen checks walk on main, in the order the bar names them. */
 export const BAR_SCREENS: readonly string[] = OWNED_SCREENS.map((o) => o.screen);
+
+/**
+ * The screens `the-bar.spec.ts` asks `notYet(check, screen)` about, per kind: E3 and F7 on every bar screen, E4 only
+ * where the bar gives a limit. A NOT_YET line on any other screen is read by nobody, so deleting it would start
+ * nothing; `the-bar.test.ts` refuses such a line.
+ */
+export function screensJudgedFor(check: NotYet["check"]): readonly string[] {
+  return check === "first-screen" ? E4_SCREENS : BAR_SCREENS;
+}
 
 /** Is this check on this screen waiting for its slice? */
 export function notYet(check: NotYet["check"], screen: string): NotYet | undefined {

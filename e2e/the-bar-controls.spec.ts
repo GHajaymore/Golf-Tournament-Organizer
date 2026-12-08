@@ -94,6 +94,8 @@ test.describe("the bar's checks can fail", () => {
       doc("p{margin:0;padding:16px;min-height:300px;background:#eee}", `<p>Text that is read</p><p>More text that is read</p><script>setTimeout(()=>{const d=document.createElement('div');d.style.cssText='height:400px;background:#ccc';document.querySelector('main').insertBefore(d,document.querySelector('p'))},300)</script>`),
     );
     const moved = await layoutShift(page);
+    // Only WebKit and Firefox may skip: a Chromium that recorded nothing would otherwise skip this control everywhere CI runs it.
+    if (browserName === "chromium") expect(moved.supported, "CONTROL: Chromium recorded no layout shift").toBe(true);
     test.skip(!moved.supported, `${browserName} records no layout-shift entries; the helper reports supported: false and a spec must not judge it`);
     expect(shiftVerdict(moved.score, "the late page"), `a page that jumped scored ${moved.score}`).not.toBeNull();
     await serve(page, "still", doc("p{margin:0;padding:16px}", `<p>Text that is read</p>`));
