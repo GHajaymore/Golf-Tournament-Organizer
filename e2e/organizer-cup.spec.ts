@@ -392,8 +392,8 @@ test.describe("@redesign a launched cup's settings on Rounds & formats", () => {
  * @redesign: THE CUP'S BOARD SAYS WHAT ROUNDS SAVED (R4d; QA gate 1 of #1221, item 3 — "the step after the save"). Points to win is
  * not a note: it is how the cup is decided, and the board reads it. A cup with one announced match, nothing played, reads
  * "more than half" of the one point on offer, which is 1 (`pointsToWin`, domain/cup.ts: half the points plus a half): "1 to win ·
- * Flight A need 1, Flight B need 1." The organizer saves 2½ on Rounds, goes to the Team cup screen, and the board says "2½ to win ·
- * Flight A need 2½, Flight B need 2½." (2½ is Rules-free arithmetic: the target less the points each side has, which is none.)
+ * Flight A need 1, Flight B need 1." The organizer saves 1 on Rounds (the one target that stands), goes to the Team cup screen, and the board says "1 to win ·
+ * Flight A need 1, Flight B need 1." (the target less the points each side has, which is none; the stored figure is the proof it was saved.)
  * Read again after a reload, so the board is not a copy the press left on screen. The CONTROL is the first read. A throwaway club,
  * dropped in `finally`; set-up by Prisma is the announced lineup (the press is the thing under test).
  */
@@ -423,22 +423,23 @@ test.describe("@redesign the cup's board says what Rounds saved", () => {
       await openScreen(page, "/cup");
       const board = () => page.getByRole("region", { name: "The cup" });
       await expect(board()).toContainText("1 to win · Flight A need 1, Flight B need 1.");
-      await expect(board(), "CONTROL: the board already names 2½").not.toContainText("2½ to win");
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin, "CONTROL: a target is already stored").toBe(0);
 
-      // The press, on Rounds.
+      // The press, on Rounds. With every lineup out, the one point on offer has one target that stands: 1 (more than half of 1,
+      // and no more, `cupTargetFor`). A larger figure is refused where it is typed (team-cup-target-refused.spec.ts).
       const screen = new RoundsScreen(page);
       await screen.open();
-      await screen.cupSettings().getByLabel("Points to win").fill("2.5");
+      await screen.cupSettings().getByLabel("Points to win").fill("1");
       await screen.cupSettings().getByRole("button", { name: "Save", exact: true }).click();
       await expect
         .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin, { message: "the points to win were not stored" })
-        .toBe(2.5);
+        .toBe(1);
 
       // The step after: the Team cup board, on a fresh load and again after a reload.
       await openScreen(page, "/cup");
-      await expect(board()).toContainText("2½ to win · Flight A need 2½, Flight B need 2½.");
+      await expect(board()).toContainText("1 to win · Flight A need 1, Flight B need 1.");
       await page.reload();
-      await expect(board(), "after a reload the board has forgotten what Rounds saved").toContainText("2½ to win · Flight A need 2½, Flight B need 2½.");
+      await expect(board(), "after a reload the board has forgotten what Rounds saved").toContainText("1 to win · Flight A need 1, Flight B need 1.");
     } finally {
       await dropClub(mark);
     }
