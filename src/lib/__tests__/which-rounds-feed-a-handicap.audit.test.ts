@@ -363,7 +363,8 @@ describe("net double bogey, worked from Rule 3.1b by hand", () => {
     await card(eventId, stageId, playerId, strokes, "approved");
     const r = await record(memberId);
     expect(r.differentials).toHaveLength(4);
-    expect(r.differentials[3], "the 10 is counted as a 7").toBe(3.6);
+    // Order-free: the record orders by the day played, and every card here has none.
+    expect([...r.differentials].sort((a, b) => a - b), "the 10 is counted as a 7").toEqual([0.9, 0.9, 0.9, 3.6]);
   });
 });
 
@@ -379,7 +380,8 @@ describe("cases 11 and 12: a blank hole", () => {
       expect(door.cardStatus).toBe("approved");
       const r = await record(memberId);
       expect(r.differentials).toHaveLength(4);
-      expect(r.differentials[3], "the blank counts net double bogey").toBe(3.6);
+      const stored = await prisma.scorecard.findFirst({ where: { stageId: door.stageId, playerId: door.playerId }, select: { strokes: true } });
+      expect([...r.differentials].sort((a, b) => a - b), `the blank counts net double bogey; stored ${stored?.strokes}`).toEqual([0.9, 0.9, 0.9, 3.6]);
     });
   }
 
