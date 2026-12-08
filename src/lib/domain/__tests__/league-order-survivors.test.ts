@@ -54,6 +54,13 @@ describe("a figure of the club's own record separates clubs level on points", ()
     expect(names(orderClubs(rows, chain("most-wins"), new Map()))).toEqual(["Bravo", "Charlie", "Alpha"]);
   });
 
+  it("most wins counts wins, not their share of games played: 3 of 10 beats 2 of 2", () => {
+    // Win percentage would give the other order (30% against 100%). Played differs so the two keys do.
+    const rows = [club("Alpha", { won: 2, played: 2 }), club("Bravo", { won: 3, played: 10 })];
+    expect(names(orderClubs(rows, chain("most-wins"), new Map()))).toEqual(["Bravo", "Alpha"]);
+    expect(names(orderClubs(rows, chain("win-percentage"), new Map()))).toEqual(["Alpha", "Bravo"]);
+  });
+
   it("holes won minus holes lost: +6 above 0 above -4", () => {
     const rows = [
       club("Alpha", { holesWon: 16, holesLost: 20 }),

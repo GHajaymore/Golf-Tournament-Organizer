@@ -51,6 +51,11 @@ export const MUTATED_MODULES = [
   "src/lib/domain/hole-number.ts",
   "src/lib/domain/series.ts",
   "src/lib/domain/blank-par.ts",
+  // knockout and league ties: a match all square, clubs level on points, a dead heat inside a flight
+  "src/lib/domain/match-tiebreak.ts",
+  "src/lib/domain/level-places.ts",
+  "src/lib/domain/league-order.ts",
+  "src/lib/domain/flight-places.ts",
 ];
 
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */

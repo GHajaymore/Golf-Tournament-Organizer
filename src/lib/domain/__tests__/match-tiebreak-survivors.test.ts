@@ -15,6 +15,10 @@ import type { HoleResult } from "../types";
  *  - `typeof v !== "string"` made false in `cleanMatchTiebreakers`: the next line asks whether the
  *    list of keys INCLUDES the value, and no key is a number or an object, so every non-string is
  *    refused there instead.
+ *  - `indexes.length === 0` made false in `breakMatchTie`: an empty list of holes (only a card with no
+ *    holes at all) counts 0-0, which the `a === b` line below passes over exactly as the skip does.
+ *    (A null list, the toughest-N step on a card with no index, IS skipped by the half before it, and
+ *    is tested below.)
  *  - `a > b ? "A" : "B"` -> `a >= b`: the branch is only reached when a !== b (`a === b` continued
  *    on the line above), so `>` and `>=` choose the same side.
  */
