@@ -20,7 +20,8 @@ import { prisma, makeClub, dropClub, sessionOf, signInWith } from "./rounds-fixt
  *
  * WHAT THE PERSON CAN REACH. A casual round has no Prizes screen: `TOURNAMENT_ONLY_SCREENS` lists `prizes`, and
  * `requireScreen` sends the host to Score entry (`/entry`); `/money` calls `requireScreen("prizes")` itself, so it lands on
- * `/entry` the same way. So the spec first presses both addresses as the host and asserts where they land. What a casual round
+ * `/entry` the same way. On a casual round `/entry` draws `CasualRoundScreen`, whose heading is "The round" (not
+ * "Score entry", the tournament screen's). So the spec first presses both addresses as the host and asserts where they land. What a casual round
  * DOES have is Money in the player's own tab (`/me/money`), which reads the finality (`contestFinalityFor`, `moneyFor`'s
  * `contests[].final`) for the side game's row and the settle-up.
  *
@@ -102,8 +103,8 @@ test("a casual round's side game, final with its cards, shows the loser's Money 
     watchPageErrors(host, errors);
     for (const path of ["/prizes", "/money"]) {
       await host.goto(`${path}?bust=${Date.now()}`);
-      await host.waitForURL(/\/entry/, { timeout: 30_000 });
-      await expect(host.getByRole("heading", { level: 1, name: "Score entry", exact: true }), `${path} on a casual round did not land on a drawn Score entry`).toBeVisible({ timeout: 30_000 });
+      await host.waitForURL((u) => u.pathname === "/entry", { timeout: 30_000 });
+      await expect(host.getByRole("heading", { level: 1, name: "The round", exact: true }), `${path} on a casual round did not land on the round's own screen, drawn`).toBeVisible({ timeout: 30_000 });
     }
 
     // ── The member who lost reads their own Money ────────────────────────────────────────────────────────────────
