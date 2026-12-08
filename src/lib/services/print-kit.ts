@@ -933,7 +933,8 @@ async function pricedRound(state: EventState, stage: Stage) {
         }
       : null;
   const teams: TeamView[] = teamRound?.teams
-    ? await teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights)
+    ? // The ROUND's paper, on the round's card and tees, as its singles are (`playsOff`): no one match's venue.
+      await teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights, null)
     : [];
   const sideOf = new Map<string, string>();
   for (const t of teams) for (const m of t.members) sideOf.set(m.playerId, t.name);

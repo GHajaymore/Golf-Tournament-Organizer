@@ -5625,3 +5625,127 @@ describe("cell: a side match's tap card prices a one-ball side as the SIDE (four
     expect(cells).toBe(Object.keys(SHARES).length * Object.keys(CARDS).length * DRAWS.length + 1);
   });
 });
+
+// ── A side match played from its OWN tees is priced off them (Fable's finding A on #1644, 8 Dec 2026) ──
+// Rules of Handicapping 6.1: a Course Handicap is worked from the tees PLAYED. A pair that names where it
+// played (`nameMatchVenue`) names a fact about that match, so its sides are priced off the match's set,
+// then the round's, then the tournament's, on the match's course where it names one: the chain
+// `roundCourseHandicaps` walks for the stored result and, since `teamsForStage` takes the match as a
+// REQUIRED argument, for the tap card and Score entry too. Worked here in whole numbers (a course
+// handicap x 11,300 is exact; ratings in hundredths), by a route the code does not take.
+describe("cell: a side match on its own tees is priced off the match's set, not the round's", () => {
+  const SET = {
+    white: { id: "white", courseId: "home", name: "White", courseRating: 72.3, slopeRating: 136, par: 72, position: 0 },
+    blue: { id: "blue", courseId: "home", name: "Blue", courseRating: 70.1, slopeRating: 120, par: 72, position: 1 },
+    gold: { id: "gold", courseId: "away", name: "Gold", courseRating: 71.4, slopeRating: 131, par: 72, position: 0 },
+    silver: { id: "silver", courseId: "away", name: "Silver", courseRating: 68.8, slopeRating: 114, par: 72, position: 1 },
+  } as const;
+  type TeeSet = (typeof SET)[keyof typeof SET];
+  const viewsOf = (courseId: string, sets: TeeSet[]) =>
+    teeViewsOf({
+      id: courseId,
+      name: `zz-${courseId}`,
+      pars: "[]",
+      yards: "[]",
+      strokeIndex: "[]",
+      tees: sets.map((t) => ({ ...t, gender: "any", pars: "[]", yards: "[]", strokeIndex: "[]" })),
+    });
+  const tees = [...viewsOf("home", [SET.white, SET.blue]), ...viewsOf("away", [SET.gold, SET.silver])];
+  const times11300 = (index: number, t: TeeSet) =>
+    Math.round(index * 10) * t.slopeRating * 10 + (Math.round(t.courseRating * 100) - t.par * 100) * 113;
+  const halfUp = (n: number, d: number) => {
+    const q = Math.floor((2 * n + d) / (2 * d));
+    return q === 0 ? 0 : q;
+  };
+  const SHARES: Record<string, [number, number]> = { Foursomes: [50, 50], Greensomes: [60, 40], Scramble: [35, 15] };
+  const sideOnPaper = (pair: [number, number], shares: [number, number], t: TeeSet) => {
+    const [lo, hi] = [...pair].sort((a, b) => a - b);
+    return halfUp(times11300(lo, t) * shares[0] + times11300(hi, t) * shares[1], 1_130_000);
+  };
+  // Where the match says it played, and the set the Rules then price it off. The round is at home, tees unnamed: the Whites.
+  const VENUES: Array<{ label: string; match: { teeId: string | null; courseId: string | null } | null; set: TeeSet }> = [
+    { label: "the match names the Blues at home", match: { teeId: "blue", courseId: "home" }, set: SET.blue },
+    { label: "the match moves away and names the Silvers", match: { teeId: "silver", courseId: "away" }, set: SET.silver },
+    { label: "the match moves away, no set named: the away course's first set", match: { teeId: null, courseId: "away" }, set: SET.gold },
+    { label: "the match names the round's own Whites", match: { teeId: "white", courseId: "home" }, set: SET.white },
+    { label: "the match names nothing: the round's", match: { teeId: null, courseId: null }, set: SET.white },
+    { label: "no match (a medal's sides): the round's", match: null, set: SET.white },
+  ];
+  const DRAWS: Array<[[number, number], [number, number]]> = [
+    [[7.6, 12.4], [18.5, 23.3]],
+    [[0.0, 3.7], [28.9, 36.0]],
+    [[-2.4, 9.1], [14.8, 15.2]],
+    [[23.3, 18.5], [12.4, 7.6]],
+  ];
+  const SI = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 14, 18, 2, 12, 16, 4, 10, 6];
+  const dealt = (strokes: number) => {
+    const out = SI.map(() => 0);
+    const order = SI.map((s, h) => ({ s, h })).sort((x, y) => x.s - y.s).map((x) => x.h);
+    for (let k = 0; k < strokes; k += 1) out[order[k % SI.length]] += 1;
+    return out;
+  };
+  const playerOf = (side: string, k: number, index: number) => ({ id: `${side}${k}`, handicap: index, teeId: null, gender: null });
+  /** The side figure the app gives, through the chain `teamsForStage` hands the match to. */
+  const priced = (pair: [number, number], side: string, format: string, match: (typeof VENUES)[number]["match"], field: ReturnType<typeof playerOf>[]) => {
+    const hcp = roundCourseHandicaps({
+      tees,
+      players: pair.map((i, k) => playerOf(side, k, i)),
+      field,
+      flightTeeOf: new Map(),
+      match,
+      stage: { courseId: "home", teeId: null },
+      event: { defaultTeeId: null, courseId: "home", teePolicy: "own" },
+      holes: 18,
+    });
+    return sideHandicapFromPartners(
+      pair.map((_, k) => ({ exact: hcp.exact(`${side}${k}`)!, withdrawn: false })),
+      { format, handicapAllowance: 0, allowanceWeights: null },
+    );
+  };
+  let cells = 0;
+  for (const [format, shares] of Object.entries(SHARES)) {
+    for (const venue of VENUES) {
+      for (const [a, b] of DRAWS) {
+        it(`${format}, ${venue.label}: ${a.join(" & ")} v ${b.join(" & ")}`, () => {
+          cells += 1;
+          const field = [...a.map((i, k) => playerOf("a", k, i)), ...b.map((i, k) => playerOf("b", k, i))];
+          const [pa, pb] = [sideOnPaper(a, shares, venue.set), sideOnPaper(b, shares, venue.set)];
+          const [ga, gb] = [priced(a, "a", format, venue.match, field), priced(b, "b", format, venue.match, field)];
+          expect([ga, gb], `each side plays off (${venue.set.name})`).toEqual([pa, pb]);
+          const rows = sideMatchShots({
+            ball: "side",
+            sides: [
+              { playing: ga, members: a.map((_, k) => ({ playerId: `a${k}`, name: `A${k}` })) },
+              { playing: gb, members: b.map((_, k) => ({ playerId: `b${k}`, name: `B${k}` })) },
+            ],
+            strokeIndex: SI,
+          });
+          const low = Math.min(pa, pb);
+          expect(rows.map((r) => r.perHole), "the dots: the higher side receives the difference").toEqual([pa, pa, pb, pb].map((p) => dealt(p - low)));
+        });
+      }
+    }
+  }
+
+  it("CONTROL: off the round's Whites the first draw is a different match (13 strokes, not 11), and rounding first a third (12)", () => {
+    const draw = DRAWS[0];
+    const blue = draw.map((p) => sideOnPaper(p, SHARES.Foursomes, SET.blue));
+    const white = draw.map((p) => sideOnPaper(p, SHARES.Foursomes, SET.white));
+    // Off the Blues: (6.1708 + 11.2681) / 2 = 8.7195 -> 9; (17.7460 + 22.8434) / 2 = 20.2947 -> 20.
+    expect(blue).toEqual([9, 20]);
+    // Off the Whites: 12.3354 -> 12; 25.4540 -> 25.
+    expect(white).toEqual([12, 25]);
+    expect(blue[1] - blue[0]).not.toBe(white[1] - white[0]);
+    // Rounding each partner first off the Blues: (6 + 11) / 2 = 8.5 -> 9, (18 + 23) / 2 = 20.5 -> 21: 12.
+    const whole = (i: number) => halfUp(times11300(i, SET.blue), 11_300);
+    expect(halfUp((whole(18.5) + whole(23.3)) * 50, 100) - halfUp((whole(7.6) + whole(12.4)) * 50, 100)).toBe(12);
+    // Every venue that names another set gives at least one draw a different side figure from the round's.
+    for (const v of VENUES.filter((x) => x.set.id !== "white")) {
+      const differs = DRAWS.some(([a, b]) =>
+        [a, b].some((p) => sideOnPaper(p, SHARES.Foursomes, v.set) !== sideOnPaper(p, SHARES.Foursomes, SET.white)),
+      );
+      expect(differs, v.label).toBe(true);
+    }
+    expect(cells).toBe(Object.keys(SHARES).length * VENUES.length * DRAWS.length);
+  });
+});
