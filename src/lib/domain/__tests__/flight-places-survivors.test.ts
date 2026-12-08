@@ -7,13 +7,14 @@ import { placeLabel, placesByValue, placeTexts } from "../flight-places";
  * `placeLabel` had no test at all (every mutant in it was NoCoverage): it is worked here from English,
  * by a rule the code does not use.
  *
- * Named EQUIVALENT, not tested, all in `placesByValue` and `placeTexts`:
- *  - `previousPlaced` starting `true`, being set `true` on an unplaced row, and the three changes to
- *    `!previousPlaced || previous === null || value !== previous`: `previous` is null exactly when
- *    `previousPlaced` is false (both are set together on every path), so each half of the condition
- *    says what the other says, and a run that cannot tell them apart cannot tell the mutants apart.
+ * Named EQUIVALENT, not tested, in `placeTexts`:
  *  - `p !== null` made true in `placeTexts`'s count: it would add a count for the key null, which no
  *    non-null place ever looks up.
+ *
+ * (Until FD5, 8 Dec 2026, `placesByValue` also carried a `previousPlaced` flag that was set with
+ * `previous` on every path, so its mutants were equivalent too. FD5 removed both the flag and the
+ * reset on an unplaced row: the condition is now `value !== previous` alone. Re-measured in the FD5
+ * pull request.)
  */
 
 describe("placeLabel: a place the way it is read", () => {
@@ -44,11 +45,12 @@ describe("placesByValue and placeTexts, as a results sheet prints them", () => {
   });
 
   it("a row with no position takes none, does not push the next row down, and two of them never share", () => {
-    // Values 5, (none), 5, (none), (none), 4: the two 5s are separated by an unplaced row, which ends the run,
-    // so the second 5 is a new place number: 2nd placed row. Placed rows are counted 1, 2, 3.
+    // Values 5, (none), 5, (none), (none), 4, worked from the Golf Pro's FD5 ruling (8 Dec 2026): a place is
+    // one more than the number of placed rows that did better. Nobody beat either 5, so both are T1, and the
+    // unplaced row between them cannot split the tie; two placed rows beat the 4, so it is 3rd.
     const rows = [5, -1, 5, -1, -1, 4];
     const places = placesByValue(rows, (v) => v, (v) => v >= 0);
-    expect(places).toEqual([1, null, 2, null, null, 3]);
-    expect(placeTexts(places)).toEqual(["1", null, "2", null, null, "3"]);
+    expect(places).toEqual([1, null, 1, null, null, 3]);
+    expect(placeTexts(places)).toEqual(["T1", null, "T1", null, null, "3"]);
   });
 });
