@@ -28,7 +28,7 @@
  */
 
 import { ordinal } from "./figure-working";
-import { cutBlockers, hasAnyStroke } from "./cut-ready";
+import { cutBlockers, hasAnyStroke, playersWithNoCard } from "./cut-ready";
 import { storedMatchIsOver } from "./match";
 
 export type SingleMatchRule =
@@ -184,8 +184,14 @@ export type FeedingRound =
       /** The committee has marked the round finished. */
       closed: boolean;
       kind: "cards";
-      /** The FIELD's cards in it — anybody withdrawn or disqualified left out. */
-      cards: ReadonlyArray<{ status: string; strokes: string }>;
+      /**
+       * The round's FIELD: the confirmed field, or those who made the cut into
+       * it, less anybody out on the week. Withdrawn and disqualified players
+       * are not in it, card or none.
+       */
+      fieldIds: readonly string[];
+      /** The field's cards in it. */
+      cards: ReadonlyArray<{ playerId: string; status: string; strokes: string }>;
     }
   | {
       label: string;
@@ -208,7 +214,12 @@ export type FeedingRound =
  *   - a CARD round has no card that is not yet a result. That is the cut's
  *     question, asked through the cut's own answer (`cutBlockers`), never a
  *     second copy: a card with holes on it waits on approval, a signature or
- *     a ruling; a blank card, or none, is somebody who did not start.
+ *     a ruling.
+ *   - and nobody in its field is UNACCOUNTED FOR (`playersWithNoCard`, the
+ *     cut prompt's `noCard`): at 8 a.m. "no card" means "not out yet", and
+ *     only the committee closing the round turns it into "did not start"
+ *     (Golf Pro follow-up "no card row", 8 Dec 2026, amending case 5). Read
+ *     BESIDE `cutBlockers`, never inside it: a no-show never refuses the cut.
  *   - a MATCH round has every match over (`storedMatchIsOver`), a result in
  *     dispute holding it open.
  *
@@ -220,15 +231,29 @@ export function standingHeldBy(rounds: readonly FeedingRound[], staffApproves: b
     if (round.closed) continue;
     const finish = `The final is drawn from the standings once every ${round.kind === "cards" ? "card" : "match"} in ${round.label} is final, or ${round.label} is marked finished.`;
     if (round.kind === "cards") {
-      if (!round.cards.some((c) => hasAnyStroke(c.strokes))) return `No cards are in yet for ${round.label}. ${finish}`;
       const out = cutBlockers(round.cards, staffApproves);
-      if (out.total === 0) continue;
-      const why = [
-        out.awaitingApproval ? `${out.awaitingApproval} ${out.awaitingApproval === 1 ? "needs" : "need"} your approval` : "",
-        out.notReturned ? `${out.notReturned} ${out.notReturned === 1 ? "hasn't" : "haven't"} been signed by the player` : "",
-        out.disputed ? `${out.disputed} ${out.disputed === 1 ? "is" : "are"} disputed` : "",
-      ].filter(Boolean);
-      return `${out.total} ${out.total === 1 ? "card is" : "cards are"} still out in ${round.label} (${why.join(", ")}). ${finish}`;
+      const missing = playersWithNoCard(round.fieldIds, round.cards).length;
+      if (out.total === 0 && missing === 0) {
+        if (round.cards.some((c) => hasAnyStroke(c.strokes))) continue;
+        return `No cards are in yet for ${round.label}. ${finish}`;
+      }
+      // Cards still out first, then who has no card: the order the ruling sets.
+      const said: string[] = [];
+      if (out.total > 0) {
+        const why = [
+          out.awaitingApproval ? `${out.awaitingApproval} ${out.awaitingApproval === 1 ? "needs" : "need"} your approval` : "",
+          out.notReturned ? `${out.notReturned} ${out.notReturned === 1 ? "hasn't" : "haven't"} been signed by the player` : "",
+          out.disputed ? `${out.disputed} ${out.disputed === 1 ? "is" : "are"} disputed` : "",
+        ].filter(Boolean);
+        said.push(`${out.total} ${out.total === 1 ? "card is" : "cards are"} still out in ${round.label} (${why.join(", ")}).`);
+      }
+      if (missing > 0) {
+        said.push(`${missing} ${missing === 1 ? "player has" : "players have"} no card yet in ${round.label}.`);
+        said.push(`Mark ${round.label} finished when everyone is in.`);
+      } else {
+        said.push(finish);
+      }
+      return said.join(" ");
     }
     if (round.matches.length === 0) return `No matches are drawn yet in ${round.label}. ${finish}`;
     const open = round.matches.filter((m) => !storedMatchIsOver(m));

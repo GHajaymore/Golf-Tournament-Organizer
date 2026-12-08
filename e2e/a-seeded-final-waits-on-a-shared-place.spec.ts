@@ -24,6 +24,10 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, openRound, c
  *                 No match drawn, Create this match grey, the card says how
  *                 many cards are still out and shows "1st v 2nd" only as it
  *                 stands, provisionally; no Match row exists.
+ *   not out yet   (the follow-up "no card row", 8 Dec 2026) the CONTROL's
+ *                 approved cards plus a fourth player with no card: they may
+ *                 simply not be out yet, so the final waits, saying "1 player
+ *                 has no card yet in Round 1", until the round is finished.
  *
  * The first two approve every card, as a committee does before the draw, so
  * each is about the tie alone.
@@ -47,15 +51,18 @@ test.afterAll(async () => {
 const LEVEL = CARD_PARS.map((p) => p + 1);
 const ONE_MORE_ON_THE_LAST = LEVEL.map((s, i) => (i === LEVEL.length - 1 ? s + 1 : s));
 
-/** A medal round with three cards in (approved unless said), and a final set to first against second. */
-async function medalThenFinal(mark: string, thirdCard: number[], status = "approved") {
+/**
+ * A medal round with three cards in (approved unless said), and a final set to
+ * first against second. `notOut` more players are in the field with no card.
+ */
+async function medalThenFinal(mark: string, thirdCard: number[], status = "approved", notOut = 0) {
   const club = await makeClub(mark);
   const { event, stages, players } = await makeEvent(club, "Medal and final", {
     stages: [
       { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" },
       { type: "Single Match Stage", format: "Match Play", scoringBasis: "gross" },
     ],
-    players: 3,
+    players: 3 + notOut,
   });
   const [medal, final] = stages;
   await prisma.player.updateMany({ where: { eventId: event.id }, data: { handicap: 10 } });
@@ -160,6 +167,37 @@ test("cards still out draw no final: the card counts them and shows 1st v 2nd on
     await expect(picker.getByText(`${first.name} v ${second.name}`, { exact: true })).toHaveCount(0);
     await expect(picker.getByRole("button", { name: "Create this match", exact: true })).toBeDisabled();
     expect(await prisma.match.count({ where: { eventId: event.id, stageId: final.id } }), "a final was made with cards out").toBe(0);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("a player not out yet draws no final: the card says who has no card and to mark the round finished", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("notout", testInfo.project.name);
+  try {
+    const { club, event, final, players } = await medalThenFinal(mark, ONE_MORE_ON_THE_LAST, "approved", 1);
+    const [first, second] = players;
+    await signIn(context, baseURL!, club, event.id);
+
+    await gotoStages(page);
+    const card = await openRound(page, final.id);
+    const picker = card.locator(".card", { has: page.getByText("Who plays this match", { exact: true }) });
+    await expect(picker.getByText("First against second in the standings", { exact: true })).toBeVisible();
+
+    const why = picker.getByText(/has no card yet in /);
+    await centre(why);
+    await expect(why, "the round does not say a player has no card yet").toBeVisible();
+    await expect(why).toContainText("1 player has no card yet in");
+    await expect(why).toContainText("finished when everyone is in");
+    await expect(why).toContainText(`As it stands, provisionally: ${first.name} v ${second.name}.`);
+
+    await expect(picker.getByText(`${first.name} v ${second.name}`, { exact: true })).toHaveCount(0);
+    await expect(picker.getByRole("button", { name: "Create this match", exact: true })).toBeDisabled();
+    expect(await prisma.match.count({ where: { eventId: event.id, stageId: final.id } }), "a final was made with a player not out").toBe(0);
   } finally {
     await dropClub(mark);
   }

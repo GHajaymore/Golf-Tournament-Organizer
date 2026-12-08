@@ -4,6 +4,7 @@ import { loadEventState, playingStages, roundRobinStages, settingsOf } from "./t
 import { allowsAutoConfirm } from "../tournament-settings";
 import { matchIsOver, resolveMatch } from "../domain/match";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
+import { cutHasBeenMade } from "../domain/cut-ready";
 import { roundLabel } from "../domain/round-label";
 import {
   parseSingleMatchRule,
@@ -131,11 +132,27 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
           select: { stageId: true, playerId: true, status: true, strokes: true },
         })
       : [];
+    /**
+     * EACH ROUND'S OWN FIELD, for who is unaccounted for in it (Golf Pro
+     * follow-up "no card row", 8 Dec 2026): the confirmed field — or, once
+     * the cut into the round has been made (`cutHasBeenMade`, the one answer),
+     * those who made it, who are the ones holding a card for it — less anybody
+     * out on that week. A player who missed the cut never holds the final.
+     */
+    const played = [...playingStages(state.stages)].sort((a, b) => a.position - b.position);
+    const fieldOf = (s: (typeof feeding)[number], own: ReadonlyArray<{ playerId: string }>): string[] => {
+      const i = played.findIndex((r) => r.id === s.id);
+      const cutInto = cutHasBeenMade(s, i > 0 ? played[i - 1] : undefined);
+      const holders = new Set(own.map((c) => c.playerId));
+      const out = state.outOn(s.id);
+      return [...field].filter((id) => (!cutInto || holders.has(id)) && !out.has(id));
+    };
     const rounds: FeedingRound[] = feeding.map((s) => {
       const label = roundLabel(state.stages, s.id) || "the round before";
       const closed = !!s.closedAt;
+      const own = cards.filter((c) => c.stageId === s.id && field.has(c.playerId));
       return state.isStroke
-        ? { label, closed, kind: "cards", cards: cards.filter((c) => c.stageId === s.id && field.has(c.playerId)) }
+        ? { label, closed, kind: "cards", fieldIds: fieldOf(s, own), cards: own }
         : {
             label,
             closed,
