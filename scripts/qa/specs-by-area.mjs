@@ -507,6 +507,8 @@ export const FULL_ONLY = [
   "e2e/seo.spec.ts",
   "e2e/setup-checklist-outlives-the-field.spec.ts",
   "e2e/shared-costs.spec.ts",
+  // QA gate 1563: a bill split By percent with decimals is listed to the cent, reopens as typed, and a third decimal place is refused in words.
+  "e2e/shared-costs-percent.spec.ts",
   "e2e/side-bet-named-winner.spec.ts",
   "e2e/side-game-renamed.spec.ts",
   "e2e/sides-and-splits.spec.ts",
