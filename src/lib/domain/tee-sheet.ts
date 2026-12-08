@@ -66,6 +66,14 @@ export function parseTeeSheet(json: string): TeeSheet | null {
 }
 
 /**
+ * THE MOST PLAYERS A GROUP TAKES: four. A group in stroke play goes out as a
+ * two-, three- or four-ball (the draw's own sizes, 2 to 4); nobody puts a fifth
+ * player into a group on the morning, and a sheet with five in one is refused at
+ * save and publish. A group drawn as a twosome still has room for two.
+ */
+export const GROUP_MOST = 4;
+
+/**
  * Whether a sheet can be published against a field.
  *
  * The checks are the ones that make a sheet wrong on the day: a player drawn
@@ -299,13 +307,6 @@ export function driftSentence(drift: TeeSheetDrift, cutOut: ReadonlySet<string> 
 
 /* ------------------------------------------------- day-of changes (PR B) */
 
-/**
- * THE MOST PLAYERS A GROUP TAKES: four. A group in stroke play goes out as a
- * two-, three- or four-ball (the draw's own sizes, 2 to 4); nobody puts a fifth
- * player into a group on the morning. A group drawn as a twosome still has room
- * for two.
- */
-export const GROUP_MOST = 4;
 
 /** A group a player could be put in, with how many of the field are in it now. */
 export interface GroupWithRoom {
