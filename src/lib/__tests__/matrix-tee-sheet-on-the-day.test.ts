@@ -25,8 +25,7 @@ import { clubWallClock } from "../domain/club-clock";
  * Rule 5.3a: a player has started their round when they make a stroke to begin
  * it; a group whose starting time has come has teed off.
  *
- * Probe, reported not ruled: `validateTeeSheet` does not refuse a group of five
- * (see the last describe). Golf Pro rules whether that is the committee's call.
+ * Ruled (Golf Pro, 8 Dec): `validateTeeSheet` refuses a group of five (see (g)).
  */
 
 const ZONE = "Pacific/Auckland"; // NZDT, UTC+13 in December
@@ -258,13 +257,25 @@ describe("(f) the view drops a withdrawn name and never rewrites the stored shee
   });
 });
 
-describe("(g) probe, reported not ruled: a group of five", () => {
-  it("publishing a five-ball raises no problem, while the day-of door holds a group to four", () => {
-    const five = sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d", "e"])]);
-    // what the app does today: nothing is said about the size at publish
-    expect(validateTeeSheet(five, new Set(["a", "b", "c", "d", "e"]))).toEqual([]);
-    // and the day-of door refuses a fifth: full at four
-    const r = placeInGroup(sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d"])]), "e", 0, new Set(["a", "b", "c", "d", "e"]));
+describe("(g) ruled (Golf Pro ruling 2, 8 Dec): a group of five is refused at publish", () => {
+  const all = new Set(["a", "b", "c", "d", "e", "f"]);
+  it("publishing a five-ball is refused, naming the group, the count and the way out", () => {
+    const five = sheet([g("Group 3", "8:00 AM", ["a", "b", "c", "d", "e"])]);
+    expect(validateTeeSheet(five, all)).toEqual([
+      "Group 3 has 5 players. A group goes out as two, three or four. Move one to another group.",
+    ]);
+  });
+  it("groups of two, three and four are accepted (control)", () => {
+    const ok = sheet([g("Group 1", "8:00 AM", ["a", "b"]), g("Group 2", "8:10 AM", ["c", "d", "e"])]);
+    expect(validateTeeSheet(ok, all)).toEqual([]);
+    expect(validateTeeSheet(sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d"])]), all)).toEqual([]);
+  });
+  it("five ids of which one is not in the field: the existing refusal only, no double message", () => {
+    const s = sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d", "zz"])]);
+    expect(validateTeeSheet(s, all)).toEqual(["Group 1 includes a player who isn't in the confirmed field."]);
+  });
+  it("publish and the day-of door agree: the same count refuses a fifth", () => {
+    const r = placeInGroup(sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d"])]), "e", 0, all);
     expect(r.ok).toBe(false);
   });
 });

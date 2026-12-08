@@ -77,6 +77,13 @@ export function validateTeeSheet(sheet: TeeSheet, confirmedIds: Set<string>): st
   const seen = new Map<string, string>();
   for (const g of sheet.groups) {
     if (g.playerIds.length === 0) problems.push(`${g.name || "A group"} has nobody in it.`);
+    // The same count `placeInGroup` and the moves use: players in the field. A stranger is refused below, once.
+    const inField = g.playerIds.filter((id) => confirmedIds.has(id)).length;
+    if (inField > GROUP_MOST) {
+      problems.push(
+        `${g.name || "A group"} has ${inField} players. A group goes out as two, three or four. Move ${inField - GROUP_MOST === 1 ? "one" : `${inField - GROUP_MOST}`} to another group.`,
+      );
+    }
     for (const id of g.playerIds) {
       if (!confirmedIds.has(id)) {
         problems.push(`${g.name || "A group"} includes a player who isn't in the confirmed field.`);
