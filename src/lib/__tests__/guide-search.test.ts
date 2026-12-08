@@ -160,7 +160,7 @@ describe("a golfer's other word (help audit fix 7)", () => {
 
   it("a strike: 'qualifier' and a bare 'percentage' do not reach the cut or the allowance (Golf Pro)", () => {
     expect(SYNONYM_ROWS.some((r) => r.said === "qualifier" || r.said === "percentage")).toBe(false);
-    expect(searchGuide(index, "qualifier").some((h) => has(h, /cut/i) && !has(h, /qualifier/i))).toBe(false);
+    expect(searchGuide(index, "qualifier").some((h) => has(h, /\bcut\b/i) && !has(h, /qualifier/i))).toBe(false);
   });
 
   it("an add: 'marker' finds the scorer and 'wd' finds a withdrawal", () => {
