@@ -204,9 +204,10 @@ describe("the board", () => {
     parThru: 72, parKnown: true, ...over,
   });
   const four = new Array(18).fill(4);
-  // A birdie on the 17th: the last 9 is 35 against 36, which is the first step
-  // of the ladder, so it is decided there (Committee Procedures 5A).
-  const cardA = { playerId: "a", total: 0, holes: [...four.slice(0, 15), 4, 3, 4] };
+  // A bogey on the 1st and a birdie on the 17th: level with B on the round
+  // (72), and the last 9 is 35 against 36, the first step inside the round,
+  // so it is decided there (Committee Procedures 5A).
+  const cardA = { playerId: "a", total: 0, holes: [5, ...four.slice(1, 15), 4, 3, 4] };
   const cardB = { playerId: "b", total: 0, holes: [...four.slice(0, 15), 4, 4, 4] };
   const cardC = { playerId: "c", total: 0, holes: [...four.slice(0, 15), 4, 4, 4] };
   // A and B level on −2; the countback decides it on the last 9. B and C level

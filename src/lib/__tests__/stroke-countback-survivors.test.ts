@@ -83,10 +83,11 @@ describe("a countback needs every hole it reads (J49)", () => {
     }
   });
 
-  it("reads a card of exactly the holes a step needs: six holes returned is enough for the last six", () => {
-    // a nine-hole competition counts back the last six, then three, then the last hole
-    const ahead = card("zz-a", [4, 4, 4, 4, 4, 4]);
-    const behind = card("zz-b", [4, 4, 4, 4, 4, 5]);
+  it("reads a card of exactly the holes a step needs: nine holes returned is enough for a nine-hole round", () => {
+    // a nine-hole competition counts back the round (all nine), then the last six, three and the last hole;
+    // both cards are exactly nine holes long and level on 36, so the last six decides it (24 to 25)
+    const ahead = card("zz-a", [4, 4, 4, 4, 4, 4, 4, 4, 4]);
+    const behind = card("zz-b", [3, 4, 4, 4, 4, 4, 4, 4, 5]);
     const r = countbackBetween(ahead, behind, 9);
     expect(r.incomplete).toBe(false);
     expect(r.decidedBy).toEqual({ holes: 6, a: 24, b: 25 });
