@@ -21,6 +21,9 @@
  * Merging needs the server to say what it had, and that is a later change.
  */
 
+import { matchIsOverAfter } from "./match";
+import type { HoleResult } from "./types";
+
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
 
@@ -743,9 +746,10 @@ export function unanchoredMatchSave(storedStatus: string, stored: string, sent: 
  * counts as the server's: it is the one loss this accepts, against a stale copy
  * wiping out a committee's correction.
  *
- * `settled` (8 Dec 2026): the club's copy is SIGNED OFF or CONCEDED (`matchIsSettledAtClub`). Then nothing kept on
- * a phone may change it by itself, even holes the club does not have: a send would reopen the result and, outside a
- * cup, clear the concession, with nobody pressing anything. It is "conflict" — the club's copy stays, and it is said.
+ * `settled` (8 Dec 2026): the club's copy is anything but an OPEN or IN-PLAY match (`matchIsSettledAtClub`). Then
+ * nothing kept on a phone may change it by itself, even holes the club does not have: a send would put the result
+ * back to pending, wipe its signatures and, outside a cup, clear the concession, with nobody pressing anything. It
+ * is "conflict" — the club's copy stays, and it is said (`RECOVERED_MATCH_SETTLED`).
  */
 export function recoveredMatchCard(
   recovered: ReadonlyArray<string | null>,
@@ -766,10 +770,38 @@ export function recoveredMatchCard(
   return wouldChangeServer || settled ? "conflict" : "send";
 }
 
-/** A match whose result the club has signed off (by a person or after 24 hours), or that a side conceded. */
-export function matchIsSettledAtClub(status: string, forfeitedBy: string | null | undefined): boolean {
-  return status === "confirmed" || status === "auto-confirmed" || !!forfeitedBy;
+/**
+ * WHETHER THE CLUB'S COPY OF A MATCH IS PAST A PHONE'S REACH (QA gates #1554, 7–8 Dec 2026): anything but an OPEN or
+ * IN-PLAY match. A kept card is sent by itself only into a match still being played — "pending", no side conceded,
+ * and not yet decided on the club's card. Everything else is a state somebody PUT it in, and `saveMatchHoles` undoes
+ * every one of them on any write (pending again, signatures wiped, a concession cleared outside a cup):
+ *
+ *   confirmed / auto-confirmed   signed off, by a person or after 24 hours
+ *   disputed                     a side has said the result is wrong: the committee resolves that, not a phone
+ *   conceded                     `forfeitedBy` names a side
+ *   finished                     the club's card is decided (`matchIsOverAfter`, a closeout counts) and waits on approval
+ *   any other status             a state this rule was never told about — held, never overwritten
+ *
+ * Asked as an ALLOW-list ("pending" and not conceded and not over), so a status added later is held until somebody
+ * decides otherwise. The first cut listed the settled states instead and left "disputed" out: a kept card that only
+ * added holes was sent over a dispute and the dispute disappeared with nobody pressing anything.
+ *
+ * `holes` is the club's card as the screen drew it; `holeCount` the round's length.
+ */
+export function matchIsSettledAtClub(
+  status: string,
+  forfeitedBy: string | null | undefined,
+  holes: ReadonlyArray<HoleResult | null>,
+  holeCount: number,
+): boolean {
+  if (status !== "pending") return true;
+  if (forfeitedBy) return true;
+  return matchIsOverAfter(holes, holeCount);
 }
+
+/** What Score entry says when a kept card was not sent because the club's copy is settled (`matchIsSettledAtClub`). */
+export const RECOVERED_MATCH_SETTLED =
+  "The club already has this match finished, conceded, signed off or disputed, so the holes kept on this phone were not sent. The card shows the club’s copy — tap again anything that should change.";
 
 /**
  * THE CARDS A MATCH SAVE MAY HAVE LEFT ON THE SERVER WITHOUT AN ANSWER (`unknownHoles` on the staff match card), with

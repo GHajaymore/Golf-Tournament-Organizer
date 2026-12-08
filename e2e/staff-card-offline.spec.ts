@@ -2,6 +2,8 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { seedScoreEntryDay, dropScoreEntryDay, ScoreEntryPage, type ScoreEntryDay } from "./console/scoreEntry";
 import { CARD_PARS, dropClub, makeClub, makeEvent, prisma, signIn, type Club } from "./rounds-fixture";
+import { distinctLabels } from "../src/lib/format";
+import { RECOVERED_MATCH_SETTLED } from "../src/lib/domain/pending-card";
 
 /**
  * THE STAFF SCORE CARD WITH NO SIGNAL (8 Dec 2026).
@@ -26,6 +28,10 @@ import { CARD_PARS, dropClub, makeClub, makeEvent, prisma, signIn, type Club } f
  *             returns: every hole reaches the row, and only then does the line say "Saved."
  *   reload    the signal is cut, a hole tapped, the page CLOSED. A new page, with signal, finds the kept hole, which only adds to
  *             what the club holds, so it is sent by itself (the rule the player's match card follows) and is in the row
+ *   conceded  the signal is cut, a hole tapped, the page CLOSED. Meanwhile the committee, on its own device, records that
+ *             the other side concedes. The secretary opens the match again: the kept hole is NOT sent (it would clear the
+ *             concession with nobody pressing anything), the card says so, the concession stands and the phone lets go
+ *             of its copy (QA gates #1554: only an open or in-play match takes a kept card by itself)
  *
  * Its own throwaway club (zz-marked, invented names, `@example.invalid`), a gross singles match with no hole played.
  */
@@ -163,7 +169,7 @@ test.describe("Score entry: the staff card with no signal", () => {
 });
 
 const MATCH_MARK = "zz-staff-match-offline";
-let duel: { club: Club; eventId: string; stageId: string; matchId: string; aName: string };
+let duel: { club: Club; eventId: string; stageId: string; matchId: string; aName: string; bId: string; bLabel: string };
 
 test.describe("Score entry: the staff match card with no signal", () => {
   test.use({ serviceWorkers: "block" });
@@ -192,7 +198,9 @@ test.describe("Score entry: the staff match card with no signal", () => {
         holes: JSON.stringify(new Array(made.stages[0].holes).fill(null)),
       },
     });
-    duel = { club, eventId: made.event.id, stageId: made.stages[0].id, matchId: match.id, aName: a.name };
+    // The B side as the card labels it ("‹name› concedes", "Conceded by ‹name›."): the screen's own rule, read from the fixture's names.
+    const [, bLabel] = distinctLabels([a.name, b.name]);
+    duel = { club, eventId: made.event.id, stageId: made.stages[0].id, matchId: match.id, aName: a.name, bId: b.id, bLabel };
   });
   test.afterAll(async () => {
     await dropClub(MATCH_MARK);
@@ -202,9 +210,13 @@ test.describe("Score entry: the staff match card with no signal", () => {
   /** The match's holes as the row holds them. */
   const matchRow = async () =>
     JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: duel.matchId }, select: { holes: true } })).holes) as (string | null)[];
+  /** A match nobody has played or settled: no holes, nobody conceded, pending. */
   const clearRow = async () => {
     const holes = (await matchRow()).length;
-    await prisma.match.update({ where: { id: duel.matchId }, data: { holes: JSON.stringify(new Array(holes).fill(null)) } });
+    await prisma.match.update({
+      where: { id: duel.matchId },
+      data: { holes: JSON.stringify(new Array(holes).fill(null)), forfeitedBy: "", scoreStatus: "pending", scoredAt: null, confirmedById: null, confirmedBy: "" },
+    });
   };
   const keptOn = async (page: Page) =>
     JSON.parse((await page.evaluate((k) => window.localStorage.getItem(k), matchKey())) ?? "null") as (string | null)[] | null;
@@ -291,6 +303,62 @@ test.describe("Score entry: the staff match card with no signal", () => {
       expect(errors).toEqual([]);
     } finally {
       await context.close();
+    }
+  });
+
+  test("a hole kept on the phone is not sent over a concession the committee recorded meanwhile, and the card says so", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    await clearRow();
+    // Two devices: the secretary's phone on the course, and the committee's at the desk. Each its own context, so the
+    // phone's signal and its kept card are its own.
+    const phone = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    const desk = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    try {
+      await signIn(phone, baseURL!, duel.club, duel.eventId);
+      await signIn(desk, baseURL!, duel.club, duel.eventId);
+
+      // The secretary taps hole 1 with no signal, and the tab is lost with it unsent.
+      const first = await phone.newPage();
+      const { toA } = await openMatchCard(first);
+      await phone.setOffline(true);
+      await first.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await toA(1).click();
+      await expect(statusLine(first)).toContainText("kept on this phone", { timeout: 20_000 });
+      expect((await keptOn(first))?.[0], "the phone does not hold the tap").toBe("A");
+      await first.close();
+      expect((await matchRow())[0], "the row has a hole the phone never sent").toBeNull();
+
+      // Meanwhile the committee, at the desk with signal, records that the B side concedes — as a person does it.
+      const committee = await desk.newPage();
+      await openMatchCard(committee);
+      await committee.getByRole("button", { name: `${duel.bLabel} concedes` }).click();
+      await committee.getByRole("button", { name: "Record it" }).click();
+      await expect(committee.getByText(`Conceded by ${duel.bLabel}.`), "the desk's concession was not taken").toBeVisible({ timeout: 20_000 });
+      await expect
+        .poll(async () => (await prisma.match.findUniqueOrThrow({ where: { id: duel.matchId }, select: { forfeitedBy: true } })).forfeitedBy, { timeout: 20_000 })
+        .toBe(duel.bId);
+
+      // The secretary opens the match again, with signal.
+      await phone.setOffline(false);
+      const second = await phone.newPage();
+      const errors: string[] = [];
+      watchPageErrors(second, errors);
+      await openMatchCard(second);
+
+      // Said under the score, where the secretary looks: the club has this match settled, the kept hole was not sent.
+      await expect(statusLine(second)).toContainText(RECOVERED_MATCH_SETTLED, { timeout: 20_000 });
+      await expect(second.getByText(`Conceded by ${duel.bLabel}.`), "the card no longer shows the concession").toBeVisible();
+      // The phone let go of its copy, so it is not offered again.
+      await expect.poll(async () => keptOn(second), { message: "the phone still holds the copy it did not send" }).toBeNull();
+      // And the club's row is as the committee left it: the concession stands, and no hole was written by itself.
+      const after = await prisma.match.findUniqueOrThrow({ where: { id: duel.matchId }, select: { holes: true, forfeitedBy: true, scoreStatus: true } });
+      expect(after.forfeitedBy, "the concession was cleared with nobody pressing anything").toBe(duel.bId);
+      expect((JSON.parse(after.holes) as (string | null)[])[0], "the kept hole was sent over the concession").toBeNull();
+      expect(errors).toEqual([]);
+    } finally {
+      await phone.close();
+      await desk.close();
+      await clearRow();
     }
   });
 });

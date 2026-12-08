@@ -63,6 +63,7 @@ import {
   recordUnknownCard,
   recoveredMatchCard,
   refusalWords,
+  RECOVERED_MATCH_SETTLED,
   RECOVERED_MATCH_SUPERSEDED,
   type SendOutcome,
   type SyncStatus,
@@ -759,8 +760,9 @@ export function ScoreEntryClient({
       const count = m.holes.length || 18;
       const drawn = Array.from({ length: count }, (_, i) => m.holes[i] ?? null);
       const card = Array.from({ length: count }, (_, i) => (rec as HoleResult[])[i] ?? null);
-      // Over a result the club has signed off or a concession, a kept card is never sent by itself: it would undo them.
-      const settledAtClub = matchIsSettledAtClub(statusById[m.id] ?? m.status, m.forfeitedBy);
+      // Only into an open or in-play match is a kept card sent by itself: over a finished, conceded, signed-off or
+      // disputed one it would undo what somebody did there (`matchIsSettledAtClub`).
+      const settledAtClub = matchIsSettledAtClub(statusById[m.id] ?? m.status, m.forfeitedBy, drawn, count);
       const fate = recoveredMatchCard(card, drawn, count, settledAtClub);
       queues.current[key]?.clearRecovered();
       if (fate === "send") {
@@ -769,7 +771,7 @@ export function ScoreEntryClient({
         setStatusById((prev) => ({ ...prev, [m.id]: "pending" }));
         handOver(key, card);
       } else if (fate === "conflict") {
-        setRefusals((prev) => ({ ...prev, [key]: RECOVERED_MATCH_SUPERSEDED }));
+        setRefusals((prev) => ({ ...prev, [key]: settledAtClub ? RECOVERED_MATCH_SETTLED : RECOVERED_MATCH_SUPERSEDED }));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

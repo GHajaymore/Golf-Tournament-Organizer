@@ -15,6 +15,8 @@ import {
   keptCardChanged,
   keptCardsLine,
   matchIsSettledAtClub,
+  RECOVERED_MATCH_SETTLED,
+  RECOVERED_MATCH_SUPERSEDED,
   recordUnknownCard,
   noSignal,
   SYNC_WORDS,
@@ -989,11 +991,54 @@ describe("a kept match card over a result the club has signed off or conceded (Q
     expect(recoveredMatchCard(drawn, drawn, 4, true)).toBe("drop");
   });
 
-  it("signed off by a person or after 24 hours, or conceded, is settled; pending and disputed are not", () => {
-    expect(matchIsSettledAtClub("confirmed", "")).toBe(true);
-    expect(matchIsSettledAtClub("auto-confirmed", "")).toBe(true);
-    expect(matchIsSettledAtClub("pending", "player-1")).toBe(true);
-    expect(matchIsSettledAtClub("pending", "")).toBe(false);
-    expect(matchIsSettledAtClub("disputed", null)).toBe(false);
+  /**
+   * EVERY STATE A MATCH CAN BE IN, and only two of them take a kept card by itself (QA gate #1554-2, 7 Dec 2026).
+   * Worked from what each state MEANS, not from the function: a match still being played (nothing yet, or holes in
+   * and the match alive) may take holes a phone kept; any state a person put it in — signed off, disputed, conceded
+   * — or a card already decided is the club's, and a phone may not undo it with nobody pressing anything.
+   */
+  const N = 9;
+  const pad = (...first: Array<"A" | "B" | "H">) => Array.from({ length: N }, (_, i) => first[i] ?? null);
+  const open = pad();
+  const inPlay = pad("A", "B", "H");
+  // Four holes won and two halved: 4 up with 3 to play after six holes, so won 4&3 and decided.
+  const closedOut = pad("A", "A", "A", "A", "H", "H");
+  const allPlayed = pad("A", "B", "A", "B", "A", "B", "A", "B", "H");
+
+  it.each([
+    ["open: pending, no holes, nobody conceded", "pending", "", open],
+    ["in play: pending, holes in, the match alive", "pending", "", inPlay],
+    ["in play, with a null concession", "pending", null, inPlay],
+  ] as const)("%s — NOT settled: a kept card may add holes by itself", (_label, status, forfeitedBy, holes) => {
+    expect(matchIsSettledAtClub(status, forfeitedBy, holes, N)).toBe(false);
+  });
+
+  it.each([
+    ["signed off by a person", "confirmed", "", inPlay],
+    ["signed off after 24 hours", "auto-confirmed", "", allPlayed],
+    ["DISPUTED, mid-round", "disputed", "", inPlay],
+    ["disputed, before a hole is in", "disputed", null, open],
+    ["conceded, no holes", "pending", "player-1", open],
+    ["conceded mid-round", "pending", "player-1", inPlay],
+    ["finished by a closeout, awaiting approval", "pending", "", closedOut],
+    ["finished on the last hole, awaiting approval", "pending", "", allPlayed],
+    ["a status this rule was never told about", "abandoned", "", inPlay],
+    ["an empty status", "", "", open],
+  ] as const)("%s — settled: never overwritten by an automatic resend", (_label, status, forfeitedBy, holes) => {
+    expect(matchIsSettledAtClub(status, forfeitedBy, holes, N)).toBe(true);
+  });
+
+  it("over a DISPUTE, a kept card that only adds holes is held and the dispute stays (the gate's case)", () => {
+    const drawnDisputed = pad("A", "B");
+    const keptMore = pad("A", "B", "A");
+    // CONTROL: the same card into the same holes while the match is pending is sent.
+    expect(recoveredMatchCard(keptMore, drawnDisputed, N, matchIsSettledAtClub("pending", "", drawnDisputed, N))).toBe("send");
+    expect(recoveredMatchCard(keptMore, drawnDisputed, N, matchIsSettledAtClub("disputed", "", drawnDisputed, N))).toBe("conflict");
+  });
+
+  it("the note for a held card says the club's copy is settled, in words a secretary reads", () => {
+    expect(RECOVERED_MATCH_SETTLED).toMatch(/not sent/);
+    expect(RECOVERED_MATCH_SETTLED).toMatch(/disputed/);
+    expect(RECOVERED_MATCH_SETTLED).not.toBe(RECOVERED_MATCH_SUPERSEDED);
   });
 });

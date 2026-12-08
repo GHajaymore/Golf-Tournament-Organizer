@@ -100,9 +100,12 @@ describe("every screen that writes a card keeps it on the phone first", () => {
     // Retries of one card must not push a card the server may hold off the list (`recordUnknownCard`).
     expect(src).toMatch(/unknownHoles\.current\[id\] = recordUnknownCard\(/);
     expect(src, "a list that keeps every retry").not.toMatch(/\[\.\.\.unknown, \{ seq, card \}\]/);
-    // A kept card found after a reload is judged with the club's sign-off and concession in view.
-    expect(src).toMatch(/matchIsSettledAtClub\(statusById\[m\.id\] \?\? m\.status, m\.forfeitedBy\)/);
+    // A kept card found after a reload is judged with the club's status, concession and card in view, and is sent
+    // by itself only into an open or in-play match.
+    expect(src).toMatch(/matchIsSettledAtClub\(statusById\[m\.id\] \?\? m\.status, m\.forfeitedBy, drawn, count\)/);
     expect(src).toMatch(/recoveredMatchCard\(card, drawn, count, settledAtClub\)/);
+    // And the note it leaves says the club's copy is settled, not that somebody changed it elsewhere.
+    expect(src).toMatch(/settledAtClub \? RECOVERED_MATCH_SETTLED : RECOVERED_MATCH_SUPERSEDED/);
   });
 
   it("every exception says why, and still writes a card", () => {
