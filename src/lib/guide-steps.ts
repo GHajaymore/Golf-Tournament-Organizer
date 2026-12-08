@@ -705,7 +705,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           "**You name the winner**: closest to the pin, long drive, straightest drive and the like — [[Start this game]], pick entrants, then the winner (a tie splits the pot).",
           "A closest to the pin, long drive or straightest drive is shown on the public leaderboard, the event page and the clubhouse screen under **Contests** — its winner once you name one, never the stake. If somebody sponsors it, [[Add a sponsor]] on its card: their name, and their website if they have one (https only). The board says **Sponsored by** beside the contest and thanks every sponsor at the foot. The printed standings on Reports carry the same list. Poker and other side games stay off all of them.",
           "**Side games** (Afterwards → Side games): a pot for one group only, separate from the field's money.",
-          "A group's side game keeps its players if you redraw the tee sheet: nobody else is entered, and anyone new to the group is in only once ticked in. A player who does not play owes nothing unless you recorded their stake as paid.",
+          "A group's side game keeps its players if you redraw the tee sheet or replace a player: nobody else is entered, and anyone new to the group, a substitute included, is in only once ticked in. Only those players, or you, can change or remove the game. A player who does not play owes nothing unless you recorded their stake as paid.",
         ],
       },
       { kind: "h", text: "When money shows" },
