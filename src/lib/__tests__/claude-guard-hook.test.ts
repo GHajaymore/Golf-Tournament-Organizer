@@ -683,3 +683,38 @@ describe("no branch switch in the main checkout (5 Dec: a subagent left the shar
     },
   );
 });
+
+describe("a wait has a deadline (agent standard p: 5-6 Dec, 15 loops ran 2 to 12 hours on dead test runs)", () => {
+  it.each([
+    'until grep -q "Test Files" .qa/x.txt; do sleep 5; done; cat .qa/x.txt',
+    "while ! grep -q done .qa/x.txt; do sleep 10; done",
+    "until [ -f .qa/x.txt ]\ndo\n  sleep 5\ndone",
+    "bash -c 'until grep -q ok .qa/x.txt; do sleep 5; done'",
+    "git push -u origin claude/x && until grep -q ok .qa/x.txt; do sleep 5; done",
+  ])("refuses a loop with no deadline: %s", (command) => {
+    const r = run(command);
+    expect(r.code, command).toBe(2);
+    expect(r.stderr).toContain("standard (p)");
+    expect(r.stderr).toContain("STANDARDS.md");
+    expect(r.stderr).toContain("TIMEOUT:");
+  });
+
+  it.each([
+    'for i in $(seq 1 90); do grep -q "Test Files" .qa/x.txt && break; sleep 120; done',
+    "timeout 3600 bash -c 'until grep -q \"Test Files\" .qa/x.txt; do sleep 5; done'",
+    'i=0; until grep -q ok .qa/x.txt; do i=$((i+1)); [ $i -ge 60 ] && { echo "TIMEOUT: x after 5m"; exit 1; }; sleep 5; done',
+    "i=0; while [ $i -lt 60 ]; do grep -q ok .qa/x.txt && break; i=$((i+1)); sleep 5; done",
+    'until grep -q ok .qa/x.txt || [ $SECONDS -gt 300 ]; do sleep 5; done',
+    // quoted or heredoc text is text, never a command
+    'git commit --dry-run -m "no: until grep -q x f; do sleep 5; done"',
+    "echo 'until grep -q x f; do sleep 5; done'",
+    "cat <<'EOF' > /dev/null\nuntil grep -q x f; do sleep 5; done\nEOF",
+    // a loop that does not sleep is not a wait
+    "while read line; do echo \"$line\"; done < .qa/x.txt",
+    "cat .qa/x.txt | while read line; do echo $line; done",
+  ])("lets through: %s", (command) => {
+    const r = run(command);
+    expect(r.stderr, command).toBe("");
+    expect(r.code).toBe(0);
+  });
+});

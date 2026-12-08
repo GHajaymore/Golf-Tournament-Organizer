@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { importCsvMembers, type MemberImportResult } from "@/app/actions/roster";
 import { csvSizeRefusal } from "@/lib/csv";
 import { ImportSummary } from "./RosterClient";

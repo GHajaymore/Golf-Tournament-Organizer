@@ -59,6 +59,7 @@ import { PlayerLinkPanel } from "./PlayerLinkPanel";
 import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
 import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/typed-limits";
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
+import Link from "@/components/RoomLink";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
 export type FieldDoors = Record<FieldChange, string | null>;
@@ -1175,7 +1176,7 @@ export function RegistrationClient({
         {noFormatYet && (
           <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 14 }}>
             No format yet — players see &ldquo;Format to be confirmed&rdquo;. Choose it on{" "}
-            <a href="/stages" style={{ color: "var(--color-accent-200)" }}>Rounds &amp; formats</a> when you know the numbers.
+            <Link href="/stages" style={{ color: "var(--color-accent-200)" }}>Rounds &amp; formats</Link> when you know the numbers.
           </p>
         )}
       </div>

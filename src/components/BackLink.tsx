@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "./Icon";
 

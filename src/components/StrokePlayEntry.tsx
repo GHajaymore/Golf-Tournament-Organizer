@@ -1,5 +1,5 @@
 "use client";
-import { indexLabel } from "@/lib/domain/handicap-label";
+import { roundFigureLabel } from "@/lib/domain/handicap-label";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CardPhotoReader } from "@/components/CardPhotoReader";
@@ -17,6 +17,8 @@ import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
 import { isCardLocked } from "@/lib/domain/card-approval";
 import { visibleSaveNote, lockedSaveNote, type SavedNote } from "@/lib/domain/save-note";
 import { saveScorecard, saveScorecards } from "@/app/actions/tournament";
+import { CardConflict } from "@/components/CardConflict";
+import { adoptStored } from "@/lib/domain/card-write";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { useSaveBeforeLeaving } from "./useSaveBeforeLeaving";
@@ -79,6 +81,7 @@ export function StrokePlayEntry({
   cardStatus = {},
   teeGroups = [],
   shotsByPlayer = {},
+  playsOff = {},
   cardScanAvailable = true,
   photoFolded = false,
   brand,
@@ -89,7 +92,15 @@ export function StrokePlayEntry({
   firstHole = 1,
   casual = false,
   meId,
+  readOnlyBecause = "",
 }: {
+  /**
+   * THE TOURNAMENT IS COMPLETED (WA-7): the sentence that says why the card cannot be changed, "" while it can. Everything
+   * under the player picker is drawn in a disabled fieldset, so the picker still lets a reader look at every card.
+   */
+  readOnlyBecause?: string;
+  /** What each player plays off in THIS round, whole (the round's frozen figure); absent where a side shares one ball. */
+  playsOff?: Record<string, number>;
   /**
    * A CASUAL ROUND'S CARD (Ajay, 2026-10-06: "just one screen including score
    * entry for the foursome"). Hole by hole for everybody on it, the mic beside
@@ -199,6 +210,31 @@ export function StrokePlayEntry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerId]);
 
+  /**
+   * THE CARD AS THE SERVER LAST HELD IT, per player (6 Dec 2026).
+   *
+   * Every save names it, so the server writes only what this screen changed and
+   * only where the stored hole is still the one read here — a hole a phone saved
+   * in between survives (`writeWhatChanged`). Moves on with each answer: after a
+   * save to what the server now holds, after a choice to the card chosen.
+   */
+  const readRef = useRef<Record<string, (number | null)[]>>(
+    Object.fromEntries(players.map((p) => [p.id, Array.from({ length: holes }, (_, i) => cardsByPlayer[p.id]?.[i] ?? null)])),
+  );
+  /** A refused save: whose card, and what the server holds now. Nothing was written. */
+  const [conflict, setConflict] = useState<{ id: string; theirs: (number | null)[] } | null>(null);
+  /** The server answered a save: the card it holds is what this screen read, and holes not touched since appear. */
+  const heardStored = (id: string, sent: (number | null)[], stored: (number | null)[] | undefined) => {
+    if (!stored) return sent;
+    readRef.current[id] = stored;
+    setCards((prev) => {
+      const next = adoptStored(prev[id] ?? [], sent, stored);
+      // Nothing new to show: the same state, so nothing redraws and "Saved." stays true.
+      return JSON.stringify(next) === JSON.stringify(prev[id] ?? []) ? prev : { ...prev, [id]: next };
+    });
+    return adoptStored(sent, sent, stored);
+  };
+
   const [listening, setListening] = useState(false);
   const [listenHint, setListenHint] = useState("Tap the mic and read scores in order, e.g. “four, par, birdie, six”.");
   const recognitionRef = useRef<Dictation | null>(null);
@@ -302,6 +338,7 @@ export function StrokePlayEntry({
    * allowed to be partial — one player in a fourball entering their own round
    * is a normal thing to do, not an incomplete version of a group entry.
    */
+  const storedCards = useRef<Record<string, (number | null)[]>>({ ...cardsByPlayer });
   const save = () =>
     startTransition(async () => {
       const targets = (view === "hole" ? cardPlayers.map((p) => p.id) : [playerId]).filter((id) =>
@@ -330,10 +367,27 @@ export function StrokePlayEntry({
        * failure, which has no useful message of its own.
        */
       const failed: Array<{ id: string; why: string }> = [];
+      // The cards as they stand once the server's answers are in: the note is true of THESE.
+      const after: Record<string, (number | null)[]> = { ...cards };
       for (const id of targets.filter((id) => !locked.includes(id))) {
         try {
-          await saveScorecard(stageId, id, cards[id] ?? new Array(holes).fill(null));
+          const sent = cards[id] ?? new Array(holes).fill(null);
+          const res = await saveScorecard(stageId, id, sent, undefined, readRef.current[id] ?? new Array(holes).fill(null));
+          if (res.ok) {
+            after[id] = heardStored(id, sent, res.stored);
+            // What the record holds now: where a later Locked refusal puts this card back to.
+            storedCards.current[id] = res.stored ?? sent;
+          } else {
+            // Said where the press was: both cards go in front of the person.
+            setConflict({ id, theirs: res.conflict.strokes });
+            failed.push({ id, why: res.conflict.words ?? "This card was changed elsewhere." });
+          }
         } catch (err) {
+          // A REFUSED CARD GOES BACK TO WHAT THE RECORD HOLDS (WA-7): the typed strokes must not stay on screen under a refusal.
+          // Only a LOCK refusal: a stroke the boundary refuses keeps what was typed, so it can be fixed.
+          if (err instanceof Error && err.message.startsWith("Locked because")) {
+            setCards((prev) => ({ ...prev, [id]: storedCards.current[id] ?? new Array(holes).fill(null) }));
+          }
           failed.push({
             id,
             why: err instanceof Error && err.message ? err.message : "It didn't save — try again.",
@@ -349,10 +403,10 @@ export function StrokePlayEntry({
                 : ""
             }`
           : locked.length
-          ? lockedSaveNote(locked.map(named), targets.length - locked.length)
+          ? lockedSaveNote(locked.map(named), targets.length - locked.length, !!readOnlyBecause)
           : "Saved.",
         // What was actually sent, and who was on screen when it was.
-        cards: JSON.stringify(cards),
+        cards: JSON.stringify(after),
         playerId,
       });
     });
@@ -394,6 +448,10 @@ export function StrokePlayEntry({
    * older copy can never land after a newer one.
    */
   const inFlight = useRef<Promise<unknown>>(Promise.resolve());
+  /** The cards as they are on screen now, for a send that outlives the render it began in. */
+  const latestCards = useRef(cards);
+  /** What the last send made of each card it carried, for the note that follows it. */
+  const mergedBy = useRef<Record<string, (number | null)[]>>({});
   const sendChanged = (snapshot: Record<string, (number | null)[]>) => {
     const run = inFlight.current.then(async () => {
       const ids = changedIn(snapshot);
@@ -402,11 +460,25 @@ export function StrokePlayEntry({
       // ONE request for every card — see `saveScorecards`: a second request
       // sent as the scorer leaves can be aborted, and its card lost.
       try {
-        const results = await saveScorecards(stageId, ids.map((id) => ({ playerId: id, strokes: cardOf(id) })));
+        const results = await saveScorecards(
+          stageId,
+          ids.map((id) => ({ playerId: id, strokes: cardOf(id), read: readRef.current[id] ?? new Array(holes).fill(null) })),
+        );
         const failed: Array<{ id: string; why: string }> = [];
         for (const r of results) {
-          if (r.ok) lastSent.current[r.playerId] = JSON.stringify(cardOf(r.playerId));
-          else failed.push({ id: r.playerId, why: r.error ?? "It didn't save — try again." });
+          if (r.ok) {
+            // What was sent, unless the server's card brought in holes this phone had not seen.
+            const merged = r.stored ? adoptStored(latestCards.current[r.playerId] ?? [], cardOf(r.playerId), r.stored) : cardOf(r.playerId);
+            lastSent.current[r.playerId] = JSON.stringify(r.stored ?? cardOf(r.playerId));
+            if (r.stored) {
+              readRef.current[r.playerId] = r.stored;
+              mergedBy.current[r.playerId] = merged;
+              setCards((prev) => (JSON.stringify(prev[r.playerId] ?? []) === JSON.stringify(merged) ? prev : { ...prev, [r.playerId]: merged }));
+            }
+          } else {
+            if (r.theirs) setConflict({ id: r.playerId, theirs: r.theirs });
+            failed.push({ id: r.playerId, why: r.error ?? "It didn't save — try again." });
+          }
         }
         return failed;
       } catch (err) {
@@ -419,7 +491,6 @@ export function StrokePlayEntry({
   };
   // Leaving inside the 600ms — or while a save is still going — sends what
   // is left then. See `useSaveBeforeLeaving`.
-  const latestCards = useRef(cards);
   useEffect(() => {
     latestCards.current = cards;
   }, [cards]);
@@ -433,12 +504,14 @@ export function StrokePlayEntry({
     if (changedIn(cards).length === 0) return;
     const timer = window.setTimeout(() => {
       startTransition(async () => {
+        mergedBy.current = {};
         const failed = await sendChanged(cards);
-        refused.current = failed.length ? now : "";
+        const after = JSON.stringify({ ...cards, ...mergedBy.current });
+        refused.current = failed.length ? after : "";
         const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
         setSaved({
           text: failed.length ? failed.map((f) => `${named(f.id)}: ${f.why}`).join(" ") : "Saved.",
-          cards: now,
+          cards: after,
           playerId,
         });
       });
@@ -546,18 +619,18 @@ export function StrokePlayEntry({
           <select id={`${stageId}-entry-player`} className="input" value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
             {absentPlayers.length === 0 ? (
               players.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} (hcp {indexLabel(p)})</option>
+                <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
               ))
             ) : (
               <>
                 <optgroup label="Playing this round">
                   {presentPlayers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} (hcp {indexLabel(p)})</option>
+                    <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
                   ))}
                 </optgroup>
                 <optgroup label="Marked out this week">
                   {absentPlayers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} (hcp {indexLabel(p)})</option>
+                    <option key={p.id} value={p.id}>{p.name} ({roundFigureLabel(p, playsOff[p.id])})</option>
                   ))}
                 </optgroup>
               </>
@@ -614,6 +687,12 @@ export function StrokePlayEntry({
       {/* The whole-card dictation is not on a casual round: its card is kept a
           hole at a time, and the mic beside the hole ("Bea five, me four") is
           the one that fits that. */}
+      {readOnlyBecause && (
+        <p className="text-muted" style={{ fontSize: 13, margin: "10px 0 0", lineHeight: 1.45 }}>
+          <Icon name="lock-simple" /> {readOnlyBecause}
+        </p>
+      )}
+      <fieldset disabled={!!readOnlyBecause} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {!casual && (
         <>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
@@ -732,6 +811,39 @@ export function StrokePlayEntry({
       </div>
       )}
 
+      {conflict && (
+        <div style={{ margin: "12px 0" }}>
+          <CardConflict
+            kind="opened"
+            mine={cards[conflict.id] ?? []}
+            theirs={conflict.theirs}
+            pars={pars}
+            firstHole={firstHole}
+            busy={pending}
+            onKeepMine={() => {
+              // Adopt their card as what was read, so the next write is no longer
+              // stale, then send ours over it. The destructive choice, only ever
+              // reached by somebody pressing "Keep mine".
+              readRef.current[conflict.id] = conflict.theirs;
+              setConflict(null);
+              if (casual) {
+                refused.current = "";
+                setRetry((n) => n + 1);
+              } else save();
+            }}
+            onTakeTheirs={() => {
+              // Their card is what this screen holds; the server already has it.
+              const theirs = Array.from({ length: holes }, (_, i) => conflict.theirs[i] ?? null);
+              readRef.current[conflict.id] = theirs;
+              lastSent.current[conflict.id] = JSON.stringify(theirs);
+              setCards((prev) => ({ ...prev, [conflict.id]: theirs }));
+              setConflict(null);
+              refused.current = "";
+            }}
+          />
+        </div>
+      )}
+
       {casual ? (
         /* No Save button: the card saves itself (see `lastSent`). What is left
            is whether it has, and the other window onto the card. */
@@ -804,6 +916,7 @@ export function StrokePlayEntry({
         </details>
       )}
       {cardPlayers.length > 0 && !photoFolded && !casual && <div style={{ marginTop: 14 }}>{photoReader}</div>}
+      </fieldset>
     </div>
   );
 }

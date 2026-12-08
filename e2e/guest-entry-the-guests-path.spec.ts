@@ -185,7 +185,7 @@ test.describe("a guest's own path on the sign-up link", () => {
     const retry = form.getByRole("button", { name: GUEST_WORDS.tryAgain });
     await expect(retry).toBeVisible();
     const box = await retry.boundingBox();
-    expect(box?.height ?? 0, "Try again is at least 48 px tall").toBeGreaterThanOrEqual(48);
+    expect(box?.height ?? 0, "Try again is at least 48 px tall").toBeGreaterThanOrEqual(47.99); // 48 px less a Firefox float
     await expect(name, "the name is kept").toHaveValue("Inge Rowntree");
     await expect(form.getByLabel("Handicap, if you have one")).toHaveValue("21.6");
     await expect(form.getByLabel("Who invited you?")).toHaveValue("Corin");

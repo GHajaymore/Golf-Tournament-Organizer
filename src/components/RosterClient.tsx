@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { Fragment, useId, useMemo, useRef, useState } from "react";
 import { isWoman } from "@/lib/domain/handicap";
 import { ClubHandicapPanel } from "@/components/ClubHandicapPanel";

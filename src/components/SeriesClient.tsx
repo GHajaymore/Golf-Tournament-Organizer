@@ -3,10 +3,11 @@ import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSeries, updateSeries, deleteSeries, setEventSeries } from "@/app/actions/series";
-import { describeTable, type SeriesStanding } from "@/lib/domain/series";
+import { describeTable, seasonTotalShown, type SeriesStanding } from "@/lib/domain/series";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 export interface SeriesSummary {
   id: string;
@@ -57,6 +58,8 @@ export function SeriesClient({
   canEdit: boolean;
 }) {
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   const { pending, error, run } = useAction();
   const [newName, setNewName] = useState("");
   const [showSettings, setShowSettings] = useState(false);
@@ -94,7 +97,7 @@ export function SeriesClient({
       () => {
         setNewName("");
         setStartingAnother(false);
-        if (made) router.push(`/series?id=${made}`);
+        if (made) router.push(keep(`/series?id=${made}`));
       },
     );
   };
@@ -145,7 +148,7 @@ export function SeriesClient({
               aria-label="Season"
               style={{ maxWidth: 280 }}
               value={activeId ?? ""}
-              onChange={(e) => router.push(`/series?id=${e.target.value}`)}
+              onChange={(e) => router.push(keep(`/series?id=${e.target.value}`))}
             >
               {seasons.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -428,7 +431,7 @@ export function SeriesClient({
                       <td style={{ fontWeight: 500 }}>{s.name}</td>
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{s.played}</td>
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
-                        {Number.isInteger(s.total) ? s.total : s.total.toFixed(1)}
+                        {Number.isInteger(seasonTotalShown(s.total)) ? seasonTotalShown(s.total) : seasonTotalShown(s.total).toFixed(1)}
                       </td>
                       <td style={{ textAlign: "right" }}>
                         <button

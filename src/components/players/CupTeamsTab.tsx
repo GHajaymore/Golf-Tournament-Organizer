@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { prisma } from "@/lib/db";
 import { cupBoard } from "@/lib/services/cup";
 import { cupTeamsPropsFor } from "@/lib/services/cup-teams";

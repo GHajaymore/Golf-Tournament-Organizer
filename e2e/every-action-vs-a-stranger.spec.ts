@@ -855,23 +855,53 @@ test("a member of the club, pointing at other members' rows, changes only what i
   expect(enteredIn.has(medal.id), "the member is not entered in the live medal").toBe(true);
   expect(matchPlay, "the member is in no tournament with matches — the fixture cannot reach a match they are not in").toBeTruthy();
 
+  // THE MEMBER'S DRAWN FOUR-BALL keeps each other's cards (the marker rule:
+  // assertMayKeepCard -> assertInPublishedFoursome, actions/tournament.ts). A
+  // partner is not "somebody else". The watcher reads Player in heap order, so
+  // nightly G101-1 (7 Dec) picked a partner and counted the permitted save as a
+  // finding. Partners on EVERY published sheet of the club, so no pick can land on one.
+  const partners = new Set<string>();
+  for (const [k, row] of clubWas) {
+    if (!k.startsWith("Stage/") || !row.teeSheetPublished) continue;
+    let groups: { playerIds?: string[] }[] = [];
+    try {
+      groups = (JSON.parse(String(row.teeSheet ?? "")) ?? {}).groups ?? [];
+    } catch {
+      continue;
+    }
+    for (const g of groups) if (g.playerIds?.some((id) => own.has(id))) for (const id of g.playerIds) if (!own.has(id)) partners.add(id);
+  }
+  expect(partners.size, "the member's published four-ball has no partners — the fixture changed, and so did what this guards").toBeGreaterThan(0);
+
   const findings: Finding[] = [];
   for (const event of [medal, matchPlay!]) {
     // Somebody else's rows, from the tournament this member is signed in to —
     // so that being in the right tournament is not what stops them.
     const others = new Map<string, string>();
     for (const model of world.models) {
-      const rows = [...clubRows.get(model)!].map((k) => ({ k, row: clubWas.get(`${model}/${k}`) }));
+      // Sorted, so the pick is the same on every run whatever the heap order was.
+      const rows = [...clubRows.get(model)!].sort().map((k) => ({ k, row: clubWas.get(`${model}/${k}`) }));
       // A tournament the member is entered in is theirs to withdraw from, not somebody else's.
       // The row watcher reads Event with no order, so on a database refilled by earlier tests the
       // first "other" tournament was one the member had entered: round G391 (1 Nov) counted their
       // own withdrawal as a finding, while a local run picked a closed one and passed.
-      const notMine = rows.filter((r) => !own.has(r.k) && !hasOne(r.row, own) && !(model === "Event" && enteredIn.has(r.k)));
+      // Nor a partner's Player, nor a partner's Scorecard (it names them by playerId).
+      const notMine = rows.filter(
+        (r) =>
+          !own.has(r.k) &&
+          !hasOne(r.row, own) &&
+          !(model === "Event" && enteredIn.has(r.k)) &&
+          !partners.has(r.k) &&
+          !(typeof r.row?.playerId === "string" && partners.has(r.row.playerId)),
+      );
       if (model === "Event") expect(notMine.length, "every club tournament is one the member is in — the fixture cannot offer somebody else's").toBeGreaterThan(0);
       const pick = notMine.find((r) => r.row?.eventId === event.id) ?? notMine[0] ?? rows[0];
       others.set(model, pick.k);
     }
     expect(own.has(others.get("Player")!), "the player offered as somebody else is the member").toBe(false);
+    expect(partners.has(others.get("Player")!), "the player offered as somebody else is the member's drawn partner").toBe(false);
+    const offeredCard = clubWas.get(`Scorecard/${others.get("Scorecard")}`);
+    expect(partners.has(String(offeredCard?.playerId)), "the scorecard offered as somebody else's is the member's drawn partner's").toBe(false);
     const inside: World = { ...world, ids: others, email: memberEmails.find((e) => e !== email) ?? email };
     const actor: Actor = {
       name: `a member (${event.slug})`,

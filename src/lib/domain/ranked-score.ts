@@ -258,7 +258,7 @@ export function rankedScore(
 
 /**
  * A ROW THAT HOLDS NO OVERALL TOTAL (B152-c, QA ruling of 30 Nov 2026): the sink unranked it for a closed round it has no
- * card for (`noReturnRound`), so its board line reads "Not ranked, didn't play Round N" and prints NO overall figure: "no
+ * card for (`noReturnRound`), so its board line reads "Not ranked — didn't play Round N" and prints NO overall figure: "no
  * total and no place" means the total cell is empty, as stroke play's unranked row. The rounds it did play keep their own
  * points on each round's result. A withdrawn, disqualified or cut row is not this: it keeps the figures it returned.
  *
