@@ -505,11 +505,11 @@ async function evidence(testInfo: TestInfo, f: JourneyFigures, w: Hands, browser
 
 /**
  * How Q8's pressed control is done, handed in by each test: the press, and the fresh load that looks again once the
- * screen no longer says anything is unsaved (`unsaved`: the draft's "… not saved yet." line). Kept in the test's own
+ * sheet is drawn (`drawn`) and no longer says anything is unsaved (`unsaved`: the draft's "… not saved yet." line). Kept in the test's own
  * block so the `@redesign` block shows its write press and its reload (`redesign-specs-press.test.ts`), with a real wait
  * between them (`specs-wait-before-reload.test.ts`).
  */
-type AfterPublish = { press: (l: Locator) => Promise<void>; lookAgain: (unsaved: Locator) => Promise<unknown> };
+type AfterPublish = { press: (l: Locator) => Promise<void>; lookAgain: (drawn: Locator, unsaved: Locator) => Promise<unknown> };
 
 async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser, baseURL: string, testInfo: TestInfo, afterPublish: AfterPublish) {
   test.setTimeout(20 * 60_000);
@@ -837,7 +837,7 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
           .not.toBe(was.raw)
           .then(() => true, () => false);
         if (!saved) out.push("CONTROL: moving the second group earlier was not saved after publish");
-        await afterPublish.lookAgain(page.getByText(/not saved yet\./));
+        await afterPublish.lookAgain(draw.getByLabel(`Move ${mover.name} to`, { exact: true }), page.getByText(/not saved yet\./));
         await expect(page.getByLabel(`Move ${mover.name} to`, { exact: true }), "the tee sheet did not draw again").toBeVisible({ timeout: 30_000 });
         const now = await readSheet();
         if (saved && JSON.stringify(now.sheet?.groups?.[0]?.playerIds ?? []) !== JSON.stringify(second.playerIds ?? [])) out.push("CONTROL: after the move the first slot does not hold the second group's players");
@@ -861,7 +861,8 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
 test("secretary-standard-setup: an existing club's standard medal, from Home to the tee sheet published, on the screens as they are", async ({ page, browser, baseURL }, testInfo) => {
   await proveTheStandardSetUp("now", page, browser, baseURL!, testInfo, {
     press: (l) => l.click(),
-    lookAgain: async (unsaved) => {
+    lookAgain: async (drawn, unsaved) => {
+      await expect(drawn, "the tee sheet is not drawn").toBeVisible({ timeout: 20_000 });
       await expect(unsaved, "the move still says it is not saved").toHaveCount(0, { timeout: 20_000 });
       await page.reload();
     },
@@ -874,7 +875,8 @@ test.describe("@redesign", () => {
     // changes) and looks again on a fresh load.
     await proveTheStandardSetUp("redesign", page, browser, baseURL!, testInfo, {
       press: (l) => l.click(),
-      lookAgain: async (unsaved) => {
+      lookAgain: async (drawn, unsaved) => {
+        await expect(drawn, "the tee sheet is not drawn").toBeVisible({ timeout: 20_000 });
         await expect(unsaved, "the move still says it is not saved").toHaveCount(0, { timeout: 20_000 });
         await page.reload();
       },
