@@ -96,11 +96,13 @@ export function QualControl({
           ))}
         </div>
       ) : (
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+        // Tied by id as well as wrapped: the box is a component, so the caption sweep cannot see an <input> inside.
+        <label htmlFor={`${gid}-overall`} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
           <span className="text-muted">Top</span>
           {/* Saved when left, read only then (`SelfSavingNumber`): a box cleared to retype stays empty,
               so 6 typed into it is 6 — it was "16" with a fallback of 1 (#1544, F2). */}
           <SelfSavingNumber
+            id={`${gid}-overall`}
             className="input"
             whole
             min={1}
