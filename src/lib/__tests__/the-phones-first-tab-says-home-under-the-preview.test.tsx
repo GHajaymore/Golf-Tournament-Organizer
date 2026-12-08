@@ -20,9 +20,9 @@ const sections: NavSection[] = [
   {
     label: "Event",
     items: [
-      { key: "dashboard", label: "Dashboard", href: "/dashboard", icon: "ph ph-house", tier: "at-desk" },
+      { key: "dashboard", label: "Dashboard", href: "/dashboard", icon: "ph ph-squares-four", tier: "at-desk" },
       { key: "leaderboard", label: "Leaderboard", href: "/leaderboard", icon: "ph ph-trophy", tier: "at-desk" },
-      { key: "entry", label: "Score entry", href: "/entry", icon: "ph ph-pencil", tier: "at-desk" },
+      { key: "entry", label: "Score entry", href: "/entry", icon: "ph ph-pencil-simple", tier: "at-desk" },
     ],
   },
 ];

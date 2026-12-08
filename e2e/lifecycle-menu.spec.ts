@@ -277,7 +277,7 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
 test("at 393 px the first tab reads Home under the preview and Dashboard without it", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
-  const f = await statusFixture(browser, baseURL, testInfo, { family: "menu-tab" });
+  const f = await statusFixture(browser, baseURL, testInfo, { family: "menu-tab", rounds: [{ type: "Stroke Play Round", format: "Stroke Play" }] });
   try {
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);

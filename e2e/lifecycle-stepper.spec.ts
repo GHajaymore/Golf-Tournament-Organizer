@@ -309,7 +309,7 @@ test("a walk through score entry, money and prizes in the build preview keeps bu
 
     // The old address of money redirects to Prizes when money has no room of its own; either way the walker stays in the preview.
     await page.goto("/money?stepper=1&build=1");
-    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await expect(sidebar.locator('a.side-link[href^="/entry"]').first()).toBeEnabled();
     await bothWords("the redirect from /money");
     expect(new URL(page.url()).pathname, "/money bounced out of the console").toMatch(/^\/(money|prizes)$/);
 
