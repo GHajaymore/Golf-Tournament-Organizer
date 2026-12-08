@@ -4,6 +4,7 @@ import { roundFrozenBeforeSideAllowance } from "@/lib/domain/round-handicap";
 import {
   BEST_BALL_BEFORE_PER_SIDE,
   BEST_BALL_MATCH_CONVENTION,
+  BEST_BALL_PAIR_BOTH_COUNT_CONVENTION,
   BEST_BALL_SIDE_OF_THREE_CONVENTION,
   bestBallAllowance,
   bestBallSideAllowances,
@@ -25,16 +26,20 @@ import {
  *     Best 2 balls of 4         stroke play 85%
  *     Best 3 balls of 4         stroke play 100%
  *     All 4 balls of 4          stroke play 100%
- *     Total score of 2          match play 100%
+ *
+ * And NO row for a pair counting both balls, or for any side of three (J20,
+ * checked against the R&A's current table and the 2020 text, 8 Dec 2026). The
+ * 2020 text's "Total score of 2, match play, 100%" is not in the R&A's current
+ * table and the 2024 text is unread, so it is not followed: open in the register.
  *
  * Stableford takes the stroke-play figures (Appendix C gives the two the same
  * figure wherever it lists both). The app played Best Ball at 85% at stroke
  * play and 90% in a match whatever the side and whatever counted: best 1 of 4
  * ten points generous, best 3 of 4 fifteen short. The Golf Pro's ruling
  * (golfpro-s7-f1504g1, 6 Dec 2026): work the figure PER SIDE, from the side's
- * size AS DRAWN and the round's count. A side of three counting one or two,
- * and every side bigger than a pair in a match, have no row in the table: they
- * keep today's figure as a club convention until Ajay rules on the defaults.
+ * size AS DRAWN and the round's count. A side of three, a pair counting both
+ * balls, and every side but a better-ball pair in a match have no row in the
+ * table: they keep today's figure (85, 90 in a match) as a club convention.
  *
  * The expectations are worked BY HAND, by another route than the code's: the
  * Course Handicap from 6.1 and the allowance from 6.2a, written out below with
@@ -115,19 +120,25 @@ describe("Appendix C, row by row", () => {
     expect(bestBallAllowance(4, 4, false)).toEqual({ pct: 100, rules: true });
   });
 
-  it("a pair: the better ball is a four-ball, 85 at stroke play and 90 in a match; both balls count, 100", () => {
+  it("a pair: the better ball is a four-ball, 85 at stroke play and 90 in a match", () => {
     expect(bestBallAllowance(2, 1, false)).toEqual({ pct: 85, rules: true });
     expect(bestBallAllowance(2, 1, true)).toEqual({ pct: 90, rules: true });
-    expect(bestBallAllowance(2, 2, false)).toEqual({ pct: 100, rules: true });
-    expect(bestBallAllowance(2, 2, true)).toEqual({ pct: 100, rules: true });
   });
 
-  it("a side of three counting all three: every ball counts, 100", () => {
-    expect(bestBallAllowance(3, 3, false)).toEqual({ pct: 100, rules: true });
+  it("J20, no row in the table: a pair counting both keeps 85 (90 in a match), said as convention, never 100", () => {
+    expect(BEST_BALL_PAIR_BOTH_COUNT_CONVENTION).toBe(85);
+    expect(bestBallAllowance(2, 2, false)).toEqual({ pct: 85, rules: false });
+    // The 2020 "total of 2" (100) is unchecked against the 2024 text: not followed.
+    expect(bestBallAllowance(2, 2, true)).toEqual({ pct: 90, rules: false });
   });
 
-  it("a count above the side's size counts the whole side", () => {
-    expect(bestBallAllowance(2, 3, false)).toEqual({ pct: 100, rules: true });
+  it("J20, no row in the table: a side of three counting all three keeps 85, said as convention", () => {
+    expect(bestBallAllowance(3, 3, false)).toEqual({ pct: 85, rules: false });
+  });
+
+  it("a count above the side's size counts the whole side: a pair asked for 3 is a pair counting both", () => {
+    expect(bestBallAllowance(2, 3, false)).toEqual(bestBallAllowance(2, 2, false));
+    expect(bestBallAllowance(4, 6, false)).toEqual({ pct: 100, rules: true });
   });
 
   it("no row in the table: a side of three counting one or two keeps today's 85, said as convention", () => {
@@ -177,9 +188,9 @@ describe("a pair", () => {
   it("the better ball in a match, 90%: 12, 18", () => {
     expect(strokesFor(pair, { type: MATCH, countBest: 1 })).toEqual({ p1: 12, p2: 18 });
   });
-  it("both balls count, 100%, at stroke play and in a match: 13, 20", () => {
-    expect(strokesFor(pair, { type: STROKE, countBest: 2 })).toEqual({ p1: 13, p2: 20 });
-    expect(strokesFor(pair, { type: MATCH, countBest: 2 })).toEqual({ p1: 13, p2: 20 });
+  it("J20: both balls count, no row, so 85% at stroke play (11, 17) and 90% in a match (12, 18), not 100%'s 13, 20", () => {
+    expect(strokesFor(pair, { type: STROKE, countBest: 2 })).toEqual({ p1: 11, p2: 17 });
+    expect(strokesFor(pair, { type: MATCH, countBest: 2 })).toEqual({ p1: 12, p2: 18 });
   });
 });
 
@@ -199,10 +210,10 @@ describe("one round, sides of four, four and three", () => {
     expect(named(r, ["a1", "a2", "a3", "a4"])).toEqual([11, 17, 4, 21]);
     expect(named(r, ["c1", "c2", "c3"])).toEqual([11, 17, 4]);
   });
-  it("best 3: the fours at 100% (13, 20, 5, 24), the three at 100%, every ball counting (13, 20, 5)", () => {
+  it("best 3: the fours at 100% (13, 20, 5, 24), the three, all counting, at 85%, convention (11, 17, 4)", () => {
     const r = strokesFor(sides, { type: STROKE, countBest: 3 });
     expect(named(r, ["a1", "a2", "a3", "a4"])).toEqual([13, 20, 5, 24]);
-    expect(named(r, ["c1", "c2", "c3"])).toEqual([13, 20, 5]);
+    expect(named(r, ["c1", "c2", "c3"])).toEqual([11, 17, 4]);
   });
 
   it("a committee's 85% wins, flat, for every side", () => {
@@ -253,6 +264,10 @@ describe("the rules sheet names the figure for each size of side", () => {
     expect(words).toContain("Sides of 3: 85%, club convention");
     expect(words).toContain("Sides of 4: 75%, the Rules'");
     expect(words.indexOf("Sides of 3")).toBeLessThan(words.indexOf("Sides of 4"));
+  });
+  it("J20: pairs counting both balls are said at 85%, club convention, not the Rules'", () => {
+    const words = teamAllowanceWords(round, { sizes: [2, 2], countBest: 2, pinned: false })!;
+    expect(words).toBe("Of each player's handicap. Sides of 2: 85%, club convention.");
   });
   it("a round frozen before says the figure it plays at", () => {
     const words = teamAllowanceWords(round, { sizes: [4], countBest: 3, pinned: true })!;

@@ -75,20 +75,39 @@ export function recommendedAllowance(format: string, stageType: string | null | 
 export const BEST_BALL_BEFORE_PER_SIDE = { stroke: FOUR_BALL_STROKE_PLAY, match: FOUR_BALL_MATCH_PLAY } as const;
 
 /**
- * A SIDE OF THREE COUNTING ONE OR TWO BALLS, at stroke play or Stableford: no row
- * in Appendix C (its only three-player row is the scramble), so the figure is the
+ * A SIDE OF THREE, whatever counts, at stroke play or Stableford: no row in
+ * Appendix C (its only three-player row is the scramble), so the figure is the
  * committee's to set and the app's default is a club convention. Kept at today's
  * 85 until Ajay rules on the Golf Pro's proposed 80 (best 1 of 3) and 95 (best 2
  * of 3), interpolated on the table's own share of balls that count — ruling
  * golfpro-s7-f1504g1, 6 Dec 2026, "Decisions for Ajay" 1.
+ *
+ * ALL THREE COUNTING is no row either (J20, 8 Dec): the table's every-ball row is
+ * "All 4 of 4", a side of four. 100 for three of three is an inference from that
+ * row, not the text, so it is the convention too until somebody rules.
  */
 export const BEST_BALL_SIDE_OF_THREE_CONVENTION = 85;
+
+/**
+ * A PAIR COUNTING BOTH BALLS AT STROKE PLAY: no row in Appendix C (J20, checked
+ * against the R&A's current table and the 2020 text, 8 Dec 2026). Its four-ball
+ * rows price the BETTER ball; its every-ball row is "All 4 of 4", a side of four.
+ * So the app keeps the four-ball's 85 and says it is a club convention, never "the
+ * Rules'". A committee that wants 100 types it on the round's card.
+ */
+export const BEST_BALL_PAIR_BOTH_COUNT_CONVENTION = FOUR_BALL_STROKE_PLAY;
 
 /**
  * A SIDE BIGGER THAN A PAIR IN A MATCH: no row in Appendix C (its match-play rows
  * are four-ball, 90, and total of two, 100), so the default is a club convention.
  * Kept at today's 90 until Ajay rules on the Golf Pro's proposal, the stroke-play
  * figure for the same shape plus 5, capped at 100 — same ruling, same question.
+ *
+ * AND A PAIR COUNTING BOTH BALLS IN A MATCH (J20, 8 Dec): the 2020 text has a row
+ * "Total score of 2, match play, 100%", and the R&A's current table does not. The
+ * 2024 text has not been read, so the row is not followed: the pair keeps the
+ * four-ball match figure, said as a club convention. Open in
+ * `docs/deferred-register.md` until the 2024 text is checked.
  */
 export const BEST_BALL_MATCH_CONVENTION = FOUR_BALL_MATCH_PLAY;
 
@@ -101,18 +120,22 @@ export const BEST_BALL_MATCH_CONVENTION = FOUR_BALL_MATCH_PLAY;
  *
  *     stroke play (and Stableford, which Appendix C gives the same figures)
  *       best 1 of 2 (four-ball)   85        best 1 of 4   75
- *       all of a side count       100       best 2 of 4   85
+ *                                           best 2 of 4   85
  *                                           best 3 of 4  100
+ *                                           all 4 of 4   100
  *     match play
- *       best 1 of 2 (four-ball)   90        total of 2   100
+ *       best 1 of 2 (four-ball)   90
  *
  *     (par/bogey, which the app does not offer, is its own column: four-ball 90;
- *     best 1, 2, 3, 4 of 4 at 75, 80, 90, 100.)
+ *     best 1, 2, 3, 4 of 4 at 75, 80, 90, 100. The 2020 text's "total of 2" in a
+ *     match, 100, is not in the R&A's current table and is not followed: J20.)
  *
  * The fewer of a side's balls that count, the more a high handicap's good holes
- * help it, so the allowance falls. Where the table has no row — a side of three
- * counting one or two, a side bigger than a pair in a match — the figure is a club
- * convention, said as one (`rules: false`), and kept at today's figure for now.
+ * help it, so the allowance falls. Where the table has no row — any side of three,
+ * a pair counting both balls, any side but a better-ball pair in a match — the
+ * figure is a club convention, said as one (`rules: false`), and kept at the
+ * four-ball's 85 (90 in a match). Reading "every ball counts, so 100" into those
+ * shapes is an inference the text does not make (J20, 8 Dec 2026).
  *
  * `sideSize` is the side AS DRAWN: a partner who withdraws or makes no return does
  * not change the others' strokes (Rule 23.1, and Appendix C's note on four-ball).
@@ -131,12 +154,15 @@ export function bestBallAllowance(sideSize: number, countBest: number, headToHea
   const asked = Number.isFinite(countBest) ? Math.round(countBest) : 1;
   const counting = Math.min(size, Math.max(1, asked));
   if (headToHead) {
-    if (size === 2) return { pct: counting === 2 ? 100 : FOUR_BALL_MATCH_PLAY, rules: true };
+    if (size === 2 && counting === 1) return { pct: FOUR_BALL_MATCH_PLAY, rules: true };
     return { pct: BEST_BALL_MATCH_CONVENTION, rules: false };
   }
-  if (counting === size) return { pct: 100, rules: true };
-  if (size === 2) return { pct: FOUR_BALL_STROKE_PLAY, rules: true };
   if (size === 4) return { pct: counting === 1 ? 75 : counting === 2 ? 85 : 100, rules: true };
+  if (size === 2) {
+    return counting === 1
+      ? { pct: FOUR_BALL_STROKE_PLAY, rules: true }
+      : { pct: BEST_BALL_PAIR_BOTH_COUNT_CONVENTION, rules: false };
+  }
   if (size === 3) return { pct: BEST_BALL_SIDE_OF_THREE_CONVENTION, rules: false };
   return unknown;
 }
@@ -522,10 +548,12 @@ export function teamAllowanceWords(
     const parts = sizes.map((n) => `${names[n] ?? n}: ${declared[n].join(" / ")}.`);
     return `Lowest handicap first. ${parts.join(" ")} The Rules' figure.`;
   }
-  // Best Ball with no sides drawn yet: the figure for a pair, which is the
+  // Best Ball with no sides drawn yet: the four-ball figure, which is the
   // format's own size. Once sides are drawn the sentence above names each size.
+  // NOT "the Rules' for a pair" (J20): the four-ball row prices a pair's BETTER
+  // ball, and Appendix C has no row for a pair counting both.
   if (f.name === "Best Ball") {
-    return `${recommended}% ${flatOf}. The app's default; the Rules' for a pair ${isHeadToHead(s.type) ? "in a match" : "at stroke play"}.`;
+    return `${recommended}% ${flatOf}. The app's default; the Rules' four-ball figure ${isHeadToHead(s.type) ? "in a match" : "at stroke play"}.`;
   }
   return f.allowanceIsConvention
     ? `${recommended}% ${flatOf}, club convention, not the Rules`

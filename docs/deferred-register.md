@@ -1387,13 +1387,39 @@ those four.
 **CLOSED 2026-12-06 (S7):** Best Ball is now priced per SIDE, from the side's
 size as drawn and the round's count (`bestBallAllowance` in `round-allowance.ts`;
 the Golf Pro's ruling golfpro-s7-f1504g1). Sides of four 75/85/100/100 by count,
-a pair 85 (90 in a match, 100 both balls), three of three 100. The shapes the
+a pair 85 (90 in a match, 100 both balls), three of three 100 (the last two
+corrected by J20, below: no row, so 85, club convention). The shapes the
 table does not give — a side of three counting one or two, a side bigger than a
 pair in a match — keep 85 (90) as a club convention, awaiting Ajay on the Golf
 Pro's proposed 80/95 and "stroke play + 5, capped at 100". A round frozen before
 `RoundHandicap.frozenAllowance` existed keeps 85 (90) for every side. Left open:
 a FOUR-BALL pair counting both balls still plays at 85 where Appendix C's
 aggregate figure is 100. The entry below is kept as it was written.
+
+**J20, 8 Dec 2026: the shapes Appendix C does not give, corrected.** Read
+against the R&A's current table (the image) and the 2020 text, the table has no
+stroke-play row for a PAIR counting both balls and none for any side of three:
+its every-ball row is "All 4 of 4", a side of four. S7 had priced a pair counting
+both, and three of three, at 100 as "the Rules' figure"; that was an inference.
+Both now keep 85 and are said as a club convention (`bestBallAllowance`;
+`BEST_BALL_PAIR_BOTH_COUNT_CONVENTION`, `BEST_BALL_SIDE_OF_THREE_CONVENTION`),
+and the rules sheet before sides are drawn says "the Rules' four-ball figure",
+not "the Rules' for a pair". The FOUR-BALL line just above is corrected the
+same way: there is no aggregate row for a pair at stroke play, so 85 there is
+not a mismatch with the text, only not the Rules' (the Rounds panel still calls
+it "the recommended allowance for this format"; held page files). No played
+card moves: a round frozen since S7 holds its side's figure in
+`frozenAllowance`, a round frozen before keeps 85 (90), and the dev database
+holds no Best Ball round (read 8 Dec).
+
+**OPEN (J20): a pair counting both balls IN A MATCH.** The 2020 text lists
+"Total score of 2, match play, 100%"; the R&A's current table does not, and the
+USGA's 2024 text refused the fetch (HTTP 403), so it is unread. Until somebody
+reads the 2024 text, the pair keeps the four-ball match figure, 90, said as a
+club convention, and a committee that plays it at 100 types 100 on the round's
+card. If the 2024 text keeps the row: `bestBallAllowance(2, 2, true)` becomes
+100 with `rules: true`, and the matrix cell in `matrix.test.ts` (J20) moves with
+it.
 
 **Best Ball plays at 85% whatever the size of the side or the number of balls
 that count, and Appendix C does not.** The table gives best 1 of 4 at 75%, best

@@ -374,9 +374,10 @@ test("every stroke-play and Stableford board the seeded club has prints the gros
  * added, and the total is rounded once (6.2a, and the committee procedures for
  * formats with one team handicap).
  *
- * Whether 85% is the right figure for best ball in sides of FOUR is a separate
- * question, and the answer in Appendix C is no (best 1 of 4 is 75%). That is
- * written down in `docs/deferred-register.md` and not judged here.
+ * Best Ball is priced by the side's shape since S7 and J20 (`bestBallAllowance`):
+ * a side of four at Appendix C's best-N-of-4 figure (75, 85, 100, 100), any
+ * other side at 85 (the four-ball's, or a club convention where the table has no
+ * row). The seeded festival's Best Ball is sides of four, best 1: 75%.
  */
 const SHARES: Record<string, Record<number, number[]>> = {
   "Chapman / Pinehurst": { 2: [60, 40] },
@@ -386,6 +387,8 @@ const SHARES: Record<string, Record<number, number[]>> = {
 };
 const HALF_THE_PAIR = new Set(["Foursomes", "Alternate Shot"]);
 const OWN_BALL: Record<string, number> = { "Four-Ball": 85, "Best Ball": 85, Shamble: 85 };
+/** Appendix C, stroke play: best 1, 2, 3 and 4 balls of a side of four (written out here, not asked of the app). */
+const BEST_N_OF_FOUR = [75, 85, 100, 100];
 
 test("every team board the seeded club has prints the gross and net its cards and its players' handicaps give", async ({ page, context, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "one size: the figures do not depend on the width of the screen");
@@ -509,8 +512,11 @@ test("every team board the seeded club has prints the gross and net its cards an
           netTotal = gross - strokeIndex.reduce((sum, rank) => sum + shotsOn(side, rank, holes), 0);
           if (drawn && net && drawn.hcap !== String(side)) wrong.push(`${where}: plays off ${drawn.hcap}, the Rules give ${side} (rounded first it is ${first})`);
         } else {
-          const pct = stage.handicapAllowance > 0 ? stage.handicapAllowance : OWN_BALL[stage.format];
           const count = stage.countBest > 0 ? Math.min(stage.countBest, playing.length) : 1;
+          // Best Ball is priced by the side's shape (S7, J20): Appendix C's best-N-of-4 rows for a side of
+          // four, and 85 (four-ball, or club convention where the table has no row) for any other side.
+          const ownBall = stage.format === "Best Ball" && playing.length === 4 ? BEST_N_OF_FOUR[count - 1] : OWN_BALL[stage.format];
+          const pct = stage.handicapAllowance > 0 ? stage.handicapAllowance : ownBall;
           const balls = playing.map((m, i) => {
             const card = cards.find((c) => c.teamId === t.id && c.playerId === m.player.id);
             const own = net ? nearest(n18[i] * pct, unit * 100) + forPars[i] : 0;

@@ -46,7 +46,10 @@ import { openDisclosure } from "./console/index";
  *                                 the board is back where it began
  *   a committee's 90           → asked; the board is the Rule's at 90%
  *   a committee's 85           → said to be the committee's, and the usual figure
- *   Scores that count → best 2 → asked; then both balls count on every hole
+ *   Scores that count → best 2 → asked; then both balls count on every hole,
+ *                                 still at the COMMITTEE's 85% typed above:
+ *                                 Appendix C has no row for a pair counting
+ *                                 both, so 85 here is not the Rules' (J20)
  *   the round's handicaps      → say the course handicap, the figure before
  *                                 rounding, and what the player plays off
  *
@@ -362,7 +365,7 @@ test("a committee changes a live four-ball's allowance and how many balls count,
   await expect
     .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stage.id } })).countBest, { message: "best 2 of 2 was not stored" })
     .toBe(2);
-  await holds(85, 2, "with both balls counting");
+  await holds(85, 2, "with both balls counting, at the committee's 85%");
 
   // ── the round's handicaps say all three figures ────────────────────────────
   ({ card } = await openRound());

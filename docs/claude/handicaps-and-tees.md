@@ -92,9 +92,11 @@ Best Ball's figure for a side of four is still not the table's — see the regis
 
 **Superseded 2026-12-06 (S7): Best Ball is priced per SIDE.** Appendix C prices a shape — how many balls a side has
 and how many count — so `bestBallAllowance(sideSize, countBest, headToHead)` is the one rule, every argument
-required: sides of four 75/85/100/100 by count, a pair 85 (90 in a match, 100 when both count), three of
-three 100; a side of three counting one or two and any side bigger than a pair in a match keep 85 (90) as a
-club convention until Ajay rules. The size is the side AS DRAWN (a withdrawn partner does not change it).
+required: sides of four 75/85/100/100 by count, a pair's better ball 85 (90 in a match); any side of three,
+a pair counting both and any side bigger than a pair in a match keep 85 (90) as a club convention until Ajay
+rules. **J20 (8 Dec 2026), checked against the R&A's current table and the 2020 text:** Appendix C has no row
+for a pair counting both or for three of three, so 100 there was an inference, not the text; and the 2020
+"total of 2, match play, 100" is not in the current table, so it waits for the 2024 text (register, J20). The size is the side AS DRAWN (a withdrawn partner does not change it).
 `roundHandicapRows` puts each player's side figure on their row (`sideAllowance`), so every reader that
 prices a ball through `playingHandicapPartsInRound` gets it; a committee's own figure still wins for every
 side. A round frozen before `RoundHandicap.frozenAllowance` existed (a frozen row with none —

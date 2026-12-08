@@ -104,6 +104,7 @@ import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
+import { bestBallAllowance, bestBallSideAllowances } from "@/lib/round-allowance";
 
 /**
  * The combination sweep.
@@ -4572,4 +4573,108 @@ describe("stroke allocation through cardForStage: a missing index is never inven
       }
     });
   }
+});
+
+/**
+ * J20: A BEST BALL SIDE'S ALLOWANCE, FOR EVERY SHAPE A ROUND CAN HOLD (sides of 2 to 4, best 1 to 4,
+ * stroke play and match), against the Rules of Handicapping, Appendix C (R&A current table, checked
+ * 8 Dec 2026, with the 2020 text):
+ *
+ *   stroke play   best 1 of 4  75   best 2 of 4  85   best 3 of 4  100   all 4 of 4  100
+ *                 four-ball (a pair's better ball)  85
+ *   match play    four-ball  90
+ *
+ * Every other shape (a side of three, a pair counting both, any side but a better-ball pair in a match)
+ * has NO row: the figure is a club convention, 85 (90 in a match), and must be said as one. The 2020
+ * "total of 2, match play, 100" is not followed until the 2024 text is read (deferred register, J20).
+ *
+ * The worked example is the allowance check's (8 Dec 2026), by a route the code does not take: whole
+ * numbers in 1,130ths. Tees Course Rating 71.2, Slope 125, par 72, one tee for all (no par strokes).
+ * Course Handicap x 1130 = (index in tenths) x 125 + (712 - 720) x 113 = tenths x 125 - 904:
+ *
+ *   8.4   84 x 125 - 904 =  9,596   (8.4920)
+ *   14.7 147 x 125 - 904 = 17,471  (15.4611)
+ *   21.3 213 x 125 - 904 = 25,721  (22.7619)
+ *   27.9 279 x 125 - 904 = 33,971  (30.0628)
+ *
+ * Playing handicap = nearest(n x pct / 113,000), a half up (6.2a: allowance of the exact figure, rounded once):
+ *
+ *   100%:  8.49 ->  8   15.46 -> 15   22.76 -> 23   30.06 -> 30     total 76
+ *    85%:  7.22 ->  7   13.14 -> 13   19.35 -> 19   25.55 -> 26     total 65
+ *    75%:  6.37 ->  6   11.60 -> 12   17.07 -> 17   22.55 -> 23
+ *
+ * Best 3 of 4 is 100%: 8, 15, 23, 30. The old one figure, 85%, gave 7, 13, 19, 26 — eleven strokes short
+ * over the side when every ball counts. And rounded FIRST, 85% of 23 is 19.55 -> 20, not 19, so a cell
+ * that rounded twice is told apart too.
+ */
+describe("J20: a Best Ball side's allowance, every side size x count x round kind, against Appendix C", () => {
+  const ROWS: Record<string, number> = { "stroke 4/1": 75, "stroke 4/2": 85, "stroke 4/3": 100, "stroke 4/4": 100, "stroke 2/1": 85, "match 2/1": 90 };
+  const nearest = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
+  const n1130 = (index: number) => Math.round(index * 10) * 125 - 904;
+  const INDEXES = [8.4, 14.7, 21.3, 27.9];
+  const TEE = { courseRating: 71.2, slopeRating: 125, par: 72 };
+
+  for (const kind of ["stroke", "match"] as const) {
+    for (const size of [2, 3, 4]) {
+      for (let count = 1; count <= 4; count += 1) {
+        const counting = Math.min(count, size);
+        const key = `${kind} ${size}/${counting}`;
+        it(`${key}${count > size ? ` (asked ${count})` : ""}: ${key in ROWS ? `${ROWS[key]}%, the Rules'` : "no row: club convention"}`, () => {
+          const got = bestBallAllowance(size, count, kind === "match");
+          if (key in ROWS) {
+            expect(got).toEqual({ pct: ROWS[key], rules: true });
+          } else {
+            // No row: never claimed as the Rules', never 100 read in by inference, and the four-ball's figure kept.
+            expect(got).toEqual({ pct: kind === "match" ? 90 : 85, rules: false });
+          }
+        });
+      }
+    }
+  }
+
+  it("CONTROL: the exact course handicaps in 1,130ths agree with the app's decimal figure", () => {
+    for (const index of INDEXES) expect(courseHandicapExact(index, TEE) * 1130).toBeCloseTo(n1130(index), 6);
+  });
+
+  const playsOffEach = (countBest: number) => {
+    const ids = INDEXES.map((_, i) => `zz-p${i + 1}`);
+    const figures = bestBallSideAllowances(
+      { format: "Best Ball", type: "Stroke Play Round", countBest },
+      [ids.map((playerId) => ({ playerId, withdrawn: false }))],
+      false,
+    );
+    return INDEXES.map((index, i) => {
+      const exact = courseHandicapExact(index, TEE);
+      return playingHandicapInRound(
+        { format: "Best Ball", type: "Stroke Play Round", scoringBasis: "net", handicapAllowance: 0 },
+        { sideAllowance: figures.get(ids[i]) },
+        { whole: Math.round(exact), exact, parStrokes: 0 },
+      );
+    });
+  };
+  const byHand = (pct: number) => INDEXES.map((index) => nearest(n1130(index) * pct, 113_000));
+
+  it("the check's example, best 3 of 4: 8, 15, 23, 30 at 100%, not 85%'s 7, 13, 19, 26", () => {
+    expect(byHand(100)).toEqual([8, 15, 23, 30]);
+    expect(byHand(85)).toEqual([7, 13, 19, 26]);
+    expect(playsOffEach(3)).toEqual([8, 15, 23, 30]);
+    // When every ball counts the side's whole difference is 76 - 65 = 11 strokes.
+    expect(playsOffEach(4).reduce((a, b) => a + b, 0) - byHand(85).reduce((a, b) => a + b, 0)).toBe(11);
+  });
+
+  it("the same side at best 1 of 4 is 75%: 6, 12, 17, 23; at best 2 of 4, 85%: 7, 13, 19, 26", () => {
+    expect(byHand(75)).toEqual([6, 12, 17, 23]);
+    expect(playsOffEach(1)).toEqual([6, 12, 17, 23]);
+    expect(playsOffEach(2)).toEqual([7, 13, 19, 26]);
+  });
+
+  it("CONTROL: rounded first, the 21.3 player is 20 at 85%, so a figure rounded twice would be seen", () => {
+    expect(nearest(nearest(n1130(21.3), 1130) * 85, 100)).toBe(20);
+    expect(byHand(85)[2]).toBe(19);
+  });
+
+  it("INVARIANT: at stroke play a side of four never plays at less as more of its balls count", () => {
+    const figures = [1, 2, 3, 4].map((n) => bestBallAllowance(4, n, false).pct);
+    for (let i = 1; i < figures.length; i += 1) expect(figures[i]).toBeGreaterThanOrEqual(figures[i - 1]);
+  });
 });
