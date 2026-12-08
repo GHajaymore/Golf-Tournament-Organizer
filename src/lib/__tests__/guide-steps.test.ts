@@ -121,3 +121,21 @@ describe("the guide teaches money in the order a tournament office does", () => 
     }
   });
 });
+
+describe("the guide names the launch press with the word the code's button carries", () => {
+  // The label is read from the status machine, so a rename there turns this red until the guide follows.
+  const status = readSource("src/lib/domain/tournament-status.ts");
+  const launchLabel = status.match(/kind: "launch",\s*label: "([^"]+)"/)?.[1];
+
+  it("finds the launch button's label in the status machine", () => {
+    expect(launchLabel, "tournament-status.ts no longer has a launch nextAction label").toBeTruthy();
+  });
+
+  it("What's next (Part 7) names that press, and no other word for it", () => {
+    const part7 = GUIDE_STEPS.find((s) => s.id === "day");
+    expect(part7).toBeTruthy();
+    const text = JSON.stringify(part7!.blocks);
+    expect(text).toContain(`**${launchLabel}**`);
+    expect(text, "Part 7 names a launch press that does not exist").not.toContain("**Publish to players**");
+  });
+});
