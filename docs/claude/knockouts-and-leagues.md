@@ -181,7 +181,10 @@ blank; and a side with fewer players in the round than it counts (`notPlaying`, 
 board says "Playing 1 short. Each missing score counts as a net double bogey." The terms are a
 REQUIRED argument counting two or more (`teamStrokeTerms(closedAt, playedAsMatches)`, the one
 answer): a match round never takes a maximum, and a round closed before `TEAM_MAXIMUM_SCORE_FROM`
-keeps the result it was closed on (5A(7)). Count 1 stays under Rule 23; Stableford is unchanged.
+(the ruling day, 2026-12-09 00:00 UTC, fixed: never moved to a merge day) keeps the result it was
+closed on (5A(7)). Accepted gap: a best-two-or-more stroke round closed between that moment and the
+deploy is re-scored at the deploy; if the stack is not live by 16 Dec 00:00 UTC the constant becomes a
+stamp written at the close, with a migration backfill. Count 1 stays under Rule 23; Stableford is unchanged.
 Cells: the matrix's "a side's hole is scored when its counting balls are resolved, and a pick-up
 counts the maximum". NOT YET BUILT (the ruling allows it; each needs a press and a spec): the
 scorer's **Picked up** in stroke play (`saveTeamScorecard` still refuses picks off a match round, so

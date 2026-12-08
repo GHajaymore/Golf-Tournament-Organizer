@@ -3520,6 +3520,9 @@ describe("a side's hole is scored when its counting balls are resolved, and a pi
 
   describe("which rounds are scored this way", () => {
     const bogeyAndBlanks = side([5, "blank", "blank", "blank"]);
+    it("the switch is the ruling day, fixed at 2026-12-09 00:00 UTC — never moved to a merge or deploy day (GPL)", () => {
+      expect(TEAM_MAXIMUM_SCORE_FROM.toISOString()).toBe("2026-12-09T00:00:00.000Z");
+    });
     it("a round closed BEFORE the ruling keeps the result it was closed on (5A(7)): +1, as it was posted", () => {
       const before = teamStrokeTerms(new Date(TEAM_MAXIMUM_SCORE_FROM.getTime() - 86_400_000), false);
       expect(before.form).toBe("as-returned");

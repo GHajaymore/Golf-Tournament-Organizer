@@ -101,14 +101,22 @@ export type TeamStrokeTerms =
 export const NET_DOUBLE_BOGEY = 2;
 
 /**
- * ROUNDS CLOSED BEFORE THIS MOMENT KEEP THE RESULT THEY WERE CLOSED ON (5A(7)).
+ * THE RULING DAY, FIXED: 2026-12-09 00:00 UTC (the Golf Product Lead, 8 Dec
+ * 2026). It is never moved to a merge or deploy day.
  *
+ * A round CLOSED before this moment keeps the result it was closed on (5A(7)).
  * A team board is worked out when it is read, not stored, so scoring every
  * round the new way would silently re-order a closed round whose prizes were
- * given on the old figures. A round still open when this shipped takes the
- * standard (5A(8): its arithmetic was not a Rules form at all), and a round
- * re-opened and closed again after it is the committee's own act. Same shape
- * as `NET_COUNTBACK_FRACTIONS_FROM`.
+ * given on the old figures. A round still OPEN takes the rule (5A(8): its
+ * arithmetic was not a Rules form at all), and so does a round re-opened and
+ * closed again, which is the committee's own act. Same shape as
+ * `NET_COUNTBACK_FRACTIONS_FROM`.
+ *
+ * Accepted gap: a best-two-or-more stroke round closed between this moment and
+ * the deploy is re-scored at the deploy. Match rounds are untouched
+ * (`teamStrokeTerms` scores them as returned). If this is not live by
+ * 2026-12-16 00:00 UTC, the constant is replaced by a stamp written at the
+ * close, with a migration that backfills it.
  */
 export const TEAM_MAXIMUM_SCORE_FROM = new Date("2026-12-09T00:00:00Z");
 
