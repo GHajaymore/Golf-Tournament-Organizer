@@ -80,6 +80,17 @@ describe("rounds by tier (item A)", () => {
     expect(roundPlan(["src/lib/domain/scorecard-parse.ts"]).rounds).toBe(1);
   });
 
+  it("who pays whom keeps THREE rounds: it works a cents figure, says when the list is final and whose money a player is sent", () => {
+    // #1580 was told "function in one area, one round" by qa:changed: neither file was listed (QA gate, 8 Dec).
+    for (const file of ["src/lib/domain/who-pays-whom.ts", "src/lib/services/who-pays-whom.ts"]) {
+      const p = roundPlan([file]);
+      expect([p.tier, p.rounds, p.countries, p.nightly, p.crawl], file).toEqual(["core", 3, "all", true, true]);
+      expect(p.arithmetic, file).toEqual([file]);
+    }
+    // CONTROL: the settle half only reads the list and works no figure; it stays function, one round.
+    expect(roundPlan(["src/lib/services/money-settle.ts"]).rounds).toBe(1);
+  });
+
   it("every arithmetic file exists and is core — a rename cannot quietly drop it to one round", () => {
     for (const file of ARITHMETIC) {
       expect(existsSync(at(file)), file).toBe(true);

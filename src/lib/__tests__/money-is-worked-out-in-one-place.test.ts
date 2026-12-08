@@ -92,12 +92,85 @@ describe("the arithmetic of a pot is in the money module", () => {
     expect(writers).toEqual(["src/lib/domain/money.ts"]);
   });
 
+  /**
+   * AND ONE CALLER OF THE SETTLE-UP (golf money Phase 1, PR 2): the netted handovers (few, not always the fewest) are worked out by `moneyFor` and by a
+   * skins pot's own view, and every screen asks `whoPaysWhom` for them. A third importer of `settle` would be a second
+   * list that disagrees with the netted one (a group's own list, S14, is Phase 2 for exactly that reason).
+   */
+  // `domain/skins-pot.ts` re-exports it, so an import from there is the same function.
+  const IMPORTS_SETTLE = /import\s*(?:type\s*)?\{[^}]*\bsettle\b[^}]*\}\s*from\s*["'][^"']*\/(?:money|skins-pot)["']/;
+  const SETTLE_IMPORTERS = ["src/lib/services/expenses.ts", "src/lib/services/skins-pot.ts"];
+
+  it("CONTROL: the settle-up importer sweep sees an import of settle, on one line or several, and not of its neighbours", () => {
+    expect(IMPORTS_SETTLE.test('import { potCents as potCentsOf, settle, type Transfer } from "../domain/money";')).toBe(true);
+    expect(IMPORTS_SETTLE.test('import {\n  skinsPot,\n  settle,\n} from "../domain/skins-pot";')).toBe(true);
+    expect(IMPORTS_SETTLE.test('import {\n  splitExactly,\n  settle,\n} from "@/lib/domain/money";')).toBe(true);
+    expect(IMPORTS_SETTLE.test('import { potCents } from "@/lib/domain/money";')).toBe(false);
+    expect(IMPORTS_SETTLE.test('import { settleHalfFor } from "@/lib/services/money-settle";')).toBe(false);
+  });
+
+  it("only the money services import the settle-up; every screen asks whoPaysWhom", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const importers = FILES.filter((f) => !MONEY_MODULE.has(f) && IMPORTS_SETTLE.test(readSource(f)));
+    expect(importers.sort()).toEqual([...SETTLE_IMPORTERS].sort());
+  });
+
   it("every exemption is still a real file that still does it", () => {
     for (const f of Object.keys(ALLOWED)) {
       expect(FILES, f).toContain(f);
       const src = readSource(f);
       expect(POT_BY_HAND.test(src) || DIVIDED_BY_HAND.test(src), `${f} is exempted but no longer does it`).toBe(true);
     }
+  });
+});
+
+/**
+ * 3. A NAMED CONTEST'S MONEY PASSES THE FINALITY GATE BEFORE IT IS COUNTED (Golf Pro R13; finding contest-live-8dec).
+ *
+ *    `contestNets` / `contestLedger` work out what a contest does to the money; they ask only "is a winner named". A
+ *    winner ticked on a round still open is only LEADING, so every function outside the domain that works a contest's
+ *    money out must first ask `contestFinalityFor` (which asks `contestMoneyIsFinal`, the one rule). A sink written
+ *    later that forgets is refused here, by name. The real rows are held by `a-contest-pays-only-when-final.audit.test.ts`.
+ */
+describe("a contest's money is counted only after the finality gate (R13)", () => {
+  const CONTEST_MONEY = /\bcontest(?:Nets|Ledger)\s*\(/g;
+  const GATE = /\bcontest(?:FinalityFor|MoneyIsFinal)\s*\(/;
+  const DECLARATION = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b/gm;
+
+  /** Each call that works out a contest's money with no gate asked earlier in the same top-level function: "file:line". */
+  function ungated(file: string, src: string): string[] {
+    const out: string[] = [];
+    for (const m of src.matchAll(CONTEST_MONEY)) {
+      const at = m.index ?? 0;
+      let from = 0;
+      for (const d of src.matchAll(DECLARATION)) if ((d.index ?? 0) < at) from = d.index ?? 0;
+      if (!GATE.test(src.slice(from, at))) out.push(`${file}:${src.slice(0, at).split("\n").length}`);
+    }
+    return out;
+  }
+
+  it("CONTROL: a function that works out a contest's money with no gate is named; one that asks first is not", () => {
+    const bare = "export async function sink(id) {\n  const rows = await load(id);\n  return contestLedger(rows);\n}\n";
+    const gated =
+      "export async function sink(id) {\n  const isFinal = await contestFinalityFor(id);\n  return contestLedger(rows.filter(isFinal));\n}\n";
+    const gateInAnotherFunction =
+      "async function a(id) {\n  return contestFinalityFor(id);\n}\nfunction b(c) {\n  return contestNets(c);\n}\n";
+    expect(ungated("x.ts", bare)).toEqual(["x.ts:3"]);
+    expect(ungated("x.ts", gated)).toEqual([]);
+    expect(ungated("x.ts", gateInAnotherFunction)).toEqual(["x.ts:5"]);
+  });
+
+  it("finds the sinks at all (the ledger and the player's own line)", () => {
+    const callers = FILES.filter((f) => !f.startsWith("src/lib/domain/")).filter((f) => {
+      CONTEST_MONEY.lastIndex = 0;
+      return CONTEST_MONEY.test(readSource(f));
+    });
+    expect(callers).toContain("src/lib/services/expenses.ts");
+    expect([...readSource("src/lib/services/expenses.ts").matchAll(CONTEST_MONEY)].length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("every function outside the domain that works out a contest's money asks contestFinalityFor first", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const strays = FILES.filter((f) => !f.startsWith("src/lib/domain/")).flatMap((f) => ungated(f, readSource(f)));
+    expect(strays, "ask contestFinalityFor(eventId) and count only the contests it says are final (R13)").toEqual([]);
   });
 });
 
