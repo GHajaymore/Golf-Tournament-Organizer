@@ -286,6 +286,10 @@ export const AREAS = {
       "src/app/(player)/me/events/",
       "src/app/(player)/me/calendar/",
       "src/app/(player)/me/help/",
+      // The glossary is drawn by the player's Help and by the guide's steps page; the page is listed here so
+      // the component has no importer outside the area (a guide change also runs the player specs).
+      "src/components/Glossary.tsx",
+      "src/app/(app)/guide/steps/page.tsx",
       "src/app/(player)/me/rules/",
       "src/app/(player)/me/board/",
     ],
