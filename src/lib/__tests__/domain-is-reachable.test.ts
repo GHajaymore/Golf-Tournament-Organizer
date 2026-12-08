@@ -222,6 +222,9 @@ const KNOWN_DEAD: string[] = [
   "lib/services/identity-repair.ts:applyRepair",
   "lib/services/identity-repair.ts:loadRepair",
   "lib/services/league-nomination.ts:clubsIn",
+  // R1 (8 Dec 2026): the one writer of recorded payments lands before its actions; the stacked follow-up after money
+  // PR 3 calls it from actions/expenses.ts (held by #1563) and removes this line.
+  "lib/services/payment-records.ts:applyPaymentAct",
   "lib/services/tournament.ts:expectedRrTotal",
   // The state machine's retired readers. PR 9a (14 Nov) DELETED five of them —
   // `lifecycleMismatch`, `nextLifecycleAction`, `datesPassedUnlaunched`,
