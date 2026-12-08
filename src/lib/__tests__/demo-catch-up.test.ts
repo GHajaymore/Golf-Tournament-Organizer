@@ -40,6 +40,7 @@ vi.mock("next/server", () => ({ after: (cb: () => unknown) => void h.afterCallba
 import { DEMO_CATCH_UP_EVERY_MINUTES, demoCatchUpKey, demoCatchUpWindow } from "@/lib/domain/demo-catch-up";
 import { catchUpDemoAfterResponse, catchUpDemoReplay } from "@/lib/services/demo-catch-up";
 import { DEMO_FIELD, demoReplayWrites, demoRoundMinute, demoShareTokens } from "@/lib/domain/demo-club";
+import { cardsReachTheClock } from "../../../e2e/demo-fixture.mjs";
 
 const T0 = new Date("2031-03-12T15:00:00.000Z");
 const plus = (minutes: number, from = T0) => new Date(from.getTime() + minutes * 60_000);
@@ -156,6 +157,29 @@ describe("the demo's board is never 'Live' with nobody started, at any minute of
     expect(demoRoundMinute(20 * 60 + 15)).toBe(494 + 378);
     expect(holesAt(19 * 60 + 37)).toBeGreaterThan(0);
     expect(holesAt(20 * 60 + 15)).toBeGreaterThan(holesAt(19 * 60 + 37));
+  });
+});
+
+describe("the browser spec's check cannot pass when nothing was written (QA gate 1 on #1551)", () => {
+  // e2e/demo-club.spec.ts empties the demo's cards, lets a view catch up, then polls `cardsReachTheClock`.
+  const players = DEMO_FIELD.map(([, handicap], i) => ({ id: `p${i}`, handicap }));
+  const roundKey = `${demoShareTokens("zz-demo-unit").today}:2031-03-12`;
+  const due = (clubMinute: number) =>
+    demoReplayWrites({ players, roundKey, minute: demoRoundMinute(clubMinute), holes: 18, stored: new Map() }).reduce(
+      (n, w) => n + w.strokes.filter((s) => s !== null).length,
+      0,
+    );
+
+  it("at every minute of the day: the writer disabled (no holes) is refused, the writer working is accepted", () => {
+    for (let m = 0; m < 24 * 60; m += 1) {
+      const expected = due(m);
+      const at = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+      expect(cardsReachTheClock(0, expected), `${at}: nothing written, and the check passed (${expected} due)`).toBe(false);
+      expect(cardsReachTheClock(expected, expected), `${at}: the writer's own cards refused`).toBe(true);
+    }
+    // The window QA found: just after midnight three holes are due, within 3 of none.
+    expect(due(0)).toBe(3);
+    expect(due(44)).toBe(3);
   });
 });
 

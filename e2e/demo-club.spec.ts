@@ -5,7 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { landingSettled } from "./landing-settled";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { E2E_OWNER_EMAIL } from "./owner-email.mjs";
-import { demoTestClubName, demoTestMark, E2E_DEMO_REPLAY_TOKEN, removeDemoClub } from "./demo-fixture.mjs";
+import { cardsReachTheClock, demoTestClubName, demoTestMark, E2E_DEMO_REPLAY_TOKEN, removeDemoClub } from "./demo-fixture.mjs";
 
 /**
  * THE DEMO CLUB, AS THE PEOPLE WHO USE IT USE IT (2026-10-24; docs/claude/demo-club.md).
@@ -181,8 +181,8 @@ test("the replay is shut without its token, and with it plays the cards up to th
   // Since 2026-12-08 the round is under way at every hour (`demoRoundMinute`), so something is always due.
   expect(expected).toBeGreaterThan(0);
   const holes = await holesOn(today.id);
-  // Within one minute's turn of the clock between the reading here and the server's.
-  expect(Math.abs(holes - expected), `holes written ${holes}, due by the club's clock ${expected}`).toBeLessThanOrEqual(3);
+  // Something written, and within one minute's turn of the clock between the reading here and the server's.
+  expect(cardsReachTheClock(holes, expected), `holes written ${holes}, due by the club's clock ${expected}`).toBe(true);
 });
 
 /**
@@ -221,9 +221,10 @@ test("a signed-out visitor's view of the demo's board plays the day up to the cl
     await isLabelledDemo(page, "the board");
     const expected = holesDueNow();
     expect(expected, "the rule says nobody has played: the round should be under way at every hour").toBeGreaterThan(0);
-    // The catch-up runs after the page has been sent, so the cards arrive a moment later.
+    // The catch-up runs after the page has been sent, so the cards arrive a moment later. A write must have
+    // happened: the cards were emptied above, and "within 3 of due" alone passes on none just after midnight.
     await expect
-      .poll(async () => Math.abs((await holesOn(today.id)) - expected) <= 3, {
+      .poll(async () => cardsReachTheClock(await holesOn(today.id), expected), {
         message: `the view did not play the demo up to the club's clock (${expected} holes due)`,
         timeout: 30_000,
       })
