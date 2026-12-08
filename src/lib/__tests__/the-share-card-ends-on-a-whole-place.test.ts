@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resultsCard, sideRowsForCard, type BoardForCard } from "@/lib/domain/results-card";
+import { readSource } from "@/lib/__tests__/source";
 import { wholePlaceCut } from "@/lib/domain/whole-place-cut";
 
 /**
@@ -101,5 +102,27 @@ describe("side rows go through the same cut", () => {
     if (c.kind !== "standings") throw new Error("expected standings");
     expect(c.rows.map((r) => r.place)).toEqual(["1", "2", "3"]);
     expect(c.more).toBe(3);
+  });
+});
+
+describe("level at first: no tied leader is singled out or dropped", () => {
+  it("counts every player level on T1, at any tie size", () => {
+    const two = cardOf([1, 1, 3]);
+    expect(two.levelAtFirst).toBe(2);
+    const six = cardOf([1, 1, 1, 1, 1, 1, 7]);
+    expect(six.rows).toHaveLength(5);
+    expect(six.more).toBe(2);
+    expect(six.levelAtFirst).toBe(6);
+    expect(cardOf([1, 2, 2]).levelAtFirst).toBe(0);
+  });
+
+  it("emphasis is by place, never by list position, on the card and both report pictures", () => {
+    const card = readSource("src/app/live/[token]/opengraph-image.tsx");
+    expect(card).not.toMatch(/\bi === 0\b/);
+    expect(card).toContain("card.rows[0].rank");
+    expect(card).toContain("level on T1");
+    const rg = readSource("src/components/report/ReportGraphics.tsx");
+    expect(rg).not.toMatch(/className=\{i === 0 \?/);
+    expect(rg).toContain("g.rows[0].place");
   });
 });
