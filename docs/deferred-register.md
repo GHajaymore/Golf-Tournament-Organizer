@@ -1631,3 +1631,39 @@ rule by hand in every entry order and sweeps for a second copy. Long form:
 **Net countback off a full handicap** (above) was unchanged then (fractions since 2026-11-09),
 and the cut's countback is the board's: hole-by-hole net at the time. `a-tie-at-the-cut.audit.test.ts` builds its net fixtures so the
 fractional method agrees, and says so.
+
+## A stale tab's Launch still launches the tournament the session names — OPEN, owner S4; must close before the sign-in hold lifts (2026-12-08)
+
+F2 (#1553) made Complete and Reopen carry the id of the tournament on screen.
+`setEventStatus(shownEventId, …)` now goes through `adminForPress`, which refuses
+"This screen is out of date" unless that id is still the session's tournament.
+It also stopped `setEventStatus("live")` from launching. `launchNow` has ONE
+caller, `launchTournament()`, pinned by `launch-facts-built-once.test.ts`.
+
+**`launchTournament()` still takes no shown id.** Say tab A shows draft X and tab B
+switches the session to draft Y. Launch in A then launches Y.
+
+What limits it today:
+
+- It is not a security boundary. Only an Organizer of Y can do it, and only
+  through the full launch gate (`refusals.launch`).
+- It is an integrity defect: the wrong one of the presser's own drafts goes live.
+
+Why it cannot wait past the sign-in hold:
+
+- **Launching tells the field**, and a message sent cannot be taken back.
+- So the gap MUST close before the sign-in hold lifts (`signInsHeld`, the Go live
+  switch).
+
+The fix:
+
+- S4 renames the door to `publishToPlayers(shownEventId)`, gated through
+  `adminForPress`.
+- **BOTH Launch mounts must pass the shown id**: the dashboard's status card
+  (`LifecycleBar`) and the shell's press (`NowPress` / `LaunchOffer` in
+  `next/NowPress.tsx`). Both open `LaunchConfirm.tsx`, which makes the call.
+- The fix is not in #1553 because `LaunchConfirm.tsx` was held by #1543.
+- Security review: `sec-review-1553-8dec.md` §6.
+- Test it the way `a-status-press-moves-the-shown-tournament.audit.test.ts` does:
+  a Launch carrying X's id while the cookie names Y is refused, and neither
+  tournament changes.
