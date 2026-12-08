@@ -5086,6 +5086,15 @@ describe("a multi-round tie counted back on the last round first, every basis an
           return 0;
         };
         const card = (p: (typeof field)[number]) => countbackCardOn(p.id, { gross: p.gross, net: p.net, points: p.points }, basis, "fractions");
+        // The control is counted off the cards alone, before anything is asserted, so a failing cell cannot hide it.
+        const [k2, f2] = STEPS[H][1];
+        for (const a of field) {
+          for (const b of field) {
+            const round = Math.sign(figure(a, H, 1) - figure(b, H, 1));
+            const next = Math.sign(figure(a, k2, f2) - figure(b, k2, f2));
+            if (round !== 0 && next !== 0 && round !== next) roundAgainstNine += 1;
+          }
+        }
         for (const a of field) {
           expect(countbackBetween(card(a), card(a), H, basis === "stableford").order).toBe(0);
           for (const b of field) {
@@ -5093,11 +5102,6 @@ describe("a multi-round tie counted back on the last round first, every basis an
             const ba = Math.sign(countbackBetween(card(b), card(a), H, basis === "stableford").order);
             expect(ab, `${a.id} v ${b.id}, ${basis} over ${H}`).toBe(byTable(a, b));
             expect(ab + ba, "antisymmetric").toBe(0);
-            const [, f2] = STEPS[H][1];
-            const k2 = STEPS[H][1][0];
-            const round = Math.sign(figure(a, H, 1) - figure(b, H, 1));
-            const nine = Math.sign(figure(a, k2, f2) - figure(b, k2, f2));
-            if (round !== 0 && nine !== 0 && round !== nine) roundAgainstNine += 1;
           }
         }
       });
