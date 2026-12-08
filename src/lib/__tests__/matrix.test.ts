@@ -5042,3 +5042,67 @@ describe("matrix: skins with a pick-up", () => {
     expect(skinsOf(left, "B")).toBe(1);
   });
 });
+
+// A bill split by PERCENTAGES, at every field size and odd total (QA F5, 2026-12-07).
+// The form rounded each typed percentage to a whole one, so 50.4 / 49.6 was
+// recorded as 50 / 50. Invariants, not values (values: percent-split.test.ts):
+// the typed figures are stored as basis points and read back the same; the
+// shares make the bill to the cent; nobody is more than a cent from their exact
+// share (100.01 x 12.5% is 12.50125, so 12.50 or 12.51 and nothing else); a
+// percentage that is not a whole one moves money (the old rounding would not
+// have); and the ledger still sums to nought.
+import { basisPointsFrom, percentSplitRefusal, percentText, WHOLE_BILL_BASIS_POINTS } from "@/lib/domain/percent-split";
+import { balances as expenseBalances, shareOf as expenseShareOf } from "@/lib/domain/expenses";
+
+describe("a percent split, at every field size and every odd total", () => {
+  /** n percentages with two decimal places that make exactly 100: uneven on purpose, never whole. */
+  const percentagesFor = (n: number): number[] => {
+    if (n === 1) return [WHOLE_BILL_BASIS_POINTS];
+    const base = Math.floor(WHOLE_BILL_BASIS_POINTS / n);
+    const bp = Array.from({ length: n }, (_, i) => base + (i % 2 === 0 ? 7 : -7));
+    bp[n - 1] += WHOLE_BILL_BASIS_POINTS - bp.reduce((a, b) => a + b, 0);
+    return bp;
+  };
+  const TOTALS = [1, 7, 99, 1_001, 10_001, 333_333, -10_001];
+
+  for (const n of FIELD_SIZES) {
+    it(`${n} on the line`, () => {
+      const bp = percentagesFor(n);
+      expect(bp.every((b) => b >= 0)).toBe(true);
+      expect(percentSplitRefusal(bp), `${n}: the percentages make 100`).toBeNull();
+      // Typed, stored and read back as the same figures.
+      for (const b of bp) expect(basisPointsFrom(percentText(b))).toEqual({ kind: "percent", basisPoints: b });
+
+      const ids = bp.map((_, i) => `p${i}`);
+      for (const total of TOTALS) {
+        const label = `${n} players, ${total} cents`;
+        const expense = {
+          id: "e",
+          description: "zz-matrix-percent",
+          amountCents: total,
+          paidBy: "p0",
+          shares: ids.map((playerId, i) => ({ playerId, weight: bp[i] })),
+        };
+        const cents = expenseShareOf(expense);
+        const parts = ids.map((id) => cents.get(id) ?? 0);
+        expect(parts.reduce((a, c) => a + c, 0), `${label}: the shares make the bill`).toBe(total);
+        parts.forEach((c, i) => {
+          // |c - total x bp / 10,000| < 1 cent, in whole numbers.
+          const gap = Math.abs(c * WHOLE_BILL_BASIS_POINTS - total * bp[i]);
+          expect(gap, `${label}: p${i} is within a cent of ${percentText(bp[i])}%`).toBeLessThan(WHOLE_BILL_BASIS_POINTS);
+          expect(Number.isInteger(c), `${label}: whole cents`).toBe(true);
+        });
+        const nets = expenseBalances([expense], ids);
+        expect(nets.reduce((a, x) => a + x.netCents, 0), `${label}: the ledger sums to nought`).toBe(0);
+      }
+      if (n >= 2) {
+        // The rounding the form used to do (each percentage to a whole one) is a
+        // different split, and a large enough bill shows it.
+        const rounded = bp.map((b) => Math.round(b / 100) * 100);
+        const kept = expenseShareOf({ id: "k", description: "", amountCents: 1_000_000, paidBy: "p0", shares: ids.map((playerId, i) => ({ playerId, weight: bp[i] })) });
+        const old = expenseShareOf({ id: "o", description: "", amountCents: 1_000_000, paidBy: "p0", shares: ids.map((playerId, i) => ({ playerId, weight: rounded[i] })) });
+        expect(ids.some((id) => kept.get(id) !== old.get(id)), `${n}: the typed decimals change the money`).toBe(true);
+      }
+    });
+  }
+});

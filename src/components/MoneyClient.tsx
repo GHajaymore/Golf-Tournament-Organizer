@@ -16,6 +16,7 @@ import type { MoneyView, ExpenseRow } from "@/lib/services/expenses";
 import { shareField, initialsOf } from "@/lib/share-field";
 import { unitemisedGames } from "@/lib/domain/money-breakdown";
 import { splitLabel } from "@/lib/domain/expense-split-label";
+import { basisPointsFrom, isPercentLine, percentSplitRefusal, percentText } from "@/lib/domain/percent-split";
 import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
@@ -103,8 +104,9 @@ export function MoneyClient({
    *  - exact    two rooms at rates that do not reduce to a ratio
    *  - percent  the corporate day where somebody covers 60%
    *
-   * Percent is weights out of a hundred and is sent as weights; exact is the
-   * only one the model needed a new column for.
+   * Percent is sent as weights in basis points, exactly as typed (50.4% is
+   * 5040; `domain/percent-split.ts`); exact is the only one the model needed a
+   * new column for.
    */
   const [splitMode, setSplitMode] = useState<SplitMode>("evenly");
   /** Typed amounts per player, as entered, for the exact and percent modes. */
@@ -145,9 +147,9 @@ export function MoneyClient({
   /**
    * What each mode sends.
    *
-   * `exact` sends amounts; `percent` converts to weights, because a percentage
-   * IS a weight out of a hundred and the ledger should not carry two ways of
-   * saying the same thing. Everything else sends weights.
+   * `exact` sends amounts; `percent` sends weights in basis points, because a
+   * percentage IS a weight out of 10,000 and the ledger should not carry two
+   * ways of saying the same thing. Everything else sends weights.
    */
   /**
    * NOT memoized, deliberately.
@@ -176,8 +178,10 @@ export function MoneyClient({
       return { playerId, weight: 1, amountCents: centsFrom(typed[playerId] ?? "") };
     }
     if (splitMode === "percent") {
-      // A percentage typed "12,5" is twelve and a half, not nothing (`readDecimal`).
-      return { playerId, weight: Math.max(0, Math.round(figureOr(readDecimal(typed[playerId] ?? ""), 0))) };
+      // Basis points, exactly as typed: 50.4 is 5040, never rounded to 50 (QA F5).
+      // A box left blank is on the line at nothing; one refused is said below.
+      const read = basisPointsFrom(typed[playerId] ?? "");
+      return { playerId, weight: read.kind === "percent" ? read.basisPoints : 0 };
     }
     if (splitMode === "shares") return { playerId, weight: weights[playerId] ?? 1 };
     return { playerId, weight: 1 };
@@ -197,11 +201,24 @@ export function MoneyClient({
    * split that does not add up should never be submittable in the first place.
    */
   const splitTotal = splitMode === "exact" ? shares.reduce((s, r) => s + (r.amountCents ?? 0), 0) : cents;
-  const percentTotal = splitMode === "percent" ? shares.reduce((s, r) => s + r.weight, 0) : 100;
   const paidTotal = payers.reduce((s, p) => s + p.amountCents, 0);
 
   const splitOff = splitMode === "exact" && cents !== 0 ? cents - splitTotal : 0;
-  const percentOff = splitMode === "percent" ? 100 - percentTotal : 0;
+  /**
+   * A percent line's problems, in the server's own words: a box that is not a
+   * percentage this form takes (named by player), or a line that does not come
+   * to exactly 100% (`percentSplitRefusal`, the sentence the action returns).
+   */
+  const percentBoxProblems =
+    splitMode === "percent"
+      ? shareIds.flatMap((id) => {
+          const read = basisPointsFrom(typed[id] ?? "");
+          if (read.kind !== "refused") return [];
+          const name = view.field.find((f) => f.id === id)?.name ?? "This player";
+          return [`${name}: the percentage ${read.words}`];
+        })
+      : [];
+  const percentOff = splitMode === "percent" ? percentSplitRefusal(shares.map((s) => s.weight)) : null;
   const paidOff = manyPayers && cents !== 0 ? cents - paidTotal : 0;
 
   const valid =
@@ -210,7 +227,8 @@ export function MoneyClient({
     cents !== 0 &&
     shareIds.length > 0 &&
     splitOff === 0 &&
-    percentOff === 0 &&
+    percentOff === null &&
+    percentBoxProblems.length === 0 &&
     paidOff === 0;
 
   /**
@@ -270,6 +288,11 @@ export function MoneyClient({
         Object.fromEntries(e.shares.map((s) => [s.playerId, plain(s.exactCents ?? 0)])),
       );
       setWeights({});
+    } else if (isPercentLine(e.shares.map((s) => s.weight))) {
+      // Typed as percentages: reopened as the percentages typed, 50.4 not 5040 shares.
+      setSplitMode("percent");
+      setTyped(Object.fromEntries(e.shares.map((s) => [s.playerId, percentText(s.weight)])));
+      setWeights({});
     } else {
       // Weights of all 1 are an even split; anything else was deliberate.
       const uneven = e.shares.some((s) => s.weight !== 1);
@@ -300,6 +323,8 @@ export function MoneyClient({
         // error. Sending [] for the ordinary one-payer case would refuse
         // every expense on the screen.
         ...(payers.length > 0 ? { payers } : {}),
+        // The weights are basis points, to be kept as typed (QA F5).
+        ...(splitMode === "percent" ? { splitBy: "percent" as const } : {}),
       };
       const res = editing ? await updateExpense(editing, input) : await addExpense(input);
       if (!res.ok) {
@@ -750,9 +775,19 @@ export function MoneyClient({
                   {splitOff > 0 ? `${money(splitOff)} still to allocate` : `${money(-splitOff)} over the total`}
                 </span>
               )}
-              {splitMode === "percent" && percentOff !== 0 && (
-                <span style={{ fontSize: 13, color: "var(--color-danger)" }}>
-                  {percentOff > 0 ? `${percentOff}% still to allocate` : `${-percentOff}% over 100`}
+              {splitMode === "percent" &&
+                percentBoxProblems.map((words) => (
+                  <span key={words} style={{ fontSize: 13, color: "var(--color-danger)" }}>
+                    {words}
+                  </span>
+                ))}
+              {splitMode === "percent" && percentBoxProblems.length === 0 && percentOff !== null && (
+                <span style={{ fontSize: 13, color: "var(--color-danger)" }}>{percentOff}</span>
+              )}
+              {splitMode === "percent" && (
+                <span className="text-muted" style={{ fontSize: 13, lineHeight: 1.5 }}>
+                  Percentages of the bill, to two decimal places (33.33). They must come to 100; the
+                  odd cent goes to whoever was rounded down most.
                 </span>
               )}
               {splitMode === "shares" && (

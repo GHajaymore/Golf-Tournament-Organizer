@@ -20,6 +20,7 @@ import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
+import { MOST_SHARES, percentSplitRefusal } from "@/lib/domain/percent-split";
 
 /**
  * Shared-expense actions.
@@ -70,6 +71,13 @@ export interface ExpenseInput {
    * must, because the line is then split by exact amounts.
    */
   shares?: Array<{ playerId: string; weight: number; amountCents?: number }>;
+  /**
+   * "percent" when the weights are PERCENTAGES, sent as basis points (50.4% is
+   * 5040; `basisPointsFrom` in `domain/percent-split.ts`). They are stored as
+   * sent and must come to exactly 10,000 — never rounded to a whole percent,
+   * which recorded a 50.4 / 49.6 split as 50 / 50 (QA F5). Absent means shares.
+   */
+  splitBy?: "percent";
   stageId?: string;
   category?: string;
   spentOn?: string;
@@ -232,6 +240,9 @@ async function cleanInput(
   // refused rather than resolved, because "half by weight, half by amount" has
   // no answer a person entering it could predict.
   const byAmount = requested.some((s) => s.amountCents !== undefined && s.amountCents !== null);
+  // Percentages, as basis points, when the line was typed that way (and is not
+  // exact amounts, which override every weight). See `ExpenseInput.splitBy`.
+  const byPercent = !byAmount && input.splitBy === "percent";
 
   /**
    * One row per player, whatever arrived.
@@ -250,19 +261,45 @@ async function cleanInput(
   const merged = new Map<string, { playerId: string; weight: number; amountCents: number | null }>();
   for (const s of requested) {
     if (!inField.has(s.playerId)) continue;
-    const weight = Number.isFinite(s.weight) ? Math.max(0, Math.min(99, Math.round(s.weight))) : 0;
+    // A weight is kept as it was SENT, never rounded: rounding a typed figure is
+    // how a 50.4 / 49.6 split was recorded as 50 / 50 (QA F5). Shares and
+    // percentages are judged below, once a repeated id has been summed. A line
+    // of exact amounts ignores its weights, so those are only kept tidy.
+    const sent = Number(s.weight);
+    const weight = byAmount ? (Number.isFinite(sent) ? Math.max(0, Math.min(MOST_SHARES, Math.round(sent))) : 0) : sent;
     const exact = byAmount ? Math.round(Number(s.amountCents ?? 0)) : null;
     const seen = merged.get(s.playerId);
     if (!seen) {
       merged.set(s.playerId, { playerId: s.playerId, weight, amountCents: exact });
       continue;
     }
-    seen.weight = Math.min(99, seen.weight + weight);
+    seen.weight = byAmount ? Math.min(MOST_SHARES, seen.weight + weight) : seen.weight + weight;
     if (exact !== null) seen.amountCents = (seen.amountCents ?? 0) + exact;
   }
   const shares = [...merged.values()];
 
   if (shares.length === 0) return { ok: false, error: "Nobody to split this with." };
+
+  /**
+   * PERCENTAGES ARE STORED AS TYPED, OR REFUSED (QA F5, 2026-12-07).
+   *
+   * A percent line arrives as basis points and is stored as them: 5040 : 4960
+   * divides the bill exactly as 50.4% : 49.6% does (`shareOf`, one divider). It
+   * must come to exactly 100%, in the same words the form shows while typing
+   * (`percentSplitRefusal`). A SHARES line is whole numbers up to `MOST_SHARES`,
+   * refused rather than rounded or clamped: "1.5 shares" used to be stored as 2
+   * and 120 as 99 without a word, and a line above 99 is how a percent line is
+   * told apart when it is reopened (`isPercentLine`).
+   */
+  if (byPercent) {
+    const refused = percentSplitRefusal(shares.map((s) => s.weight));
+    if (refused) return { ok: false, error: refused };
+  } else if (!byAmount && shares.some((s) => !Number.isInteger(s.weight) || s.weight < 0 || s.weight > MOST_SHARES)) {
+    return {
+      ok: false,
+      error: `Shares are whole numbers from 0 to ${MOST_SHARES}. For a split like 50.4%, choose By percent.`,
+    };
+  }
 
   if (byAmount) {
     if (shares.some((s) => !Number.isFinite(s.amountCents as number))) {
