@@ -120,7 +120,7 @@ describe("the state of the list (R1)", () => {
     expect(r).toEqual({ state: "so-far", waitingFor: ["Round 3", "Round 4"] });
   });
 
-  it("so far, not waiting, when money paid in play (a contest with its winner named) is known on the round still out", () => {
+  it("so far, not waiting, when money known in play (a Nassau segment, a cost or a paid record) is on the round still out", () => {
     expect(listState({ ...base, handovers: 1, rounds: [round("Round 1", false)] }).state).toBe("so-far");
     expect(listState({ ...base, costs: 1, rounds: [round("Round 1", false)] }).state).toBe("so-far");
     expect(listState({ ...base, paid: 1, rounds: [round("Round 1", false)] }).state).toBe("so-far");
