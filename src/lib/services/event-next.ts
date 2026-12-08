@@ -29,8 +29,8 @@ import { fieldLimitFor } from "./waitlist";
  */
 
 /** One event. Request-cached on the club's day, like `tournamentStatusFor`. Null for a casual round or a missing event. */
-export const eventNextFor = cache(async (eventId: string, today: string): Promise<EventNext | null> => {
-  return (await eventNextForMany([eventId], today)).get(eventId) ?? null;
+export const eventNextFor = cache(async (eventId: string, today: string, redesign = false): Promise<EventNext | null> => {
+  return (await eventNextForMany([eventId], today, new Map(), redesign)).get(eventId) ?? null;
 });
 
 /** Several events, batched. An event with no event home (a casual round, a missing id) is absent. `today` is told, never read. */
@@ -39,6 +39,8 @@ export async function eventNextForMany(
   today: string,
   /** A completed event’s share window (`resultsReadyShare`), by event id: the complete phase’s one quiet job (B32). Absent is none. */
   share: ReadonlyMap<string, { text: string; href: string }> = new Map(),
+  /** The redesign's room names, when the preview is drawn (`room-names.ts`). */
+  redesign = false,
 ): Promise<Map<string, EventNext>> {
   const out = new Map<string, EventNext>();
   if (eventIds.length === 0) return out;
@@ -155,7 +157,7 @@ export async function eventNextForMany(
       }
     }
 
-    const built = eventNext({ status, facts, today, day: (iso) => shortDate(iso, formatting.locale) });
+    const built = eventNext({ status, facts, today, day: (iso) => shortDate(iso, formatting.locale), redesign });
     if (built) out.set(e.id, built);
   }
   return out;

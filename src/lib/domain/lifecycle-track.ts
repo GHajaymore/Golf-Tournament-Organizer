@@ -17,7 +17,6 @@
 import type { TournamentJob } from "./needs-you-now";
 import { GROUP_WORDS, countWords, type EventNext, type EventPhase, type NextJob, type Stop, type StopGroup, type StopState } from "./event-next";
 import type { Family, NextAction, RoundNeed, TournamentStatus } from "./tournament-status";
-import { redesignRoomName } from "../room-names";
 
 export type TrackState = StopState;
 /** The four places the console's menu is arranged in (`nav-lifecycle.ts`). The stepper draws `groups`, not these. */
@@ -131,15 +130,6 @@ export function playStepFor(next: Pick<EventNext, "playStopOffered"> | null): "l
 }
 
 /**
- * A ROOM STOP'S NAME IS THE REDESIGN'S, the one the menu draws (`room-names.ts`): a stop that is a room (a set-up room, Winners &
- * money) reads that table; an act (Publish, Make results final) and a round keep their own words.
- */
-export function roomWords(s: Pick<Stop, "key" | "label" | "href">): string {
-  const isRoom = (s.key.startsWith("setup-") && s.key !== "setup-publish") || s.key === "winners";
-  return (isRoom && redesignRoomName(s.href)) || s.label;
-}
-
-/**
  * THE TRACK, from `eventNext`. `family` and `step` ride along from the machine's status (the menu's words, and the callers that
  * ask the step); no state is worked out here.
  */
@@ -148,7 +138,7 @@ export function trackFrom(next: EventNext, status: Pick<TournamentStatus, "famil
     key: s.key,
     phase: menuPhaseOf(s),
     group: s.group,
-    label: roomWords(s),
+    label: s.label,
     href: s.href,
     state: s.state,
     reason: s.reason,

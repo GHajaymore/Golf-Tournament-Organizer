@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { navForRole, primaryTabs } from "../nav";
+import { navForRole, primaryTabs, screenName } from "../nav";
+import { REDESIGN_ROOM_NAMES } from "../room-names";
 import { everyEntry, lifecycleNav } from "../nav-lifecycle";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILIES, FAMILY_FIXTURES, completed, launched, playedOut } from "../domain/__tests__/tournament-facts-fixtures";
@@ -20,6 +21,10 @@ import { HOME_WORD } from "../nav-tabs";
  *   one door          Players and Entries are ONE door: a room has one entry in the menu, whichever way it is reached
  *   the phone         under the preview the first tab is "Home", as the menu's first entry is; the flat bar is untouched
  *
+ * The track's half (S6a-2): `eventNext` names each room ONCE (the stop, its button, its reasons and What's next all read that name),
+ * so a stop's button and words never call the room by the flat menu's other name ("Open Tournament details" under a stop that
+ * reads "Event details").
+ *
  * Pure: facts in, menu and track out. Every name is invented.
  */
 
@@ -35,7 +40,8 @@ const EVERYTHING = { hasTeamRound: true, hasKnockout: true, hasCup: true, hasWee
 const path = (href: string) => href.split(/[?#]/)[0];
 
 function trackOf(f: TournamentFacts): LifecycleTrack {
-  const track = trackOfFacts(f, { finish: { offered: true, placing: 1, placingAwarded: 0 } });
+  // The preview is what draws the track and the menu together, so the track is asked for as the preview asks (`redesign`).
+  const track = trackOfFacts(f, { finish: { offered: true, placing: 1, placingAwarded: 0 } }, undefined, true);
   if (!track) throw new Error("a tournament that is not a casual round has a track");
   return track;
 }
@@ -127,6 +133,50 @@ describe("the phone's first tab says what the menu's first entry says", () => {
     expect(primaryTabs(flat)[0].label).toBe("Dashboard");
     expect(primaryTabs(flat, { preview: false })[0].label).toBe("Dashboard");
     expect(flat[0].items[0].label).toBe("Dashboard");
+  });
+});
+
+describe("the track's half: a room is named once, in the stop and in the button that opens it", () => {
+  const rooms = Object.entries(REDESIGN_ROOM_NAMES).filter(([href, name]) => screenName(href) !== name);
+  const undated = (family: Family) => ({ ...FAMILY_FIXTURES[family](), startOn: "", endOn: "" });
+
+  it("the redesign renames rooms, so the check below can fail", () => {
+    expect(rooms.map(([h]) => h)).toEqual(expect.arrayContaining(["/event", "/foursomes"]));
+  });
+
+  it("every room stop wears the table's name, and no button or reason in the track uses the flat menu's name for it", () => {
+    let looked = 0;
+    for (const family of TRACKED) {
+      const cells: Array<[string, TournamentFacts]> = [...STAGES.map(([s, at]) => [s, at(dated(family))] as [string, TournamentFacts]), ["undated", undated(family)]];
+      for (const [stage, f] of cells) {
+        const track = trackOf(f);
+        for (const stop of roomStops(track)) {
+          expect(stop.label, `${family}, ${stage}, ${stop.href}`).toBe(REDESIGN_ROOM_NAMES[path(stop.href)] ?? stop.label);
+          looked++;
+        }
+        const said = [track.job.action ?? "", track.job.text, ...track.steps.map((s) => s.reason)].join(" | ");
+        for (const [href] of rooms) {
+          const flat = screenName(href);
+          expect(said.includes(flat), `${family}, ${stage}: the track says "${flat}" for ${href}`).toBe(false);
+        }
+      }
+    }
+    expect(looked).toBeGreaterThan(TRACKED.length * STAGES.length * 3);
+  });
+
+  it("the button that opens a room says Open <the room's name>, wherever the Now is a renamed room", () => {
+    let pressed = 0;
+    for (const family of TRACKED) {
+      for (const f of [undated(family), dated(family), { ...dated(family), confirmed: 0 }, { ...dated(family), confirmed: 0, startOn: "" }]) {
+        const track = trackOf(f);
+        const now = track.steps[track.now];
+        if (!now || track.job.key !== "setup" || !REDESIGN_ROOM_NAMES[path(now.href)]) continue;
+        expect(track.job.action, `${family}: ${now.href}`).toBe(`Open ${REDESIGN_ROOM_NAMES[path(now.href)]}`);
+        pressed++;
+      }
+    }
+    // Worked at the desk: the Now is a set-up room in at least one cell, or this proves nothing.
+    expect(pressed).toBeGreaterThan(0);
   });
 });
 
