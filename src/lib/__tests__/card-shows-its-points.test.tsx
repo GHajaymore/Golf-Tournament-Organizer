@@ -45,13 +45,13 @@ describe("the full card's totals", () => {
   };
 
   it("shows Points, not To par, on a points round", () => {
-    const html = renderToStaticMarkup(<ScorecardTable {...props} pointsTable="standard" />);
+    const html = renderToStaticMarkup(<ScorecardTable roundOver={false} {...props} pointsTable="standard" />);
     expect(html).toContain("Points");
     expect(html).not.toContain("To par");
   });
 
   it("shows To par on a strokes round (control)", () => {
-    const html = renderToStaticMarkup(<ScorecardTable {...props} />);
+    const html = renderToStaticMarkup(<ScorecardTable roundOver={false} {...props} />);
     expect(html).toContain("To par");
     expect(html).not.toContain("Points");
   });

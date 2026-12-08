@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { blankHolePoints, modifiedStablefordForHole, stablefordPointsForHole, holeStrokesReceived, allocationHoles } from "@/lib/domain/stroke";
+import { blankHolePoints, modifiedStablefordForHole, stablefordPointsForHole, holeStrokesReceived, allocationHoles, computeStrokeCard } from "@/lib/domain/stroke";
+import { cardWorking } from "@/lib/domain/figure-working";
 import { cardPoints, stablefordPickUp } from "@/lib/domain/card-points";
 import { aggregateStroke, type StrokeAggOptions } from "@/lib/domain/stroke-agg";
 import { stablefordTableFor } from "@/lib/formats";
@@ -85,6 +86,43 @@ describe("cardPoints: the player's card", () => {
   });
   it("the standard table is untouched: a blank adds nothing, live or closed", () => {
     expect(cardPoints(BEA, P3, SI3, [0, 0, 0], 0, 3, "standard", true)).toBe(3 + 2);
+  });
+});
+
+describe("the card's working says what the total holds (cardWorking)", () => {
+  const working = (roundOver: boolean) =>
+    cardWorking({ holes: 3, pars: P3, strokeIndex: SI3, strokes: BEA, shotsPerHole: [0, 0, 0], playingHandicap: 0, pointsTable: "modified", roundOver });
+
+  it("closed: the -1 is said to hold -3 for the blank hole", () => {
+    const w = working(true);
+    expect(w.points).toBe(-1);
+    expect(w.pointsWhy?.says).toContain("−3 for the hole left blank");
+  });
+  it("live: +2 over the 2 holes played, and no blank charged", () => {
+    const w = working(false);
+    expect(w.points).toBe(2);
+    expect(w.pointsWhy?.says).not.toContain("left blank");
+  });
+  it("whether the round is over is REQUIRED of every card (a type check: tsc fails if it becomes optional)", () => {
+    // @ts-expect-error roundOver is required, so a caller cannot forget to say it
+    const w = cardWorking({ holes: 3, pars: P3, strokeIndex: SI3, strokes: BEA, shotsPerHole: [0, 0, 0], playingHandicap: 0, pointsTable: "modified" });
+    expect(w.points).toBe(2);
+  });
+});
+
+describe("computeStrokeCard: the round-code card's total (PlayClient)", () => {
+  const total = (over: boolean) =>
+    computeStrokeCard([...BEA], P3, 0, SI3, {
+      shotsPerHole: [0, 0, 0],
+      pointsForHole: modifiedStablefordForHole,
+      blankHole: { table: "modified", over, holes: 3 },
+    }).points;
+
+  it("closed: Bea's blank is -3, so -1, as on the board", () => {
+    expect(total(true)).toBe(-1);
+  });
+  it("live: +2, the blank a hole to come", () => {
+    expect(total(false)).toBe(2);
   });
 });
 

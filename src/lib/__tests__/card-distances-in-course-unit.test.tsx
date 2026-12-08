@@ -17,7 +17,7 @@ const si = Array.from({ length: 18 }, (_, i) => i + 1);
 const yards = new Array(18).fill(150);
 const strokes = new Array(18).fill(null) as (number | null)[];
 
-const table = () => <ScorecardTable holes={18} pars={pars} yards={yards} strokeIndex={si} strokes={strokes} />;
+const table = () => <ScorecardTable roundOver={false} holes={18} pars={pars} yards={yards} strokeIndex={si} strokes={strokes} />;
 const byHole = () => (
   <HoleByHoleCard holes={18} pars={pars} yards={yards} strokeIndex={si} players={[{ id: "p1", name: "zz-Ann" }]}
     cards={{ p1: strokes }} onSet={() => {}} />

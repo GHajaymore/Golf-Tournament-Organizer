@@ -797,6 +797,8 @@ export function StrokePlayEntry({
           courseName={courseName}
           venueIsHome={venueIsHome}
           firstHole={firstHole}
+          /* No points table here, so no points total for a blank to change. */
+          roundOver={false}
           /* Which set THIS player is on. Resolved on the server through the
              tee policy and the flight, so a mixed field — championship,
              seniors, ladies off three sets — names the right one per card. */

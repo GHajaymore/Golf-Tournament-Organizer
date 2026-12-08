@@ -4579,7 +4579,7 @@ describe("the organizer's Voice entry setting reaches the player's card", () => 
   const card = async (voiceEntry: boolean) => {
     const { PlayerCard } = await import("@/components/PlayerCard");
     return render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4617,7 +4617,7 @@ describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () 
   const card = async (pointsTable: "standard" | "modified" | null) => {
     const { PlayerCard } = await import("@/components/PlayerCard");
     return render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4661,7 +4661,7 @@ describe("the player's own card opens on what is already there", () => {
   it("shows the holes already returned rather than a blank round", async () => {
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4682,7 +4682,7 @@ describe("the player's own card opens on what is already there", () => {
     // cannot be correct, and the committee then approves what was certified.
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4703,7 +4703,7 @@ describe("the player's own card opens on what is already there", () => {
     // would pass it. Eighteen holes in, the button is there and pressable.
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4724,7 +4724,7 @@ describe("the player's own card opens on what is already there", () => {
     // told so, with nothing to press and no committee to flag a card to.
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4742,7 +4742,7 @@ describe("the player's own card opens on what is already there", () => {
     // all eighteen would invite a player to score holes that are not played.
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Front nine"
         holes={9} pars={new Array(9).fill(4)} yards={new Array(9).fill(400)}
         strokeIndex={Array.from({ length: 9 }, (_, i) => i + 1)}
@@ -4760,7 +4760,7 @@ describe("the player's own card opens on what is already there", () => {
   it("locks an approved card instead of letting it be edited", async () => {
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4806,7 +4806,7 @@ describe("the player's own card opens on what is already there", () => {
     return (async () => {
       const { PlayerCard } = await import("@/components/PlayerCard");
       const html = render(
-        <PlayerCard
+        <PlayerCard roundOver={false}
           stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
           holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
           strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4824,7 +4824,7 @@ describe("the player's own card opens on what is already there", () => {
     // were. Nine fours on a par-72 course is level after nine.
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4845,7 +4845,7 @@ describe("the player's own card opens on what is already there", () => {
     const { PlayerCard } = await import("@/components/PlayerCard");
     const six: (number | null)[] = Array.from({ length: 18 }, (_, i) => (i < 6 ? 5 : null));
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4866,7 +4866,7 @@ describe("the player's own card opens on what is already there", () => {
     // tap and says so; certifying stays deliberate.
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
         strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
@@ -4889,7 +4889,7 @@ describe("the player's own card opens on what is already there", () => {
     // card the par and stroke index in front of them belong to.
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 2"
         courseName="Machrihanish"
         holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
@@ -4905,7 +4905,7 @@ describe("the player's own card opens on what is already there", () => {
     // one is worse than the gap.
     const { PlayerCard } = await import("@/components/PlayerCard");
     const html = render(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1" playerId="p1" playerName="N. Calloway" roundLabel="Round 1"
         holes={18} pars={[]} yards={[]} strokeIndex={[]}
         status="entered" initialStrokes={nine()}
@@ -5481,7 +5481,7 @@ describe("the scorecard shows the whole card", () => {
   it("shows every hole, both nines and the total", async () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const html = render(
-      <ScorecardTable holes={18} pars={pars} strokeIndex={si} strokes={strokes} />,
+      <ScorecardTable roundOver={false} holes={18} pars={pars} strokeIndex={si} strokes={strokes} />,
     );
     // Every hole number is a column heading, 1 through 18.
     for (let h = 1; h <= 18; h += 1) expect(html, `hole ${h}`).toContain(`>${h}<`);
@@ -5493,7 +5493,7 @@ describe("the scorecard shows the whole card", () => {
   it("totals gross, to par and holes played", async () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const html = render(
-      <ScorecardTable holes={18} pars={pars} strokeIndex={si} strokes={strokes} />,
+      <ScorecardTable roundOver={false} holes={18} pars={pars} strokeIndex={si} strokes={strokes} />,
     );
     // 77 gross against a par of 72.
     expect(html).toContain("77");
@@ -5510,7 +5510,7 @@ describe("the scorecard shows the whole card", () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const shots = si.map((n) => (n <= 12 ? 1 : 0));
     const html = render(
-      <ScorecardTable
+      <ScorecardTable roundOver={false}
         holes={18}
         pars={pars}
         strokeIndex={si}
@@ -5534,7 +5534,7 @@ describe("the scorecard shows the whole card", () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const nine: (number | null)[] = [...strokes.slice(0, 9), ...new Array(9).fill(null)];
     const html = render(
-      <ScorecardTable
+      <ScorecardTable roundOver={false}
         holes={18}
         pars={pars}
         strokeIndex={si}
@@ -5552,7 +5552,7 @@ describe("the scorecard shows the whole card", () => {
   it("renders a nine-hole round without an empty back nine", async () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const html = render(
-      <ScorecardTable
+      <ScorecardTable roundOver={false}
         holes={9}
         pars={pars.slice(0, 9)}
         strokeIndex={si.slice(0, 9)}
@@ -5567,7 +5567,7 @@ describe("the scorecard shows the whole card", () => {
   it("marks a birdie and a double the way a card does", async () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const html = render(
-      <ScorecardTable holes={18} pars={pars} strokeIndex={si} strokes={strokes} />,
+      <ScorecardTable roundOver={false} holes={18} pars={pars} strokeIndex={si} strokes={strokes} />,
     );
     // Hole 2 is a 6 on a par 5 (over), hole 12 a 6 on a par 5 (over) — and the
     // classes are what the eye reads before the column is added up.
@@ -5577,7 +5577,7 @@ describe("the scorecard shows the whole card", () => {
   it("reads as a card even before a score is entered", async () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const html = render(
-      <ScorecardTable holes={18} pars={pars} strokeIndex={si} strokes={new Array(18).fill(null)} />,
+      <ScorecardTable roundOver={false} holes={18} pars={pars} strokeIndex={si} strokes={new Array(18).fill(null)} />,
     );
     expect(html).toContain("0 of 18");
     expect(html).toContain("Par");
@@ -7802,7 +7802,7 @@ describe("the scorecard carries the club's own mark", () => {
   const card = async (brand?: { name: string; logoUrl?: string; secondary?: string } | null) => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     return render(
-      <ScorecardTable
+      <ScorecardTable roundOver={false}
         holes={18}
         pars={new Array(18).fill(4)}
         strokes={new Array(18).fill(null)}
@@ -7847,7 +7847,7 @@ describe("the scorecard carries the club's own mark", () => {
     // Beach with the society's name reads as though the society owns it.
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const html = render(
-      <ScorecardTable
+      <ScorecardTable roundOver={false}
         holes={18}
         pars={new Array(18).fill(4)}
         strokes={new Array(18).fill(null)}
@@ -7863,7 +7863,7 @@ describe("the scorecard carries the club's own mark", () => {
   it("leads with the club at the club's own course", async () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const html = render(
-      <ScorecardTable
+      <ScorecardTable roundOver={false}
         holes={18}
         pars={new Array(18).fill(4)}
         strokes={new Array(18).fill(null)}
@@ -7878,7 +7878,7 @@ describe("the scorecard carries the club's own mark", () => {
   it("says the name once when the club and the course are the same place", async () => {
     const { ScorecardTable } = await import("@/components/ScorecardTable");
     const html = render(
-      <ScorecardTable
+      <ScorecardTable roundOver={false}
         holes={18}
         pars={new Array(18).fill(4)}
         strokes={new Array(18).fill(null)}
@@ -10289,6 +10289,13 @@ describe("the play card's totals", () => {
     expect(html).toContain("0</b> stableford");
     const standard = await card({ scoringBasis: "stableford" });
     expect(standard).toContain("2</b> stableford");
+  });
+
+  it("on a closed Modified round, scores each blank -3, as the board does (Golf Pro, 8 Dec 2026)", async () => {
+    // The 6 on the first is net par, 0; the 17 blanks are holes not holed out: 17 x -3 = -51.
+    expect(await card({ roundFormat: "Modified Stableford", roundOver: true })).toContain("-51</b> stableford");
+    // Live, a blank is a hole still to come: the 0 stands.
+    expect(await card({ roundFormat: "Modified Stableford", roundOver: false })).toContain("0</b> stableford");
   });
 
   it("uses the shots it was given, not a handicap it guessed", async () => {

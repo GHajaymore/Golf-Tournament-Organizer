@@ -41,20 +41,41 @@ export function cardPoints(
   table: PointsTable,
   over: boolean,
 ): number {
+  return cardPointsAndBlanks(strokes, pars, strokeIndex, shotsPerHole, playingHandicap, holes, table, over).points;
+}
+
+/**
+ * `cardPoints`, with how many BLANK holes the total charged (`blankHolePoints`):
+ * what the card's working sentence needs to say what its total is a total of.
+ */
+export function cardPointsAndBlanks(
+  strokes: readonly (number | null)[],
+  pars: readonly number[],
+  strokeIndex: readonly number[],
+  shotsPerHole: readonly number[],
+  playingHandicap: number | null,
+  holes: number,
+  table: PointsTable,
+  over: boolean,
+): { points: number; blanks: number } {
   const perHole = table === "modified" ? modifiedStablefordForHole : stablefordPointsForHole;
   const card = { pars, strokeIndex };
   const scored = (s: number | null | undefined): s is number => typeof s === "number" && s > 0;
   const blank = blankHolePoints(table, over, strokes.slice(0, holes).some(scored));
   let points = 0;
+  let blanks = 0;
   for (let i = 0; i < holes; i += 1) {
     const s = strokes[i];
     const { par } = holeOnCard(card, i, holes);
     const shots = strokesOnCardHole(card, i, holes, playingHandicap, shotsPerHole);
     if (par === null || shots === null) continue;
     if (scored(s)) points += perHole(s, par, shots);
-    else if (blank !== null) points += blank;
+    else if (blank !== null) {
+      points += blank;
+      blanks += 1;
+    }
   }
-  return points;
+  return { points, blanks };
 }
 
 /**

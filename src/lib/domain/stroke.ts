@@ -224,6 +224,12 @@ export function computeStrokeCard(
      * make it — this function has never been told which competition it is in.
      */
     pointsForHole?: (grossOnHole: number, par: number, strokesOnHole: number) => number;
+    /**
+     * What a BLANK hole adds to `points` (Golf Pro, 8 Dec 2026), through
+     * `blankHolePoints`: the round's table, whether it is over, and how many
+     * holes it owes. -3 for each on a closed Modified round; absent, nothing.
+     */
+    blankHole?: { table: "standard" | "modified" | null; over: boolean; holes: number };
   },
 ): StrokeCard {
   const pointsForHole = opts?.pointsForHole ?? stablefordPointsForHole;
@@ -257,6 +263,16 @@ export function computeStrokeCard(
       : holeStrokesReceived(handicap, strokeIndex[i] ?? 18, allocationHoles(strokeIndex.length));
     strokesReceived += holeStrokes;
     points += pointsForHole(s, pars[i] ?? 0, holeStrokes);
+  }
+  if (opts?.blankHole) {
+    const { table, over, holes } = opts.blankHole;
+    const blank = blankHolePoints(table, over, played > 0);
+    if (blank !== null) {
+      for (let i = 0; i < holes; i += 1) {
+        const s = strokes[i];
+        if (s == null || !Number.isFinite(s)) points += blank;
+      }
+    }
   }
   return {
     gross,

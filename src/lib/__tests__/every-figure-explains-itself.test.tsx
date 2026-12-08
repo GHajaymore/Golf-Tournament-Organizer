@@ -87,7 +87,7 @@ const shotsOf = (c: Case) => c.si.map((s) => strokesOnHole(c.parts.playing, s, c
 function screenOf(c: Case) {
   const shots = shotsOf(c);
   const html = renderToStaticMarkup(
-    <ScorecardTable
+    <ScorecardTable roundOver={false}
       holes={c.holes}
       pars={c.pars}
       strokeIndex={c.si}
@@ -113,7 +113,7 @@ function screenOf(c: Case) {
 
 /** The working the card opens, from the very call the card draws its line with. */
 const workingOf = (c: Case) =>
-  cardWorking({
+  cardWorking({ roundOver: false,
     holes: c.holes,
     pars: c.pars,
     strokeIndex: c.si,

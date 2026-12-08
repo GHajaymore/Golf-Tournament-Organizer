@@ -77,7 +77,7 @@ export function PlayerCard({
   partners = [],
   startHole = 1,
   pointsTable = null,
-  roundOver = false,
+  roundOver,
   voiceEntry = true,
   pins = [],
   firstHole = 1,
@@ -112,7 +112,7 @@ export function PlayerCard({
    * The round is closed (`skinsRoundClosed`): no more holes are coming, so a
    * blank hole scores as the board scores it (`cardPoints`, -3 on Modified).
    */
-  roundOver?: boolean;
+  roundOver: boolean;
   /**
    * The rest of the foursome on the round's PUBLISHED tee sheet, whose cards
    * this player may keep (`services/group-cards.ts` — the same rule

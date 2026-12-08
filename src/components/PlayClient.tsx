@@ -207,6 +207,11 @@ interface Props {
    */
   roundFormat?: string;
   /**
+   * The round is closed (`skinsRoundClosed`): a blank hole is then scored as the
+   * board scores it (`blankHolePoints`, -3 on Modified, Golf Pro 8 Dec 2026).
+   */
+  roundOver?: boolean;
+  /**
    * Strokes received per hole, RESOLVED ON THE SERVER.
    *
    * Never recomputed here from a raw index. `stroke.ts` records what that
@@ -1277,12 +1282,12 @@ function PlayScreens(props: Props) {
      */
     // The handicap here is 0 and the strokes are the server's `shots`; a card
     // without a stroke index gives none rather than a fraction of one a hole.
+    const modified = boardKind(props.roundFormat ?? "") === "modified-stableford";
     const totals = computeStrokeCard(card, pars, 0, props.strokeIndex ?? [], {
       shotsPerHole: props.shots,
-      pointsForHole:
-        boardKind(props.roundFormat ?? "") === "modified-stableford"
-          ? modifiedStablefordForHole
-          : stablefordPointsForHole,
+      pointsForHole: modified ? modifiedStablefordForHole : stablefordPointsForHole,
+      // A blank on a closed round, as the board counts it (`blankHolePoints`).
+      blankHole: { table: modified ? "modified" : "standard", over: props.roundOver === true, holes: holeCount },
     });
     const shown = cardTotals(props.scoringBasis ?? "gross", props.roundFormat);
     const figure = (t: (typeof shown)[number]): string | number =>

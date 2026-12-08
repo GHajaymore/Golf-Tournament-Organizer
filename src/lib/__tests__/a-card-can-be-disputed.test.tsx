@@ -25,7 +25,7 @@ import { readSource } from "./source";
 
 const render = (over: Partial<Parameters<typeof PlayerCard>[0]> = {}) =>
   renderToStaticMarkup(
-    <PlayerCard
+    <PlayerCard roundOver={false}
       stageId="s1"
       playerId="p1"
       playerName="N. Calloway"

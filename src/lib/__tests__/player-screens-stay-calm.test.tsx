@@ -318,7 +318,7 @@ describe("notices fold once read — on Today, and only there", () => {
 describe("the card's foot", () => {
   const card = (strokes: (number | null)[], over: Record<string, unknown> = {}) =>
     renderToStaticMarkup(
-      <PlayerCard
+      <PlayerCard roundOver={false}
         stageId="s1"
         playerId="p1"
         playerName="N. Calloway"
