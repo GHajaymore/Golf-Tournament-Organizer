@@ -902,7 +902,8 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
         while (!outcome && Date.now() < until) {
           if ((await prisma.player.count({ where: { eventId: id, name: ninth } })) > 0) outcome = "added";
           else {
-            const said = (await page.getByRole("alert").allInnerTexts().catch(() => [] as string[])).map((s) => s.trim()).filter((s) => s && !/^Saved\b/.test(s)).join(" · ");
+            // The page's own alerts, never Next's route announcer (also role="alert").
+            const said = (await page.locator('[role="alert"]:not(#__next-route-announcer__)').allInnerTexts().catch(() => [] as string[])).map((s) => s.trim()).filter((s) => s && !/^Saved\b/.test(s)).join(" · ");
             if (said) outcome = `refused: ${said}`;
             else await page.waitForTimeout(500);
           }
