@@ -25,7 +25,9 @@ describe("pointsProblem: the league points a person types", () => {
   });
 
   it("refuses a tie worth more than a win, or a loss worth more than a tie", () => {
-    expect(pointsProblem({ ...ok, winPts: 1, tiePts: 2 })).toMatch(/tie/i);
-    expect(pointsProblem({ ...ok, tiePts: 0, lossPts: 1 })).toMatch(/loss/i);
+    // In the screen's words: its boxes are Win, Halve and Loss.
+    expect(pointsProblem({ ...ok, winPts: 1, tiePts: 2 })).toBe("A halved match can't be worth more than a win. Lower Halve or raise Win.");
+    expect(pointsProblem({ ...ok, tiePts: 0, lossPts: 1 })).toBe("A loss can't be worth more than a halved match. Lower Loss or raise Halve.");
+    expect(pointsProblem({ ...ok, tiePts: -1 })).toMatch(/halved/i);
   });
 });

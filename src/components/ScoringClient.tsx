@@ -8,6 +8,7 @@ import { RuleCite } from "./RuleCite";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
+import { bringIntoView } from "@/lib/bring-into-view";
 
 /**
  * A ROUND ROBIN'S POINTS, AND HOW ITS TABLE BREAKS A TIE — two controls, not one
@@ -58,12 +59,15 @@ export function pointsInWords(v: Values): string {
 export function PointsControl({ initial, locked = false }: { initial: Values; locked?: boolean }) {
   const [values, setValues] = useState<Values>(initial);
   const [saving, startTransition] = useTransition();
+  const [error, setError] = useState("");
   const caughtUp = useCaughtUp();
 
+  // A table the rule refuses (a halve worth more than a win, a figure below 0) is said here, under the boxes (D7).
   const save = (next: Values) => {
     setValues(next);
     startTransition(async () => {
-      caughtUp(await saveScoring(next));
+      const res = caughtUp(await saveScoring(next));
+      setError(res.ok ? "" : (res.error ?? "Couldn't save that."));
     });
   };
   const onChange = (key: keyof Values, raw: string) => {
@@ -107,6 +111,11 @@ export function PointsControl({ initial, locked = false }: { initial: Values; lo
           />
         </div>
       ))}
+      {error && (
+        <p className="form-error" role="alert" style={{ margin: "6px 0 0" }} ref={bringIntoView}>
+          {error}
+        </p>
+      )}
       <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>
         For example, {exampleW} wins, {exampleT} halve and {exampleH} net holes won score{" "}
         {exampleW}×{pts(perWin)} + {exampleT}×{pts(perHalve)}
