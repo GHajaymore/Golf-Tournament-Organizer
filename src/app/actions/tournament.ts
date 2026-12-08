@@ -235,6 +235,7 @@ import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
 import { isCurrencyCode } from "@/lib/domain/money-format";
+import { pointsProblem } from "@/lib/domain/points-problem";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
@@ -2254,6 +2255,9 @@ export async function saveScoring(data: {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the points");
   if (locked) return locked;
+  // D7: the one rule for typed league points, said where the press was; nothing is written.
+  const pointsRefused = pointsProblem(data);
+  if (pointsRefused) return { ok: false, error: pointsRefused };
   await prisma.event.update({
     where: { id: eventId },
     data: {

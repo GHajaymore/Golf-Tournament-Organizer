@@ -72,8 +72,10 @@ describe("the sweep", () => {
 
   it("CONTROL: it finds the boxes — the bracket's margin among them", () => {
     expect(files.length).toBeGreaterThan(150);
-    expect(every.length).toBeGreaterThanOrEqual(16);
+    // 14 since #1544: the cut's two boxes, the qualifiers' and the six points boxes are one `SelfSavingNumber`.
+    expect(every.length).toBeGreaterThanOrEqual(12);
     expect(every.find((x) => x.id === "src/components/BracketClient.tsx#0")?.takesKey, "the knockout margin").toBe(true);
+    expect(every.find((x) => x.id === "src/components/SelfSavingNumber.tsx#0")?.takesKey, "the one self-saving number box").toBe(true);
   });
 
   it("every box that acts when it is left takes a key press, or says why Enter is not for it", () => {

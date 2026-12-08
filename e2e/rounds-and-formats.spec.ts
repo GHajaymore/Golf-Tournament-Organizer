@@ -414,6 +414,55 @@ test("a cut taken per flight is the top two of each of two flights, and back acr
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+/**
+ * #1544, F2: THE CUT'S BOX, CLEARED AND RETYPED, KEEPS WHAT WAS TYPED. The box was bound to a number with a
+ * fallback of 1, so a cleared box was "1" again at once and the 6 typed next went beside it: "16", saved when
+ * the box was left. A secretary types over the figure the way this does — clear it, type, leave.
+ */
+test("the cut's box cleared and retyped as 6 stores 6, and an emptied box saves nothing", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("cutbox", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const { event, stages } = await makeEvent(club, "Club Championship", { stages: [{}, {}], players: 8 });
+    await signIn(context, baseURL!, club, event.id);
+    const next = async () => prisma.stage.findUniqueOrThrow({ where: { id: stages[1].id } });
+
+    await gotoStages(page);
+    let card = await openRound(page, stages[0].id);
+    await card.getByRole("checkbox", { name: "Cut the field for Round 2" }).check();
+    await expect.poll(async () => (await next()).cutEnabled, { message: "the cut was not switched on" }).toBe(true);
+    // The figure it opens on is the stored one, read from the row, not assumed.
+    const before = (await next()).cutCount;
+    expect(before, "the fixture's cut already holds the figure this test types").not.toBe(6);
+    const count = card.getByLabel("Players who make the cut for Round 2");
+    await expect(count).toHaveValue(String(before));
+
+    await count.fill("");
+    await count.pressSequentially("6");
+    await count.press("Enter");
+    await expect.poll(async () => (await next()).cutCount, { message: "a cleared cut box retyped as 6 did not store 6" }).toBe(6);
+    await expect(card.getByText(/^6 of the 8 entered play Round 2/)).toBeVisible();
+
+    await gotoStages(page);
+    card = await openRound(page, stages[0].id);
+    const again = card.getByLabel("Players who make the cut for Round 2");
+    await expect(again, "the 6 did not survive a reload").toHaveValue("6");
+
+    // Emptied and left: nothing is saved, the box goes back to 6 and says why under it.
+    await again.fill("");
+    await again.press("Enter");
+    await expect(card.locator('p[role="alert"]').filter({ hasText: "The cut was left at 6: an empty box is not a number." })).toBeVisible();
+    await expect(again).toHaveValue("6");
+    expect((await next()).cutCount, "an emptied cut box saved something").toBe(6);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
 test("a handicap set for one round is used in the later eighteen-hole round and not in a nine", async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];

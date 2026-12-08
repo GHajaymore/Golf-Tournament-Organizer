@@ -1,10 +1,10 @@
 "use client";
-import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { useId, useState, useTransition } from "react";
 import { setQualifyPerGroup, setQualifyMode } from "@/app/actions/tournament";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { useCaughtUp } from "./useAction";
-import { leaveOnEnter } from "@/lib/leave-on-enter";
+import { bringIntoView } from "@/lib/bring-into-view";
+import { SelfSavingNumber } from "./SelfSavingNumber";
 
 export function QualControl({
   mode,
@@ -42,10 +42,12 @@ export function QualControl({
   const [pf, setPf] = useState(perFlight);
   const [ov, setOv] = useState(overall);
   const [saving, startTransition] = useTransition();
+  // The box's own refusal (left empty, or not a whole number of 1 or more): said under it, and it went back.
+  const [refused, setRefused] = useState("");
   const caughtUp = useCaughtUp();
   // Every one of these saves itself, the number when its box is left — said
   // beside them, as other self-saving controls do (`SaveState`).
-  const saveStatus = useSaveStatus(saving);
+  const saveStatus = useSaveStatus(saving, refused);
   // Every control below is disabled on this, so the lock rides along with it.
   const pending = saving || locked;
 
@@ -94,26 +96,37 @@ export function QualControl({
           ))}
         </div>
       ) : (
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+        // Tied by id as well as wrapped: the box is a component, so the caption sweep cannot see an <input> inside.
+        <label htmlFor={`${gid}-overall`} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
           <span className="text-muted">Top</span>
-          <input
+          {/* Saved when left, read only then (`SelfSavingNumber`): a box cleared to retype stays empty,
+              so 6 typed into it is 6 — it was "16" with a fallback of 1 (#1544, F2). */}
+          <SelfSavingNumber
+            id={`${gid}-overall`}
             className="input"
-            type="number"
+            whole
             min={1}
             style={{ width: 80 }}
             value={ov}
+            what="The number who qualify"
             disabled={pending}
-            onChange={(e) => setOv(figureOr(readWhole(e.target.value), 1) || 1)}
-            onKeyDown={leaveOnEnter}
-            onBlur={() =>
+            onSave={(next) => {
+              setOv(next);
+              setRefused("");
               startTransition(async () => {
-                caughtUp(await setQualifyMode("overall", ov));
-              })
-            }
+                caughtUp(await setQualifyMode("overall", next));
+              });
+            }}
+            onRefused={setRefused}
           />
         </label>
       )}
       <SaveState status={saveStatus} />
+      {refused && (
+        <p role="alert" className="form-error" style={{ margin: 0, fontSize: 13, flexBasis: "100%" }} ref={bringIntoView}>
+          {refused}
+        </p>
+      )}
       {/* Said on the page, as the stroke cut says it — not in a tooltip. */}
       {/* ONE flight, drawn. None yet is not one: flights are usually drawn
           after the rounds are set, and a club planning groups then a knockout

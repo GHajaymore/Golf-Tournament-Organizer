@@ -30,14 +30,15 @@ const EXEMPT: Record<string, string> = {
 
 const components = readdirSync(join(process.cwd(), DIR)).filter((f) => f.endsWith(".tsx"));
 
+// A screen that uses the one self-saving number box saves on leave through it (`SelfSavingNumber`, #1544).
 const selfSaving = components.filter((f) => {
   const src = readSource(DIR, f);
-  return /onBlur=\{/.test(src) && /from "@\/app\/actions\//.test(src);
+  return /onBlur=\{|<SelfSavingNumber\b/.test(src) && /from "@\/app\/actions\//.test(src);
 });
 
 describe("controls that save themselves say so", () => {
   it("finds them at all — the control: an empty sweep proves nothing", () => {
-    for (const known of ["CutControl.tsx", "PrizesClient.tsx", "BracketClient.tsx", "CasualRoundPanel.tsx"]) {
+    for (const known of ["CutControl.tsx", "QualControl.tsx", "ScoringClient.tsx", "PrizesClient.tsx", "BracketClient.tsx", "CasualRoundPanel.tsx"]) {
       expect(selfSaving).toContain(known);
     }
   });
