@@ -58,6 +58,13 @@ export const SCREEN_SPECS = [
 export const WALK = ["e2e/everything.spec.ts"];
 
 /**
+ * THE STANDARD SET-UP PROOF (U0; QA test plan "under 10", 8 Dec 2026): walked on another day and in every country, not only
+ * in CI's UTC (plan §2: the proof is re-proven every nightly at the far zone and in all six places abroad). The every-zone
+ * layers run it beside the walk.
+ */
+export const PROOF_SPECS = ["e2e/standard-setup-under-ten.spec.ts"];
+
+/**
  * Where the seeded club is put, round by round, besides Scotland (the suite)
  * and the United States (every round). Three a round, so three rounds visit
  * all of them — or all six in ONE round, `countries: "all"`, which is what a
@@ -250,7 +257,7 @@ function everyLayer(abroad) {
       cannotSee: "anything but a date or a time written on the wrong day",
       cookies: "secure",
       env: { E2E_EVERYTHING: "1", E2E_TZ: "@far-zone" },
-      specs: WALK,
+      specs: [...WALK, ...PROOF_SPECS],
       projects: [],
       minutes: 40,
     },
@@ -276,7 +283,7 @@ function everyLayer(abroad) {
       cannotSee: "a wrong figure (as above); a country that is not in this round (a round of three visits three; the nightly visits all six)",
       cookies: "secure",
       env: { E2E_EVERYTHING: "1", E2E_CLUB: place.club, E2E_LOCALE: place.reader, E2E_TZ: place.zone },
-      specs: WALK,
+      specs: [...WALK, ...PROOF_SPECS],
       projects: [],
       minutes: 40,
     })),

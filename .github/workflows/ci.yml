@@ -584,6 +584,19 @@ jobs:
             test-results/
           retention-days: 7
 
+      - name: Keep the standard set-up proof's trace and video, red or green
+        # U0 (8 Dec 2026): Ajay asked QA to PROVE a standard set-up takes under 10 clicks, and to be able to watch
+        # it. e2e/standard-setup-under-ten.spec.ts records a trace and a video on every run (its own test.use);
+        # this keeps them on a GREEN run too, which the step above does not. Only the shard that ran the spec
+        # has the folder; every other shard uploads nothing and is not red for it.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: standard-setup-proof-${{ matrix.project }}-${{ matrix.shard }}of${{ matrix.shards }}
+          path: test-results/standard-setup-under-ten-*
+          if-no-files-found: ignore
+          retention-days: 30
+
   # ── Did the shards, together, run every browser test? ─────────────────────
   #
   # Security's condition for cutting the legs into shards (2026-11-04): a pull
@@ -659,7 +672,7 @@ jobs:
     name: Front door on WebKit
     runs-on: ubuntu-latest
     needs: e2e-build
-    timeout-minutes: 15
+    timeout-minutes: 35
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --ipc=host --user 1001
@@ -696,6 +709,17 @@ jobs:
         # and only [desktop] froze (a091d17c, src/lib/push-client.ts). Reverting that fix turns the desktop
         # run red; to prove it once, push a throwaway commit to this PR that reverts push-client.ts and read this step.
         run: npx playwright test --project=desktop --project=phone e2e/front-door.spec.ts
+      - name: The standard set-up under ten presses, on WebKit
+        # U0 (8 Dec 2026): the proof runs on every CI browser, and the shards are Chromium only, so the iPhone
+        # and the Mac browser get it here. Its own step, run even when the front door is red, so one never hides
+        # the other. About 2 x 4 minutes of test (both shells, both profiles): the timeout above went 15 -> 35.
+        if: ${{ !cancelled() }}
+        env:
+          AUTH_SECRET: ci-e2e-secret
+          E2E_PREBUILT: "1"
+          E2E_ENGINE: webkit
+          E2E_PLAIN_HTTP: "1"
+        run: npx playwright test --project=desktop --project=phone e2e/standard-setup-under-ten.spec.ts
       - name: Keep the trace of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -705,6 +729,14 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+      - name: Keep the standard set-up proof's trace and video on WebKit, red or green
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: standard-setup-proof-webkit
+          path: test-results/standard-setup-under-ten-*
+          if-no-files-found: ignore
+          retention-days: 30
 
   # ── The gate ─────────────────────────────────────────────────────────────
   #

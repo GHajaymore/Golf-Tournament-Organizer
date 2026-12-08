@@ -1,0 +1,827 @@
+import { appendFileSync } from "node:fs";
+import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from "./coverage";
+import { watchPageErrors } from "./page-errors";
+import { journey, projectTag, ceilingBreaches, READ_MS, type Journey, type JourneyFigures } from "./journey";
+import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, type Club } from "./rounds-fixture";
+import { expectLaunched } from "./end-early";
+import { clubToday } from "../src/lib/domain/club-clock";
+import { consoleUrl } from "../src/lib/console-url";
+import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
+import { teeIdFor } from "../src/lib/domain/handicap";
+import { recommendedAllowance } from "../src/lib/round-allowance";
+import * as events from "./console/events";
+import { HomeScreen } from "./console/home";
+import { EventScreen } from "./console/event";
+import { RoundsScreen } from "./console/rounds";
+import { TeeTimesPage } from "./console/teeTimes";
+import {
+  CARD_PARS,
+  CARD_SI,
+  COMPETITION_TEE,
+  INDIVIDUAL_STROKE_PLAY_ALLOWANCE,
+  ROSTER,
+  RULES_TABLE,
+  TRAP_MEMBER,
+  counterProblems,
+  deadlineProblems,
+  handicapProblems,
+  playingByRule,
+  readPlaysOff,
+  saturdayAfter,
+  sheetProblems,
+  strokesOnHole,
+  timeShownPattern,
+  wordsOfHtml,
+  type BrowserTally,
+  type StoredSheet,
+  type WalkTally,
+} from "./standard-setup-proof";
+
+/**
+ * A STANDARD TOURNAMENT, SET UP IN UNDER 10 PRESSES — PROVED, NOT CLAIMED (U0; the QA & Test Director's plan "under 10",
+ * 8 Dec 2026). Ajay, 8 Dec: "I want to get it to under 10 so that we can have better user experience and the marketing
+ * point. that doesnt mean degrading any quality. quality and UI/UX first" · "I am not including customeize ones. just the
+ * standard" · "QA needs to prove it that a tournament can be setup under 10 clicks".
+ *
+ * THE MEASURE. A signed-in secretary at a club that ALREADY EXISTS (its home course and one competition tee on file, eight
+ * members on its roster, one finished event behind it) goes from her Home to the tee sheet published to players, on the
+ * STANDARD set-up: a club medal, one round, net stroke play, the Rules allowance, ties by countback, the club's members, a
+ * Random draw. Nothing she does not need is opened. Two keys, the same walk:
+ *
+ *   secretary-standard-setup@redesign   the redesign (the headline: it is what a club gets at launch), in its build
+ *                                       preview while its keys are "building"; a re-open at the preview's own address is
+ *                                       said as a JOURNEY-STEP note, never hidden
+ *   secretary-standard-setup            the screens as they are, printed beside it and held by its own ratchet
+ *
+ * WHAT A PRESS IS (plan §1): every button, link, menu item, tab, card, checkbox, choice from a list, and every dialog's
+ * Confirm, through the walk (`e2e/journey.ts`) and nothing else. "Open menu" on a phone is a press. Boxes and characters are
+ * counted beside them, never folded in. Scrolling, the click into a box to type, and opening the app are not presses.
+ * THE SECOND COUNTER: an init script on the secretary's page counts what the BROWSER saw in the counted stretch (real
+ * clicks, choices from a select, Enter keys), kept across page loads in the tab's sessionStorage; it must equal what the
+ * walk says it did (`counterProblems`), so a press made outside the walk cannot hide.
+ *
+ * THE QUALITY HALF, IN THE SAME TEST, ON THE SAME EVENT (plan §3): every check prints one `PROOF-CHECK Qn ok|FAIL …` line and
+ * is a soft expectation, so every one is reported and ANY one red fails the test, whatever the count:
+ *   Q1  every drawn player has a tee time (the stored sheet; each member's Today asked of the server with their own
+ *       session, 200 before it is read; two members on their own phones)
+ *   Q2  the tees are the club's competition tees, for every entry
+ *   Q3  the allowance is 95% (Appendix C), a literal, and no override is stored; the member's card says 95%
+ *   Q4  every member's playing handicap, as score entry shows it, is the Rules' (decimal indexes, worked here)
+ *   Q5  the closing date for entries is set, a club day on or before Round 1's
+ *   Q6  the 10.5 member scores hole 1 (5 on a par 4 at stroke index 7), confirmed by the database
+ *   Q7  the board shows it: net level par through 1 (PH 11 receives a stroke on SI 7)
+ *   Q8  the locks hold after publish (details and rounds drawn shut with their reason in words; the tees shut once a
+ *       card is in), and the control: the tee sheet still moves
+ *   Q9  nothing threw on any page, and nothing was refused (no alert) in the counted stretch
+ * A low count on a wrong event FAILS.
+ *
+ * THE RATCHET: `journey-budgets.ts`, both ways (over fails; under fails, lower it in the same PR); the claim is read only
+ * through `standardSetupClaim()` there, capped at `STANDARD_SETUP_CLAIM_PRESSES` (9). Zero retries; never quarantined
+ * (`standard-setup-proof.test.ts` refuses it in `e2e/quarantine.json`). Trace and video are on for this spec, and CI keeps
+ * them on success as well as failure (`standard-setup-proof-*` artifacts), so the walk can be watched.
+ *
+ * WHERE IT RUNS: every project of the PR shards (desktop, phone, 320), WebKit desktop and iPhone (the WebKit job), and the
+ * every-zone layers of a round (`@far-zone` and the six places abroad, `scripts/qa/layers.mjs`). No skip by project: the
+ * claim is "on any screen", and a figure that differs between projects is a finding, not an average.
+ *
+ * WHERE IT DEPARTS FROM THE PLAN, said: (1) the tees are PRESSED once, on Event (the GPL's press list of 10, and GP-2: the
+ * tees are a Rules question the organizer answers; the app leaves them unchosen at the create), so Q2 asserts the chosen
+ * tee rather than "nothing was pressed"; (2) Q8 does not assert that a ninth player is refused: a stroke medal takes a
+ * late entry after launch by its own rule (the field's late-entry window), which is the Committee's to allow.
+ *
+ * Fixtures: `zz-std10-<projectTag>` (the screens as they are) and `zz-std10r-<projectTag>` (the redesign), invented names,
+ * `@example.invalid`, deleted in a `finally`; never an event holding real people. Memory: the secretary's context and at
+ * most one other at a time.
+ *
+ * NOT RUN WHERE IT WAS WRITTEN (no browsers on that desktop): written against the markup the existing journey and screen
+ * specs press (J2@redesign, organizer-cup, tees-shut-once-frozen, every-figure-explains-itself, tee-times-on-a-completed-
+ * event); CI runs it.
+ */
+
+test.use({ actionTimeout: 20_000, navigationTimeout: 60_000, trace: "on", video: "on" });
+test.afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+type Shell = "now" | "redesign";
+const COUNTER = "__standardSetupCounter";
+
+const visible = (l: Locator) => l.locator("visible=true").first();
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/* ------------------------------------------------------------------ the second counter */
+
+/**
+ * Counts, in the capture phase on the document, what the browser itself saw: a real click (trusted, from a pointer: a
+ * label's forwarded click and a form's implicit one carry `detail` 0 and are not a second press), a change of a select,
+ * an Enter key; and every alert drawn with words. Kept in the tab's sessionStorage, so a full page load keeps the count;
+ * counting only while `on`, which the spec sets at the start of the walk and clears at its end.
+ */
+function installCounter(key: string) {
+  if (window !== window.top) return;
+  const read = (): { on: boolean; clicks: number; selects: number; enters: number; alerts: string[] } | null => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key) || "null");
+    } catch {
+      return null;
+    }
+  };
+  const bump = (k: "clicks" | "selects" | "enters") => {
+    const c = read();
+    if (!c || !c.on) return;
+    c[k] += 1;
+    sessionStorage.setItem(key, JSON.stringify(c));
+  };
+  document.addEventListener("click", (e) => { if (e.isTrusted && (e as MouseEvent).detail >= 1) bump("clicks"); }, true);
+  document.addEventListener("change", (e) => { if ((e.target as Element | null)?.tagName === "SELECT") bump("selects"); }, true);
+  document.addEventListener("keydown", (e) => { if (e.isTrusted && e.key === "Enter") bump("enters"); }, true);
+  const seen = new WeakSet<Element>();
+  const alerts = () => {
+    const c = read();
+    if (!c || !c.on) return;
+    let changed = false;
+    for (const el of Array.from(document.querySelectorAll('[role="alert"]'))) {
+      const words = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!words || seen.has(el) || el.id === "__next-route-announcer__") continue;
+      seen.add(el);
+      c.alerts.push(`${location.pathname}: ${words.slice(0, 160)}`);
+      changed = true;
+    }
+    if (changed) sessionStorage.setItem(key, JSON.stringify(c));
+  };
+  const watch = () => new MutationObserver(alerts).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
+  if (document.documentElement) watch();
+  else document.addEventListener("DOMContentLoaded", watch);
+}
+
+async function counterOn(page: Page) {
+  await page.evaluate((key) => sessionStorage.setItem(key, JSON.stringify({ on: true, clicks: 0, selects: 0, enters: 0, alerts: [] })), COUNTER);
+}
+
+async function counterRead(page: Page): Promise<BrowserTally & { alerts: string[] }> {
+  return page.evaluate((key) => {
+    const c = JSON.parse(sessionStorage.getItem(key) || "null") ?? { clicks: -1, selects: -1, enters: -1, alerts: ["the counter was lost"] };
+    sessionStorage.setItem(key, JSON.stringify({ ...c, on: false }));
+    return { clicks: c.clicks, selects: c.selects, enters: c.enters, alerts: c.alerts };
+  }, COUNTER);
+}
+
+/* ------------------------------------------------------------------ the walk, tallied by kind */
+
+/** The walk's hands, with every press, choice, key, box and pick tallied by kind and said in plain words. */
+function tallied(walk: Journey) {
+  const said: string[] = [];
+  const t: WalkTally = { press: 0, choose: 0, key: 0, type: 0, pick: 0 };
+  return {
+    walk,
+    t,
+    said,
+    async press(l: Locator, what: string) {
+      await walk.press(l, what);
+      t.press += 1;
+      said.push(`pressed ${what}`);
+    },
+    async choose(l: Locator, option: string, what: string) {
+      await walk.choose(l, option, what);
+      t.choose += 1;
+      said.push(`chose “${option}” for ${what}`);
+    },
+    async type(l: Locator, text: string, what: string) {
+      await walk.type(l, text, what);
+      t.type += 1;
+    },
+    async pick(l: Locator, fill: (l: Locator) => Promise<void>, what: string) {
+      await walk.pick(l, fill, what);
+      t.pick += 1;
+    },
+    note: (did: string) => walk.note(did),
+    settle: () => walk.settle(),
+  };
+}
+type Hands = ReturnType<typeof tallied>;
+
+/**
+ * KEEPS THE BUILD PREVIEW ON the screen a press landed on (while the redesign's keys are "building"): the same path at the
+ * preview's own address, so neither a visit nor a press — and SAID, as a JOURNEY-STEP note, every time it was needed.
+ */
+async function keepTheBuildPreview(w: Hands, page: Page) {
+  const at = new URL(page.url());
+  if (at.searchParams.get(BUILD_PREVIEW) !== "1") {
+    await page.goto(consoleUrl(at.pathname, "build"));
+    w.note(`re-opened ${at.pathname} at the build preview's own address (the redesign is "building"; not a press, not a visit)`);
+  }
+  await w.settle();
+}
+
+/**
+ * A room opened from the console's menu, as she opens it: the sidebar on a desk; on a phone the drawer behind "Open menu",
+ * which is a press of its own.
+ */
+async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
+  await w.settle();
+  const css = `a[href="${path}"], a[href^="${path}?"]`;
+  const opener = page.getByRole("button", { name: "Open menu", exact: true });
+  let link: Locator;
+  if (await opener.isVisible().catch(() => false)) {
+    await w.press(opener, "“Open menu”");
+    const drawer = page.locator(".m-drawer");
+    await expect(drawer, "the menu did not open").toBeVisible({ timeout: 15_000 });
+    // The drawer slides in over 220ms (`drawer-in`); a press inside that window lands on the backdrop.
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined)).catch(() => undefined);
+    link = visible(drawer.locator(css));
+  } else {
+    link = visible(page.locator(".app-sidebar").locator(css));
+  }
+  await expect(link, `the menu has no link to ${path}`).toBeVisible({ timeout: 20_000 });
+  const words = (await link.innerText()).replace(/\s+/g, " ").trim();
+  await w.press(link, `“${words}” in the menu`);
+  await page.waitForURL((u) => u.pathname === path, { timeout: 30_000 });
+  if (shell === "redesign") await keepTheBuildPreview(w, page);
+  await w.settle();
+}
+
+/** A section a phone folds, opened only if it is folded: a press she has to make there, counted. */
+async function unfold(w: Hands, section: Locator, what: string) {
+  const line = section.locator(":scope > button").first();
+  if ((await line.count()) === 0 || (await line.getAttribute("aria-expanded")) === null) return;
+  await expect(line).toHaveAttribute("data-fold-ready", "true", { timeout: 15_000 }).catch(() => undefined);
+  if ((await line.getAttribute("aria-expanded")) === "false") await w.press(line, `“${what}”, folded on this screen`);
+}
+
+/** On Entries, the club's eight members from its roster: "Select all", then "Add 8 members". */
+async function addTheRoster(w: Hands, page: Page, eventId: () => Promise<string>) {
+  await w.settle();
+  const card = page
+    .locator(".card-title", { hasText: /^Add from the club roster$/ })
+    .locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' card ')][1]");
+  await expect(card, "Entries offers no Add from the club roster").toBeVisible({ timeout: 30_000 });
+  const all = card.getByRole("checkbox", { name: /^Select all/ });
+  await expect(all).toBeEnabled({ timeout: 20_000 });
+  await w.press(all, "“Select all”, in Add from the club roster");
+  await expect(all).toBeChecked();
+  const add = card.getByRole("button", { name: /^Add 8 members to / });
+  await expect(add, "the roster's eight are not all ticked").toBeEnabled({ timeout: 20_000 });
+  await w.press(add, "“Add 8 members”");
+  const id = await eventId();
+  await expect
+    .poll(() => prisma.player.count({ where: { eventId: id, status: "confirmed" } }), { timeout: 30_000, message: "the eight members were not entered" })
+    .toBe(ROSTER.length);
+}
+
+/* ------------------------------------------------------------------ the existing club */
+
+type Fixture = { club: Club; courseId: string; courseName: string; teeId: string; teeLabel: string; pastEventId: string; zone: string };
+
+async function teardown(mark: string) {
+  const orgs = await prisma.organization.findMany({ where: { name: { startsWith: mark } }, select: { id: true } });
+  for (const { id } of orgs) {
+    await prisma.event.deleteMany({ where: { organizationId: id } });
+    const courses = await prisma.course.findMany({ where: { organizationId: id }, select: { id: true } });
+    await prisma.organization.update({ where: { id }, data: { defaultCourseId: null } }).catch(() => undefined);
+    await prisma.tee.deleteMany({ where: { courseId: { in: courses.map((c) => c.id) } } });
+    await prisma.course.deleteMany({ where: { organizationId: id } });
+    await prisma.member.deleteMany({ where: { organizationId: id } });
+  }
+  await dropClub(mark);
+}
+
+/** A club that already exists: its home course and one competition tee, eight members, one finished event that named its tees. */
+async function existingClub(mark: string): Promise<Fixture> {
+  await teardown(mark);
+  const club = await makeClub(mark);
+  await prisma.user.update({ where: { id: club.userId }, data: { emailVerifiedAt: new Date() } });
+  const course = await prisma.course.create({
+    data: {
+      organizationId: club.orgId,
+      name: `${mark} Larchmere Links`,
+      city: "Quillhaven",
+      pars: JSON.stringify(CARD_PARS),
+      yards: JSON.stringify(CARD_PARS.map((p) => p * 95)),
+      strokeIndex: JSON.stringify(CARD_SI),
+      source: "manual",
+    },
+  });
+  const tee = await prisma.tee.create({
+    data: { courseId: course.id, name: COMPETITION_TEE.name, gender: "any", courseRating: COMPETITION_TEE.courseRating, slopeRating: COMPETITION_TEE.slopeRating, par: COMPETITION_TEE.par, position: 0 },
+  });
+  await prisma.organization.update({ where: { id: club.orgId }, data: { defaultCourseId: course.id } });
+  for (const [i, m] of ROSTER.entries()) {
+    await prisma.member.create({
+      data: { organizationId: club.orgId, name: m.name, email: `${mark}-m${i}@example.invalid`, handicap: m.indexTenths / 10, handicapType: "18", handicapSource: "manual", status: "active" },
+    });
+  }
+  const past = await makeEvent(club, "Spring Medal", {
+    status: "completed",
+    stages: [{ format: "Stroke Play", holes: 18, scoringBasis: "net", playedOn: "2026-06-13" }],
+    players: 0,
+    event: { startOn: "2026-06-13", endOn: "2026-06-13", dates: "13 Jun 2026", courseId: course.id, course: course.name, defaultTeeId: tee.id },
+  });
+  const zone = (await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { timeZone: true } })).timeZone;
+  return {
+    club,
+    courseId: course.id,
+    courseName: course.name,
+    teeId: tee.id,
+    // The option's words on Event (`EventTees`): the name, then the rating and slope.
+    teeLabel: `${COMPETITION_TEE.name} — ${COMPETITION_TEE.courseRating.toFixed(1)} / ${COMPETITION_TEE.slopeRating}`,
+    pastEventId: past.event.id,
+    zone,
+  };
+}
+
+/* ------------------------------------------------------------------ the two walks */
+
+async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () => Promise<string>) {
+  await test.step("New event: Tournaments, where the one create is already answered", async () => {
+    await fromTheMenu(w, page, "/tournaments", "redesign");
+    const create = events.form(page, "events");
+    await create.waitFor({ state: "visible", timeout: 30_000 });
+    await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
+    // Answered before anything is pressed: the kind, the day, the name, and the club's home course.
+    await expect(events.firstDay(create), "no first day is proposed").not.toHaveValue("");
+    expect((await events.name(create).inputValue()).trim(), "the name is not pre-filled").not.toBe("");
+    await expect(create, "the club's home course is not the answer to where").toContainText(fx.courseName);
+    await w.press(events.createButton(create, /^Create /), "“Create tournament”");
+    await page.waitForURL(/\/registration/, { timeout: 60_000 });
+    await keepTheBuildPreview(w, page);
+  });
+  await test.step("the field: the club's eight members, from its roster", () => addTheRoster(w, page, eventId));
+  await test.step("the tees, on Event: the club's competition tee", async () => {
+    await fromTheMenu(w, page, "/event", "redesign");
+    const screen = new EventScreen(page);
+    await page.locator("[data-event-screen]").waitFor({ state: "visible", timeout: 30_000 });
+    await unfold(w, screen.section("where"), "Where");
+    const tees = screen.teeSelect();
+    await expect(tees, "Event draws no tees beside the course").toBeEnabled({ timeout: 20_000 });
+    await w.choose(tees, fx.teeLabel, "the tees the tournament is played from");
+    await w.press(screen.save(), "“Save”");
+    await expect(screen.save()).toHaveText(/Saved/, { timeout: 20_000 });
+    const id = await eventId();
+    await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { defaultTeeId: true } })).defaultTeeId, { timeout: 20_000, message: "the tees were not stored" }).toBe(fx.teeId);
+  });
+  await test.step("launch, from Tee times & draw", async () => {
+    await fromTheMenu(w, page, "/foursomes", "redesign");
+    await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
+    const home = new HomeScreen(page);
+    const launch = visible(home.launchButton());
+    await expect(launch, "Tee times & draw draws no Launch").toBeVisible({ timeout: 30_000 });
+    if ((await launch.getAttribute("aria-disabled")) === "true") {
+      const why = await page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`).innerText().catch(() => "");
+      throw new Error(`Launch is refused on Tee times & draw: ${why}`);
+    }
+    await w.press(launch, "“Launch tournament”");
+    const dialog = home.launchDialog();
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await w.press(dialog.getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
+    const id = await eventId();
+    await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true } })).status, { timeout: 20_000, message: "Launch did not launch it" }).toBe("live");
+    await expect(dialog, "the launch dialog stayed open").toHaveCount(0, { timeout: 20_000 });
+  });
+  await test.step("the tee sheet, drawn Random and published to players", async () => {
+    await w.settle();
+    const draw = page.locator('[data-section="draw"]');
+    await unfold(w, draw, "Draw");
+    const publish = draw.getByRole("button", { name: /Save & publish/ });
+    await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
+    await w.press(publish, "“Save & publish”");
+    await w.press(visible(page.getByRole("button", { name: "Publish the tee sheet" })), "“Publish the tee sheet”");
+    await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+  });
+}
+
+async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: string, eventId: () => Promise<string>) {
+  await test.step("New event: Tournaments, named, a single round, Create", async () => {
+    await fromTheMenu(w, page, "/tournaments", "now");
+    const name = page.getByLabel("Create a new tournament", { exact: true });
+    await expect(name).toBeVisible({ timeout: 30_000 });
+    // The name is the spec's own text, one length in every project (`projectTag`): `zz-std10-<tag> Medal`, 20 characters.
+    await w.type(name, `${mark} Medal`, "the tournament's name");
+    await w.choose(page.getByLabel("How is it played?", { exact: true }), "A single round", "how it is played");
+    await w.press(page.getByRole("button", { name: "Create tournament", exact: true }), "“Create tournament”");
+    await page.waitForURL(/\/registration/, { timeout: 60_000 });
+  });
+  await test.step("the field: the club's eight members, from its roster", () => addTheRoster(w, page, eventId));
+  await test.step("Tournament details: the day where the create left none, and the club's competition tee", async () => {
+    await fromTheMenu(w, page, "/event", "now");
+    const id = await eventId();
+    const made = await prisma.event.findUniqueOrThrow({ where: { id }, select: { startOn: true, courseId: true } });
+    if (made.courseId !== fx.courseId) throw new Error(`the new tournament is not at the club's home course (courseId ${made.courseId ?? "none"})`);
+    if (!made.startOn) {
+      // The same day the redesign's create proposes, worked here: the first Saturday after the club's today.
+      const day = saturdayAfter(clubToday(fx.zone));
+      await w.pick(page.getByLabel("Tournament dates, first day"), (l) => l.fill(day), "the first day");
+      await w.pick(page.getByLabel("Tournament dates, last day"), (l) => l.fill(day), "the last day");
+      await w.press(page.locator("button.btn-primary", { hasText: /Save event/ }), "“Save event”");
+      await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
+    } else {
+      w.note(`the day is the create's already (${made.startOn}): nothing pressed for it`);
+    }
+    // GP-2: the tees are the organizer's to choose; the settings card's own button keeps them, and leaves when nothing is unsaved.
+    const tees = page.locator("#default-tee");
+    await expect(tees, "Tournament details draws no Played from").toBeEnabled({ timeout: 20_000 });
+    await w.choose(tees, fx.teeLabel, "the tees the tournament is played from");
+    const saveSettings = page.getByRole("button", { name: "Save settings" });
+    await w.press(saveSettings, "“Save settings”");
+    await expect(saveSettings).toHaveCount(0, { timeout: 20_000 });
+    await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { defaultTeeId: true } })).defaultTeeId, { timeout: 20_000, message: "the tees were not stored" }).toBe(fx.teeId);
+  });
+  await test.step("the round, only where the create left it short of a net medal", async () => {
+    const id = await eventId();
+    const stages = await prisma.stage.findMany({ where: { eventId: id }, select: { format: true, scoringBasis: true } });
+    const medal = stages.length === 1 && (stages[0].scoringBasis === "net" || /stableford/i.test(stages[0].format));
+    if (medal) {
+      w.note(`Round 1 is already ${stages[0].format}, ${stages[0].scoringBasis}: Rounds & formats not visited`);
+      return;
+    }
+    await fromTheMenu(w, page, "/stages", "now");
+    if (stages.length === 0) {
+      await w.press(page.getByRole("button", { name: /^Stroke play round/ }), "“Stroke play round”");
+      const format = page.getByLabel("Format for every round added");
+      if ((await format.inputValue()) !== "Stroke Play") await w.choose(format, "Stroke Play", "the round's format");
+      await w.press(page.getByRole("button", { name: /^Add stroke play round/ }), "“Add stroke play round”");
+      await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
+    }
+    const net = page.locator("label.seg-opt", { hasText: /^\s*Net\s*$/ }).first();
+    if (!(await net.locator("input").isChecked())) await w.press(net, "“Net”");
+  });
+  await test.step("launch, from the Dashboard", async () => {
+    await fromTheMenu(w, page, "/dashboard", "now");
+    await w.press(visible(page.getByRole("button", { name: "Launch tournament" })), "“Launch tournament”");
+    await w.press(page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
+    await expectLaunched(page);
+  });
+  await test.step("the tee sheet, drawn Random and published to players", async () => {
+    await fromTheMenu(w, page, "/foursomes", "now");
+    await expect(page.getByRole("heading", { level: 1, name: "Tee sheet" })).toBeVisible({ timeout: 30_000 });
+    const publish = visible(page.getByRole("button", { name: /Save & publish/ }));
+    await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
+    await w.press(publish, "“Save & publish”");
+    await w.press(visible(page.getByRole("button", { name: "Publish the tee sheet" })), "“Publish the tee sheet”");
+    await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+  });
+}
+
+/* ------------------------------------------------------------------ the evidence */
+
+/** One quality check: a `PROOF-CHECK` line, and a soft expectation, so every check reports and any one red fails the test. */
+async function check(q: string, what: string, run: () => Promise<string[]>) {
+  let problems: string[];
+  try {
+    problems = await run();
+  } catch (e) {
+    problems = [`the check could not finish: ${String(e).split("\n")[0]}`];
+  }
+  console.log(`PROOF-CHECK ${q} ${problems.length ? "FAIL" : "ok"} ${what}${problems.length ? ` — ${problems.join(" · ")}` : ""}`);
+  expect.soft(problems, `${q} (${what}):\n${problems.join("\n")}`).toEqual([]);
+}
+
+/** The press list in plain words, printed, attached and (on CI) put on the job's summary page. */
+async function evidence(testInfo: TestInfo, f: JourneyFigures, w: Hands, browserSaw: BrowserTally) {
+  const engine = process.env.E2E_ENGINE || "chromium";
+  const zone = process.env.E2E_TZ || "the machine's";
+  const head = `${f.name} · ${testInfo.project.name} · ${engine} · zone ${zone}: ${f.presses} presses, ${f.boxes} boxes, ${f.chars} characters, ${f.screens} screens over ${f.visits} visits (${f.route.join(" → ")}); the browser saw ${browserSaw.clicks} clicks, ${browserSaw.selects} choices, ${browserSaw.enters} Enter keys`;
+  const lines = w.said.map((s, i) => `${i + 1}. ${s}`);
+  console.log(`STANDARD-SETUP ${head}`);
+  for (const l of lines) console.log(`STANDARD-SETUP-PRESS ${f.name} ${l}`);
+  await testInfo.attach("standard-setup-presses.txt", { body: [head, ...lines].join("\n"), contentType: "text/plain" });
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (summary) {
+    try {
+      appendFileSync(summary, `\n### Standard set-up: ${head}\n\n${lines.map((l) => `    ${l}`).join("\n")}\n`);
+    } catch {
+      // The summary is a courtesy; the log and the attachment carry the same lines.
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ the proof */
+
+async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser, baseURL: string, testInfo: TestInfo) {
+  test.setTimeout(20 * 60_000);
+  const tag = projectTag(testInfo.project.name);
+  const mark = shell === "now" ? `zz-std10-${tag}` : `zz-std10r-${tag}`;
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const fx = await existingClub(mark);
+  let newEventId = "";
+  const eventId = async () => {
+    if (newEventId) return newEventId;
+    const made = await prisma.event.findFirst({ where: { organizationId: fx.club.orgId, id: { not: fx.pastEventId } }, select: { id: true } });
+    if (!made) throw new Error("no new tournament was made");
+    newEventId = made.id;
+    return newEventId;
+  };
+  let other: BrowserContext | null = null;
+  try {
+    await page.addInitScript(installCounter, COUNTER);
+    await signIn(page.context(), baseURL, fx.club, fx.pastEventId);
+
+    // ── THE COUNT ───────────────────────────────────────────────────────────
+    // The clock starts on the signed-in Home, as a secretary opening the app (plan §1: opening the app is not a press).
+    const walk = shell === "now" ? journey(page, "secretary-standard-setup") : journey(page, "secretary-standard-setup@redesign");
+    const w = tallied(walk);
+    await page.goto(shell === "redesign" ? consoleUrl("/dashboard", "build") : "/dashboard");
+    await page.locator("main").first().waitFor({ state: "visible", timeout: 30_000 });
+    await w.settle();
+    await counterOn(page);
+    walk.start();
+    walk.note("opens the app, signed in: Home");
+    if (shell === "redesign") await walkTheRedesign(w, page, fx, eventId);
+    else await walkTheScreensAsTheyAre(w, page, fx, mark, eventId);
+    // The end of the count: the server's answer on the screen (above) AND the database reading live, Round 1 published.
+    const id = await eventId();
+    await expect
+      .poll(async () => {
+        const e = await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true, stages: { orderBy: { position: "asc" }, select: { teeSheetPublished: true } } } });
+        return `${e.status} ${e.stages[0]?.teeSheetPublished ? "published" : "not published"}`;
+      }, { timeout: 30_000, message: "the database does not read live with Round 1's tee sheet published" })
+      .toBe("live published");
+    const elapsed = walk.stop();
+    walk.note("the tee sheet is published to players: live, Round 1 published, in the database");
+    const browserSaw = await counterRead(page);
+
+    const f = await walk.report(testInfo);
+    await evidence(testInfo, f, w, browserSaw);
+    const breaches = ceilingBreaches(f);
+    expect.soft(breaches, breaches.join("\n")).toEqual([]);
+    const disagree = counterProblems(w.t, browserSaw);
+    console.log(`PROOF-COUNTER ${disagree.length ? "FAIL" : "ok"} walk ${JSON.stringify(w.t)} · browser ${JSON.stringify({ clicks: browserSaw.clicks, selects: browserSaw.selects, enters: browserSaw.enters })}`);
+    expect.soft(disagree, `the two counters disagree:\n${disagree.join("\n")}`).toEqual([]);
+    expect.soft(elapsed, "the clock stopped before the walk was done").toBeGreaterThan(f.presses * READ_MS);
+    expect.soft(f.route, "the walk did not start on Home").toEqual(expect.arrayContaining(["/dashboard"]));
+
+    // ── THE QUALITY HALF: the same event, read by routes the code does not take ──
+    const event = await prisma.event.findUniqueOrThrow({
+      where: { id },
+      select: {
+        id: true, name: true, status: true, startOn: true, regDeadline: true, courseId: true, defaultTeeId: true, teePolicy: true, updatedAt: true,
+        stages: { orderBy: { position: "asc" }, select: { id: true, type: true, format: true, scoringBasis: true, holes: true, handicapAllowance: true, playedOn: true, teeSheet: true, teeSheetPublished: true } },
+        players: { select: { id: true, name: true, email: true, handicap: true, teeId: true, status: true } },
+      },
+    });
+    const round = event.stages[0];
+    const field = event.players.filter((p) => p.status === "confirmed");
+    let sheet: StoredSheet | null = null;
+    try {
+      sheet = JSON.parse(round?.teeSheet || "null");
+    } catch {
+      sheet = null;
+    }
+    const groupOf = new Map<string, { name: string; time: string; index: number }>();
+    (sheet?.groups ?? []).forEach((g, index) => (g.playerIds ?? []).forEach((pid) => groupOf.set(pid, { name: g.name ?? "", time: g.time ?? "", index })));
+    const tenthsOf = (h: number) => Math.round(h * 10);
+    const trap = field.find((p) => p.name === TRAP_MEMBER.name);
+
+    /** A member signed in on a context of their own: the import made the entry and its tournament account; the sign-in is theirs. */
+    const signInAs = async (ctx: BrowserContext, p: { name: string; email: string }) => {
+      const user = await prisma.user.upsert({ where: { email: p.email }, create: { email: p.email, name: p.name, password: "x:unusable", emailVerifiedAt: new Date() }, update: {} });
+      if (!(await prisma.account.findFirst({ where: { eventId: id, email: p.email }, select: { id: true } }))) {
+        await prisma.account.create({ data: { eventId: id, name: p.name, email: p.email, role: "player" } });
+      }
+      await ctx.clearCookies();
+      await signInWith(ctx, baseURL, sessionOf(user.id), id);
+    };
+    const phoneOf = () => browser.newContext({ ...testInfo.project.use, baseURL, viewport: { width: 393, height: 851 }, hasTouch: true, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+
+    await check("Q2", "the tees are the club's competition tees, for every entry", async () => {
+      const out: string[] = [];
+      if (event.courseId !== fx.courseId) out.push(`the tournament is not at the club's home course (${event.courseId ?? "none"})`);
+      if (event.defaultTeeId !== fx.teeId) out.push(`the tournament's tees are not the club's competition tee (${event.defaultTeeId ?? "none chosen"})`);
+      for (const p of field) {
+        const on = teeIdFor(event.teePolicy, p.teeId, null, event.defaultTeeId, (t) => t === fx.teeId, null);
+        if (on !== fx.teeId) out.push(`${p.name} is scored off ${on || "no tee"}, not the competition tee`);
+      }
+      console.log(`PROOF-NOTE Q2 the tee policy stored is "${event.teePolicy}"; no entry carries a tee of its own: ${field.every((p) => !p.teeId)}`);
+      return out;
+    });
+
+    await check("Q3", `the allowance in force is ${INDIVIDUAL_STROKE_PLAY_ALLOWANCE}% (Appendix C, individual stroke play), no override stored`, async () => {
+      const out: string[] = [];
+      if (!round) return ["the tournament has no round"];
+      if (!(round.format === "Stroke Play" && round.scoringBasis === "net") && !/stableford/i.test(round.format)) out.push(`Round 1 is ${round.format}, ${round.scoringBasis}: not a net medal`);
+      if (round.holes !== 18) out.push(`Round 1 is ${round.holes} holes`);
+      if (round.handicapAllowance !== 0) out.push(`an override of ${round.handicapAllowance}% is stored`);
+      const inForce = round.handicapAllowance > 0 ? round.handicapAllowance : recommendedAllowance(round.format, round.type);
+      if (inForce !== INDIVIDUAL_STROKE_PLAY_ALLOWANCE) out.push(`the allowance in force is ${inForce}%, the Rules' is ${INDIVIDUAL_STROKE_PLAY_ALLOWANCE}%`);
+      return out;
+    });
+
+    await check("Q5", "the closing date for entries is set, a club day on or before Round 1's", async () => {
+      const roundDay = round?.playedOn || event.startOn;
+      const out = deadlineProblems(event.regDeadline, roundDay);
+      if (out.length) return out;
+      // And Entries says it: the day of the month in the club's words.
+      await page.goto(`/registration?bust=${Date.now()}`);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
+      const day = String(Number(event.regDeadline.slice(8, 10)));
+      const main = await page.locator("main").innerText();
+      return new RegExp(`(?<!\\d)0?${day}(?!\\d)`).test(main) ? [] : [`Entries does not show the closing date (${event.regDeadline})`];
+    });
+
+    await check("Q1", "every drawn player has a tee time: the stored sheet, each member's Today from the server, two members on their own phones", async () => {
+      const out = sheetProblems(sheet, field);
+      if (field.length !== ROSTER.length) out.push(`the field is ${field.length}, not the roster's ${ROSTER.length}`);
+      if (!round?.teeSheetPublished) out.push("Round 1's tee sheet is not published");
+      if (out.length) return out;
+      const ctx = await browser.newContext({ baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+      other = ctx;
+      try {
+        for (const p of field) {
+          const g = groupOf.get(p.id)!;
+          await signInAs(ctx, p);
+          const res = await ctx.request.get(`/me?bust=${Date.now()}`, { maxRedirects: 0 });
+          if (res.status() !== 200) {
+            out.push(`${p.name}'s Today answered ${res.status()}, not 200`);
+            continue;
+          }
+          const words = wordsOfHtml(await res.text());
+          if (!words.includes(g.name)) out.push(`${p.name}'s Today does not name their group (${g.name})`);
+          else if (!timeShownPattern(g.time).test(words)) out.push(`${p.name}'s Today does not show their tee time (${g.time})`);
+        }
+      } finally {
+        await ctx.close();
+        other = null;
+      }
+      // In a browser: the first and the last group, each on their own phone.
+      const ends = [sheet!.groups![0], sheet!.groups![sheet!.groups!.length - 1]];
+      for (const g of ends) {
+        const p = field.find((x) => x.id === g.playerIds![0])!;
+        const phone = await phoneOf();
+        other = phone;
+        try {
+          await signInAs(phone, p);
+          const today = await phone.newPage();
+          watchPageErrors(today, errors, "member");
+          const res = await today.goto(`/me?bust=${Date.now()}`);
+          if (res?.status() !== 200) {
+            out.push(`${p.name}'s Today opened ${res?.status()} on their phone`);
+            continue;
+          }
+          const main = today.locator("main");
+          await expect(main, `${p.name} is not given their group on Today`).toContainText(g.name!, { timeout: 30_000 });
+          if (!timeShownPattern(g.time!).test(await main.innerText())) out.push(`${p.name}'s Today, on their phone, does not show ${g.time}`);
+        } finally {
+          await phone.close();
+          other = null;
+        }
+      }
+      return out;
+    });
+
+    await check("Q4", `every member plays off the Rules' figure at ${INDIVIDUAL_STROKE_PLAY_ALLOWANCE}% (score entry's list of the field)`, async () => {
+      if (!round) return ["the tournament has no round"];
+      // CONTROL: the table written by hand and the working agree for every member, and the trap is a trap.
+      const out: string[] = [];
+      for (const m of ROSTER) {
+        if (RULES_TABLE[m.indexTenths]?.playing !== playingByRule(m.indexTenths, COMPETITION_TEE, INDIVIDUAL_STROKE_PLAY_ALLOWANCE)) out.push(`the spec's own table and working disagree at ${m.indexTenths / 10}`);
+      }
+      await page.goto(`/entry?round=${round.id}&bust=${Date.now()}`);
+      const picker = page.locator(`[id="${round.id}-entry-player"]`);
+      await expect(picker, "score entry draws no list of the field").toBeVisible({ timeout: 30_000 });
+      const said = await picker.locator("option").allInnerTexts();
+      const shown = new Map<string, number | null>();
+      for (const p of field) {
+        const line = said.find((s) => s.startsWith(`${p.name} (`)) ?? "";
+        shown.set(p.name, readPlaysOff(line));
+      }
+      const fieldByIndex = field.map((p) => ({ name: p.name, indexTenths: tenthsOf(p.handicap) }));
+      for (const p of fieldByIndex) {
+        if (!ROSTER.some((m) => m.name === p.name && m.indexTenths === p.indexTenths)) out.push(`${p.name} was entered with index ${p.indexTenths / 10}, not the roster's`);
+      }
+      return [...out, ...handicapProblems(shown, fieldByIndex, COMPETITION_TEE)];
+    });
+
+    const hole1 = { par: CARD_PARS[0], si: CARD_SI[0] };
+    const trapPlays = playingByRule(TRAP_MEMBER.indexTenths, COMPETITION_TEE, INDIVIDUAL_STROKE_PLAY_ALLOWANCE);
+    const received = strokesOnHole(trapPlays, hole1.si);
+    let scored = false;
+    const memberPhone = await phoneOf();
+    other = memberPhone;
+    try {
+      const card = await memberPhone.newPage();
+      watchPageErrors(card, errors, "member");
+
+      await check("Q6", `the ${TRAP_MEMBER.indexTenths / 10} member opens the card and scores 5 on hole 1 (par ${hole1.par}, stroke index ${hole1.si}); the database has it`, async () => {
+        if (!trap || !round) return ["the 10.5 member is not in the field"];
+        await signInAs(memberPhone, trap);
+        const res = await card.goto(`/me/card?bust=${Date.now()}`);
+        if (res?.status() !== 200) return [`the card opened ${res?.status()}`];
+        await expect(card.getByText("Hole", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+        const out: string[] = [];
+        // Before the score: the stroke on hole 1, and the playing handicap it is worked from (11, never the rounded-twice 10).
+        const mark = card.locator('summary[aria-label$="on this hole — how it was worked out"]').first();
+        await expect(mark, "the card does not say the stroke on hole 1").toContainText(`${received} shot`, { timeout: 20_000 });
+        await mark.click();
+        const says = ((await mark.locator("xpath=..").locator(".why-says").innerText()) ?? "").replace(/\s+/g, " ");
+        await card.keyboard.press("Escape");
+        if (!says.includes(`your playing handicap is ${trapPlays} and this hole is stroke index ${hole1.si}`)) out.push(`the card's working says “${says.slice(0, 160)}”, not a playing handicap of ${trapPlays} on stroke index ${hole1.si}`);
+        const pad = card.getByRole("button", { name: /^5\s*Bogey$/ });
+        await expect(pad).toBeEnabled({ timeout: 20_000 });
+        await pad.click();
+        await expect
+          .poll(async () => {
+            const sc = await prisma.scorecard.findFirst({ where: { stageId: round.id, playerId: trap.id }, select: { strokes: true } });
+            return sc ? (JSON.parse(sc.strokes) as (number | null)[])[0] : null;
+          }, { timeout: 30_000, message: "the 5 never reached the database" })
+          .toBe(5);
+        scored = true;
+        // And the card's Net says the allowance in force, in words (Q3 on the screen): "95% of your course handicap of 11.19".
+        const net = card.locator('summary[aria-label^="Net "]').first();
+        if (await net.isVisible().catch(() => false)) {
+          await net.click();
+          const why = ((await net.locator("xpath=..").locator(".why-says").innerText()) ?? "").replace(/\s+/g, " ");
+          await card.keyboard.press("Escape");
+          const h = /playing handicap of (\d+) is (\d+)% of your course handicap of ([\d.]+)/.exec(why);
+          if (!h) out.push(`the Net's working does not say the allowance: “${why.slice(0, 160)}”`);
+          else if (Number(h[1]) !== trapPlays || Number(h[2]) !== INDIVIDUAL_STROKE_PLAY_ALLOWANCE) out.push(`the Net's working says ${h[1]} at ${h[2]}%, the Rules give ${trapPlays} at ${INDIVIDUAL_STROKE_PLAY_ALLOWANCE}%`);
+        } else {
+          console.log("PROOF-NOTE Q6 the card draws no Net strip after one hole: the allowance is read on score entry (Q4) only");
+        }
+        return out;
+      });
+
+      await check("Q7", "the board shows the score: net level par through 1 (a stroke received on stroke index 7)", async () => {
+        if (!scored || !trap || !round) return ["no score to show (Q6)"];
+        const res = await card.goto(`/me/board?bust=${Date.now()}`);
+        if (res?.status() !== 200) return [`the board opened ${res?.status()}`];
+        const main = card.locator("main");
+        await expect(main, "the member is not on their board").toContainText(trap.name, { timeout: 30_000 });
+        const text = (await main.innerText()).replace(/\s+/g, " ");
+        // Worked from the Rules: 5 strokes, less the strokes received on SI 7, against par 4.
+        const stableford = /stableford/i.test(round.format);
+        const figure = stableford
+          ? String(Math.max(0, 2 + hole1.par - (5 - received)))
+          : ((n: number) => (n === 0 ? "E" : n > 0 ? `\\+${n}` : `[-−]${-n}`))(5 - received - hole1.par);
+        const row = new RegExp(`${escape(trap.name)}\\s+1\\s+${figure}(?![\\d])`);
+        if (row.test(text)) return [];
+        const at = text.indexOf(trap.name);
+        return [`the board's line for ${trap.name} reads “${text.slice(at, at + trap.name.length + 30)}”, not through 1 at ${figure.replace(/\\/g, "")}`];
+      });
+    } finally {
+      await memberPhone.close();
+      other = null;
+    }
+
+    await check("Q8", "the locks hold after publish: details, rounds and (with a card in) the tees drawn shut with their reason; the tee sheet still moves", async () => {
+      const out: string[] = [];
+      const before = await prisma.event.findUniqueOrThrow({ where: { id }, select: { updatedAt: true, defaultTeeId: true, teePolicy: true, courseId: true, name: true } });
+      const roundBefore = await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { format: true, scoringBasis: true, handicapAllowance: true, holes: true } });
+
+      // details: Event, drawn locked under one banner that says why, the name no longer a box.
+      const ev = new EventScreen(page);
+      await ev.open();
+      if ((await ev.lockedOnce().first().getAttribute("data-locked-once")) !== "locked") out.push("Event is not locked after publish");
+      if (!(await page.locator("#scope-lock-banner").first().isVisible().catch(() => false))) out.push("Event says nothing about why it is locked");
+      if ((await ev.nameInput().count()) > 0) out.push("Event still offers the tournament's name as a box");
+
+      // the tees (D6): with a card in, Played from and who may play other tees are shut, the reason under them.
+      if (scored) {
+        await page.goto(`/event?bust=${Date.now()}`);
+        const tees = page.locator("#default-tee");
+        await expect(tees, "Tournament details draws no Played from").toHaveCount(1, { timeout: 30_000 });
+        if (await tees.isEnabled()) out.push("the tees are still offered with a card in");
+        const door = page.getByTestId("default-tee-door");
+        if (!(await door.isVisible().catch(() => false)) || !(await door.innerText()).trim()) out.push("the shut tees do not say why, under them");
+      }
+
+      // rounds: Rounds & formats, drawn locked, its format no longer offered.
+      const rounds = new RoundsScreen(page);
+      await rounds.open();
+      if ((await rounds.lockedOnce().first().getAttribute("data-locked-once")) !== "locked") out.push("Rounds & formats is not locked after publish");
+      const format = rounds.formatSelect("Round 1");
+      if ((await format.count()) > 0 && (await format.isEnabled())) out.push("Round 1's format is still offered after publish");
+
+      // CONTROL: the tee sheet locks only at completion, so its draw is open and a player can still be moved.
+      const sheetScreen = new TeeTimesPage(page);
+      await sheetScreen.open(round!.id);
+      const draw = await sheetScreen.openSection("draw");
+      if ((await draw.locator("[data-locked-once]").first().getAttribute("data-locked-once")) !== "open") out.push("CONTROL: the tee sheet is locked after publish (it should lock only at completion)");
+      const mover = field[0];
+      if (!(await draw.getByLabel(`Move ${mover.name} to`, { exact: true }).isVisible().catch(() => false))) out.push(`CONTROL: the draw offers no move for ${mover.name}`);
+
+      const after = await prisma.event.findUniqueOrThrow({ where: { id }, select: { updatedAt: true, defaultTeeId: true, teePolicy: true, courseId: true, name: true } });
+      const roundAfter = await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { format: true, scoringBasis: true, handicapAllowance: true, holes: true } });
+      if (JSON.stringify(after) !== JSON.stringify(before)) out.push("the tournament's row changed under the lock");
+      if (JSON.stringify(roundAfter) !== JSON.stringify(roundBefore)) out.push("Round 1's row changed under the lock");
+      return out;
+    });
+
+    await check("Q9", "nothing threw on any page; nothing was refused in the counted stretch", async () => [
+      ...errors.map((e) => `a page threw: ${e}`),
+      ...browserSaw.alerts.map((a) => `an alert was drawn while she set up: ${a}`),
+    ]);
+  } finally {
+    if (other) await (other as BrowserContext).close().catch(() => undefined);
+    await teardown(mark);
+  }
+}
+
+test("secretary-standard-setup: an existing club's standard medal, from Home to the tee sheet published, on the screens as they are", async ({ page, browser, baseURL }, testInfo) => {
+  await proveTheStandardSetUp("now", page, browser, baseURL!, testInfo);
+});
+
+test.describe("@redesign", () => {
+  test("secretary-standard-setup@redesign: an existing club's standard medal, from Home to the tee sheet published, through the redesign", async ({ page, browser, baseURL }, testInfo) => {
+    await proveTheStandardSetUp("redesign", page, browser, baseURL!, testInfo);
+  });
+});

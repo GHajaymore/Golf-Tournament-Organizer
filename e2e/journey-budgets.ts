@@ -149,4 +149,67 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
     target: { presses: 2, screens: 2, visits: 2, returns: 0, boxes: 1, chars: 0 },
     by: "cut B (open entries where the copy lands: no Entries press)",
   },
+
+  // THE STANDARD SET-UP, UNDER 10 PRESSES (U0; QA test plan "under 10", 8 Dec 2026; Ajay, 8 Dec: "QA needs to prove it
+  // that a tournament can be setup under 10 clicks", "I am not including customeize ones. just the standard"). Walked by
+  // `e2e/standard-setup-under-ten.spec.ts`: a signed-in secretary at a club that already exists (its course and its one
+  // competition tee on file, eight members on its roster, one finished event), from her Home to the tee sheet published
+  // to players, on the STANDARD set-up: a club medal, one round, net stroke play, the Rules allowance, the club's roster,
+  // a Random draw. Every press is counted, the "New event" press and every dialog's Confirm included; a second counter
+  // in the browser must agree. The quality half runs in the same test, and a low count on a wrong event fails.
+  //
+  // The redesign's figure is the headline (it ships at launch). DESK-COUNTED: the ceiling is QA's preview figure of 10
+  // (the GPL's press list, 8 Dec), not yet read off a CI JOURNEY line; the first CI run confirms it, and a mismatch is
+  // lowered, or raised only with a named ruling, in the same pull request. It may not be set above 10 (GPL, 8 Dec: a
+  // first measure over 10 is a finding to fix, not a ceiling to accept). The walk as written counts, at a desk: Home →
+  // "Tournaments" in the menu, "Create tournament" (the kind, the day, the course and the name already answered), on
+  // Entries "Select all" and "Add 8 members", "Event" in the menu, the club's tee, Save, "Tee times & draw" in the menu,
+  // "Launch tournament", "Launch tournament" in the dialog, "Save & publish", "Publish the tee sheet": 12 on a desk, and
+  // 3 more on a phone where the menu is behind "Open menu". A figure that differs between projects is a finding, never
+  // an average. Route: /dashboard → /tournaments → /registration → /event → /foursomes. No seconds ceiling until the
+  // panel sets one.
+  "secretary-standard-setup@redesign": {
+    ceiling: { presses: 10, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+    target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+    by: "S4 (one publish: two presses fewer), then the tees and the course answered at the create (U2: Event's three presses go) — the GPL's slices U1 and U2",
+  },
+  // THE SAME WALK ON THE SCREENS AS THEY ARE (no preview), printed beside the headline and held by its own ratchet.
+  // DESK-COUNTED, not yet read off a CI JOURNEY line: on a desk "Tournaments" in the sidebar, the kind of tournament
+  // ("A single round"), "Create tournament", "Select all", "Add 8 members", "Tournament details" in the sidebar, "Save
+  // event", the club's tee, "Save settings", "Dashboard" in the sidebar, "Launch tournament" and its dialog, "Tee sheet"
+  // in the sidebar, "Save & publish", "Publish the tee sheet": 15; 3 boxes (the name, and the first and last day where
+  // the create leaves the day unset) and the name's 20 characters (`zz-std10-` + the 5-character project tag + " Medal").
+  // Route: /dashboard → /tournaments → /registration → /event → /dashboard → /foursomes (one return: Home, to launch).
+  "secretary-standard-setup": {
+    ceiling: { presses: 15, screens: 5, visits: 6, returns: 1, boxes: 3, chars: 20 },
+    target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+    by: "the redesign (it replaces these screens at launch), and with it every cut the redesign's key names",
+  },
 };
+
+/**
+ * THE CLAIM'S OWN CAP (QA test plan §4.2): "under 10" is 9 presses at most. ONE place: any landing-page or marketing figure
+ * reads `standardSetupClaim()`, never a typed number. Raising this constant is AJAY'S RULING ONLY, named beside it; the PM
+ * cannot. Ajay, 8 Dec 2026: "I want to get it to under 10".
+ */
+export const STANDARD_SETUP_CLAIM_PRESSES = 9;
+
+/** The journey the claim is made from: the redesign, which is what a club gets at launch. */
+export const STANDARD_SETUP_CLAIM_KEY = "secretary-standard-setup@redesign";
+
+/**
+ * Whether the claim may be made, and with what figure: the redesign's ceiling, when it is at or under the cap AND has
+ * been read off CI (`measured`). Null otherwise: a desk count is never quoted, and a ceiling over the cap is not "under
+ * 10". `measured` is false until the PR that writes the first CI JOURNEY line's figure as the ceiling says it is true.
+ */
+export const STANDARD_SETUP_MEASURED = false;
+
+export function standardSetupClaim(
+  budgets: Readonly<Record<string, JourneyBudget>> = JOURNEY_BUDGETS,
+  measured: boolean = STANDARD_SETUP_MEASURED,
+  cap: number = STANDARD_SETUP_CLAIM_PRESSES,
+): number | null {
+  const presses = budgets[STANDARD_SETUP_CLAIM_KEY]?.ceiling.presses;
+  if (!measured || presses === undefined || presses > cap) return null;
+  return presses;
+}
