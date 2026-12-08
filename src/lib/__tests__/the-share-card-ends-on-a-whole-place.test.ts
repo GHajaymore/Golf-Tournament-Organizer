@@ -1,0 +1,105 @@
+import { describe, it, expect } from "vitest";
+import { resultsCard, sideRowsForCard, type BoardForCard } from "@/lib/domain/results-card";
+import { wholePlaceCut } from "@/lib/domain/whole-place-cut";
+
+/**
+ * The club's share card ends on a WHOLE place. A member left off a published
+ * placing while a player level with them is on is never settled by list order.
+ */
+
+const board = (ranks: number[]): BoardForCard => ({
+  name: "zz Club Day",
+  dates: "",
+  venue: "",
+  roundLabel: "Round 1",
+  official: true,
+  rows: ranks.map((rank, i) => ({
+    rank,
+    name: `Player ${String.fromCharCode(65 + i)}`,
+    toPar: String(rank),
+    thru: "F",
+    ranked: true,
+  })),
+});
+
+const cardOf = (ranks: number[]) => {
+  const c = resultsCard(board(ranks), "public", "zz Club");
+  if (c.kind !== "standings") throw new Error("expected standings");
+  return c;
+};
+
+describe("the share card ends on a whole place", () => {
+  it("(a) 1,2,3,4,T5,T5,T5: four rows, three more", () => {
+    const c = cardOf([1, 2, 3, 4, 5, 5, 5]);
+    expect(c.rows.map((r) => r.place)).toEqual(["1", "2", "3", "4"]);
+    expect(c.more).toBe(3);
+  });
+
+  it("(b) 1,2,3,T4,T4,6: the tie fits whole, five rows, one more", () => {
+    const c = cardOf([1, 2, 3, 4, 4, 6]);
+    expect(c.rows.map((r) => r.place)).toEqual(["1", "2", "3", "T4", "T4"]);
+    expect(c.more).toBe(1);
+  });
+
+  it("(c) 1,T2 x5: one row, five more", () => {
+    const c = cardOf([1, 2, 2, 2, 2, 2]);
+    expect(c.rows.map((r) => r.place)).toEqual(["1"]);
+    expect(c.more).toBe(5);
+  });
+
+  it("(d) six level on T1: five rows, all T1, one more (the stated exception)", () => {
+    const c = cardOf([1, 1, 1, 1, 1, 1]);
+    expect(c.rows.map((r) => r.place)).toEqual(["T1", "T1", "T1", "T1", "T1"]);
+    expect(c.more).toBe(1);
+  });
+
+  it("(e) no tie at the cut: today's card", () => {
+    const c = cardOf([1, 2, 3, 4, 5, 6, 7]);
+    expect(c.rows.map((r) => r.place)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(c.more).toBe(2);
+  });
+
+  it("(f) the level rows' names and order never change what is drawn", () => {
+    const a = cardOf([1, 2, 3, 4, 5, 5, 5]);
+    const b = resultsCard(
+      { ...board([1, 2, 3, 4, 5, 5, 5]), rows: board([1, 2, 3, 4, 5, 5, 5]).rows.slice().reverse().sort((x, y) => x.rank - y.rank) },
+      "public",
+      "zz Club",
+    );
+    if (b.kind !== "standings") throw new Error("expected standings");
+    expect(b.rows.map((r) => r.place)).toEqual(a.rows.map((r) => r.place));
+    expect(b.more).toBe(a.more);
+  });
+
+  it("(h) a private board is unchanged: nothing identifying", () => {
+    const c = resultsCard(board([1, 2, 3, 4, 5, 5, 5]), "private", "zz Club");
+    expect(c.kind).toBe("private");
+    expect(JSON.stringify(c)).not.toContain("Player");
+  });
+});
+
+describe("wholePlaceCut, the one rule", () => {
+  it("cuts back, keeps a fit, and falls to max when nothing fits whole", () => {
+    expect(wholePlaceCut([1, 2, 3, 4, 5, 5, 5], 5)).toBe(4);
+    expect(wholePlaceCut([1, 2, 3, 4, 4, 6], 5)).toBe(5);
+    expect(wholePlaceCut([1, 2, 2, 2, 2, 2], 5)).toBe(1);
+    expect(wholePlaceCut([1, 1, 1, 1, 1, 1], 5)).toBe(5);
+    expect(wholePlaceCut([1, 2], 5)).toBe(2);
+    expect(wholePlaceCut(["1", "T2", "T2", "T2"], 3, 2)).toBe(3);
+  });
+});
+
+describe("side rows go through the same cut", () => {
+  it("(g) six sides, three level on 4th: the card stops at 3", () => {
+    const side = (name: string, place: number) => ({ name, gross: 70, net: 68, points: 0, played: 1, toPar: 0, place });
+    const rows = sideRowsForCard(
+      [side("zz A", 1), side("zz B", 2), side("zz C", 3), side("zz D", 4), side("zz E", 4), side("zz F", 4)],
+      "gross",
+      18,
+    );
+    const c = resultsCard({ ...board([1]), rows }, "public", "zz Club");
+    if (c.kind !== "standings") throw new Error("expected standings");
+    expect(c.rows.map((r) => r.place)).toEqual(["1", "2", "3"]);
+    expect(c.more).toBe(3);
+  });
+});

@@ -25,6 +25,7 @@
 import { todaysThru } from "./scoreboard";
 import { rankedScore, unitIsNet, type RankedRow } from "./ranked-score";
 import { placesByValue } from "./flight-places";
+import { wholePlaceCut } from "./whole-place-cut";
 import { type WeekBasis } from "./week-basis";
 
 /** A standings row, narrowed to what a share card can use. */
@@ -372,8 +373,9 @@ export function resultsCard(
   // over every ranked row, not the five shown.
   const ranked = board.rows.filter((r) => r.ranked !== false);
   const shared = (rank: number) => ranked.filter((r) => r.rank === rank).length > 1;
+  // The card ends on a WHOLE place: never one of three players level on 5th.
   const rows: CardRow[] = ranked
-    .slice(0, CARD_ROWS)
+    .slice(0, wholePlaceCut(ranked.map((r) => r.rank), CARD_ROWS))
     .map((r) => ({
       rank: r.rank,
       place: shared(r.rank) ? `T${r.rank}` : String(r.rank),
