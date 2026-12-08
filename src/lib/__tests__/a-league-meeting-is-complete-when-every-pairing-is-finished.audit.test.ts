@@ -281,6 +281,7 @@ describe("a closed Nassau walk-in reads the same on every screen", () => {
       const html = await card();
       expect(count(html, "2.50 – 0.50"), html).toBe(2);
       expect(html).not.toContain("2.00 – 0.00");
+      expect(html).not.toContain("points count when it is finished.");
     } finally {
       await prisma.stage.update({ where: { id: seasonStageId }, data: { closedAt: null } });
     }
@@ -295,6 +296,6 @@ describe("a closed Nassau walk-in reads the same on every screen", () => {
     const html = await card();
     expect(count(html, "0.00 – 0.00"), html).toBe(1);
     expect(html).not.toContain("2.00 – 0.00");
-    expect(html).toContain("Counts when the four-ball is finished");
+    expect(html).toContain("points count when it is finished.");
   });
 });

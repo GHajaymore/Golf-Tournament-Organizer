@@ -123,7 +123,7 @@ export function LeagueMeetings({ meetings }: { meetings: LeagueMeeting[] }) {
                             {homePts.toFixed(2)} &ndash; {awayPts.toFixed(2)}
                           </>
                         ) : (
-                          <span title="Counts when the four-ball is finished">&mdash;</span>
+                          <>&mdash;</>
                         )}
                       </td>
                     </tr>
@@ -132,6 +132,12 @@ export function LeagueMeetings({ meetings }: { meetings: LeagueMeeting[] }) {
               </tbody>
             </table>
           </div>
+          {/* Why a row reads a dash, said on the page (never only in a tooltip). */}
+          {m.pairings.some((p) => !p.finished) && (
+            <div className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
+              A four-ball&rsquo;s points count when it is finished.
+            </div>
+          )}
         </div>
       ))}
     </div>
