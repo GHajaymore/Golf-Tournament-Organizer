@@ -21,7 +21,8 @@ const files = (d: string): string[] =>
     return /\.(ts|tsx|mjs|js)$/.test(p) ? [p] : [];
   });
 
-const MAY_SPELL_IT = new Set(["lib/domain/started.ts", "lib/services/no-return.ts"]);
+// The writer, `lib/services/no-return.ts`, joins this list in slice 2 with its door.
+const MAY_SPELL_IT = new Set(["lib/domain/started.ts"]);
 const FIELD = /\bnoReturn(At|By)\b/;
 
 export function spellsTheMark(code: string): boolean {
@@ -31,9 +32,9 @@ export function spellsTheMark(code: string): boolean {
 describe("the NR mark has one reader", () => {
   const all = files(SRC).map((f) => ({ rel: relative(SRC, f).split(sep).join("/"), code: readFileSync(f, "utf8") }));
 
-  it("only domain/started.ts reads it and only services/no-return.ts writes it", () => {
+  it("only domain/started.ts reads it (and, from slice 2, only services/no-return.ts writes it)", () => {
     const hits = all.filter((f) => !MAY_SPELL_IT.has(f.rel) && spellsTheMark(f.code)).map((f) => f.rel);
-    expect(hits, "ask startedTheRound / isNoReturn (domain/started.ts); write through services/no-return.ts").toEqual([]);
+    expect(hits, "ask startedTheRound (domain/started.ts); write through services/no-return.ts").toEqual([]);
   });
 
   it("CONTROL: the sweep finds the field where it is, and sees through a comment", () => {

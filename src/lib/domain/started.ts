@@ -12,7 +12,8 @@
  * A percentage cut is sized on the players who started (FV5), so this is the
  * question both cuts ask of the first round of their phase (`cut-base.ts`).
  *
- * The mark is written only by `services/no-return.ts` and read only here:
+ * The mark will be written only by `services/no-return.ts` (slice 2, with its
+ * door) and is read only here:
  * `no-return-has-one-reader.test.ts` refuses a second reader.
  */
 
