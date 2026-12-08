@@ -21,6 +21,7 @@ import { HONOURS_LOCKED } from "@/lib/plans";
 import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords } from "@/lib/csv";
 import { parseHandicapInput, parseHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
+import { lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
 
@@ -792,8 +793,12 @@ export async function acceptClubHandicap(
  * one of the tied players.
  *
  * Everything is written denormalised. Once confirmed, this entry never changes
- * again: not when a member leaves the roster, not when the tournament is
+ * by itself: not when a member leaves the roster, not when the tournament is
  * renamed, and not when a scoring correction would otherwise re-decide it.
+ *
+ * ONE CHAMPION PER TOURNAMENT (FA5, 2026-12-07). Only the committee changes it,
+ * by confirming again: a second confirm REPLACES the tournament's line rather
+ * than adding a second name beside it (see `writeHonours`).
  */
 export async function confirmChampion(
   eventId: string,
@@ -827,6 +832,7 @@ export async function confirmChampion(
       championName: suggestion.team ? suggestion.team.score : suggestion.name,
       note,
     });
+    if ("ok" in entry) return entry;
     return { ok: true, championName: entry.championName };
   }
 
@@ -852,10 +858,22 @@ export async function confirmChampion(
     championName: chosen.name,
     note,
   });
+  if ("ok" in entry) return entry;
   return { ok: true, championName: entry.championName };
 }
 
-/** The one place a board entry is written. */
+/**
+ * The one place a board entry is written — and the tournament keeps ONE.
+ *
+ * FA5 (2026-12-07): the row is unique on (eventId, playerId), so confirming B
+ * after A used to ADD a second champion beside the first, and the final report
+ * (`findFirst` with no order) named whichever the database returned. A tie
+ * re-picked, a stale second screen, or a correction is enough to do it. Now the
+ * tournament's other lines are removed and this one written in ONE transaction,
+ * under the Event row's lock (`lockEventFirst`), so two confirms racing each
+ * other still leave one name: the later. A lock not had in time is answered in
+ * the busy words (`refusedIfBusy`), never as a crash.
+ */
 async function writeHonours(input: {
   organizationId: string;
   eventId: string;
@@ -865,27 +883,31 @@ async function writeHonours(input: {
   note: string;
 }) {
   const session = await getSession();
-  return prisma.honoursEntry.upsert({
-    where: { eventId_playerId: { eventId: input.eventId, playerId: input.playerId } },
-    // Re-confirming the same player is not an error — it re-stamps who said so,
-    // which is the field a board is asked about years later.
-    update: {
-      note: input.note.trim().slice(0, 300),
-      confirmedBy: session?.name ?? "",
-      confirmedAt: new Date(),
-    },
-    create: {
-      organizationId: input.organizationId,
-      eventId: input.eventId,
-      eventName: input.event.name,
-      dates: input.event.dates,
-      year: input.event.year,
-      playerId: input.playerId,
-      championName: input.championName,
-      note: input.note.trim().slice(0, 300),
-      confirmedBy: session?.name ?? "",
-    },
-  });
+  const note = input.note.trim().slice(0, 300);
+  const confirmedBy = session?.name ?? "";
+  return refusedIfBusy(() => prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, input.eventId);
+    await tx.honoursEntry.deleteMany({
+      where: { organizationId: input.organizationId, eventId: input.eventId, playerId: { not: input.playerId } },
+    });
+    return tx.honoursEntry.upsert({
+      where: { eventId_playerId: { eventId: input.eventId, playerId: input.playerId } },
+      // Re-confirming the same player is not an error — it re-stamps who said so,
+      // which is the field a board is asked about years later.
+      update: { note, confirmedBy, confirmedAt: new Date() },
+      create: {
+        organizationId: input.organizationId,
+        eventId: input.eventId,
+        eventName: input.event.name,
+        dates: input.event.dates,
+        year: input.event.year,
+        playerId: input.playerId,
+        championName: input.championName,
+        note,
+        confirmedBy,
+      },
+    });
+  }));
 }
 
 /**

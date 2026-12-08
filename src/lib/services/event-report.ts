@@ -407,9 +407,15 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   let first = placesKnown && ranks.length ? placeAt(ranks[0]) : null;
   const second = placesKnown && ranks.length > 1 ? placeAt(ranks[1]) : null;
 
-  // A champion the committee CONFIRMED for the honours board is the record.
+  // A champion the committee CONFIRMED for the honours board is the record. One per tournament
+  // (`confirmChampion` replaces, FA5); a line left from before that is read latest-confirmed first,
+  // in a fixed order, so the report never names whichever row the database returned.
   const confirmed = completed
-    ? await prisma.honoursEntry.findFirst({ where: { eventId }, select: { championName: true, note: true } })
+    ? await prisma.honoursEntry.findFirst({
+        where: { eventId },
+        orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
+        select: { championName: true, note: true },
+      })
     : null;
   if (confirmed) first = { names: [confirmed.championName], figure: first?.names.includes(confirmed.championName) ? first.figure : "" };
 
