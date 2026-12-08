@@ -603,7 +603,7 @@ that were noticed.
 | Command | What it does |
 |---|---|
 | `npm run mutation` | the whole set; hours on one machine (incremental: a second run re-tests only what changed) |
-| `npm run mutation -- --mutate src/lib/domain/money.ts` | one module, minutes |
+| `npm run mutation -- --mutate src/lib/domain/money.ts` | one module, minutes (two or more: ONE comma-separated value, `--mutate a.ts,b.ts`; repeating `--mutate` does not mutate both) |
 | `npm run mutation -- --report-only` | the scores of the last run, from `reports/mutation/mutation.json` |
 | `npm run mutation -- --scope=arithmetic` | the arithmetic core only (`ARITHMETIC_CORE` in `scripts/qa/mutation-ratchet.mjs`) — what the nightly runs |
 | `npm run mutation -- --ratchet` | the same, and FAILS if any module in scope is more than one caught mutant below `mutation-baseline.json` (one below holds, and is named) |
