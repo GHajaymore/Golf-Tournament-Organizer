@@ -126,3 +126,35 @@ export function roundMoneyIsFinal(input: {
   if (input.roundComplete) return true;
   return input.holesReturned >= input.holeCount;
 }
+
+/**
+ * THE LINE UNDER A NAMED CONTEST'S WINNER ON THE ORGANIZER'S CARD (R13; the
+ * second read's M1, 8 Dec 2026). The card the committee names the winner on
+ * is a money screen too: it printed "$30.00 to the winner." the moment a name
+ * was ticked on a round still open, while every other screen said "Leading".
+ *
+ * `final` is `contestFinalityFor(eventId)` for this contest, the reader the
+ * ledger (`gameNets`) pays by, so the card and the settle-up cannot disagree.
+ * Before final the line names no amount, won or owed. The pot itself stays in
+ * the card's header, as it does before anybody is named: that money is on the
+ * table, and the player's own line shows it beside "Leading" the same way.
+ */
+export function contestWinnerLine(input: {
+  /** `contestFinalityFor(eventId)({ stageId, winnerIds })`. */
+  final: boolean;
+  /** The contest runs across the whole event (stageId ""), so it is final only at Completed. */
+  eventWide: boolean;
+  /** How many the committee has named; more than one is a tie. */
+  winnerCount: number;
+  /** The pot, already written in the club's money. Shown only once final. */
+  pot: string;
+}): string {
+  if (input.winnerCount <= 0) return "Still open — nobody is charged or paid until it's won.";
+  if (!input.final) {
+    const when = input.eventWide ? "you complete the tournament" : "you close this round";
+    return input.winnerCount === 1
+      ? `Leading — no amount is won until ${when}.`
+      : `Leading, tied ${input.winnerCount} ways — no amount is won until ${when}.`;
+  }
+  return input.winnerCount === 1 ? `${input.pot} to the winner.` : `${input.pot} split ${input.winnerCount} ways.`;
+}
