@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
+import { resolve as resolveToken, over, toHex, hex as rgbaOf } from "./token-contrast";
 import {
   THEME_PRESETS,
   ACCENT_PRESETS,
@@ -10,7 +11,6 @@ import {
   themeFor,
   isThemeKey,
   themeScale,
-  themeVars,
   hslToHex,
   contrastRatio,
   relativeLuminance,
@@ -19,9 +19,7 @@ import {
   hexToHsl,
   customPreset,
   resolveTheme,
-  resolvedThemeVars,
   sunlightCheck,
-  sunlightCheckFor,
   SUNLIGHT_RATIO,
   DARK_GROUND,
   LIGHT_GROUND,
@@ -40,7 +38,16 @@ import {
   pairVerdict,
   hueDistance,
   cardRolesFor,
-  cardRolesForPresets,
+  deriveTokens,
+  paletteOf,
+  paletteCss,
+  paletteCardCss,
+  withApprovedBand,
+  semanticVars,
+  SEMANTIC_TOKENS,
+  ENFORCED_PAIRS,
+  type ClubPalette,
+  type Ground,
   cardCss,
   type ThemePreset,
 } from "../themes";
@@ -192,27 +199,32 @@ describe("every preset stays readable — the reason these aren't a colour picke
   });
 });
 
-describe("themeVars", () => {
+/*
+ * These cells asked the one-colour twin `themeVars(key)`, deleted in S0c (no caller outside this file);
+ * they ask `themeVarsFor`, the function every screen reads, and say the same thing.
+ */
+describe("themeVarsFor, for one main colour", () => {
+  const withMain = (accentKey: string, accentHex = ""): ClubTheme => ({ ...DEFAULT_CLUB_THEME, accentKey, accentHex });
   it("emits the whole ramp plus the base token", () => {
-    const vars = themeVars("links");
+    const vars = themeVarsFor(withMain("links"), DARK_GROUND);
     expect(vars["--color-accent"]).toBe(vars["--color-accent-500"]);
     for (const step of [100, 200, 300, 400, 500, 600, 700, 800, 900]) {
       expect(vars[`--color-accent-${step}`]).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
 
-  it("leaves the fairway green alone", () => {
-    // accent-2 carries meaning — advancing rows, positive deltas — and should
-    // not shift underneath a club rebrand.
+  it("leaves the second colour alone when the main colour changes", () => {
+    // accent-2 is the second colour, and it should not shift underneath a change of main colour.
     // Matched precisely: "--color-accent-200" contains the substring
     // "accent-2", so a naive includes() check fails on the primary ramp.
-    const vars = themeVars("claret");
-    const secondary = Object.keys(vars).filter((k) => /^--color-accent-2(-\d+)?$/.test(k));
-    expect(secondary).toEqual([]);
+    const second = (vars: Record<string, string>) => Object.entries(vars).filter(([k]) => /^--color-accent-2(-\d+)?$/.test(k));
+    const claret = second(themeVarsFor(withMain("claret"), DARK_GROUND));
+    expect(claret.length).toBe(10);
+    expect(claret).toEqual(second(themeVarsFor(DEFAULT_CLUB_THEME, DARK_GROUND)));
   });
 
   it("returns the default ramp for an unknown key", () => {
-    expect(themeVars("nonsense")).toEqual(themeVars(DEFAULT_THEME));
+    expect(themeVarsFor(withMain("nonsense"), DARK_GROUND)).toEqual(themeVarsFor(withMain(DEFAULT_THEME), DARK_GROUND));
   });
 });
 
@@ -268,7 +280,8 @@ describe("a club's own colour", () => {
   });
 
   it("ignores a custom colour when a preset is selected", () => {
-    expect(resolvedThemeVars("links", "#ff0000")).toEqual(themeVars("links"));
+    const main = (accentHex: string): ClubTheme => ({ ...DEFAULT_CLUB_THEME, accentKey: "links", accentHex });
+    expect(themeVarsFor(main("#ff0000"), DARK_GROUND)).toEqual(themeVarsFor(main(""), DARK_GROUND));
   });
 });
 
@@ -308,8 +321,8 @@ describe("readable in sunlight, on the course", () => {
   });
 
   it("checks a club's custom colour the same way", () => {
-    expect(sunlightCheckFor("custom", "#0000cc").ok).toBe(false);
-    expect(sunlightCheckFor("custom", "not-a-colour").ok).toBe(
+    expect(sunlightCheck(resolveTheme("custom", "#0000cc")).ok).toBe(false);
+    expect(sunlightCheck(resolveTheme("custom", "not-a-colour")).ok).toBe(
       sunlightCheck(themeFor(DEFAULT_THEME)).ok,
     );
   });
@@ -1157,7 +1170,10 @@ describe("the card's roles", () => {
   const tintOn = (link: string, surface: string) => paint(`color-mix(in srgb, ${link} 7%, ${surface})`, surface);
 
   const grounds = [DARK_GROUND, LIGHT_GROUND];
-  const presetPair = (accentKey: string, secondaryKey: string): [ThemePreset, ThemePreset] => [
+  /** The card's roles for two colours on one ground, as every club today draws them (the stored bar). */
+  const cardRolesForPresets = (accent: ThemePreset, secondary: ThemePreset, g: Ground) =>
+    deriveTokens({ main: accent, accent: secondary, ground: g.key, bar: "stored" }, g).card;
+  const presetPair =(accentKey: string, secondaryKey: string): [ThemePreset, ThemePreset] => [
     resolveTheme(accentKey, ""),
     resolveSecondary(secondaryKey, ""),
   ];
@@ -1231,12 +1247,45 @@ describe("the card's roles", () => {
     expect(contrastRatio(themeScale(violet, DARK_GROUND)[200], DARK_GROUND.surface)).toBeGreaterThan(9);
   });
 
-  it("the link is accent-200 on both grounds, the ring accent-2-300", () => {
+  it("the link is accent-200 on both grounds", () => {
     for (const [, accent, secondary] of pairs.slice(0, 40)) {
       for (const g of grounds) {
         const r = cardRolesForPresets(accent, secondary, g);
         expect(r["--color-link"]).toBe(themeScale(accent, g)[200]);
-        expect(r["--color-ring"]).toBe(themeScale(secondary, g)[300]);
+      }
+    }
+  });
+
+  /**
+   * THE RING AND THE LIT CELL ARE MEANING, NOT THE CLUB'S SECOND COLOUR (Ajay, 8 Dec; QA gate on
+   * #1492, binding on S0c (ii)-(iii)). #1492 drew the birdie ring in accent-2-300 and searched the Now
+   * cell on the second colour's hue; S0c draws both from the ground alone. Asserted over every preset
+   * AND a 1-degree sweep of second colours, because the Tiranga pin cannot see it (Fairway is green
+   * already): a non-green second colour, Optic and a pure red, is named below.
+   */
+  it("the ring, the lit cell and its words are one value per ground, whatever the second colour", () => {
+    const seconds: ThemePreset[] = [...SECONDARY_PRESETS];
+    for (let hue = 0; hue < 360; hue += 1) seconds.push({ key: `h${hue}`, name: "x", blurb: "x", hue, saturation: 0.8 });
+    const main = resolveTheme(DEFAULT_THEME, "");
+    for (const g of grounds) {
+      const want = semanticVars(g);
+      const odd: string[] = [];
+      for (const s of seconds) {
+        const r = cardRolesForPresets(main, s, g);
+        for (const k of ["--color-ring", "--color-hi", "--color-on-hi"]) if (r[k] !== want[k]) odd.push(`${s.key} ${k} on ${g.key}: ${r[k]}`);
+      }
+      expect(odd, odd.slice(0, 6).join("\n")).toEqual([]);
+    }
+    // The named non-green second colours: Optic, and a red typed as a custom colour.
+    for (const theme of [
+      { ...DEFAULT_CLUB_THEME, secondaryKey: "optic" },
+      { ...DEFAULT_CLUB_THEME, secondaryKey: "custom", secondaryHex: "#d0021b" },
+    ]) {
+      expect(cardRolesFor(theme, DARK_GROUND)["--color-ring"]).toBe("#8dde85");
+      expect(cardRolesFor(theme, LIGHT_GROUND)["--color-ring"]).toBe("#215f1c");
+      for (const g of grounds) {
+        expect(cardRolesFor(theme, g)["--color-hi"]).toBe("#9ee198");
+        expect(cardRolesFor(theme, g)["--color-on-hi"]).toBe("#0b2009");
       }
     }
   });
@@ -1280,7 +1329,7 @@ describe("the card's roles", () => {
       for (const appearance of ["dark", "light", "auto"] as const) {
         const css = cardCss(
           { ...DEFAULT_CLUB_THEME, accentKey: "custom", accentHex: hex, secondaryKey: "custom", secondaryHex: hex, appearance },
-          "#club-theme[data-card]",
+          '#club-theme[data-look="card"]',
         );
         expect(css, hex).not.toContain("<");
         expect(css, hex).not.toContain("script");
@@ -1296,10 +1345,234 @@ describe("the card's roles", () => {
   });
 
   it("cardCss follows the club's appearance like themeCss does", () => {
-    const sel = "#club-theme[data-card]";
+    const sel = '#club-theme[data-look="card"]';
     expect(cardCss({ ...DEFAULT_CLUB_THEME, appearance: "dark" }, sel)).toContain(`${sel}{`);
     expect(cardCss({ ...DEFAULT_CLUB_THEME, appearance: "auto" }, sel)).toContain("prefers-color-scheme:light");
     const light = cardCss({ ...DEFAULT_CLUB_THEME, appearance: "light" }, sel);
     expect(light).toContain(cardRolesFor({ ...DEFAULT_CLUB_THEME, appearance: "light" }, LIGHT_GROUND)["--color-link"]);
+  });
+});
+
+/* ── S0c: the palette, meaning fixed, and the sunlight bar enforced ──────── */
+
+describe("the fixed meaning colours (UI/UX Lead's table, 8 Dec 2026)", () => {
+  it("names every token semanticVars writes, in its order", () => {
+    expect(Object.keys(semanticVars(DARK_GROUND))).toEqual([...SEMANTIC_TOKENS]);
+    expect(Object.keys(semanticVars(LIGHT_GROUND))).toEqual([...SEMANTIC_TOKENS]);
+  });
+
+  it("pins the values: one green per ground, ink for over par and Final, danger and warning unchanged", () => {
+    const dark = semanticVars(DARK_GROUND);
+    const light = semanticVars(LIGHT_GROUND);
+    for (const k of ["--color-good", "--color-good-mark", "--color-score-under", "--color-live", "--color-saved", "--color-money-in", "--color-ring"]) {
+      expect(dark[k], k).toBe("#8dde85");
+      expect(light[k], k).toBe("#215f1c");
+    }
+    for (const k of ["--color-score-over", "--color-final"]) {
+      expect(dark[k], k).toBe("#e9e9ed");
+      expect(light[k], k).toBe("#1a1c1e");
+    }
+    expect([dark["--color-danger"], dark["--color-danger-bg"], dark["--color-warning"]]).toEqual(["#f19a91", "#2a1512", "#f0b75e"]);
+    expect([light["--color-danger"], light["--color-danger-bg"], light["--color-warning"]]).toEqual(["#971f19", "#fdecea", "#6d4200"]);
+    // The lit Now cell: one value on both grounds (K8, named in S0c).
+    for (const v of [dark, light]) {
+      expect(v["--color-hi"]).toBe("#9ee198");
+      expect(v["--color-on-hi"]).toBe("#0b2009");
+    }
+    // The good tint is 12% of the green over the card: #2e392b dark, #e4ebe0 light (UI/UX's figures).
+    const tint = (v: Record<string, string>) => toHex(resolveToken(v["--color-good-bg"], v, true));
+    expect(tint(dark)).toBe("#2e392b");
+    expect(tint(light)).toBe("#e4ebe0");
+  });
+
+  it("production's stylesheet carries danger, its tint and warning at exactly these values", () => {
+    for (const g of [DARK_GROUND, LIGHT_GROUND]) {
+      const vars = themeVarsFor(DEFAULT_CLUB_THEME, g);
+      const want = semanticVars(g);
+      for (const k of ["--color-danger", "--color-danger-bg", "--color-warning"]) expect(vars[k], k).toBe(want[k]);
+    }
+  });
+});
+
+describe("a stored theme as a palette", () => {
+  it("draws on the stored bar with no exact colour and moves nothing", () => {
+    const theme: ClubTheme = { ...DEFAULT_CLUB_THEME, accentKey: "custom", accentHex: "#F5E663" };
+    const p = paletteOf(theme, "stored");
+    expect(p.main.exact).toBeUndefined();
+    expect(p.bar).toBe("stored");
+    for (const g of [DARK_GROUND, LIGHT_GROUND]) expect(deriveTokens(p, g).adjustments).toEqual([]);
+  });
+
+  it("keeps a typed main colour exactly on the sunlight bar, normalised, and only a typed one", () => {
+    expect(paletteOf({ ...DEFAULT_CLUB_THEME, accentKey: "custom", accentHex: "#F5E663" }, "sunlight").main.exact).toBe("#f5e663");
+    expect(paletteOf({ ...DEFAULT_CLUB_THEME, accentKey: "custom", accentHex: "abc" }, "sunlight").main.exact).toBe("#aabbcc");
+    expect(paletteOf({ ...DEFAULT_CLUB_THEME, accentKey: "custom", accentHex: "#fff}body{" }, "sunlight").main.exact).toBeUndefined();
+    expect(paletteOf({ ...DEFAULT_CLUB_THEME, accentKey: "chakra", accentHex: "#f5e663" }, "sunlight").main.exact).toBeUndefined();
+  });
+});
+
+/**
+ * ANY PALETTE IS READABLE IN SUN (S0c, QA condition C6).
+ *
+ * 1,000 palettes from a seeded generator (the seed is in every failure line), each a random main and
+ * accent hex over the full range plus the corners (black, white, greys, the primaries), on the
+ * sunlight bar, with `auto` so both grounds are emitted. Each palette's STYLESHEET is parsed (the sink)
+ * and every pair in `ENFORCED_PAIRS` is resolved with `token-contrast.ts`'s `resolve()`, plain sRGB
+ * arithmetic, a route the stylesheet does not take. Then the ramp's order, the adjustments, and the
+ * idempotence of an approved band.
+ */
+describe("any palette is readable in sun", () => {
+  const SEED = 0x5c0c;
+  /** mulberry32: small, seeded, the same sequence on every machine. */
+  function rng(seed: number) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const CORNERS = ["#000000", "#ffffff", "#808080", "#7f7f7f", "#202020", "#e0e0e0", "#ff0000", "#00ff00", "#0000ff", "#ffff00", "#00ffff", "#ff00ff"];
+  function palettes(n: number): Array<{ label: string; palette: ClubPalette }> {
+    const next = rng(SEED);
+    const hexes: string[] = [...CORNERS];
+    while (hexes.length < n) hexes.push(`#${Math.floor(next() * 0x1000000).toString(16).padStart(6, "0")}`);
+    return hexes.map((main, i) => {
+      const accent = i < CORNERS.length ? CORNERS[(i + 3) % CORNERS.length] : `#${Math.floor(next() * 0x1000000).toString(16).padStart(6, "0")}`;
+      const theme: ClubTheme = { accentKey: "custom", accentHex: main, secondaryKey: "custom", secondaryHex: accent, appearance: "auto" };
+      return { label: `seed ${SEED} #${i}: main ${main} accent ${accent}`, palette: paletteOf(theme, "sunlight") };
+    });
+  }
+
+  const CARD_FILE = readSource("src/components/card/card.css");
+  /** card.css's own tint, read from the file so a change to it is measured. */
+  const TINT = (() => {
+    const at = CARD_FILE.indexOf("--color-tint:");
+    return CARD_FILE.slice(at + "--color-tint:".length, CARD_FILE.indexOf(";", at)).trim();
+  })();
+
+  /** The declarations of each block of a stylesheet, in order (dark, then light for `auto`). */
+  function blocks(css: string): Array<Record<string, string>> {
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => {
+      const out: Record<string, string> = {};
+      for (const d of m[2].split(";")) {
+        const k = d.indexOf(":");
+        if (k > 0) out[d.slice(0, k).trim()] = d.slice(k + 1).trim();
+      }
+      return out;
+    });
+  }
+
+  /** Both grounds' tokens as the page would hold them: the theme sheet, the card sheet, card.css's tint. */
+  function emitted(palette: ClubPalette): Array<[Ground, Record<string, string>]> {
+    const theme = blocks(paletteCss(palette, "#x"));
+    const card = blocks(paletteCardCss(palette, "#x"));
+    const grounds = palette.ground === "auto" ? [DARK_GROUND, LIGHT_GROUND] : [palette.ground === "light" ? LIGHT_GROUND : DARK_GROUND];
+    return grounds.map((g, i) => [g, { ...theme[i], ...card[i], "--color-tint": TINT }]);
+  }
+
+  function ratioOf(vars: Record<string, string>, fg: string, on: string, g: Ground): number {
+    const back = over(resolveToken(`var(${on})`, vars), rgbaOf(g.bg));
+    const front = over(resolveToken(`var(${fg})`, vars), back);
+    return contrastRatio(toHex(front), toHex(back));
+  }
+
+  const floorOf = (floor: "outdoor" | "sunlight" | number, g: Ground) =>
+    floor === "outdoor" ? (g.key === "light" ? 4.5 : SUNLIGHT_RATIO) : floor === "sunlight" ? SUNLIGHT_RATIO : floor;
+
+  function faults(list: Array<{ label: string; palette: ClubPalette }>): string[] {
+    const bad: string[] = [];
+    for (const { label, palette } of list) {
+      for (const [g, vars] of emitted(palette)) {
+        const at = `${label} on ${g.key}`;
+        for (const pair of ENFORCED_PAIRS) {
+          const r = ratioOf(vars, pair.fg, pair.on, g);
+          const floor = floorOf(pair.floor, g);
+          if (r < floor - 1e-9) bad.push(`${at}: ${pair.fg} on ${pair.on} ${r.toFixed(2)} < ${floor}`);
+        }
+        // The ramp in order, and 300 / 400 / 500 three colours.
+        for (const ramp of ["--color-accent", "--color-accent-2"]) {
+          const lum = [100, 200, 300, 400, 500, 600, 700, 800, 900].map((s) => relativeLuminance(vars[`${ramp}-${s}`]));
+          // Foreground at the low steps: lighter on dark, darker on light, so luminance runs one way.
+          for (let i = 1; i < lum.length; i += 1) {
+            const ordered = g.key === "dark" ? lum[i] < lum[i - 1] : lum[i] > lum[i - 1];
+            if (!ordered) bad.push(`${at}: ${ramp} out of order at step ${(i + 1) * 100}`);
+          }
+          const three = new Set([300, 400, 500].map((s) => vars[`${ramp}-${s}`]));
+          if (three.size !== 3) bad.push(`${at}: ${ramp} 300/400/500 collapse`);
+        }
+        // Adjustments name exactly the shades drawn differently from the supplied or designed one.
+        const { adjustments } = deriveTokens(palette, g);
+        const roles = new Set(adjustments.map((a) => a.role));
+        const want = new Set<string>();
+        const designedMain = themeScale(palette.main, g, "stored");
+        const designedAccent = themeScale(palette.accent!, g, "stored");
+        for (const s of [100, 200, 300, 400, 500, 600, 700, 800, 900]) {
+          if (designedMain[s] !== vars[`--color-accent-${s}`]) want.add(`main ${s}`);
+          if (designedAccent[s] !== vars[`--color-accent-2-${s}`]) want.add(`accent ${s}`);
+        }
+        if (palette.main.exact && palette.main.exact !== vars["--color-band"]) want.add("band");
+        if ([...want].sort().join() !== [...roles].sort().join()) bad.push(`${at}: adjustments ${[...roles].sort().join()} but drawn ${[...want].sort().join()}`);
+        // Idempotent on what is approved: the approved band moves no further and draws the same sheet.
+        const approved = withApprovedBand(palette, g);
+        const again = deriveTokens(approved, g);
+        if (again.adjustments.some((a) => a.role === "band")) bad.push(`${at}: the approved band moved again`);
+        if (JSON.stringify(again.card) !== JSON.stringify(deriveTokens(palette, g).card)) bad.push(`${at}: the approved band draws a different card`);
+      }
+    }
+    return bad;
+  }
+
+  it("clears every enforced pair for 1,000 seeded palettes on both grounds", { timeout: 240_000 }, () => {
+    const list = palettes(1000);
+    expect(list.length).toBe(1000);
+    const bad = faults(list);
+    expect(bad, bad.slice(0, 12).join("\n")).toEqual([]);
+  });
+
+  it("does so on a 1-degree sweep at both saturation clamps, where random draws can miss a band", { timeout: 240_000 }, () => {
+    const list: Array<{ label: string; palette: ClubPalette }> = [];
+    for (const saturation of [0.25, 0.95]) {
+      for (let hue = 0; hue < 360; hue += 1) {
+        const c = { hue, saturation };
+        list.push({ label: `hue ${hue} sat ${saturation}`, palette: { main: c, accent: c, ground: "auto", bar: "sunlight" } });
+      }
+    }
+    const bad = faults(list);
+    expect(bad, bad.slice(0, 12).join("\n")).toEqual([]);
+  });
+
+  it("emits the same blocks for dark and light as auto does", () => {
+    for (const { palette } of palettes(40)) {
+      const [[, dark], [, light]] = emitted(palette);
+      expect(emitted({ ...palette, ground: "dark" })[0][1]).toEqual(dark);
+      expect(emitted({ ...palette, ground: "light" })[0][1]).toEqual(light);
+    }
+  });
+
+  it("is a bar the stored floors do NOT clear (control: hue 240 on the stored bar is under 7 on dark)", () => {
+    const blue = { hue: 240, saturation: 0.95 };
+    const stored = themeScale(blue, DARK_GROUND, "stored");
+    const sun = themeScale(blue, DARK_GROUND, "sunlight");
+    expect(contrastRatio(stored[500], DARK_GROUND.surface)).toBeLessThan(7);
+    expect(contrastRatio(sun[500], DARK_GROUND.surface)).toBeGreaterThanOrEqual(7);
+    // And a mid-tone typed band whose words fail as typed is moved, and says so.
+    const mid = paletteOf({ ...DEFAULT_CLUB_THEME, accentKey: "custom", accentHex: "#3a8ad6" }, "sunlight");
+    const out = deriveTokens(mid, LIGHT_GROUND);
+    expect(out.card["--color-band"]).not.toBe("#3a8ad6");
+    expect(out.adjustments.find((a) => a.role === "band")).toMatchObject({ from: "#3a8ad6", to: out.card["--color-band"] });
+  });
+
+  /** QA C6 / PE 3.2(d): the table and the stylesheet name the same tokens, in both directions. */
+  it("names in ENFORCED_PAIRS only tokens the stylesheet emits, and every text role card.css draws", () => {
+    const [[, vars]] = emitted(palettes(1)[0].palette);
+    const missing = ENFORCED_PAIRS.flatMap((p) => [p.fg, p.on]).filter((t) => !(t in vars));
+    expect(missing).toEqual([]);
+    const fgs = new Set(ENFORCED_PAIRS.map((p) => p.fg));
+    const textRoles = [...CARD_FILE.matchAll(/(?:^|[\s;{])color:\s*var\((--color-[a-z0-9-]+)\)/g)].map((m) => m[1]);
+    expect(textRoles.length, "the read found no text role in card.css").toBeGreaterThan(3);
+    expect([...new Set(textRoles)].filter((t) => !fgs.has(t))).toEqual([]);
   });
 });
