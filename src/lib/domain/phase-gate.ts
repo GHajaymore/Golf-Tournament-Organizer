@@ -85,6 +85,33 @@ export interface LaunchFacts {
   undrawn: readonly string[];
   /** Whether any flight exists — says which screen comes first for `undrawn`. */
   flightsMade: boolean;
+  /**
+   * Players in the field nobody has put on a set of tees, in a round scored off a handicap
+   * (`teesUnresolvedFact`, GP-2 interim, 8 Dec 2026), or null. Required, like the cards: a
+   * Course Handicap is worked from the tees played (Rules of Handicapping 6.1), so a player
+   * no tees resolve for has no correct figure to fix at launch.
+   */
+  teesUnresolved: TeesUnresolved | null;
+}
+
+/** Who has no tees, and in which rounds — `teesUnresolvedFact` (launch-check.ts) builds it. */
+export interface TeesUnresolved {
+  /** Confirmed players with no tees at the tournament, flight or player level in at least one of `rounds`. */
+  players: number;
+  /** The rounds scored off a handicap where they have none, by name. */
+  rounds: string[];
+}
+
+/**
+ * THE TEES WERE NEVER CHOSEN FOR SOMEBODY (GP-2, the Golf Pro's ruling of 8 Dec 2026): a REFUSAL, not
+ * a warning. Publishing fixes the Terms, and there is no correct Course Handicap to fix without the
+ * tees played. Exported for its unit test; `launchRefusal` is the only caller in the app.
+ */
+export function teesUnresolvedRefusal(t: TeesUnresolved | null): string | null {
+  if (!t || t.players < 1) return null;
+  const who = t.players === 1 ? "1 player has" : `${t.players} players have`;
+  const rounds = t.rounds.length > 0 ? ` for ${andList(t.rounds)}` : "";
+  return `${who} no tees chosen${rounds}, so there is no Course Handicap to give them: handicaps are worked from the tees played. Choose the tees on Tournament details, then launch.`;
 }
 
 /** Two or more names, said the way a person says them: "Round 1, Round 2 and Round 3". */
@@ -145,7 +172,7 @@ export function launchRefusal(facts: LaunchFacts): string | null {
    * index decide this; an unchecked card, missing distances or unrated tees
    * are warnings elsewhere and never stop a launch.
    */
-  return missingCardsRefusal(facts.missingCards);
+  return missingCardsRefusal(facts.missingCards) ?? teesUnresolvedRefusal(facts.teesUnresolved);
 }
 
 export interface PlayFacts {

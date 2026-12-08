@@ -18,6 +18,8 @@ import {
 import { parseHoleArray } from "../courses";
 import { formationReadsHandicap } from "../domain/grouping";
 import { defaultTeeFor, type TeeLike } from "../domain/venue";
+import { teesUnresolvedFact } from "../domain/launch-check";
+import type { TeesUnresolved } from "../domain/phase-gate";
 import { scoredCardPar, teeCard, frozenParWords } from "../domain/tee-par";
 
 /**
@@ -57,9 +59,11 @@ export const TEE_CARD = { course: { select: { pars: true } } } as const;
 
 /**
  * The par these tees' Course Handicap is worked from: THE CARD'S (`scoredCardPar`), the set's own
- * card where it has one, else the course's (`teeCard`), the typed `Tee.par` only where neither is usable. A nine halves it in `nineHoleTee`, as it
- * halves the Course Rating: the app holds no nine-hole ratings, so a nine is CR / 2, the 18-hole
- * slope and the card's par / 2 (the Golf Pro's follow-up (a); a par-71 card gives 35.5).
+ * card where it has one, else the course's (`teeCard`), the typed `Tee.par` only where neither is usable.
+ * It is an EIGHTEEN's par (a nine-hole card counts twice), except where only a nine's par was typed.
+ * A nine takes the nine's half in `nineHoleTee` (a par-71 card gives 35.5, the Golf Pro's follow-up (a)),
+ * and an eighteen takes it through `eighteenHoleRatingOf`, so the par always meets a rating of the same
+ * holes: an eighteen-hole rating is halved for a nine, a nine-hole rating is doubled for an eighteen.
  *
  * Rounds whose handicaps were FROZEN before this change keep what they were frozen with: the
  * Golf Pro's follow-up (b), nothing re-scores them. `frozenParNotice` tells the committee.
@@ -70,17 +74,49 @@ export function cardParOf(tee: { par: number; pars: string | readonly number[]; 
   return scoredCardPar(teeCard(own, parseHoleArray(tee.course.pars)), tee);
 }
 
+/**
+ * TWO NINES PLAYED AS ONE EIGHTEEN (Rules of Handicapping 6.1, with eighteen-hole figures).
+ *
+ * The eighteen's Course Rating is the two nines' ratings added, its par the two pars added, and its
+ * Slope Rating the two slopes averaged, as a whole number with a half going up (a Slope Rating is a whole
+ * number, `Tee.slopeRating Int`). The same nine played twice is this with `front` and `back` alike: the
+ * rating and par doubled, the slope as it is. Nothing is rounded here that a Course Handicap is worked
+ * into: the Course Handicap is worked exactly from these and rounded once, after any allowance.
+ */
+export function eighteenHoleTee(front: TeeRating, back: TeeRating): TeeRating {
+  return {
+    courseRating: front.courseRating + back.courseRating,
+    slopeRating: Math.floor((front.slopeRating + back.slopeRating + 1) / 2),
+    par: front.par + back.par,
+  };
+}
+
+/**
+ * THESE TEES OVER EIGHTEEN HOLES, rating and par on one basis (8 Dec 2026).
+ *
+ * A set may hold an eighteen-hole rating (71.3 / par 72) or a nine-hole course's own published nine
+ * (35.8 / par 36), and nothing on the row says which: `nineHoleTee` reads it from the rating
+ * (`ratingIsForNine`) and gives the NINE's figures either way. An eighteen is that nine twice. For an
+ * eighteen-hole set that is its own figures back, exactly (halving and doubling a float is exact); for
+ * a nine-hole set it is the nine's rating and par doubled at the nine's slope, the Rule's eighteen for a
+ * nine played twice. Until 8 Dec 2026 the nine's 35.8 was set beside its card's doubled par of 72, and
+ * an index of 20.6 at slope 118 played off -15 over eighteen where Rule 6.1 gives 21.
+ *
+ * Exported for the two builders outside this file that still read the row's rating as it is
+ * (`loadEventState` in tournament.ts, `regroup.ts`): each is a one-line change to call this.
+ */
+export function eighteenHoleRatingOf(tee: { courseRating: number; slopeRating: number; par: number; pars: string | readonly number[]; course: { pars: string } }): TeeRating {
+  const nine = nineHoleTee({ courseRating: tee.courseRating, slopeRating: tee.slopeRating, par: cardParOf(tee) });
+  return eighteenHoleTee(nine, nine);
+}
+
 /** The tees for a round, with the holes actually being played accounted for. */
 export function teeRatingFor(
   tee: { courseRating: number; slopeRating: number; par: number; pars: string; course: { pars: string } } | null,
   holes: number,
 ): TeeRating | null {
   if (!tee) return null;
-  const full: TeeRating = {
-    courseRating: tee.courseRating,
-    slopeRating: tee.slopeRating,
-    par: cardParOf(tee),
-  };
+  const full = eighteenHoleRatingOf(tee);
   return holes === 9 ? nineHoleTee(full) : full;
 }
 
@@ -347,9 +383,8 @@ export function teeRatingsOf(
     tees.map((t) => [
       t.id,
       {
-        courseRating: t.courseRating,
-        slopeRating: t.slopeRating,
-        par: cardParOf(t),
+        // The eighteen's figures, rating and par on one basis (`eighteenHoleRatingOf`); a nine halves them.
+        ...eighteenHoleRatingOf(t),
         courseId: t.courseId,
         // Whose card the set is rated for: the ladies' default reads it (`ladiesTeeOn`).
         gender: t.gender ?? null,
@@ -594,11 +629,23 @@ export async function teesForEvent(eventId: string): Promise<TeeView[]> {
  *
  * `courses` says whether a fixed course exists at all, which is what separates
  * "no tees are set up" from "players choose their own".
+ *
+ * AND WHO HAS NO TEES (`unresolved`, GP-2 interim): the same rows, put through
+ * `teesUnresolvedFact` round by round, where the round's set is only a set somebody
+ * CHOSE — never `teeForPlay`'s positional guess. Launch refuses while it is not null.
  */
 export async function teesInPlayFor(
-  events: readonly { id: string; teePolicy: string; defaultTeeId: string | null; courseId: string | null; courseMode: string }[],
-): Promise<Map<string, { tees: TeeView[]; hasCourse: boolean; open: boolean }>> {
-  const out = new Map<string, { tees: TeeView[]; hasCourse: boolean; open: boolean }>();
+  events: readonly {
+    id: string;
+    teePolicy: string;
+    defaultTeeId: string | null;
+    courseId: string | null;
+    courseMode: string;
+    /** The tournament's playing rounds, with the set and the course each names of its own. */
+    rounds: readonly { label: string; scoringBasis: string; teeId: string | null; courseId: string | null }[];
+  }[],
+): Promise<Map<string, { tees: TeeView[]; hasCourse: boolean; open: boolean; unresolved: TeesUnresolved | null }>> {
+  const out = new Map<string, { tees: TeeView[]; hasCourse: boolean; open: boolean; unresolved: TeesUnresolved | null }>();
   if (events.length === 0) return out;
   const ids = events.map((e) => e.id);
   const [courses, players, groups] = await Promise.all([
@@ -621,14 +668,24 @@ export async function teesInPlayFor(
     const mine = courses.filter((c) => c.events.some((x) => x.eventId === e.id) || c.defaultFor.some((x) => x.id === e.id));
     const views = mine.flatMap(teeViewsOf);
     const open = e.courseMode === "open";
-    const base = { hasCourse: mine.length > 0, open };
+    const field = players.filter((x) => x.eventId === e.id);
+    const playedCourse = e.courseId ?? (mine.length === 1 ? mine[0].id : null);
+    const unresolved = teesUnresolvedFact({
+      teePolicy: e.teePolicy,
+      eventTeeId: e.defaultTeeId,
+      eventCourseId: playedCourse,
+      open,
+      rounds: e.rounds,
+      players: field.map((p) => ({ teeId: p.teeId, flightTeeId: flightTee.get(p.groupId ?? "") ?? null, gender: p.gender })),
+      tees: views.map((t) => ({ id: t.id, courseId: t.courseId, gender: t.gender, courseRating: t.courseRating })),
+    });
+    const base = { hasCourse: mine.length > 0, open, unresolved };
     if (views.length === 0) {
       out.set(e.id, { tees: [], ...base });
       continue;
     }
     const byId = new Map(views.map((t) => [t.id, t]));
     const like: TeeLike[] = views;
-    const playedCourse = e.courseId ?? (mine.length === 1 ? mine[0].id : null);
     const defaultTeeId = teeForPlay(like, { eventDefaultTeeId: e.defaultTeeId }, playedCourse);
     const playingAt = defaultTeeId ? byId.get(defaultTeeId)?.courseId : undefined;
     const onThisCourse = (id: string) => (playingAt ? byId.get(id)?.courseId === playingAt : true);
@@ -637,7 +694,7 @@ export async function teesInPlayFor(
       playingAt,
     );
     const inPlay = new Set<string>();
-    for (const p of players.filter((x) => x.eventId === e.id)) {
+    for (const p of field) {
       const id = teeIdFor(e.teePolicy, p.teeId, flightTee.get(p.groupId ?? "") ?? null, defaultTeeId, onThisCourse, ladiesTeeFor(p.gender, ladies));
       if (id) inPlay.add(id);
     }

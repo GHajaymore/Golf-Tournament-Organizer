@@ -329,6 +329,8 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           closedAt: true,
           thirdPlace: true,
           teeId: true,
+          // The round's own venue: its tees are judged on the course it is played at (GP-2 interim).
+          courseId: true,
         },
       }),
       prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed" }, _count: true }),
@@ -376,7 +378,17 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   // ONE batch of tee reads for every tournament that has a round off a handicap
   // (not one query per tournament), resolved by the one tee resolver.
   const needTees = opts.setupChecks ? events.filter((e) => roundsOf(e.id).some((r) => r.scoringBasis !== "gross")) : [];
-  const inPlay = await teesInPlayFor(needTees);
+  const inPlay = await teesInPlayFor(
+    needTees.map((e) => {
+      const all = stagesOf.get(e.id) ?? [];
+      return {
+        ...e,
+        rounds: all
+          .filter((s) => isPlayingRound(s.type))
+          .map((s) => ({ label: roundLabel(all, s.id), scoringBasis: s.scoringBasis, teeId: s.teeId, courseId: s.courseId })),
+      };
+    }),
+  );
   const unratedOf = new Map(
     needTees.map((e) => {
       const p = inPlay.get(e.id);
@@ -500,6 +512,8 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         cup: hasCup ? { flights: groups, unplaced } : null,
         rounds,
         teesUnchosen: teesUnchosenOf.get(id) ?? false,
+        // GP-2 interim: a player no chosen tees resolve for REFUSES launch (`teesUnresolvedFact`).
+        teesUnresolved: inPlay.get(id)?.unresolved ?? null,
         missingCards: missing.get(id) ?? [],
         unratedTees: unratedOf.get(id) ?? null,
         needsStrokes: needsStrokesFact(strokesOf.get(id) ?? []),

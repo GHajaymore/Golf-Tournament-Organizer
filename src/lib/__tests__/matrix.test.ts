@@ -110,6 +110,8 @@ import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
 import { hasCourseData, resolveCourse, type EventCourseFields } from "@/lib/courses";
+import { teesUnresolvedFact } from "@/lib/domain/launch-check";
+import { teesUnresolvedRefusal } from "@/lib/domain/phase-gate";
 
 /**
  * The combination sweep.
@@ -5040,5 +5042,131 @@ describe("matrix: skins with a pick-up", () => {
       { net: false, settled: true },
     );
     expect(skinsOf(left, "B")).toBe(1);
+  });
+});
+
+describe("GP-2 interim: nobody is launched on tees nobody chose, and the tees chosen are the tees priced (Rule 6.1)", () => {
+  // Rules of Handicapping 6.1: Course Handicap = Index x Slope / 113 + (Course Rating - Par), OF THE TEES PLAYED.
+  // Worked in whole numbers (1/1130ths of a stroke, the index in tenths), a route the code does not take. Blue is
+  // first by POSITION, so it is the set the old fallback priced every man off; the men here play White.
+  const SETS = [
+    { id: "blue", name: "Blue", gender: "men", position: 0, courseRating: 73.5, slopeRating: 135, par: 72 },
+    { id: "white", name: "White", gender: "men", position: 1, courseRating: 71.0, slopeRating: 128, par: 72 },
+    { id: "red", name: "Red", gender: "women", position: 2, courseRating: 70.2, slopeRating: 121, par: 72 },
+  ];
+  const card = { id: "c", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]" };
+  const views = teeViewsOf({ ...card, tees: SETS.map((t) => ({ ...t, pars: "[]", yards: "[]", strokeIndex: "[]" })) });
+  const asTees = views.map((t) => ({ id: t.id, courseId: t.courseId, gender: t.gender, courseRating: t.courseRating }));
+  const rule1130 = (tenths: number, t: { courseRating: number; slopeRating: number; par: number }) =>
+    tenths * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113;
+  // Whole strokes from 1130ths: a half rounds up (6.2a's rounding, done once).
+  const wholeOf = (n1130: number) => Math.floor((2 * n1130 + 1130) / 2260);
+  const set = (id: string) => SETS.find((s) => s.id === id)!;
+  const fieldOf = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `p${i}`,
+      // Decimal indexes, never whole numbers alone: 0.3 to 36.2.
+      handicap: (((i * 37 + 3) % 340) + 20) / 10,
+      teeId: null as string | null,
+      gender: i % 3 === 2 ? "F" : "M",
+    }));
+  const fact = (players: ReturnType<typeof fieldOf>, eventTeeId: string | null, policy = "own", flightTee = new Map<string, string | null>()) =>
+    teesUnresolvedFact({
+      teePolicy: policy,
+      eventTeeId,
+      eventCourseId: "c",
+      open: false,
+      rounds: [{ label: "Round 1", scoringBasis: "net", teeId: null, courseId: "c" }],
+      players: players.map((p) => ({ teeId: p.teeId, flightTeeId: flightTee.get(p.id) ?? null, gender: p.gender })),
+      tees: asTees,
+    });
+
+  it("the Golf Pro's two figures: 2.0 and 18.0 play 1 and 19 off White, where Blue by position gave 4 and 23", () => {
+    expect(wholeOf(rule1130(20, set("white")))).toBe(1);
+    expect(wholeOf(rule1130(20, set("blue")))).toBe(4);
+    expect(wholeOf(rule1130(180, set("white")))).toBe(19);
+    expect(wholeOf(rule1130(180, set("blue")))).toBe(23);
+  });
+
+  for (const n of FIELD_SIZES) {
+    it(`${n}-player field: nothing chosen is refused for every man; White chosen prices every man off White, by the Rule`, () => {
+      const players = fieldOf(n);
+      const men = players.filter((p) => p.gender === "M").length;
+      const nothing = fact(players, null);
+      // Women play the ladies' set (Ajay, 13 Oct: the default by gender); every man has no set at all.
+      expect(nothing?.players ?? 0).toBe(men);
+      if (men > 0) {
+        expect(nothing?.rounds).toEqual(["Round 1"]);
+        expect(teesUnresolvedRefusal(nothing)).toContain("Choose the tees on Tournament details, then launch.");
+      } else {
+        expect(teesUnresolvedRefusal(nothing)).toBeNull();
+      }
+
+      expect(fact(players, "white")).toBeNull();
+      const m = roundCourseHandicaps({
+        tees: views,
+        players,
+        field: players,
+        flightTeeOf: new Map(),
+        stage: { courseId: "c" },
+        event: { defaultTeeId: "white", courseId: "c", teePolicy: "own" },
+      });
+      const wrong: string[] = [];
+      for (const p of players) {
+        const tenths = Math.round(p.handicap * 10);
+        const played = p.gender === "F" ? set("red") : set("white");
+        const want = wholeOf(rule1130(tenths, played));
+        if (m.get(p.id) !== want) wrong.push(`${p.id} ${p.handicap} on ${played.name}: ${m.get(p.id)}, Rule ${want}`);
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it(`${n}-player field, a flight on Blue and the rest unchosen: only the unflighted men are refused`, () => {
+      const players = fieldOf(n);
+      const flighted = new Map(players.filter((_, i) => i % 2 === 0).map((p) => [p.id, "blue" as string | null]));
+      const want = players.filter((p, i) => i % 2 !== 0 && p.gender === "M").length;
+      expect(fact(players, null, "flight", flighted)?.players ?? 0).toBe(want);
+      // Under one set for everyone neither a flight's set nor the ladies' is consulted: with none chosen, NOBODY resolves.
+      expect(fact(players, null, "one", flighted)?.players ?? 0).toBe(n);
+    });
+  }
+
+  it("a course with ONE set is not a guess: nobody is refused", () => {
+    const players = fieldOf(8);
+    expect(
+      teesUnresolvedFact({
+        teePolicy: "own",
+        eventTeeId: null,
+        eventCourseId: "c",
+        open: false,
+        rounds: [{ label: "Round 1", scoringBasis: "net", teeId: null, courseId: "c" }],
+        players: players.map((p) => ({ teeId: null, flightTeeId: null, gender: p.gender })),
+        tees: asTees.filter((t) => t.id === "white"),
+      }),
+    ).toBeNull();
+  });
+
+  it("a gross round, an open course and a round's own set are each not refused; a set on another course is", () => {
+    const players = fieldOf(4);
+    const base = {
+      teePolicy: "own",
+      eventTeeId: null,
+      eventCourseId: "c",
+      open: false,
+      players: players.map(() => ({ teeId: null, flightTeeId: null, gender: "M" })),
+      tees: asTees,
+    };
+    const round = { label: "Round 1", scoringBasis: "net", teeId: null as string | null, courseId: "c" as string | null };
+    expect(teesUnresolvedFact({ ...base, rounds: [{ ...round, scoringBasis: "gross" }] })).toBeNull();
+    expect(teesUnresolvedFact({ ...base, open: true, rounds: [round] })).toBeNull();
+    expect(teesUnresolvedFact({ ...base, rounds: [{ ...round, teeId: "white" }] })).toBeNull();
+    // The tournament's set is White at course c; Round 2 is at course d, whose two sets nobody chose.
+    const away = [
+      ...asTees,
+      { id: "d1", courseId: "d", gender: "men", courseRating: 70, slopeRating: 120 },
+      { id: "d2", courseId: "d", gender: "men", courseRating: 72, slopeRating: 130 },
+    ];
+    const two = teesUnresolvedFact({ ...base, eventTeeId: "white", tees: away, rounds: [round, { ...round, label: "Round 2", courseId: "d" }] });
+    expect(two).toEqual({ players: 4, rounds: ["Round 2"] });
   });
 });
