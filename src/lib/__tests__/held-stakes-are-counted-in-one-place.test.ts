@@ -114,7 +114,8 @@ describe("a held stake is counted in one place", () => {
     const literal = all.filter((f) => f.text.includes('"stake-holder"'));
     expect(literal.map((f) => f.path)).toEqual(["src/lib/domain/held-stakes.ts"]);
     for (const fn of ["heldStakeNets", "stakesAreHeld", "settleWithHeldStakes", "partyKindOf", "peopleAndPot"]) {
-      const defines = all.filter((f) => new RegExp(`function ${fn}\\(`).test(f.text));
+      // `[<(]`: a generic function (`peopleAndPot<N …>(`) is a definition too.
+      const defines = all.filter((f) => new RegExp(`function ${fn}\\s*[<(]`).test(f.text));
       expect(defines.map((f) => f.path), fn).toEqual(["src/lib/domain/held-stakes.ts"]);
     }
   });
