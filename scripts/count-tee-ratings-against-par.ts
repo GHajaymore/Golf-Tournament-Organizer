@@ -4,7 +4,7 @@
  *   npx tsx --env-file=.env scripts/count-tee-ratings-against-par.ts
  *
  * READ-ONLY: it selects and counts. It never writes a row, and it prints counts, never a name or id.
- * It judges every tee with the BUILT rule, `importedTee` over `teeCheck` (src/lib/domain/venue.ts) —
+ * It judges every tee with the BUILT rule, `importedTee` (./imported-tee.ts) over `teeCheck` (src/lib/domain/venue.ts) —
  * never a re-typed range (the `cardRefusal` lesson, docs/claude/course-cards.md).
  *
  * Two sources:
@@ -22,7 +22,8 @@
  * Refuses a database that is not on this machine: the development database only, never production.
  */
 import { PrismaClient } from "@prisma/client";
-import { importedTee, type TeeFigures } from "../src/lib/domain/venue";
+import type { TeeFigures } from "../src/lib/domain/venue";
+import { importedTee } from "./imported-tee";
 import { teeCard } from "../src/lib/domain/tee-par";
 import { parseHoleArray } from "../src/lib/courses";
 

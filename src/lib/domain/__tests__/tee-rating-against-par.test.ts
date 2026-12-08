@@ -21,7 +21,9 @@
  * is questioned, not refused). Invented figures only; no real course is named.
  */
 import { describe, expect, it } from "vitest";
-import { importedTee, teeCheck, teeProblems, type TeeReason } from "../venue";
+import { teeCheck, teeProblems, type TeeReason } from "../venue";
+// The import's answer lives beside its count until courses.ts calls it (scripts/imported-tee.ts says why).
+import { importedTee } from "../../../../scripts/imported-tee";
 
 const tee = (courseRating: number, par: number, slopeRating = 128) => ({ name: "zz-White", courseRating, slopeRating, par });
 
