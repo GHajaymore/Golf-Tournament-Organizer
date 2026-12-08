@@ -164,7 +164,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     }
     d = await dashboard(page);
     await expect(d.current).toContainText("Round 1");
-    await expect(page.getByRole("link", { name: /Close Round 1/ }).first()).toHaveAttribute("href", new RegExp(`^/stages\\?round=${r1}(&stepper=1)?$`));
+    await expect(page.getByRole("link", { name: /Close Round 1/ }).first()).toHaveAttribute("href", `/stages?round=${r1}&stepper=1`);
 
     // BETWEEN ROUNDS: Round 1 closed; Round 2's tee sheet, on Round 2's stop.
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
@@ -243,6 +243,81 @@ test("a knockout round under way says it closes when the last match is finished,
     await expect(row).toBeVisible();
     await expect(row).toContainText("Under way. Close Round 2 when the last match is finished.");
     await expect(row, "a knockout has no card to wait for").not.toContainText("card");
+    expect(errors).toEqual([]);
+  } finally {
+    await f.done();
+    await prisma.$disconnect();
+  }
+});
+
+/**
+ * `build=1` STAYS ON THE ADDRESS ACROSS THE PRESSES AN ORGANIZER WALKS (F1 of the #1542 gate; SAT-1).
+ *
+ * The preview's two words are `?stepper=1&build=1`. A press that carries only the first drops the walker into the screens still live,
+ * and `stepper=1` alone still draws a console, so the fault is silent. The walk opens the dashboard in the build preview and presses,
+ * as the organizer does: the track's own link to score entry, then the menu's Winners & money and Prizes doors, then the old
+ * `/money` address (which redirects to Prizes). After every press BOTH words are on the address. Read off the address the browser
+ * is at, not off the link, so a redirect that drops a word is seen.
+ *
+ * WHAT IT CANNOT SEE: other rooms' links (`a-press-in-the-build-preview-stays-in-it.test.tsx` holds them by drawing); the redirect
+ * step needs the WA-36 tail (#1542), so on a main without it that step is the red one.
+ */
+test("a walk through score entry, money and prizes in the build preview keeps build=1 on the address", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const today = clubToday(ZONE);
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "stepper-build",
+    event: { dates: "A one-day medal", startOn: today, endOn: today },
+    rounds: [{ type: "Stroke Play Round", format: "Stroke Play", playedOn: today }],
+  });
+  const [r1] = f.stageIds;
+  try {
+    await prisma.organization.update({ where: { id: f.orgId }, data: { timeZone: ZONE } });
+    await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
+    await prisma.stage.update({ where: { id: r1 }, data: { teeSheetPublished: true } });
+    // One card in, as on day 1 of the walk above, so the Now is Round 1 and its job is "Open score entry".
+    await prisma.scorecard.create({
+      data: {
+        eventId: f.eventId, stageId: r1, playerId: f.playerIds[0], strokes: JSON.stringify(new Array(18).fill(4)),
+        status: "approved", certifiedBy: "zz", certifiedAt: new Date(), approvedBy: "zz", approvedAt: new Date(),
+      },
+    });
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    const bothWords = async (where: string) => {
+      const q = new URL(page.url()).searchParams;
+      expect(q.get("stepper"), `${where}: stepper=1 left the address (${page.url()})`).toBe("1");
+      expect(q.get("build"), `${where}: build=1 left the address (${page.url()})`).toBe("1");
+    };
+    const sidebar = page.locator("aside.app-sidebar nav");
+
+    await page.goto("/dashboard?stepper=1&build=1");
+    await expect(page.getByRole("region", { name: "Where this tournament is" })).toBeVisible();
+    await bothWords("the dashboard");
+
+    // From the track into score entry.
+    await page.getByRole("region", { name: "Where this tournament is" }).getByRole("link", { name: /Open score entry/ }).first().click();
+    await expect(page).toHaveURL(/\/entry\?/);
+    await bothWords("the track's press into score entry");
+
+    // From the menu to money's door and to prizes.
+    await expect(sidebar).toBeVisible();
+    await sidebar.locator('a.side-link[href^="/prizes"]').first().click();
+    await expect(page).toHaveURL(/\/prizes\?/);
+    await bothWords("the menu's press to prizes");
+
+    // The old address of money redirects to Prizes when money has no room of its own; either way the walker stays in the preview.
+    await page.goto("/money?stepper=1&build=1");
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await bothWords("the redirect from /money");
+    expect(new URL(page.url()).pathname, "/money bounced out of the console").toMatch(/^\/(money|prizes)$/);
+
+    // And on to score entry again from the menu: the press after the redirect is still in the preview.
+    await sidebar.locator('a.side-link[href^="/entry"]').first().click();
+    await expect(page).toHaveURL(/\/entry\?/);
+    await bothWords("the menu's press back to score entry");
+
     expect(errors).toEqual([]);
   } finally {
     await f.done();
