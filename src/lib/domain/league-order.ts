@@ -95,26 +95,53 @@ function stepOn(key: TiebreakerKey, h2h: HeadToHead): LevelStep<ClubRecord> {
   }
 }
 
+/** A club in the table with the place the chain gives it. */
+export interface PlacedClub {
+  row: ClubRecord;
+  /**
+   * 1, 2, 2, 4: clubs share a place ONLY where points and the whole chain
+   * could not separate them (Golf Pro, RULING FB4, 8 Dec 2026). A table prints
+   * these places, never places recomputed on points alone.
+   */
+  place: number;
+}
+
 /**
- * The league table's order: points, then the committee's chain, then the name.
+ * THE CLUBS' PLACES: points, then the committee's chain, applied to the whole
+ * group level on points the way the players' table applies it
+ * (`placeByPointsThenSteps`, domain/level-places.ts): one rule for a cycle,
+ * whoever is being ranked.
  *
- * The name stays as the LAST resort, because two clubs the chain cannot
- * separate still have to be listed in some order and a stable one is kinder
- * than an arbitrary one. What changed is that it is no longer the FIRST thing
- * asked after the points.
+ * The name orders the clubs INSIDE a shared place and nothing else: it is a
+ * display order, not a place. Whether a shared place matters at the play-off
+ * line is `clubLineOutcome`'s question (domain/league-line.ts), and there the
+ * committee decides, never the alphabet (RULING FB2).
  *
- * The chain is applied to the whole group level on points, the way the
- * players' table applies it (`placeByPointsThenSteps`, domain/level-places.ts):
- * one rule for a cycle, whoever is being ranked.
+ * `h2h` arrives already summed over every meeting (RULING FB1); building it is
+ * the service's job.
+ */
+export function placeClubs(
+  rows: readonly ClubRecord[],
+  chain: readonly TiebreakerKey[],
+  h2h: HeadToHead,
+): PlacedClub[] {
+  const steps = chain.filter(meansSomethingForAClub).map((key) => stepOn(key, h2h));
+  const byName = (a: ClubRecord, b: ClubRecord) => a.name.localeCompare(b.name);
+  return placeByPointsThenSteps([...rows].sort(byName), (c) => c.points, steps, byName);
+}
+
+/**
+ * The league table's order: `placeClubs`' rows, in their places.
+ *
+ * Inside a place the chain could not split, the clubs are listed by name, so
+ * a list has a stable order; the place itself is shared (`placeClubs`).
  */
 export function orderClubs(
   rows: readonly ClubRecord[],
   chain: readonly TiebreakerKey[],
   h2h: HeadToHead,
 ): ClubRecord[] {
-  const steps = chain.filter(meansSomethingForAClub).map((key) => stepOn(key, h2h));
-  const byName = (a: ClubRecord, b: ClubRecord) => a.name.localeCompare(b.name);
-  return placeByPointsThenSteps([...rows].sort(byName), (c) => c.points, steps, byName).map(({ row }) => row);
+  return placeClubs(rows, chain, h2h).map(({ row }) => row);
 }
 
 /**
