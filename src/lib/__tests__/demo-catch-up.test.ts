@@ -39,7 +39,7 @@ vi.mock("next/server", () => ({ after: (cb: () => unknown) => void h.afterCallba
 
 import { DEMO_CATCH_UP_EVERY_MINUTES, demoCatchUpKey, demoCatchUpWindow } from "@/lib/domain/demo-catch-up";
 import { catchUpDemoAfterResponse, catchUpDemoReplay } from "@/lib/services/demo-catch-up";
-import { DEMO_FIELD, demoReplayWrites, demoShareTokens } from "@/lib/domain/demo-club";
+import { DEMO_FIELD, demoReplayWrites, demoRoundMinute, demoShareTokens } from "@/lib/domain/demo-club";
 
 const T0 = new Date("2031-03-12T15:00:00.000Z");
 const plus = (minutes: number, from = T0) => new Date(from.getTime() + minutes * 60_000);
@@ -121,6 +121,41 @@ describe("the catch-up around its claim", () => {
     expect(h.afterCallbacks).toHaveLength(1);
     await h.afterCallbacks[0]();
     expect(h.advance.map((a) => a.mark)).toEqual(["zz-demo-unit"]);
+  });
+});
+
+describe("the demo's board is never 'Live' with nobody started, at any minute of the club's day", () => {
+  // 7 Dec, 19:37 and 20:15 ET: the board read Live, "updated just now", all 24 "not started".
+  const players = DEMO_FIELD.map(([, handicap], i) => ({ id: `p${i}`, handicap }));
+  const roundKey = `${demoShareTokens("zz-demo-unit").today}:2031-03-12`;
+  const FULL = DEMO_FIELD.length * 18;
+  const holesAt = (clubMinute: number) =>
+    demoReplayWrites({ players, roundKey, minute: demoRoundMinute(clubMinute), holes: 18, stored: new Map() }).reduce(
+      (n, w) => n + w.strokes.filter((s) => s !== null).length,
+      0,
+    );
+
+  it("from the first minute after midnight to the last, somebody has played a hole and somebody is still out", () => {
+    let before = 0;
+    for (let m = 0; m < 24 * 60; m += 1) {
+      const holes = holesAt(m);
+      expect(holes, `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} at the club: nobody started`).toBeGreaterThan(0);
+      expect(holes, `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} at the club: everybody in`).toBeLessThan(FULL);
+      expect(holes, "the board went backwards").toBeGreaterThanOrEqual(before);
+      before = holes;
+    }
+  });
+
+  it("is the club's day stretched over the round, worked from the rule by hand", () => {
+    // The round has somebody on a played hole and somebody still out from 8:14 (the 8:00 group's first
+    // hole: 494) to 15:41 (a minute before the 11:30 group's eighteenth: 690 + 252 - 1 = 941).
+    expect(demoRoundMinute(0)).toBe(494);
+    expect(demoRoundMinute(24 * 60 - 1)).toBe(941);
+    // 19:37 and 20:15, the two sightings: 494 + floor(1177 x 448 / 1440) and 494 + floor(1215 x 448 / 1440).
+    expect(demoRoundMinute(19 * 60 + 37)).toBe(494 + 366);
+    expect(demoRoundMinute(20 * 60 + 15)).toBe(494 + 378);
+    expect(holesAt(19 * 60 + 37)).toBeGreaterThan(0);
+    expect(holesAt(20 * 60 + 15)).toBeGreaterThan(holesAt(19 * 60 + 37));
   });
 });
 

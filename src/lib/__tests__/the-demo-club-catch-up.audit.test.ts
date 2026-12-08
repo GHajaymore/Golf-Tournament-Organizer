@@ -16,6 +16,8 @@ import { PrismaClient } from "@prisma/client";
  *                   the first view after the interval writes exactly those holes; half an hour of
  *                   views every 20 s wins the claim once per interval; a far-future row is taken over
  *   concurrency     five views at the same instant: one runs, four are refused (the one-statement claim)
+ *   never idle      on the app's own board reader, at every hour a visitor came (the first view of a new
+ *                   day included), somebody has played a hole and nobody's round is complete for all
  *
  * The rule and the idempotence without a database: `demo-catch-up.test.ts`.
  *
@@ -27,6 +29,7 @@ import { buildDemoClub } from "@/lib/services/demo-club";
 import { catchUpDemoReplay, claimDemoCatchUp } from "@/lib/services/demo-catch-up";
 import { DEMO_CATCH_UP_EVERY_MINUTES, demoCatchUpKey } from "@/lib/domain/demo-catch-up";
 import { demoClubName, demoShareTokens } from "@/lib/domain/demo-club";
+import { liveBoard } from "@/lib/services/live-board";
 import { removeDemoClub, demoTestMark } from "../../../e2e/demo-fixture.mjs";
 
 const prisma = new PrismaClient();
@@ -42,6 +45,27 @@ const NOT_DEMO_STROKES = [4, 5, 4, null, null, null, null, null, null, null, nul
 function atClub(hhmmss: string, day = "2031-03-12"): Date {
   return new Date(`${day}T${hhmmss.length === 5 ? `${hhmmss}:00` : hhmmss}-04:00`);
 }
+/** The same, from minutes after the club's midnight. */
+function atMinute(m: number, day = "2031-03-12"): Date {
+  return atClub(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`, day);
+}
+
+/**
+ * The holes due at a minute of the club's day, worked here from the rule, not by asking the app: the day
+ * is stretched over the round (midnight = 8:14, the first group's first hole; 23:59 = 15:41, a minute
+ * before the 11:30 group's last), eight threes off 8:00 to 11:30, a hole every fourteen minutes.
+ */
+function holesAt(clubMinute: number): number {
+  const round = 494 + Math.floor((clubMinute * (941 - 494 + 1)) / 1440);
+  let holes = 0;
+  for (let g = 0; g < 8; g += 1) holes += 3 * Math.max(0, Math.min(18, Math.floor((round - (480 + 30 * g)) / 14)));
+  return holes;
+}
+/** From nine o'clock, the first minute whose next minute brings a hole: the views below straddle it. */
+const R = (() => {
+  for (let m = 9 * 60; m < 23 * 60; m += 1) if (holesAt(m + 1) > holesAt(m)) return m;
+  throw new Error("no hole falls due in the day: the rule above is wrong");
+})();
 
 let demoEventId = "";
 const notDemo = { orgId: "", eventId: "", stageId: "", cardId: "" };
@@ -110,17 +134,17 @@ async function notDemoUntouched() {
 
 describe("a view catches up the demo, and only the demo", () => {
   it("plays the demo-flagged club up to the minute, and never writes the club without the flag", async () => {
-    expect(await demoHoles()).toBe(0);
+    // Built at seven: the round already under way to that minute.
+    expect(await demoHoles()).toBe(holesAt(7 * 60));
 
-    const demo = await catchUpDemoReplay({ mark: MARK, at: atClub("11:31") });
+    const demo = await catchUpDemoReplay({ mark: MARK, at: atMinute(R) });
     expect(demo, JSON.stringify(demo)).toMatchObject({ ran: true, replay: { ok: true, reset: false } });
-    // 11:31 by the rule, worked here: threes off 8:00 + 30 min each, a hole every 14 minutes.
-    const due = Array.from({ length: 8 }, (_, g) => Math.max(0, Math.min(18, Math.floor((11 * 60 + 31 - (480 + 30 * g)) / 14))));
-    expect(await demoHoles()).toBe(due.reduce((n, d) => n + d * 3, 0));
+    expect(holesAt(R)).toBeGreaterThan(holesAt(7 * 60));
+    expect(await demoHoles()).toBe(holesAt(R));
 
     // The same view for the mark whose name and board token a non-demo club holds: the claim is taken
     // (it is the caller's), and the WRITER finds no demo, so nothing of that club is written.
-    const control = await catchUpDemoReplay({ mark: NOT_DEMO, at: atClub("11:31") });
+    const control = await catchUpDemoReplay({ mark: NOT_DEMO, at: atMinute(R) });
     expect(control).toEqual({ ran: true, replay: { ok: false, reason: "no demo" } });
     await notDemoUntouched();
   });
@@ -132,16 +156,18 @@ describe("a view catches up at most once an interval", () => {
     expect(DEMO_CATCH_UP_EVERY_MINUTES).toBe(2);
     const before = await prisma.scorecard.findMany({ where: { eventId: demoEventId }, select: { id: true, strokes: true, status: true }, orderBy: { id: "asc" } });
 
-    // 11:32:30: the 8:30 group has finished its 13th hole (8:30 + 13 x 14 = 11:32) — due, and not written,
-    // because the 11:31 view holds the claim until 11:33.
-    const inside = await catchUpDemoReplay({ mark: MARK, at: atClub("11:32:30") });
+    // A minute after the first view a hole has fallen due (that is how R was chosen), and it is not
+    // written: the first view holds the claim for two minutes.
+    expect(holesAt(R + 1)).toBeGreaterThan(holesAt(R));
+    const inside = await catchUpDemoReplay({ mark: MARK, at: atMinute(R + 1) });
     expect(inside).toEqual({ ran: false, why: "claimed recently" });
     const after = await prisma.scorecard.findMany({ where: { eventId: demoEventId }, select: { id: true, strokes: true, status: true }, orderBy: { id: "asc" } });
     expect(after, "a view inside the interval wrote to the demo").toEqual(before);
 
-    // 11:33, the interval passed: exactly the three holes the 8:30 group played since.
-    const next = await catchUpDemoReplay({ mark: MARK, at: atClub("11:33") });
-    expect(next).toMatchObject({ ran: true, replay: { ok: true, holesWritten: 3, cards: 3 } });
+    // The interval passed: exactly the holes played since the first view.
+    const next = await catchUpDemoReplay({ mark: MARK, at: atMinute(R + 2) });
+    expect(next).toMatchObject({ ran: true, replay: { ok: true, holesWritten: holesAt(R + 2) - holesAt(R) } });
+    expect(await demoHoles()).toBe(holesAt(R + 2));
     await notDemoUntouched();
   });
 
@@ -162,7 +188,7 @@ describe("a view catches up at most once an interval", () => {
   });
 
   it("five views at the same instant: one plays the demo, four are refused", async () => {
-    const at = atClub("11:40");
+    const at = atMinute(R + 10);
     const results = await Promise.all(Array.from({ length: 5 }, () => catchUpDemoReplay({ mark: MARK, at })));
     expect(results.filter((r) => r.ran), JSON.stringify(results)).toHaveLength(1);
     expect(results.filter((r) => !r.ran && r.why === "claimed recently")).toHaveLength(4);
@@ -170,5 +196,23 @@ describe("a view catches up at most once an interval", () => {
     expect(row.expiresAt.toISOString(), "the claim expires an interval after the view, in UTC").toBe(
       new Date(at.getTime() + DEMO_CATCH_UP_EVERY_MINUTES * 60_000).toISOString(),
     );
+  });
+});
+
+describe("the demo's board, on the app's own reader, is never 'Live' with nobody started", () => {
+  it("at every hour a visitor might come, the next day included, somebody has played and somebody is out", async () => {
+    // 7 Dec: 19:37 and 20:15 ET read Live, "updated just now", all 24 "not started". The first of
+    // these is the first view of a NEW day at the club: the medal starts again and has a hole in at once.
+    const visits = [0, 3 * 60, 8 * 60 + 5, 12 * 60, 19 * 60 + 37, 20 * 60 + 15, 23 * 60 + 59];
+    for (const m of visits) {
+      const at = atMinute(m, "2031-03-13");
+      const view = await catchUpDemoReplay({ mark: MARK, at });
+      expect(view, `the view at minute ${m}`).toMatchObject({ ran: true, replay: { ok: true, day: "2031-03-13" } });
+      const board = await liveBoard(demoEventId);
+      const thru = (board?.rows ?? []).map((r) => r.thru ?? 0);
+      expect(thru.some((t) => t > 0), `minute ${m}: Live with nobody started`).toBe(true);
+      expect(board?.allIn, `minute ${m}: everybody in, no round in progress`).toBe(false);
+      expect(await demoHoles(), `minute ${m}`).toBe(holesAt(m));
+    }
   });
 });

@@ -69,8 +69,8 @@ export default async function DemoPage() {
                 <span className="dm-kick">Playing now</span>
                 <h2 id="dm-today">{DEMO_EVENTS.today}</h2>
                 <p>
-                  Groups go off from eight o&rsquo;clock at the club, and the board fills in hole by hole through the day
-                  by the club&rsquo;s own clock. It starts again each morning.
+                  Eight groups of three, on the course whenever you look: the board fills in hole by hole through the
+                  club&rsquo;s whole day, slower than a real round, and starts again at midnight.
                 </p>
                 <div className="dm-links">
                   <a href={demoDoorHref("board")}>The board</a>

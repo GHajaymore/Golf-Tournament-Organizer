@@ -9,9 +9,10 @@ import { demoCatchUpKey, demoCatchUpWindow } from "@/lib/domain/demo-catch-up";
  *
  * GitHub ran the quarter-hourly replay schedule every 6 to 14 hours, so on 7 Dec
  * the demo club's board sat on "Live" with nobody off from breakfast to night.
- * Now `/demo` and the `/demo/<door>` addresses the landing points at ask for a
- * catch-up as they answer, and the replay is played up to the club's present
- * minute — the schedulers stay, as the backstop for a day nobody looks.
+ * Now `/demo`, the `/demo/<door>` addresses the landing points at, and the
+ * medal's own board `/live/<the demo's today token>` ask for a catch-up as
+ * they answer, and the replay is played up to the club's present minute — the
+ * schedulers stay, as the backstop for a day nobody looks.
  *
  * WHAT KEEPS A PUBLIC GET THAT WRITES SAFE, each here or at the writer:
  *
@@ -22,14 +23,16 @@ import { demoCatchUpKey, demoCatchUpWindow } from "@/lib/domain/demo-catch-up";
  *  - NOTHING FROM THE REQUEST. `catchUpDemoAfterResponse` takes no argument:
  *    the demo is `demoMark()` (the server's environment, and "" whatever it
  *    says in production) and the instant is the server's clock. No query
- *    string, header, cookie or path segment reaches the writer.
+ *    string, header, cookie or path segment reaches the writer (the board page
+ *    only compares its address with the demo's token to decide whether to ask).
  *  - AT MOST ONCE EVERY FEW MINUTES, whoever is looking: a claim taken in one
  *    statement (`claimDemoCatchUp`), so concurrent views cannot both write.
  *  - IDEMPOTENT besides: the replay writes only what the clock has made due
  *    that the cards do not already say (`demoReplayWrites`), so a second run
  *    at the same minute writes nothing even if the claim were lost.
- *  - NO NEW DOOR. There is no route for it: it runs only inside the two demo
- *    pages' own answers, after them (`after`), so a visitor never waits on it.
+ *  - NO NEW DOOR. There is no route for it: it runs only inside the answers of
+ *    `/demo`, `/demo/<door>` and the demo medal's board, after them (`after`),
+ *    so a visitor never waits on it.
  */
 
 /**

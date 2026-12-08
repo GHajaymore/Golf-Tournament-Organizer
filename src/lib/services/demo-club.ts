@@ -14,6 +14,7 @@ import {
   demoClubName,
   demoGroups,
   demoReplayWrites,
+  demoRoundMinute,
   demoShareTokens,
   minuteAtClub,
 } from "@/lib/domain/demo-club";
@@ -361,8 +362,11 @@ export type DemoReplayResult =
  * On a new day at the club (the first tick after its midnight) the medal
  * starts again: its cards are cleared and it is dated today, and the finished
  * championship moves with it so it is always "four days ago". Then every
- * group's card is written up to the holes it has played by the club's clock
- * (`holesDueAt`), through `writeScorecard`. A missed tick is made up by the
+ * group's card is written up to the holes it has played by the ROUND's minute
+ * (`demoRoundMinute`, the club's day stretched over the round so somebody is
+ * always out, then `holesDueAt`), through `writeScorecard`. The first tick
+ * after midnight both starts the day again and writes the first group's first
+ * hole, so the board never reads Live with nobody started. A missed tick is made up by the
  * next, and a second tick in the same minute writes nothing.
  *
  * It only ever writes the demo club's events, and it asks so HERE, at the
@@ -398,7 +402,8 @@ export async function advanceDemoReplay(input: { mark: string; at?: Date }): Pro
     await redateFinished(club.id, tokens.finished, today);
   }
 
-  const minute = minuteAtClub(zone, at) ?? 0;
+  // The ROUND's minute, stretched over the club's whole day so somebody is always out (`demoRoundMinute`).
+  const minute = demoRoundMinute(minuteAtClub(zone, at) ?? 0, event.players.length, stage.holes);
   const stored = new Map(
     (await prisma.scorecard.findMany({ where: { stageId: stage.id }, select: { playerId: true, strokes: true } })).map((c) => [
       c.playerId,

@@ -4,6 +4,9 @@ import { NOINDEX } from "@/lib/site";
 import { settingsOf } from "@/lib/services/tournament";
 import { isLeaderboardPublic } from "@/lib/tournament-settings";
 import { PublicBoard, boardEventOf } from "@/components/PublicBoard";
+import { demoShareTokens } from "@/lib/domain/demo-club";
+import { demoMark } from "@/lib/services/demo-club";
+import { catchUpDemoAfterResponse } from "@/lib/services/demo-catch-up";
 
 /**
  * The public read-only leaderboard.
@@ -81,6 +84,11 @@ export default async function PublicLeaderboardPage({
    */
   const event = await prisma.event.findUnique({ where: { shareToken: token } });
   if (!event || !isLeaderboardPublic(settingsOf(event))) notFound();
+
+  // The demo club's medal board (and its clubhouse screen): somebody is watching, so play the demo's
+  // day up to now, AFTER this page is sent, at most every few minutes (`services/demo-catch-up.ts`).
+  // The address is only compared here; nothing from it reaches the writer, which asks `isDemo` itself.
+  if (token === demoShareTokens(demoMark()).today) catchUpDemoAfterResponse();
 
 
   // What is drawn is `PublicBoard`, which `/play/board` draws too (2026-11-05).
