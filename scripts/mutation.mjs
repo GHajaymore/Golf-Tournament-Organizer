@@ -15,10 +15,7 @@
  *                                          and the score line FIRST (the round reads it)
  *   npm run mutation -- --mutate src/lib/domain/money.ts
  *                                          one module (anything after the flags
- *                                          is handed to Stryker as it is). Several
- *                                          modules: ONE comma-separated value,
- *                                          `--mutate a.ts,b.ts` (repeating the flag
- *                                          does not mutate both)
+ *                                          is handed to Stryker as it is)
  *
  * Stryker (`stryker.config.mjs`) changes one thing at a time in the modules
  * that hold a rule — a `<` to a `<=`, a `+ 1` to a `- 1`, a condition to
