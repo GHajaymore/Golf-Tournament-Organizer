@@ -42,7 +42,7 @@ vi.mock("@/lib/email", async (original) => ({
 
 const { askToJoinNamesake, approveJoinRequest } = await import("@/app/actions/join");
 const { createEvent } = await import("@/app/actions/tournament");
-const { clubNameClash, organizationForNewEvent, organizationsForOrganizer, orgSetupFactsFor } = await import(
+const { clubNameClash, organizationForNewEvent, organizationsForOrganizer, orgSetupFactsFor, personalOrganizationFor } = await import(
   "@/lib/services/organization"
 );
 const { clearRateLimit } = await import("@/lib/rate-limit");
@@ -228,6 +228,28 @@ describe("b. running two clubs of one name", () => {
     await prisma.organization.update({ where: { id: firstClub }, data: { createdAt: new Date("2026-01-07T12:00:00Z") } });
     await eventIn(firstClub, 4);
     expect(await organizationForNewEvent(newcomer.email, newcomer.name, undefined, null)).toBe(firstClub);
+  });
+
+  it("never puts a quick round's personal organization ahead of the club, even under the same name", async () => {
+    /**
+     * QA gate 1 on #1562: a secretary signs up as a club still named after themselves, and plays a quick round
+     * before their first tournament. The quick round makes a PERSONAL organization, also named after them, with an
+     * event in it. Kind is the first key: the empty club stays first for every reader.
+     */
+    const solo = { email: `${TAG.toLowerCase()}-solo@example.invalid`, name: `${TAG} Quick Round Secretary` };
+    const user = await prisma.user.create({ data: { email: solo.email, name: solo.name, password: "x:unusable" } });
+    const theClub = await prisma.organization.create({
+      data: { name: solo.name, kind: "club", createdAt: new Date("2026-01-08T12:00:00Z"), members: { create: { userId: user.id, role: "owner" } } },
+    });
+    const personal = await personalOrganizationFor(solo.email, solo.name);
+    expect(personal).not.toBe(theClub.id);
+    await eventIn(personal, 7);
+
+    expect(await organizationForNewEvent(solo.email, solo.name, undefined, null), "the first tournament went to the quick round's organization").toBe(theClub.id);
+    expect((await organizationsForOrganizer(solo.email))[0]?.id, "the picker offered the personal organization first").toBe(theClub.id);
+    const facts = await orgSetupFactsFor(solo.email, solo.name);
+    expect(facts?.kind, "the checklist read the personal organization").toBe("club");
+    expect(facts?.eventCount).toBe(0);
   });
 
   it("keeps the old order when both have events: both are in use, and the person picks", async () => {

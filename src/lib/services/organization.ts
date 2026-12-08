@@ -242,7 +242,10 @@ async function organizationThisEventWouldJoin(
 
   const memberships = await prisma.organizationMember.findMany({
     where: { userId, role: { in: ["owner", "admin"] } },
-    select: { organizationId: true, organization: { select: { name: true, createdAt: true, _count: { select: { events: true } } } } },
+    select: {
+      organizationId: true,
+      organization: { select: { name: true, kind: true, createdAt: true, _count: { select: { events: true } } } },
+    },
     // Prefer a real club over the personal fallback, then oldest first so the
     // choice is stable rather than shifting as rows are added.
     orderBy: [{ organization: { kind: "asc" } }, { createdAt: "asc" }],
@@ -259,14 +262,21 @@ async function organizationThisEventWouldJoin(
  * empty copy, and the picker would offer it first under an identical name. That is the roster split in two that
  * the namesake question exists to stop.
  *
- * So, among the clubs a person runs, one with no event steps behind another of the same name
+ * So, among the clubs OF ONE KIND a person runs, one with no event steps behind another of the same name
  * (`orgNamesLookLikeOne`) that has events or is older. Two clubs that both have events keep their order: both are
- * in use, and the person picks. Nothing else moves. ONE rule for all three readers of the filing order (the
- * picker's list, the writer's fallback, the setup checklist), so they cannot name different clubs.
+ * in use, and the person picks. KIND STAYS THE FIRST KEY: a secretary whose club still carries their own name and
+ * who played a quick round first also owns a `personal` organization of that name WITH an event, and it must never
+ * step ahead of their club (QA gate 1 on #1562). Nothing else moves.
+ *
+ * ONE rule for every reader of the filing order, so they cannot name different clubs: the writer's fallback
+ * (`organizationThisEventWouldJoin`), the picker's list and its default (`organizationsForOrganizer`, and through it
+ * /new, /choose, the event switcher, the layout, `create-contexts.ts`, `createEventFromAnswers`, roster adds and
+ * club settings with no tournament open), and the setup checklist (`orgSetupFactsFor`).
  */
-function emptyCopiesLast<T extends { organization: { name: string; createdAt?: Date; _count?: { events: number } } }>(
-  rows: T[],
-): T[] {
+function emptyCopiesLast<
+  T extends { organization: { name: string; kind: string; createdAt?: Date; _count?: { events: number } } },
+>(rows: T[]): T[] {
+  const kind = (r: T) => r.organization.kind;
   const events = (r: T) => r.organization._count?.events ?? 0;
   const born = (r: T) => r.organization.createdAt?.getTime() ?? Number.NaN;
   const yields = (r: T) =>
@@ -274,10 +284,16 @@ function emptyCopiesLast<T extends { organization: { name: string; createdAt?: D
     rows.some(
       (s) =>
         s !== r &&
+        kind(s) === kind(r) &&
         orgNamesLookLikeOne(s.organization.name, r.organization.name) &&
         (events(s) > 0 || born(s) < born(r)),
     );
-  return [...rows.filter((r) => !yields(r)), ...rows.filter(yields)];
+  // The rows arrive ordered by kind, so a kind's place is where its first row stands; only within it does a copy move.
+  const kindPlace = (r: T) => rows.findIndex((x) => kind(x) === kind(r));
+  return rows
+    .map((r, i) => ({ r, i, place: kindPlace(r), last: yields(r) ? 1 : 0 }))
+    .sort((a, b) => a.place - b.place || a.last - b.last || a.i - b.i)
+    .map((x) => x.r);
 }
 
 /**
