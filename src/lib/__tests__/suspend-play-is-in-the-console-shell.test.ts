@@ -102,7 +102,7 @@ describe("one mount: the console's shell", () => {
     // S2: the phase is eventNext's (playStepFor), so Upcoming is never offered Suspend play (A6).
     expect(mount).toMatch(/step=\{playStep\}/);
     expect(shell).toMatch(/const playStep = playStepFor\(next\)/);
-    expect(shell).toMatch(/eventNextFor\(event\.id, roundState\.today\)/);
+    expect(shell).toMatch(/eventNextFor\(event\.id, roundState\.today(, trackWanted)?\)/);
     expect(mount).toMatch(/viewRole=\{session\.viewRole\}/);
   });
 

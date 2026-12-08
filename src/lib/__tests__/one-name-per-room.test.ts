@@ -169,7 +169,7 @@ describe("the track's half: a room is named once, in the stop and in the button 
     for (const family of TRACKED) {
       for (const f of [undated(family), dated(family), { ...dated(family), confirmed: 0 }, { ...dated(family), confirmed: 0, startOn: "" }]) {
         const track = trackOf(f);
-        const now = track.steps[track.now];
+        const now = track.now === null ? undefined : track.steps[track.now];
         if (!now || track.job.key !== "setup" || !REDESIGN_ROOM_NAMES[path(now.href)]) continue;
         expect(track.job.action, `${family}: ${now.href}`).toBe(`Open ${REDESIGN_ROOM_NAMES[path(now.href)]}`);
         pressed++;
