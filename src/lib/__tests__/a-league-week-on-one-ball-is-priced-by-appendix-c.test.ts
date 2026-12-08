@@ -72,6 +72,7 @@ function byTheRule(partners: { index: number; tee: Tee }[], shares: number[]): n
 
 /** What the league is handed for a partner: their exact figure, as the service resolves it. */
 const partner = (index: number, tee: Tee, withdrawn = false) => ({
+  playerId: `p-${index}`,
   exact: courseHandicapExact(index, tee),
   withdrawn,
 });
@@ -92,7 +93,7 @@ const noPlayer = (id: string): number => {
 
 const priced = (
   format: string,
-  partners: { exact: number; withdrawn: boolean }[],
+  partners: { playerId: string; exact: number; withdrawn: boolean }[],
   round = ROUND(format),
 ): number => {
   const balls = leagueSideBalls(round, sharedCard(new Array(18).fill(4)), partners, noPlayer);
