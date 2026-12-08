@@ -299,8 +299,9 @@ export function MoneyClient({
 
   const submit = () => {
     setError("");
-    // A shares box left empty, or holding what it does not take, saves nothing; its words are under it.
-    if (splitMode === "shares" && !shareBoxes.settle()) return;
+    // A shares box left empty, or holding what it does not take, saves nothing; its words are under it. Only the
+    // players still on the line are asked: one taken off it after their box was emptied has no box to put right.
+    if (splitMode === "shares" && !shareBoxes.settle(shareIds)) return;
     startTransition(async () => {
       const input = {
         description,

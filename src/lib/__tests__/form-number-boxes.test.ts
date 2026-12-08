@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FORM_NUMBER_BOXES, figureWhileTyping, formBoxProblem, readFigure, type FigureRule } from "@/lib/figure-on-leave";
+import { FORM_NUMBER_BOXES, figureWhileTyping, formBoxProblem, readFigure, refusedDrafts, type FigureRule } from "@/lib/figure-on-leave";
 import { MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 
 /**
@@ -99,5 +99,30 @@ describe("the one reading", () => {
   });
   it('"08" is 8', () => {
     expect(figureWhileTyping("08", teeInterval.rule)).toBe(8);
+  });
+});
+
+describe("what a form's button refuses for (QA gate on #1558, NO-GO 2)", () => {
+  const sharesFor = (id: string) => shares({ ana: "Ana Okafor", ben: "Ben Adeyemi", cal: "Cal Moreno" }[id] ?? id).what;
+  const rule = shares("").rule;
+
+  it("THE DEFECT: Ana's emptied box, Ana then taken off the line — the button is not refused in silence", () => {
+    const drafts = { ana: { text: "", bad: false }, ben: { text: "3", bad: false } };
+    expect(refusedDrafts(drafts, sharesFor, rule, ["ben", "cal"])).toEqual({});
+  });
+
+  it("a box still on the line that is empty or not a figure refuses, in its player's words", () => {
+    const drafts = { ana: { text: "", bad: false }, ben: { text: "1.5", bad: false }, cal: { text: "2", bad: false } };
+    expect(refusedDrafts(drafts, sharesFor, rule, ["ana", "ben", "cal"])).toEqual({
+      ana: "The share for Ana Okafor is empty. Type a whole number from 0 to 99.",
+      ben: "The share for Ben Adeyemi takes a whole number from 0 to 99.",
+    });
+  });
+
+  it("with no line named, every box is on the form (one box alone: the interval, the places, the rounds)", () => {
+    expect(refusedDrafts({ "": { text: "", bad: false } }, () => teeInterval.what, teeInterval.rule)).toEqual({
+      "": "The interval is empty. Type a whole number from 1 to 30.",
+    });
+    expect(refusedDrafts({ "": { text: "8", bad: false } }, () => teeInterval.what, teeInterval.rule)).toEqual({});
   });
 });

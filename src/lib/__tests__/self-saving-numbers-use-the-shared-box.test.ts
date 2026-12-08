@@ -112,6 +112,8 @@ const OWED_HELD_BY_AN_OPEN_PR: Record<string, string> = {
   "src/components/GroupingControls.tsx#0": "the grouping figure (fallback 0); held by #1487",
   "src/components/SetupQuestions.tsx#0": "the count asked at set-up (fallback: the question's usual number); held by #1487",
 };
+/** The most the owed list may hold (QA gate on #1558, NO-GO 3): 4 on 8 Dec 2026. Lower it with each box cleared; never raise it. */
+const OWED_MOST = 4;
 
 describe("the sweep", () => {
   it("CONTROL: it refuses the shape the cut's box had, and passes the shared box", () => {
@@ -196,6 +198,10 @@ describe("the sweep", () => {
   it("every number box a button saves holds its text (the form box), never a figure with a fallback", () => {
     const refused = formBoxes.filter((id) => !(id in OWED_HELD_BY_AN_OPEN_PR));
     expect(refused, "use useFormNumber / useFormNumbers (src/components/FormNumber.tsx): a cleared box is refilled with the fallback").toEqual([]);
+  });
+
+  it("the owed list may only shrink: never more than OWED_MOST (lower it in each PR that clears one)", () => {
+    expect(Object.keys(OWED_HELD_BY_AN_OPEN_PR).length, "a box was added to the owed list: move it to the form box instead").toBeLessThanOrEqual(OWED_MOST);
   });
 
   it("the owed list holds only what is still true", () => {

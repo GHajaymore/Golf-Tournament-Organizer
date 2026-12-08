@@ -84,6 +84,28 @@ export function formBoxProblem(typed: string, what: string, rule: FigureRule, ba
 }
 
 /**
+ * WHAT A FORM'S BUTTON REFUSES FOR: each typed box still ON THE FORM that is not a figure it takes, with its
+ * words (key → words). A box that has left the form — a player taken off a bill's line after their shares box
+ * was emptied — is not judged: it is not on the screen, so its words could not be seen nor the box put right,
+ * and the button would refuse in silence (QA gate on #1558, NO-GO 2). `onForm` absent: every box is on it.
+ */
+export function refusedDrafts(
+  drafts: Readonly<Record<string, { text: string; bad: boolean }>>,
+  what: (key: string) => string,
+  rule: FigureRule,
+  onForm?: readonly string[],
+): Record<string, string> {
+  const on = onForm ? new Set(onForm) : null;
+  const out: Record<string, string> = {};
+  for (const [key, d] of Object.entries(drafts)) {
+    if (on && !on.has(key)) continue;
+    const problem = formBoxProblem(d.text, what(key), rule, d.bad);
+    if (problem) out[key] = problem;
+  }
+  return out;
+}
+
+/**
  * WHAT EACH FORM'S NUMBER BOX TAKES, in one place, so the screen, its words and its test agree. Each was a
  * box bound to a NUMBER with a fallback for a box that held none, and so refilled itself when cleared
  * (follow-up to #1544, F2): the tee interval read "108" for a cleared 10 retyped as 8.

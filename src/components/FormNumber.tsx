@@ -1,7 +1,7 @@
 "use client";
 import { useState, type ChangeEvent, type FocusEvent } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { figureWhileTyping, formBoxProblem, type FigureRule } from "@/lib/figure-on-leave";
+import { figureWhileTyping, formBoxProblem, refusedDrafts, type FigureRule } from "@/lib/figure-on-leave";
 
 /**
  * A FORM'S NUMBER BOX, SAVED BY A BUTTON: what is typed stays as typed (follow-up to #1544, F2).
@@ -69,16 +69,14 @@ export function useFormNumbers(rule: FigureRule, what: (key: string) => string) 
     /** The words under a box, or "". */
     problem: (key: string) => drafts[key]?.problem ?? "",
     /**
-     * On the button: every box read once more. False when any holds what it does not take; its words are
-     * then under it and nothing may be saved.
+     * On the button: every box ON THE FORM read once more (`onForm`: the keys whose boxes are drawn; absent,
+     * all of them). False when any holds what it does not take; its words are then under it and nothing may
+     * be saved. A draft whose box has left the form is dropped, never a silent refusal (`refusedDrafts`).
      */
-    settle: (): boolean => {
-      const refused = Object.entries(drafts).flatMap(([key, d]) => {
-        const judged = judge(key, d);
-        return judged ? [[key, judged] as const] : [];
-      });
-      setDrafts(Object.fromEntries(refused));
-      return refused.length === 0;
+    settle: (onForm?: readonly string[]): boolean => {
+      const refused = refusedDrafts(drafts, what, rule, onForm);
+      setDrafts(Object.fromEntries(Object.entries(refused).map(([key, problem]) => [key, { ...drafts[key], problem }])));
+      return Object.keys(refused).length === 0;
     },
     /** The screen set the figure itself (a reset, a radio, a reopened line): any draft goes. */
     reset: () => setDrafts({}),
@@ -91,7 +89,7 @@ export function useFormNumber(rule: FigureRule, what: string) {
   return {
     input: (figure: number, onFigure: (value: number) => void) => boxes.input("", figure, onFigure),
     problem: boxes.problem(""),
-    settle: boxes.settle,
+    settle: () => boxes.settle(),
     reset: boxes.reset,
   };
 }
