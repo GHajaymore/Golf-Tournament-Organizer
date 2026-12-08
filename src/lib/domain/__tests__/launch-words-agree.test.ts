@@ -57,8 +57,8 @@ describe("the machines say the one word", () => {
 });
 
 /** Code that DRAWS a surface (comments stripped): never the old words, and the act spelled only in `launch-words.ts`. */
-const ROOTS = ["src/app", "src/components", "src/lib/domain", "src/lib/services"];
-const own = (rel: string) => /__tests__|\.test\./.test(rel);
+const ROOTS = ["src/app", "src/components", "src/lib"];
+const own = (rel: string) => /__tests__|\.test\./.test(rel) || /^src\/lib\/guide/.test(rel);
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
@@ -73,7 +73,7 @@ const files = ROOTS.flatMap((r) => walk(join(process.cwd(), r)))
 
 /** Pure, so the control can feed it a planted string. */
 export function wrongSpellings(source: string): string[] {
-  return [/Publish to players/, /Ready to publish/, /Publishing is refused/, /["'>]Launch tournament["'<]/]
+  return [/Publish to players/, /Ready to publish/, /Publishing is refused/, /Launch tournament/, /Ready to launch/]
     .filter((re) => re.test(source))
     .map(String);
 }
@@ -87,6 +87,8 @@ describe("no surface spells the step its own way", () => {
   it("control: a planted old spelling is caught", () => {
     expect(wrongSpellings('const x = "Publish to players";')).not.toEqual([]);
     expect(wrongSpellings("<button>Launch tournament</button>")).not.toEqual([]);
+    expect(wrongSpellings("<Icon name=\"x\" /> Launch tournament")).not.toEqual([]);
+    expect(wrongSpellings("const s = `Ready to launch — ${n} done`;")).not.toEqual([]);
     expect(wrongSpellings("<button>{LAUNCH_WORDS.act}</button>")).toEqual([]);
   });
 
@@ -96,6 +98,18 @@ describe("no surface spells the step its own way", () => {
       .map((rel) => ({ rel, found: wrongSpellings(readSource(...rel.split("/"))) }))
       .filter((x) => x.found.length > 0);
     expect(bad).toEqual([]);
+  });
+
+  it("the guide's prose (outside the sweep: it names the button in [[ ]]) never says the old words, and takes the chip's word from the one place", () => {
+    for (const rel of ["src/lib/guide-steps.ts", "src/lib/guide/redesign/home.ts"]) {
+      const src = readSource(...rel.split("/"));
+      expect(src, rel).not.toMatch(/Publish to players|Ready to publish/);
+    }
+    expect(readSource("src", "lib", "guide-steps.ts")).toContain("LAUNCH_WORDS.phase");
+  });
+
+  it("the setup rail's chip reads the one place", () => {
+    expect(readSource("src", "components", "SetupFlowRail.tsx")).toContain("LAUNCH_WORDS.phase");
   });
 
   it("the dialog's button and the card's button read the one place", () => {
