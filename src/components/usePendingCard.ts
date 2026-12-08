@@ -14,6 +14,7 @@ import {
   type HoleSync,
   type SyncStatus,
   type SendOutcome,
+  type SyncVoice,
 } from "@/lib/domain/pending-card";
 
 /**
@@ -95,7 +96,10 @@ export function usePendingCard<T>({
   debounceMs = 600,
   enabled = true,
   holding = false,
+  voice = "player",
 }: {
+  /** Whose words the status line uses — staff keeping cards say "these scores" (`SYNC_WORDS`). */
+  voice?: SyncVoice;
   stageId: string;
   playerId: string;
   /**
@@ -425,6 +429,7 @@ export function usePendingCard<T>({
       unsent: unsentHoles(holes),
       refusal,
       unkept: unkept && queued,
+      voice,
     }),
     holes,
     refusal,
