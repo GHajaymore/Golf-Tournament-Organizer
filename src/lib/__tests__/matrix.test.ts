@@ -3153,6 +3153,26 @@ describe("a partner who has left the field, in a match", () => {
     expect(matchIsOver(after(9))).toBe(false);
   });
 
+  it("a withdrawn LOW handicap still sets the strokes: they are settled when the match starts (Rule 3.2c; the Golf Pro, Q4)", () => {
+    // Four-Ball, one counts, eighteen holes, played on the hole of stroke index 7 only.
+    // A1 off 4 WITHDRAWN, blank; A2 off 14, 5.  B1 off 9, 5; B2 off 12, 6.
+    // Off the low of 4 — the absent partner's figure is not disregarded:
+    //   A2 receives 10, a stroke on S.I. 7: net 4.  B1 receives 5, none on 7: net 5.
+    //   B2 receives 8, a stroke on 7: net 5.  A's 4 against B's 5: A.
+    // Taken off the balls still playing (low 9) it would be A2 5, B1 5, B2 6: halved.
+    const SI = Array.from({ length: 18 }, (_, i) => i + 1);
+    const on7 = (gross: number | null, playingHandicap: number, left = false) => ({
+      strokes: SI.map((si) => (si === 7 ? gross : null)),
+      playingHandicap,
+      pickedUp: SI.map(() => false),
+      leftTheField: left,
+    });
+    const a = [on7(null, 4, true), on7(5, 14)];
+    const b = [on7(5, 9), on7(6, 12)];
+    expect(matchHolesOffTheLow(a, b, SI, 18, 1)[6]).toBe("A");
+    expect(matchHolesOffTheLow(b, a, SI, 18, 1)[6], "mirrored").toBe("B");
+  });
+
   it("a league week: the withdrawn partner's card is not waited on, the same as the stored match", () => {
     const round = { format: "Best Ball", handicapAllowance: 0, allowanceWeights: [] as number[] };
     const off = () => 0;
