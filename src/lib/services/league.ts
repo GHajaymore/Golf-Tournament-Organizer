@@ -139,11 +139,17 @@ export interface LeagueMeeting {
  * `partners` are the side's players with their figures BEFORE any allowance
  * (`roundHandicapExactOf`). `playsOff` prices a card that belongs to one
  * player. Pure, so `matrix.test.ts` can sweep it.
+ *
+ * WHO HAS LEFT is said on every ball (`MatchBall.leftTheField`, FA1d), the
+ * same as the stored match says it: a card whose player withdrew or was
+ * disqualified is not waited on where it is blank, and a shared card has left
+ * when every partner has. So a league week counting two, with a partner gone
+ * after the turn, ends — it waited on that partner's blanks for ever.
  */
 export function leagueSideBalls(
   round: { format: string; handicapAllowance: number; allowanceWeights: number[] | null },
   cards: readonly { playerId: string; strokes: string }[],
-  partners: readonly { exact: number; withdrawn: boolean }[],
+  partners: readonly { playerId: string; exact: number; withdrawn: boolean }[],
   playsOff: (playerId: string) => number,
 ): MatchBall[] {
   const parse = (s: string): (number | null)[] => {
@@ -156,9 +162,20 @@ export function leagueSideBalls(
   };
   if (sharedBallRound(round.format)) {
     const one = cards.find((c) => c.playerId === "");
-    return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: sideHandicapFromPartners(partners, round) }];
+    return [
+      {
+        strokes: one ? parse(one.strokes) : [],
+        playingHandicap: sideHandicapFromPartners(partners, round),
+        leftTheField: partners.length > 0 && partners.every((p) => p.withdrawn),
+      },
+    ];
   }
-  return cards.map((c) => ({ strokes: parse(c.strokes), playingHandicap: playsOff(c.playerId) }));
+  const left = new Set(partners.filter((p) => p.withdrawn).map((p) => p.playerId));
+  return cards.map((c) => ({
+    strokes: parse(c.strokes),
+    playingHandicap: playsOff(c.playerId),
+    leftTheField: left.has(c.playerId),
+  }));
 }
 
 export async function leagueMeetings(
@@ -283,6 +300,7 @@ export async function leagueMeetings(
       stage,
       cards.filter((c) => c.teamId === teamId),
       (side?.members ?? []).map((m) => ({
+        playerId: m.playerId,
         exact: exactOf(m.playerId),
         withdrawn: hasLeftTheField(m.player.status),
       })),
