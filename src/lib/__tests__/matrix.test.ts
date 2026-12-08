@@ -5042,3 +5042,120 @@ describe("matrix: skins with a pick-up", () => {
     expect(skinsOf(left, "B")).toBe(1);
   });
 });
+
+// ── A side match's tap card: the SIDE's shots where the side plays one ball (8 Dec 2026) ──
+// Rules of Handicapping, Appendix C, match play: foursomes 50% of the partners' COMBINED course
+// handicaps; greensomes and Chapman 60% of the lower and 40% of the higher; a scramble of two 35/15;
+// each of the unrounded figures, rounded ONCE, and the higher SIDE receives the difference off the
+// lower side, dealt hardest hole first. A four-ball is each ball at 90%, off the lowest of the four.
+// Worked here in whole numbers (a course handicap x 11,300 is exact), dealt by a loop over the holes
+// sorted by index: a route `sideHandicapFromPartners` and `matchStrokesPerHole` do not take.
+import { sideMatchShots } from "@/lib/domain/side-match-shots";
+import { sideHandicapFromPartners } from "@/lib/services/teams";
+
+describe("cell: a side match's tap card prices a one-ball side as the SIDE (foursomes found 8 Dec 2026)", () => {
+  // The whites: CR 72.3, slope 136, par 72. Indexes have a decimal place.
+  const WHITES = { courseRating: 72.3, slopeRating: 136, par: 72 };
+  const times11300 = (index: number) => Math.round(index * 10) * 136 * 10 + (7230 - 7200) * 113;
+  /** n / d to the nearest whole, a half upwards, for d > 0. */
+  const halfUp = (n: number, d: number) => {
+    const q = Math.floor((2 * n + d) / (2 * d));
+    return q === 0 ? 0 : q;
+  };
+  /** The shares Appendix C gives a side of two, lower handicap first. */
+  const SHARES: Record<string, [number, number]> = {
+    Foursomes: [50, 50],
+    "Alternate Shot": [50, 50],
+    Greensomes: [60, 40],
+    "Chapman / Pinehurst": [60, 40],
+    Scramble: [35, 15],
+  };
+  const sideOnPaper = (pair: [number, number], shares: [number, number]) => {
+    const [lo, hi] = [...pair].sort((a, b) => a - b);
+    return halfUp(times11300(lo) * shares[0] + times11300(hi) * shares[1], 1_130_000);
+  };
+  /** Strokes dealt one at a time, hardest (lowest index) first, round again past the last hole. */
+  const dealt = (strokes: number, indexes: number[]) => {
+    const out = indexes.map(() => 0);
+    const order = indexes.map((s, h) => ({ s, h })).sort((x, y) => x.s - y.s).map((x) => x.h);
+    for (let k = 0; k < strokes; k += 1) out[order[k % indexes.length]] += 1;
+    return out;
+  };
+  const CARDS: Record<string, number[]> = {
+    eighteen: [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 14, 18, 2, 12, 16, 4, 10, 6],
+    "a nine, re-ranked": [4, 2, 8, 1, 6, 3, 9, 5, 7],
+  };
+  // [side A's indexes, side B's indexes]: sides far apart, near level, a plus partner, the higher side drawn first.
+  const DRAWS: Array<[[number, number], [number, number]]> = [
+    [[7.6, 12.4], [18.5, 23.3]],
+    [[0.0, 3.7], [28.9, 36.0]],
+    [[-2.4, 9.1], [14.8, 15.2]],
+    [[11.0, 11.0], [10.9, 11.2]],
+    [[23.3, 18.5], [12.4, 7.6]],
+  ];
+  let cells = 0;
+  for (const [format, shares] of Object.entries(SHARES)) {
+    for (const [cardName, index] of Object.entries(CARDS)) {
+      for (const [a, b] of DRAWS) {
+        it(`${format}, ${cardName}: ${a.join(" & ")} v ${b.join(" & ")}`, () => {
+          cells += 1;
+          const exact = (i: number) => courseHandicapExact(i, WHITES);
+          const priced = (pair: [number, number]) =>
+            sideHandicapFromPartners(pair.map((i) => ({ exact: exact(i), withdrawn: false })), { format, handicapAllowance: 0, allowanceWeights: null });
+          const [pa, pb] = [sideOnPaper(a, shares), sideOnPaper(b, shares)];
+          expect([priced(a), priced(b)], "each side plays off").toEqual([pa, pb]);
+          const rows = sideMatchShots({
+            ball: "side",
+            sides: [
+              { playing: priced(a), members: a.map((_, k) => ({ playerId: `a${k}`, name: `A${k}` })) },
+              { playing: priced(b), members: b.map((_, k) => ({ playerId: `b${k}`, name: `B${k}` })) },
+            ],
+            strokeIndex: index,
+          });
+          const low = Math.min(pa, pb);
+          const want = [pa, pa, pb, pb].map((p) => dealt(p - low, index));
+          expect(rows.map((r) => r.perHole), "every partner's row is the side's").toEqual(want);
+          // Invariants: partners carry one row between them; the lower side receives nothing; the higher, the difference.
+          expect(rows[0].perHole).toEqual(rows[1].perHole);
+          expect(rows[2].perHole).toEqual(rows[3].perHole);
+          const total = (r: { perHole: number[] }) => r.perHole.reduce((s, n) => s + n, 0);
+          expect(Math.min(total(rows[0]), total(rows[2]))).toBe(0);
+          expect(Math.max(total(rows[0]), total(rows[2]))).toBe(Math.abs(pa - pb));
+        });
+      }
+    }
+  }
+
+  it("four-ball on the same card: each ball 90% of its own figure, rounded once, off the lowest of the four", () => {
+    cells += 1;
+    const four = [7.6, 12.4, 18.5, 23.3];
+    // 9.4469, 15.2239, 22.5655, 28.3425 at 90%: 8.50 -> 9 (8.5022), 13.70 -> 14, 20.31 -> 20, 25.51 -> 26.
+    const playing = four.map((i) => halfUp(times11300(i) * 90, 1_130_000));
+    expect(playing).toEqual([9, 14, 20, 26]);
+    const rows = sideMatchShots({
+      ball: "own",
+      players: four.map((_, k) => ({ playerId: `p${k}`, name: `P${k}`, playing: playing[k] })),
+      strokeIndex: CARDS.eighteen,
+    });
+    expect(rows.map((r) => r.perHole)).toEqual(playing.map((p) => dealt(p - 9, CARDS.eighteen)));
+  });
+
+  it("CONTROL: pricing each foursomes partner alone (the old card) gives a different card, and rounding first a different side", () => {
+    // Each partner at 50% of their own figure, off the lowest single player: 5, 8, 11, 14 -> 0, 3, 6, 9 strokes.
+    const own = [7.6, 12.4, 18.5, 23.3].map((i) => halfUp(times11300(i) * 50, 1_130_000));
+    expect(own).toEqual([5, 8, 11, 14]);
+    const old = sideMatchShots({
+      ball: "own",
+      players: own.map((p, k) => ({ playerId: `p${k}`, name: `P${k}`, playing: p })),
+      strokeIndex: CARDS.eighteen,
+    });
+    const side = [12, 12, 25, 25].map((p) => dealt(p - 12, CARDS.eighteen));
+    // The low player receives nothing either way; every other partner's row is wrong on the old card.
+    expect(old[0].perHole).toEqual(side[0]);
+    for (const k of [1, 2, 3]) expect(old[k].perHole, `partner ${k}`).not.toEqual(side[k]);
+    // Rounding each partner first: 23 + 28 = 51, half 25.5 -> 26, where the Rule gives 25.
+    expect(halfUp((23 + 28) * 50, 100)).toBe(26);
+    expect(sideOnPaper([18.5, 23.3], SHARES.Foursomes)).toBe(25);
+    expect(cells).toBe(Object.keys(SHARES).length * Object.keys(CARDS).length * DRAWS.length + 1);
+  });
+});
