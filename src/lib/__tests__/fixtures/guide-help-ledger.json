@@ -1,0 +1,2732 @@
+[
+ {
+  "k": "guide:start",
+  "t": "Part 1 - Before your first tournament"
+ },
+ {
+  "k": "guide:start:steps:on name & branding, set organization name, an",
+  "t": "on name & branding, set organization name, an optional short name, and a logo (upload an image or paste a link"
+ },
+ {
+  "k": "guide:start:steps:also on name & branding, what this is",
+  "t": "also on name & branding, what this is says whether you are a golf club, a {community}, or one person running t"
+ },
+ {
+  "k": "guide:start:steps:on colour, pick appearance (light, dark or auto)",
+  "t": "on colour, pick appearance (light, dark or auto) and a colour scheme. the pairs marked easiest to read in dire"
+ },
+ {
+  "k": "guide:start:steps:also on name & branding, which golf words",
+  "t": "also on name & branding, which golf words the app uses follows the club's country: us golf in the us and canad"
+ },
+ {
+  "k": "guide:start:steps:on handicaps, the handicap body follows your club's",
+  "t": "on handicaps, the handicap body follows your club's country. where indexes come from says they are entered her"
+ },
+ {
+  "k": "guide:start:steps:on money, pick your currency. it saves as",
+  "t": "on money, pick your currency. it saves as soon as you choose and shows an example amount."
+ },
+ {
+  "k": "guide:start:steps:beside it, check the time zone. it is",
+  "t": "beside it, check the time zone. it is taken from your own device the first time you open the console, and the "
+ },
+ {
+  "k": "guide:start:steps:add member: name, email (optional; it lets them",
+  "t": "add member: name, email (optional; it lets them sign in, and a member without one is still entered in tourname"
+ },
+ {
+  "k": "guide:start:steps:or bring everyone in at once with import",
+  "t": "or bring everyone in at once with import csv. you'll see what was added, updated or skipped, and any columns i"
+ },
+ {
+  "k": "guide:start:steps:to enter members into the open tournament, tick",
+  "t": "to enter members into the open tournament, tick them and press add n to ‹tournament›."
+ },
+ {
+  "k": "guide:start:steps:someone who has played can't be removed —",
+  "t": "someone who has played can't be removed — use set inactive so their results stay intact."
+ },
+ {
+  "k": "guide:start:steps:an active member who signs in with the",
+  "t": "an active member who signs in with the email on the roster sees the club's tournaments straight away — no invi"
+ },
+ {
+  "k": "guide:start:steps:the list is never asked for before your",
+  "t": "the list is never asked for before your first tournament. entries offers import members in add from the club r"
+ },
+ {
+  "k": "guide:start:steps:each member also has my season in the",
+  "t": "each member also has my season in the player app, reached from events: their own tournaments, rounds, places, "
+ },
+ {
+  "k": "guide:start:steps:add account with name, email and a role:",
+  "t": "add account with name, email and a role: {organizer} (full control), assistant (runs the day) or player."
+ },
+ {
+  "k": "guide:start:steps:to change a role, pick the new one,",
+  "t": "to change a role, pick the new one, then confirm with yes — make ‹name› ‹role›. picking alone changes nothing."
+ },
+ {
+  "k": "guide:start:steps:each {organizer} or assistant uses a staff seat",
+  "t": "each {organizer} or assistant uses a staff seat on your plan. the last {organizer} on a tournament can't be re"
+ },
+ {
+  "k": "guide:start:steps:club staff are added the same way under",
+  "t": "club staff are added the same way under club settings → staff & access, by email address. that list, the reque"
+ },
+ {
+  "k": "guide:start:steps:the first time somebody you added signs in,",
+  "t": "the first time somebody you added signs in, they choose a password and we email a 6-digit code to the address "
+ },
+ {
+  "k": "guide:start:steps:a role at the club is changed the",
+  "t": "a role at the club is changed the same way as one on a tournament: pick it, then confirm. it reaches further —"
+ },
+ {
+  "k": "guide:start:steps:anyone added can leave again themselves, from your",
+  "t": "anyone added can leave again themselves, from your account → your clubs. a club's only commissioner can't leav"
+ },
+ {
+  "k": "guide:start:steps:only a commissioner can make someone a commissioner,",
+  "t": "only a commissioner can make someone a commissioner, change a commissioner's role, remove one, or delete the c"
+ },
+ {
+  "k": "guide:start:count:p",
+  "t": "p blocks in Before your first tournament",
+  "n": 2
+ },
+ {
+  "k": "guide:start:count:tip",
+  "t": "tip blocks in Before your first tournament",
+  "n": 3
+ },
+ {
+  "k": "guide:start:count:where",
+  "t": "where blocks in Before your first tournament",
+  "n": 3
+ },
+ {
+  "k": "guide:start:count:h",
+  "t": "h blocks in Before your first tournament",
+  "n": 3
+ },
+ {
+  "k": "guide:create",
+  "t": "Part 2 - Create a tournament"
+ },
+ {
+  "k": "guide:create:steps:what are you running? one day, two or",
+  "t": "what are you running? one day, two or three days, a weekly league, a knockout, a team cup, or a casual round w"
+ },
+ {
+  "k": "guide:create:steps:how do players play? on their own, in",
+  "t": "how do players play? on their own, in pairs, or in teams of four. how is it scored? follows from it: medal or "
+ },
+ {
+  "k": "guide:create:steps:off handicap or scratch? off handicap uses the",
+  "t": "off handicap or scratch? off handicap uses the rules of handicapping's allowance for the format in that kind o"
+ },
+ {
+  "k": "guide:create:steps:when is the first day? the next saturday",
+  "t": "when is the first day? the next saturday at the club is chosen for you. two or three days asks how many (on co"
+ },
+ {
+  "k": "guide:create:steps:who keeps the scores? players on their phones,",
+  "t": "who keeps the scores? players on their phones, or the committee from cards."
+ },
+ {
+  "k": "guide:create:steps:see your tournament shows here is your tournament",
+  "t": "see your tournament shows here is your tournament — change anything: the name, the rounds and their days, the "
+ },
+ {
+  "k": "guide:create:steps:check the scorecard: pick the course and the",
+  "t": "check the scorecard: pick the course and the tees the field plays from. the card shows par, stroke index and y"
+ },
+ {
+  "k": "guide:create:steps:card wrong or missing something? fix the card",
+  "t": "card wrong or missing something? fix the card (or add the course when it is not saved yet) makes the draft and"
+ },
+ {
+  "k": "guide:create:steps:changing a course's pars or stroke index after",
+  "t": "changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores "
+ },
+ {
+  "k": "guide:create:steps:confirm, then create the draft. the tournament is",
+  "t": "confirm, then create the draft. the tournament is made as a draft, so nothing is published and nobody is invit"
+ },
+ {
+  "k": "guide:create:steps:type a name under create a new tournament.",
+  "t": "type a name under create a new tournament."
+ },
+ {
+  "k": "guide:create:steps:choose how is it played? — a single",
+  "t": "choose how is it played? — a single round, a series of rounds, or a knockout."
+ },
+ {
+  "k": "guide:create:steps:choose start from: a template, or one of",
+  "t": "choose start from: a template, or one of your past tournaments to copy (settings carry over, scores never do)."
+ },
+ {
+  "k": "guide:create:steps:press create tournament. a new tournament opens on",
+  "t": "press create tournament. a new tournament opens on entries, ready for open entries; the dashboard is one press"
+ },
+ {
+  "k": "guide:create:steps:it starts from your most recent tournament. to",
+  "t": "it starts from your most recent tournament. to start from another, pick it under copy from."
+ },
+ {
+  "k": "guide:create:steps:check name of the copy, then pick the",
+  "t": "check name of the copy, then pick the first day (and the last day if it runs over more than one). press create"
+ },
+ {
+  "k": "guide:create:steps:comes across: the format, rounds, handicap allowances, who",
+  "t": "comes across: the format, rounds, handicap allowances, who decides the tees, flight rules, side games (with no"
+ },
+ {
+  "k": "guide:create:steps:never comes across: players, cards, results, money, notices,",
+  "t": "never comes across: players, cards, results, money, notices, the tee sheet, round codes or the public links. t"
+ },
+ {
+  "k": "guide:create:steps:the entry window and each round keep the",
+  "t": "the entry window and each round keep the same distance from the first day as last time — entries closed three "
+ },
+ {
+  "k": "guide:create:steps:tournament name and tournament dates (the dates field",
+  "t": "tournament name and tournament dates (the dates field takes the name of the event's kind, so an {outing} reads"
+ },
+ {
+  "k": "guide:create:steps:overall result — match play or stroke play",
+  "t": "overall result — match play or stroke play — decides how season standings are worked out, not each round's for"
+ },
+ {
+  "k": "guide:create:steps:golf course: pick a course, other (enter manually),",
+  "t": "golf course: pick a course, other (enter manually), or no fixed course — players choose."
+ },
+ {
+  "k": "guide:create:steps:press save event. when entries open and close,",
+  "t": "press save event. when entries open and close, and how many places there are, are not set here: they are on en"
+ },
+ {
+  "k": "guide:create:list:who can see the leaderboard: organizers only, organizers",
+  "t": "who can see the leaderboard: organizers only, organizers and players, or anyone with the link — which shows th"
+ },
+ {
+  "k": "guide:create:list:under it, with anyone with the link, are",
+  "t": "under it, with anyone with the link, are two more links on the same board, each with open and copy: the event "
+ },
+ {
+  "k": "guide:create:list:the event page is the one link to",
+  "t": "the event page is the one link to send before and after the day — in the newsletter, on the noticeboard, in th"
+ },
+ {
+  "k": "guide:create:list:the clubhouse screen is the leaderboard for a",
+  "t": "the clubhouse screen is the leaderboard for a tv in the bar: large type, no buttons, the field a page at a tim"
+ },
+ {
+  "k": "guide:create:list:can players enter scores?: organizers and assistants only,",
+  "t": "can players enter scores?: organizers and assistants only, or players may enter their own scores. with organiz"
+ },
+ {
+  "k": "guide:create:list:when players may submit: during the round, hole",
+  "t": "when players may submit: during the round, hole by hole; or after the round, as a completed card. a match is c"
+ },
+ {
+  "k": "guide:create:list:how players sign in: email and password, access",
+  "t": "how players sign in: email and password, access code on their scorecard, or either email or access code (see r"
+ },
+ {
+  "k": "guide:create:list:tees: pick the tournament's tees, then who may",
+  "t": "tees: pick the tournament's tees, then who may play other tees. you decide the tees at three levels, each beat"
+ },
+ {
+  "k": "guide:create:list:where the course has a ladies' set, a",
+  "t": "where the course has a ladies' set, a woman you have not put elsewhere plays it. registration shows what each "
+ },
+ {
+  "k": "guide:create:list:card confirmation: who decides, and how many playing",
+  "t": "card confirmation: who decides, and how many playing partners must confirm."
+ },
+ {
+  "k": "guide:create:count:p",
+  "t": "p blocks in Create a tournament",
+  "n": 1
+ },
+ {
+  "k": "guide:create:count:tip",
+  "t": "tip blocks in Create a tournament",
+  "n": 4
+ },
+ {
+  "k": "guide:create:count:where",
+  "t": "where blocks in Create a tournament",
+  "n": 5
+ },
+ {
+  "k": "guide:create:count:table",
+  "t": "table blocks in Create a tournament",
+  "n": 1
+ },
+ {
+  "k": "guide:create:count:h",
+  "t": "h blocks in Create a tournament",
+  "n": 5
+ },
+ {
+  "k": "guide:rounds",
+  "t": "Part 3 - Rounds and formats"
+ },
+ {
+  "k": "guide:rounds:steps:open add a round.",
+  "t": "open add a round."
+ },
+ {
+  "k": "guide:rounds:steps:pick what the field plays — round robin",
+  "t": "pick what the field plays — round robin (everyone in a flight plays everyone), stroke play round (cards, no pa"
+ },
+ {
+  "k": "guide:rounds:steps:how many? adds up to 40 identical rounds",
+  "t": "how many? adds up to 40 identical rounds at once — handy for a league season. set first round played and then "
+ },
+ {
+  "k": "guide:rounds:steps:for stableford rounds with more than one in",
+  "t": "for stableford rounds with more than one in the event, answer overall result: one competition (every round cou"
+ },
+ {
+  "k": "guide:rounds:steps:open the round's card. set played on —",
+  "t": "open the round's card. set played on — if it's rained off, change the date here and only this round moves."
+ },
+ {
+  "k": "guide:rounds:steps:for 9 holes, choose which nine: front nine",
+  "t": "for 9 holes, choose which nine: front nine or back nine. strokes fall differently on each nine, so a round sco"
+ },
+ {
+  "k": "guide:rounds:steps:a nine-hole course played as 18 holes plays",
+  "t": "a nine-hole course played as 18 holes plays its nine twice, and the strokes fall on both loops, odd on one and"
+ },
+ {
+  "k": "guide:rounds:steps:if the event uses more than one course,",
+  "t": "if the event uses more than one course, pick the round's course — handicaps and par come from it."
+ },
+ {
+  "k": "guide:rounds:steps:handicap is on the face of the round:",
+  "t": "handicap is on the face of the round: net (off handicap — how a new round starts, as most club, league and {go"
+ },
+ {
+  "k": "guide:rounds:steps:a round players arrange among themselves — a",
+  "t": "a round players arrange among themselves — a knockout, a round robin, a league week — shows play by on its fac"
+ },
+ {
+  "k": "guide:rounds:steps:the bin on a round's card deletes it",
+  "t": "the bin on a round's card deletes it for good, with its handicaps and money records; there is no undo. a round"
+ },
+ {
+  "k": "guide:rounds:steps:changing a round once it is under way.",
+  "t": "changing a round once it is under way. until a round has scores, its format, holes, handicap allowance, scorin"
+ },
+ {
+  "k": "guide:rounds:steps:under customize this round is what clubs, leagues",
+  "t": "under customize this round is what clubs, leagues and {golfgroups} vary — above all for a field of mixed abili"
+ },
+ {
+  "k": "guide:rounds:steps:ties is first under customize this round, and",
+  "t": "ties is first under customize this round, and its closed bar says so. each tie question the round raises is on"
+ },
+ {
+  "k": "guide:rounds:steps:a round with matches also asks how players",
+  "t": "a round with matches also asks how players keep their matches, under customize this round: tap who won each ho"
+ },
+ {
+  "k": "guide:rounds:steps:on the day appears once the tournament is",
+  "t": "on the day appears once the tournament is live or the round has a card: is this round over? and the scoring wi"
+ },
+ {
+  "k": "guide:rounds:steps:each format comes with the usual handicap allowance",
+  "t": "each format comes with the usual handicap allowance (stroke play 95%, foursomes 50%, a four-ball 85% at stroke"
+ },
+ {
+  "k": "guide:rounds:steps:the allowance is taken of a player's course",
+  "t": "the allowance is taken of a player's course handicap before that is rounded, and the result rounded once, as t"
+ },
+ {
+  "k": "guide:rounds:steps:to change one player's handicap, press change a",
+  "t": "to change one player's handicap, press change a player's handicap there, then change beside their name, and sa"
+ },
+ {
+  "k": "guide:rounds:steps:a player with no handicap index, in a",
+  "t": "a player with no handicap index, in a round scored net, in stableford, in a match with strokes, or in a net si"
+ },
+ {
+  "k": "guide:rounds:steps:tick also make it their handicap on members",
+  "t": "tick also make it their handicap on members to make the new index the member's own, for every tournament they "
+ },
+ {
+  "k": "guide:rounds:steps:a two-ball round scored on gross (four-ball, best",
+  "t": "a two-ball round scored on gross (four-ball, best ball, shamble) can be written down as one card for the side "
+ },
+ {
+  "k": "guide:rounds:steps:on the round before the cut, tick cut",
+  "t": "on the round before the cut, tick cut the field for round n — under what this round decides on a stroke play r"
+ },
+ {
+  "k": "guide:rounds:steps:choose top n or top n%, and overall",
+  "t": "choose top n or top n%, and overall or per flight. the preview reads “x of the y entered play round n”. a cut "
+ },
+ {
+  "k": "guide:rounds:steps:a bracket after a stroke play round takes",
+  "t": "a bracket after a stroke play round takes the top 16 overall to begin with, as a club qualifying on strokes do"
+ },
+ {
+  "k": "guide:rounds:steps:the bracket's card also says what shape its",
+  "t": "the bracket's card also says what shape its draw takes, under the draw: one bracket (lose and you are out), ma"
+ },
+ {
+  "k": "guide:rounds:steps:on a stroke play cut, choose how a",
+  "t": "on a stroke play cut, choose how a tie for the last place is settled: ties go through (the usual one, and the "
+ },
+ {
+  "k": "guide:rounds:steps:the cut is made when you mark that",
+  "t": "the cut is made when you mark that round finished. under play-off, or a countback that cannot separate them, t"
+ },
+ {
+  "k": "guide:rounds:steps:a round robin's cut takes the same three",
+  "t": "a round robin's cut takes the same three choices, under before the next round: ties go through (the default — "
+ },
+ {
+  "k": "guide:rounds:steps:while that round is played, the rules sheet",
+  "t": "while that round is played, the rules sheet tells players what it is for: “top 16 and ties advance to the next"
+ },
+ {
+  "k": "guide:rounds:steps:until then the next round is open to",
+  "t": "until then the next round is open to everybody. a card somebody starts in it early is kept if they make the cu"
+ },
+ {
+  "k": "guide:rounds:steps:in tournament details → players & scoring, set",
+  "t": "in tournament details → players & scoring, set how players sign in to an access-code option."
+ },
+ {
+  "k": "guide:rounds:steps:each round gets one code under round codes,",
+  "t": "each round gets one code under round codes, with copy, share and reissue. share sends a message — “scoring for"
+ },
+ {
+  "k": "guide:rounds:steps:under the codes, print the signs opens the",
+  "t": "under the codes, print the signs opens the print kit (part 5) with the round's signs ticked: a {cart} sign for"
+ },
+ {
+  "k": "guide:rounds:steps:a phone that kept a group earlier in",
+  "t": "a phone that kept a group earlier in the same tournament is offered it first — “last time: group 3 — …” — when"
+ },
+ {
+  "k": "guide:rounds:steps:a player holding a round code sees a",
+  "t": "a player holding a round code sees a leaderboard button on their page where the board is for participants or p"
+ },
+ {
+  "k": "guide:rounds:steps:the phone then says back what it is",
+  "t": "the phone then says back what it is about to keep — “you're keeping group 3: sam & alex v jo & max · 12:54 off"
+ },
+ {
+  "k": "guide:rounds:steps:before the day, scan a sign with your",
+  "t": "before the day, scan a sign with your own phone: it should open the question for that group (the spare sign, t"
+ },
+ {
+  "k": "guide:rounds:steps:a match is one card, the same whoever",
+  "t": "a match is one card, the same whoever keeps it: side a as drawn on the left, and every answer names the side t"
+ },
+ {
+  "k": "guide:rounds:steps:where a round is kept on stroke cards",
+  "t": "where a round is kept on stroke cards instead, the {group} leads to each player's own card: the scorer picks w"
+ },
+ {
+  "k": "guide:rounds:steps:each round card on rounds & formats has",
+  "t": "each round card on rounds & formats has a who keeps score line, with customize behind it. one scorer per group"
+ },
+ {
+  "k": "guide:rounds:steps:groups come from that round's own published tee",
+  "t": "groups come from that round's own published tee sheet — never another round's. until it is published, each pla"
+ },
+ {
+  "k": "guide:rounds:steps:on the course, the first phone to confirm",
+  "t": "on the course, the first phone to confirm its {group} keeps the card: it enters everyone's scores — every card"
+ },
+ {
+  "k": "guide:rounds:steps:a flat battery, or the wrong person keeping",
+  "t": "a flat battery, or the wrong person keeping it: any player in the {group} presses take over the card and confi"
+ },
+ {
+  "k": "guide:rounds:steps:choose one scorer per group before anyone scores:",
+  "t": "choose one scorer per group before anyone scores: once players have entered their own, the round stays as it i"
+ },
+ {
+  "k": "guide:rounds:steps:beside who keeps score is the end-of-round check",
+  "t": "beside who keeps score is the end-of-round check (on for a new tournament round, off for a casual one). in mat"
+ },
+ {
+  "k": "guide:rounds:steps:a disputed result or card stays off the",
+  "t": "a disputed result or card stays off the leaderboard until you settle it on score entry: on a round-robin table"
+ },
+ {
+  "k": "guide:rounds:steps:a casual round has no check. its setup",
+  "t": "a casual round has no check. its setup asks one line instead: who keeps the card — one phone for the group (th"
+ },
+ {
+  "k": "guide:rounds:count:p",
+  "t": "p blocks in Rounds and formats",
+  "n": 5
+ },
+ {
+  "k": "guide:rounds:count:warn",
+  "t": "warn blocks in Rounds and formats",
+  "n": 2
+ },
+ {
+  "k": "guide:rounds:count:where",
+  "t": "where blocks in Rounds and formats",
+  "n": 1
+ },
+ {
+  "k": "guide:rounds:count:table",
+  "t": "table blocks in Rounds and formats",
+  "n": 1
+ },
+ {
+  "k": "guide:rounds:count:h",
+  "t": "h blocks in Rounds and formats",
+  "n": 7
+ },
+ {
+  "k": "guide:field",
+  "t": "Part 4 - Entries"
+ },
+ {
+  "k": "guide:field:steps:at the top of entries, one card says",
+  "t": "at the top of entries, one card says whether entries are not open, open or closed (and, before the opening day"
+ },
+ {
+  "k": "guide:field:steps:press open entries when you are ready to",
+  "t": "press open entries when you are ready to send the notice: it publishes the sign-up link. close entries stops s"
+ },
+ {
+  "k": "guide:field:steps:choose when someone enters: auto-confirm to capacity or",
+  "t": "choose when someone enters: auto-confirm to capacity or approve each entry."
+ },
+ {
+  "k": "guide:field:steps:under add someone new: player name, then member",
+  "t": "under add someone new: player name, then member or guest (not a club member). a member belongs to the club; ad"
+ },
+ {
+  "k": "guide:field:steps:or import csv with a header row: a",
+  "t": "or import csv with a header row: a name column (or first name and last name), plus phone if this tournament as"
+ },
+ {
+  "k": "guide:field:steps:before anything is added you see check the",
+  "t": "before anything is added you see check the list: every row as member or guest (not a club member), how many of"
+ },
+ {
+  "k": "guide:field:steps:the field shows member or guest beside each",
+  "t": "the field shows member or guest beside each name, and no email yet beside a member without one; add it in thei"
+ },
+ {
+  "k": "guide:field:steps:a guest's player link (no email, no app):",
+  "t": "a guest's player link (no email, no app): on a guest's row press player link. a panel opens under the row and "
+ },
+ {
+  "k": "guide:field:steps:once entries are open, let players sign themselves",
+  "t": "once entries are open, let players sign themselves up shows the sign-up link, with copy link."
+ },
+ {
+  "k": "guide:field:steps:for the noticeboard or the pro shop, show",
+  "t": "for the noticeboard or the pro shop, show qr code draws a poster — the tournament, its date and course, and a "
+ },
+ {
+  "k": "guide:field:steps:let guests enter themselves (a tick box under",
+  "t": "let guests enter themselves (a tick box under the sign-up link, off until you tick it): anyone with the link c"
+ },
+ {
+  "k": "guide:field:steps:tick require a mobile number if you want",
+  "t": "tick require a mobile number if you want one."
+ },
+ {
+  "k": "guide:field:steps:whoever uses the link is emailed a 6-digit",
+  "t": "whoever uses the link is emailed a 6-digit code and types it back before they are entered, so nobody can enter"
+ },
+ {
+  "k": "guide:field:steps:share it from invite players: edit the message,",
+  "t": "share it from invite players: edit the message, then whatsapp, sms, share…, copy message or copy link."
+ },
+ {
+  "k": "guide:field:steps:under pending approval, press accept or decline. beyond",
+  "t": "under pending approval, press accept or decline. beyond capacity, entries go to the waitlist and are promoted "
+ },
+ {
+  "k": "guide:field:list:remove someone with × (or select several and",
+  "t": "remove someone with × (or select several and delete n selected). a player who has already played is withdrawn "
+ },
+ {
+  "k": "guide:field:steps:the banner reads under way and says what",
+  "t": "the banner reads under way and says what is still open. an assistant can do all of this as well as the {organi"
+ },
+ {
+  "k": "guide:field:steps:to take somebody out, press × on their",
+  "t": "to take somebody out, press × on their row, then withdraw. they come off the tee sheet and the board; their sc"
+ },
+ {
+  "k": "guide:field:steps:the results list a player who had begun",
+  "t": "the results list a player who had begun as wd and one who had not teed off as dns (did not start): on your lea"
+ },
+ {
+  "k": "guide:field:steps:where they were drawn on a published tee",
+  "t": "where they were drawn on a published tee sheet, the screen says what that leaves — “group 3 goes out as a {gro"
+ },
+ {
+  "k": "guide:field:steps:if somebody is waiting, the first on the",
+  "t": "if somebody is waiting, the first on the waitlist moves into the place by themselves and the screen names them"
+ },
+ {
+  "k": "guide:field:steps:withdrawn by mistake? press put back beside their",
+  "t": "withdrawn by mistake? press put back beside their name under withdrawn. if the place has been filled in the me"
+ },
+ {
+  "k": "guide:field:steps:to take a late entry in a stroke",
+  "t": "to take a late entry in a stroke play or stableford competition, use add someone new (add late entry) or the r"
+ },
+ {
+  "k": "guide:field:steps:a late entrant after a round is closed,",
+  "t": "a late entrant after a round is closed, in stroke play or stableford (an {organizer} or an assistant, no corre"
+ },
+ {
+  "k": "guide:field:steps:in a round robin in flights a late",
+  "t": "in a round robin in flights a late entrant needs a flight: a player in no flight has no matches. choose it in "
+ },
+ {
+  "k": "guide:field:steps:in a knockout, nobody can join once the",
+  "t": "in a knockout, nobody can join once the draw is made — once launched, or once its first result is in (even bef"
+ },
+ {
+  "k": "guide:field:steps:late entries close at the last tee time",
+  "t": "late entries close at the last tee time of round 1 on its published tee sheet, on the round's day, by your clu"
+ },
+ {
+  "k": "guide:field:steps:in match play or a team cup the",
+  "t": "in match play or a team cup the draw is the field: add is refused once launched. a withdrawal there, and in a "
+ },
+ {
+  "k": "guide:field:steps:still locked after launch: importing a list, removing",
+  "t": "still locked after launch: importing a list, removing several at once, a player's name, email and 9- or 18-hol"
+ },
+ {
+  "k": "guide:field:count:p",
+  "t": "p blocks in Entries",
+  "n": 1
+ },
+ {
+  "k": "guide:field:count:tip",
+  "t": "tip blocks in Entries",
+  "n": 1
+ },
+ {
+  "k": "guide:field:count:where",
+  "t": "where blocks in Entries",
+  "n": 2
+ },
+ {
+  "k": "guide:field:count:h",
+  "t": "h blocks in Entries",
+  "n": 4
+ },
+ {
+  "k": "guide:draw",
+  "t": "Part 5 - Flights, sides and the tee sheet"
+ },
+ {
+  "k": "guide:draw:steps:pick a rule: balanced skills, handicap divisions, spread",
+  "t": "pick a rule: balanced skills, handicap divisions, spread by handicap, by seeding, random or manual."
+ },
+ {
+  "k": "guide:draw:steps:pick flight size: auto, set flights or players",
+  "t": "pick flight size: auto, set flights or players / flight. handicap divisions on auto follow club convention — o"
+ },
+ {
+  "k": "guide:draw:steps:press generate flights. if matches have been scored,",
+  "t": "press generate flights. if matches have been scored, you're asked to confirm, because redrawing deletes them."
+ },
+ {
+  "k": "guide:draw:steps:only manual lets you drag players between flights",
+  "t": "only manual lets you drag players between flights and name captains."
+ },
+ {
+  "k": "guide:draw:steps:divisions off different tees: set tees on each",
+  "t": "divisions off different tees: set tees on each flight here — on flights the app drew as well as manual ones. a"
+ },
+ {
+  "k": "guide:draw:steps:add each side with add team, or press",
+  "t": "add each side with add team, or press draw sides automatically to balance by handicap."
+ },
+ {
+  "k": "guide:draw:steps:fill sides with add player; not on a",
+  "t": "fill sides with add player; not on a side yet shows who is left."
+ },
+ {
+  "k": "guide:draw:steps:in a round robin of sides, press generate",
+  "t": "in a round robin of sides, press generate matches once there are at least two sides. a stroke-play round has n"
+ },
+ {
+  "k": "guide:draw:steps:rename a side in its name box. taking",
+  "t": "rename a side in its name box. taking out a player who has returned a card asks first, because the side's scor"
+ },
+ {
+  "k": "guide:draw:steps:once the tournament is launched the sides lock.",
+  "t": "once the tournament is launched the sides lock. the banner at the top names the reason — sides · locked becaus"
+ },
+ {
+  "k": "guide:draw:steps:if another tab launched the tournament while this",
+  "t": "if another tab launched the tournament while this screen was open, a press here is refused in words — “locked "
+ },
+ {
+  "k": "guide:draw:steps:who plays together: random, balanced handicap, balanced skill,",
+  "t": "who plays together: random, balanced handicap, balanced skill, seeded, or by position (once a round has been p"
+ },
+ {
+  "k": "guide:draw:steps:choose the order off the tee and the",
+  "t": "choose the order off the tee and the group size (2, 3 or 4)."
+ },
+ {
+  "k": "guide:draw:steps:start: one tee, split (1st and 10th) or",
+  "t": "start: one tee, split (1st and 10th) or shotgun (a group on every hole; a second group on a hole is 1a, 1b, an"
+ },
+ {
+  "k": "guide:draw:steps:players' pairing requests are kept together where possible",
+  "t": "players' pairing requests are kept together where possible (not in a draw by position); any that couldn't fit "
+ },
+ {
+  "k": "guide:draw:steps:in a team round partners always go out",
+  "t": "in a team round partners always go out together, and where sides play a match — a cup's four-balls or foursome"
+ },
+ {
+  "k": "guide:draw:steps:save sheet keeps a draft. save & publish,",
+  "t": "save sheet keeps a draft. save & publish, then confirm publish the tee sheet. beside the confirm, a line such "
+ },
+ {
+  "k": "guide:draw:steps:changing the sheet after it is published: you",
+  "t": "changing the sheet after it is published: you can, until the tournament is completed, and the screen says what"
+ },
+ {
+  "k": "guide:draw:steps:change a saved sheet without a re-draw: under",
+  "t": "change a saved sheet without a re-draw: under each group, a move [name] to… list moves one player to another g"
+ },
+ {
+  "k": "guide:draw:steps:replace a player who will not play (a",
+  "t": "replace a player who will not play (a no-show, a cancellation on the morning): beside each player in a group t"
+ },
+ {
+  "k": "guide:draw:steps:a late entry or a reserve who moved",
+  "t": "a late entry or a reserve who moved in has no group yet: not in a group yet lists them over the saved sheet. c"
+ },
+ {
+  "k": "guide:draw:steps:choose the round, and paper: a4 or us",
+  "t": "choose the round, and paper: a4 or us letter (it starts on your club's country). every card is the normal scor"
+ },
+ {
+  "k": "guide:draw:steps:tick what you want. scorecards — one per",
+  "t": "tick what you want. scorecards — one per player, named, with their course and playing handicap (ch and ph), pa"
+ },
+ {
+  "k": "guide:draw:steps:a match needs no scorecard: match result slips",
+  "t": "a match needs no scorecard: match result slips — one per match, the strokes each receives, and a line each sid"
+ },
+ {
+  "k": "guide:draw:steps:scorecards also carry their group's qr, bottom right,",
+  "t": "scorecards also carry their group's qr, bottom right, with the code typed under it; the code is part of what i"
+ },
+ {
+  "k": "guide:draw:steps:{cart} signs — one per {cart} (its two",
+  "t": "{cart} signs — one per {cart} (its two riders in bold, the whole group named, the strokes each receives, the c"
+ },
+ {
+  "k": "guide:draw:steps:fold-outs. where a normal card genuinely cannot hold",
+  "t": "fold-outs. where a normal card genuinely cannot hold a card — a group of five or more, or a cup day with four-"
+ },
+ {
+  "k": "guide:draw:steps:the button says how many sheets: press print",
+  "t": "the button says how many sheets: press print n sheets. in the print dialog choose actual size (100%) and turn "
+ },
+ {
+  "k": "guide:draw:steps:if the groups, a tee time, the tees,",
+  "t": "if the groups, a tee time, the tees, a handicap or the round code change after you printed, the print kit and "
+ },
+ {
+  "k": "guide:draw:steps:reports → exports → print kit opens the",
+  "t": "reports → exports → print kit opens the same page with the morning's paper ticked."
+ },
+ {
+  "k": "guide:draw:steps:player link slips (above the round's sheets, whenever",
+  "t": "player link slips (above the round's sheets, whenever a guest is in the field): one slip per confirmed guest, "
+ },
+ {
+  "k": "guide:draw:list:answer how money works before you launch, and",
+  "t": "answer how money works before you launch, and write the prize list the players will be told about. paying out "
+ },
+ {
+  "k": "guide:draw:list:costs handled outside the app — fees and",
+  "t": "costs handled outside the app — fees and prizes happen elsewhere; skins and side games are still worked out."
+ },
+ {
+  "k": "guide:draw:list:tournament kitty — one pot: record money in",
+  "t": "tournament kitty — one pot: record money in and out. nobody owes anybody, so no settle-up."
+ },
+ {
+  "k": "guide:draw:list:split shared costs — record who paid for",
+  "t": "split shared costs — record who paid for what; the app works out who pays whom in the fewest payments, with si"
+ },
+ {
+  "k": "guide:draw:list:under add a prize, start from a structure",
+  "t": "under add a prize, start from a structure (such as flight winners) or enter category, detail and amount, then "
+ },
+ {
+  "k": "guide:draw:count:tip",
+  "t": "tip blocks in Flights, sides and the tee sheet",
+  "n": 3
+ },
+ {
+  "k": "guide:draw:count:where",
+  "t": "where blocks in Flights, sides and the tee sheet",
+  "n": 5
+ },
+ {
+  "k": "guide:draw:count:h",
+  "t": "h blocks in Flights, sides and the tee sheet",
+  "n": 5
+ },
+ {
+  "k": "guide:launch",
+  "t": "Part 6 - Launch"
+ },
+ {
+  "k": "guide:launch:steps:until it is launched, a tournament's status is",
+  "t": "until it is launched, a tournament's status is setting up — one step, however far you are. entries are not a s"
+ },
+ {
+  "k": "guide:launch:steps:work through the setup steps on the bar",
+  "t": "work through the setup steps on the bar across the top of each set-up screen — it is the one count of how far "
+ },
+ {
+  "k": "guide:launch:steps:some steps are optional and never stop you:",
+  "t": "some steps are optional and never stop you: flights for a medal or a stableford (one field is a complete setup"
+ },
+ {
+  "k": "guide:launch:steps:press the launch button on the status bar.",
+  "t": "press the launch button on the status bar. launch “‹name›”? first lists what setup still has open — no flights"
+ },
+ {
+  "k": "guide:launch:steps:press launch tournament. setup locks; part 3 lists",
+  "t": "press launch tournament. setup locks; part 3 lists what you can still change."
+ },
+ {
+  "k": "guide:launch:count:warn",
+  "t": "warn blocks in Launch",
+  "n": 1
+ },
+ {
+  "k": "guide:day",
+  "t": "Part 7 - On the day"
+ },
+ {
+  "k": "guide:day:list:one line for each of the club's other",
+  "t": "one line for each of the club's other tournaments, the soonest first, saying its name, where it is (setting up"
+ },
+ {
+  "k": "guide:day:list:a tournament that is only waiting is a",
+  "t": "a tournament that is only waiting is a quiet line with no button, for example round 1 tees off sat 12 dec · no"
+ },
+ {
+  "k": "guide:day:list:each line with a job has one button",
+  "t": "each line with a job has one button that opens that tournament on the screen that does it, or, for publish to "
+ },
+ {
+  "k": "guide:day:list:the buttons are for the club's commissioner and",
+  "t": "the buttons are for the club's commissioner and admins. anyone else running a tournament sees the same lines w"
+ },
+ {
+  "k": "guide:day:list:nothing waiting says so: nothing is waiting on",
+  "t": "nothing waiting says so: nothing is waiting on you in the club's other tournaments."
+ },
+ {
+  "k": "guide:day:list:at the top of a tournament's own dashboard",
+  "t": "at the top of a tournament's own dashboard the heading names it and where it is, for example spring medal · up"
+ },
+ {
+  "k": "guide:day:list:post a notice in tell players → announcements",
+  "t": "post a notice in tell players → announcements (title, message, and pin to the top of players' today screen if "
+ },
+ {
+  "k": "guide:day:list:message a group in tell players → messages:",
+  "t": "message a group in tell players → messages: under who is this for? pick the club, the tournament, players, {or"
+ },
+ {
+  "k": "guide:day:list:players on their phones — hole by hole",
+  "t": "players on their phones — hole by hole or a full card, by tap or by voice for strokes; who won a match hole is"
+ },
+ {
+  "k": "guide:day:list:staff on the round in play → score",
+  "t": "staff on the round in play → score entry, below."
+ },
+ {
+  "k": "guide:day:steps:choose the round, then the player.",
+  "t": "choose the round, then the player."
+ },
+ {
+  "k": "guide:day:steps:enter the card hole by hole or as",
+  "t": "enter the card hole by hole or as a full card, or use voice entry (“four, par, birdie, six…”). press save scor"
+ },
+ {
+  "k": "guide:day:steps:many cards at once: import scores from a",
+  "t": "many cards at once: import scores from a spreadsheet. a finished card comes in as returned, so one press of ap"
+ },
+ {
+  "k": "guide:day:steps:team rounds import the same way, gross only:",
+  "t": "team rounds import the same way, gross only: a row per player for a four-ball (it goes on that player's side),"
+ },
+ {
+  "k": "guide:day:steps:a match-play round takes who won each hole,",
+  "t": "a match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match a"
+ },
+ {
+  "k": "guide:day:steps:pick the match from matches (filter by not",
+  "t": "pick the match from matches (filter by not started, live, awaiting approval, final or disputed)."
+ },
+ {
+  "k": "guide:day:steps:enter a hole-by-hole result, a full scorecard, or",
+  "t": "enter a hole-by-hole result, a full scorecard, or the final result only — winner and margin such as 3&2, then "
+ },
+ {
+  "k": "guide:day:steps:a finished match can be confirmed (confirm result)",
+  "t": "a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record"
+ },
+ {
+  "k": "guide:day:steps:press approve n clean cards. only approved cards",
+  "t": "press approve n clean cards. only approved cards are results."
+ },
+ {
+  "k": "guide:day:steps:work through needs attention (for example “incomplete —",
+  "t": "work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi"
+ },
+ {
+  "k": "guide:day:steps:for match play, filter to awaiting approval and",
+  "t": "for match play, filter to awaiting approval and press approve n shown results."
+ },
+ {
+  "k": "guide:day:steps:a team match round or a cup session",
+  "t": "a team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches wi"
+ },
+ {
+  "k": "guide:day:list:a pairs event over more than one round",
+  "t": "a pairs event over more than one round shows the pairs' total over n rounds above the round's own board — on t"
+ },
+ {
+  "k": "guide:day:list:every figure explains itself. a figure with a",
+  "t": "every figure explains itself. a figure with a dotted line under it opens one sentence of working and the rule "
+ },
+ {
+  "k": "guide:day:list:leaderboard refreshes every 30 seconds and shows live",
+  "t": "leaderboard refreshes every 30 seconds and shows live or final. for the group chat, set who can see the leader"
+ },
+ {
+  "k": "guide:day:list:commentary: under the leaderboard, write a line —",
+  "t": "commentary: under the leaderboard, write a line — a run of birdies, a delay, where the cut is falling — and pr"
+ },
+ {
+  "k": "guide:day:list:weather: on any screen of the console while",
+  "t": "weather: on any screen of the console while the tournament is being played, suspend play is at the top (on a p"
+ },
+ {
+  "k": "guide:day:list:pace of play on the dashboard shows each",
+  "t": "pace of play on the dashboard shows each group's thru and due in, and names groups running behind."
+ },
+ {
+  "k": "guide:day:list:wrong scores: correct the card on score entry,",
+  "t": "wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole "
+ },
+ {
+  "k": "guide:day:count:where",
+  "t": "where blocks in On the day",
+  "n": 1
+ },
+ {
+  "k": "guide:day:count:h",
+  "t": "h blocks in On the day",
+  "n": 6
+ },
+ {
+  "k": "guide:special",
+  "t": "Part 8 - Knockouts, team cup and leagues"
+ },
+ {
+  "k": "guide:special:steps:add a bracket round. after a qualifying round,",
+  "t": "add a bracket round. after a qualifying round, set the bracket's qualification cut — per flight (top 1, 2 or 3"
+ },
+ {
+  "k": "guide:special:steps:optionally turn on the third and fourth play-off.",
+  "t": "optionally turn on the third and fourth play-off. it is a match: if it is level after the last hole, it goes o"
+ },
+ {
+  "k": "guide:special:steps:bracket opens on to play: every tie that",
+  "t": "bracket opens on to play: every tie that can be played now, round by round, each with its round's play-by date"
+ },
+ {
+  "k": "guide:special:steps:set each round's date under play-by dates on",
+  "t": "set each round's date under play-by dates on the same tab and press save dates. the dates show on every round "
+ },
+ {
+  "k": "guide:special:steps:the draw is the next tab: click a",
+  "t": "the draw is the next tab: click a match's winner there and add the result (3&2, 1 up) if you prefer to work on"
+ },
+ {
+  "k": "guide:special:steps:on score entry, a knockout round is its",
+  "t": "on score entry, a knockout round is its ties as a list: ties a player reported first, then ties to play, then "
+ },
+ {
+  "k": "guide:special:steps:a result can't be changed or taken back",
+  "t": "a result can't be changed or taken back once its winner has played the next tie, or once the play-off for thir"
+ },
+ {
+  "k": "guide:special:steps:the rounds are named as a club names",
+  "t": "the rounds are named as a club names them: round 1, round 2 and so on, then quarter-finals, semi-finals and th"
+ },
+ {
+  "k": "guide:special:steps:a place in a later round reads winner",
+  "t": "a place in a later round reads winner of the two players of the tie that fills it, until that tie is played (t"
+ },
+ {
+  "k": "guide:special:steps:a draw of more than 16 places is",
+  "t": "a draw of more than 16 places is shown in sections, as tabs above it: quarter 1 to quarter 4 for more than 32 "
+ },
+ {
+  "k": "guide:special:steps:for the noticeboard, print the draw prints each",
+  "t": "for the noticeboard, print the draw prints each quarter (or half) on its own a4 landscape sheet and the finals"
+ },
+ {
+  "k": "guide:special:steps:type a name into find a player and",
+  "t": "type a name into find a player and choose them: the draw opens on their section and their path through it is o"
+ },
+ {
+  "k": "guide:special:steps:on bracket, under arrangement, choose several flights (before",
+  "t": "on bracket, under arrangement, choose several flights (before you launch: the arrangement locks with setup). e"
+ },
+ {
+  "k": "guide:special:steps:choose how the field is divided — by",
+  "t": "choose how the field is divided — by handicap (lowest in the championship flight), by the flights you already "
+ },
+ {
+  "k": "guide:special:steps:choose into what shape. each shape says how",
+  "t": "choose into what shape. each shape says how many byes it costs and one is marked suggested; your own sizes tak"
+ },
+ {
+  "k": "guide:special:steps:until the first result is recorded you can",
+  "t": "until the first result is recorded you can move a player to another flight, put a late entrant in one, reseed "
+ },
+ {
+  "k": "guide:special:steps:once any flight has a result the flights",
+  "t": "once any flight has a result the flights are fixed, and a banner at the top of the bracket says so — the draw "
+ },
+ {
+  "k": "guide:special:steps:on flights choose manual and make exactly two",
+  "t": "on flights choose manual and make exactly two flights, named for the teams."
+ },
+ {
+  "k": "guide:special:steps:add rounds of type team session (four-ball, foursomes",
+  "t": "add rounds of type team session (four-ball, foursomes or singles match play)."
+ },
+ {
+  "k": "guide:special:steps:on team cup, set each session's lineups. a",
+  "t": "on team cup, set each session's lineups. a match is worth a point, a half each for a halve."
+ },
+ {
+  "k": "guide:special:steps:name a session — “saturday four-balls” — with",
+  "t": "name a session — “saturday four-balls” — with rename beside its title; that name is what the board, the player"
+ },
+ {
+  "k": "guide:special:steps:a point that isn't a match — the",
+  "t": "a point that isn't a match — the lower team net total, say — goes under other points: name it and give it a va"
+ },
+ {
+  "k": "guide:special:steps:final report, under the cup's score, is the",
+  "t": "final report, under the cup's score, is the whole cup on one page to send round: the score, every session's ma"
+ },
+ {
+  "k": "guide:special:steps:a cup's champion is a team. once it",
+  "t": "a cup's champion is a team. once it is completed, reports prints both teams and their points; the {honoursboar"
+ },
+ {
+  "k": "guide:special:steps:add the season's rounds at once with how",
+  "t": "add the season's rounds at once with how many? and then (weekly)."
+ },
+ {
+  "k": "guide:special:steps:only the next week to be played needs",
+  "t": "only the next week to be played needs a day or a deadline before you launch; later weeks can be dated as the s"
+ },
+ {
+  "k": "guide:special:steps:this week shows the week's results, standings and",
+  "t": "this week shows the week's results, standings and skins."
+ },
+ {
+  "k": "guide:special:steps:a last-minute change to the week's groups: open",
+  "t": "a last-minute change to the week's groups: open the tee sheet for that week, move a player (move [name] to…) o"
+ },
+ {
+  "k": "guide:special:steps:a no-show or a cancellation on the morning:",
+  "t": "a no-show or a cancellation on the morning: on the same tee sheet, press replace… beside the player and choose"
+ },
+ {
+  "k": "guide:special:steps:the standings under a week of strokes or",
+  "t": "the standings under a week of strokes or points are the leaderboard's own table after that week: the total ove"
+ },
+ {
+  "k": "guide:special:steps:close each week once it is played. with",
+  "t": "close each week once it is played. with members away a week is never “all in”, so the dashboard asks to close "
+ },
+ {
+  "k": "guide:special:steps:a round robin round is a whole everyone-plays-everyone.",
+  "t": "a round robin round is a whole everyone-plays-everyone. add several and each is its own contest unless you cho"
+ },
+ {
+  "k": "guide:special:steps:season standings adds tournaments up across a season;",
+  "t": "season standings adds tournaments up across a season; the {honoursboard} keeps your champions (birdie plan and"
+ },
+ {
+  "k": "guide:special:steps:to set one up: on season standings, name",
+  "t": "to set one up: on season standings, name it and press start a season. then, with each tournament that counts o"
+ },
+ {
+  "k": "guide:special:steps:scoring & rules holds the season's name, the",
+  "t": "scoring & rules holds the season's name, the points for each finishing place, how many of a member's rounds co"
+ },
+ {
+  "k": "guide:special:steps:a tie on points is decided only on",
+  "t": "a tie on points is decided only on the rounds that count toward the total (most wins, then most seconds, and s"
+ },
+ {
+  "k": "guide:special:steps:when a season is over, mark season finished",
+  "t": "when a season is over, mark season finished and start another season. the finished one stays in the list besid"
+ },
+ {
+  "k": "guide:special:steps:rained off? change that round's played on date.",
+  "t": "rained off? change that round's played on date. once the tournament is launched, moving a round's day (or clea"
+ },
+ {
+  "k": "guide:special:steps:clubs that each put up pairs every week:",
+  "t": "clubs that each put up pairs every week: make each club a flight with its members in it, and each week a round"
+ },
+ {
+  "k": "guide:special:steps:on teams & pairs, under league, choose how",
+  "t": "on teams & pairs, under league, choose how it is scored — a point a match, a point a hole with a bonus for the"
+ },
+ {
+  "k": "guide:special:steps:each week, on that round's tab: pick two",
+  "t": "each week, on that round's tab: pick two names from a club's list and press nominate pair, in the order the pa"
+ },
+ {
+  "k": "guide:special:steps:in a league, the pairs on teams &",
+  "t": "in a league, the pairs on teams & pairs are changed only in the league section: the side cards above it only s"
+ },
+ {
+  "k": "guide:special:steps:the table counts a meeting as played once",
+  "t": "the table counts a meeting as played once every four-ball in it has a result, not when it is drawn. a four-bal"
+ },
+ {
+  "k": "guide:special:steps:until every season meeting has a result, the",
+  "t": "until every season meeting has a result, the play-offs are headed as the table stands and say how many meeting"
+ },
+ {
+  "k": "guide:special:count:h",
+  "t": "h blocks in Knockouts, team cup and leagues",
+  "n": 5
+ },
+ {
+  "k": "guide:money",
+  "t": "Part 9 - Money"
+ },
+ {
+  "k": "guide:money:steps:once results are in, pick each prize's winner",
+  "t": "once results are in, pick each prize's winner — the list shows finishing places to help. a prize for best gros"
+ },
+ {
+  "k": "guide:money:steps:how a tie on the leaderboard is decided.",
+  "t": "how a tie on the leaderboard is decided. players level on a stroke round are separated on the last nine holes,"
+ },
+ {
+  "k": "guide:money:steps:if nobody may take home two placing prizes,",
+  "t": "if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown"
+ },
+ {
+  "k": "guide:money:steps:set the buy-in and holes (full round, front",
+  "t": "set the buy-in and holes (full round, front or back nine), then save."
+ },
+ {
+  "k": "guide:money:steps:mark who has paid in (change, then save",
+  "t": "mark who has paid in (change, then save who paid in, or everyone with a card). players who tapped “i'm in” app"
+ },
+ {
+  "k": "guide:money:steps:the pot shows its arithmetic and says provisional",
+  "t": "the pot shows its arithmetic and says provisional until every hole is in, or until you close the round. settli"
+ },
+ {
+  "k": "guide:money:list:settled by the scores: low gross, low net,",
+  "t": "settled by the scores: low gross, low net, birdies, eagles, the match and nassau — set a stake per player. the"
+ },
+ {
+  "k": "guide:money:list:you name the winner: closest to the pin,",
+  "t": "you name the winner: closest to the pin, long drive, straightest drive and the like — start this game, pick en"
+ },
+ {
+  "k": "guide:money:list:a closest to the pin, long drive or",
+  "t": "a closest to the pin, long drive or straightest drive is shown on the public leaderboard, the event page and t"
+ },
+ {
+  "k": "guide:money:list:side games (afterwards → side games): a pot",
+  "t": "side games (afterwards → side games): a pot for one group only, separate from the field's money."
+ },
+ {
+  "k": "guide:money:list:results money appears only once the round is",
+  "t": "results money appears only once the round is final — every card in, or the round closed — so nobody sees a fig"
+ },
+ {
+  "k": "guide:money:list:live: each player's stake, and a nassau front",
+  "t": "live: each player's stake, and a nassau front or back nine that's already decided."
+ },
+ {
+  "k": "guide:money:list:with split shared costs, the ledger shows where",
+  "t": "with split shared costs, the ledger shows where everybody stands and to collect and pay out; press mark settle"
+ },
+ {
+  "k": "guide:money:count:tip",
+  "t": "tip blocks in Money",
+  "n": 1
+ },
+ {
+  "k": "guide:money:count:warn",
+  "t": "warn blocks in Money",
+  "n": 1
+ },
+ {
+  "k": "guide:money:count:where",
+  "t": "where blocks in Money",
+  "n": 1
+ },
+ {
+  "k": "guide:money:count:h",
+  "t": "h blocks in Money",
+  "n": 4
+ },
+ {
+  "k": "guide:finish",
+  "t": "Part 10 - Finish and export"
+ },
+ {
+  "k": "guide:finish:steps:approve the last cards. when everything is in,",
+  "t": "approve the last cards. when everything is in, the dashboard offers to close the round — or mark it over with "
+ },
+ {
+  "k": "guide:finish:steps:if a card in the round is not",
+  "t": "if a card in the round is not approved yet (or, where players sign their cards, not signed yet), closing it as"
+ },
+ {
+  "k": "guide:finish:steps:award prizes and settle the money.",
+  "t": "award prizes and settle the money."
+ },
+ {
+  "k": "guide:finish:steps:export from afterwards → reports & export: export",
+  "t": "export from afterwards → reports & export: export csv for standings and flight results (or the format's own sh"
+ },
+ {
+  "k": "guide:finish:steps:the dashboard's status card has one button, the",
+  "t": "the dashboard's status card has one button, the job in front of you: approve entries first when somebody is wa"
+ },
+ {
+  "k": "guide:finish:steps:on the dashboard press make results final and",
+  "t": "on the dashboard press make results final and confirm. if a round has no scores it asks first: complete anyway"
+ },
+ {
+  "k": "guide:finish:steps:open the final report, the first button on",
+  "t": "open the final report, the first button on reports & export, is the whole tournament on one page to send round"
+ },
+ {
+  "k": "guide:finish:steps:it opens with the result in the format's",
+  "t": "it opens with the result in the format's own words — the prize list: the winner, second and third overall and "
+ },
+ {
+  "k": "guide:finish:steps:the report holds every part of the app",
+  "t": "the report holds every part of the app the tournament used, and only those: flight winners, the draw, how it w"
+ },
+ {
+  "k": "guide:finish:steps:opened while the tournament is still being played,",
+  "t": "opened while the tournament is still being played, it is the results so far: the leader is named on the figure"
+ },
+ {
+  "k": "guide:finish:steps:who sees the amounts: your copy on reports,",
+  "t": "who sees the amounts: your copy on reports, and a player in the field who is signed in (their own line comes f"
+ },
+ {
+  "k": "guide:finish:steps:the report's settings are one line on the",
+  "t": "the report's settings are one line on the report screen — e.g. \"anyone with the board link can see this report"
+ },
+ {
+  "k": "guide:finish:steps:a player who would rather not be named",
+  "t": "a player who would rather not be named in public: tick don't show name on public pages beside them on registra"
+ },
+ {
+  "k": "guide:finish:count:warn",
+  "t": "warn blocks in Finish and export",
+  "n": 2
+ },
+ {
+  "k": "guide:recipes",
+  "t": "Part 11 - Recipes by event type"
+ },
+ {
+  "k": "guide:recipes:recipe:monthly medal or stableford",
+  "t": "Monthly medal or Stableford"
+ },
+ {
+  "k": "guide:recipes:recipe:monthly medal or stableford:template stableford or stroke play.",
+  "t": "template stableford or stroke play."
+ },
+ {
+  "k": "guide:recipes:recipe:monthly medal or stableford:dates and course; publish the sign-up link.",
+  "t": "dates and course; publish the sign-up link."
+ },
+ {
+  "k": "guide:recipes:recipe:monthly medal or stableford:flights, if you want divisions: handicap divisions, auto.",
+  "t": "flights, if you want divisions: handicap divisions, auto. one field needs none."
+ },
+ {
+  "k": "guide:recipes:recipe:monthly medal or stableford:tee sheet: balanced; publish.",
+  "t": "tee sheet: balanced; publish."
+ },
+ {
+  "k": "guide:recipes:recipe:monthly medal or stableford:players score on phones; approve clean cards.",
+  "t": "players score on phones; approve clean cards."
+ },
+ {
+  "k": "guide:recipes:recipe:monthly medal or stableford:prizes per division; complete and export.",
+  "t": "prizes per division; complete and export."
+ },
+ {
+  "k": "guide:recipes:recipe:club championship with a cut",
+  "t": "Club championship with a cut"
+ },
+ {
+  "k": "guide:recipes:recipe:club championship with a cut:template stroke play; add rounds with how many?.",
+  "t": "template stroke play; add rounds with how many?."
+ },
+ {
+  "k": "guide:recipes:recipe:club championship with a cut:cut the field: top n, and how a",
+  "t": "cut the field: top n, and how a tie for the last place is settled (ties go through, play-off or countback)."
+ },
+ {
+  "k": "guide:recipes:recipe:club championship with a cut:leaderboard for organizers only if you want it",
+  "t": "leaderboard for organizers only if you want it blind."
+ },
+ {
+  "k": "guide:recipes:recipe:club championship with a cut:mark each round over; the cut happens then.",
+  "t": "mark each round over; the cut happens then."
+ },
+ {
+  "k": "guide:recipes:recipe:club championship with a cut:draw the next tee sheet by position.",
+  "t": "draw the next tee sheet by position."
+ },
+ {
+  "k": "guide:recipes:recipe:match play league",
+  "t": "Match play league"
+ },
+ {
+  "k": "guide:recipes:recipe:match play league:template match play — round robin.",
+  "t": "template match play — round robin."
+ },
+ {
+  "k": "guide:recipes:recipe:match play league:all the season's rounds at once: how many?",
+  "t": "all the season's rounds at once: how many? + then weekly."
+ },
+ {
+  "k": "guide:recipes:recipe:match play league:flights: balanced skills; generate.",
+  "t": "flights: balanced skills; generate."
+ },
+ {
+  "k": "guide:recipes:recipe:match play league:players enter and confirm matches; approve the rest.",
+  "t": "players enter and confirm matches; approve the rest."
+ },
+ {
+  "k": "guide:recipes:recipe:match play league:follow this week and season standings.",
+  "t": "follow this week and season standings."
+ },
+ {
+  "k": "guide:recipes:recipe:knockout with qualifying",
+  "t": "Knockout with qualifying"
+ },
+ {
+  "k": "guide:recipes:recipe:knockout with qualifying:round 1 stroke play round; round 2 bracket.",
+  "t": "round 1 stroke play round; round 2 bracket."
+ },
+ {
+  "k": "guide:recipes:recipe:knockout with qualifying:qualification cut: overall top 8 or 16, or",
+  "t": "qualification cut: overall top 8 or 16, or per flight."
+ },
+ {
+  "k": "guide:recipes:recipe:knockout with qualifying:optional third and fourth.",
+  "t": "optional third and fourth."
+ },
+ {
+  "k": "guide:recipes:recipe:knockout with qualifying:enter winners on score entry (or on the",
+  "t": "enter winners on score entry (or on the bracket)."
+ },
+ {
+  "k": "guide:recipes:recipe:club match play in flights",
+  "t": "Club match play in flights"
+ },
+ {
+  "k": "guide:recipes:recipe:club match play in flights:how is it played: a knockout; one bracket",
+  "t": "how is it played: a knockout; one bracket round."
+ },
+ {
+  "k": "guide:recipes:recipe:club match play in flights:bracket → arrangement: several flights.",
+  "t": "bracket → arrangement: several flights."
+ },
+ {
+  "k": "guide:recipes:recipe:club match play in flights:by handicap, the suggested shape, divide the field.",
+  "t": "by handicap, the suggested shape, divide the field."
+ },
+ {
+  "k": "guide:recipes:recipe:club match play in flights:enter winners flight by flight.",
+  "t": "enter winners flight by flight."
+ },
+ {
+  "k": "guide:recipes:recipe:team cup",
+  "t": "Team cup"
+ },
+ {
+  "k": "guide:recipes:recipe:team cup:template … team cup.",
+  "t": "template … team cup."
+ },
+ {
+  "k": "guide:recipes:recipe:team cup:flights: manual, exactly two, named for the teams.",
+  "t": "flights: manual, exactly two, named for the teams."
+ },
+ {
+  "k": "guide:recipes:recipe:team cup:team session rounds.",
+  "t": "team session rounds."
+ },
+ {
+  "k": "guide:recipes:recipe:team cup:lineups on team cup.",
+  "t": "lineups on team cup."
+ },
+ {
+  "k": "guide:recipes:recipe:charity scramble",
+  "t": "Charity scramble"
+ },
+ {
+  "k": "guide:recipes:recipe:charity scramble:template scramble; shotgun start.",
+  "t": "template scramble; shotgun start."
+ },
+ {
+  "k": "guide:recipes:recipe:charity scramble:draw sides automatically.",
+  "t": "draw sides automatically."
+ },
+ {
+  "k": "guide:recipes:recipe:charity scramble:leaderboard: anyone with the link.",
+  "t": "leaderboard: anyone with the link."
+ },
+ {
+  "k": "guide:recipes:recipe:charity scramble:round codes so guests need no account.",
+  "t": "round codes so guests need no account."
+ },
+ {
+  "k": "guide:recipes:recipe:charity scramble:prizes plus closest-to-pin, long-drive and straightest-drive games.",
+  "t": "prizes plus closest-to-pin, long-drive and straightest-drive games."
+ },
+ {
+  "k": "guide:recipes:recipe:charity scramble:send the event page; open the clubhouse screen",
+  "t": "send the event page; open the clubhouse screen on the bar's tv."
+ },
+ {
+  "k": "guide:recipes:recipe:golf trip",
+  "t": "Golf trip"
+ },
+ {
+  "k": "guide:recipes:recipe:golf trip:money: split shared costs.",
+  "t": "money: split shared costs."
+ },
+ {
+  "k": "guide:recipes:recipe:golf trip:players add expenses as they go.",
+  "t": "players add expenses as they go."
+ },
+ {
+  "k": "guide:recipes:recipe:golf trip:skins and side games each round.",
+  "t": "skins and side games each round."
+ },
+ {
+  "k": "guide:recipes:recipe:golf trip:the ledger lists the fewest payments; mark settled.",
+  "t": "the ledger lists the fewest payments; mark settled."
+ },
+ {
+  "k": "guide:recipes:recipe:casual round",
+  "t": "Casual round"
+ },
+ {
+  "k": "guide:recipes:recipe:casual round:choose screen: just playing a round?",
+  "t": "choose screen: just playing a round?"
+ },
+ {
+  "k": "guide:recipes:recipe:casual round:game, players, holes, shots given or not.",
+  "t": "game, players, holes, shots given or not."
+ },
+ {
+  "k": "guide:recipes:recipe:casual round:playing for anything? — money or “a pint”.",
+  "t": "playing for anything? — money or “a pint”."
+ },
+ {
+  "k": "guide:recipes:recipe:casual round:pick the course; start the round. deleted about",
+  "t": "pick the course; start the round. deleted about a day later unless kept."
+ },
+ {
+  "k": "guide:faq",
+  "t": "Part 12 - Quick fixes"
+ },
+ {
+  "k": "guide:faq:faq:a button is greyed out",
+  "t": "A button is greyed out"
+ },
+ {
+  "k": "guide:faq:faq:“locked because the tournament is live”",
+  "t": "“Locked because the tournament is live”"
+ },
+ {
+  "k": "guide:faq:faq:i withdrew the wrong player",
+  "t": "I withdrew the wrong player"
+ },
+ {
+  "k": "guide:faq:faq:a walk-in arrived after the first card",
+  "t": "A walk-in arrived after the first card"
+ },
+ {
+  "k": "guide:faq:faq:what do dns and wd mean on the results?",
+  "t": "What do DNS and WD mean on the results?"
+ },
+ {
+  "k": "guide:faq:faq:“this round cannot be scored as set”",
+  "t": "“This round cannot be scored as set”"
+ },
+ {
+  "k": "guide:faq:faq:a player can't find their card",
+  "t": "A player can't find their card"
+ },
+ {
+  "k": "guide:faq:faq:no money is showing",
+  "t": "No money is showing"
+ },
+ {
+  "k": "guide:faq:faq:handicaps look wrong",
+  "t": "Handicaps look wrong"
+ },
+ {
+  "k": "guide:faq:faq:who decides which tees a player plays?",
+  "t": "Who decides which tees a player plays?"
+ },
+ {
+  "k": "guide:faq:faq:a public leaderboard link leaked",
+  "t": "A public leaderboard link leaked"
+ },
+ {
+  "k": "guide:faq:faq:somebody never got their 6-digit code",
+  "t": "Somebody never got their 6-digit code"
+ },
+ {
+  "k": "guide:faq:faq:why was i asked for a code when i signed in?",
+  "t": "Why was I asked for a code when I signed in?"
+ },
+ {
+  "k": "guide:faq:faq:why does an invited person see \"wrong email or password\"?",
+  "t": "Why does an invited person see \"Wrong email or password\"?"
+ },
+ {
+  "k": "guide:faq:faq:my password was refused as found in a data leak",
+  "t": "My password was refused as found in a data leak"
+ },
+ {
+  "k": "guide:faq:faq:i'm still signed in on a device i don't have",
+  "t": "I'm still signed in on a device I don't have"
+ },
+ {
+  "k": "guide:owners",
+  "t": "Part 13 - For TourneyHQ's owners: the demo club"
+ },
+ {
+  "k": "guide:owners:steps:press create the demo club and confirm. it",
+  "t": "press create the demo club and confirm. it takes a few seconds and builds the club, its course and both tourna"
+ },
+ {
+  "k": "guide:owners:steps:to start it again from nothing at any",
+  "t": "to start it again from nothing at any time, press refresh the demo club and confirm. the club, its two boards "
+ },
+ {
+  "k": "guide:owners:steps:the card links to the demo's board, event",
+  "t": "the card links to the demo's board, event page, clubhouse screen and finished report, and says how many holes "
+ },
+ {
+  "k": "guide:owners:count:p",
+  "t": "p blocks in For TourneyHQ's owners: the demo club",
+  "n": 1
+ },
+ {
+  "k": "guide:owners:count:tip",
+  "t": "tip blocks in For TourneyHQ's owners: the demo club",
+  "n": 2
+ },
+ {
+  "k": "guide:owners:count:warn",
+  "t": "warn blocks in For TourneyHQ's owners: the demo club",
+  "n": 1
+ },
+ {
+  "k": "guide:owners:count:where",
+  "t": "where blocks in For TourneyHQ's owners: the demo club",
+  "n": 1
+ },
+ {
+  "k": "help:enter",
+  "t": "How do I enter a tournament?"
+ },
+ {
+  "k": "help:enter:open events and find the tournament.",
+  "t": "open events and find the tournament."
+ },
+ {
+  "k": "help:enter:tap enter this tournament.",
+  "t": "tap enter this tournament."
+ },
+ {
+  "k": "help:enter:full field? tap join the waiting",
+  "t": "full field? tap join the waiting list instead."
+ },
+ {
+  "k": "help:enter:you move up if somebody withdraws.",
+  "t": "you move up if somebody withdraws."
+ },
+ {
+  "k": "help:enter:once round 1 has teed off,",
+  "t": "once round 1 has teed off, you stay on the list."
+ },
+ {
+  "k": "help:enter:a drawn knockout keeps its list",
+  "t": "a drawn knockout keeps its list too."
+ },
+ {
+  "k": "help:enter:entries closed? ask your {organizer}. they",
+  "t": "entries closed? ask your {organizer}. they may add you on the day."
+ },
+ {
+  "k": "help:enter:not a member? tap enter as",
+  "t": "not a member? tap enter as a guest on the sign-up page."
+ },
+ {
+  "k": "help:enter:it only shows if your {organizer}",
+  "t": "it only shows if your {organizer} switched it on."
+ },
+ {
+  "k": "help:enter:after the first card, only your",
+  "t": "after the first card, only your {organizer} can add you."
+ },
+ {
+  "k": "help:tee-time",
+  "t": "Where is my tee time?"
+ },
+ {
+  "k": "help:tee-time:open today.",
+  "t": "open today."
+ },
+ {
+  "k": "help:tee-time:your tee time and group are",
+  "t": "your tee time and group are at the top."
+ },
+ {
+  "k": "help:tee-time:nothing there yet? the draw isn't",
+  "t": "nothing there yet? the draw isn't published."
+ },
+ {
+  "k": "help:tee-time:moved? you get \"your tee time",
+  "t": "moved? you get \"your tee time has changed\". today shows the new one."
+ },
+ {
+  "k": "help:tee-time:taking a place at the last",
+  "t": "taking a place at the last minute? you get \"your tee time is set\"."
+ },
+ {
+  "k": "help:tee-time:cannot play? tell the club. they",
+  "t": "cannot play? tell the club. they may give your place away."
+ },
+ {
+  "k": "help:suspended",
+  "t": "How will I know if play is suspended?"
+ },
+ {
+  "k": "help:suspended:a red banner at the top",
+  "t": "a red banner at the top says \"play is suspended\"."
+ },
+ {
+  "k": "help:suspended:stop at once. don't play another",
+  "t": "stop at once. don't play another shot until your {organizer} resumes play."
+ },
+ {
+  "k": "help:suspended:app on screen? it turns red",
+  "t": "app on screen? it turns red within 20 seconds."
+ },
+ {
+  "k": "help:suspended:on android, a siren sounds and",
+  "t": "on android, a siren sounds and the phone buzzes too."
+ },
+ {
+  "k": "help:suspended:tap the screen once first, so",
+  "t": "tap the screen once first, so it can sound."
+ },
+ {
+  "k": "help:suspended:scoring with a round code? the",
+  "t": "scoring with a round code? the red banner shows there too."
+ },
+ {
+  "k": "help:suspended:phone in your pocket with alerts",
+  "t": "phone in your pocket with alerts off? you are not told."
+ },
+ {
+  "k": "help:suspended:to turn alerts on, open today",
+  "t": "to turn alerts on, open today and find get tee-time alerts."
+ },
+ {
+  "k": "help:suspended:tap turn on. they cover play",
+  "t": "tap turn on. they cover play suspended too."
+ },
+ {
+  "k": "help:suspended:on an iphone, alerts need tourneyhq",
+  "t": "on an iphone, alerts need tourneyhq on your home screen."
+ },
+ {
+  "k": "help:suspended:tap share, then add to home",
+  "t": "tap share, then add to home screen. turn alerts on there."
+ },
+ {
+  "k": "help:suspended:handing your phone to somebody? sign",
+  "t": "handing your phone to somebody? sign out first. your alerts leave with you."
+ },
+ {
+  "k": "help:suspended:play resumed? the banner goes. go",
+  "t": "play resumed? the banner goes. go back to where you stopped."
+ },
+ {
+  "k": "help:card",
+  "t": "How do I keep my card?"
+ },
+ {
+  "k": "help:card:open my card.",
+  "t": "open my card."
+ },
+ {
+  "k": "help:card:tap a hole, then your strokes.",
+  "t": "tap a hole, then your strokes."
+ },
+ {
+  "k": "help:card:a tap just after the card",
+  "t": "a tap just after the card moves on is ignored. tap again."
+ },
+ {
+  "k": "help:card:with a round code? scan your",
+  "t": "with a round code? scan your sign, or type the code."
+ },
+ {
+  "k": "help:card:tap your group, confirm it once,",
+  "t": "tap your group, confirm it once, then pick your card."
+ },
+ {
+  "k": "help:card:it saves as you go, even",
+  "t": "it saves as you go, even with no signal."
+ },
+ {
+  "k": "help:card:buttons grey? the page is still",
+  "t": "buttons grey? the page is still loading. wait a moment."
+ },
+ {
+  "k": "help:card:full card shows every hole at",
+  "t": "full card shows every hole at once."
+ },
+ {
+  "k": "help:card:no buttons at all? your club",
+  "t": "no buttons at all? your club is keeping the cards."
+ },
+ {
+  "k": "help:card:can't save a score? the event",
+  "t": "can't save a score? the event may not be launched yet. ask your {organizer}."
+ },
+ {
+  "k": "help:card:then follow the round on the",
+  "t": "then follow the round on the board."
+ },
+ {
+  "k": "help:sent",
+  "t": "Has the club got my scores?"
+ },
+ {
+  "k": "help:sent:each hole shows where its score",
+  "t": "each hole shows where its score is."
+ },
+ {
+  "k": "help:sent:a ring means on your phone.",
+  "t": "a ring means on your phone. it sends by itself."
+ },
+ {
+  "k": "help:sent:a tick means sent. the club",
+  "t": "a tick means sent. the club has it."
+ },
+ {
+  "k": "help:sent:no signal? keep playing. your scores",
+  "t": "no signal? keep playing. your scores stay on the phone."
+ },
+ {
+  "k": "help:sent:three holes stuck on your phone?",
+  "t": "three holes stuck on your phone? the card tells you."
+ },
+ {
+  "k": "help:sent:not sent means the club refused",
+  "t": "not sent means the club refused it. the card says why."
+ },
+ {
+  "k": "help:sent:changed a hole the club changed",
+  "t": "changed a hole the club changed too? nothing is overwritten. the card names the hole and what is there now."
+ },
+ {
+  "k": "help:sent:then show your card to the",
+  "t": "then show your card to the committee."
+ },
+ {
+  "k": "help:match",
+  "t": "How do I keep my match?"
+ },
+ {
+  "k": "help:match:on today, tap score this match.",
+  "t": "on today, tap score this match."
+ },
+ {
+  "k": "help:match:after each hole, tap the side",
+  "t": "after each hole, tap the side that won it, or halved."
+ },
+ {
+  "k": "help:match:each answer names a side: “oaks",
+  "t": "each answer names a side: “oaks won”, or “sam & alex won”."
+ },
+ {
+  "k": "help:match:the card never turns round. your",
+  "t": "the card never turns round. your side may be on the right."
+ },
+ {
+  "k": "help:match:keeping it with a round code?",
+  "t": "keeping it with a round code? scan the sign, or type the code."
+ },
+ {
+  "k": "help:match:a scanned sign opens its own",
+  "t": "a scanned sign opens its own group. confirm it once."
+ },
+ {
+  "k": "help:match:typed the code? tap your group,",
+  "t": "typed the code? tap your group, then confirm it once."
+ },
+ {
+  "k": "help:match:used this phone before in this",
+  "t": "used this phone before in this tournament? your last group comes first."
+ },
+ {
+  "k": "help:match:not your group? tap not my",
+  "t": "not your group? tap not my group for the full list."
+ },
+ {
+  "k": "help:match:if your {organizer} chose stroke cards,",
+  "t": "if your {organizer} chose stroke cards, enter your own strokes instead. the app works out who won each hole."
+ },
+ {
+  "k": "help:match:it saves as you go. each",
+  "t": "it saves as you go. each hole says on your phone or sent."
+ },
+ {
+  "k": "help:match:result signed off? ask your {organizer}",
+  "t": "result signed off? ask your {organizer} to reopen it to change it."
+ },
+ {
+  "k": "help:match:changed elsewhere? only the holes you",
+  "t": "changed elsewhere? only the holes you tapped are sent. a hole the club changed too stays theirs. the card says"
+ },
+ {
+  "k": "help:match:the board shows your match as",
+  "t": "the board shows your match as you play."
+ },
+ {
+  "k": "help:match:with a round code? tap leaderboard",
+  "t": "with a round code? tap leaderboard at the top."
+ },
+ {
+  "k": "help:match:no button? your {organizer} keeps the",
+  "t": "no button? your {organizer} keeps the board to the staff."
+ },
+ {
+  "k": "help:who-keeps",
+  "t": "Who keeps our group's score?"
+ },
+ {
+  "k": "help:who-keeps:your {organizer} may ask for one",
+  "t": "your {organizer} may ask for one scorer per group."
+ },
+ {
+  "k": "help:who-keeps:then one phone enters everyone's scores.",
+  "t": "then one phone enters everyone's scores."
+ },
+ {
+  "k": "help:who-keeps:the first phone to confirm the",
+  "t": "the first phone to confirm the group keeps it."
+ },
+ {
+  "k": "help:who-keeps:on every other phone it says",
+  "t": "on every other phone it says whose phone has the card."
+ },
+ {
+  "k": "help:who-keeps:those phones follow the card as",
+  "t": "those phones follow the card as the scores go in."
+ },
+ {
+  "k": "help:who-keeps:battery flat? tap take over the",
+  "t": "battery flat? tap take over the card on your phone."
+ },
+ {
+  "k": "help:who-keeps:confirm it once. the other phone",
+  "t": "confirm it once. the other phone stops saving."
+ },
+ {
+  "k": "help:who-keeps:its last scores weren't saved. its",
+  "t": "its last scores weren't saved. its screen says so."
+ },
+ {
+  "k": "help:who-keeps:handing it on? tap hand the",
+  "t": "handing it on? tap hand the card to someone else, then a name."
+ },
+ {
+  "k": "help:who-keeps:no groups until the tee sheet",
+  "t": "no groups until the tee sheet is out. until then, keep your own card."
+ },
+ {
+  "k": "help:end-check",
+  "t": "How do we check the result at the end?"
+ },
+ {
+  "k": "help:end-check:your {organizer} may turn on an",
+  "t": "your {organizer} may turn on an end-of-round check."
+ },
+ {
+  "k": "help:end-check:in a match, the other side",
+  "t": "in a match, the other side checks the result."
+ },
+ {
+  "k": "help:end-check:tap confirm the result, or that’s",
+  "t": "tap confirm the result, or that’s not right."
+ },
+ {
+  "k": "help:end-check:in stroke play, each player checks",
+  "t": "in stroke play, each player checks their own card."
+ },
+ {
+  "k": "help:end-check:tap confirm my card, or something’s",
+  "t": "tap confirm my card, or something’s wrong."
+ },
+ {
+  "k": "help:end-check:a disputed result stays off the",
+  "t": "a disputed result stays off the leaderboard."
+ },
+ {
+  "k": "help:end-check:the committee settles it, then it",
+  "t": "the committee settles it, then it goes up."
+ },
+ {
+  "k": "help:strokes",
+  "t": "How many strokes do I get?"
+ },
+ {
+  "k": "help:strokes:a dot marks each hole you",
+  "t": "a dot marks each hole you get a stroke on."
+ },
+ {
+  "k": "help:strokes:under net it says your playing",
+  "t": "under net it says your playing handicap."
+ },
+ {
+  "k": "help:strokes:that is your course handicap with",
+  "t": "that is your course handicap with the round's allowance."
+ },
+ {
+  "k": "help:strokes:the allowance is taken before rounding,",
+  "t": "the allowance is taken before rounding, as the rules say."
+ },
+ {
+  "k": "help:strokes:so 95% of 7 can be",
+  "t": "so 95% of 7 can be 6."
+ },
+ {
+  "k": "help:strokes:tap a hole's dot, or your",
+  "t": "tap a hole's dot, or your net, to see how."
+ },
+ {
+  "k": "help:strokes:a nine played as 18 holes",
+  "t": "a nine played as 18 holes gives dots on both loops."
+ },
+ {
+  "k": "help:strokes:with an odd number of strokes,",
+  "t": "with an odd number of strokes, loop one gets the extra."
+ },
+ {
+  "k": "help:strokes:your index is the one your",
+  "t": "your index is the one your club entered."
+ },
+ {
+  "k": "help:strokes:a live link to your handicap",
+  "t": "a live link to your handicap body is coming."
+ },
+ {
+  "k": "help:strokes:in a four-ball the board lists",
+  "t": "in a four-ball the board lists each player's own playing handicap."
+ },
+ {
+  "k": "help:strokes:no handicap index? the {organizer} gives",
+  "t": "no handicap index? the {organizer} gives you strokes for net play."
+ },
+ {
+  "k": "help:strokes:until then you are scored as",
+  "t": "until then you are scored as a scratch golfer (index 0)."
+ },
+ {
+  "k": "help:strokes:ask them before your net score",
+  "t": "ask them before your net score is final."
+ },
+ {
+  "k": "help:strokes:the committee may correct a round's",
+  "t": "the committee may correct a round's allowance after you play."
+ },
+ {
+  "k": "help:strokes:your net and the board are",
+  "t": "your net and the board are then worked out again."
+ },
+ {
+  "k": "help:working",
+  "t": "How was a figure worked out?"
+ },
+ {
+  "k": "help:working:tap a figure with a dotted",
+  "t": "tap a figure with a dotted line under it."
+ },
+ {
+  "k": "help:working:one sentence opens: the sum, and",
+  "t": "one sentence opens: the sum, and the rule it follows."
+ },
+ {
+  "k": "help:working:on your card: a hole's strokes,",
+  "t": "on your card: a hole's strokes, your net, your points."
+ },
+ {
+  "k": "help:working:on full card, tap a hole's",
+  "t": "on full card, tap a hole's box to see its strokes."
+ },
+ {
+  "k": "help:working:on the board: a place, a",
+  "t": "on the board: a place, a net score, a dq."
+ },
+ {
+  "k": "help:working:a tie says what the countback",
+  "t": "a tie says what the countback found, or that it's shared."
+ },
+ {
+  "k": "help:working:tap the figure again to close",
+  "t": "tap the figure again to close it."
+ },
+ {
+  "k": "help:working:no board published yet? then there",
+  "t": "no board published yet? then there is nothing to explain."
+ },
+ {
+  "k": "help:tees",
+  "t": "Which tees do I play?"
+ },
+ {
+  "k": "help:tees:your {organizer} decides the tees.",
+  "t": "your {organizer} decides the tees."
+ },
+ {
+  "k": "help:tees:for the tournament, for your flight,",
+  "t": "for the tournament, for your flight, or for you."
+ },
+ {
+  "k": "help:tees:your card names the tees you",
+  "t": "your card names the tees you are on."
+ },
+ {
+  "k": "help:tees:you cannot change them here. ask",
+  "t": "you cannot change them here. ask your {organizer}."
+ },
+ {
+  "k": "help:tees:a round you have played keeps",
+  "t": "a round you have played keeps the tees you played off."
+ },
+ {
+  "k": "help:tees:your strokes are worked from the",
+  "t": "your strokes are worked from the par on the course card."
+ },
+ {
+  "k": "help:tees:on a card of a higher",
+  "t": "on a card of a higher par than others? you get the difference as strokes."
+ },
+ {
+  "k": "help:tees:not in stableford, where par already",
+  "t": "not in stableford, where par already counts."
+ },
+ {
+  "k": "help:uncarded",
+  "t": "Why does a hole score no points?"
+ },
+ {
+  "k": "help:uncarded:the round's card may have no",
+  "t": "the round's card may have no par for it."
+ },
+ {
+  "k": "help:uncarded:or no stroke index, so your",
+  "t": "or no stroke index, so your strokes cannot go there."
+ },
+ {
+  "k": "help:uncarded:that hole then scores no points.",
+  "t": "that hole then scores no points."
+ },
+ {
+  "k": "help:uncarded:tap the hole to see which.",
+  "t": "tap the hole to see which."
+ },
+ {
+  "k": "help:uncarded:your net waits until you finish",
+  "t": "your net waits until you finish the round."
+ },
+ {
+  "k": "help:uncarded:a side's net, points or to-par",
+  "t": "a side's net, points or to-par may show a dash."
+ },
+ {
+  "k": "help:uncarded:the card lacks what it needs",
+  "t": "the card lacks what it needs to work it."
+ },
+ {
+  "k": "help:uncarded:to-par needs a par. net needs",
+  "t": "to-par needs a par. net needs a stroke index. points need both."
+ },
+ {
+  "k": "help:uncarded:ask your {organizer} to add it",
+  "t": "ask your {organizer} to add it from the club's card."
+ },
+ {
+  "k": "help:sign",
+  "t": "How do I sign my card?"
+ },
+ {
+  "k": "help:sign:finish every hole first.",
+  "t": "finish every hole first."
+ },
+ {
+  "k": "help:sign:tap certify my card.",
+  "t": "tap certify my card."
+ },
+ {
+  "k": "help:sign:it then goes to your committee.",
+  "t": "it then goes to your committee."
+ },
+ {
+  "k": "help:sign:only an accepted card is a",
+  "t": "only an accepted card is a result."
+ },
+ {
+  "k": "help:wrong",
+  "t": "Something on my card is wrong."
+ },
+ {
+  "k": "help:wrong:before signing, tap the hole and",
+  "t": "before signing, tap the hole and fix it."
+ },
+ {
+  "k": "help:wrong:signed already? ask your {organizer} to",
+  "t": "signed already? ask your {organizer} to reopen it."
+ },
+ {
+  "k": "help:wrong:someone else kept your card? tap",
+  "t": "someone else kept your card? tap something on this card is wrong."
+ },
+ {
+  "k": "help:wrong:the committee settles it before it",
+  "t": "the committee settles it before it counts."
+ },
+ {
+  "k": "help:wrong:tournament completed? flag it is refused:",
+  "t": "tournament completed? flag it is refused: locked because the tournament is completed."
+ },
+ {
+  "k": "help:wrong:ask your {organizer} to reopen it,",
+  "t": "ask your {organizer} to reopen it, then flag it."
+ },
+ {
+  "k": "help:wrong:says read-only at the top? the",
+  "t": "says read-only at the top? the club's plan has ended."
+ },
+ {
+  "k": "help:wrong:you can still see your card",
+  "t": "you can still see your card and the board."
+ },
+ {
+  "k": "help:wrong:nothing can change until the club",
+  "t": "nothing can change until the club renews."
+ },
+ {
+  "k": "help:board",
+  "t": "Where do I stand?"
+ },
+ {
+  "k": "help:board:open board.",
+  "t": "open board."
+ },
+ {
+  "k": "help:board:anything the committee has posted is",
+  "t": "anything the committee has posted is above the scores."
+ },
+ {
+  "k": "help:board:your own line is always shown.",
+  "t": "your own line is always shown."
+ },
+ {
+  "k": "help:board:a cup on stroke cards shows",
+  "t": "a cup on stroke cards shows gross and net under names."
+ },
+ {
+  "k": "help:board:a cup can have other points,",
+  "t": "a cup can have other points, like a team net total."
+ },
+ {
+  "k": "help:board:a finished tournament links its final",
+  "t": "a finished tournament links its final report."
+ },
+ {
+  "k": "help:board:it opens with the prize list",
+  "t": "it opens with the prize list and a picture."
+ },
+ {
+  "k": "help:board:then the highlights, how it was",
+  "t": "then the highlights, how it was won and what's next."
+ },
+ {
+  "k": "help:board:signed in, it shows what you",
+  "t": "signed in, it shows what you won and what you owe."
+ },
+ {
+  "k": "help:board:the settle-up shows once every side",
+  "t": "the settle-up shows once every side game is decided."
+ },
+ {
+  "k": "help:board:it reads final once the committee",
+  "t": "it reads final once the committee closes the round."
+ },
+ {
+  "k": "help:board:a closed round takes no more",
+  "t": "a closed round takes no more scores from players."
+ },
+ {
+  "k": "help:board:a late tap shows not sent.",
+  "t": "a late tap shows not sent. tell the committee."
+ },
+ {
+  "k": "help:board:level for the last place at",
+  "t": "level for the last place at a cut? it says tied."
+ },
+ {
+  "k": "help:board:you are not out until the",
+  "t": "you are not out until the committee records the tie."
+ },
+ {
+  "k": "help:board:your club may send one link:",
+  "t": "your club may send one link: the event page."
+ },
+ {
+  "k": "help:board:it has the entry link, the",
+  "t": "it has the entry link, the board and the report."
+ },
+ {
+  "k": "help:board:the tv in the clubhouse shows",
+  "t": "the tv in the clubhouse shows the same board."
+ },
+ {
+  "k": "help:knockout",
+  "t": "Who do I play in the knockout?"
+ },
+ {
+  "k": "help:knockout:open today.",
+  "t": "open today."
+ },
+ {
+  "k": "help:knockout:your tie names the round and",
+  "t": "your tie names the round and your opponent."
+ },
+ {
+  "k": "help:knockout:in a big field it names",
+  "t": "in a big field it names your flight too."
+ },
+ {
+  "k": "help:knockout:played it? tap report the result.",
+  "t": "played it? tap report the result."
+ },
+ {
+  "k": "help:knockout:the {organizer} confirms it, and the",
+  "t": "the {organizer} confirms it, and the winner moves on."
+ },
+ {
+  "k": "help:knockout:board opens on your tie, then",
+  "t": "board opens on your tie, then the whole draw."
+ },
+ {
+  "k": "help:knockout:it shows the strokes, the play-by",
+  "t": "it shows the strokes, the play-by date and what's next."
+ },
+ {
+  "k": "help:knockout:a big draw opens on your",
+  "t": "a big draw opens on your part, marked you."
+ },
+ {
+  "k": "help:knockout:other tabs show the rest; whole",
+  "t": "other tabs show the rest; whole draw shows everything."
+ },
+ {
+  "k": "help:knockout:find a player shows anybody's path",
+  "t": "find a player shows anybody's path through the draw."
+ },
+ {
+  "k": "help:knockout:a bye is marked under a",
+  "t": "a bye is marked under a name. nobody plays it."
+ },
+ {
+  "k": "help:knockout:tap print the draw for a",
+  "t": "tap print the draw for a sheet a quarter."
+ },
+ {
+  "k": "help:rules",
+  "t": "What are the rules for this tournament?"
+ },
+ {
+  "k": "help:rules:open rules from board or my",
+  "t": "open rules from board or my card."
+ },
+ {
+  "k": "help:rules:it shows the format, handicaps and",
+  "t": "it shows the format, handicaps and how ties are settled."
+ },
+ {
+  "k": "help:rules:ties count back over the last",
+  "t": "ties count back over the last 9, 6, 3, 1 holes."
+ },
+ {
+  "k": "help:rules:on net: less ½, ⅓, ⅙,",
+  "t": "on net: less ½, ⅓, ⅙, 1/18 of your handicap."
+ },
+ {
+  "k": "help:rules:it says the allowance you play",
+  "t": "it says the allowance you play off, and whose it is."
+ },
+ {
+  "k": "help:rules:local rules are your club's own",
+  "t": "local rules are your club's own words."
+ },
+ {
+  "k": "help:withdraw",
+  "t": "I can't play. How do I withdraw?"
+ },
+ {
+  "k": "help:withdraw:open events and find the tournament.",
+  "t": "open events and find the tournament."
+ },
+ {
+  "k": "help:withdraw:tap can’t make it? withdraw.",
+  "t": "tap can’t make it? withdraw."
+ },
+ {
+  "k": "help:withdraw:after entries close or the draw",
+  "t": "after entries close or the draw is out, tell your {organizer}."
+ },
+ {
+  "k": "help:withdraw:they can take you out on",
+  "t": "they can take you out on the day. they can put you back too."
+ },
+ {
+  "k": "help:withdraw:started, then withdrew? the board shows",
+  "t": "started, then withdrew? the board shows wd, with no place."
+ },
+ {
+  "k": "help:withdraw:out before teeing off? the results",
+  "t": "out before teeing off? the results show dns: did not start."
+ },
+ {
+  "k": "help:joined-late",
+  "t": "I joined after a round was finished. What counts?"
+ },
+ {
+  "k": "help:joined-late:your {organizer} can put you in",
+  "t": "your {organizer} can put you in for the rounds left."
+ },
+ {
+  "k": "help:joined-late:each round you play counts in",
+  "t": "each round you play counts in that round's own results."
+ },
+ {
+  "k": "help:joined-late:you can win a round on",
+  "t": "you can win a round on its own."
+ },
+ {
+  "k": "help:joined-late:in stroke play you have no",
+  "t": "in stroke play you have no total, cut or place."
+ },
+ {
+  "k": "help:joined-late:the board shows didn't play round",
+  "t": "the board shows didn't play round 1 until you play."
+ },
+ {
+  "k": "help:joined-late:once you play, it reads not",
+  "t": "once you play, it reads not ranked — didn't play round 1."
+ },
+ {
+  "k": "help:joined-late:it is never dq.",
+  "t": "it is never dq."
+ },
+ {
+  "k": "help:joined-late:in stableford, your {organizer} sets the",
+  "t": "in stableford, your {organizer} sets the overall result."
+ },
+ {
+  "k": "help:joined-late:one competition: every round counts, so",
+  "t": "one competition: every round counts, so no card means no total."
+ },
+ {
+  "k": "help:joined-late:a season: each round stands alone.",
+  "t": "a season: each round stands alone. you stay in the table."
+ },
+ {
+  "k": "help:joined-late:in stableford a card you began",
+  "t": "in stableford a card you began still counts, for its points."
+ },
+ {
+  "k": "help:weeks",
+  "t": "How do I say which league weeks I'm playing?"
+ },
+ {
+  "k": "help:weeks:open your calendar from events.",
+  "t": "open your calendar from events."
+ },
+ {
+  "k": "help:weeks:every round you're in is on",
+  "t": "every round you're in is on its day."
+ },
+ {
+  "k": "help:weeks:where your league lets you choose,",
+  "t": "where your league lets you choose, set in or out there."
+ },
+ {
+  "k": "help:season",
+  "t": "How has my season gone?"
+ },
+ {
+  "k": "help:season:open my season from events.",
+  "t": "open my season from events."
+ },
+ {
+  "k": "help:season:it counts your tournaments, rounds and",
+  "t": "it counts your tournaments, rounds and prizes this season."
+ },
+ {
+  "k": "help:season:each tournament shows your place, as",
+  "t": "each tournament shows your place, as its board shows it."
+ },
+ {
+  "k": "help:season:a team round shows your side's",
+  "t": "a team round shows your side's place."
+ },
+ {
+  "k": "help:season:results not published yet? your club",
+  "t": "results not published yet? your club has not released them."
+ },
+ {
+  "k": "help:season:best scores compare rounds of the",
+  "t": "best scores compare rounds of the same length."
+ },
+ {
+  "k": "help:season:it is your club's season, or",
+  "t": "it is your club's season, or the calendar year."
+ },
+ {
+  "k": "help:season:nobody else can see this page.",
+  "t": "nobody else can see this page."
+ },
+ {
+  "k": "help:switch",
+  "t": "I'm in more than one tournament."
+ },
+ {
+  "k": "help:switch:open events.",
+  "t": "open events."
+ },
+ {
+  "k": "help:switch:tap the button on the tournament",
+  "t": "tap the button on the tournament you want."
+ },
+ {
+  "k": "help:switch:today, board and my card all",
+  "t": "today, board and my card all follow it."
+ },
+ {
+  "k": "help:switch:the one being played says playing",
+  "t": "the one being played says playing now."
+ },
+ {
+  "k": "help:switch:play complete means the golf is",
+  "t": "play complete means the golf is over."
+ },
+ {
+  "k": "help:money",
+  "t": "What do I owe, or what have I won?"
+ },
+ {
+  "k": "help:money:open money, when your tournament uses",
+  "t": "open money, when your tournament uses it."
+ },
+ {
+  "k": "help:money:it shows your share of costs",
+  "t": "it shows your share of costs and any winnings."
+ },
+ {
+  "k": "help:money:skins: lowest score of those who",
+  "t": "skins: lowest score of those who finish the hole. a pick-up never wins or halves one."
+ },
+ {
+  "k": "help:money:tourneyhq records money. it never moves",
+  "t": "tourneyhq records money. it never moves it."
+ },
+ {
+  "k": "help:messages",
+  "t": "How do I hear from my club?"
+ },
+ {
+  "k": "help:messages:tap the chat icon at the",
+  "t": "tap the chat icon at the top."
+ },
+ {
+  "k": "help:messages:announcements and replies are there.",
+  "t": "announcements and replies are there."
+ },
+ {
+  "k": "help:messages:a badge shows anything unread.",
+  "t": "a badge shows anything unread."
+ },
+ {
+  "k": "help:messages:need your {organizer}? tap message the",
+  "t": "need your {organizer}? tap message the {organizer}."
+ },
+ {
+  "k": "help:messages:every {organizer} running the event reads",
+  "t": "every {organizer} running the event reads it and can answer."
+ },
+ {
+  "k": "help:messages:playing as a guest? your link",
+  "t": "playing as a guest? your link opens messages too. no email needed."
+ },
+ {
+  "k": "help:messages:told your posts are off? you",
+  "t": "told your posts are off? you can still message your {organizer}."
+ },
+ {
+  "k": "help:casual",
+  "t": "Can I just play a round with friends?"
+ },
+ {
+  "k": "help:casual:open events.",
+  "t": "open events."
+ },
+ {
+  "k": "help:casual:tap play a casual round.",
+  "t": "tap play a casual round."
+ },
+ {
+  "k": "help:casual:pick the game, the players and",
+  "t": "pick the game, the players and the course."
+ },
+ {
+  "k": "help:casual:type a handicap as 12.4, or",
+  "t": "type a handicap as 12.4, or +2.4 for a plus. an empty box is not scratch: type 0."
+ },
+ {
+  "k": "help:casual:it needs no tournament and no",
+  "t": "it needs no tournament and no {organizer}."
+ },
+ {
+  "k": "help:email-code",
+  "t": "Why was I asked for a 6-digit code?"
+ },
+ {
+  "k": "help:email-code:setting up your account? we email",
+  "t": "setting up your account? we email a 6-digit code first."
+ },
+ {
+  "k": "help:email-code:entering from a link? we email",
+  "t": "entering from a link? we email a code first."
+ },
+ {
+  "k": "help:email-code:you are entered when you type",
+  "t": "you are entered when you type it back."
+ },
+ {
+  "k": "help:email-code:type it on the same screen.",
+  "t": "type it on the same screen. it works for 15 minutes."
+ },
+ {
+  "k": "help:email-code:nothing came? check your spam folder,",
+  "t": "nothing came? check your spam folder, or press send a new code."
+ },
+ {
+  "k": "help:email-code:it proves the address is yours.",
+  "t": "it proves the address is yours. nobody else can use it."
+ },
+ {
+  "k": "help:email-code:playing with a round code? you",
+  "t": "playing with a round code? you need no account and no code."
+ },
+ {
+  "k": "help:email-code:password refused as leaked? it was",
+  "t": "password refused as leaked? it was found in a leak elsewhere. pick another."
+ },
+ {
+  "k": "help:email-code:signed in on a new phone?",
+  "t": "signed in on a new phone? we email you to say so. not you? reset your password."
+ },
+ {
+  "k": "help:player-link",
+  "t": "I'm a guest. How do I get in?"
+ },
+ {
+  "k": "help:player-link:your {organizer} gives you a player",
+  "t": "your {organizer} gives you a player link. no email or app needed."
+ },
+ {
+  "k": "help:player-link:asked to play as a guest",
+  "t": "asked to play as a guest from a poster? your entry waits until your {organizer} says yes. show the screen at t"
+ },
+ {
+  "k": "help:player-link:save the code it shows you.",
+  "t": "save the code it shows you. it is how you get back in. keep it to yourself."
+ },
+ {
+  "k": "help:player-link:entries closed? see the {organizer} at",
+  "t": "entries closed? see the {organizer} at the desk. they can add you."
+ },
+ {
+  "k": "help:player-link:lost your code? ask your {organizer}.",
+  "t": "lost your code? ask your {organizer}. they can show your link."
+ },
+ {
+  "k": "help:player-link:open the link, then tap open",
+  "t": "open the link, then tap open my card."
+ },
+ {
+  "k": "help:player-link:no link to tap? type the",
+  "t": "no link to tap? type the code at tourneyhq.club/p. the round code box takes it too."
+ },
+ {
+  "k": "help:player-link:given a slip at the desk?",
+  "t": "given a slip at the desk? scan its qr, or type its code."
+ },
+ {
+  "k": "help:player-link:your name shows first. not you?",
+  "t": "your name shows first. not you? hand the slip back to the desk."
+ },
+ {
+  "k": "help:player-link:capitals and dashes don't matter. an",
+  "t": "capitals and dashes don't matter. an o is read as a zero."
+ },
+ {
+  "k": "help:player-link:it opens your tee time, your",
+  "t": "it opens your tee time, your card and the board."
+ },
+ {
+  "k": "help:player-link:it is yours alone. never post",
+  "t": "it is yours alone. never post it in a group chat."
+ },
+ {
+  "k": "help:player-link:playing a match? enter it with",
+  "t": "playing a match? enter it with the round code."
+ },
+ {
+  "k": "help:player-link:told it opened on another phone?",
+  "t": "told it opened on another phone? ask your {organizer} for a new link."
+ },
+ {
+  "k": "help:player-link:borrowed phone? tap forget me on",
+  "t": "borrowed phone? tap forget me on this phone when done."
+ },
+ {
+  "k": "help:player-link:it also stops your tee-time alerts",
+  "t": "it also stops your tee-time alerts on that phone."
+ },
+ {
+  "k": "help:player-link:on a shared phone, clear the",
+  "t": "on a shared phone, clear the browser history too."
+ },
+ {
+  "k": "help:player-link:it works until 90 days after",
+  "t": "it works until 90 days after the event."
+ },
+ {
+  "k": "help:player-link:want tee-time alerts? on today, tap",
+  "t": "want tee-time alerts? on today, tap turn on."
+ },
+ {
+  "k": "help:player-link:turn off stops every alert on",
+  "t": "turn off stops every alert on that phone, not only yours."
+ },
+ {
+  "k": "help:player-link:on an iphone, add the page",
+  "t": "on an iphone, add the page to your home screen first."
+ },
+ {
+  "k": "help:player-link:opening from the home screen? type",
+  "t": "opening from the home screen? type your code once more."
+ },
+ {
+  "k": "help:player-link:new link from your {organizer}? turn",
+  "t": "new link from your {organizer}? turn alerts on again."
+ },
+ {
+  "k": "help:other-devices",
+  "t": "I'm signed in on a phone I don't have."
+ },
+ {
+  "k": "help:other-devices:tap the sign-out button, top right.",
+  "t": "tap the sign-out button, top right."
+ },
+ {
+  "k": "help:other-devices:open your account.",
+  "t": "open your account."
+ },
+ {
+  "k": "help:other-devices:tap sign out everywhere.",
+  "t": "tap sign out everywhere."
+ },
+ {
+  "k": "help:other-devices:every device is signed out, this",
+  "t": "every device is signed out, this one too."
+ },
+ {
+  "k": "help:other-devices:sign back in with the same",
+  "t": "sign back in with the same password."
+ }
+]
