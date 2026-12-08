@@ -91,8 +91,10 @@ test.describe("the bar's checks can fail", () => {
     await serve(
       page,
       "shifts",
-      doc("p{margin:0;padding:16px;min-height:300px;background:#eee}", `<p>Text that is read</p><p>More text that is read</p><script>setTimeout(()=>{const d=document.createElement('div');d.style.cssText='height:400px;background:#ccc';document.querySelector('main').insertBefore(d,document.querySelector('p'))},300)</script>`),
+      doc("p{margin:0;padding:16px;min-height:300px;background:#eee}", `<p>Text that is read</p><p>More text that is read</p><script>addEventListener('load',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const d=document.createElement('div');d.style.cssText='height:400px;background:#ccc';document.querySelector('main').insertBefore(d,document.querySelector('p'));requestAnimationFrame(()=>{document.body.dataset.shifted='1'})})))</script>`),
     );
+    // Wait on the state, not a timer: the block is inserted after the first paint, and the page says when it has drawn.
+    await page.locator("body[data-shifted]").waitFor({ state: "attached" });
     const moved = await layoutShift(page);
     // Only WebKit and Firefox may skip: a Chromium that recorded nothing would otherwise skip this control everywhere CI runs it.
     if (browserName === "chromium") expect(moved.supported, "CONTROL: Chromium recorded no layout shift").toBe(true);
@@ -130,7 +132,7 @@ test.describe("the bar's checks can fail", () => {
 
   test("F3: a screen that says Saved with no signal fails; one that says it is held on the phone passes", async ({ page, context }) => {
     const script = (said: string) =>
-      `<button id="save" style="min-height:48px" onclick="document.getElementById('s').textContent=${JSON.stringify(said)}">Save</button><p id="s" role="status"></p>`;
+      `<button id="save" style="min-height:48px" onclick="document.getElementById('s').textContent='${said.replace(/'/g, "\\'")}'">Save</button><p id="s" role="status"></p>`;
     await serve(page, "liar", doc("", script("Saved")));
     const lie = await whileOffline(page, context, () => page.locator("#save").click());
     expect(offlineStatusVerdict(lie, "the card"), "a lie about a score was passed").toMatch(/said "Saved"/);

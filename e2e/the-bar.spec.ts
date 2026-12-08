@@ -55,6 +55,9 @@ const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "
 const axeSource = readFileSync(join(process.cwd(), "node_modules", "axe-core", "axe.min.js"), "utf8");
 const knownLines = JSON.parse(readFileSync(join(process.cwd(), "e2e", "built-screen-checks-known.json"), "utf8")) as string[];
 
+// Signed in as the e2e organizer (as console-sweep.spec.ts does): signed out, /dashboard answers with the landing page.
+test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
+
 test.describe("the redesign's first screens", () => {
   test("keep the bar's checks, on both grounds", async ({ page, browserName }, testInfo) => {
     test.setTimeout(300_000);
@@ -68,7 +71,8 @@ test.describe("the redesign's first screens", () => {
       await page.emulateMedia({ colorScheme: ground });
       for (const path of BAR_SCREENS) {
         const where = `${path} (${project}, ${ground})`;
-        await page.goto(`${consoleUrl(path, "build")}&bust=${Date.now()}`);
+        const response = await page.goto(`${consoleUrl(path, "build")}&bust=${Date.now()}`);
+        expect(response?.status(), `${where}: the screen did not answer 200`).toBe(200);
         await page.locator("h1").first().waitFor({ timeout: 20_000 });
         expect(new URL(page.url()).pathname, `${where}: sent somewhere else`).toBe(path);
         opened += 1;
@@ -122,7 +126,8 @@ test.describe("the primary in the first screen, at the bar's phone size (E4)", (
     await page.emulateMedia({ colorScheme: GROUNDS[0] });
     for (const path of E4_SCREENS) {
       const where = `${path} (${testInfo.project.name}, ${E4_VIEWPORT.width}x${E4_VIEWPORT.height})`;
-      await page.goto(`${consoleUrl(path, "build")}&bust=${Date.now()}`);
+      const response = await page.goto(`${consoleUrl(path, "build")}&bust=${Date.now()}`);
+      expect(response?.status(), `${where}: the screen did not answer 200`).toBe(200);
       await page.locator("h1").first().waitFor({ timeout: 20_000 });
       expect(new URL(page.url()).pathname, `${where}: sent somewhere else`).toBe(path);
       const limit = firstScreenLimit(path);

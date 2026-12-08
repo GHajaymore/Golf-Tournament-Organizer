@@ -1,5 +1,9 @@
+import { join } from "node:path";
 import { test, expect } from "./coverage";
 import { prefersReducedMotion, withMotion } from "./the-bar";
+
+// Signed in as the e2e organizer (as console-sweep.spec.ts does): signed out, /dashboard answers with the landing page.
+test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
 /**
  * MOTION IS PROVED ON, NOT ONLY OFF (UX-1, bar D2). `playwright.config.ts` runs every context with
@@ -15,8 +19,10 @@ import { prefersReducedMotion, withMotion } from "./the-bar";
  * Signed in as the e2e organizer, on a screen every project reaches; nothing is written.
  */
 test("the app's own button transitions run with motion on and stop with it off", async ({ page }) => {
-  await page.goto("/dashboard");
+  const response = await page.goto("/dashboard");
+  expect(response?.status(), "the dashboard did not answer 200").toBe(200);
   await page.locator("h1").first().waitFor();
+  expect(new URL(page.url()).pathname, "sent somewhere else (not signed in?)").toBe("/dashboard");
   const button = page.locator(".btn").first();
   await expect(button, "the dashboard draws no .btn to measure").toBeVisible();
   const transition = () => button.evaluate((el) => { const c = getComputedStyle(el); return { property: c.transitionProperty, duration: c.transitionDuration }; });
