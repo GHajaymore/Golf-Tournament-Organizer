@@ -323,12 +323,15 @@ export async function noPageScrollX(page: Page): Promise<Sideways> {
 /** F7, step 1: call BEFORE `goto`. Records every layout shift from the first paint of the next page. */
 export async function watchLayoutShift(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const w = window as unknown as { __barShifts: { value: number; hadRecentInput: boolean }[] };
+    const w = window as unknown as { __barShifts: { value: number; hadRecentInput: boolean }[]; __barObserver?: PerformanceObserver };
     w.__barShifts = [];
     try {
-      new PerformanceObserver((list) => {
+      const take = (list: { getEntries(): PerformanceEntry[] }) => {
         for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) w.__barShifts.push({ value: e.value, hadRecentInput: e.hadRecentInput });
-      }).observe({ type: "layout-shift", buffered: true });
+      };
+      const observer = new PerformanceObserver((list) => take(list));
+      observer.observe({ type: "layout-shift", buffered: true });
+      w.__barObserver = observer;
     } catch {
       /* a browser with no layout-shift entries (WebKit) records nothing; layoutShift() says so */
     }
@@ -336,14 +339,17 @@ export async function watchLayoutShift(page: Page): Promise<void> {
 }
 
 /** F7, step 2: after the page has settled. `supported: false` where the browser has no such entries (do not judge it). */
-export async function layoutShift(page: Page): Promise<{ score: number; supported: boolean }> {
+export async function layoutShift(page: Page): Promise<{ score: number; supported: boolean; seen: string }> {
   await page.waitForLoadState("load");
   await page.waitForTimeout(1000);
   return page.evaluate(() => {
-    const w = window as unknown as { __barShifts?: { value: number; hadRecentInput: boolean }[] };
+    const w = window as unknown as { __barShifts?: { value: number; hadRecentInput: boolean }[]; __barObserver?: PerformanceObserver };
+    // An observer reports when the main thread is idle: take what it holds but has not yet handed over.
+    for (const e of (w.__barObserver?.takeRecords() ?? []) as unknown as { value: number; hadRecentInput: boolean }[]) (w.__barShifts ??= []).push({ value: e.value, hadRecentInput: e.hadRecentInput });
     const supported = typeof PerformanceObserver !== "undefined" && (PerformanceObserver.supportedEntryTypes ?? []).includes("layout-shift");
     const entries = w.__barShifts ?? [];
-    return { score: entries.reduce((s, e) => (e.hadRecentInput ? s : s + e.value), 0), supported };
+    const seen = `${entries.length} entries, ${entries.filter((e) => e.hadRecentInput).length} after input, raw total ${entries.reduce((s, e) => s + e.value, 0).toFixed(3)}`;
+    return { score: entries.reduce((s, e) => (e.hadRecentInput ? s : s + e.value), 0), supported, seen };
   });
 }
 

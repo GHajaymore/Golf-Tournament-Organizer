@@ -112,7 +112,7 @@ else{try{new PerformanceObserver(()=>insert()).observe({type:'paint',buffered:tr
     // Only WebKit and Firefox may skip: a Chromium that recorded nothing would otherwise skip this control everywhere CI runs it.
     if (browserName === "chromium") expect(moved.supported, "CONTROL: Chromium recorded no layout shift").toBe(true);
     test.skip(!moved.supported, `${browserName} records no layout-shift entries; the helper reports supported: false and a spec must not judge it`);
-    expect(shiftVerdict(moved.score, "the late page"), `a page that jumped scored ${moved.score}`).not.toBeNull();
+    expect(shiftVerdict(moved.score, "the late page"), `a page that jumped scored ${moved.score} (${moved.seen})`).not.toBeNull();
     await serve(page, "still", doc("p{margin:0;padding:16px}", `<p>Text that is read</p>`));
     const still = await layoutShift(page);
     expect(shiftVerdict(still.score, "the still page"), `a still page scored ${still.score}`).toBeNull();
@@ -145,7 +145,7 @@ else{try{new PerformanceObserver(()=>insert()).observe({type:'paint',buffered:tr
 
   test("F3: a screen that says Saved with no signal fails; one that says it is held on the phone passes", async ({ page, context }) => {
     const script = (said: string) =>
-      `<button id="save" style="min-height:48px" onclick="document.getElementById('s').textContent='${said.replace(/'/g, "\\'")}'">Save</button><p id="s" role="status"></p>`;
+      `<button id="save" style="min-height:48px" data-said="${said.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" onclick="document.getElementById('s').textContent=this.dataset.said">Save</button><p id="s" role="status"></p>`;
     await serve(page, "liar", doc("", script("Saved")));
     const lie = await whileOffline(page, context, () => page.locator("#save").click());
     expect(offlineStatusVerdict(lie, "the card"), "a lie about a score was passed").toMatch(/said "Saved"/);
