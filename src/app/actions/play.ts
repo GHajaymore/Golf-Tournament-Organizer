@@ -22,6 +22,8 @@ import { playRefusedBecause, refuseScoreWriteIfCompleted } from "@/lib/services/
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
+import { keptMatchSaveRefusal, pressedOnSettled, KEPT_MATCH_SETTLED_REFUSAL } from "@/lib/domain/kept-match-save";
+import { cardRevision } from "@/lib/domain/pending-card";
 import { marginRefusal, marginToHoles } from "@/lib/domain";
 import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
@@ -98,6 +100,11 @@ export interface PlaySaveOptions {
    * since survives, and a hole both changed is refused with the newer value.
    */
   read?: (number | null)[];
+  /**
+   * The tapped match card only (`savePlayMatchHoles`): the person pressed this on a card already settled when it
+   * was drawn (`kept-match-save.ts`). Absent, a save is not written over a match the club has settled.
+   */
+  pressedOnSettled?: boolean;
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -342,9 +349,36 @@ export async function savePlayMatchHoles(
     return { ok: false, error: "Enter the full round, then submit it." };
   }
 
-  const written = await prisma.match.update({
-    where: { id: matchId },
-    select: { holes: true },
+  /**
+   * NOT SENT BY ITSELF OVER A MATCH THE CLUB HAS SETTLED (QA gate on #1554, 8 Dec 2026, TOP): the round code's tap
+   * card resends a kept card with nobody pressing anything, and this wrote it over a dispute, a concession, a result
+   * signed off by the clock or a card already decided. The rule `saveMatchHoles` asks (`keptMatchSaveRefusal`).
+   */
+  const roundHoles = holesPlayed(stage?.holes);
+  let storedRaw: unknown = [];
+  try {
+    storedRaw = JSON.parse(match.holes);
+  } catch {
+    storedRaw = [];
+  }
+  const knowingly = pressedOnSettled(opts);
+  const clubCard = cleanHoleResults(storedRaw, roundHoles) ?? [];
+  const settled = keptMatchSaveRefusal(
+    { status: effectiveScoreStatus(match, allowsAutoConfirm(settings)), forfeitedBy: match.forfeitedBy, holes: clubCard, holeCount: roundHoles },
+    { pressedOnSettled: knowingly },
+  );
+  if (settled) {
+    // The card the club already holds — a retry of a save that landed and whose answer was lost — is taken
+    // without a write, as `saveMatchHoles` takes it (`unanchoredMatchSave`'s "same").
+    if (cardRevision(clubCard) === cardRevision(clean)) {
+      return { ok: true, holes: storedHoles(match.holes), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+    }
+    return { ok: false, error: settled };
+  }
+
+  // Conditional, so a dispute or a concession landing between the read above and this write is not undone either.
+  const landed = await prisma.match.updateMany({
+    where: { id: matchId, ...(knowingly ? {} : { scoreStatus: "pending", forfeitedBy: "" }) },
     data: {
       holes: JSON.stringify(clean),
       scoreStatus: "pending",
@@ -361,6 +395,8 @@ export async function savePlayMatchHoles(
       attestedBy: "[]",
     },
   });
+  if (landed.count === 0) return { ok: false, error: KEPT_MATCH_SETTLED_REFUSAL };
+  const written = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true } });
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
 
   // The standings just moved, so the crowd watching the public board should

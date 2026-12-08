@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
-import { recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
+import { recoveredMatchCard, RECOVERED_MATCH_SETTLED, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
+import type { KeptMatchSaveHow } from "@/lib/domain/kept-match-save";
 import type { HoleResult } from "@/lib/domain";
 import { countedHoles, marginRefusal, matchIsOverAfter, matchStandingText, resolveMatch } from "@/lib/domain/match";
 import { holeNumber } from "@/lib/domain/hole-number";
@@ -36,8 +37,11 @@ export interface MatchKeeperProps {
   eventName?: string;
   /** The holder's other matches in this round, as links. */
   otherMatches?: { href: string; label: string }[];
-  /** Saves the holes, A-relative. Returns its refusal in words rather than throwing. */
-  saveHoles: (matchId: string, holes: Array<"A" | "B" | "H" | null>) => Promise<Saved>;
+  /**
+   * Saves the holes, A-relative. Returns its refusal in words rather than throwing. `how` says whether the person
+   * pressed it on a card already settled (`kept-match-save.ts`); the server refuses anything else over a settled match.
+   */
+  saveHoles: (matchId: string, holes: Array<"A" | "B" | "H" | null>, how: KeptMatchSaveHow) => Promise<Saved>;
   /** Saves a finished match phoned in as a result ("3&2"). */
   saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string) => Promise<Saved>;
   /** What the "Match over" box offers next — another round's code, or the way back to Today. */
@@ -92,6 +96,15 @@ export function MatchKeeper(props: MatchKeeperProps) {
    */
   // The match as the server held it when this card was drawn: every hole on it is "Sent".
   const [drawn] = useState<HoleResult[]>(() => Array.from({ length: holeCount }, (_, i) => m.holes?.[i] ?? null));
+  /**
+   * WAS THE CARD BEING SENT PRESSED ON A SETTLED CARD? (QA gate on #1554, 8 Dec 2026, TOP.) Every send says so, and
+   * the server writes nothing over a match the club has settled — finished, conceded, signed off or disputed — unless
+   * it was (`kept-match-save.ts`). True only for a tap made on a card that was settled when it was drawn, or already
+   * over on this screen: somebody correcting a decided match on purpose. A kept copy taken back up is false, and a
+   * retry carries the flag of the tap it retries, so a hole tapped with no signal into a match in play is not
+   * written over a dispute or a concession the club recorded before the signal came back.
+   */
+  const pressedOnSettled = useRef(false);
   const matchQueue = usePendingCard<HoleResult[]>({
     stageId: props.stageId ?? "play",
     // "match-a:", not the "match:" the card used while it turned round for a
@@ -108,7 +121,7 @@ export function MatchKeeper(props: MatchKeeperProps) {
     holding: !!props.submitWhole && !matchIsOverAfter(holes, holeCount),
     send: async (value) => {
       // What was tapped is what is stored: the card and the row are both A-relative.
-      const res = await props.saveHoles(m.id, value as Array<"A" | "B" | "H" | null>);
+      const res = await props.saveHoles(m.id, value as Array<"A" | "B" | "H" | null>, { pressedOnSettled: pressedOnSettled.current });
       if (!res.ok) throw new Error(res.error ?? "Couldn't save.");
       // READ BACK: the match as the row now holds it.
       return res.holes ? { serverHolds: [...res.holes] } : "sent";
@@ -124,19 +137,27 @@ export function MatchKeeper(props: MatchKeeperProps) {
    * as drawn first (`recoveredMatchCard`): sent only when it adds holes and
    * changes none the server has; forgotten when the server already has all of
    * it; forgotten and SAID when the two disagree.
+   *
+   * And never into a match the club has SETTLED since (QA gate on #1554, 8 Dec 2026): finished, conceded, signed off
+   * or disputed (`settledAtClub`, from `matchIsSettledAtClub`). Sending it would put the match back to pending, wipe
+   * its signatures and, outside a cup, clear the concession, with nobody pressing anything — so it is held and said
+   * in its own sentence (`RECOVERED_MATCH_SETTLED`), as the staff card does. The server refuses it too.
    */
   const { recovered, clearRecovered, push } = matchQueue;
+  const settledAtClub = m.settledAtClub === true;
   useEffect(() => {
     if (!recovered) return;
-    const fate = recoveredMatchCard(recovered, drawn, holeCount);
+    const fate = recoveredMatchCard(recovered, drawn, holeCount, settledAtClub);
     clearRecovered();
     if (fate === "send") {
       setHoles(recovered);
+      // Nobody pressed this: taken back up from the phone.
+      pressedOnSettled.current = false;
       push(recovered);
     } else if (fate === "conflict") {
-      setError(RECOVERED_MATCH_SUPERSEDED);
+      setError(settledAtClub ? RECOVERED_MATCH_SETTLED : RECOVERED_MATCH_SUPERSEDED);
     }
-  }, [recovered, clearRecovered, push, drawn, holeCount]);
+  }, [recovered, clearRecovered, push, drawn, holeCount, settledAtClub]);
 
   const filled = holes.filter((h) => h !== null).length;
 
@@ -144,6 +165,8 @@ export function MatchKeeper(props: MatchKeeperProps) {
     const next = [...holes];
     while (next.length < holeCount) next.push(null);
     next[i] = next[i] === value ? null : value;
+    // Pressed on a settled card: the club's copy was settled when this was drawn, or the card on screen is already over.
+    pressedOnSettled.current = settledAtClub || matchIsOverAfter(holes, holeCount);
     setHoles(next);
     // Onto the phone now, to the server a moment later — see matchQueue.
     matchQueue.push(next);
@@ -371,8 +394,9 @@ export function MatchKeeper(props: MatchKeeperProps) {
           onPick={(i, v) => setHole(i, v)}
         />
 
+        {/* A kept copy that was not sent is said where the card's own status is, and read out (`role="status"`). */}
         {error && (
-          <p style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
+          <p role="status" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
             <Icon name="warning-circle" /> {error}
           </p>
         )}

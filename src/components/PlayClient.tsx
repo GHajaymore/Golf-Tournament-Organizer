@@ -1731,8 +1731,9 @@ function PlayScreens(props: Props) {
       />
     ) : null;
   const matchCheck = props.endCheck ? <EndCheckPanel check={props.endCheck} /> : null;
-  const keptHoles = async (matchId: string, holes: Array<"A" | "B" | "H" | null>) => {
-    const res = await savePlayMatchHoles(matchId, holes, keeperOpts());
+  // `how`: pressed on a settled card or not (`kept-match-save.ts`) — the server holds anything else over a settled match.
+  const keptHoles = async (matchId: string, holes: Array<"A" | "B" | "H" | null>, how: { pressedOnSettled?: boolean }) => {
+    const res = await savePlayMatchHoles(matchId, holes, { ...keeperOpts(), pressedOnSettled: how.pressedOnSettled === true });
     heardKeeper(res);
     return res;
   };

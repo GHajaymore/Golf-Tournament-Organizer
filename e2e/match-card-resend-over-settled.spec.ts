@@ -3,31 +3,37 @@ import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { RECOVERED_MATCH_SETTLED } from "../src/lib/domain/pending-card";
+import { KEPT_MATCH_SETTLED_REFUSAL } from "../src/lib/domain/kept-match-save";
 
 /**
- * A PHONE THAT COMES BACK ONLINE DOES NOT UNDO A MATCH THE CLUB HAS SETTLED (QA gate on #1554, 7 Dec 2026).
+ * A PHONE THAT COMES BACK ONLINE DOES NOT UNDO A MATCH THE CLUB HAS SETTLED (QA gate on #1554, 7 Dec 2026, TOP).
  *
- * The finding (TOP, a wrong result): the player's own match card (`MatchKeeper`, at `/me/match`) keeps each tap on
- * the phone and sends it by itself when the signal returns, and the server's `saveMatchHoles` refuses such an
- * unpressed save (one that names no starting card) only over a STORED "confirmed" (`unanchoredMatchSave`). Over a
- * match the committee has DISPUTED, or one a side has CONCEDED, it writes: the match goes back to pending with the
- * sign-off wiped, and (outside a cup) the concession is cleared. Nobody pressed anything, and nobody was told.
+ * The finding (a wrong result): the player's own match card (`MatchKeeper`, at `/me/match`) keeps each tap on the
+ * phone and sends it by itself when the signal returns, and the server's `saveMatchHoles` refused such an unpressed
+ * save (one that names no starting card) only over a STORED "confirmed" (`unanchoredMatchSave`). Over a match the
+ * committee had DISPUTED, or one a side had CONCEDED, it wrote: the match went back to pending with the sign-off
+ * wiped, and (outside a cup) the concession was cleared. Nobody pressed anything, and nobody was told.
+ *
+ * The fix, in two places: the card holds a kept copy over a match drawn settled and says so in its own sentence
+ * (`RECOVERED_MATCH_SETTLED`, as the staff card does), and the sink refuses any save over a settled match that was not
+ * pressed on a settled card (`keptMatchSaveRefusal`, `KEPT_MATCH_SETTLED_REFUSAL`) — which is what catches a retry
+ * from a page that never closed.
  *
  * The person: Zz Ailsa, signed in to the player app, keeping her own singles match. She taps hole 1 with signal
  * (stored), then hole 2 on the course with none (kept on the phone, never "Sent"). While she walks on, the committee
- * settles the match at the club: Zz Bram's side concedes, or the result is disputed. She gets signal back and opens
- * her match again; the card takes up its kept copy and sends it.
+ * settles the match at the club: Zz Bram's side concedes, or the result is disputed.
  *
- *   concession   the concession stands, and hole 2 is not written
- *   dispute      the match is still disputed, and hole 2 is not written
- *   CONTROL      the same walk over a result the committee SIGNED OFF is refused in words ("signed off"), the row
- *                untouched: it proves the resend reaches the server, so the two tests above fail for the
- *                right reason and not because the resend never came. It passes on main.
+ *   CONTROL, open    nothing is settled; she opens her match again with signal, and the kept hole 2 is sent and lands.
+ *                    It proves the walk's resend runs, so the held results below are the fix and not a dead resend.
+ *   concession       she opens it again: the concession stands, hole 2 is not written, and the card says why
+ *   dispute          the same over a disputed result
+ *   signed off       the same over a result the committee signed off
+ *   page left open   she never closes the page: the signal returns, the card retries by itself, and the SERVER refuses
+ *                    it in words over the concession recorded meanwhile — the row untouched
  *
- * The two settled-at-club tests are `test.fail` on main: the fix (the sink refuses an unpressed resend over a match
- * settled at the club, `matchIsSettledAtClub`) comes from a separate builder, who removes the marks. An auto-confirmed
- * match (an effective status, never stored) is the same sink and is held by that builder's audit test: it needs a
- * finished card, and a phone cannot hold more holes than a finished card has.
+ * An auto-confirmed match (an effective status, never stored) is the same sink and is held by
+ * `a-tap-card-resends-nothing-over-a-settled-match.audit.test.ts`: it needs a finished card and a day's wait.
  *
  * The committee's act is written to the row (it is the other person's phone and is not under test); the player's
  * is pressed. Service workers are blocked. Its own club, tournament, two invented players and one match.
@@ -119,32 +125,44 @@ test.beforeEach(async () => {
   });
 });
 
+/** Ailsa's phone, signed in, with service workers blocked. */
+async function ailsaPhone(browser: import("@playwright/test").Browser, baseURL: string, project: object) {
+  const phone = await browser.newContext({ ...project, baseURL, serviceWorkers: "block" });
+  await phone.clearCookies();
+  await phone.addCookies([
+    { name: "ng_session", value: ailsaCookie, url: baseURL },
+    { name: "ng_active_event", value: sign(ids.event), url: baseURL },
+  ]);
+  return phone;
+}
+
+/** Hole 1 tapped with signal and stored; hole 2 tapped with none, kept on the phone and not at the club. */
+async function tapOneThenTwoOffline(phone: import("@playwright/test").BrowserContext, first: Page) {
+  await first.goto(matchUrl());
+  await expect(first.getByRole("group", { name: "Who won hole 1" })).toBeVisible({ timeout: 30_000 });
+  await tap(first, 1);
+  await expect.poll(firstTwo, { timeout: 20_000, message: "CONTROL: hole 1 was not stored with signal" }).toBe("A,");
+
+  await phone.setOffline(true);
+  await first.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await tap(first, 2);
+  await expect(statusLine(first)).toContainText("kept on this phone", { timeout: 20_000 });
+  expect(JSON.parse((await phoneCopy(first)) ?? "null")?.slice(0, 2), "the phone does not hold both taps").toEqual(["A", "A"]);
+  expect(await firstTwo(), "CONTROL: hole 2 reached the club with no signal").toBe("A,");
+}
+
 /**
- * Ailsa taps hole 1 with signal and hole 2 with none, then loses the tab; the club settles the match; she opens it
- * again with signal. Returns once the page has drawn the card and taken up its kept copy.
+ * Ailsa taps hole 1 with signal and hole 2 with none, then loses the tab; the club settles the match (or not); she
+ * opens it again with signal. Returns once the page has drawn the card and taken up its kept copy, with whether the
+ * card said the club's copy is settled.
  */
 async function walk(browser: import("@playwright/test").Browser, baseURL: string, project: object, settle: () => Promise<void>) {
-  const phone = await browser.newContext({ ...project, baseURL, serviceWorkers: "block" });
+  const phone = await ailsaPhone(browser, baseURL, project);
   const errors: string[] = [];
   try {
-    await phone.clearCookies();
-    await phone.addCookies([
-      { name: "ng_session", value: ailsaCookie, url: baseURL },
-      { name: "ng_active_event", value: sign(ids.event), url: baseURL },
-    ]);
     const first = await phone.newPage();
     watchPageErrors(first, errors, "Ailsa");
-    await first.goto(matchUrl());
-    await expect(first.getByRole("group", { name: "Who won hole 1" })).toBeVisible({ timeout: 30_000 });
-    await tap(first, 1);
-    await expect.poll(firstTwo, { timeout: 20_000, message: "CONTROL: hole 1 was not stored with signal" }).toBe("A,");
-
-    await phone.setOffline(true);
-    await first.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await tap(first, 2);
-    await expect(statusLine(first)).toContainText("kept on this phone", { timeout: 20_000 });
-    expect(JSON.parse((await phoneCopy(first)) ?? "null")?.slice(0, 2), "the phone does not hold both taps").toEqual(["A", "A"]);
-    expect(await firstTwo(), "CONTROL: hole 2 reached the club with no signal").toBe("A,");
+    await tapOneThenTwoOffline(phone, first);
     await first.close();
 
     await settle();
@@ -159,72 +177,83 @@ async function walk(browser: import("@playwright/test").Browser, baseURL: string
     await expect
       .poll(async () => (await firstTwo()) === "A,A" || (await said.count()) > 0, { timeout: 30_000, message: "the reopened card neither sent its kept hole nor said why not: this step did not run" })
       .toBe(true);
-    return errors;
+    const heldSaid = (await second.getByRole("status").filter({ hasText: RECOVERED_MATCH_SETTLED }).count()) > 0;
+    return { errors, heldSaid };
   } finally {
     await phone.close();
   }
 }
 
-test("a hole kept on the phone is not sent over a concession the club recorded meanwhile", async ({ browser, baseURL }, testInfo) => {
-  test.fail(true, "FINDING (QA gate 1554, TOP): saveMatchHoles refuses an unpressed resend only over a stored 'confirmed'; over a concession it writes, wipes the sign-off and clears the concession");
+test("CONTROL: with nothing settled at the club, the hole kept on the phone is sent when the card is opened again", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(150_000);
-  const errors = await walk(browser, baseURL!, testInfo.project.use, async () => {
+  const { errors, heldSaid } = await walk(browser, baseURL!, testInfo.project.use, async () => {});
+  await expect.poll(firstTwo, { timeout: 20_000, message: "the kept hole 2 never reached an open match" }).toBe("A,A");
+  expect((await row()).scoreStatus).toBe("pending");
+  expect(heldSaid, "an open match was called settled").toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("a hole kept on the phone is not sent over a concession the club recorded meanwhile", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(150_000);
+  const { errors, heldSaid } = await walk(browser, baseURL!, testInfo.project.use, async () => {
     await prisma.match.update({ where: { id: ids.match }, data: { forfeitedBy: ids.b } });
   });
   const after = await row();
   expect(after.forfeitedBy, "the concession was cleared with nobody pressing anything").toBe(ids.b);
   expect((JSON.parse(after.holes) as (string | null)[])[1], "the phone's kept hole 2 was written over a conceded match").toBeNull();
+  expect(heldSaid, "the card did not say the club's copy is settled").toBe(true);
   expect(errors).toEqual([]);
 });
 
 test("a hole kept on the phone is not sent over a result the committee disputed meanwhile", async ({ browser, baseURL }, testInfo) => {
-  test.fail(true, "FINDING (QA gate 1554, TOP): saveMatchHoles refuses an unpressed resend only over a stored 'confirmed'; over a disputed match it writes and sets it back to pending");
   test.setTimeout(150_000);
-  const errors = await walk(browser, baseURL!, testInfo.project.use, async () => {
+  const { errors, heldSaid } = await walk(browser, baseURL!, testInfo.project.use, async () => {
     await prisma.match.update({ where: { id: ids.match }, data: { scoreStatus: "disputed" } });
   });
   const after = await row();
   expect(after.scoreStatus, "the dispute was undone with nobody pressing anything").toBe("disputed");
   expect((JSON.parse(after.holes) as (string | null)[])[1], "the phone's kept hole 2 was written over a disputed match").toBeNull();
+  expect(heldSaid, "the card did not say the club's copy is settled").toBe(true);
   expect(errors).toEqual([]);
 });
 
-test("CONTROL: a hole kept on the phone is refused in words over a result the committee signed off, and the row stands", async ({ browser, baseURL }, testInfo) => {
+test("a hole kept on the phone is not sent over a result the committee signed off meanwhile, and the card says why", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(150_000);
-  const phone = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+  const { errors, heldSaid } = await walk(browser, baseURL!, testInfo.project.use, async () => {
+    await prisma.match.update({ where: { id: ids.match }, data: { scoreStatus: "confirmed", confirmedBy: "Zz Committee" } });
+  });
+  const after = await row();
+  expect(after.scoreStatus, "the resend undid the sign-off").toBe("confirmed");
+  expect(await firstTwo(), "the resend wrote hole 2 over a signed-off result").toBe("A,");
+  expect(heldSaid, "the card did not say the club's copy is settled").toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("a page left open retries by itself when the signal returns, and the club refuses it over a concession recorded meanwhile", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(150_000);
+  const phone = await ailsaPhone(browser, baseURL!, testInfo.project.use);
   const errors: string[] = [];
   try {
-    await phone.clearCookies();
-    await phone.addCookies([
-      { name: "ng_session", value: ailsaCookie, url: baseURL! },
-      { name: "ng_active_event", value: sign(ids.event), url: baseURL! },
-    ]);
-    const first = await phone.newPage();
-    watchPageErrors(first, errors, "Ailsa");
-    await first.goto(matchUrl());
-    await expect(first.getByRole("group", { name: "Who won hole 1" })).toBeVisible({ timeout: 30_000 });
-    await tap(first, 1);
-    await expect.poll(firstTwo, { timeout: 20_000, message: "CONTROL: hole 1 was not stored with signal" }).toBe("A,");
-    await phone.setOffline(true);
-    await first.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await tap(first, 2);
-    await expect(statusLine(first)).toContainText("kept on this phone", { timeout: 20_000 });
-    await first.close();
+    const page = await phone.newPage();
+    watchPageErrors(page, errors, "Ailsa");
+    await tapOneThenTwoOffline(phone, page);
 
-    await prisma.match.update({ where: { id: ids.match }, data: { scoreStatus: "confirmed", confirmedBy: "Zz Committee" } });
+    // The committee records Bram's concession at the club while Ailsa is still out of signal, the page open.
+    await prisma.match.update({ where: { id: ids.match }, data: { forfeitedBy: ids.b } });
 
+    // The signal returns. Nobody presses anything: the card sends its kept hole by itself, and the server says no.
     await phone.setOffline(false);
-    const second = await phone.newPage();
-    watchPageErrors(second, errors, "Ailsa");
-    await second.goto(matchUrl());
-    // Said where the player looks, which is also what proves the resend reached the server.
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(
-      second.getByRole("status").filter({ hasText: /signed off/ }),
-      "the kept copy was never sent again, so nothing proves the server refused it",
+      page.getByRole("status").filter({ hasText: KEPT_MATCH_SETTLED_REFUSAL }),
+      "the retry was not refused in words where the player looks (or was never sent)",
     ).toBeVisible({ timeout: 30_000 });
     const after = await row();
-    expect(after.scoreStatus, "the resend undid the sign-off").toBe("confirmed");
-    expect(await firstTwo(), "the resend wrote hole 2 over a signed-off result").toBe("A,");
+    expect(after.forfeitedBy, "the retry cleared the concession").toBe(ids.b);
+    expect(after.scoreStatus).toBe("pending");
+    expect(await firstTwo(), "the retry wrote hole 2 over a conceded match").toBe("A,");
+    // Still kept on the phone, for the committee to see: a refusal is not a loss.
+    expect(JSON.parse((await phoneCopy(page)) ?? "null")?.slice(0, 2), "the refused holes were dropped from the phone").toEqual(["A", "A"]);
     expect(errors).toEqual([]);
   } finally {
     await phone.close();
