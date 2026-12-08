@@ -197,6 +197,10 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/grouping.ts:groupAvgHandicap",
   "lib/domain/grouping.ts:groupCountFor",
   "lib/domain/handicap-policy.ts:handicapStanding",
+  // FB2/FB4 rule half (8 Dec 2026): the clubs' play-off line, written before its caller. The wiring PR on the
+  // services/league.ts chain (stacked on #1503) seeds the play-offs from it and removes these two lines.
+  "lib/domain/league-line.ts:clubLineOutcome",
+  "lib/domain/league-line.ts:playoffSeeds",
   "lib/domain/locale.ts:formatDayIn",
   "lib/domain/locale.ts:formatDayRangeIn",
   "lib/domain/locale.ts:formatMonthIn",
