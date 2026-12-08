@@ -4,9 +4,12 @@ import { approveRound, approveScorecard, reopenScorecard } from "@/app/actions/t
 import {
   reviewCards,
   approvalSummary,
+  approveRoundNote,
   needsAttention,
+  shownCard,
   EXCEPTION_LABEL,
   type CardForReview,
+  type ShownCard,
 } from "@/lib/domain/card-approval";
 import { RuleCite } from "./RuleCite";
 import { Icon } from "./Icon";
@@ -39,6 +42,16 @@ export function RoundApproval({
   const [note, setNote] = useState("");
   // A completed tournament refuses an approval or a reopen in the machine's words; said here, where the press was.
   const [refusal, setRefusal] = useState("");
+  /**
+   * The card each "Approve anyway" has SHOWN (FA4c): the one this page was drawn with, or — once a press was refused
+   * because the card changed — the card the refusal then said, in words. The server approves only that card.
+   */
+  const [saidSince, setSaidSince] = useState<Record<string, ShownCard>>({});
+  const shownFor = (id: string): ShownCard | undefined => {
+    if (saidSince[id]) return saidSince[id];
+    const card = cards.find((c) => c.id === id);
+    return card ? shownCard(card.strokes, card.status) : undefined;
+  };
 
   const review = useMemo(() => reviewCards(cards), [cards]);
   const summary = approvalSummary(review);
@@ -58,11 +71,7 @@ export function RoundApproval({
         setRefusal(r.error ?? "That could not be approved.");
         return;
       }
-      setNote(
-        r.exceptions.length
-          ? `Approved ${r.approved}. ${r.exceptions.length} still need attention.`
-          : `Approved ${r.approved}.`,
-      );
+      setNote(approveRoundNote({ approved: r.approved, attention: r.attention, changed: r.changed }));
     });
 
   return (
@@ -144,10 +153,13 @@ export function RoundApproval({
                     onClick={() =>
                       startTransition(async () => {
                         setRefusal("");
-                        const r = await approveScorecard(stageId, e.playerId);
+                        const r = await approveScorecard(stageId, e.playerId, shownFor(e.id));
                         if (!r.ok) {
                           setNote("");
                           setRefusal(r.error ?? "That could not be approved.");
+                          // The refusal has just said the card as it is now: that is the card the next press approves.
+                          const now = r.now;
+                          if (now) setSaidSince((prev) => ({ ...prev, [e.id]: now }));
                           return;
                         }
                         setNote(`Approved ${e.playerName}'s card individually.`);
