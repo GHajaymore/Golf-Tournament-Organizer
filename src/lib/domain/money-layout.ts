@@ -48,7 +48,9 @@
  *                             committee names the winner. A name is NEEDED but
  *                             not ENOUGH: until the round is closed (or the
  *                             tournament Completed) the name is only who is
- *                             leading. `contestMoneyIsFinal` says when it pays.
+ *                             leading. In a casual round, which has no Close,
+ *                             every card in is the close. `contestMoneyIsFinal`
+ *                             says when it pays.
  *
  * `gameNets` asks this of every game it settles, and `saveSideGame` offers no
  * kind that is not here, so a game added later has to say which it is.
@@ -94,6 +96,19 @@ export function paysWhen(kind: string): WhenItPays | null {
  *   a contest on ONE round       final once THAT round is closed
  *   a contest on the whole event final only at Completed (stageId ""), however
  *                                many rounds are closed
+ *   a CASUAL round               final once every card is in (Golf Product Lead,
+ *                                8 Dec 2026): no press at all
+ *
+ * THE CASUAL ROUND (`shape: "match"`). It has no Close control and no
+ * committee, so under the tournament's rule its contest would never be final
+ * and its money would never show. One round, two to eight players, no waves:
+ * once every card is in nobody is still on the course to beat the leader, and
+ * the host naming the winner is the result (a later rename is a correction,
+ * as a corrected card already moves low gross). So the moment the last hole
+ * is entered, or the winner is named after it, the amount shows. "Every card
+ * in" is the round's own reading, `roundMoneyFinality(...).final`, the one the
+ * casual round's other side games already wait for. A tournament never reads
+ * `everyCardIn`: its contests keep R13.
  *
  * Before final a screen says "Leading: <name>" and reports NO amount owed or
  * won. Every argument is required, so a caller cannot forget one.
@@ -107,9 +122,17 @@ export function contestMoneyIsFinal(input: {
   eventCompleted: boolean;
   /** Who the committee has named. */
   winnerIds: readonly string[];
+  /** A casual round (`isMatch(event.shape)`): no Close, no committee. */
+  casualRound: boolean;
+  /**
+   * Every card the contest's round is owed is in (`roundMoneyFinality(...).final`);
+   * for a contest across the whole event, every round's. Read for a casual round only.
+   */
+  everyCardIn: boolean;
 }): boolean {
   if (input.winnerIds.filter(Boolean).length === 0) return false;
   if (input.eventCompleted) return true;
+  if (input.casualRound) return input.everyCardIn;
   if (!input.stageId) return false;
   return input.roundClosed;
 }
