@@ -20,6 +20,7 @@ import {
   cutTieDecisionsOf,
   currentRoundCutOf,
   fieldEnteringRound,
+  type CutCandidate,
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
@@ -686,6 +687,13 @@ export interface EventState {
    * score, or the countback did not separate them.
    */
   countbackBetween: (aheadId: string, behindId: string) => string | null;
+  /**
+   * THE PLAYERS WHO STARTED, as a stroke cut counts them (FV5, 8 Dec 2026): a
+   * hole on a card of the first round these standings count, withdrawn or
+   * disqualified since included, a player an earlier cut left out excluded.
+   * Handed to `cutLineRows`, so a percentage cut is taken of them.
+   */
+  cutStarters: CutCandidate[];
   /**
    * Players withdrawn after they began, as WD rows — NOT part of the field,
    * so not in `strokeStandings`. Only the printed sheet adds them.
@@ -2401,6 +2409,32 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     }
   }
 
+  /**
+   * WHO STARTED, AS A STROKE CUT COUNTS THEM (FV5, the Golf Pro's ruling of
+   * 8 Dec 2026). A percentage cut is taken of the players who teed off in the
+   * competition's first round — the first round these standings count, so a cut
+   * after 36 holes is sized on who started round 1 — not of the cards that came
+   * back. A no-return started; so did a player withdrawn or disqualified after
+   * teeing off (`withdrawnPlayed` holds the ones with a hole on a card); a
+   * player with no hole on a first-round card never did. A player an earlier
+   * cut left out is no longer in this cut's field (`cutAfter`, and for a player
+   * who has since left the field, no card for a round a cut was made into).
+   */
+  const firstStrokeRound = strokeRounds[0];
+  const madeCutFields = playRounds
+    .filter((r, i) => i > 0 && strokeRoundIds.has(r.id) && cutMadeInto(r))
+    .map((r) => new Set(scorecards.filter((c) => c.stageId === r.id).map((c) => c.playerId)));
+  const teedOffFirst = new Set(
+    firstStrokeRound
+      ? [...scorecards, ...joinedMatchCards]
+          .filter((c) => c.stageId === firstStrokeRound.id && hasAnyHole(c.strokes))
+          .map((c) => c.playerId)
+      : [],
+  );
+  const cutStarters: CutCandidate[] = [...confirmed, ...withdrawnPlayed]
+    .filter((p) => teedOffFirst.has(p.id) && !cutAfter.has(p.id) && madeCutFields.every((f) => f.has(p.id)))
+    .map((p) => ({ id: p.id, groupId: p.groupId ?? null }));
+
   const standingOf = (p: (typeof confirmed)[number]): StrokeStanding => {
       const a = strokeAgg.get(p.id) ?? emptyAgg();
       const net = netOf(a);
@@ -2822,7 +2856,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
       const nextRound = cut.next;
       if (cut.kind === "card") {
         const outcome = strokeCutOutcome(
-          cutLineRows(strokeStandings, rankingBasis),
+          cutLineRows(strokeStandings, rankingBasis, cutStarters),
           cutRule,
           cutTieRuleOf(nextRound.cutTies),
           cutTieDecisionsOf(nextRound.cutTieDecisions),
@@ -3254,6 +3288,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     strokeStandingsOn,
     strokeRankingBasis: rankingBasis,
     countbackBetween,
+    cutStarters,
     withdrawnStandings,
     didNotStartStandings,
     strokeUnit,
