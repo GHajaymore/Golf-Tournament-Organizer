@@ -100,6 +100,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "With a round code? Scan your sign, or type the code.",
       "Tap your group, confirm it once, then pick your card.",
       "It saves as you go, even with no signal.",
+      "Your screen stays on while you enter scores.",
       "Buttons grey? The page is still loading. Wait a moment.",
       "[[Full card]] shows every hole at once.",
       "No buttons at all? Your club is keeping the cards.",

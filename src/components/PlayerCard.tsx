@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useSeenOnce } from "./useSeenOnce";
+import { useKeepAwake } from "@/lib/use-keep-awake";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
 import { ScorecardTable, type CardBrand } from "@/components/ScorecardTable";
 import { saveScorecard, certifyScorecard, disputeScorecard } from "@/app/actions/tournament";
@@ -189,6 +190,7 @@ export function PlayerCard({
    */
   signs?: boolean;
 }) {
+  useKeepAwake();
   const [strokes, setStrokes] = useState<(number | null)[]>(() =>
     Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null),
   );
