@@ -9,6 +9,7 @@ import { guideInClubWords, type GuideBlock } from "@/lib/guide-steps";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { guideIndex, headingAnchor } from "@/lib/guide-search";
 import { GuideSearch } from "@/components/GuideSearch";
+import { Glossary } from "@/components/Glossary";
 
 /**
  * THE STEP-BY-STEP GUIDE, under Help (Ajay, 2026-10-02: "add the guide to the
@@ -163,6 +164,7 @@ export default async function GuideStepsPage() {
           {steps.map((s) => (
             <a key={s.id} href={`#${s.id}`}>{s.part} · {s.title}</a>
           ))}
+          <a href="#glossary">Words · Glossary</a>
         </div>
       </nav>
 
@@ -182,6 +184,8 @@ export default async function GuideStepsPage() {
           {s.blocks.map((b, i) => <Block key={i} b={b} anchor={headingAnchor(s.id, i)} />)}
         </section>
       ))}
+
+      <Glossary words={words} />
     </div>
   );
 }
