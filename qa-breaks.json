@@ -1,0 +1,10 @@
+[
+  {
+    "what": "F2 status acts on the session's event again, not the event shown (stale Reopen not refused)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);",
+    "to": "  const gate0 = await adminEventOrRefusal(); const gate = \"refused\" in gate0 ? { error: gate0.refused } : gate0;",
+    "spec": "e2e/status-actions-refuse.spec.ts",
+    "grep": "Reopen from a stale tab"
+  }
+]
