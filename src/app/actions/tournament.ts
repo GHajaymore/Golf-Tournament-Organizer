@@ -96,6 +96,7 @@ import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRou
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { keptMatchSaveRefusal, pressedOnSettled, writerKind, KEPT_MATCH_SETTLED_REFUSAL, type KeptMatchSaveHow } from "@/lib/domain/kept-match-save";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
@@ -3517,6 +3518,7 @@ export async function saveMatchHoles(
   matchId: string,
   holes: HoleResult[],
   startedFrom?: HoleResult[][],
+  how?: KeptMatchSaveHow,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
@@ -3527,7 +3529,10 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, scoreStatus: true, stageId: true, stage: { select: { holes: true } } } });
+  const owner = await prisma.match.findFirst({
+    where: { id: matchId, eventId },
+    select: { holes: true, scoreStatus: true, scoredAt: true, forfeitedBy: true, stageId: true, stage: { select: { holes: true } } },
+  });
   if (!owner) throw new Error("Match not found.");
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
@@ -3555,7 +3560,8 @@ export async function saveMatchHoles(
    * somebody else's change, names no card the server holds and is refused
    * in words. Absent `startedFrom` (the tap card `MatchKeeper` every phone and
    * the cup's Score entry keep, a test, a page loaded before this shipped) is
-   * the old write — except over a signed-off result (below).
+   * the old write — except over a signed-off result, and over any match the
+   * club has settled unless it was pressed on a settled card (below).
    */
   let storedRaw: unknown = [];
   try {
@@ -3563,8 +3569,11 @@ export async function saveMatchHoles(
   } catch {
     storedRaw = [];
   }
-  const stored = cardRevision(cleanHoleResults(storedRaw, roundHoles) ?? []);
+  const storedHoles = cleanHoleResults(storedRaw, roundHoles) ?? [];
+  const stored = cardRevision(storedHoles);
   const sent = cardRevision(clean);
+  // Read once, at the boundary: only a tap card's own `{ pressedOnSettled: true }` (`kept-match-save.ts`).
+  const knowingly = pressedOnSettled(how);
   if (startedFrom !== undefined) {
     // Validated at the boundary: one to MAX_STARTING_CARDS cards, each of the round's length.
     const from = cleanStartingCards(startedFrom, roundHoles, MAX_STARTING_CARDS);
@@ -3591,6 +3600,31 @@ export async function saveMatchHoles(
     if (verdict === "refuse") throw new Error(SIGNED_OFF_MATCH_REFUSAL);
     if (verdict === "same") return { ok: true };
   }
+  /**
+   * NOR, SENT BY ITSELF, ANYTHING THE CLUB HAS SETTLED (QA gates on #1554 and 1575/1578, 8 Dec 2026, TOP). A tap card
+   * resends a kept card with nobody pressing anything — the player's (`MatchKeeper`, no starting card) and the staff
+   * card's retry (`ScoreEntryClient`, with one). Over a dispute, a concession, a result signed off by the clock or a
+   * card already decided, the write below put it back to pending, wiped the signatures and cleared the concession.
+   * Refused unless pressed on a settled card — and a player's press is refused over a dispute, a concession or a
+   * sign-off whatever it says (`keptMatchSaveRefusal`). Asked on both paths: a starting card is no pass.
+   */
+  const writer = writerKind(session.role);
+  const settled = keptMatchSaveRefusal(
+    { status: effectiveScoreStatus(owner, allowsAutoConfirm(settings)), forfeitedBy: owner.forfeitedBy, holes: storedHoles, holeCount: roundHoles },
+    { pressedOnSettled: knowingly },
+    writer,
+  );
+  if (settled) {
+    // The card the club already holds — a retry of a save that landed and whose answer was lost, the closing hole
+    // among them — is taken without a write: nothing changes, and nothing goes back through approval.
+    if (sent === stored) return { ok: true };
+    // The staff card reads a refusal it is RETURNED; the tap card's door turns a throw into one.
+    if (startedFrom !== undefined) return { ok: false, error: settled };
+    throw new Error(settled);
+  }
+  // Written only over what was judged: open (or, for a player, merely finished) — unless staff pressed it on a
+  // settled card, which writes as it always did.
+  const guarded = !(knowingly && writer === "staff");
   const complete = matchIsOver(clean);
   // Where the organizer wants finished cards only, a player can't dribble
   // holes onto the leaderboard as they play. Staff are never restricted this
@@ -3604,8 +3638,14 @@ export async function saveMatchHoles(
     // A conditional save writes over the card it compared, or over nothing:
     // a change landing between that read and this write is not overwritten.
     // One that names no starting card is not written over a sign-off that
-    // landed after its read.
-    where: { id: matchId, eventId, ...(startedFrom !== undefined ? { holes: owner.holes } : { scoreStatus: { not: "confirmed" } }) },
+    // landed after its read — and, `guarded`, neither path is written over a
+    // dispute or a concession that did (the match was open at the read).
+    where: {
+      id: matchId,
+      eventId,
+      ...(startedFrom !== undefined ? { holes: owner.holes } : guarded ? {} : { scoreStatus: { not: "confirmed" } }),
+      ...(guarded ? { scoreStatus: "pending", forfeitedBy: "" } : {}),
+    },
     data: {
       holes: JSON.stringify(clean),
       // A real result supersedes a forfeit. Without this, an organizer who
@@ -3626,7 +3666,7 @@ export async function saveMatchHoles(
     },
   });
   if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
-  if (written.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+  if (written.count === 0) throw new Error(guarded ? KEPT_MATCH_SETTLED_REFUSAL : SIGNED_OFF_MATCH_REFUSAL);
   await refresh();
   return { ok: true };
 }
@@ -3691,12 +3731,15 @@ export async function applyMatchResult(
 export async function keepMyMatchHoles(
   matchId: string,
   holes: HoleResult[],
+  how?: KeptMatchSaveHow,
 ): Promise<{ ok: boolean; error?: string; holes?: HoleResult[] }> {
   const { eventId, session } = await requireScoreEntry();
   try {
     // Inside the try: a closed round or a signed-off result is answered in words (B128).
     await assertOwnMatch(session, eventId, String(matchId));
-    await saveMatchHoles(String(matchId), holes);
+    // `how` is read at the boundary by `saveMatchHoles` (`pressedOnSettled`): over a match the club has settled,
+    // only a tap made on a card already settled when it was drawn is written (`kept-match-save.ts`).
+    await saveMatchHoles(String(matchId), holes, undefined, { pressedOnSettled: pressedOnSettled(how) });
     // READ BACK, for the honest card: the phone's "Sent" is what the row now holds.
     const row = await prisma.match.findFirst({ where: { id: String(matchId), eventId }, select: { holes: true } });
     let stored: unknown = [];

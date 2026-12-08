@@ -1731,8 +1731,9 @@ function PlayScreens(props: Props) {
       />
     ) : null;
   const matchCheck = props.endCheck ? <EndCheckPanel check={props.endCheck} /> : null;
-  const keptHoles = async (matchId: string, holes: Array<"A" | "B" | "H" | null>) => {
-    const res = await savePlayMatchHoles(matchId, holes, keeperOpts());
+  // `how`: pressed on a settled card or not (`kept-match-save.ts`) — the server holds anything else over a settled match.
+  const keptHoles = async (matchId: string, holes: Array<"A" | "B" | "H" | null>, how: { pressedOnSettled?: boolean }) => {
+    const res = await savePlayMatchHoles(matchId, holes, { ...keeperOpts(), pressedOnSettled: how.pressedOnSettled === true });
     heardKeeper(res);
     return res;
   };
@@ -1741,11 +1742,17 @@ function PlayScreens(props: Props) {
     heardKeeper(res);
     return res;
   };
-  const keptCard = async (matchId: string, strokes: (number | null)[]) => {
-    const res = await savePlayMatchCard(matchId, strokes, keeperOpts());
+  /**
+   * A MATCH-CARD SAVE NAMES THE CARD THE SCREEN READ. The keeper (`MatchStrokeKeeper`) holds it — the card as the
+   * server last said it held it, taken into its own screen after each accepted save — and hands it here as `read`,
+   * so a stale phone writes only the holes it changed and never over a newer hole (`writeWhatChanged`).
+   */
+  const keepMatchCard = async (matchId: string, strokes: (number | null)[], read: (number | null)[], extra?: { playerId?: string }) => {
+    const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
     heardKeeper(res);
     return res;
   };
+  const keptCard = (matchId: string, strokes: (number | null)[], read: (number | null)[]) => keepMatchCard(matchId, strokes, read);
 
   if (following && props.match) {
     return (
@@ -1817,10 +1824,8 @@ function PlayScreens(props: Props) {
               roundLabel={props.roundLabel}
               eventName={props.eventName}
               otherMatches={otherMatches}
-              save={async (matchId, strokes) => {
-                const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), playerId: b.id });
-                heardKeeper(res);
-                return res;
+              save={async (matchId, strokes, read) => {
+                return keepMatchCard(matchId, strokes, read, { playerId: b.id });
               }}
               next={next}
               footer={footer}

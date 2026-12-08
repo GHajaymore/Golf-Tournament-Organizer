@@ -126,6 +126,18 @@ describe("the sink holds the close and the sign-off", () => {
     expect(body).toMatch(/SIGNED_OFF_MATCH_REFUSAL/);
   });
 
+  it("mayWriteMatch refuses anything a person or the clock settled, on the EFFECTIVE status, by the one rule (Security Lead on #1578)", () => {
+    expect(body).toMatch(/effectiveScoreStatus\(row, allowsAutoConfirm\(cleanSettings\(\{ scoreApproval: row\.event\.scoreApproval \}\)\)\)/);
+    // A cup's concession survives every save by ruling (`keepsConcession`), so only there is it no reason to refuse.
+    expect(body).toMatch(/const undoneBySave = keepsConcession\(row\.stage\?\.type \?\? ""\) \? "" : row\.forfeitedBy;/);
+    expect(body).toMatch(/if \(settledByPersonOrClock\(status, undoneBySave\)\) return \{ ok: false, error: KEPT_MATCH_SETTLED_REFUSAL \}/);
+    // The one rule, asked of no holes: never a list of statuses of its own.
+    expect(readSource("src/lib/domain/kept-match-save.ts")).toMatch(
+      /export function settledByPersonOrClock\([^)]*\): boolean \{\s*return matchIsSettledAtClub\(status, forfeitedBy, \[\], 1\);/,
+    );
+    expect(body, "a second list of settled statuses").not.toMatch(/"disputed"|"auto-confirmed"/);
+  });
+
   it("assertRoundOpen and the sink share ONE sentence (no second copy)", () => {
     const write = readSource("src/lib/services/scorecard-write.ts");
     expect(write.match(/no more scores can be entered for it/g)?.length).toBe(1);

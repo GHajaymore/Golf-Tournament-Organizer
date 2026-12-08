@@ -1,7 +1,9 @@
 import type { Match } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
-import { loadEventState } from "@/lib/services/tournament";
+import { effectiveScoreStatus, loadEventState, settingsOf } from "@/lib/services/tournament";
+import { allowsAutoConfirm } from "@/lib/tournament-settings";
+import { matchIsSettledAtClub } from "@/lib/domain/pending-card";
 import { COURSE_REF, courseForMatch, cardForMatch } from "@/lib/services/course-resolution";
 import { distanceUnitFor } from "@/lib/services/round-card";
 import { firstHoleOf } from "@/lib/domain/hole-number";
@@ -38,6 +40,12 @@ export interface KeptMatch {
   side?: boolean;
   /** A net side match: each of the four players and their shots per hole (index 0 = the card's first hole), side A's first. */
   sideShots?: Array<{ name: string; perHole: number[]; playerId?: string }> | null;
+  /**
+   * The club's copy, as this card was drawn, is finished, conceded, signed off (by a person or the clock) or disputed
+   * (`matchIsSettledAtClub`). A copy the phone kept is then not sent by itself, and a tap is sent as pressed on a
+   * settled card (`kept-match-save.ts`). Absent: not known settled, and the server's refusal is the backstop.
+   */
+  settledAtClub?: boolean;
 }
 
 /** Everything the match card (`MatchKeeper`) is drawn from. */
@@ -212,6 +220,13 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       bHandicap: playerB?.handicap ?? 0,
       // Exactly as stored: A-relative, and A is the match's A side.
       holes,
+      // The effective status under the tournament's own approval setting, as Score entry reads it.
+      settledAtClub: matchIsSettledAtClub(
+        effectiveScoreStatus(match, allowsAutoConfirm(settingsOf(event))),
+        match.forfeitedBy,
+        Array.isArray(holes) ? holes : [],
+        holeCount,
+      ),
     },
     // The round's own hole count, sent explicitly rather than inferred from
     // the length of the card. A card can be absent, or a different length

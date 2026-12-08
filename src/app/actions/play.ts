@@ -22,9 +22,12 @@ import { playRefusedBecause, refuseScoreWriteIfCompleted } from "@/lib/services/
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
+import { keptMatchSaveRefusal, pressedOnSettled, KEPT_MATCH_SETTLED_REFUSAL } from "@/lib/domain/kept-match-save";
+import { cardRevision } from "@/lib/domain/pending-card";
 import { marginRefusal, marginToHoles } from "@/lib/domain";
 import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
+import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
@@ -97,6 +100,11 @@ export interface PlaySaveOptions {
    * since survives, and a hole both changed is refused with the newer value.
    */
   read?: (number | null)[];
+  /**
+   * The tapped match card only (`savePlayMatchHoles`): the person pressed this on a card already settled when it
+   * was drawn (`kept-match-save.ts`). Absent, a save is not written over a match the club has settled.
+   */
+  pressedOnSettled?: boolean;
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -341,9 +349,39 @@ export async function savePlayMatchHoles(
     return { ok: false, error: "Enter the full round, then submit it." };
   }
 
-  const written = await prisma.match.update({
-    where: { id: matchId },
-    select: { holes: true },
+  /**
+   * NOT SENT BY ITSELF OVER A MATCH THE CLUB HAS SETTLED (QA gate on #1554, 8 Dec 2026, TOP): the round code's tap
+   * card resends a kept card with nobody pressing anything, and this wrote it over a dispute, a concession, a result
+   * signed off by the clock or a card already decided. The rule `saveMatchHoles` asks (`keptMatchSaveRefusal`).
+   */
+  const roundHoles = holesPlayed(stage?.holes);
+  let storedRaw: unknown = [];
+  try {
+    storedRaw = JSON.parse(match.holes);
+  } catch {
+    storedRaw = [];
+  }
+  const knowingly = pressedOnSettled(opts);
+  const clubCard = cleanHoleResults(storedRaw, roundHoles) ?? [];
+  const settled = keptMatchSaveRefusal(
+    { status: effectiveScoreStatus(match, allowsAutoConfirm(settings)), forfeitedBy: match.forfeitedBy, holes: clubCard, holeCount: roundHoles },
+    { pressedOnSettled: knowingly },
+    // A round code is always a player's: a press does not undo a dispute, a concession or a sign-off either.
+    "player",
+  );
+  if (settled) {
+    // The card the club already holds — a retry of a save that landed and whose answer was lost — is taken
+    // without a write, as `saveMatchHoles` takes it (`unanchoredMatchSave`'s "same").
+    if (cardRevision(clubCard) === cardRevision(clean)) {
+      return { ok: true, holes: storedHoles(match.holes), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+    }
+    return { ok: false, error: settled };
+  }
+
+  // Conditional, so a dispute or a concession landing between the read above and this write is not undone either:
+  // a player writes only into a match that is open or merely finished, pressed or not.
+  const landed = await prisma.match.updateMany({
+    where: { id: matchId, scoreStatus: "pending", forfeitedBy: "" },
     data: {
       holes: JSON.stringify(clean),
       scoreStatus: "pending",
@@ -360,6 +398,8 @@ export async function savePlayMatchHoles(
       attestedBy: "[]",
     },
   });
+  if (landed.count === 0) return { ok: false, error: KEPT_MATCH_SETTLED_REFUSAL };
+  const written = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true } });
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
 
   // The standings just moved, so the crowd watching the public board should
@@ -791,21 +831,58 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
       // A side playing one ball keeps one card between them; otherwise each
       // partner keeps their own — the committee's shape for this round.
       const playerId = oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) ? "" : ballOf;
-      const row = await prisma.teamScorecard.upsert({
-        where: { stageId_matchId_teamId_playerId: { stageId: match.stageId, matchId: match.id, teamId, playerId } },
-        update: { strokes: JSON.stringify(clean) },
-        create: {
-          eventId: session.eventId,
-          stageId: match.stageId,
-          matchId: match.id,
-          teamId,
-          playerId,
-          strokes: JSON.stringify(clean),
-          pickedUp: "[]",
-        },
-        select: { strokes: true },
+      const key = { stageId_matchId_teamId_playerId: { stageId: match.stageId, matchId: match.id, teamId, playerId } };
+      const createData = (card: (number | null)[]) => ({
+        eventId: session.eventId,
+        stageId: match.stageId,
+        matchId: match.id,
+        teamId,
+        playerId,
+        strokes: JSON.stringify(card),
+        pickedUp: "[]",
       });
-      stored = storedCard(row.strokes, holeCount);
+      if (opts?.read === undefined) {
+        const row = await prisma.teamScorecard.upsert({
+          where: key,
+          update: { strokes: JSON.stringify(clean) },
+          create: createData(clean),
+          select: { strokes: true },
+        });
+        stored = storedCard(row.strokes, holeCount);
+      } else {
+        // The same rule as the singles card above: only the holes this phone changed since it read, and
+        // only where the stored hole is still the one it read (`writeWhatChanged`).
+        const read = cleanStrokes(opts.read, holeCount);
+        if (!read) return { ok: false, error: "The card you started from is not a scorecard. Reload the page and try again." };
+        const existing = await prisma.teamScorecard.findUnique({ where: key, select: { id: true, strokes: true } });
+        const base = existing ? storedCard(existing.strokes, holeCount) : new Array<number | null>(holeCount).fill(null);
+        const verdict = writeWhatChanged({ read, sent: clean, stored: base });
+        if (!verdict.ok) return { ok: false, error: cardConflictWords(verdict.conflicts, stage.nine === "back" ? 10 : 1), card: base };
+        let swapped = false;
+        if (existing) {
+          const won = await prisma.teamScorecard.updateMany({
+            where: { id: existing.id, strokes: existing.strokes },
+            data: { strokes: JSON.stringify(verdict.card) },
+          });
+          swapped = won.count > 0;
+        } else {
+          try {
+            await prisma.teamScorecard.create({ data: createData(verdict.card) });
+            swapped = true;
+          } catch (e) {
+            if ((e as { code?: string })?.code !== "P2002") throw e;
+          }
+        }
+        if (!swapped) {
+          const now = await prisma.teamScorecard.findUnique({ where: key, select: { strokes: true } });
+          return {
+            ok: false,
+            error: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
+            card: storedCard(now?.strokes ?? "[]", holeCount),
+          };
+        }
+        stored = verdict.card;
+      }
       if (isReturnedCard(clean)) await freezeRoundHandicaps(session.eventId, match.stageId);
       await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId });
     }

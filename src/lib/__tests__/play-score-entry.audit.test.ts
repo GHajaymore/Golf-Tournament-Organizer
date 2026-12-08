@@ -222,6 +222,10 @@ describe("the same code once the organizer lets players score", () => {
     // played. "Every hole filled" refused this card as half a round and never
     // stamped it scored — the console's path called the same card finished.
     await prisma.event.update({ where: { id: eventId }, data: { scoreEntryWindow: "after" } });
+    // A match nobody has scored, as the whole round arrives into it. The 3&2 the test above left is a DECIDED card,
+    // and a tap card's save that names no press on a settled card is no longer written over one
+    // (`a-tap-card-resends-nothing-over-a-settled-match.audit.test.ts`): that is a different question from this one.
+    await prisma.match.update({ where: { id: matchId }, data: { holes: EMPTY, scoredAt: null, scoreStatus: "pending" } });
     try {
       const closed = [...new Array(5).fill("A"), ...new Array(9).fill("H"), null, null, null, null] as Array<"A" | "B" | "H" | null>;
       expect(await savePlayMatchHoles(matchId, closed)).toEqual({ ok: true, holes: closed });

@@ -1,11 +1,13 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
+import { keepsConcession, lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { myPlayerIds } from "@/lib/services/me";
 import { keeperGate } from "@/lib/services/group-keeping";
 import type { Session } from "@/lib/auth";
 import { playerEntryRefusal } from "@/lib/domain/round-scoring";
-import { cleanSettings } from "@/lib/tournament-settings";
+import { allowsAutoConfirm, cleanSettings } from "@/lib/tournament-settings";
+import { effectiveScoreStatus } from "@/lib/services/tournament";
+import { KEPT_MATCH_SETTLED_REFUSAL, settledByPersonOrClock } from "@/lib/domain/kept-match-save";
 import { roundClosedRefusal } from "@/lib/services/scorecard-write";
 import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 
@@ -81,8 +83,25 @@ export async function mayWriteMatch(input: {
   const closed = await roundClosedRefusal(input.eventId, input.match.stageId);
   if (closed) return { ok: false, error: closed };
   // Read fresh: the caller's row may be older than a sign-off that has landed since.
-  const row = await prisma.match.findFirst({ where: { id: input.match.id, eventId: input.eventId }, select: { scoreStatus: true } });
+  const row = await prisma.match.findFirst({
+    where: { id: input.match.id, eventId: input.eventId },
+    select: { scoreStatus: true, scoredAt: true, forfeitedBy: true, event: { select: { scoreApproval: true } }, stage: { select: { type: true } } },
+  });
   if (row?.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  /**
+   * NOR ANYTHING ELSE A PERSON OR THE CLOCK SETTLED (Security Lead on #1578, 8 Dec 2026). A dispute, a concession or
+   * a result signed off by the clock is the committee's to resolve: a player's "Final result", stroke card or holes
+   * put it back to pending, the signatures wiped and the concession cleared, with one press. Refused here, once, for
+   * every player door; staff never come here, so the committee still resolves it on Score entry.
+   *
+   * A CUP's concession is the exception, by ruling (Ajay, 2026-10-06, `keepsConcession`): there the players go on
+   * saving their cards and no save undoes it, so it is no reason to refuse one (`a-team-cup-is-announced.audit`).
+   */
+  if (row) {
+    const status = effectiveScoreStatus(row, allowsAutoConfirm(cleanSettings({ scoreApproval: row.event.scoreApproval })));
+    const undoneBySave = keepsConcession(row.stage?.type ?? "") ? "" : row.forfeitedBy;
+    if (settledByPersonOrClock(status, undoneBySave)) return { ok: false, error: KEPT_MATCH_SETTLED_REFUSAL };
+  }
   return who;
 }
 

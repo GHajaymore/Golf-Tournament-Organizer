@@ -451,6 +451,13 @@ export function ScoreEntryClient({
    * outcome — not stored — and is never added.
    */
   const ackedHoles = useRef<Record<string, HoleResult[]>>(Object.fromEntries(matches.map((m) => [m.id, m.holes])));
+  /**
+   * WAS THE MATCH'S CARD IN THE QUEUE PRESSED ON A SETTLED CARD? (QA gate 1575/1578, 8 Dec 2026, TOP.) Each send says
+   * so and the server refuses anything else over a match the club has settled (`keptMatchSaveRefusal`): a retry of a tap
+   * made on a match in play is not written over a dispute or a concession recorded before it got through. Set at each
+   * tap from what the screen showed; false for a kept card taken back up, which nobody pressed.
+   */
+  const pressedOnSettled = useRef<Record<string, boolean>>({});
   const unknownHoles = useRef<Record<string, { seq: number; card: HoleResult[] }[]>>({});
   const saveSeq = useRef(0);
   const [statusById, setStatusById] = useState<Record<string, string>>(() =>
@@ -769,6 +776,8 @@ export function ScoreEntryClient({
         latestHoles.current[m.id] = card;
         setHolesById((prev) => ({ ...prev, [m.id]: card }));
         setStatusById((prev) => ({ ...prev, [m.id]: "pending" }));
+        // Nobody pressed this: taken back up from the phone.
+        pressedOnSettled.current[m.id] = false;
         handOver(key, card);
       } else if (fate === "conflict") {
         setRefusals((prev) => ({ ...prev, [key]: settledAtClub ? RECOVERED_MATCH_SETTLED : RECOVERED_MATCH_SUPERSEDED }));
@@ -1189,8 +1198,11 @@ export function ScoreEntryClient({
   };
 
   const setHole = (index: number, value: "A" | "B" | "H") => {
-    const next = [...(latestHoles.current[active.id] ?? holes)];
+    const before = latestHoles.current[active.id] ?? holes;
+    const next = [...before];
     next[index] = next[index] === value ? null : value;
+    // Pressed on a settled card: the match as this screen shows it is finished, conceded, signed off or disputed.
+    pressedOnSettled.current[active.id] = matchIsSettledAtClub(statusById[active.id] ?? active.status, active.forfeitedBy, before, before.length || 18);
     persist(active.id, next);
   };
 
@@ -1475,7 +1487,7 @@ export function ScoreEntryClient({
                 const card = value as HoleResult[];
                 const going = holesGoing(m.id, card);
                 try {
-                  const res = await saveMatchHoles(m.id, card, going.from);
+                  const res = await saveMatchHoles(m.id, card, going.from, { pressedOnSettled: pressedOnSettled.current[m.id] === true });
                   return holesAnswered(key, m.id, going.seq, card, res, queue);
                 } catch (err) {
                   return holesFailed(key, m.id, going.seq, card, err, queue);
