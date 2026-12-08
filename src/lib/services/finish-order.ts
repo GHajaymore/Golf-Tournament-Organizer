@@ -1,6 +1,6 @@
 import "server-only";
 import { bracketFinishOrderAll, bracketFinishOrderCombined } from "../domain/bracket";
-import { resolveMatch } from "../domain";
+import { thirdPlaceCard } from "../domain/knockout-ties";
 import type { loadEventState } from "./tournament";
 import type { FinishingPosition } from "../domain/honours";
 
@@ -19,31 +19,15 @@ type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
  * settled — the same rule the bracket applies to an unfinished final.
  */
 function thirdPlaceWinner(state: EventState): string | null {
-  const playoff = state.matches.find((m) => m.round === 0);
-  if (!playoff) return null;
-
-  // A concession settles it as surely as a card does, and leaves no holes.
-  if (playoff.forfeitedBy) {
-    if (playoff.forfeitedBy === playoff.playerAId) return playoff.playerBId;
-    if (playoff.forfeitedBy === playoff.playerBId) return playoff.playerAId;
-    return null;
-  }
-
-  let holes;
-  try {
-    holes = JSON.parse(playoff.holes);
-  } catch {
-    return null;
-  }
-  const result = resolveMatch(holes);
-  if (!result.complete) return null;
-  // "H" is a HALVED play-off, and it separates nobody — the two stay sharing
-  // third, which is where they started. Only A or B is a winner; treating
-  // anything-not-A as B would have handed third to the wrong player on a
-  // match that ended all square.
-  if (result.winner === "A") return playoff.playerAId;
-  if (result.winner === "B") return playoff.playerBId;
-  return null;
+  // ONE reader of the play-off: `thirdPlaceCard` is what the console reads too,
+  // so the honours board and the season table cannot disagree with the screen.
+  // It names a winner only for a DECIDED play-off (`storedMatchIsOver`: a
+  // concession counts, an empty or unreadable card does not); a halved one, a
+  // forfeit by nobody in the match and one not finished all have no winner, and
+  // the two semi-finalists keep sharing third.
+  const card = thirdPlaceCard(state.matches, () => "");
+  if (!card || card.state !== "decided") return null;
+  return card.winnerId || null;
 }
 
 /**
