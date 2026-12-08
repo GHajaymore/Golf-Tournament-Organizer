@@ -164,7 +164,15 @@ test("a member taps the figures on their own card, and a visitor taps the board'
       const line = card.locator("[data-working-line]");
       await expect(line).toContainText(`Hole ${two + 1}: You get 2 strokes here: your playing handicap is ${playingByRule} and this hole is stroke index ${SI[two]}`);
       await expect(line).toBeInViewport();
-      expect(await box.getAttribute("aria-describedby")).toBe(await line.getAttribute("id"));
+      // The box is described by the working line AND by what its dots say in
+      // words (a screen reader skips the aria-hidden dots): exactly those two,
+      // nothing that is not ours.
+      const lineId = await line.getAttribute("id");
+      const ids = ((await box.getAttribute("aria-describedby")) ?? "").split(/\s+/).filter(Boolean);
+      expect(ids, "the working line is among what describes the box").toContain(lineId);
+      const others = ids.filter((id) => id !== lineId);
+      expect(others, "one other description: the dots in words").toHaveLength(1);
+      await expect(card.locator(`[id="${others[0]}"]`)).toHaveText("receives 2 shots");
     });
 
     await test.step("a visitor on the public board taps a place the countback decided", async () => {

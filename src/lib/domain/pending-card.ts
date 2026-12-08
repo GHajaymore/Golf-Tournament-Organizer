@@ -236,9 +236,72 @@ export interface PendingState {
    * the holes waiting are in this tab's memory and nowhere else.
    */
   unkept?: boolean;
+  /** Whose words: a player's own card (the default) or staff keeping cards (`SYNC_WORDS`). */
+  voice?: SyncVoice;
 }
 
 export type SyncTone = "idle" | "working" | "queued" | "warn";
+
+/**
+ * WHO IS READING THE LINE: a player on their own card, or staff keeping cards at a desk or on a course.
+ *
+ * One table, two voices (`SYNC_WORDS`), never a second vocabulary: the states are the same and
+ * `syncStatus` is the one place that picks between them. A staff line says "these scores", says
+ * "Saved." where a player's says "Sent", and never says "show it to the committee" — the reader
+ * IS the committee. No staff line other than the settled one contains the word "Saved", so a card
+ * that is not on the server cannot read as if it were.
+ */
+export type SyncVoice = "player" | "staff";
+
+export interface SyncWords {
+  held: string;
+  refused: (why: string) => string;
+  /** Nothing waiting: the server has it. The ONLY line that may say it is saved or sent. */
+  settled: string;
+  unkept: string;
+  holding: string;
+  longWait: (unsent: number) => string;
+  offline: string;
+  nag: string;
+}
+
+export const SYNC_WORDS: Record<SyncVoice, SyncWords> = {
+  player: {
+    held: "This card also changed elsewhere — choose which to keep. Your holes are still on this phone.",
+    // Short sentences: this is read on a tee (`e2e/player-words.spec.ts`).
+    refused: (why) =>
+      why
+        ? `Not sent: ${/[.!?]$/.test(why) ? why : `${why}.`} Your holes are kept on this phone. Show this card to the committee.`
+        : "Not sent. This card wouldn't save. Your holes are kept on this phone. Show it to the committee before you sign.",
+    // "Sent", the hole's own word for the same fact (`HOLE_SYNC_WORDS`): the
+    // card line and the marks on the strip must not use two words for one state.
+    settled: HOLE_SYNC_WORDS.sent,
+    unkept: "This phone won’t keep your holes. Private browsing, or is it full? Leave this screen open until they say “Sent”.",
+    holding: "Saved on this phone. This tournament takes the whole card, so it goes in when you finish.",
+    longWait: (unsent) => {
+      const n = unsent > 0 ? `${unsent} hole${unsent === 1 ? " is" : "s are"}` : "Your holes are";
+      return `${n} only on this phone. Nothing has reached the club for a while. They send by themselves when there’s signal. Still “${HOLE_SYNC_WORDS.phone}” when you finish? Show this card to the committee.`;
+    },
+    offline: "No signal — your holes are saved on this phone and will send when it returns.",
+    nag: "Still trying to send your holes. They are kept on this phone.",
+  },
+  staff: {
+    held: "This card also changed elsewhere — choose which to keep. These scores are still on this phone.",
+    refused: (why) =>
+      why
+        ? `Not sent: ${/[.!?]$/.test(why) ? why : `${why}.`} These scores are kept on this phone. Put it right, then press Save scorecard again.`
+        : "Not sent. The club would not take this card. These scores are kept on this phone. Press Save scorecard again, or ask the person who runs the event.",
+    settled: "Saved.",
+    unkept: "This phone won’t keep these scores. Private browsing, or is it full? Leave this screen open until they are sent.",
+    holding: "Kept on this phone. This tournament takes the whole card, so it goes in when the card is whole.",
+    longWait: (unsent) => {
+      const n = unsent > 0 ? `${unsent} score${unsent === 1 ? " is" : "s are"}` : "These scores are";
+      return `${n} only on this phone. Nothing has reached the club for a while. They send by themselves when there’s signal. Keep this screen open.`;
+    },
+    offline: "No signal — these scores are kept on this phone and will send when it returns. Keep this screen open.",
+    nag: "Still trying to send these scores. They are kept on this phone. Keep this screen open.",
+  },
+};
 
 export interface SyncStatus {
   tone: SyncTone;
@@ -252,6 +315,7 @@ export interface SyncStatus {
 }
 
 export function syncStatus(s: PendingState): SyncStatus {
+  const words = SYNC_WORDS[s.voice ?? "player"];
   if (s.held) {
     /**
      * Checked FIRST, and it must never read as saved.
@@ -263,7 +327,7 @@ export function syncStatus(s: PendingState): SyncStatus {
      */
     return {
       tone: "warn",
-      label: "This card also changed elsewhere — choose which to keep. Your holes are still on this phone.",
+      label: words.held,
       safeToLeave: false,
     };
   }
@@ -276,18 +340,13 @@ export function syncStatus(s: PendingState): SyncStatus {
     const why = s.refusal?.trim() ?? "";
     return {
       tone: "warn",
-      // Short sentences: this is read on a tee (`e2e/player-words.spec.ts`).
-      label: why
-        ? `Not sent: ${/[.!?]$/.test(why) ? why : `${why}.`} Your holes are kept on this phone. Show this card to the committee.`
-        : "Not sent. This card wouldn't save. Your holes are kept on this phone. Show it to the committee before you sign.",
+      label: words.refused(why),
       safeToLeave: false,
     };
   }
 
   if (!s.queued) {
-    // "Sent", the hole's own word for the same fact (`HOLE_SYNC_WORDS`): the
-    // card line and the marks on the strip must not use two words for one state.
-    return { tone: "idle", label: HOLE_SYNC_WORDS.sent, safeToLeave: true };
+    return { tone: "idle", label: words.settled, safeToLeave: true };
   }
 
   if (s.unkept) {
@@ -295,7 +354,7 @@ export function syncStatus(s: PendingState): SyncStatus {
     // Here they are not: closing the tab would lose them.
     return {
       tone: "warn",
-      label: "This phone won’t keep your holes. Private browsing, or is it full? Leave this screen open until they say “Sent”.",
+      label: words.unkept,
       safeToLeave: false,
     };
   }
@@ -318,7 +377,7 @@ export function syncStatus(s: PendingState): SyncStatus {
      */
     return {
       tone: "queued",
-      label: "Saved on this phone. This tournament takes the whole card, so it goes in when you finish.",
+      label: words.holding,
       safeToLeave: true,
     };
   }
@@ -333,10 +392,9 @@ export function syncStatus(s: PendingState): SyncStatus {
      * Before the in-flight branch, so a slow send that is out at the moment
      * does not hide it behind "Saving…".
      */
-    const n = unsent > 0 ? `${unsent} hole${unsent === 1 ? " is" : "s are"}` : "Your holes are";
     return {
       tone: "warn",
-      label: `${n} only on this phone. Nothing has reached the club for a while. They send by themselves when there’s signal. Still “${HOLE_SYNC_WORDS.phone}” when you finish? Show this card to the committee.`,
+      label: words.longWait(unsent),
       safeToLeave: true,
     };
   }
@@ -356,7 +414,7 @@ export function syncStatus(s: PendingState): SyncStatus {
      */
     return {
       tone: "queued",
-      label: "No signal — your holes are saved on this phone and will send when it returns.",
+      label: words.offline,
       safeToLeave: true,
     };
   }
@@ -366,7 +424,7 @@ export function syncStatus(s: PendingState): SyncStatus {
     // the golf course, and saying so is better than a spinner forever.
     return {
       tone: "warn",
-      label: "Still trying to send your holes. They are kept on this phone.",
+      label: words.nag,
       safeToLeave: true,
     };
   }
@@ -656,5 +714,21 @@ export function pendingKey(stageId: string, playerId: string): string {
   // Both ids, because a player has a card per ROUND and a phone may hold
   // several. Keying on the player alone would make Saturday's card overwrite
   // Sunday's the moment both were unsent.
-  return `tourneyhq:pending-card:${stageId}:${playerId}`;
+  return `${pendingKeyPrefix(stageId)}${playerId}`;
+}
+
+/** The front of every key one round's cards are kept under — the only other place the key format is written. */
+export function pendingKeyPrefix(stageId: string): string {
+  return `tourneyhq:pending-card:${stageId}:`;
+}
+
+/**
+ * Whose cards in THIS round this phone is holding, from the keys in `localStorage`.
+ *
+ * For a screen that keeps many players' cards (the staff card) and must not mount a queue per
+ * player of a field of 144: only those with something kept get one.
+ */
+export function playersKeptOn(stageId: string, keys: readonly string[]): string[] {
+  const prefix = pendingKeyPrefix(stageId);
+  return keys.filter((k) => k.startsWith(prefix) && k.length > prefix.length).map((k) => k.slice(prefix.length));
 }

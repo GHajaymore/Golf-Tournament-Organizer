@@ -22,6 +22,8 @@ import {
   recoveredMatchCard,
   unanchoredMatchSave,
   pendingKey,
+  pendingKeyPrefix,
+  playersKeptOn,
   RETRY_EVERY_MS,
   shouldPoll,
   shouldRetry,
@@ -807,5 +809,80 @@ describe("the marks on every card come from the queue that sends it", () => {
     for (const file of ["HoleSync.tsx", "HoleByHoleCard.tsx", "HoleResultCard.tsx", "ScorecardTable.tsx", "PlayerCard.tsx", "PlayClient.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx", "GroupScoring.tsx"]) {
       expect(readSource("src", "components", file), file).not.toContain('"On your phone"');
     }
+  });
+});
+
+/**
+ * THE STAFF CARD'S VOICE (the staff card keeps scores on the phone, 8 Dec 2026).
+ *
+ * Staff keeping cards read the same states in other words: "these scores", never "show it to the
+ * committee" (they are the committee), and the settled line says "Saved." The one thing that must
+ * never differ is who may say it: only a card with nothing waiting reads as saved or sent.
+ */
+describe("the staff voice of syncStatus", () => {
+  const base: PendingState = { queued: true, sending: false, online: true, waitingMs: 0, refused: false, held: false, holding: false };
+  /** Every state a queue can be in, as the inputs that make it. */
+  const states: Array<[string, PendingState]> = [
+    ["held", { ...base, held: true }],
+    ["refused with words", { ...base, refused: true, refusal: "Hole 3: 99 is not a score" }],
+    ["refused without words", { ...base, refused: true }],
+    ["unkept", { ...base, unkept: true }],
+    ["holding", { ...base, holding: true }],
+    ["a long wait", { ...base, unsent: 4, waitingMs: NAG_AFTER_MS }],
+    ["sending", { ...base, sending: true }],
+    ["no signal", { ...base, online: false }],
+    ["still trying", { ...base, waitingMs: NAG_AFTER_MS }],
+    ["just typed", base],
+  ];
+
+  for (const [name, state] of states) {
+    it(`staff: ${name} never says Saved or Sent while the card is queued`, () => {
+      expect(syncStatus({ ...state, voice: "staff" }).label).not.toMatch(/\b(Saved|Sent)\b/);
+    });
+  }
+
+  it("staff: nothing waiting reads Saved., and only that state does", () => {
+    expect(syncStatus({ ...base, queued: false, voice: "staff" }).label).toBe("Saved.");
+    expect(syncStatus({ ...base, queued: false }).label).toBe(HOLE_SYNC_WORDS.sent);
+    for (const [, state] of states) expect(syncStatus({ ...state, voice: "staff" }).label).not.toBe("Saved.");
+  });
+
+  it("staff: no signal says the scores are kept on this phone and will send, with no word of Saved", () => {
+    const s = syncStatus({ ...base, online: false, voice: "staff" });
+    expect(s.label).toMatch(/kept on this phone/);
+    expect(s.label).toMatch(/will send when it returns/);
+    expect(s.label).not.toMatch(/Saved/);
+    expect(s.tone).toBe("queued");
+  });
+
+  it("staff: the words are theirs — no committee to show it to, and never 'your holes'", () => {
+    for (const [name, state] of states) {
+      const label = syncStatus({ ...state, voice: "staff" }).label;
+      expect(label, name).not.toMatch(/committee|[Yy]our holes/);
+    }
+  });
+
+  it("the player's words are untouched by the staff voice existing", () => {
+    expect(syncStatus({ ...base, online: false }).label).toBe("No signal — your holes are saved on this phone and will send when it returns.");
+    expect(syncStatus({ ...base, refused: true }).label).toBe("Not sent. This card wouldn't save. Your holes are kept on this phone. Show it to the committee before you sign.");
+  });
+});
+
+describe("whose cards this phone is holding for a round", () => {
+  it("reads the player's id off each key of THIS round, and nothing else", () => {
+    const keys = [
+      pendingKey("stage-a", "p1"),
+      pendingKey("stage-a", "p2"),
+      pendingKey("stage-b", "p3"),
+      "tourneyhq:something-else:stage-a:p4",
+      "tourneyhq:pending-card:stage-a:",
+    ];
+    expect(playersKeptOn("stage-a", keys)).toEqual(["p1", "p2"]);
+    expect(playersKeptOn("stage-c", keys)).toEqual([]);
+  });
+
+  it("is the key's own prefix, so the key format is written in one place", () => {
+    expect(pendingKey("s", "p").startsWith(pendingKeyPrefix("s"))).toBe(true);
+    expect(playersKeptOn("s", [pendingKey("s", "p-1_x")])).toEqual(["p-1_x"]);
   });
 });

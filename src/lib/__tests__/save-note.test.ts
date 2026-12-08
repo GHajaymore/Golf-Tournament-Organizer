@@ -152,10 +152,10 @@ describe("when approved cards are skipped", () => {
     );
   });
 
-  it("is what the entry screen says, with the count of cards it actually sent", () => {
-    expect(readSource("src/components/StrokePlayEntry.tsx")).toMatch(
-      /lockedSaveNote\(locked\.map\(named\), targets\.length - locked\.length, !!readOnlyBecause\)/,
-    );
+  it("is what the entry screen says, and never claims 'Saved' for cards still in their queue", () => {
+    // The other cards are KEPT ON THE PHONE and sent by their queues (8 Dec 2026): at the press none of them is saved yet, so
+    // the count of "others saved" is 0 and the note says only what is true of the locked ones. Each queue says its own card's state.
+    expect(readSource("src/components/StrokePlayEntry.tsx")).toMatch(/lockedSaveNote\(locked\.map\(nameOf\), 0, !!readOnlyBecause\)/);
   });
 
   it("on a COMPLETED tournament points at Reopen on the dashboard, not at the card's own reopen (WA-7)", () => {

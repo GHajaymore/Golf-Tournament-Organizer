@@ -57,7 +57,14 @@ export function LifecycleBar({
   shown,
   previewMode = null,
   launchHere,
+  eventId = "",
 }: {
+  /**
+   * THE TOURNAMENT THIS CARD SHOWS (F2). Complete and Reopen send it, and the server refuses the move in words unless
+   * it is still the session's tournament: a second tab that switched tournament no longer moves the one the cookie
+   * names from this stale card. Absent, every move is refused as out of date — closed, never the cookie's guess.
+   */
+  eventId?: string;
   /**
    * THE EVENT'S ONE NEXT JOB (S3): `eventNext(...)`'s phase and lock words and its job, so the press below is the SAME answer the
    * head, What's next and the track give (`one-answer-in-every-state.test.ts`). Absent (a test that hands none), the card reads
@@ -237,7 +244,7 @@ export function LifecycleBar({
     }
     startTransition(async () => {
       // The server asks too — it is the one that knows for certain.
-      answered(await setEventStatus(to));
+      answered(await setEventStatus(eventId, to));
     });
   };
 
@@ -515,7 +522,7 @@ export function LifecycleBar({
                     setConfirmingDelete(true);
                     return;
                   }
-                  startTransition(async () => answered(await setEventStatus("completed", false, true)));
+                  startTransition(async () => answered(await setEventStatus(eventId, "completed", false, true)));
                 }}
               >
                 Complete anyway
@@ -573,7 +580,7 @@ export function LifecycleBar({
                   startTransition(async () => {
                     // Completes it and starts its fifteen days, read-only; a
                     // refusal (a disputed card) comes back here.
-                    const res = await setEventStatus("completed", true, unplayedConfirmed);
+                    const res = await setEventStatus(eventId, "completed", true, unplayedConfirmed);
                     setConfirmingDelete(false);
                     answered(res);
                   })
@@ -613,7 +620,7 @@ export function LifecycleBar({
                 onClick={() => {
                   const to = confirmingStatus;
                   startTransition(async () => {
-                    const res = await setEventStatus(to);
+                    const res = await setEventStatus(eventId, to);
                     setConfirmingStatus(null);
                     answered(res);
                   });
