@@ -13,6 +13,7 @@ import { sharedBallRound } from "../domain/shared-ball";
 import { hasLeftTheField } from "../domain/left-the-field";
 import {
   meetingPoints,
+  finishedPairingPoints,
   meetingsIn,
   pairingFinished,
   type LeaguePointsSystem,
@@ -79,6 +80,17 @@ export interface LeaguePairing {
   holes: HoleResult[];
 }
 
+/**
+ * A pairing as a meeting shows it: whether it is finished (`pairingFinished`)
+ * and what it puts into the meeting (`finishedPairingPoints`; nothing until it
+ * is finished), side A first. The screen prints these, so its rows add up to
+ * the meeting's total and the table's columns move with them.
+ */
+export interface LeagueMeetingPairing extends LeaguePairing {
+  finished: boolean;
+  points: [number, number];
+}
+
 export interface LeagueMeeting {
   clubAId: string;
   clubBId: string;
@@ -86,7 +98,7 @@ export interface LeagueMeeting {
   clubBName: string;
   pointsA: number;
   pointsB: number;
-  pairings: LeaguePairing[];
+  pairings: LeagueMeetingPairing[];
   /**
    * How many pairings this meeting SHOULD have, from the league's own setting,
    * and whether it has them.
@@ -335,11 +347,19 @@ export async function leagueMeetings(
   // A closed round finishes a Nassau whose players walked in (Golf Pro, 8 Dec 2026).
   const roundClosed = stage.closedAt != null;
   return meetingsIn(pairings).map(([clubAId, clubBId]) => {
-    const own = pairings.filter(
-      (p) =>
-        (p.clubA === clubAId && p.clubB === clubBId) ||
-        (p.clubA === clubBId && p.clubB === clubAId),
-    );
+    const own = pairings
+      .filter(
+        (p) =>
+          (p.clubA === clubAId && p.clubB === clubBId) ||
+          (p.clubA === clubBId && p.clubB === clubAId),
+      )
+      .map((p) => ({
+        ...p,
+        // The ONE rule, asked once per pairing; the meeting, the table's holes and
+        // the screen's rows all read these two answers.
+        finished: pairingFinished(p.holes, system, p.forfeitedBy ?? null, roundClosed),
+        points: finishedPairingPoints(p.holes, system, p.forfeitedBy ?? null, roundClosed, matchBonus),
+      }));
     const scored = meetingPoints(own, system, roundClosed, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
@@ -361,8 +381,7 @@ export async function leagueMeetings(
       // the eighteen with its back nine still live is not finished until the
       // round is closed, so until then the meeting is not Played, has no
       // result and asks for no play-off hole.
-      complete:
-        own.length > 0 && own.every((p) => pairingFinished(p.holes, system, p.forfeitedBy ?? null, roundClosed)),
+      complete: own.length > 0 && own.every((p) => p.finished),
     };
   });
 }
@@ -618,12 +637,6 @@ export async function leagueTable(
    */
   const meetingsAWeek = Math.floor(clubs.length / 2);
   let unsettled = 0;
-  /** The weeks the organizer has closed: a Nassau walk-in there is finished (`pairingFinished`). */
-  const closedWeeks = new Set(
-    (
-      await prisma.stage.findMany({ where: { id: { in: season }, closedAt: { not: null } }, select: { id: true } })
-    ).map((s) => s.id),
-  );
 
   for (const stageId of season) {
     const week = await leagueMeetings(eventId, stageId, system, matchBonus);
@@ -660,9 +673,9 @@ export async function leagueTable(
        * never disagree about what happened on a hole.
        */
       for (const p of m.pairings) {
-        // Only a FINISHED pairing, as its points: every column moves together. A league
-        // pairing carries no forfeit yet (null); the forfeit-wiring item adds it here too.
-        if (!pairingFinished(p.holes, system, null, closedWeeks.has(stageId))) continue;
+        // Only a FINISHED pairing, as its points: every column moves together. The
+        // meeting's own answer (`leagueMeetings`), asked with the same forfeit and close.
+        if (!p.finished) continue;
         const aIsHome = p.clubA === m.clubAId;
         // Up to the closeout, as the points are: holes played on after a match was won
         // belong to nobody (Rule 3.2a(3)), and the countback must agree with the points.

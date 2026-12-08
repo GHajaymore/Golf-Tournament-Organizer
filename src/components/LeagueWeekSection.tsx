@@ -58,7 +58,7 @@ export async function LeagueWeekSection({ eventId, stageId }: { eventId: string;
 
       <div>
         <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>This week&rsquo;s meetings</div>
-        <LeagueMeetings meetings={meetings} system={system} matchBonus={matchBonus} />
+        <LeagueMeetings meetings={meetings} />
       </div>
 
       <div>

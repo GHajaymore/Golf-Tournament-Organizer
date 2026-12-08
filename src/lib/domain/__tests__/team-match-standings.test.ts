@@ -43,6 +43,7 @@ const pairing = (teamAId: string, teamBId: string, holes: HoleResult[]): TeamMat
   teamAId,
   teamBId,
   holes,
+  roundClosed: false,
 });
 
 describe("a round robin of team matches", () => {

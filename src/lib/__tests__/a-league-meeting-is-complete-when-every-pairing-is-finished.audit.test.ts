@@ -2,7 +2,11 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { leagueMeetings, leaguePlayoffs, leagueTable } from "@/lib/services/league";
+import { teamMatchBoard } from "@/lib/services/teams";
+import { LeagueMeetings } from "@/components/LeagueMeetings";
 
 /**
  * A LEAGUE MEETING IS COMPLETE ONLY WHEN EVERY PAIRING IS FINISHED
@@ -44,6 +48,8 @@ let eventId = "";
 let seasonStageId = "";
 let homeId = "";
 let awayId = "";
+/** The season week's two sides, home then away. */
+let weekSides: string[] = [];
 /** Every scorecard, with the side it belongs to, so a test can rewrite the cards. */
 const scorecards: { id: string; home: boolean }[] = [];
 
@@ -61,6 +67,11 @@ function gross(card: string, home: boolean): (number | null)[] {
   });
 }
 
+/** The stored match card (home is side A), as the score entry writes it: the pairs' table reads this. */
+function stored(card: string): ("A" | "B" | "H" | null)[] {
+  return [...card].map((c) => (c === "A" || c === "B" || c === "H" ? c : null));
+}
+
 async function setCards(card: string) {
   for (const s of scorecards) {
     await prisma.teamScorecard.update({
@@ -68,6 +79,7 @@ async function setCards(card: string) {
       data: { strokes: JSON.stringify(gross(card, s.home)) },
     });
   }
+  await prisma.match.updateMany({ where: { eventId }, data: { holes: JSON.stringify(stored(card)) } });
 }
 
 beforeAll(async () => {
@@ -82,6 +94,8 @@ beforeAll(async () => {
       format: "stroke",
       formationRule: "balanced",
       leaguePlayoffClubs: 2,
+      // What the pairs' table (`teamMatchBoard`) scores by; the league readers are told the system.
+      leaguePoints: "nassau",
       dates: "", course: "", city: "", address: "", regDeadline: "", capacity: 0,
       shareToken: randomBytes(12).toString("hex"),
       registrationToken: randomBytes(8).toString("hex"),
@@ -105,6 +119,7 @@ beforeAll(async () => {
     });
     if (w === 0) seasonStageId = stage.id;
     const sides: string[] = [];
+    if (w === 0) weekSides = sides;
     for (const [which, parent] of [["home", homeId], ["away", awayId]] as const) {
       const side = await prisma.team.create({
         data: { eventId, stageId: stage.id, name: `${TAG} w${w} ${which}`, seed: 1, clubGroupId: parent },
@@ -228,5 +243,58 @@ describe("a league meeting is complete only when every pairing is finished", () 
       unsettled: 0,
     });
     expect(await playoffs("match")).toEqual({ awaitingHole: [], champion: homeId });
+  });
+});
+
+/**
+ * THE SCREENS SAY WHAT THE TABLE SAYS (Principal Engineer's read, 8 Dec 2026). The same Nassau walk-in (LIVE card,
+ * back nine undecided), by hand: round CLOSED, front A 1 + overall A 1 + back nine halved = 2.5 - 0.5, Played 1;
+ * round OPEN, not finished: Played 0, nothing.
+ *   - the pairs' table (`teamMatchBoard`, the leaderboard's and the public board's) must read as the league table;
+ *   - the meeting card's row (`LeagueMeetings`) must read as the meeting total above it.
+ */
+describe("a closed Nassau walk-in reads the same on every screen", () => {
+  async function pairsTable() {
+    const rows = await teamMatchBoard(eventId, seasonStageId, "Four-Ball");
+    const row = (id: string) => {
+      const r = rows.find((x) => x.teamId === id);
+      if (!r) throw new Error(`no pairs' row for ${id}`);
+      return { played: r.played, wins: r.wins, points: r.points };
+    };
+    return { home: row(weekSides[0]), away: row(weekSides[1]) };
+  }
+  async function card() {
+    const meetings = await leagueMeetings(eventId, seasonStageId, "nassau");
+    return renderToStaticMarkup(createElement(LeagueMeetings, { meetings }));
+  }
+  const count = (html: string, text: string) => html.split(text).length - 1;
+
+  it("round closed: the pairs' table is Played 1, 2.5 - 0.5, as the league table", async () => {
+    await setCards(LIVE);
+    await prisma.stage.update({ where: { id: seasonStageId }, data: { closedAt: new Date("2026-12-03T20:00:00Z") } });
+    try {
+      expect(await pairsTable()).toEqual({
+        home: { played: 1, wins: 1, points: 2.5 },
+        away: { played: 1, wins: 0, points: 0.5 },
+      });
+      // The meeting card: the total and its one row both 2.50 - 0.50; never the live 2.00 - 0.00.
+      const html = await card();
+      expect(count(html, "2.50 – 0.50"), html).toBe(2);
+      expect(html).not.toContain("2.00 – 0.00");
+    } finally {
+      await prisma.stage.update({ where: { id: seasonStageId }, data: { closedAt: null } });
+    }
+  });
+
+  it("CONTROL round open: the pairs' table moves nothing, and the row is a dash under a 0.00 - 0.00 total", async () => {
+    await setCards(LIVE);
+    expect(await pairsTable()).toEqual({
+      home: { played: 0, wins: 0, points: 0 },
+      away: { played: 0, wins: 0, points: 0 },
+    });
+    const html = await card();
+    expect(count(html, "0.00 – 0.00"), html).toBe(1);
+    expect(html).not.toContain("2.00 – 0.00");
+    expect(html).toContain("Counts when the four-ball is finished");
   });
 });

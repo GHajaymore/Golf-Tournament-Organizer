@@ -25,9 +25,16 @@ const ALLOWED =
   /\b(?:countedHoles|matchIsOver|resolveMatch|pairingPoints|pairingFinished|finishedPairingPoints|forfeitThatCounts)\(\s*(?:p|pairing|pr)\.holes\b/g;
 const RAW = /\b(?:p|pairing|pr)\.holes\b/g;
 
+/**
+ * A SCREEN may draw the match line from a card, never a pairing's points: those come from the service
+ * (`leagueMeetings` hands each pairing its `finished` and `points`), so a row cannot disagree with the
+ * meeting's total above it (Principal Engineer's read, 8 Dec 2026: a row read 2.00 under a header of 2.50).
+ */
+const SCREEN_ALLOWED = /\b(?:countedHoles|matchIsOver|resolveMatch)\(\s*(?:p|pairing|pr)\.holes\b/g;
+
 /** The raw reads in some source: every `p.holes` that is not an argument of a rule function. */
-export function rawPairingHoleReads(src: string): string[] {
-  return (src.replace(ALLOWED, "") .match(RAW) ?? []);
+export function rawPairingHoleReads(src: string, screen = false): string[] {
+  return (src.replace(screen ? SCREEN_ALLOWED : ALLOWED, "") .match(RAW) ?? []);
 }
 
 function sources(dir: string, out: string[] = []): string[] {
@@ -50,18 +57,23 @@ describe("a league pairing's holes are read only through the closeout rule", () 
     expect(rawPairingHoleReads("matchIsOver(p.holes) && resolveMatch(p.holes)")).toEqual([]);
     expect(rawPairingHoleReads("pairingFinished(p.holes, system, by, closed) && finishedPairingPoints(p.holes, system, by, closed)")).toEqual([]);
     expect(rawPairingHoleReads("forfeitThatCounts(p.holes, system, by)")).toEqual([]);
+    // A screen: the match line is allowed, a pairing's points are not.
+    expect(rawPairingHoleReads("resolveMatch(p.holes) && matchIsOver(p.holes)", true)).toEqual([]);
+    expect(rawPairingHoleReads("const [a, b] = pairingPoints(p.holes, system, bonus);", true)).toEqual(["p.holes"]);
+    expect(rawPairingHoleReads("finishedPairingPoints(p.holes, system, null, closed)", true)).toEqual(["p.holes"]);
     expect(rawPairingHoleReads("unrelatedHelper(p.holes)")).toEqual(["p.holes"]);
   });
 
   it("no file that handles league pairings walks a raw card", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
-    const handlers = sources("src").filter((f) => /\bpairingPoints\b|\bPairingResult\b|\bleagueMeetings\b|\bTeamMatchPairing\b/.test(readSource(f)));
+    const handlers = sources("src").filter((f) => /\bpairingPoints\b|\bPairingResult\b|\bleagueMeetings\b|\bLeagueMeeting\b|\bTeamMatchPairing\b/.test(readSource(f)));
     // The sweep must have found the places it exists for.
     for (const must of ["src/lib/services/league.ts", "src/lib/domain/team-match-standings.ts", "src/components/LeagueMeetings.tsx"]) {
       expect(handlers, `${must} is not in the swept set`).toContain(must);
     }
     const found: string[] = [];
     for (const f of handlers) {
-      for (const read of rawPairingHoleReads(readSource(f))) found.push(`${f}: ${read}`);
+      const screen = f.startsWith("src/components/") || f.startsWith("src/app/");
+      for (const read of rawPairingHoleReads(readSource(f), screen)) found.push(`${f}: ${read}`);
     }
     expect(found, "a pairing's raw holes are read where the closeout is not applied").toEqual([]);
   });

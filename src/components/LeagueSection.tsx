@@ -203,11 +203,7 @@ export async function LeagueSection({
       <h3 style={{ fontSize: 15, margin: "28px 0 10px" }}>
         This week&rsquo;s meetings
       </h3>
-      <LeagueMeetings
-        meetings={meetings}
-        system={system}
-        matchBonus={matchBonus}
-      />
+      <LeagueMeetings meetings={meetings} />
 
       <h3 style={{ fontSize: 15, margin: "28px 0 10px" }}>
         {playoffs ? "Season table" : "League table"}

@@ -55,10 +55,10 @@ export interface TeamMatchPairing {
   /**
    * Whether the organizer has closed the round (`Stage.closedAt`), which
    * finishes a Nassau whose players walked in once the overall match was won.
-   * Absent is open. `teamMatchBoard` does not pass it yet: it is wired with
-   * `forfeitedBy` (the forfeit-wiring item, services/teams.ts).
+   * REQUIRED, so a caller cannot forget it: the pairs' table and the league
+   * table must agree on a closed walk-in ("two panels, one question").
    */
-  roundClosed?: boolean;
+  roundClosed: boolean;
 }
 
 export interface TeamMatchStanding {
@@ -116,10 +116,9 @@ export function teamMatchStandings(
     // so far, not a decided Nassau nine — so Points never stand beside
     // Played 0, and every column moves together at the finish.
     const forfeitedBy = p.forfeitedBy ?? null;
-    const roundClosed = p.roundClosed ?? false;
-    if (!pairingFinished(p.holes, system, forfeitedBy, roundClosed)) continue;
+    if (!pairingFinished(p.holes, system, forfeitedBy, p.roundClosed)) continue;
 
-    const [pa, pb] = finishedPairingPoints(p.holes, system, forfeitedBy, roundClosed, matchBonus);
+    const [pa, pb] = finishedPairingPoints(p.holes, system, forfeitedBy, p.roundClosed, matchBonus);
     a.points += pa;
     b.points += pb;
 
