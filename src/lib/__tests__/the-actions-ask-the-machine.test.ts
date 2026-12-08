@@ -57,7 +57,8 @@ describe("the actions ask the machine", () => {
     const src = readSource("src/app/actions/tournament.ts");
     expect(src).toMatch(/const refusal = told\.status\.refusals\.launch;\s*if \(refusal\) return \{ ok: false, error: refusal \};/);
     expect(src).toMatch(/const request = statusRequestOf\(told\.status, current\.status, status\);/);
-    expect(src).toMatch(/if \(request\.asks && !confirmUnplayed\) return \{ ok: false, needsUnplayedConfirm: true, error: request\.asks \};/);
+    // The answer must be exactly `true` (#1553 security review): a crafted "false" is truthy and is not a yes.
+    expect(src).toMatch(/if \(request\.asks && confirmUnplayed !== true\) return \{ ok: false, needsUnplayedConfirm: true, error: request\.asks \};/);
     const close = src.slice(src.indexOf("export async function setRoundClosed("));
     const cut = close.indexOf("await strokeCutRefusal(eventId, stage.id)");
     const check = close.indexOf("roundCloseCheck(facts)");
