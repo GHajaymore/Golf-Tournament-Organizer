@@ -12,6 +12,7 @@ import {
   FOLDOUT_MM,
   PAPER_MM,
   SHEET_SLOTS,
+  SPONSOR_FOOT,
   cardName,
   sideMembersLine,
   twoUp,
@@ -19,10 +20,12 @@ import {
   type SheetStatus,
 } from "@/lib/domain/print-kit";
 import type {
+  ContestSignPage,
   CupPage,
   KitCard,
   KitCode,
   KitPage,
+  LiveSignPage,
   PrintKit,
   ScorecardPage,
   SignPage,
@@ -63,11 +66,11 @@ export function PrintPages({ kit, chosen, paper }: { kit: PrintKit; chosen: Read
     if (d.unavailable) continue;
     const mine = d.pages.filter((p) => chosen.has(p.key));
     if (mine.length === 0) continue;
-    if (d.kind === "start") {
-      for (const p of mine as StartPage[]) {
+    if (d.kind === "start" || d.kind === "contest" || d.kind === "live") {
+      for (const p of mine) {
         sheets.push(
           <section key={p.key} className="pk-sheet pk-portrait" data-sheet="page" data-paper={paper}>
-            <StartingSheet p={p} kit={kit} status={status.get(p.key)} />
+            <FullPage p={p} kit={kit} status={status.get(p.key)} />
             <Calibration portrait />
           </section>,
         );
@@ -720,7 +723,7 @@ function StartingSheet({ p, kit, status }: { p: StartPage; kit: PrintKit; status
   const s = p.start;
   const card = kit.card!;
   return (
-    <div className="pk-startpage" role="group" data-doc="start" data-key={p.key} aria-label={p.label}>
+    <div className="pk-startpage" role="group" data-page="" data-doc="start" data-key={p.key} aria-label={p.label}>
       <header className="pk-starthead">
         <div className="pk-clubname" style={{ fontSize: "14pt" }}>
           {card.clubName || kit.club.name}
@@ -762,6 +765,93 @@ function StartingSheet({ p, kit, status }: { p: StartPage; kit: PrintKit; status
           ))}
         </tbody>
       </table>
+      <div className="pk-startfoot">
+        {s.sponsors && s.sponsors.length > 0 && (
+          <p className="pk-sponsors">
+            {SPONSOR_FOOT}
+            {s.sponsors.join(" · ")}
+          </p>
+        )}
+        <Foot status={status} groupsAsOf={kit.groupsAsOf} host={kit.host} />
+      </div>
+    </div>
+  );
+}
+
+/* ── Sponsor signs: a full portrait page each, office size only ─────────── */
+
+/** A page of its own: the starting sheet, a contest's hole sign, the live-scores sign. */
+function FullPage({ p, kit, status }: { p: KitPage; kit: PrintKit; status?: SheetStatus }) {
+  switch (p.doc) {
+    case "start":
+      return <StartingSheet p={p} kit={kit} status={status} />;
+    case "contest":
+      return <ContestSign p={p} kit={kit} status={status} />;
+    case "live":
+      return <LiveSign p={p} kit={kit} status={status} />;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The sponsor's name, in mm of type, stepped by length and never below 15 mm: 12 characters or fewer
+ * at 36 mm, 24 or fewer at 22 mm, the rest (a name is at most 60) at 15 mm, wrapping.
+ */
+const sponsorMm = (name: string) => (name.length <= 12 ? 36 : name.length <= 24 ? 22 : 15);
+
+/**
+ * THE CONTEST'S HOLE SIGN (8 Dec 2026): the contest in the board's own words, the hole in type that is
+ * read from the tee, its par, and the sponsor as text. No prize, no rule, no yardage (yardage is per tee).
+ */
+function ContestSign({ p, kit, status }: { p: ContestSignPage; kit: PrintKit; status?: SheetStatus }) {
+  const s = p.contest;
+  const card = kit.card!;
+  return (
+    <div className="pk-signpage" role="group" data-page="" data-doc="contest" data-key={p.key} aria-label={p.label}>
+      <Head kit={kit} card={card} start="" sub={subOf(card)} />
+      <div className="pk-bigbody">
+        <div className="pk-bigtitle">{s.title}</div>
+        {s.hole > 0 && (
+          <div className="pk-bighole">
+            <span className="pk-biglabel">Hole</span>
+            <span className="pk-bignum" data-hole="">
+              {s.hole}
+            </span>
+          </div>
+        )}
+        {s.par !== null && <div className="pk-bigpar">Par {s.par}</div>}
+        {s.sponsor && (
+          <div className="pk-bigsponsor">
+            <span className="pk-biglabel">Sponsored by</span>
+            <span className="pk-bigname" data-sponsor="" style={{ fontSize: `${sponsorMm(s.sponsor)}mm` }}>
+              {s.sponsor}
+            </span>
+          </div>
+        )}
+      </div>
+      <div className="pk-startfoot">
+        <Foot status={status} groupsAsOf={kit.groupsAsOf} host={kit.host} />
+      </div>
+    </div>
+  );
+}
+
+/** THE LIVE-RESULTS SIGN: a large QR to the public leaderboard, for the clubhouse, the bar and the halfway house. */
+function LiveSign({ p, kit, status }: { p: LiveSignPage; kit: PrintKit; status?: SheetStatus }) {
+  const s = p.live;
+  const card = kit.card!;
+  return (
+    <div className="pk-signpage" role="group" data-page="" data-doc="live" data-key={p.key} aria-label={`Live scores sign for ${s.eventName}`}>
+      <Head kit={kit} card={card} start="" sub={card.dates} />
+      <div className="pk-bigbody">
+        <div className="pk-bigtitle pk-biglive">Live scores</div>
+        <Qr code={s.code} mm={110} />
+        <div className="pk-bigscan">Scan to follow the scores</div>
+        <div className="pk-bigaddr" data-code="">
+          {s.address}
+        </div>
+      </div>
       <div className="pk-startfoot">
         <Foot status={status} groupsAsOf={kit.groupsAsOf} host={kit.host} />
       </div>
@@ -927,6 +1017,22 @@ const PAPER_RULES = `
 .pk-list .pk-figure.pk-tbc { font-size: 10pt; font-weight: 400; }
 .pk-first td { border-top-width: 1.25pt; }
 .pk-startfoot { margin-top: auto; padding-top: 2mm; flex: none; }
+.pk-sponsors { margin: 0 0 1.5mm; font-size: 10pt; line-height: ${LINE}; overflow-wrap: anywhere; }
+/* The sponsor signs (8 Dec 2026): a full portrait page each, office size only, black on white. Nothing within 8 mm
+   of a side or 10 mm of the top; the 50 mm line sits below. Type floors: the hole 300 pt, the sponsor 15 mm and up,
+   the QR 110 mm. The fits spec measures every one. */
+.pk-signpage { position: absolute; inset: 10mm 8mm 13mm; display: flex; flex-direction: column; overflow: hidden; line-height: ${LINE}; }
+.pk-bigbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; text-align: center; padding: 2mm 0; }
+.pk-bigtitle { font-size: 32pt; font-weight: 700; line-height: ${LINE}; overflow-wrap: anywhere; max-width: 100%; }
+.pk-biglive { font-size: 96pt; line-height: 1.2; }
+.pk-bighole { display: flex; flex-direction: column; align-items: center; }
+.pk-biglabel { display: block; font-size: 22pt; line-height: ${LINE}; }
+.pk-bignum { display: block; font-size: 300pt; font-weight: 700; line-height: 1; }
+.pk-bigpar { font-size: 40pt; font-weight: 700; line-height: ${LINE}; }
+.pk-bigsponsor { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+.pk-bigname { display: block; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; max-width: 100%; }
+.pk-bigscan { font-size: 40pt; font-weight: 700; line-height: ${LINE}; }
+.pk-bigaddr { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 16pt; font-weight: 700; line-height: ${LINE}; overflow-wrap: anywhere; max-width: 100%; }
 /*
  * ON PAPER, ONLY THE SHEETS — and in the normal flow, not lifted out of it with
  * a position: a sheet's own size and orientation (\`page: pk-landscape\`) and its

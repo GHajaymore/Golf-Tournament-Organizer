@@ -5,6 +5,10 @@ export interface ContestBoardLine {
   id: string;
   /** "Closest to the pin · 7th". */
   title: string;
+  /** closest-pin, long-drive or straightest-drive: the kinds `shownOnBoard` lets through. */
+  kind: string;
+  /** The hole it is played on; 0 for none. */
+  hole: number;
   /** Who won it, by name; empty until the committee names somebody. */
   winners: string[];
   sponsorName: string;
@@ -42,6 +46,8 @@ export async function contestBoard(
     lines: contests.map((c) => ({
       id: c.id,
       title: contestTitle(c),
+      kind: c.kind,
+      hole: c.hole,
       winners: c.entrants.map((e) => names.get(e.playerId)).filter((n): n is string => !!n),
       sponsorName: c.sponsorName,
       sponsorUrl: c.sponsorUrl,

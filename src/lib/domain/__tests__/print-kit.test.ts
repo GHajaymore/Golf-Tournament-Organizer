@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
+  DOC_ORDER,
+  contestSignOf,
   defaultPaper,
+  docTitle,
   docsFrom,
   fingerprintOf,
   goneSheets,
@@ -8,7 +11,11 @@ import {
   paperRefusals,
   parsePrintLog,
   sheetStatuses,
+  sheetsFor,
   staleSentence,
+  startRowsFor,
+  startRowsPerPage,
+  startSponsors,
   strokesByNine,
   withPrinted,
   type KitSheet,
@@ -156,5 +163,108 @@ describe("what paper never carries", () => {
     expect(paperRefusals(["380", "510", "165", "420"])).toEqual([]);
     // CONTROL: the same figures run together are.
     expect(paperRefusals(["380 510 165 420"]).length).toBe(1);
+  });
+});
+
+/* ── The sponsor signs (8 Dec 2026) ─────────────────────────────────────── */
+
+describe("the contest and live-scores signs are documents of the kit", () => {
+  it("keeps them in the hub's order, after the starting sheet, and lets the address tick them", () => {
+    expect(DOC_ORDER.slice(-3)).toEqual(["start", "contest", "live"]);
+    expect(docsFrom("live,contest,start,bogus")).toEqual(["start", "contest", "live"]);
+  });
+  it("names them for the hub", () => {
+    expect(docTitle("contest", { cart: "cart" })).toBe("Contest signs");
+    expect(docTitle("live", { cart: "buggy" })).toBe("Live scores sign");
+  });
+  it("counts each full page as one sheet of paper", () => {
+    expect(
+      sheetsFor([
+        { doc: "contest", format: "page" },
+        { doc: "contest", format: "page" },
+        { doc: "contest", format: "page" },
+        { doc: "live", format: "page" },
+        { doc: "start", format: "page" },
+      ]),
+    ).toBe(5);
+  });
+});
+
+describe("a contest's hole sign", () => {
+  const line = (hole: number, sponsorName = "") => ({ title: "Closest to the pin", hole, sponsorName });
+  // Holes 10-18 stored at positions 0-8: pars worked by hand, hole 10 = 4, 11 = 5, 12 = 3, 13 = 4 …
+  const back = { pars: [4, 5, 3, 4, 4, 4, 3, 4, 5], holes: 9, firstHole: 10 };
+  const front = { pars: [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4], holes: 9, firstHole: 1 };
+
+  it("reads the par at the position whose hole number is the contest's hole", () => {
+    expect(contestSignOf(line(12), back)).toMatchObject({ hole: 12, par: 3 });
+    expect(contestSignOf(line(10), back)).toMatchObject({ hole: 10, par: 4 });
+    expect(contestSignOf(line(18), back)).toMatchObject({ hole: 18, par: 5 });
+    expect(contestSignOf(line(7), front)).toMatchObject({ hole: 7, par: 3 });
+  });
+  it("gives no sign for a hole this round does not play", () => {
+    expect(contestSignOf(line(7), back), "a front-nine hole on a back-nine round").toBeNull();
+    expect(contestSignOf(line(10), front), "a back-nine hole on a front-nine round").toBeNull();
+    expect(contestSignOf(line(19), { ...front, holes: 18 })).toBeNull();
+  });
+  it("on eighteen holes any hole is on the round", () => {
+    const all = { pars: front.pars, holes: 18, firstHole: 1 };
+    expect(contestSignOf(line(10), all)).toMatchObject({ hole: 10, par: 4 });
+    expect(contestSignOf(line(14), all)).toMatchObject({ hole: 14, par: 5 });
+  });
+  it("hole 0 is a contest with no one hole: a sign with no hole line and no par", () => {
+    expect(contestSignOf(line(0), back)).toEqual({ title: "Closest to the pin", hole: 0, par: null, sponsor: "" });
+  });
+  it("carries the sponsor's name as text, trimmed, and nothing else the paper must not hold", () => {
+    const sign = contestSignOf(line(12, "  Marlowe Motors "), back)!;
+    expect(sign.sponsor).toBe("Marlowe Motors");
+    expect(Object.keys(sign).sort(), "no prize, no rule, no yardage").toEqual(["hole", "par", "sponsor", "title"]);
+  });
+  it("leaves the par out when the card has none for that position", () => {
+    expect(contestSignOf(line(12), { pars: [4, 5], holes: 9, firstHole: 10 })).toMatchObject({ hole: 12, par: null });
+  });
+});
+
+describe("the sponsors on the starting sheet", () => {
+  it("are left OUT when there are none, so every starting sheet already printed stays current", () => {
+    expect(startSponsors([])).toBeUndefined();
+    expect(startSponsors(["", "  "])).toBeUndefined();
+    const today = { part: 1, parts: 1, rows: [{ group: "Group 1", name: "Ann Avon" }] };
+    const sponsors = startSponsors([]);
+    // The page object as the service builds it: the key is spread in only when there is something to say.
+    const built = { ...today, ...(sponsors ? { sponsors } : {}) };
+    expect(fingerprintOf(built)).toBe(fingerprintOf(today));
+    // The trap this avoids: an empty list is a different object, and would mark every sheet stale at every club.
+    expect(fingerprintOf({ ...today, sponsors: [] })).not.toBe(fingerprintOf(today));
+  });
+  it("name each sponsor once, in order, and a changed sponsor changes the sheet", () => {
+    const names = startSponsors([" Marlowe  Motors ", "Heron Dental"])!;
+    expect(names).toEqual(["Marlowe Motors", "Heron Dental"]);
+    const base = { part: 1, parts: 1, rows: [], sponsors: names };
+    expect(fingerprintOf({ ...base, sponsors: ["Marlowe Motors", "Heron Dental Care"] })).not.toBe(fingerprintOf(base));
+  });
+  it("take the room of the rows they need: none with no sponsors, fewer rows for one short name, fewer again for six long ones", () => {
+    expect(startRowsPerPage("letter", undefined)).toBe(26);
+    expect(startRowsPerPage("letter", [])).toBe(26);
+    // One short name: 27 + 14 characters is one 10 pt line. Room 208 − (5.3 + 1.5) = 201.2 mm, at 7.73 mm a row: 26.
+    expect(startRowsPerPage("letter", ["Marlowe Motors"])).toBe(26);
+    // Six names of 60 characters: 27 + 360 + 5 × 3 = 402 characters, four lines. Room 208 − (21.2 + 1.5) = 185.3 mm: 23 rows.
+    const six = Array.from({ length: 6 }, (_, i) => `${i}`.repeat(60));
+    expect(startRowsPerPage("letter", six)).toBe(23);
+    // A4 is taller: 225.6 mm, 29 rows; six long names leave 202.9 mm, 26. It never exceeds the page's own number.
+    expect(startRowsPerPage("a4", undefined)).toBe(29);
+    expect(startRowsPerPage("a4", six)).toBe(26);
+    expect(startRowsPerPage("a4", ["Marlowe Motors"])).toBe(28);
+  });
+  it("the page holds what its CSS gives it: 26 rows on US Letter, 29 on A4, never the 30 of the 1.3 line", () => {
+    expect(startRowsFor("letter")).toBe(26);
+    expect(startRowsFor("a4")).toBe(29);
+  });
+});
+
+describe("what a sponsor sign may carry", () => {
+  it("a sponsor's name passes through the paper sweep: a phone number typed into one is caught", () => {
+    expect(paperRefusals(["Marlowe Motors"])).toEqual([]);
+    expect(paperRefusals(["Marlowe Motors +44 7700 900123"]).length).toBe(1);
   });
 });

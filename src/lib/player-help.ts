@@ -298,6 +298,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Your club may send one link: the event page.",
       "It has the entry link, the board and the report.",
       "The TV in the clubhouse shows the same board.",
+      "A Live scores sign at the club opens this board too.",
     ],
   },
   {
