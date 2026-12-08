@@ -971,6 +971,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           gates inside the component already say. */}
       {isStaff && told && status && (
         <LifecycleBar
+          // The tournament this card shows: Complete and Reopen send it, so a stale tab moves nothing else (F2).
+          eventId={event.id}
           status={statusCardOf(told.facts, status)}
           next={next ? viewOf(next) : null}
           openJob={openJob}

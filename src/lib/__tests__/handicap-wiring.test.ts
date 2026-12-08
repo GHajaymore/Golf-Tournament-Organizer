@@ -66,18 +66,35 @@ describe("nine-hole rounds don't halve twice", () => {
 describe("tee validation guards the whole field's strokes", () => {
   const src = read("src/app/actions/courses.ts");
 
-  it("bounds the slope to the published range", () => {
-    expect(src).toMatch(/MIN_SLOPE.*MAX_SLOPE|slopeRating < MIN_SLOPE/);
+  // Since S5's wiring (8 Dec 2026) the tee actions keep no validator of their own: every door asks the
+  // one tee rule, `teeCheck` (src/lib/domain/venue.ts), so the guarantees are asked of IT, by behaviour,
+  // and the action is held to calling it. Against real rows: `one-tee-rule-at-every-door.audit.test.ts`.
+  it("asks the one tee rule, and keeps no private range", () => {
+    expect(src).toMatch(/teeCheck\(/);
+    expect(src).not.toMatch(/function teeProblem\(/);
   });
 
-  it("refuses a course rating with no slope", () => {
+  it("bounds the slope to the published range", async () => {
+    const { teeCheck } = await import("../domain/venue");
+    const at = (slopeRating: number) => teeCheck({ name: "Blue", courseRating: 70, slopeRating, par: 72 }).refusals;
+    expect(at(54)).toHaveLength(1);
+    expect(at(55)).toEqual([]);
+    expect(at(155)).toEqual([]);
+    expect(at(156)).toHaveLength(1);
+  });
+
+  it("refuses a course rating with no slope", async () => {
     // The rating term alone is small and misleading; the slope term is the one
     // that actually scales for difficulty.
-    expect(src).toMatch(/Course Rating without a Slope Rating/);
+    const { teeCheck } = await import("../domain/venue");
+    expect(teeCheck({ name: "Blue", courseRating: 70, slopeRating: 0, par: 72 }).refusals).toEqual([
+      "A Course Rating without a Slope Rating can't be used. Enter both, or neither.",
+    ]);
   });
 
-  it("treats zero as unrated rather than as a slope of zero", () => {
-    expect(src).toMatch(/input\.slopeRating !== 0/);
+  it("treats zero as unrated rather than as a slope of zero", async () => {
+    const { teeCheck } = await import("../domain/venue");
+    expect(teeCheck({ name: "Blue", courseRating: 0, slopeRating: 0, par: 72 }).refusals).toEqual([]);
     expect(courseHandicap(14.2, { slopeRating: 0 })).toBe(14);
   });
 

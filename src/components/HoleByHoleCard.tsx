@@ -7,7 +7,7 @@ import { useSeenOnce } from "./useSeenOnce";
 import { usePageIsLive } from "./usePageIsLive";
 import { toParText } from "@/lib/domain";
 import { distinctLabels } from "@/lib/format";
-import { parseStroke, scoreMark } from "@/lib/domain/score-payload";
+import { parseStroke, scoreMark, scoreWord } from "@/lib/domain/score-payload";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { startDictation, type Dictation } from "@/lib/dictation";
@@ -100,16 +100,9 @@ export interface CardPlayer {
 
 /** What a golfer calls it, which is what belongs on the button. */
 function nameFor(rel: number, par: number | undefined): string {
-  if (!par) return "";
-  if (par + rel === 1) return "Ace";
-  switch (rel) {
-    case -2: return "Eagle";
-    case -1: return "Birdie";
-    case 0: return "Par";
-    case 1: return "Bogey";
-    case 2: return "Double";
-    default: return `+${rel}`;
-  }
+  const word = scoreWord(par ? par + rel : null, par);
+  // The pad's button keeps its short word; the rule says "Double bogey".
+  return word === "Double bogey" ? "Double" : word;
 }
 
 /**

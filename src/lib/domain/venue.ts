@@ -12,7 +12,8 @@
  * not a smaller version of the right answer — it is a wrong result that looks
  * completely normal. Everything here either finds a real card or asks for one.
  */
-import { MAX_SLOPE, MIN_SLOPE } from "./handicap";
+import { MAX_SLOPE, MIN_SLOPE, parOfRatingsHoles } from "./handicap";
+import { scoredCardPar, teeCard } from "./tee-par";
 
 /** How a tournament decides where it is played. */
 export type CourseMode = "fixed" | "open";
@@ -448,8 +449,9 @@ export const ratingFigure = (n: number) => (Math.round(Math.abs(n) * 10) / 10).t
  *
  * There used to be two validators that disagreed (an absolute 25-90 here, an absolute floor of 55
  * in `saveTee`'s `teeProblem`, which refused every nine-hole and par-3 rating). The floors are gone:
- * the difference rule replaces them. Wiring `saveTee`, the directory import and VenuePrompt's
- * question to this is the follow-up once their files are free.
+ * the difference rule replaces them. Every door that writes a tee asks it (8 Dec 2026): `saveTee`,
+ * `nameMatchVenue` and the directory import (`importedTee`), each against `parJudgedFor`. Still owed,
+ * in files other work holds: the QUESTION's confirm in TeeEditor, and VenuePrompt's pre-filled 72.
  */
 export function teeCheck(tee: TeeFigures): TeeCheck {
   const refusals: string[] = [];
@@ -541,6 +543,97 @@ function ratingAgainstPar(rating: number, par: number): { reason: TeeReason; wor
  */
 export function teeProblems(tee: TeeFigures): string[] {
   return teeCheck(tee).refusals;
+}
+
+/**
+ * THE PAR A TEE'S RATING IS JUDGED AGAINST: the par the round is SCORED from, because that is the
+ * comparator that decides strokes (the Golf Pro's count review, 8 Dec 2026). That is the board's
+ * `cardParOf` — `scoredCardPar(teeCard(Tee.pars, course.pars), tee)`, the typed par only where neither
+ * card is usable — with one correction: `scoredCardPar` counts a nine-hole card twice (the par of an
+ * eighteen), and beside a nine-hole course's own rating (36.3) that doubled 72 would refuse a real
+ * figure. So a nine-hole card's rating is judged against the par of the holes it is for
+ * (`parOfRatingsHoles`, the one answer `nineHoleTee` prices from): 36 beside 36.3, 72 beside a doubled
+ * 72.6. An eighteen-hole card, or none, is judged as it stands, so a nine's rating against an
+ * eighteen's par is still refused (S5).
+ *
+ * `card` is REQUIRED (null where there is none, `teeCard`'s answer): a caller that could leave it out
+ * would judge against the typed par, which is the comparator the round does not use.
+ */
+export function parJudgedFor(courseRating: number, card: { pars: readonly number[] } | null, stored: { par: number }): number {
+  const cardPar = scoredCardPar(card, stored);
+  const nineHoleCard = teeCard(card?.pars, null)?.pars.length === 9;
+  return nineHoleCard ? parOfRatingsHoles(courseRating, cardPar) : cardPar;
+}
+
+/** What the directory import does with one tee: what it saves, and the flag the tee list shows. */
+export interface ImportedTee {
+  kind: "fits" | "questioned" | "refused" | "not-judged";
+  /** The figures to store: as published, except a REFUSED tee's rating and slope, which are 0/0 (not rated). */
+  save: { courseRating: number; slopeRating: number; par: number };
+  /** The par it was judged against (`parJudgedFor`). */
+  judgedPar: number;
+  /** The words on the tee list, or null when there is nothing to say. */
+  flag: string | null;
+  /** `teeCheck`'s reasons, for a caller that counts. Empty when not judged or it fits. */
+  reasons: TeeReason[];
+}
+
+/**
+ * WHAT THE DIRECTORY IMPORT DOES WITH ONE TEE (the Golf Pro's S5 ruling 2 and count review, 8 Dec 2026).
+ * AN IMPORTED TEE IS NEVER DROPPED FOR AN ODD FIGURE. Judged by `teeCheck` against `parJudgedFor`, then:
+ * - questioned: saved as published, flagged;
+ * - refused (a rating against par no tee can be, a slope outside 55-155, one of the pair without the
+ *   other): name, gender and par kept, rating and slope saved 0/0, so the round falls back to the raw
+ *   index rather than pricing every player off an impossible figure; the refused figures are in the
+ *   flag. A corrected figure is never invented;
+ * - NO usable par: NOT JUDGED, never refused. The figures are not wrong, they cannot be checked; they are
+ *   saved as published and flagged. Pricing is unchanged by it (`courseHandicapExact` drops the
+ *   Course Rating - Par term when par is 0). A person TYPING a tee is still refused a par outside 27-80
+ *   (`teeCheck`); this is the import's answer only.
+ *
+ * Yardage is never read here: it is never a reason to discard a card or a tee (`docs/claude/course-cards.md`).
+ * Called by `importCourseFromDirectory` (src/app/actions/courses.ts); the read-only count
+ * (`scripts/count-tee-ratings-against-par.ts`) reaches it through `scripts/imported-tee.ts`.
+ */
+export function importedTee(tee: TeeFigures, card: { pars: readonly number[] } | null): ImportedTee {
+  const published = { courseRating: tee.courseRating, slopeRating: tee.slopeRating, par: tee.par };
+  const judgedPar = parJudgedFor(tee.courseRating, card, { par: tee.par });
+  const check = teeCheck({ ...tee, name: tee.name || "-", par: judgedPar });
+  const refusals = check.reasons.slice(0, check.refusals.length).filter((r) => r !== "name");
+  const parKnown = !refusals.includes("par");
+  const figureRefusals = refusals.filter((r) => r !== "par");
+  const cr = ratingFigure(tee.courseRating);
+  if (figureRefusals.length) {
+    return {
+      kind: "refused",
+      save: { ...published, courseRating: 0, slopeRating: 0 },
+      judgedPar,
+      // The ruling's words where there is a par to name; drafted words for the UX Writer where there is not.
+      flag: parKnown
+        ? `Rating not used: ${cr} and slope ${tee.slopeRating} don't fit par ${judgedPar}. Type them from the scorecard.`
+        : `Rating not used: ${cr} and slope ${tee.slopeRating} can't be used together. Type them from the scorecard.`,
+      reasons: figureRefusals,
+    };
+  }
+  if (!parKnown) {
+    return {
+      kind: "not-judged",
+      save: published,
+      judgedPar,
+      flag: "No par for these tees yet. Add the scorecard and the rating will be checked against it.",
+      reasons: [],
+    };
+  }
+  if (check.questions.length) {
+    return {
+      kind: "questioned",
+      save: published,
+      judgedPar,
+      flag: `Check the rating: ${cr} against par ${judgedPar} is unusual.`,
+      reasons: check.reasons.slice(check.refusals.length),
+    };
+  }
+  return { kind: "fits", save: published, judgedPar, flag: null, reasons: [] };
 }
 
 /**
