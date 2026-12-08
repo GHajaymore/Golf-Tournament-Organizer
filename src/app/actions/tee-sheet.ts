@@ -103,14 +103,13 @@ async function labelOf(eventId: string, stageId: string): Promise<string> {
 }
 
 /**
- * Before a Place or a Move writes the sheet: every group's opt-out game the change would move keeps the
- * people who agreed to it (`keepGroupGamesWithTheirPlayers`, A2.5). Done FIRST, in its own transaction,
- * so the write stays the guarded `prisma.stage.updateMany` the sweeps read. Benign if the write is then
- * refused (another desk changed the sheet): the game is written down as exactly the people it has now.
+ * A Place or a Move found the stored sheet changed by another desk: thrown inside the transaction that keeps
+ * the group games and writes the sheet, so the keep is rolled back with the refused write (Security Lead S3,
+ * A2.5). A keep left behind by a refused write would be "never rewritten" and could freeze a game to a group
+ * the sheet no longer shows.
  */
-async function keepGroupGamesBefore(session: { eventId: string; name: string }, stageId: string, was: string, next: TeeSheet): Promise<void> {
-  await prisma.$transaction((tx) => keepGroupGamesWithTheirPlayers(tx, session.eventId, stageId, was, JSON.stringify(next), session.name));
-}
+class SheetChangedMeanwhile extends Error {}
+const SHEET_CHANGED = "The sheet changed while you were choosing. Look again and choose.";
 
 /** A sheet has at most a field's worth of groups; anything bigger is not one. */
 const MAX_SHEET_BYTES = 64 * 1024;
@@ -322,13 +321,23 @@ export async function placeInTeeGroup(
   const next: TeeSheet = { ...placed.sheet, savedAt: new Date().toISOString() };
 
   // Only if the stored sheet is still the one read above: two desks placing
-  // into the same last place must not both succeed. A group's opt-out game keeps its people (A2.5).
-  await keepGroupGamesBefore(session, stageId, stage.teeSheet, next);
-  const written = await prisma.stage.updateMany({
-    where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
-    data: { teeSheet: JSON.stringify(next) },
-  });
-  if (written.count === 0) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
+  // into the same last place must not both succeed. A group's opt-out game keeps its people (A2.5), in the
+  // SAME transaction as the guarded write, so a refused write leaves no keep behind (S3).
+  const written = await prisma
+    .$transaction(async (tx) => {
+      await keepGroupGamesWithTheirPlayers(tx, session.eventId, stageId, stage.teeSheet, JSON.stringify(next), session.name);
+      const done = await tx.stage.updateMany({
+        where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
+        data: { teeSheet: JSON.stringify(next) },
+      });
+      if (done.count === 0) throw new SheetChangedMeanwhile();
+      return true;
+    })
+    .catch((e: unknown) => {
+      if (e instanceof SheetChangedMeanwhile) return false;
+      throw e;
+    });
+  if (!written) return { ok: false, error: SHEET_CHANGED };
 
   if (stage.teeSheetPublished) {
     const [event, stages] = await Promise.all([
@@ -449,12 +458,22 @@ export async function moveInTeeSheet(
   const settled = settleSheet(applied.sheet, field, locks, stage.teeSheetPublished);
   const next: TeeSheet = { ...settled.sheet, savedAt: new Date().toISOString() };
 
-  await keepGroupGamesBefore(session, stageId, stage.teeSheet, next);
-  const written = await prisma.stage.updateMany({
-    where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
-    data: { teeSheet: JSON.stringify(next) },
-  });
-  if (written.count === 0) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
+  // A group's opt-out game keeps its people (A2.5), in the same transaction as the guarded write (S3).
+  const written = await prisma
+    .$transaction(async (tx) => {
+      await keepGroupGamesWithTheirPlayers(tx, session.eventId, stageId, stage.teeSheet, JSON.stringify(next), session.name);
+      const done = await tx.stage.updateMany({
+        where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
+        data: { teeSheet: JSON.stringify(next) },
+      });
+      if (done.count === 0) throw new SheetChangedMeanwhile();
+      return true;
+    })
+    .catch((e: unknown) => {
+      if (e instanceof SheetChangedMeanwhile) return false;
+      throw e;
+    });
+  if (!written) return { ok: false, error: SHEET_CHANGED };
 
   if (stage.teeSheetPublished) {
     const [event, stages] = await Promise.all([
@@ -662,6 +681,11 @@ export async function replaceInTeeSheet(
       const final = applyReplace(sheet, absenteeId, subId, locks);
       if (!final.ok) throw new ReplaceRefused(final.says);
       const next: TeeSheet = { ...final.sheet, savedAt: new Date().toISOString() };
+      // A GROUP'S OPT-OUT GAME KEEPS ITS PEOPLE through a swap as through a redraw (A2.5; Security Lead S2,
+      // PM 8 Dec 2026): the substitute is OFFERED the game and in only once ticked In, never bound into its
+      // money by silence (Golf Pro rulings 2 and 3). Same transaction as the guarded write, so a refusal
+      // below rolls the keep back too.
+      await keepGroupGamesWithTheirPlayers(tx, session.eventId, stageId, stage.teeSheet, JSON.stringify(next), session.name);
       const written = await tx.stage.updateMany({
         where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
         data: { teeSheet: JSON.stringify(next) },

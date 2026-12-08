@@ -167,6 +167,31 @@ export async function requirePotAccess(stageId: string, groupKey: string): Promi
   if (entrants.has(me.id)) return yes(eventId, me.id);
 
   /**
+   * A GAME KEPT THROUGH A REDRAW IS RUN BY ITS OWN PEOPLE, AND NOBODY ELSE
+   * (A2.5; Security Lead S1, 8 Dec 2026).
+   *
+   * A redraw that removed or re-peopled a group's name writes the game's people
+   * down as its `offeredTo` (`keepGroupGamesWithTheirPlayers`), and from then on
+   * its money binds them alone (`potAudience`). Asked by the sheet below, the
+   * name would answer for somebody else: the four the sheet NOW puts under it,
+   * or — the name being gone — anyone in the field. Either could then re-price
+   * a stake only the kept people pay, tick them in as paid over their opt-out,
+   * or delete their game. So once any game under this name has been kept, the
+   * name is answered ONLY by standing in it: staff (above), a confirmed stake
+   * (above), or being one of the kept people. A newcomer to the group still
+   * reaches the game through `requestSideGameEntry`, which does not ask this,
+   * and once ticked In has a confirmed stake like anyone else.
+   */
+  const kept = await prisma.sideGame.findMany({
+    where: { stageId, groupKey: key, NOT: { offeredTo: { isEmpty: true } } },
+    select: { offeredTo: true },
+  });
+  if (kept.length > 0) {
+    if (kept.some((g) => g.offeredTo.includes(me.id))) return yes(eventId, me.id);
+    return no("Only somebody in this game can change it");
+  }
+
+  /**
    * A TEE-SHEET GROUP: the fourball currently playing together, and NOBODY
    * else — this branch never falls through to the ad-hoc one below.
    *
@@ -202,7 +227,9 @@ export async function requirePotAccess(stageId: string, groupKey: string): Promi
    *
    * Safe here in a way it was not above, because an ad-hoc name resolves its
    * audience to the whole field rather than to a group: there is no set of
-   * players it can silently enter.
+   * players it can silently enter. A group's game a redraw took off the sheet
+   * never reaches here: its people were written down (`offeredTo`), and the
+   * kept-game branch above has already answered for it.
    */
   if (entrants.size === 0) return yes(eventId, me.id);
 
