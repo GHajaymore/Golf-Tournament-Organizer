@@ -106,7 +106,7 @@ describe("matrix: pointsToWin, odd and even totals", () => {
 /**
  * THE GRID: 12 and 28 matches x no outside point or one x the target left to the app or typed x holder A, B or none
  * x the leading side A or B x the leader at target - ½ (one match in play), at the target (one in play), at target
- * + ½ (one in play), and the exact tie with everything decided.
+ * + ½ (one in play), the exact tie with everything decided, and level with the last match out.
  *
  * The typed target is the committee typing the right figure for the points in play (6½, 7, 14½, 15): the same number
  * by another road, so a typed target and an empty one must agree. A typed target that the OTHER team can equal is a
@@ -126,6 +126,9 @@ describe("matrix: the team cup verdict at its boundaries", () => {
               { name: "the target", top: win, left: 1 },
               { name: "target + ½", top: win + 0.5, left: 1 },
               { name: "the exact tie", top: points / 2, left: 0 },
+              // Level with the last match out: whoever wins it reaches the target exactly, so the holder has NOT
+              // kept the cup yet (the challenger can still get to it, not merely past it).
+              { name: "level, one match out", top: (points - 1) / 2, left: 1 },
             ];
             for (const c of cases) {
               const other = points - c.top - c.left;
@@ -149,7 +152,7 @@ describe("matrix: the team cup verdict at its boundaries", () => {
     }
   }
   it("CONTROL: the grid reached every cell", () => {
-    expect(cells).toBe(2 * 2 * 2 * 3 * 2 * 4);
+    expect(cells).toBe(2 * 2 * 2 * 3 * 2 * 5);
   });
 });
 
