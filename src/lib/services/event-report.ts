@@ -138,8 +138,10 @@ export interface EventReport {
   venue: string;
   /** "Side games settle when the last card is in." while a game can still change; else "". */
   moneyPending: string;
-  /** Each player's net once the side games are final: "+$12.00", "−$4.00", "square". Null on the public copy. */
+  /** Each player's net once the side games are final: "+$12.00", "−$4.00", "square". Null on the public copy. People only. */
   standing: Array<{ name: string; net: string }> | null;
+  /** The pot holding ticked stakes and what it pays out, on its own line, never a row of `standing` (F-g). */
+  potPaysOut: ReportMoney["potPaysOut"];
   /** "Results by TourneyHQ", and where it links — which follows the launch switch. */
   foot: ReportFoot;
   completed: boolean;
@@ -800,6 +802,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     venue: event.course.trim(),
     moneyPending: money.pending ? "Side games settle when the last card is in." : "",
     standing: money.standing,
+    potPaysOut: money.potPaysOut,
     foot,
     // What the report calls finished: a knockout with its final played is (`over`).
     completed: over,

@@ -20,7 +20,8 @@ describe("skins money is gated on finality at every sink, not just per round", (
   it("offers no settle-up transfers while a pot is provisional", () => {
     // A skin carries, so a 'X pays Y' list before every hole is in invites a
     // handover the last group overturns.
-    expect(src).toContain("result && !result.provisional ? settle(");
+    // Settled through `settleWithHeldStakes` since money finding A1 (a held stake is not asked for again).
+    expect(src).toMatch(/transfers:\s*result && !result\.provisional\s*\?\s*settleWithHeldStakes\(/);
   });
 });
 

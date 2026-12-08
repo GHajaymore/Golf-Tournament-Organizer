@@ -18,6 +18,7 @@ import { FinalReport } from "@/components/FinalReport";
 import { reportCard } from "@/lib/domain/report-card";
 import { SIGNINS_KEY } from "@/lib/services/signins-switch";
 import { HELD_FRONT_DOOR } from "@/lib/sign-in-gate";
+import { STAKE_HOLDER_NAME } from "@/lib/domain/held-stakes";
 // A plain .mjs fixture, shared with the browser spec so the two walk the same tournaments.
 import { seedRich, teardownRich, NAMES } from "../../../e2e/report-rich-fixture.mjs";
 
@@ -211,11 +212,18 @@ describe("money is reported only once the amount cannot change — at the sink",
     expect(r.onTheCourse[0]).toEqual({ what: "Twos", who: `${NAMES[0]} (2), ${NAMES[1]} and ${NAMES[3]}`, detail: "4 twos, $5.00 each" });
     expect(r.onTheCourse.map((c) => c.what)).toEqual(["Twos", "Nearest the pin, hole 3", "Longest drive, hole 9"]);
     expect(r.settleUp?.lines.length).toBeGreaterThan(0);
-    expect(r.standing?.length).toBe(10);
-    expect(r.moneyPending).toBe("");
-    // The standing and the payments are one set of balances: what is paid in is paid out.
     const cents = (s: string) => Math.round(Number(s.replace(/[^\d.]/g, "")) * 100) * (s.startsWith("−") ? -1 : 1);
-    expect(r.standing!.reduce((t, s) => t + (s.net === "square" ? 0 : cents(s.net)), 0)).toBe(0);
+    // Ten players, and the pot that holds their stakes on its own line, never one of them (A1, F-g): every stake in this
+    // club's pots was ticked in, so the pot is a party to the settle-up's lines and never a person. Worked from the
+    // fixture, not the code: ten players x ($5 skins + $2 twos + $1 nearest the pin + $1 longest drive) = $90 held, and
+    // with no paid record yet all of it is still to pay out.
+    expect(r.standing?.length).toBe(10);
+    expect(r.standing!.filter((s) => s.name === STAKE_HOLDER_NAME), "the pot is a row among the people").toEqual([]);
+    expect(r.potPaysOut).toEqual({ name: STAKE_HOLDER_NAME, amount: "$90.00" });
+    expect(html(r), "the pot's own line is not on the page").toContain(`${STAKE_HOLDER_NAME} pays out $90.00.`);
+    expect(r.moneyPending).toBe("");
+    // The standing and the payments are one set of balances: what the pot pays out, the people receive.
+    expect(r.standing!.reduce((t, s) => t + (s.net === "square" ? 0 : cents(s.net)), 0)).toBe(9_000);
   });
 
   it("mid-round: skins, the twos, a birdie pot and a low gross are all absent, and one line says why", async () => {

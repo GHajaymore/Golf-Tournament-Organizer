@@ -318,8 +318,14 @@ export function MoneyClient({
    * The floor on handovers WITHOUT simplification: everybody who owes
    * something makes at least one payment. Comparing it to the simplified
    * count is what turns “trust us” into a number somebody can check.
+   *
+   * People only, against the lines BETWEEN players: the pot is a party to the
+   * handovers and never a person (F-g), and nobody ever pays the pot, so every
+   * person who owes pays another player and the pot's own lines are no part
+   * of the comparison.
    */
   const owing = view.standing.filter((s) => s.netCents < 0).length;
+  const betweenPlayers = view.transfers.filter((t) => t.fromKind === "player" && t.toKind === "player").length;
 
   // The part of the pot money no line on this screen accounts for.
   //
@@ -350,6 +356,19 @@ export function MoneyClient({
     (t) => t.fromPlayerId !== view.playerId && t.toPlayerId !== view.playerId,
   );
   const shownTransfers = showAllTransfers ? [...mine, ...theirs] : mine;
+  /**
+   * BY KIND (D3, F-g): the pot paying the winners first, then what players
+   * hand each other. One netting, two headings, drawn only when the pot has a
+   * line to show: a list with no pot reads as it always has.
+   */
+  const shownFromThePot = shownTransfers.filter((t) => t.fromKind === "pot");
+  const shownGroups: Array<{ heading: string; lines: typeof shownTransfers }> =
+    shownFromThePot.length > 0
+      ? [
+          { heading: "From the pot", lines: shownFromThePot },
+          { heading: "Between players", lines: shownTransfers.filter((t) => t.fromKind === "player") },
+        ].filter((g) => g.lines.length > 0)
+      : [{ heading: "", lines: shownTransfers }];
 
   /**
    * The extender names what is in it, in the order it holds them — so a
@@ -392,6 +411,8 @@ export function MoneyClient({
         <div style={{ display: "flex", gap: 14, marginTop: 6, fontSize: 13, color: "var(--color-neutral-400)" }}>
           <span>Expenses {money(view.expensesCents)}</span>
           {view.gamesCents !== 0 && <span>Side games {money(view.gamesCents)}</span>}
+          {/* The stakes already in the organizer's hands: why a lost $10 game leaves you square, not owing $10. */}
+          {view.heldCents !== 0 && <span>Stakes handed in {money(view.heldCents)}</span>}
           {view.settledCents !== 0 && <span>Settled {money(view.settledCents)}</span>}
         </div>
       </section>
@@ -412,43 +433,59 @@ export function MoneyClient({
               And ONLY when there is one (2026-10-06): with no saving to show,
               "The fewest handovers that make everyone square" was two lines of
               claim on the one screen Money now has to fit. */}
-          {owing > view.transfers.length && (
+          {owing > betweenPlayers && (
             <p className="text-muted" style={{ fontSize: 14, margin: "4px 0 10px", lineHeight: 1.5 }}>
               <b>
-                {view.transfers.length} handover{view.transfers.length === 1 ? "" : "s"}
+                {betweenPlayers} handover{betweenPlayers === 1 ? "" : "s"}
               </b>{" "}
               instead of {owing}.
+            </p>
+          )}
+          {/* The pot on its own line, never one of the people: what it still
+              has to pay out of the stakes ticked in. */}
+          {view.pot && view.pot.toPayOutCents > 0 && (
+            <p className="text-muted" data-pot-line style={{ fontSize: 13, margin: "4px 0 8px" }}>
+              {view.pot.name}: {money(view.pot.toPayOutCents)} still to pay out.
             </p>
           )}
           {/* No "Your position" line here. It restated the Expenses / Side
               bets / Settled parts printed under the one number above, in the
               same figures, one card apart. */}
-          {shownTransfers.map((t) => (
-            <div
-              key={`${t.fromPlayerId}-${t.toPlayerId}-${t.cents}`}
-              style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 8, borderTop: "1px solid var(--color-divider)" }}
-            >
-              <span style={{ flex: 1, fontSize: 13.5, minWidth: 0 }}>
-                {/* "You", by id: a player reading their own handover read
-                    their own name as if it were somebody else's (2026-10-06). */}
-                {t.fromPlayerId === view.playerId ? "You" : t.fromName} <Icon name="arrow-right" aria-label="pays" />{" "}
-                {t.toPlayerId === view.playerId ? "You" : t.toName}
-              </span>
-              <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{money(t.cents)}</span>
-              <button
-                type="button"
-                className="btn btn-secondary touch-target"
-                style={{ fontSize: 13 }}
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    const res = await recordSettlement(t.fromPlayerId, t.toPlayerId, t.cents);
-                    if (!res.ok) setError(res.error ?? "Couldn't record that.");
-                  })
-                }
-              >
-                Mark settled
-              </button>
+          {shownGroups.map((g) => (
+            <div key={g.heading || "all"}>
+              {g.heading && (
+                <span className="card-kicker" style={{ display: "block", marginTop: 8 }}>
+                  {g.heading}
+                </span>
+              )}
+              {g.lines.map((t) => (
+                <div
+                  key={`${t.fromPlayerId}-${t.toPlayerId}-${t.cents}`}
+                  style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 8, borderTop: "1px solid var(--color-divider)" }}
+                >
+                  <span style={{ flex: 1, fontSize: 13.5, minWidth: 0 }}>
+                    {/* "You", by id: a player reading their own handover read
+                        their own name as if it were somebody else's (2026-10-06). */}
+                    {t.fromPlayerId === view.playerId ? "You" : t.fromName} <Icon name="arrow-right" aria-label="pays" />{" "}
+                    {t.toPlayerId === view.playerId ? "You" : t.toName}
+                  </span>
+                  <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{money(t.cents)}</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary touch-target"
+                    style={{ fontSize: 13 }}
+                    disabled={pending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        const res = await recordSettlement(t.fromPlayerId, t.toPlayerId, t.cents);
+                        if (!res.ok) setError(res.error ?? "Couldn't record that.");
+                      })
+                    }
+                  >
+                    Mark settled
+                  </button>
+                </div>
+              ))}
             </div>
           ))}
           {theirs.length > 0 && (
