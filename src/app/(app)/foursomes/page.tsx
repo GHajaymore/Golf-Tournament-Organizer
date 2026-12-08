@@ -37,7 +37,8 @@ import { needSentence, phaseTitle } from "@/lib/domain/lifecycle-track";
 import { RoundHandicaps } from "@/components/RoundHandicaps";
 import { LockedOnce } from "@/components/setup/LockedOnce";
 import { TeeTimesScreen } from "@/components/teetimes/TeeTimesScreen";
-import { RoomHint } from "@/components/RoomHint";
+import { RoomHint, roomHintShows } from "@/components/RoomHint";
+import { eventNextFor } from "@/lib/services/event-next";
 import { HowThisWorks } from "@/components/HowThisWorks";
 import { TEE_TIMES_GUIDE } from "@/lib/guide/redesign/tee-times";
 import { tableInClubWords } from "@/lib/domain/golf-terms";
@@ -693,13 +694,17 @@ export default async function FoursomesPage({
     const groupsOf = savedSheet?.groups ?? [];
     const who = membersAskEl || weekFieldEl || cutWaiting || handicapRows.length > 0;
     // THE ROOM'S HINT AND ITS GUIDE SECTION (UX-2): both from the variant, in the club's golf words; none typed here.
-    const helpSection = TEE_TIMES_GUIDE.sections.find((s) => s.id === TEE_TIMES_GUIDE.sectionId);
+    // The draw stop's own state (`Stop.state`): the hint is gone once it is Done.
+    const drawStop = (await eventNextFor(session.eventId, state.today))?.stops.find((s) => s.key === "setup-draw");
+    const helpSection =TEE_TIMES_GUIDE.sections.find((s) => s.id === TEE_TIMES_GUIDE.sectionId);
     return (
       <TeeTimesScreen
         hint={
-          <RoomHint hint={TEE_TIMES_GUIDE.hint}>
-            {helpSection && <HowThisWorks section={tableInClubWords(helpSection, terms)} />}
-          </RoomHint>
+          roomHintShows(drawStop?.state) ? (
+            <RoomHint hint={TEE_TIMES_GUIDE.hint}>
+              {helpSection && <HowThisWorks section={tableInClubWords(helpSection, terms)} />}
+            </RoomHint>
+          ) : null
         }
         kicker={phaseTitle("draw", told.status.family)}
         roundLabel={roundLabel(state.stages, stage.id)}

@@ -10,7 +10,7 @@ import { DRAW_SECTION_KEYS } from "@/lib/domain/draw-sections";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/foursomes" }));
 
 const { TeeTimesScreen } = await import("@/components/teetimes/TeeTimesScreen");
-const { RoomHint } = await import("@/components/RoomHint");
+const { RoomHint, roomHintShows } = await import("@/components/RoomHint");
 const { HowThisWorks } = await import("@/components/HowThisWorks");
 
 /**
@@ -84,6 +84,15 @@ describe("room hints", () => {
     const link = readSource("src/components/HowThisWorks.tsx");
     expect(link).toContain("minHeight: 44");
     expect(link).not.toMatch(/opacity/);
+  });
+
+  it("the hint shows while the stop is Now, To do or Needs you (Now), and is gone at Done", () => {
+    for (const s of ["now", "todo"] as const) expect(roomHintShows(s), s).toBe(true);
+    expect(roomHintShows("done")).toBe(false);
+    // The page asks the draw stop's own state and nothing else.
+    const page = readSource("src/app/(app)/foursomes/page.tsx");
+    expect(page).toContain('s.key === "setup-draw"');
+    expect(page).toContain("roomHintShows(drawStop?.state)");
   });
 
   it("no page types a hint: the foursomes page reads it from the variant", () => {
