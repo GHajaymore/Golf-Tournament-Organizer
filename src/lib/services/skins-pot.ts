@@ -21,7 +21,7 @@ import {
 } from "../domain/skins-pot";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
-import { needsTeams, boardKind } from "../formats";
+import { findFormat, boardKind } from "../formats";
 import { aLeaversCardCounts, hasLeftTheField } from "../domain/left-the-field";
 import { isStablefordRound } from "../domain/week-basis";
 import { pickedUpHoles } from "../domain/card-points";
@@ -583,9 +583,12 @@ export async function skinsPotFor(
    * AND AN ENTRANT WHO HAS NOT TEED OFF HOLDS IT TOO (2026-10-08).
    *
    * `holesUnplayedIn` lets an entrant with no card at all through, for reasons
-   * it gives — team formats file one card for several players, and a card
-   * that never comes would hold the pot for ever. On an INDIVIDUAL round
-   * neither applies to somebody still in the field: they are going out later,
+   * it gives — a SINGLE-ball format (foursomes, greensomes, scramble) files
+   * one card for several players, so most entrants never have a card of their
+   * own, and it is excused. Every other format, four-ball, best ball and
+   * shamble included, files a card PER PLAYER (QS4: a four-ball pot settled
+   * before its second wave teed off). For those, neither reason applies to
+   * somebody still in the field: they are going out later,
    * and any of them can halve the skin somebody already holds. Found with a
    * field in two waves — a morning birdie on the 1st read "You're owed
    * $70.00" over four "Mark settled" buttons for players still in the
@@ -596,7 +599,7 @@ export async function skinsPotFor(
    * round — or the tournament — releases it, which is the answer for a no-show.
    */
   const waitingToStart =
-    !needsTeams(stage.format) &&
+    findFormat(stage.format).ball !== "single" &&
     !roundClosed &&
     inPot.some((p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
   /**
