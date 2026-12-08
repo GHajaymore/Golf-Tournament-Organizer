@@ -23,8 +23,10 @@ test("the app's own button transitions run with motion on and stop with it off",
   expect(response?.status(), "the dashboard did not answer 200").toBe(200);
   await page.locator("h1").first().waitFor();
   expect(new URL(page.url()).pathname, "sent somewhere else (not signed in?)").toBe("/dashboard");
-  const button = page.locator(".btn").first();
-  await expect(button, "the dashboard draws no .btn to measure").toBeVisible();
+  // Inside <main>, and visible: the sidebar's Sign out icon is also a .btn and is hidden under 820px.
+  const button = page.locator("main .btn:visible").first();
+  await expect(button, "the dashboard's main draws no visible .btn to measure").toBeVisible();
+  expect(await button.evaluate((el) => !!el.closest("main") && !el.closest("aside, nav")), "the button picked is not one of the page's own (it is in the sidebar or nav)").toBe(true);
   const transition = () => button.evaluate((el) => { const c = getComputedStyle(el); return { property: c.transitionProperty, duration: c.transitionDuration }; });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
