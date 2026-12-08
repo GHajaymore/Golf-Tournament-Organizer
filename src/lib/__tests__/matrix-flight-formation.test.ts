@@ -15,7 +15,8 @@
  *  - Snake draft over c flights, taking players best-first: flight 1, 2, ..., c,
  *    then c, ..., 2, 1, and so on.
  *  - World Handicap System Course Handicap = Index x Slope / 113 + (Course
- *    Rating - Par) (Rules of Golf, Rule 6.2a / WHS 6.1).
+ *    Rating - Par) (the Rules of Handicapping, Course Handicap; no rule number
+ *    is cited because none was verified: it is not Rule 6.2a of the Rules of Golf).
  *  - Handicaps are DECIMAL indexes; a plus handicap is stored negative.
  *
  * It is a probe where it says so: a disagreement with the app is `it.fails`
@@ -177,11 +178,16 @@ describe("(d) flight count and per-flight settings across fields of 1 to 9", () 
     expect(g[0].playerIds.slice().sort()).toEqual(["p01", "p02", "p03"]);
   });
 
-  // PROBE, reported not fixed. Product position: a setting that is not honoured is said.
-  // The screen (GroupingControls) shows only "1 flight - 3 players" beside the
-  // button; nothing says that two were asked for and why one was drawn.
-  // `flightCountFor` returns a bare number with no reason to carry, so there is
-  // nothing to show. Asserted as a known gap: the answer should be able to say it.
+  // OWED FIX: Golf Pro ruling 4 (golf-pro-probes-2030z-8dec.md, "Three players asking for two
+  // flights"): three players asking for two flights become ONE flight of three with a reason
+  // shown, never 2+1, never a refusal; whenever the flights drawn are not the flights asked
+  // for, the screen gives the reason beside the count. The draw above already does the first
+  // half. The reason is the owed half. The fix is QUEUED, not yet built: it lives in
+  // GroupingControls.tsx, which PR #1487 holds. When that lands, drop `.fails` and assert the
+  // reason text ("You asked for 2 flights. With 3 players one would be left alone, so this is
+  // 1 flight of 3.").
+  // Today the screen shows only "1 flight - 3 players"; `flightCountFor` returns a bare number
+  // with no reason to carry.
   it.fails("PROBE: a setting that is not honoured is said (3 players asked for 2 flights: a reason is available)", () => {
     const answer: unknown = flightCountFor(3, { mode: "count", value: 2 }, "balanced");
     // On paper the answer to "how many flights" for this request must come with why it is not 2.
