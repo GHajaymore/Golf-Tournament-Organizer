@@ -1,0 +1,361 @@
+import type { Locator, Page } from "@playwright/test";
+import { seriousAxeFaults, type AxeFault } from "./screen-checks";
+
+/**
+ * THE DELIGHT BAR'S SHARED BROWSER CHECKS (UX-1, 8 Dec 2026).
+ *
+ * The UI/UX Lead's bar (`uiux-delight-bar-8dec.md`, section 7 "UX-1") asks every redesign slice (C1-C5, S5, S5b,
+ * NAV-2) to pass the same five measurements. They are written ONCE, here, and the slices CALL them: a slice
+ * that copies one has two rules, and the day one is edited the other quietly stops guarding.
+ *
+ *   firstResponseMs(...)                F1  a press shows a change within 100 ms
+ *   primariesInFirstScreen(page)        E3/E4  how many filled primaries are in the first screen, and where
+ *   noPageScrollX(page)                 O6  the page never scrolls sideways (only a scroller may)
+ *   watchLayoutShift / layoutShift      F7  cumulative layout shift from first paint to settled
+ *   animationsUnderReducedMotion(page)  D2  nothing is moving under reduced motion
+ *   withMotion(page, fn)                D2  the suite runs with motion OFF; this turns it ON for one step
+ *   whileOffline(...)                   F3  offline is told, never hidden
+ *
+ * SHAPE. Every check MEASURES in the browser and then JUDGES in plain functions (`*Verdict`) that return `null`
+ * when the bar is met and one sentence when it is not. The judging is unit-tested (`the-bar.test.ts`, mutated);
+ * the measuring is proved on a planted fault by `the-bar-controls.spec.ts`. A spec asserts
+ * `expect(verdict, "...").toBeNull()` so the sentence is the failure message.
+ *
+ * Playwright is imported for TYPES only, so the unit tests can load this file.
+ */
+
+/* ── the figures, as the bar writes them ─────────────────────────────────────────────────────────────────── */
+
+/** F1: the pressed control shows a change a person can see within this many milliseconds. */
+export const FIRST_RESPONSE_MS = 100;
+/** F7: cumulative layout shift, first paint to settled, at 393 px. */
+export const SHIFT_CEILING = 0.05;
+/** E3: the first screen of a room holds exactly one filled primary, or none while it waits or is complete. */
+export const PRIMARIES_IN_A_ROOM = 1;
+
+/* ── what main does not meet yet: each entry names the slice that empties it ─────────────────────────────── */
+
+/**
+ * THE BAR ASSERTS ONLY WHAT MAIN ALREADY MEETS. Everything the bar asks that main does not meet yet is a line
+ * here, naming the slice that must meet it. The slice deletes its own lines in its own PR (and the unit test
+ * `the-bar.test.ts` refuses an entry with no owner, and an owner that is not a known slice), so the list only
+ * ever gets shorter and each entry has a person on the hook. A screen on this list is MEASURED and logged by
+ * `the-bar.spec.ts` (the figure appears in the CI log as `[bar]`) but not failed.
+ */
+export type NotYet = { check: "primaries" | "first-screen" | "layout-shift" | "first-response"; screen: string; slice: string; why: string };
+
+export const SLICES = ["C1", "C2", "C3", "C4", "C5", "S4", "S5", "S5b", "NAV-2", "GP-5"] as const;
+
+/** The screens the bar's first-screen checks name, with the slice that owns each one's figures (section 7 of the bar). */
+const OWNED_SCREENS: readonly (readonly [screen: string, slice: string, name: string])[] = [
+  ["/dashboard", "C1", "the home"],
+  ["/entry", "C2", "score entry"],
+  ["/leaderboard", "C3", "the board"],
+  ["/money", "C4", "Winners & money"],
+];
+
+const NOT_YET_SCREEN_CHECKS: NotYet[] = OWNED_SCREENS.flatMap(([screen, slice, name]) => [
+  { check: "primaries" as const, screen, slice, why: `E3: ${name} has not been measured for exactly one filled primary; ${slice} sets the figure and deletes this line` },
+  { check: "first-screen" as const, screen, slice, why: `E4: ${name}'s primary position at 393x851 is ${slice}'s own figure; ${slice} deletes this line` },
+]);
+
+export const NOT_YET: readonly NotYet[] = [
+  ...NOT_YET_SCREEN_CHECKS,
+  { check: "layout-shift", screen: "/dashboard", slice: "C1", why: "F7: the home's shift is unmeasured on main; C1 records it, then asserts <= 0.05" },
+  { check: "layout-shift", screen: "/entry", slice: "C2", why: "F7: score entry's shift is unmeasured on main; C2 records it, then asserts <= 0.05" },
+  { check: "layout-shift", screen: "/leaderboard", slice: "C3", why: "F7: the board's shift is unmeasured on main; C3 records it, then asserts <= 0.05" },
+  { check: "layout-shift", screen: "/money", slice: "C4", why: "F7: Winners & money has no shift figure on main; C4 records it, then asserts <= 0.05" },
+  { check: "first-response", screen: "pad key", slice: "C2", why: "F1: the pad key (one press per score) does not exist yet; C2 measures it with firstResponseMs" },
+  { check: "first-response", screen: "Close Round", slice: "NAV-2", why: "F1: measured when NAV-2 lands the two-press close" },
+  { check: "first-response", screen: "Make results final", slice: "S5", why: "F1: measured when S5 lands the dialog" },
+  { check: "first-response", screen: "Award", slice: "C4", why: "F1: measured when C4 lands the moving primary" },
+  { check: "first-response", screen: "Publish", slice: "S4", why: "F1: measured when S4 lands the Publish dialog" },
+];
+
+/** The screens the first-screen checks walk on main, in the order the bar names them. */
+export const BAR_SCREENS: readonly string[] = OWNED_SCREENS.map(([screen]) => screen);
+
+/** Is this check on this screen waiting for its slice? */
+export function notYet(check: NotYet["check"], screen: string): NotYet | undefined {
+  return NOT_YET.find((n) => n.check === check && n.screen === screen);
+}
+
+/* ── the judging: plain functions, no browser ────────────────────────────────────────────────────────────── */
+
+export type ShiftEntry = { value: number; hadRecentInput: boolean };
+
+/** The CLS score: shifts that follow the person's own input do not count (the web-vitals definition). */
+export function layoutShiftScore(entries: readonly ShiftEntry[]): number {
+  return entries.reduce((sum, e) => (e.hadRecentInput ? sum : sum + e.value), 0);
+}
+
+export function shiftVerdict(score: number, where: string, ceiling: number = SHIFT_CEILING): string | null {
+  return score <= ceiling ? null : `F7: ${where} shifted ${score.toFixed(3)} from first paint to settled; the bar is ${ceiling}`;
+}
+
+export function firstResponseVerdict(ms: number | null, what: string, ceiling: number = FIRST_RESPONSE_MS): string | null {
+  if (ms === null) return `F1: pressing ${what} changed nothing a person can see within 2 s`;
+  return ms <= ceiling ? null : `F1: pressing ${what} first showed a change after ${Math.round(ms)} ms; the bar is ${ceiling} ms`;
+}
+
+export type Primaries = { count: number; bottoms: number[] };
+
+/** E3: exactly one filled primary in the first screen; none is allowed only when the room says it is waiting or complete. */
+export function primariesVerdict(found: Primaries, where: string, none: "waiting-or-complete" | "never" = "never"): string | null {
+  if (found.count === PRIMARIES_IN_A_ROOM) return null;
+  if (found.count === 0 && none === "waiting-or-complete") return null;
+  return `E3: ${where} shows ${found.count} filled primary buttons in its first screen; the bar is exactly ${PRIMARIES_IN_A_ROOM}${none === "waiting-or-complete" ? " (or none while waiting or complete)" : ""}`;
+}
+
+/** E4: the primary's bottom edge sits inside the first screen's limit. */
+export function firstScreenVerdict(found: Primaries, limit: number, where: string): string | null {
+  if (found.count === 0) return `E4: ${where} shows no primary at all in its first screen`;
+  const lowest = Math.max(...found.bottoms);
+  return lowest <= limit ? null : `E4: ${where}'s primary ends at y ${Math.round(lowest)}; the bar is ${limit}`;
+}
+
+export type Sideways = { over: number; offenders: string[] };
+
+/** O6: the page never scrolls sideways. A scroller (`overflow-x: auto|scroll`) may; it is not counted. */
+export function scrollXVerdict(found: Sideways, where: string): string | null {
+  if (found.over <= 0 && found.offenders.length === 0) return null;
+  return `O6: ${where} scrolls sideways by ${found.over}px${found.offenders.length ? `; past the edge: ${found.offenders.slice(0, 5).join(", ")}` : ""}`;
+}
+
+/** D2: under reduced motion nothing is moving. `names` are the animations still running or pending. */
+export function stillMovingVerdict(names: readonly string[], where: string): string | null {
+  return names.length === 0 ? null : `D2: ${where} still has ${names.length} animation(s) running under reduced motion: ${names.slice(0, 5).join(", ")}`;
+}
+
+/** F3: the words a screen may not use for a score that has not reached the server. */
+export const WHEN_NOT_SENT_THE_SCREEN_NEVER_SAYS = /\b(saved|sent)\b(?!\s+on this phone)/i;
+
+/** F3: offline, a status line may not say Saved/Sent (a score held "saved on this phone" is the honest word). */
+export function offlineStatusVerdict(statusText: readonly string[], where: string): string | null {
+  if (statusText.every((t) => t.trim() === "")) return `F3: ${where} said nothing at all about a score entered with no signal`;
+  const lie = statusText.find((t) => WHEN_NOT_SENT_THE_SCREEN_NEVER_SAYS.test(t.replace(/not saved|not sent/gi, "")));
+  return lie ? `F3: ${where} said "${lie.trim().slice(0, 80)}" while the phone was offline` : null;
+}
+
+
+/**
+ * A5. axe's SERIOUS and CRITICAL faults on a redesigned screen opened under the preview (`?stepper=1&build=1`), at
+ * the project's width, on each ground. The faults the console sweep already lists for that screen at 320
+ * (`e2e/built-screen-checks-known.json`, each with a backlog id and a date) are known; any other rule is new.
+ * C2 and C3 call the same function with the card look on.
+ */
+export const GROUNDS = ["dark", "light"] as const;
+
+/** The axe rule ids the sweep's known list holds for `path` (any width, either ground, any section of it). */
+export function knownAxeRules(knownLines: readonly string[], path: string): string[] {
+  const rules = new Set<string>();
+  for (const line of knownLines) {
+    const m = /^\d+ (?:dark|light) (\S+?)(?:#\S+)? :: a11y :: (\S+)/.exec(line);
+    if (m && m[1] === path) rules.add(m[2]);
+  }
+  return [...rules].sort();
+}
+
+export function axeVerdict(faults: readonly { rule: string; impact: string; elements: string[] }[], known: readonly string[], where: string): string | null {
+  const fresh = faults.filter((f) => !known.includes(f.rule));
+  if (fresh.length === 0) return null;
+  return `A5: ${where} has ${fresh.length} serious or critical accessibility fault(s) that are not on the known list: ${fresh.map((f) => `${f.rule} (${f.impact}) ${f.elements[0] ?? ""}`).join("; ")}`;
+}
+
+/** Run axe (`axeSource` is `node_modules/axe-core/axe.min.js`, read once) and return only what is serious or critical. */
+export async function axeSeriousFaults(page: Page, axeSource: string): Promise<AxeFault[]> {
+  return seriousAxeFaults(page, axeSource);
+}
+
+/* ── the measuring: in the browser ───────────────────────────────────────────────────────────────────────── */
+
+/**
+ * F1. Press, and read how long the page took to SHOW something. `press` is the Playwright press itself
+ * (`() => locator.click()`), so a slice measures the press it already makes. The clock starts at the page's own
+ * `click` (capture phase, before any handler; a press is the click, not the finger resting on the glass) and stops at the first change to the document or, for a go
+ * link, at `pagehide`. `scope` limits which part of the page counts (default: the whole body) so a clock that
+ * ticks elsewhere cannot answer for the press. `null` = nothing within 2 s.
+ */
+export async function firstResponseMs(page: Page, press: () => Promise<unknown>, scope?: Locator): Promise<number | null> {
+  // Self-contained: Playwright sends this function's source to the page.
+  const arm = (root: Element | null) => {
+    const w = window as unknown as { __barFirst?: { t0: number | null; at: number | null; stop: () => void } };
+    w.__barFirst?.stop();
+    try {
+      sessionStorage.removeItem("bar:first");
+    } catch {
+      /* storage refused: the in-page figure still answers */
+    }
+    const state = { t0: null as number | null, at: null as number | null, stop: () => {} };
+    const onDown = () => {
+      if (state.t0 === null) state.t0 = performance.now();
+    };
+    const mark = () => {
+      if (state.t0 === null || state.at !== null) return;
+      state.at = performance.now();
+      try {
+        sessionStorage.setItem("bar:first", String(state.at - state.t0));
+      } catch {
+        /* as above */
+      }
+    };
+    const mo = new MutationObserver(mark);
+    mo.observe(root ?? document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    document.addEventListener("click", onDown, true);
+    window.addEventListener("pagehide", mark, true);
+    state.stop = () => {
+      mo.disconnect();
+      document.removeEventListener("click", onDown, true);
+      window.removeEventListener("pagehide", mark, true);
+    };
+    w.__barFirst = state;
+  };
+  if (scope) await scope.evaluate(arm);
+  else await page.evaluate(arm, null);
+  await press();
+  // A go link starts a navigation: the page that measured it is gone, and its figure waits in sessionStorage.
+  const read = () =>
+    page.evaluate(() => {
+      const s = (window as unknown as { __barFirst?: { t0: number | null; at: number | null } }).__barFirst;
+      if (s && s.t0 !== null && s.at !== null) return s.at - s.t0;
+      const kept = sessionStorage.getItem("bar:first");
+      return kept === null ? null : Number(kept);
+    });
+  const deadline = Date.now() + 2000;
+  for (;;) {
+    const ms = await read().catch(() => null);
+    if (ms !== null) return ms;
+    if (Date.now() > deadline) return null;
+    await page.waitForTimeout(25);
+  }
+}
+
+/** E3/E4. The filled primaries (`.btn-primary`, `.c-primary`) visible in the first screen, and where each ends. */
+export async function primariesInFirstScreen(page: Page): Promise<Primaries> {
+  return page.evaluate(() => {
+    const vh = window.innerHeight;
+    const bottoms: number[] = [];
+    document.querySelectorAll(".btn-primary, .c-primary").forEach((el) => {
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || el.closest("[hidden], [aria-hidden='true']")) return;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || r.top >= vh || r.bottom <= 0) return;
+      bottoms.push(r.bottom);
+    });
+    return { count: bottoms.length, bottoms };
+  });
+}
+
+/** O6. The page's own sideways scroll, and anything past the right edge that no scroller holds. */
+export async function noPageScrollX(page: Page): Promise<Sideways> {
+  return page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const over = document.documentElement.scrollWidth - vw;
+    const offenders: string[] = [];
+    document.querySelectorAll("body *").forEach((el) => {
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || cs.position === "fixed") return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.right <= vw + 1) return;
+      for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+        const ox = getComputedStyle(n).overflowX;
+        if (ox === "auto" || ox === "scroll" || ox === "hidden") return;
+      }
+      offenders.push(`${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className ? "." + el.className.split(" ")[0] : ""}`);
+    });
+    return { over, offenders };
+  });
+}
+
+/** F7, step 1: call BEFORE `goto`. Records every layout shift from the first paint of the next page. */
+export async function watchLayoutShift(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __barShifts: { value: number; hadRecentInput: boolean }[] };
+    w.__barShifts = [];
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) w.__barShifts.push({ value: e.value, hadRecentInput: e.hadRecentInput });
+      }).observe({ type: "layout-shift", buffered: true });
+    } catch {
+      /* a browser with no layout-shift entries (WebKit) records nothing; layoutShift() says so */
+    }
+  });
+}
+
+/** F7, step 2: after the page has settled. `supported: false` where the browser has no such entries (do not judge it). */
+export async function layoutShift(page: Page): Promise<{ score: number; supported: boolean }> {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForTimeout(500);
+  return page.evaluate(() => {
+    const w = window as unknown as { __barShifts?: { value: number; hadRecentInput: boolean }[] };
+    const supported = typeof PerformanceObserver !== "undefined" && (PerformanceObserver.supportedEntryTypes ?? []).includes("layout-shift");
+    const entries = w.__barShifts ?? [];
+    return { score: entries.reduce((s, e) => (e.hadRecentInput ? s : s + e.value), 0), supported };
+  });
+}
+
+/**
+ * D2. Put the page under reduced motion, let it draw, and name every animation or transition still running.
+ * Finished animations do not count (a `fill: forwards` end state is a held picture, not motion); the global rule
+ * in `design-system.css` gives every animation one 0.01 ms run, so it is polled to rest for up to 1 s.
+ */
+export async function animationsUnderReducedMotion(page: Page): Promise<string[]> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let names: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    names = await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.playState === "running" || a.playState === "pending")
+        .map((a) => {
+          const anim = a as CSSAnimation & CSSTransition;
+          const target = (a.effect as KeyframeEffect | null)?.target as Element | null;
+          const where = target ? target.tagName.toLowerCase() + (typeof target.className === "string" && target.className ? "." + target.className.split(" ")[0] : "") : "?";
+          return `${anim.animationName ?? anim.transitionProperty ?? "animation"} on ${where}`;
+        }),
+    );
+    if (names.length === 0) return names;
+    await page.waitForTimeout(50);
+  }
+  return names;
+}
+
+/**
+ * D2, motion ON. Every browser test runs with motion OFF (`playwright.config.ts`), so motion is never proved.
+ * `withMotion` turns it ON for the steps in `during` and puts reduced motion back, even if they throw. Returns
+ * what `during` returned. Prefer this to `E2E_MOTION=full` (a whole-suite switch nobody sets on a PR).
+ */
+export async function withMotion<T>(page: Page, during: () => Promise<T>): Promise<T> {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  try {
+    return await during();
+  } finally {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  }
+}
+
+/** True when the page believes the person has asked for reduced motion (the control for `withMotion`). */
+export async function prefersReducedMotion(page: Page): Promise<boolean> {
+  return page.evaluate(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+/**
+ * F3. Cut the network, run `act` (enter a hole and press Save), read every `role="status"` line, then put the
+ * network back and let `after` drain. Returns the status lines for `offlineStatusVerdict`.
+ */
+export async function whileOffline(
+  page: Page,
+  context: { setOffline: (offline: boolean) => Promise<void> },
+  act: () => Promise<unknown>,
+  after?: () => Promise<unknown>,
+): Promise<string[]> {
+  await context.setOffline(true);
+  try {
+    await act();
+    await page.waitForTimeout(500);
+    return await page.locator('[role="status"]').allInnerTexts();
+  } finally {
+    await context.setOffline(false);
+    if (after) await after();
+  }
+}

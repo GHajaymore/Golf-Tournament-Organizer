@@ -339,6 +339,10 @@ export const AREAS = {
  * where a change is never targeted anyway — or a check of the test harness itself.
  */
 export const FULL_ONLY = [
+  // UX-1: the delight bar's shared checks, proved to fail (controls), on the redesign's first screens, and with motion on (the test harness itself).
+  "e2e/the-bar.spec.ts",
+  "e2e/the-bar-controls.spec.ts",
+  "e2e/the-bar-motion.spec.ts",
   // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
   "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
