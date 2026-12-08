@@ -20,7 +20,7 @@ import { RoundsScreen } from "@/components/rounds/RoundsScreen";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { roundDrawHref } from "@/lib/domain/round-draw-door";
 import { cupSettingsPlace } from "@/lib/domain/draw-sections";
-import { cupBoard } from "@/lib/services/cup";
+import { cupBoard, cupTargetNoteFor } from "@/lib/services/cup";
 import type { CupSettingsView } from "@/components/rounds/CupSettings";
 import { roundRing, type RoundRing } from "@/lib/domain/round-ring";
 import { markOf, type Mark } from "@/lib/domain/setup-field";
@@ -452,6 +452,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           { id: board.board.teams[1].id, name: board.board.teams[1].name },
         ],
         pointsToWin: settings?.cupPointsToWin ?? 0,
+        targetNote: await cupTargetNoteFor(session.eventId),
         holder: settings?.cupHolderGroupId ?? "",
       };
     }

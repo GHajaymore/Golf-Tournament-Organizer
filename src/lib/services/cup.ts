@@ -6,6 +6,7 @@ import {
   cupTally,
   cupPointsInPlay,
   cupTargetFor,
+  cupTargetNote,
   cupVerdict,
   cupResultOf,
   pointsToWin,
@@ -417,6 +418,19 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       totalKnown,
     },
   };
+}
+
+/**
+ * WHY A STORED POINTS-TO-WIN NO LONGER STANDS, for the settings card: asked of the ANNOUNCED board (`cupBoard` without
+ * `staff`), exactly as `setCupSettings` and the verdict are, so the note and the board cannot disagree. Null when it stands.
+ */
+export async function cupTargetNoteFor(eventId: string): Promise<string | null> {
+  const [event, r] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true } }),
+    cupBoard(eventId),
+  ]);
+  if (!event || !r.ok) return null;
+  return cupTargetNote(event.cupPointsToWin, cupPointsInPlay(r.board.tally), r.board.totalKnown);
 }
 
 /**

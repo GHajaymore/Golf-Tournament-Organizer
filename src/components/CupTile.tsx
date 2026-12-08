@@ -21,6 +21,7 @@ interface Team {
 export function CupTile({
   teams,
   pointsToWin,
+  targetNote,
   holder,
   locked,
   lockWhy,
@@ -29,6 +30,8 @@ export function CupTile({
 }: {
   teams: [Team, Team];
   pointsToWin: number;
+  /** Why the stored figure no longer stands (`cupTargetNote`), said under the box; null when it does. */
+  targetNote?: string | null;
   holder: string;
   locked: boolean;
   lockWhy: ScopeLock | null;
@@ -98,6 +101,11 @@ export function CupTile({
               {lockWhy.wayOut.says}
             </Link>
           )}
+        </p>
+      )}
+      {targetNote && (
+        <p data-cup-target-note className="text-muted" style={{ margin: 0, flexBasis: "100%", fontSize: 14, lineHeight: 1.5 }}>
+          {targetNote}
         </p>
       )}
       {said && (

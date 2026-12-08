@@ -238,6 +238,17 @@ export function cupTargetRefusal(typed: number, points: number, totalKnown: bool
   return `Points to win must be more than half of the ${cupPoints(points)} points lined up so far: ${half} at least. Or leave it empty.`;
 }
 
+/**
+ * THE WORDS UNDER THE SETTINGS when the figure STORED there no longer stands (saved before the lineups were out, or
+ * before a rule): the box still shows it, the board decides on "more than half" (`cupTargetFor`), and without a word the
+ * two read as a disagreement. Null when nothing is stored or the stored figure still stands.
+ */
+export function cupTargetNote(stored: number, points: number, totalKnown: boolean): string | null {
+  if (!(stored > 0) || points <= 0 || cupTargetFor(stored, points, totalKnown) > 0) return null;
+  const half = cupPoints(pointsToWin(0, points));
+  return `${cupPoints(stored)} no longer stands: with ${cupPoints(points)} in play, more than half is ${half}, so ${half} is what decides the cup. Save ${half}, or empty the box.`;
+}
+
 export type CupVerdict =
   | { kind: "won"; by: CupSide }
   | { kind: "retained"; by: CupSide }

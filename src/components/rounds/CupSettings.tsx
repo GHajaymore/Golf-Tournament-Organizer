@@ -12,6 +12,7 @@ import type { ScopeLock } from "@/lib/domain/tournament-status";
 export interface CupSettingsView {
   teams: [{ id: string; name: string }, { id: string; name: string }];
   pointsToWin: number;
+  targetNote?: string | null;
   holder: string;
 }
 
@@ -25,7 +26,7 @@ export function CupSettings({ cup, locks }: { cup: CupSettingsView; locks: reado
           {error}
         </p>
       )}
-      <CupTile teams={cup.teams} pointsToWin={cup.pointsToWin} holder={cup.holder} locked={locks.length > 0} lockWhy={locks[0] ?? null} pending={pending} run={run} />
+      <CupTile teams={cup.teams} pointsToWin={cup.pointsToWin} targetNote={cup.targetNote} holder={cup.holder} locked={locks.length > 0} lockWhy={locks[0] ?? null} pending={pending} run={run} />
     </section>
   );
 }

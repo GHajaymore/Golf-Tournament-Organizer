@@ -537,6 +537,7 @@ export const FULL_ONLY = [
   // would, and a member's tee-time alerts turned on and off. Shared ground: plan, announcements, scoring, courses and Today at once.
   "e2e/switched-off-services-answer-in-words.spec.ts",
   // The cup-target ruling (8 Dec 2026): points to win above more than half, refused where the organizer types it.
+  "e2e/team-cup-target-note.spec.ts",
   "e2e/team-cup-target-refused.spec.ts",
   "e2e/team-cup.spec.ts",
   "e2e/tee-time-alerts.spec.ts",

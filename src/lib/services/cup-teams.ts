@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import type { CupBoard } from "./cup";
+import { cupTargetNoteFor, type CupBoard } from "./cup";
 
 /**
  * THE CUP'S TWO TEAMS AS `CupTeams` DRAWS THEM (R6): who is on each, who is on neither, and each captain. ONE loader, read by the
@@ -48,9 +48,10 @@ export async function cupTeamsPropsFor(eventId: string, teams: readonly [{ id: s
  * `cupTeams` is returned too, for the cup page's team cards.
  */
 export async function cupLineupPropsFor(eventId: string, board: CupBoard, only?: string) {
-  const [event, cupTeams] = await Promise.all([
+  const [event, cupTeams, targetNote] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true, cupHolderGroupId: true } }),
     cupTeamsPropsFor(eventId, board.teams),
+    cupTargetNoteFor(eventId),
   ]);
   const teamPlayers = (i: 0 | 1) => cupTeams.teams[i].players.map((p) => ({ id: p.id, name: p.name }));
   type Side = { id: string; name: string; players: { id: string; name: string }[] };
@@ -61,6 +62,7 @@ export async function cupLineupPropsFor(eventId: string, board: CupBoard, only?:
   const lineup = {
     teams,
     pointsToWin: event?.cupPointsToWin ?? 0,
+    targetNote,
     holder: event?.cupHolderGroupId ?? "",
     sessions: board.sessions
       .filter((s) => only === undefined || s.id === only)
