@@ -89,7 +89,10 @@ export function PlayerLeaderboard({
   youId = "",
   unit = "",
   cutNote = "",
+  tv = false,
 }: {
+  /** The clubhouse TV draws the rows one line each and in columns (`ClubhouseScreen`); only its sheet reads this. */
+  tv?: boolean;
   isStroke: boolean;
   isStableford?: boolean;
   rows: StandingRow[];
@@ -218,7 +221,7 @@ export function PlayerLeaderboard({
           app, and only because a position change is real information. It is
           inert unless the board updates in place, which happens on the public
           spectator board and nowhere else. See FlipList. */}
-      <FlipList style={{ listStyle: "none", margin: 0, padding: 0 }}>
+      <FlipList style={{ listStyle: "none", margin: 0, padding: 0 }} className={tv ? "ch-rows" : undefined}>
         {rows.map((r, i) => {
         // Two different questions, and a 5&4 card answers them differently.
         // `started` is "is there a card to show" and decides whether a score

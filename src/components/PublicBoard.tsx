@@ -149,14 +149,14 @@ export async function PublicBoard({
       <>
         {/* The demo club says so, on the board and on the clubhouse screen alike. */}
         <DemoClubLabel organizationId={event.organizationId} large={clubhouse} />
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
+        <div className="ch-brand" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
           {/* lg, the scale's hero size. This board is the club's shopfront
               — the link that goes on the clubhouse screen and to families —
               and the club's own mark led it at the same size it uses beside a
               nav label. The same argument as the landing lockup: on the one
               page whose job is to say whose competition this is, the mark
               should not read as chrome. */}
-          <OrgBrand brand={board.brand} size={LOGO_SIZE.lg} tagline />
+          <OrgBrand brand={board.brand} size={clubhouse ? LOGO_SIZE.md : LOGO_SIZE.lg} tagline />
         </div>
 
         {/* Read off the event row above, which is uncached, so a suspension
@@ -325,6 +325,7 @@ export async function PublicBoard({
             holes={board.holeCount}
             cutNote={board.cutNote}
             unit={board.unit}
+            tv={clubhouse}
           />
         )}
 

@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { seedClubhouse, teardownClubhouse } from "./clubhouse-fixture.mjs";
+import { CLUBHOUSE_PAGE_MAX_MS } from "../src/lib/domain/clubhouse-pages";
 
 /**
  * THE CLUBHOUSE SCREEN AND THE EVENT PAGE, USED BY THE PEOPLE WHO USE THEM (2026-10-24).
@@ -125,8 +126,8 @@ test("a TV in the clubhouse shows the board large, a page at a time, and refresh
   expect(boardNames, "the board does not list the field it is compared with").toEqual(seeded.live.players);
 
   for (const size of [
-    { width: 1280, height: 720, larger: 1.08 },
-    { width: 1920, height: 1080, larger: 1.35 },
+    { width: 1280, height: 720, larger: 1.08, rowsOnFirstPage: 18 },
+    { width: 1920, height: 1080, larger: 1.35, rowsOnFirstPage: 24 },
   ]) {
     const tv = await visitor(browser, baseURL!, size);
     const page = tv.page;
@@ -154,6 +155,20 @@ test("a TV in the clubhouse shows the board large, a page at a time, and refresh
       expect(doc.h, "the clubhouse screen scrolls").toBeLessThanOrEqual(doc.ih + 1);
       expect(doc.w, "the clubhouse screen scrolls sideways").toBeLessThanOrEqual(doc.iw + 1);
 
+      // One band of head, one line to a row and two columns: about twenty rows
+      // a page (it was five: two lines a row under a 365px head).
+      await expect(screen, "the screen is not in two columns").toHaveClass(/ch-two/);
+      const firstPage = await page.evaluate(() => {
+        const view = document.querySelector(".ch-window")!.getBoundingClientRect();
+        return [...document.querySelectorAll(".ch-board li")].filter((li) => {
+          const r = li.getBoundingClientRect();
+          return r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
+        }).length;
+      });
+      expect(firstPage, `${size.width}x${size.height}: ${firstPage} rows on the first page`).toBeGreaterThanOrEqual(size.rowsOnFirstPage);
+      const head = await page.locator(".ch-head").evaluate((el) => el.getBoundingClientRect().height);
+      expect(head, `${size.width}x${size.height}: the head is ${head}px`).toBeLessThanOrEqual(size.height * 0.2);
+
       // Thirty players do not fit: pages, each whole.
       await expect.poll(async () => Number(await screen.getAttribute("data-pages")), { timeout: 10_000 }).toBeGreaterThan(1);
       const pages = Number(await screen.getAttribute("data-pages"));
@@ -172,7 +187,8 @@ test("a TV in the clubhouse shows the board large, a page at a time, and refresh
             .filter((li) => { const r = li.getBoundingClientRect(); return r.top >= view.top - 1 && r.bottom <= view.bottom + 1; })
             .flatMap((li) => field.filter((name: string) => (li.textContent ?? "").includes(name)));
         }, seeded.live.players)) seen.add(n);
-        await page.clock.fastForward(12_000);
+        // A page stays up 10 to 20 s by its rows (pageDwellMs): one jump of the longest turns it.
+        await page.clock.fastForward(CLUBHOUSE_PAGE_MAX_MS);
       }
       // Every player was on some page, and after the last it starts again.
       expect([...seen].sort(), "somebody was never on any page").toEqual([...seeded.live.players].sort());

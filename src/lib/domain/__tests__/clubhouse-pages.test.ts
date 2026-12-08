@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { nextPage, pageHeight, pageStarts, pageWords, type Atom } from "../clubhouse-pages";
+import { CLUBHOUSE_PAGE_MAX_MS, CLUBHOUSE_PAGE_MS, nextPage, pageDwellMs, pageHeight, pageStarts, pageWords, rowsPerColumn, seatFor, type Atom } from "../clubhouse-pages";
 
 /**
  * Where the clubhouse screen breaks a long board into pages (2026-10-24). The
@@ -98,5 +98,77 @@ describe("turning the pages", () => {
     expect(pageWords(0, 1)).toBe("");
     // A board that shrank under a page that no longer exists says the last one.
     expect(pageWords(5, 3)).toBe("Page 3 of 3");
+  });
+});
+
+describe("rows to a page on a TV (one line a row, two columns)", () => {
+  // 1280x720: a 720px screen less the head band (about 100) and the foot (about 55),
+  // read in the board's own (zoomed) pixels at 1.12; a row is about 43px.
+  const view = (720 - 100 - 55) / 1.12;
+
+  it("seats about twenty rows a page at 1280x720 where the old two-line rows seated five", () => {
+    const perColumn = rowsPerColumn(view, 28, 43);
+    expect(perColumn).toBe(11);
+    expect(perColumn * 2).toBeGreaterThanOrEqual(20);
+    // The old layout: 365px head, 77px rows, 720 screen.
+    expect(Math.floor((720 - 365) / 77)).toBe(4);
+  });
+
+  it("seats a 1920x1080 screen with room to spare", () => {
+    const perColumn = rowsPerColumn((1080 - 110 - 70) / 1.45, 28, 43);
+    expect(perColumn * 2).toBeGreaterThanOrEqual(26);
+  });
+
+  it("sizes the column by the tallest row, so a cut line never pushes a row off the screen", () => {
+    expect(rowsPerColumn(500, 0, 50)).toBe(10);
+    expect(rowsPerColumn(500, 0, 90)).toBe(5);
+    expect(rowsPerColumn(500, 40, 50)).toBe(9);
+  });
+
+  it("is never fewer than one row, whatever it is told", () => {
+    expect(rowsPerColumn(0, 0, 50)).toBe(1);
+    expect(rowsPerColumn(30, 0, 50)).toBe(1);
+    expect(rowsPerColumn(500, 900, 50)).toBe(1);
+    expect(rowsPerColumn(500, 0, 0)).toBe(1);
+  });
+
+  it("puts places 1..N down the left and N+1..2N down the right, the next page below", () => {
+    const seat = (i: number) => seatFor(i, 3, 2);
+    expect(seat(0)).toEqual({ page: 0, column: 1, row: 1 });
+    expect(seat(2)).toEqual({ page: 0, column: 1, row: 3 });
+    expect(seat(3)).toEqual({ page: 0, column: 2, row: 1 });
+    expect(seat(5)).toEqual({ page: 0, column: 2, row: 3 });
+    expect(seat(6)).toEqual({ page: 1, column: 1, row: 4 });
+    expect(seat(11)).toEqual({ page: 1, column: 2, row: 6 });
+  });
+
+  it("gives every row its own seat", () => {
+    const seats = Array.from({ length: 23 }, (_, i) => seatFor(i, 4, 2));
+    expect(new Set(seats.map((s) => `${s.column}/${s.row}`)).size).toBe(23);
+  });
+
+  it("makes a 23-player field two pages on a TV, not five", () => {
+    const pagesFor = (count: number, perColumn: number, columns: number) => seatFor(count - 1, perColumn, columns).page + 1;
+    expect(pagesFor(23, 11, 2)).toBe(2);
+    expect(pagesFor(22, 11, 2)).toBe(1);
+    expect(pagesFor(23, 4, 1)).toBe(6);
+  });
+});
+
+describe("how long a page stays up", () => {
+  it("is longer for more rows, within 10 and 20 seconds", () => {
+    expect(pageDwellMs(5)).toBe(10_000);
+    expect(pageDwellMs(20)).toBe(16_000);
+    expect(pageDwellMs(100)).toBe(CLUBHOUSE_PAGE_MAX_MS);
+  });
+
+  it("takes a 23-player field about half the minute it took (two pages, not five)", () => {
+    expect(5 * CLUBHOUSE_PAGE_MS).toBe(60_000);
+    expect(pageDwellMs(22) + pageDwellMs(1)).toBeLessThan(30_000 + 1_000);
+  });
+
+  it("keeps the old 12 seconds where the rows are not known", () => {
+    expect(pageDwellMs(0)).toBe(CLUBHOUSE_PAGE_MS);
+    expect(pageDwellMs(Number.NaN)).toBe(CLUBHOUSE_PAGE_MS);
   });
 });

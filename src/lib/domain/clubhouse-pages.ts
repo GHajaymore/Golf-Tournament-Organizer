@@ -11,8 +11,56 @@
  * the component's (`ClubhouseScreen`), the arithmetic is this file's.
  */
 
-/** How long one page stays up before the next. Long enough to find a name. */
+/**
+ * How long a page stays up when its rows are unknown. Long enough to find a name.
+ * (12 s was every page when a page held five rows; see `pageDwellMs`.)
+ */
 export const CLUBHOUSE_PAGE_MS = 12_000;
+
+/** A page of many rows takes longer to read than a page of five: 0.4 s a row on top of 8 s, never under 10 s nor over 20 s. */
+const DWELL_BASE_MS = 8_000;
+const DWELL_PER_ROW_MS = 400;
+const DWELL_LEAST_MS = 10_000;
+const DWELL_MOST_MS = 20_000;
+
+/** The longest a page can stay up: a test that moves the clock on must move it at least this far. */
+export const CLUBHOUSE_PAGE_MAX_MS = DWELL_MOST_MS;
+
+/**
+ * How long a page stays up, from how many rows it shows (2026-12-08).
+ *
+ * A TV page used to hold five rows and stayed up 12 s. It now holds about
+ * twenty, so a viewer scanning for a name needs longer on each, but a 23-player
+ * field is two pages (about 32 s round) rather than five (60 s). A page whose
+ * rows are unknown (a board that is not a list of players) keeps the old 12 s.
+ */
+export function pageDwellMs(rows: number): number {
+  if (!(rows > 0)) return CLUBHOUSE_PAGE_MS;
+  return Math.min(DWELL_MOST_MS, Math.max(DWELL_LEAST_MS, DWELL_BASE_MS + DWELL_PER_ROW_MS * Math.round(rows)));
+}
+
+/**
+ * How many rows go down ONE column of a page.
+ *
+ * `view` is the screen's height for the board, `firstTop` where the first row
+ * begins (the "Ranked by" line above it takes room on the first page only), and
+ * `rowHeight` the TALLEST row (one carrying the cut line is taller than the
+ * rest), so a full column never overruns the screen. At least one.
+ */
+export function rowsPerColumn(view: number, firstTop: number, rowHeight: number): number {
+  if (!(view > 0) || !(rowHeight > 0)) return 1;
+  return Math.max(1, Math.floor((view - Math.max(0, firstTop) + 0.5) / rowHeight));
+}
+
+/** Where row `index` (from 0) sits: which page, which of the `columns` columns, and which grid row of the whole board (from 1). */
+export function seatFor(index: number, perColumn: number, columns: number): { page: number; column: number; row: number } {
+  const per = Math.max(1, Math.floor(perColumn));
+  const cols = Math.max(1, Math.floor(columns));
+  const perPage = per * cols;
+  const page = Math.floor(index / perPage);
+  const within = index % perPage;
+  return { page, column: Math.floor(within / per) + 1, row: page * per + (within % per) + 1 };
+}
 
 /** A row, a heading or a line of the board: where it starts and ends, from the top of the board. */
 export interface Atom {
