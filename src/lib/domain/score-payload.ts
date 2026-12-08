@@ -176,13 +176,62 @@ export function parseStroke(text: string): number | null {
  * in `design-system.css` stays the one place the marking is drawn.
  */
 export function scoreMark(v: number | null | undefined, par: number | null | undefined): string {
-  if (v == null || !par) return "";
-  const d = v - par;
-  if (d <= -2) return " is-eagle";
-  if (d === -1) return " is-under";
-  if (d === 1) return " is-over";
-  if (d >= 2) return " is-double";
-  return "";
+  switch (scoreKind(v, par)) {
+    case "albatross":
+    case "eagle":
+      return " is-eagle";
+    case "birdie":
+      return " is-under";
+    case "bogey":
+      return " is-over";
+    case "double":
+    case "worse":
+      return " is-double";
+    default:
+      return "";
+  }
+}
+
+/** What a hole's score is, against par. */
+export type ScoreKind = "albatross" | "eagle" | "birdie" | "par" | "bogey" | "double" | "worse";
+
+/**
+ * THE one answer to "what is this score": strokes minus par, named. Every mark
+ * (`scoreMark`, the report's `scoreShape`) and every word (`scoreWord`, the
+ * pad's names, what a screen reader hears) is a projection of this, so a
+ * threshold is written once. Null when there is no score or no par to
+ * measure it against — nothing is invented.
+ */
+export function scoreKind(strokes: number | null | undefined, par: number | null | undefined): ScoreKind | null {
+  if (strokes == null || !par) return null;
+  const d = strokes - par;
+  if (d <= -3) return "albatross";
+  if (d === -2) return "eagle";
+  if (d === -1) return "birdie";
+  if (d === 0) return "par";
+  if (d === 1) return "bogey";
+  if (d === 2) return "double";
+  return "worse";
+}
+
+/**
+ * What a golfer calls it, in words: a 1 is an Ace whatever the par, then
+ * Albatross, Eagle, Birdie, Par, Bogey, Double bogey, and "+N" beyond.
+ * Empty when there is no score or par.
+ */
+export function scoreWord(strokes: number | null | undefined, par: number | null | undefined): string {
+  const kind = scoreKind(strokes, par);
+  if (kind === null || strokes == null || !par) return "";
+  if (strokes === 1) return "Ace";
+  switch (kind) {
+    case "albatross": return "Albatross";
+    case "eagle": return "Eagle";
+    case "birdie": return "Birdie";
+    case "par": return "Par";
+    case "bogey": return "Bogey";
+    case "double": return "Double bogey";
+    default: return `+${strokes - par}`;
+  }
 }
 
 /**

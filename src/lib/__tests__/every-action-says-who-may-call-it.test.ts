@@ -38,8 +38,9 @@ import { readSource } from "./source";
 const STAFF_GATES = [
   // `requireAdminEvent` with an archived tournament's refusal returned in words (tournament.ts).
   "adminEventOrRefusal(",
-  // The three presses on "On this event", a stale Admin refused in words (tournament.ts, B179).
-  "adminForAccessPress(",
+  // A press on the tournament on screen — the three on "On this event" (B179) and Complete/Reopen (F2): a stale screen
+  // or a stale Admin refused in words (tournament.ts).
+  "adminForPress(",
   // The staff gates likewise (tournament.ts, play-status.ts; attendance.ts for its session form).
   "staffEventOrRefusal(",
   "staffSessionOrRefusal(",
@@ -98,7 +99,7 @@ const WHO: Record<string, string> = {
   // group, its own match, its own card — the session decides, never an argument.
   keepGroup: "round code", handOverGroup: "round code", confirmPlayMatch: "round code", disputePlayMatch: "round code", disputePlayCard: "round code",
   // themselves
-  deleteMyAccount: "themselves", signOutEverywhereAction: "themselves", leaveOrganization: "themselves", setOwnAttendance: "themselves", enterTournament: "themselves", switchEvent: "themselves",
+  deleteMyAccount: "themselves", signOutEverywhereAction: "themselves", leaveOrganization: "themselves", setOwnAttendance: "themselves", enterTournament: "themselves", openTournament: "themselves", switchEvent: "themselves",
   enterThisTournament: "themselves", withdrawMyEntry: "themselves", askToJoinNamesake: "themselves",
   requestContestEntry: "themselves", requestSideGameEntry: "themselves", requestSkinsEntry: "themselves",
   // player viewer since J39/J40 PR 2: an account, or a guest's link, through the screen's viewer.

@@ -68,7 +68,7 @@ export interface SeriesStanding {
   played: number;
   /** Null when the member hasn't met the minimum. */
   position: number | null;
-  /** Finishing positions, best first — the countback for ties. */
+  /** Finishing positions of the COUNTING results only (kept by best-of, scored above 0), best first: the countback for ties. */
   finishes: number[];
 }
 
@@ -158,7 +158,8 @@ export function seriesStandings(events: EventFinish[], config: SeriesConfig): Se
   const standings = [...byMember.values()].map((s) => {
     // Best-of: keep the highest-scoring results, mark the rest as dropped
     // rather than deleting them — an organizer needs to see what was left out.
-    const order = [...s.entries].sort((a, b) => b.points - a.points);
+    // Equal points at different places: keep the better place, so the countback never depends on the order rounds are listed.
+    const order = [...s.entries].sort((a, b) => b.points - a.points || a.rank - b.rank);
     const keep = config.bestOf > 0 ? Math.min(config.bestOf, order.length) : order.length;
     const kept = new Set(order.slice(0, keep));
     for (const e of s.entries) e.counted = kept.has(e);
@@ -166,8 +167,11 @@ export function seriesStandings(events: EventFinish[], config: SeriesConfig): Se
     return {
       ...s,
       played: s.entries.length,
+      // Shared places split points into thirds etc., so the decimal sum depends on the order added; totals are
+      // compared with sameTotal(), never === and never rounded (rounding can split equal totals).
       total: s.entries.filter((e) => e.counted).reduce((sum, e) => sum + e.points, 0),
-      finishes: s.entries.map((e) => e.rank).sort((a, b) => a - b),
+      // Countback reads only the finishes that make up the total: not dropped by best-of, and worth more than 0.
+      finishes: s.entries.filter((e) => e.counted && e.points > 0).map((e) => e.rank).sort((a, b) => a - b),
     };
   });
 
@@ -175,17 +179,46 @@ export function seriesStandings(events: EventFinish[], config: SeriesConfig): Se
   const qualified = standings.filter((s) => s.played >= config.minEvents);
   const short = standings.filter((s) => s.played < config.minEvents);
 
-  qualified.sort((a, b) => b.total - a.total || countback(a.finishes, b.finishes) || a.name.localeCompare(b.name));
+  qualified.sort((a, b) => totalOrder(a.total, b.total) || countback(a.finishes, b.finishes) || a.name.localeCompare(b.name));
   qualified.forEach((s, i) => {
     // Equal totals share a position, as a league table should.
     const prev = qualified[i - 1];
-    s.position = prev && prev.total === s.total && countback(prev.finishes, s.finishes) === 0
+    s.position = prev && sameTotal(prev.total, s.total) && countback(prev.finishes, s.finishes) === 0
       ? prev.position
       : i + 1;
   });
-  short.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  short.sort((a, b) => totalOrder(a.total, b.total) || a.name.localeCompare(b.name));
 
   return [...qualified, ...short];
+}
+
+/**
+ * Season totals are compared ONLY through these helpers (one rule, one place).
+ *
+ * A shared place pays a fraction (a six-way tie splits six places' points into sixths), so the same results added
+ * in a different order can differ in the last float digits, and ROUNDING does not cure that: two values a hair
+ * either side of a rounding boundary round apart. So compare with a relative tolerance instead.
+ *
+ * Why it is sound: the denominator that matters is the lcm of the two members' OWN points-bearing tie sizes (the
+ * shared places each of them actually scored from), not of every tie in the field. Truly different totals then differ
+ * by at least 1/lcm of those sizes, and float error on a season of ~40 additions is about 1e-14 relative, far below
+ * 1e-12. Worked for the default table x10 (totals up to about 4,000; a x100 table is valid and gives about 40,000,
+ * so scale the figures below by ten): k=9 gives gaps >= 1/2520, k=12 >= 1/27720, k=16 >= 1/720720 (1.4e-6), against
+ * 1e-12 * 4,000 = 4e-9. It only starts to bite near k=20 (lcm 2.3e8, gap 4e-9): two members whose own scoring ties
+ * include a 20-way place AND whose totals differ only by such a fraction is beyond any real season.
+ */
+export function sameTotal(a: number, b: number): boolean {
+  return Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b), 1);
+}
+
+/** Sort comparator on totals: negative when `a` (the higher total) ranks ahead; 0 when sameTotal. */
+export function totalOrder(a: number, b: number): number {
+  return sameTotal(a, b) ? 0 : b - a;
+}
+
+/** The figure shown for a season total: what the screen showed when totals were rounded to 1e-11 (no visible change). */
+export function seasonTotalShown(total: number): number {
+  return Math.round(total * 1e11) / 1e11;
 }
 
 /**

@@ -2874,6 +2874,14 @@ model RoundHandicap {
    */
   frozenParStrokes Int?
 
+  /**
+   * The par of the CARD this round's Course Handicaps were worked from (GP-1a, 6 Dec 2026): the
+   * eighteen's, before a nine halves it. Written with `frozen`, in the same statement, and never
+   * rewritten. Null on a round frozen before this column existed, that is by the code that worked
+   * from the typed `Tee.par`: a fact recorded rather than a date guessed (`frozenParNotice`).
+   */
+  frozenPar Int?
+
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@unique([stageId, playerId])

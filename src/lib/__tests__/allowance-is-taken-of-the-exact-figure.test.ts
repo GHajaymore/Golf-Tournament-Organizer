@@ -28,7 +28,7 @@ import { HANDICAP_EXAMPLE } from "../landing/example";
  * player's Playing Handicap", the result rounded to the nearest whole number,
  * .5 upwards. For a format with one team handicap the allowance is applied to
  * each player's unrounded Course Handicap, the results combined, and the total
- * rounded as the final step (USGA Committee Procedures, other formats of play).
+ * rounded as the final step (Rules of Handicapping, Appendix C).
  *
  * Until 2026-10-13 the app rounded the course handicap, took the allowance of
  * that, and rounded again — on purpose, with a comment saying so. Found while
@@ -486,11 +486,11 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     // And the freeze writes the two in one statement, both ways it can write.
     expect(rows).toMatch(/frozen: valueFor\(p\),\s*frozenExact: exactFor\(p\),/);
     expect(rows).toMatch(
-      /data: \{ frozen: valueFor\(p\), frozenExact: exactFor\(p\), frozenParStrokes: parFor\(p\), frozenAt \}/,
+      /data: \{ frozen: valueFor\(p\), frozenExact: exactFor\(p\), frozenParStrokes: parFor\(p\), frozenPar: cardParFor\(p\), frozenAt \}/,
     );
     // Un-freezing clears both.
     const actions = codeOf.get("src/app/actions/tournament.ts")!;
-    expect(actions.split("frozen: null, frozenExact: null, frozenParStrokes: null, frozenAt: null").length - 1).toBe(2);
+    expect(actions.split("frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAt: null").length - 1).toBe(2);
     expect(actions).not.toMatch(/frozen: null, frozenExact: null, frozenAt: null/);
     expect(actions).not.toMatch(/data: \{ frozen: null, frozenAt: null \}/);
   });

@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
+import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 
 /**
  * DISQUALIFICATION — the committee's ruling (2026-10-08).
@@ -42,6 +43,9 @@ export async function disqualifyPlayer(
   reason: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const eventId = await requireStaffEvent();
+  // A disqualification takes the result off every board, so after the close it goes through Reopen, on the record.
+  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "disqualify a player");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   const why = typeof reason === "string" ? reason.trim().slice(0, REASON_MAX) : "";
   if (!why) return { ok: false, error: "Give the reason — it goes on the record." };
   // Looked up WITHIN this tournament, so an id from another one finds nothing.
@@ -58,6 +62,8 @@ export async function disqualifyPlayer(
 
 export async function reinstatePlayer(playerId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const eventId = await requireStaffEvent();
+  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "reinstate a player");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
   const player = await prisma.player.findFirst({ where: { id: String(playerId), eventId } });
   if (!player) return { ok: false, error: "That player isn't in this tournament." };
   if (player.status !== "disqualified") return { ok: false, error: `${player.name} isn't disqualified.` };

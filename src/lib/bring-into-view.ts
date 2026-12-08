@@ -24,8 +24,8 @@
  * CI run 42718807588: the page's scroll was 0 from the press to the failure).
  * So for `SETTLE_MS` after it appears, an IntersectionObserver answers a LAYOUT
  * SHIFT (the element moved down the page with nobody scrolling) by scrolling the
- * least once more. It never answers a scroll: if the element's place on the page is
- * unchanged, somebody scrolled and the page is theirs. It stops on the person's own
+ * least once more. It never answers the PERSON's scroll: their own input ends the watch
+ * first, so a report is never read as theirs by the element's place (B177-e). It stops on the person's own
  * input, on focus moving away from the refusal (`focusScopeLockBanner` takes the
  * press to the way out), after `SETTLE_MS`, and after `MOST_RETURNS` returns.
  *
@@ -54,43 +54,83 @@ export const THE_PERSON_MOVES = ["wheel", "touchstart", "keydown", "pointerdown"
  */
 const INSTANT: ScrollIntoViewOptions = { block: "nearest", behavior: "instant" };
 /**
- * WHOLE IS 90%, NOT 100% (B177-d, second measurement: run 46832475155, 7 of 20 repeats still red WITH "instant"). A
+ * FLUSH ON THE EDGE IS WHOLE (B177-d, second measurement: run 46832475155, 7 of 20 repeats still red WITH "instant"). A
  * refusal scrolled to the fold sits flush on it, and its bottom edge is a fraction of a pixel past it (a 13px line is
  * not a whole number of pixels, scrollY is): ratio 0.97, "not whole", place on the page unchanged, so the first
  * report read as "somebody scrolled" and ended the watch; and with one threshold at 1 a drop from 0.97 to 0 crosses
- * none, so the observer would not have reported it at all. Thresholds now sit below 1 too.
+ * none, so the observer would not have reported it at all. Thresholds sit below 1 too.
+ *
+ * AND WHOLE IS COUNTED IN PIXELS, NOT AS A SHARE (B177-e2, measured on the phone: CI run 47486257621,
+ * `tournament-access.spec.ts:338`). "Whole" was a ratio of 0.9, which is a fraction of a pixel for a one-line
+ * refusal but a whole line of text for a tall one: on the phone the refusal wraps to two lines, sits mid-screen, and
+ * grown by 240px it was about 280px tall with about 17px past the fold, ratio 0.94, so the keeper read it as whole and
+ * left the end of the sentence out of view (the screencast's last frame: the refusal had not moved). On the desktop
+ * the same growth left a one-line refusal at ratio 0.08 and it was returned, which is why only the phone was red.
+ * Now more than `FLUSH_PX` of it outside the band is "not whole", whatever its height.
  */
-const WHOLE = 0.9;
+export const FLUSH_PX = 1;
+const THRESHOLDS = [0, 0.25, 0.5, 0.9, 1];
+
+/** True when more than a fraction of a pixel of the element is outside the band it is watched in. */
+export function cutOff(entry: Pick<IntersectionObserverEntry, "boundingClientRect" | "intersectionRect">): boolean {
+  return entry.boundingClientRect.height - entry.intersectionRect.height > FLUSH_PX;
+}
+
+/**
+ * THE BAND IS WHAT THE PERSON CAN SEE, THE SAME BAND THE KEEPER'S OWN SCROLL USES. The page keeps a strip clear with
+ * `scroll-padding` (globals.css: the phone's fixed tab bar at the foot, 80px; the console's sticky band at the top),
+ * and `scrollIntoView` honours it, but an IntersectionObserver on the window does not: a refusal whose last line sat
+ * behind the tab bar was counted "in view". The observer's root is shrunk by the same padding, read when the watch
+ * starts.
+ */
+export function visibleBand(): string {
+  if (typeof getComputedStyle !== "function" || typeof document === "undefined" || !document.documentElement) return "0px 0px 0px 0px";
+  const style = getComputedStyle(document.documentElement);
+  const px = (v: string) => {
+    const n = parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  return `${-px(style.scrollPaddingTop)}px 0px ${-px(style.scrollPaddingBottom)}px 0px`;
+}
 
 export function bringIntoView(el: HTMLElement | null): void | (() => void) {
   if (!el) return;
   el.scrollIntoView(INSTANT);
   if (typeof window === "undefined" || typeof IntersectionObserver === "undefined") return;
-  // Where it sits on the PAGE, not on the screen: a scroll changes the second, not the first.
-  let onPage = el.getBoundingClientRect().top + window.scrollY;
   let returns = 0;
   const away = (e: FocusEvent) => {
     if (!(e.target instanceof Node && el.contains(e.target))) stop();
   };
   const io = new IntersectionObserver(
     ([entry]) => {
-      if (!entry || entry.intersectionRatio >= WHOLE) return;
-      const now = el.getBoundingClientRect().top + window.scrollY;
-      if (Math.abs(now - onPage) < 1) return stop(); // the page was SCROLLED (by anybody): leave it there
+      if (!entry || !cutOff(entry)) return;
+      // Place on the page unchanged and not whole: the page did not MOVE under it; it grew, or something that was not
+      // the person scrolled it away (their wheel, touch, keys and pointer already ended this watch). The keeper
+      // RETURNS on that, as on a shift; it never stops on it (B177-e).
       if (++returns > MOST_RETURNS) return stop();
-      onPage = now;
-      el.scrollIntoView(INSTANT); // the page MOVED under it: bring it back, the least
+      el.scrollIntoView(INSTANT); // bring it back, the least
     },
-    { threshold: [0, 0.25, 0.5, WHOLE, 1] },
+    { threshold: THRESHOLDS, rootMargin: visibleBand() },
   );
+  // A GROWTH that crosses no threshold (a refusal flush on the edge at 0.99 that grows a line, to 0.93) is not reported
+  // by the observer at all. Its size changing is: observing again asks the observer for a fresh report of where it is.
+  const grows =
+    typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(() => {
+          io.unobserve(el);
+          io.observe(el);
+        });
   const timer = window.setTimeout(stop, SETTLE_MS);
   function stop() {
     io.disconnect();
+    grows?.disconnect();
     window.clearTimeout(timer);
     for (const t of THE_PERSON_MOVES) window.removeEventListener(t, stop, true);
     document.removeEventListener("focusin", away, true);
   }
   io.observe(el);
+  grows?.observe(el);
   for (const t of THE_PERSON_MOVES) window.addEventListener(t, stop, { capture: true, passive: true });
   document.addEventListener("focusin", away, true);
   return stop;

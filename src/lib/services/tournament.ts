@@ -1,7 +1,7 @@
 import { hasLeftTheField } from "../domain/left-the-field";
 import "server-only";
 import { cache } from "react";
-import { roundTeeId, teeForPlay } from "./handicaps";
+import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke, isStructuralStage } from "../stage-types";
 import {
@@ -1229,7 +1229,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     prisma.course.findMany({ where: { ...playedOnBy(eventId) } }),
     // Tees carry the Course Rating and Slope that turn a Handicap Index into
     // the strokes a player actually receives here.
-    prisma.tee.findMany({ where: { course: playedOnBy(eventId) }, orderBy: [{ position: "asc" }] }),
+    prisma.tee.findMany({ where: { course: playedOnBy(eventId) }, include: TEE_CARD, orderBy: [{ position: "asc" }] }),
     // What each round says a player plays off — a committee's override, or the
     // value frozen when that round's first card came in. Rows exist only where
     // there is something to say; no row means the roster handicap, read live.
@@ -1319,7 +1319,9 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
       {
         courseRating: t.courseRating,
         slopeRating: t.slopeRating,
-        par: t.par,
+        // The CARD's par (`cardParOf`, the GP-1a ruling), as `teeRatingsOf` gives score entry, print
+        // and the pots: the Course Handicap and the net are measured against one par.
+        par: cardParOf(t),
         /**
          * Carried so `courseHandicapMap` can tell which sets are at the course
          * the round is played on.
@@ -2190,7 +2192,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
    * on points, which is the whole point of the format.
    *
    * And on a NET basis, the handicap comes off in fractions of the playing
-   * handicap (Committee Procedures 5A(7)) for an event created from
+   * handicap (Committee Procedures 5A(6)) for an event created from
    * 2026-11-09; one created before keeps hole-by-hole net
    * (`netCountbackMethodFor`). `countbackCardOn` is the one place it is built.
    */
@@ -2317,7 +2319,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
    * cannot express the same thing: charging par with no strokes against it
    * would read as 72 under par, so the honest answer is the standard one — a
    * player who has not completed the competition is shown without a place,
-   * exactly as a card that stopped short already is (Rule 3.2b).
+   * exactly as a card that stopped short already is (Rule 3.2a(3)).
    *
    * CLOSED, NOT MERELY PAST. Ajay's call on 2026-09-23, and it is the safe
    * one: the round is over when the organizer says so, never inferred. Every

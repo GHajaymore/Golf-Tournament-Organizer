@@ -5,7 +5,7 @@ import { DATE_WORD_TAGS, dateWordsFor, fieldsAt, fieldsOfDay, writeDate, writeDa
 import { LOCALES, formatClock, formatDay, formatDayAt, formatDayRange, formatMonthDayAt, usesTwentyFourHourClock } from "@/lib/domain/locale";
 import { shortDate } from "@/lib/domain/round-dates";
 import { clubClockInWords } from "@/lib/domain/club-clock";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * THE APP WRITES ITS OWN DATES, AND THIS IS WHAT IT WRITES.
@@ -237,7 +237,7 @@ describe("no screen words a date by asking the platform", () => {
     for (const file of Object.keys(MAY_ASK)) expect(asks(readSource(file)), `${file} no longer asks the platform: take it off the list`).toBe(true);
   });
 
-  it("nothing outside the list does", () => {
+  it("nothing outside the list does", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const direct = files.filter((file) => !(file in MAY_ASK) && asks(readSource(file)));
     expect(direct, "word a date with formatDay / formatDayAt / formatMonthDayAt / formatDayRange / formatClock / shortDate, so the server and every browser write the same bytes").toEqual([]);
   });

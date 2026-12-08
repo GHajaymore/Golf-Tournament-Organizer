@@ -4,7 +4,7 @@ import { toParText } from "@/lib/domain";
 import { cardWorking, type HandicapParts } from "@/lib/domain/figure-working";
 import { useFormatting } from "./CurrencyProvider";
 import { cardHeading } from "@/lib/domain/card-heading";
-import { parseStroke, scoreMark } from "@/lib/domain/score-payload";
+import { parseStroke, scoreMark, scoreWord } from "@/lib/domain/score-payload";
 import type { PointsTable } from "@/lib/domain/card-points";
 import { useDistanceWords } from "./DistanceUnitProvider";
 import { holeNumber } from "@/lib/domain/hole-number";
@@ -140,6 +140,20 @@ export function ScoreCell({
    */
   const label = `${who ? `${who}, hole` : "Hole"} ${holeNumber(hole, firstHole)}${par ? `, par ${par}` : ""}`;
   const mark = scoreMark(value, par);
+  const shotsId = useId();
+  /** What the dots say, in words (the dots are `aria-hidden`): "receives 1 shot". */
+  const shotWords =
+    shots > 0
+      ? `receives ${shots} shot${shots === 1 ? "" : "s"}`
+      : shots < 0
+        ? `gives back ${-shots} shot${shots === -1 ? "" : "s"}`
+        : "";
+  /** A read cell's whole name: who, hole, par, then the score, its word, the shots and the net. */
+  const word = scoreWord(value, par);
+  const said =
+    value != null
+      ? `${label}: ${[String(value), word.toLowerCase(), shotWords, net != null ? `net ${net}` : ""].filter(Boolean).join(", ")}`
+      : label;
 
   const dots =
     shots !== 0 ? (
@@ -199,7 +213,7 @@ export function ScoreCell({
             {value ?? "–"}
           </button>
         ) : (
-          <span className={`sc-score${mark}`} role="img" aria-label={label} style={{ ...box, minHeight: 30 }}>
+          <span className={`sc-score${mark}`} role="img" aria-label={said} style={{ ...box, minHeight: 30 }}>
             {value ?? "–"}
           </span>
         )}
@@ -241,7 +255,7 @@ export function ScoreCell({
         // Entering a box says why its hole has the strokes it has, on the
         // card's working line (2026-10-24) — the dot is in this box.
         onFocus={onExplain}
-        aria-describedby={onExplain && explained ? explainId : undefined}
+        aria-describedby={[onExplain && explained ? explainId : "", shotWords ? shotsId : ""].filter(Boolean).join(" ") || undefined}
         onChange={(e) => {
           // "X" — picked up — where a card offers it. Anything else typed over
           // an X takes the pick-up back and is read as a score.
@@ -293,6 +307,11 @@ export function ScoreCell({
           next?.select();
         }}
       />
+      {shotWords && (
+        <span id={shotsId} className="sr-only">
+          {shotWords}
+        </span>
+      )}
       {dots}
     </td>
   );
@@ -692,9 +711,9 @@ export function ScorecardTable({
         {hasShots && (
           <Total
             label="Net"
-            value={gross ? String(net) : "—"}
+            value={gross && fig.netKnown ? String(net) : "—"}
             hint={
-              playingHandicap != null
+              playingHandicap != null && fig.netKnown
                 ? `${gross || 0} gross less ${Math.round(received)} of a ${playingHandicap} playing handicap`
                 : undefined
             }

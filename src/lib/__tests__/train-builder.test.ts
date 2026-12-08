@@ -9,6 +9,7 @@ import {
   conflictRefusal,
   gateFound,
   gateLine,
+  MAX_MEMBERS,
   memberProblems,
   mergeDecision,
   parsePrList,
@@ -17,6 +18,7 @@ import {
   roundsProblems,
   stepMessage,
   stepProblems,
+  stepsFile,
   TRAIN_REF,
   trainBranch,
   trainSummary,
@@ -96,11 +98,21 @@ describe("which PRs are asked for", () => {
   it("reads numbers in order, with or without #, commas or spaces", () => {
     expect(parsePrList("1129 #1133,1134")).toEqual({ prs: [1129, 1133, 1134], problems: [] });
   });
-  it("refuses nothing, junk, a repeat and more than three", () => {
+  it("accepts four to eight, and refuses nine by name of the cap", () => {
+    for (let n = 4; n <= 8; n++) {
+      const list = Array.from({ length: n }, (_, i) => 100 + i).join(" ");
+      expect(parsePrList(list).problems, `${n} PRs`).toEqual([]);
+      expect(parsePrList(list).prs).toHaveLength(n);
+    }
+    expect(parsePrList("1 2 3 4 5 6 7 8 9").problems).toEqual(["9 pull requests named; a train holds at most 8"]);
+  });
+  it("walks MAX_MEMBERS commits back, so an eight-step train is read whole", () => {
+    expect(MAX_MEMBERS).toBe(8);
+  });
+  it("refuses nothing, junk and a repeat", () => {
     expect(parsePrList("").problems).toEqual(["no pull requests were named"]);
     expect(parsePrList("12 x1").problems).toEqual(['"x1" is not a pull request number']);
     expect(parsePrList("12 #12").problems).toEqual(["#12 is asked for twice"]);
-    expect(parsePrList("1 2 3 4").problems).toEqual(["4 pull requests named; a train holds at most 3"]);
   });
   it("names the branch a round reads its number from", () => {
     expect(trainBranch(42)).toBe("round/train-42-1");
@@ -217,6 +229,35 @@ describe("what must hold of a built train", () => {
     expect(running).toContain("<!-- train:4 -->");
     const said = trainSummary({ train: 4, branch: trainBranch(4), base: MAIN, steps, verdict: { state: "success", description: "CLEAN" } });
     expect(said).toContain("**Verdict:** success: CLEAN");
+  });
+});
+
+describe("the steps file the builder writes (what the PM wrote by hand before chain.sh)", () => {
+  const hex = (c: string) => c.repeat(40);
+  const steps = Array.from({ length: 8 }, (_, i) => ({
+    k: i + 1,
+    pr: 2000 + i,
+    head: hex("abcdef01"[i]),
+    sha: hex("23456789"[i]),
+    tree: hex("fedcba98"[i]),
+  }));
+  const text = stepsFile({ train: 7, branch: trainBranch(7), base: hex("0"), steps });
+  it("names every member head, step commit and tree in full, in order, and the tip and base", () => {
+    const rows = text.split("\n").filter((l) => /^\| \d+ \|/.test(l));
+    expect(rows).toHaveLength(8);
+    steps.forEach((s, i) => {
+      expect(rows[i]).toBe(`| ${s.k} | #${s.pr} | ${s.head} | ${s.sha} | ${s.tree} |`);
+    });
+    expect(text).toContain(`TRAIN_OF="${steps.map((s) => s.head).join(" ")}"`);
+    expect(text).toContain(`TRAIN_STEPS="${steps.map((s) => s.sha).join(" ")}"`);
+    expect(text).toContain(`TRAIN=${steps[7].sha}`);
+    expect(text).toContain(`TRAIN_BASE=${hex("0")}`);
+    expect(text).toContain(`Branch: round/train-7-1`);
+  });
+  it("is written by train.mjs build from the built steps", () => {
+    const src = readVerbatim("scripts/qa/train.mjs");
+    expect(src).toContain("stepsFile({ train, branch, base, steps: built.steps })");
+    expect(src).toContain("writeFileSync(stepsPath");
   });
 });
 

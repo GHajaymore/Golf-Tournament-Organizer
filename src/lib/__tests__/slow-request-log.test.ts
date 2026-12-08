@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { readdirSync, statSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { createServer, request as httpRequest, Server } from "node:http";
 import { join, relative } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { tmpdir } from "node:os";
 import { watchNavigation, serverLinesSince } from "../../../e2e/goto-watchdog";
 import { slowRequestEnv, controlLineSince, controlLineRefusal, hookLineSince, slowLogRefusal, SLOW_REQUEST_MS, SLOW_REQUEST_PRELOAD } from "../../../scripts/ci/slow-request-env.mjs";
@@ -96,7 +96,7 @@ describe("the slow-request log is off unless the e2e server turns it on", () => 
     expect(Server.prototype.emit).toBe(first);
   });
 
-  it("is switched on in the e2e webServer's env and nowhere in the application", () => {
+  it("is switched on in the e2e webServer's env and nowhere in the application", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const config = readSource("playwright.config.ts");
     expect(config).toContain("slowRequestEnv()");
     const offenders: string[] = [];
@@ -289,14 +289,26 @@ ${at} [slow-request] on, threshold 5000 ms
 
   it("no workflow starts a server of its own: they go through the config or round.mjs", () => {
     const dir = join(root, ".github", "workflows");
+    // The one named exception: guide-pdf.yml starts a server only to print a PDF from one page. It runs no
+    // browser test and reads no e2e verdict, so the slow-request log (a detector for e2e stalls) has nothing
+    // to say there. A workflow that runs specs is never added here.
+    const NOT_AN_E2E_SERVER = ["guide-pdf.yml"];
     const offenders = readdirSync(dir)
       .filter((n) => /\.ya?ml$/.test(n))
+      .filter((n) => !NOT_AN_E2E_SERVER.includes(n))
       .filter((n) =>
         readFileSync(join(dir, n), "utf8")
           .split(/\r?\n/)
           .some((l) => !l.trim().startsWith("#") && /next start/.test(l)),
       );
     expect(offenders).toEqual([]);
+    for (const n of NOT_AN_E2E_SERVER) {
+      const live = readFileSync(join(dir, n), "utf8")
+        .split(/\r?\n/)
+        .filter((l) => !l.trim().startsWith("#"))
+        .join("\n");
+      expect(live, `${n} is exempt only while it runs no specs`).not.toMatch(/playwright test|qa\/round\.mjs|test:e2e/);
+    }
   });
 
   it("round.mjs refuses to run a layer against a server without the control line, as INCOMPLETE", () => {

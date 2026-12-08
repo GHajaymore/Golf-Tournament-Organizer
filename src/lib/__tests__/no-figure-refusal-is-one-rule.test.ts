@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * "NOBODY WITHOUT A FIGURE ENTERS A NET ROUND" HAS ONE GATE (J39/J40 PR 3B, PE review of 20 Nov).
@@ -50,7 +50,7 @@ describe("the no-figure refusal has one gate", () => {
     ).toEqual(["src/x/a.ts: the figure sentence", 'src/x/b.ts: asks "is any round net" itself']);
   });
 
-  it("no second copy exists in src", () => {
+  it("no second copy exists in src", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files: Record<string, string> = {};
     for (const f of walk(join(process.cwd(), "src"))) files[f] = readSource(f);
     expect(secondCopies(files)).toEqual([]);

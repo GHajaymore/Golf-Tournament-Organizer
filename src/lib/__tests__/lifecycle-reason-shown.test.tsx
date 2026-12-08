@@ -21,8 +21,8 @@ const { facts, round, launched } = await import("@/lib/domain/__tests__/tourname
  * with its reason in a tooltip and a second card below ("Not yet — complete
  * tournament") saying the first sentence again.
  *
- * The facts: a medal, live, its round played, one result disputed. Under Rule
- * 20.1c(3) / 20.2b a dispute is a ruling the Committee owes, so the result is
+ * The facts: a medal, live, its round played, one result disputed. Under Rules
+ * 3.3b(1) and 20.2b a dispute is a ruling the Committee owes, so the result is
  * not final and Complete is refused (`finishRefusal`).
  */
 

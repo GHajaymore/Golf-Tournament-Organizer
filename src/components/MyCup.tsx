@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { cupPoints, yourMatchLine, type CupSide } from "@/lib/domain/cup";
 import type { CupBoard } from "@/lib/services/cup";
 import { cupVerdictLine } from "@/components/CupScoreboard";

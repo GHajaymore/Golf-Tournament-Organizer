@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { unplacedPlacedOn } from "@/lib/domain/players-tabs";
 import type { Family } from "@/lib/domain/tournament-status";
 
@@ -76,7 +76,7 @@ describe("who writes Player.groupId", () => {
       .map(rel)
       .sort();
 
-  it("each door's action is imported by exactly one component", () => {
+  it("each door's action is imported by exactly one component", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(importers("placeInFlight")).toEqual(["components/RegistrationClient.tsx"]);
     expect(importers("movePlayerToGroup")).toEqual(["components/FlightBoard.tsx"]);
     expect(importers("setCupPlayerTeam")).toEqual(["components/CupTeams.tsx"]);

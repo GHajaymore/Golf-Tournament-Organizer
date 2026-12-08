@@ -2,8 +2,8 @@
 //
 // Every figure below is worked by hand from Rule 3.2 (a match is won by the side that is ahead by
 // more holes than remain — Rule 3.2a(3); a hole is won by the side with the lower net score, halved
-// if equal — Rule 3.2b; the state of a match is "N up", "all square" or "dormie" — Rule 3.2a), never
-// copied from what the code printed. Handicap strokes: Rule 21 / Appendix C — the higher handicap
+// if equal — Rule 3.2a(1) and (2); the state of a match is "N up", "all square" or "dormie" — Rule 3.2a), never
+// copied from what the code printed. Handicap strokes: Rule 3.2c / Appendix C — the higher handicap
 // receives the whole difference, on the holes with the lowest stroke index first.
 
 import { describe, expect, it } from "vitest";
@@ -464,7 +464,7 @@ describe("deriveNetHoles — nothing past the stated hole count", () => {
   });
 });
 
-describe("matchStrokesGiven — Rule 21 / Appendix C: the higher handicap receives the whole difference", () => {
+describe("matchStrokesGiven — Rule 3.2c / Appendix C: the higher handicap receives the whole difference", () => {
   const si18 = Array.from({ length: 18 }, (_, i) => i + 1);
 
   it("A 10 v B 4: A is given 6 strokes, on stroke indexes 1 to 6, and B none", () => {
@@ -516,7 +516,7 @@ describe("matchStrokesGiven — Rule 21 / Appendix C: the higher handicap receiv
   });
 });
 
-describe("deriveNetHoles — a hole is won by the lower net score, halved if equal (Rule 3.2b)", () => {
+describe("deriveNetHoles — a hole is won by the lower net score, halved if equal (Rule 3.2a(1), 3.2a(2))", () => {
   const si18 = Array.from({ length: 18 }, (_, i) => i + 1);
 
   it("level handicaps: lower gross wins, equal halves", () => {

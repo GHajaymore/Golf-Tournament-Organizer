@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { startDictation, canDictate } from "../dictation";
 
 /**
@@ -174,7 +174,7 @@ describe("a mic that says it stopped has stopped", () => {
 });
 
 describe("nobody builds a recogniser by hand", () => {
-  it("is asked for through startDictation and nowhere else", () => {
+  it("is asked for through startDictation and nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(join(process.cwd(), dir), { withFileTypes: true })) {

@@ -2,38 +2,13 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { requireAccountViewer } from "@/lib/page-helpers";
 import { clubEventsFor, clubSeasonFor } from "@/lib/services/club-events";
-import { enterTournament } from "@/app/actions/auth";
+import { openTournament } from "@/app/actions/auth";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { ClubEventsList } from "@/components/ClubEventsList";
 import { todayForEvent } from "@/lib/services/club-clock";
 import { organizationsFor } from "@/lib/services/organization";
 
 export const metadata = screenMetadata("/me/events");
-
-/**
- * Open one of the club's tournaments on the player's board.
- *
- * `setActiveEvent` rather than a plain link, because the play shell renders
- * whichever tournament is ACTIVE — a link to `/me/board` would show whichever
- * one they were last in, which is the wrong tournament and says nothing about
- * it being wrong.
- *
- * Authorization is NOT re-implemented here. `enterTournament` resolves
- * `effectiveAccess` and throws for anybody without it, which is the same rule
- * `clubEventsFor` listed the row under — so a forged `eventId` posted at this
- * form is refused by the guard that already exists rather than by a second
- * copy of it written on a screen.
- */
-async function openTournament(formData: FormData): Promise<void> {
-  "use server";
-  const eventId = String(formData.get("eventId") ?? "");
-  if (!eventId) return;
-  // Stay in the player app, and land where the button said: the board for
-  // Leaderboard / Results, Today for a tournament you are in that has no
-  // results yet. It sent everybody to their role's home, so an organizer who
-  // also plays was thrown into the console from a player screen.
-  await enterTournament(eventId, formData.get("to") === "today" ? "player" : "board");
-}
 
 /**
  * WHAT YOUR CLUB IS RUNNING, AND HOW TO GET INTO IT.

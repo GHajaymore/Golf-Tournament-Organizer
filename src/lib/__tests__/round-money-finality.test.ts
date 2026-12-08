@@ -355,7 +355,7 @@ describe("what the two readers now share", () => {
  *
  * Ann wins the 1st to the 5th and the 10th to the 12th, the rest halved so
  * far. The front is hers 5&4; the overall is hers 8&6 after the 12th — a
- * match over by the Rules (3.3a: won when a player leads by more holes than
+ * match over by the Rules (3.2a(3): won when a player leads by more holes than
  * remain). The BACK nine is Ann 3 up with six to play: live. A Nassau's
  * players walk on to the 13th to play for it, and Bea winning all six takes
  * it 3 up — which moves the money from Bea paying $20 to Bea paying $10.

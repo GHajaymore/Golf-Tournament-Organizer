@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A ROUND'S CARD IS BUILT ONE WAY: `roundCard(stage, event, venue)`.
@@ -38,7 +38,7 @@ describe("a round's card", () => {
     expect(FALLBACK.test("  const card = roundCard(stage, event, roundVenue);")).toBe(false);
   });
 
-  it("falls back to the tournament's course in one place only", () => {
+  it("falls back to the tournament's course in one place only", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const strays = sources("src").filter((f) => !f.endsWith("services/course-resolution.ts") && FALLBACK.test(readSource(f)));
     expect(strays, "build a round's card with roundCard(stage, event, venue)").toEqual([]);
   });

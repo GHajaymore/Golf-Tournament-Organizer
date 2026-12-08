@@ -115,7 +115,7 @@ import { knockoutHasResults, setupLockedByLaunch, tournamentFamily, type Family,
  * form's flight); `reserve` puts a name on the waiting list on purpose — the
  * way out of a knockout whose draw is made.
  */
-export const FIELD_CHANGES = ["withdraw", "reinstate", "add", "add-to-flight", "reserve", "approve", "place-in-flight", "place-remaining", "place-in-group", "edit", "bulk", "move-flight"] as const;
+export const FIELD_CHANGES = ["withdraw", "reinstate", "add", "add-to-flight", "reserve", "approve", "place-in-flight", "place-remaining", "place-in-group", "edit", "bulk", "move-flight", "index"] as const;
 export type FieldChange = (typeof FIELD_CHANGES)[number];
 
 /**
@@ -222,6 +222,9 @@ export const UNPLACED_FLAG_FAMILIES: readonly Family[] = ["stroke", "stableford"
 const KNOCKOUTS: readonly Family[] = ["knockout", "flightedKnockout"];
 /** The changes that put somebody INTO the field — what a made knockout draw refuses. */
 const ENTERS: readonly FieldChange[] = ["add", "add-to-flight", "approve"];
+
+/** What the live banner adds: the handicap door stays open after launch, for rounds not yet played. */
+export const HANDICAP_STILL_OPEN = "A handicap can still be changed for rounds not yet played.";
 
 const UNLOCK: WayOut = { says: "Make a committee correction", href: "/dashboard" };
 const REOPEN: WayOut = { says: "Reopen it on the dashboard", href: "/dashboard" };
@@ -598,6 +601,7 @@ export function fieldChangeAllowed(facts: FieldFacts, change: FieldChange): Fiel
   switch (change) {
     case "withdraw":
     case "reinstate":
+    case "index": // a committee may change a handicap mid-event (Rule 7.1); a round already scored keeps its frozen figure
     case "place-in-group": // into a group with room on the tee sheet: nobody moves, no time changes
     case "reserve": // onto the waiting list: nobody enters the field, nothing drawn changes
       return yes();
@@ -751,13 +755,15 @@ export function fieldBanner(facts: FieldFacts): string[] | null {
  */
 export function fieldLockSaid(facts: FieldFacts, lock: ScopeLock): ScopeLock {
   if (lock.scope !== "field" || lock.by !== "launch") return lock;
+  // The handicap door is open on purpose (Rule 7.1), so the lock never says "details are locked" without saying so.
+  const index = fieldChangeAllowed(facts, "index").ok ? ` ${HANDICAP_STILL_OPEN}` : "";
   if (fieldChangeAllowed(facts, "add").ok) {
-    return { ...lock, because: "Players’ details and imports are locked because the tournament is live. A late entry can still be added here." };
+    return { ...lock, because: `Players’ details and imports are locked because the tournament is live. A late entry can still be added here.${index}` };
   }
   if (fieldChangeAllowed(facts, "add-to-flight").ok) {
-    return { ...lock, because: "Players’ details and imports are locked because the tournament is live. A late entry can still be added here, with a flight." };
+    return { ...lock, because: `Players’ details and imports are locked because the tournament is live. A late entry can still be added here, with a flight.${index}` };
   }
-  return lock;
+  return index ? { ...lock, because: `${lock.because}${index}` } : lock;
 }
 
 /**

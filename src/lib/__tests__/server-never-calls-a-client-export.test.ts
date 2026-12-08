@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname, sep } from "node:path";
-import { stripComments } from "./source";
+import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A SERVER FILE MAY IMPORT A COMPONENT FROM A "use client" FILE, NEVER A FUNCTION OR A CONSTANT.
@@ -113,7 +113,7 @@ describe("a server file never calls a function exported from a use-client file",
     expect(servers.some((s) => s.path.endsWith(".ts"))).toBe(true);
   });
 
-  it("imports only components from client modules", () => {
+  it("imports only components from client modules", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(serverImportsOfClientValues(servers, readClient)).toEqual([]);
   });
 

@@ -117,7 +117,7 @@ async function playCup(label: string, results: Array<"A" | "B" | "H">, holderTea
   }
   // The committee signs the results off, as Score entry asks before finishing.
   expect(await confirmMatches(matches.map((m) => m.id)), "signing the results off").toMatchObject({ ok: true, confirmed: results.length });
-  expect(await setEventStatus("completed"), "completing the cup").toEqual({ ok: true });
+  expect(await setEventStatus(eventId, "completed"), "completing the cup").toEqual({ ok: true });
   return { eventId, seriesId: series.id, oak: oak.id, elm: elm.id };
 }
 

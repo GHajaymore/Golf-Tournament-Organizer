@@ -11,8 +11,8 @@ import { roundMoneyFor } from "@/lib/services/expenses";
  * "Complete" means two different things, and merging them costs a club money.
  *
  * A match won 5&4 is a FINISHED MATCH — it settles the bracket, the standings,
- * the round and the payouts. Its CARD is incomplete: four holes were conceded
- * under Rule 3.2b and never played, and that decides one thing only, whether
+ * the round and the payouts. Its CARD is incomplete: the match ended on the 14th
+ * (Rule 3.2a(3)) and four holes were never played, and that decides one thing only, whether
  * the player is ranked on a stroke board.
  *
  * The concrete hazard `docs/scoring-input-model.md` was written to prevent:

@@ -69,8 +69,8 @@ function readable(html) {
   const close = html.indexOf("</main>");
   const body = open >= 0 && close > open ? html.slice(open, close) : html;
   return body
-    .replace(/<script[\s\S]*?<\/script>/g, " ")
-    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    .replace(/<script[\s\S]*?<\/script[^>]*>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style[^>]*>/gi, " ")
     .replace(/<[^>]*>/g, " ")
     .replace(/&rsquo;|&#x27;|&#8217;|’/g, "'")
     .replace(/&[a-z]+;/g, " ")

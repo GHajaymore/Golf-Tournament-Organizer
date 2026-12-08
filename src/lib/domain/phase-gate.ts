@@ -105,7 +105,7 @@ export function launchRefusal(facts: LaunchFacts): string | null {
     return "There are no rounds yet, so there is nothing to play. Add a round on Rounds & formats, then launch.";
   }
   if (facts.confirmed < 1) {
-    return "Nobody is entered yet, so there is nobody to launch it for. Add players on Entries, then launch.";
+    return "Nobody is entered yet, so there is nobody to launch it for. Add players, or approve the entries waiting, on Entries, then launch.";
   }
   if (!facts.dated) {
     // "Tournament details" is the screen's name in the sidebar. This said
@@ -223,7 +223,7 @@ export interface FinishFacts {
 export function finishRefusal(facts: FinishFacts): string | null {
   // First, because it is the stronger reason and has a different remedy: a
   // dispute is settled on the card or the match, not approved from a list.
-  // Rule 20.2c — the Committee decides, and the result is final only then.
+  // Rule 20.2b — the Committee decides, and the result is final only then.
   if (facts.disputed > 0) {
     const n = facts.disputed;
     return `${n} result${n === 1 ? " is" : "s are"} disputed, so the tournament can’t be finished yet. Open ${n === 1 ? "it" : "them"} on Score entry, settle the question, then finish.`;

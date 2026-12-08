@@ -26,6 +26,13 @@ import { PrismaClient } from "@prisma/client";
  * strokes, on stroke indexes 1 to 11, which here are holes 1 to 11. Without the
  * Rule the 11th is halved.
  *
+ * SINCE GP-1a (6 Dec 2026) the par a Course Handicap is worked from is the CARD's, and this card is
+ * eighteen fours (72), so the whites TYPED at 71 are worked from 72 like the reds: a whites course
+ * handicap is the index less one, and Rule 6.2b gives nobody anything. Re-worked by hand, off the low
+ * as match play is (Appendix C): side A's scratch men are plus one, so side B's 10.0 still receives
+ * eleven and her scratch partner one, and the stored match results are unchanged. What changes is the
+ * figures: nothing for the pars, and in the medal she plays off ten and the scratch man gives one back.
+ *
  *   npx vitest run --config vitest.audit.config.ts
  */
 
@@ -248,8 +255,8 @@ describe("a singles net match between the two pars, decided from its cards", () 
 
     const state = await loadEventState(ids.event);
     if (!state) throw new Error("the tournament did not load");
-    expect(state.matchHandicapFor(player.A0, match.id), "he is on the lowest par").toBe(0);
-    expect(state.matchHandicapFor(player.B0, match.id), "she is owed the difference in pars").toBe(1);
+    expect(state.matchHandicapFor(player.A0, match.id), "the whites worked from the card's 72: a plus one").toBe(-1);
+    expect(state.matchHandicapFor(player.B0, match.id), "the reds: scratch, and nothing for the pars").toBe(0);
 
     await saveMatchScorecard(match.id, "A", fours());
     await saveMatchScorecard(match.id, "B", fours());
@@ -330,8 +337,8 @@ describe("a singles net match between the two pars, decided from its cards", () 
     expect(await prisma.roundHandicap.count({ where: { stageId: singles.id } }), "CONTROL: nothing frozen yet").toBe(0);
     const state = await loadEventState(ids.event);
     if (!state) throw new Error("the tournament did not load");
-    expect(state.matchHandicapFor(player.A1, match.id)).toBe(0);
-    expect(state.matchHandicapFor(player.B0, match.id), "her own reds still beat the match's whites").toBe(1);
+    expect(state.matchHandicapFor(player.A1, match.id)).toBe(-1);
+    expect(state.matchHandicapFor(player.B0, match.id), "her own reds still beat the match's whites").toBe(0);
 
     await saveMatchScorecard(match.id, "A", fours());
     await saveMatchScorecard(match.id, "B", fours());
@@ -365,8 +372,9 @@ describe("a four-ball match with one player on the higher par", () => {
     const rows = await prisma.roundHandicap.findMany({ where: { stageId: ids.fourBall } });
     const of = (who: string) => rows.find((r) => r.playerId === player[who]);
     expect(of("B1")?.frozen).toBe(10);
-    expect(of("B1")?.frozenParStrokes).toBe(1);
-    expect(["A0", "A1", "B0"].map((who) => of(who)?.frozenParStrokes)).toEqual([0, 0, 1]);
+    expect(of("B1")?.frozenParStrokes).toBe(0);
+    expect(["A0", "A1", "B0"].map((who) => of(who)?.frozenParStrokes)).toEqual([0, 0, 0]);
+    expect(["A0", "A1", "B0"].map((who) => of(who)?.frozen)).toEqual([-1, -1, 0]);
   });
 
   it("and the league's own reading of the same cards names the same holes", async () => {
@@ -376,12 +384,12 @@ describe("a four-ball match with one player on the higher par", () => {
     const theirs = pairing.clubB === ids.clubB ? "B" : "A";
     expect(pairing.holes.slice(0, 11)).toEqual(new Array(11).fill(theirs));
     expect(pairing.holes[11], "the 12th is hers only on twelve strokes").not.toBe(theirs);
-    expect(pairing.holes[10], "the 11th is hers only with the stroke for the pars").toBe(theirs);
+    expect(pairing.holes[10], "the 11th is hers: off the low (plus one) she receives eleven").toBe(theirs);
   });
 });
 
 describe("a file of net cards for a medal off two pars", () => {
-  it("stores her gross eleven above her net: ten at 95% of 10.0, and one for the pars", async () => {
+  it("stores her gross ten above her net: 95% of 10.0, and nothing for the pars", async () => {
     const out = await importScores(ids.medal, "net-strokes", [
       { playerId: player.B1, strokes: fours() },
       { playerId: player.A0, strokes: fours() },
@@ -394,18 +402,19 @@ describe("a file of net cards for a medal off two pars", () => {
       return JSON.parse(card.strokes) as number[];
     };
     const hers = await stored("B1");
-    // 95% of 10.0 is 9.5, which is 10 (a half goes up); the pars make it 11.
-    expect(hers.reduce((a, b) => a + b, 0), `stored ${hers.join(",")}`).toBe(72 + 11);
-    expect(hers.slice(0, 11)).toEqual(new Array(11).fill(5));
-    expect(hers.slice(11)).toEqual(new Array(7).fill(4));
-    // CONTROL: the scratch player off the lower par is given nothing.
-    expect(await stored("A0")).toEqual(fours());
+    // 95% of 10.0 is 9.5, which is 10 (a half goes up); one card, so nothing for the pars.
+    expect(hers.reduce((a, b) => a + b, 0), `stored ${hers.join(",")}`).toBe(72 + 10);
+    expect(hers.slice(0, 10)).toEqual(new Array(10).fill(5));
+    expect(hers.slice(10)).toEqual(new Array(8).fill(4));
+    // The scratch man off the whites, worked from the card's 72: 0 + (71 - 72) = -1, 95% is -0.95, so -1:
+    // he gives one back on the easiest hole (stroke index 18, the 18th), and his gross there is a three.
+    expect(await stored("A0")).toEqual([...new Array(17).fill(4), 3]);
   });
 
   it("and the board gives back the net that was in the file", async () => {
     const { loadEventState } = await import("@/lib/services/tournament");
     const state = await loadEventState(ids.event);
-    expect(state!.strokeHandicapFor(player.B1, ids.medal)).toBe(11);
-    expect(state!.strokeHandicapFor(player.A0, ids.medal)).toBe(0);
+    expect(state!.strokeHandicapFor(player.B1, ids.medal)).toBe(10);
+    expect(state!.strokeHandicapFor(player.A0, ids.medal)).toBe(-1);
   });
 });

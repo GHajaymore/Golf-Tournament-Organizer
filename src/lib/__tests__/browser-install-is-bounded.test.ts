@@ -30,7 +30,7 @@ export function bareWithDepsInstalls(file: string, text: string): string[] {
     if (/^\s*#/.test(l)) continue;
     if (!/npx playwright install\b[^\n]*--with-deps/.test(l)) continue;
     // A hand-written retry (round.yml) is `timeout N npx playwright install` inside a loop.
-    if (/\btimeout \d+ npx playwright install/.test(l)) continue;
+    if (/\btimeout (-k \d+ )?\d+ npx playwright install/.test(l)) continue;
     out.push(`${file}:${i + 1}: ${l.trim()}`);
   }
   return out;
@@ -52,6 +52,7 @@ describe("the browser install is bounded, retried, and absent from a job in the 
   it("the control: the finder does see a bare install", () => {
     expect(bareWithDepsInstalls("x.yml", "        run: npx playwright install --with-deps chromium")).toHaveLength(1);
     expect(bareWithDepsInstalls("x.yml", "            if timeout 240 npx playwright install --with-deps chromium; then")).toHaveLength(0);
+    expect(bareWithDepsInstalls("x.yml", "            if timeout -k 10 240 npx playwright install --with-deps chromium; then")).toHaveLength(0);
   });
 
   it("the old script is gone, so nothing calls an unbounded one by another name", () => {
@@ -75,7 +76,7 @@ describe("the browser install is bounded, retried, and absent from a job in the 
         expect(condition, "the install step must skip a part that runs in the image").toMatch(/!matrix\.part\.image/);
         // and that remaining install is bounded and retried
         expect(step).toMatch(/for attempt in 1 2 3/);
-        expect(step).toMatch(/timeout 240 npx playwright install --with-deps/);
+        expect(step).toMatch(/timeout (-k \d+ )?240 npx playwright install --with-deps/);
         expect(step).toMatch(/timeout-minutes:\s*14/);
       }
     }

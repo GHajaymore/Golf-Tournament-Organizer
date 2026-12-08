@@ -1,4 +1,5 @@
 import type { ReviewQueue } from "./review-queue";
+import type { EventNext, EventPhase, NextJobKey } from "./event-next";
 import { GUEST_WORDS } from "./guest-entry";
 import type { TournamentStatus, WayOut } from "./tournament-status";
 import { addDays, shortDate } from "./round-dates";
@@ -22,19 +23,23 @@ export interface NeedsYouItem {
   text: string;
   href: string;
   action: string;
+  /** The round the line is about, when the screen knows it (a knockout's only round): its moved door opens at that round. */
+  roundId?: string;
 }
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function needsYouNow(input: {
   reviewing: ReviewQueue;
+  /** The event's one knockout round, when it has exactly one: where a reported result is approved (Score entry, at that round). */
+  knockoutRoundId?: string;
   /**
    * A team cup's sessions, in order (2026-10-06). Its job before every
    * session is the lineup — picked, then announced — so a drafted lineup is
    * waiting on the organizer, and so is the NEXT session with none. Only the
    * next: Sunday's singles are not Saturday morning's problem.
    */
-  cup?: { sessions: { name: string; published: boolean; matches: number }[] };
+  cup?: { sessions: { id?: string; name: string; published: boolean; matches: number }[] };
 }): NeedsYouItem[] {
   const q = input.reviewing;
   const items: NeedsYouItem[] = [];
@@ -57,17 +62,18 @@ export function needsYouNow(input: {
       text: `${n(q.knockouts, "knockout result", "knockout results")} reported`,
       href: "/bracket",
       action: "Review",
+      ...(input.knockoutRoundId ? { roundId: input.knockoutRoundId } : {}),
     });
   }
 
   // After the results: a pairing waits on a person, a result waits on a field.
   for (const s of input.cup?.sessions ?? []) {
     if (!s.published && s.matches > 0) {
-      items.push({ key: "lineup", text: `${s.name} lineup is ready to announce`, href: "/cup", action: "Announce" });
+      items.push({ key: "lineup", text: `${s.name} lineup is ready to announce`, href: "/cup", action: "Announce", ...(s.id ? { roundId: s.id } : {}) });
     }
   }
   const next = input.cup?.sessions.find((s) => !s.published && s.matches === 0);
-  if (next) items.push({ key: "lineup", text: `${next.name} has no lineup yet`, href: "/cup", action: "Set the lineup" });
+  if (next) items.push({ key: "lineup", text: `${next.name} has no lineup yet`, href: "/cup", action: "Set the lineup", ...(next.id ? { roundId: next.id } : {}) });
 
   return items;
 }
@@ -114,8 +120,29 @@ export function needsYouNow(input: {
  */
 export const JOB_SCREENS = ["/registration", "/foursomes", "/stages", "/entry", "/dashboard"] as const;
 export type JobScreen = (typeof JOB_SCREENS)[number];
-export const isJobScreen = (v: unknown): v is JobScreen =>
+const isLegacyJobScreen = (v: unknown): v is JobScreen =>
   typeof v === "string" && (JOB_SCREENS as readonly string[]).includes(v);
+
+/**
+ * THE ROOMS A LINE ON WHAT'S NEXT MAY OPEN ANOTHER EVENT AT (S3): the job screens above, and the rooms a set-up stop opens
+ * (`ROOM_OF` in `event-next.ts`), the bracket, the cup's lineup and Winners & money. Nothing else is ever a place
+ * `enterTournament` redirects to.
+ */
+const JOB_ROOMS: readonly string[] = [...JOB_SCREENS, "/event", "/grouping", "/prizes", "/teams", "/cup", "/bracket", "/money"];
+/** What may follow a room: `?job=publish|final` (a press door's dialog), `?round=<id>`, and a `#place` on the screen. Nothing else. */
+const DOOR_TAIL = /^(?:\?(?:job=(?:publish|final)|round=[A-Za-z0-9_-]{1,64}))?(?:#[a-z][a-z-]{0,40})?$/;
+
+/**
+ * IS THIS ONE OF THE PLACES A JOB'S DOOR LEADS (the guard `enterTournament` asks before it redirects)? A room from `JOB_ROOMS`
+ * with at most a round, a `?job=` word or a `#place` after it. A URL, a path of another shape and any other query are refused:
+ * the value arrives from the client like every argument of a `"use server"` export.
+ */
+export const isJobScreen = (v: unknown): v is string => {
+  if (typeof v !== "string" || v.length > 120) return false;
+  const at = v.search(/[?#]/);
+  const room = at === -1 ? v : v.slice(0, at);
+  return JOB_ROOMS.includes(room) && DOOR_TAIL.test(at === -1 ? "" : v.slice(at));
+};
 
 /** How far ahead an unpublished tee sheet is a job. A sheet for a round next month is not this week's work. */
 export const TEE_SHEET_AHEAD_DAYS = 14;
@@ -195,7 +222,8 @@ export type ClubJobKey =
   | "close"
   | "results"
   | "waiting"
-  | "reopen";
+  | "reopen"
+  | "share";
 
 export interface ClubJob {
   key: ClubJobKey;
@@ -219,11 +247,14 @@ export function jobHref(j: Pick<ClubJob, "href" | "roundId" | "hash">): string {
 }
 
 /**
+ * @deprecated S3: What's next no longer orders by this (one line per event, `whatsNext`). It is kept only for
+ * `tournamentJob`'s legacy shim below, which picks one tournament's first job, until S6 deletes both.
+ *
  * On the same day, the job earlier in a tournament's life first — and a dispute before the cards it
  * holds up. Launch before the tee sheet (the panel, 9 Nov): while setting up, the one button is
  * Launch, and a first round's sheet falls due on the first day, the day a launch does.
  */
-const JOB_ORDER: Record<ClubJobKey, number> = {
+const LEGACY_JOB_ORDER: Record<ClubJobKey, number> = {
   entries: 0,
   // The morning reminder follows the entries line: both are about who is in the field today.
   "guests-today": 0.5,
@@ -242,12 +273,42 @@ const JOB_ORDER: Record<ClubJobKey, number> = {
   results: 9,
   waiting: 10,
   reopen: 11,
+  share: 12,
 };
+
+const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+/**
+ * "RESULTS ARE READY, SHARE THEM" (B32): a tournament the secretary completed within this many club days
+ * is offered once on the home, linking to the existing Share card (`#home-share`). It is a window, not a
+ * stored "seen" flag: it falls away on its own, and a Reopen clears `completedAt` so it goes at once.
+ */
+export const RESULTS_READY_DAYS = 7;
+
+/** A completed tournament and the club day it was completed on (`clubToday(zone, completedAt)`), `yyyy-mm-dd`. */
+export interface CompletedFacts {
+  eventId: string;
+  name: string;
+  completedOn: string;
+}
+
+/** The share line's words and where its press lands: the Share card on the event's own home. */
+export const RESULTS_READY_TEXT = "Results are ready · share them with the players";
+export const SHARE_ACTION = "Share the results";
+export const SHARE_HREF = "/dashboard#home-share";
+
+/**
+ * THE SHARE WINDOW (B32, absorbed by S3): the complete phase's one quiet job, handed to `eventNext` as its `share` fact. Null outside
+ * the window, for a malformed or future day, and for a Reopened event (its `completedAt` is cleared, so it has no day at all).
+ */
+export function resultsReadyShare(completedOn: string, today: string): { text: string; href: string } | null {
+  if (!isIso(completedOn) || !isIso(today)) return null;
+  if (completedOn > today || completedOn < addDays(today, -RESULTS_READY_DAYS)) return null;
+  return { text: RESULTS_READY_TEXT, href: SHARE_HREF };
+}
 
 /** A launch is a job once the first day is this near — the tee sheet's fortnight. */
 export const LAUNCH_AHEAD_DAYS = TEE_SHEET_AHEAD_DAYS;
-
-const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /**
  * THE TOURNAMENT'S OWN JOB — its next action, as the machine gives it.
@@ -275,14 +336,14 @@ function lifecycleJob(t: TournamentJobFacts, today: string, day: (iso: string) =
   const base = { eventId: t.eventId, eventName: t.name };
   const refused = (lead: string): Pick<ClubJob, "text" | "href" | "action"> => {
     const way = next.wayOut;
-    const out = way && isJobScreen(way.href) ? way.href : null;
+    const out = way && isLegacyJobScreen(way.href) ? way.href : null;
     return {
       text: lead ? `${lead} · ${next.disabledBecause ?? ""}` : (next.disabledBecause ?? ""),
       href: out ?? "/dashboard",
       action: out && way ? way.says : next.kind === "launch" ? "Finish setting up" : "Open the dashboard",
     };
   };
-  const pressed = (href: string): JobScreen => (isJobScreen(href) ? href : "/dashboard");
+  const pressed = (href: string): JobScreen => (isLegacyJobScreen(href) ? href : "/dashboard");
 
   if (st.step === "setting-up" && next.kind === "launch") {
     const first = isIso(t.startOn) ? t.startOn : "";
@@ -313,20 +374,133 @@ function lifecycleJob(t: TournamentJobFacts, today: string, day: (iso: string) =
   return null;
 }
 
-export function whatsNext(input: {
+/**
+ * @deprecated S3: the old list, one line per JOB with a fortnight's window, kept ONLY so the legacy `tournamentJob` below and the
+ * tests that pin its arithmetic still run. What's next on the screen is `whatsNext` (one line per EVENT, from `eventNext`).
+ * Deleted with `tournamentJob` in S6.
+ */
+export function whatsNextLegacy(input: {
   tournaments: readonly TournamentJobFacts[];
   /** Today at the club, `clubToday(zone)`. Required: this module has no clock. */
   today: string;
-  /** How the club writes a day — `shortDate`'s locale. */
-  locale: string;
-}): ClubJob[] {
-  const { today, locale } = input;
-  const day = (iso: string) => shortDate(iso, locale);
+} & (
+  | {
+      /** How the club writes a day — `shortDate`'s locale. */
+      locale: string;
+      day?: undefined;
+    }
+  | {
+      /** Or the club's own day-writer, handed in. */
+      day: (iso: string) => string;
+      locale?: undefined;
+    }
+)): ClubJob[] {
+  const { today } = input;
+  const day = input.day ?? ((iso: string) => shortDate(iso, input.locale));
   return byDue(input.tournaments.flatMap((t) => jobsOf(t, today, day, true)));
 }
 
+/* ------------------------------------------------------------------------------------------------------------------ */
+/*  WHAT'S NEXT, ONE LINE PER EVENT (navigation slice S3)                                                              */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+/**
+ * ONE LINE PER EVENT, taken from `eventNext(...).job` and never worked out here (`next-has-one-owner.test.ts`). The line says the
+ * event's name, its phase and its one job; a job with a door has a button, and a job that waits (`quiet`) is a quiet line with none.
+ * A complete event has no line at all, bar its share line inside the window (B32); a results-final event has its prizes to award.
+ *
+ * `door` is the event's own: `press` (Publish to players, Make results final) opens that dialog on the event's home
+ * (`/dashboard?job=publish`), `go` opens the room that does the job. The refused job (a publish the machine refuses) offers its
+ * way out instead of a press that would be refused.
+ */
+export interface NextLine {
+  key: NextJobKey;
+  eventId: string;
+  eventName: string;
+  phase: EventPhase;
+  phaseWord: string;
+  text: string;
+  /** The button's words; null for a quiet line. */
+  action: string | null;
+  /** Where the button leads, for another event: a path `isJobScreen` accepts. Null with no button. */
+  href: string | null;
+  quiet: boolean;
+  /** The day it falls due, `yyyy-mm-dd`, which is what the list is ordered by. */
+  due: string;
+  roundId: string | null;
+}
+
+export interface NextLineInput {
+  eventId: string;
+  name: string;
+  next: EventNext;
+  /** `lineDue` of it. */
+  due: string;
+}
+
+/** What a press door says when it is pressed from another event's line: the home of that event, with its dialog open. */
+export const PRESS_DOOR_HREF = { publish: "/dashboard?job=publish", final: "/dashboard?job=final", reopen: "/dashboard" } as const;
+
+/** One event's line, or null when it has none (a complete event outside its share window). */
+export function nextLineOf(e: NextLineInput): NextLine | null {
+  const { next } = e;
+  const job = next.job;
+  if (next.phase === "complete" && job.key !== "share") return null;
+  const base = { key: job.key, eventId: e.eventId, eventName: e.name, phase: next.phase, phaseWord: next.phaseWord, text: job.text, due: e.due, roundId: job.roundId };
+  const none = { action: null, href: null, quiet: true };
+  const door = job.door;
+  if (door.kind === "none") return { ...base, ...none };
+  // A refused press says its refusal and offers its way out; it never offers the press itself.
+  if (!job.enabled) {
+    const way = job.wayOut;
+    return way && isJobScreen(way.href) ? { ...base, action: way.says, href: way.href, quiet: false } : { ...base, ...none };
+  }
+  const href = door.kind === "press" ? PRESS_DOOR_HREF[door.act] : door.href;
+  if (!isJobScreen(href)) return { ...base, ...none };
+  const action = job.action ?? (job.key === "share" ? SHARE_ACTION : null);
+  return action ? { ...base, action, href, quiet: false } : { ...base, ...none };
+}
+
+/**
+ * The day a line falls due, from the event's own facts: an approval is due when entries close, a tee sheet on its round's day, a
+ * publish or a set-up stop on the first day while that is ahead, the share line on the day it was completed, and a quiet wait on
+ * the day it waits for. Everything else (a dispute, cards, strokes, the morning, a draw, prizes) is due today.
+ */
+export function lineDue(
+  next: EventNext,
+  w: { today: string; startOn: string; entriesClose: string; nextRoundDay: string; completedOn: string },
+): string {
+  const { today } = w;
+  const ahead = (d: string) => (isIso(d) && d > today ? d : today);
+  switch (next.job.key) {
+    case "entries":
+      return isIso(w.entriesClose) && w.entriesClose >= today ? w.entriesClose : today;
+    case "tee-sheet":
+      return isIso(w.nextRoundDay) ? w.nextRoundDay : today;
+    case "waiting":
+      if (next.phase === "upcoming" || next.phase === "between-rounds") return ahead(w.nextRoundDay);
+      return isIso(w.entriesClose) && w.entriesClose >= today ? w.entriesClose : ahead(w.startOn);
+    case "share":
+      return isIso(w.completedOn) ? w.completedOn : today;
+    case "setup":
+    case "publish":
+    case "close-entries":
+      return ahead(w.startOn);
+    default:
+      return today;
+  }
+}
+
+/** Every event's line, in the order they fall due; a job somebody can act on before a wait on the same day; then by name. */
+export function whatsNext(input: { events: readonly NextLineInput[] }): NextLine[] {
+  return input.events
+    .map(nextLineOf)
+    .filter((l): l is NextLine => l !== null)
+    .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : Number(a.quiet) - Number(b.quiet) || a.eventName.localeCompare(b.eventName) || (a.eventId < b.eventId ? -1 : 1)));
+}
+
 function byDue(jobs: ClubJob[]): ClubJob[] {
-  return jobs.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : JOB_ORDER[a.key] - JOB_ORDER[b.key]));
+  return jobs.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : LEGACY_JOB_ORDER[a.key] - LEGACY_JOB_ORDER[b.key]));
 }
 
 /**
@@ -540,7 +714,7 @@ export function tournamentJob(t: TournamentJobFacts, today: string, day: (iso: s
   if (t.status.step === "completed") {
     return { key: "reopen", text: "Completed", action: next.label, href: next.href, enabled: next.enabled, disabledBecause: next.disabledBecause, wayOut: next.wayOut, moves: true, quiet: true, roundId: null };
   }
-  const home = t.status.step === "setting-up" ? undefined : byDue(jobsOf(t, today, day, true))[0];
+  const home = t.status.step === "setting-up" ? undefined : whatsNextLegacy({ tournaments: [t], today, day })[0];
   const own = home ?? byDue(jobsOf(t, today, day, false))[0];
   if (own) return jobFrom(own, t);
 

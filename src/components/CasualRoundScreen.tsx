@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { RoundExpiryBanner } from "./RoundExpiryBanner";
 import { CasualRoundPanel } from "./CasualRoundPanel";

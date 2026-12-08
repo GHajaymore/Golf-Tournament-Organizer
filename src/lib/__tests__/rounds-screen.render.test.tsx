@@ -218,7 +218,7 @@ describe("R4d: the cup's points to win and holder are drawn once, on Rounds or o
   ];
   const lineup = (settingsHere: boolean) =>
     renderToStaticMarkup(
-      <CupLineup teams={teams.map((t) => ({ ...t, players: [] })) as never} sessions={[]} pointsToWin={14.5} holder="a" locked={false} lockWhy={null} settingsHere={settingsHere} />,
+      <CupLineup teams={teams.map((t) => ({ ...t, players: [] })) as never} sessions={[]} pointsToWin={14.5} holder="a" locked={false} lockWhy={null} dayLock={null} settingsHere={settingsHere} />,
     );
   const mounts = (html: string) => count(html, 'id="cup-target"');
 
