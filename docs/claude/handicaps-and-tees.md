@@ -251,6 +251,16 @@ Player row in the app and allows exactly one to set tees.
   (US Open): on a directory-imported course the strokes printed on cards were worked off one set and
   the nets off another (in production from #639, 26 Sep). Held by `one-default-tee-for-board-card-and-print`
   (unit and audit) and a cell in `matrix.test.ts`. Rounds already frozen keep the strokes they froze.
+- **Launch REFUSES a player no chosen tees resolve for** (GP-2 interim, 8 Dec 2026; the Golf Pro's ruling). An event
+  created on the shortest path links the home course and writes no tee, so every man was priced off that first set by
+  position, nobody having named it. `teesUnresolvedFact` (`domain/launch-check.ts`) puts each confirmed player through
+  `teeIdFor` for every round scored off a handicap, with the round's set being only a CHOSEN one (the round's, else the
+  tournament's, on the course that round is at), never the positional guess; `launchRefusal` refuses on it, so the
+  dialog, `launchTournament`, `setEventStatus("live")` and any later publish door that asks `refusals.launch` refuse
+  alike, and the press's way out is Tournament details. A course with ONE set is that set (nothing to choose between);
+  no tees, no fixed course and gross rounds are not this fact. The fallback in `teeForPlay` is still there for events
+  launched before the gate (they keep what they have); removing it needs the sink every reader of `CourseHandicaps`
+  would ask ("Tees not chosen", never the raw index or 0), which is its own change.
 
 ## Moved from CLAUDE.md (20 Nov 2026): Golf rules that have bitten
 
