@@ -3745,11 +3745,10 @@ model CourseCatalog {
  * deleted: deleting a tournament is a purge (Ajay, 2026-11-07), and
  * `services/purge.ts` removes its entries by hand because no cascade reaches
  * them.
- * Unique on (eventId, playerId): the same player cannot be recorded twice for
- * one tournament. The board keeps ONE line per tournament (FA5, 2026-12-07):
- * `confirmChampion` removes the tournament's other lines in the transaction that
- * writes the new one, so confirming again replaces the champion. A committee's
- * words about a play-off or a shared title go in `note`.
+ * Unique on (eventId, playerId) rather than on eventId alone: the same player
+ * cannot be recorded twice for one tournament, but two CAN share a title. The
+ * domain refuses to break a tie precisely so a committee can declare a shared
+ * one, and a schema that forbade it would make that refusal a dead end.
  */
 model HonoursEntry {
   id             String @id @default(cuid())
