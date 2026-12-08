@@ -112,25 +112,30 @@ describe("completing with a round nobody has played", () => {
   it("asks, in the panel's words, and changes nothing until it is answered", async () => {
     const { eventId, rounds } = await outing("asked", true);
     await setActiveEvent(eventId);
-    expect(await setEventStatus("completed")).toEqual({
+    expect(await setEventStatus(eventId, "completed")).toEqual({
       ok: false,
       needsUnplayedConfirm: true,
       error: "Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.",
     });
     expect(await state(eventId, rounds[1]), "asking changed something").toEqual({ status: "live", roundClosed: false });
+    // A public endpoint: a truthy non-boolean ("false", 1) is not a yes — it is answered with the question again.
+    for (const crafted of ["false", 1] as unknown as boolean[]) {
+      expect(await setEventStatus(eventId, "completed", crafted, crafted), JSON.stringify(crafted)).toMatchObject({ ok: false, needsUnplayedConfirm: true });
+    }
+    expect(await state(eventId, rounds[1]), "a crafted truthy confirmation completed it").toEqual({ status: "live", roundClosed: false });
   });
 
   it("completes when the organizer says so, closing the unplayed round", async () => {
     const { eventId, rounds } = await outing("go-ahead", true);
     await setActiveEvent(eventId);
-    expect(await setEventStatus("completed", false, true)).toEqual({ ok: true });
+    expect(await setEventStatus(eventId, "completed", false, true)).toEqual({ ok: true });
     expect(await state(eventId, rounds[1])).toEqual({ status: "completed", roundClosed: true });
   });
 
   it("refuses when nothing at all has been scored: there is no result", async () => {
     const { eventId, rounds } = await outing("nothing", false);
     await setActiveEvent(eventId);
-    expect(await setEventStatus("completed", false, true)).toEqual({ ok: false, error: NOTHING_SCORED });
+    expect(await setEventStatus(eventId, "completed", false, true)).toEqual({ ok: false, error: NOTHING_SCORED });
     expect(await state(eventId, rounds[0])).toEqual({ status: "live", roundClosed: false });
   });
 });
