@@ -368,6 +368,8 @@ export const FULL_ONLY = [
   "e2e/account.spec.ts",
   "e2e/an-address-is-proved.spec.ts",
   "e2e/a-course-not-found-is-entered-by-name.spec.ts",
+  // PR 1559: a course typed by hand takes its town from the zip (stubbed), the town and street typed are saved, and no page may ask for a location.
+  "e2e/a-course-typed-by-hand-takes-its-town-from-the-zip.spec.ts",
   "e2e/the-password-hint-is-on-every-form.spec.ts",
   // An archived tournament's console, read-only in one place: the layout's wrapper, on every screen.
   "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts",

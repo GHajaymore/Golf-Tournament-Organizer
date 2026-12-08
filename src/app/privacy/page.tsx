@@ -217,9 +217,12 @@ export default async function PrivacyPage() {
             address are included.
           </li>
           <li>
-            <strong>Resend</strong> — email. It delivers the emails TourneyHQ sends: sign-in codes,
-            password resets, invitations and notices about an entry. It receives the address and the
-            email itself.
+            <strong>Resend</strong> — email. It delivers every email TourneyHQ sends &mdash; among
+            them sign-in codes and new sign-in alerts, password resets, invitations, notices about an
+            entry or a request to join, early-list codes and archive notices. It receives each address
+            and the email itself. That includes the copy of a register-your-interest form sent to our
+            inquiries mailbox, which carries what the form was given: name, email address, phone
+            number, club or golf group, role, size and note.
           </li>
           <li>
             <strong>Twilio</strong> — text messages, where they are switched on. When an organizer
@@ -229,7 +232,7 @@ export default async function PrivacyPage() {
           <li>
             <strong>Your browser&rsquo;s push service</strong> — only on a device where somebody turns
             notifications on. Each notice goes through the service that device&rsquo;s browser uses
-            (Google&rsquo;s, Apple&rsquo;s or Mozilla&rsquo;s), encrypted so that the service cannot
+            (Google&rsquo;s, Apple&rsquo;s, Microsoft&rsquo;s or Mozilla&rsquo;s), encrypted so that the service cannot
             read it.
           </li>
           <li>
@@ -360,7 +363,7 @@ export default async function PrivacyPage() {
           delivers texts; the push service a browser uses for notifications; and Zippopotam.us, which
           finds a town from a zip code for a course typed in by hand. Vercel&rsquo;s entry describes
           the bot check it makes when somebody signs up. And the course form&rsquo;s &ldquo;Use my
-          current location&rdquo; button is removed: until today, pressing it sent the
+          current location&rdquo; button is removed: until this change, pressing it sent the
           device&rsquo;s latitude and longitude, with its IP address, to BigDataCloud to find a town.
           The app now never asks a device where it is.
         </p>
