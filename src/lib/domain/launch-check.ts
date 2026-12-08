@@ -24,9 +24,9 @@
  * are about to become one "Setting up" step (G1), and launch asks the same of
  * all of them.
  */
-import { launchRefusal, type LaunchFacts } from "./phase-gate";
+import { launchRefusal, type LaunchFacts, type TeesUnresolved } from "./phase-gate";
 import type { SetupFacts, SetupStep } from "./setup-flow";
-import { isRated } from "./handicap";
+import { isRated, ladiesTeeFor, ladiesTeeOn, teeIdFor } from "./handicap";
 import { GIVE_STROKES, SINK_LIVE, needsFigureSaid, type NeedsStrokes } from "./committee-figure";
 
 /**
@@ -39,6 +39,8 @@ export type LaunchSource = SetupFacts & {
   missingCards: readonly { label: string; course: string }[];
   /** Tees with no rating under a round that needs a handicap — `unratedTeesFact`; null when nothing is wrong. */
   unratedTees: UnratedTees | null;
+  /** Players nobody has put on a set of tees — `teesUnresolvedFact`; null when everybody has a set. */
+  teesUnresolved: TeesUnresolved | null;
 };
 
 /** THE ONE BUILDER of `LaunchFacts`. */
@@ -64,7 +66,66 @@ export function launchFactsFrom(f: LaunchSource): LaunchFacts {
         ? []
         : f.rounds.filter((r) => r.drawsPairings && !r.cutFed && r.matches === 0).map((r) => r.label),
     flightsMade: f.groups > 0,
+    teesUnresolved: f.teesUnresolved,
   };
+}
+
+/**
+ * WHO HAS NO TEES (GP-2 interim, 8 Dec 2026). The Golf Pro traced it: an event created on the
+ * shortest path links the home course and writes no tee, the launch said nothing, and every man was
+ * then priced off the first rated set BY POSITION (`teeForPlay`'s last line) — real numbers, off a
+ * set nobody named, frozen at the first card. Rules of Handicapping 6.1: a Course Handicap is worked
+ * from the Course Rating, Slope and par OF THE TEES PLAYED.
+ *
+ * So for every round scored off a handicap, each confirmed player is put through `teeIdFor`, the one
+ * resolver, with the round's set being ONLY a set somebody chose (the round's own, else the
+ * tournament's, each only if it is on the course that round is played at) — never the positional
+ * guess. A player it gives no set is unresolved. Pure; `teesInPlayFor` reads the rows.
+ *
+ *   one set on the course   that set: there is nothing to choose between, so it is not a guess
+ *   no tees on the course   not this fact: `unratedTeesFact` warns (the raw index is used)
+ *   no fixed course         not this fact: the players choose, or no venue is named yet
+ *   a gross round           not this fact: no handicap is used
+ *   the ladies' rung        resolves a woman (Ajay, 13 Oct: the default by gender; `teeIdFor`'s rung)
+ */
+export function teesUnresolvedFact(input: {
+  teePolicy: string;
+  /** `Event.defaultTeeId`. */
+  eventTeeId: string | null;
+  /** The course the tournament is played on: `Event.courseId`, else its one venue; null when there is none. */
+  eventCourseId: string | null;
+  /** `courseMode === "open"`: the players arrange their own course. */
+  open: boolean;
+  rounds: readonly { label: string; scoringBasis: string; teeId: string | null; courseId: string | null }[];
+  players: readonly { teeId: string | null; flightTeeId: string | null; gender: string | null }[];
+  /** Every set on the tournament's courses. */
+  tees: readonly { id: string; courseId: string; gender: string | null; courseRating: number }[];
+}): TeesUnresolved | null {
+  if (input.open || input.players.length === 0) return null;
+  const unresolved = new Set<number>();
+  const rounds: string[] = [];
+  for (const r of input.rounds) {
+    if (r.scoringBasis === "gross") continue;
+    const course = r.courseId ?? input.eventCourseId;
+    if (!course) continue;
+    const here = input.tees.filter((t) => t.courseId === course);
+    if (here.length === 0) continue;
+    const onThisCourse = (id: string) => here.some((t) => t.id === id);
+    const chosen = [r.teeId, input.eventTeeId].find((id): id is string => !!id && onThisCourse(id)) ?? (here.length === 1 ? here[0].id : null);
+    const ladies = ladiesTeeOn(
+      here.map((t) => [t.id, { courseId: t.courseId, gender: t.gender, courseRating: t.courseRating }] as const),
+      course,
+    );
+    let any = false;
+    input.players.forEach((p, i) => {
+      if (teeIdFor(input.teePolicy, p.teeId, p.flightTeeId, chosen, onThisCourse, ladiesTeeFor(p.gender, ladies)) === "") {
+        unresolved.add(i);
+        any = true;
+      }
+    });
+    if (any && r.label.trim()) rounds.push(r.label);
+  }
+  return unresolved.size === 0 ? null : { players: unresolved.size, rounds };
 }
 
 /**

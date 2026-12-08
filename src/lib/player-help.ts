@@ -224,6 +224,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     steps: [
       "Your {organizer} decides the tees.",
       "For the tournament, for your flight, or for you.",
+      "A tournament isn't published to players until its tees are chosen.",
       "Your card names the tees you are on.",
       "You cannot change them here. Ask your {organizer}.",
       "A round you have played keeps the tees you played off.",

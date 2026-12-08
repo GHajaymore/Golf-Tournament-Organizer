@@ -20,6 +20,13 @@ export interface TeeOption {
   rated: boolean;
 }
 
+/** Every course offered has exactly one set, so leaving the choice blank cannot be a guess. */
+function onlyOneSetEach(tees: readonly TeeOption[]): boolean {
+  const perCourse = new Map<string, number>();
+  for (const t of tees) perCourse.set(t.courseName ?? "", (perCourse.get(t.courseName ?? "") ?? 0) + 1);
+  return perCourse.size > 0 && [...perCourse.values()].every((n) => n === 1);
+}
+
 /**
  * THE EVENT'S TEES: the default set, why it may be shut, and who may play others. Lifted out of
  * `PlaySettings` (R3-1), no behaviour change; Event (R3) mounts it beside the course.
@@ -70,10 +77,11 @@ export function EventTees({
           aria-describedby={teesDoor ? "default-tee-door" : undefined}
           onChange={(e) => onTee(e.target.value || null)}
         >
-          {/* A real answer, not a blank: a society that has never thought about tees is not
-              misconfigured. `teeForPlay` falls through to `defaultTeeFor`, which prefers a RATED set
-              and scopes to the course THAT ROUND is played on. */}
-          <option value="">The first rated set at each round&rsquo;s course</option>
+          {/* GP-2 interim (8 Dec 2026): blank is NOT an answer where a course has more than one set.
+              It used to read "The first rated set at each round's course" — the positional guess
+              `teeForPlay` falls back to — and launch now refuses while anybody has no set chosen
+              (`teesUnresolvedFact`). Where every course has one set, that set is the only answer. */}
+          <option value="">{onlyOneSetEach(tees) ? "The one set on the course" : "Not chosen yet (needed before launch)"}</option>
           {/* GROUPED BY COURSE when there is more than one, because a two-venue tournament offers both
               and clubs name their markers alike. A single-venue tournament gets a flat list. */}
           {(() => {

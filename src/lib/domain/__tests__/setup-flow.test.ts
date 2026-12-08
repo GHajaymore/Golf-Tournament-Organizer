@@ -11,7 +11,7 @@ import {
 import { screenName } from "@/lib/nav";
 import { launchRefusal } from "../phase-gate";
 
-const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true } as const;
+const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true, teesUnresolved: null } as const;
 
 /**
  * ONE ROUND, FULLY SET UP — a round robin with a day and its fixtures drawn.

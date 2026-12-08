@@ -349,6 +349,8 @@ describe("the doors", () => {
       "src/app/(app)/registration/page.tsx",
       "src/lib/domain/field-change.ts",
       "src/lib/domain/handicap.ts",
+      // GP-2 interim: the launch gate's `teesUnresolvedFact` asks the one resolver, with the ladies' rung.
+      "src/lib/domain/launch-check.ts",
       "src/lib/services/handicap-record.ts",
       "src/lib/services/handicaps.ts",
     ]);

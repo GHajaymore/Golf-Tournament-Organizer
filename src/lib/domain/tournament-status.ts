@@ -35,7 +35,7 @@ import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
 import { SINK_LIVE, needsFigureTodo, type NeedsStrokes } from "./committee-figure";
-import { completingCheckFor, finishRefusal, playRefusal, statusMove } from "./phase-gate";
+import { completingCheckFor, finishRefusal, playRefusal, statusMove, type TeesUnresolved } from "./phase-gate";
 import type { BracketView } from "./bracket";
 import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
@@ -157,6 +157,8 @@ export interface TournamentFacts {
   unratedTees?: UnratedTees | null;
   /** Nobody chose the tees (`teesUnchosenFact`, GP-2): the Details step is not done while true. */
   teesUnchosen?: boolean;
+  /** Players nobody has put on a set of tees (`teesUnresolvedFact`): REFUSES launch (GP-2 interim). */
+  teesUnresolved?: TeesUnresolved | null;
   /** Players with no handicap index in a net round, with no strokes yet (`needsStrokesFact`); a launch warning and a to-do only. */
   needsStrokes?: NeedsStrokes | null;
   /** A knockout's draws and its play-off for third; null when there is no Bracket Stage. */
@@ -475,6 +477,7 @@ export function setupFactsOf(f: SetupSideFacts): SetupFacts {
     missingCards: f.missingCards,
     unratedTees: f.unratedTees ?? null,
     teesUnchosen: f.teesUnchosen ?? false,
+    teesUnresolved: f.teesUnresolved ?? null,
     straightKnockout: isStraightKnockout(f.rounds),
     moneyAnswered: f.moneyAnswered,
     launched: isLaunched(f.status),
@@ -1175,7 +1178,17 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         roundId: null,
         enabled,
         disabledBecause: enabled ? null : refusals.launch,
-        wayOut: enabled ? null : current ? { says: `Open ${current.label}`, href: current.href } : { says: "Open the dashboard", href: DASHBOARD },
+        /**
+         * GP-2 interim: the tees refusal holds no step (the Details step's own hold is its dates, and the
+         * Dates field is marked by it), so its way out is named here, to the screen the tees are chosen on.
+         */
+        wayOut: enabled
+          ? null
+          : current
+            ? { says: `Open ${current.label}`, href: current.href }
+            : f.teesUnresolved
+              ? { says: `Choose the tees on ${screenName("/event")}`, href: "/event" }
+              : { says: "Open the dashboard", href: DASHBOARD },
         asks: null,
       };
     } else {
