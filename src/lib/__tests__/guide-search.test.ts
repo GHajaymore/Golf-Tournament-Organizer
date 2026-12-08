@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { GUIDE_STEPS } from "../guide-steps";
 import { guideIndex, headingAnchor, plainGuideText, searchGuide, snippetFor } from "../guide-search";
 import { readSource } from "./source";
+import { SYNONYM_ROWS } from "../guide-synonyms";
+import { GOLF_TERMS } from "../domain/golf-terms";
 
 /**
  * SEARCH OVER THE ORGANIZER'S GUIDE (Ajay, 2026-10-10) — a filter over the
@@ -112,5 +114,53 @@ describe("where a result jumps to", () => {
     // built from the very same `steps`, so search finds what the page draws.
     expect(page).toMatch(/const steps = guideFor\(guideInClubWords\(words\), \[\.\.\.shown\], words\);/);
     expect(page).toMatch(/<GuideSearch index=\{guideIndex\(steps\)\} \/>/);
+  });
+});
+
+describe("a golfer's other word (help audit fix 7)", () => {
+  const has = (e: { heading: string; text: string }, re: RegExp) => re.test(`${e.heading} ${e.text}`);
+
+  it("finds the guide's word for the one a secretary types", () => {
+    const asked: [string, RegExp][] = [
+      ["qualifier", /\bcut\b/i],
+      ["start sheet", /tee sheet/i],
+      ["tie-break", /countback/i],
+      ["percentage", /allowance/i],
+      ["pairings", /tee sheet/i],
+      ["match play draw", /knockout/i],
+    ];
+    for (const [q, re] of asked) {
+      const hits = searchGuide(index, q);
+      expect(hits.length, q).toBeGreaterThan(0);
+      expect(hits.some((h) => has(h, re)), q).toBe(true);
+    }
+  });
+
+  it("ranks the query's own words above a hit found only through another word", () => {
+    // "scratch" the verb finds withdrawals, but scratch (gross) play, which says the word itself, is first.
+    const own = index.filter((e) => /\bscratch/i.test(`${e.heading} ${e.text}`));
+    expect(own.length).toBeGreaterThan(0);
+    const hits = searchGuide(index, "scratch", 200);
+    const firstOther = hits.findIndex((h) => !has(h, /\bscratch/i));
+    expect(firstOther).toBeGreaterThan(0);
+    expect(hits.slice(0, firstOther).every((h) => has(h, /\bscratch/i))).toBe(true);
+    expect(hits.slice(firstOther).some((h) => has(h, /withdraw/i))).toBe(true);
+  });
+
+  it("'scratch' alone still finds scratch play, and 'withdraw' is not widened to it", () => {
+    expect(has(searchGuide(index, "scratch")[0], /\bscratch/i)).toBe(true);
+    const withdraw = searchGuide(index, "withdraw", 200);
+    expect(withdraw.every((h) => has(h, /withdraw/i))).toBe(true);
+  });
+
+  it("reads the club's own words from golf-terms, not a second copy", () => {
+    const said = (w: string) => SYNONYM_ROWS.filter((r) => r.said === w).map((r) => r.means);
+    expect(said(GOLF_TERMS.community.us)).toContain(GOLF_TERMS.community.uk);
+    expect(said(GOLF_TERMS.strokeCompetition.uk)).toContain(GOLF_TERMS.strokeCompetition.us);
+  });
+
+  it("CONTROL: a query with no other word is the same as before", () => {
+    expect(searchGuide(index, "flights")[0].heading).toBe("Flights");
+    expect(searchGuide(index, "zzqx-not-in-any-guide")).toEqual([]);
   });
 });

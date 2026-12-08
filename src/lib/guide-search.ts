@@ -1,4 +1,5 @@
 import type { GuideBlock, GuideSection } from "./guide-steps";
+import { SYNONYM_ROWS } from "./guide-synonyms";
 
 /**
  * SEARCH OVER THE ORGANIZER'S GUIDE (Ajay, 2026-10-10).
@@ -99,46 +100,20 @@ export function guideIndex(sections: readonly GuideSection[]): GuideEntry[] {
 }
 
 /**
- * THE SAME THING BY ANOTHER NAME. A literal search fails on the first word the
- * guide happens to spell differently: the guide writes "Waitlist" and the
- * app's own screens say "waiting list", so the obvious query found nothing —
- * caught by this file's test the day it was written. Each pair is tried both
- * ways. Kept short and literal on purpose: every entry is a phrase a secretary
- * really types for a word the guide really uses.
+ * THE SAME THING BY ANOTHER NAME. A literal search fails on the first word the guide happens to spell differently
+ * (the guide writes "Waitlist", the screens say "waiting list"). The table is `guide-synonyms.ts`; each row says
+ * what a typed phrase is also searched as. The query's own words come first in the list; a result found only
+ * through a row ranks below every result found through the query itself.
  */
-const SAME: readonly (readonly [string, string])[] = [
-  ["waiting list", "waitlist"],
-  ["tee times", "tee sheet"],
-  ["tee time", "tee sheet"],
-  ["sign off", "approve"],
-  ["scorecard", "card"],
-  ["payout", "prizes"],
-  ["play-off", "tie"],
-  ["playoff", "tie"],
-  // Another word for the same thing (help audit, 8 Dec 2026): a secretary types what the club says.
-  ["qualify", "cut"],
-  ["division", "flight"],
-  ["pull out", "withdraw"],
-  ["drop out", "withdraw"],
-  ["offline", "no signal"],
-  ["dead phone", "battery"],
-  ["rain", "suspend"],
-  ["mistake", "wrong"],
 
-  ["ranking", "leaderboard"],
-  ["side game", "pot"],
-  ["tee times", "draw"],
-  ["pairings", "groups"],
-  ["no show", "no-show"],
-];
-
-/** The query, and the query with each known phrase swapped for its twin. */
-function variants(query: string): string[][] {
+/** The query, and the query with each known phrase swapped for what it means. The first is always the query itself. */
+function variants(query: string, onlyEqualRank = false): string[][] {
   const q = query.toLowerCase().replace(/\s+/g, " ").trim();
   const all = new Set([q]);
-  for (const [a, b] of SAME) {
-    if (q.includes(a)) all.add(q.replace(a, b));
-    else if (q.includes(b)) all.add(q.replace(b, a));
+  const found = (phrase: string) => ` ${q} `.includes(` ${phrase} `);
+  for (const { said, means, equalRank } of SYNONYM_ROWS) {
+    if (onlyEqualRank && !equalRank) continue;
+    if (found(said)) all.add(q.replace(said, means));
   }
   return [...all].map((v) => v.split(" ").filter(Boolean));
 }
@@ -154,6 +129,10 @@ export function searchGuide(index: readonly GuideEntry[], query: string, limit =
   // A word matches where a word of the guide STARTS with it: "draw" is not found inside "withdrawals".
   const has = (hay: string, w: string) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(hay);
   const all = (hay: string) => ways.some((words) => words.every((w) => has(hay, w)));
+  // The query's own words, before any other way of saying it: a hit found only through the synonym table ranks below.
+  // (The pairs the guide already searched both ways before this table keep their old rank: `equalRank`.)
+  const ownWays = variants(query, true);
+  const exact = (hay: string) => ownWays.some((words) => words.every((w) => has(hay, w)));
   const phrase = (hay: string) => ways.some((words) => has(hay, words.join(" ")));
   const hits = index.filter((e) => all(`${e.heading} ${e.text}`.toLowerCase()));
   const inHeading = (e: GuideEntry) => all(e.heading.toLowerCase());
@@ -161,10 +140,11 @@ export function searchGuide(index: readonly GuideEntry[], query: string, limit =
   // Best first: the whole phrase in a heading, then in an item, then every word in a heading, then the rest.
   const tier = (e: GuideEntry) =>
     phrase(e.heading.toLowerCase()) ? 0 : phrase(e.text.toLowerCase()) ? 1 : inHeading(e) ? 2 : 3;
+  const ownWords = (e: GuideEntry) => (exact(`${e.heading} ${e.text}`.toLowerCase()) ? 0 : 1);
   const ranked = hits
     .map((e, i) => ({ e, i }))
     // Among equals the SHORTER item first: a one-line answer beats a long paragraph that mentions the word in passing.
-    .sort((a, b) => tier(a.e) - tier(b.e) || a.e.text.length - b.e.text.length || a.i - b.i)
+    .sort((a, b) => ownWords(a.e) - ownWords(b.e) || tier(a.e) - tier(b.e) || a.e.text.length - b.e.text.length || a.i - b.i)
     .map((x) => x.e);
   // One result per place: three steps under one heading are one destination. The one shown is the item that holds
   // the words itself (the answer), not the bare heading line, so its snippet reads as the answer.
