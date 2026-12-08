@@ -153,15 +153,15 @@ describe("matrix: a nine-hole round off eighteen-hole sets, nine-hole sets and n
   });
 });
 
-describe("matrix: an EIGHTEEN-hole round off a nine-hole set (seen 8 Dec 2026, not fixed here)", () => {
+describe("matrix: an EIGHTEEN-hole round off a nine-hole set (Rule 6.1: the nine played twice)", () => {
   /**
    * Rule 6.1b's other half: a nine-hole course played twice is an eighteen of twice the nine's rating
    * and par, at the nine's slope. 20.6 off n36 (35.8 / 118 on a par-36 card): 20.6 x 118/113 +
-   * (71.6 - 72) = 21.11 -> 21. The app sets 35.8 beside the card's doubled 72: -14.69 -> -15.
-   * The fix is one line in each builder (`teeRatingFor` in services/handicaps.ts, held by an open PR,
-   * and the eighteen-hole branch of `courseHandicapMap`), so this reproduces it and goes red when it lands.
+   * (71.6 - 72) = 21.11 -> 21. Until 8 Dec 2026 the app set 35.8 beside the card's doubled 72: -15.
+   * Fixed in both builders in services/handicaps.ts (`eighteenHoleRatingOf`, read by `teeRatingsOf` and
+   * `teeRatingFor`); `eighteen-off-a-nine-hole-tee.test.ts` works more sets and indexes by hand.
    */
-  it.fails("FINDING: 20.6 off a nine-hole set on its nine-hole card, over eighteen, plays off 21 (the app gives -15)", () => {
+  it("20.6 off a nine-hole set on its nine-hole card, over eighteen, plays off 21 (the app gave -15)", () => {
     const map = courseHandicapMap(players, teeRatingsOf(tees), "e72", 18, "own", players);
     expect(map.get("n36:206:18")).toBe(21);
   });
