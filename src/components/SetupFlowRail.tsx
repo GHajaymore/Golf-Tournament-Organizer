@@ -1,6 +1,7 @@
 import Link from "@/components/RoomLink";
 import { Icon } from "./Icon";
 import { positionOf, type SetupFlow } from "@/lib/domain/setup-flow";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { LAUNCH_DOES, VISIBILITY_IS_ELSEWHERE } from "@/lib/domain/lifecycle-state";
 
 /**
@@ -68,7 +69,7 @@ export function SetupFlowRail({ flow, href }: { flow: SetupFlow | null; href: st
               rather than claiming parts done that are not. */}
           {flow.doneCount === flow.steps.length
             ? `Setup is done — all ${flow.steps.length} parts`
-            : `Ready to launch — ${flow.doneCount} of ${flow.steps.length} done, the rest optional`}
+            : `${LAUNCH_WORDS.phase} — ${flow.doneCount} of ${flow.steps.length} done, the rest optional`}
         </span>
         {/* Which parts are still open, each marked "Optional" — the strip
             stays while one is, so the optional step is on the rail, not gone. */}

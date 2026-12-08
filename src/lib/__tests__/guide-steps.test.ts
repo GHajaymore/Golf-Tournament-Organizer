@@ -23,7 +23,7 @@ const PINNED: [label: string, file: string][] = [
   ["Generate flights", "src/components/GroupingControls.tsx"],
   ["Save & publish", "src/components/FoursomeMaker.tsx"],
   ["Publish the tee sheet", "src/components/FoursomeMaker.tsx"],
-  ["Launch tournament", "src/components/launch/LaunchConfirm.tsx"],
+  ["Launch tournament", "src/lib/domain/launch-words.ts"],
   ["Make results final", "src/components/LifecycleBar.tsx"],
   ["Reopen tournament", "src/components/LifecycleBar.tsx"],
   ["Import scores", "src/components/EntryModes.tsx"],
@@ -45,7 +45,6 @@ const PINNED: [label: string, file: string][] = [
   ["Approve entries", "src/lib/domain/needs-you-now.ts"],
   ["Open score entry", "src/lib/domain/needs-you-now.ts"],
   // Since the state machine's PR 6 the tournament's own job is the dashboard's next action, in its words.
-  ["Launch tournament", "src/lib/domain/tournament-status.ts"],
   ["Make results final", "src/lib/domain/tournament-status.ts"],
   // The Print kit (2026-10-23) and its doors.
   ["Reprint these", "src/components/print/PrintKitClient.tsx"],
