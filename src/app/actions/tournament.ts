@@ -6159,9 +6159,12 @@ export async function setEventStatus(
    */
   shownEventId: string,
   status: string,
-  /** Must be true to complete a tournament the Free plan deletes on completion. */
+  /**
+   * Must be EXACTLY true to complete a tournament the Free plan deletes on completion. A public endpoint: a
+   * crafted "false" or 1 is truthy, and is answered with the question, not taken as yes (#1553 security review).
+   */
   confirmDelete = false,
-  /** Must be true to complete with rounds nobody has played (`completingCheckFor`). */
+  /** Must be EXACTLY true to complete with rounds nobody has played (`completingCheckFor`), as above. */
   confirmUnplayed = false,
 ): Promise<{ ok: boolean; error?: string; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
   const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);
@@ -6241,7 +6244,7 @@ export async function setEventStatus(
      * the golf, that one about keeping the tournament. A public endpoint, so a caller that did not
      * ask is answered with the question, as `confirmDelete` is.
      */
-    if (request.asks && !confirmUnplayed) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
+    if (request.asks && confirmUnplayed !== true) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
 
     /**
      * ON THE FREE PLAN, COMPLETING IS DELETING (Ajay, 2026-09-29) — for a club
@@ -6261,7 +6264,7 @@ export async function setEventStatus(
      * first: the organizer is told when it goes.
      */
     if (await wipesOnCloseFor(eventId)) {
-      if (!confirmDelete) return { ok: false, needsDeleteConfirm: true, error: WIPE_ON_CLOSE };
+      if (confirmDelete !== true) return { ok: false, needsDeleteConfirm: true, error: WIPE_ON_CLOSE };
       await prisma.event.update({
         where: { id: eventId },
         data: { closesAt: closesAtOnComplete(current.closesAt) },

@@ -118,6 +118,11 @@ describe("completing with a round nobody has played", () => {
       error: "Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.",
     });
     expect(await state(eventId, rounds[1]), "asking changed something").toEqual({ status: "live", roundClosed: false });
+    // A public endpoint: a truthy non-boolean ("false", 1) is not a yes — it is answered with the question again.
+    for (const crafted of ["false", 1] as unknown as boolean[]) {
+      expect(await setEventStatus(eventId, "completed", crafted, crafted), JSON.stringify(crafted)).toMatchObject({ ok: false, needsUnplayedConfirm: true });
+    }
+    expect(await state(eventId, rounds[1]), "a crafted truthy confirmation completed it").toEqual({ status: "live", roundClosed: false });
   });
 
   it("completes when the organizer says so, closing the unplayed round", async () => {
