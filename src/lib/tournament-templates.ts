@@ -477,8 +477,8 @@ export const TOURNAMENT_TEMPLATES: TournamentTemplate[] = [
       teePolicy: "own",
     },
     rounds: [
-      // Kept by tapping who won each hole — the card the first real cup was
-      // played on and praised (2026-10-18). The organizer can choose stroke
+      // Kept by tapping who won each hole: holes won is how a match is kept
+      // (Rule 3.2 of the Rules of Golf). The organizer can choose stroke
       // cards for any session before it is scored.
       { type: "Team Session", format: "Four-Ball", scoringBasis: "net", holes: 18, description: "Four-balls", kept: "holes" },
       { type: "Team Session", format: "Foursomes", scoringBasis: "net", holes: 18, description: "Foursomes", kept: "holes" },
@@ -542,7 +542,7 @@ export function suggestedFor(shape: string): TournamentTemplate[] {
   const isVersus = (t: TournamentTemplate) => {
     const r = head(t);
     // Not a team cup: its sessions are head-to-head, but nobody is knocked out
-    // of a Ryder Cup — it is a series of sessions, and is suggested there.
+    // of a team cup — it is a series of sessions, and is suggested there.
     return !!r && isHeadToHead(r.type) && r.type !== "Team Session";
   };
   const isRoundRobin = (t: TournamentTemplate) => head(t)?.type === "Round Robin";
