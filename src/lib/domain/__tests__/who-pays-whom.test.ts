@@ -68,6 +68,7 @@ describe("what a viewer receives", () => {
       { playerId: "bea", name: "BEA", netCents: -1000 },
       { playerId: "cat", name: "CAT", netCents: -2000 },
     ],
+    pot: { name: "POT", toPayOutCents: 4000 },
     handovers: [handover("cat", "ann", 2000), handover("bea", "ann", 1000)],
     paid: [
       { id: "p1", fromPlayerId: "bea", toPlayerId: "ann", cents: 500 },
@@ -87,6 +88,7 @@ describe("what a viewer receives", () => {
     const got = receivedBy(full, { playerId: "bea", seesEveryone: false });
     expect(got.people).toEqual([{ playerId: "bea", name: "BEA", netCents: -1000 }]);
     expect(got.handovers, "not even the line naming Bea").toEqual([]);
+    expect(got.pot, "the pot's figure is a total of everybody's (D5)").toBeNull();
     expect(got.paid.map((p) => p.id)).toEqual(["p1"]);
     expect(got.rounds[0].standing).toEqual([{ playerId: "bea", name: "BEA", netCents: -1000 }]);
     expect(got.rounds[0].stageId, "the round itself is kept").toBe("r1");
@@ -97,6 +99,7 @@ describe("what a viewer receives", () => {
   it("somebody outside the field gets nothing of anybody", () => {
     const got = receivedBy(full, { playerId: "", seesEveryone: false });
     expect(got.people).toEqual([]);
+    expect(got.pot).toBeNull();
     expect(got.paid).toEqual([]);
     expect(got.rounds[0].standing).toEqual([]);
     expect(got.outingStanding).toEqual([]);
@@ -159,10 +162,18 @@ describe("the state of the list (R1)", () => {
 
 describe("the words", () => {
   it("the one sentence is the Golf Pro's words of record, cash first, with the outfit's own word", () => {
-    expect(settleUpSentence("the club")).toBe(
+    expect(settleUpSentence("the club", false)).toBe(
       "This list shows who pays whom. If the club already collected the entry money, pay the winners from that cash and ignore the lines between players.",
     );
-    expect(settleUpSentence("the society")).toContain("If the society already collected the entry money");
+    expect(settleUpSentence("the society", false)).toContain("If the society already collected the entry money");
+  });
+
+  it("with a pot holding the stakes ticked in, the lines between players are real debts and are never to be ignored (F-g)", () => {
+    const held = settleUpSentence("the club", true);
+    expect(held).toBe(
+      "This list shows who pays whom. Entry money already paid in is in the pot: winners are paid from it, and nobody is asked for it again.",
+    );
+    expect(held).not.toMatch(/ignore/);
   });
 
   it("names who collected: the club, the society or league, and the organizers where there is no club", () => {
@@ -181,7 +192,7 @@ describe("the words", () => {
   });
 
   it("never says bet, and never names a way to send money", () => {
-    for (const s of [settleUpSentence("the club"), stillToComeLine(["Round 2"])]) {
+    for (const s of [settleUpSentence("the club", false), settleUpSentence("the club", true), stillToComeLine(["Round 2"])]) {
       expect(s).not.toMatch(/\bbet\b|venmo|paypal|transfer|send money/i);
     }
   });

@@ -408,6 +408,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Open Money, when your tournament uses it.",
       "It shows your share of costs and any winnings.",
       "A stake you handed in is never asked for again. The winners are paid from the pot.",
+      "What the pot pays is listed under From the pot.",
+      "What players hand each other is under Between players.",
       "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one.",
       "A contest winner first says Leading, with no amount.",
       "The amount shows once the contest is final.",

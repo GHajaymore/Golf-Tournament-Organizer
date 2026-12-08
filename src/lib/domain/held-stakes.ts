@@ -1,5 +1,6 @@
 import { combinedBalances, type Net } from "./expenses";
 import { settle, type Transfer } from "./money";
+import type { PartyKind } from "./who-pays-whom";
 
 /**
  * A STAKE THE ORGANIZER HOLDS IS ALREADY PAID (money finding A1, 8 Dec 2026).
@@ -45,6 +46,37 @@ export const STAKE_HOLDER_NAME = "The pot (stakes held)";
 
 export function isStakeHolder(id: string): boolean {
   return id === STAKE_HOLDER_ID;
+}
+
+/**
+ * THE POT IS A PARTY TO THE HANDOVERS AND NEVER A PERSON (F-g, the Principal Engineer's ruling, 8 Dec 2026).
+ *
+ * Once a stake is held, the holder is one more party in the ONE netting (`settle()` over the standing), so the tin pays
+ * the winners and empties exactly: never a second, separate settle-up. But it is not somebody in the field. It is never
+ * a row in a list of people, never counted among who owes, never in a report's standing, and a payment is never recorded
+ * TO it (a stake goes in by the tick, `recordSettlement`). These two functions are the only place that answer "is this end
+ * of a line the pot", so every reader is right without knowing the rule:
+ *
+ * - `partyKindOf`: which kind of party an id on the ledger is. Every handover's `fromKind` / `toKind` is stamped by it.
+ * - `peopleAndPot`: the standing split into the people (exactly the field's rows) and what the pot still has to pay out
+ *   (its net, negated; `null` when no stake is held in the event at all). The people sum to exactly that figure.
+ *
+ * `moneyFor` is the one caller of `peopleAndPot` (`held-stakes-are-counted-in-one-place.test.ts`).
+ */
+export function partyKindOf(id: string): PartyKind {
+  return isStakeHolder(id) ? "pot" : "player";
+}
+
+export function peopleAndPot<N extends { playerId: string; netCents: number }>(
+  nets: readonly N[],
+): { people: N[]; potToPayOutCents: number | null } {
+  const people: N[] = [];
+  let pot: number | null = null;
+  for (const n of nets) {
+    if (partyKindOf(n.playerId) === "pot") pot = (pot ?? 0) - n.netCents;
+    else people.push(n);
+  }
+  return { people, potToPayOutCents: pot };
 }
 
 /** Does somebody hold this pot's stakes before play? The club's field pot: yes. A casual round or a group's own game: no. */

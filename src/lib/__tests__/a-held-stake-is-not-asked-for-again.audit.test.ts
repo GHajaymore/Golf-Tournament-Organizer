@@ -35,8 +35,22 @@ import { PrismaClient } from "@prisma/client";
  */
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+// A signed-in caller for the action (F-g, S1): the cookie jar the session reads and writes.
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = jar.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+}));
 
 const { moneyFor } = await import("@/lib/services/expenses");
+const { recordSettlement } = await import("@/app/actions/expenses");
+const { createSession, setActiveEvent } = await import("@/lib/auth");
 const { settleHalfFor } = await import("@/lib/services/money-settle");
 const { skinsPotFor } = await import("@/lib/services/skins-pot");
 const { resolveMoneyMode } = await import("@/lib/domain/money-mode");
@@ -57,6 +71,7 @@ const organizer = `${TAG}.organizer@example.invalid`;
 
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.user.deleteMany({ where: { email: { startsWith: TAG } } });
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
 }
 
@@ -173,6 +188,70 @@ describe("a Split-mode skins pot whose every stake the organizer holds", () => {
       const after = await ledger();
       expect(after.ledger?.transfers ?? []).toEqual([]);
       expect((await moneyFor(eventId, email("ann"))).netCents).toBe(0);
+    } finally {
+      await prisma.settlement.deleteMany({ where: { eventId } });
+    }
+  });
+
+  it("F-g: the pot is a party to the list, never a person: three people, the pot on its own line, its one line typed pot", async () => {
+    const { ledger: l } = await ledger();
+    // By hand: three players, so three people; the tin holds $30 and pays out all of it to Ann.
+    expect((l?.standing ?? []).map((s) => s.playerId).sort()).toEqual([id.ann, id.bea, id.cat].sort());
+    expect(l?.pot).toEqual({ name: STAKE_HOLDER_NAME, toPayOutCents: 3000 });
+    expect((l?.transfers ?? []).map((t) => [t.fromKind, t.toKind])).toEqual([["pot", "player"]]);
+  });
+});
+
+/**
+ * NOBODY PAYS THE POT THROUGH THE LIST (F-g, the Principal Engineer's S1; Security review owed).
+ *
+ * Once the pot is a party, `recordSettlement` would take it as either end. A stake goes INTO the pot by the tick and by
+ * nothing else, so the pot as PAYEE is refused for everybody, staff included: "Bea paid the pot $10" recorded by a player
+ * moved Bea +10 and the pot -10, and the list then told the secretary the pot owes Bea $10, a record nobody but the
+ * recorder can see is wrong. The pot as PAYER is the list's own line: staff, or the player it pays, record it (`mayMarkPaid`,
+ * the rule the Mark paid button is offered by). A player it does not pay may not.
+ */
+describe("who may record a payment that names the pot (S1)", () => {
+  const userIds = {} as Record<Who | "organizer", string>;
+  async function signIn(who: Who | "organizer") {
+    jar.clear();
+    await createSession(userIds[who]);
+    await setActiveEvent(eventId);
+  }
+  const rows = () => prisma.settlement.count({ where: { eventId } });
+
+  beforeAll(async () => {
+    for (const w of NAMES) {
+      userIds[w] = (await prisma.user.create({ data: { email: email(w), name: `${TAG} ${w}`, password: "x", emailVerifiedAt: new Date() } })).id;
+      await prisma.account.create({ data: { eventId, email: email(w), name: `${TAG} ${w}`, role: "player" } });
+    }
+    userIds.organizer = (await prisma.user.create({ data: { email: organizer, name: "zz Secretary", password: "x", emailVerifiedAt: new Date() } })).id;
+    await prisma.account.create({ data: { eventId, email: organizer, name: "zz Secretary", role: "admin" } });
+  });
+
+  it("refuses 'Bea paid the pot' from Bea and from staff, and writes nothing", async () => {
+    await prisma.settlement.deleteMany({ where: { eventId } });
+    await signIn("bea");
+    expect((await recordSettlement(id.bea, STAKE_HOLDER_ID, STAKE)).ok, "a player paid the pot through the list").toBe(false);
+    await signIn("organizer");
+    expect((await recordSettlement(id.bea, STAKE_HOLDER_ID, STAKE)).ok, "staff paid the pot through the list").toBe(false);
+    expect(await rows(), "a payment to the pot was written").toBe(0);
+  });
+
+  it("records 'the pot paid Ann' from staff and from Ann, and refuses it from Bea, whom it does not pay", async () => {
+    try {
+      await signIn("bea");
+      expect((await recordSettlement(STAKE_HOLDER_ID, id.ann, 3000)).ok, "Bea recorded a line that names only Ann").toBe(false);
+      expect(await rows()).toBe(0);
+      await signIn("organizer");
+      expect((await recordSettlement(STAKE_HOLDER_ID, id.ann, 3000)).ok, "staff could not record the pot's line").toBe(true);
+      expect(await rows()).toBe(1);
+      await prisma.settlement.deleteMany({ where: { eventId } });
+      await signIn("ann");
+      const res = await recordSettlement(STAKE_HOLDER_ID, id.ann, 3000);
+      expect(res.ok, `Ann could not record the pot paying her: ${res.error ?? ""}`).toBe(true);
+      expect(await rows()).toBe(1);
+      expect((await moneyFor(eventId, email("ann"))).netCents, "Ann is square once the pot has paid her").toBe(0);
     } finally {
       await prisma.settlement.deleteMany({ where: { eventId } });
     }

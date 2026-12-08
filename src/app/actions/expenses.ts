@@ -18,6 +18,7 @@ import { currencyForEvent } from "@/lib/services/organization";
 import { moneyFor } from "@/lib/services/expenses";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
 import { isStakeHolder, STAKE_HOLDER_ID, STAKE_HOLDER_NAME } from "@/lib/domain/held-stakes";
+import { mayMarkPaid } from "@/lib/domain/who-pays-whom";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
@@ -557,9 +558,17 @@ export async function recordSettlement(
   if (fromPlayerId === toPlayerId) return { ok: false, error: "That's the same player." };
 
   /**
-   * The organizer holding the stakes is a party too (money finding A1): once a pot settles, the list's line is the holder
-   * paying the winner, and that payment is recorded here like any other. Every other party must be a player in the field.
+   * The pot holding the stakes is a party too (money finding A1): once a pot settles, the list's line is the pot paying
+   * the winner, and that payment is recorded here like any other. Every other party must be a player in the field.
+   *
+   * BUT NEVER AS THE PAYEE (F-g, S1; Security review owed). A stake goes into the pot by the tick and by nothing else:
+   * the pot pays out and is never paid. Taken as a payee, "Bea paid the pot $500" moved Bea +500 and the pot -500, and
+   * the list then told the secretary the pot owes Bea $500; between two players the other one sees such a record and can
+   * undo it, but the pot has nobody. Refused for everybody, staff included.
    */
+  if (isStakeHolder(toPlayerId)) {
+    return { ok: false, error: "Nobody pays the pot here: a stake is in the pot once it is ticked in." };
+  }
   const playerIds = [fromPlayerId, toPlayerId].filter((id) => !isStakeHolder(id));
   const players = await prisma.player.findMany({
     where: { eventId, id: { in: playerIds } },
@@ -579,10 +588,14 @@ export async function recordSettlement(
    *
    * Staff keep the exception, because a treasurer who collected the cash IS
    * the person who knows, and often is not one of the two.
+   *
+   * Asked of `mayMarkPaid`, the rule the list's Mark paid button is offered
+   * by, never a copy of it here: a line from the pot names one person, the
+   * player it pays, so the pot paying Ann is recorded by staff or by Ann.
    */
   if (!isStaff) {
     const me = await callerPlayer(eventId, session.email);
-    if (!me || (me.id !== fromPlayerId && me.id !== toPlayerId)) {
+    if (!me || !mayMarkPaid({ fromPlayerId, toPlayerId }, { playerId: me.id, isStaff })) {
       return {
         ok: false,
         error: "Only the two people involved, or an organizer, can record a settle-up.",

@@ -26,15 +26,23 @@ import type { MoneyMode } from "./money-mode";
 export type WhoPaysWhomState = "nothing" | "waiting" | "so-far" | "complete";
 
 /**
- * Who stands at each end of a handover. Only a player today; the pot and the kitty join as parties in Phase 2
- * ("collected before play", S13.1), and they are added as a kind here rather than as a new shape every surface reads.
+ * Who stands at each end of a handover: a player, or the pot that holds the stakes ticked in (money finding A1). The pot
+ * is a PARTY to the handovers and never a PERSON (F-g): it pays the winners, a payment is never made to it, and it is in
+ * no list of people. The kind is stamped by `partyKindOf` (`domain/held-stakes.ts`), never written by hand. The kitty
+ * joins as a kind here in Phase 2 rather than as a new shape every surface reads.
  */
-export type PartyKind = "player";
+export type PartyKind = "player" | "pot";
 
 export interface PersonFigure {
   playerId: string;
   name: string;
   netCents: number;
+}
+
+/** What the pot still has to pay out of the stakes it holds, on its own line: never a row among the people. */
+export interface PotFigure {
+  name: string;
+  toPayOutCents: number;
 }
 
 export interface Handover {
@@ -63,7 +71,10 @@ export function seesEveryonesMoney(args: { isStaff: boolean; mode: MoneyMode; ca
   return args.mode === "split";
 }
 
-/** Whether a viewer may record a payment on this line: staff, or one of the two people it names. */
+/**
+ * Whether a viewer may record a payment on this line: staff, or one of the two people it names. A line from the pot
+ * names one person, the player it pays, because no viewer's `playerId` is the pot's (D4).
+ */
 export function mayMarkPaid(t: { fromPlayerId: string; toPlayerId: string }, viewer: { playerId: string; isStaff: boolean }): boolean {
   if (viewer.isStaff) return true;
   return viewer.playerId !== "" && (t.fromPlayerId === viewer.playerId || t.toPlayerId === viewer.playerId);
@@ -141,19 +152,21 @@ export function handoversShownIn(state: WhoPaysWhomState): boolean {
  * `moneyFor` answered). Anybody else receives only what names them: their own figure, their own paid records, their own
  * row on each round and on the outing, and NO handover at all, not even one paying them (S13.1 item 3: a player there
  * is never shown a line telling anybody to pay another player). A viewer outside the field receives nothing of anybody.
+ * Nor the pot's figure (D5): it is a total of everybody's stakes and results, which is not theirs to read.
  */
 export function receivedBy<
   P extends { fromPlayerId: string; toPlayerId: string },
   R extends { standing: PersonFigure[] },
 >(
-  full: { people: PersonFigure[]; handovers: Handover[]; paid: P[]; rounds: R[]; outingStanding: PersonFigure[] },
+  full: { people: PersonFigure[]; pot: PotFigure | null; handovers: Handover[]; paid: P[]; rounds: R[]; outingStanding: PersonFigure[] },
   viewer: { playerId: string; seesEveryone: boolean },
-): { people: PersonFigure[]; handovers: Handover[]; paid: P[]; rounds: R[]; outingStanding: PersonFigure[] } {
+): { people: PersonFigure[]; pot: PotFigure | null; handovers: Handover[]; paid: P[]; rounds: R[]; outingStanding: PersonFigure[] } {
   if (viewer.seesEveryone) return full;
   const me = viewer.playerId;
   const own = (rows: PersonFigure[]) => (me ? rows.filter((r) => r.playerId === me) : []);
   return {
     people: own(full.people),
+    pot: null,
     handovers: [],
     paid: me ? full.paid.filter((s) => s.fromPlayerId === me || s.toPlayerId === me) : [],
     rounds: full.rounds.map((r) => ({ ...r, standing: own(r.standing) })),
@@ -175,8 +188,16 @@ export function collectorWords(args: { casual: boolean; orgKind: string; orgNoun
  * THE ONE SENTENCE above the list, wherever it is drawn: the list, the copy, the print and the player's view
  * (S13.1 item 2 as amended by the Golf Pro's words of record, S15). Cash first, exactly in his order; only the word for
  * who collected comes from the outfit (`collectorWords`).
+ *
+ * `held` (REQUIRED) says whether the list holds a pot whose stakes were ticked in. Then the stakes are already folded in
+ * and the lines between players are real debts, so "ignore the lines between players" would be wrong: the sentence says
+ * the winners are paid from the pot and nobody is asked for a stake again (F-g; proposed words, for the Golf Pro to
+ * confirm as words of record).
  */
-export function settleUpSentence(collector: string): string {
+export function settleUpSentence(collector: string, held: boolean): string {
+  if (held) {
+    return "This list shows who pays whom. Entry money already paid in is in the pot: winners are paid from it, and nobody is asked for it again.";
+  }
   return `This list shows who pays whom. If ${collector} already collected the entry money, pay the winners from that cash and ignore the lines between players.`;
 }
 

@@ -33,12 +33,26 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
   const tone = (cents: number) =>
     cents > 0 ? "var(--color-accent-2-200)" : cents < 0 ? "var(--color-danger)" : "var(--color-text)";
 
+  // People only: the pot is a party to the handovers and never a person (F-g),
+  // so it is in none of these counts and has its own line below.
   const owed = view.standing.filter((s) => s.netCents > 0);
   const owing = view.standing.filter((s) => s.netCents < 0);
   const square = view.standing.filter((s) => s.netCents === 0);
   // What is still to move. The transfers ARE the outstanding position — a
   // settled payment has already been folded into the standing.
   const outstanding = view.transfers.reduce((a, t) => a + t.cents, 0);
+  // The lines by kind (D3): the pot paying the winners first, the secretary's
+  // job, then what players hand each other. One netting, two headings.
+  const fromThePot = view.transfers.filter((t) => t.fromKind === "pot");
+  const betweenPlayers = view.transfers.filter((t) => t.fromKind === "player" && t.toKind === "player");
+  const groups: Array<{ heading: string; lines: MoneyView["transfers"] }> = (
+    fromThePot.length > 0
+      ? [
+          { heading: "From the pot", lines: fromThePot },
+          { heading: "Between players", lines: betweenPlayers },
+        ]
+      : [{ heading: "To collect and pay out", lines: betweenPlayers }]
+  ).filter((g) => g.lines.length > 0);
 
   return (
     <section className="card elev-sm" style={{ marginTop: 16, gap: 10 }}>
@@ -100,16 +114,29 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
             </div>
           ))}
         </div>
+        {/* The pot on its own line, never one of the people above: what it
+            still has to pay out of the stakes ticked in. */}
+        {view.pot && (
+          <div
+            data-pot-line
+            style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "5px 0", marginTop: 4 }}
+          >
+            <span className="text-muted" style={{ minWidth: 0 }}>
+              {view.pot.name}: still to pay out
+            </span>
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>{money(view.pot.toPayOutCents)}</span>
+          </div>
+        )}
       </div>
 
       {/* Every handover, not just one person's — this is the list a treasurer
           works down. Marking one settled is recorded as a payment that
           happened, which is all this app ever claims about money. */}
-      {view.transfers.length > 0 && (
-        <div style={{ marginTop: 6 }}>
-          <span className="card-kicker">To collect and pay out</span>
+      {groups.map((g) => (
+        <div key={g.heading} style={{ marginTop: 6 }}>
+          <span className="card-kicker">{g.heading}</span>
           <div style={{ marginTop: 6 }}>
-            {view.transfers.map((t) => (
+            {g.lines.map((t) => (
               <div
                 key={`${t.fromPlayerId}-${t.toPlayerId}-${t.cents}`}
                 style={{
@@ -143,7 +170,7 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
             ))}
           </div>
         </div>
-      )}
+      ))}
 
       {error && (
         <p className="form-error">

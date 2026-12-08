@@ -213,15 +213,17 @@ describe("money is reported only once the amount cannot change — at the sink",
     expect(r.onTheCourse.map((c) => c.what)).toEqual(["Twos", "Nearest the pin, hole 3", "Longest drive, hole 9"]);
     expect(r.settleUp?.lines.length).toBeGreaterThan(0);
     const cents = (s: string) => Math.round(Number(s.replace(/[^\d.]/g, "")) * 100) * (s.startsWith("−") ? -1 : 1);
-    // Ten players and the stakes' holder (money finding A1): every stake in this club's pots was ticked in, so the
-    // organizer holds it and is a party to the list, as on the settle-up's lines. Worked from the fixture, not the
-    // code: ten players x ($5 skins + $2 twos + $1 nearest the pin + $1 longest drive) = $90 held, all of it paid out.
-    expect(r.standing?.length).toBe(11);
-    const holder = r.standing!.filter((s) => s.name === STAKE_HOLDER_NAME);
-    expect(holder.map((s) => cents(s.net)), "the holder pays out every stake it holds").toEqual([-9_000]);
+    // Ten players, and the pot that holds their stakes on its own line, never one of them (A1, F-g): every stake in this
+    // club's pots was ticked in, so the pot is a party to the settle-up's lines and never a person. Worked from the
+    // fixture, not the code: ten players x ($5 skins + $2 twos + $1 nearest the pin + $1 longest drive) = $90 held, and
+    // with no paid record yet all of it is still to pay out.
+    expect(r.standing?.length).toBe(10);
+    expect(r.standing!.filter((s) => s.name === STAKE_HOLDER_NAME), "the pot is a row among the people").toEqual([]);
+    expect(r.potPaysOut).toEqual({ name: STAKE_HOLDER_NAME, amount: "$90.00" });
+    expect(html(r), "the pot's own line is not on the page").toContain(`${STAKE_HOLDER_NAME} pays out $90.00.`);
     expect(r.moneyPending).toBe("");
-    // The standing and the payments are one set of balances: what is paid in is paid out.
-    expect(r.standing!.reduce((t, s) => t + (s.net === "square" ? 0 : cents(s.net)), 0)).toBe(0);
+    // The standing and the payments are one set of balances: what the pot pays out, the people receive.
+    expect(r.standing!.reduce((t, s) => t + (s.net === "square" ? 0 : cents(s.net)), 0)).toBe(9_000);
   });
 
   it("mid-round: skins, the twos, a birdie pot and a low gross are all absent, and one line says why", async () => {

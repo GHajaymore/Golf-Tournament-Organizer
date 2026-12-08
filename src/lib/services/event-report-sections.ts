@@ -265,8 +265,13 @@ export interface ReportMoney {
   costs: { lines: MoneyLine[]; total: MoneyLine | null } | null;
   /** The fewest payments. Absent from the public copy, and while a side game can still change. */
   settleUp: { yours: string; lines: Array<{ from: string; to: string; amount: string }> } | null;
-  /** Each player's net, from the same balances the payments settle. Absent where `settleUp` is. */
+  /**
+   * Each player's net, from the same balances the payments settle. Absent where `settleUp` is. PEOPLE ONLY: the pot
+   * holding ticked stakes is never a row here (F-g); it has its own line, `potPaysOut`.
+   */
   standing: Array<{ name: string; net: string }> | null;
+  /** "The pot (stakes held)" and what it still pays out, on its own line. Null with no pot, or nothing left in it. */
+  potPaysOut: { name: string; amount: string } | null;
   /** A side game whose amount can still change: its result is not final yet. */
   pending: boolean;
   /** The twos, each round that had a twos pot: who made them, and what a two was worth once final. */
@@ -447,6 +452,7 @@ export async function moneySections(
   let costs: ReportMoney["costs"] = null;
   let settleUp: ReportMoney["settleUp"] = null;
   let standing: ReportMoney["standing"] = null;
+  let potPaysOut: ReportMoney["potPaysOut"] = null;
   const contestPots = new Map<string, number>();
   if (amounts) {
     const email = audience.kind === "public" ? "" : audience.email;
@@ -507,6 +513,8 @@ export async function moneySections(
         name: s.name,
         net: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${money(Math.abs(s.netCents))}`,
       }));
+      // The pot is a party, never a person (F-g): one line for what it pays out, beside the people, never among them.
+      if (view.pot && view.pot.toPayOutCents > 0) potPaysOut = { name: view.pot.name, amount: money(view.pot.toPayOutCents) };
     }
     if (!pending && view.transfers.length > 0) {
       let yours = "";
@@ -534,6 +542,7 @@ export async function moneySections(
     costs,
     settleUp,
     standing,
+    potPaysOut,
     pending,
     twos,
     contestPots,

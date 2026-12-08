@@ -3,12 +3,14 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { moneyFor } from "@/lib/services/expenses";
 import { moneyViewerOf, whoPaysWhom, whoSeesWhatIn } from "@/lib/services/who-pays-whom";
+import { STAKE_HOLDER_ID, STAKE_HOLDER_NAME } from "@/lib/domain/held-stakes";
 
 /**
  * WHO PAYS WHOM, AGAINST REAL ROWS (golf money Phase 1, PR 2).
  *
  * 1. It works out nothing of its own: for staff its handovers ARE `moneyFor(...).transfers` and its people ARE
- *    `moneyFor(...).standing`, on the same rows, and the people sum to nought.
+ *    `moneyFor(...).standing`, on the same rows. The pot holding ticked stakes is a party to the handovers and never a
+ *    person (F-g): the people are the field and sum to what the pot still pays out (nought where nobody collects).
  * 2. R9, at the boundary: a player of a club's default event ("Costs handled outside the app"), a kitty event, or an event
  *    whose mode comes from a golf club's kind RECEIVES their own figure and nothing naming anybody else: no other net, no
  *    handover, no other person's paid record, no other row on a round. Asked of the function's return value, because the
@@ -127,18 +129,51 @@ afterAll(async () => {
   }
 });
 
+/**
+ * THE POT IS A PARTY, NEVER A PERSON (F-g, the Principal Engineer's ruling, 8 Dec 2026). Every event here but the casual
+ * round is one where somebody collects: a pot the outfit runs for its field, every entry ticked in (A1). There the pot that
+ * holds the stakes is a party to the handovers (its lines typed "pot") and never one of the people. A casual round holds
+ * nothing: every line is between players, and there is no pot.
+ *
+ * The first block's figures, by the cash rather than by nets (skins 4 x $10, Ann's birdie takes it; Bea has handed Ann $3
+ * and Cat has handed Dan $1):
+ *   held (every event but the casual round): each has $10 in the tin, so what is LEFT is the result plus the stake back,
+ *     less what they have handed over: Ann 30 + 10 - 3 = 37; Bea -10 + 10 + 3 = 3; Cat -10 + 10 + 1 = 1;
+ *     Dan -10 + 10 - 1 = -1. The tin holds $40 and pays out all of it: 37 + 3 + 1 - 1 = 40.
+ *   the casual round: nobody collected, so the results are the debts: Ann 30 - 3 = 27; Bea -10 + 3 = -7;
+ *     Cat -10 + 1 = -9; Dan -10 - 1 = -11. Sum 0.
+ */
+const club = (key: string) => key !== "casual";
+const LEFT: Record<"held" | "casual", Record<Name, number>> = {
+  held: { Ann: 3700, Bea: 300, Cat: 100, Dan: -100 },
+  casual: { Ann: 2700, Bea: -700, Cat: -900, Dan: -1100 },
+};
+
 describe("it works out nothing of its own", () => {
-  it.each([...WITHHELD, ...SEES])("%s: staff receive moneyFor's handovers and standing, unchanged, summing to nought", async (key) => {
-    const { eventId } = made[key];
+  it.each([...WITHHELD, ...SEES])("%s: staff receive moneyFor's handovers and standing, unchanged; the pot a party, never a person", async (key) => {
+    const { eventId, ids } = made[key];
     const [got, view] = await Promise.all([whoPaysWhom({ eventId, viewer: staff }), moneyFor(eventId, STAFF_EMAIL, { isStaff: true })]);
     expect(got.state).toBe("complete");
     expect(got.handovers.length, "the fixture has no money, so this test cannot see any").toBeGreaterThan(0);
     expect(got.handovers.map(({ fromPlayerId, toPlayerId, cents }) => ({ fromPlayerId, toPlayerId, cents }))).toEqual(
       view.transfers.map(({ fromPlayerId, toPlayerId, cents }) => ({ fromPlayerId, toPlayerId, cents })),
     );
-    expect(got.handovers.every((h) => h.fromKind === "player" && h.toKind === "player" && h.mayMarkPaid)).toBe(true);
+    // Each end's kind from its id, worked here by hand: the tin's id is "pot", every other end "player"; the pot is never paid.
+    for (const h of got.handovers) {
+      expect(h.fromKind, `${h.fromName} pays ${h.toName}`).toBe(h.fromPlayerId === STAKE_HOLDER_ID ? "pot" : "player");
+      expect(h.toKind, `${h.fromName} pays ${h.toName}`).toBe("player");
+      expect(h.toPlayerId, "a line pays the pot").not.toBe(STAKE_HOLDER_ID);
+      expect(h.mayMarkPaid, "staff may mark any line paid").toBe(true);
+    }
+    expect(got.handovers.some((h) => h.fromKind === "pot"), club(key) ? "the tin holds $40 and pays none of it" : "a pot where nobody collects").toBe(club(key));
+    // The people are the four players, never the pot, and they sum to what the pot still pays out.
     expect(got.people).toEqual(view.standing);
-    expect(got.people.reduce((a, p) => a + p.netCents, 0)).toBe(0);
+    expect(got.people.map((p) => p.playerId).sort()).toEqual(NAMES.map((n) => ids[n]).sort());
+    expect(got.people.reduce((a, p) => a + p.netCents, 0)).toBe(club(key) ? 4000 : 0);
+    expect(got.pot).toEqual(club(key) ? { name: STAKE_HOLDER_NAME, toPayOutCents: 4000 } : null);
+    const left = (n: Name) => got.people.find((p) => p.playerId === ids[n])!.netCents;
+    expect(NAMES.map(left), "what is left for each").toEqual(NAMES.map((n) => LEFT[club(key) ? "held" : "casual"][n]));
+    expect(got.handovers.filter((h) => h.fromKind === "pot").reduce((a, h) => a + h.cents, 0), "the tin pays out what it holds").toBe(club(key) ? 4000 : 0);
     expect(got.paid.length).toBe(2);
     expect(got.ledger).not.toBeNull();
   });
@@ -151,6 +186,7 @@ describe("R9: what a player of a club's default or kitty event receives", () => 
     const own = await moneyFor(eventId, at(key, "Bea"));
     expect(got.seesEveryone).toBe(false);
     expect(got.handovers, "a handover reached a player of a club's default event").toEqual([]);
+    expect(got.pot, "the pot's figure is everybody's stakes, not hers (D5)").toBeNull();
     expect(got.people.map((p) => p.playerId)).toEqual([ids.Bea]);
     expect(got.people[0].netCents).toBe(own.netCents);
     expect(got.you?.netCents).toBe(own.netCents);
@@ -167,7 +203,9 @@ describe("R9: what a player of a club's default or kitty event receives", () => 
   it.each(WITHHELD)("%s: CONTROL, the organizer of the same event receives the whole list", async (key) => {
     const got = await whoPaysWhom({ eventId: made[key].eventId, viewer: staff });
     expect(got.seesEveryone).toBe(true);
+    // Four players. The pot holding their stakes is a party to the list, never a fifth person (F-g).
     expect(got.people.length).toBe(4);
+    expect(got.pot?.toPayOutCents).toBe(4000);
     expect(got.rounds.rounds[0].standing.length).toBeGreaterThan(1);
   });
 
@@ -180,6 +218,12 @@ describe("R9: what a player of a club's default or kitty event receives", () => 
     expect(got.ledger).not.toBeNull();
     // Mark paid is offered on her own lines only.
     for (const h of got.handovers) expect(h.mayMarkPaid).toBe(h.fromPlayerId === made[key].ids.Bea || h.toPlayerId === made[key].ids.Bea);
+    // Her four parts explain her one figure exactly: costs, games, the stake she handed in, and what she has paid.
+    const you = got.you!;
+    expect(you.costsCents + you.gamesCents + you.heldCents + you.paidCents).toBe(you.netCents);
+    expect({ games: you.gamesCents, held: you.heldCents, paid: you.paidCents, left: you.netCents }).toEqual(
+      club(key) ? { games: -1000, held: 1000, paid: 300, left: 300 } : { games: -1000, held: 0, paid: 300, left: -700 },
+    );
   });
 
   it("the viewer rule is asked of the mode in force, and an organizer previewing as a player is handed a player's", async () => {
@@ -252,17 +296,44 @@ describe("final only: what the list holds while a round is out (R1, R13, F13)", 
     }
     const allIn = await whoPaysWhom({ eventId: live.eventId, viewer: staff });
     expect(allIn.state, "the last group through is not final").toBe("so-far");
-    // By hand: skins 4 x 10 = 40, every card in, Ann's birdie takes it: Ann +30, the rest -10. The contest (4 x 5, Cat
-    // named) is still only leading, so Cat is down her skins stake and nothing else.
-    expect(allIn.people.find((p) => p.playerId === live.ids.Cat)!.netCents, "a leader on an open round is paid (R13)").toBe(-1000);
+    /**
+     * By the cash (F-g): every stake was ticked in, so the tin holds $40 of skins and $20 of the contest. Every card is in,
+     * so the skins are final: Ann's birdie takes them, Ann +30 and the rest -10 as RESULTS. The contest (Cat named) is still
+     * only leading on an open round, so it holds nothing on the list and pays nothing yet (R13). What is LEFT is the result
+     * plus the skins stake already in the tin: Ann 30 + 10 = 40, Bea, Cat and Dan -10 + 10 = 0. One line: the tin pays Ann
+     * $40, which is every skins stake it holds. Cat's RESULT is still -10; her LEFT is 0.
+     */
+    const people = (v: typeof allIn) => NAMES.map((n) => v.people.find((p) => p.playerId === live.ids[n])!.netCents);
+    const results = async () =>
+      Promise.all(NAMES.map(async (n) => (await whoPaysWhom({ eventId: live.eventId, viewer: player("live", n) })).you!.gamesCents));
+    expect(people(allIn), "what is left: a leader on an open round is paid nothing (R13)").toEqual([4000, 0, 0, 0]);
+    const catOpen = await whoPaysWhom({ eventId: live.eventId, viewer: player("live", "Cat") });
+    expect({ left: catOpen.you!.netCents, result: catOpen.you!.gamesCents }, "Cat: left 0, her skins result -10").toEqual({ left: 0, result: -1000 });
+    expect(allIn.pot).toEqual({ name: STAKE_HOLDER_NAME, toPayOutCents: 4000 });
+    expect(allIn.handovers.map((h) => [h.fromKind, h.fromPlayerId, h.toPlayerId, h.cents])).toEqual([["pot", STAKE_HOLDER_ID, live.ids.Ann, 4000]]);
+
     await prisma.stage.update({ where: { id: live.stageId }, data: { closedAt: new Date() } });
     const closed = await whoPaysWhom({ eventId: live.eventId, viewer: staff });
     expect(closed.state).toBe("complete");
     expect(closed.waitingFor).toEqual([]);
     expect(closed.people.find((p) => p.playerId === live.ids.Ann)!.netCents, "CONTROL: the closed round's skin is in").toBeGreaterThan(0);
-    // Closed, the contest is final: Cat -10 + 15 = +5; Ann +30 - 5 = +25; Bea and Dan -10 - 5 = -15 each. Sum 0.
-    const net = (n: Name) => closed.people.find((p) => p.playerId === live.ids[n])!.netCents;
-    expect([net("Ann"), net("Bea"), net("Cat"), net("Dan")], "the closed round's contest is not in the figures").toEqual([2500, -1500, 500, -1500]);
+    /**
+     * Closed, the contest is final. RESULTS (pinned, unchanged by any reading of the tick): Cat -10 + 15 = +5;
+     * Ann +30 - 5 = +25; Bea and Dan -10 - 5 = -15 each. Sum 0.
+     * LEFT, by the cash: the tin now holds $40 + $20 and every player has both stakes in it, so each is owed the result plus
+     * $15: Ann 25 + 15 = 40, Bea and Dan -15 + 15 = 0, Cat 5 + 15 = 20. The tin pays Ann $40 and Cat $20 and is empty;
+     * nobody pays anybody.
+     */
+    expect(await results(), "the closed round's contest is not in the results").toEqual([2500, -1500, 500, -1500]);
+    expect(people(closed), "what is left once the tin pays out").toEqual([4000, 0, 2000, 0]);
+    expect(closed.pot).toEqual({ name: STAKE_HOLDER_NAME, toPayOutCents: 6000 });
+    expect(closed.handovers.every((h) => h.fromKind === "pot" && h.fromPlayerId === STAKE_HOLDER_ID), "a line between players").toBe(true);
+    expect(closed.handovers.map((h) => [h.toPlayerId, h.cents]).sort()).toEqual(
+      [
+        [live.ids.Ann, 4000],
+        [live.ids.Cat, 2000],
+      ].sort(),
+    );
   });
 
   it("a staked contest on the whole event is never named as to come, and holds the list short of complete until Completed", async () => {

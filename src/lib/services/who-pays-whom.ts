@@ -25,6 +25,7 @@ import {
   stillToComeLine,
   type Handover,
   type PersonFigure,
+  type PotFigure,
   type WhoPaysWhomState,
 } from "@/lib/domain/who-pays-whom";
 
@@ -123,10 +124,16 @@ export interface WhoPaysWhom {
   /**
    * One SIGNED figure per person, what is LEFT after paid records (owed money negative). Everybody's for a viewer who
    * reads everybody, so a payment can be capped by what the payer owes in all and the payee is owed in all; only the
-   * viewer's own row otherwise.
+   * viewer's own row otherwise. PEOPLE ONLY: the pot is never a row here (F-g); with a pot they sum to `pot.toPayOutCents`.
    */
   people: PersonFigure[];
-  /** The netted payments (few, at most one fewer than the people in it; not always the fewest), `moneyFor`'s order unchanged. Empty until money is known, and empty unless `seesEveryone`. */
+  /** What the pot holding ticked stakes still has to pay out, on its own line. Null with no pot, and unless `seesEveryone`. */
+  pot: PotFigure | null;
+  /**
+   * The netted payments (few, at most one fewer than the parties in it; not always the fewest), `moneyFor`'s order
+   * unchanged, each end typed by `partyKindOf` ("pot" or "player"). Empty until money is known, and empty unless
+   * `seesEveryone`.
+   */
   handovers: Handover[];
   /** Paid records, newest first. Only those naming the viewer unless `seesEveryone`. */
   paid: SettlementRow[];
@@ -136,6 +143,11 @@ export interface WhoPaysWhom {
     netCents: number;
     costsCents: number;
     gamesCents: number;
+    /**
+     * The stakes this viewer already handed in to a pot that has settled (a payment already made, A1). With the other
+     * three parts it explains `netCents` exactly: costs + games + held + paid.
+     */
+    heldCents: number;
     paidCents: number;
     /** The viewer's own side-game lines, as `gameNets` writes them (skins only today). NOT promised to sum. */
     lines: Array<{ label: string; detail: string; cents: number }>;
@@ -216,10 +228,11 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
   const me = view.playerId || rounds.playerId;
   const handovers: Handover[] = handoversShownIn(state)
     ? view.transfers.map((t) => ({
-        fromKind: "player",
+        // Each end's kind as `moneyFor` stamped it (`partyKindOf`), never a literal: the pot is a party, not a person.
+        fromKind: t.fromKind,
         fromPlayerId: t.fromPlayerId,
         fromName: t.fromName,
-        toKind: "player",
+        toKind: t.toKind,
         toPlayerId: t.toPlayerId,
         toName: t.toName,
         cents: t.cents,
@@ -228,7 +241,14 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
     : [];
 
   const got = receivedBy(
-    { people: view.standing, handovers, paid: view.settlements, rounds: rounds.rounds, outingStanding: rounds.outingStanding },
+    {
+      people: view.standing,
+      pot: view.pot,
+      handovers,
+      paid: view.settlements,
+      rounds: rounds.rounds,
+      outingStanding: rounds.outingStanding,
+    },
     { playerId: me, seesEveryone: rule.seesEveryone },
   );
   const explained = view.gameLines.reduce((sum, l) => sum + l.cents, 0);
@@ -238,8 +258,10 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
     waitingFor,
     stillToCome: state === "so-far" ? stillToComeLine(waitingFor) : "",
     seesEveryone: rule.seesEveryone,
-    sentence: settleUpSentence(rule.collector),
+    // A pot holding stakes changes what the lines between players mean, so the sentence is told (`held` is required).
+    sentence: settleUpSentence(rule.collector, view.pot !== null),
     people: got.people,
+    pot: got.pot,
     handovers: got.handovers,
     paid: got.paid,
     you: view.playerId
@@ -248,6 +270,7 @@ export async function whoPaysWhom(args: { eventId: string; viewer: MoneyViewer }
           netCents: view.netCents,
           costsCents: view.expensesCents,
           gamesCents: view.gamesCents,
+          heldCents: view.heldCents,
           paidCents: view.settledCents,
           lines: view.gameLines,
           gamesRemainderCents: view.gamesCents - explained,

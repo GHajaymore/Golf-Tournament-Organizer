@@ -13,7 +13,8 @@ import {
   type Net,
 } from "../domain/expenses";
 import { potCents as potCentsOf, settle, type Transfer } from "../domain/money";
-import { heldStakeNets, isStakeHolder, STAKE_HOLDER_NAME } from "../domain/held-stakes";
+import { heldStakeNets, isStakeHolder, partyKindOf, peopleAndPot, STAKE_HOLDER_NAME } from "../domain/held-stakes";
+import type { PartyKind, PotFigure } from "../domain/who-pays-whom";
 import { isMatch } from "../tournament-shape";
 import { parseTeeSheet, groupForPlayer } from "../domain/tee-sheet";
 import { isPlayingRound } from "../stage-types";
@@ -137,10 +138,19 @@ export interface MoneyView {
   heldCents: number;
   expenses: ExpenseRow[];
   settlements: SettlementRow[];
-  /** Everyone's standing position, biggest creditor first. */
+  /**
+   * Everyone's standing position, biggest creditor first. PEOPLE ONLY: the pot that holds ticked stakes is a party to
+   * the handovers and never a person (F-g, `peopleAndPot`), so it is never a row here. With a pot, the people sum to
+   * what it still has to pay out (`pot.toPayOutCents`); without one, to nought.
+   */
   standing: Array<{ playerId: string; name: string; netCents: number }>;
-  /** Who hands what to whom to make everyone square. */
-  transfers: Array<Transfer & { fromName: string; toName: string }>;
+  /** The pot holding the stakes ticked in, on its own line: what it still has to pay out. Null when no stake is held. */
+  pot: PotFigure | null;
+  /**
+   * Who hands what to whom to make everyone square, ONE netting with the pot as a party. Each end says which kind of
+   * party it is (`partyKindOf`), so a screen groups "From the pot" apart from "Between players" without knowing the id.
+   */
+  transfers: Array<Transfer & { fromName: string; toName: string; fromKind: PartyKind; toKind: PartyKind }>;
   /** The field, for the split picker. */
   field: Array<{ id: string; name: string }>;
   /**
@@ -1391,7 +1401,11 @@ export async function moneyFor(
     ...t,
     fromName: partyName(t.fromPlayerId, "Somebody no longer in the field"),
     toName: partyName(t.toPlayerId, "Somebody no longer in the field"),
+    fromKind: partyKindOf(t.fromPlayerId),
+    toKind: partyKindOf(t.toPlayerId),
   }));
+  // The pot is a party to the netting above and never a person (F-g): the standing is the people, the pot its own line.
+  const { people, potToPayOutCents } = peopleAndPot(standingNets);
 
   // The day on a bill, written the way every other day on this screen is: it was printed as the
   // database keeps it, "2026-10-17", under "Already settled · Oct 20, 2026" — and on a phone it broke
@@ -1514,13 +1528,14 @@ export async function moneyFor(
         playerId: me?.id,
       }),
     })),
-    standing: standingNets
+    standing: people
       .filter((n) => nameOf.has(n.playerId) || n.netCents !== 0)
       .map((n) => ({
         playerId: n.playerId,
-        name: partyName(n.playerId, "No longer in the field"),
+        name: nameOf.get(n.playerId) ?? "No longer in the field",
         netCents: n.netCents,
       })),
+    pot: potToPayOutCents === null ? null : { name: STAKE_HOLDER_NAME, toPayOutCents: potToPayOutCents },
     transfers,
     field: players.map((p) => ({ id: p.id, name: p.name })),
     // Only rounds the field actually plays, and only the signed-in player's
