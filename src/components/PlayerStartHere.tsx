@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { Icon } from "@/components/Icon";
 import { START_HERE_INTRO, START_HERE_LINES, HELP_GROUPS } from "@/lib/player-start-here";
 import { helpLineText, type PlayerHelpTopic } from "@/lib/player-help";
