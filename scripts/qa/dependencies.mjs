@@ -28,6 +28,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { warnLines } from "./dependencies-warn.mjs";
 
 const BLOCKING = ["high", "critical"];
 const audit = spawnSync("npm audit --omit=dev --json", { shell: true, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -85,5 +86,7 @@ if (process.argv.includes("--json")) {
     ? `DEPENDENCIES: no new finding — ${accepted.length} high or critical accepted for now, each with a reason and a date above`
     : "DEPENDENCIES: nothing high or critical in what ships";
   console.log(findings.length ? `DEPENDENCIES: ${findings.length} finding(s)` : clean);
+  // Warn by name, after the verdict; never changes the exit code.
+  for (const w of warnLines(found)) console.log(w);
 }
 process.exit(findings.length ? 1 : 0);

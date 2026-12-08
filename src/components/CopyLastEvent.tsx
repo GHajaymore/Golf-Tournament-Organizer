@@ -5,6 +5,7 @@ import { cloneEvent } from "@/app/actions/tournament";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { Icon } from "./Icon";
 import { CopyDayFields } from "./CopyDayFields";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
  * "COPY LAST EVENT" — the secretary's home (the panel's item 4, 2026-10-24).
@@ -31,6 +32,8 @@ export function CopyLastEvent({
 }) {
   const fid = useId();
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   const [sourceId, setSourceId] = useState(copyable[0]?.id ?? "");
   const source = copyable.find((e) => e.id === sourceId) ?? copyable[0];
   const [name, setName] = useState(source?.name ?? "");
@@ -104,7 +107,7 @@ export function CopyLastEvent({
                 return;
               }
               // `cloneEvent` opened the copy; the home is now the copy's.
-              router.push(landingAfterCreate("copied"));
+              router.push(keep(landingAfterCreate("copied")));
               router.refresh();
             });
           }}

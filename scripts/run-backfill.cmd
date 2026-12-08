@@ -11,8 +11,12 @@ REM The URL file lives OUTSIDE the repository, so it cannot be committed —
 REM this repo is public.
 REM
 REM   1. Put the connection string on one line in:  %USERPROFILE%\prod-url.txt
-REM   2. Double-click this file, or run it from a terminal.
-REM   3. Add --apply as an argument once the dry-run report looks right.
+REM   2. Double-click this file, or run it from a terminal. With no argument it
+REM      runs --dry-run: COUNTS ONLY, no names, no addresses.
+REM   3. --report prints the named report (club names and the owners' email
+REM      addresses: real people). Read it on this screen; never copy or paste it
+REM      anywhere - not a chat, a PR, an issue, a doc or a log.
+REM   4. --apply writes. Only on the owner's explicit word (QA gate on #1459).
 REM ---------------------------------------------------------------------------
 setlocal
 cd /d "%~dp0.."
@@ -37,14 +41,19 @@ if "%DBURL%"=="" (
 set "PRISMA_DATABASE_URL=%DBURL%"
 set "DATABASE_URL=%DBURL%"
 
-echo.
-echo   Running the backfill (dry run unless you passed --apply)...
-echo.
-
-call npx.cmd tsx scripts/backfill-org-owners.ts %*
+REM No argument means --dry-run, so a double-click never prints a name or an address.
+set "ARGS=%*"
+if "%~1"=="" set "ARGS=--dry-run"
 
 echo.
-echo   Done. Copy the report above.
+echo   Running the backfill with: %ARGS%
+echo.
+
+call npx.cmd tsx scripts/backfill-org-owners.ts %ARGS%
+
+echo.
+echo   Done. Do not copy or paste this output anywhere. A --report or --apply run
+echo   prints real people's email addresses; only --dry-run's counts carry none.
 echo.
 pause
 endlocal

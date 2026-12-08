@@ -182,7 +182,7 @@ describe("a net score", () => {
       fc.assert(
         fc.property(cardGen(holes), (c) => {
           const shots = c.si.map((s) => strokesOnHole(c.playing, s, holes).shots);
-          const fig = cardFigures(c.strokes, c.pars, shots, holes);
+          const fig = cardFigures(c.strokes, c.pars, c.si, shots, c.playing, holes);
           const w = netWorking(fig, holes, c.playing, null);
           const played = c.strokes.filter((s) => s != null).length;
           if (played === 0) return void expect(w).toBeNull();
@@ -208,7 +208,7 @@ describe("a net score", () => {
   it("names the playing handicap's working when the round's parts are known (the panel's example)", () => {
     const strokes = [5, 5, 4, 5, 4, 5, 6, 4, 5, 5, 4, 5, 5, 4, 6, 5, 4, 5];
     const shots = Array.from({ length: 18 }, (_, i) => strokesOnHole(14, i + 1, 18).shots);
-    const fig = cardFigures(strokes, new Array(18).fill(4), shots, 18);
+    const fig = cardFigures(strokes, new Array(18).fill(4), Array.from({ length: 18 }, (_, i) => i + 1), shots, 14, 18);
     const w = netWorking(fig, 18, 14, { courseExact: 14.7345, source: "member", allowance: 95, parStrokes: 0, playing: 14 })!;
     expect(w.says).toBe(
       `Gross ${fig.gross} − playing handicap 14 = net ${fig.gross - 14}. Your playing handicap of 14 is 95% of your course handicap of 14.73: 13.99, rounded once to 14.`,

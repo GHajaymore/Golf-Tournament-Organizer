@@ -37,6 +37,15 @@ export const SCORE_ENTRY_GUIDE: GuideVariant = {
           kind: "p",
           text: "Tick **This round is finished** to tell the board the round is over; the ⓘ beside it says what that does. If a card is not yet approved (or signed, where players sign), it asks first and names whose: **Close anyway** or **Keep it open**. If nobody has played a hole in the round yet, it asks first as well (“Nobody has played a hole in Round 2 yet. Close it anyway?”): on a stroke board closing takes every player's place away, so if play was rained off, press **Keep it open** and change the round's day under **Played on** on Rounds & formats. A match conceded before play counts as a result and is not asked. A disputed card stops the close until you settle it. Untick it to take a late card; nothing is lost either way.",
         },
+        { kind: "h", text: "After the tournament is completed" },
+        {
+          kind: "p",
+          text: "Once the tournament is completed its result is final (Rule 20.2e), so Score entry is read-only: **Import scores** and **Clear scores** are gone, every card can be looked at but not typed over, the hole boxes and **Save scorecard** are shut, and **This round is finished** cannot be unticked. The screen says why in one line. To correct a card, **Reopen** the tournament on the Dashboard, make the correction, and complete it again. A card refused on the server in the same words is put back to what was stored.",
+        },
+        {
+          kind: "p",
+          text: "The same holds for everything that changes a result, not only a stroke. On a completed tournament a knockout's winner or margin cannot be changed or taken back (tapping the champion again does nothing), a reported tie result cannot be approved or turned down, a match or card cannot be disputed, confirmed, approved or reopened, a round's handicap figure cannot be changed, and a player cannot be disqualified or reinstated. Each press says so, in those words, where you pressed it. **Reopen** the tournament on the Dashboard, make the change (a disqualification goes on the record as it does at any time), and complete it again. Paying prizes and settling up is still open after the close.",
+        },
         { kind: "h", text: "A round of matches" },
         {
           kind: "p",

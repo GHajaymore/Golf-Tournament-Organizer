@@ -5,7 +5,7 @@ import { LandingAuth } from "@/components/LandingAuth";
 import { LoginPanel } from "@/components/LoginPanel";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * SIGN-INS ARE CLOSED IN PRODUCTION UNTIL LAUNCH (Ajay, 2026-10-17).
@@ -104,7 +104,7 @@ describe("every door asks", () => {
     }
   });
 
-  it("createSession is the only writer of the session cookie, and nothing else names it", () => {
+  it("createSession is the only writer of the session cookie, and nothing else names it", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     // A second writer would be a door the gate never sees.
     expect(auth).toMatch(/const COOKIE = "ng_session";/);
     expect(auth.split("jar.set(COOKIE,").length - 1).toBe(1);

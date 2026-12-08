@@ -69,7 +69,7 @@ export async function seedFits() {
       data: { organizationId: org.id, name: `${MARK} Rowan Vale Old`, city: "", pars: JSON.stringify(PARS), yards: JSON.stringify(YARDS), strokeIndex: JSON.stringify(SI) },
     });
     const white = await prisma.tee.create({ data: { courseId: course.id, name: "White", courseRating: 71.3, slopeRating: 128, par: PAR, position: 0 } });
-    await prisma.tee.create({ data: { courseId: course.id, name: "Red", gender: "female", courseRating: 73.4, slopeRating: 126, par: PAR + 1, position: 1 } });
+    await prisma.tee.create({ data: { courseId: course.id, name: "Red", gender: "female", courseRating: 73.4, slopeRating: 126, par: PAR + 1, pars: JSON.stringify(PARS.map((p, i) => (i === 3 ? 5 : p))), position: 1 } });
     const blue = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", courseRating: 73.9, slopeRating: 134, par: PAR, position: 2 } });
     const organizer = await prisma.user.create({ data: { email: email("secretary"), name: "S. Ecretary", password: "x:unusable", emailVerifiedAt: new Date() } });
     const events = {};

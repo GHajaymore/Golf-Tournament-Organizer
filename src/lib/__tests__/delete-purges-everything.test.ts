@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, it, expect, vi } from "vitest";
-import { readSource, readVerbatim } from "./source";
+import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 // purgeEvents must throw on an unscoped filter BEFORE it touches the database.
 vi.mock("@/lib/db", () => ({
@@ -181,7 +181,7 @@ describe("every model that names a tournament or a round is purged with it", () 
     expect(schema).toMatch(/member\s+Member\?\s+@relation\(fields: \[memberId\], references: \[id\], onDelete: SetNull\)/);
   });
 
-  it("every delete path goes through the purge: nothing in src but purge.ts deletes an event or a round", () => {
+  it("every delete path goes through the purge: nothing in src but purge.ts deletes an event or a round", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = sourceFilesUnder(join(process.cwd(), "src")).filter((f) => !f.endsWith(join("services", "purge.ts")));
     expect(files.length).toBeGreaterThan(300); // not an empty walk
     const offenders = files.filter((f) => DELETES_A_TOURNAMENT_OR_ROUND.test(readSource(relative(process.cwd(), f))));

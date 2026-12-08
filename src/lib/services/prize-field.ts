@@ -2,6 +2,9 @@ import "server-only";
 import { usesStandardBoard } from "@/lib/formats";
 import { flightStandings } from "@/lib/services/me";
 import { standingRows, type EventState } from "@/lib/services/tournament";
+import { prizeAwardRefusal, prizeAwardWhenOf, type PrizeAwardWhen } from "@/lib/domain/prize-award";
+import { tournamentStatusNow } from "@/lib/services/tournament-status";
+
 
 /**
  * THE FIELD A PRIZE IS AWARDED FROM, in the orders the winner picker opens on (moved out of `prizes/page.tsx` in R8b so
@@ -30,9 +33,32 @@ export interface PrizeField {
   flights: Array<{ label: string; players: PrizeFieldEntry[] }>;
   /** The field by gross and by net for prizes named for one (2026-10-08); null where the board has no strokes. */
   byScore: { gross: PrizeFieldEntry[] | null; net: PrizeFieldEntry[] | null };
+  /**
+   * Why no prize can be awarded yet, in words (`prizeAwardRefusal`), or null once play is over. While it is set nobody holds a
+   * place in any of the orders above (the live board would label the current leader "1." and invite the award), and the
+   * winner picker is drawn disabled with this beside it.
+   */
+  awardRefusal: string | null;
 }
 
-export function prizeFieldFor(state: EventState): PrizeField {
+export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeField {
+  const awardRefusal = prizeAwardRefusal(when);
+  const field = fieldFor(state);
+  return awardRefusal ? { ...unplaced(field), awardRefusal } : { ...field, awardRefusal: null };
+}
+
+/** The same field with nobody placed, in name order: no result is final to order by. */
+function unplaced(f: Omit<PrizeField, "awardRefusal">): Omit<PrizeField, "awardRefusal"> {
+  const bare = (list: PrizeFieldEntry[]) =>
+    list.map((p) => ({ ...p, place: null })).sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    players: bare(f.players),
+    flights: f.flights.map((fl) => ({ label: fl.label, players: bare(fl.players) })),
+    byScore: { gross: f.byScore.gross && bare(f.byScore.gross), net: f.byScore.net && bare(f.byScore.net) },
+  };
+}
+
+function fieldFor(state: EventState): Omit<PrizeField, "awardRefusal"> {
   const prizeRank = usesStandardBoard(state.activeStage?.format)
     ? new Map(standingRows(state).filter((r) => r.ranked).map((r) => [r.id, r.rank]))
     : new Map<string, number>();
@@ -62,4 +88,14 @@ export function prizeFieldFor(state: EventState): PrizeField {
       return a.name.localeCompare(b.name);
     });
   return { players, flights, byScore: { gross: scoreOrder("gross"), net: scoreOrder("net") } };
+}
+
+/**
+ * WHERE THE TOURNAMENT IS, as `prizeFieldFor` asks it (the step and family the machine reports on the club's own day), so
+ * that Prizes & side games and Winners & money draw the same answer the `setPrizeWinner` sink gives. Unreadable is "setting
+ * up", which refuses: an award is never made on a tournament nobody can read.
+ */
+export async function prizeAwardWhenNow(eventId: string): Promise<PrizeAwardWhen> {
+  const told = await tournamentStatusNow(eventId);
+  return told ? prizeAwardWhenOf(told) : { step: "setting-up" };
 }

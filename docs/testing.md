@@ -21,7 +21,7 @@ whether it can be read and used.
 
 | Command | What it answers | When |
 |---|---|---|
-| `npm run qa:changed` | What did this change touch, and how much testing does that need? | First, on every finished change. Quote it in the pull request. |
+| `npm run qa:changed` | What did this change touch, and how much testing does that need? | First, on every finished change. Quote it in the pull request. It also names a new e2e spec missing from `specs-by-area.mjs` or `spec-durations.json` ("UNPLACED SPEC" / "NO TIMING"). |
 | `npm run qa:round -- <NAME>` | Is this app sound, all over? | Before function or core changes reach production. |
 | `npm run qa:status` | How many clean rounds does this app have? | Whenever somebody asks. Never answer from memory. |
 | The **Round** workflow on GitHub | The same round, its parts side by side, in under an hour | The normal way to run a whole round. |
@@ -100,6 +100,7 @@ really run, and what it cannot see — so a row in the report is never read as m
 | iOS | **An iPhone**, **Safari**, **An iPad** | WebKit — Safari's engine — as an iPhone 13, an iPhone SE, a Mac, and an iPad upright and on its side |
 | Firefox | **Firefox** | The standing suite on Firefox at three sizes |
 | Security, from outside | In **the whole suite** | `security.spec`: the headers every answer is sent in; that no screen opens signed out and nothing of a club comes back instead; that a "go on to" address cannot be another site; that no secret is in the scripts a browser downloads; that a name, a title, a club's colour and a notice are text wherever they are drawn; that another site cannot act as you; that a wrong address never shows the inside of the app. With `every-action-vs-a-stranger`, which calls every server action as the wrong person |
+| Dependencies, known holes | `node scripts/qa/dependencies.mjs` | High or critical advisories in the production tree fail it (unless accepted in `known-vulnerabilities.json`); moderate ones are WARNED by name (`WARN moderate: name (title)`) after the verdict and never fail it |
 | Security, known holes | **Known holes in the libraries** | npm's advisory database, asked about everything a deployment installs. High or critical is a finding |
 | Security, in the repository | Every push | `no-secret-is-committed.test.ts`: no tracked file carries a key, a token or an address with a password in it |
 | Search engines, shared links | In **the whole suite** | `seo.spec`: each public page's title, description, one heading, language and its own canonical address; the share card and its picture; structured data that parses; a sitemap that lists exactly the public pages; and every private screen telling crawlers to keep out |
@@ -535,7 +536,7 @@ freeze only — a core fix that cannot wait runs the Nightly round by hand.
 Two more read-only watchers: the **Production canary** every hour (the public doors and one public
 board; a failed run is GitHub's email to whoever last changed its schedule), and the shotgun load
 test (`scripts/load/README.md`: 144 players and 300 phones, against a preview with a
-production-sized database — never production).
+production-sized database — never production). The load rehearsal's seeder (`scripts/load/seed-guard.mjs`) refuses any database that is not this machine's own, or a preview copy the caller names; see `scripts/load/README.md`.
 
 ## The retro
 

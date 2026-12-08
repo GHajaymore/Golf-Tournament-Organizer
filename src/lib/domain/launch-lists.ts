@@ -12,11 +12,12 @@
  *      round's) is not listed, and one it does is, so the list cannot drift. Rounds carries the Rounds banner's own lines
  *      (`ROUNDS_UNDER_WAY`): a round's format, tees and day stay open until it has scores.
  *   2. WHAT PLAYERS SEE is the board's visibility (`LEADERBOARD_VISIBILITY_LABEL`, which Launch does not change), the tee
- *      times only when a sheet has been published, and the message line: `launchNow` sends none, and says so.
+ *      times (published, or "not published yet" where a tee sheet is the question at all), and the message line:
+ *      `launchNow` sends none, and says so.
  *   3. NOT DONE YET is `launchRows(check.warnings)`, the one reader of the warnings, never a second filter of them.
  */
 import { launchRows, type LaunchCheck } from "./launch-check";
-import { LOCK_SCOPES, SCOPE_WORDS, locksFor, tournamentFamily, type Family, type LockFacts, type LockScope } from "./tournament-status";
+import { LOCK_SCOPES, SCOPE_WORDS, locksFor, tournamentFamily, type Family, type LockFacts, type LockScope, type RoundFacts } from "./tournament-status";
 import { ROUNDS_UNDER_WAY } from "./round-change";
 import { LEADERBOARD_VISIBILITY_LABEL, type LeaderboardVisibility } from "../tournament-settings";
 
@@ -30,12 +31,25 @@ export const LAUNCH_LIST_HEADINGS = {
 /** What the launch dialog says about messages, because `launchNow` sends none (`launch-lists.test.ts` reads its body). */
 export const LAUNCH_SENDS_NOTHING = "No message goes out when you launch.";
 
-/** The two facts, beyond the locks and the warnings, that the second list reads. */
+/** What the second list says when a tee sheet is the question and none has been shown to players (the TD's list 2, #1339). */
+export const TEE_TIMES_NOT_PUBLISHED = "Tee times are not published yet.";
+
+/** The facts, beyond the locks and the warnings, that the second list reads. */
 export interface LaunchListSettings {
   /** `settings.leaderboardVisibility`: who can see the board. Launching does not change it. */
   leaderboardVisibility: LeaderboardVisibility;
   /** Some round's saved tee sheet has been shown to players (`RoundFacts.teeSheetPublished`). */
   teeSheetPublished: boolean;
+  /**
+   * Some round is one the field turns up for together, so a tee sheet is its question (`RoundFacts.teeSheetSaved` is not
+   * null). A league whose players arrange their own matches has none, and is told nothing about tee times.
+   */
+  teeSheetAsked: boolean;
+}
+
+/** The two tee-time facts of the second list, read from the machine's rounds: the one way every caller asks them. */
+export function teeTimesFactsOf(rounds: readonly Pick<RoundFacts, "teeSheetSaved" | "teeSheetPublished">[]): Pick<LaunchListSettings, "teeSheetPublished" | "teeSheetAsked"> {
+  return { teeSheetPublished: rounds.some((r) => r.teeSheetPublished), teeSheetAsked: rounds.some((r) => r.teeSheetSaved !== null) };
 }
 
 /** One scope that becomes fixed at launch, as its banner will name it. */
@@ -86,6 +100,7 @@ export function launchListsOf(check: Pick<LaunchCheck, "warnings">, before: Lock
     },
   ];
   if (settings.teeSheetPublished) players.push({ key: "teeTimes", text: "Tee times are published." });
+  else if (settings.teeSheetAsked) players.push({ key: "teeTimes", text: TEE_TIMES_NOT_PUBLISHED });
   players.push({ key: "message", text: LAUNCH_SENDS_NOTHING });
   return { fixed, players, open: check.warnings.length > 0 ? launchRows(check.warnings) : null };
 }

@@ -31,7 +31,7 @@
  */
 import { isFinished, isLaunched } from "./lifecycle-state";
 import { playedAsMatches } from "./closing-words";
-import { formatDayAt } from "./locale";
+import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
 import { SINK_LIVE, needsFigureTodo, type NeedsStrokes } from "./committee-figure";
@@ -59,6 +59,8 @@ export interface RoundFacts {
   scorable: boolean;
   /** It has a day OR a deadline (`roundIsScheduled`). */
   scheduled: boolean;
+  /** The day it is played on (`Stage.playedOn`, an ISO day), "" when it has none. A day, never an instant. */
+  playedOn: string;
   /** The scheduler draws its pairings (`generatesPairings`). */
   drawsPairings: boolean;
   /** Its field is the survivors of a cut, so it cannot be drawn during setup. */
@@ -153,6 +155,8 @@ export interface TournamentFacts {
   missingCards: { stageId: string; label: string; course: string }[];
   /** Tees with no rating under a round that scores off a handicap (`unratedTeesFact`); a launch warning only. */
   unratedTees?: UnratedTees | null;
+  /** Nobody chose the tees (`teesUnchosenFact`, GP-2): the Details step is not done while true. */
+  teesUnchosen?: boolean;
   /** Players with no handicap index in a net round, with no strokes yet (`needsStrokesFact`); a launch warning and a to-do only. */
   needsStrokes?: NeedsStrokes | null;
   /** A knockout's draws and its play-off for third; null when there is no Bracket Stage. */
@@ -461,7 +465,7 @@ export function setupFactsOf(f: SetupSideFacts): SetupFacts {
       scorable: r.scorable,
       cutFed: r.cutFed,
       matches: r.matches,
-      ...(r.teeSheetSaved === null ? {} : { teeSheetSaved: r.teeSheetSaved }),
+      ...(r.teeSheetSaved === null ? {} : { teeSheetSaved: r.teeSheetSaved, teeSheetPublished: r.teeSheetPublished }),
     })),
     groups: f.groups,
     named: f.named,
@@ -470,6 +474,7 @@ export function setupFactsOf(f: SetupSideFacts): SetupFacts {
     playingRounds: playing.length,
     missingCards: f.missingCards,
     unratedTees: f.unratedTees ?? null,
+    teesUnchosen: f.teesUnchosen ?? false,
     straightKnockout: isStraightKnockout(f.rounds),
     moneyAnswered: f.moneyAnswered,
     launched: isLaunched(f.status),
@@ -674,7 +679,8 @@ function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null,
     if (s.key === "event") {
       // D4: the details step asks for the DATES the launch gate asks for — a
       // venue alone no longer ticks it while Launch refuses "no dates".
-      done = f.named && f.dated;
+      // WA-9 / GP-2: setup-flow's own verdict also holds the step open (a round owes a course, the tees were never chosen) — only before launch.
+      done = f.named && f.dated && s.done;
       missing = !f.dated ? "It needs its dates — mark them tentative if they are not fixed." : s.missing;
       // J27: tees that cannot give a Course Handicap are a to-do on this step, never a hold
       // (the launch dialog warns of the same fact, `unratedTeesWarning`, on this same screen).
@@ -1022,7 +1028,7 @@ export const SCOPE_WORDS: Record<LockScope, string> = {
   draw: "The draw",
   sides: "Sides",
   cup: "Cup teams",
-  money: "Money",
+  money: "Prizes and games offered",
   teeSheet: "The tee sheet",
 };
 
@@ -1082,6 +1088,30 @@ export const NOT_COMPLETED_TO_REOPEN = "This tournament isn’t completed, so th
 export const CASUAL_IS_NEVER_COMPLETED = "A casual round is not completed: keep it, or it ends when its time is up.";
 /** The launch dialog's warning for a tournament whose last day has gone by unlaunched — and the Tournaments list's word (PR 6). */
 export const DATES_PASSED_UNLAUNCHED = "Its dates have passed and it was never launched.";
+
+/**
+ * A ROUND WHOSE DAY HAS GONE BY UNLAUNCHED (the TD's list 3, #1339; PE ruling F1). The rule beside
+ * `DATES_PASSED_UNLAUNCHED`, one step finer: a playing round whose day is before the CLUB's day (`f.today`,
+ * never the server's), not played and not closed, in a tournament not launched. Asked only while the
+ * tournament's own dates have not all passed — then that one line says it, and this would say it twice. A
+ * warning, never a refusal: launching is how its scores are taken, and Rounds & formats gives it a new day.
+ */
+function roundDayPassedWarning(f: TournamentFacts, launched: boolean): StatusWarning | null {
+  if (launched || !/^\d{4}-\d{2}-\d{2}$/.test(f.today)) return null;
+  const due = f.rounds.filter((r) => r.playing && !r.hasResult && !r.closed && /^\d{4}-\d{2}-\d{2}$/.test(r.playedOn) && r.playedOn < f.today);
+  if (due.length === 0) return null;
+  const label = (r: RoundFacts) => r.label || "A round";
+  const one = due.length === 1;
+  return {
+    says: one
+      ? `${label(due[0])} was due on ${formatDay(due[0].playedOn)}, which has passed. Launch to take its scores, or change its day.`
+      : `${andList(due.map((r) => `${label(r)} (${formatDay(r.playedOn)})`))} were due on days that have passed. Launch to take their scores, or change their days.`,
+    fix: `${one ? "Change its day" : "Change their days"} on ${screenName("/stages")}`,
+    href: "/stages",
+    screen: screenName("/stages"),
+    afterLaunch: "open",
+  };
+}
 
 export function tournamentStatus(f: TournamentFacts): TournamentStatus {
   const family = tournamentFamily(f);
@@ -1229,6 +1259,9 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
       screen: screenName("/event"),
       afterLaunch: "open",
     });
+  } else {
+    const due = roundDayPassedWarning(f, launched);
+    if (due) warnings.push(due);
   }
 
   // Once play is over its rounds need nothing: a round never played will not be (completing closes

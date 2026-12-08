@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { readSource, stripComments } from "./source";
+import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * ONE READING OF WHICH ROUND DECIDES A CUT (2026-11-07, ruled on the J31 review).
@@ -183,7 +183,7 @@ describe("one reading of which round decides a cut", () => {
     expect(calls.filter((at) => at < body.start || at > body.end)).toHaveLength(1);
   });
 
-  it("no other file reads a cut off the round after another by index", () => {
+  it("no other file reads a cut off the round after another by index", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const findings: string[] = [];
     for (const file of sourceFiles(SRC)) {
       const rel = relative(ROOT, file).split("\\").join("/");

@@ -133,7 +133,7 @@ describe("the status action does not move between them", () => {
       ["registration", "not a tournament status"],
       ["ready", "not a tournament status"],
     ]) {
-      const res = await setEventStatus(to);
+      const res = await setEventStatus(ev.id, to);
       expect(res.ok, `${to} was written`).toBe(false);
       expect(res.error).toContain(says);
       expect((await prisma.event.findUniqueOrThrow({ where: { id: ev.id } })).status).toBe("draft");

@@ -91,6 +91,14 @@ describe("gross cards", () => {
     expect(r.problem).toContain("stroke index");
   });
 
+  it("refuses to fake a net result on a card whose stroke index is all zeros; a gross match on it scores", () => {
+    const zeros = new Array(18).fill(0);
+    const net = resolveMatchEntry({ mode: "gross-cards", ...cards([], []) }, ctx({ basis: "net", handicapB: 6, strokeIndex: zeros }));
+    expect(net.problem).toContain("stroke index");
+    const gross = resolveMatchEntry({ mode: "gross-cards", ...cards([], []) }, ctx({ basis: "gross", strokeIndex: zeros }));
+    expect(gross.problem).toBeNull();
+  });
+
   it("treats 'both' as net, because a match can only be one", () => {
     // You cannot be 2 up gross and 1 down net and have won.
     expect(isNetBasis("both")).toBe(true);

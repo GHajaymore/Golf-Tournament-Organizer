@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, posix, relative } from "node:path";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { setupLockedByLaunch, tournamentFamily } from "@/lib/domain/tournament-status";
 
 /**
@@ -86,6 +86,13 @@ const EXEMPT: Record<string, string> = {
   "src/components/CasualRoundPanel.tsx": "casual rounds never lock",
   // Not rendered at all while setup is locked — asserted below.
   "src/components/DescribeTournament.tsx": "not rendered when locked",
+  // WA-7: `setRoundClosed` now asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`). Completing closes every round.
+  "src/components/CutReadyCard.tsx": "drawn only while the feeder round is open (`cutReady` skips a closed feeder, and completing closes every round)",
+  "src/components/RoundReadyCard.tsx": "drawn only for a round ready to close, never on a completed tournament (the dashboard's `readyToClose` is null when `event.status === \"completed\"`)",
+  "src/components/RoundClosedControl.tsx": "completion-only: Score entry passes `lockedBecause` from `completionLockFor(eventId, \"rounds\")`, which disables the tick; the Rounds screen draws it for a round under way",
+  // WA-37: `regenerateRoundCode` asks the same scope. OWED: the button drawn disabled, which waits for the X1 trio (the
+  // brief holds RoundCodes.tsx until #1358, #1361 and #1362 merge); the follow-up deletes this entry.
+  "src/components/event/RoundCodes.tsx": "the server refuses on a completed tournament (a-completed-round-takes-no-card.audit.test.ts); drawing Reissue disabled is owed, after the X1 trio merges",
 };
 
 describe("every control that reaches a lock-refusing action knows the lock", () => {
@@ -193,6 +200,14 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
       // field rule refuses "move-flight" too; the one move it allows — placing an unplaced late entrant —
       // is offered on Entries instead. Stricter than the rule, never looser, so no refused press is offered.
       "src/components/FlightBoard.tsx": "shuts every move on the setup lock, stricter than the field rule",
+      // The member's own Withdraw (P26): the card renders it only when `canWithdraw` (`ownWithdrawalOpen`,
+      // which is shut once the tournament is completed and while the member is drawn); the press asks
+      // `fieldRefusal(eventId, "withdraw")` itself. The member's card has no `FieldDoors` to take.
+      "src/components/WithdrawButton.tsx": "offered only on `canWithdraw`, the one predicate the press also asks",
+      // WA-6 part 1: `setPlayerIndex` now asks `fieldRefusal(eventId, "index")`, so a press on a completed event is refused in
+      // Reopen words, shown by the editor. The rounds screen already draws no handicap block once completed. OWED (part 2,
+      // after the X1 trio): RoundHandicaps takes `doors.index` from its three callers and draws the box disabled; then delete this line.
+      "src/components/RoundHandicaps.tsx": "refusal said on the press; doors.index owed in WA-6 part 2",
     };
     const blind = [...reaching.entries()]
       .filter(([f]) => !(f in FIELD_EXEMPT))
@@ -362,12 +377,12 @@ describe("every screen a scope can refuse mounts the banner with the way out (PR
     "src/app/(app)/organization/page.tsx → src/components/MoneySetup.tsx": 'MoneySetup mode="organization" only',
   };
 
-  it("every page that reaches a refusing control offers the committee correction on the screen", () => {
+  it("every page that reaches a refusing control offers the committee correction on the screen", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const missing = pagesWithoutTheWayOut(disk, pages, refusing).filter((x) => !(x in PAGE_EXEMPT));
     expect(missing, "mount <ScopeLockBanner> for the scope this screen's actions ask, or draw <CorrectionButton> beside the control").toEqual([]);
   });
 
-  it("a page exemption is still true: club settings draws MoneySetup for the club only, and Prizes draws the tournament's with the banner", () => {
+  it("a page exemption is still true: club settings draws MoneySetup for the club only, and Prizes draws the tournament's with the banner", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const org = readSource("src", "app", "(app)", "organization", "page.tsx");
     expect(org).toMatch(/<MoneySetup\s+mode="organization"/);
     expect(org).not.toMatch(/mode="tournament"/);

@@ -167,6 +167,7 @@ export const AREAS = {
       "e2e/round-day.spec.ts",
       "e2e/round-allowance.spec.ts",
       "e2e/team-allowance.spec.ts",
+      "e2e/team-board-unknown-figures.spec.ts",
       "e2e/round-handicap.spec.ts",
       // Lane N, PR A: a player with no handicap index in a net round — the note on Entries, the band, Give by keyboard.
       "e2e/no-handicap-net-round.spec.ts",
@@ -255,7 +256,7 @@ export const AREAS = {
     name: "Reports (the Reports screen)",
     paths: ["src/app/(app)/reports/", "src/components/ReportsClient.tsx", "src/components/PrintReportButton.tsx", "src/components/AttendanceReport.tsx", "src/lib/services/attendance-report.ts", "src/components/results/"],
     specs: [
-      "e2e/final-report.spec.ts", "e2e/organizer-knockout-report.spec.ts", "e2e/a-finished-cup-shows-its-points.spec.ts", "e2e/report-rich.spec.ts", "e2e/report-settings.spec.ts",
+      "e2e/final-report.spec.ts", "e2e/organizer-knockout-report.spec.ts", "e2e/a-finished-cup-shows-its-points.spec.ts", "e2e/a-finished-board-offers-the-report.spec.ts", "e2e/report-rich.spec.ts", "e2e/report-settings.spec.ts",
       // R12: a round is closed where the cards are (the entry page has no area of its own), at a club a day ahead of the server's.
       "e2e/closed-round-refuses-a-tap.spec.ts",
       "e2e/closing-a-round-where-the-cards-are.spec.ts",
@@ -266,8 +267,10 @@ export const AREAS = {
       "e2e/closing-from-the-status-card.spec.ts",
       // B186: the dashboard's knockout line (a reported result) follows its room to Score entry.
       "e2e/needs-you-now-knockout-line-follows-score-entry.spec.ts",
-      // The same door from What's next (`/stages@close`).
+      // The same door from the status card, and What's next entering ANOTHER event on its round (`/stages@close`).
       "e2e/whats-next-close-follows-score-entry.spec.ts",
+      // S3: the home's head says "<event> · <phase>", and a waiting event is a quiet line that says the same day as the card.
+      "e2e/home-head-says-the-phase.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
     ],
@@ -336,6 +339,8 @@ export const AREAS = {
  * where a change is never targeted anyway — or a check of the test harness itself.
  */
 export const FULL_ONLY = [
+  // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
+  "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
   "e2e/a-guest-takes-full-part.spec.ts",
   // J39/J40 PR 2: a guest in messages and notices, by who-key (messaging and push: shared ground).
@@ -362,6 +367,8 @@ export const FULL_ONLY = [
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",
   "e2e/an-address-is-proved.spec.ts",
+  "e2e/a-course-not-found-is-entered-by-name.spec.ts",
+  "e2e/the-password-hint-is-on-every-form.spec.ts",
   // An archived tournament's console, read-only in one place: the layout's wrapper, on every screen.
   "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts",
   // J26: an away week's halved match on the away card — leaderboard, week sheet, match record. Leagues: shared ground.
@@ -429,11 +436,17 @@ export const FULL_ONLY = [
   // State machine PR 5b: the rest of the app's locked controls (details, entry terms, flights, rounds, clear scores), pressed once each on a
   // stale screen — refused in the scope's words — and the committee correction opened, used and closed, on the record.
   "e2e/locked-setup-refuses-in-words.spec.ts",
+  // F1 part 2: a phone showing an old round-code match card keeps what another phone saved and is refused a hole both changed.
+  "e2e/match-card-stale-phone.spec.ts",
   "e2e/match-kept-by.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
+  // A Nassau's three matches against a hand-worked table: overall closed early, a halved nine, an abandoned card (money final only).
+  "e2e/nassau-by-the-rules.spec.ts",
   // A member scores from the cart sign signed out, with or without an email on the list (J39/J40: the guest link must not change it).
   "e2e/members-still-score-from-the-qr.spec.ts",
+  // A player's /me/money shows a decided Nassau front nine live ("settled so far", one stake) while the back and overall are open (money: shared ground).
+  "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
@@ -460,9 +473,14 @@ export const FULL_ONLY = [
   // (one JOURNEY line each). Shared ground: sign-in, the player link, the card and the board at once.
   "e2e/player-journey.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
+  // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
+  "e2e/a-prize-waits-for-the-result.spec.ts",
+  "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   "e2e/prizes.spec.ts",
   // B137-c: a refused prize amount stays said and never has Saved beside it (F2 of #1270).
   "e2e/refused-prize-amount-never-says-saved.spec.ts",
+  // B32: "Results are ready" on the secretary's What's next after a completion, its press lands on the Share card, Reopen takes it away (the home: shared ground).
+  "e2e/results-ready-on-whats-next.spec.ts",
   "e2e/roster-handicap-and-field.spec.ts",
   "e2e/roster.spec.ts",
   "e2e/round-code-before-the-script.spec.ts",
@@ -496,6 +514,8 @@ export const FULL_ONLY = [
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
+  // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
+  "e2e/stale-card-save.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
   "e2e/staff-kept-cards.spec.ts",

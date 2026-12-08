@@ -1,6 +1,8 @@
 import "server-only";
 import { prisma } from "../db";
 import type { Prisma } from "@prisma/client";
+import { isLaunched } from "../domain/lifecycle-state";
+import { isMatch } from "../tournament-shape";
 
 /** The client a step runs on: the shared one, or a transaction's, so one press can be all-or-nothing. */
 type Db = Prisma.TransactionClient;
@@ -126,6 +128,15 @@ export async function keepDefaultStakes(eventId: string, playerId: string, db: D
     data: toKeep.map((g) => ({ sideGameId: g.id, playerId, confirmed: true })),
     skipDuplicates: true,
   });
+}
+
+/**
+ * WHETHER A WITHDRAWAL NOW IS ONE OF A LAUNCHED TOURNAMENT (`withdrawEntry`'s `launched`): launched, and
+ * not a casual round (which keeps its own rule). The ONE spelling, asked by the organizer's Withdraw
+ * press and the member's own, so neither can hard-code `false` and delete an entry the draw holds (P26).
+ */
+export function launchedForWithdrawal(event: { status: string; shape: string }): boolean {
+  return isLaunched(event.status) && !isMatch(event.shape);
 }
 
 /**

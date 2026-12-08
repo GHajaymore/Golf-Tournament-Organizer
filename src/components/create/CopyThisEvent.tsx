@@ -5,6 +5,7 @@ import { cloneEvent } from "@/app/actions/tournament";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { CopyDayFields } from "../CopyDayFields";
 import { Icon } from "../Icon";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
  * COPY THIS ONE (R5b): with the one create drawn on Tournaments, the switcher's "Start from an earlier tournament" is
@@ -15,6 +16,8 @@ import { Icon } from "../Icon";
 export function CopyThisEvent({ eventId, eventName }: { eventId: string; eventName: string }) {
   const fid = useId();
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [startOn, setStartOn] = useState("");
@@ -61,7 +64,7 @@ export function CopyThisEvent({ eventId, eventName }: { eventId: string; eventNa
             startTransition(async () => {
               setRefusal("");
               const res = await cloneEvent(eventId, name, { startOn, endOn });
-              if (res?.ok) router.push(landingAfterCreate("copied"));
+              if (res?.ok) router.push(keep(landingAfterCreate("copied")));
               else setRefusal(res?.error ?? "That could not be copied.");
             })
           }

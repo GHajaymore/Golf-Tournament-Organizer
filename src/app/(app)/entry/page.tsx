@@ -1,7 +1,9 @@
 import { byAddress } from "@/lib/domain/my-entry";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
-import { scopeLockFor } from "@/lib/services/tournament-status";
+import { roundHandicapsFor } from "@/lib/services/round-handicap";
+import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
+import { lockRefusalWords } from "@/lib/domain/tournament-status";
 import { roundLabel } from "@/lib/domain/round-label";
 import { playedOnBy, clubCourses } from "@/lib/services/courses";
 import { pickedCardNote } from "@/lib/domain/picked-card";
@@ -66,6 +68,8 @@ import { bracketDraws } from "@/lib/domain/my-tie";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
+import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
+import { cardsReturned } from "@/lib/domain/cards-returned";
 import { closingKind, closingTickShown } from "@/lib/domain/closing-words";
 import { playersWithNoCard } from "@/lib/domain/missing-cards";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
@@ -221,6 +225,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    * the side's), of the round's own field (after a cut, the players it left in; never those marked out for the week) and of
    * the cards that hold a stroke (`hasAnyStroke`, the close check's own line).
    */
+  /**
+   * A COMPLETED TOURNAMENT TAKES NO CORRECTION HERE (WA-7): the `rounds` scope read COMPLETION-ONLY, ONCE, the reading
+   * `writeScorecard` and `setRoundClosed` ask. The sentence is the machine's own (`lockRefusalWords`), "" while it is live.
+   */
+  const completedLock = await completionLockFor(session.eventId, "rounds");
+  const completedWords = completedLock
+    ? lockRefusalWords(completedLock, "correct a card", session.viewRole === "admin" ? "organizer" : "staff")
+    : "";
   const closingFor = async (markedOut: readonly string[]): Promise<ReactNode> => {
     if (!shown.has("scoreEntry") || !isStaff || casualRound || !activeStage || !isPlayingRound(activeStage.type)) return null;
     const launched = isLaunched(state.event.status);
@@ -280,6 +292,43 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         today={state.today}
         missing={missing}
         withdrawDoor={withdrawDoor}
+        lockedBecause={completedWords}
+      />
+    );
+  };
+
+  /**
+   * WHO HAS RETURNED A CARD AND WHO HAS NOT (B08), for staff, on an individual stroke round under way. Where the closing panel
+   * is shown (`scoreEntry`) its own list of the cards still to come holds this place, so this draws only while that key is off.
+   * The home's "cards in" count opens here and the lists are `cardsReturned`, one rule for both.
+   */
+  const cardsReturnedFor = async (markedOut: readonly string[]): Promise<ReactNode> => {
+    if (shown.has("scoreEntry") || !isStaff || casualRound || !activeStage || !isIndividualStrokeRound(activeStage)) return null;
+    if (
+      !roundUnderWay({
+        hasResult: state.roundsWithResults.has(activeStage.id),
+        closed: activeStage.closedAt !== null,
+        launched: isLaunched(state.event.status),
+        playedOn: activeStage.playedOn,
+        today: state.today,
+        isActiveRound: state.activeStage?.id === activeStage.id,
+      })
+    ) {
+      return null;
+    }
+    const cutField = await strokeCutField(session.eventId, activeStage.id);
+    const cards = await prisma.scorecard.findMany({
+      where: { eventId: session.eventId, stageId: activeStage.id },
+      select: { playerId: true, status: true, strokes: true },
+    });
+    return (
+      <CardsReturnedPanel
+        round={roundLabel(state.stages, activeStage.id) || activeStage.description}
+        lists={cardsReturned(
+          state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })),
+          cards,
+          new Set(markedOut),
+        )}
       />
     );
   };
@@ -659,6 +708,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         cards: cardRows,
         grossTotal: card.grossTotal,
         netTotal: card.netTotal,
+        netKnown: card.netKnown,
         played: card.played,
         matchLine: matchLineOf(matchId),
       });
@@ -1220,6 +1270,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           stageId: stage.id,
           cardsByPlayer,
           cardStatus,
+          // What each player plays off IN THIS ROUND, from the round's own resolver (READ only): the figure the net is worked from,
+          // frozen at the first card, so the picker never prints a live index beside a net worked from another (WA-5).
+          playsOff: Object.fromEntries(
+            (await roundHandicapsFor(session.eventId, stage.id)).flatMap((r) => (r.playing === null ? [] : [[r.playerId, r.playing] as const])),
+          ),
           // Who shares a card. Entry follows the tee group; the flight is a
           // different axis and decides who you are compared against, not who
           // is standing next to you writing the scores down.
@@ -1405,6 +1460,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <EntryModes
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+      completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}
       sessionNav={cupNav}
       cardScanAvailable={(await entitlementForEvent(session.eventId, "cardScan")).allowed}
@@ -1465,6 +1521,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <>
       {entry}
       {await closingFor(absentByStage[activeStage?.id ?? ""] ?? [])}
+      {await cardsReturnedFor(absentByStage[activeStage?.id ?? ""] ?? [])}
     </>
   );
   // A casual round is one screen, with the card on it. See `CasualRoundScreen`.

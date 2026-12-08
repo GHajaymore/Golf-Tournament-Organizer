@@ -97,13 +97,6 @@ export function EventTees({
             ));
           })()}
         </select>
-        {/* WHY IT IS SHUT, under it, before anybody presses (J12, PR 7b): the rounds rule's own
-            sentence, the one Save would be refused with. Said to whoever may edit. */}
-        {canEdit && teesDoor && (
-          <p id="default-tee-door" data-testid="default-tee-door" className="text-muted" style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.5 }}>
-            <Icon name="lock-simple" /> {teesDoor}
-          </p>
-        )}
         {/* The rating IS the reason to choose one set over another, so an unrated pick is worth
             saying out loud rather than leaving to be discovered when the strokes come out the same. */}
         {teeId && !tees.find((t) => t.id === teeId)?.rated && (
@@ -120,9 +113,17 @@ export function EventTees({
         options={TEE_POLICY}
         labels={TEE_POLICY_LABEL}
         help={TEE_POLICY_HELP}
-        disabled={!canEdit || pending}
+        disabled={!canEdit || pending || !!teesDoor}
         onChange={onTeePolicy}
       />
+      {/* WHY BOTH ARE SHUT, under them, before anybody presses (J12, PR 7b): the rounds rule's own
+          sentence, the one Save would be refused with. Said to whoever may edit. A control the server
+          would refuse is drawn shut with its reason, never offered and then refused (round-change.ts). */}
+      {canEdit && teesDoor && (
+        <p id="default-tee-door" data-testid="default-tee-door" className="text-muted" style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.5 }}>
+          <Icon name="lock-simple" /> {teesDoor}
+        </p>
+      )}
     </>
   );
 }

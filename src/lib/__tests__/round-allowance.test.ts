@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { FORMAT_NAMES, findFormat } from "../formats";
 import { STAGE_TYPES, isHeadToHead } from "../stage-types";
 import { allowanceMeans, effectiveAllowance, playsOffWords, recommendedAllowance, teamAllowanceWords } from "../round-allowance";
@@ -194,7 +194,7 @@ describe("the round is asked, not the format", () => {
     expect(sources().length).toBeGreaterThan(400);
   });
 
-  it("no screen, action or service reads a format's allowance off the format", () => {
+  it("no screen, action or service reads a format's allowance off the format", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = sources().filter((f) => !(f in MAY) && OFF_THE_FORMAT.test(readSource(f)));
     expect(offenders, "ask recommendedAllowance(format, stage.type), or effectiveAllowance with the round's own figure").toEqual([]);
   });

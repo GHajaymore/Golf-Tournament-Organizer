@@ -125,7 +125,7 @@ if (isMainThread) {
       );
     }
   }
-  console.log(`k6-lite: ${all.length} virtual users in ${Object.keys(options.scenarios ?? {}).length} scenario(s) against ${env.BASE_URL || "(the script's default)"}`);
+  console.log(`k6-lite: ${all.length} virtual users in ${Object.keys(options.scenarios ?? {}).length} scenario(s) against ${env.BASE_URL ? "the BASE_URL given" : "(the script's default)"}`);
   runs.push(...(await Promise.all(all)));
 
   // ── Add the metrics up and judge the thresholds ─────────────────────────

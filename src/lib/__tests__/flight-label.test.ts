@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * A FLIGHT IS CALLED WHAT THE CLUB CALLED IT (2026-10-08).
@@ -84,7 +84,7 @@ describe("no screen names a flight by its position on its own", () => {
     expect(POSITIONAL.test(readSource("src/lib/domain/flight-label.ts"))).toBe(true);
   });
 
-  it("finds it nowhere else", () => {
+  it("finds it nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const offenders = FILES.filter((f) => !EXEMPT.includes(f) && POSITIONAL.test(readSource(f)));
     expect(offenders, `a flight labelled by position in: ${offenders.join(", ")}`).toEqual([]);
   });

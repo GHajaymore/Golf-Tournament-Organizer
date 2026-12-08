@@ -441,9 +441,9 @@ jobs:
             echo "Took $(ls browser-packages/*.deb | wc -l) packages from this round's packages job."
           fi
           for attempt in 1 2 3; do
-            if timeout 240 npx playwright install --with-deps ${{ matrix.part.browsers }}; then exit 0; fi
+            if timeout -k 10 240 npx playwright install --with-deps ${{ matrix.part.browsers }}; then exit 0; fi
             echo "::warning::Installing the browser did not finish (attempt $attempt of 3); trying again."
-            sleep 15
+            if [ "$attempt" -lt 3 ]; then sleep 15; fi
           done
           echo "::error::The browser this part drives could not be installed in three attempts."
           exit 1

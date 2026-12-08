@@ -75,8 +75,8 @@ export function explainHydration(page: Page, who = ""): void {
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 const text = (html: string) =>
   html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script[^>]*>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style[^>]*>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x([0-9a-f]+);/gi, (_m, h: string) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_m, d: string) => String.fromCodePoint(Number(d)))
@@ -100,7 +100,7 @@ const text = (html: string) =>
  * are left out of the count.
  */
 function elementCounts(html: string): Map<string, number> {
-  const body = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ");
+  const body = html.replace(/<script[\s\S]*?<\/script[^>]*>/gi, " ").replace(/<style[\s\S]*?<\/style[^>]*>/gi, " ");
   const counts = new Map<string, number>();
   for (const m of body.matchAll(/<([a-z][a-z0-9-]*)((?:\s[^>]*)?)>/gi)) {
     const tag = m[1].toLowerCase();

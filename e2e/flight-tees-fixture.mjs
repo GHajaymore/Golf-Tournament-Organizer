@@ -15,12 +15,14 @@ import { MARK as BASE } from "./fixture.mjs";
  *
  * NOBODY HERE HAS A `teeId` — the organizer decides at the flight, and nothing
  * creates a player with a tee of their own (docs/claude/handicaps-and-tees.md).
- * Every tee is par 72 so Rule 6.2b (strokes for a difference in par) is not in
- * play; that is its own cell.
+ * Every tee is typed at the card's par, 71 (36 out, 35 in), so Rule 6.2b
+ * (strokes for a difference in par) is not in play; that is its own cell. It
+ * read 72 on a card of 71 until GP-1a (6 Dec 2026), when a Course Handicap
+ * came to be worked from the card's par: every figure below moved by one.
  */
 export const FLIGHT_TEES = `${BASE}-flighttees`;
 export const FLIGHT_TEES_EVENT = `${FLIGHT_TEES}-Club Championship`;
-export const PAR = 72;
+export const PAR = 71;
 export const PARS = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4];
 export const SI = [7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
 
@@ -44,19 +46,19 @@ export const FLIGHTS = [
  * The field, with each index a decimal. `expected` is worked BY HAND from
  * Rules of Handicapping 6.2a (Index x Slope / 113 + (CR - Par), unrounded,
  * THEN the 95% allowance, rounded once — Appendix C), not by any helper:
- *   Ines   8.4 x 144/113 = 10.7044 + 2.9  = 13.6044 -> 14; x .95 = 12.92 -> 13
- *   Kofi  14.7 x 144/113 = 18.7328 + 2.9  = 21.6328 -> 22; x .95 = 20.55 -> 21
- *   Lena  11.3 x 125/113 = 12.5    + 0.1  = 12.6    -> 13; x .95 = 11.97 -> 12
- *   Mara  23.0 x 118/113 = 24.0177 - 2.5  = 21.5177 -> 22; x .95 = 20.44 -> 20
- *   Ravi  17.9 x 113/113 = 17.9    + 0    = 17.9    -> 18; x .95 = 17.005 -> 17
- * Mara is the one a double rounding gets wrong (22 x .95 = 20.9 -> 21).
+ *   Ines   8.4 x 144/113 = 10.7044 + 3.9  = 14.6044 -> 15; x .95 = 13.87 -> 14
+ *   Kofi  14.7 x 144/113 = 18.7328 + 3.9  = 22.6328 -> 23; x .95 = 21.50 -> 22
+ *   Lena  11.3 x 125/113 = 12.5    + 1.1  = 13.6    -> 14; x .95 = 12.92 -> 13
+ *   Mara  23.0 x 118/113 = 24.0177 - 1.5  = 22.5177 -> 23; x .95 = 21.39 -> 21
+ *   Ravi  17.9 x 113/113 = 17.9    + 1.0  = 18.9    -> 19; x .95 = 17.955 -> 18
+ * Mara is the one a double rounding gets wrong (23 x .95 = 21.85 -> 22).
  */
 export const PLAYERS = [
-  { key: "ines", name: "Ines Ashdown", index: 8.4, flight: "champ", expected: { course: 14, playing: 13 } },
-  { key: "kofi", name: "Kofi Brandt", index: 14.7, flight: "champ", expected: { course: 22, playing: 21 } },
-  { key: "lena", name: "Lena Oyelaran", index: 11.3, flight: "senior", expected: { course: 13, playing: 12 } },
-  { key: "mara", name: "Mara Quill", index: 23.0, flight: "ladies", expected: { course: 22, playing: 20 } },
-  { key: "ravi", name: "Ravi Soto", index: 17.9, flight: "open", expected: { course: 18, playing: 17 } },
+  { key: "ines", name: "Ines Ashdown", index: 8.4, flight: "champ", expected: { course: 15, playing: 14 } },
+  { key: "kofi", name: "Kofi Brandt", index: 14.7, flight: "champ", expected: { course: 23, playing: 22 } },
+  { key: "lena", name: "Lena Oyelaran", index: 11.3, flight: "senior", expected: { course: 14, playing: 13 } },
+  { key: "mara", name: "Mara Quill", index: 23.0, flight: "ladies", expected: { course: 23, playing: 21 } },
+  { key: "ravi", name: "Ravi Soto", index: 17.9, flight: "open", expected: { course: 19, playing: 18 } },
 ];
 export const flightTeesEmail = (key) => `${FLIGHT_TEES}-${key}@example.invalid`;
 

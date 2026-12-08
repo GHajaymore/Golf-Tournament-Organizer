@@ -24,7 +24,9 @@ const { CupLineup } = await import("@/components/CupLineup");
 const { ScopeLockBanner } = await import("@/components/ScopeLockBanner");
 const { SCOPE_LOCK_REASON_ID, scopeLockBannerDrawn } = await import("@/components/scope-lock-rules");
 const { locksFor, scopeLockOf } = await import("@/lib/domain/tournament-status");
-const { facts, launched } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
+const { facts, launched, completed } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
+const { CupOtherPoints } = await import("@/components/CupOtherPoints");
+const { completionLockOf } = await import("@/lib/domain/tournament-status");
 
 /**
  * A GREYED CONTROL SAYS WHY, BY MARKUP, AND A CARD HAS ONE FILLED BUTTON
@@ -221,7 +223,7 @@ describe("a shut cup Save says why beside itself (G663-1)", () => {
     { id: "a", name: "Oaks", players: [] },
     { id: "b", name: "Pines", players: [] },
   ];
-  const cup = (lockWhy: typeof rounds | null) => draw(<CupLineup teams={teams as never} sessions={[]} pointsToWin={0} holder="" locked lockWhy={lockWhy} settingsHere />);
+  const cup = (lockWhy: typeof rounds | null) => draw(<CupLineup teams={teams as never} sessions={[]} pointsToWin={0} holder="" locked lockWhy={lockWhy} dayLock={null} settingsHere />);
 
   it("the greyed Save names a sentence that is in the form, with the machine's words", () => {
     const html = cup(rounds);
@@ -234,5 +236,60 @@ describe("a shut cup Save says why beside itself (G663-1)", () => {
   it("CONTROL: with no reason handed over, the Save is not described by anything", () => {
     const save = controls(cup(null)).find((c) => c.tag === "button" && isOff(c.attrs))!;
     expect(attr(save.attrs, "aria-describedby")).toBeUndefined();
+  });
+});
+
+/**
+ * A COMPLETED CUP'S LINEUP AND POINTS ARE SHUT, AND SAY WHY (B56). The actions refuse them once the cup is completed
+ * (`refuseIfCompleted(eventId, "cup", …)`), so the screen does not offer them: no Add match, Remove, Announce, Add point;
+ * the award radios are greyed and point at the machine's reason and Reopen, said beside them. A live cup (no lock) offers
+ * every one of them — the control that shows the shutting is the lock's doing.
+ */
+describe("a completed cup's lineup and points say why they are shut (B56)", () => {
+  const done = completionLockOf(locksFor(completed(facts())), "cup")!;
+  const teams = [
+    { id: "a", name: "Oaks", players: [{ id: "p1", name: "Zz One" }] },
+    { id: "b", name: "Pines", players: [{ id: "p2", name: "Zz Two" }] },
+  ];
+  const session = {
+    id: "s1", name: "Singles", kind: "Singles", sideSize: 1, published: false, busy: [],
+    matches: [{ id: "m1", a: ["Zz Three"], b: ["Zz Four"], started: false, final: false, label: "", aSideId: "x", bSideId: "y", conceded: null }],
+  };
+  const lineup = (dayLock: typeof done | null) =>
+    draw(<CupLineup teams={teams as never} sessions={[session]} pointsToWin={0} holder="" locked={false} lockWhy={null} dayLock={dayLock} settingsHere={false} />);
+  const points = (locked: boolean) =>
+    draw(<CupOtherPoints teams={[{ id: "a", name: "Oaks" }, { id: "b", name: "Pines" }]} points={[{ id: "q1", label: "Team net total", points: 1, side: null }]} locked={locked} lockWhy={locked ? done : null} />);
+
+  it("the lock is the completion's, with Reopen as its way out", () => {
+    expect(done).toMatchObject({ scope: "cup", by: "completed" });
+    expect(completionLockOf(locksFor(launched(facts())), "cup"), "a live cup's lineup is never shut").toBeNull();
+  });
+
+  it("the lineup: no add, remove or announce, and the reason with Reopen in their place", () => {
+    const html = lineup(done);
+    expect(html).not.toMatch(/Add match|Announce lineup|Remove Zz Three/);
+    const said = wordsAt(html, "cup-lineup-why-s1");
+    expect(said).toBe(`${done.because} ${done.wayOut.says} to change this lineup.`);
+    expect(silent(html)).toEqual([]);
+  });
+
+  it("the points: no add or remove, and the greyed award radios point at the reason", () => {
+    const html = points(true);
+    expect(html).not.toMatch(/Add point|Remove Team net total/);
+    const radios = controls(html).filter((c) => c.tag === "input" && /type="radio"/.test(c.attrs));
+    expect(radios).toHaveLength(3);
+    for (const r of radios) expect(isOff(r.attrs)).toBe(true);
+    expect(silent(html)).toEqual([]);
+    expect(wordsAt(html, "cup-points-why")).toBe(`${done.because} ${done.wayOut.says} to change the cup’s points.`);
+  });
+
+  it("CONTROL: a live cup offers every one of them, with nothing greyed for the lock", () => {
+    expect(lineup(null)).toMatch(/Add match/);
+    expect(lineup(null)).toMatch(/Announce lineup/);
+    expect(lineup(null)).not.toMatch(/cup-lineup-why/);
+    const html = points(false);
+    expect(html).toMatch(/Add point/);
+    const radios = controls(html).filter((c) => c.tag === "input" && /type="radio"/.test(c.attrs));
+    expect(radios.filter((r) => isOff(r.attrs))).toHaveLength(0);
   });
 });

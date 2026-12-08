@@ -1,7 +1,7 @@
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { scopeLockFor, tournamentStatusFor } from "@/lib/services/tournament-status";
-import { screensShownFor } from "@/lib/services/screens-shown";
+import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { bracketFlightsPropsOf } from "@/lib/services/bracket-flights-props";
 import { bracketViewFor } from "@/lib/services/bracket-view";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
@@ -9,7 +9,7 @@ import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { stageTypeInfo, hasKnockoutStage } from "@/lib/stage-types";
 import { BracketModePicker } from "@/components/BracketModePicker";
@@ -31,7 +31,7 @@ export default async function BracketPage() {
 
   // Seeding is a direct read on the standings, so a blind event hides the
   // bracket from players for the same reason it hides the leaderboard.
-  if (!canSeeLeaderboard(settingsOf(state.event), session.viewRole)) redirect("/dashboard");
+  if (!canSeeLeaderboard(settingsOf(state.event), session.viewRole)) redirect(await keepingPreview("/dashboard"));
 
   /**
    * NO KNOCKOUT ROUND, NO BRACKET — AND THE SCREEN SAYS SO.
