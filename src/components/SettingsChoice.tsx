@@ -60,7 +60,7 @@ export function Choice<T extends string>({
           explanations do. */}
       {label && (
         <span style={{ display: "flex", alignItems: "center", gap: 2 }}>
-          <span id={`${fid}-caption`}>{label}</span>
+          <span id={`${fid}-caption`} className="field-caption">{label}</span>
           {hint && <FieldInfo label={label}>{hint}</FieldInfo>}
         </span>
       )}
