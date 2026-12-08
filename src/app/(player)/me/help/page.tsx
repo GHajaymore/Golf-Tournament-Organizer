@@ -1,10 +1,8 @@
-import Link from "next/link";
-import { Icon } from "@/components/Icon";
 import { Glossary } from "@/components/Glossary";
+import { PlayerHelpGroups, PlayerStartHere } from "@/components/PlayerStartHere";
 import { requirePlayerViewer } from "@/lib/page-helpers";
 import { screenMetadata } from "@/lib/screen-metadata";
-import { screenName } from "@/lib/nav";
-import { helpInClubWords, helpLineText } from "@/lib/player-help";
+import { helpInClubWords } from "@/lib/player-help";
 import { golfRegisterForEvent } from "@/lib/services/organization";
 import { golfTermsFor } from "@/lib/domain/golf-terms";
 
@@ -39,43 +37,8 @@ export default async function PlayerHelpPage() {
         Tap a question to see how. Not sure what a word means? <a href="#glossary">See the glossary</a>.
       </p>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {topics.map((t) => (
-          <details key={t.id} id={t.id} className="card elev-sm" style={{ padding: 0 }}>
-            <summary
-              style={{
-                cursor: "pointer",
-                minHeight: 48,
-                padding: "10px 14px",
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                fontSize: 15,
-                fontWeight: 600,
-              }}
-            >
-              <span style={{ flex: 1, minWidth: 0 }}>{t.question}</span>
-              <Icon name="caret-down" className="text-muted" />
-            </summary>
-            <div style={{ padding: "0 14px 14px" }}>
-              <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>
-                {t.steps.map((line) => (
-                  <li key={line} style={{ fontSize: 14, lineHeight: 1.5 }}>
-                    {helpLineText(line)}
-                  </li>
-                ))}
-              </ol>
-              <Link
-                href={t.href}
-                className="btn btn-secondary"
-                style={{ marginTop: 12, minHeight: 44, alignSelf: "flex-start" }}
-              >
-                Open {screenName(t.href)} <Icon name="arrow-right" />
-              </Link>
-            </div>
-          </details>
-        ))}
-      </div>
+      <PlayerStartHere words={words} />
+      <PlayerHelpGroups topics={topics} />
 
       <Glossary words={words} compact />
 
