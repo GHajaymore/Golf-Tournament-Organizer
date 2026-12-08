@@ -9,8 +9,14 @@ import { prisma, makeClub, dropClub, sessionOf, signInWith } from "./rounds-fixt
  * The journey: a member plays a club medal with a skins pot ("Costs handled outside the app", the club's default), the
  * committee closes the round, and the member opens Money on their phone. Just before: the round was scored and closed.
  * Just after: the organizers settle the pot as the club does. What this pins is what the member is SENT: their own
- * figure for the round and the outing, and no other member's name or figure anywhere in the page, its payload included
+ * figure for the round and the outing, and no other member's money row anywhere in the page, its payload included
  * (`whoPaysWhom` cuts it on the server; `RoundMoney` used to be handed every player's net and drew it under a tap).
+ *
+ * NAMES ARE NOT MONEY. R9 is about figures: the same page sends the whole field's names to "Start a side game" (the
+ * people you might bet with, the names any member reads on the Board), so "no other name in the page" is not the rule
+ * and was red on CI (#1580, all three sizes) for that list alone, after every own-figure check had passed. The check is
+ * the shape a money row is sent in, `{ playerId, name, netCents }` (`standing`, `outingStanding`, the ledger's
+ * `standing`), as the flight payload writes it: a name followed by its `netCents`, quotes escaped or not.
  *
  * THE FIGURE, BY HAND: three in a 10 skins pot, 30 in it. The winner birdies all eighteen holes and the other two par
  * every one, so the winner takes every skin: +20, and each of the other two is down one stake, 10.
@@ -26,6 +32,11 @@ const SI = Array.from({ length: 18 }, (_, i) => i + 1);
 const WINNER = "Zz Skins Winner";
 const THIRD = "Zz Skins Third";
 const ME = "Zz Money Reader";
+/** A money row naming somebody, as it is sent: `"name":"<who>","netCents"` in the HTML or `\"name\":\"<who>\",\"netCents\"` in the flight payload. */
+const MONEY_ROW_OF: Record<string, RegExp> = {
+  [WINNER]: /Zz Skins Winner\\*",\\*"netCents/,
+  [THIRD]: /Zz Skins Third\\*",\\*"netCents/,
+};
 
 test("a player of a club's default event is sent their own money and no other player's", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
@@ -105,14 +116,18 @@ test("a player of a club's default event is sent their own money and no other pl
     await expect(myRound, "the closed round is not drawn as my own line").toHaveCount(1);
     await expect(myRound, "my round figure is not one stake down").toContainText("$10.00");
     await expect(pots.locator("button"), "a round still offers a list of everybody to open").toHaveCount(0);
+    await expect(pots, "another member's name is drawn on my pots card").not.toContainText(WINNER);
+    await expect(pots, "another member's name is drawn on my pots card").not.toContainText(THIRD);
     const sent = await page.content();
-    expect(sent, "another member's name was sent to my phone").not.toContain(WINNER);
-    expect(sent, "another member's name was sent to my phone").not.toContain(THIRD);
+    expect(sent, "another member's money row was sent to my phone").not.toMatch(MONEY_ROW_OF[WINNER]);
+    expect(sent, "another member's money row was sent to my phone").not.toMatch(MONEY_ROW_OF[THIRD]);
 
-    // ── CONTROL: the same event on a shared book sends the whole list, so the check above can see a name ────
+    // ── CONTROL: the same event on a shared book sends the whole list, so the check above can see a money row ────
     await prisma.event.update({ where: { id: event.id }, data: { moneyMode: "split" } });
     await open(page, page.getByRole("heading", { level: 1, name: "Money", exact: true }));
-    await expect.poll(async () => (await page.content()).includes(WINNER), { message: "CONTROL: a Split event's list never named the winner" }).toBe(true);
+    await expect
+      .poll(async () => MONEY_ROW_OF[WINNER].test(await page.content()), { message: "CONTROL: a Split event's list never sent the winner's money row" })
+      .toBe(true);
 
     expect(errors, "a screen threw").toEqual([]);
   } finally {
