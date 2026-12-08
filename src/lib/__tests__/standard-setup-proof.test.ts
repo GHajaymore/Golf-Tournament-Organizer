@@ -38,6 +38,14 @@ import { readSource } from "./source";
 
 const SPEC = "e2e/standard-setup-under-ten.spec.ts";
 const ROOT = join(__dirname, "../../..");
+/** A YAML file with its comment lines blanked, so an assertion is about the workflow and not the prose describing it. */
+function strip(yaml: string): string {
+  return yaml
+    .split("\n")
+    .map((line) => (line.trimStart().startsWith("#") ? "" : line))
+    .join("\n");
+}
+
 const field = ROSTER.map((p, i) => ({ id: `p${i + 1}`, name: p.name, indexTenths: p.indexTenths }));
 
 describe("the playing handicaps, worked from the Rules by hand", () => {
@@ -214,7 +222,7 @@ describe("the spec is wired to judge, to be watched, and to run everywhere", () 
   });
 
   it("runs on WebKit (desktop and iPhone) in its own step, and keeps its trace and video red or green", () => {
-    const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+    const ci = strip(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
     const door = ci.slice(ci.indexOf("\n  e2e-webkit-door:"), ci.indexOf("\n  verify:"));
     expect(door).toContain(`npx playwright test --project=desktop --project=phone ${SPEC}`);
     expect(door).toMatch(/name: standard-setup-proof-webkit\s+path: test-results\/standard-setup-under-ten-\*/);

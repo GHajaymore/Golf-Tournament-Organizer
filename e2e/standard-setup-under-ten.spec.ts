@@ -240,12 +240,19 @@ async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
   await w.settle();
 }
 
-/** A section a phone folds, opened only if it is folded: a press she has to make there, counted. */
-async function unfold(w: Hands, section: Locator, what: string) {
+/**
+ * A section a phone folds, opened only when the control she needs inside it is out of sight: a press she has to make
+ * there, counted by the walk (so `openFold`, which presses uncounted, is not used). Decided by what she SEES, never by
+ * reading the fold's state: a SectionFold is server-drawn open and folds once hydrated (`data-fold-ready`), so that is
+ * waited for first.
+ */
+async function unfold(w: Hands, section: Locator, what: string, needed: Locator) {
   const line = section.locator(":scope > button").first();
-  if ((await line.count()) === 0 || (await line.getAttribute("aria-expanded")) === null) return;
+  if ((await line.count()) === 0) return;
   await expect(line).toHaveAttribute("data-fold-ready", "true", { timeout: 15_000 }).catch(() => undefined);
-  if ((await line.getAttribute("aria-expanded")) === "false") await w.press(line, `“${what}”, folded on this screen`);
+  if (await needed.isVisible().catch(() => false)) return;
+  await w.press(line, `“${what}”, folded on this screen`);
+  await expect(needed, `“${what}” did not open`).toBeVisible({ timeout: 15_000 });
 }
 
 /** On Entries, the club's eight members from its roster: "Select all", then "Add 8 members". */
@@ -350,8 +357,8 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
     await fromTheMenu(w, page, "/event", "redesign");
     const screen = new EventScreen(page);
     await page.locator("[data-event-screen]").waitFor({ state: "visible", timeout: 30_000 });
-    await unfold(w, screen.section("where"), "Where");
     const tees = screen.teeSelect();
+    await unfold(w, screen.section("where"), "Where", tees);
     await expect(tees, "Event draws no tees beside the course").toBeEnabled({ timeout: 20_000 });
     await w.choose(tees, fx.teeLabel, "the tees the tournament is played from");
     await w.press(screen.save(), "“Save”");
@@ -380,8 +387,8 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
   await test.step("the tee sheet, drawn Random and published to players", async () => {
     await w.settle();
     const draw = page.locator('[data-section="draw"]');
-    await unfold(w, draw, "Draw");
     const publish = draw.getByRole("button", { name: /Save & publish/ });
+    await unfold(w, draw, "Draw", publish);
     await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
     await w.press(publish, "“Save & publish”");
     await w.press(visible(page.getByRole("button", { name: "Publish the tee sheet" })), "“Publish the tee sheet”");
@@ -496,7 +503,13 @@ async function evidence(testInfo: TestInfo, f: JourneyFigures, w: Hands, browser
 
 /* ------------------------------------------------------------------ the proof */
 
-async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser, baseURL: string, testInfo: TestInfo) {
+/**
+ * How Q8's pressed control is done, handed in by each test: the press, and the fresh load that looks again. Kept in the
+ * test's own block so the `@redesign` block shows its write press and its reload (`redesign-specs-press.test.ts`).
+ */
+type AfterPublish = { press: (l: Locator) => Promise<void>; lookAgain: () => Promise<unknown> };
+
+async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser, baseURL: string, testInfo: TestInfo, afterPublish: AfterPublish) {
   test.setTimeout(20 * 60_000);
   const tag = projectTag(testInfo.project.name);
   const mark = shell === "now" ? `zz-std10-${tag}` : `zz-std10r-${tag}`;
@@ -799,10 +812,37 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       const mover = field[0];
       if (!(await draw.getByLabel(`Move ${mover.name} to`, { exact: true }).isVisible().catch(() => false))) out.push(`CONTROL: the draw offers no move for ${mover.name}`);
 
+      // Nothing the locks hold changed while the locked screens were opened (read before the control below writes).
       const after = await prisma.event.findUniqueOrThrow({ where: { id }, select: { updatedAt: true, defaultTeeId: true, teePolicy: true, courseId: true, name: true } });
       const roundAfter = await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { format: true, scoringBasis: true, handicapAllowance: true, holes: true } });
       if (JSON.stringify(after) !== JSON.stringify(before)) out.push("the tournament's row changed under the lock");
       if (JSON.stringify(roundAfter) !== JSON.stringify(roundBefore)) out.push("Round 1's row changed under the lock");
+
+      // CONTROL, PRESSED: the second group goes first and Save changes; a fresh load shows the sheet moved, still whole and
+      // still published. The times stay with the slots, so the second group's players now tee off first.
+      const readSheet = async () => {
+        const s = await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { teeSheet: true, teeSheetPublished: true } });
+        return { raw: s.teeSheet ?? "", sheet: JSON.parse(s.teeSheet || "null") as StoredSheet | null, published: s.teeSheetPublished };
+      };
+      const was = await readSheet();
+      const second = was.sheet?.groups?.[1];
+      if (!second?.name) out.push("CONTROL: the published sheet has no second group to move");
+      else {
+        await afterPublish.press(draw.getByRole("button", { name: `Move ${second.name} earlier`, exact: true }));
+        await afterPublish.press(page.getByRole("button", { name: "Save changes", exact: true }));
+        const saved = await expect
+          .poll(async () => (await readSheet()).raw, { timeout: 20_000 })
+          .not.toBe(was.raw)
+          .then(() => true, () => false);
+        if (!saved) out.push("CONTROL: moving the second group earlier was not saved after publish");
+        await afterPublish.lookAgain();
+        await expect(page.getByLabel(`Move ${mover.name} to`, { exact: true }), "the tee sheet did not draw again").toBeVisible({ timeout: 30_000 });
+        const now = await readSheet();
+        if (saved && JSON.stringify(now.sheet?.groups?.[0]?.playerIds ?? []) !== JSON.stringify(second.playerIds ?? [])) out.push("CONTROL: after the move the first slot does not hold the second group's players");
+        if (JSON.stringify(now.sheet?.groups?.map((g) => g.time)) !== JSON.stringify(was.sheet?.groups?.map((g) => g.time))) out.push("CONTROL: the move changed the slots' times");
+        if (!now.published) out.push("CONTROL: the move unpublished the tee sheet");
+        out.push(...sheetProblems(now.sheet, field).map((p) => `CONTROL, after the move: ${p}`));
+      }
       return out;
     });
 
@@ -817,11 +857,19 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
 }
 
 test("secretary-standard-setup: an existing club's standard medal, from Home to the tee sheet published, on the screens as they are", async ({ page, browser, baseURL }, testInfo) => {
-  await proveTheStandardSetUp("now", page, browser, baseURL!, testInfo);
+  await proveTheStandardSetUp("now", page, browser, baseURL!, testInfo, {
+    press: (l) => l.click(),
+    lookAgain: () => page.reload(),
+  });
 });
 
 test.describe("@redesign", () => {
   test("secretary-standard-setup@redesign: an existing club's standard medal, from Home to the tee sheet published, through the redesign", async ({ page, browser, baseURL }, testInfo) => {
-    await proveTheStandardSetUp("redesign", page, browser, baseURL!, testInfo);
+    // After the count and the checks, Q8's control writes on the published sheet (the second group moved earlier, Save
+    // changes) and looks again on a fresh load.
+    await proveTheStandardSetUp("redesign", page, browser, baseURL!, testInfo, {
+      press: (l) => l.click(),
+      lookAgain: () => page.reload(),
+    });
   });
 });
