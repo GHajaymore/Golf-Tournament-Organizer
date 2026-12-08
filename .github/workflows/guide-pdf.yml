@@ -9,7 +9,8 @@ name: Rebuild the guide PDF
 # HOW TO ASK: "Run workflow" on the branch holding the guide you want printed. Never on a schedule.
 # WHAT COMES OUT: an artifact named `guide-pdf` holding the file. This workflow commits nothing and opens
 # no pull request; the main session downloads the artifact, puts it at the path above and commits it
-# through a normal PR (with the date stamped, per CLAUDE.md "Help and docs travel with the change").
+# through a normal PR. The date is stamped by the script itself: every page's footer carries the print
+# date, the short commit and the page number (CLAUDE.md "Help and docs travel with the change").
 # SECRETS: none. The database is this job's own Postgres service, destroyed with the runner, and
 # AUTH_SECRET is a throwaway the server and the script share.
 
@@ -61,6 +62,7 @@ jobs:
           database-host: postgres
 
       - name: Build
+        timeout-minutes: 15
         env:
           NEXT_DIST_DIR: .next-ci
           NEXT_NO_STANDALONE: "1"
@@ -68,7 +70,9 @@ jobs:
         run: npm run build
 
       - name: Print the guide
+        timeout-minutes: 8
         env:
+          GITHUB_SHA: ${{ github.sha }}
           NEXT_DIST_DIR: .next-ci
           AUTH_SECRET: ci-guide-pdf-secret
           GUIDE_BASE_URL: http://127.0.0.1:3102
@@ -77,7 +81,7 @@ jobs:
           SERVER_PID=$!
           READY=0
           for i in $(seq 1 60); do
-            if curl -sf -o /dev/null "$GUIDE_BASE_URL"; then READY=1; break; fi
+            if curl -sf --max-time 5 -o /dev/null "$GUIDE_BASE_URL"; then READY=1; break; fi
             if ! kill -0 "$SERVER_PID" 2>/dev/null; then
               cat "$RUNNER_TEMP/guide-server.log"
               echo "::error::the server exited before it began serving."; exit 1

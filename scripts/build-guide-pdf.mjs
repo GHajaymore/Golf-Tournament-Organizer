@@ -41,6 +41,17 @@ if (existsSync(".env")) {
   }
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** The day the PDF is printed, in words (UTC), e.g. "8 December 2026". */
+function printDate(now = new Date()) {
+  return `${now.getUTCDate()} ${MONTHS[now.getUTCMonth()]} ${now.getUTCFullYear()}`;
+}
+/** The commit the guide was printed from: the workflow passes GITHUB_SHA; a local run says "local". */
+function shortSha() {
+  const sha = process.env.GITHUB_SHA ?? "";
+  return /^[0-9a-f]{7,}$/i.test(sha) ? sha.slice(0, 7) : "local";
+}
+
 async function main() {
   const host = new URL(process.env.DATABASE_URL ?? "postgres://missing").hostname;
   if (host !== "localhost" && host !== "127.0.0.1") {
@@ -132,6 +143,14 @@ async function main() {
       path: OUT,
       format: "A4",
       printBackground: true,
+      // The guide carries its date (CLAUDE.md: "stamped with its date"). Worded by hand, not by the
+      // platform, so two Node versions print the same words.
+      displayHeaderFooter: true,
+      headerTemplate: "<span></span>",
+      footerTemplate:
+        `<div style="width:100%;font-size:8px;color:#555;padding:0 14mm;display:flex;justify-content:space-between;">` +
+        `<span>TourneyHQ organizer guide, printed ${printDate()}, commit ${shortSha()}</span>` +
+        `<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`,
       margin: { top: "16mm", bottom: "16mm", left: "14mm", right: "14mm" },
     });
     const parts = await page.locator("section[aria-labelledby]").count();
