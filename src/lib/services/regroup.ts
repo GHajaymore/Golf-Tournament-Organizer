@@ -1,6 +1,6 @@
 import { COURSE_REF, countbackCardsFor } from "./course-resolution";
 import { playedOnBy } from "./courses";
-import { roundTeeId, flightTeeByPlayer, cardParOf, TEE_CARD } from "./handicaps";
+import { roundTeeId, flightTeeByPlayer, teeRatingsOf, TEE_CARD } from "./handicaps";
 import "server-only";
 import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst } from "./round-cards";
@@ -259,10 +259,18 @@ export async function regenerateGroupsAndSchedule(eventId: string): Promise<void
     }),
   ]);
   const activeHoles = holesPlayed(allStages.filter((s) => isPlayingRound(s.type))[0]?.holes);
-  // The par is the CARD's (`cardParOf`), as every other builder of a rating reads it.
-  const teeRatings = new Map(
-    tees.map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, par: cardParOf(t) }]),
-  );
+  /**
+   * THE RATINGS SCORE ENTRY READS (`teeRatingsOf`), not the row's own figures (8 Dec 2026).
+   *
+   * This built `{ courseRating, slopeRating, par: cardParOf(t) }` from the raw row. After #1612 an
+   * eighteen off a NINE-hole set is that nine played twice (Rule 6.1: 35.8 / 118 / par 36 is 71.6 / 118
+   * / 72), and the raw row set the nine's 35.8 beside the card's doubled 72: a 20.6 was balanced into a
+   * flight off -15 while the card he was handed said 21. `teeRatingsOf` is the one builder: the
+   * eighteen's figures on one basis (`eighteenHoleRatingOf`), and the course and gender each set is for,
+   * so a stored set at another venue and the ladies' default resolve here as they do on the card.
+   * `a-tee-rating-has-one-reader.test.ts` refuses a second builder.
+   */
+  const teeRatings = teeRatingsOf(tees);
   // The flight a player is being moved BETWEEN decides their tees under the
   // `flight` policy, so the balance this screen shows has to use them.
   const flightTee = await flightTeeByPlayer(eventId);
