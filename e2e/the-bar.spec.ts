@@ -9,9 +9,12 @@ import {
   animationsUnderReducedMotion,
   axeSeriousFaults,
   axeVerdict,
+  firstScreenLimit,
+  firstScreenVerdict,
   knownAxeRules,
   layoutShift,
   noPageScrollX,
+  noPrimaryAllowance,
   notYet,
   offlineStatusVerdict,
   primariesInFirstScreen,
@@ -77,8 +80,16 @@ test.describe("the redesign's first screens", () => {
         // Measured everywhere; asserted where the owning slice has emptied its line.
         const primaries = await primariesInFirstScreen(page);
         console.log(`[bar] primaries ${where}: ${primaries.count} in the first screen, ends at ${primaries.bottoms.map(Math.round).join(", ") || "-"}`);
-        const primaryFault = primariesVerdict(primaries, where, "waiting-or-complete");
+        const primaryFault = primariesVerdict(primaries, where, noPrimaryAllowance(path));
         if (primaryFault && !notYet("primaries", path)) faults.push(primaryFault);
+
+        // E4 is the bar's figure for 393x851 only, and only where the bar names a limit for the screen.
+        const limit = firstScreenLimit(path);
+        const size = page.viewportSize();
+        if (limit !== null && size?.width === 393 && size.height === 851) {
+          const placed = firstScreenVerdict(primaries, limit, where);
+          if (placed && !notYet("first-screen", path)) faults.push(placed);
+        }
 
         // The shift is read on the first load only (the page is then at its first paint, not a repeat visit).
         if (ground === GROUNDS[0]) {

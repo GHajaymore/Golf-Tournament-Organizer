@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   FIRST_RESPONSE_MS,
+  FIRST_RESPONSE_OWED,
+  BAR_SCREENS,
+  firstScreenLimit,
+  noPrimaryAllowance,
   axeVerdict,
   knownAxeRules,
   NOT_YET,
@@ -108,6 +112,46 @@ describe("the list of what main does not meet yet", () => {
   it("finds an entry by check and screen, and says nothing for one that is not listed", () => {
     expect(notYet("primaries", "/dashboard")?.slice).toBe("C1");
     expect(notYet("primaries", "/no/such/screen")).toBeUndefined();
+  });
+});
+
+/** The kinds of NOT_YET line that the spec never asks about: a line of one of these guards nothing. */
+export function kindsNobodyReads(specSource: string, kinds: readonly string[]): string[] {
+  return kinds.filter((k) => !specSource.includes(`notYet("${k}"`));
+}
+
+describe("a NOT_YET line is read by a spec", () => {
+  const spec = readSource("e2e/the-bar.spec.ts");
+  it("every kind of line on the list is asked about by the-bar.spec.ts, so deleting a line starts an assertion", () => {
+    const kinds = [...new Set(NOT_YET.map((n) => n.check))];
+    expect(kinds.length, "CONTROL: the list names no kind").toBeGreaterThan(0);
+    expect(kindsNobodyReads(spec, kinds), "a line whose kind no spec reads guards nothing: wire it or remove it").toEqual([]);
+  });
+  it("CONTROL: a kind the spec does not read is found", () => {
+    expect(kindsNobodyReads(spec, ["primaries", "no-such-kind"])).toEqual(["no-such-kind"]);
+  });
+  it("every line sits on a screen the spec walks", () => {
+    for (const n of NOT_YET) expect(BAR_SCREENS, `${n.check} ${n.screen}`).toContain(n.screen);
+  });
+  it("F1 owed presses name a known slice and are not claimed as asserted", () => {
+    for (const o of FIRST_RESPONSE_OWED) expect(SLICES, o.press).toContain(o.slice);
+    expect(NOT_YET.some((n) => (n.check as string) === "first-response")).toBe(false);
+  });
+});
+
+describe("E3 and E4 per screen", () => {
+  it("E4 limits are the bar's: home 420, Winners & money 771; the board has none and score entry is S5b's own measure", () => {
+    expect(firstScreenLimit("/dashboard")).toBe(420);
+    expect(firstScreenLimit("/money")).toBe(771);
+    expect(firstScreenLimit("/leaderboard")).toBeNull();
+    expect(firstScreenLimit("/entry")).toBeNull();
+    expect(notYet("first-screen", "/entry")?.slice).toBe("S5b");
+    expect(notYet("first-screen", "/leaderboard")).toBeUndefined();
+    expect(notYet("first-screen", "/dashboard")?.slice).toBe("C1");
+  });
+  it("a screen allows no primary only if its slice says so: the default is never", () => {
+    for (const screen of BAR_SCREENS) expect(noPrimaryAllowance(screen), screen).toBe("never");
+    expect(noPrimaryAllowance("/no/such/screen")).toBe("never");
   });
 });
 

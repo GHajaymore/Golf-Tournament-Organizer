@@ -43,38 +43,67 @@ export const PRIMARIES_IN_A_ROOM = 1;
  * ever gets shorter and each entry has a person on the hook. A screen on this list is MEASURED and logged by
  * `the-bar.spec.ts` (the figure appears in the CI log as `[bar]`) but not failed.
  */
-export type NotYet = { check: "primaries" | "first-screen" | "layout-shift" | "first-response"; screen: string; slice: string; why: string };
+export type NotYet = { check: "primaries" | "first-screen" | "layout-shift"; screen: string; slice: string; why: string };
 
 export const SLICES = ["C1", "C2", "C3", "C4", "C5", "S4", "S5", "S5b", "NAV-2", "GP-5"] as const;
 
-/** The screens the bar's first-screen checks name, with the slice that owns each one's figures (section 7 of the bar). */
-const OWNED_SCREENS: readonly (readonly [screen: string, slice: string, name: string])[] = [
-  ["/dashboard", "C1", "the home"],
-  ["/entry", "C2", "score entry"],
-  ["/leaderboard", "C3", "the board"],
-  ["/money", "C4", "Winners & money"],
+/**
+ * The screens the bar's first-screen checks name, with the slice that owns each one's figures (section 7 of the bar).
+ *   firstScreenLimit  E4: the lowest a primary may end, at 393x851; null where the bar names none for this screen.
+ *   noPrimary         E3: what a room showing NO primary may mean. "never" unless the owning slice sets
+ *                     "waiting-or-complete" for a room that can truly be waiting or complete.
+ */
+type OwnedScreen = { screen: string; slice: string; name: string; firstScreenLimit: number | null; noPrimary: "never" | "waiting-or-complete" };
+const OWNED_SCREENS: readonly OwnedScreen[] = [
+  { screen: "/dashboard", slice: "C1", name: "the home", firstScreenLimit: 420, noPrimary: "never" },
+  // E4 on score entry is S5b's ("E4 card-first", bar section 7): the first hole box's TOP < 771, not a primary's bottom, so it has no limit here.
+  { screen: "/entry", slice: "C2", name: "score entry", firstScreenLimit: null, noPrimary: "never" },
+  // The bar names no E4 on the board.
+  { screen: "/leaderboard", slice: "C3", name: "the board", firstScreenLimit: null, noPrimary: "never" },
+  { screen: "/money", slice: "C4", name: "Winners & money", firstScreenLimit: 771, noPrimary: "never" },
 ];
 
-const NOT_YET_SCREEN_CHECKS: NotYet[] = OWNED_SCREENS.flatMap(([screen, slice, name]) => [
-  { check: "primaries" as const, screen, slice, why: `E3: ${name} has not been measured for exactly one filled primary; ${slice} sets the figure and deletes this line` },
-  { check: "first-screen" as const, screen, slice, why: `E4: ${name}'s primary position at 393x851 is ${slice}'s own figure; ${slice} deletes this line` },
-]);
+/** E4's limit for a screen (null: the bar names none here, or it is measured another way). */
+export function firstScreenLimit(screen: string): number | null {
+  return OWNED_SCREENS.find((o) => o.screen === screen)?.firstScreenLimit ?? null;
+}
+
+/** E3's allowance for a room showing no primary, per screen. */
+export function noPrimaryAllowance(screen: string): "never" | "waiting-or-complete" {
+  return OWNED_SCREENS.find((o) => o.screen === screen)?.noPrimary ?? "never";
+}
+
+const NOT_YET_SCREEN_CHECKS: NotYet[] = OWNED_SCREENS.flatMap(({ screen, slice, name, firstScreenLimit: limit }) => {
+  const lines: NotYet[] = [{ check: "primaries", screen, slice, why: `E3: ${name} has not been measured for exactly one filled primary; ${slice} sets the figure and deletes this line` }];
+  if (limit !== null) lines.push({ check: "first-screen", screen, slice, why: `E4: ${name}'s primary must end by y ${limit} at 393x851; ${slice} deletes this line` });
+  return lines;
+});
 
 export const NOT_YET: readonly NotYet[] = [
   ...NOT_YET_SCREEN_CHECKS,
+  // E4 on score entry: S5b's own measure (the first hole box's top), asserted by S5b's spec; the line stays until that spec exists.
+  { check: "first-screen", screen: "/entry", slice: "S5b", why: "E4: score entry's first hole box must start above y 771 at 393x851; S5b measures it in its own spec and deletes this line" },
   { check: "layout-shift", screen: "/dashboard", slice: "C1", why: "F7: the home's shift is unmeasured on main; C1 records it, then asserts <= 0.05" },
   { check: "layout-shift", screen: "/entry", slice: "C2", why: "F7: score entry's shift is unmeasured on main; C2 records it, then asserts <= 0.05" },
   { check: "layout-shift", screen: "/leaderboard", slice: "C3", why: "F7: the board's shift is unmeasured on main; C3 records it, then asserts <= 0.05" },
   { check: "layout-shift", screen: "/money", slice: "C4", why: "F7: Winners & money has no shift figure on main; C4 records it, then asserts <= 0.05" },
-  { check: "first-response", screen: "pad key", slice: "C2", why: "F1: the pad key (one press per score) does not exist yet; C2 measures it with firstResponseMs" },
-  { check: "first-response", screen: "Close Round", slice: "NAV-2", why: "F1: measured when NAV-2 lands the two-press close" },
-  { check: "first-response", screen: "Make results final", slice: "S5", why: "F1: measured when S5 lands the dialog" },
-  { check: "first-response", screen: "Award", slice: "C4", why: "F1: measured when C4 lands the moving primary" },
-  { check: "first-response", screen: "Publish", slice: "S4", why: "F1: measured when S4 lands the Publish dialog" },
+];
+
+/**
+ * F1 is NOT asserted here: the presses below do not exist on main, so no spec in this folder can press them. This
+ * is a register of who owes one, not a list the spec reads. Each owning slice calls `firstResponseMs` (with its
+ * pressed control's cell as `scope`) in its OWN spec and removes its line in the same PR.
+ */
+export const FIRST_RESPONSE_OWED: readonly { press: string; slice: string; why: string }[] = [
+  { press: "pad key", slice: "C2", why: "the pad key (one press per score) does not exist yet; C2 measures it with firstResponseMs" },
+  { press: "Close Round", slice: "NAV-2", why: "measured when NAV-2 lands the two-press close" },
+  { press: "Make results final", slice: "S5", why: "measured when S5 lands the dialog" },
+  { press: "Award", slice: "C4", why: "measured when C4 lands the moving primary" },
+  { press: "Publish", slice: "S4", why: "measured when S4 lands the Publish dialog" },
 ];
 
 /** The screens the first-screen checks walk on main, in the order the bar names them. */
-export const BAR_SCREENS: readonly string[] = OWNED_SCREENS.map(([screen]) => screen);
+export const BAR_SCREENS: readonly string[] = OWNED_SCREENS.map((o) => o.screen);
 
 /** Is this check on this screen waiting for its slice? */
 export function notYet(check: NotYet["check"], screen: string): NotYet | undefined {
