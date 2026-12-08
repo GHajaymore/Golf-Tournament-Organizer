@@ -3286,7 +3286,8 @@ describe("every field action asks the one field rule", () => {
     const put = actions("tee-sheet.ts").find((a) => a.name === "placeInTeeGroup");
     expect(put, "placeInTeeGroup should be swept").toBeDefined();
     const asks = put!.body.search(/await teeSheetVerdictFor\(session\.eventId, stageId, \{ kind: "place" \}\)/);
-    const writes = put!.body.search(/prisma\.stage\.updateMany\(/);
+    // On prisma or on the transaction that keeps the group games with the write (A2.5, Security Lead S3).
+    const writes = put!.body.search(/\b(?:prisma|tx)\.stage\.updateMany\(/);
     expect(asks, "placeInTeeGroup must ask the one field rule").toBeGreaterThan(-1);
     expect(writes, "the write comes after the rule is asked").toBeGreaterThan(asks);
   });

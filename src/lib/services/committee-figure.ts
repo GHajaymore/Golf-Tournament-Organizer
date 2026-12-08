@@ -41,7 +41,7 @@ export async function netSideGamesFor(eventIds: readonly string[], stageIds: rea
     prisma.skinsPot.findMany({ where: { ...where, net: true }, select: { stageId: true, eventId: true, entrants: { select: { playerId: true, confirmed: true } } } }),
     prisma.sideGame.findMany({
       where: { ...where, kind: "low-net" },
-      select: { stageId: true, eventId: true, entryMode: true, groupKey: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
+      select: { stageId: true, eventId: true, entryMode: true, groupKey: true, offeredTo: true, entrants:{ select: { playerId: true, confirmed: true, excluded: true } } },
     }),
   ]);
   if (pots.length === 0 && games.length === 0) return out;
@@ -62,7 +62,7 @@ export async function netSideGamesFor(eventIds: readonly string[], stageIds: rea
         .map((g) => ({
           net: true,
           mode: isPotEntryMode(g.entryMode) ? g.entryMode : ("opt-in" as const),
-          audience: potAudience(g.groupKey, sheetOf.get(stageId) ?? "", fieldOf(g.eventId)),
+          audience: potAudience(g.groupKey, sheetOf.get(stageId) ?? "", fieldOf(g.eventId), g.offeredTo),
           decisions: g.entrants,
         })),
     ];

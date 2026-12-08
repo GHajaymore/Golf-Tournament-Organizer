@@ -470,7 +470,7 @@ export async function requestSkinsEntry(
     where: { eventId, status: "confirmed" },
     select: { id: true },
   });
-  const audience = potAudience(key, stage.teeSheet ?? "", field.map((p) => p.id));
+  const audience = potAudience(key, stage.teeSheet ?? "", field.map((p) => p.id), []);
   if (!audience.includes(me.id)) {
     return { ok: false, error: "That game belongs to another group." };
   }

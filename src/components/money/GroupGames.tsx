@@ -18,7 +18,7 @@ import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { ContestsClient } from "@/components/ContestsClient";
 import { isHeadToHead } from "@/lib/stage-types";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
-import { potAudience } from "@/lib/domain/pot-audience";
+import { potAudience, potDoorAudience } from "@/lib/domain/pot-audience";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { potsOfGroup, roundPotKey, type SkinsScope } from "@/lib/domain/skins-pot";
 import { fieldGamesHome } from "@/lib/domain/money-parts";
@@ -309,13 +309,17 @@ export async function GroupGames({
   const namedBets = [...new Set(namedSideGames.map((g) => g.groupKey))].map((name) => {
     // A fourball's name narrows the bet to that fourball; any other name is
     // the whole field's to join — `potAudience`, as the settle-up reads it.
-    const audience = potAudience(name, week?.teeSheet ?? "", potFieldIds);
+    // Who may be ticked in: the group as drawn, plus the people a redraw kept on any of its games (A2.5).
+    const sheetNow = week?.teeSheet ?? "";
+    const named = namedSideGames.filter((g) => g.groupKey === name);
+    const door = new Set(named.flatMap((g) => potDoorAudience(name, sheetNow, potFieldIds, g.offeredTo)));
     return {
       name,
-      field: state.confirmed.filter((p) => audience.includes(p.id)).map((p) => ({ id: p.id, name: p.name, playing: true })),
-      games: namedSideGames
-        .filter((g) => g.groupKey === name)
+      field: state.confirmed.filter((p) => door.has(p.id)).map((p) => ({ id: p.id, name: p.name, playing: true })),
+      games: named
         .map((g) => {
+          // Each game's own audience: a game kept through a redraw is its kept people alone.
+          const audience = potAudience(name, sheetNow, potFieldIds, g.offeredTo);
           const m = potMembership(potModeOf(g.entryMode), audience, g.entrants, potStakeholderIds, namedPlayedOnceOver(g.stageId));
           return {
             id: g.id,
