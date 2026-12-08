@@ -84,7 +84,8 @@ const ALLOWANCES = [100, 95, 85];
 const halfUp = (num: number, den: number) => Math.floor((2 * num + den) / (2 * den));
 const numer = (s: NineSet, half10: number) => half10 * 10 * s.slope + 113 * (s.cr9 - s.par9);
 
-const tees: TeeWithCard[] = SETS.map((s, i) => ({
+/** The rows as the database gives them (`Tee.pars` a JSON string): what both builders take. */
+const rows = SETS.map((s, i) => ({
   id: s.id,
   courseId: "zz-nine-course",
   name: `zz-${s.id}`,
@@ -95,6 +96,7 @@ const tees: TeeWithCard[] = SETS.map((s, i) => ({
   pars: "",
   course: { pars: s.card ? JSON.stringify(s.card) : "" },
 }));
+const tees: TeeWithCard[] = rows;
 
 const players = SETS.flatMap((s) =>
   INDEXES.map((x) => ({
@@ -126,7 +128,7 @@ describe("matrix: a nine-hole round off eighteen-hole sets, nine-hole sets and n
       for (const p of players) {
         const n = numer(p.set, p.x.half10);
         const label = `${p.set.what}, index ${p.x.i10 / 10} (${p.x.type})`;
-        const rating = teeRatingFor(tees.find((t) => t.id === p.set.id)!, 9);
+        const rating = teeRatingFor(rows.find((t) => t.id === p.set.id)!, 9);
         const exact = courseHandicapExact(indexForHoles(p.handicap, p.handicapType, 9), rating);
         expect(wholeStrokes(exact), label).toBe(halfUp(n, 11300));
         expect(roundPlayingHandicap(exact, allowance, NO_PAR_STROKES), label).toBe(halfUp(allowance * n, 1130000));
@@ -142,9 +144,8 @@ describe("matrix: a nine-hole round off eighteen-hole sets, nine-hole sets and n
   });
 
   it("the fixture can tell the defect: a nine-hole set halved again would be strokes away from the Rule", () => {
-    // 20.6 off n36 by hand: 10.3 x 118/113 + (35.8 - 36) = 10.556 -> 11. Halved again (17.9 / 18):
-    // 10.756 -> 11 as well, so the cell leans on the plus 1.4 and the 16.95 too, and on n36t72 and the
-    // card sets, where halving again or doubling the par moves the figure by eighteen strokes.
+    // 20.6 off n36 by hand: 10.3 x 118/113 + (35.8 - 36) = 10.556 -> 11; halved again (17.9 / 18) it is
+    // 10.656 -> 11 too. So one row cannot tell, and the cell asks that some row of the fixture can.
     const halvedAgain = (s: NineSet, half10: number) => half10 * 10 * s.slope + 113 * (s.cr9 / 2 - s.par9 / 2);
     const nineSets = SETS.filter((s) => s.id.startsWith("n") && s.id !== "n36x2");
     const differs = nineSets.flatMap((s) => INDEXES.filter((x) => halfUp(numer(s, x.half10), 11300) !== halfUp(halvedAgain(s, x.half10), 11300)));
