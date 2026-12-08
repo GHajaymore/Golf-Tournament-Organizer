@@ -190,7 +190,7 @@ describe("FA3b (b): a SHORT stroke card in a CLOSED round holds no total and no 
     }
   });
 
-  it("a hole short is short: eleven holes of a closed NINE-hole round's card are judged on nine", () => {
+  it("a hole short is short: eight holes of a closed NINE-hole round's card are judged on nine", () => {
     // Nine-hole rounds (par 36), the first nine of the cards above, Hazel's side scoring holes 1-8 only:
     //   Ash bogeys 1-9: +9 a round, +18; Cherry bogeys 1-4: +4 a round, +8; Hazel pars 1-8: level for 8, no total.
     const nine = (pair: keyof typeof PAIRS, toPar: number, played: number): PairRoundRow =>
