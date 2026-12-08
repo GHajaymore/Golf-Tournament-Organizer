@@ -75,10 +75,39 @@ const TABLE: Array<{ upTo: number; lowest: number; adjustment: number }> = [
  * plus two, plus the strokes that player receives on it. The cap is the whole
  * reason one catastrophic hole does not wreck a handicap, and leaving it out
  * would make every record computed here worse than the player is.
+ *
+ * A PLUS HANDICAP GIVES STROKES BACK, AND THE CAP COMES DOWN WITH THEM (S9,
+ * 8 Dec 2026). Rule 3.1b: "Par of the hole + 2 strokes + any handicap stroke(s)
+ * that the player receives on that hole (or minus any handicap stroke(s) that a
+ * plus handicap player gives back on that hole)". So a plus 3 is held to 5 on a
+ * par 4 of stroke index 18, where a scratch player is held to 6.
+ * `holeStrokesReceived` already says -1 on such a hole; this used to floor it at
+ * nought, which let the best golfer in the club post a stroke worse than the
+ * Rule allows on every hole they give a shot back, and so suggested them a club
+ * handicap higher than their cards support.
  */
 export function netDoubleBogey(par: number, strokesReceived: number): number {
-  return par + 2 + Math.max(0, Math.round(strokesReceived));
+  return netPar(par, strokesReceived) + 2;
 }
+
+/**
+ * Par of a hole adjusted for the handicap strokes applied there (Definitions,
+ * "Net Par"): par plus the strokes received, or minus the strokes a plus
+ * handicap gives back. The one place both figures above take the strokes from,
+ * so the cap and the hole not played cannot disagree about a plus player again.
+ */
+function netPar(par: number, strokesReceived: number): number {
+  return par + Math.round(strokesReceived);
+}
+
+/**
+ * How a card is counted, in the committee's words, beside the suggested
+ * figure (`ClubHandicapPanel`). Said because it is a choice: the 2024 Rules
+ * count a hole not played at expected score, and TourneyHQ counts net par (see
+ * `adjustedGrossScore`).
+ */
+export const HOW_A_CARD_IS_COUNTED =
+  "Each hole counts at most net double bogey, and a hole not played counts net par.";
 
 export interface AdjustedRound {
   /** Adjusted Gross Score — the card with every hole capped at net double bogey. */
@@ -90,7 +119,8 @@ export interface AdjustedRound {
   /**
    * Holes (1-based) the COURSE card holds no par or no stroke index for
    * (P44-B1). Any at all and the round is not usable: net double bogey and net
-   * par are both par plus the strokes received there (Rule 3.1, 3.2), and with
+   * par are both par plus the strokes received there (Rule 3.1b; Definitions,
+   * Net Par), and with
    * either missing neither exists. `adjusted` is then not an Adjusted Gross
    * Score and must not be read.
    */
@@ -100,10 +130,19 @@ export interface AdjustedRound {
 /**
  * The card as handicapping reads it, rather than as it was played.
  *
- * A hole not played is not a zero and not an omission: the Rules score it as
- * net par, so a card with a hole missing still produces an honest differential
+ * A hole not played is not a zero and not an omission: TourneyHQ counts it at
+ * NET PAR (par plus the strokes received there, minus any a plus handicap gives
+ * back), so a card with a hole missing still produces an honest differential
  * rather than an absurdly good one. A card missing more than a few holes is
  * refused instead — at some point it stops being a round.
+ *
+ * Net par is the 2020 Rules' figure. The 2024 Rules of Handicapping (Rule 3.2b)
+ * count a hole not played at the player's EXPECTED SCORE, and allow net par
+ * only in certain circumstances and with the Authorized Association's approval
+ * (Interpretation 3.2b/2). Expected score is a later item: it needs the
+ * player's Handicap Index at the time and the expected-score table, and this
+ * is a club suggestion, not a posted score. The panel says "a hole not played
+ * counts net par" (`HOW_A_CARD_IS_COUNTED`) so the committee is told which.
  *
  * A hole the COURSE card holds nothing for is a different thing: there is no
  * par to cap it at and no index to place its strokes, so the round is refused
@@ -138,9 +177,11 @@ export function adjustedGrossScore(input: {
     const played = strokes[i];
 
     if (typeof played !== "number" || played <= 0) {
-      // Net par for a hole not played — Rule 3.2. Not a zero, which would
-      // hand the player the best round of their life for not finishing.
-      adjusted += par + Math.max(0, Math.round(received));
+      // A hole not played counts net par (see the docstring above for why net
+      // par and not the 2024 expected score). Not a zero, which would hand the
+      // player the best round of their life for not finishing. For a plus
+      // handicap on a hole they give a stroke back on, that is par - 1.
+      adjusted += netPar(par, received);
       missing += 1;
       continue;
     }

@@ -262,8 +262,8 @@ describe("tees and ratings", () => {
     const html = render(
       <TeeEditor courseId="c1" cardPars={null} canEdit
         tees={[
-          { id: "t1", name: "Blue", gender: "men", courseRating: 71.5, slopeRating: 125, par: 72, rated: true },
-          { id: "t2", name: "Red", gender: "women", courseRating: 0, slopeRating: 0, par: 72, rated: false },
+          { id: "t1", name: "Blue", gender: "men", courseRating: 71.5, slopeRating: 125, par: 72, pars: null, rated: true },
+          { id: "t2", name: "Red", gender: "women", courseRating: 0, slopeRating: 0, par: 72, pars: null, rated: false },
         ]} />,
     );
     expect(html).toContain("Blue");
@@ -304,7 +304,7 @@ describe("tees and ratings", () => {
   it("hides the controls from someone who can't edit", () => {
     const html = render(
       <TeeEditor courseId="c1" cardPars={null} canEdit={false}
-        tees={[{ id: "t1", name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: 72, rated: true }]} />,
+        tees={[{ id: "t1", name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: 72, pars: null, rated: true }]} />,
     );
     expect(html).not.toContain("Add tees");
   });
@@ -320,7 +320,7 @@ describe("tees and ratings", () => {
    * back for.
    */
   const set = (id: string, name: string, gender = "men", rated = true) => ({
-    id, name, gender, courseRating: rated ? 71.5 : 0, slopeRating: rated ? 125 : 0, par: 72, rated,
+    id, name, gender, courseRating: rated ? 71.5 : 0, slopeRating: rated ? 125 : 0, par: 72, pars: null, rated,
   });
 
   it("folds the table away but keeps the fact", () => {
@@ -1871,7 +1871,7 @@ describe("course library", () => {
     strokeIndex: Array.from({ length: 18 }, (_, i) => i + 1),
     inEvent: true, source: "manual", verified: true, verifiedBy: "", sourceUrl: "", hasCard: true,
     distanceUnit: "yards" as const,
-    tees: [{ id: "t1", courseId: "c1", name: "Blue", gender: "men", courseRating: 71.5, slopeRating: 125, par: 72, position: 0, rated: true }],
+    tees: [{ id: "t1", courseId: "c1", name: "Blue", gender: "men", courseRating: 71.5, slopeRating: 125, par: 72, pars: null, position: 0, rated: true }],
   };
 
   it("offers to paste a card when the library is empty", () => {

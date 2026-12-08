@@ -96,18 +96,7 @@ async function roundScreen(page: Page) {
 const WAITS = "Who pays whom shows here when the front, back and overall are all decided.";
 const A_PAYS_B = /\S+ Zed pays \S+ Zed \$\d/;
 
-/**
- * Budget for an 18-hole card. MEASURED: trace of run 47793145142 (small-phone, 320 px) showed this test at
- * about 30.1 s of steady work against the 30 s default, of which about 10.4 s was Playwright retrying taps the
- * top bar covered (now scrolled clear, above) and the rest about 0.86 s a tap (0.2 s waiting for the previous
- * save, the save itself) plus about 6 s of setup and 4 page loads. With the retries gone the expected work is
- * 30.1 - 10.4 = 19.7 s; 40 s is twice that, headroom for a slow runner and still under the 60 s cap. If repeat
- * traces confirm about 20 s with no intercepts, this can come down toward the 30 s default.
- */
-const EIGHTEEN_HOLES_MS = 40_000;
-
 test("overall closed early, back nine still played and lost: three bets, one handover", async ({ page }) => {
-  test.setTimeout(EIGHTEEN_HOLES_MS);
   await startNassau(page, "20");
   // Bea wins 1,2,3,6,10,11,12; Ann wins 13,14,15,16,18; 4,5,7,8,9,17 halved.
   const won: Record<number, string> = {};
@@ -132,7 +121,6 @@ test("overall closed early, back nine still played and lost: three bets, one han
 });
 
 test("a halved front nine moves no money; the back and the overall do", async ({ page }) => {
-  test.setTimeout(EIGHTEEN_HOLES_MS); // same 18 taps and 4 page loads, same measured basis as above
   await startNassau(page, "5");
   // Ann wins 2, 11, 15; Bea wins 5, 13; everything else halved.
   const won: Record<number, string> = { 2: ANN, 5: BEA, 11: ANN, 13: BEA, 15: ANN };

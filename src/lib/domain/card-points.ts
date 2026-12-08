@@ -1,5 +1,6 @@
 import { stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived, blankHolePoints } from "./stroke";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
+import { netDoubleBogey } from "./handicap-record";
 
 /** Which Stableford table a round is scored on, or none. */
 export type PointsTable = "standard" | "modified";
@@ -72,9 +73,16 @@ export function cardPoints(
  * once a player stands at net double bogey nothing worse can happen to him,
  * which is the position Rule 21.1b lets him pick up from. The same figure
  * scores -3 there (`modifiedStablefordForHole`), the worst result, never 0.
+ *
+ * The figure IS `netDoubleBogey`, never a copy of it (S9, 8 Dec 2026). The copy
+ * that stood here floored the strokes at nought, so a plus 3 picking up on a
+ * par 4 of stroke index 18 was recorded 6 where the Rule's net double bogey is
+ * 5 (Rule 3.1b: "minus any handicap stroke(s) that a plus handicap player gives
+ * back"). Every writer of a pick-up (the three cards) and every reader of one
+ * (`pickedUpHoles`: skins, the report) asks this one function, so they agree.
  */
 export function stablefordPickUp(par: number, strokesReceived: number): number {
-  return par + 2 + Math.max(0, Math.round(strokesReceived));
+  return netDoubleBogey(par, strokesReceived);
 }
 
 /**
