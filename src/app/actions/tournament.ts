@@ -6184,17 +6184,13 @@ export async function setEventStatus(
   const told = await tournamentStatusNow(eventId);
   if (!told) return { ok: false, error: "That tournament no longer exists." };
   const request = statusRequestOf(told.status, current.status, status);
+  if (request.kind === "refuse") return { ok: false, error: request.error };
   /**
    * GOING LIVE FROM SETTING UP IS NOT A STATUS MOVE HERE (F2, QA's C1). This door launched (`launchNow`) and no
    * screen meant it to: the Reopen dialog sends "live", so a stale tab's Reopen launched the draft the cookie had
-   * moved to. Refused before the machine's own launch refusal, so the words say where launching is done whether or
-   * not this draft could be launched.
+   * moved to. A launch the machine would allow is refused and pointed at Launch; one it would not is refused above,
+   * in the launch gate's own words, as the Launch press would say them.
    */
-  if (status === "live" && (request.kind === "launch" || told.status.step === "setting-up")) {
-    return { ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS };
-  }
-  if (request.kind === "refuse") return { ok: false, error: request.error };
-  // Never reached (a launch is asked only for "live", refused above); it narrows the type, and no path below may launch.
   if (request.kind === "launch") return { ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS };
   const s = status;
   /**

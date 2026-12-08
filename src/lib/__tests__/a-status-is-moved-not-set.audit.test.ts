@@ -93,12 +93,12 @@ afterAll(async () => {
 const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Launch tournament” on the dashboard to launch this tournament.";
 
 describe("going live from setting up is refused at the status door; Launch is the one door (F2)", () => {
-  it("refuses an empty tournament, pointing at Launch — and Launch itself gives the launch gate's own reason", async () => {
+  it("refuses an empty tournament at both doors, with the launch gate's own reason", async () => {
     const id = await tournament("empty", "draft");
-    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS });
-    const res = await launchTournament();
-    expect(res.ok).toBe(false);
-    expect(res.error ?? "").toMatch(/no rounds yet/i);
+    for (const res of [await setEventStatus(session.eventId, "live"), await launchTournament()]) {
+      expect(res.ok).toBe(false);
+      expect(res.error ?? "").toMatch(/no rounds yet/i);
+    }
     expect((await read(id))?.status).toBe("draft");
   });
 
@@ -125,10 +125,10 @@ describe("going live from setting up is refused at the status door; Launch is th
 });
 
 describe("the move is asked of the state machine, as the dashboard's button is (PR 4)", () => {
-  it("a knockout of ONE is refused at Launch in the button's words, and at the status door as not its move", async () => {
+  it("a knockout of ONE is refused at both doors, in the button's words — the old gate let it go live", async () => {
     const id = await tournament("knockout-of-one", "draft", true, 1);
     const words = "A knockout needs at least two players, and only one is entered. Add more on Entries, then launch.";
-    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: false, error: LAUNCH_HAS_ITS_OWN_PRESS });
+    expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: false, error: words });
     expect(await launchTournament()).toEqual({ ok: false, error: words });
     expect((await read(id))?.status).toBe("draft");
   });
