@@ -409,7 +409,7 @@ export function whatsNextLegacy(input: {
  * event's name, its phase and its one job; a job with a door has a button, and a job that waits (`quiet`) is a quiet line with none.
  * A complete event has no line at all, bar its share line inside the window (B32); a results-final event has its prizes to award.
  *
- * `door` is the event's own: `press` (Publish to players, Make results final) opens that dialog on the event's home
+ * `door` is the event's own: `press` (Launch tournament, Make results final) opens that dialog on the event's home
  * (`/dashboard?job=publish`), `go` opens the room that does the job. The refused job (a publish the machine refuses) offers its
  * way out instead of a press that would be refused.
  */

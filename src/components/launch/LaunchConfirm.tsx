@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
 import { launchTournament } from "@/app/actions/tournament";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { LAUNCH_DOES, VISIBILITY_IS_ELSEWHERE } from "@/lib/domain/lifecycle-state";
 import { warningText, launchRows, type LaunchCheck } from "@/lib/domain/launch-check";
 import { LAUNCH_LIST_HEADINGS, type LaunchLists } from "@/lib/domain/launch-lists";
@@ -232,7 +233,7 @@ export function LaunchConfirm({
               })
             }
           >
-            <Icon name="rocket-launch" /> Launch tournament
+            <Icon name="rocket-launch" /> {LAUNCH_WORDS.act}
           </button>
         </div>
       </div>

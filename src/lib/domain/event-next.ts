@@ -21,6 +21,7 @@ import { screenName } from "../nav";
 import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { GUEST_WORDS } from "./guest-entry";
+import { LAUNCH_WORDS } from "./launch-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
 import type { Family, Lock, LockScope, TournamentStatus, WayOut } from "./tournament-status";
 
@@ -28,7 +29,7 @@ import type { Family, Lock, LockScope, TournamentStatus, WayOut } from "./tourna
 
 /** The acts, in one place (S2's guard refuses these words typed anywhere else). */
 export const ACT_WORDS = {
-  publish: "Publish to players",
+  publish: LAUNCH_WORDS.act,
   final: "Make results final",
   award: "Award prizes",
   reopen: "Reopen results",
@@ -500,7 +501,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       return {
         ...base,
         key: "publish",
-        text: ok ? "Ready to publish to players" : (next?.disabledBecause ?? "Publishing is refused."),
+        text: ok ? LAUNCH_WORDS.ready : (next?.disabledBecause ?? LAUNCH_WORDS.refused),
         action: ACT_WORDS.publish,
         door: { kind: "press", act: "publish" },
         enabled: ok,
