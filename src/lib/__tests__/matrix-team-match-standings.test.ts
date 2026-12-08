@@ -548,7 +548,8 @@ describe("THE PROBE: a match still on the course (hole 7)", () => {
 });
 
 /**
- * A FORFEIT FINISHES THE PAIRING (Golf Pro ruling, 8 Dec 2026; Rule 3.2a(2): a conceded match is won by the opponent).
+ * A FORFEIT FINISHES THE PAIRING (Golf Pro ruling, 8 Dec 2026; Rule 3.2b(1): a match conceded before it is decided is
+ * won by the opponent).
  * Played +1 for both, a Win for the side that did not forfeit and a Loss for the one that did, in every system. Holes
  * counts only the holes on the card (a walkover is a W with 0 holes). Points, by hand:
  *   walkover (nothing played), B forfeits: match 1-0; holes 18-0 (every hole conceded, Rule 3.2b); holes-and-match
@@ -601,6 +602,62 @@ describe("a forfeit finishes the pairing, in every system (before the start and 
       expect(table(system, ["zz-a", "zz-b"], [pair("zz-a", "zz-b", "notStarted"), { ...forfeited("BBBHH", "B"), forfeitedBy: null }]), system).toEqual([
         ["zz-a", 0, 0, 0, 0, 0, 0, 1],
         ["zz-b", 0, 0, 0, 0, 0, 0, 1],
+      ]);
+    }
+  });
+});
+
+/**
+ * A FORFEIT STORED ON A PAIRING ALREADY DECIDED IS IGNORED (Golf Pro ruling 2, 8 Dec 2026). QA's case: A closed it 6&5
+ * at the 13th, B won the five holes played on (playedOn), and then A is recorded as forfeiting. A match is conceded only
+ * before it is decided (Rule 3.2b(1)); this one was decided at the 13th (Rule 3.2a(3)). The card stands, by hand:
+ *   match 1-0; holes 13 counted, A 6 + 7/2 = 9.5, B 3.5; holes-and-match 9.5 + 2 = 11.5, 3.5; nassau front A, back B
+ *   (3&2), overall A: 2-1. Played 1 each, A W, B L, holes A +6, B -6. (#1630 gave 0-1, 9.5-8.5, 9.5-10.5 and A a Loss.)
+ */
+describe("a forfeit on a decided card is ignored, in every system", () => {
+  const RULED: Record<LeaguePointsSystem, [number, number]> = {
+    match: [1, 0],
+    holes: [9.5, 3.5],
+    "holes-and-match": [11.5, 3.5],
+    nassau: [2, 1],
+  };
+  for (const system of SYSTEMS) {
+    it(`${system}: the winner on the card stays the winner, on the card's points`, () => {
+      const [pa, pb] = RULED[system];
+      expect(table(system, ["zz-a", "zz-b"], [{ ...pair("zz-a", "zz-b", "playedOn"), forfeitedBy: "A" }])).toEqual([
+        ["zz-a", 1, 1, 0, 0, 6, pa, 1],
+        ["zz-b", 1, 0, 0, 1, -6, pb, 2],
+      ]);
+    });
+  }
+});
+
+/**
+ * A NASSAU WALK-IN IS FINISHED WHEN THE ROUND IS CLOSED (Golf Pro ruling 2, 8 Dec 2026). closed65: front A (5&4),
+ * overall A (6&5), back nine four halved with five to play. Round closed: the undecided back nine is halved, A 2.5,
+ * B 0.5, Played 1, A W (the eighteen), holes +6. Round open: not finished, nothing moves. Under every other system the
+ * card is finished either way and closing changes nothing.
+ */
+describe("a Nassau walk-in: the round's close finishes it, the undecided nine halved", () => {
+  it("nassau, round closed: A 2.5, B 0.5, Played 1, A W", () => {
+    expect(table("nassau", ["zz-a", "zz-b"], [{ ...pair("zz-a", "zz-b", "closed65"), roundClosed: true }])).toEqual([
+      ["zz-a", 1, 1, 0, 0, 6, 2.5, 1],
+      ["zz-b", 1, 0, 0, 1, -6, 0.5, 2],
+    ]);
+  });
+
+  it("nassau, round open: Played 0, nothing moves", () => {
+    expect(table("nassau", ["zz-a", "zz-b"], [{ ...pair("zz-a", "zz-b", "closed65"), roundClosed: false }])).toEqual([
+      ["zz-a", 0, 0, 0, 0, 0, 0, 1],
+      ["zz-b", 0, 0, 0, 0, 0, 0, 1],
+    ]);
+  });
+
+  it("CONTROL: match play, closed or not, is the same 6&5", () => {
+    for (const roundClosed of [true, false]) {
+      expect(table("match", ["zz-a", "zz-b"], [{ ...pair("zz-a", "zz-b", "closed65"), roundClosed }])).toEqual([
+        ["zz-a", 1, 1, 0, 0, 6, 1, 1],
+        ["zz-b", 1, 0, 0, 1, -6, 0, 2],
       ]);
     }
   });

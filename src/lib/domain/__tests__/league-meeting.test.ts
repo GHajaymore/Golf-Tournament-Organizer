@@ -166,7 +166,7 @@ describe("a whole meeting of six four-balls", () => {
   ];
 
   it("adds the pairings up to the club teams", () => {
-    const rows = meetingPoints(six, "match");
+    const rows = meetingPoints(six, "match", false);
     const by = new Map(rows.map((r) => [r.teamId, r.points]));
     // Three wins and a half against two wins and a half.
     expect(by.get(SCHMIT)).toBe(3.5);
@@ -174,12 +174,12 @@ describe("a whole meeting of six four-balls", () => {
   });
 
   it("puts one point per pairing at stake under match play", () => {
-    const total = meetingPoints(six, "match").reduce((s, r) => s + r.points, 0);
+    const total = meetingPoints(six, "match", false).reduce((s, r) => s + r.points, 0);
     expect(total, "six four-balls, six points").toBe(6);
   });
 
   it("ranks the winner first", () => {
-    expect(meetingPoints(six, "match")[0].teamId).toBe(SCHMIT);
+    expect(meetingPoints(six, "match", false)[0].teamId).toBe(SCHMIT);
   });
 
   it("names the meeting from the pairs that played", () => {
@@ -194,7 +194,7 @@ describe("a whole meeting of six four-balls", () => {
      */
     const ordinary: PairingResult[] = [{ parentA: "", parentB: "", holes: card(5, 3, 10) }];
     expect(meetingsIn(ordinary), "not league play").toEqual([]);
-    expect(meetingPoints(ordinary, "match"), "and worth nothing to anybody").toEqual([]);
+    expect(meetingPoints(ordinary, "match", false), "and worth nothing to anybody").toEqual([]);
   });
 
   it("keeps two meetings on the same night apart", () => {
@@ -208,7 +208,7 @@ describe("a whole meeting of six four-balls", () => {
       { parentA: "team-kienle", parentB: "team-deuel", holes: card(9, 0, 9) },
     ];
     expect(meetingsIn(night)).toHaveLength(2);
-    const by = new Map(meetingPoints(night, "match").map((r) => [r.teamId, r.points]));
+    const by = new Map(meetingPoints(night, "match", false).map((r) => [r.teamId, r.points]));
     expect(by.get("team-kienle")).toBe(1);
     expect(by.get(SCHMIT), "untouched by the other meeting").toBe(3.5);
   });

@@ -15,13 +15,14 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * `countedHoles`, `matchIsOver`, `resolveMatch`, `pairingPoints`, and the two a
  * TABLE goes through (8 Dec 2026), `pairingFinished` (`matchIsOver`, or every
  * Nassau match decided) and `finishedPairingPoints` (`pairingPoints`, or a
- * forfeit's points, both cut at the closeout). Anything else
+ * forfeit's points, both cut at the closeout), and `forfeitThatCounts` (which asks
+ * only `matchIsOver` / `nassauIsDecided`, Golf Pro 8 Dec 2026). Anything else
  * (a loop, a filter, an index) reads the whole card, and is refused. The files
  * swept are those that handle league pairings, found by what they mention.
  */
 
 const ALLOWED =
-  /\b(?:countedHoles|matchIsOver|resolveMatch|pairingPoints|pairingFinished|finishedPairingPoints)\(\s*(?:p|pairing|pr)\.holes\b/g;
+  /\b(?:countedHoles|matchIsOver|resolveMatch|pairingPoints|pairingFinished|finishedPairingPoints|forfeitThatCounts)\(\s*(?:p|pairing|pr)\.holes\b/g;
 const RAW = /\b(?:p|pairing|pr)\.holes\b/g;
 
 /** The raw reads in some source: every `p.holes` that is not an argument of a rule function. */
@@ -47,7 +48,8 @@ describe("a league pairing's holes are read only through the closeout rule", () 
     expect(rawPairingHoleReads("countedHoles(p.holes)")).toEqual([]);
     expect(rawPairingHoleReads("const [a, b] = pairingPoints(p.holes, system, bonus);")).toEqual([]);
     expect(rawPairingHoleReads("matchIsOver(p.holes) && resolveMatch(p.holes)")).toEqual([]);
-    expect(rawPairingHoleReads("pairingFinished(p.holes, system, by) && finishedPairingPoints(p.holes, system, by)")).toEqual([]);
+    expect(rawPairingHoleReads("pairingFinished(p.holes, system, by, closed) && finishedPairingPoints(p.holes, system, by, closed)")).toEqual([]);
+    expect(rawPairingHoleReads("forfeitThatCounts(p.holes, system, by)")).toEqual([]);
     expect(rawPairingHoleReads("unrelatedHelper(p.holes)")).toEqual(["p.holes"]);
   });
 

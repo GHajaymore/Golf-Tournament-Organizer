@@ -183,7 +183,7 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
 
   it("'match': X takes 3 wins, Y 2 wins, one halved: X 3.5, Y 2.5, six points up in all", () => {
     // X: 3 + 0 + 0.5 = 3.5. Y: 0 + 2 + 0.5 = 2.5. 3.5 + 2.5 = 6, one point a pairing.
-    const m = meetingPoints([p(won), p(won), p(won), p(lost), p(lost), p(level)], "match");
+    const m = meetingPoints([p(won), p(won), p(won), p(lost), p(lost), p(level)], "match", false);
     expect(m).toEqual([
       { teamId: X, points: 3.5 },
       { teamId: Y, points: 2.5 },
@@ -192,14 +192,14 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
 
   it("a pairing whose sides are the other way round counts for the right club", () => {
     // Y's pair is on the A side and wins: Y 1, X 0.
-    expect(meetingPoints([p(won, Y, X)], "match")).toEqual([
+    expect(meetingPoints([p(won, Y, X)], "match", false)).toEqual([
       { teamId: Y, points: 1 },
       { teamId: X, points: 0 },
     ]);
   });
 
   it("level meetings list the clubs in id order, and a pairing with no parent adds to nobody", () => {
-    const m = meetingPoints([p(level), p(won, "", Y)], "match");
+    const m = meetingPoints([p(level), p(won, "", Y)], "match", false);
     // Pairing 2: A side has no parent so it is dropped, Y's side loses it: 0. Pairing 1: 0.5 each.
     expect(m).toEqual([
       { teamId: X, points: 0.5 },
@@ -216,7 +216,7 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
     for (const system of LEAGUE_POINTS_SYSTEMS) {
       const finished = system === "nassau" ? pairings.filter((q) => q !== closed108) : pairings;
       const total = finished.reduce((n, q) => n + pairingPoints(q.holes, system).reduce((a, b) => a + b, 0), 0);
-      const m = meetingPoints(pairings, system);
+      const m = meetingPoints(pairings, system, false);
       expect(m.reduce((n, r) => n + r.points, 0), system).toBe(total);
     }
   });

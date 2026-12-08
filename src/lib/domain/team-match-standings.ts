@@ -1,6 +1,7 @@
 import { resolveMatch } from "./match";
 import {
   finishedPairingPoints,
+  forfeitThatCounts,
   pairingFinished,
   type LeaguePointsSystem,
   type PairingSide,
@@ -51,6 +52,13 @@ export interface TeamMatchPairing {
    * forfeit finishes the pairing whatever the card says (`pairingFinished`).
    */
   forfeitedBy?: PairingSide | null;
+  /**
+   * Whether the organizer has closed the round (`Stage.closedAt`), which
+   * finishes a Nassau whose players walked in once the overall match was won.
+   * Absent is open. `teamMatchBoard` does not pass it yet: it is wired with
+   * `forfeitedBy` (the forfeit-wiring item, services/teams.ts).
+   */
+  roundClosed?: boolean;
 }
 
 export interface TeamMatchStanding {
@@ -108,18 +116,22 @@ export function teamMatchStandings(
     // so far, not a decided Nassau nine — so Points never stand beside
     // Played 0, and every column moves together at the finish.
     const forfeitedBy = p.forfeitedBy ?? null;
-    if (!pairingFinished(p.holes, system, forfeitedBy)) continue;
+    const roundClosed = p.roundClosed ?? false;
+    if (!pairingFinished(p.holes, system, forfeitedBy, roundClosed)) continue;
 
-    const [pa, pb] = finishedPairingPoints(p.holes, system, forfeitedBy, matchBonus);
+    const [pa, pb] = finishedPairingPoints(p.holes, system, forfeitedBy, roundClosed, matchBonus);
     a.points += pa;
     b.points += pb;
 
     a.played += 1;
     b.played += 1;
     const res = resolveMatch(p.holes);
-    // A forfeit is won by the side that did not forfeit, whatever the card
-    // says (Rule 3.2a(2)).
-    const winner = forfeitedBy ? (forfeitedBy === "A" ? "B" : "A") : res.winner;
+    // A forfeit that counts is won by the side that did not forfeit, whatever
+    // the card says (Rule 3.2b(1)); one stored on a pairing already decided is
+    // ignored and the card's result stands (`forfeitThatCounts`, the same
+    // answer the points use).
+    const forfeit = forfeitThatCounts(p.holes, system, forfeitedBy);
+    const winner = forfeit ? (forfeit === "A" ? "B" : "A") : res.winner;
     if (winner === "A") {
       a.wins += 1;
       b.losses += 1;
