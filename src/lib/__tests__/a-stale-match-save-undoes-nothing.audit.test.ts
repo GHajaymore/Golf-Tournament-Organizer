@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import type { HoleResult } from "@/lib/domain";
+import { matchIsOverAfter } from "@/lib/domain/match";
 
 /**
  * A SAVE BASED ON AN OLDER CARD DOES NOT UNDO A NEWER ONE (2026-11-09).
@@ -155,7 +156,10 @@ describe("one screen's own taps", () => {
     for (let i = 0; i < taps.length; i += 1) {
       const next = [...onScreen];
       next[i] = taps[i];
-      expect(await saveMatchHoles(ids.match, next, [onScreen]), `tap on hole ${i + 1}`).toEqual({ ok: true });
+      // As `ScoreEntryClient` says how each tap was pressed: on a card already over on screen (hole 9 here, after a
+      // 2&1 at hole 8) it is a correction pressed on purpose; a tap nobody pressed is never sent over one (QA gate 1575/1578).
+      const how = { pressedOnSettled: matchIsOverAfter(onScreen, roundHoles) };
+      expect(await saveMatchHoles(ids.match, next, [onScreen], how), `tap on hole ${i + 1}`).toEqual({ ok: true });
       onScreen = next;
     }
     expect((await stored()).holes).toEqual(taps);

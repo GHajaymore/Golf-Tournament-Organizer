@@ -366,6 +366,8 @@ export async function savePlayMatchHoles(
   const settled = keptMatchSaveRefusal(
     { status: effectiveScoreStatus(match, allowsAutoConfirm(settings)), forfeitedBy: match.forfeitedBy, holes: clubCard, holeCount: roundHoles },
     { pressedOnSettled: knowingly },
+    // A round code is always a player's: a press does not undo a dispute, a concession or a sign-off either.
+    "player",
   );
   if (settled) {
     // The card the club already holds — a retry of a save that landed and whose answer was lost — is taken
@@ -376,9 +378,10 @@ export async function savePlayMatchHoles(
     return { ok: false, error: settled };
   }
 
-  // Conditional, so a dispute or a concession landing between the read above and this write is not undone either.
+  // Conditional, so a dispute or a concession landing between the read above and this write is not undone either:
+  // a player writes only into a match that is open or merely finished, pressed or not.
   const landed = await prisma.match.updateMany({
-    where: { id: matchId, ...(knowingly ? {} : { scoreStatus: "pending", forfeitedBy: "" }) },
+    where: { id: matchId, scoreStatus: "pending", forfeitedBy: "" },
     data: {
       holes: JSON.stringify(clean),
       scoreStatus: "pending",

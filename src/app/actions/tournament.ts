@@ -96,7 +96,7 @@ import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRou
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
-import { keptMatchSaveRefusal, pressedOnSettled, KEPT_MATCH_SETTLED_REFUSAL, type KeptMatchSaveHow } from "@/lib/domain/kept-match-save";
+import { keptMatchSaveRefusal, pressedOnSettled, writerKind, KEPT_MATCH_SETTLED_REFUSAL, type KeptMatchSaveHow } from "@/lib/domain/kept-match-save";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
@@ -3599,23 +3599,32 @@ export async function saveMatchHoles(
     const verdict = unanchoredMatchSave(owner.scoreStatus, stored, sent);
     if (verdict === "refuse") throw new Error(SIGNED_OFF_MATCH_REFUSAL);
     if (verdict === "same") return { ok: true };
-    /**
-     * NOR, SENT BY ITSELF, ANYTHING THE CLUB HAS SETTLED (QA gate on #1554, 8 Dec 2026, TOP). The tap card resends
-     * a kept card with nobody pressing anything; over a dispute, a concession, a result signed off by the clock or a
-     * card already decided, the write below put it back to pending, wiped the signatures and cleared the concession.
-     * Refused unless the person pressed it on a card already settled when it was drawn (`keptMatchSaveRefusal`).
-     */
-    const settled = keptMatchSaveRefusal(
-      { status: effectiveScoreStatus(owner, allowsAutoConfirm(settings)), forfeitedBy: owner.forfeitedBy, holes: storedHoles, holeCount: roundHoles },
-      { pressedOnSettled: knowingly },
-    );
-    if (settled) {
-      // The card the club already holds — a retry of a save that landed and whose answer was lost, the closing hole
-      // among them — is taken without a write: nothing changes, and nothing goes back through approval.
-      if (sent === stored) return { ok: true };
-      throw new Error(settled);
-    }
   }
+  /**
+   * NOR, SENT BY ITSELF, ANYTHING THE CLUB HAS SETTLED (QA gates on #1554 and 1575/1578, 8 Dec 2026, TOP). A tap card
+   * resends a kept card with nobody pressing anything — the player's (`MatchKeeper`, no starting card) and the staff
+   * card's retry (`ScoreEntryClient`, with one). Over a dispute, a concession, a result signed off by the clock or a
+   * card already decided, the write below put it back to pending, wiped the signatures and cleared the concession.
+   * Refused unless pressed on a settled card — and a player's press is refused over a dispute, a concession or a
+   * sign-off whatever it says (`keptMatchSaveRefusal`). Asked on both paths: a starting card is no pass.
+   */
+  const writer = writerKind(session.role);
+  const settled = keptMatchSaveRefusal(
+    { status: effectiveScoreStatus(owner, allowsAutoConfirm(settings)), forfeitedBy: owner.forfeitedBy, holes: storedHoles, holeCount: roundHoles },
+    { pressedOnSettled: knowingly },
+    writer,
+  );
+  if (settled) {
+    // The card the club already holds — a retry of a save that landed and whose answer was lost, the closing hole
+    // among them — is taken without a write: nothing changes, and nothing goes back through approval.
+    if (sent === stored) return { ok: true };
+    // The staff card reads a refusal it is RETURNED; the tap card's door turns a throw into one.
+    if (startedFrom !== undefined) return { ok: false, error: settled };
+    throw new Error(settled);
+  }
+  // Written only over what was judged: open (or, for a player, merely finished) — unless staff pressed it on a
+  // settled card, which writes as it always did.
+  const guarded = !(knowingly && writer === "staff");
   const complete = matchIsOver(clean);
   // Where the organizer wants finished cards only, a player can't dribble
   // holes onto the leaderboard as they play. Staff are never restricted this
@@ -3629,16 +3638,13 @@ export async function saveMatchHoles(
     // A conditional save writes over the card it compared, or over nothing:
     // a change landing between that read and this write is not overwritten.
     // One that names no starting card is not written over a sign-off that
-    // landed after its read — nor, unless pressed on a settled card, over a
+    // landed after its read — and, `guarded`, neither path is written over a
     // dispute or a concession that did (the match was open at the read).
     where: {
       id: matchId,
       eventId,
-      ...(startedFrom !== undefined
-        ? { holes: owner.holes }
-        : knowingly
-          ? { scoreStatus: { not: "confirmed" } }
-          : { scoreStatus: "pending", forfeitedBy: "" }),
+      ...(startedFrom !== undefined ? { holes: owner.holes } : guarded ? {} : { scoreStatus: { not: "confirmed" } }),
+      ...(guarded ? { scoreStatus: "pending", forfeitedBy: "" } : {}),
     },
     data: {
       holes: JSON.stringify(clean),
@@ -3660,7 +3666,7 @@ export async function saveMatchHoles(
     },
   });
   if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
-  if (written.count === 0) throw new Error(knowingly ? SIGNED_OFF_MATCH_REFUSAL : KEPT_MATCH_SETTLED_REFUSAL);
+  if (written.count === 0) throw new Error(guarded ? KEPT_MATCH_SETTLED_REFUSAL : SIGNED_OFF_MATCH_REFUSAL);
   await refresh();
   return { ok: true };
 }

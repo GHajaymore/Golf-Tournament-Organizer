@@ -25,7 +25,11 @@ import type { HoleResult } from "@/lib/domain";
  *   - the card the club already holds, sent again (a lost answer), is taken without a write;
  *   - a tap PRESSED on a settled card (`{ pressedOnSettled: true }`) still lands: a finished match is corrected on
  *     purpose before it is signed off — the flag lets through only what a press always could;
- *   - anything but a strict `true` from the client reads as not pressed.
+ *   - but a PLAYER's press over a concession, a dispute or a sign-off by the clock is refused: the committee resolves
+ *     those, not a phone (QA gate 1575/1578);
+ *   - anything but a strict `true` from the client reads as not pressed;
+ *   - the STAFF card's retry (`saveMatchHoles` with a starting card) is held over a dispute and a concession too,
+ *     while the committee's own press on the disputed card still resolves it (QA gate 1575/1578).
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-tap-card-resends-nothing-over-a-settled-match.audit.test.ts
  */
@@ -53,7 +57,7 @@ vi.mock("@/lib/play-auth", () => ({
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { savePlayMatchHoles } from "@/app/actions/play";
-import { keepMyMatchHoles, forfeitMatch, confirmMatches, disputeMatch } from "@/app/actions/tournament";
+import { keepMyMatchHoles, saveMatchHoles, forfeitMatch, confirmMatches, disputeMatch } from "@/app/actions/tournament";
 import { effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
 import { allowsAutoConfirm } from "@/lib/tournament-settings";
 import { KEPT_MATCH_SETTLED_REFUSAL } from "@/lib/domain/kept-match-save";
@@ -268,6 +272,40 @@ for (const door of doors) {
       expect(await holesNow()).toEqual(changed);
     });
 
+    it("a PLAYER's tap pressed on the settled card does not undo a concession, a dispute or a sign-off by the clock (QA gate 1575/1578)", async () => {
+      const pressed = { pressedOnSettled: true };
+      // Conceded by the committee.
+      expect(await door.send(card("A"))).toBeNull();
+      await signIn("org");
+      expect(await forfeitMatch(matchId, p.bram)).toEqual({ ok: true });
+      let before = await snapshot();
+      expect(await door.send(card("A", "A"), pressed), "a player's press undid a concession").toBe(KEPT_MATCH_SETTLED_REFUSAL);
+      expect(await snapshot()).toEqual(before);
+      await signIn("org");
+      expect(await forfeitMatch(matchId, "")).toEqual({ ok: true });
+
+      // Disputed by the opponent.
+      await signIn("bram");
+      expect(await disputeMatch(matchId)).toEqual({ ok: true });
+      before = await snapshot();
+      expect(before.scoreStatus, "CONTROL: the dispute was recorded").toBe("disputed");
+      expect(await door.send(card("A", "B"), pressed), "a player's press undid a dispute").toBe(KEPT_MATCH_SETTLED_REFUSAL);
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it("a PLAYER's tap pressed on a card signed off by the clock is refused too", async () => {
+      await prisma.event.update({ where: { id: eventId }, data: { scoreApproval: "players" } });
+      expect(await door.send(closedOut())).toBeNull();
+      const scoredAt = (await prisma.match.findUniqueOrThrow({ where: { id: matchId } })).scoredAt;
+      await prisma.match.update({ where: { id: matchId }, data: { scoredAt: new Date(scoredAt!.getTime() - 25 * 60 * 60 * 1000) } });
+      expect(await effectiveNow(), "CONTROL: the row reads as signed off by the clock").toBe("auto-confirmed");
+      const before = await snapshot();
+      const changed = closedOut();
+      changed[1] = "B";
+      expect(await door.send(changed, { pressedOnSettled: true }), "a player's press undid an auto-confirmed result").toBe(KEPT_MATCH_SETTLED_REFUSAL);
+      expect(await snapshot()).toEqual(before);
+    });
+
     it("anything but a strict true from the client reads as not pressed on a settled card", async () => {
       expect(await door.send(card("A"))).toBeNull();
       await signIn("org");
@@ -280,3 +318,72 @@ for (const door of doors) {
     });
   });
 }
+
+/**
+ * THE STAFF CARD'S RETRY (QA gate 1575/1578, 8 Dec 2026, TOP finding 1). Score entry (`ScoreEntryClient`) sends a
+ * starting card with every save, and its queue sends again after no signal. A dispute or a concession leaves the
+ * holes as they were, so the starting card still matches and the retry used to write: the dispute or the concession
+ * gone, back to pending. Pressed as the committee presses it — signed in as the organizer, through `saveMatchHoles`
+ * with the card it started from.
+ */
+describe("the staff card (saveMatchHoles with a starting card)", () => {
+  const staffSave = async (holes: HoleResult[], from: HoleResult[], how?: How) => {
+    await signIn("org");
+    return refusalOf(await saveMatchHoles(matchId, holes, [from], how as never));
+  };
+
+  it("CONTROL: into a match still being played, the retry lands", async () => {
+    expect(await staffSave(card("A"), card(), { pressedOnSettled: false })).toBeNull();
+    expect(await staffSave(card("A", "B"), card("A"), { pressedOnSettled: false })).toBeNull();
+    expect(await holesNow()).toEqual(card("A", "B"));
+  });
+
+  it("DISPUTED: a retry nobody pressed is refused in words and the dispute stays", async () => {
+    expect(await staffSave(card("A", "B"), card(), { pressedOnSettled: false })).toBeNull();
+    await signIn("bram");
+    expect(await disputeMatch(matchId)).toEqual({ ok: true });
+    const before = await snapshot();
+    expect(before.scoreStatus, "CONTROL: the dispute was recorded").toBe("disputed");
+
+    expect(await staffSave(card("A", "B", "A"), card("A", "B"), { pressedOnSettled: false }), "the staff card's retry was written over a dispute").toBe(
+      KEPT_MATCH_SETTLED_REFUSAL,
+    );
+    expect(await staffSave(card("A", "B", "A"), card("A", "B")), "a staff save with no word of a press").toBe(KEPT_MATCH_SETTLED_REFUSAL);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("CONCEDED: a retry nobody pressed is refused in words and the concession stands", async () => {
+    expect(await staffSave(card("A"), card(), { pressedOnSettled: false })).toBeNull();
+    expect(await forfeitMatch(matchId, p.bram)).toEqual({ ok: true });
+    const before = await snapshot();
+    expect(before.forfeitedBy, "CONTROL: the concession was recorded").toBe(p.bram);
+
+    expect(await staffSave(card("A", "A"), card("A"), { pressedOnSettled: false }), "the staff card's retry was written over a concession").toBe(
+      KEPT_MATCH_SETTLED_REFUSAL,
+    );
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("the committee PRESSING on the disputed card resolves it: it lands, back through approval", async () => {
+    expect(await staffSave(card("A", "B"), card(), { pressedOnSettled: false })).toBeNull();
+    await signIn("bram");
+    expect(await disputeMatch(matchId)).toEqual({ ok: true });
+
+    expect(await staffSave(card("A", "A"), card("A", "B"), { pressedOnSettled: true })).toBeNull();
+    const after = await snapshot();
+    expect(JSON.parse(after.holes)).toEqual(card("A", "A"));
+    expect(after.scoreStatus).toBe("pending");
+  });
+
+  it("a PLAYER saving through the same door with a starting card cannot press over a dispute", async () => {
+    expect(await staffSave(card("A", "B"), card(), { pressedOnSettled: false })).toBeNull();
+    await signIn("bram");
+    expect(await disputeMatch(matchId)).toEqual({ ok: true });
+    const before = await snapshot();
+
+    await signIn("ailsa");
+    const said = refusalOf(await saveMatchHoles(matchId, card("A", "A"), [card("A", "B")], { pressedOnSettled: true }));
+    expect(said, "a player's anchored press undid a dispute").toBe(KEPT_MATCH_SETTLED_REFUSAL);
+    expect(await snapshot()).toEqual(before);
+  });
+});

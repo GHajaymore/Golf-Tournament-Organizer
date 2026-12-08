@@ -142,6 +142,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Result signed off? Ask your {organizer} to reopen it to change it.",
       "Finished, conceded, disputed or signed off at the club? Your phone sends nothing by itself.",
       "The card says so. Show it to the committee.",
+      "Disputed or conceded? Only the committee changes it now.",
       "Changed elsewhere? Only the holes you tapped are sent. A hole the club changed too stays theirs. The card says which.",
       "The board shows your match as you play.",
       "With a round code? Tap [[Leaderboard]] at the top.",
