@@ -18,6 +18,7 @@ import { FinalReport } from "@/components/FinalReport";
 import { reportCard } from "@/lib/domain/report-card";
 import { SIGNINS_KEY } from "@/lib/services/signins-switch";
 import { HELD_FRONT_DOOR } from "@/lib/sign-in-gate";
+import { STAKE_HOLDER_NAME } from "@/lib/domain/held-stakes";
 // A plain .mjs fixture, shared with the browser spec so the two walk the same tournaments.
 import { seedRich, teardownRich, NAMES } from "../../../e2e/report-rich-fixture.mjs";
 
@@ -211,10 +212,15 @@ describe("money is reported only once the amount cannot change — at the sink",
     expect(r.onTheCourse[0]).toEqual({ what: "Twos", who: `${NAMES[0]} (2), ${NAMES[1]} and ${NAMES[3]}`, detail: "4 twos, $5.00 each" });
     expect(r.onTheCourse.map((c) => c.what)).toEqual(["Twos", "Nearest the pin, hole 3", "Longest drive, hole 9"]);
     expect(r.settleUp?.lines.length).toBeGreaterThan(0);
-    expect(r.standing?.length).toBe(10);
+    const cents = (s: string) => Math.round(Number(s.replace(/[^\d.]/g, "")) * 100) * (s.startsWith("−") ? -1 : 1);
+    // Ten players and the stakes' holder (money finding A1): every stake in this club's pots was ticked in, so the
+    // organizer holds it and is a party to the list, as on the settle-up's lines. Worked from the fixture, not the
+    // code: ten players x ($5 skins + $2 twos + $1 nearest the pin + $1 longest drive) = $90 held, all of it paid out.
+    expect(r.standing?.length).toBe(11);
+    const holder = r.standing!.filter((s) => s.name === STAKE_HOLDER_NAME);
+    expect(holder.map((s) => cents(s.net)), "the holder pays out every stake it holds").toEqual([-9_000]);
     expect(r.moneyPending).toBe("");
     // The standing and the payments are one set of balances: what is paid in is paid out.
-    const cents = (s: string) => Math.round(Number(s.replace(/[^\d.]/g, "")) * 100) * (s.startsWith("−") ? -1 : 1);
     expect(r.standing!.reduce((t, s) => t + (s.net === "square" ? 0 : cents(s.net)), 0)).toBe(0);
   });
 

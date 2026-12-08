@@ -29,13 +29,16 @@ import { watchPageErrors } from "./page-errors";
  *   two more are ticked in                 → three in, a pot of 30
  *   I am named, the round still open       → "Leading", no amount, my number has not
  *                                             moved (R13: final only, never live)
- *   the round is closed and I am named     → I am 20 better off: the pot less my own stake
+ *   the round is closed and I am named     → I am owed 30 more: the whole pot. My result is
+ *                                             the pot less my stake (+20), and the 10 I handed
+ *                                             in is a payment already made (money finding A1),
+ *                                             so what is LEFT is the holder paying me the 30
  *                                             (the figures below are read from the close)
- *   a second winner is ticked — a tie      → the pot splits: I am 5 better off
- *   the tie is taken back                  → 20 again
+ *   a second winner is ticked — a tie      → the pot splits: half of 30 is 15 owed to me
+ *   the tie is taken back                  → 30 again
  *   the bet is opened to the whole field   → both screens count the same people,
  *                                             the pot is that many stakes, and I am
- *                                             better off by the pot less my own
+ *                                             owed the whole pot
  *   one of them is taken out               → one fewer on both screens, one stake less
  *   the bet is removed                     → asked first; then my number is EXACTLY
  *                                             what it was at the close, and with the
@@ -219,7 +222,8 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     b = await bet();
     mine = await line();
     await expect(mine, "the player's screen does not name the winner once the round is closed").toContainText(`won by ${me.name}`);
-    expect(await standing(phone), "winning a pot of 30 I put 10 into did not leave me 20 better off").toBe(atClose + 2 * STAKE);
+    // A1: the 10 I put in is already in the holder's hands, so winning the 30 leaves me owed all 30 (result +20, held +10).
+    expect(await standing(phone), "winning a pot of 30 whose 10 I had handed in did not leave me owed 30 more").toBe(atClose + 3 * STAKE);
 
     // ── a tie splits the pot ────────────────────────────────────────────────
     await part(b, /^Winner/).locator('button[aria-pressed="false"]').first().click();
@@ -227,12 +231,12 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     b = await bet();
     await expect(b).toContainText("Winners — tie, pot splits");
     await expect(b).toContainText("$30.00 split 2 ways.");
-    expect(await standing(phone), "half a pot of 30, less my 10, is not 5").toBe(atClose + STAKE / 2);
+    expect(await standing(phone), "half a pot of 30 (my 10 already handed in) is not 15 owed to me").toBe(atClose + (3 * STAKE) / 2);
     const other = (await winners()).find((id) => id !== meId)!;
     const otherName = (await prisma.player.findUniqueOrThrow({ where: { id: other }, select: { name: true } })).name;
     await part(b, /^Winner/).getByRole("button", { name: otherName, exact: true }).click();
     await expect.poll(winners, { timeout: 20_000, message: "the tie was not taken back" }).toEqual([meId]);
-    expect(await standing(phone)).toBe(atClose + 2 * STAKE);
+    expect(await standing(phone)).toBe(atClose + 3 * STAKE);
 
     // ── opened to the whole field ───────────────────────────────────────────
     b = await bet();
@@ -247,7 +251,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(b, "the organizer's pot is not one stake for each person in it").toContainText(`$${everyone * 10}.00 pot`);
     mine = await line();
     await expect(mine, "the player's screen and the organizer's do not count the same people in the pot").toContainText(`$${everyone * 10}.00 pot · ${everyone} in`);
-    expect(await standing(phone), "I am not better off by the whole pot less my own stake").toBe(atClose + (everyone - 1) * STAKE);
+    expect(await standing(phone), "I am not owed the whole pot (my stake already handed in)").toBe(atClose + everyone * STAKE);
 
     // ── one of them taken out ───────────────────────────────────────────────
     const out = part(b, /^In the pot/).locator('button[aria-pressed="true"]').filter({ hasNotText: me.name }).last();
@@ -257,7 +261,7 @@ test("a side game is started, joined, paid into, won, tied, opened to the field 
     await expect(b, "taking somebody out did not make the pot one smaller").toContainText(`In the pot (${everyone - 1})`);
     mine = await line();
     await expect(mine).toContainText(`$${(everyone - 1) * 10}.00 pot · ${everyone - 1} in`);
-    expect(await standing(phone), "taking one person out did not take one stake off my winnings").toBe(atClose + (everyone - 2) * STAKE);
+    expect(await standing(phone), "taking one person out did not take one stake off my winnings").toBe(atClose + (everyone - 1) * STAKE);
 
     // ── removed: asked first ────────────────────────────────────────────────
     await b.getByRole("button", { name: "Remove this game" }).click();
