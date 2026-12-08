@@ -67,15 +67,6 @@ export function startedTheRound(card: StartCard | null | undefined): boolean {
 }
 
 /**
- * Whether the results sheet reads "NR" for this card: marked, and not every
- * hole entered. A complete card is a returned card (ruling 2), so a mark on a
- * card that later comes back whole stops reading NR with no writer clearing it.
- */
-export function isNoReturn(card: StartCard, holes: number): boolean {
-  return markedNoReturn(card) && holesEntered(card.strokes) < holes;
-}
-
-/**
  * Why a card may NOT be marked NR, in words, or null when it may (ruling 2):
  * a blank, missing or incomplete card that the committee has not approved.
  * An approved card is a result; a complete card is a returned card, which the
