@@ -1,4 +1,5 @@
 import type { GuideVariant } from "./index";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 
 /**
  * THE GUIDE'S WORDS FOR HOME AS REDESIGNED (R10a), drawn only while the screen is shown (`guideFor`).
@@ -19,7 +20,7 @@ export const HOME_GUIDE: GuideVariant = {
         { kind: "where", text: "Every screen → the bar at the top · Home → Now" },
         {
           kind: "p",
-          text: "One bar says where the event is and what is next. On every screen but Home it is a single line: the event's phase (**Setting up**, **Ready to launch**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**, **Complete**), what is next, and one link to the room where it is done. In the room where the job is done it shows no link at all. On Home it opens into the **Now** box (what is next, and its one button) over the steps, in three groups: **Set up**, **Play** and **Finish**.",
+          text: `One bar says where the event is and what is next. On every screen but Home it is a single line: the event's phase (**Setting up**, **${LAUNCH_WORDS.phase}**, **Upcoming**, **Live**, **Between rounds**, **Play over**, **Results final**, **Complete**), what is next, and one link to the room where it is done. In the room where the job is done it shows no link at all. On Home it opens into the **Now** box (what is next, and its one button) over the steps, in three groups: **Set up**, **Play** and **Finish**.`,
         },
         {
           kind: "p",
@@ -40,17 +41,17 @@ export const HOME_GUIDE: GuideVariant = {
       part: "Set up",
       title: "Home: launching from any set-up screen",
       blocks: [
-        { kind: "where", text: "Any set-up screen → Launch tournament" },
+        { kind: "where", text: `Any set-up screen → ${LAUNCH_WORDS.act}` },
         {
           kind: "p",
-          text: "While you are setting an event up, **Launch tournament** is the one press at the end of the one-line bar above every screen (on Home it is the button in the Now box), not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, and the bar then reads **Upcoming** until the day of the first round, and **Live** from then on.",
+          text: `While you are setting an event up, **${LAUNCH_WORDS.act}** is the one press at the end of the one-line bar above every screen (on Home it is the button in the Now box), not only on Home, so you can press it the moment the last thing is right. Only the organizer is offered it. Pressing it does not move you: you stay on the screen you pressed it on, and the bar then reads **Upcoming** until the day of the first round, and **Live** from then on.`,
         },
         {
           kind: "steps",
           items: [
-            "Press [[Launch tournament]]. If something stops it, the reason is said beside it, with a link to the screen that puts it right.",
+            `Press [[${LAUNCH_WORDS.act}]]. If something stops it, the reason is said beside it, with a link to the screen that puts it right.`,
             "Read the three lists in the box that opens.",
-            "Press [[Launch tournament]] again to confirm, or **Cancel** to go back and change something first.",
+            `Press [[${LAUNCH_WORDS.act}]] again to confirm, or **Cancel** to go back and change something first.`,
           ],
         },
         { kind: "h", text: "What the three lists say" },

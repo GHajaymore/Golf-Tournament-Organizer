@@ -1,6 +1,7 @@
 import type { ReviewQueue } from "./review-queue";
 import type { EventNext, EventPhase, NextJobKey } from "./event-next";
 import { GUEST_WORDS } from "./guest-entry";
+import { LAUNCH_WORDS } from "./launch-words";
 import type { TournamentStatus, WayOut } from "./tournament-status";
 import { addDays, shortDate } from "./round-dates";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR, scratchJobSaid, strokesJobSaid } from "./committee-figure";
@@ -354,7 +355,7 @@ function lifecycleJob(t: TournamentJobFacts, today: string, day: (iso: string) =
     const lead = st.underWayUnlaunched ? "Results are in · not launched" : first ? `Starts ${day(first)}` : "No dates yet";
     const due = first && first > today ? first : today;
     if (!next.enabled) return { ...base, key: "launch", due, ...refused(lead) };
-    return { ...base, key: "launch", text: `${lead}${st.underWayUnlaunched ? "" : " · ready to launch"}`, href: "/dashboard", action: next.label, due };
+    return { ...base, key: "launch", text: `${lead}${st.underWayUnlaunched ? "" : ` · ${LAUNCH_WORDS.phase.toLowerCase()}`}`, href: "/dashboard", action: next.label, due };
   }
   if (st.step === "live" && (next.kind === "draw" || next.kind === "schedule")) {
     return {
