@@ -26,6 +26,12 @@ const HALVED: CupMatchInput = { holes: card("H".repeat(18)), conceded: null };
 const IN_PLAY: CupMatchInput = { holes: card("AH"), conceded: null }; // 1 UP thru 2: no points yet
 
 /**
+ * A score these cards cannot make — the ONE error a sweep may step over. Anything else `cupAt` throws (its own tally guard
+ * below, an assertion) is a failure, and a sweep that caught every error would skip a wrong tally in silence.
+ */
+class CannotBuild extends Error {}
+
+/**
  * A cup of `matches` matches (plus `outside` outside points, all awarded) standing at `a`-`b` with `left` matches
  * still in play. The points come from real match cards: wins, and one or two halves where a score needs a half.
  */
@@ -38,7 +44,7 @@ function cupAt(matches: number, outside: number, a: number, b: number, left: num
   const winsA = am - halves / 2;
   const winsB = bm - halves / 2;
   if (winsA < 0 || winsB < 0 || winsA % 1 !== 0 || winsB % 1 !== 0 || winsA + winsB + halves + left !== matches) {
-    throw new Error(`zz-fu6: cannot build ${a}-${b} with ${left} left from ${matches} matches + ${outside}`);
+    throw new CannotBuild(`zz-fu6: cannot build ${a}-${b} with ${left} left from ${matches} matches + ${outside}`);
   }
   const list: CupMatchInput[] = [
     ...Array.from({ length: winsA }, () => WON_BY_A),
@@ -361,6 +367,7 @@ describe("matrix: the cup's named boundaries, by hand", () => {
    */
   it("an open cup never tells a team it needs 0, whatever target was typed", () => {
     let open = 0;
+    let ends = 0;
     for (let typed = 0; typed <= 13; typed += 0.5) {
       for (let left = 0; left <= 12; left += 1) {
         for (let aHalves = 0; aHalves <= 2 * (12 - left) + 2; aHalves += 1) {
@@ -370,11 +377,13 @@ describe("matrix: the cup's named boundaries, by hand", () => {
           let t;
           try {
             t = cupAt(12, 1, a, b, left);
-          } catch {
-            continue; // a score these cards cannot make (the outside point is A's)
+          } catch (e) {
+            if (e instanceof CannotBuild) continue; // a score these cards cannot make (the outside point is A's)
+            throw e;
           }
           // Every point played: more points wins, whoever holds it; a holder keeps it only on level points (the Golf Pro).
           if (left === 0) {
+            ends += 1;
             for (const holder of ["A", "B", null] as const) {
               const end = cupVerdict(t, typed, holder);
               const byHandEnd = a > b ? { kind: "won", by: "A" } : b > a ? { kind: "won", by: "B" } : holder ? { kind: "retained", by: holder } : { kind: "tied" };
@@ -390,6 +399,9 @@ describe("matrix: the cup's named boundaries, by hand", () => {
     }
     // CONTROL: the sweep met open cups to judge.
     expect(open).toBeGreaterThan(100);
+    // CONTROL, by hand: every final score the cards can make is judged. With A's outside point, A has 1 to 13 in half
+    // points (25 scores; under 1 the cards would need a negative win), under each of the 27 typed figures 0 to 13: 675.
+    expect(ends, "final scores judged").toBe(25 * 27);
   });
   it("CONTROL for FU6-b: the same final with the target left to the app (15 of 29) is tied", () => {
     expect(cupVerdict(cupAt(28, 1, 14.5, 14.5, 0), 0, null)).toEqual({ kind: "tied" });
