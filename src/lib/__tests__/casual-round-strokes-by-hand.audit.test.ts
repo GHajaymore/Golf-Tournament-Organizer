@@ -72,10 +72,9 @@ const { readSource } = await import("./source");
  * player at 95% and 90%. With no ratings the index is the course handicap
  * (the app's documented fallback), and 7.6 and 12.4 at 95% show it there.
  *
- * Anything the app gives differently is an `it.fails` with the worked figure
- * beside it and is REPORTED, not fixed here (the row says tests only).
- * Measured 8 Dec 2026: every cell of every format agrees with the Rules except
- * ONE reader — the tap card's shots on a foursomes match (see that block).
+ * Measured 8 Dec 2026: every cell of every format agreed with the Rules except
+ * ONE reader — the tap card's shots on a foursomes match (see that block),
+ * found here as an `it.fails` and fixed the same day.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/casual-round-strokes-by-hand.audit.test.ts
  */
@@ -401,6 +400,10 @@ for (const venue of ["rated", "unrated"] as const) {
         const sides = [...entry.perSide.values()];
         expect(sides.map((s) => s.playing), "each side plays off").toEqual([ab, cd]);
         expect(sides.map((s) => s.shots)).toEqual([dealt(0, indexes), dealt(cd - ab, indexes)]);
+        // And the tap card: every partner's row carries their SIDE's strokes, never a share of their own.
+        const tap = new Map((card.match.sideShots ?? []).map((s) => [s.name, s.perHole]));
+        for (const g of [ALDER, BIRCH]) expect(tap.get(g.name), `${g.typed} on the tap card`).toEqual(dealt(0, indexes));
+        for (const g of [CEDAR, DAMSON]) expect(tap.get(g.name), `${g.typed} on the tap card`).toEqual(dealt(cd - ab, indexes));
       });
     });
   }
@@ -430,10 +433,11 @@ describe("a plus handicap in a match plays off the low and gives the others the 
   });
 });
 
-// ─── FOUND: the match card prices a foursomes side as four separate balls ───
+// ─── FOUND, then fixed: the match card priced a foursomes side as four balls ─
 describe("the match card's shots for a foursomes match are the SIDE's", () => {
   /**
-   * REPORTED, NOT FIXED (tests only; `services/match-card.ts` is not this row's).
+   * FOUND by this file (8 Dec 2026) and fixed in `services/match-card.ts`
+   * through `sideMatchShots` (`domain/side-match-shots.ts`).
    *
    * Score entry's side card and the stored result price a foursomes side as the
    * Rules do: 50% of the two partners' combined course handicaps, the higher
@@ -441,7 +445,7 @@ describe("the match card's shots for a foursomes match are the SIDE's", () => {
    * receive 13, on S.I. 1-13, and Alder & Birch none (the cells above pass).
    *
    * `matchCardFor`'s `sideShots`, which the TAP card (`MatchKeeper`) prints as
-   * "Shots here: …" under every hole, prices each partner ALONE through
+   * "Shots here: …" under every hole, priced each partner ALONE through
    * `matchHandicapFor` (50% of their own figure: 5, 8, 11, 14) and takes the
    * strokes off the lowest single player, as a four-ball does. Measured here:
    * Birch 3 (S.I. 1-3), Cedar 6, Damson 9 — so the card names Birch, a partner
@@ -454,7 +458,7 @@ describe("the match card's shots for a foursomes match are the SIDE's", () => {
    * The ruling beside it: every player's row on the card carries their SIDE's
    * strokes, or the card names the side, never a partner's own share.
    */
-  it.fails("off the whites over eighteen: Cedar and Damson's side receives 13, Alder and Birch's none", async () => {
+  it("off the whites over eighteen: Cedar and Damson's side receives 13, Alder and Birch's none", async () => {
     const r = await setUp({ format: FOURSOMES, who: [ALDER, BIRCH, CEDAR, DAMSON], shape: SHAPES[0], courseId: courseIds.rated, useHandicaps: true, label: "foursomes tap card" });
     const side = await sideCardShots(r);
     expect(side.shots, "the card names shots on a net foursomes").not.toBeNull();
@@ -462,12 +466,28 @@ describe("the match card's shots for a foursomes match are the SIDE's", () => {
     for (const g of [CEDAR, DAMSON]) expect(side.shots!.get(g.name), g.typed).toEqual(dealt(25 - 12, SI));
   });
 
-  it("CONTROL for the finding: what the card says today is each partner's own 50%, off the lowest player", async () => {
-    // Pins the measured fault so the it.fails above cannot pass for another reason (an empty card, a missing match).
-    const r = await setUp({ format: FOURSOMES, who: [ALDER, BIRCH, CEDAR, DAMSON], shape: SHAPES[0], courseId: courseIds.rated, useHandicaps: true, label: "foursomes tap card control" });
-    const side = await sideCardShots(r);
+  it("CONTROL for the finding: the old per-partner answer is a different card, so the cell above can tell them apart", () => {
     // 50% of 9.4469, 15.2239, 22.5655, 28.3425 = 4.72 -> 5, 7.61 -> 8, 11.28 -> 11, 14.17 -> 14; off the low 5: 0, 3, 6, 9.
-    expect([ALDER, BIRCH, CEDAR, DAMSON].map((g) => side.shots!.get(g.name))).toEqual([0, 3, 6, 9].map((n) => dealt(n, SI)));
+    const perPartner = [ALDER, BIRCH, CEDAR, DAMSON].map((g) => playingOnRoute(g, WHITE, false, 50));
+    expect(perPartner).toEqual([5, 8, 11, 14]);
+    const old = perPartner.map((n) => dealt(n - 5, SI));
+    const side = [0, 0, 13, 13].map((n) => dealt(n, SI));
+    // Alder, the low player, receives nothing either way; Birch, Cedar and Damson are each wrong on the old card.
+    expect(old[0]).toEqual(side[0]);
+    for (const i of [1, 2, 3]) expect(old[i], [ALDER, BIRCH, CEDAR, DAMSON][i].typed).not.toEqual(side[i]);
+  });
+
+  it("greensomes on the same card path: 60% of the lower and 40% of the higher, combined, rounded once (12 v 25)", async () => {
+    // Alder & Birch: 0.6 x 9.4469 + 0.4 x 15.2239 = 11.7577 -> 12. Cedar & Damson: 0.6 x 22.5655 + 0.4 x 28.3425 = 24.8763 -> 25.
+    const greensomes = (a: Golfer, b: Golfer) => nearestHalfUp(courseHandicapTimes11300(a.tenths, WHITE) * 60 + courseHandicapTimes11300(b.tenths, WHITE) * 40, 1_130_000);
+    expect([greensomes(ALDER, BIRCH), greensomes(CEDAR, DAMSON)]).toEqual([12, 25]);
+    const r = await setUp({ format: FOURSOMES, who: [ALDER, BIRCH, CEDAR, DAMSON], shape: SHAPES[0], courseId: courseIds.rated, useHandicaps: true, label: "greensomes tap card" });
+    // Greensomes is not a casual format; the same fixture's round, re-set as greensomes, walks the same card path.
+    await prisma.stage.update({ where: { id: r.stage.id }, data: { format: "Greensomes" } });
+    const side = await sideCardShots(r);
+    expect(side.shots, "the card names shots on a net greensomes").not.toBeNull();
+    for (const g of [ALDER, BIRCH]) expect(side.shots!.get(g.name), g.typed).toEqual(dealt(0, SI));
+    for (const g of [CEDAR, DAMSON]) expect(side.shots!.get(g.name), g.typed).toEqual(dealt(25 - 12, SI));
   });
 });
 
