@@ -207,10 +207,15 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
     ]);
   });
 
-  it("the meeting's points are the sum of its pairings' under every system", () => {
-    const pairings = [p(won), p(lost), p(level), p(card("AAAAAAAAAA"))];
+  it("the meeting's points are the sum of its FINISHED pairings' under every system", () => {
+    // 10&8 (A wins the first ten): over for "match", "holes" and "holes-and-match". Under "nassau" it is NOT finished:
+    // the eighteen's closeout ends only the overall match, and the back nine has one hole played (A 1 up, 8 left), so
+    // the pairing puts nothing into the meeting until the back nine is decided (Golf Pro ruling, 8 Dec 2026).
+    const closed108 = p(card("AAAAAAAAAA"));
+    const pairings = [p(won), p(lost), p(level), closed108];
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      const total = pairings.reduce((n, q) => n + pairingPoints(q.holes, system).reduce((a, b) => a + b, 0), 0);
+      const finished = system === "nassau" ? pairings.filter((q) => q !== closed108) : pairings;
+      const total = finished.reduce((n, q) => n + pairingPoints(q.holes, system).reduce((a, b) => a + b, 0), 0);
       const m = meetingPoints(pairings, system);
       expect(m.reduce((n, r) => n + r.points, 0), system).toBe(total);
     }

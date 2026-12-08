@@ -1,5 +1,10 @@
-import { resolveMatch, matchIsOver } from "./match";
-import { pairingPoints, type LeaguePointsSystem } from "./league-meeting";
+import { resolveMatch } from "./match";
+import {
+  finishedPairingPoints,
+  pairingFinished,
+  type LeaguePointsSystem,
+  type PairingSide,
+} from "./league-meeting";
 import type { HoleResult } from "./types";
 
 /**
@@ -40,6 +45,12 @@ export interface TeamMatchPairing {
   teamBId: string;
   /** Per-hole winner, as `matchHolesOffTheLow` returns it. */
   holes: HoleResult[];
+  /**
+   * The side that forfeited, "A" (teamAId) or "B" (teamBId), read off
+   * `Match.forfeitedBy` by the caller; absent or null is no forfeit. A
+   * forfeit finishes the pairing whatever the card says (`pairingFinished`).
+   */
+  forfeitedBy?: PairingSide | null;
 }
 
 export interface TeamMatchStanding {
@@ -58,7 +69,9 @@ export interface TeamMatchStanding {
 /**
  * Ranked sides, best first.
  *
- * `matchIsOver` rather than `resolveMatch().complete`: an empty card has no
+ * A pairing counts only once `pairingFinished` says so, and then in every
+ * column at once. Underneath it, `matchIsOver` rather than
+ * `resolveMatch().complete`: an empty card has no
  * holes left to play, so `resolveMatch` calls it complete AND halved — which
  * would hand half a point to both sides of every pairing nobody has started.
  * That is the same trap `pairingPoints` documents, and the reason a freshly
@@ -90,19 +103,27 @@ export function teamMatchStandings(
     const a = of(p.teamAId);
     const b = of(p.teamBId);
 
-    const [pa, pb] = pairingPoints(p.holes, system, matchBonus);
+    // ONE test, asked BEFORE any column moves (Golf Pro ruling, 8 Dec 2026): a
+    // pairing still on the course puts nothing in the table — not holes won
+    // so far, not a decided Nassau nine — so Points never stand beside
+    // Played 0, and every column moves together at the finish.
+    const forfeitedBy = p.forfeitedBy ?? null;
+    if (!pairingFinished(p.holes, system, forfeitedBy)) continue;
+
+    const [pa, pb] = finishedPairingPoints(p.holes, system, forfeitedBy, matchBonus);
     a.points += pa;
     b.points += pb;
-
-    if (!matchIsOver(p.holes)) continue;
 
     a.played += 1;
     b.played += 1;
     const res = resolveMatch(p.holes);
-    if (res.winner === "A") {
+    // A forfeit is won by the side that did not forfeit, whatever the card
+    // says (Rule 3.2a(2)).
+    const winner = forfeitedBy ? (forfeitedBy === "A" ? "B" : "A") : res.winner;
+    if (winner === "A") {
       a.wins += 1;
       b.losses += 1;
-    } else if (res.winner === "B") {
+    } else if (winner === "B") {
       b.wins += 1;
       a.losses += 1;
     } else {

@@ -22,10 +22,11 @@ import type { HoleResult } from "../domain/types";
  *
  * Cards are "A", "B", "H" a hole and "." a hole not played, 18 holes.
  *
- * THE PROBE (d): the code adds points BEFORE it asks whether the match is over, so under "holes", "holes-and-match" and
- * (once a nine is finished) "nassau" a match still on the course moves Points while Played does not. Product position:
- * Played, Won and Points move together, at the finish. OPEN RULING (Golf Pro): those cells are `it.fails` below and are
- * a FINDING; when the ruling is made the cells flip to plain `it` (or are rewritten to the ruling).
+ * THE PROBE (d): the code added points BEFORE it asked whether the match was over, so under "holes", "holes-and-match"
+ * and (once a nine was finished) "nassau" a match still on the course moved Points while Played did not. RULED (Golf Pro,
+ * 8 Dec 2026): the table moves only when a pairing is FINISHED (`pairingFinished`: a forfeit, `matchIsOver`, or under
+ * "nassau" all three matches decided), and then every column together. Those cells were `it.fails` and are plain `it`
+ * since the fix.
  */
 
 const card = (s: string): HoleResult[] =>
@@ -121,12 +122,11 @@ const RESULT: Record<CardName, { diff: number; res: "W" | "H" | "L" | "-" }> = {
 
 /**
  * A round-robin cell. Under "nassau" these cells carry the Golf Pro's 8 Dec ruling (a pairing is in the table only when
- * every Nassau segment is decided; a closed-out overall match leaves the back nine live) and the code does not yet
- * keep it, so they are `it.fails`; the fix PR flips them to plain `it`.
+ * every Nassau segment is decided; a closed-out overall match leaves the back nine live).
  */
 const roundRobinCell = (system: LeaguePointsSystem, body: () => void) =>
   system === "nassau"
-    ? it.fails(`nassau: RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished`, body)
+    ? it(`nassau: RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished`, body)
     : it(system, body);
 
 const pair = (a: string, b: string, name: CardName): TeamMatchPairing => ({
@@ -154,9 +154,9 @@ describe("one match between two sides: every points system x every result", () =
     for (const name of Object.keys(CARDS) as CardName[]) {
       if (system === "nassau" && (name === "closed65" || name === "conceded54")) {
         // RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished. Closed out overall, the back nine is
-        // still live (4 or 5 holes, undecided), so the pairing is not finished: Played 0, no result, no points. The code
-        // today shows Played 1 and 2-0, so this is it.fails until the fix PR.
-        it.fails(`nassau: ${name} (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)`, () => {
+        // still live (4 or 5 holes, undecided), so the pairing is not finished: Played 0, no result, no points. Before
+        // the fix the code showed Played 1 and 2-0.
+        it(`nassau: ${name} (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)`, () => {
           const rows = table(system, ["zz-a", "zz-b"], [pair("zz-a", "zz-b", name)]);
           expect(rows).toEqual([
             ["zz-a", 0, 0, 0, 0, 0, 0, 1],
@@ -381,7 +381,7 @@ describe("ties: level on points then holes share a place, and the next place ski
     });
   }
 
-  it.fails("nassau: two 6&5 pairings with the back nine live are unfinished: all four sides level on 1.5 and 0 holes, ranks 1, 1, 1, 1 (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)", () => {
+  it("nassau: two 6&5 pairings with the back nine live are unfinished: all four sides level on 1.5 and 0 holes, ranks 1, 1, 1, 1 (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)", () => {
     // Only A v B and C v D (halved, finished) count: each side 1.5, holes 0.
     const rows = teamMatchStandings(
       ["zz-a", "zz-b", "zz-c", "zz-d"],
@@ -444,7 +444,7 @@ describe("a side that has played nothing is last, whatever its points", () => {
     expect(rows.slice(2).every((r) => r.played === 0 && r.rank >= 3)).toBe(true);
   });
 
-  it.fails("holes: a match still on the course earns its sides nothing (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)", () => {
+  it("holes: a match still on the course earns its sides nothing (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)", () => {
     const rows = teamMatchStandings(
       ["zz-l1", "zz-l2"],
       [{ teamAId: "zz-l1", teamBId: "zz-l2", holes: card("A".repeat(9)) }],
@@ -511,21 +511,20 @@ describe("THE PROBE: a match still on the course (hole 7)", () => {
   });
 
   // By hand, hole 7: the front nine is A 4, B 1 after seven holes, A 3 up with 2 left = won 3&2 (Rule 3.2a(3)), so
-  // the Nassau's front-nine match is DECIDED and is worth 1 to A on its own; the overall match is on hole 7. The code
-  // pays A 1 and B 0 with Played 0: the same question as "holes", asked of the front nine.
-  it.fails("nassau: a match on hole 7 leaves Points at 0 while Played is 0 (OPEN RULING; the code pays A 1 for the decided front nine)", () => {
+  // the Nassau's front-nine match is DECIDED and is worth 1 to A on its own; the overall match is on hole 7. Before the
+  // fix the code paid A 1 and B 0 with Played 0: the same question as "holes", asked of the front nine.
+  it("nassau: a match on hole 7 leaves Points at 0 while Played is 0 (RULING (Golf Pro, 8 Dec); a decided front nine waits for the finish)", () => {
     expect(live("nassau").map((r) => [r.played, r.points])).toEqual([
       [0, 0],
       [0, 0],
     ]);
   });
 
-  // OPEN RULING (Golf Pro): may a match not yet over move the table? Product position (Ajay's team): Played, Won and
-  // Points move together, at the finish. The code adds points before the matchIsOver test (team-match-standings.ts),
-  // so under "holes" and "holes-and-match" A is shown 5 points and B 2 while Played is 0 for both. FINDING: if the
-  // ruling goes the other way, rewrite these as plain `it` with 5 and 2.
+  // RULED (Golf Pro, 8 Dec): a match not yet over does not move the table; Played, Won and Points move together, at
+  // the finish. Before the fix the code added points before the matchIsOver test, so under "holes" and
+  // "holes-and-match" A was shown 5 points and B 2 while Played was 0 for both.
   for (const system of ["holes", "holes-and-match"] as const) {
-    it.fails(`${system}: a match on hole 7 leaves Points at 0 while Played is 0 (OPEN RULING; the code pays A 5, B 2)`, () => {
+    it(`${system}: a match on hole 7 leaves Points at 0 while Played is 0 (RULING (Golf Pro, 8 Dec); was A 5, B 2)`, () => {
       expect(live(system).map((r) => [r.played, r.points])).toEqual([
         [0, 0],
         [0, 0],
@@ -533,7 +532,7 @@ describe("THE PROBE: a match still on the course (hole 7)", () => {
     });
   }
 
-  it.fails("nassau: a match on hole 10 (front nine finished, A 4-1) leaves Points at 0 while Played is 0 (OPEN RULING; the code pays A 1)", () => {
+  it("nassau: a match on hole 10 (front nine finished, A 4-1) leaves Points at 0 while Played is 0 (RULING (Golf Pro, 8 Dec); was A 1)", () => {
     // Front nine AAHBAHAHH: A 4 B 1, A 3 up, closed 3&2 at the 7th: the front-nine match is decided, 1 point to A. The overall
     // match is on hole 10 and not over.
     const rows = teamMatchStandings(
@@ -545,5 +544,64 @@ describe("THE PROBE: a match still on the course (hole 7)", () => {
       [0, 0],
       [0, 0],
     ]);
+  });
+});
+
+/**
+ * A FORFEIT FINISHES THE PAIRING (Golf Pro ruling, 8 Dec 2026; Rule 3.2a(2): a conceded match is won by the opponent).
+ * Played +1 for both, a Win for the side that did not forfeit and a Loss for the one that did, in every system. Holes
+ * counts only the holes on the card (a walkover is a W with 0 holes). Points, by hand:
+ *   walkover (nothing played), B forfeits: match 1-0; holes 18-0 (every hole conceded, Rule 3.2b); holes-and-match
+ *     18 + 2 - 0; nassau 3-0 (each match not decided goes to the winner).
+ *   mid-match, B B B H H then B (leading 3 up) forfeits: A 0 + 2/2 + 13 not played = 14, B 3 + 1 = 4; +2 bonus to A;
+ *     nassau: no match decided on the card, so 3-0. Holes for A: 0 won less 3 lost = -3; B +3. A still ranks first.
+ */
+describe("a forfeit finishes the pairing, in every system (before the start and mid-match)", () => {
+  const FORFEIT_POINTS: Record<LeaguePointsSystem, { walkover: [number, number]; midMatch: [number, number] }> = {
+    match: { walkover: [1, 0], midMatch: [1, 0] },
+    holes: { walkover: [18, 0], midMatch: [14, 4] },
+    "holes-and-match": { walkover: [20, 0], midMatch: [16, 4] },
+    nassau: { walkover: [3, 0], midMatch: [3, 0] },
+  };
+  const forfeited = (s: string, by: "A" | "B"): TeamMatchPairing => ({
+    teamAId: "zz-a",
+    teamBId: "zz-b",
+    holes: card(s),
+    forfeitedBy: by,
+  });
+
+  for (const system of SYSTEMS) {
+    it(`${system}: a walkover before a ball is hit is a W with 0 holes`, () => {
+      const [pa, pb] = FORFEIT_POINTS[system].walkover;
+      expect(table(system, ["zz-a", "zz-b"], [forfeited("", "B")])).toEqual([
+        ["zz-a", 1, 1, 0, 0, 0, pa, 1],
+        ["zz-b", 1, 0, 0, 1, 0, pb, 2],
+      ]);
+    });
+
+    it(`${system}: the side that forfeits loses, the other wins, whoever was ahead on the card`, () => {
+      const [pa, pb] = FORFEIT_POINTS[system].midMatch;
+      expect(table(system, ["zz-a", "zz-b"], [forfeited("BBBHH", "B")])).toEqual([
+        ["zz-a", 1, 1, 0, 0, -3, pa, 1],
+        ["zz-b", 1, 0, 0, 1, 3, pb, 2],
+      ]);
+    });
+
+    it(`${system}: side A forfeiting is the mirror`, () => {
+      const [pa, pb] = FORFEIT_POINTS[system].walkover;
+      expect(table(system, ["zz-a", "zz-b"], [forfeited("", "A")])).toEqual([
+        ["zz-b", 1, 1, 0, 0, 0, pa, 1],
+        ["zz-a", 1, 0, 0, 1, 0, pb, 2],
+      ]);
+    });
+  }
+
+  it("CONTROL: the same mid-match card with no forfeit is not finished, and moves nothing", () => {
+    for (const system of SYSTEMS) {
+      expect(table(system, ["zz-a", "zz-b"], [pair("zz-a", "zz-b", "notStarted"), { ...forfeited("BBBHH", "B"), forfeitedBy: null }]), system).toEqual([
+        ["zz-a", 0, 0, 0, 0, 0, 0, 1],
+        ["zz-b", 0, 0, 0, 0, 0, 0, 1],
+      ]);
+    }
   });
 });

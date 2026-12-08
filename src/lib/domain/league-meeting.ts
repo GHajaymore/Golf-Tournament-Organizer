@@ -1,5 +1,5 @@
 import { countedHoles, matchIsOver, resolveMatch } from "./match";
-import { playNassau } from "./nassau";
+import { nassauIsDecided, playNassau } from "./nassau";
 import type { HoleResult } from "./types";
 
 /**
@@ -69,11 +69,11 @@ export const LEAGUE_POINTS_HELP: Record<LeaguePointsSystem, string> = {
   match:
     "The simplest. Each four-ball is worth one point, shared when it is halved, so a six-pair meeting puts six points up.",
   "holes-and-match":
-    "The common Thursday-league system. A point for every hole a side wins, and a further bonus to whoever wins the match — so a thrashing is worth more than a one-hole win.",
+    "The common Thursday-league system. A point for every hole a side wins, and a further bonus to whoever wins the match — so a thrashing is worth more than a one-hole win. A four-ball's points go into the table when it is finished, not hole by hole.",
   holes:
-    "Holes won and nothing else. Every hole counts equally, up to the hole the match was won on: closing a match out early costs a side the holes it never played, and holes played on afterwards count for nobody.",
+    "Holes won and nothing else. Every hole counts equally, up to the hole the match was won on: closing a match out early costs a side the holes it never played, and holes played on afterwards count for nobody. A four-ball's holes go into the table when it is finished, not hole by hole.",
   nassau:
-    "Three points a pairing: the front nine, the back nine, and the match overall. Each is its own match, and halves split each one. A nine scores once it is decided or all its holes are played. If the match is won before the 18th, play on: the remaining holes still count for the back nine. A nine-hole week is one point — there is only the nine.",
+    "Three points a pairing: the front nine, the back nine, and the match overall. Each is its own match, and halves split each one. A nine is decided once one side leads by more holes than are left in it, or all its holes are played. If the match is won before the 18th, play on: the remaining holes still count for the back nine. A pairing's points go into the table when all three are decided. A nine-hole week is one point — there is only the nine.",
 };
 
 /** What the bonus is worth when the system has one. A club may change it. */
@@ -85,7 +85,16 @@ export interface PairingResult {
   parentB: string;
   /** Per-hole winner, as `teamMatchHoles` returns it. */
   holes: HoleResult[];
+  /**
+   * The side that forfeited the pairing, if one did: "A" or "B", read off
+   * `Match.forfeitedBy` by the caller (which side's id it names). Absent or
+   * null is no forfeit. See `pairingFinished` and `forfeitPoints`.
+   */
+  forfeitedBy?: PairingSide | null;
 }
+
+/** One side of a pairing, as `HoleResult` names them. */
+export type PairingSide = "A" | "B";
 
 export interface MeetingPoints {
   /** Club team id. */
@@ -188,6 +197,118 @@ export function pairingPoints(
 }
 
 /**
+ * WHETHER A PAIRING IS FINISHED — the one test a TABLE asks before it counts
+ * anything (Golf Pro ruling, 8 Dec 2026).
+ *
+ * `pairingPoints` above is the arithmetic of a pairing as it STANDS: under
+ * "holes" and "holes-and-match" it pays the holes won so far, and under
+ * "nassau" a nine already decided. That is right for a live "as it stands"
+ * line and wrong for a table. The team-match table and the interclub meeting
+ * both called it for every pairing, so a four-ball on the 7th green showed
+ * Points 5 beside Played 0, and a meeting total moved hole by hole. No points
+ * system puts a match still being played into the table: every column
+ * (Played, W, H, L, Holes, Points) moves together, at the finish.
+ *
+ * Finished means:
+ *   - the pairing was forfeited (Rule 3.2a(2): a conceded match is won by the
+ *     opponent), whatever the card says — as `storedMatchIsOver` and the cup
+ *     already treat it;
+ *   - "match", "holes", "holes-and-match": `matchIsOver` — closed out, or all
+ *     its holes played (never `resolveMatch().complete`, which calls an empty
+ *     card a finished half);
+ *   - "nassau": all three of its matches decided (`nassauIsDecided`). The
+ *     eighteen's closeout ends only the overall match: the back nine is still
+ *     live, so a 6&5 at the 13th is not finished until the back nine is.
+ *
+ * `forfeitedBy` is REQUIRED (null for none) so a caller cannot forget that a
+ * forfeit finishes a pairing.
+ */
+export function pairingFinished(
+  holes: HoleResult[],
+  system: LeaguePointsSystem,
+  forfeitedBy: PairingSide | null,
+): boolean {
+  if (forfeitedBy === "A" || forfeitedBy === "B") return true;
+  if (system === "nassau") return nassauIsDecided(holes);
+  return matchIsOver(holes);
+}
+
+/**
+ * A FORFEITED PAIRING'S POINTS (Golf Pro ruling, 8 Dec 2026).
+ *
+ * The side that did not forfeit wins the match. Holes already on the card
+ * stand for both sides — up to a closeout, as `pairingPoints` counts them —
+ * and every hole not played is conceded to the winner (Rule 3.2b: a conceded
+ * hole is a hole won). So the side that forfeited never scores more than its
+ * card, and a no-show walkover is 18-0 (9-0 on a nine-hole card).
+ *
+ *   "match":           1-0.
+ *   "holes":           the holes, as above.
+ *   "holes-and-match": the holes, plus the whole match bonus to the winner.
+ *   "nassau":          a nine (or the overall) already decided on the card
+ *                      stands; each one not yet decided goes to the winner.
+ *                      A walkover is 3-0.
+ *
+ * An empty stored card (`"[]"`) says nothing about how long the round is; it
+ * is read as an untouched eighteen, which is how a match row is made.
+ */
+export function forfeitPoints(
+  holes: HoleResult[],
+  system: LeaguePointsSystem,
+  forfeitedBy: PairingSide,
+  matchBonus: number = DEFAULT_MATCH_BONUS,
+): [number, number] {
+  const winner: PairingSide = forfeitedBy === "A" ? "B" : "A";
+  const toSides = (w: number, l: number): [number, number] => (winner === "A" ? [w, l] : [l, w]);
+  const card: HoleResult[] = holes.length > 0 ? holes : new Array<HoleResult>(18).fill(null);
+
+  if (system === "match") return toSides(1, 0);
+
+  if (system === "nassau") {
+    let w = 0;
+    let l = 0;
+    for (const seg of playNassau(card).segments) {
+      if (seg.result && seg.result.complete) {
+        if (seg.result.winner === winner) w += 1;
+        else if (seg.result.winner === forfeitedBy) l += 1;
+        else {
+          w += 0.5;
+          l += 0.5;
+        }
+      } else {
+        w += 1;
+      }
+    }
+    return toSides(w, l);
+  }
+
+  const counted = countedHoles(card);
+  const won = holesWon(counted);
+  const played = won.a + won.b + won.halved;
+  const notPlayed = card.length - played;
+  const [a, b] = split(won.a, won.b, won.halved, 1);
+  const [w, l] = winner === "A" ? [a + notPlayed, b] : [b + notPlayed, a];
+  if (system === "holes") return toSides(w, l);
+  return toSides(w + matchBonus, l);
+}
+
+/**
+ * What a pairing puts into a TABLE: nothing until it is finished
+ * (`pairingFinished`), then its points — a forfeit's by `forfeitPoints`,
+ * anything else by `pairingPoints`. The one door both tables go through.
+ */
+export function finishedPairingPoints(
+  holes: HoleResult[],
+  system: LeaguePointsSystem,
+  forfeitedBy: PairingSide | null,
+  matchBonus: number = DEFAULT_MATCH_BONUS,
+): [number, number] {
+  if (!pairingFinished(holes, system, forfeitedBy)) return [0, 0];
+  if (forfeitedBy) return forfeitPoints(holes, system, forfeitedBy, matchBonus);
+  return pairingPoints(holes, system, matchBonus);
+}
+
+/**
  * A whole meeting — every pairing between two club teams — reduced to a point
  * each side.
  *
@@ -207,7 +328,9 @@ export function meetingPoints(
   };
 
   for (const p of pairings) {
-    const [a, b] = pairingPoints(p.holes, system, matchBonus);
+    // A pairing still on the course is worth nothing to the meeting yet; both
+    // clubs are still listed, on what their finished pairings have earned.
+    const [a, b] = finishedPairingPoints(p.holes, system, p.forfeitedBy ?? null, matchBonus);
     add(p.parentA, a);
     add(p.parentB, b);
   }
