@@ -357,7 +357,7 @@
 {"k":"guide:money:tip:how money works and the prize list are","t":"how money works and the prize list are set up before you launch, in part 5. this part is what you do with them","w":36},
 {"k":"guide:money:h:prizes","t":"prizes","w":1},
 {"k":"guide:money:steps:once results are in, pick each prize's winner","t":"once results are in, pick each prize's winner — the list shows finishing places to help. a prize for best gros","w":48},
-{"k":"guide:money:steps:how a tie on the leaderboard is decided.","t":"how a tie on the leaderboard is decided. players level on a stroke round are separated on the last nine holes,","w":158},
+{"k":"guide:money:steps:how a tie on the leaderboard is decided.","t":"how a tie on the leaderboard is decided. players level on a stroke round are separated on the last nine holes,","w":184},
 {"k":"guide:money:steps:if nobody may take home two placing prizes,","t":"if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown","w":112},
 {"k":"guide:money:h:skins","t":"skins","w":1},
 {"k":"guide:money:steps:set the buy-in and holes (full round, front","t":"set the buy-in and holes (full round, front or back nine), then save.","w":13},
@@ -1034,5 +1034,6 @@
 {"k":"faq:metered:answer:all three are built and not switched on ~02d6de7d12","t":"all three are built and not switched on for anybody yet. they cost us","w":31},
 {"k":"faq:several-clubs","t":"We run several clubs, or a corporate golf program.","w":9},
 {"k":"faq:several-clubs:answer:that is albatross, priced with each organization rather ~6d3051cd7d","t":"that is albatross, priced with each organization rather than published — our contact address","w":24},
-{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14}
+{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14},
+{"k":"help:rules:ties: best last round, then its","t":"ties: best last round, then its last 9, 6, 3, 1.","w":11}
 ]

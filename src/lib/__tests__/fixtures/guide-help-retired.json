@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "k": "help:rules:ties count back over the last",
+    "date": "2026-12-08",
+    "reason": "reworded: the tie line now says the better last round decides first, then the last 9, 6, 3, 1 holes",
+    "to": "help:rules:ties: best last round, then its"
+  }
+]
