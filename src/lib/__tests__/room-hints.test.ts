@@ -18,6 +18,17 @@ const { HowThisWorks } = await import("@/components/HowThisWorks");
  * the words in the room's guide variant and nowhere else, drawn only while the page hands the screen a hint.
  */
 
+// The rooms that carry a hint, by their decided names, each once (UX-2 slice 2).
+const ROOMS: Record<string, string> = {
+  rounds: "Rounds & formats",
+  players: "Entries",
+  prizes: "Prizes & side games",
+  teeTimes: "Tee times & draw",
+  scoreEntry: "Score entry",
+  money: "Winners & money",
+  results: "Results",
+};
+
 const hinted = REDESIGN_GUIDE.filter((v) => v.hint !== undefined || v.sectionId !== undefined);
 
 function screen(hint?: ReturnType<typeof createElement>) {
@@ -57,7 +68,7 @@ describe("room hints", () => {
     for (const v of hinted) {
       const section = v.sections.find((s) => s.id === v.sectionId);
       expect(section, `${v.screen}: ${v.sectionId}`).toBeTruthy();
-      const found = searchGuide(guideIndex(v.sections), section!.title);
+      const found = searchGuide(guideIndex(v.sections), ROOMS[v.screen] ?? section!.title);
       expect(found.map((e) => e.anchor), v.screen).toContain(section!.id);
     }
   });
@@ -99,5 +110,30 @@ describe("room hints", () => {
     const page = readSource("src/app/(app)/foursomes/page.tsx");
     expect(page).toContain("TEE_TIMES_GUIDE.hint");
     expect(page).not.toContain("make its groups");
+  });
+
+  it("each room in the table carries a hint and a section id, and the room name is used once", () => {
+    expect(new Set(Object.values(ROOMS)).size).toBe(Object.keys(ROOMS).length);
+    for (const screen of Object.keys(ROOMS)) {
+      const v = REDESIGN_GUIDE.find((x) => x.screen === screen);
+      expect(v, screen).toBeTruthy();
+      expect(v!.hint, screen + " has no hint").toBeTruthy();
+      expect(v!.sectionId, screen + " has no sectionId").toBeTruthy();
+      expect(v!.sections.some((s) => s.id === v!.sectionId), screen + ": sectionId does not resolve").toBe(true);
+    }
+  });
+
+  it("guide search returns the room's section for the room's name", () => {
+    for (const [screen, name] of Object.entries(ROOMS)) {
+      const v = REDESIGN_GUIDE.find((x) => x.screen === screen)!;
+      const found = searchGuide(guideIndex(v.sections), name);
+      expect(found.map((e) => e.anchor), screen + ": " + name).toContain(v.sectionId);
+    }
+  });
+
+  it("no hint is typed in a page", () => {
+    for (const v of REDESIGN_GUIDE.filter((x) => x.hint)) {
+      for (const f of ["src/app/(app)/foursomes/page.tsx"]) expect(readSource(f), v.screen).not.toContain(v.hint!);
+    }
   });
 });

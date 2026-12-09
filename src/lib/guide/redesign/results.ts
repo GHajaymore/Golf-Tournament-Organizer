@@ -9,6 +9,9 @@ import type { GuideVariant } from "./index";
 export const RESULTS_GUIDE: GuideVariant = {
   screen: "results",
   replaces: [],
+  // The room's hint and the section its "How this works" link opens (UX-2); the words live here, never in a page.
+  hint: "When play is over, make the results final and open the report.",
+  sectionId: "makefinal",
   sections: [
     {
       id: "makefinal",

@@ -9,6 +9,9 @@ import type { GuideVariant } from "./index";
 export const PRIZES_GUIDE: GuideVariant = {
   screen: "prizes",
   replaces: [],
+  // The room's hint and the section its "How this works" link opens (UX-2); the words live here, never in a page.
+  hint: "Choose the prizes and side games on offer, before play starts.",
+  sectionId: "prizesoffer",
   sections: [
     {
       id: "prizesoffer",
