@@ -188,6 +188,11 @@ const KNOWN_DEAD: string[] = [
   // S2 (6 Dec 2026): read by scripts/count-blank-par-cards.ts, the read-only count of stored cards with a blank par; no screen asks it.
   "lib/domain/blank-par.ts:storedParsAreBlank",
   "lib/domain/attest.ts:enterableBy",
+  // Golf Product Lead ruling 9 (9 Dec 2026): the notice and the two presses for a Best Ball event under way when the figure
+  // went per side, written with the train before their screen (the Rounds page is held). The wiring PR removes these three.
+  "lib/services/best-ball-at-change.ts:bestBallChangeNoticeFor",
+  "lib/services/best-ball-at-change.ts:keepBestBallFigure",
+  "lib/services/best-ball-at-change.ts:moveBestBallToTheRules",
   "lib/domain/bracket.ts:pickQualifiers",
   "lib/domain/bracket.ts:splitBrackets",
   "lib/domain/carry.ts:carriedInto",

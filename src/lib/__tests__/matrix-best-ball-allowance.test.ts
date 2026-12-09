@@ -315,8 +315,8 @@ describe("F-1515-1: a side changed after its first card keeps its frozen figure"
   const frozenAt = (ids: string[], pct: number | null): [string, Row][] => ids.map((id) => [id, { frozen: 1, frozenAllowance: pct }]);
   const A = ["a1", "a2", "a3", "a4"];
   const B = ["q1", "q2", "q3"];
-  const priced = (sides: string[][], rows: Map<string, Row>, handicapAllowance = 0, withdrawn: string[] = []) => {
-    const figures = sideAllowancesFor(ROUND, sides.map((s) => side(s, withdrawn)), rows);
+  const priced = (sides: string[][], rows: Map<string, Row>, handicapAllowance = 0, withdrawn: string[] = [], atChange = "") => {
+    const figures = sideAllowancesFor(ROUND, sides.map((s) => side(s, withdrawn)), rows, atChange);
     const out: Record<string, number> = {};
     for (const s of sides) for (const id of s) out[id] = playsOff(id, { type: STROKE, handicapAllowance }, figures.get(id));
     return out;
@@ -384,6 +384,17 @@ describe("F-1515-1: a side changed after its first card keeps its frozen figure"
     const r = priced([["a1", "a2", "a3"], [...B, "a4"]], new Map());
     expect(at(r, ["a1", "a2", "a3"])).toEqual([11, 17, 4]); // [s3] [80: 11, 16, 4]
     expect(at(r, [...B, "a4"])).toEqual([10, 15, 4, 18]);
+  });
+
+  it("F8: a round of an event under way when the figure went per side (kept, ruling 9): no card yet, every side plays 85; once the committee moves it, A 75 and B 85 [s3]", () => {
+    const kept = priced([A, B], new Map(), 0, [], "kept");
+    expect(at(kept, A)).toEqual([11, 17, 4, 21]);
+    expect(at(kept, B)).toEqual([11, 17, 4]);
+    const moved = priced([A, B], new Map(), 0, [], "");
+    expect(at(moved, A)).toEqual([10, 15, 4, 18]);
+    expect(at(moved, B)).toEqual([11, 17, 4]);
+    // "moved" (an event not started) takes the per-side figure, exactly as a round made since.
+    expect(priced([A, B], new Map(), 0, [], "moved")).toEqual(moved);
   });
 });
 
