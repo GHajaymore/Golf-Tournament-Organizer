@@ -61,6 +61,7 @@ const EVENT_SI = Array.from({ length: 18 }, (_, i) => i + 1);
  * The back nines re-ranked 1 to 9, by hand.
  * Home holes 10-18 print 8, 16, 4, 12, 2, 18, 10, 14, 6: hardest first 14 (2), 12 (4), 18 (6), 10 (8),
  * 16 (10), 13 (12), 17 (14), 11 (16), 15 (18); so hole 10 is 4th, 11 is 8th, ... in hole order below.
+ * (The home front nine prints each of these less one, so it ranks the same: the pars tell them apart.)
  * Away holes 10-18 print 1, 11, 5, 15, 9, 3, 13, 7, 17: hardest first 10, 15, 12, 17, 14, 11, 16, 13, 18.
  */
 const HOME_BACK_RANKED = [4, 8, 2, 6, 1, 9, 5, 7, 3];
@@ -325,12 +326,16 @@ describe("matrix: a match is dealt on the card it is PLAYED on (18 cells, row 6)
       expect(card.source).toBe(c.source);
       expect(card.strokeIndex).toEqual(c.si);
       expect(card.pars).toEqual(c.pars);
-      // matchCardsFor, holding every match of both rounds, gives the same card.
+      // matchCardsFor, holding every match of both rounds, gives the same card. The PARS are checked as well
+      // as the index because the home card's back nine prints its front nine's figures plus one, so the two
+      // nines re-rank alike: only the pars tell a home back nine from a home front nine.
       expect(cardsOf({ id: c.match.id }).strokeIndex).toEqual(c.si);
+      expect(cardsOf({ id: c.match.id }).pars).toEqual(c.pars);
       expect(cardsOf({ id: c.match.id }).source).toBe(c.source);
       // The tap card's own pair (courseForMatch, then cardForMatch) gives the same card.
       const tap = courseForMatch(c.match.courseId ? venueOf(c.match.courseId) : null, venueOf(round.courseId), EVENT);
       expect(tap && cardForMatch(tap, c.match, round).strokeIndex).toEqual(c.si);
+      expect(tap && cardForMatch(tap, c.match, round).pars).toEqual(c.pars);
 
       // Dealt off the low on that card: each ball's strokes land on the holes worked by hand.
       const low = c.balls[0].playing;
