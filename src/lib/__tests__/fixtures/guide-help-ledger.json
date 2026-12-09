@@ -365,7 +365,7 @@
 {"k":"guide:money:steps:the pot shows its arithmetic and says provisional","t":"the pot shows its arithmetic and says provisional until every hole is in, or until you close the round. settli","w":84},
 {"k":"guide:money:h:side games and group games","t":"side games and group games","w":5},
 {"k":"guide:money:list:settled by the scores: low gross, low net,","t":"settled by the scores: low gross, low net, birdies, eagles, the match and nassau — set a stake per player. the","w":28},
-{"k":"guide:money:list:you name the winner: closest to the pin,","t":"you name the winner: closest to the pin, long drive, straightest drive and the like — start this game, pick en","w":29},
+{"k":"guide:money:list:you name the winner: closest to the pin,","t":"you name the winner: closest to the pin, long drive, straightest drive and the like — start this game, pick en","w":101},
 {"k":"guide:money:list:a closest to the pin, long drive or","t":"a closest to the pin, long drive or straightest drive is shown on the public leaderboard, the event page and t","w":90},
 {"k":"guide:money:list:side games (afterwards → side games): a pot","t":"side games (afterwards → side games): a pot for one group only, separate from the field's money.","w":17},
 {"k":"guide:money:h:when money shows","t":"when money shows","w":3},
@@ -1034,5 +1034,11 @@
 {"k":"faq:metered:answer:all three are built and not switched on ~02d6de7d12","t":"all three are built and not switched on for anybody yet. they cost us","w":31},
 {"k":"faq:several-clubs","t":"We run several clubs, or a corporate golf program.","w":9},
 {"k":"faq:several-clubs:answer:that is albatross, priced with each organization rather ~6d3051cd7d","t":"that is albatross, priced with each organization rather than published — our contact address","w":24},
-{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14}
+{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14},
+{"k":"help:money:a contest winner first says leading,","t":"a contest winner first says leading, with no amount.","w":9},
+{"k":"help:money:the amount shows once the contest","t":"the amount shows once the contest is final.","w":8},
+{"k":"help:money:that is when its round closes,","t":"that is when its round closes, or the tournament completes.","w":10},
+{"k":"help:money:in a casual round nobody closes","t":"in a casual round nobody closes anything.","w":7},
+{"k":"help:money:its money shows once every card","t":"its money shows once every card is in.","w":8},
+{"k":"help:money:a contest there also needs its","t":"a contest there also needs its winner named.","w":8}
 ]
