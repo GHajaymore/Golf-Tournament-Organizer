@@ -123,7 +123,7 @@ import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } fr
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { storedMatchIsOver } from "@/lib/domain/match";
 import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { parseCsv, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
+import { parseCsv, hasNameColumn, cell, doubledColumnRefusal, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
@@ -1405,6 +1405,8 @@ async function readEntryList(
         'Couldn\'t find a name column in the header row. Expected a header like: name, handicap, email, phone — or first name and last name in separate columns.',
     };
   }
+  const doubled = doubledColumnRefusal(table);
+  if (doubled) return { error: doubled };
   // Before anything is written: a casual round cannot be imported past eight.
   const casualFull = await casualRoundFull(event, table.rows.length);
   if (casualFull) return { error: casualFull };

@@ -219,6 +219,8 @@ export const AREAS = {
       // B137-b: a refused add says why and never "Saved"; the next one that works says Saved.
       "e2e/refused-entry-never-says-saved.spec.ts",
       "e2e/import-marks-member-or-guest.spec.ts",
+      // QA gate 1677 (PR 1678): two columns giving one phone number differently are refused on Entries and Members.
+      "e2e/import-refuses-a-doubled-column.spec.ts",
     ],
     // Members enter from their own phones in the society's Stableford.
     scenarios: ["a"],
