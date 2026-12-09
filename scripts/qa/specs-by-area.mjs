@@ -250,6 +250,9 @@ export const AREAS = {
       "e2e/tee-sheet-five-ball-refused.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
+      // U0 (8 Dec): the STANDARD set-up, New event to the tee sheet published, counted against its ceiling, and the
+      // event it made checked: every player timed, the standard tees and 95%, a score on the board, the locks.
+      "e2e/standard-setup-under-ten.spec.ts",
     ],
     scenarios: [],
     // Tee times are read on the club's clock.
@@ -277,6 +280,8 @@ export const AREAS = {
       "e2e/home-head-says-the-phase.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
+      // J8 and J9 (9 Dec): the run day (two paper cards in, Round 1 closed) and the finish (results final, two prizes awarded), counted.
+      "e2e/secretary-run-day.spec.ts",
     ],
     scenarios: [],
     // A report writes the event's dates.

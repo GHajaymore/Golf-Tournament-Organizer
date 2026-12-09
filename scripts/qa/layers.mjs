@@ -58,6 +58,13 @@ export const SCREEN_SPECS = [
 export const WALK = ["e2e/everything.spec.ts"];
 
 /**
+ * THE STANDARD SET-UP PROOF (U0; QA test plan "under 10", 8 Dec 2026): walked on another day and in every country, not only
+ * in CI's UTC (plan §2: the proof is re-proven every nightly at the far zone and in all six places abroad). Each place
+ * runs it as a part of its own (`proof-*`), never beside the walk: the walk's parts have a 25-minute limit.
+ */
+export const PROOF_SPECS = ["e2e/standard-setup-under-ten.spec.ts"];
+
+/**
  * Where the seeded club is put, round by round, besides Scotland (the suite)
  * and the United States (every round). Three a round, so three rounds visit
  * all of them — or all six in ONE round, `countries: "all"`, which is what a
@@ -277,6 +284,34 @@ function everyLayer(abroad) {
       cookies: "secure",
       env: { E2E_EVERYTHING: "1", E2E_CLUB: place.club, E2E_LOCALE: place.reader, E2E_TZ: place.zone },
       specs: WALK,
+      projects: [],
+      minutes: 40,
+    })),
+    // THE STANDARD SET-UP PROOF, a part of its own per place (not beside the walk): it runs at three sizes on one
+    // worker, about 10-15 minutes, and the walk's parts are limited to 25 minutes (PART_LIMITS), slowest 14.8.
+    {
+      key: "proof-elsewhere",
+      when: PR_AND_NIGHTLY,
+      name: "The standard set-up, somewhere else",
+      standsFor: "a secretary at a club on another calendar day from the server setting up a small event",
+      reallyIs: "the standard set-up proof with the browser and the seeded club in a zone that is on a different date from this machine right now",
+      cannotSee: "anything but a date or a time written on the wrong day",
+      cookies: "secure",
+      env: { E2E_EVERYTHING: "1", E2E_TZ: "@far-zone" },
+      specs: PROOF_SPECS,
+      projects: [],
+      minutes: 40,
+    },
+    ...abroad.map((place) => ({
+      key: `proof-${place.club}-${place.reader}`,
+      when: PR_AND_NIGHTLY,
+      name: `The standard set-up in ${place.club.toUpperCase()}, read in ${place.reader}`,
+      standsFor: "international organizers setting up a small event",
+      reallyIs: `the standard set-up proof with the seeded club in ${place.club.toUpperCase()}, the browser set to ${place.reader} and its clock to ${place.zone}`,
+      cannotSee: "a wrong figure; a country that is not in this round (a round of three visits three; the nightly visits all six)",
+      cookies: "secure",
+      env: { E2E_EVERYTHING: "1", E2E_CLUB: place.club, E2E_LOCALE: place.reader, E2E_TZ: place.zone },
+      specs: PROOF_SPECS,
       projects: [],
       minutes: 40,
     })),
@@ -610,6 +645,10 @@ export const PART_LIMITS = [
   { match: /^text-boxes/, slowest: 24.4, global: 35 },
   { match: /^safari/, slowest: 21.5, global: 30 },
   { match: /^(elsewhere|us-club|abroad-)/, slowest: 14.8, global: 25 },
+  // The standard set-up proof: one spec at three sizes on one worker. NOT measured: sized from the PR's probe
+  // (1.5 + 1.8 minutes of test time per size, about 10 across three) and spec-durations.json (300 s x 3 = 15),
+  // so slowest is the larger 15 and the limit 1.3x it, rounded up. The first round measures it.
+  { match: /^proof-/, slowest: 15, global: 20 },
 ];
 /** The unmeasured parts' Playwright limit, in minutes. */
 export const UNMEASURED_GLOBAL_MINUTES = 60;
