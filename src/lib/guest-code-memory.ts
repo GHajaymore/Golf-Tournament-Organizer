@@ -30,6 +30,16 @@ export function heldGuestCode(pass: string | null): string | null {
   return held.code;
 }
 
+/**
+ * A page brought back from the back/forward cache (`pageshow` with `persisted`): its memory came back with it, and the
+ * phone may be in other hands. The code is dropped. Answers whether it was such a page.
+ */
+export function dropOnRestore(e: { persisted: boolean }): boolean {
+  if (!e.persisted) return false;
+  held = null;
+  return true;
+}
+
 /** Forget me on this phone, Sign out: the code leaves with the person. */
 export function dropGuestCode(): void {
   held = null;

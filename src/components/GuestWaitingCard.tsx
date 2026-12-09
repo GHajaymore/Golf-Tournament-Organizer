@@ -9,8 +9,14 @@ import { GuestWaitingCardView } from "./GuestWaitingCardView";
  * shared phone, a second guest who types their own code at `/register` after the first pressed Forget lands here by a
  * soft navigation, with the first guest's code still in memory; this is what keeps it off their screen. The pass id
  * and version are what the cookie already names; never the code (it is not on the server to give).
+ *
+ * KEYED BY ITS PASS (QA, #1680). The card reads the code once, when it mounts. A card already open in another tab is
+ * refreshed in place by its own Check now and its timer; if the phone's pass changed underneath it (Forget in one tab,
+ * the next guest's code in another) the same card would keep the first guest's code on screen. A new pass is a new key,
+ * so React draws a new card, which asks for the code again and is given nothing.
  */
 export async function GuestWaitingCard({ eventName, dates, extra }: { eventName: string; dates: string; extra?: string }) {
   const { guest } = await requirePlayerViewer();
-  return <GuestWaitingCardView eventName={eventName} dates={dates} extra={extra} pass={guest ? guestPassTag(guest.passId, guest.version) : null} />;
+  const pass = guest ? guestPassTag(guest.passId, guest.version) : null;
+  return <GuestWaitingCardView key={pass ?? "none"} eventName={eventName} dates={dates} extra={extra} pass={pass} />;
 }

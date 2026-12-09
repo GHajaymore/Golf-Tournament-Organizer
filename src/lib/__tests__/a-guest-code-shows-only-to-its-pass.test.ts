@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { readSource } from "./source";
-import { dropGuestCode, heldGuestCode, holdGuestCode } from "@/lib/guest-code-memory";
+import { dropGuestCode, dropOnRestore, heldGuestCode, holdGuestCode } from "@/lib/guest-code-memory";
 import { guestPassTag } from "@/lib/domain/player-link";
 
 /**
@@ -46,6 +46,14 @@ describe("the code is held for its own pass", () => {
     expect(heldGuestCode("")).toBeNull();
   });
 
+  it("a page restored from the back/forward cache drops it; an ordinary page show does not", () => {
+    holdGuestCode("K7QM-2XRA-9DTP", A);
+    expect(dropOnRestore({ persisted: false })).toBe(false);
+    expect(heldGuestCode(A)).toBe("K7QM-2XRA-9DTP");
+    expect(dropOnRestore({ persisted: true })).toBe(true);
+    expect(heldGuestCode(A)).toBeNull();
+  });
+
   it("dropGuestCode clears it", () => {
     holdGuestCode("K7QM-2XRA-9DTP", A);
     dropGuestCode();
@@ -75,9 +83,16 @@ describe("every place that holds, shows or leaves asks about the pass", () => {
 
   it("the card is told the viewer's own pass by the server, and asks for the code with it", () => {
     expect(card).toContain("requirePlayerViewer()");
-    expect(card).toMatch(/pass=\{guest \? guestPassTag\(guest\.passId, guest\.version\) : null\}/);
+    expect(card).toMatch(/const pass = guest \? guestPassTag\(guest\.passId, guest\.version\) : null;/);
+    expect(card).toMatch(/pass=\{pass\}/);
     expect(card).not.toMatch(/^\s*["']use client["']/m);
     expect(view).toMatch(/heldGuestCode\(\s*pass\s*\)/);
+  });
+
+  it("the card drops the code when its page is restored from the back/forward cache", () => {
+    expect(view).toContain('addEventListener("pageshow", restored)');
+    expect(view).toContain("if (dropOnRestore(e)) setCode(null)");
+    expect(view).toContain('removeEventListener("pageshow", restored)');
   });
 
   it("Forget me on this phone drops the code before it leaves", () => {

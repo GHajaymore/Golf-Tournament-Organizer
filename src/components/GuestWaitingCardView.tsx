@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { formatClock } from "@/lib/domain/locale";
 import { startWaitingRefresh } from "@/lib/waiting-refresh";
-import { heldGuestCode } from "@/lib/guest-code-memory";
+import { dropOnRestore, heldGuestCode } from "@/lib/guest-code-memory";
 import { Icon } from "./Icon";
 
 /**
@@ -48,10 +48,18 @@ export function GuestWaitingCardView({ eventName, dates, extra, pass }: { eventN
     const stop = startWaitingRefresh({ doc: document, refresh: check });
     const online = () => check();
     window.addEventListener("online", online);
+    // A page brought back from the back/forward cache keeps this module's memory, and whoever holds the phone now
+    // may not be the guest it was held for: the code is dropped and not shown again (security review, 9 Dec).
+    const restored = (e: PageTransitionEvent) => {
+      if (dropOnRestore(e)) setCode(null);
+    };
+    window.addEventListener("pageshow", restored);
     return () => {
       stop();
       window.removeEventListener("online", online);
+      window.removeEventListener("pageshow", restored);
     };
+    // The code is read once, at mount: the server half keys this card by its pass, so a new pass is a new card.
     // The check closes over `router`, which is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
