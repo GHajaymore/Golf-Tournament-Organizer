@@ -88,7 +88,17 @@ describe("every writer of a round's basis goes through basisFor", () => {
       const writes = src.match(/scoringBasis:\s*[^,\n}]+/g) ?? [];
       const raw = writes.filter((w) => !/basisFor\(|^scoringBasis:\s*value$|^scoringBasis:\s*true$/.test(w.trim()));
       expect(raw, `${file} writes a basis without basisFor`).toEqual([]);
-      expect(writes.length, `${file} writes no basis at all — is the sweep reading it?`).toBeGreaterThan(0);
+      // `...carriedForm(` writes format and basis together, through `basisFor` (held below).
+      const carried = src.match(/\.\.\.carriedForm\(/g) ?? [];
+      expect(writes.length + carried.length, `${file} writes no basis at all — is the sweep reading it?`).toBeGreaterThan(0);
     });
   }
+
+  it("carriedForm, which three writers spread, answers every basis through basisFor", () => {
+    const src = readSource("src/lib/domain/round-choices.ts");
+    const body = src.slice(src.indexOf("export function carriedForm"));
+    const returns = body.slice(0, body.indexOf("\n}")).match(/return\s*\{[^}]*\}/g) ?? [];
+    expect(returns.length, "CONTROL: the sweep sees carriedForm's returns").toBeGreaterThan(1);
+    for (const r of returns) expect(r, "a carriedForm return writes the basis raw").toMatch(/scoringBasis:\s*basisFor\(/);
+  });
 });
