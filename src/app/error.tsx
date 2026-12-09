@@ -92,7 +92,23 @@ export function wayBack(pathname: string | null | undefined): WayBack {
   return HOME;
 }
 
-export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+/**
+ * THE GROUND. This file is the root boundary, so it stands OUTSIDE every layout and wears the foundation tokens
+ * (the default dark ground). `(app)/error.tsx` and `(player)/error.tsx` draw the same screen from INSIDE their
+ * layout, whose wrapper (`#club-theme` / `#player-theme`) already carries the club's tokens: a screen that
+ * fails there is drawn in the club's own ground with no read of its own, and nothing about the theme can make
+ * the error path fail. A failure of the layout itself is caught here and shows the default ground. `inside`
+ * only says the layout already has a <main>, so this draws a <div>.
+ */
+export function ErrorScreen({
+  error,
+  reset,
+  inside = false,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+  inside?: boolean;
+}) {
   const pathname = usePathname();
   const back = wayBack(pathname);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -120,8 +136,10 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
 
   const organizer = back.audience === "organizer";
 
+  const Shell = inside ? "div" : "main";
+
   return (
-    <main
+    <Shell
       style={{
         minHeight: "60vh",
         display: "flex",
@@ -176,6 +194,10 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
           </div>
         )}
       </div>
-    </main>
+    </Shell>
   );
+}
+
+export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  return <ErrorScreen error={error} reset={reset} />;
 }

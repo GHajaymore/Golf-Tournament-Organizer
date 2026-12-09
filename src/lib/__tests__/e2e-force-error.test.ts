@@ -8,7 +8,10 @@ import { readSource } from "./source";
  * Only playwright.config.ts gives one; no deployment does.
  */
 let sent: string | null = null;
-vi.mock("next/headers", () => ({ headers: async () => ({ get: () => sent }) }));
+let at: string | null = null;
+vi.mock("next/headers", () => ({
+  headers: async () => ({ get: (name: string) => (name === "x-e2e-force-error-at" ? at : sent) }),
+}));
 
 import { throwWhenTheTestAsks } from "@/lib/e2e-force-error";
 
@@ -16,6 +19,7 @@ describe("throwWhenTheTestAsks", () => {
   const before = process.env.E2E_FORCE_ERROR_KEY;
   beforeEach(() => {
     sent = null;
+    at = null;
   });
   afterEach(() => {
     if (before === undefined) delete process.env.E2E_FORCE_ERROR_KEY;
@@ -42,6 +46,18 @@ describe("throwWhenTheTestAsks", () => {
     process.env.E2E_FORCE_ERROR_KEY = "zz-key";
     sent = "zz-key";
     await expect(throwWhenTheTestAsks()).rejects.toThrow("zz-forced-error");
+  });
+
+  it("throws in the layouts by default and in the segment under them only when asked 'inside'", async () => {
+    process.env.E2E_FORCE_ERROR_KEY = "zz-key";
+    sent = "zz-key";
+    await expect(throwWhenTheTestAsks("outside")).rejects.toThrow("zz-forced-error");
+    await expect(throwWhenTheTestAsks("inside")).resolves.toBeUndefined();
+    at = "inside";
+    await expect(throwWhenTheTestAsks("outside")).resolves.toBeUndefined();
+    await expect(throwWhenTheTestAsks("inside")).rejects.toThrow("zz-forced-error");
+    sent = "zz-other";
+    await expect(throwWhenTheTestAsks("inside")).resolves.toBeUndefined();
   });
 
   it("does nothing when the key is empty and the header is empty", async () => {

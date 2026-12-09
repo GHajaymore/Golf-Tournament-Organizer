@@ -17,7 +17,7 @@ import { readSource } from "./source";
 let currentPath = "/";
 vi.mock("next/navigation", () => ({ usePathname: () => currentPath }));
 
-import ErrorPage, { WAY_BACK_TABLE } from "@/app/error";
+import ErrorPage, { ErrorScreen, WAY_BACK_TABLE } from "@/app/error";
 
 function render(path: string, digest: string | null = "zz-digest-4821") {
   currentPath = path;
@@ -122,5 +122,39 @@ describe("the error screen's type and focus", () => {
   it("never uses the forbidden words", () => {
     expect(src).not.toMatch(/\bclosed\b/i);
     expect(src).not.toMatch(/\bAI\b/);
+  });
+});
+
+describe("the error screen stands on the club's ground where the club's ground is known", () => {
+  const root = readSource("src", "app", "error.tsx");
+  const nested = [
+    ["(app)", "club-theme"],
+    ["(player)", "player-theme"],
+  ] as const;
+
+  it("the console and the player side each have a boundary of their own that draws the screen inside the layout", () => {
+    for (const [group, wrapper] of nested) {
+      const src = readSource("src", "app", group, "error.tsx");
+      expect(src, `${group}/error.tsx must be a client component`).toMatch(/^\s*"use client"/);
+      expect(src).toContain("<ErrorScreen");
+      expect(src, "inside the layout, which already has its <main>").toMatch(/\binside\b/);
+      const layout = readSource("src", "app", group, "layout.tsx");
+      expect(layout, `${group}/layout.tsx must keep the wrapper ${wrapper}`).toContain(`id="${wrapper}"`);
+    }
+  });
+
+  it("the error path reads nothing: no database, no theme lookup, no hard-coded colour", () => {
+    for (const src of [root, ...nested.map(([g]) => readSource("src", "app", g, "error.tsx"))]) {
+      expect(src).not.toMatch(/prisma|themeForEvent|brandForEvent|getSession|cookies\(|headers\(|@\/lib\/services/);
+      expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(src).not.toMatch(/\b(?:rgb|hsl)a?\(/);
+    }
+  });
+
+  it("drawn inside a layout it is a div, so the page keeps the one <main>; at the root it is the <main>", () => {
+    const err = Object.assign(new Error("x"), { digest: "zz-1" });
+    currentPath = "/me";
+    expect(renderToStaticMarkup(createElement(ErrorScreen, { error: err, reset: () => {}, inside: true }))).not.toContain("<main");
+    expect(renderToStaticMarkup(createElement(ErrorScreen, { error: err, reset: () => {} }))).toContain("<main");
   });
 });
