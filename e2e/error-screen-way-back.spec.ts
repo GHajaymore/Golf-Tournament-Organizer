@@ -232,7 +232,7 @@ for (const size of SIZES) {
         test.skip(size.name !== "393", "one size is enough to show it");
         await clubChooses("light");
         await openFailing(page, "/me", "outside");
-        await capture(page, testInfo, `error-me-layout-failed-${size.name}-default-dark`, "dark");
+        await capture(page, testInfo, `error-me-layout-failed-${size.name}-default-dark`, "dark", false);
       });
     });
   });
