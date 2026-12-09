@@ -12,8 +12,8 @@ import { clubToday } from "../src/lib/domain/club-clock";
  * results final and award the prizes? Nobody had counted; the 6 Dec walk met 15 presses and a dead end.
  *
  *   secretary-run-day   `/dashboard` of a launched club medal (8 invented players, six cards already in and approved): Open
- *                       score entry, the last two PAPER cards typed in from the sheet on the full card, back to the
- *                       dashboard, Close Round 1 and its confirm. Counted by `e2e/journey.ts`.
+ *                       score entry, the last two PAPER cards typed in from the sheet on the full card and each approved
+ *                       there ("Approve anyway": a saved card is only "entered"), back to the dashboard, Close Round 1 and its confirm. Counted by `e2e/journey.ts`.
  *   secretary-finish    `/dashboard` with every round closed: Make results final and its confirm, Award prizes, the winner
  *                       and the runner-up chosen. Counted the same way; the event is then read as finished from the
  *                       database, and the two awards from the rows.
@@ -135,6 +135,13 @@ test("J8 secretary-run-day: two paper cards in, Round 1 closed", async ({ browse
       }
       await walk.press(page.getByRole("button", { name: /^Save scorecard/ }), "“Save scorecard”");
       await expect(page.getByText(/Saved/).first(), "the card was not saved").toBeVisible({ timeout: 20_000 });
+      // A saved card is "entered", not yet a result: the home counts a card in only once it is certified or approved
+      // (`cardsReturned`), and the round asks to close only when every card is approved. The secretary accepts the card
+      // she has just typed, on the same screen, named, from "Approve this round" (`RoundApproval`).
+      const row = page.locator("div").filter({ hasText: names.get(p.id)! }).filter({ has: page.getByRole("button", { name: "Approve anyway" }) }).last();
+      await expect(row, `${names.get(p.id)}'s saved card is not offered for approval`).toBeVisible({ timeout: 20_000 });
+      await walk.press(row.getByRole("button", { name: "Approve anyway" }), `“Approve anyway” (${names.get(p.id)}'s typed card)`);
+      await expect(page.getByText(`Approved ${names.get(p.id)}'s card individually.`), "the card was not approved").toBeVisible({ timeout: 20_000 });
     }
 
     // 3. Back to the home, where every card in asks for the round to be closed; the press and its confirm.
