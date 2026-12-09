@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pointsGraphic, ladderGraphic } from "@/lib/domain/report-graphics";
+import { pointsGraphic, ladderGraphic, ladderLeaders } from "@/lib/domain/report-graphics";
 
 /**
  * The final report's hero graphic never names part of a tie, and never
@@ -94,5 +94,14 @@ describe("the ladder ends on a whole place", () => {
 
   it("(e) no tie at the cut: eight lines", () => {
     expect(run(["1", "2", "3", "4", "5", "6", "7", "8", "9"])!.rows).toHaveLength(8);
+  });
+
+  it("(g) one thick line per tied leader, never one by list order", () => {
+    expect(ladderLeaders(run(["T1", "T1", "3", "4"])!.rows)).toEqual([true, true, false, false]);
+    expect(ladderLeaders(run(["T1", "T1", "T1", "4"])!.rows)).toEqual([true, true, true, false]);
+  });
+
+  it("(g) a clear leader holds the only thick line", () => {
+    expect(ladderLeaders(run(["1", "2", "T3", "T3"])!.rows)).toEqual([true, false, false, false]);
   });
 });

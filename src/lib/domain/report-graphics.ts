@@ -109,6 +109,16 @@ function placeWords(place: string): string {
 }
 
 /**
+ * Which lines carry the leader's thick line: every row on the FINAL place the
+ * first row holds, so two level at the top both carry it and neither is
+ * crowned by list order.
+ */
+export function ladderLeaders(rows: ReadonlyArray<LadderRow>): boolean[] {
+  const last = (r: LadderRow) => r.places[r.places.length - 1];
+  return rows.map((r) => rows.length > 0 && last(r) === last(rows[0]));
+}
+
+/**
  * Where each row sits in a column of the drawing: its order among the eight
  * by that column's place (level places keep the board's order), so the lines
  * never sit on top of each other. The PLACE itself is printed in the mark.

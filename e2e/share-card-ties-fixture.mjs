@@ -113,10 +113,11 @@ export async function seedTies(mark) {
     // Two gross rounds, two players level on 143 at the end: the ladder's two thick lines.
     {
       const rounds = [
-        [72, 73, 74, 75, 76, 77, 78, 79, 80, 81],
-        [71, 70, 74, 75, 76, 77, 78, 79, 80, 81],
+        [72, 72, 74, 75, 76, 77, 78, 79, 80, 81],
+        [71, 71, 74, 75, 76, 77, 78, 79, 80, 81],
       ];
-      // Round 1 + 2 totals: Ailsa 143, Bram 143, then 148, 150, ...
+      // Round 1 + 2 totals: the first two on 143 holding the SAME card in each round, so
+      // no countback parts them (a different split of 143 is decided on the last round).
       await make("ladder", "Autumn Championship", rounds[0].map(cardOf), stroke);
       const ev = await prisma.event.findUniqueOrThrow({ where: { id: out.ladder.eventId }, include: { players: { orderBy: { seed: "asc" } } } });
       const second = await prisma.stage.create({
