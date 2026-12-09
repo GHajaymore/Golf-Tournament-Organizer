@@ -56,7 +56,7 @@ const nassau = (p: ReturnType<typeof phoned>, a = ["ann"], b = ["bea"]) =>
   nassauNets({ matchId: "m", sideA: a, sideB: b, holes: p.holes, resultOnly: p.resultOnly, stakeCents: STAKE });
 
 describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 1-8)", () => {
-  it("1. Ann 2 UP, no nines: the overall pays now, the nines wait; league 1-0 with 2 waiting", () => {
+  it("1. Ann 2 UP, no nines: the overall pays now, the nines wait; league 1-0 as it stands, nothing in the table", () => {
     const p = phoned("A", "2 UP", 18);
     const nets = nassau(p);
     expect(net(nets, "ann")).toBe(1000);
@@ -67,7 +67,9 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
     expect(pairingPoints(p.holes, "nassau", 2, p.resultOnly)).toEqual([1, 0]);
     const waits = nassauPointsWaiting(p.holes, "nassau", p.resultOnly);
     expect(waits).toEqual({ front: true, back: true });
-    expect(nassauPointsWaitingWords(waits)).toBe("1 of 3 points in. 2 waiting on the front and back nine.");
+    // The table counts a pairing once it is finished (the team-match train), so
+    // the overall point is not in it while the nines wait.
+    expect(nassauPointsWaitingWords(waits)).toBe("Not in the table yet. Waiting on the front and back nine.");
     expect(savedWithNinesWords(NO_NINES)).toBe("Result saved. Nassau: overall recorded. Front nine and back nine waiting.");
     // A waiting nine is not a decided Nassau, but it holds up nothing else (below).
     expect(nassauIsDecided(p.holes, p.resultOnly)).toBe(false);
@@ -380,12 +382,18 @@ describe("the margin readers keep the margin (case 14)", () => {
     expect(net(matchBetNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: p.holes, stakeCents: STAKE }), "ann")).toBe(1000);
   });
 
-  it("a team table counted in Nassau points marks the pairing whose nines wait", () => {
+  it("a team table counted in Nassau points marks the pairing whose nines wait, and counts none of it yet", () => {
     const p = phoned("A", "2 UP", 18);
-    const rows = teamMatchStandings(["t1", "t2"], [{ teamAId: "t1", teamBId: "t2", holes: p.holes, resultOnly: p.resultOnly }], "nassau");
+    const rows = teamMatchStandings(
+      ["t1", "t2"],
+      [{ teamAId: "t1", teamBId: "t2", holes: p.holes, resultOnly: p.resultOnly, roundClosed: false }],
+      "nassau",
+    );
     const t1 = rows.find((r) => r.teamId === "t1")!;
-    expect(t1.points).toBe(1);
-    expect(t1.waiting).toEqual(["1 of 3 points in. 2 waiting on the front and back nine."]);
-    expect(t1.holesDiff).toBe(2);
+    // Not finished (`pairingFinished`): every column waits together, the overall point too.
+    expect(t1.points).toBe(0);
+    expect(t1.played).toBe(0);
+    expect(t1.waiting).toEqual(["Not in the table yet. Waiting on the front and back nine."]);
+    expect(t1.holesDiff).toBe(0);
   });
 });

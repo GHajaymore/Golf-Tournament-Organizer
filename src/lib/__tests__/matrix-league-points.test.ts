@@ -11,8 +11,8 @@ import type { HoleResult } from "../domain/types";
  * a side leads by more holes than remain; halves are the Terms' business) and from the table the club writes down, and is
  * typed in. Cards are "A", "B", "H" per hole and "." for a hole not played.
  *
- * FINDINGS (it.fails below; each says what the Rules and the Golf Pro's 6 Dec ruling want and what main gives):
- *   F1  a Nassau segment that is NOT over scores on its lead. A match-system pairing of the same card scores nothing.
+ * FINDING F1 (was it.fails; fixed by closing out through matchIsOver, the cases below are plain tests):
+ *   F1  a Nassau segment that is NOT over scores nothing, as a match-system pairing of the same card does.
  */
 
 const card = (s: string): HoleResult[] =>
@@ -130,19 +130,19 @@ describe("pairingPoints: 'nassau' is three points a pairing over eighteen holes"
 
   // F1. A nine still being played is not a result: the 'match' system pays nothing for it, a Nassau segment is a match, and
   // Rule 3.2a(3) says it is won only when decided. Main scores the lead.
-  it.fails("F1: a back nine with a hole to play and a lead is pending, worth nothing yet (Example 1, hole 18 not played)", () => {
+  it("F1: a back nine with a hole to play and a lead is pending, worth nothing yet (Example 1, hole 18 not played)", () => {
     // Front A, eighteen A (2&1 on the 17th), back B 1 up with hole 18 to play: pending. [2, 0], not [2, 1].
     expect(pairingPoints(card("AAAHHHHHH" + "BHHHHHHH"), "nassau")).toEqual([2, 0]);
   });
-  it.fails("F1: Example 2, back nine `HB.` (B 1 up, hole 18 unplayed) is pending: [2, 0]", () => {
+  it("F1: Example 2, back nine `HB.` (B 1 up, hole 18 unplayed) is pending: [2, 0]", () => {
     expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH" + "HB."), "nassau")).toEqual([2, 0]);
   });
-  it.fails("F1: Example 2, holes 16-18 not played: the back nine is level with 3 to play, pending, not halved: [2, 0]", () => {
+  it("F1: Example 2, holes 16-18 not played: the back nine is level with 3 to play, pending, not halved: [2, 0]", () => {
     expect(pairingPoints(card("AAAAHHHHH" + "HHHHHH"), "nassau")).toEqual([2, 0]);
   });
-  it.fails("F1: a front nine closed out 5&4 on the 5th pays the front only: [1, 0] (the eighteen has 13 to play and is not over)", () => {
+  it("F1: a front nine closed out 5&4 on the 5th pays the front only: [1, 0] (the eighteen has 13 to play and is not over)", () => {
     // Hand: A 5 up with 4 to play in the nine: 5 > 4, front over, A 1 point. Eighteen: 5 up with 13 to play, not over: nothing.
-    // Back not played: nothing. Rules answer [1, 0]. Main scores the eighteen on its lead too and gives [2, 0].
+    // Back not played: nothing. The Rules answer [1, 0].
     expect(pairingPoints(card("AAAAA"), "nassau")).toEqual([1, 0]);
   });
 });
@@ -183,7 +183,7 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
 
   it("'match': X takes 3 wins, Y 2 wins, one halved: X 3.5, Y 2.5, six points up in all", () => {
     // X: 3 + 0 + 0.5 = 3.5. Y: 0 + 2 + 0.5 = 2.5. 3.5 + 2.5 = 6, one point a pairing.
-    const m = meetingPoints([p(won), p(won), p(won), p(lost), p(lost), p(level)], "match");
+    const m = meetingPoints([p(won), p(won), p(won), p(lost), p(lost), p(level)], "match", false);
     expect(m).toEqual([
       { teamId: X, points: 3.5 },
       { teamId: Y, points: 2.5 },
@@ -192,14 +192,14 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
 
   it("a pairing whose sides are the other way round counts for the right club", () => {
     // Y's pair is on the A side and wins: Y 1, X 0.
-    expect(meetingPoints([p(won, Y, X)], "match")).toEqual([
+    expect(meetingPoints([p(won, Y, X)], "match", false)).toEqual([
       { teamId: Y, points: 1 },
       { teamId: X, points: 0 },
     ]);
   });
 
   it("level meetings list the clubs in id order, and a pairing with no parent adds to nobody", () => {
-    const m = meetingPoints([p(level), p(won, "", Y)], "match");
+    const m = meetingPoints([p(level), p(won, "", Y)], "match", false);
     // Pairing 2: A side has no parent so it is dropped, Y's side loses it: 0. Pairing 1: 0.5 each.
     expect(m).toEqual([
       { teamId: X, points: 0.5 },
@@ -207,11 +207,16 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
     ]);
   });
 
-  it("the meeting's points are the sum of its pairings' under every system", () => {
-    const pairings = [p(won), p(lost), p(level), p(card("AAAAAAAAAA"))];
+  it("the meeting's points are the sum of its FINISHED pairings' under every system", () => {
+    // 10&8 (A wins the first ten): over for "match", "holes" and "holes-and-match". Under "nassau" it is NOT finished:
+    // the eighteen's closeout ends only the overall match, and the back nine has one hole played (A 1 up, 8 left), so
+    // the pairing puts nothing into the meeting until the back nine is decided (Golf Pro ruling, 8 Dec 2026).
+    const closed108 = p(card("AAAAAAAAAA"));
+    const pairings = [p(won), p(lost), p(level), closed108];
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      const total = pairings.reduce((n, q) => n + pairingPoints(q.holes, system).reduce((a, b) => a + b, 0), 0);
-      const m = meetingPoints(pairings, system);
+      const finished = system === "nassau" ? pairings.filter((q) => q !== closed108) : pairings;
+      const total = finished.reduce((n, q) => n + pairingPoints(q.holes, system).reduce((a, b) => a + b, 0), 0);
+      const m = meetingPoints(pairings, system, false);
       expect(m.reduce((n, r) => n + r.points, 0), system).toBe(total);
     }
   });

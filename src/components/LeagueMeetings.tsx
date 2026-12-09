@@ -1,5 +1,4 @@
 import { matchIsOver, resolveMatch } from "@/lib/domain/match";
-import { pairingPoints, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import type { LeagueMeeting } from "@/lib/services/league";
 
 /**
@@ -17,16 +16,13 @@ import type { LeagueMeeting } from "@/lib/services/league";
  * match is decided, so a meeting mid-round shows fewer points than are at
  * stake — and that is the honest reading rather than a provisional total that
  * moves under somebody watching it.
+ *
+ * A ROW'S POINTS ARE THE MEETING'S, pairing by pairing: `leagueMeetings` hands
+ * each pairing what it puts into the meeting (`finishedPairingPoints`), and a
+ * pairing not yet finished shows a dash. The rows add up to the total above
+ * them — a Nassau walk-in on a closed round reads 2.50 – 0.50 in both places.
  */
-export function LeagueMeetings({
-  meetings,
-  system,
-  matchBonus,
-}: {
-  meetings: LeagueMeeting[];
-  system: LeaguePointsSystem;
-  matchBonus: number;
-}) {
+export function LeagueMeetings({ meetings }: { meetings: LeagueMeeting[] }) {
   if (meetings.length === 0) {
     return (
       <div className="card elev-sm">
@@ -84,7 +80,7 @@ export function LeagueMeetings({
               <tbody>
                 {m.pairings.map((p, i) => {
                   const resolved = resolveMatch(p.holes);
-                  const [a, b] = pairingPoints(p.holes, system, matchBonus);
+                  const [a, b] = p.points;
                   /**
                    * The two sides may be stored either way round — `parentA`
                    * is whichever side the fixture named first, not whichever
@@ -122,7 +118,13 @@ export function LeagueMeetings({
                       </td>
                       <td>{awayName}</td>
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                        {homePts.toFixed(2)} &ndash; {awayPts.toFixed(2)}
+                        {p.finished ? (
+                          <>
+                            {homePts.toFixed(2)} &ndash; {awayPts.toFixed(2)}
+                          </>
+                        ) : (
+                          <>&mdash;</>
+                        )}
                       </td>
                     </tr>
                   );
@@ -130,6 +132,12 @@ export function LeagueMeetings({
               </tbody>
             </table>
           </div>
+          {/* Why a row reads a dash, said on the page (never only in a tooltip). */}
+          {m.pairings.some((p) => !p.finished) && (
+            <div className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
+              A four-ball&rsquo;s points count when it is finished.
+            </div>
+          )}
         </div>
       ))}
     </div>

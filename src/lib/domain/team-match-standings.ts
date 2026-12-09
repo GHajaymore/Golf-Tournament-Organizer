@@ -1,6 +1,13 @@
-import { resolveMatch, matchIsOver } from "./match";
-import { nassauPointsWaiting, pairingPoints, type LeaguePointsSystem } from "./league-meeting";
-import { nassauPointsWaitingWords, type ResultOnly } from "./result-only";
+import { resolveMatch } from "./match";
+import {
+  finishedPairingPoints,
+  forfeitThatCounts,
+  nassauPointsWaiting,
+  pairingFinished,
+  type LeaguePointsSystem,
+  type PairingSide,
+} from "./league-meeting";
+import { nassauPointsWaitingWords, readResultOnly, type ResultOnly } from "./result-only";
 import type { HoleResult } from "./types";
 
 /**
@@ -41,7 +48,23 @@ export interface TeamMatchPairing {
   teamBId: string;
   /** Per-hole winner, as `matchHolesOffTheLow` returns it. */
   holes: HoleResult[];
-  /** A Final result rather than a card (`readResultOnly`); absent for a card. */
+  /**
+   * The side that forfeited, "A" (teamAId) or "B" (teamBId), read off
+   * `Match.forfeitedBy` by the caller; absent or null is no forfeit. A
+   * forfeit finishes the pairing whatever the card says (`pairingFinished`).
+   */
+  forfeitedBy?: PairingSide | null;
+  /**
+   * Whether the organizer has closed the round (`Stage.closedAt`), which
+   * finishes a Nassau whose players walked in once the overall match was won.
+   * REQUIRED, so a caller cannot forget it: the pairs' table and the league
+   * table must agree on a closed walk-in ("two panels, one question").
+   */
+  roundClosed: boolean;
+  /**
+   * A Final result rather than a card (`readResultOnly`); absent for a card.
+   * `pairingFinished` reads its Nassau nines as given, never the invented card.
+   */
   resultOnly?: ResultOnly | null;
 }
 
@@ -56,19 +79,54 @@ export interface TeamMatchStanding {
   holesDiff: number;
   points: number;
   /**
-   * Nassau points this side's pairings are still WAITING on — a Final result's
-   * nines nobody has given — one sentence per pairing ("1 of 3 points in. 2
-   * waiting on the front and back nine."). Its points are not complete while
-   * any is here. Empty on a card and under every other system.
+   * Pairings of this side's that are WAITING on a Final result's Nassau nines
+   * nobody has given, one sentence each ("Not in the table yet. Waiting on
+   * the front and back nine."). Such a pairing is not finished, so it puts
+   * nothing in any column until the nines are added; its points are not
+   * complete while any is here. Empty on a card and under every other system.
    */
   waiting?: string[];
   rank: number;
 }
 
 /**
+ * A STORED MATCH ROW AS THE PAIRS' TABLE READS IT — on every load, so after a
+ * reload too (`teamMatchBoard`). The caller has already held a result in
+ * dispute off the board (`onBoard`), which blanks its holes, so the mark of a
+ * Final result lapses with them (`readResultOnly` needs the card it names).
+ *
+ * The card is read as stored; a Final result keeps its mark beside it, so its
+ * Nassau nines are the ones given and never the card `marginToHoles` wrote
+ * (QS2). No forfeit is read yet (the forfeit-wiring item); the round's close is.
+ */
+export function teamMatchPairingFromRow(
+  row: { teamAId: string; teamBId: string; holes: string; resultOnly?: string | null },
+  roundClosed: boolean,
+): TeamMatchPairing {
+  let holes: HoleResult[] = [];
+  try {
+    holes = JSON.parse(row.holes) as HoleResult[];
+  } catch {
+    // An unreadable card is not a finished match, and a throw here would
+    // take the whole board down over one row.
+    holes = [];
+  }
+  return {
+    teamAId: row.teamAId,
+    teamBId: row.teamBId,
+    holes,
+    forfeitedBy: null,
+    roundClosed,
+    resultOnly: readResultOnly(row),
+  };
+}
+
+/**
  * Ranked sides, best first.
  *
- * `matchIsOver` rather than `resolveMatch().complete`: an empty card has no
+ * A pairing counts only once `pairingFinished` says so, and then in every
+ * column at once. Underneath it, `matchIsOver` rather than
+ * `resolveMatch().complete`: an empty card has no
  * holes left to play, so `resolveMatch` calls it complete AND halved — which
  * would hand half a point to both sides of every pairing nobody has started.
  * That is the same trap `pairingPoints` documents, and the reason a freshly
@@ -101,24 +159,40 @@ export function teamMatchStandings(
     const a = of(p.teamAId);
     const b = of(p.teamBId);
 
-    const [pa, pb] = pairingPoints(p.holes, system, matchBonus, p.resultOnly ?? null);
-    a.points += pa;
-    b.points += pb;
-    const waits = nassauPointsWaitingWords(nassauPointsWaiting(p.holes, system, p.resultOnly ?? null));
-    if (waits) {
-      (a.waiting ??= []).push(waits);
-      (b.waiting ??= []).push(waits);
+    // ONE test, asked BEFORE any column moves (Golf Pro ruling, 8 Dec 2026): a
+    // pairing still on the course puts nothing in the table — not holes won
+    // so far, not a decided Nassau nine — so Points never stand beside
+    // Played 0, and every column moves together at the finish. A Final
+    // result's Nassau with a nine nobody has given is not finished either
+    // (QS2): it is said against the pairing instead, and waits.
+    const forfeitedBy = p.forfeitedBy ?? null;
+    const resultOnly = p.resultOnly ?? null;
+    if (!pairingFinished(p.holes, system, forfeitedBy, p.roundClosed, resultOnly)) {
+      const waits = nassauPointsWaitingWords(nassauPointsWaiting(p.holes, system, resultOnly));
+      if (waits) {
+        (a.waiting ??= []).push(waits);
+        (b.waiting ??= []).push(waits);
+      }
+      continue;
     }
 
-    if (!matchIsOver(p.holes)) continue;
+    const [pa, pb] = finishedPairingPoints(p.holes, system, forfeitedBy, p.roundClosed, matchBonus, resultOnly);
+    a.points += pa;
+    b.points += pb;
 
     a.played += 1;
     b.played += 1;
     const res = resolveMatch(p.holes);
-    if (res.winner === "A") {
+    // A forfeit that counts is won by the side that did not forfeit, whatever
+    // the card says (Rule 3.2b(1)); one stored on a pairing already decided is
+    // ignored and the card's result stands (`forfeitThatCounts`, the same
+    // answer the points use).
+    const forfeit = forfeitThatCounts(p.holes, system, forfeitedBy, resultOnly);
+    const winner = forfeit ? (forfeit === "A" ? "B" : "A") : res.winner;
+    if (winner === "A") {
       a.wins += 1;
       b.losses += 1;
-    } else if (res.winner === "B") {
+    } else if (winner === "B") {
       b.wins += 1;
       a.losses += 1;
     } else {

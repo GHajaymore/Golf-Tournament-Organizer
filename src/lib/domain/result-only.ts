@@ -194,11 +194,15 @@ export const RESULT_ONLY_COUNTBACK =
 
 /**
  * A league or team table counted in Nassau points, against a pairing whose
- * nines wait: "1 of 3 points in. 2 waiting on the front and back nine."
+ * nines wait: "Not in the table yet. Waiting on the front and back nine."
+ *
+ * Nothing of the pairing is in the table while a nine waits, not even the
+ * overall: a table counts a pairing once it is finished, every column at once
+ * (`pairingFinished`, the team-match train's rule, which supersedes "1 of 3
+ * points in" from the first cut of QS2).
  */
 export function nassauPointsWaitingWords(waiting: { front: boolean; back: boolean }): string | null {
-  const n = (waiting.front ? 1 : 0) + (waiting.back ? 1 : 0);
-  if (n === 0) return null;
+  if (!waiting.front && !waiting.back) return null;
   const which = waiting.front && waiting.back ? "the front and back nine" : waiting.front ? "the front nine" : "the back nine";
-  return `${3 - n} of 3 points in. ${n} waiting on ${which}.`;
+  return `Not in the table yet. Waiting on ${which}.`;
 }
