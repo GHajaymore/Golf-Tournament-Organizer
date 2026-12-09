@@ -213,6 +213,10 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/score-posting.ts:decidePost",
   "lib/domain/score-posting.ts:postKey",
   "lib/domain/team-entry.ts:declaredTeamEntry",
+  // ROW 9a (#1672, 9 Dec 2026): the Golf Pro's tee-index rule, put in before its caller on purpose. Row 9b wires
+  // both into `roundCard` / `matchPlayCard` (course-resolution.ts) and removes these two lines.
+  "lib/domain/tee-index.ts:dealtIndex",
+  "lib/domain/tee-index.ts:oneBallIndex",
   "lib/domain/tee-sheet.ts:teeSheetAsPlayed",
   "lib/domain/venue.ts:findCard",
   "lib/domain/venue.ts:libraryProvider",
