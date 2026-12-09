@@ -43,6 +43,7 @@ export const ALWAYS_ON = [
   "e2e/fonts.spec.ts",
   // Layout and legibility.
   "e2e/layout.spec.ts",
+  "e2e/error-screen-way-back.spec.ts",
   "e2e/legible.spec.ts",
   "e2e/nothing-is-covered.spec.ts",
   "e2e/touch.spec.ts",
@@ -250,6 +251,9 @@ export const AREAS = {
       "e2e/tee-sheet-five-ball-refused.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
+      // U0 (8 Dec): the STANDARD set-up, New event to the tee sheet published, counted against its ceiling, and the
+      // event it made checked: every player timed, the standard tees and 95%, a score on the board, the locks.
+      "e2e/standard-setup-under-ten.spec.ts",
     ],
     scenarios: [],
     // Tee times are read on the club's clock.
@@ -277,6 +281,8 @@ export const AREAS = {
       "e2e/home-head-says-the-phase.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
+      // J8 and J9 (9 Dec): the run day (two paper cards in, Round 1 closed) and the finish (results final, two prizes awarded), counted.
+      "e2e/secretary-run-day.spec.ts",
     ],
     scenarios: [],
     // A report writes the event's dates.
@@ -433,6 +439,10 @@ export const FULL_ONLY = [
   "e2e/league.spec.ts",
   // B03: the lifecycle stepper (behind ?stepper=1), the dashboard's button and the folded line agree at every step of a two-day medal.
   "e2e/lifecycle-stepper.spec.ts",
+  // Ajay 6 Dec: the track, What's next, the status card and the primary button name ONE job at set up, ready, upcoming, live, round closed and final (KNOWN_RED until 2026-12-20).
+  "e2e/one-answer-every-state.spec.ts",
+  // Ajay 6 Dec, item 3: the same one answer in a knockout, a club league and a team cup (known red like the medal; the swapped-surface control runs with it).
+  "e2e/one-answer-families.spec.ts",
   // Console structure, step 2: the menu follows the stepper's four stops (behind ?stepper=1); every address the old menu offered is still offered and opens.
   "e2e/lifecycle-menu.spec.ts",
   // State machine PR 5a: each Teams & pairs control and each team round's pricing Save, pressed once on a stale screen after setup locked — refused in words, never thrown.
@@ -550,6 +560,8 @@ export const FULL_ONLY = [
   "e2e/tournament-access.spec.ts",
   "e2e/tournaments-copied-switched-deleted.spec.ts",
   "e2e/typed-before-load.spec.ts",
+  // Pictures for the UI sign of PR 1652 (My events empty, the casual exit, the player header at 393 and 320, light and dark): saves PNGs, asserts the ground painted and no sideways scroll.
+  "e2e/ui-1652-screenshots.spec.ts",
   "e2e/week-sheet-after-the-cut.spec.ts",
   "e2e/weekly-sign-up.spec.ts",
   "e2e/weight.spec.ts",

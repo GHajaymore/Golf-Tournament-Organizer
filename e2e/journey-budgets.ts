@@ -1,3 +1,5 @@
+import { STANDARD_SETUP_KNOWN, type KnownFinding } from "./standard-setup-proof";
+
 /**
  * THE JOURNEYS' CEILINGS AND TARGETS — the ratchet (work plan row 0b, step 3; Fable's budgets of 14 Nov,
  * `journey-budgets.md`). How to read a breach and what to do: `docs/claude/journeys.md`.
@@ -24,6 +26,14 @@ export type Limits = Partial<Record<Counted, number>>;
 export type JourneyBudget = {
   /** The measured figure. Required: a journey with no ceiling is held to nothing. */
   ceiling: Limits;
+  /**
+   * PER PROJECT, where a journey's figure differs by screen (U0, the QA gate of #1577: a phone opens the menu, a desk does
+   * not, and an average is a lie). When present it GOVERNS: `ceiling` above is then the desk figure for reference only.
+   * Keyed by Playwright project (`desktop`, `phone`, `small-phone`), or `<engine>-<project>` for another engine
+   * (`webkit-phone`). `null`, or a project not named, is UNMEASURED: the walk prints its figures to be written here from
+   * CI's first JOURNEY line, and is held to nothing until they are. Each figure, once written, names its run and sha.
+   */
+  ceilingByProject?: Readonly<Record<string, Limits | null>>;
   /** Where the panel wants it (Fable, 14 Nov). Printed, never asserted. */
   target: Limits;
   /** What reaches the target. */
@@ -149,4 +159,156 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
     target: { presses: 2, screens: 2, visits: 2, returns: 0, boxes: 1, chars: 0 },
     by: "cut B (open entries where the copy lands: no Entries press)",
   },
+
+  // THE STANDARD SET-UP, UNDER 10 PRESSES (U0; QA test plan "under 10", 8 Dec 2026; Ajay, 8 Dec: "QA needs to prove it
+  // that a tournament can be setup under 10 clicks", "I am not including customeize ones. just the standard"). Walked by
+  // `e2e/standard-setup-under-ten.spec.ts`: a signed-in secretary at a club that already exists (its course and its one
+  // competition tee on file, eight members on its roster, one finished event), from her Home to the tee sheet published
+  // to players, on the STANDARD set-up: a club medal, one round, net stroke play, the Rules allowance, the club's roster,
+  // a Random draw. Every press is counted, the "New event" press and every dialog's Confirm included; a second counter
+  // in the browser must agree. The quality half runs in the same test, and a low count on a wrong event fails.
+  //
+  // HELD PER PROJECT, AT WHAT CI MEASURES (the QA gate of #1577, 8 Dec, C1 and C2): a ceiling is the journey as it IS,
+  // never a wish, so the "under 10" goal is held by the CLAIM GATE below (`standardSetupClaim`), not by the ceiling. The
+  // ceilings were `null` until CI printed a JOURNEY line per project. MEASURED on #1685 at 29db3ed69, CI run 48314129264,
+  // all three projects: the redesign walk 12 presses on desktop, 15 on phone and small-phone (the menu), 5 screens over 5
+  // visits, 0 returns; the walk on today's screens 20 presses on desktop, 25 on phone and small-phone, 6 screens over 7
+  // visits (it passes through /stages), 1 return, 3 boxes, 20 characters. The ratchet holds both ways from here.
+  // `ceiling` is the DESK count, for reference only (`ceilingByProject` governs).
+  //
+  // The redesign is the headline (it ships at launch). Desk count, at a desk: "Tournaments" in the menu, "Create
+  // tournament" (the kind, the day, the course and the name already answered), on Entries "Select all" and "Add 8
+  // members", "Event" in the menu, the club's tee, Save, "Tee times & draw" in the menu, "Launch tournament", "Launch
+  // tournament" in the dialog, "Save & publish", "Publish the tee sheet": 12; on a phone 15 ("Open menu" before each of
+  // the three menu trips; a folded "Where" or "Draw" would add one each). Route: /dashboard → /tournaments →
+  // /registration → /event → /foursomes. No seconds ceiling until the panel sets one.
+  "secretary-standard-setup@redesign": {
+    ceiling: { presses: 12, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+    ceilingByProject: {
+      desktop: { presses: 12, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+      phone: { presses: 15, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+      "small-phone": { presses: 15, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+    },
+    target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+    by: "S4 (one publish: two presses fewer), then the tees and the course answered at the create (U2: Event's three presses go) — the GPL's slices U1 and U2",
+  },
+  // THE SAME WALK ON THE SCREENS AS THEY ARE (no preview), printed beside the headline and held by its own ratchet.
+  // Desk count, at a desk: "Tournaments" in the sidebar, the kind of tournament ("A single round"), "Create tournament",
+  // "Select all", "Add 8 members", "Tournament details" in the sidebar, the first day's box and the last day's (the tap
+  // that opens a date picker is a press, plan §1; the pick is a box), "Save event", the club's tee, "Save settings",
+  // "Dashboard" in the sidebar, "Launch tournament" and its dialog, "Tee sheet" in the sidebar, "Save & publish",
+  // "Publish the tee sheet": 17 (about 21 on a phone); 3 boxes (the name, the first and last day where the create leaves
+  // the day unset) and the name's 20 characters (`zz-std10-` + the 5-character project tag + " Medal").
+  // Route: /dashboard → /tournaments → /registration → /event → /dashboard → /foursomes (one return: Home, to launch).
+  "secretary-standard-setup": {
+    ceiling: { presses: 17, screens: 5, visits: 6, returns: 1, boxes: 3, chars: 20 },
+    ceilingByProject: {
+      desktop: { presses: 20, screens: 6, visits: 7, returns: 1, boxes: 3, chars: 20 },
+      phone: { presses: 25, screens: 6, visits: 7, returns: 1, boxes: 3, chars: 20 },
+      "small-phone": { presses: 25, screens: 6, visits: 7, returns: 1, boxes: 3, chars: 20 },
+    },
+    target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+    by: "the redesign (it replaces these screens at launch), and with it every cut the redesign's key names",
+  },
+
+  // J8 THE RUN DAY and J9 THE FINISH (the Golf Product Lead's item 2, 9 Dec 2026), on TODAY'S screens, walked by
+  // `e2e/secretary-run-day.spec.ts`. UNMEASURED: `ceilingByProject` is null until CI's first run prints a JOURNEY line per
+  // project; those figures are then written here, each with its run id and sha, and the ratchet holds both ways. They are
+  // NEVER a guess. `ceiling` below is the DESK count, for reference only (`ceilingByProject` governs); the targets are the
+  // GPL's. A card's 18 hole figures are counted apart (printed as JOURNEY-HOLES), not as presses or boxes.
+  // Desk count, J8: "Open score entry"; per paper card the player's choice, "Full card" and "Save scorecard" (the second
+  // card's "Full card" only if the screen shows it again); "Dashboard" in the menu; "Close Round 1"; "Close the round": 9
+  // (10 on a phone, "Open menu"). Route: /dashboard → /entry → /dashboard (one return).
+  "secretary-run-day": {
+    ceiling: { presses: 9, screens: 2, visits: 3, returns: 1, boxes: 0, chars: 0 },
+    // MEASURED on #1685 at 198494c18, repeat-spec runs 48301829666 (desktop) and 48301834842 (phone), three repeats each, every
+    // count identical across the repeats: desktop 12 presses, phone 13 (the menu), both 2 screens over 2 visits, 0 returns, 0 boxes,
+    // 0 chars (40-43 s and 43-45 s; no seconds ceiling set). The desk count above (9) was short by 3: the 12 include 2 "Approve
+    // anyway" presses, one on each paper card. A later PR (keyed cards count as returned) removes those 2, and THIS CEILING IS
+    // LOWERED THEN (the ratchet fails an under-run, so that PR must). Small-phone: 13 presses, 2 screens, 2 visits, 0 returns
+    // (CI run 48305342094 at 271581126).
+    ceilingByProject: {
+      desktop: { presses: 12, screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0 },
+      phone: { presses: 13, screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0 },
+      "small-phone": { presses: 13, screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0 },
+    },
+    target: { presses: 7, screens: 2 },
+    by: "the card entry and the close meeting in one place (S5, NAV-2, C4): a measured before, then lower ceilings of their own",
+  },
+  // J9 MEASURED on #1685 at 271581126, CI run 48305342094, all three projects identical: 5 presses, 3 screens over 4 visits,
+  // 1 return, 0 boxes, 0 chars (18 s). Route /dashboard → /money → /prizes → /dashboard: Award prizes goes through /money to
+  // /prizes and the walk comes back to /dashboard for the fresh-load check. THE 1 RETURN IS MEASURED, NOT ENDORSED: it is for the
+  // Golf Product Lead to judge whether it is the app's path or the walk's. The desk count below (2 screens, 0 returns) was wrong.
+  // Desk count, J9: "Make results final" and its confirm, "Award prizes", the winner and the runner-up chosen: 5.
+  "secretary-finish": {
+    ceiling: { presses: 5, screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0 },
+    ceilingByProject: {
+      desktop: { presses: 5, screens: 3, visits: 4, returns: 1, boxes: 0, chars: 0 },
+      phone: { presses: 5, screens: 3, visits: 4, returns: 1, boxes: 0, chars: 0 },
+      "small-phone": { presses: 5, screens: 3, visits: 4, returns: 1, boxes: 0, chars: 0 },
+    },
+    target: { presses: 4, screens: 2, returns: 0 },
+    by: "the finish asked once (NAV-3: Award prizes arriving where a winner can be chosen)",
+  },
 };
+
+/**
+ * The ceiling a journey is held to in one project and engine: `ceilingByProject` when the journey has one (`null` while
+ * that project is unmeasured, or not named), else the journey's single `ceiling`; `undefined` for a journey with no
+ * budget. Another engine than Chromium is its own key (`webkit-phone`): WebKit's projects share Chromium's names.
+ */
+export function ceilingOf(name: string, project: string, engine: string | undefined = process.env.E2E_ENGINE, budgets: Readonly<Record<string, JourneyBudget>> = JOURNEY_BUDGETS): Limits | null | undefined {
+  const b = budgets[name];
+  if (!b) return undefined;
+  if (!b.ceilingByProject) return b.ceiling;
+  const key = engine && engine !== "chromium" ? `${engine}-${project}` : project;
+  return b.ceilingByProject[key] ?? null;
+}
+
+/**
+ * THE CLAIM'S OWN CAP (QA test plan §4.2): "under 10" is 9 presses at most. ONE place: any landing-page or marketing figure
+ * reads `standardSetupClaim()`, never a typed number. Raising this constant is AJAY'S RULING ONLY, named beside it; the PM
+ * cannot. Ajay, 8 Dec 2026: "I want to get it to under 10".
+ */
+export const STANDARD_SETUP_CLAIM_PRESSES = 9;
+
+/** The journey the claim is made from: the redesign, which is what a club gets at launch. */
+export const STANDARD_SETUP_CLAIM_KEY = "secretary-standard-setup@redesign";
+
+/**
+ * Whether the per-project ceilings were read off CI. False until the PR that writes the first CI JOURNEY lines into
+ * `ceilingByProject` sets it, naming the run.
+ */
+export const STANDARD_SETUP_MEASURED = false;
+
+/**
+ * THE CLAIM GATE (QA gate of #1577, C2): the figure the claim may quote, or why not. The figure is the MOST presses any
+ * project's ceiling holds (a phone's count is the claim, never the desk's alone). Not yet while the ceilings are
+ * unmeasured or any is missing, while a known finding is open against the event (`STANDARD_SETUP_KNOWN`: a low count on
+ * a wrong event is no claim), or while the most is over the cap. (Before it is signed PROVEN, QA also asks for a run
+ * with the redesign switched on as it ships, not its build preview: that is the PR that sets `measured`.)
+ */
+export function standardSetupClaimWhy(
+  budgets: Readonly<Record<string, JourneyBudget>> = JOURNEY_BUDGETS,
+  measured: boolean = STANDARD_SETUP_MEASURED,
+  known: readonly KnownFinding[] = STANDARD_SETUP_KNOWN,
+  cap: number = STANDARD_SETUP_CLAIM_PRESSES,
+): { presses: number | null; why: string } {
+  const byProject = budgets[STANDARD_SETUP_CLAIM_KEY]?.ceilingByProject;
+  const held = Object.entries(byProject ?? {});
+  const unmeasured = held.filter(([, l]) => !l || l.presses === undefined).map(([p]) => p);
+  if (!measured || !held.length || unmeasured.length) return { presses: null, why: `not measured on CI yet (${unmeasured.join(", ") || "no project"})` };
+  const most = Math.max(...held.map(([, l]) => l!.presses!));
+  if (known.length) return { presses: null, why: `a known finding is open against the event (${known.map((k) => `${k.check} ${k.plan}`).join(", ")})` };
+  if (most > cap) return { presses: null, why: `${most} > ${cap}` };
+  return { presses: most, why: `${most} presses at most, on every project measured` };
+}
+
+export function standardSetupClaim(
+  budgets: Readonly<Record<string, JourneyBudget>> = JOURNEY_BUDGETS,
+  measured: boolean = STANDARD_SETUP_MEASURED,
+  known: readonly KnownFinding[] = STANDARD_SETUP_KNOWN,
+  cap: number = STANDARD_SETUP_CLAIM_PRESSES,
+): number | null {
+  return standardSetupClaimWhy(budgets, measured, known, cap).presses;
+}

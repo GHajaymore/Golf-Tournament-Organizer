@@ -57,6 +57,7 @@ import { appId } from "./app-id.mjs";
 import { shardFiles } from "./time-shard.mjs";
 import { E2E_OWNER_EMAIL } from "../../e2e/owner-email.mjs";
 import { demoTestMark, E2E_DEMO_REPLAY_TOKEN } from "../../e2e/demo-fixture.mjs";
+import { E2E_FORCE_ERROR_KEY } from "../../e2e/force-error-fixture.mjs";
 
 const PORT = Number(process.env.E2E_PORT ?? 3101);
 const DIST = ".next-e2e";
@@ -169,6 +170,9 @@ async function serve(mode) {
     // The demo club it builds is the test's own, as playwright.config.ts gives it — see e2e/demo-fixture.mjs.
     DEMO_CLUB_MARK: demoTestMark(),
     DEMO_REPLAY_TOKEN: E2E_DEMO_REPLAY_TOKEN,
+    // The cue for a screen that throws, as playwright.config.ts gives its server (src/lib/e2e-force-error.ts):
+    // Playwright REUSES this server, so without it error-screen-way-back.spec.ts never sees the error screen.
+    E2E_FORCE_ERROR_KEY,
     // No mail leaves a test server (the owner-console spec presses Send on the early list).
     RESEND_API_KEY: "",
     // As playwright.config.ts gives its server, for the same reasons: no model is asked, and the
@@ -393,7 +397,7 @@ for (const layer of layers) {
   // A run that reports nothing passed has not tested anything, whatever its exit code says.
   const empty = r.passed === 0;
   const partial = [PROJECTS ? PROJECTS.join("+") : "", SHARD ? `shard ${SHARD}` : "", CRAWL_ONLY ? `crawl ${CRAWL}` : ""].filter(Boolean).join(", ");
-  results.push({ ...row(layer), reallyIs: layer.reallyIs + (layer.key === "elsewhere" ? ` (${env.E2E_TZ})` : ""), ran: true, exit: code, ...r, empty, minutes, unit: "tests", partial });
+  results.push({ ...row(layer), reallyIs: layer.reallyIs + (["elsewhere", "proof-elsewhere"].includes(layer.key) ?` (${env.E2E_TZ})` : ""), ran: true, exit: code, ...r, empty, minutes, unit: "tests", partial });
   say(`${layer.key}${partial ? ` (${partial})` : ""}: ${r.passed} passed, ${r.failed} failed${r.flaky ? `, ${r.flaky} flaky` : ""}${r.didNotRun ? `, ${r.didNotRun} did not run` : ""}, hydration ${r.hydration} — exit ${code}, ${minutes} min${r.stopped ? " — STOPPED ON TIME" : ""}`);
   for (const line of r.said) say(`    ${line}`);
   for (const f of r.failures.slice(0, 12)) say(`    ✗ ${f}`);
