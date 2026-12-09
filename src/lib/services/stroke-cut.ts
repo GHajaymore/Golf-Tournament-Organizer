@@ -221,8 +221,12 @@ export async function strokeCutOutcomeOf(
   // somebody started early must not move who made a cut out of round 1.
   const state = await loadEventState(eventId, pair.feeder.id);
   if (!state) return null;
-  const rows = cutLineRows(state.strokeStandings, state.strokeRankingBasis);
-  if (rows.length === 0) return null;
+  // Everybody who started (FV5): a percentage cut is sized on them, and the
+  // places are filled from the ranked cards.
+  const rows = cutLineRows(state.strokeStandings, state.strokeRankingBasis, state.cutStarters);
+  // Nothing returned to cut on is no ranked card — a starter's row at rank 0
+  // is not a result.
+  if (!rows.some((r) => r.rank > 0)) return null;
   const outcome = strokeCutOutcome(rows, ruleOf(pair.next), cutTieRuleOf(pair.next.cutTies), cutTieDecisionsOf(pair.next.cutTieDecisions));
   const names = new Map(state.players.map((p) => [p.id, p.name]));
   return { outcome, ...pair, state, names };

@@ -116,7 +116,9 @@ export function tournamentResult(rounds: readonly RoundOutcome[]): OutingLine[] 
         return {
           label: round.label,
           result: halved
-            ? `${round.loser.trim() ? `${round.winner || "Both sides"} and ${round.loser}` : "Halved"} — halved`.trim()
+            ? round.loser.trim()
+              ? `${round.winner.trim() || "Both sides"} and ${round.loser.trim()} — halved`
+              : "Halved"
             : `${round.winner} beat ${round.loser} ${round.margin}`.trim(),
           settled: true,
         };

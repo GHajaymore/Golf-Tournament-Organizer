@@ -1,5 +1,7 @@
 import { matchStandingText, resolveMatch } from "./match";
-import type { HoleResult } from "./types";
+import { countbackDetail } from "./match-tiebreak";
+import { decidedOutcome, strokeIndexOfMatch, type MatchTiebreak } from "./standings";
+import type { HoleResult, Match } from "./types";
 
 /**
  * WHERE A ONE-OFF MATCH STANDS, IN THE WORDS TWO GOLFERS USE (2026-10-04).
@@ -27,9 +29,15 @@ export interface MatchLineInput {
    * a side letter.
    */
   forfeitedBy?: string;
+  /**
+   * The round's all-square rule and card (QS5). Absent, or an empty sequence,
+   * a level match is "Halved"; otherwise `decidedOutcome` (the table's one
+   * reader) says who the countback gave it to.
+   */
+  tiebreak?: MatchTiebreak;
 }
 
-export function matchLine({ aId, bId, aName, bName, holes, forfeitedBy = "" }: MatchLineInput): string {
+export function matchLine({ aId, bId, aName, bName, holes, forfeitedBy = "", tiebreak }: MatchLineInput): string {
   if (forfeitedBy && (forfeitedBy === aId || forfeitedBy === bId)) {
     const aConceded = forfeitedBy === aId;
     return `${aConceded ? bName : aName} won — ${aConceded ? aName : bName} conceded`;
@@ -37,6 +45,14 @@ export function matchLine({ aId, bId, aName, bName, holes, forfeitedBy = "" }: M
   const r = resolveMatch(holes);
   if (r.played === 0) return "Not started — no holes on the card yet";
   if (r.complete) {
+    if (r.winner === "H" && tiebreak) {
+      const asMatch: Match = { id: "-", stageId: "-", groupId: "-", round: 0, playerAId: aId, playerBId: bId, holes, forfeitedBy: "" };
+      const outcome = decidedOutcome(asMatch, tiebreak);
+      if (outcome === "A" || outcome === "B") {
+        const detail = countbackDetail(holes, strokeIndexOfMatch(tiebreak.strokeIndex, asMatch), tiebreak.sequence);
+        return `${outcome === "A" ? aName : bName} won on the countback${detail ? ` (${detail})` : ""}`;
+      }
+    }
     if (r.winner === "H") return `Halved — all square after ${r.played}`;
     return `${r.winner === "A" ? aName : bName} won ${r.resultText}`;
   }
