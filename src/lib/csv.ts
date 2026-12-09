@@ -260,13 +260,19 @@ export function doubledColumnRefusal(table: CsvTable): string | null {
     // One number written two ways ("07700 900111", "07700-900111") or one address in two
     // cases is the same fact, not a choice.
     const same = (v: string) => (field === "phone" ? v.replace(/[\s().-]/g, "") : v.trim().toLowerCase());
-    const clashing = table.rows.filter((row) => new Set(at.map((i) => same(row[i] ?? "")).filter(Boolean)).size > 1);
+    const clashing = table.rows.flatMap((row, r) => (new Set(at.map((i) => same(row[i] ?? "")).filter(Boolean)).size > 1 ? [r] : []));
     if (clashing.length === 0) continue;
     const names = at.map((i) => `"${table.headers[i] || field}"`);
     const listed = names.length === 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-    const rows = clashing.length === 1 ? "one row has" : `${clashing.length} rows have`;
+    // The row as a spreadsheet numbers it: the header is row 1. (Blank lines, which the
+    // reader drops, are not counted; a file saved from a spreadsheet has none.)
+    const first = clashing[0];
+    const person = nameFrom(table, table.rows[first]);
+    const firstRow = `row ${first + 2}${person ? ` (${person})` : ""}`;
+    const rows = clashing.length === 1 ? `${firstRow} has` : `${clashing.length} rows have`;
+    const firstOf = clashing.length === 1 ? "" : `, the first being ${firstRow}`;
     return (
-      `The columns ${listed} ${names.length === 2 ? "both" : "all"} give ${what}, and ${rows} a different one in each, ` +
+      `The columns ${listed} ${names.length === 2 ? "both" : "all"} give ${what}, and ${rows} a different one in each${firstOf}, ` +
       "so nothing was imported: we will not guess which is right. " +
       "Delete the column you do not want (or clear the unwanted cells) and upload the file again."
     );

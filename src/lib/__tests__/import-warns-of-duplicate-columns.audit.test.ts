@@ -47,6 +47,7 @@ function refusesNamingBoth(error: string | undefined) {
   const words = (error ?? "").toLowerCase();
   expect(words, "a refusal naming the phone column").toContain('"phone"');
   expect(words, "a refusal naming the mobile column").toContain('"mobile"');
+  expect(words, "names the row, as a spreadsheet numbers it").toContain(`row 2 (${TAG.toLowerCase()} `);
   expect(words, "says how to fix the file").toContain("upload the file again");
 }
 

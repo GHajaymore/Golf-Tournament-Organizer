@@ -76,14 +76,14 @@ describe("two columns filled differently: both doors refuse rather than guess (Q
   it("names both columns as the file wrote them, and says how to fix it", () => {
     const refusal = doubledColumnRefusal(table("Name,Phone,Mobile\nTom,07700 900111,07700 900222"));
     expect(refusal).toContain('"Phone" and "Mobile" both give a phone number');
-    expect(refusal).toContain("one row has a different one in each");
+    expect(refusal).toContain("row 2 (Tom) has a different one in each");
     expect(refusal).toContain("nothing was imported");
     expect(refusal).toContain("upload the file again");
   });
 
-  it("counts the rows that disagree", () => {
-    const t = table("Name,Email,E-mail\nTom,t@example.invalid,x@example.invalid\nAnn,a@example.invalid,\nCy,c@example.invalid,d@example.invalid");
-    expect(doubledColumnRefusal(t)).toContain("2 rows have a different one in each");
+  it("counts the rows that disagree and names the first", () => {
+    const t = table("Name,Email,E-mail\nAnn,a@example.invalid,\nTom,t@example.invalid,x@example.invalid\nCy,c@example.invalid,d@example.invalid");
+    expect(doubledColumnRefusal(t)).toContain("2 rows have a different one in each, the first being row 3 (Tom),");
   });
 
   it("lets through a blank beside a value, and one fact written two ways", () => {
