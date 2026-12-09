@@ -346,10 +346,10 @@
 {"k":"guide:special:steps:rained off? change that round's played on date.","t":"rained off? change that round's played on date. once the tournament is launched, moving a round's day (or clea","w":76},
 {"k":"guide:special:h:a league of clubs","t":"a league of clubs","w":4},
 {"k":"guide:special:steps:clubs that each put up pairs every week:","t":"clubs that each put up pairs every week: make each club a flight with its members in it, and each week a round","w":30},
-{"k":"guide:special:steps:on teams & pairs, under league, choose how","t":"on teams & pairs, under league, choose how it is scored — a point a match, a point a hole with a bonus for the","w":52},
+{"k":"guide:special:steps:on teams & pairs, under league, choose how","t":"on teams & pairs, under league, choose how it is scored — a point a match, a point a hole with a bonus for the","w":118},
 {"k":"guide:special:steps:each week, on that round's tab: pick two","t":"each week, on that round's tab: pick two names from a club's list and press nominate pair, in the order the pa","w":132},
 {"k":"guide:special:steps:in a league, the pairs on teams &","t":"in a league, the pairs on teams & pairs are changed only in the league section: the side cards above it only s","w":69},
-{"k":"guide:special:steps:the table counts a meeting as played once","t":"the table counts a meeting as played once every four-ball in it has a result, not when it is drawn. a four-bal","w":28},
+{"k":"guide:special:steps:the table counts a meeting as played once","t":"the table counts a meeting as played once every four-ball in it has a result, not when it is drawn. a four-bal","w":64},
 {"k":"guide:special:steps:until every season meeting has a result, the","t":"until every season meeting has a result, the play-offs are headed as the table stands and say how many meeting","w":36},
 {"k":"guide:money","t":"Part 9 - Money","w":1},
 {"k":"guide:money:warn:tourneyhq works the money out and writes it","t":"tourneyhq works the money out and writes it down. it never moves it. marking something settled records that a ","w":22},
@@ -1034,5 +1034,6 @@
 {"k":"faq:metered:answer:all three are built and not switched on ~02d6de7d12","t":"all three are built and not switched on for anybody yet. they cost us","w":31},
 {"k":"faq:several-clubs","t":"We run several clubs, or a corporate golf program.","w":9},
 {"k":"faq:several-clubs:answer:that is albatross, priced with each organization rather ~6d3051cd7d","t":"that is albatross, priced with each organization rather than published — our contact address","w":24},
-{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14}
+{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14},
+{"k":"guide:special:steps:a four-ball's points and holes go into the","t":"a four-ball's points and holes go into the table when it is finished, not hole by hole: once it is won, or all","w":73}
 ]
