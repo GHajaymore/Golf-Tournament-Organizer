@@ -75,8 +75,46 @@ export function holesToWinRound(round: {
   holes: number | null | undefined;
   scoringBasis: string | null | undefined;
 }): number {
+  if (aBlankHoleStands(round)) return 1;
   const unit = standingsUnit(round.format, round.scoringBasis ?? "");
-  if (unit === "Stableford points") return 1;
   if (unit === "modified Stableford points") return holesPlayed(round.holes);
   return holesToComplete(round);
+}
+
+/**
+ * HOW MANY HOLES A SIDE'S CARD MUST HOLD TO WIN A CLOSED ROUND PLAYED BY SIDES
+ * (B65 for sides, 9 Dec 2026). The same exemption as `holesToWinRound`, asked
+ * through the same predicate, so a player's blank and a side's blank are read
+ * one way. The round line (`services/tournament-result.ts`) asks it, and it now
+ * agrees with the team board, which places a short side on what it holds.
+ *
+ * STANDARD STABLEFORD: one hole. A hole nobody on the side holed out is 0
+ * points and the card stands (Rule 21.1b); a four-ball side takes its form of
+ * play's scoring (Rule 23.2). A side on 38 with a pick-up beats a side on 36.
+ * The round line dropped it and named the 36 (on main since #842).
+ *
+ * EVERYTHING ELSE: every hole. A side's card IS the score: a hole with no score
+ * for the side is a hole the side did not complete (Rule 3.3c), so seventeen
+ * holes are not a score beside eighteen. This is NOT `holesToComplete`, which
+ * answers one hole for any team round because it asks about a partner's OWN
+ * card, where a blank is a pick-up the partner's ball covers (Rule 23.2b).
+ * A team format is never Modified Stableford (`standingsUnit`); were it, it
+ * would owe every hole here too.
+ */
+export function holesForASideToWinRound(round: {
+  format: string;
+  holes: number | null | undefined;
+  scoringBasis: string | null | undefined;
+}): number {
+  return aBlankHoleStands(round) ? 1 : holesPlayed(round.holes);
+}
+
+/**
+ * THE STANDARD STABLEFORD EXEMPTION ITSELF, spelled once for the player and the
+ * side: on the standard table a blank hole is 0 points, the table's floor, so a
+ * short card stands (Rule 21.1b). Modified Stableford has no floor and strokes
+ * have no zero, so neither is exempt.
+ */
+function aBlankHoleStands(round: { format: string; scoringBasis: string | null | undefined }): boolean {
+  return standingsUnit(round.format, round.scoringBasis ?? "") === "Stableford points";
 }

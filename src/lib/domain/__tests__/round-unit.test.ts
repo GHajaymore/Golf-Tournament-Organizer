@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roundUnit } from "../round-unit";
+import { roundUnit, holesToWinRound, holesForASideToWinRound } from "../round-unit";
 
 /**
  * A STABLEFORD ROUND IS NOT WON BY THE LOWEST SCORE.
@@ -61,6 +61,45 @@ describe("what a round is ranked in", () => {
         const u = roundUnit({ format, scoringBasis: basis });
         expect(u.label === "pts" ? u.higherWins : !u.higherWins, `${format}/${basis}`).toBe(true);
       }
+    }
+  });
+});
+
+/**
+ * WHO MAY WIN A CLOSED ROUND PLAYED BY SIDES (B65 for sides, 9 Dec 2026), from the Rules: on standard Stableford a
+ * hole nobody on the side holed out is 0 points and the card stands (Rule 21.1b, Rule 23.2), so any card at all may
+ * win; on strokes a side with a hole not completed has no score for the round (Rule 3.3c), so it owes every hole.
+ * The round line asks this; `round-winner-is-the-boards.audit.test.ts` holds it to the team board on real rows.
+ */
+describe("how many holes a side's card must hold to win a closed round", () => {
+  it("standard Stableford sides: one, whatever the format of side or the length of the round", () => {
+    for (const format of ["Scramble", "Four-Ball", "Best Ball", "Shamble"]) {
+      for (const holes of [9, 18]) {
+        expect(holesForASideToWinRound({ format, holes, scoringBasis: "stableford" }), `${format}/${holes}`).toBe(1);
+      }
+    }
+  });
+
+  it("stroke sides, gross or net: every hole of the round", () => {
+    for (const format of ["Scramble", "Four-Ball", "Best Ball", "Shamble"]) {
+      for (const basis of ["gross", "net", "", null]) {
+        expect(holesForASideToWinRound({ format, holes: 18, scoringBasis: basis }), `${format}/${basis}`).toBe(18);
+        expect(holesForASideToWinRound({ format, holes: 9, scoringBasis: basis }), `${format}/${basis}`).toBe(9);
+      }
+    }
+  });
+
+  it("is not the player's answer on a stroke side, which is one hole (a partner's blank is a pick-up)", () => {
+    // The reason the side has its own question: `holesToWinRound` reads a partner's OWN card, where one hole is right.
+    const round = { type: "Stroke Play Round", format: "Scramble", holes: 18, scoringBasis: "gross" };
+    expect(holesToWinRound(round)).toBe(1);
+    expect(holesForASideToWinRound(round)).toBe(18);
+  });
+
+  it("asks the player's Stableford exemption: the two agree on every standard Stableford round", () => {
+    for (const format of ["Stableford", "Scramble", "Four-Ball"]) {
+      const round = { type: "Stroke Play Round", format, holes: 18, scoringBasis: "stableford" };
+      expect(holesForASideToWinRound(round), format).toBe(holesToWinRound(round));
     }
   });
 });
