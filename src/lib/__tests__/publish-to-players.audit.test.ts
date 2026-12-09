@@ -17,6 +17,9 @@ import { PrismaClient } from "@prisma/client";
  *   a stale press     one that read the tournament BEFORE the first press wrote (the race, replayed deterministically by
  *                     handing the service that earlier reading): the conditional write refuses it; nothing written,
  *                     nothing sent. This is the case only the conditional `where` holds.
+ *   a sheet moved     the same earlier reading, with Round 1 published from Tee times and Round 2's sheet cleared after
+ *                     it: the press goes live but publishes neither and tells nobody. Only the per-sheet conditional
+ *                     writes (`teeSheetPublished: false`, a sheet saved) hold this.
  *   a team cup        published; the session's lineup stays unpublished (`lineupHidden`), announced by its own press
  *   the demo club     published (the club's own act), and NOBODY is messaged: `sendPushTo` refuses it at the wire
  *                     (`demoRefusesMessage`). CONTROL in the same test: a real club's identical press is sent.
@@ -253,6 +256,25 @@ describe("publish to players, the service", () => {
     expect(event.launchedAt?.toISOString(), "the stale press re-stamped the launch").toBe(AT.toISOString());
     expect(await trail(raced.eventId), "the stale press wrote a second line").toBe(1);
     expect(sentTo(raced), "the stale press sent notices").toHaveLength(0);
+  });
+
+  it("a sheet moved under the press (published from Tee times, or cleared, after the reading): not published again, nobody told", async () => {
+    const moved = await medal(realOrg, "moved");
+    const earlier = await tournamentStatusNow(moved.eventId);
+    expect(earlier?.status.refusals.launch ?? null).toBeNull();
+
+    // Between the reading and the write, as Tee times would: Round 1 is published from its own toggle (its players were
+    // told then), and Round 2's saved sheet is cleared.
+    await prisma.stage.update({ where: { id: moved.stages.r1 }, data: { teeSheetPublished: true } });
+    await prisma.stage.update({ where: { id: moved.stages.r2 }, data: { teeSheet: "" } });
+
+    stale.answer = earlier;
+    expect(await publishToPlayersNow(moved.eventId, AT)).toEqual({ ok: true, published: [] });
+    stale.answer = null;
+
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: moved.eventId } })).status).toBe("live");
+    expect(await published(moved.stages.r2), "a round whose sheet was cleared was marked published").toBe(false);
+    expect(sentTo(moved), "a sheet already out, or gone, was announced").toHaveLength(0);
   });
 
   it("a team cup: published, and the session's lineup stays unpublished", async () => {
