@@ -313,7 +313,9 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       // side that did not complete a hole has no score for the round (Rule 3.3c).
       // It asked `sideHoles` of every round, so a side on 38 with a pick-up was
       // left off and the side on 36 named under a board that placed the 38 1st.
-      const played = begun.filter((t) => t.played >= holesForASideToWinRound(stage));
+      // Counted in COMPLETE holes (9 Dec 2026): a best-two stroke side with one
+      // ball at a hole has begun it (still out, above) but has no score there.
+      const played = begun.filter((t) => (t.complete ?? t.played) >= holesForASideToWinRound(stage));
       if (played.length === 0) return { kind: "pending", label };
       const value = (t: (typeof played)[number]) =>
         unit.higherWins ? t.points : unit.label === "gross" ? t.gross : t.net;

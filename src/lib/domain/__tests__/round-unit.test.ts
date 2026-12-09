@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roundUnit, holesToWinRound, holesForASideToWinRound } from "../round-unit";
+import { roundUnit, holesToWinRound, holesForASideToWinRound, ballsForASideToCompleteHole } from "../round-unit";
 
 /**
  * A STABLEFORD ROUND IS NOT WON BY THE LOWEST SCORE.
@@ -100,6 +100,24 @@ describe("how many holes a side's card must hold to win a closed round", () => {
     for (const format of ["Stableford", "Scramble", "Four-Ball"]) {
       const round = { type: "Stroke Play Round", format, holes: 18, scoringBasis: "stableford" };
       expect(holesForASideToWinRound(round), format).toBe(holesToWinRound(round));
+    }
+  });
+});
+
+describe("how many of a side's balls complete a hole (9 Dec 2026)", () => {
+  it("strokes, gross or net: every ball the round counts", () => {
+    for (const basis of ["gross", "net", "", null]) {
+      expect(ballsForASideToCompleteHole({ format: "Best Ball", scoringBasis: basis }, 2), String(basis)).toBe(2);
+      expect(ballsForASideToCompleteHole({ format: "Best Ball", scoringBasis: basis }, 3), String(basis)).toBe(3);
+      // Best one (Rule 23.2b's four-ball): one ball is enough, and a count of 0 means the format's own, one.
+      expect(ballsForASideToCompleteHole({ format: "Four-Ball", scoringBasis: basis }, 1), String(basis)).toBe(1);
+      expect(ballsForASideToCompleteHole({ format: "Four-Ball", scoringBasis: basis }, 0), String(basis)).toBe(1);
+    }
+  });
+
+  it("standard Stableford: one, whatever the count (a ball not holed is 0 points and the hole stands)", () => {
+    for (const n of [1, 2, 3]) {
+      expect(ballsForASideToCompleteHole({ format: "Best Ball", scoringBasis: "stableford" }, n), String(n)).toBe(1);
     }
   });
 });

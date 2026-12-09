@@ -644,6 +644,7 @@ beforeAll(async () => {
   for (const cell of CELLS) await build(cell);
   await buildScramble();
   await buildSidesPoints();
+  await buildBestTwo();
 }, 120_000);
 
 afterAll(async () => {
@@ -927,9 +928,11 @@ const SIDES_STROKES_SHORT: SidesPointsFixture = {
   p: card(18, { 1: 3, 2: 3, 10: 3, 17: null }),
   q: card(18, { 1: 3 }),
 };
+/** The live CONTROL for the board: the same cards, the event live and the round still open (the 17th may be unplayed). */
+const SIDES_STROKES_SHORT_OPEN: SidesPointsFixture = { ...SIDES_STROKES_SHORT, key: "sides-strokes-short-open", status: "live", closed: false };
 
 async function buildSidesPoints() {
-  for (const fx of [SIDES_POINTS, SIDES_POINTS_CLOSED_LIVE, SIDES_POINTS_OPEN, SIDES_38_BLANK, SIDES_36_BLANK_FRONT, SIDES_STROKES_SHORT]) {
+  for (const fx of [SIDES_POINTS, SIDES_POINTS_CLOSED_LIVE, SIDES_POINTS_OPEN, SIDES_38_BLANK, SIDES_36_BLANK_FRONT, SIDES_STROKES_SHORT, SIDES_STROKES_SHORT_OPEN]) {
     await buildSidesPointsOne(fx);
   }
 }
@@ -1060,6 +1063,283 @@ describe("B65 for sides: a side's blank on standard Stableford stands, on stroke
 
   it("CONTROL, gross strokes: a side with an unfinished hole has no score, so the round line names Q alone on 71", async () => {
     expect(await sideLine(SIDES_STROKES_SHORT)).toEqual({ names: [`${TAG} pts side Q`], scores: ["71 gross"] });
+  });
+});
+
+/**
+ * A CLOSED STROKE ROUND GIVES A SIDE WITH NO SCORE NO PLACE ON THE TEAM BOARD (9 Dec 2026; QA gate on #1682, Fable's
+ * read of the same day). The board ordered SIDES_STROKES_SHORT on to-par over the holes played, so P (65 over seventeen
+ * holes, 68 par: -3) was placed 1st while the round line named Q on 71 (-1 over eighteen: 3 + 17 x 4 = 71, par 72).
+ * A side must hole out at every hole or it has no score for the round (Rule 3.3c; a four-ball side, Rule 23.2b), so
+ * once the cards are in P has no place, beneath the placed sides, and Q is 1st alone, on the board and the line.
+ * While the round is open the seventeenth may simply be unplayed, so P keeps its provisional place, thru 17, -3 to -1.
+ *
+ * BEST TWO OF THREE, ON STROKES: A HOLE WITH ONE BALL IS NOT COMPLETE FOR THE SIDE. "Best Ball", sides of three,
+ * the round counting two balls (`Stage.countBest` 2), gross, scratch, par 4s (a side's par is 8 a hole, 144):
+ *   Side P  Ann 3 at the 1st, 4s elsewhere; Bea 4s at 1-17, NO SCORE at the 18th; Cy 5s at 1-17, NO SCORE at the 18th.
+ *           Holes 1-17, the best two: 3 + 4 = 7, then 16 x (4 + 4) = 128: 135 over seventeen holes (par 136, -1).
+ *           The 18th: Ann's 4 alone, ONE ball where the round counts two, so the side has no score there.
+ *   Side Q  Dot, Eve 4s everywhere, Fay 5s everywhere: 18 x (4 + 4) = 144, level par.
+ * P did not complete the 18th, so P has no score for the round: Q alone, 144 gross, on the board and the line. Read
+ * the old way (any ball holed = a complete hole) P had eighteen holes on 139 (135 + Ann's 4) and was named on the line,
+ * 139 to 144, and placed 1st on the board (-1 to E). P has still BEGUN eighteen holes (`played`, the thru); it has
+ * COMPLETED seventeen (`complete`), and only the closed card asks that.
+ *
+ * BEGUN IS NOT COMPLETE (QA gate and Fable on #1686, 9 Dec 2026). The same Q, against a side Y whose partners are
+ * entering their own cards, so for a while only one ball is in on each hole:
+ *   BEST_TWO_LIVE (round open)  Y  Ann 3 at the 1st, 4s at 2-6, nothing after; Bea and Cy nothing yet.
+ *           Y has begun six holes and completed none. Its to-par is charged par only for the balls that counted:
+ *           3 + 5 x 4 = 23 against 6 x 4 = 24, -1. So Y shows thru 6 and its place on -1 (1st, Q 2nd on E), and the
+ *           round line waits: "1 side still on the course". Y is on the course; it has not "not started".
+ *   BEST_TWO_CLOSED_SHORT (closed)  Y  holes 1-6 as above (Ann alone), holes 7-18 Ann 4, Bea 4, Cy 5 (two balls, 8).
+ *           Begun 18, complete 12. Y has no score for the round: no place, not named; Q alone, 144 gross. Read on
+ *           the thru, Y would be placed 1st on 23 + 12 x 8 = 119 against a par of 24 + 96 = 120, -1, and named on 119.
+ *   BEST_TWO_CONTROL (closed)  Y  Ann 3 at the 1st and 4s, Bea 4s, Cy 5s: every hole two balls, 7 + 17 x 8 = 143.
+ *           Complete 18: Y is placed 1st on -1 and named on 143 gross, Q 2nd on 144.
+ */
+type BestTwoSide = { side: string; players: Array<{ who: string; strokes: Hole[] }> };
+type BestTwoFixture = { key: string; status: string; closed: boolean; sides: BestTwoSide[]; eventId: string; stageId: string };
+const fivesEverywhere = (): Hole[] => Array.from({ length: 18 }, () => 5);
+const BEST_TWO_SIDES: BestTwoSide[] = [
+  {
+    side: "Q",
+    players: [
+      { who: "Dot", strokes: card(18) },
+      { who: "Eve", strokes: card(18) },
+      { who: "Fay", strokes: Array.from({ length: 18 }, () => 5) },
+    ],
+  },
+  {
+    side: "P",
+    players: [
+      { who: "Ann", strokes: card(18, { 1: 3 }) },
+      { who: "Bea", strokes: card(18, { 18: null }) },
+      { who: "Cy", strokes: [...Array.from({ length: 17 }, () => 5), null] },
+    ],
+  },
+];
+/** The same side Q, 144 level par, in every best-two cell. */
+const SIDE_Q = BEST_TWO_SIDES[0];
+/** Y's holes 1-6 with Ann's ball alone: a 3, then 4s; null from the 7th unless `rest` fills them. */
+const annAloneThenRest = (rest: (h: number) => Hole): Hole[] =>
+  Array.from({ length: 18 }, (_, i) => (i === 0 ? 3 : i < 6 ? 4 : rest(i + 1)));
+const fromSeventh = (v: number): Hole[] => Array.from({ length: 18 }, (_, i) => (i < 6 ? null : v));
+const BEST_TWO: BestTwoFixture = { key: "sides-best-two-one-ball", status: "completed", closed: true, sides: BEST_TWO_SIDES, eventId: "", stageId: "" };
+const BEST_TWO_LIVE: BestTwoFixture = {
+  key: "sides-best-two-live",
+  status: "live",
+  closed: false,
+  sides: [
+    SIDE_Q,
+    {
+      side: "Y",
+      players: [
+        { who: "Ann", strokes: annAloneThenRest(() => null) },
+        { who: "Bea", strokes: new Array(18).fill(null) },
+        { who: "Cy", strokes: new Array(18).fill(null) },
+      ],
+    },
+  ],
+  eventId: "",
+  stageId: "",
+};
+const BEST_TWO_CLOSED_SHORT: BestTwoFixture = {
+  key: "sides-best-two-closed-short",
+  status: "completed",
+  closed: true,
+  sides: [
+    SIDE_Q,
+    {
+      side: "Y",
+      players: [
+        { who: "Ann", strokes: annAloneThenRest(() => 4) },
+        { who: "Bea", strokes: fromSeventh(4) },
+        { who: "Cy", strokes: fromSeventh(5) },
+      ],
+    },
+  ],
+  eventId: "",
+  stageId: "",
+};
+const BEST_TWO_CONTROL: BestTwoFixture = {
+  key: "sides-best-two-control",
+  status: "completed",
+  closed: true,
+  sides: [
+    SIDE_Q,
+    {
+      side: "Y",
+      players: [
+        { who: "Ann", strokes: card(18, { 1: 3 }) },
+        { who: "Bea", strokes: card(18) },
+        { who: "Cy", strokes: fivesEverywhere() },
+      ],
+    },
+  ],
+  eventId: "",
+  stageId: "",
+};
+
+async function buildBestTwo() {
+  for (const fx of [BEST_TWO, BEST_TWO_LIVE, BEST_TWO_CLOSED_SHORT, BEST_TWO_CONTROL]) await buildBestTwoOne(fx);
+}
+
+async function buildBestTwoOne(fx: BestTwoFixture) {
+  const event = await makeEvent(fx.key, { status: fx.status });
+  const stage = await prisma.stage.create({
+    data: {
+      eventId: event.id,
+      position: 0,
+      description: "Round 1",
+      type: "Stroke Play Round",
+      format: "Best Ball",
+      scoringBasis: "gross",
+      handicapAllowance: 100,
+      countBest: 2,
+      holes: 18,
+      closedAt: fx.closed ? new Date() : null,
+    },
+  });
+  for (const [s, { side, players }] of fx.sides.entries()) {
+    const team = await prisma.team.create({ data: { eventId: event.id, name: `${TAG} best-two side ${side}`, seed: s + 1 } });
+    for (const [i, { who, strokes }] of players.entries()) {
+      const p = await prisma.player.create({
+        data: {
+          eventId: event.id,
+          name: `${TAG} ${who} best-two`,
+          email: `${TAG}.${fx.key}.${who}@example.invalid`.toLowerCase(),
+          seed: s * 3 + i + 1,
+          status: "confirmed",
+          handicap: 0,
+        },
+      });
+      await prisma.teamMember.create({ data: { teamId: team.id, playerId: p.id, position: i } });
+      await prisma.teamScorecard.create({
+        data: { eventId: event.id, stageId: stage.id, teamId: team.id, playerId: p.id, strokes: JSON.stringify(strokes) },
+      });
+    }
+  }
+  fx.eventId = event.id;
+  fx.stageId = stage.id;
+}
+
+describe("a side with no score for a closed stroke round has no place on the team board, as on the round line", () => {
+  const board = (fx: SidesPointsFixture) => teamStandings(fx.eventId, fx.stageId, "Scramble", PARS, SI, "gross");
+  const row = async (fx: SidesPointsFixture, side: string) => (await board(fx)).find((r) => r.name === `${TAG} pts side ${side}`)!;
+
+  it("the paper: P 65 over seventeen holes (-3 on 68), Q 71 over eighteen (-1 on 72)", () => {
+    const p = SIDES_STROKES_SHORT.p!;
+    const q = SIDES_STROKES_SHORT.q!;
+    expect([sum(p), p.filter((s) => s != null).length, sum(p) - 4 * 17]).toEqual([65, 17, -3]);
+    expect([sum(q), q.length, sum(q) - 72]).toEqual([71, 18, -1]);
+  });
+
+  it("closed, gross: the board places Q 1st alone, and P (thru 17) has no place, beneath Q", async () => {
+    const rows = await board(SIDES_STROKES_SHORT);
+    expect(rows.map((r) => [r.name, r.place, r.played])).toEqual([
+      [`${TAG} pts side Q`, 1, 18],
+      [`${TAG} pts side P`, null, 17],
+    ]);
+    expect((await row(SIDES_STROKES_SHORT, "P")).ranked).toBe(false);
+  });
+
+  it("and the round line names the same side the board places 1st: Q on 71, never P", async () => {
+    const state = (await loadEventState(SIDES_STROKES_SHORT.eventId))!;
+    const outcome = (await roundOutcomesFor(state))[0].outcome;
+    if (outcome.kind !== "team") throw new Error(`the round line is ${outcome.kind}`);
+    const boardFirstNames = (await board(SIDES_STROKES_SHORT)).filter((r) => r.place === 1).map((r) => r.name);
+    expect(outcome.winners.map((w) => w.name)).toEqual(boardFirstNames);
+  });
+
+  it("CONTROL, the round open: P keeps its provisional place, 1st thru 17 on -3, Q 2nd on -1; the line waits", async () => {
+    const rows = await board(SIDES_STROKES_SHORT_OPEN);
+    expect(rows.map((r) => [r.name, r.place, r.played, r.toPar])).toEqual([
+      [`${TAG} pts side P`, 1, 17, -3],
+      [`${TAG} pts side Q`, 2, 18, -1],
+    ]);
+    const state = (await loadEventState(SIDES_STROKES_SHORT_OPEN.eventId))!;
+    const outcome = (await roundOutcomesFor(state))[0].outcome;
+    expect(outcome).toMatchObject({ kind: "pending", note: "1 side still on the course" });
+  });
+});
+
+describe("best two balls on strokes: a hole with one ball holed is begun, not complete, for the side", () => {
+  const board = (fx: BestTwoFixture) => teamStandings(fx.eventId, fx.stageId, "Best Ball", PARS, SI, "gross", 100, null, 2);
+  const lineOf = async (fx: BestTwoFixture) => (await roundOutcomesFor((await loadEventState(fx.eventId))!))[0].outcome;
+  const lineNames = async (fx: BestTwoFixture) => {
+    const outcome = await lineOf(fx);
+    if (outcome.kind !== "team") throw new Error(`${fx.key}: the round line is ${outcome.kind}`);
+    return { names: outcome.winners.map((w) => w.name), scores: outcome.winners.map((w) => w.score) };
+  };
+  const side = (s: string) => `${TAG} best-two side ${s}`;
+  /** The paper: per hole, the two best balls added, or null where fewer than two were holed; and the balls begun. */
+  const best2 = (players: BestTwoSide["players"], hole: number) => {
+    const balls = players.map((p) => p.strokes[hole]).filter((s): s is number => s != null).sort((a, b) => a - b);
+    return balls.length >= 2 ? balls[0] + balls[1] : null;
+  };
+  const begun = (players: BestTwoSide["players"]) => range(0, 17).filter((h) => players.some((p) => p.strokes[h] != null)).length;
+  const completeHoles = (players: BestTwoSide["players"]) => range(0, 17).filter((h) => best2(players, h) != null).length;
+
+  it("the paper: P 135 over seventeen complete holes, the 18th one ball; Q 144 over eighteen", () => {
+    const [q, p] = BEST_TWO_SIDES.map((s) => s.players);
+    const pHoles = range(0, 17).map((h) => best2(p, h));
+    const qHoles = range(0, 17).map((h) => best2(q, h));
+    expect([pHoles.filter((h) => h != null).length, sum(pHoles), pHoles[17]]).toEqual([17, 135, null]);
+    expect([qHoles.filter((h) => h != null).length, sum(qHoles)]).toEqual([18, 144]);
+  });
+
+  it("the paper: Y live begun 6, complete 0 (23 on a par of 24); Y closed-short begun 18, complete 12; the control 143", () => {
+    const y = (fx: BestTwoFixture) => fx.sides[1].players;
+    expect([begun(y(BEST_TWO_LIVE)), completeHoles(y(BEST_TWO_LIVE)), sum(y(BEST_TWO_LIVE)[0].strokes)]).toEqual([6, 0, 23]);
+    expect([begun(y(BEST_TWO_CLOSED_SHORT)), completeHoles(y(BEST_TWO_CLOSED_SHORT))]).toEqual([18, 12]);
+    expect(sum(range(0, 17).map((h) => best2(y(BEST_TWO_CONTROL), h)))).toBe(143);
+  });
+
+  it("closed: P has begun 18 holes but completed 17, so P has no place and Q is 1st alone", async () => {
+    const rows = await board(BEST_TWO);
+    expect(rows.map((r) => [r.name, r.place, r.played, r.complete])).toEqual([
+      [side("Q"), 1, 18, 18],
+      [side("P"), null, 18, 17],
+    ]);
+  });
+
+  it("and the round line names Q alone on 144 gross, never P on a total one ball short", async () => {
+    expect(await lineNames(BEST_TWO)).toEqual({ names: [side("Q")], scores: ["144 gross"] });
+  });
+
+  // `played` is what the live board's thru, the player's home ("Thru N", never "not started": me/page.tsx reads
+  // `played > 0`) and the round line's still-out count read; with it narrowed to complete holes, Y read as never begun.
+  it("LIVE: a lone partner's six balls are a side on the course: thru 6, placed on -1, Q 2nd on E", async () => {
+    const rows = await board(BEST_TWO_LIVE);
+    expect(rows.map((r) => [r.name, r.place, r.played, r.complete, r.toPar])).toEqual([
+      [side("Y"), 1, 6, 0, -1],
+      [side("Q"), 2, 18, 18, 0],
+    ]);
+  });
+
+  it("LIVE: and the round line waits for that side, never naming Q while Y is out", async () => {
+    expect(await lineOf(BEST_TWO_LIVE)).toMatchObject({ kind: "pending", note: "1 side still on the course" });
+  });
+
+  it("CLOSED: Y with one ball on holes 1-6 (begun 18, complete 12) has no place; Q 1st alone", async () => {
+    const rows = await board(BEST_TWO_CLOSED_SHORT);
+    expect(rows.map((r) => [r.name, r.place, r.played, r.complete])).toEqual([
+      [side("Q"), 1, 18, 18],
+      [side("Y"), null, 18, 12],
+    ]);
+  });
+
+  it("CLOSED: and the round line names Q on 144 gross, never Y on 119", async () => {
+    expect(await lineNames(BEST_TWO_CLOSED_SHORT)).toEqual({ names: [side("Q")], scores: ["144 gross"] });
+  });
+
+  it("CONTROL, closed, every hole two balls: Y is placed 1st on -1 and named on 143 gross", async () => {
+    const rows = await board(BEST_TWO_CONTROL);
+    expect(rows.map((r) => [r.name, r.place, r.complete, r.toPar])).toEqual([
+      [side("Y"), 1, 18, -1],
+      [side("Q"), 2, 18, 0],
+    ]);
+    expect(await lineNames(BEST_TWO_CONTROL)).toEqual({ names: [side("Y")], scores: ["143 gross"] });
   });
 });
 
