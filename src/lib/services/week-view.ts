@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "../db";
 import { holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
 import { aggregateStroke, emptyAgg, netOf } from "../domain/stroke-agg";
-import { holesToComplete } from "../domain/completed-round";
+import { holesToWinRound } from "../domain/round-unit";
 import { skinsPotFor, type SkinsPotView } from "./skins-pot";
 import { isSkinsScope, skinsGameLabel, type SkinsScope } from "../domain/skins-pot";
 import { roundIsStroke } from "../stage-types";
@@ -28,6 +28,7 @@ import {
   type WeekBasis,
 } from "../domain/week-basis";
 import { roundOrWeekLabel } from "../domain/round-label";
+import { standingsUnit } from "../format-chain";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { formattingForEvent } from "./organization";
 import { standingsThroughRound } from "./standings-through";
@@ -398,6 +399,12 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   const played = wasPlayed(stage);
 
   const basis = weekBasis(stage.scoringBasis, stage.format);
+  // The night's cards are read as the board reads them (`compareNight`'s `cards`, 9 Dec 2026): a standard Stableford
+  // pick-up is 0 points once the night is closed or the event completed, and a blank waits while it is open.
+  const nightCards = {
+    modified: standingsUnit(stage.format, stage.scoringBasis ?? "") === "modified Stableford points",
+    returned: stage.closedAt != null || state.event.status === "completed",
+  };
   // A level night is broken by the SAME countback the leaderboard and `/live`
   // use — see `compareNight`. Each row carries this round's per-hole card on the
   // night's basis so the tiebreak has something to count back over — built by
@@ -433,7 +440,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     // a league where missing a Tuesday puts you bottom of the sheet is a
     // league nobody comes back to.
     .filter((r) => r.thru > 0)
-    .sort((x, y) => compareNight(basis, stage.holes, x, y));
+    .sort((x, y) => compareNight(basis, stage.holes, x, y, nightCards));
 
   /**
    * A NIGHT THIS TABLE CANNOT SHOW IS NOT RANKED IN IT.
@@ -457,15 +464,18 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * that is a card still in play; closed, it is a round not completed, which
    * holds no place (Rule 3.3c) — asked of `holesToComplete`, the leaderboard's
    * own answer, so the sheet and the board agree. Listed beneath, not dropped:
-   * the card is real and the committee may need to see it. Points are left
-   * alone: a hole not played scores none and the card counts (Rule 21.1c).
+   * the card is real and the committee may need to see it. Standard Stableford
+   * is left alone: a hole not played scores none and the card counts (Rule
+   * 21.1b(1)). Modified Stableford owes every hole: its table has no floor, so
+   * a blank (0) would beat a bogey. One answer, `holesToWinRound` (B65), which
+   * the round's winner asks too.
    */
-  const owed = stage.closedAt != null && basis !== "stableford" ? holesToComplete(stage) : 1;
+  const owed = stage.closedAt != null ? holesToWinRound(stage) : 1;
   const ranked: Array<(typeof scored)[number] & { position: number | null }> = ranksPlayers
     ? [
         ...positionWithTies(
           scored.filter((r) => r.thru >= owed),
-          (a, b) => nightLevel(basis, stage.holes, a, b),
+          (a, b) => nightLevel(basis, stage.holes, a, b, nightCards),
         ),
         ...scored.filter((r) => r.thru < owed).map((r) => ({ ...r, position: null })),
       ]

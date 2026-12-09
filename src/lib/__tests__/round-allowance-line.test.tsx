@@ -202,7 +202,7 @@ describe("what a player is told on the rules sheet", () => {
       tiebreakers: [],
       cutAfter: null,
       carryForwardEnabled: false,
-      carryForwardPct: 0, netCountback: "fractions",
+      carryForwardPct: 0, netCountback: "fractions", countbackRounds: "one round",
       ...over,
     }).find((t) => t.label === "Handicap allowance")?.value;
 

@@ -60,21 +60,21 @@ describe("a league night breaks a tie on the leaderboard's countback", () => {
 
   it("puts the better back nine first, though its gross is higher", () => {
     // A's last nine sums to 37 net, B's to 34 — B wins the countback.
-    expect(compareNight("net", 18, A, B)).toBeGreaterThan(0); // A ranks after B
-    expect(compareNight("net", 18, B, A)).toBeLessThan(0);
+    expect(compareNight("net", 18, A, B, { modified: false, returned: false })).toBeGreaterThan(0); // A ranks after B
+    expect(compareNight("net", 18, B, A, { modified: false, returned: false })).toBeLessThan(0);
     // And that is the OPPOSITE of the old gross tiebreak, which favoured A.
     expect(A.gross).toBeLessThan(B.gross);
   });
 
   it("calls two cards level only when the countback cannot separate them", () => {
-    expect(nightLevel("net", 18, A, { ...A })).toBe(true);
-    expect(nightLevel("net", 18, A, B)).toBe(false);
+    expect(nightLevel("net", 18, A, { ...A }, { modified: false, returned: false })).toBe(true);
+    expect(nightLevel("net", 18, A, B, { modified: false, returned: false })).toBe(false);
   });
 
   it("leaves a clear win on the night's figure alone", () => {
     const winner = { ...A, net: 70 };
-    expect(compareNight("net", 18, winner, A)).toBeLessThan(0);
-    expect(nightLevel("net", 18, winner, A)).toBe(false);
+    expect(compareNight("net", 18, winner, A, { modified: false, returned: false })).toBeLessThan(0);
+    expect(nightLevel("net", 18, winner, A, { modified: false, returned: false })).toBe(false);
   });
 });
 

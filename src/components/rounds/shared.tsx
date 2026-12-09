@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "@/components/LazyPanel";
-import { countbackSegments } from "@/lib/domain/stroke-countback";
+import { countbackSegments, type CountbackRounds } from "@/lib/domain/stroke-countback";
 import { isoYearInRange } from "@/lib/domain/round-dates";
 
 
@@ -276,9 +276,18 @@ export const CutTiePanel = dynamic(() => orNeedsSignal(() => import("../CutReady
  * The countback ladder in words, read off the rule the boards apply
  * (`countbackSegments`) so the sentence cannot say one ladder while the
  * board climbs another.
+ *
+ * Where the board sums SEVERAL rounds the better last round comes first, then its last nine, six, three and
+ * the last hole (Committee Procedures 5A; `CountbackRounds`, 9 Dec 2026), as the board compares them. One
+ * round's own score is the level total, so its ladder starts at the last nine.
  */
-export function countbackInWords(holes: number): string {
+export function countbackInWords(holes: number, rounds: CountbackRounds): string {
   const steps = countbackSegments(holes).map((n) => (n === 1 ? "the last hole" : `the last ${["", "", "two", "three", "four", "five", "six", "seven", "eight", "nine"][n] ?? n}`));
+  if (rounds === "several rounds") {
+    if (steps.length === 0) return "the better round";
+    const inside = [steps[0].replace(/^the /, "its "), ...steps.slice(1)];
+    return `the better round, then ${inside.length === 1 ? inside[0] : `${inside.slice(0, -1).join(", ")} and ${inside[inside.length - 1]}`}`;
+  }
   if (steps.length === 0) return "the card";
   if (steps.length === 1) return `the better ${steps[0].replace(/^the /, "")}`;
   return `the better ${steps[0].replace(/^the /, "")}, then ${steps.slice(1, -1).join(", ")}${steps.length > 2 ? " and " : ""}${steps.length > 2 ? steps[steps.length - 1] : steps[1]}`;

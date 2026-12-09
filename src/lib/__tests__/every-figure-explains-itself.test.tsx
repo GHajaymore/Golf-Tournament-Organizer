@@ -211,8 +211,8 @@ describe("the board", () => {
   const cardC = { playerId: "c", total: 0, holes: [...four.slice(0, 15), 4, 4, 4] };
   // A and B level on −2; the countback decides it on the last 9. B and C level
   // on −2 too, and the same at every step: they share.
-  const ab = countbackBetween(cardA, cardB, 18);
-  const bc = countbackBetween(cardB, cardC, 18);
+  const ab = countbackBetween(cardA, cardB, 18, "one round", "strokes");
+  const bc = countbackBetween(cardB, cardC, 18, "one round", "strokes");
   const rows: StandingRow[] = [
     row("a", "Ailsa Invented", { rank: 1, gross: 84, net: 70, toPar: -2, tiedWith: [{ name: "Brodie Invented", decision: ab }] }),
     row("b", "Brodie Invented", {
