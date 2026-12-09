@@ -17,7 +17,7 @@ import { parseTeeSheet, groupForPlayer } from "../domain/tee-sheet";
 import { isPlayingRound } from "../stage-types";
 import { resolveMoneyMode, sharedCostsApply, moneyScreenApplies } from "../domain/money-mode";
 import { paysWhen, roundMoneyIsFinal } from "../domain/money-layout";
-import { sharedBallRound } from "../domain/shared-ball";
+import { sharedBallRound, contestStakeOnRound } from "../domain/shared-ball";
 import { roundLabel } from "../domain/round-label";
 import { potMembership, isPotEntryMode } from "../domain/pot-entry";
 import { potAudience } from "../domain/pot-audience";
@@ -568,6 +568,16 @@ function anyNotStarted(
   return false;
 }
 
+/**
+ * Each round's format by id, for `contestStakeOnRound` (P42): null for a
+ * contest tied to no round (stageId ""), or to one no longer in the event.
+ */
+async function stageFormats(eventId: string): Promise<(stageId: string) => string | null> {
+  const rows = await prisma.stage.findMany({ where: { eventId }, select: { id: true, format: true } });
+  const byId = new Map(rows.map((r) => [r.id, r.format]));
+  return (stageId: string) => (stageId ? byId.get(stageId) ?? null : null);
+}
+
 async function gameNets(
   eventId: string,
   onlyStageId?: string,
@@ -1055,12 +1065,16 @@ async function gameNets(
     include: { entrants: true },
   });
   const playedForContest = await playedOnceRoundIsOver(eventId, contests);
+  // THE SINK (P42): a stake on a shared-ball round is read as free here, so it
+  // can never settle however it got there — the action refuses it, a format
+  // changed afterwards or a copied event does not ask the action.
+  const contestFormat = await stageFormats(eventId);
   for (const n of contestLedger(
     contests.map((c) => ({
       id: c.id,
       kind: isContestKind(c.kind) ? c.kind : "other",
       name: c.name,
-      buyInCents: c.buyInCents,
+      buyInCents: contestStakeOnRound(contestFormat(c.stageId), c.buyInCents),
       /**
        * Through potMembership, so an opt-out pot means what it says here too.
        *
@@ -1206,7 +1220,7 @@ export async function moneyFor(
     prisma.stage.findMany({
       where: { eventId },
       orderBy: { position: "asc" },
-      select: { id: true, position: true, type: true, teeSheet: true },
+      select: { id: true, position: true, type: true, teeSheet: true, format: true },
     }),
     prisma.contest.findMany({
       where: { eventId },
@@ -1469,11 +1483,14 @@ export async function moneyFor(
         moneyStakeholderIds,
         playedOnceOver(c.stageId),
       );
+      // The stake the ledger uses (P42), so this list and the settle-up
+      // cannot disagree about a contest on a shared-ball round.
+      const stakeCents = contestStakeOnRound(stages.find((s) => s.id === c.stageId)?.format ?? null, c.buyInCents);
       const shaped = {
         id: c.id,
         kind: isContestKind(c.kind) ? c.kind : ("other" as const),
         name: c.name,
-        buyInCents: c.buyInCents,
+        buyInCents: stakeCents,
         /**
          * Through potMembership, like the ledger arithmetic above.
          *
@@ -1492,7 +1509,7 @@ export async function moneyFor(
         name: c.name,
         kind: c.kind,
         hole: c.hole,
-        buyInCents: c.buyInCents,
+        buyInCents: stakeCents,
         potCents: potOf(shaped),
         entrants: shaped.entrantIds.length,
         winners: shaped.winnerIds.map((id) => nameOf.get(id) ?? "Unknown"),
@@ -1816,6 +1833,8 @@ async function stakeFor(
    * pot is the failure the doc comment above already warns about.
    */
   stakeholderIds: string[],
+  /** The round's format, REQUIRED: a contest's stake on a shared-ball round is no exposure (`contestStakeOnRound`, P42). */
+  format: string,
 ): Promise<{ games: number; cents: number }> {
   const [pots, games, contests] = await Promise.all([
     /**
@@ -1892,8 +1911,11 @@ async function stakeFor(
      * above: money the ledger already reports is never exposure as well.
      */
     if (c.entrants.some((e) => e.won)) continue;
+    // A stake the ledger will never settle is nothing at risk (P42).
+    const stake = contestStakeOnRound(format, c.buyInCents);
+    if (stake === 0) continue;
     const who = potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", fieldIds, c.entrants, stakeholderIds);
-    add(who.entrants.includes(playerId) || who.pending.includes(playerId), c.buyInCents);
+    add(who.entrants.includes(playerId) || who.pending.includes(playerId), stake);
   }
 
   return { games: count, cents };
@@ -2016,7 +2038,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
     // stake (see `stakeFor`), so the settled figure above cannot be counted
     // twice here.
     if (!final && me) {
-      const s = await stakeFor(stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds);
+      const s = await stakeFor(stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds, stage.format);
       stakeGames += s.games;
       stakeCents += s.cents;
     }

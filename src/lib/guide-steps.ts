@@ -703,6 +703,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "**Settled by the scores**: low gross, low net, birdies, eagles, The match and Nassau — set a stake per player. The match and Nassau need a head-to-head round.",
           "**You name the winner**: closest to the pin, long drive, straightest drive and the like — [[Start this game]], pick entrants, then the winner (a tie splits the pot).",
+          "On a scramble or foursomes round, closest to the pin and the long drive are free: you name the player who hit the shot (never the side), and no stake is taken. A stake on such a round is refused. A free side game reads **Free · for the honour** on its card.",
           "A closest to the pin, long drive or straightest drive is shown on the public leaderboard, the event page and the clubhouse screen under **Contests** — its winner once you name one, never the stake. If somebody sponsors it, [[Add a sponsor]] on its card: their name, and their website if they have one (https only). The board says **Sponsored by** beside the contest and thanks every sponsor at the foot. The printed standings on Reports carry the same list. Poker and other side games stay off all of them.",
           "**Side games** (Afterwards → Side games): a pot for one group only, separate from the field's money.",
         ],
