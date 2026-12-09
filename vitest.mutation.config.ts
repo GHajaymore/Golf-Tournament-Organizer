@@ -61,6 +61,16 @@ export const CANNOT_RUN_IN_THE_SANDBOX = [
   // Added 2026-12-08. It writes a scratch file under `node_modules` (absent in a worktree sandbox, as above) to
   // test the source reader, a test helper, not a module under mutation: excluding it can kill no mutant falsely.
   "src/lib/__tests__/source-reader.test.ts",
+  // Added 2026-12-09 (measuring cut-ready.ts and match-tiebreak.ts for TRAIN-32). It searches the TEXT of
+  // `domain/cut-ready.ts` for where `cutLineKindOf` is asked (offsets), and the instrumented copy shifts every
+  // offset, so Stryker's dry run aborted whenever cut-ready.ts is mutated. It tests no behaviour of a module
+  // under mutation (the cut's readiness is run by `cut-ready.test.ts`), so excluding it can kill no mutant falsely.
+  "src/lib/__tests__/one-reading-of-a-cut.test.ts",
+  // Added 2026-12-09 (the nightly's dry run, `stryker.log` of runs 48171064242 and 48067134121: "{…(12)} vs {…(12)}").
+  // It COUNTS the default text (par and index figures) in `domain/skins.ts` and `domain/stroke.ts`, and the
+  // arithmetic sandbox instruments those two files, so the count differs. It tests no behaviour of a module
+  // under mutation (it is a source guard); verify keeps running it in the default config.
+  "src/lib/__tests__/no-par-or-index-is-made-up.test.ts",
 ];
 
 /** A test file whose every call is held to a deadline (`src/lib/__tests__/ends-within.ts`). */
@@ -110,6 +120,11 @@ export default defineConfig({
   test: {
     ...base.test,
     exclude: [...(base.test?.exclude ?? []), ...CANNOT_RUN_IN_THE_SANDBOX],
+    // Added 2026-12-09. The instrumented copy of `series.ts` (scope "all") is slower, and the seeded-season shuffle
+    // property in `matrix-series-standings.test.ts` timed out at the base's 30 s in the dry run, twice. That test
+    // asserts behaviour of a module under mutation, so it stays IN; only the allowance is longer. A mutant that
+    // hangs is still ended by Stryker's own timeout, not by this one.
+    testTimeout: 120_000,
     sequence: { ...base.test?.sequence, sequencer: EndsFirstSequencer },
   },
 });
