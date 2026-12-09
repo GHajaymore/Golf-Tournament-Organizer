@@ -156,7 +156,8 @@ export default async function Image({ params }: { params: Promise<{ token: strin
                 fontSize: 52,
                 fontWeight: 700,
                 letterSpacing: -1.5,
-                maxHeight: 128,
+                lineHeight: 1.15,
+                maxHeight: 144,
                 overflow: "hidden",
               }}
             >
