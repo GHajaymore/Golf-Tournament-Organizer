@@ -197,6 +197,10 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
           alignItems: "center",
           justifyContent: "space-between",
           gap: 12,
+          // Wraps only when the controls and a 96px brand cannot share a row
+          // (320px); at 375px the brand narrows and the header stays one row,
+          // so the card and its button keep the first screen.
+          flexWrap: "wrap",
           // Pays back the top inset that viewportFit:"cover" opts into.
           padding: "calc(14px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 14px calc(16px + env(safe-area-inset-left, 0px))",
           borderBottom: "1px solid var(--color-divider)",
@@ -211,14 +215,14 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         {/* Brand on a tab root; a way back on anything deeper. Inside an
             installed PWA there is no browser chrome, so without this a
             sub-screen is a room with no door. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 0", minWidth: 96 }}>
           <BackLink />
           <OrgBrand brand={brand} />
         </div>
         {/* The way back for someone who is both — an organizer who also plays
             should not have to sign out to run their own tournament. Rendered
             only for staff; a player has nothing to switch to. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
           {ctx && (
           <Link
             href="/me/messages"
