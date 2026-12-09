@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import { resolveMatch, matchIsOver, matchStandingText, marginRefusal, marginToHoles, storedMatchIsOver, deriveNetHoles } from "../match";
-import { countbackCompare, countbackSegments } from "../stroke-countback";
+import { countbackBetween, countbackCompare, countbackSegments } from "../stroke-countback";
 import { survivorCount, strokeCutOutcome, type CutRule } from "../cut";
 import { buildBracket, bracketSizeFor, seedOrder, type BracketView } from "../bracket";
 import type { Player } from "../types";
@@ -144,14 +144,16 @@ describe("a countback (Committee Procedures 5A(6)): last 9, 6, 3, 1 — last 6, 
       fc.property(
         fc.constantFrom(9, 18).chain((n) => fc.tuple(fc.constant(n), fc.array(score, { minLength: n, maxLength: n }), fc.array(score, { minLength: n, maxLength: n }))),
         fc.boolean(),
-        ([n, a, b], higherWins) => {
+        fc.constantFrom("one round" as const, "several rounds" as const),
+        ([n, a, b], higherWins, rounds) => {
           const steps = n === 18 ? [9, 6, 3, 1] : [6, 3, 1];
           expect(countbackSegments(n)).toEqual(steps);
           const tail = (c: number[], k: number) => c.slice(n - k).reduce((x, y) => x + y, 0);
           let expected = 0;
-          // The last round's own score is compared before the ladder (8 Dec 2026): these random cards are
-          // last-round cards of a longer event, level on the total by their earlier rounds.
-          for (const k of [n, ...steps]) {
+          // Where there are several rounds the last round's own score is compared before the ladder (8 Dec 2026):
+          // these random cards are then last-round cards of a longer event, level on the total by earlier rounds.
+          // A one-round comparison starts at the ladder (9 Dec): its round's score is the level total itself.
+          for (const k of rounds === "several rounds" ? [n, ...steps] : steps) {
             const d = tail(a, k) - tail(b, k);
             if (d !== 0) {
               expected = higherWins ? -Math.sign(d) : Math.sign(d);
@@ -159,10 +161,14 @@ describe("a countback (Committee Procedures 5A(6)): last 9, 6, 3, 1 — last 6, 
             }
           }
           const total = (c: number[]) => c.reduce((x, y) => x + y, 0);
-          const got = countbackCompare({ playerId: "a", total: total(a), holes: a }, { playerId: "b", total: total(b), holes: b }, n, higherWins);
+          const A = { playerId: "a", total: total(a), holes: a };
+          const B = { playerId: "b", total: total(b), holes: b };
+          const got = countbackBetween(A, B, n, rounds, higherWins).order;
           expect(Math.sign(got)).toBe(expected);
-          const back = countbackCompare({ playerId: "b", total: total(b), holes: b }, { playerId: "a", total: total(a), holes: a }, n, higherWins);
+          const back = countbackBetween(B, A, n, rounds, higherWins).order;
           expect(Math.sign(back)).toBe(-expected);
+          // countbackCompare is the one-round comparison.
+          if (rounds === "one round") expect(Math.sign(countbackCompare(A, B, n, higherWins))).toBe(expected);
         },
       ),
       RUNS,

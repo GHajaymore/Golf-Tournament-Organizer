@@ -803,24 +803,17 @@ describe("a round played by sides follows the same rulings against the team boar
 });
 
 /**
- * CASE 9, THE BOARD'S OWN MULTI-ROUND TIE-BREAK (not the round line's), verified 8 Dec 2026: the board
- * counts a 36-hole tie back over the LAST ROUND'S last 9, 6, 3 and 1 (`cbCard` reads `lastStrokeRound`,
- * services/tournament.ts) and never compares the last round's own score first. So a lower last round
- * does not decide a level total. Reported as its own finding (FC1-c), not fixed here: the board is not
- * this change's. `it.fails` until the board asks the last round's score first; the pins beside each say
- * what it does today, so the `it.fails` cannot pass for another reason.
+ * CASE 9, THE BOARD'S OWN MULTI-ROUND TIE-BREAK (not the round line's). Found 8 Dec 2026 as FC1-c: the
+ * board counted a 36-hole tie back over the LAST ROUND'S last 9, 6, 3 and 1 and never compared the last
+ * round's own score first, so a lower last round did not decide a level total. Fixed by #1653 (row 12):
+ * a board summing several stroke rounds compares the last round's score first (Committee Procedures 5A,
+ * `CountbackRounds` in domain/stroke-countback.ts), then its last 9, 6, 3, 1.
  */
-describe("case 9: a 36-hole total level on 144 (the board, as it stands)", () => {
-  it.fails("LOWER: Ann's lower last round (70 to 74) places her 1st alone", async () => {
+describe("case 9: a 36-hole total level on 144", () => {
+  it("LOWER: Ann's lower last round (70 to 74) places her 1st alone", async () => {
     expect(await boardFirst(LEVEL_144_LOWER.key)).toEqual(named("Ann"));
   });
-  it("LOWER today: the last round's last 9, 6, 3, 1 are level, so the board shares", async () => {
-    expect(await boardFirst(LEVEL_144_LOWER.key)).toEqual(named("Ann", "Bea"));
-  });
-  it.fails("INVERTED: Ann's lower last round places her 1st alone, whatever its last nine", async () => {
+  it("INVERTED: Ann's lower last round places her 1st alone, whatever its last nine", async () => {
     expect(await boardFirst(LEVEL_144_INVERTED.key)).toEqual(named("Ann"));
-  });
-  it("INVERTED today: the board places Bea, on the last round's last nine (35 to 37)", async () => {
-    expect(await boardFirst(LEVEL_144_INVERTED.key)).toEqual(named("Bea"));
   });
 });

@@ -56,6 +56,7 @@ import {
   fromTheOtherSide,
   compareOnBasis,
   levelOnBasis,
+  type CountbackRounds,
   type RankingBasis,
 } from "../domain/stroke-countback";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
@@ -2206,8 +2207,11 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   // The decision with its working (`countbackDecision`, the domain's
   // `countbackBetween`), so the place a board prints and the sentence saying
   // what decided it are one call.
+  // The last round's score is compared first only where the board sums more than one stroke round
+  // (`CountbackRounds`): one round's score is the total the two are already level on.
+  const cbRounds: CountbackRounds = strokeRounds.length > 1 ? "several rounds" : "one round";
   const cbDecide = (a: ReturnType<typeof cbCard>, b: ReturnType<typeof cbCard>, basis: RankingBasis) =>
-    countbackDecision(a, b, lastRoundHoles, basis === "stableford");
+    countbackDecision(a, b, lastRoundHoles, cbRounds, basis === "stableford");
   const cbCompare = (a: ReturnType<typeof cbCard>, b: ReturnType<typeof cbCard>, basis: RankingBasis) =>
     cbDecide(a, b, basis).order;
 
@@ -2614,7 +2618,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     const a = strokeStandings.find((s) => s.player.id === aheadId);
     const b = strokeStandings.find((s) => s.player.id === behindId);
     if (!a || !b || !a.ranked || !b.ranked || !levelOnBasis(a, b, rankingBasis)) return null;
-    const step = countbackStep(cbCard(aheadId, rankingBasis), cbCard(behindId, rankingBasis), lastRoundHoles, rankingBasis === "stableford");
+    const step = countbackStep(cbCard(aheadId, rankingBasis), cbCard(behindId, rankingBasis), lastRoundHoles, cbRounds, rankingBasis === "stableford");
     return step && step.compare < 0 ? countbackStepWords(step.holes, lastRoundHoles) : null;
   };
 

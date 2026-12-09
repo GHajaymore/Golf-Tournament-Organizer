@@ -204,16 +204,15 @@ describe("the board", () => {
     parThru: 72, parKnown: true, ...over,
   });
   const four = new Array(18).fill(4);
-  // A bogey on the 1st and a birdie on the 17th: level with B on the round
-  // (72), and the last 9 is 35 against 36, the first step inside the round,
-  // so it is decided there (Committee Procedures 5A).
-  const cardA = { playerId: "a", total: 0, holes: [5, ...four.slice(1, 15), 4, 3, 4] };
+  // A birdie on the 17th: the last 9 is 35 against 36, which is the first step
+  // of the ladder, so it is decided there (Committee Procedures 5A).
+  const cardA = { playerId: "a", total: 0, holes: [...four.slice(0, 15), 4, 3, 4] };
   const cardB = { playerId: "b", total: 0, holes: [...four.slice(0, 15), 4, 4, 4] };
   const cardC = { playerId: "c", total: 0, holes: [...four.slice(0, 15), 4, 4, 4] };
   // A and B level on −2; the countback decides it on the last 9. B and C level
   // on −2 too, and the same at every step: they share.
-  const ab = countbackBetween(cardA, cardB, 18);
-  const bc = countbackBetween(cardB, cardC, 18);
+  const ab = countbackBetween(cardA, cardB, 18, "one round");
+  const bc = countbackBetween(cardB, cardC, 18, "one round");
   const rows: StandingRow[] = [
     row("a", "Ailsa Invented", { rank: 1, gross: 84, net: 70, toPar: -2, tiedWith: [{ name: "Brodie Invented", decision: ab }] }),
     row("b", "Brodie Invented", {

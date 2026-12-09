@@ -85,16 +85,16 @@ describe("which step of the countback decided it (the report's 'won on countback
     // Level on the back nine (one worse on the 10th, one better on the 13th), apart on the last six.
     const a = card("a", { 9: 5, 12: 3 });
     const b = card("b");
-    expect(countbackStep(a, b, 18)?.holes).toBe(6);
-    expect(Math.sign(countbackStep(a, b, 18)!.compare)).toBe(Math.sign(countbackCompare(a, b, 18)));
-    expect(countbackStep(card("a", { 1: 5, 10: 3 }), b, 18)?.holes).toBe(9);
-    expect(countbackStep(card("a", { 0: 5, 17: 3 }), b, 18)?.holes).toBe(9);
+    expect(countbackStep(a, b, 18, "one round")?.holes).toBe(6);
+    expect(Math.sign(countbackStep(a, b, 18, "one round")!.compare)).toBe(Math.sign(countbackCompare(a, b, 18)));
+    expect(countbackStep(card("a", { 1: 5, 10: 3 }), b, 18, "one round")?.holes).toBe(9);
+    expect(countbackStep(card("a", { 0: 5, 17: 3 }), b, 18, "one round")?.holes).toBe(9);
     // (`card` counts holes from 0: 16 and 17 are the 17th and the 18th.)
-    expect(countbackStep(card("a", { 16: 5, 17: 3 }), b, 18)?.holes).toBe(1);
+    expect(countbackStep(card("a", { 16: 5, 17: 3 }), b, 18, "one round")?.holes).toBe(1);
   });
 
   it("is null where the countback cannot part them", () => {
-    expect(countbackStep(card("a"), card("b"), 18)).toBeNull();
+    expect(countbackStep(card("a"), card("b"), 18, "one round")).toBeNull();
   });
 
   it("words a step the way a results sheet does: the back nine of eighteen is the back 9", () => {

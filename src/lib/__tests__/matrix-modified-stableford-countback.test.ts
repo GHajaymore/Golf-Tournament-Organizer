@@ -96,7 +96,7 @@ function countback(a: Player, b: Player, method: NetCountbackMethod, holes = 18)
     agg,
     cardA: cardOf(a),
     cardB: cardOf(b),
-    decision: countbackBetween(cardOf(a), cardOf(b), holes, true),
+    decision: countbackBetween(cardOf(a), cardOf(b), holes, "one round", true),
   };
 }
 
@@ -287,22 +287,20 @@ describe("matrix: Modified Stableford countback, net (strokes as applied)", () =
       expect(decision.decidedBy).toEqual({ holes: 9, a: 1, b: 0 });
       expect(decision.order).toBeLessThan(0);
     }
-    // CONTROL - the fixture can express the wrong answer. Counted back on NET STROKES the scratch player wins,
-    // on the round's own net before any nine (the last round's score comes first, 8 Dec 2026): the 9's card is
-    // par 72 + 9 strokes received + 1 + 4 - 1 - 1 = 84 gross, so 84 - 9 = 75 net both ways (by fractions the
-    // whole handicap comes off the round; hole by hole the nine strokes add to 9), the scratch player's 72.
-    // (Below the round, the 9's last nine would be 38 net hole by hole and 42 - 9/2 = 37.5 by fractions, to 36.)
-    // So a points card handed to the strokes path would flip the place.
+    // CONTROL - the fixture can express the wrong answer. Counted back on NET STROKES the scratch player wins:
+    // the 9's last nine is 36 + 4 - 1 - 1 = 38 net hole by hole (42 gross, four strokes), and by fractions
+    // 42 - 9/2 = 37.5; the scratch player's is 36. So a points card handed to the strokes path would flip the place.
     const agg = board([nine, scratch]);
     const by = (method: NetCountbackMethod) =>
       countbackBetween(
         countbackCardOn(nine.id, agg.get(nine.id)!.holesByStage.get(STAGE), "net", method),
         countbackCardOn(scratch.id, agg.get(scratch.id)!.holesByStage.get(STAGE), "net", method),
         18,
+        "one round",
         false,
       );
-    expect(by("hole-by-hole").decidedBy).toEqual({ holes: 18, a: 75, b: 72 });
-    expect(by("fractions").decidedBy).toEqual({ holes: 18, a: 75, b: 72 });
+    expect(by("hole-by-hole").decidedBy).toEqual({ holes: 9, a: 38, b: 36 });
+    expect(by("fractions").decidedBy).toEqual({ holes: 9, a: 37.5, b: 36 });
     expect(by("fractions").order).toBeGreaterThan(0);
   });
 });

@@ -14,7 +14,8 @@
  * consisted of a single round", the last 9, 6, 3 and the 18th; read on the
  * R&A's site 2026-12-08. The last-round step was missing until then, so a
  * 36-hole tie went straight to the final round's back nine and a player three
- * worse in that round could win on it.) It is a countback on
+ * worse in that round could win on it. The step belongs ONLY to a competition
+ * of several rounds, which the caller says (`CountbackRounds`).) It is a countback on
  * the same basis the competition was played on — net for a net competition,
  * gross for a scratch one — because a net comp separated on gross would hand
  * the prize to the low handicapper the countback exists to stop.
@@ -49,7 +50,9 @@ export interface CountbackCard {
   /**
    * Per-hole scores on the SAME basis as `total`, in hole order — EXCEPT where
    * `fractionOf` is set, when they are GROSS. A hole not returned is null,
-   * which the countback treats as unplayable rather than guessing.
+   * which the steps inside the round treat as unplayable rather than guessing
+   * (the round step of a several-round countback reads a POINTS blank as the
+   * zero it scored: `roundTotal`).
    */
   holes: (number | null)[];
   /**
@@ -151,6 +154,47 @@ export function countbackSegments(holeCount: number): number[] {
   return holeCount > 1 ? [1] : [];
 }
 
+/**
+ * WHICH ROUND THE CARD IS, and so where the countback starts (9 Dec 2026, the QA gate on #1653).
+ *
+ *   "one round"       a one-round comparison: a one-round board, a league night (`compareNight`), a round's own
+ *                     winners (`round-competition.ts`), the Modified Stableford table, a team side. The round's
+ *                     score IS the competition score, already level, so the ladder starts inside it: last 9, 6,
+ *                     3, 1 (6, 3, 1 on nine holes).
+ *   "several rounds"  the last round of a board that sums more than one stroke round: the Procedures' first step,
+ *                     "the best score for the last round", comes before its last 9, 6, 3, 1.
+ *
+ * REQUIRED, never inferred, because the round step is not harmless where it does not belong: it reads every hole of
+ * the card, so in a one-round comparison a blank on the front nine (a Stableford pick-up, or a shotgun player still
+ * out) left "incomplete" a tie the back nine settles. Measured by QA on #1653's first head: the Golf Pro's case 8,
+ * a one-round Stableford tie on 36 with four pick-ups on the front nine, went from "won on the back nine, 21 to 18"
+ * to shared. `countbackCompare` is the one-round comparison; the board asks `countbackBetween` with its own answer.
+ */
+export type CountbackRounds = "one round" | "several rounds";
+
+/**
+ * THE LAST ROUND'S SCORE, for the first step of a several-round countback; null when it cannot be read.
+ *
+ * On POINTS a hole with no score is a hole of ZERO points (Rule 21.1b: no score returned scores nothing; a
+ * Stableford pick-up is stored as a blank). The board adds the round into the total the two are level on the same
+ * way, so the round step reads it as 0 rather than refusing a finished card. On STROKES a blank leaves the round
+ * without a score (Rule 3.3c: every hole is holed out), so the round cannot be compared. A card shorter than the
+ * round — and the empty card `aggregateStroke` keeps for two cards in one round — cannot be read on either basis.
+ */
+function roundTotal(holes: (number | null)[], holeCount: number, points: boolean): number | null {
+  if (holes.length < holeCount) return null;
+  let sum = 0;
+  for (let i = holes.length - holeCount; i < holes.length; i += 1) {
+    const v = holes[i];
+    if (v == null || !Number.isFinite(v)) {
+      if (points) continue;
+      return null;
+    }
+    sum += v;
+  }
+  return sum;
+}
+
 /** Sum of the last `n` holes, or null when any of them was not returned. */
 function tailTotal(holes: (number | null)[], n: number): number | null {
   if (holes.length < n) return null;
@@ -164,7 +208,10 @@ function tailTotal(holes: (number | null)[], n: number): number | null {
 }
 
 /**
- * Compare two cards by countback. Negative means `a` ranks ahead.
+ * Compare two cards by countback, IN A ONE-ROUND COMPARISON (`CountbackRounds`). Negative means `a` ranks ahead.
+ *
+ * Every caller of this compares one round: a league night, a round's own winners, the Modified Stableford table,
+ * a team side. A board of several rounds asks `countbackBetween(…, "several rounds")` instead (`tournament.ts`).
  *
  * Returns 0 when the countback cannot separate them — either because they
  * matched at every step, or because a card is incomplete. An incomplete card
@@ -188,7 +235,7 @@ export function countbackCompare(
    */
   higherWins = false,
 ): number {
-  return countbackBetween(a, b, holeCount, higherWins).order;
+  return countbackBetween(a, b, holeCount, "one round", higherWins).order;
 }
 
 /**
@@ -221,6 +268,8 @@ export function countbackBetween(
   a: CountbackCard,
   b: CountbackCard,
   holeCount: number,
+  /** One round, or the last of several: only the latter compares the round's score first (`CountbackRounds`). */
+  rounds: CountbackRounds,
   higherWins = false,
 ): CountbackDecision {
   const levelOn: number[] = [];
@@ -230,28 +279,30 @@ export function countbackBetween(
   const holes = Math.max(1, holeCount);
   const scaled = (sum: number, card: CountbackCard, n: number) => sum * holes - (card.fractionOf ?? 0) * n;
   /**
-   * THE LAST ROUND'S SCORE FIRST (2026-12-08). The card handed in is the last
+   * THE LAST ROUND'S SCORE FIRST (2026-12-08), in a competition of SEVERAL
+   * rounds only (`CountbackRounds`, 9 Dec). The card handed in is the last
    * round's, and the Procedures' first step is the best score for it, with the
-   * WHOLE handicap off on a net basis (n = holes, so the fraction is one). In a
-   * one-round competition that score is the competition's own and already
-   * level, so this step decides only between rounds of a longer event. It is
-   * not listed in `levelOn`: that names the steps inside the round, and in a
-   * one-round event "level on the last 18" would only repeat the score.
-   * A round of no holes has nothing to compare, as before.
+   * WHOLE handicap off on a net basis (n = holes, so the fraction is one), and
+   * a Stableford blank counted as the zero points it scored (`roundTotal`). In a
+   * one-round comparison that score is the competition's own and already level,
+   * so the step is not taken there at all. It is not listed in `levelOn`: that
+   * names the steps inside the round. A round of no holes has nothing to
+   * compare, as before.
    */
-  if (holeCount < 1) return { order: 0, decidedBy: null, levelOn, incomplete: false };
-  const ra = tailTotal(a.holes, holeCount);
-  const rb = tailTotal(b.holes, holeCount);
-  if (ra === null || rb === null) return { order: 0, decidedBy: null, levelOn, incomplete: true };
-  const roundA = scaled(ra, a, holes);
-  const roundB = scaled(rb, b, holes);
-  if (roundA !== roundB) {
-    return {
-      order: (higherWins ? roundB - roundA : roundA - roundB) / holes,
-      decidedBy: { holes: holeCount, a: roundA / holes, b: roundB / holes },
-      levelOn,
-      incomplete: false,
-    };
+  if (rounds === "several rounds" && holeCount >= 1) {
+    const ra = roundTotal(a.holes, holeCount, higherWins);
+    const rb = roundTotal(b.holes, holeCount, higherWins);
+    if (ra === null || rb === null) return { order: 0, decidedBy: null, levelOn, incomplete: true };
+    const roundA = scaled(ra, a, holes);
+    const roundB = scaled(rb, b, holes);
+    if (roundA !== roundB) {
+      return {
+        order: (higherWins ? roundB - roundA : roundA - roundB) / holes,
+        decidedBy: { holes: holeCount, a: roundA / holes, b: roundB / holes },
+        levelOn,
+        incomplete: false,
+      };
+    }
   }
   for (const n of countbackSegments(holeCount)) {
     const ta = tailTotal(a.holes, n);
@@ -295,9 +346,10 @@ export function countbackStep(
   a: CountbackCard,
   b: CountbackCard,
   holeCount: number,
+  rounds: CountbackRounds,
   higherWins = false,
 ): { holes: number; compare: number } | null {
-  const d = countbackBetween(a, b, holeCount, higherWins);
+  const d = countbackBetween(a, b, holeCount, rounds, higherWins);
   return d.decidedBy ? { holes: d.decidedBy.holes, compare: d.order } : null;
 }
 

@@ -3,6 +3,12 @@
     "k": "help:rules:ties count back over the last",
     "date": "2026-12-08",
     "reason": "reworded: the tie line now says the better last round decides first, then the last 9, 6, 3, 1 holes",
-    "to": "help:rules:ties: best last round, then its"
+    "to": "help:rules:ties: the better last round (when"
+  },
+  {
+    "k": "help:rules:ties: best last round, then its",
+    "date": "2026-12-09",
+    "reason": "reworded: the last round decides first only when there are several (QA gate on #1653), so the line says so",
+    "to": "help:rules:ties: the better last round (when"
   }
 ]

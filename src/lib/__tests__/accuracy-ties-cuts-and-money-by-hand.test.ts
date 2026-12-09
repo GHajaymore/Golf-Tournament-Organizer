@@ -40,14 +40,14 @@ describe("Countback (Committee Procedures 5A(6)): last 9, then 6, then 3, then t
   });
 
   it("decided on the last nine: +1 on the 1st and -1 on the 18th is 35 against 36", () => {
-    const r = countbackBetween(cb(LEVEL), cb(card({ 1: 1, 18: -1 })), 18);
+    const r = countbackBetween(cb(LEVEL), cb(card({ 1: 1, 18: -1 })), 18, "one round");
     expect(r.decidedBy).toEqual({ holes: 9, a: 36, b: 35 });
     expect(r.order).toBeGreaterThan(0); // b ahead
   });
 
   it("decided on the last six when the last nine are level: +1 on the 10th, -1 on the 13th", () => {
     // Last six (13-18) par 24; this card 23.
-    const r = countbackBetween(cb(card({ 10: 1, 13: -1 })), cb(LEVEL), 18);
+    const r = countbackBetween(cb(card({ 10: 1, 13: -1 })), cb(LEVEL), 18, "one round");
     expect(r.decidedBy).toEqual({ holes: 6, a: 23, b: 24 });
     expect(r.order).toBeLessThan(0);
     expect(r.levelOn).toEqual([9]);
@@ -55,18 +55,18 @@ describe("Countback (Committee Procedures 5A(6)): last 9, then 6, then 3, then t
 
   it("decided on the last three: +1 on the 13th, -1 on the 16th", () => {
     // Last three (16-18) par 12; this card 11.
-    const r = countbackBetween(cb(card({ 13: 1, 16: -1 })), cb(LEVEL), 18);
+    const r = countbackBetween(cb(card({ 13: 1, 16: -1 })), cb(LEVEL), 18, "one round");
     expect(r.decidedBy).toEqual({ holes: 3, a: 11, b: 12 });
     expect(r.levelOn).toEqual([9, 6]);
   });
 
   it("decided on the last hole: +1 on the 16th, -1 on the 18th", () => {
-    const r = countbackBetween(cb(card({ 16: 1, 18: -1 })), cb(LEVEL), 18);
+    const r = countbackBetween(cb(card({ 16: 1, 18: -1 })), cb(LEVEL), 18, "one round");
     expect(r.decidedBy).toEqual({ holes: 1, a: 3, b: 4 });
   });
 
   it("a tie that survives every step is still a tie", () => {
-    const r = countbackBetween(cb(card({ 2: 1, 3: -1 })), cb(LEVEL), 18);
+    const r = countbackBetween(cb(card({ 2: 1, 3: -1 })), cb(LEVEL), 18, "one round");
     expect(r.order).toBe(0);
     expect(r.levelOn).toEqual([9, 6, 3, 1]);
     expect(r.incomplete).toBe(false);
@@ -76,7 +76,7 @@ describe("Countback (Committee Procedures 5A(6)): last 9, then 6, then 3, then t
     // Back-nine points 18 against 19.
     const a = [...Array(9).fill(2), ...Array(9).fill(2)];
     const b = [...Array(8).fill(2), 1, 2, 2, 2, 2, 2, 2, 2, 2, 3];
-    const r = countbackBetween(cb(a), cb(b), 18, true);
+    const r = countbackBetween(cb(a), cb(b), 18, "one round", true);
     expect(r.decidedBy).toEqual({ holes: 9, a: 18, b: 19 });
     expect(r.order).toBeGreaterThan(0); // b ahead on more points
   });
@@ -84,7 +84,7 @@ describe("Countback (Committee Procedures 5A(6)): last 9, then 6, then 3, then t
   it("a nine-hole round starts at the last six", () => {
     const nine = PARS.slice(0, 9);
     const other = nine.map((p, i) => p + (i === 0 ? 1 : i === 8 ? -1 : 0));
-    const r = countbackBetween(cb(nine), cb(other), 9);
+    const r = countbackBetween(cb(nine), cb(other), 9, "one round");
     expect(r.decidedBy?.holes).toBe(6);
   });
 });
@@ -295,13 +295,13 @@ describe("Net countback takes fractions of the playing handicap off the last 9, 
   });
 
   it("by fractions, A wins on the last nine, 35.5 to 36", () => {
-    const r = countbackBetween(countbackCardOn("a", A, "net", "fractions"), countbackCardOn("b", B, "net", "fractions"), 18);
+    const r = countbackBetween(countbackCardOn("a", A, "net", "fractions"), countbackCardOn("b", B, "net", "fractions"), 18, "one round");
     expect(r.decidedBy).toEqual({ holes: 9, a: 35.5, b: 36 });
     expect(r.order).toBeLessThan(0);
   });
 
   it("an event created before the change keeps hole by hole: level on nine, B on the last six", () => {
-    const r = countbackBetween(countbackCardOn("a", A, "net", "hole-by-hole"), countbackCardOn("b", B, "net", "hole-by-hole"), 18);
+    const r = countbackBetween(countbackCardOn("a", A, "net", "hole-by-hole"), countbackCardOn("b", B, "net", "hole-by-hole"), 18, "one round");
     expect(r.decidedBy).toEqual({ holes: 6, a: 25, b: 24 });
     expect(r.order).toBeGreaterThan(0);
   });
@@ -322,11 +322,11 @@ describe("Net countback takes fractions of the playing handicap off the last 9, 
       return countbackCardOn("x", { gross: g, net: netOf(g, 18, SI, 18), points: [] }, "net", "fractions");
     };
     // Last six (13-18): 24 - 1 = 23 less 18/3 = 17, against 25 - 6 = 19.
-    expect(countbackBetween(off18({ 10: 1, 13: -1 }), off18({ 10: -1, 13: 1 }), 18).decidedBy).toEqual({ holes: 6, a: 17, b: 19 });
+    expect(countbackBetween(off18({ 10: 1, 13: -1 }), off18({ 10: -1, 13: 1 }), 18, "one round").decidedBy).toEqual({ holes: 6, a: 17, b: 19 });
     // Last three (16-18): 11 less 18/6 = 8, against 13 - 3 = 10.
-    expect(countbackBetween(off18({ 13: 1, 16: -1 }), off18({ 13: -1, 16: 1 }), 18).decidedBy).toEqual({ holes: 3, a: 8, b: 10 });
+    expect(countbackBetween(off18({ 13: 1, 16: -1 }), off18({ 13: -1, 16: 1 }), 18, "one round").decidedBy).toEqual({ holes: 3, a: 8, b: 10 });
     // Last hole: 3 less 18/18 = 2, against 5 - 1 = 4.
-    expect(countbackBetween(off18({ 16: 1, 18: -1 }), off18({ 16: -1, 18: 1 }), 18).decidedBy).toEqual({ holes: 1, a: 2, b: 4 });
+    expect(countbackBetween(off18({ 16: 1, 18: -1 }), off18({ 16: -1, 18: 1 }), 18, "one round").decidedBy).toEqual({ holes: 1, a: 2, b: 4 });
   });
 
   it("over nine holes, two-thirds off the last six", () => {
@@ -338,7 +338,7 @@ describe("Net countback takes fractions of the playing handicap off the last 9, 
     const F = { gross: f, net: netOf(f, 4, ranked, 9), points: [] };
     const G = { gross: [...nine], net: [...nine], points: [] };
     expect(F.net.reduce((a, b) => a + b, 0)).toBe(36);
-    const r = countbackBetween(countbackCardOn("f", F, "net", "fractions"), countbackCardOn("g", G, "net", "fractions"), 9);
+    const r = countbackBetween(countbackCardOn("f", F, "net", "fractions"), countbackCardOn("g", G, "net", "fractions"), 9, "one round");
     expect(r.decidedBy?.holes).toBe(6);
     expect(r.decidedBy?.a).toBeCloseTo(26 - 8 / 3, 9);
     expect(r.decidedBy?.b).toBe(25);
@@ -352,7 +352,7 @@ describe("Net countback takes fractions of the playing handicap off the last 9, 
 
   it("the order is the step's difference in strokes, and a decided countback is not incomplete", () => {
     // A v B above: 35.5 against 36 on the last nine is half a stroke.
-    const r = countbackBetween(countbackCardOn("a", A, "net", "fractions"), countbackCardOn("b", B, "net", "fractions"), 18);
+    const r = countbackBetween(countbackCardOn("a", A, "net", "fractions"), countbackCardOn("b", B, "net", "fractions"), 18, "one round");
     expect(r.order).toBe(-0.5);
     expect(r.incomplete).toBe(false);
     expect(r.levelOn).toEqual([]);
@@ -360,10 +360,10 @@ describe("Net countback takes fractions of the playing handicap off the last 9, 
 
   it("a card with a hole missing, or a short card, cannot be counted back (it is incomplete, not behind)", () => {
     const gap = { gross: [...aGross.slice(0, 17), null], net: [...A.net.slice(0, 17), null], points: [] };
-    const r = countbackBetween(countbackCardOn("a", gap, "net", "fractions"), countbackCardOn("b", B, "net", "fractions"), 18);
+    const r = countbackBetween(countbackCardOn("a", gap, "net", "fractions"), countbackCardOn("b", B, "net", "fractions"), 18, "one round");
     expect(r).toEqual({ order: 0, decidedBy: null, levelOn: [], incomplete: true });
     const short = { gross: aGross.slice(0, 5), net: A.net.slice(0, 5), points: [] };
-    expect(countbackBetween(countbackCardOn("a", short, "net", "fractions"), countbackCardOn("b", B, "net", "fractions"), 18).incomplete).toBe(true);
+    expect(countbackBetween(countbackCardOn("a", short, "net", "fractions"), countbackCardOn("b", B, "net", "fractions"), 18, "one round").incomplete).toBe(true);
     // A blank in a NET card is a hole without its strokes: those are not counted as given.
     expect(countbackCardOn("x", { gross: [5, 5, 4], net: [4, null, 4], points: [] }, "net", "fractions").fractionOf).toBe(1);
     expect(countbackCardOn("x", { gross: [5, Number.NaN, 4], net: [4, 4, 4], points: [] }, "net", "fractions").fractionOf).toBe(1);
