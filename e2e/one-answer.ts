@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "./coverage";
 
 /**
@@ -40,6 +40,9 @@ export function jobOf(text: string): JobKey | null {
 
 export const squash = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
+/** Text of the first match, or "" if it is gone: a re-render between count() and the read must not wait out the test (it hung 8 minutes). */
+const txt = (l: Locator) => l.first().textContent({ timeout: 3000 }).catch(() => "");
+
 export interface Read {
   trackNow: JobKey | null;
   trackNowText: string;
@@ -59,9 +62,9 @@ const stopsOf = async (page: Page) => {
   for (let i = 0; i < n; i += 1) {
     const r = rows.nth(i);
     out.push({
-      label: squash(await r.locator(".ls-stop-label").textContent()),
+      label: squash(await txt(r.locator(".ls-stop-label"))),
       state: (await r.getAttribute("data-state")) ?? "",
-      word: squash(await r.locator(".ls-stop-word").textContent()),
+      word: squash(await txt(r.locator(".ls-stop-word"))),
     });
   }
   return out;
@@ -76,20 +79,20 @@ export async function read(page: Page, eventName: string): Promise<Read> {
 
   const nowStop = track.locator('[aria-current="step"]');
   const hasNow = (await nowStop.count()) > 0;
-  const focus = squash(await track.locator(".ls-focus").textContent().catch(() => ""));
-  const trackNowText = hasNow ? focus || squash(await nowStop.textContent()) : "";
+  const focus = squash(await txt(track.locator(".ls-focus")));
+  const trackNowText = hasNow ? focus || squash(await txt(nowStop)) : "";
 
   // What's next: every line that names THIS event.
   const next = page.getByRole("region", { name: "What's next" });
   const rows = next.locator("[data-job]").filter({ hasText: eventName });
   const nextLines: Read["nextLines"] = [];
   for (let i = 0; i < (await rows.count()); i += 1) {
-    const text = squash(await rows.nth(i).textContent());
+    const text = squash(await txt(rows.nth(i)));
     nextLines.push({ key: jobOf(text), text });
   }
 
   const card = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) }).first();
-  const cardText = (await card.count()) > 0 ? squash(await card.textContent()) : "";
+  const cardText = (await card.count()) > 0 ? squash(await txt(card)) : "";
 
   // Every visible primary control that names a job.
   const controls = page.locator(".btn-primary, .ls-press a, .ls-press button");
@@ -97,13 +100,13 @@ export async function read(page: Page, eventName: string): Promise<Read> {
   for (let i = 0; i < (await controls.count()); i += 1) {
     const c = controls.nth(i);
     if (!(await c.isVisible())) continue;
-    const name = squash(await c.textContent());
+    const name = squash(await txt(c));
     const key = jobOf(name);
     if (key) primaries.push({ key, name });
   }
 
   // The count: "Set up · 4 of 5 done · 2 optional"; the stops drawn in THAT group.
-  const title = squash(await track.locator(".ls-title").textContent().catch(() => ""));
+  const title = squash(await txt(track.locator(".ls-title")));
   const m = title.match(/(\d+) of (\d+) done(?:\s*·\s*(\d+) optional)?/i);
   const group = title.split("·")[0].trim();
   const phase = track.locator(".ls-phase").filter({ has: page.locator(".ls-phase-title", { hasText: group }) }).first();
@@ -113,7 +116,7 @@ export async function read(page: Page, eventName: string): Promise<Read> {
     const inPhase = phase.locator(".ls-stop");
     drawn = await inPhase.count();
     for (let i = 0; i < drawn; i += 1) {
-      if (/Optional|Not used/i.test(squash(await inPhase.nth(i).textContent()))) optionalDrawn += 1;
+      if (/Optional|Not used/i.test(squash(await txt(inPhase.nth(i))))) optionalDrawn += 1;
     }
   }
 
