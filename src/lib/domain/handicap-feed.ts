@@ -1,4 +1,5 @@
 import { isManualFormat, lookupFormat } from "../formats";
+import { isStablefordRound } from "./week-basis";
 
 /**
  * WHICH APPROVED CARDS FEED A MEMBER'S CLUB HANDICAP RECORD (GPL row 16, 8 Dec 2026).
@@ -68,9 +69,24 @@ const ASSOCIATION_ALSO_ACCEPTS: Readonly<Record<string, Readonly<Record<string, 
 /** The entry standings whose approved cards are held out of the record. */
 const HELD_OUT_STANDINGS: ReadonlySet<string> = new Set(["disqualified"]);
 
+/**
+ * THE ROUND'S BASIS IS ASKED TOO, OF THE BOARD'S OWN READER (QA's gate SHOULD 1, 9 Dec 2026).
+ *
+ * Rounds written before the format carried the unit hold `Stage.format: "Stroke Play"` with
+ * `scoringBasis: "stableford"`. Every board asks `isStablefordRound` and scores such a round on
+ * points, so its field played it as Stableford and picked up where a hole was gone. This read the
+ * format alone, called it Stroke Play, and refused every such card with a pick-up on it. It now asks
+ * `isStablefordRound`, the one reader, so the record and the board cannot disagree about what kind
+ * of round it was: a points round's blank is a hole picked up, net double bogey. That is the
+ * fail-safe figure as well as the consistent one, because net double bogey is the most a hole can
+ * count for handicap (Rule 3.1b) and so can never lower a handicap. `basisFor` no longer writes the
+ * contradiction, so it lives only on rows already stored.
+ */
 export function feedsClubHandicap(input: {
   /** The ROUND's format (`Stage.format`), the one the board scores it by. */
   format: string;
+  /** The ROUND's stored basis (`Stage.scoringBasis`): a legacy "stableford" makes a Stroke Play round a points round. */
+  scoringBasis: string | null;
   /** The entry's standing (`Player.status`). */
   entryStatus: string;
   /** `Organization.country`; the same answer everywhere at launch. */
@@ -82,8 +98,10 @@ export function feedsClubHandicap(input: {
   // format carries a stroke engine.
   if (!known || isManualFormat(known.name) || known.sideSize !== 1) return { feeds: false, reason: "format" };
   const widened = ASSOCIATION_ALSO_ACCEPTS[input.country.trim().toUpperCase()] ?? {};
-  const blankHole = FEEDS[known.name] ?? widened[known.name];
-  if (!blankHole) return { feeds: false, reason: "format" };
+  const ruled = FEEDS[known.name] ?? widened[known.name];
+  if (!ruled) return { feeds: false, reason: "format" };
   if (HELD_OUT_STANDINGS.has(input.entryStatus.trim().toLowerCase())) return { feeds: false, reason: "standing" };
+  // A round the board scores on points is a Stableford round here too.
+  const blankHole: BlankHole = isStablefordRound(input.scoringBasis, input.format) ? "net-double-bogey" : ruled;
   return { feeds: true, blankHole };
 }

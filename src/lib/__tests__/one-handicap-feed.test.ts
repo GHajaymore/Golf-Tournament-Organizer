@@ -14,8 +14,9 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *   2. The record's arithmetic (`handicapRecordFrom`, `adjustedGrossScore`, `scoreDifferential`,
  *      `clubHandicapFrom`) is called by `services/handicap-record.ts` alone, outside the file that
  *      defines it; everything else asks `memberHandicapRecord`.
- *   3. Every file that builds a record also asks `feedsClubHandicap`, of the ROUND's format
- *      (`stage.format`) and the ENTRY's standing (`entry.status`), and selects both.
+ *   3. Every file that builds a record also asks `feedsClubHandicap`, of the ROUND's format and
+ *      basis (`stage.format`, `stage.scoringBasis`) and the ENTRY's standing (`entry.status`), and
+ *      selects all three.
  *   4. No other file holds its own copy of the feeding set (a list naming Stroke Play, Stableford
  *      and Modified Stableford and not the rest). The control proves the pattern finds the one copy
  *      there is.
@@ -74,9 +75,11 @@ describe("one place says which approved cards feed a club handicap", () => {
     for (const f of files.filter((g) => /\bhandicapRecordFrom\s*\(/.test(readSource(g)) && g !== ARITHMETIC_FILE)) {
       const code = readSource(f);
       expect(code, `${f} builds a record and must ask feedsClubHandicap`).toMatch(
-        /feedsClubHandicap\(\s*\{[^}]*format:\s*stage\.format[^}]*entryStatus:\s*entry\.status[^}]*country:/,
+        /feedsClubHandicap\(\s*\{[^}]*format:\s*stage\.format[^}]*scoringBasis:\s*stage\.scoringBasis[^}]*entryStatus:\s*entry\.status[^}]*country:/,
       );
       expect(code, `${f} selects the round's format`).toMatch(/format:\s*true/);
+      // The round's basis too: a legacy "stableford" basis makes it a points round, as the boards read it.
+      expect(code, `${f} selects the round's basis`).toMatch(/scoringBasis:\s*true/);
       expect(code, `${f} selects the entry's standing`).toMatch(/status:\s*true/);
     }
   });

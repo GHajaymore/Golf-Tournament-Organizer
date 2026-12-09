@@ -97,7 +97,7 @@ const total = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 /** What a blank counts as, asked of the ONE rule by format (row 16), never written here. */
 function blankFor(format: "Stroke Play" | "Stableford" | "Modified Stableford"): BlankHole {
-  const answer = feedsClubHandicap({ format, entryStatus: "confirmed", country: "GB" });
+  const answer = feedsClubHandicap({ format, scoringBasis: "net", entryStatus: "confirmed", country: "GB" });
   if (!answer.feeds) throw new Error(`${format} should feed`);
   return answer.blankHole;
 }
@@ -120,7 +120,7 @@ function roundOn(
   courseHandicap: number,
   extra: Partial<RoundForRecord> = {},
 ): RoundForRecord {
-  const feed: FeedAnswer = feedsClubHandicap({ format, entryStatus: "confirmed", country: "GB" });
+  const feed: FeedAnswer = feedsClubHandicap({ format, scoringBasis: "net", entryStatus: "confirmed", country: "GB" });
   return { playedOn: "", strokes, pars: QA_PARS, strokeIndex: QA_SI, holes: 18, courseHandicap, tee: QA_TEE, feed, ...extra };
 }
 
@@ -244,13 +244,13 @@ describe("a plus handicap's net double bogey is par + 2 minus the strokes given 
       holes: 18,
       courseHandicap: -3,
       tee,
-      feed: feedsClubHandicap({ format: "Stableford", entryStatus: "confirmed", country: "GB" }),
+      feed: feedsClubHandicap({ format: "Stableford", scoringBasis: "net", entryStatus: "confirmed", country: "GB" }),
     };
     const record = handicapRecordFrom([round, { ...round, playedOn: "2026-05-08" }, { ...round, playedOn: "2026-05-15" }]);
     expect(record.differentials).toEqual([4.0, 4.0, 4.0]);
     expect(record.suggestion?.handicap).toBe(2.0);
     // The same card scored as Stroke Play: the blank keeps every one of them out.
-    const stroke = { ...round, feed: feedsClubHandicap({ format: "Stroke Play", entryStatus: "confirmed", country: "GB" }) };
+    const stroke = { ...round, feed: feedsClubHandicap({ format: "Stroke Play", scoringBasis: "net", entryStatus: "confirmed", country: "GB" }) };
     const refused = handicapRecordFrom([stroke, stroke, stroke]);
     expect(refused.differentials).toEqual([]);
     expect(refused.skipped.incomplete).toBe(3);

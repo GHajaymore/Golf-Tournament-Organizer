@@ -152,7 +152,7 @@ put -8.1 on each of four members; the record takes the LOWEST differentials, and
 would have made a 20-handicapper a plus figure.
 
 The rule (the Golf Pro's re-rule, Rules of Handicapping 2.1a, 2.1b(i), 3.1b, 3.2b, 3.3) is ONE function,
-`feedsClubHandicap({ format, entryStatus, country })` in `src/lib/domain/handicap-feed.ts`, every
+`feedsClubHandicap({ format, scoringBasis, entryStatus, country })` in `src/lib/domain/handicap-feed.ts`, every
 argument required, asked once in `memberHandicapRecord`:
 
 - **Format**: only Stroke Play, Stableford and Modified Stableford feed (individual, own ball,
@@ -163,6 +163,13 @@ argument required, asked once in `memberHandicapRecord`:
 - **A blank hole**: on a Stableford or Modified Stableford card it is a hole picked up and counts net
   double bogey; on a Stroke Play card the card is refused (`incomplete`). Never net par: that needs the
   association's approval (3.2b/2). `adjustedGrossScore` takes the answer as a required `blankHole`.
+- **The basis is asked too, of the boards' own reader** (QA's gate, 9 Dec 2026). A Stroke Play round
+  stored the legacy way, `scoringBasis: "stableford"`, is a points round to every board
+  (`isStablefordRound`), so it is one here: a blank is a pick-up, net double bogey, never a refused card.
+  Fail-safe as well as consistent: net double bogey is the most a hole counts, so it cannot lower a
+  handicap. `basisFor` no longer writes a points unit into the basis of a round that is not Stableford
+  (asked for one, it stores net), so the contradiction lives only on rows already stored. Held by
+  case 13 of the audit file and the "one reader" cells of `matrix-handicap-feed.test.ts`.
 - **Country**: one default everywhere at launch. The argument is required so that widening is one entry
   in `ASSOCIATION_ALSO_ACCEPTS`, not a second rule.
 - **Formats an association may also accept (match play, four-ball individual scores) are left out on
@@ -171,7 +178,9 @@ argument required, asked once in `memberHandicapRecord`:
 
 Not at the save or approve doors: a four-ball card is still saved and approved as a result. Held by
 `which-rounds-feed-a-handicap.audit.test.ts` (through the real doors), `matrix-handicap-feed.test.ts`
-(format x standing x country) and `one-handicap-feed.test.ts` (no second reader, no second copy).
+(format x standing x country x basis, and two decimal-index cells worked in whole numbers: 12.4 with a
+pick-up on the last stroke hole is 3.6; 7.3 with six pick-ups is 17.2 and a seventh is refused) and
+`one-handicap-feed.test.ts` (no second reader, no second copy).
 
 ## The par is the card's (GP-1a, 6 Dec 2026)
 

@@ -129,7 +129,7 @@ export async function memberHandicapRecord(
   const [stages, events, venues, tees, frozen] = await Promise.all([
     prisma.stage.findMany({
       where: { id: { in: stageIds } },
-      select: { id: true, eventId: true, holes: true, playedOn: true, courseId: true, teeId: true, nine: true, format: true },
+      select: { id: true, eventId: true, holes: true, playedOn: true, courseId: true, teeId: true, nine: true, format: true, scoringBasis: true },
     }),
     prisma.event.findMany({ where: { id: { in: eventIds } }, include: COURSE_REF }),
     prisma.course.findMany({ where: playedOnByAny(eventIds) }),
@@ -259,8 +259,9 @@ export async function memberHandicapRecord(
       courseHandicap: played.handicap,
       tee: rating,
       // Row 16: the one rule for which approved cards feed a handicap, asked
-      // of THIS round's format and THIS entry's standing.
-      feed: feedsClubHandicap({ format: stage.format, entryStatus: entry.status, country: member.organization.country }),
+      // of THIS round's format and basis (a legacy "stableford" basis is a points
+      // round, as the boards read it) and THIS entry's standing.
+      feed: feedsClubHandicap({ format: stage.format, scoringBasis: stage.scoringBasis, entryStatus: entry.status, country: member.organization.country }),
     });
   }
 

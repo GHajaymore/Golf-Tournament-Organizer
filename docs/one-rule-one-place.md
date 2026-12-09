@@ -250,8 +250,10 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `the-organizer-decides-the-tees.test.ts` allows one write of a player's tees in
   the whole app.
 - **Which approved cards feed a club handicap** (step 4, GPL row 16, 2026-12-08):
-  `feedsClubHandicap({ format, entryStatus, country })` in `domain/handicap-feed.ts`,
-  all three arguments required. Stroke Play, Stableford and Modified Stableford
+  `feedsClubHandicap({ format, scoringBasis, entryStatus, country })` in `domain/handicap-feed.ts`,
+  all four arguments required (the basis since 9 Dec: a legacy "stableford" basis on
+  a Stroke Play round is a points round, asked of `isStablefordRound` as the boards
+  ask it). Stroke Play, Stableford and Modified Stableford
   feed; a disqualified entry does not; a blank hole is net double bogey on a
   Stableford card and refuses a Stroke Play card. Asked once, in
   `memberHandicapRecord`; `one-handicap-feed.test.ts` refuses a second reader of

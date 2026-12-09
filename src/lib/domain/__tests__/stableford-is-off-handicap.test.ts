@@ -26,6 +26,14 @@ describe("the basis a round is stored with", () => {
     expect(basisFor("Stroke Play", "nonsense")).toBe("gross");
     expect(isStablefordFormat("Stroke Play")).toBe(false);
   });
+
+  it("never writes a points UNIT into the allocation field of a round that is not Stableford (QA SHOULD 1, 9 Dec 2026)", () => {
+    // A Stroke Play round stored "stableford" was a points round to the boards and a Stroke Play round
+    // to the handicap record. The one writer no longer makes one: Stableford is off handicap, so net.
+    for (const f of ["Stroke Play", "Match Play", "Four-Ball", "", null]) {
+      for (const asked of ["stableford", " Stableford ", "modified-stableford"]) expect(basisFor(f, asked), `${f}/${asked}`).toBe("net");
+    }
+  });
 });
 
 describe("a Stableford round stored 'gross' before this is told the truth", () => {

@@ -44,6 +44,7 @@ import { createSession, setActiveEvent } from "@/lib/auth";
 import { saveScorecard, approveScorecard } from "@/app/actions/tournament";
 import { memberHandicapRecord } from "@/lib/services/handicap-record";
 import { GOLF_FORMATS, FORMAT_NAMES } from "@/lib/formats";
+import { isStablefordRound } from "@/lib/domain/week-basis";
 
 const prisma = new PrismaClient();
 const TAG = "zz-row16fix-feed";
@@ -98,7 +99,7 @@ async function makeEvent(label: string, defaultTeeId: string) {
   return event.id;
 }
 
-async function makeStage(eventId: string, format: string, position: number, holes = 18) {
+async function makeStage(eventId: string, format: string, position: number, holes = 18, scoringBasis = "gross") {
   return (
     await prisma.stage.create({
       data: {
@@ -108,7 +109,7 @@ async function makeStage(eventId: string, format: string, position: number, hole
         format,
         holes,
         nine: holes === 9 ? "front" : "full",
-        scoringBasis: "gross",
+        scoringBasis,
         courseId,
       },
       select: { id: true },
@@ -394,6 +395,28 @@ describe("cases 11 and 12: a blank hole", () => {
     const r = await record(memberId);
     expect(r.differentials).toHaveLength(3);
     expect(r.skipped.incomplete).toBe(1);
+    expect(r.cardsFound).toBe(4);
+  });
+
+  it("case 13: a Stroke Play round stored the legacy way, scoringBasis 'stableford', is a points round here as on the board", async () => {
+    /**
+     * QA's gate SHOULD 1, decided fail-safe (9 Dec 2026). The row is written directly: `basisFor`, the one
+     * writer, no longer stores it, but rows written before the format carried the unit still hold it, and
+     * every board scores them on points (`isStablefordRound`). So a blank is a hole picked up, as on the
+     * board. By hand, as case 11: index 18.0 off 71.0 / 125, par 72, course handicap 19; hole 4, par 4 at
+     * stroke index 4, one stroke received: net double bogey 4 + 2 + 1 = 7 (Rule 3.1b). Adjusted 72 - 4 + 7
+     * = 75; (113 / 125) x (75 - 71.0) = 3.616, so 3.6. Read as Stroke Play it was refused ('incomplete').
+     * Net double bogey is the most a hole counts for handicap, so this can never lower a handicap.
+     */
+    const memberId = await memberWithThree("c13");
+    const eventId = await makeEvent("legacy-basis", ratedTee);
+    const stageId = await makeStage(eventId, "Stroke Play", 0, 18, "stableford");
+    const stage = await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { format: true, scoringBasis: true } });
+    expect(isStablefordRound(stage.scoringBasis, stage.format), "the boards read this row as a points round").toBe(true);
+    await card(eventId, stageId, await enter(eventId, memberId), blank, "approved");
+    const r = await record(memberId);
+    expect(r.skipped.incomplete, "not refused as a Stroke Play blank").toBe(0);
+    expect([...r.differentials].sort((a, b) => a - b), "the pick-up counts net double bogey").toEqual([0.9, 0.9, 0.9, 3.6]);
     expect(r.cardsFound).toBe(4);
   });
 });
