@@ -65,6 +65,7 @@ import {
 } from "@/lib/domain/cut";
 import { aggregateStats, rankPlayers, computeStandings } from "@/lib/domain/standings";
 import { onBoard } from "@/lib/domain/board-hold";
+import { resolveSingleMatch, standingHeldBy, type FeedingRound, type SingleMatchRule } from "@/lib/domain/single-match";
 import { cutFeederOf, cutAfterRound } from "@/lib/domain/cut-ready";
 import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolution";
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
@@ -5041,4 +5042,117 @@ describe("matrix: skins with a pick-up", () => {
     );
     expect(skinsOf(left, "B")).toBe(1);
   });
+});
+
+/**
+ * A SEEDED FINAL NEVER TAKES A PLAYER FROM AN UNSETTLED TIE, AND NEVER FILLS
+ * BEFORE EVERY CARD FEEDING IT IS FINAL (#1641, #1650).
+ *
+ * Worked from the Rules, not from the code:
+ *   - Rule 3.3b: a score does not exist for the competition until the card is
+ *     returned; Rule 20.2e(2): once the final's first hole is played the
+ *     qualifying is closed. A final drawn off a player "thru 3" cannot be
+ *     taken back, so a standing with a card still out seats nobody.
+ *   - Committee Procedures 5A: a tie the tie rule leaves level goes to a
+ *     play-off or the committee, never to the order a list happens to hold.
+ *
+ * The oracle is a different route from the code's: a player's SEATS are the
+ * places from theirs for as many as share it (competition ranking 1, 2, 2, 4).
+ * A "v" pairing exists exactly when the players whose seats touch the rule's
+ * two seats are two, and every one of them sits wholly inside those two seats.
+ *
+ * Three draws (flights), each its own feeding round, because the final reads
+ * the whole field: one open card in ANY flight's round holds it, and closing
+ * that round releases it.
+ */
+describe("a seeded final, at every field size, in three flights", () => {
+  type Shape = { name: string; places: (n: number) => number[] };
+  // Competition ranking from a list of "points" (equal points share the place).
+  const placesOf = (pts: number[]) => pts.map((p) => 1 + pts.filter((q) => q < p).length);
+  const SHAPES: Shape[] = [
+    { name: "no tie", places: (n) => placesOf(Array.from({ length: n }, (_, i) => i)) },
+    { name: "tie at 2nd (two)", places: (n) => placesOf(Array.from({ length: n }, (_, i) => (i === 2 ? 1 : i))) },
+    { name: "tie at the top (two)", places: (n) => placesOf(Array.from({ length: n }, (_, i) => (i === 1 ? 0 : i))) },
+    { name: "three level at 1st", places: (n) => placesOf(Array.from({ length: n }, (_, i) => (i < 3 ? 0 : i))) },
+    { name: "tie at 3rd and 4th", places: (n) => placesOf(Array.from({ length: n }, (_, i) => (i === 3 ? 2 : i))) },
+    { name: "everybody level", places: (n) => placesOf(Array.from({ length: n }, () => 0)) },
+  ];
+  const RULES: Array<[number, number]> = [[1, 2], [2, 3], [1, 4]];
+
+  const seatsOfPlace = (places: number[], place: number) => {
+    const sharing = places.filter((p) => p === place).length;
+    return Array.from({ length: sharing }, (_, i) => place + i);
+  };
+  const expectedPair = (places: number[], a: number, b: number): number[] | null => {
+    const touching = places.map((p, i) => ({ i, seats: seatsOfPlace(places, p) })).filter((x) => x.seats.some((s) => s === a || s === b));
+    if (touching.length !== 2) return null;
+    if (!touching.every((x) => x.seats.every((s) => s === a || s === b))) return null;
+    return touching.map((x) => x.i).sort((x, y) => x - y);
+  };
+  const standingOf = (places: number[], order: number[]) =>
+    order.map((i) => ({ id: `p${i + 1}`, name: `Player ${i + 1}`, place: places[i] }));
+  const idxOf = (id: string) => Number(id.slice(1)) - 1;
+
+  for (const n of FIELD_SIZES) {
+    it(`a field of ${n}: ties never seat anybody and the answer ignores list order`, () => {
+      for (const shape of SHAPES) {
+        const places = shape.places(n);
+        const natural = Array.from({ length: n }, (_, i) => i);
+        const orders = [natural, [...natural].reverse(), [...natural.slice(1), ...natural.slice(0, 1)]];
+        for (const [a, b] of RULES) {
+          const label = `n=${n} ${shape.name} ${a}v${b}`;
+          const want = expectedPair(places, a, b);
+          const rule: SingleMatchRule = { kind: "seeds", a, b };
+          const ids = natural.map((i) => `p${i + 1}`);
+          const answers = orders.map((order) =>
+            resolveSingleMatch(rule, { standing: standingOf(places, order), standingHeld: "", winnerOfStage: () => null, fieldIds: ids }),
+          );
+          for (const r of answers) {
+            if (want === null) {
+              expect(r.pairing, `${label}: an unsettled place seats nobody`).toBeNull();
+            } else {
+              expect(r.pairing, `${label}: settled, so it pairs`).not.toBeNull();
+              const got = [idxOf(r.pairing!.playerAId), idxOf(r.pairing!.playerBId)].sort((x, y) => x - y);
+              expect(got, label).toEqual(want);
+              expect(r.pairing!.playerAId, `${label}: two distinct players`).not.toBe(r.pairing!.playerBId);
+              expect(ids, `${label}: in the field`).toContain(r.pairing!.playerAId);
+            }
+          }
+          // The same answer under any permutation of the list.
+          expect(new Set(answers.map((r) => JSON.stringify(r.pairing && [r.pairing.playerAId, r.pairing.playerBId].sort()))).size, `${label}: list order`).toBe(1);
+          // Held while a card is out: never a pairing, whatever the standing.
+          const held = resolveSingleMatch(rule, { standing: standingOf(places, natural), standingHeld: "1 card is still out", winnerOfStage: () => null, fieldIds: ids });
+          expect(held.pairing, `${label}: held never pairs`).toBeNull();
+        }
+      }
+    });
+
+    it(`a field of ${n} in three flights: one open card in any flight's round holds the final`, () => {
+      const ids = Array.from({ length: n }, (_, i) => `p${i + 1}`);
+      const flights = [0, 1, 2].map((f) => ids.filter((_, i) => i % 3 === f));
+      const card = (playerId: string, status: string) => ({ playerId, status, strokes: JSON.stringify([4, 5, 4]) });
+      const roundOf = (f: number, open: string | null, noCard: string | null, closed = false): FeedingRound => ({
+        label: `Round ${f + 1}`,
+        closed,
+        kind: "cards",
+        fieldIds: flights[f],
+        cards: flights[f].filter((id) => id !== noCard).map((id) => card(id, id === open ? "submitted" : "approved")),
+      });
+      const allIn = () => [0, 1, 2].map((f) => roundOf(f, null, null));
+      // Flights that hold nobody (a field of one or two) feed nothing: leave them out.
+      const live = (rounds: FeedingRound[]) => rounds.filter((r) => r.kind === "cards" && r.fieldIds.length > 0);
+      expect(standingHeldBy(live(allIn()), true), `n=${n}: every card final, so released`).toBe("");
+      for (let f = 0; f < 3; f += 1) {
+        if (flights[f].length === 0) continue;
+        const open = (i: number) => live([0, 1, 2].map((g) => (g === f ? roundOf(g, flights[f][i], null) : roundOf(g, null, null))));
+        expect(standingHeldBy(open(0), true), `n=${n} flight ${f + 1}: an unapproved card holds it`).not.toBe("");
+        const noCard = live([0, 1, 2].map((g) => (g === f ? roundOf(g, null, flights[f][0]) : roundOf(g, null, null))));
+        // A flight of one with its only player carded nothing has no result at all: still held.
+        expect(standingHeldBy(noCard, true), `n=${n} flight ${f + 1}: a missing card holds it`).not.toBe("");
+        // The committee closing that round is the only release.
+        const closed = live([0, 1, 2].map((g) => (g === f ? roundOf(g, flights[f][0], null, true) : roundOf(g, null, null))));
+        expect(standingHeldBy(closed, true), `n=${n} flight ${f + 1}: closing releases it`).toBe("");
+      }
+    });
+  }
 });
