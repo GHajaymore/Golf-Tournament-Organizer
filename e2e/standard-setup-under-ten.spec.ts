@@ -850,7 +850,12 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       await sheetScreen.open(round!.id);
       const draw = await sheetScreen.openSection("draw");
       if ((await draw.locator("[data-locked-once]").first().getAttribute("data-locked-once")) !== "open") out.push("CONTROL: the tee sheet is locked after publish (it should lock only at completion)");
-      const mover = field[0];
+      // The mover is a player in a group no card has begun: once Q6 put a score in, the app shuts the player-move box of the
+      // begun group (`!locks[i]` in FoursomeMaker; the group holds its slot), so asking it of the scored member's group
+      // (field[0] is that group's first player) found no box and read as "no move offered" (CI 48041223740, Q8 on every project).
+      const sheetNow = JSON.parse((await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { teeSheet: true } })).teeSheet || "null") as StoredSheet | null;
+      const openGroup = sheetNow?.groups?.find((g) => !scored || !trap || !(g.playerIds ?? []).includes(trap.id));
+      const mover = field.find((p) => (openGroup?.playerIds ?? []).includes(p.id)) ?? field[0];
       if (!(await draw.getByLabel(`Move ${mover.name} to`, { exact: true }).isVisible().catch(() => false))) out.push(`CONTROL: the draw offers no move for ${mover.name}`);
 
       // Nothing the locks hold changed while the locked screens were opened (read before the control below writes).
