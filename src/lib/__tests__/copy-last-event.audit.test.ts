@@ -42,6 +42,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 import { createSession, setActiveEvent, getSession } from "@/lib/auth";
 import { addStage, cloneEvent, setEntriesOpen } from "@/app/actions/tournament";
+import { applySetupProposal } from "@/app/actions/setup-suggest";
 import { weekBasis } from "@/lib/domain/week-basis";
 import { boardKind } from "@/lib/formats";
 import { CLONED_EVENT_FIELDS, CLONED_STAGE_FIELDS, CLONED_CONTEST_FIELDS, CLONED_SIDE_GAME_FIELDS, CLONED_SKINS_POT_FIELDS } from "@/lib/services/clone";
@@ -502,6 +503,19 @@ describe("a legacy Stroke Play round stored on points is carried as the round th
     const added = await prisma.stage.findUniqueOrThrow({ where: { id: made.id! }, select: { format: true, scoringBasis: true } });
     expect(scoredAs(added.format, added.scoringBasis)).toEqual(scoredAs("Stroke Play", "stableford"));
     expect(`${added.format}/${added.scoringBasis}`).toBe("Stableford/net");
+  });
+
+  it("an accepted described set-up: Stroke Play on a 'stableford' basis is saved as the Stableford round shown, the controls as asked", async () => {
+    const ev = await eventWith(`${MARK} Described Set-up`, "draft", []);
+    await signInAs(users.owner, ev.id);
+    const asked: Array<[string, string]> = [["Stroke Play", "stableford"], ["Stroke Play", "net"], ["Stroke Play", "gross"], ["Stableford", "net"]];
+    const res = await applySetupProposal(asked.map(([format, scoringBasis]) => ({ type: "Stroke Play Round", format, holes: 18, scoringBasis, description: "" })));
+    expect(res.ok, res.error ?? "the proposal should be applied").toBe(true);
+    const made = await prisma.stage.findMany({ where: { eventId: ev.id }, orderBy: { position: "asc" }, select: { format: true, scoringBasis: true } });
+    for (const [i, [format, basis]] of asked.entries()) {
+      expect(scoredAs(made[i].format, made[i].scoringBasis), `round ${i + 1}: ${format}/${basis}`).toEqual(scoredAs(format, basis));
+    }
+    expect(made.map((s) => `${s.format}/${s.scoringBasis}`)).toEqual(["Stableford/net", "Stroke Play/net", "Stroke Play/gross", "Stableford/net"]);
   });
 
   it("CONTROL: the next round after a plain medal repeats it exactly, gross stays gross", async () => {

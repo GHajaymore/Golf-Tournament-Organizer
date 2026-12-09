@@ -127,9 +127,10 @@ export function newRoundBasis(format: string): string {
 }
 
 /**
- * THE FORM OF PLAY A STORED ROUND IS CARRIED OVER WITH: Copy last event (`cloneEvent`) and the next
- * round repeating the last (`addStage`) both ask this, and nothing else (second read of #1665,
- * SHOULD 1, raised to MUST-FIX by QA, 9 Dec 2026).
+ * THE FORM OF PLAY A STORED ROUND IS CARRIED OVER WITH: Copy last event (`cloneEvent`), the next
+ * round repeating the last (`addStage`) and an accepted described set-up (`applySetupProposal`, whose
+ * parser still accepts the old "stableford" basis and shows it as a points round) all ask this, and
+ * nothing else (second read of #1665, SHOULD 1, raised to MUST-FIX by QA, 9 Dec 2026).
  *
  * `basisFor` never writes a points UNIT into the allocation field again and answers net for one. On
  * its own that turned a copy of a legacy individual Stroke Play round stored `scoringBasis:
