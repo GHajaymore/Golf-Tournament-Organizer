@@ -82,7 +82,10 @@ export function ladderGraphic(input: {
   const led = lead.places.every((p) => placeNumber(p) === 1);
   const firstTop = lead.places.findIndex((p) => placeNumber(p) === 1);
   const from = lead.places[0];
-  const caption = !input.completed
+  const tiedTop = rows.filter((_, i) => ladderLeaders(rows)[i]);
+  const caption = tiedTop.length > 1
+    ? `${tiedTop.length > 4 ? `${tiedTop.length} players` : listWords(tiedTop.map((r) => r.name))} ${input.completed ? "finished" : "are"} level on top.`
+    : !input.completed
     ? led
       ? `${lead.name} has led after every round.`
       : `${lead.name} leads, ${from ? `from ${placeWords(from)} after ${columns[0]}` : "after a late start"}.`

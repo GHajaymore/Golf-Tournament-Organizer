@@ -101,6 +101,12 @@ describe("the ladder ends on a whole place", () => {
     expect(ladderLeaders(run(["T1", "T1", "T1", "4"])!.rows)).toEqual([true, true, true, false]);
   });
 
+  it("(g) the caption names every tied leader, never the first by list order", () => {
+    expect(run(["T1", "T1", "3"])!.caption).toBe("zz P1 and zz P2 finished level on top.");
+    expect(run(["T1", "T1", "T1", "T1", "T1", "6"])!.caption).toBe("5 players finished level on top.");
+    expect(run(["1", "2", "3"])!.caption).not.toMatch(/level/);
+  });
+
   it("(g) a clear leader holds the only thick line", () => {
     expect(ladderLeaders(run(["1", "2", "T3", "T3"])!.rows)).toEqual([true, false, false, false]);
   });
