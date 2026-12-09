@@ -22,6 +22,7 @@ import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
 import { playsOffWords } from "@/lib/round-allowance";
+import Link from "@/components/RoomLink";
 
 export interface TeamMemberRow {
   playerId: string;
@@ -258,7 +259,7 @@ export function TeamsClient({
           )}
           {format.countBest !== null ? ` · best ${format.countBest} of ${format.max}` : ""}
           {" — set on "}
-          <a href="/stages">Rounds &amp; formats</a>.
+          <Link href="/stages">Rounds &amp; formats</Link>.
         </p>
         {/* A match, where everyone plays their own ball: the strokes are the
             difference from the lowest of the four (Rules of Handicapping, Appendix C). */}

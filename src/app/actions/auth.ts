@@ -679,6 +679,26 @@ export async function enterTournament(eventId: string, stay?: unknown): Promise<
 }
 
 /**
+ * The "Open" button on the player's events list (`/me/events`), as a plain form.
+ *
+ * It was written inline in that page with its own `"use server"`, where the
+ * every-action, club-role and idor sweeps (which read this folder only) could
+ * not see it (2026-12-06). It is a public endpoint, so it checks who is calling
+ * and what was posted, writes nothing, and hands to `enterTournament`, which asks
+ * `effectiveAccess` before it sets the active tournament — a forged `eventId`
+ * is refused there, not by a second copy of the rule written on a screen.
+ *
+ * `to` is compared with `===`: it can only choose between the board and Today.
+ */
+export async function openTournament(formData: FormData): Promise<void> {
+  const session = await getSession();
+  if (!session) redirect("/");
+  const posted = formData.get("eventId");
+  if (typeof posted !== "string" || posted.length === 0 || posted.length > 64) return;
+  await enterTournament(posted, formData.get("to") === "today" ? "player" : "board");
+}
+
+/**
  * Sign out of THIS browser — and take this device's alerts with you (2026-11-14,
  * safety sweep G-4). `device` is the browser's own push endpoint, sent by the
  * sign-out button (a string) or a plain form's hidden field (FormData); it is

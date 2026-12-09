@@ -1,3 +1,4 @@
+import { keepingPreview } from "@/lib/services/screens-shown";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { redirect } from "next/navigation";
@@ -29,7 +30,7 @@ export default async function SeriesPage({
   const params = await searchParams;
 
   const organizationId = await organizationIdForEvent(session.eventId);
-  if (!organizationId) redirect("/dashboard");
+  if (!organizationId) redirect(await keepingPreview("/dashboard"));
 
   const seasons = await seriesForOrg(organizationId);
   // The sidebar's section word, from the same three fields the layout reads.

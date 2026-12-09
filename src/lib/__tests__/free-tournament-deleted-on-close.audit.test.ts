@@ -84,7 +84,7 @@ async function launched(id: string) {
 async function completeConfirmed() {
   await launched(session.eventId);
   try {
-    const res = await setEventStatus("completed", true);
+    const res = await setEventStatus(session.eventId, "completed", true);
     return { redirected: false, res };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -148,7 +148,7 @@ describe("a new Free club", () => {
 
   it("is ASKED before completing, and is told it is kept fifteen days and then deleted; asking changes nothing", async () => {
     await launched(eventId);
-    const res = await setEventStatus("completed");
+    const res = await setEventStatus(session.eventId, "completed");
     expect(res.ok).toBe(false);
     expect(res.needsDeleteConfirm).toBe(true);
     expect(res.error).toMatch(/read-only, for 15 days/);
@@ -179,7 +179,7 @@ describe("a new Free club", () => {
   });
 
   it("cannot be reopened in those fifteen days — that would be a way round them", async () => {
-    const res = await setEventStatus("live");
+    const res = await setEventStatus(session.eventId, "live");
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/kept read-only until .+, then deleted/);
     expect((await prisma.event.findUnique({ where: { id: eventId } }))?.status).toBe("completed");

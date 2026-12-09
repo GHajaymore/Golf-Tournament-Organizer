@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { useState } from "react";
 import { setRoundClosed, settleCutTie } from "@/app/actions/tournament";
 import { bringIntoView } from "@/lib/bring-into-view";

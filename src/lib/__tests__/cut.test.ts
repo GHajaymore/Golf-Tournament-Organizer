@@ -148,7 +148,7 @@ describe("describing the cut before it happens", () => {
   });
 
   it("gives the number for an overall percentage", () => {
-    expect(describeCut(rule({ mode: "percent", percent: 25 }), 32, 4)).toContain("8 of 32");
+    expect(describeCut(rule({ mode: "percent", percent: 25 }), 32, 4)).toContain("8 if all 32 start");
   });
 });
 

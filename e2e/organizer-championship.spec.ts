@@ -230,7 +230,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     await box.click();
     await expect(page.getByText(/5 cards need your approval\. Closing Round 1 makes the cut/)).toBeVisible({ timeout: 20_000 });
     await expect(box).not.toBeChecked();
-    await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: "Tournament dashboard" }));
+    await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: / · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/ }));
     await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
   });
 
@@ -254,7 +254,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     await cut.getByRole("button", { name: /Approve the cut/ }).click();
     await cut.getByRole("button", { name: /Make the cut/ }).click();
     await expect(async () => {
-      await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: "Tournament dashboard" }));
+      await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: / · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/ }));
       await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
     }).toPass({ timeout: 20_000 });
   });

@@ -1388,10 +1388,10 @@ those four.
 size as drawn and the round's count (`bestBallAllowance` in `round-allowance.ts`;
 the Golf Pro's ruling golfpro-s7-f1504g1). Sides of four 75/85/100/100 by count,
 a pair 85 (90 in a match, 100 both balls), three of three 100 (the last two
-corrected by J20, below: no row, so 85, club convention). The shapes the
+are no row, J20 below: 100 as a club convention since the 9 Dec ruling). The shapes the
 table does not give — a side of three counting one or two, a side bigger than a
-pair in a match — keep 85 (90) as a club convention, awaiting Ajay on the Golf
-Pro's proposed 80/95 and "stroke play + 5, capped at 100". A round frozen before
+pair in a match — keep 85 (90) as a club convention; the proposed 80/95 and
+"stroke play + 5" were withdrawn by the Golf Product Lead, 9 Dec 2026. A round frozen before
 `RoundHandicap.frozenAllowance` existed keeps 85 (90) for every side. Left open:
 a FOUR-BALL pair counting both balls still plays at 85 where Appendix C's
 aggregate figure is 100. The entry below is kept as it was written.
@@ -1412,14 +1412,26 @@ card moves: a round frozen since S7 holds its side's figure in
 `frozenAllowance`, a round frozen before keeps 85 (90), and the dev database
 holds no Best Ball round (read 8 Dec).
 
+**Golf Product Lead, 9 Dec 2026: the FIGURE for every-ball shapes is 100.** J20's
+label stands (no row, so "club convention", never "the Rules'"), but its 85/90
+for a side counting every ball does not: when every ball counts nothing is
+picked, so nothing is cut; both every-ball rows the table has carried say 100;
+and at 85 a best-3 round drawn 4 / 4 / 3 would give the three, who must count
+every ball, fewer strokes than the fours. So a pair counting both, three of
+three, and four of four in a match play 100, club convention
+(`BEST_BALL_EVERY_BALL_CONVENTION`, which replaces
+`BEST_BALL_PAIR_BOTH_COUNT_CONVENTION`). A three counting one or two stays 85
+and any other side in a match 90, convention, closed. Still OPEN, from the same
+ruling: a FOUR-BALL round set to count both balls is priced by
+`recommendedAllowance`, not `bestBallAllowance`, and still plays 85 (90 in a
+match); one small follow-up on `round-allowance.ts` after this merges.
+
 **OPEN (J20): a pair counting both balls IN A MATCH.** The 2020 text lists
 "Total score of 2, match play, 100%"; the R&A's current table does not, and the
-USGA's 2024 text refused the fetch (HTTP 403), so it is unread. Until somebody
-reads the 2024 text, the pair keeps the four-ball match figure, 90, said as a
-club convention, and a committee that plays it at 100 types 100 on the round's
-card. If the 2024 text keeps the row: `bestBallAllowance(2, 2, true)` becomes
-100 with `rules: true`, and the matrix cell in `matrix.test.ts` (J20) moves with
-it.
+USGA's 2024 text refused the fetch (HTTP 403), so it is unread. Since the 9 Dec
+ruling the pair plays 100 there, said as a club convention. If the 2024 text keeps
+the row: `bestBallAllowance(2, 2, true)` becomes 100 with `rules: true` (only the
+label moves), and the matrix cell in `matrix.test.ts` (J20) moves with it.
 
 **Best Ball plays at 85% whatever the size of the side or the number of balls
 that count, and Appendix C does not.** The table gives best 1 of 4 at 75%, best
@@ -1668,3 +1680,39 @@ rule by hand in every entry order and sweeps for a second copy. Long form:
 **Net countback off a full handicap** (above) was unchanged then (fractions since 2026-11-09),
 and the cut's countback is the board's: hole-by-hole net at the time. `a-tie-at-the-cut.audit.test.ts` builds its net fixtures so the
 fractional method agrees, and says so.
+
+## A stale tab's Launch still launches the tournament the session names — OPEN, owner S4; must close before the sign-in hold lifts (2026-12-08)
+
+F2 (#1553) made Complete and Reopen carry the id of the tournament on screen.
+`setEventStatus(shownEventId, …)` now goes through `adminForPress`, which refuses
+"This screen is out of date" unless that id is still the session's tournament.
+It also stopped `setEventStatus("live")` from launching. `launchNow` has ONE
+caller, `launchTournament()`, pinned by `launch-facts-built-once.test.ts`.
+
+**`launchTournament()` still takes no shown id.** Say tab A shows draft X and tab B
+switches the session to draft Y. Launch in A then launches Y.
+
+What limits it today:
+
+- It is not a security boundary. Only an Organizer of Y can do it, and only
+  through the full launch gate (`refusals.launch`).
+- It is an integrity defect: the wrong one of the presser's own drafts goes live.
+
+Why it cannot wait past the sign-in hold:
+
+- **Launching tells the field**, and a message sent cannot be taken back.
+- So the gap MUST close before the sign-in hold lifts (`signInsHeld`, the Go live
+  switch).
+
+The fix:
+
+- S4 renames the door to `publishToPlayers(shownEventId)`, gated through
+  `adminForPress`.
+- **BOTH Launch mounts must pass the shown id**: the dashboard's status card
+  (`LifecycleBar`) and the shell's press (`NowPress` / `LaunchOffer` in
+  `next/NowPress.tsx`). Both open `LaunchConfirm.tsx`, which makes the call.
+- The fix is not in #1553 because `LaunchConfirm.tsx` was held by #1543.
+- Security review: `sec-review-1553-8dec.md` §6.
+- Test it the way `a-status-press-moves-the-shown-tournament.audit.test.ts` does:
+  a Launch carrying X's id while the cookie names Y is refused, and neither
+  tournament changes.

@@ -4,7 +4,7 @@ import { roundFrozenBeforeSideAllowance } from "@/lib/domain/round-handicap";
 import {
   BEST_BALL_BEFORE_PER_SIDE,
   BEST_BALL_MATCH_CONVENTION,
-  BEST_BALL_PAIR_BOTH_COUNT_CONVENTION,
+  BEST_BALL_EVERY_BALL_CONVENTION,
   BEST_BALL_SIDE_OF_THREE_CONVENTION,
   bestBallAllowance,
   bestBallSideAllowances,
@@ -30,7 +30,9 @@ import {
  * And NO row for a pair counting both balls, or for any side of three (J20,
  * checked against the R&A's current table and the 2020 text, 8 Dec 2026). The
  * 2020 text's "Total score of 2, match play, 100%" is not in the R&A's current
- * table and the 2024 text is unread, so it is not followed: open in the register.
+ * table and the 2024 text is unread, so it is not CITED: open in the register.
+ * Where every ball of such a side counts it plays 100 as a club convention
+ * (Golf Product Lead, 9 Dec 2026), never as "the Rules' figure".
  *
  * Stableford takes the stroke-play figures (Appendix C gives the two the same
  * figure wherever it lists both). The app played Best Ball at 85% at stroke
@@ -39,7 +41,9 @@ import {
  * (golfpro-s7-f1504g1, 6 Dec 2026): work the figure PER SIDE, from the side's
  * size AS DRAWN and the round's count. A side of three, a pair counting both
  * balls, and every side but a better-ball pair in a match have no row in the
- * table: they keep today's figure (85, 90 in a match) as a club convention.
+ * table: a club convention. Golf Product Lead, 9 Dec 2026: every ball counting
+ * is 100 (nothing is picked, so nothing is cut); a three counting one or two
+ * 85; any other side in a match 90.
  *
  * The expectations are worked BY HAND, by another route than the code's: the
  * Course Handicap from 6.1 and the allowance from 6.2a, written out below with
@@ -125,15 +129,21 @@ describe("Appendix C, row by row", () => {
     expect(bestBallAllowance(2, 1, true)).toEqual({ pct: 90, rules: true });
   });
 
-  it("J20, no row in the table: a pair counting both keeps 85 (90 in a match), said as convention, never 100", () => {
-    expect(BEST_BALL_PAIR_BOTH_COUNT_CONVENTION).toBe(85);
-    expect(bestBallAllowance(2, 2, false)).toEqual({ pct: 85, rules: false });
-    // The 2020 "total of 2" (100) is unchecked against the 2024 text: not followed.
-    expect(bestBallAllowance(2, 2, true)).toEqual({ pct: 90, rules: false });
+  it("9 Dec ruling, no row in the table: a pair counting both plays 100, at stroke play and in a match, said as convention", () => {
+    expect(BEST_BALL_EVERY_BALL_CONVENTION).toBe(100);
+    expect(bestBallAllowance(2, 2, false)).toEqual({ pct: 100, rules: false });
+    // The 2020 "total of 2" (100) is unchecked against the 2024 text: the figure, never the Rules' label.
+    expect(bestBallAllowance(2, 2, true)).toEqual({ pct: 100, rules: false });
   });
 
-  it("J20, no row in the table: a side of three counting all three keeps 85, said as convention", () => {
-    expect(bestBallAllowance(3, 3, false)).toEqual({ pct: 85, rules: false });
+  it("9 Dec ruling, no row in the table: a side of three counting all three plays 100, said as convention", () => {
+    expect(bestBallAllowance(3, 3, false)).toEqual({ pct: 100, rules: false });
+    expect(bestBallAllowance(3, 3, true)).toEqual({ pct: 100, rules: false });
+  });
+
+  it("9 Dec ruling: a side of four counting all four in a match plays 100, convention (stroke play's is the Rules' row)", () => {
+    expect(bestBallAllowance(4, 4, true)).toEqual({ pct: 100, rules: false });
+    expect(bestBallAllowance(4, 4, false)).toEqual({ pct: 100, rules: true });
   });
 
   it("a count above the side's size counts the whole side: a pair asked for 3 is a pair counting both", () => {
@@ -147,10 +157,10 @@ describe("Appendix C, row by row", () => {
     expect(bestBallAllowance(3, 2, false)).toEqual({ pct: 85, rules: false });
   });
 
-  it("no row in the table: a side bigger than a pair in a match keeps today's 90, said as convention", () => {
+  it("no row in the table: a side bigger than a pair in a match, not every ball counting, keeps 90, said as convention", () => {
     expect(BEST_BALL_MATCH_CONVENTION).toBe(90);
-    for (const count of [1, 2, 3, 4]) expect(bestBallAllowance(4, count, true)).toEqual({ pct: 90, rules: false });
-    for (const count of [1, 2, 3]) expect(bestBallAllowance(3, count, true)).toEqual({ pct: 90, rules: false });
+    for (const count of [1, 2, 3]) expect(bestBallAllowance(4, count, true)).toEqual({ pct: 90, rules: false });
+    for (const count of [1, 2]) expect(bestBallAllowance(3, count, true)).toEqual({ pct: 90, rules: false });
   });
 
   it("INVARIANT: at stroke play, a side of four never plays at less as more of its balls count", () => {
@@ -188,9 +198,9 @@ describe("a pair", () => {
   it("the better ball in a match, 90%: 12, 18", () => {
     expect(strokesFor(pair, { type: MATCH, countBest: 1 })).toEqual({ p1: 12, p2: 18 });
   });
-  it("J20: both balls count, no row, so 85% at stroke play (11, 17) and 90% in a match (12, 18), not 100%'s 13, 20", () => {
-    expect(strokesFor(pair, { type: STROKE, countBest: 2 })).toEqual({ p1: 11, p2: 17 });
-    expect(strokesFor(pair, { type: MATCH, countBest: 2 })).toEqual({ p1: 12, p2: 18 });
+  it("both balls count, no row, 100% by convention, at stroke play and in a match: 13, 20 (not J20's 11, 17 or 12, 18)", () => {
+    expect(strokesFor(pair, { type: STROKE, countBest: 2 })).toEqual({ p1: 13, p2: 20 });
+    expect(strokesFor(pair, { type: MATCH, countBest: 2 })).toEqual({ p1: 13, p2: 20 });
   });
 });
 
@@ -210,10 +220,12 @@ describe("one round, sides of four, four and three", () => {
     expect(named(r, ["a1", "a2", "a3", "a4"])).toEqual([11, 17, 4, 21]);
     expect(named(r, ["c1", "c2", "c3"])).toEqual([11, 17, 4]);
   });
-  it("best 3: the fours at 100% (13, 20, 5, 24), the three, all counting, at 85%, convention (11, 17, 4)", () => {
+  it("best 3: the fours at 100% (13, 20, 5, 24), the three, every ball counting, at 100%, convention (13, 20, 5)", () => {
+    // The ruling's reason 2: at 85 the three, who must count every ball, would play 11, 17, 4 — fewer
+    // balls AND fewer strokes than the same players on a four.
     const r = strokesFor(sides, { type: STROKE, countBest: 3 });
     expect(named(r, ["a1", "a2", "a3", "a4"])).toEqual([13, 20, 5, 24]);
-    expect(named(r, ["c1", "c2", "c3"])).toEqual([11, 17, 4]);
+    expect(named(r, ["c1", "c2", "c3"])).toEqual([13, 20, 5]);
   });
 
   it("a committee's 85% wins, flat, for every side", () => {
@@ -265,9 +277,9 @@ describe("the rules sheet names the figure for each size of side", () => {
     expect(words).toContain("Sides of 4: 75%, the Rules'");
     expect(words.indexOf("Sides of 3")).toBeLessThan(words.indexOf("Sides of 4"));
   });
-  it("J20: pairs counting both balls are said at 85%, club convention, not the Rules'", () => {
+  it("pairs counting both balls are said at 100%, club convention, never the Rules' (J20 label, 9 Dec figure)", () => {
     const words = teamAllowanceWords(round, { sizes: [2, 2], countBest: 2, pinned: false })!;
-    expect(words).toBe("Of each player's handicap. Sides of 2: 85%, club convention.");
+    expect(words).toBe("Of each player's handicap. Sides of 2: 100%, club convention.");
   });
   it("a round frozen before says the figure it plays at", () => {
     const words = teamAllowanceWords(round, { sizes: [4], countBest: 3, pinned: true })!;
@@ -293,8 +305,7 @@ describe("the rules sheet names the figure for each size of side", () => {
  * Fixture: stroke play, best 1. Side A is P1-P4 (a1-a4); side B is Q1-Q3 (q1-q3, indexes 12.4, 18.7,
  * 5.2). A card is in, so every row is frozen: A at 75 (10, 15, 4, 18), B at 85 (11, 17, 4).
  *
- * [s3] marks a cell that depends on Ajay's pending side-of-three decision (S7 "Decisions for Ajay" 1):
- * kept at 85 here. If he approves 80, those cells read [80: ...] instead.
+ * [s3] marks a cell on the side-of-three club convention, 85 (closed by the 9 Dec 2026 ruling).
  */
 describe("F-1515-1: a side changed after its first card keeps its frozen figure", () => {
   const ROUND = { format: "Best Ball", type: STROKE, countBest: 1 };

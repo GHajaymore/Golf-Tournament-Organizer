@@ -6,6 +6,7 @@ import { usePendingCard } from "@/components/usePendingCard";
 import { cardRevision, combineHoleSyncs, keptCardChanged, type HoleSync, type SyncStatus } from "@/lib/domain/pending-card";
 import type { PinSheet } from "@/lib/domain/pin-sheet";
 import { stablefordPickUp } from "@/lib/domain/card-points";
+import { holeOnCard } from "@/lib/domain/hole-on-card";
 import { isPartnerCardSigned } from "@/lib/domain/card-approval";
 
 export interface GroupPartner {
@@ -197,15 +198,23 @@ export function GroupScoring({
               const shotsOf = (id: string, h: number) =>
                 id === me.id ? (me.shotsOn?.(h) ?? 0) : (partners.find((p) => p.id === id)?.shots?.[h] ?? 0);
               const all: Record<string, (number | null)[]> = { [me.id]: myStrokes, ...cards };
+              // No par on the card, no pick-up figure (P44-B1): never a par of 4 put in.
+              const parOf = (h: number) => holeOnCard({ pars, strokeIndex: [] }, h, holes).par;
               return {
                 pickedUp: Object.fromEntries(
                   Object.entries(all).map(([id, strokes]) => [
                     id,
-                    strokes.map((v, i) => v != null && v === stablefordPickUp(pars[i] ?? 4, shotsOf(id, i))),
+                    strokes.map((v, i) => {
+                      const par = parOf(i);
+                      return v != null && par !== null && v === stablefordPickUp(par, shotsOf(id, i));
+                    }),
                   ]),
                 ),
-                onPickUp: (id: string, hole: number, on: boolean) =>
-                  setHole(id, hole, on ? stablefordPickUp(pars[hole] ?? 4, shotsOf(id, hole)) : null),
+                onPickUp: (id: string, hole: number, on: boolean) => {
+                  const par = parOf(hole);
+                  if (on && par === null) return;
+                  setHole(id, hole, on && par !== null ? stablefordPickUp(par, shotsOf(id, hole)) : null);
+                },
               };
             })()
           : {})}

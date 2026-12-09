@@ -41,6 +41,10 @@ wrong, printed 14 where the Rule gives 13.
 - **`wholeStrokes()` is the only rounding.** 33.9 off an 85 slope is 25.5 exactly and arrives as
   25.499999999999996, which a bare `Math.round` calls 25.
 
+- **Rounded ONCE; the only earlier rounding is the Rule's own, the nine-hole half index to a tenth (6.1b)**:
+  `indexForHoles` halves an eighteen-hole index for nine holes and rounds it to the nearest tenth, .05 to the
+  larger number (10.5 is 5.3, plus 2.1 is plus 1.0), before the slope; until 6 Dec 2026 it did not, "on purpose".
+
 **Why eleven thousand green tests could not see it, three ways:**
 
 - **Nearly every fixture hands the engine a WHOLE-number handicap**, where rounding first and
@@ -92,11 +96,14 @@ Best Ball's figure for a side of four is still not the table's — see the regis
 
 **Superseded 2026-12-06 (S7): Best Ball is priced per SIDE.** Appendix C prices a shape — how many balls a side has
 and how many count — so `bestBallAllowance(sideSize, countBest, headToHead)` is the one rule, every argument
-required: sides of four 75/85/100/100 by count, a pair's better ball 85 (90 in a match); any side of three,
-a pair counting both and any side bigger than a pair in a match keep 85 (90) as a club convention until Ajay
-rules. **J20 (8 Dec 2026), checked against the R&A's current table and the 2020 text:** Appendix C has no row
-for a pair counting both or for three of three, so 100 there was an inference, not the text; and the 2020
-"total of 2, match play, 100" is not in the current table, so it waits for the 2024 text (register, J20). The size is the side AS DRAWN (a withdrawn partner does not change it).
+required: sides of four 75/85/100/100 by count at stroke play, a pair's better ball 85 (90 in a match): the
+Rules' figures. **J20 (8 Dec 2026), checked against the R&A's current table and the 2020 text:** Appendix C has
+no row for a pair counting both or for any side of three, so those are club conventions, never "the Rules'".
+**Golf Product Lead, 9 Dec 2026:** a side counting EVERY ball where the table has no row (a pair counting both,
+three of three, four of four in a match) plays 100, club convention (`BEST_BALL_EVERY_BALL_CONVENTION`: nothing
+is picked, so nothing is cut, and a short side never plays fewer strokes than a full one); a side of three
+counting one or two plays 85, and any side but a better-ball pair in a match 90, both club conventions and
+closed (no figure invented between the table's rows). The size is the side AS DRAWN (a withdrawn partner does not change it).
 `roundHandicapRows` puts each player's side figure on their row (`sideAllowance`), so every reader that
 prices a ball through `playingHandicapPartsInRound` gets it; a committee's own figure still wins for every
 side. A round frozen before `RoundHandicap.frozenAllowance` existed (a frozen row with none —
@@ -158,6 +165,46 @@ silent, and Replace on the tee sheet printed "no index (gross only)" over a play
   commit, which turns every sentence to "their cards wait". Until it lands, an organizer who ignores every
   notice can still score a player as a scratch golfer; the band and What's next keep naming them.
 
+## The par is the card's (GP-1a, 6 Dec 2026)
+
+**A COURSE HANDICAP IS WORKED FROM THE PAR OF THE CARD THE HOLES ARE SCORED ON**, never from the par
+typed for the tee. Rule 6.1 carries `CR - Par` so that `net to-par = gross - CR - Index x Slope/113`
+for every player whatever their tees; that holds only if the par in the handicap and the par the card
+is counted against are one number. The app scores every player in a round on ONE card (`roundCard`),
+while the handicap used to read `Tee.par`: a typed figure, pre-filled 72, compared with nothing. A tee
+typed 70 on a 72 card made its players' nets two strokes too good, and with 6.2b on it lowered the
+field's lowest par and made EVERYBODY's net too good by the gap. A constant offset: no ordering test
+saw it.
+
+- `scoredCardPar(card, stored)` (`domain/tee-par.ts`) is the rule: the card's sum (a nine-hole card
+  doubled for an eighteen), the typed par only where the course has no usable card. `cardParOf(tee)`
+  (`services/handicaps.ts`) applies it at all four builders of a rating: `teeRatingsOf`,
+  `teeRatingFor`, `regroup.ts` and `loadEventState`.
+- The tees every builder takes are `TeeWithCard`, and the card is REQUIRED: a loader selects it with
+  `include: TEE_CARD`, so the compiler found every one and a new one cannot leave it out.
+- **A nine halves the card's par**, as it halves the Course Rating (`nineHoleTee`): the app holds no
+  nine-hole rating, and pairing a halved eighteen-hole rating with a nine's own 35 or 37 is a stroke
+  wrong for the whole field. A par-71 card is 35.5 a nine (the Golf Pro's follow-up (a)).
+- **6.2b stays.** A set's card is its OWN where it has one (`Tee.pars`, "empty inherits from the
+  course"; `teeCard`), else the course's. Sets that share the course's card share its par and get
+  nothing; a ladies' set whose own card is par 72 on a par-71 course is a par-72 set, and its players get
+  the allowance of a Course Handicap worked from 72, then the 1 stroke whole. Counted against the round's
+  par-71 card, the net is still gross - CR - Index x Slope / 113. No screen writes `Tee.pars` yet; the
+  e2e seeds do (the seeded club's Red set, the print kit's), so 6.2b stays walked. A set's own card of
+  a LOWER par than the round's card would give every other player strokes they should not have, so
+  that writer, when it comes, needs its own check.
+- **Rounds frozen by the old code keep what they froze** and are never re-scored (follow-up (b)):
+  the freeze is what the field was told on the first tee and played off. `frozenParNotice(eventId)`
+  says so to the committee on Rounds & formats where a typed par was not the card's. They are known by
+  a fact, not a date: `RoundHandicap.frozenPar` (migration A055) is the card par a freeze worked from,
+  written once with `frozen`, null on a round frozen before the column existed. Rounds not yet
+  frozen take the card's par by themselves.
+- The tee editor starts a new set at the card's par and says, under the Par box, when a typed par
+  disagrees (`teeParDisagrees`). It never refuses.
+- Tested: the `matrix.test.ts` cell "a Course Handicap is worked from the par of the card being scored"
+  (typed par above, equal to and below the card; cards of 72 and 71; 100% and 95%, with 12.5 one
+  stroke out at 95% where 4.2 and 18.3 are two; a nine; Stableford), worked in whole numbers.
+
 ## Tees of a higher par, and who chooses the tees
 
 **A PLAYER ON TEES OF A HIGHER PAR IS GIVEN THE DIFFERENCE.** Rules of
@@ -216,6 +263,15 @@ Player row in the app and allows exactly one to set tees.
   write the column list out again: a reader that left `gender` off would put a
   woman on the tournament's rating while the board had her on her own.
 - What was left out on purpose is in `docs/deferred-register.md`.
+
+- **The default set is the first by `position`, and every list of tees carries it** (WA-3, 2026-12-06).
+  With no tournament tee chosen `defaultTeeFor` takes the first rated set by `position`, then by name.
+  `TeeLike.position` is REQUIRED, and `ClubTee` (`clubCourses`, `eventCourses`) and `TeeView`
+  (`teeViewsOf`) carry it, so a list that drops it cannot compile. Until then those two lists dropped
+  it and named the alphabetically first set (Blue) while the board priced the first by position
+  (US Open): on a directory-imported course the strokes printed on cards were worked off one set and
+  the nets off another (in production from #639, 26 Sep). Held by `one-default-tee-for-board-card-and-print`
+  (unit and audit) and a cell in `matrix.test.ts`. Rounds already frozen keep the strokes they froze.
 
 ## Moved from CLAUDE.md (20 Nov 2026): Golf rules that have bitten
 

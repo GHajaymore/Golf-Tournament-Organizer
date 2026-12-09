@@ -135,4 +135,22 @@ describe("how it sends", () => {
     expect(handler).toContain("setState(before)");
     expect(handler).toContain("setError(");
   });
+
+  it("reads the refusal the action RETURNS, not only one it throws", () => {
+    /**
+     * `disputeScorecard` answers a completed event with `{ ok: false, error }`
+     * (#1502); it does not throw. The label is set to "disputed" before the
+     * call, so a handler that only catches a throw leaves a card showing
+     * "Flagged as wrong" when nothing was recorded. The refusal must put the
+     * label back and be said where the press was.
+     */
+    const s = src();
+    const handler = s.slice(s.indexOf("const dispute ="), s.indexOf("const certify ="));
+    expect(handler, "the result of the action is never read").toMatch(/=\s*await disputeScorecard\(/);
+    expect(handler, "the returned refusal is not checked").toContain("!res.ok");
+    const branch = handler.slice(handler.indexOf("!res.ok"), handler.indexOf("setNote("));
+    expect(branch, "a refusal leaves the card showing as disputed").toContain("setState(before)");
+    expect(branch, "a refusal is not said where it was pressed").toContain("res.error");
+    expect(branch, "a refusal falls through to the success path").toContain("return");
+  });
 });

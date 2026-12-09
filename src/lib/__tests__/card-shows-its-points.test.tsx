@@ -20,18 +20,18 @@ const PARS = [4, 4, 3, 5];
 describe("cardPoints", () => {
   it("scores each hole off its par and the shots received there", () => {
     // Net par, net birdie, net bogey, net double — 2 + 3 + 1 + 0.
-    expect(cardPoints([4, 3, 4, 7], PARS, [0, 0, 0, 0], "standard")).toBe(6);
+    expect(cardPoints([4, 3, 4, 7], PARS, [], [0, 0, 0, 0], null, 4, "standard")).toBe(6);
     // A shot received on the 1st turns a gross bogey into a net par: 2 points.
-    expect(cardPoints([5, null, null, null], PARS, [1, 0, 0, 0], "standard")).toBe(2);
+    expect(cardPoints([5, null, null, null], PARS, [], [1, 0, 0, 0], null, 4, "standard")).toBe(2);
   });
 
   it("adds nothing for a hole with no score", () => {
-    expect(cardPoints([null, null, null, null], PARS, [0, 0, 0, 0], "standard")).toBe(0);
+    expect(cardPoints([null, null, null, null], PARS, [], [0, 0, 0, 0], null, 4, "standard")).toBe(0);
   });
 
   it("uses the modified table on a Modified Stableford round", () => {
     // Birdie 2, par 0, bogey -1, double -3 on the usual modified scale.
-    expect(cardPoints([3, 4, 4, 7], PARS, [0, 0, 0, 0], "modified")).toBe(2 + 0 - 1 - 3);
+    expect(cardPoints([3, 4, 4, 7], PARS, [], [0, 0, 0, 0], null, 4, "modified")).toBe(2 + 0 - 1 - 3);
   });
 });
 

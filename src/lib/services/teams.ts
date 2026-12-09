@@ -1,5 +1,5 @@
 import "server-only";
-import { roundCourseHandicaps, flightTeeByPlayer, confirmedField } from "./handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
@@ -7,7 +7,7 @@ import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound,
 import { holesPlayed } from "../domain/handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
-import { weekBasis, compareTeamRows } from "../domain/week-basis";
+import { weekBasis, compareTeamRows, rankedFigureKnown } from "../domain/week-basis";
 import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
@@ -130,6 +130,7 @@ export async function teamsForStage(
   const [tees, stage, event] = await Promise.all([
     prisma.tee.findMany({
       where: { course: playedOnBy(eventId) },
+      include: TEE_CARD,
       orderBy: [{ position: "asc" }],
     }),
     /**
@@ -467,6 +468,24 @@ export interface TeamStanding {
   played: number;
   toPar: number;
   /**
+   * WHAT THE CARD COULD NOT SAY (P44-B1b; `TeamCard`). `parKnown`: `toPar` is a true figure on the round's
+   * basis (every returned hole has a par and, on a net basis, a net) and a screen shows "–" when false.
+   * `netKnown`: `net` covers every returned hole. `pointsKnown`: `points` does. A gross round does not
+   * need `netKnown`; a pars-only card legitimately has it false there.
+   */
+  parKnown?: boolean;
+  netKnown?: boolean;
+  pointsKnown?: boolean;
+  /** `gross` covers every returned hole; absent is known. */
+  grossKnown?: boolean;
+  /**
+   * The figure this round is RANKED on is complete: points on a Stableford round, to-par on the others (on a
+   * net basis, only with `netKnown`). A side with `ranked` false is never ordered or placed on its partial
+   * total: it follows the sides that are known, with no place (uncarded-course ruling, 5 Dec 2026, B1: "fail
+   * CLOSED ... Never a default"; the sinks "treat cardIncomplete as not final").
+   */
+  ranked?: boolean;
+  /**
    * THE SIDE'S PLACE, decided here and printed as it is: level on the round's
    * figure AND level on countback (last nine, six, three, then the last hole,
    * on the side's own card and the round's basis) shares it; anything else
@@ -581,6 +600,8 @@ export async function teamStandingsWithCards(
               countBest,
               basis.trim().toLowerCase() === "gross" ? "gross" : "net",
             );
+    // The to-par is a true figure on a net basis only if the net was worked on every returned hole.
+    const toParKnown = card.parKnown && (basis.trim().toLowerCase() === "gross" || card.netKnown);
     return {
       teamId: t.id,
       name: t.name,
@@ -594,6 +615,10 @@ export async function teamStandingsWithCards(
       net: card.netTotal,
       points: card.pointsTotal,
       played: card.played,
+      parKnown: toParKnown,
+      netKnown: card.netKnown,
+      pointsKnown: card.pointsKnown,
+      grossKnown: card.grossKnown,
       /**
        * THE TO-PAR OF THE FIGURE THIS BOARD IS RANKED ON.
        *
@@ -624,7 +649,7 @@ export async function teamStandingsWithCards(
        * the afternoon a tidier `isNetBasis` silenced the stableford rounds.
        */
       toPar: toParOnBasis(
-        { toPar: card.toPar, gross: card.grossTotal, net: card.netTotal },
+        { toPar: card.toPar, gross: card.grossTotal, net: card.netTotal, parKnown: toParKnown },
         // The NEGATIVE test is deliberate: `scoringBasis` accepts more values
         // than gross/net and every other one is scored off handicap strokes,
         // so an unknown value takes the net branch. CLAUDE.md records the
@@ -655,25 +680,34 @@ export async function teamStandingsWithCards(
   const cb = (r: (typeof rows)[number]) => ({
     playerId: r.teamId,
     total: 0, // unused: only ever handed to countbackCompare
-    holes: r.holes.map((h) => (h.net == null ? null : order === "stableford" ? h.points : order === "gross" ? h.gross : h.net)),
+    // On the ROUND'S figure: a gross round counts back on the gross, so a card with no stroke index
+    // (whose nets are unknown) is still counted back, and a hole nobody holed out on is null.
+    holes: r.holes.map((h) => (h.gross == null ? null : order === "stableford" ? h.points : order === "gross" ? h.gross : h.net)),
   });
   const countback = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
     countbackCompare(cb(a), cb(b), pars.length, order === "stableford");
+  // A SIDE IS NEVER RANKED ON A PARTIAL FIGURE (P44-B1b): one whose ranked figure cannot be worked (a net
+  // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
+  // nothing for want of a par) follows the sides that are known, with no place, rather than topping the
+  // board on fewer holes' strokes.
+  const rankedOn = (r: (typeof rows)[number]) => rankedFigureKnown(order, r);
   const sorted = rows.sort((a, b) => {
     // A side with no card yet has nothing to rank, and a gross of zero would
     // otherwise put it top.
     if (a.played === 0 !== (b.played === 0)) return a.played === 0 ? 1 : -1;
+    if (rankedOn(a) !== rankedOn(b)) return rankedOn(a) ? -1 : 1;
+    if (!rankedOn(a)) return a.name.localeCompare(b.name);
     // Level on the figure: the countback, as the individual board breaks it.
     return compareTeamRows(order, a, b) || countback(a, b) || a.name.localeCompare(b.name);
   });
   const places: (number | null)[] = [];
   sorted.forEach((r, i) => {
-    if (r.played === 0) return places.push(null);
+    if (r.played === 0 || !rankedOn(r)) return places.push(null);
     const prev = i > 0 ? sorted[i - 1] : null;
     const level = prev !== null && prev.played > 0 && compareTeamRows(order, prev, r) === 0 && countback(prev, r) === 0;
     places.push(level ? places[i - 1] : i + 1);
   });
-  return sorted.map((r, i) => ({ ...r, place: places[i] }));
+  return sorted.map((r, i) => ({ ...r, ranked: rankedOn(r), place: places[i] }));
 }
 
 /**

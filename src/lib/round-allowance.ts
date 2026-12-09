@@ -75,39 +75,43 @@ export function recommendedAllowance(format: string, stageType: string | null | 
 export const BEST_BALL_BEFORE_PER_SIDE = { stroke: FOUR_BALL_STROKE_PLAY, match: FOUR_BALL_MATCH_PLAY } as const;
 
 /**
- * A SIDE OF THREE, whatever counts, at stroke play or Stableford: no row in
- * Appendix C (its only three-player row is the scramble), so the figure is the
- * committee's to set and the app's default is a club convention. Kept at today's
- * 85 until Ajay rules on the Golf Pro's proposed 80 (best 1 of 3) and 95 (best 2
- * of 3), interpolated on the table's own share of balls that count — ruling
- * golfpro-s7-f1504g1, 6 Dec 2026, "Decisions for Ajay" 1.
- *
- * ALL THREE COUNTING is no row either (J20, 8 Dec): the table's every-ball row is
- * "All 4 of 4", a side of four. 100 for three of three is an inference from that
- * row, not the text, so it is the convention too until somebody rules.
+ * A SIDE OF THREE COUNTING ONE OR TWO BALLS, at stroke play or Stableford: no row
+ * in Appendix C (its only three-player row is the scramble), so the figure is the
+ * committee's to set and the app's default is a club convention: 85, what clubs
+ * play today. CLOSED by the Golf Product Lead, 9 Dec 2026: TourneyHQ does not
+ * invent a figure between the table's rows (the 6 Dec proposal of 80 and 95 is
+ * withdrawn), and 85 is fair in direction — a three at best 1 gets more strokes
+ * than a four at best 1 (75), right for a side with fewer balls.
  */
 export const BEST_BALL_SIDE_OF_THREE_CONVENTION = 85;
 
 /**
- * A PAIR COUNTING BOTH BALLS AT STROKE PLAY: no row in Appendix C (J20, checked
- * against the R&A's current table and the 2020 text, 8 Dec 2026). Its four-ball
- * rows price the BETTER ball; its every-ball row is "All 4 of 4", a side of four.
- * So the app keeps the four-ball's 85 and says it is a club convention, never "the
- * Rules'". A committee that wants 100 types it on the round's card.
+ * A SIDE THAT COUNTS EVERY BALL, where Appendix C has no row for it: a pair
+ * counting both, a three counting all three (stroke play or a match), and a four
+ * counting all four in a match. 100, said as a CLUB CONVENTION (Golf Product Lead,
+ * 9 Dec 2026, the one change to J20's 85/90):
+ *
+ *   - an allowance is cut below 100 because a side PICKS its best ball, which
+ *     favours high handicaps; when every ball counts nothing is picked and the
+ *     side's score is the sum of its players' nets;
+ *   - both every-ball rows the table has ever carried say 100 ("All 4 of 4"
+ *     stroke play; "Total score of 2" match play in the 2020 text);
+ *   - at 85 a best-3 round drawn 4 / 4 / 3 would play the fours at 100 and the
+ *     three, who must count every ball, at 85: fewer balls AND fewer strokes.
+ *
+ * Never "the Rules' figure" (J20's finding stands: Appendix C has no row for a
+ * pair counting both at stroke play or for any side of three). A pair counting
+ * both in a match becomes the Rules' figure only once somebody has read "Total
+ * score of 2 match play 100%" in the 2024 printed text. A four counting all four
+ * at STROKE play is the table's own row and is not this (`rules: true`).
  */
-export const BEST_BALL_PAIR_BOTH_COUNT_CONVENTION = FOUR_BALL_STROKE_PLAY;
+export const BEST_BALL_EVERY_BALL_CONVENTION = 100;
 
 /**
- * A SIDE BIGGER THAN A PAIR IN A MATCH: no row in Appendix C (its match-play rows
- * are four-ball, 90, and total of two, 100), so the default is a club convention.
- * Kept at today's 90 until Ajay rules on the Golf Pro's proposal, the stroke-play
- * figure for the same shape plus 5, capped at 100 — same ruling, same question.
- *
- * AND A PAIR COUNTING BOTH BALLS IN A MATCH (J20, 8 Dec): the 2020 text has a row
- * "Total score of 2, match play, 100%", and the R&A's current table does not. The
- * 2024 text has not been read, so the row is not followed: the pair keeps the
- * four-ball match figure, said as a club convention. Open in
- * `docs/deferred-register.md` until the 2024 text is checked.
+ * A SIDE BIGGER THAN A PAIR IN A MATCH, counting fewer than all its balls: no row
+ * in Appendix C (its match-play rows are four-ball, 90, and total of two, 100), so
+ * the default is a club convention: 90, the four-ball match figure. Closed by the
+ * same 9 Dec ruling. Every ball counting is 100 (`BEST_BALL_EVERY_BALL_CONVENTION`).
  */
 export const BEST_BALL_MATCH_CONVENTION = FOUR_BALL_MATCH_PLAY;
 
@@ -128,14 +132,23 @@ export const BEST_BALL_MATCH_CONVENTION = FOUR_BALL_MATCH_PLAY;
  *
  *     (par/bogey, which the app does not offer, is its own column: four-ball 90;
  *     best 1, 2, 3, 4 of 4 at 75, 80, 90, 100. The 2020 text's "total of 2" in a
- *     match, 100, is not in the R&A's current table and is not followed: J20.)
+ *     match, 100, is not in the R&A's current table and is not cited: J20.)
  *
  * The fewer of a side's balls that count, the more a high handicap's good holes
- * help it, so the allowance falls. Where the table has no row — any side of three,
- * a pair counting both balls, any side but a better-ball pair in a match — the
- * figure is a club convention, said as one (`rules: false`), and kept at the
- * four-ball's 85 (90 in a match). Reading "every ball counts, so 100" into those
- * shapes is an inference the text does not make (J20, 8 Dec 2026).
+ * help it, so the allowance falls. Where the table has no row the figure is a club
+ * convention, said as one (`rules: false`): every ball counting is 100
+ * (`BEST_BALL_EVERY_BALL_CONVENTION`), a three counting one or two 85, and any side
+ * but a better-ball pair in a match 90 (Golf Product Lead, 9 Dec 2026):
+ *
+ *     side  counting   stroke / Stableford     match
+ *     4     best 1     75  Rules               90  convention
+ *     4     best 2     85  Rules               90  convention
+ *     4     best 3    100  Rules               90  convention
+ *     4     all 4     100  Rules              100  convention
+ *     2     better     85  Rules               90  Rules
+ *     2     both      100  convention         100  convention
+ *     3     best 1-2   85  convention          90  convention
+ *     3     all 3     100  convention         100  convention
  *
  * `sideSize` is the side AS DRAWN: a partner who withdraws or makes no return does
  * not change the others' strokes (Rule 23.1, and Appendix C's note on four-ball).
@@ -153,18 +166,16 @@ export function bestBallAllowance(sideSize: number, countBest: number, headToHea
   if (!Number.isFinite(size) || size < 2) return unknown;
   const asked = Number.isFinite(countBest) ? Math.round(countBest) : 1;
   const counting = Math.min(size, Math.max(1, asked));
+  if (size > 4) return unknown;
+  // All 4 of 4 at stroke play is the table's own row; every other side counting every ball has none.
+  if (counting === size && !(size === 4 && !headToHead)) return { pct: BEST_BALL_EVERY_BALL_CONVENTION, rules: false };
   if (headToHead) {
-    if (size === 2 && counting === 1) return { pct: FOUR_BALL_MATCH_PLAY, rules: true };
+    if (size === 2) return { pct: FOUR_BALL_MATCH_PLAY, rules: true };
     return { pct: BEST_BALL_MATCH_CONVENTION, rules: false };
   }
   if (size === 4) return { pct: counting === 1 ? 75 : counting === 2 ? 85 : 100, rules: true };
-  if (size === 2) {
-    return counting === 1
-      ? { pct: FOUR_BALL_STROKE_PLAY, rules: true }
-      : { pct: BEST_BALL_PAIR_BOTH_COUNT_CONVENTION, rules: false };
-  }
-  if (size === 3) return { pct: BEST_BALL_SIDE_OF_THREE_CONVENTION, rules: false };
-  return unknown;
+  if (size === 2) return { pct: FOUR_BALL_STROKE_PLAY, rules: true };
+  return { pct: BEST_BALL_SIDE_OF_THREE_CONVENTION, rules: false };
 }
 
 /**

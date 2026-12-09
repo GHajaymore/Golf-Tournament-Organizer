@@ -9,6 +9,8 @@ import { lockoutRefusal, revokesCodes } from "@/lib/domain/access-lockout";
 import { generateAccessCode } from "@/lib/codes";
 import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/services/round-codes";
 import { organizationAccess } from "@/lib/services/org-access";
+import { refuseIfCompleted } from "@/lib/services/tournament-status";
+import { acrossRoundsRefusal } from "@/lib/services/round-change";
 
 /**
  * Tournament settings and the organization defaults new tournaments copy.
@@ -96,6 +98,11 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   const refusal = lockoutRefusal({ wasUsingCodes, nowUsingCodes, strandedCount });
   if (refusal) return { ok: false, error: refusal };
 
+  // Which tees a player plays off is a term of every round: once a card is scored a change of policy is refused,
+  // as the tee doors in actions/courses.ts refuse (D6). The same value resent is no change, so the whole form may be resent.
+  const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
+  if (teeRefusal) return { ok: false, error: teeRefusal };
+
   await prisma.event.update({ where: { id: eventId }, data: next });
 
   /**
@@ -130,6 +137,9 @@ export async function regenerateRoundCode(stageId: string): Promise<SettingsResu
   const eventId = await requireOrganizer();
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, error: "Round not found." };
+  // A completed tournament reissues no round code: its rounds are final, and Reopen is the way out (WA-37).
+  const completed = await refuseIfCompleted(eventId, "rounds", "reissue a round code");
+  if (completed) return { ok: false, error: completed.error };
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = generateAccessCode();

@@ -192,11 +192,11 @@ export function TeamStandingsTable({
                         fontWeight: basis === "gross" ? 600 : 400,
                       }}
                     >
-                      {r.played > 0 ? r.gross : "—"}
+                      {r.played > 0 && r.grossKnown !== false ? r.gross : "—"}
                     </td>
                     {stableford ? (
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
-                        {r.played > 0 ? r.points : "—"}
+                        {r.played > 0 && r.pointsKnown !== false ? r.points : "—"}
                       </td>
                     ) : (
                       <>
@@ -207,10 +207,10 @@ export function TeamStandingsTable({
                             fontWeight: basis === "net" ? 600 : 400,
                           }}
                         >
-                          {r.played > 0 ? r.net : "—"}
+                          {r.played > 0 && r.netKnown !== false ? r.net : "—"}
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {r.played > 0 ? toParText(r.toPar) : "—"}
+                          {r.played > 0 && r.parKnown !== false ? toParText(r.toPar) : "—"}
                         </td>
                       </>
                     )}
@@ -295,10 +295,10 @@ export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
                   <td key={labels[j]} style={num}>{v ?? "—"}</td>
                 ))}
                 <td style={{ ...num, fontWeight: stableford ? 600 : 400 }}>
-                  {r.played > 0 ? valueOnBasis(basis, r) : "—"}
+                  {r.played > 0 && r.ranked ? valueOnBasis(basis, r) : "—"}
                 </td>
                 {!stableford && (
-                  <td style={{ ...num, fontWeight: 600 }}>{r.played > 0 ? toParText(r.toPar) : "—"}</td>
+                  <td style={{ ...num, fontWeight: 600 }}>{r.played > 0 && r.ranked ? toParText(r.toPar) : "—"}</td>
                 )}
               </tr>
             ))}

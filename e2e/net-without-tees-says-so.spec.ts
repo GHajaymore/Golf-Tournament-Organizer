@@ -56,7 +56,7 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
         yards: JSON.stringify(new Array(18).fill(380)),
       },
     });
-    const tee = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: 72 } });
+    const tee = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: CARD_PARS.reduce((a, b) => a + b, 0) } });
     await prisma.eventCourse.create({ data: { eventId: event.id, courseId: course.id } });
     for (const s of stages) await prisma.stage.update({ where: { id: s.id }, data: { courseId: course.id } });
     await signIn(context, baseURL!, club, event.id);
@@ -145,7 +145,7 @@ test.describe("@redesign", () => {
       await expect(screen.teeSelect()).toHaveCount(0);
 
       // The secretary adds a rated set on the course (set-up, not what is under test), and the tees appear on the next look.
-      const tee = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: 72 } });
+      const tee = await prisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: CARD_PARS.reduce((a, b) => a + b, 0) } });
       await page.reload();
       await page.locator("[data-event-screen]").waitFor({ state: "visible" });
       await expect(screen.section("where").locator("[data-no-tees]")).toHaveCount(0);

@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { StagesClient } from "@/components/StagesClient";
 import { NeedsStrokesBand } from "@/components/NeedsStrokesBand";
 import { RoundColumn } from "@/components/setup/RoundColumn";

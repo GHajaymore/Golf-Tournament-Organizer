@@ -24,7 +24,7 @@ import { teamsForStage, teamStandings } from "../services/teams";
  *     P3      5.2     3.9   -> 4      4.42   -> 4      5
  *     P4     22.0     16.5  -> 17     18.7   -> 19     22
  *
- * NEEDS THE A053 MIGRATION (`RoundHandicap.frozenAllowance`) applied.
+ * NEEDS THE A060 MIGRATION (`RoundHandicap.frozenAllowance`) applied.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/best-ball-allowance-per-side.audit.test.ts
  */

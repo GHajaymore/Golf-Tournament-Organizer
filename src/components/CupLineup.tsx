@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { addCupMatch, removeCupMatch, publishCupLineup, hideCupLineup, nameCupSession } from "@/app/actions/cup";
 import { forfeitMatch } from "@/app/actions/tournament";
 import { useAction } from "./useAction";

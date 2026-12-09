@@ -90,17 +90,36 @@ test("the organizer sets the tees for the tournament, a flight and one player, a
   watchPageErrors(page, errors, "secretary");
 
   // ── a mixed open at the seeded club's own course ──────────────────────────
-  const teeRows = await prisma.tee.findMany({ where: { course: { organizationId: club.org.id } } });
+  const teeRows = await prisma.tee.findMany({ where: { course: { organizationId: club.org.id } }, include: { course: { select: { pars: true } } } });
+  /**
+   * A SET'S PAR IS ITS CARD'S (GP-1a): its own hole pars where it has a card, else the course's, added up
+   * here (a nine twice); the typed par only where neither is a card. Read from the rows, not the app.
+   */
+  const holesOf = (json: string): number[] | null => {
+    try {
+      const xs: unknown = JSON.parse(json);
+      return Array.isArray(xs) && (xs.length === 9 || xs.length === 18) && xs.every((p) => Number.isInteger(p) && p >= 3 && p <= 6) ? (xs as number[]) : null;
+    } catch {
+      return null;
+    }
+  };
+  const parOfCard = (t: (typeof teeRows)[number]) => {
+    const card = holesOf(t.pars) ?? holesOf(t.course.pars);
+    if (!card) return t.par;
+    const sum = card.reduce((a, b) => a + b, 0);
+    return card.length === 9 ? 2 * sum : sum;
+  };
   const redRow = teeRows.find((t) => t.name === "Red");
   expect(redRow, "the seeded club's course has no Red set").toBeTruthy();
   const at = teeRows.filter((t) => t.courseId === redRow!.courseId);
   const tee = (name: string): Tee => {
     const t = at.find((x) => x.name === name);
     expect(t, `the seeded course has no ${name} set`).toBeTruthy();
-    return { id: t!.id, name, courseRating: t!.courseRating, slopeRating: t!.slopeRating, par: t!.par };
+    return { id: t!.id, name, courseRating: t!.courseRating, slopeRating: t!.slopeRating, par: parOfCard(t!) };
   };
   const [WHITE, RED, BLUE] = [tee("White"), tee("Red"), tee("Blue")];
-  // CONTROLS on the fixture: the ladies' set is the only one of a higher par, and is marked as theirs.
+  // CONTROLS on the fixture: the ladies' set is the only one of a higher par (its own card is 72, the
+  // course's 71), and is marked as theirs.
   expect([WHITE.par, BLUE.par, RED.par]).toEqual([71, 71, 72]);
   expect(at.filter((t) => /^(women|female)$/i.test(t.gender)).map((t) => t.name)).toEqual(["Red"]);
 
@@ -319,8 +338,8 @@ test.describe("@redesign", () => {
           yards: JSON.stringify(new Array(18).fill(380)),
         },
       });
-      const blue = await rfPrisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: 72 } });
-      const white = await rfPrisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 69.8, slopeRating: 120, par: 72 } });
+      const blue = await rfPrisma.tee.create({ data: { courseId: course.id, name: "Blue", gender: "any", courseRating: 71.5, slopeRating: 125, par: CARD_PARS.reduce((a, b) => a + b, 0) } });
+      const white = await rfPrisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 69.8, slopeRating: 120, par: CARD_PARS.reduce((a, b) => a + b, 0) } });
       await rfPrisma.eventCourse.create({ data: { eventId: event.id, courseId: course.id } });
       await rfPrisma.event.update({ where: { id: event.id }, data: { courseId: course.id, course: course.name } });
       await rfSignIn(context, baseURL!, club, event.id);

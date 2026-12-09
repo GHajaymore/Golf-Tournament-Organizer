@@ -31,6 +31,10 @@ export const COURSES_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
+          text: "A hole with no par on the card scores no points, and on a round played off handicap a hole with no stroke index scores none either; the hole says why. Fill every hole's par and stroke index from the printed card.",
+        },
+        {
+          kind: "p",
           text: "Picking which course a tournament is played on is done on that tournament, not here. A club's Commissioner or Admin can change or remove a course; anybody else the screen is shown to reads it and is told so at the top.",
         },
         {
