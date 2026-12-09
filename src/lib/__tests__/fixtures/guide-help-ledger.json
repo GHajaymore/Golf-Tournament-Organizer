@@ -365,7 +365,7 @@
 {"k":"guide:money:steps:the pot shows its arithmetic and says provisional","t":"the pot shows its arithmetic and says provisional until every hole is in, or until you close the round. settli","w":84},
 {"k":"guide:money:h:side games and group games","t":"side games and group games","w":5},
 {"k":"guide:money:list:settled by the scores: low gross, low net,","t":"settled by the scores: low gross, low net, birdies, eagles, the match and nassau — set a stake per player. the","w":28},
-{"k":"guide:money:list:you name the winner: closest to the pin,","t":"you name the winner: closest to the pin, long drive, straightest drive and the like — start this game, pick en","w":101},
+{"k":"guide:money:list:you name the winner: closest to the pin,","t":"you name the winner: closest to the pin, long drive, straightest drive and the like — start this game, pick en","w":160},
 {"k":"guide:money:list:a closest to the pin, long drive or","t":"a closest to the pin, long drive or straightest drive is shown on the public leaderboard, the event page and t","w":90},
 {"k":"guide:money:list:side games (afterwards → side games): a pot","t":"side games (afterwards → side games): a pot for one group only, separate from the field's money.","w":17},
 {"k":"guide:money:h:when money shows","t":"when money shows","w":3},
@@ -380,7 +380,7 @@
 {"k":"guide:finish:steps:the dashboard's status card has one button, the","t":"the dashboard's status card has one button, the job in front of you: approve entries first when somebody is wa","w":215},
 {"k":"guide:finish:steps:on the dashboard press make results final and","t":"on the dashboard press make results final and confirm. if a round has no scores it asks first: complete anyway","w":78},
 {"k":"guide:finish:steps:open the final report, the first button on","t":"open the final report, the first button on reports & export, is the whole tournament on one page to send round","w":152},
-{"k":"guide:finish:steps:it opens with the result in the format's","t":"it opens with the result in the format's own words — the prize list: the winner, second and third overall and ","w":302},
+{"k":"guide:finish:steps:it opens with the result in the format's","t":"it opens with the result in the format's own words — the prize list: the winner, second and third overall and ","w":334},
 {"k":"guide:finish:steps:the report holds every part of the app","t":"the report holds every part of the app the tournament used, and only those: flight winners, the draw, how it w","w":111},
 {"k":"guide:finish:steps:opened while the tournament is still being played,","t":"opened while the tournament is still being played, it is the results so far: the leader is named on the figure","w":74},
 {"k":"guide:finish:steps:who sees the amounts: your copy on reports,","t":"who sees the amounts: your copy on reports, and a player in the field who is signed in (their own line comes f","w":61},
@@ -1040,5 +1040,6 @@
 {"k":"help:money:that is when its round closes,","t":"that is when its round closes, or the tournament completes.","w":10},
 {"k":"help:money:in a casual round nobody closes","t":"in a casual round nobody closes anything.","w":7},
 {"k":"help:money:its money shows once every card","t":"its money shows once every card is in.","w":8},
-{"k":"help:money:a contest there also needs its","t":"a contest there also needs its winner named.","w":8}
+{"k":"help:money:a contest there also needs its","t":"a contest there also needs its winner named.","w":8},
+{"k":"help:money:and once every side game's winner","t":"and once every side game's winner is named.","w":8}
 ]
