@@ -98,7 +98,7 @@ Best Ball's figure for a side of four is still not the table's — see the regis
 and how many count — so `bestBallAllowance(sideSize, countBest, headToHead)` is the one rule, every argument
 required: sides of four 75/85/100/100 by count, a pair 85 (90 in a match, 100 when both count), three of
 three 100; a side of three counting one or two and any side bigger than a pair in a match keep 85 (90) as a
-club convention until Ajay rules. The size is the side AS DRAWN (a withdrawn partner does not change it).
+club convention (closed by the Golf Product Lead, 9 Dec 2026: no figure invented between the table's rows). The size is the side AS DRAWN (a withdrawn partner does not change it).
 `roundHandicapRows` puts each player's side figure on their row (`sideAllowance`), so every reader that
 prices a ball through `playingHandicapPartsInRound` gets it; a committee's own figure still wins for every
 side. A round frozen before `RoundHandicap.frozenAllowance` existed (a frozen row with none —

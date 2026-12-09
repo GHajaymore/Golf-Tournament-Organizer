@@ -34,7 +34,7 @@ import {
  * (golfpro-s7-f1504g1, 6 Dec 2026): work the figure PER SIDE, from the side's
  * size AS DRAWN and the round's count. A side of three counting one or two,
  * and every side bigger than a pair in a match, have no row in the table: they
- * keep today's figure as a club convention until Ajay rules on the defaults.
+ * keep today's figure as a club convention (closed by the 9 Dec 2026 ruling).
  *
  * The expectations are worked BY HAND, by another route than the code's: the
  * Course Handicap from 6.1 and the allowance from 6.2a, written out below with
@@ -278,8 +278,7 @@ describe("the rules sheet names the figure for each size of side", () => {
  * Fixture: stroke play, best 1. Side A is P1-P4 (a1-a4); side B is Q1-Q3 (q1-q3, indexes 12.4, 18.7,
  * 5.2). A card is in, so every row is frozen: A at 75 (10, 15, 4, 18), B at 85 (11, 17, 4).
  *
- * [s3] marks a cell that depends on Ajay's pending side-of-three decision (S7 "Decisions for Ajay" 1):
- * kept at 85 here. If he approves 80, those cells read [80: ...] instead.
+ * [s3] marks a cell on the side-of-three club convention, 85 (closed by the 9 Dec 2026 ruling).
  */
 describe("F-1515-1: a side changed after its first card keeps its frozen figure", () => {
   const ROUND = { format: "Best Ball", type: STROKE, countBest: 1 };

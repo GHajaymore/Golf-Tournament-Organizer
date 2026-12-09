@@ -77,18 +77,18 @@ export const BEST_BALL_BEFORE_PER_SIDE = { stroke: FOUR_BALL_STROKE_PLAY, match:
 /**
  * A SIDE OF THREE COUNTING ONE OR TWO BALLS, at stroke play or Stableford: no row
  * in Appendix C (its only three-player row is the scramble), so the figure is the
- * committee's to set and the app's default is a club convention. Kept at today's
- * 85 until Ajay rules on the Golf Pro's proposed 80 (best 1 of 3) and 95 (best 2
- * of 3), interpolated on the table's own share of balls that count — ruling
- * golfpro-s7-f1504g1, 6 Dec 2026, "Decisions for Ajay" 1.
+ * committee's to set and the app's default is a club convention: 85, what clubs
+ * play today. CLOSED by the Golf Product Lead, 9 Dec 2026: TourneyHQ does not
+ * invent a figure between the table's rows (the 6 Dec proposal of 80 and 95 is
+ * withdrawn), and 85 is fair in direction — a three at best 1 gets more strokes
+ * than a four at best 1 (75), right for a side with fewer balls.
  */
 export const BEST_BALL_SIDE_OF_THREE_CONVENTION = 85;
 
 /**
  * A SIDE BIGGER THAN A PAIR IN A MATCH: no row in Appendix C (its match-play rows
- * are four-ball, 90, and total of two, 100), so the default is a club convention.
- * Kept at today's 90 until Ajay rules on the Golf Pro's proposal, the stroke-play
- * figure for the same shape plus 5, capped at 100 — same ruling, same question.
+ * are four-ball, 90, and total of two, 100), so the default is a club convention:
+ * 90, the four-ball match figure. Closed by the same 9 Dec ruling.
  */
 export const BEST_BALL_MATCH_CONVENTION = FOUR_BALL_MATCH_PLAY;
 
