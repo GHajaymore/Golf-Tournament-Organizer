@@ -152,6 +152,12 @@ describe("the player's Help: Start here, groups, search", () => {
     expect(searchHelp(PLAYER_HELP_TOPICS, "pull out").map((t) => t.id)).toContain("withdraw");
   });
 
+  it("a query's letter s is a letter, not a space (the whitespace regex lost its backslash once)", () => {
+    expect(searchHelp(PLAYER_HELP_TOPICS, "scorecard").map((t) => t.id)).toContain("card");
+    expect(searchHelp(PLAYER_HELP_TOPICS, "suspended").map((t) => t.id)).toContain("suspended");
+    expect(searchHelp(PLAYER_HELP_TOPICS, "  keep   my\tcard ").map((t) => t.id)).toContain("card");
+  });
+
   it("CONTROL: nonsense, one letter and an empty box find nothing", () => {
     expect(searchHelp(PLAYER_HELP_TOPICS, "zzqx-nothing")).toEqual([]);
     expect(searchHelp(PLAYER_HELP_TOPICS, "a")).toEqual([]);
