@@ -1,7 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DEFAULT_PACE_MINUTES, hoursAndMinutes, OUT_OF_POSITION, paceOfPlay, type PaceRow } from "@/lib/domain/pace";
+import {
+  clubMinuteAsWallClock,
+  DEFAULT_PACE_MINUTES,
+  hoursAndMinutes,
+  OUT_OF_POSITION,
+  paceOfPlay,
+  playedOnClubToday,
+  type PaceRow,
+} from "@/lib/domain/pace";
+import { clubWallClock } from "@/lib/domain/club-clock";
 import type { PaceRound } from "@/lib/services/pace";
 import { Icon } from "./Icon";
 import { formatClock } from "@/lib/domain/locale";
@@ -9,18 +18,26 @@ import { formatClock } from "@/lib/domain/locale";
 /**
  * PACE OF PLAY on the committee's dashboard, for a round being played today.
  *
- * Everything is worked out HERE, against the device's clock, because the
- * committee is at the course and their clock is the course's — see
- * `domain/pace.ts`. Rendered only after mount for the same reason: the server
- * does not know what time it is where the golf is.
+ * Everything is worked out HERE, against the CLUB's wall clock
+ * (`round.zone`, from `Organization.timeZone`) and never the device's: the
+ * person reading may be anywhere, and "8:10 AM" is 8:10 at the club — see
+ * `domain/pace.ts`. Rendered only after mount: the server's instant is not
+ * the browser's, and a relative time drawn on the server would not match
+ * (`docs/claude/hydration-418.md`).
  *
  * The figures move every half minute on their own; the cards behind them are
  * re-read every two minutes. It never interrupts anybody — this is a panel a
  * committee member glances at, not an alarm.
  */
-const localDay = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const clock = (d: Date | null) => (d ? formatClock(d, undefined, { hour: "numeric", minute: "2-digit" }) : "");
+const clock = (minute: number | null) =>
+  minute === null ? "" : formatClock(clubMinuteAsWallClock(minute), undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+
+/** True when the viewer's own wall clock reads something other than the club's, so the "Due in" column says whose time it is. */
+function deviceDiffersFromClub(zone: string, now: Date): boolean {
+  if (!zone) return false;
+  const club = clubWallClock(zone, now);
+  return club.minutes !== now.getHours() * 60 + now.getMinutes() || club.day !== clubWallClock("", now).day;
+}
 
 function statusText(r: PaceRow): string {
   switch (r.state) {
@@ -56,13 +73,14 @@ export function PaceOfPlay({ rounds }: { rounds: PaceRound[] }) {
   }, [router]);
 
   if (!now) return null;
-  const today = rounds.filter((r) => r.playedOn === localDay(now));
+  const today = rounds.filter((r) => playedOnClubToday(r.playedOn, r.zone, now));
   if (today.length === 0) return null;
 
   return (
     <>
       {today.map((round) => {
         const rows = paceOfPlay({ ...round, now });
+        const clubTime = deviceDiffersFromClub(round.zone, now);
         const late = rows.filter((r) => r.state === "out-of-position");
         const overdue = rows.filter((r) => r.state === "overdue");
         const allowed = round.paceMinutes || DEFAULT_PACE_MINUTES;
@@ -98,7 +116,7 @@ export function PaceOfPlay({ rounds }: { rounds: PaceRound[] }) {
                     <th scope="col">Group</th>
                     <th scope="col">Off</th>
                     <th scope="col">Thru</th>
-                    <th scope="col">Due in</th>
+                    <th scope="col">Due in{clubTime ? " (club time)" : ""}</th>
                     <th scope="col">Pace</th>
                   </tr>
                 </thead>
@@ -108,7 +126,7 @@ export function PaceOfPlay({ rounds }: { rounds: PaceRound[] }) {
                       <th scope="row" style={{ fontWeight: 600 }}>{r.name}</th>
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{r.time}</td>
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{r.thru || "–"}</td>
-                      <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{clock(r.dueIn)}</td>
+                      <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{clock(r.dueMinute)}</td>
                       <td
                         style={{
                           fontWeight: r.state === "out-of-position" ? 700 : undefined,

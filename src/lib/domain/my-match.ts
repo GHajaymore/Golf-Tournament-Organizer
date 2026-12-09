@@ -1,5 +1,7 @@
 import { resolveMatch } from "./match";
-import type { HoleResult } from "./types";
+import { countbackDetail } from "./match-tiebreak";
+import { decidedOutcome, strokeIndexOfMatch, type MatchTiebreak } from "./standings";
+import type { HoleResult, Match } from "./types";
 
 /**
  * A match, from the point of view of one of the two people in it.
@@ -59,6 +61,15 @@ export interface MatchSides {
    * — it fills in hole by hole": no hole is coming.
    */
   roundClosed?: boolean;
+  /**
+   * The round's all-square rule and the card it is decided on (QS5). Without
+   * it a level match is "Halved"; with it the match is read by
+   * `decidedOutcome`, the one reader the table and the head-to-head use, so a
+   * match the countback gave to somebody never reads "Halved" to its players.
+   */
+  tiebreak?: MatchTiebreak;
+  /** The match row's own id, stage, group and round, for a card chosen per match. */
+  matchRef?: Pick<Match, "id" | "stageId" | "groupId" | "round">;
 }
 
 /**
@@ -108,6 +119,25 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
   const myLead = iAmA ? r.lead : -r.lead;
 
   if (r.complete) {
+    if (r.winner === "H" && m.tiebreak) {
+      const asMatch: Match = {
+        id: "-", stageId: "-", groupId: "-", round: 0,
+        ...m.matchRef,
+        playerAId: m.playerAId, playerBId: m.playerBId, holes: m.holes, forfeitedBy: "",
+      };
+      const outcome = decidedOutcome(asMatch, m.tiebreak);
+      if (outcome === "A" || outcome === "B") {
+        const iWon = (outcome === "A") === iAmA;
+        const detail = countbackDetail(m.holes, strokeIndexOfMatch(m.tiebreak.strokeIndex, asMatch), m.tiebreak.sequence);
+        return {
+          opponent,
+          state: iWon ? `Won on the countback${detail ? ` (${detail})` : ""}` : "Lost on the countback",
+          ahead: iWon,
+          complete: true,
+          notStarted: false,
+        };
+      }
+    }
     if (r.winner === "H") {
       return { opponent, state: "Halved", ahead: null, complete: true, notStarted: false };
     }
