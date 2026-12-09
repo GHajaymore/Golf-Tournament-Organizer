@@ -250,7 +250,7 @@ describe("a countback (Committee Procedures, Section 5A)", () => {
           fc.property(card(holes), card(holes), (a, b) => {
             const A = { playerId: "a", total: 0, holes: a };
             const B = { playerId: "b", total: 0, holes: b };
-            const d = countbackBetween(A, B, holes, rounds, points);
+            const d = countbackBetween(A, B, holes, rounds, points ? "points, cards open" : "strokes");
             // The comparison a one-round table ranks by is this decision.
             if (rounds === "one round") expect(countbackCompare(A, B, holes, points)).toBe(d.order);
             const w = tieWorking([{ name: "Bea Invented", decision: d }], "E", 3, { points })!;
@@ -284,14 +284,14 @@ describe("a countback (Committee Procedures, Section 5A)", () => {
   });
 
   it("a card not finished is said to be the reason, and the round the countback read is named", () => {
-    const d = countbackBetween({ playerId: "a", total: 0, holes: [4, 4, null] }, { playerId: "b", total: 0, holes: [4, 4, 4] }, 18, "one round");
+    const d = countbackBetween({ playerId: "a", total: 0, holes: [4, 4, null] }, { playerId: "b", total: 0, holes: [4, 4, 4] }, 18, "one round", "strokes");
     expect(d.incomplete).toBe(true);
     expect(tieWorking([{ name: "Bea Invented", decision: d }], "-2", 2, { points: false })!.says).toBe(
       "Shares 2nd with Bea Invented for now: level on -2, and a countback is read off finished cards.",
     );
     const four = new Array(18).fill(4);
     // Level on the round (a 5 at the 1st, a 3 at the 18th: 72), so the last nine decides it.
-    const won = countbackBetween({ playerId: "a", total: 0, holes: [5, ...four.slice(1, 17), 3] }, { playerId: "b", total: 0, holes: [...four.slice(0, 17), 4] }, 18, "several rounds");
+    const won = countbackBetween({ playerId: "a", total: 0, holes: [5, ...four.slice(1, 17), 3] }, { playerId: "b", total: 0, holes: [...four.slice(0, 17), 4] }, 18, "several rounds", "strokes");
     expect(tieWorking([{ name: "Bea Invented", decision: won, round: "Round 2" }], "+1", 4, { points: false })!.says).toBe(
       "Level with Bea Invented on +1; ahead on the countback over the last 9 holes of Round 2: 35 to 36.",
     );

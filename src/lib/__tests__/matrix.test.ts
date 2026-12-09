@@ -74,7 +74,7 @@ import { closedRoundsNotReturned } from "@/lib/domain/rounds-returned";
 import { holesToComplete } from "@/lib/domain/completed-round";
 import { resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
-import { countbackBetween, countbackCardOn, countbackCompare } from "@/lib/domain/stroke-countback";
+import { countbackBetween, countbackCardOn, countbackCompare, countbackOnBoard, type RankingBasis as RankingBasisForTest } from "@/lib/domain/stroke-countback";
 import {
   handicapToFreeze,
   isReturnedCard,
@@ -3282,7 +3282,7 @@ describe("what a team board and the rules sheet say about handicap, on every tea
   const stated = (format: string, type: string) =>
     tournamentTerms({
       format, type, holes: 18, scoringBasis: "net", handicapAllowance: 0, countBest: 0,
-      tiebreakers: [], cutAfter: null, carryForwardEnabled: false, carryForwardPct: 0, netCountback: "fractions",
+      tiebreakers: [], cutAfter: null, carryForwardEnabled: false, carryForwardPct: 0, netCountback: "fractions", countbackRounds: "one round",
     }).find((t) => t.label === "Handicap allowance")?.value;
   it("Appendix C: a four-ball stroke round states 85%", () => {
     expect(stated("Four-Ball", "Stroke Play Round")).toContain("85%");
@@ -3340,7 +3340,7 @@ describe("what a team board and the rules sheet say about handicap, on every tea
             tiebreakers: [],
             cutAfter: null,
             carryForwardEnabled: false,
-            carryForwardPct: 0, netCountback: "fractions",
+            carryForwardPct: 0, netCountback: "fractions", countbackRounds: "one round",
           }).find((t) => t.label === "Handicap allowance")?.value;
           expect(words, "the rules sheet states no allowance").toBeTruthy();
           if (!format.weightsBySideSize) expect(words).toContain(`${recommendedAllowance(format.name, type)}%`);
@@ -4366,13 +4366,13 @@ describe("a net tie counted back by fractions of the handicap, at every field si
         const card = (p: (typeof field)[number], how: "fractions" | "hole-by-hole") =>
           countbackCardOn(p.id, { gross: p.gross, net: p.net, points: [] }, "net", how);
         for (const a of field) {
-          expect(countbackBetween(card(a, "fractions"), card(a, "fractions"), H, "one round").order).toBe(0);
+          expect(countbackBetween(card(a, "fractions"), card(a, "fractions"), H, "one round", "strokes").order).toBe(0);
           for (const b of field) {
-            const ab = Math.sign(countbackBetween(card(a, "fractions"), card(b, "fractions"), H, "one round").order);
-            const ba = Math.sign(countbackBetween(card(b, "fractions"), card(a, "fractions"), H, "one round").order);
+            const ab = Math.sign(countbackBetween(card(a, "fractions"), card(b, "fractions"), H, "one round", "strokes").order);
+            const ba = Math.sign(countbackBetween(card(b, "fractions"), card(a, "fractions"), H, "one round", "strokes").order);
             expect(ab, `${a.id} (${a.playing}) v ${b.id} (${b.playing}) over ${H}`).toBe(byTable(a, b));
             expect(ab + ba, "antisymmetric").toBe(0);
-            if (Math.sign(countbackBetween(card(a, "hole-by-hole"), card(b, "hole-by-hole"), H, "one round").order) !== ab) disagreements += 1;
+            if (Math.sign(countbackBetween(card(a, "hole-by-hole"), card(b, "hole-by-hole"), H, "one round", "strokes").order) !== ab) disagreements += 1;
           }
         }
       });
@@ -5058,10 +5058,14 @@ describe("matrix: skins with a pick-up", () => {
  * different players, so a ladder that skipped the round would be caught.
  *
  * AND A ONE-ROUND COMPARISON HAS NO ROUND STEP (9 Dec 2026, the QA gate on #1653): the round's score is the
- * competition's, already level, so the table starts at the last 9 (6 on nine holes). On Stableford a quarter of
- * the field PICKED UP at the 1st (a blank card hole). Rule 21.1b: no score is zero points, so the several-round
- * step adds the blank as 0; the steps inside the round never reach the 1st, so the pick-up blocks nothing in
- * either kind of comparison. CONTROL: the Stableford field holds pick-up pairs the last nine separates.
+ * competition's, already level, so the table starts at the last 9 (6 on nine holes).
+ *
+ * AND A BLANK IS READ AS THE BOARD SAYS (9 Dec 2026, the second reads of #1653, `CountbackOn`). On Stableford a
+ * quarter of the field PICKED UP at the 1st and another quarter at the next-to-last hole (the 17th, the 8th of a
+ * nine): blank card holes. With the cards RETURNED a blank is zero points (Rule 21.1b) on every step, the round and
+ * the steps inside it. With the cards OPEN the same blank may be a hole not yet played, so any step holding one
+ * cannot be read and the pair is shared for now. Both readings are swept; CONTROLS: the readings give different
+ * answers on some pairs, and the returned reading decides some late pick-ups inside the round (the Golf Pro's case 2).
  */
 describe("a multi-round tie counted back on the last round first, every basis and hole count", () => {
   const STEPS: Record<9 | 18, Array<[number, number]>> = {
@@ -5070,10 +5074,14 @@ describe("a multi-round tie counted back on the last round first, every basis an
   };
   let roundAgainstNine = 0;
   let pickUpsTheNineSeparates = 0;
+  let readingsDiffer = 0;
+  let latePickUpsDecidedInside = 0;
   for (const H of [18, 9] as const) {
     for (const basis of ["gross", "net", "stableford"] as const) {
       for (const rounds of ["several rounds", "one round"] as const) {
-        it(`${basis} over ${H} holes, ${rounds}`, () => {
+        const readings = basis === "stableford" ? (["points, cards open", "points, cards returned"] as const) : (["strokes"] as const);
+        for (const on of readings) {
+        it(`${basis} over ${H} holes, ${rounds}, ${on}`, () => {
           const sum = (xs: (number | null)[]) => xs.reduce<number>((s, x) => s + (x ?? 0), 0);
           const field = Array.from({ length: 8 }, (_, i) => {
             const playing = (i * 3) % H;
@@ -5081,21 +5089,25 @@ describe("a multi-round tie counted back on the last round first, every basis an
             // Stroke index = hole number: one stroke on each of the first `playing` holes.
             const net = gross.map((g, j) => g - (j < playing ? 1 : 0));
             const pickedUp = basis === "stableford" && i % 4 === 3;
-            const points: (number | null)[] = net.map((n, j) => (pickedUp && j === 0 ? null : Math.max(0, 2 + 4 - n)));
-            return { id: `zz-r12-${i}`, playing, gross, net, points, pickedUp };
+            const pickedUpLate = basis === "stableford" && i % 4 === 1;
+            const points: (number | null)[] = net.map((n, j) =>
+              (pickedUp && j === 0) || (pickedUpLate && j === H - 2) ? null : Math.max(0, 2 + 4 - n),
+            );
+            return { id: `zz-r12-${i}`, playing, gross, net, points, pickedUp, pickedUpLate };
           });
           /**
-           * The guidance's figure for a step, worked from the card: lower strokes or more points. The round step
-           * (k = H) adds a Stableford blank as the zero it scored; a step inside the round with a blank in it cannot
-           * be read (null).
+           * The guidance's figure for a step, worked from the card: lower strokes or more points. Returned, a
+           * Stableford blank adds as the zero it scored on every step; open, a step with a blank in it cannot be
+           * read (null).
            */
-          const figure = (p: (typeof field)[number], k: number, f: number): number | null => {
+          const figureOn = (reading: "open" | "returned") => (p: (typeof field)[number], k: number, f: number): number | null => {
             if (basis !== "stableford") return sum(p.gross.slice(H - k)) - (basis === "net" ? p.playing * f : 0);
             const tail = p.points.slice(H - k);
-            return k < H && tail.includes(null) ? null : sum(tail);
+            return reading === "open" && tail.includes(null) ? null : sum(tail);
           };
           const table = rounds === "several rounds" ? STEPS[H] : STEPS[H].slice(1);
-          const byTable = (a: (typeof field)[number], b: (typeof field)[number]) => {
+          const byTableOn = (reading: "open" | "returned") => (a: (typeof field)[number], b: (typeof field)[number]) => {
+            const figure = figureOn(reading);
             for (const [k, f] of table) {
               const fa = figure(a, k, f);
               const fb = figure(b, k, f);
@@ -5105,28 +5117,36 @@ describe("a multi-round tie counted back on the last round first, every basis an
             }
             return 0;
           };
+          const byTable = byTableOn(on === "points, cards open" ? "open" : "returned");
           const card = (p: (typeof field)[number]) => countbackCardOn(p.id, { gross: p.gross, net: p.net, points: p.points }, basis, "fractions");
           // The controls are counted off the cards alone, before anything is asserted, so a failing cell cannot hide them.
+          const whole = figureOn("returned");
           const [k2, f2] = STEPS[H][1];
           for (const a of field) {
             for (const b of field) {
-              const round = Math.sign(figure(a, H, 1)! - figure(b, H, 1)!);
-              const next = Math.sign(figure(a, k2, f2)! - figure(b, k2, f2)!);
+              const round = Math.sign(whole(a, H, 1)! - whole(b, H, 1)!);
+              const next = Math.sign(whole(a, k2, f2)! - whole(b, k2, f2)!);
               if (round !== 0 && next !== 0 && round !== next) roundAgainstNine += 1;
               if (a.pickedUp && next !== 0) pickUpsTheNineSeparates += 1;
+              if (basis === "stableford" && byTableOn("open")(a, b) !== byTableOn("returned")(a, b)) readingsDiffer += 1;
+              if (a.pickedUpLate && round === 0 && byTableOn("returned")(a, b) !== 0) latePickUpsDecidedInside += 1;
             }
           }
           for (const a of field) {
-            expect(countbackBetween(card(a), card(a), H, rounds, basis === "stableford").order).toBe(0);
+            expect(countbackBetween(card(a), card(a), H, rounds, on).order).toBe(0);
             for (const b of field) {
-              const ab = Math.sign(countbackBetween(card(a), card(b), H, rounds, basis === "stableford").order);
-              const ba = Math.sign(countbackBetween(card(b), card(a), H, rounds, basis === "stableford").order);
-              expect(ab, `${a.id} v ${b.id}, ${basis} over ${H}, ${rounds}`).toBe(byTable(a, b));
+              const ab = Math.sign(countbackBetween(card(a), card(b), H, rounds, on).order);
+              const ba = Math.sign(countbackBetween(card(b), card(a), H, rounds, on).order);
+              expect(ab, `${a.id} v ${b.id}, ${basis} over ${H}, ${rounds}, ${on}`).toBe(byTable(a, b));
               expect(ab + ba, "antisymmetric").toBe(0);
-              if (rounds === "one round") expect(Math.sign(countbackCompare(card(a), card(b), H, basis === "stableford"))).toBe(ab);
+              // countbackCompare is the one-round comparison with the cards open, as its callers always read them.
+              if (rounds === "one round" && on !== "points, cards returned") {
+                expect(Math.sign(countbackCompare(card(a), card(b), H, basis === "stableford"))).toBe(ab);
+              }
             }
           }
         });
+        }
       }
     }
   }
@@ -5137,5 +5157,56 @@ describe("a multi-round tie counted back on the last round first, every basis an
 
   it("CONTROL: the Stableford field holds picked-up cards the steps inside the round separate", () => {
     expect(pickUpsTheNineSeparates).toBeGreaterThan(0);
+  });
+
+  it("CONTROL: the open and returned readings of a blank give different answers on some pairs", () => {
+    expect(readingsDiffer).toBeGreaterThan(0);
+  });
+
+  it("CONTROL: a late pick-up level on the round is decided inside it once the cards are returned", () => {
+    expect(latePickUpsDecidedInside).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * THE BOARD'S READING OF A BLANK (9 Dec 2026, the second reads of #1653): `countbackOnBoard`, the one answer
+ * `services/tournament.ts` asks for every countback on a board. Worked from the Rules, not from the function:
+ *   strokes (gross, net)     a blank is never a score (Rule 3.3c), whatever the round's state;
+ *   standard Stableford      a blank is 0 points (Rule 21.1b) once the cards are in, and not before, because an open
+ *                            round's blank may be a hole not yet played;
+ *   Modified Stableford      its table has no floor, so a blank is never read as 0 (that would equal a par).
+ * Every combination of the three facts is listed by hand.
+ */
+describe("the board's reading of a blank: zero points only on a returned standard Stableford card", () => {
+  const CASES: Array<[RankingBasisForTest, boolean, boolean, string]> = [
+    ["gross", false, false, "strokes"],
+    ["gross", false, true, "strokes"],
+    ["gross", true, true, "strokes"],
+    ["net", false, false, "strokes"],
+    ["net", false, true, "strokes"],
+    ["net", true, true, "strokes"],
+    ["stableford", false, false, "points, cards open"],
+    ["stableford", false, true, "points, cards returned"],
+    ["stableford", true, false, "points, cards open"],
+    ["stableford", true, true, "points, cards open"],
+  ];
+  for (const [basis, modified, cardsReturned, want] of CASES) {
+    it(`${basis}${modified ? " (modified)" : ""}, cards ${cardsReturned ? "returned" : "open"}: ${want}`, () => {
+      expect(countbackOnBoard({ basis, modified, cardsReturned })).toBe(want);
+    });
+  }
+
+  it("a live two-round Stableford tie (one player through 9) is shared; the same cards returned are decided", () => {
+    // Round 2 only (round 1 levels the totals). Pat: 2 points a hole through the 9th, holes 10-18 not played = 18.
+    // Quinn: finished, 2 a hole = 36. Open: Pat's round cannot be read, so nothing decides. Had the cards been
+    // returned with those blanks, Pat's round is 18 points to 36 and Quinn is ahead on it.
+    const pat = Array.from({ length: 18 }, (_, i) => (i < 9 ? 2 : null));
+    const quinn = Array.from({ length: 18 }, () => 2);
+    const c = (id: string, pts: (number | null)[]) => countbackCardOn(id, { gross: [], net: [], points: pts }, "stableford", "fractions");
+    const open = countbackBetween(c("zz-pat", pat), c("zz-quinn", quinn), 18, "several rounds", countbackOnBoard({ basis: "stableford", modified: false, cardsReturned: false }));
+    expect(open).toEqual({ order: 0, decidedBy: null, levelOn: [], incomplete: true });
+    const returned = countbackBetween(c("zz-pat", pat), c("zz-quinn", quinn), 18, "several rounds", countbackOnBoard({ basis: "stableford", modified: false, cardsReturned: true }));
+    expect(returned.decidedBy).toEqual({ holes: 18, a: 18, b: 36 });
+    expect(returned.order).toBeGreaterThan(0);
   });
 });

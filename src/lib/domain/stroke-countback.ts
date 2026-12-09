@@ -50,9 +50,9 @@ export interface CountbackCard {
   /**
    * Per-hole scores on the SAME basis as `total`, in hole order — EXCEPT where
    * `fractionOf` is set, when they are GROSS. A hole not returned is null,
-   * which the steps inside the round treat as unplayable rather than guessing
-   * (the round step of a several-round countback reads a POINTS blank as the
-   * zero it scored: `roundTotal`).
+   * which every step treats as unplayable rather than guessing, unless the
+   * caller says the points cards are in, when it is the zero it scored
+   * (`CountbackOn`).
    */
   holes: (number | null)[];
   /**
@@ -172,36 +172,62 @@ export function countbackSegments(holeCount: number): number[] {
  */
 export type CountbackRounds = "one round" | "several rounds";
 
-/**
- * THE LAST ROUND'S SCORE, for the first step of a several-round countback; null when it cannot be read.
- *
- * On POINTS a hole with no score is a hole of ZERO points (Rule 21.1b: no score returned scores nothing; a
- * Stableford pick-up is stored as a blank). The board adds the round into the total the two are level on the same
- * way, so the round step reads it as 0 rather than refusing a finished card. On STROKES a blank leaves the round
- * without a score (Rule 3.3c: every hole is holed out), so the round cannot be compared. A card shorter than the
- * round — and the empty card `aggregateStroke` keeps for two cards in one round — cannot be read on either basis.
- */
-function roundTotal(holes: (number | null)[], holeCount: number, points: boolean): number | null {
-  if (holes.length < holeCount) return null;
-  let sum = 0;
-  for (let i = holes.length - holeCount; i < holes.length; i += 1) {
-    const v = holes[i];
-    if (v == null || !Number.isFinite(v)) {
-      if (points) continue;
-      return null;
-    }
-    sum += v;
-  }
-  return sum;
+/** The board's answer to `CountbackRounds`: the stroke rounds it sums. One place, so a rules sheet cannot say otherwise. */
+export function countbackRoundsOver(strokeRoundsSummed: number): CountbackRounds {
+  return strokeRoundsSummed > 1 ? "several rounds" : "one round";
 }
 
-/** Sum of the last `n` holes, or null when any of them was not returned. */
-function tailTotal(holes: (number | null)[], n: number): number | null {
+/**
+ * WHAT THE NUMBERS ON THE CARD ARE, AND WHAT A HOLE WITH NO SCORE ON IT MEANS (9 Dec 2026, the second reads of #1653).
+ *
+ *   "strokes"                fewer wins. A blank is a hole not holed out: no round score (Rule 3.3c), no step over it.
+ *   "points, cards open"     most wins. A blank may be a hole NOT YET PLAYED (`stroke-agg.ts` stores a pick-up and an
+ *                            unplayed hole as the same null), so a step that holds one cannot be read and the place is
+ *                            shared for now, as on strokes.
+ *   "points, cards returned" most wins. The cards are in (the round is closed or the event completed), so a blank is a
+ *                            hole of ZERO points (Rule 21.1b(1): no hole out, no points; 21.1b(2): the card shows "no
+ *                            score") on EVERY step: the round, its last 9, 6, 3 and the last hole.
+ *
+ * REQUIRED, never inferred from the direction or from the blanks, because the blanks cannot tell a pick-up from a hole
+ * nobody has played. Inferred, the round step counted a live player's unplayed holes as zeros: through 9 on 18 points
+ * he was placed behind a finished 36 "on countback, last round 18 to 36" (QA's re-gate, 9 Dec). And the steps inside
+ * the round still refused a finished pick-up, so a two-round tie settled 18 to 17 on the back nine was shared (the
+ * Golf Pro's case 2). The board says which (`countbackOnBoard`); every one-round caller of `countbackCompare` keeps
+ * the open reading it always had.
+ */
+export type CountbackOn = "strokes" | "points, cards open" | "points, cards returned";
+
+/**
+ * THE BOARD'S READING OF ITS CARDS (`CountbackOn`), decided once so the leaderboard, its sentence and the report
+ * cannot read a blank two ways.
+ *
+ * A blank is zero points only on STANDARD Stableford, and only once the cards are in: the last stroke round closed,
+ * or the event completed. Modified Stableford keeps the open reading after the cards are in: its table has no floor,
+ * so a blank read as 0 would equal a par (a blank Modified hole is to be scored at the table's worst, after launch).
+ */
+export function countbackOnBoard(opts: {
+  basis: RankingBasis;
+  modified: boolean;
+  cardsReturned: boolean;
+}): CountbackOn {
+  if (opts.basis !== "stableford") return "strokes";
+  return !opts.modified && opts.cardsReturned ? "points, cards returned" : "points, cards open";
+}
+
+/**
+ * Sum of the last `n` holes of the card, or null when it cannot be read: the card is shorter than `n` (and the empty
+ * card `aggregateStroke` keeps for two cards in one round), or a hole in it has no score and the reading does not
+ * make that hole zero (`CountbackOn`). The round step is this with `n` the round's holes.
+ */
+function tailTotal(holes: (number | null)[], n: number, on: CountbackOn): number | null {
   if (holes.length < n) return null;
   let sum = 0;
   for (let i = holes.length - n; i < holes.length; i += 1) {
     const v = holes[i];
-    if (v == null || !Number.isFinite(v)) return null;
+    if (v == null || !Number.isFinite(v)) {
+      if (on === "points, cards returned") continue;
+      return null;
+    }
     sum += v;
   }
   return sum;
@@ -232,10 +258,13 @@ export function countbackCompare(
    *
    * A parameter rather than negating at the call site, because the direction is
    * a fact about the basis being compared and belongs next to the comparison.
+   *
+   * Points are read with the cards OPEN (`CountbackOn`): a blank in a step
+   * leaves the tie shared, the meaning these callers have always had.
    */
   higherWins = false,
 ): number {
-  return countbackBetween(a, b, holeCount, "one round", higherWins).order;
+  return countbackBetween(a, b, holeCount, "one round", higherWins ? "points, cards open" : "strokes").order;
 }
 
 /**
@@ -270,8 +299,10 @@ export function countbackBetween(
   holeCount: number,
   /** One round, or the last of several: only the latter compares the round's score first (`CountbackRounds`). */
   rounds: CountbackRounds,
-  higherWins = false,
+  /** Strokes or points, and what a blank on a points card means (`CountbackOn`). REQUIRED. */
+  on: CountbackOn,
 ): CountbackDecision {
+  const higherWins = on !== "strokes";
   const levelOn: number[] = [];
   // Compared in whole numbers, scaled by the holes played, so a half-stroke
   // fraction is exact: (sum x holes - handicap x n) is the step's figure times
@@ -282,16 +313,17 @@ export function countbackBetween(
    * THE LAST ROUND'S SCORE FIRST (2026-12-08), in a competition of SEVERAL
    * rounds only (`CountbackRounds`, 9 Dec). The card handed in is the last
    * round's, and the Procedures' first step is the best score for it, with the
-   * WHOLE handicap off on a net basis (n = holes, so the fraction is one), and
-   * a Stableford blank counted as the zero points it scored (`roundTotal`). In a
+   * WHOLE handicap off on a net basis (n = holes, so the fraction is one). A
+   * blank is read as every step reads it (`CountbackOn`): zero points once the
+   * points cards are in, and otherwise a round that cannot be compared yet. In a
    * one-round comparison that score is the competition's own and already level,
    * so the step is not taken there at all. It is not listed in `levelOn`: that
    * names the steps inside the round. A round of no holes has nothing to
    * compare, as before.
    */
   if (rounds === "several rounds" && holeCount >= 1) {
-    const ra = roundTotal(a.holes, holeCount, higherWins);
-    const rb = roundTotal(b.holes, holeCount, higherWins);
+    const ra = tailTotal(a.holes, holeCount, on);
+    const rb = tailTotal(b.holes, holeCount, on);
     if (ra === null || rb === null) return { order: 0, decidedBy: null, levelOn, incomplete: true };
     const roundA = scaled(ra, a, holes);
     const roundB = scaled(rb, b, holes);
@@ -305,8 +337,8 @@ export function countbackBetween(
     }
   }
   for (const n of countbackSegments(holeCount)) {
-    const ta = tailTotal(a.holes, n);
-    const tb = tailTotal(b.holes, n);
+    const ta = tailTotal(a.holes, n, on);
+    const tb = tailTotal(b.holes, n, on);
     if (ta === null || tb === null) return { order: 0, decidedBy: null, levelOn, incomplete: true };
     const sa = scaled(ta, a, n);
     const sb = scaled(tb, b, n);
@@ -347,9 +379,9 @@ export function countbackStep(
   b: CountbackCard,
   holeCount: number,
   rounds: CountbackRounds,
-  higherWins = false,
+  on: CountbackOn,
 ): { holes: number; compare: number } | null {
-  const d = countbackBetween(a, b, holeCount, rounds, higherWins);
+  const d = countbackBetween(a, b, holeCount, rounds, on);
   return d.decidedBy ? { holes: d.decidedBy.holes, compare: d.order } : null;
 }
 

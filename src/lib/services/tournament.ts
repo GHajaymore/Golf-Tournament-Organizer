@@ -56,6 +56,8 @@ import {
   fromTheOtherSide,
   compareOnBasis,
   levelOnBasis,
+  countbackRoundsOver,
+  countbackOnBoard,
   type CountbackRounds,
   type RankingBasis,
 } from "../domain/stroke-countback";
@@ -2209,9 +2211,14 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   // what decided it are one call.
   // The last round's score is compared first only where the board sums more than one stroke round
   // (`CountbackRounds`): one round's score is the total the two are already level on.
-  const cbRounds: CountbackRounds = strokeRounds.length > 1 ? "several rounds" : "one round";
+  const cbRounds: CountbackRounds = countbackRoundsOver(strokeRounds.length);
+  // And a hole with no points on it is a pick-up worth 0 only once the cards are in: the last round closed or the
+  // event completed. While the round is open the same blank may be a hole not yet played (`CountbackOn`, 9 Dec).
+  const cardsReturned = lastStrokeRound?.closedAt != null || event.status === "completed";
+  const cbOn = (basis: RankingBasis) =>
+    countbackOnBoard({ basis, modified: strokeUnit === "modified Stableford points", cardsReturned });
   const cbDecide = (a: ReturnType<typeof cbCard>, b: ReturnType<typeof cbCard>, basis: RankingBasis) =>
-    countbackDecision(a, b, lastRoundHoles, cbRounds, basis === "stableford");
+    countbackDecision(a, b, lastRoundHoles, cbRounds, cbOn(basis));
   const cbCompare = (a: ReturnType<typeof cbCard>, b: ReturnType<typeof cbCard>, basis: RankingBasis) =>
     cbDecide(a, b, basis).order;
 
@@ -2618,7 +2625,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
     const a = strokeStandings.find((s) => s.player.id === aheadId);
     const b = strokeStandings.find((s) => s.player.id === behindId);
     if (!a || !b || !a.ranked || !b.ranked || !levelOnBasis(a, b, rankingBasis)) return null;
-    const step = countbackStep(cbCard(aheadId, rankingBasis), cbCard(behindId, rankingBasis), lastRoundHoles, cbRounds, rankingBasis === "stableford");
+    const step = countbackStep(cbCard(aheadId, rankingBasis), cbCard(behindId, rankingBasis), lastRoundHoles, cbRounds, cbOn(rankingBasis));
     return step && step.compare < 0 ? countbackStepWords(step.holes, lastRoundHoles) : null;
   };
 

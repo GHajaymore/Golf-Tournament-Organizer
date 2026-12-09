@@ -96,7 +96,7 @@ function countback(a: Player, b: Player, method: NetCountbackMethod, holes = 18)
     agg,
     cardA: cardOf(a),
     cardB: cardOf(b),
-    decision: countbackBetween(cardOf(a), cardOf(b), holes, "one round", true),
+    decision: countbackBetween(cardOf(a), cardOf(b), holes, "one round", "points, cards open"),
   };
 }
 
@@ -297,7 +297,7 @@ describe("matrix: Modified Stableford countback, net (strokes as applied)", () =
         countbackCardOn(scratch.id, agg.get(scratch.id)!.holesByStage.get(STAGE), "net", method),
         18,
         "one round",
-        false,
+        "strokes",
       );
     expect(by("hole-by-hole").decidedBy).toEqual({ holes: 9, a: 38, b: 36 });
     expect(by("fractions").decidedBy).toEqual({ holes: 9, a: 37.5, b: 36 });

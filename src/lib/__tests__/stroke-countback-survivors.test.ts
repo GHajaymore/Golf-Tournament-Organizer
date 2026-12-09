@@ -78,7 +78,7 @@ describe("a countback needs every hole it reads (J49)", () => {
     for (const bad of [null, Number.NaN, Number.POSITIVE_INFINITY]) {
       const holes: (number | null)[] = eighteen();
       holes[17] = bad;
-      const r = countbackBetween(card("zz-b", holes), whole, 18, "one round");
+      const r = countbackBetween(card("zz-b", holes), whole, 18, "one round", "strokes");
       expect(r, `a ${String(bad)} on the last hole`).toEqual({ order: 0, decidedBy: null, levelOn: [], incomplete: true });
     }
   });
@@ -87,20 +87,20 @@ describe("a countback needs every hole it reads (J49)", () => {
     // a nine-hole competition counts back the last six, then three, then the last hole
     const ahead = card("zz-a", [4, 4, 4, 4, 4, 4]);
     const behind = card("zz-b", [4, 4, 4, 4, 4, 5]);
-    const r = countbackBetween(ahead, behind, 9, "one round");
+    const r = countbackBetween(ahead, behind, 9, "one round", "strokes");
     expect(r.incomplete).toBe(false);
     expect(r.decidedBy).toEqual({ holes: 6, a: 24, b: 25 });
     expect(r.order).toBeLessThan(0);
   });
 
   it("does not read a card with fewer holes than the step needs", () => {
-    const r = countbackBetween(card("zz-a", [4, 4, 4, 4, 4]), card("zz-b", [4, 4, 4, 4, 5]), 9, "one round");
+    const r = countbackBetween(card("zz-a", [4, 4, 4, 4, 4]), card("zz-b", [4, 4, 4, 4, 5]), 9, "one round", "strokes");
     expect(r.incomplete).toBe(true);
     expect(r.order).toBe(0);
   });
 
   it("separates two cards on the last hole alone when that is all a short round has", () => {
-    const r = countbackBetween(card("zz-a", [4, 3]), card("zz-b", [3, 4]), 2, "one round");
+    const r = countbackBetween(card("zz-a", [4, 3]), card("zz-b", [3, 4]), 2, "one round", "strokes");
     expect(r.decidedBy).toEqual({ holes: 1, a: 3, b: 4 });
     expect(r.order).toBeLessThan(0);
   });

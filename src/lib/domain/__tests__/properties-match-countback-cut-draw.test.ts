@@ -163,9 +163,9 @@ describe("a countback (Committee Procedures 5A(6)): last 9, 6, 3, 1 — last 6, 
           const total = (c: number[]) => c.reduce((x, y) => x + y, 0);
           const A = { playerId: "a", total: total(a), holes: a };
           const B = { playerId: "b", total: total(b), holes: b };
-          const got = countbackBetween(A, B, n, rounds, higherWins).order;
+          const got = countbackBetween(A, B, n, rounds, higherWins ? "points, cards open" : "strokes").order;
           expect(Math.sign(got)).toBe(expected);
-          const back = countbackBetween(B, A, n, rounds, higherWins).order;
+          const back = countbackBetween(B, A, n, rounds, higherWins ? "points, cards open" : "strokes").order;
           expect(Math.sign(back)).toBe(-expected);
           // countbackCompare is the one-round comparison.
           if (rounds === "one round") expect(Math.sign(countbackCompare(A, B, n, higherWins))).toBe(expected);
