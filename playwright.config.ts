@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_OWNER_EMAIL } from "./e2e/owner-email.mjs";
 import { demoTestMark, E2E_DEMO_REPLAY_TOKEN } from "./e2e/demo-fixture.mjs";
+import { E2E_FORCE_ERROR_KEY } from "./e2e/force-error-fixture.mjs";
 import { slowRequestEnv } from "./scripts/ci/slow-request-env.mjs";
 import { navigationTimeoutMs } from "./e2e/stall-cdp-format";
 
@@ -318,6 +319,9 @@ export default defineConfig({
       DEMO_CLUB_MARK: demoTestMark(),
       // And the replay's door, opened to the spec with a test-only token.
       DEMO_REPLAY_TOKEN: E2E_DEMO_REPLAY_TOKEN,
+      // THE CUE FOR A SCREEN THAT THROWS, for this server only (src/lib/e2e-force-error.ts): with it a request
+      // carrying the same value in a header fails on purpose, so e2e/error-screen-way-back.spec.ts can see error.tsx.
+      E2E_FORCE_ERROR_KEY,
       // NO MAIL LEAVES FROM A TEST SERVER: an empty key beats any in .env, so the sender answers "not configured"
       // (the owner-console spec presses Send on the early list and expects exactly that).
       RESEND_API_KEY: "",

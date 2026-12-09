@@ -1,3 +1,4 @@
+import { throwWhenTheTestAsks } from "@/lib/e2e-force-error";
 import { Suspense } from "react";
 import { NOINDEX } from "@/lib/site";
 import { DeniedNotice } from "@/components/DeniedNotice";
@@ -59,6 +60,7 @@ import { isOrgKind, orgProfile } from "@/lib/domain/org-profile";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  await throwWhenTheTestAsks();
   const session = await requireSession();
   const initials = initialsOf(session.name);
   const event = await prisma.event.findUnique({

@@ -43,6 +43,7 @@ export const ALWAYS_ON = [
   "e2e/fonts.spec.ts",
   // Layout and legibility.
   "e2e/layout.spec.ts",
+  "e2e/error-screen-way-back.spec.ts",
   "e2e/legible.spec.ts",
   "e2e/nothing-is-covered.spec.ts",
   "e2e/touch.spec.ts",
@@ -559,6 +560,8 @@ export const FULL_ONLY = [
   "e2e/tournament-access.spec.ts",
   "e2e/tournaments-copied-switched-deleted.spec.ts",
   "e2e/typed-before-load.spec.ts",
+  // Pictures for the UI sign of PR 1652 (My events empty, the casual exit, the player header at 393 and 320, light and dark): saves PNGs, asserts the ground painted and no sideways scroll.
+  "e2e/ui-1652-screenshots.spec.ts",
   "e2e/week-sheet-after-the-cut.spec.ts",
   "e2e/weekly-sign-up.spec.ts",
   "e2e/weight.spec.ts",
