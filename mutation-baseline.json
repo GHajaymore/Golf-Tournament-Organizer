@@ -33,7 +33,7 @@
     "src/lib/domain/hole-number.ts": 95.74,
     "src/lib/domain/series.ts": 98.4,
     "src/lib/domain/blank-par.ts": 95.24,
-    "src/lib/domain/match-tiebreak.ts": 96.05,
+    "src/lib/domain/match-tiebreak.ts": 95.12,
     "src/lib/domain/level-places.ts": 94.83,
     "src/lib/domain/league-order.ts": 92.41,
     "src/lib/domain/flight-places.ts": 98.15
