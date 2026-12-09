@@ -262,13 +262,16 @@ describe("(g) ruled (Golf Pro ruling 2, 8 Dec): a group of five is refused at pu
   it("publishing a five-ball is refused, naming the group, the count and the way out", () => {
     const five = sheet([g("Group 3", "8:00 AM", ["a", "b", "c", "d", "e"])]);
     expect(validateTeeSheet(five, all)).toEqual([
-      "Group 3 has 5 players. A group goes out as two, three or four. Move one to another group.",
+      "Group 3 has 5 players. A group takes four at most. Move one to another group.",
     ]);
   });
   it("groups of two, three and four are accepted (control)", () => {
     const ok = sheet([g("Group 1", "8:00 AM", ["a", "b"]), g("Group 2", "8:10 AM", ["c", "d", "e"])]);
     expect(validateTeeSheet(ok, all)).toEqual([]);
     expect(validateTeeSheet(sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d"])]), all)).toEqual([]);
+  });
+  it("a group of one is accepted (Golf Pro ruling 2: leave as is)", () => {
+    expect(validateTeeSheet(sheet([g("Group 1", "8:00 AM", ["a"])]), all)).toEqual([]);
   });
   it("five ids of which one is not in the field: the existing refusal only, no double message", () => {
     const s = sheet([g("Group 1", "8:00 AM", ["a", "b", "c", "d", "zz"])]);

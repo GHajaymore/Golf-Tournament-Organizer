@@ -89,7 +89,7 @@ export function validateTeeSheet(sheet: TeeSheet, confirmedIds: Set<string>): st
     const inField = g.playerIds.filter((id) => confirmedIds.has(id)).length;
     if (inField > GROUP_MOST) {
       problems.push(
-        `${g.name || "A group"} has ${inField} players. A group goes out as two, three or four. Move ${inField - GROUP_MOST === 1 ? "one" : `${inField - GROUP_MOST}`} to another group.`,
+        `${g.name || "A group"} has ${inField} players. A group takes four at most. Move ${inField - GROUP_MOST === 1 ? "one" : `${inField - GROUP_MOST}`} to another group.`,
       );
     }
     for (const id of g.playerIds) {
