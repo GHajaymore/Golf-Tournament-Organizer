@@ -246,6 +246,8 @@ export const AREAS = {
       "e2e/tee-times-on-a-completed-event.spec.ts",
       // Replace a player in a slot with a member or a guest: a no-show, a cancellation (B43).
       "e2e/tee-sheet-replace.spec.ts",
+      // A group of five is refused at Save and at Publish in one sentence; four, four and one publishes.
+      "e2e/tee-sheet-five-ball-refused.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
     ],

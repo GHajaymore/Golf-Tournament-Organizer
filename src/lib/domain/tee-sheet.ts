@@ -66,6 +66,32 @@ export function parseTeeSheet(json: string): TeeSheet | null {
 }
 
 /**
+ * THE MOST PLAYERS A GROUP TAKES: four. A group takes four at most; nobody puts
+ * a fifth player into a group on the morning, and a sheet with five in one is
+ * refused at save and publish (`groupSizeRefusal`, the one sentence). A single
+ * stays allowed (an odd field or a withdrawal leaves one; the committee appoints
+ * a marker, Rule 3.3b). A group drawn as a twosome still has room for two.
+ */
+export const GROUP_MOST = 4;
+
+/**
+ * THE ONE SIZE CHECK, for save and for publish: the first group holding more than
+ * four of `field`, in words with the way out, or null. Only players in `field` are
+ * counted (a withdrawn player still stored in a draft is not); a stranger is refused
+ * by `validateTeeSheet`, once, in its own words.
+ */
+export function groupSizeRefusal(sheet: TeeSheet, field: ReadonlySet<string>): string | null {
+  for (const g of sheet.groups) {
+    const inField = g.playerIds.filter((id) => field.has(id)).length;
+    if (inField > GROUP_MOST) {
+      const over = inField - GROUP_MOST;
+      return `${g.name || "A group"} has ${inField} players. A group takes four at most. Move ${over === 1 ? "one" : `${over}`} to another group.`;
+    }
+  }
+  return null;
+}
+
+/**
  * Whether a sheet can be published against a field.
  *
  * The checks are the ones that make a sheet wrong on the day: a player drawn
@@ -75,6 +101,9 @@ export function parseTeeSheet(json: string): TeeSheet | null {
 export function validateTeeSheet(sheet: TeeSheet, confirmedIds: Set<string>): string[] {
   const problems: string[] = [];
   const seen = new Map<string, string>();
+  // Counted on the field it is given, as `placeInGroup` and the moves count (`sheetFieldFor`).
+  const tooMany = groupSizeRefusal(sheet, confirmedIds);
+  if (tooMany) problems.push(tooMany);
   for (const g of sheet.groups) {
     if (g.playerIds.length === 0) problems.push(`${g.name || "A group"} has nobody in it.`);
     for (const id of g.playerIds) {
@@ -292,13 +321,6 @@ export function driftSentence(drift: TeeSheetDrift, cutOut: ReadonlySet<string> 
 
 /* ------------------------------------------------- day-of changes (PR B) */
 
-/**
- * THE MOST PLAYERS A GROUP TAKES: four. A group in stroke play goes out as a
- * two-, three- or four-ball (the draw's own sizes, 2 to 4); nobody puts a fifth
- * player into a group on the morning. A group drawn as a twosome still has room
- * for two.
- */
-export const GROUP_MOST = 4;
 
 /** A group a player could be put in, with how many of the field are in it now. */
 export interface GroupWithRoom {
