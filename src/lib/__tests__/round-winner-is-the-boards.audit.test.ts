@@ -643,6 +643,7 @@ beforeAll(async () => {
   ).id;
   for (const cell of CELLS) await build(cell);
   await buildScramble();
+  await buildSidesPoints();
 }, 120_000);
 
 afterAll(async () => {
@@ -840,6 +841,93 @@ describe("a round played by sides follows the same rulings against the team boar
     expect(outcome.kind).toBe("team");
     if (outcome.kind !== "team") return;
     expect(outcome.winners.map((w) => w.name)).toEqual([`${TAG} side A`]);
+  });
+});
+
+/**
+ * A CLOSED TEAM STABLEFORD ROUND, A BACK-NINE BLANK (#1653 merge-gate measurement: the sides).
+ * The round line reads cards as RETURNED once the stage is closed; the team board must name the same winner.
+ *
+ * The working, from the Rules of Golf (Rule 21.1b: a hole with no score is no points; Committee Procedures 5A(6):
+ * the countback on the last 9, 6, 3, 1). Par 4 everywhere, off scratch (a Scramble side of two scratch players),
+ * so a 3 is 3 points, a 4 is 2, a blank 0.
+ *   Side P  3 at the 1st, 3 at the 10th, NO SCORE at the 17th, 4s elsewhere:
+ *           3 + 3 + 0 + 15 x 2 = 36; last 9 = 3 + 6 x 2 + 0 + 2 = 17.
+ *   Side Q  all 4s: 36; last 9 = 18.
+ * Level on 36; cards returned (closed), so the 17th is 0 in the last nine too: Q 18 to 17, Q alone.
+ * Asserted here: the two readers agree (the same sides 1st), and Q alone is the paper answer.
+ */
+const SIDES_POINTS = { key: "sides-stableford-blank", eventId: "", stageId: "" };
+
+async function buildSidesPoints() {
+  const event = await makeEvent(SIDES_POINTS.key, {});
+  const stage = await prisma.stage.create({
+    data: {
+      eventId: event.id,
+      position: 0,
+      description: "Round 1",
+      type: "Stroke Play Round",
+      format: "Scramble",
+      scoringBasis: "stableford",
+      handicapAllowance: 100,
+      holes: 18,
+      closedAt: new Date(),
+    },
+  });
+  const sides: Array<{ side: string; members: string[]; strokes: Hole[] }> = [
+    { side: "Q", members: ["Cal", "Dot"], strokes: card(18) },
+    { side: "P", members: ["Ann", "Bea"], strokes: card(18, { 1: 3, 10: 3, 17: null }) },
+  ];
+  for (const [s, { side, members, strokes }] of sides.entries()) {
+    const team = await prisma.team.create({ data: { eventId: event.id, name: `${TAG} pts side ${side}`, seed: s + 1 } });
+    for (const [i, who] of members.entries()) {
+      const p = await prisma.player.create({
+        data: {
+          eventId: event.id,
+          name: `${TAG} ${who} pts`,
+          email: `${TAG}.${SIDES_POINTS.key}.${who}@example.invalid`.toLowerCase(),
+          seed: s * 2 + i + 1,
+          status: "confirmed",
+          handicap: 0,
+        },
+      });
+      await prisma.teamMember.create({ data: { teamId: team.id, playerId: p.id, position: i } });
+    }
+    await prisma.teamScorecard.create({
+      data: { eventId: event.id, stageId: stage.id, teamId: team.id, strokes: JSON.stringify(strokes) },
+    });
+  }
+  SIDES_POINTS.eventId = event.id;
+  SIDES_POINTS.stageId = stage.id;
+}
+
+describe("a closed team Stableford round with a back-nine blank: the team board and the round line agree", () => {
+  const pts = (h: Hole[]) => h.map((s) => (s == null ? 0 : Math.max(0, 6 - s)));
+  const p = card(18, { 1: 3, 10: 3, 17: null });
+  const q = card(18);
+
+  it("the paper: 36 each, last nines 17 and 18 (the blank 0)", () => {
+    expect([sum(pts(p)), sum(pts(q))]).toEqual([36, 36]);
+    expect([last(pts(p), 9), last(pts(q), 9)]).toEqual([17, 18]);
+  });
+
+  it("the team board and the round line name the same side(s) 1st", async () => {
+    const rows = await teamStandings(SIDES_POINTS.eventId, SIDES_POINTS.stageId, "Scramble", PARS, SI, "stableford");
+    const boardFirst1 = rows.filter((r) => r.place === 1).map((r) => r.name).sort();
+    const state = (await loadEventState(SIDES_POINTS.eventId))!;
+    const outcome = (await roundOutcomesFor(state))[0].outcome;
+    expect(outcome.kind).toBe("team");
+    if (outcome.kind !== "team") return;
+    const lineFirst = outcome.winners.map((w) => w.name).sort();
+    expect({ board: boardFirst1, line: lineFirst }).toEqual({ board: lineFirst, line: lineFirst });
+  });
+
+  it("and the round line names the paper's answer: Q alone, 18 to 17 on the last nine", async () => {
+    const state = (await loadEventState(SIDES_POINTS.eventId))!;
+    const outcome = (await roundOutcomesFor(state))[0].outcome;
+    expect(outcome.kind).toBe("team");
+    if (outcome.kind !== "team") return;
+    expect(outcome.winners.map((w) => w.name)).toEqual([`${TAG} pts side Q`]);
   });
 });
 
