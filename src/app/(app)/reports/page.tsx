@@ -1,6 +1,6 @@
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
 import { hasKnockoutStage } from "@/lib/stage-types";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { contestBoard } from "@/lib/services/contest-board";
 import { loadEventState, resultsSheetRows, withBoardRound } from "@/lib/services/tournament";
@@ -298,8 +298,8 @@ export default async function ReportsPage({
               String(t.playingHandicap),
               String(t.played),
               t.played > 0 ? String(t.gross) : "",
-              t.played > 0 ? String(stableford ? t.points : t.net) : "",
-              t.played > 0 ? toParText(t.toPar) : "",
+              t.played > 0 && (stableford ? t.pointsKnown : t.netKnown) !== false ? String(stableford ? t.points : t.net) : "",
+              t.played > 0 && t.parKnown !== false ? toParText(t.toPar) : "",
             ]))(teams.map((t) => t.place)),
         ],
       },

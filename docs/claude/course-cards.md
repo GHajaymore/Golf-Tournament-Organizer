@@ -87,6 +87,20 @@ through the app, by the owner:
 Tests: `catalogue-load.test.ts` (judgement), `catalogue-load.audit.test.ts` (real rows),
 `e2e/owner-catalogue-load.spec.ts` (the owner's press).
 
+## An empty box is not a par (C2, 5 Dec 2026)
+
+`saveClubCourse` used to fill a blank par with 4, a blank yardage with 400 and a blank index with 1..18, and
+`cardRefusal` passed the invention, so a course saved by its name alone scored against a par-72 nobody played.
+Now `clubCardToStore` (`domain/club-course-card.ts`) is the one place: no par and no index in any box means the
+course is saved with NO card (`pars: ""`, `strokeIndex: ""`, so `hasCard` is false and launch says "missing"); once
+one box is filled every hole needs a par ("Par is needed for hole 7."), and the index is all or nothing ("Stroke index is
+needed for hole 7."); a par-only card is stored but reads as no card (launch refuses it) until the index is added
+(gross-only scoring is follow-up F-1465-8, not built); "rescore" may not strip the card or index from a course rounds
+were scored on; yardage is never invented
+(blank stores 0, none at all stores `[]`). Rows saved before this may carry the fingerprint (18 x 4, index 1..18,
+18 x 400): `scripts/report-placeholder-club-courses.ts` counts them read-only; what to do with them is the
+owner's call. Test: `club-course-card.test.ts`, `club-course-name-only-has-no-card.audit.test.ts`.
+
 ## No stroke index, no strokes (B2, 5 Dec 2026)
 
 A directory card can arrive with pars and an all-zero stroke index (`cardProblems(..., allowMissingIndex)` keeps it on
@@ -96,7 +110,42 @@ purpose: the pars are worth having). It is a card for GROSS scoring and not for 
 - `roundCardStatus` is `missing` for a net, both or Stableford round on it (`CardSource.hasIndex`, `indexedVenues`), so launch
   stops; a gross round needs par only and stays ready. A net match with no index is refused in words by `match-from-cards.ts`.
 - `holeStrokesReceived` gives a stroke index of 0 (missing) no strokes (it used to read `0 <= PH % n` as true on every hole, so
-  a scratch player received 18) and refuses an index outside 1..holes (a non-integer or off the card) by throwing.
+  a scratch player received 18) and gives an index outside 1..holes (a non-integer or off the card) none either. It does
+  not throw: it is a reader of every screen (corrected 6 Dec 2026; this line said "by throwing", which the code does not).
 - Test: `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`.
 - Still open (not this change): the pages that print stroke dots (`entry/page.tsx`, `play/page.tsx`) and `?? 18` per-hole
-  defaults (Brief B1), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
+  defaults (Brief B1, below), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
+
+## A missing par or index fails closed (B1, 6 Dec 2026)
+
+The Golf Pro's ruling: "A missing par or index is not a number; the hole is not scored and the card says why. Never a
+default." Reached when a card is SHORTER than the strokes (a round's holes changed after cards came in, a card replaced
+by a shorter one) or a hole holds the stored 0.
+
+- `holeOnCard(card, i, holes)` (`domain/hole-on-card.ts`) is the one answer: `{ par, strokeIndex }`, each null when the
+  card holds nothing usable (par: a whole number above 0; index: a whole number in 1..9 or 1..18 by the round's length).
+  Par and index are answered separately because a gross round needs par alone. `strokesOnCardHole` is the strokes a hole
+  receives: the caller's allocation where the card has an index, 0 off scratch, and null (unknown) on a hole with no
+  index in a round that gives strokes.
+- Through them: `cardPoints` (no par, or no index when strokes are given: no points, never points at 0 strokes),
+  `pickedUpHoles` (no pick-up without par and index), `cardFigures` (`parKnown`; `netKnown`, false part-way round when a
+  played hole's strokes are unknown; a FINISHED round's net is gross less the whole playing handicap, because the strokes
+  dealt add up to it wherever they fall), `cardWorking` (the hole's "why" says no par / no index, "no strokes are given
+  here" only beside an empty box, never "stroke index 18"; "No net yet" in place of a net that cannot be worked) and
+  `adjustedGrossScore` (any uncarded hole and the round is skipped from the club handicap record as `no-card`).
+- The player's card dots (`me/card/page.tsx`) still read `?? 18`, ON PURPOSE: they move together with the board's
+  readers (`stroke.ts`, `stroke-agg.ts`), so the card and the board never show two nets for one round.
+- `no-par-or-index-is-made-up.test.ts` refuses `pars[i] ?? 0`, `?? 4` and `strokeIndex[i] ?? 18` in `src`, with an OWED
+  ledger naming each file's holder, under a ceiling frozen on 6 Dec 2026 (a count may only come down).
+  `a-missing-par-or-index-fails-closed.test.ts` is the matrix-style cell, worked by dealing strokes by hand.
+- The card's Net (`PlayerCard`) and the full card's Net total (`ScorecardTable`) read `netKnown` and show "–" part-way
+  round when a played hole cannot be priced (`no-net-is-shown-before-it-can-be-worked.test.tsx`).
+- Teams and reports (P44-B1b, 7 Dec 2026): `team.ts`, `report-graphics.ts` and `report-highlights.ts` read `holeOnCard`.
+  A side's card (`TeamCard`) carries `parKnown`, `netKnown` and `pointsKnown`; a hole past the card (a round of eighteen
+  on a nine-entry card) is the card's gap, never a par of 0; a single ball's finished round is net = gross less the
+  playing handicap; a four-ball hole whose strokes cannot be placed is not scored on a net round; a team match hole with
+  no index is undecided where the balls play off different figures; the report leaves out a hole strip or a side's card
+  that has a hole with no par, and an ace on such a hole says no par. The sinks that print `TeamCard` (`services/teams.ts`,
+  `entry/page.tsx`, held by #1515, #1507, #1493, #1506) do not yet read the three flags: owed with them.
+- Owed: the readers in OWED; the to-par on the cards and `ranked-score.ts` reading `parKnown`; the board pricing an
+  index-less hole fail-closed (P44-B1c, due 13 Dec 2026, in #1407 and #1381/#1392).

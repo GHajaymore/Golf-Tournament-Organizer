@@ -89,17 +89,17 @@ describe("the public action refuses to complete a casual round, and stores nothi
     const id = await eventOf("casual", "match", "live");
     const before = await read(id);
     expect(before.status).toBe("live");
-    const res = await setEventStatus("completed");
+    const res = await setEventStatus(session.eventId, "completed");
     expect(res).toEqual({ ok: false, error: CASUAL_IS_NEVER_COMPLETED });
     // Even with every confirmation a caller could send.
-    expect(await setEventStatus("completed", true, true)).toEqual({ ok: false, error: CASUAL_IS_NEVER_COMPLETED });
+    expect(await setEventStatus(session.eventId, "completed", true, true)).toEqual({ ok: false, error: CASUAL_IS_NEVER_COMPLETED });
     expect(await read(id)).toEqual(before);
   });
 
   it("CONTROL: the same press on a tournament of the same round is not refused for being casual", async () => {
     // A stroke-play tournament, launched: the refusal above is the family's, not the round's or the action's.
     await eventOf("tournament", "stroke", "live");
-    const res = await setEventStatus("completed");
+    const res = await setEventStatus(session.eventId, "completed");
     expect(res.error ?? "").not.toBe(CASUAL_IS_NEVER_COMPLETED);
   });
 });

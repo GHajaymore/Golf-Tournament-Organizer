@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, usePathname } from "next/navigation";
 import { boardRoundHref } from "@/lib/domain/board-views";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 /**
  * "Which round am I looking at?" — on whichever screen is asking.
@@ -53,6 +54,8 @@ export function RoundPicker({
   carry?: string;
 }) {
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   const pathname = usePathname();
 
   // One round is not a choice. Rendering a select with a single option is a
@@ -72,7 +75,7 @@ export function RoundPicker({
          judges the choice, instead of guessing how long the screen takes to load (G577-3). */
       data-view-picker="url"
       value={activeStageId}
-      onChange={(e) => router.push(boardRoundHref(pathname, e.target.value, carry))}
+      onChange={(e) => router.push(keep(boardRoundHref(pathname, e.target.value, carry)))}
     >
       {rounds.map((r) => (
         <option key={r.stageId} value={r.stageId}>

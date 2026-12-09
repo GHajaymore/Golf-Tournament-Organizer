@@ -185,12 +185,19 @@ const KNOWN_DEAD: string[] = [
   // holds every control to exactly one part and one screen; the pages ask the booleans that answer it (`prizeTableHalf`,
   // `fieldGamesHome`). It is the audit of the answer, not a caller of it, so it stays here.
   "lib/domain/money-parts.ts:moneyScreenOf",
+  // S2 (6 Dec 2026): read by scripts/count-blank-par-cards.ts, the read-only count of stored cards with a blank par; no screen asks it.
+  "lib/domain/blank-par.ts:storedParsAreBlank",
   "lib/domain/attest.ts:enterableBy",
   "lib/domain/bracket.ts:pickQualifiers",
   "lib/domain/bracket.ts:splitBrackets",
   "lib/domain/carry.ts:carriedInto",
   "lib/domain/club-season.ts:inPlayingWindow",
   "lib/domain/cut.ts:describeCut",
+  // Row 5a (9 Dec 2026): the one division figure (the Golf Pro's ruling 3), written before its readers. 5b wires it
+  // (the draw and the round-robin cut in regroup.ts), 5d the label on Flights; each removes its line.
+  "lib/domain/division-figure.ts:divisionFigure",
+  "lib/domain/division-figure.ts:divisionFigureLabel",
+  "lib/services/division-handicap.ts:divisionHandicaps",
   "lib/domain/expenses.ts:evenShares",
   "lib/domain/grouping.ts:groupAvgHandicap",
   "lib/domain/grouping.ts:groupCountFor",
@@ -202,6 +209,8 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/match-tiebreak.ts:defaultCountback",
   "lib/domain/messaging.ts:canStartThreadIn",
   "lib/domain/money-rules-version.ts:moneyRulesFingerprint",
+  // pointsProblem — part 1 of D7; part 2 (the saveScoring call, held by the PRs on tournament.ts) removes this line, by 20 Dec
+  "lib/domain/points-problem.ts:pointsProblem",
   "lib/domain/quick-match.ts:matchNeedsCard",
   "lib/domain/round-expiry.ts:isExpired",
   "lib/domain/score-import.ts:isNetShape",
@@ -233,7 +242,23 @@ const KNOWN_DEAD: string[] = [
   // is held by #1144 (`setupSideFactsFor` is the live reader).
   "lib/domain/tournament-switcher.ts:playOverOf",
   "lib/services/tournament-facts.ts:setupFactsFor",
+  // Design C's building blocks (S0b, 6 Dec 2026): drawn by nothing until the slice that wires
+  // them. The "shrinks" test refuses a line once its block is ALIVE; the "card blocks are
+  // time-boxed" test below refuses any line still here after CARD_BLOCKS_DEADLINE (21 Dec 2026),
+  // so a slipped or dropped slice fails the build instead of leaving dead code with a promise.
+  // C1 `claude/card-c1-home` (target Fri 11 Dec) draws the event home:
+  "components/card/CardFacts.tsx:CardFacts",
+  "components/card/CardTotals.tsx:CardTotals",
+  "components/card/ClubBand.tsx:ClubBand",
+  "components/card/RuledCard.tsx:RuledCard",
+  // C2 `claude/card-c2-entry` (target Tue 15 Dec) draws score entry as the card window:
+  "components/card/CardScroller.tsx:CardScroller",
+  "components/card/MarkKey.tsx:MarkKey",
+  "components/card/ScoreFigure.tsx:ScoreFigure",
 ];
+
+// The day by which every `components/card/` line above must be wired or deleted.
+const CARD_BLOCKS_DEADLINE = Date.UTC(2026, 11, 21);
 
 const dead: Dead[] = [];
 let checked = 0;
@@ -353,5 +378,15 @@ describe("the domain is reachable", () => {
     const found = dead.map((d) => `${d.file}:${d.name}`);
     const stale = KNOWN_DEAD.filter((k) => !found.includes(k));
     expect(stale, "no longer dead — remove it from KNOWN_DEAD").toEqual([]);
+  });
+
+  it("card blocks are time-boxed: none is still on the list after 21 Dec 2026", () => {
+    // This is a deadline, not a club's day, so it reads the real clock on purpose.
+    const cardLines = KNOWN_DEAD.filter((k) => k.startsWith("components/card/"));
+    const overdue = Date.now() >= CARD_BLOCKS_DEADLINE ? cardLines : [];
+    expect(
+      overdue,
+      "card blocks still unwired after 21 Dec 2026 — wire it, delete it, or extend CARD_BLOCKS_DEADLINE with a named PR and Ajay's or the PM's reason",
+    ).toEqual([]);
   });
 });

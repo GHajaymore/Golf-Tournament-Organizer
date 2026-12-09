@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { usePathname } from "next/navigation";
 import { Icon } from "./Icon";
 import { PLAYER_TABS, PLAYER_MONEY_TAB } from "@/lib/player-nav";

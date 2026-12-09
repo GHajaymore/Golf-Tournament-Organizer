@@ -31,6 +31,7 @@ import { playSettingsDirty, playSettingsToSave } from "./event/event-save-plan";
 import { BoardVisibility } from "./event/BoardVisibility";
 import { ShareLinks } from "./event/ShareLinks";
 import { RoundCodes, type RoundCode } from "./event/RoundCodes";
+import { bringIntoView } from "@/lib/bring-into-view";
 
 export type { RoundCode, TeeOption };
 
@@ -301,7 +302,7 @@ export function PlaySettings({
       )}
 
       {error && (
-        <p style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
+        <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}
         </p>
       )}

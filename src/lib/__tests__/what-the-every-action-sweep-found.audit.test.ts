@@ -260,12 +260,20 @@ describe("awarding a prize", () => {
 
   it("CONTROL: awards it to a player in the field, and the record names them", async () => {
     await as(home.admin, home.event);
-    expect(await setPrizeWinner(prizeId, home.players[0])).toEqual({ ok: true });
-    expect(await winner(prizeId)).toBe(home.players[0]);
-    const said = (await lines()).map((l) => l.detail);
-    expect(said).toHaveLength(1);
-    expect(said[0], "the audit line names the winner by a row id").toContain(`${TAG} home P1`);
-    expect(said[0]).not.toContain(home.players[0]);
+    // An award waits for the result (WA-1): on a live event it is refused, so it is made as a committee makes it, once the
+    // result is final. Awarding stays open after completion (the ledger never locks); the event is put back after.
+    expect(await setPrizeWinner(prizeId, home.players[0])).toMatchObject({ ok: false });
+    await prisma.event.update({ where: { id: home.event }, data: { status: "completed" } });
+    try {
+      expect(await setPrizeWinner(prizeId, home.players[0])).toEqual({ ok: true });
+      expect(await winner(prizeId)).toBe(home.players[0]);
+      const said = (await lines()).map((l) => l.detail);
+      expect(said).toHaveLength(1);
+      expect(said[0], "the audit line names the winner by a row id").toContain(`${TAG} home P1`);
+      expect(said[0]).not.toContain(home.players[0]);
+    } finally {
+      await prisma.event.update({ where: { id: home.event }, data: { status: "live" } });
+    }
   });
 
   it("CONTROL: and takes it back", async () => {

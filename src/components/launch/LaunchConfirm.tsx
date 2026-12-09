@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { launchTournament } from "@/app/actions/tournament";
 import { LAUNCH_DOES, VISIBILITY_IS_ELSEWHERE } from "@/lib/domain/lifecycle-state";
 import { warningText, launchRows, type LaunchCheck } from "@/lib/domain/launch-check";

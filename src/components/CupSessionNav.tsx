@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 
 export interface CupSessionLink {
   id: string;

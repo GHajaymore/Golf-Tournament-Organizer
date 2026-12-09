@@ -29,6 +29,8 @@
  * a tie is always said as a tie: every holder is listed.
  */
 
+import { holeOnCard } from "./hole-on-card";
+
 export interface HighlightCard {
   playerId: string;
   name: string;
@@ -70,7 +72,8 @@ export interface Holder {
 /** A hole-in-one, an eagle or an albatross. */
 export interface Feat extends Holder {
   hole: number;
-  par: number;
+  /** The card's par for the hole, or null where it holds none: only an ace is named then, and says no par. */
+  par: number | null;
   strokes: number;
   what: "hole-in-one" | "eagle" | "albatross";
 }
@@ -115,6 +118,17 @@ export interface ReportHighlights {
     /** And nearest to it, or under it. Empty where it would be the same holes as the hardest. */
     easiest: HoleStat[];
   };
+}
+
+/**
+ * THE CARD'S PAR FOR HOLE `i`, OR NULL (P44-B1b, 2026-12-07). A missing par is not a
+ * number: `pars[i] ?? 0` read "no par" as a par of nought and left each fact to
+ * remember to test `par > 0`. `holeOnCard` is the one answer; a fact that needs a
+ * par asks it and, getting null, leaves the hole out. Only the par is read here,
+ * so no stroke index is passed.
+ */
+function parOf(r: HighlightRound, i: number): number | null {
+  return holeOnCard({ pars: r.pars, strokeIndex: [] }, i, r.holes).par;
 }
 
 /** A stroke somebody actually wrote: a whole number of one or more. */
@@ -168,13 +182,13 @@ export function reportHighlights(asReturned: ReadonlyArray<HighlightRound>): Rep
       for (let i = 0; i < r.holes; i += 1) {
         const s = card.strokes[i];
         if (!isStroke(s)) continue;
-        const par = r.pars[i] ?? 0;
+        const par = parOf(r, i);
         const hole = r.firstHole + i;
         if (s === 1) {
           aces.push({ name: card.name, round: r.label, hole, par, strokes: s, what: "hole-in-one" });
           continue;
         }
-        if (par <= 0) continue;
+        if (par === null) continue;
         const under = par - s;
         if (under >= 2) {
           eagles.push({ name: card.name, round: r.label, hole, par, strokes: s, what: under >= 3 ? "albatross" : "eagle" });
@@ -253,8 +267,8 @@ export function reportHighlights(asReturned: ReadonlyArray<HighlightRound>): Rep
       let from = 0;
       for (let i = 0; i < r.holes; i += 1) {
         const s = card.strokes[i];
-        const par = r.pars[i] ?? 0;
-        if (isStroke(s) && par > 0 && s <= par) {
+        const par = parOf(r, i);
+        if (isStroke(s) && par !== null && s <= par) {
           if (length === 0) from = i;
           length += 1;
           // The FIRST of two equal runs on one card is the one named.
@@ -312,8 +326,8 @@ export function reportHighlights(asReturned: ReadonlyArray<HighlightRound>): Rep
   const byHole = new Map<string, { hole: number; venue: string; par: number; strokes: number; scores: number }>();
   for (const r of stroke) {
     for (let i = 0; i < r.holes; i += 1) {
-      const par = r.pars[i] ?? 0;
-      if (!(par > 0)) continue;
+      const par = parOf(r, i);
+      if (par === null) continue;
       const hole = r.firstHole + i;
       const key = `${r.venue}\u0000${hole}`;
       for (const card of r.cards) {

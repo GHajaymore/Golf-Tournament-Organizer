@@ -9,6 +9,7 @@ import { announcementsFor } from "@/lib/services/announcements";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { PushToggle } from "@/components/PushToggle";
 import { meFor } from "@/lib/services/me";
+import { sideFiguresWords } from "@/lib/domain/side-figures-words";
 import { openedElsewhereSince } from "@/lib/services/player-link";
 import { deviceValueHere } from "@/lib/services/known-device";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
@@ -763,9 +764,7 @@ export default async function PlayTodayPage() {
               {mySide.played > 0 ? (
                 <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.6 }}>
                   {mySide.played >= holes ? "Round complete" : `Thru ${mySide.played}`} ·{" "}
-                  {isStablefordRound(roundStage?.scoringBasis, roundStage?.format)
-                    ? `${mySide.points} points`
-                    : `${mySide.gross} gross, ${mySide.net} net`}
+                  {sideFiguresWords(mySide, isStablefordRound(roundStage?.scoringBasis, roundStage?.format))}
                   {myPlace
                     ? ` · ${placeLabel(myPlace)} of ${sidesThisRound.length} sides`
                     : ""}

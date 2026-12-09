@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 
 /**

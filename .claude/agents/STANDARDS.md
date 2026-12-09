@@ -96,3 +96,11 @@ cannot pass a check that something is absent.
 durations line (CI red), and one also lacked its area and had three absence checks that would pass on a blank page.
 *Enforced:* `ci-e2e-matrix.test.ts` (durations) and `qa-framework.test.ts` (areas) go red; the wait is on you and
 the gate.
+
+**p. Every wait has a deadline.** An `until` or `while` loop that sleeps, or any polling, carries a counter
+(`for i in $(seq 1 90)`, `[ $i -ge N ]`), a `$SECONDS` check, or `timeout N` around it. On giving up it prints
+`TIMEOUT: <what> after <time>` and exits non-zero. Never wait on a file a dead process was writing: check the process
+too (`kill -0 <pid>`), and stop when it is gone.
+*Why:* 5-6 Dec 2026: 15 `until grep …; do sleep 5; done` loops ran 2 to 12 hours waiting on test runs that had died;
+Ajay saw them in the task list twice. *Enforced:* `.claude/hooks/guard.mjs` refuses a Bash `until`/`while` loop that
+sleeps with none of those.
