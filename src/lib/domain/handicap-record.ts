@@ -302,7 +302,7 @@ export interface RoundForRecord {
  * 18 a holed 6 (the pick-up figure off 17) counts 7 where the Rules give 6, so the differential
  * is 0.9 high (`matrix-handicap-pickup.test.ts`, "the accepted limit"). A stored pick-up mark on
  * the card is the later item that removes it.
- */
+ */
 
 /** Why a returned card did not reach the record. */
 export type SkipReason = "format" | "standing" | "unrated-tee" | "nine-hole" | "incomplete" | "no-card";
