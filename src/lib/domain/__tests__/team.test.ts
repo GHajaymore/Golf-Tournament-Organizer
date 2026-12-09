@@ -172,23 +172,28 @@ describe("aggregate team card (four-ball / best ball)", () => {
 
   /**
    * ...BUT ON STROKES THAT HOLE IS NOT COMPLETE FOR THE SIDE (9 Dec 2026). A best-two side's score on a hole is
-   * two balls; with one holed it has no score there (Rule 3.3c, on the committee's terms), so the hole is not in
-   * `played`, and a full card one ball short cannot pass for a round completed. Worked by hand: a holes 1-8 both
-   * 4s (8 complete holes), the 9th only a's 4. Played 8, not 9; the figures still carry what was returned (68).
+   * two balls; with one holed it has no score there (Rule 3.3c, on the committee's terms), so the hole is not
+   * `complete`, and a full card one ball short cannot pass for a round completed. It IS begun (`played`, the live
+   * thru): the side is on the course (QA and Fable on #1686). Worked by hand: a holes 1-8 both 4s (8 complete
+   * holes), the 9th only a's 4. Begun 9, complete 8; the figures still carry what was returned (68).
    */
-  it("on strokes, a best-two hole with one ball holed is not played; with one ball needed it is", () => {
+  it("on strokes, a best-two hole with one ball holed is begun but not complete; with one ball needed it is both", () => {
     const team = [
       member("a", [4, 4, 4, 4, 4, 4, 4, 4, 4], 0),
       member("b", [4, 4, 4, 4, 4, 4, 4, 4, null], 0),
       member("c", [null, null, null, null, null, null, null, null, null], 0),
     ];
     const strokes = aggregateTeamCard(team, PARS_9, SI_9, 100, 2, "gross", 2);
-    expect(strokes.played).toBe(8);
+    expect([strokes.played, strokes.complete]).toEqual([9, 8]);
     expect(strokes.grossTotal).toBe(8 * 8 + 4);
-    // The CONTROL: one ball enough (standard Stableford, or best one): all nine played.
-    expect(aggregateTeamCard(team, PARS_9, SI_9, 100, 2, "gross", 1).played).toBe(9);
+    // A lone partner's ball on every hole so far: begun, nothing complete, never "not started".
+    const lone = aggregateTeamCard([team[0], team[2]], PARS_9, SI_9, 100, 2, "gross", 2);
+    expect([lone.played, lone.complete]).toEqual([9, 0]);
+    // The CONTROL: one ball enough (standard Stableford, or best one): all nine complete.
+    const one = aggregateTeamCard(team, PARS_9, SI_9, 100, 2, "gross", 1);
+    expect([one.played, one.complete]).toEqual([9, 9]);
     // Never more balls than the side has partners: a side of two counting three can still finish a hole.
-    expect(aggregateTeamCard(team.slice(0, 2), PARS_9, SI_9, 100, 3, "gross", 3).played).toBe(8);
+    expect(aggregateTeamCard(team.slice(0, 2), PARS_9, SI_9, 100, 3, "gross", 3).complete).toBe(8);
   });
 
   it("awards Stableford points off the counting score", () => {

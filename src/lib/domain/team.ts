@@ -50,7 +50,14 @@ export interface TeamCard {
   grossTotal: number;
   netTotal: number;
   pointsTotal: number;
+  /** Holes the side has BEGUN (any ball holed): the live "thru" figure, and "has this side started". */
   played: number;
+  /**
+   * Holes the side has COMPLETED (9 Dec 2026): as many balls holed as the round needs for the side's score
+   * there (`ballsForASideToCompleteHole`: every counting ball on strokes, one on standard Stableford). Only a
+   * CLOSED card asks it (who may be placed, who may win); a one-ball card's is `played`. Never more than `played`.
+   */
+  complete: number;
   /**
    * Gross minus par over the holes played THAT THE CARD HAS A PAR FOR: a hole with no par adds
    * its gross to `grossTotal` and nothing to either side of this subtraction (P44-B1b).
@@ -129,10 +136,13 @@ export function aggregateTeamCard(
   /**
    * HOW MANY BALLS MAKE A HOLE COMPLETE FOR THE SIDE (9 Dec 2026), asked of
    * `ballsForASideToCompleteHole` (domain/round-unit.ts): every counting ball on
-   * strokes, one on standard Stableford. A hole with fewer is not in `played`,
-   * so a best-two side with one ball holed somewhere has not finished the round
-   * (it was counted played, and its total one ball short could win). The hole's
-   * figures still carry what was returned, as a hole part-way through does. Never
+   * strokes, one on standard Stableford. A hole with fewer is begun (`played`,
+   * the live thru) but not `complete`, so on a closed card a best-two side with
+   * one ball holed somewhere has not finished the round (it read as finished,
+   * and its total one ball short could win). `played` is NOT narrowed: it is
+   * "has this side started" to the round line's still-out count and the
+   * player's home, and a side scoring ball by ball is on the course. The hole's
+   * figures carry what was returned, as a hole part-way through does. Never
    * more than the side has partners, so a side smaller than the count can finish.
    */
   ballsToCompleteHole = 1,
@@ -168,6 +178,7 @@ export function aggregateTeamCard(
   let netTotal = 0;
   let pointsTotal = 0;
   let played = 0;
+  let complete = 0;
   let parPlayed = 0;
   let grossOnPar = 0;
   let parKnown = true;
@@ -207,7 +218,8 @@ export function aggregateTeamCard(
       holes.push({ net: null, gross: null, playerId: "", points: 0 });
       continue;
     }
-    if (candidates.length >= need) played += 1;
+    played += 1;
+    if (candidates.length >= need) complete += 1;
     if (par === null) {
       parKnown = false;
       pointsKnown = false;
@@ -274,7 +286,7 @@ export function aggregateTeamCard(
     }
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown };
+  return { holes, grossTotal, netTotal, pointsTotal, played, complete, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown };
 }
 
 /**
@@ -427,7 +439,8 @@ export function singleBallTeamCard(
     netKnown = true;
   }
 
-  return { holes, grossTotal, netTotal, pointsTotal, played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown: true };
+  // One ball: a hole begun is a hole complete.
+  return { holes, grossTotal, netTotal, pointsTotal, played, complete: played, toPar: grossOnPar - parPlayed, parKnown, netKnown, pointsKnown, grossKnown: true };
 }
 
 /**

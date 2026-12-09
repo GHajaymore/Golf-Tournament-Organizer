@@ -120,7 +120,10 @@ export function holesForASideToWinRound(round: {
  * not complete (Rule 3.3c, through the committee's terms of a form the Rules do
  * not name; one ball counting is Rule 23.2b's four-ball, where one is enough).
  * Counting such a hole complete gave the side a full card one ball short, an
- * understated total the line could name the winner.
+ * understated total the line could name the winner (the audit's BEST_TWO cells).
+ * The hole is still BEGUN (`TeamCard.played`, the live thru); this answers only
+ * `TeamCard.complete`, which a closed card asks. It may answer more balls than a
+ * side has partners; `aggregateTeamCard` caps it at the side's size.
  *
  * STANDARD STABLEFORD: one. A ball not holed scores 0 points and the side's
  * hole stands, as a side's blank does (`aBlankHoleStands`, Rule 21.1b).

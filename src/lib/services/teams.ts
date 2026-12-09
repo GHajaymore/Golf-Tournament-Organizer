@@ -460,7 +460,15 @@ export interface TeamStanding {
   gross: number;
   net: number;
   points: number;
+  /** Holes BEGUN (any ball holed): the live thru, and "has this side started" (`TeamCard.played`). */
   played: number;
+  /**
+   * Holes COMPLETED, with every ball the side's score needs (`TeamCard.complete`). Only a closed card asks
+   * it: the board's place below and the round line's winner (`holesForASideToWinRound`). Never the thru.
+   * `teamStandings` always sets it (it is required of `TeamCard`); optional here only so the screens' test
+   * rows, which never reach a closed-card question, need not spell it. A reader without it falls to `played`.
+   */
+  complete?: number;
   toPar: number;
   /**
    * WHAT THE CARD COULD NOT SAY (P44-B1b; `TeamCard`). `parKnown`: `toPar` is a true figure on the round's
@@ -615,6 +623,7 @@ export async function teamStandingsWithCards(
       net: card.netTotal,
       points: card.pointsTotal,
       played: card.played,
+      complete: card.complete,
       parKnown: toParKnown,
       netKnown: card.netKnown,
       pointsKnown: card.pointsKnown,
@@ -705,10 +714,11 @@ export async function teamStandingsWithCards(
    * line asks, `holesForASideToWinRound`, follows the placed sides with no place: the board and the line ask
    * ONE rule. It placed a gross side with seventeen holes 1st on 65 (-3) while the line named the 71. While
    * the round is live the side keeps its provisional place on what it holds (thru N), as the individual
-   * board does. Standard Stableford asks one hole, so a side with a pick-up stands (Rule 21.1b).
+   * board does. Standard Stableford asks one hole, so a side with a pick-up stands (Rule 21.1b). Counted in
+   * COMPLETE holes (every ball the side's score needs: two on a best-two stroke round), never the thru.
    */
   const holesForAScore = holesForASideToWinRound({ format, holes: stageRow?.holes ?? pars.length, scoringBasis: basis });
-  const noScoreForTheRound = (r: (typeof rows)[number]) => cardsReturned && r.played > 0 && r.played < holesForAScore;
+  const noScoreForTheRound = (r: (typeof rows)[number]) => cardsReturned && r.played > 0 && r.complete < holesForAScore;
   // A SIDE IS NEVER RANKED ON A PARTIAL FIGURE (P44-B1b): one whose ranked figure cannot be worked (a net
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the
