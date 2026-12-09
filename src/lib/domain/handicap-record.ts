@@ -76,9 +76,21 @@ const TABLE: Array<{ upTo: number; lowest: number; adjustment: number }> = [
  * plus two, plus the strokes that player receives on it. The cap is the whole
  * reason one catastrophic hole does not wreck a handicap, and leaving it out
  * would make every record computed here worse than the player is.
+ *
+ * A PLUS HANDICAP GIVES STROKES BACK, AND THE CAP COMES DOWN WITH THEM (S9,
+ * 8 Dec 2026). Rule 3.1b: "Par of the hole + 2 strokes + any handicap stroke(s)
+ * that the player receives on that hole (or minus any handicap stroke(s) that a
+ * plus handicap player gives back on that hole)". So a plus 2 is held to 5 on a
+ * par 4 it gives a stroke back on, where a scratch player is held to 6.
+ * `holeStrokesReceived` already says -1 on such a hole; this used to floor it at
+ * nought, which let the best golfer in the club post a stroke worse than the
+ * Rule allows on every hole they give a shot back, and so suggested them a club
+ * handicap higher than their cards support. The same figure prices a blank on a
+ * Stableford card (a hole picked up, `adjustedGrossScore`) and is the Stableford
+ * pick-up a card records (`stablefordPickUp`), so all three move together.
  */
 export function netDoubleBogey(par: number, strokesReceived: number): number {
-  return par + 2 + Math.max(0, Math.round(strokesReceived));
+  return par + 2 + Math.round(strokesReceived);
 }
 
 export interface AdjustedRound {
@@ -90,10 +102,10 @@ export interface AdjustedRound {
   usable: boolean;
   /**
    * Holes (1-based) the COURSE card holds no par or no stroke index for
-   * (P44-B1). Any at all and the round is not usable: net double bogey and net
-   * par are both par plus the strokes received there (Rule 3.1, 3.2), and with
-   * either missing neither exists. `adjusted` is then not an Adjusted Gross
-   * Score and must not be read.
+   * (P44-B1). Any at all and the round is not usable: net double bogey is par
+   * plus two plus the strokes received there (Rule 3.1b), and with either
+   * missing it does not exist. `adjusted` is then not an Adjusted Gross Score
+   * and must not be read.
    */
   uncarded: number[];
 }
@@ -147,7 +159,9 @@ export function adjustedGrossScore(input: {
     if (typeof played !== "number" || played <= 0) {
       // A blank: a Stableford pick-up counts net double bogey; a blank on a
       // Stroke Play card refuses the card (below). Never a zero, which would
-      // hand the player the best round of their life for not finishing.
+      // hand the player the best round of their life for not finishing. For a
+      // plus handicap on a hole they give a stroke back on, the pick-up is the
+      // cap with that stroke taken off (S9): par + 1, never par + 2.
       if (blankHole === "net-double-bogey") adjusted += cap;
       missing += 1;
       continue;
@@ -269,8 +283,8 @@ export interface HandicapRecord {
  *   incomplete  — more than a third of the card missing, or any hole blank on
  *                 a Stroke Play card.
  *   no-card     — the course card holds no par or no stroke index for a hole
- *                 of the round, so no hole can be capped or given net par
- *                 there (P44-B1). Never priced off a par or index made up.
+ *                 of the round, so no hole can be capped or priced there
+ *                 (P44-B1). Never priced off a par or index made up.
  *   format      — the round's format does not feed a handicap (a scramble,
  *                 a four-ball, match play...): `feedsClubHandicap`, row 16.
  *   standing    — the entry was disqualified; the committee's call, held out.

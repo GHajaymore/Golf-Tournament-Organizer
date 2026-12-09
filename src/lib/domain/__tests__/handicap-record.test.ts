@@ -35,11 +35,14 @@ describe("net double bogey", () => {
     expect(netDoubleBogey(5, 0)).toBe(7);
   });
 
-  it("never subtracts for a plus handicap's negative strokes", () => {
-    // A plus player gives shots back on the course; they do not lower the cap
-    // below double bogey, which would score their record as better than they
-    // played.
-    expect(netDoubleBogey(4, -1)).toBe(6);
+  it("takes off the stroke a plus handicap gives back on the hole", () => {
+    // Rule 3.1b: par + 2 + strokes received, "or minus any handicap stroke(s)
+    // that a plus handicap player gives back on that hole". A plus player on a
+    // hole they give a stroke back on is held to a bogey, 5 on a par 4. Until
+    // S9 (8 Dec 2026) this test asserted 6, the floored figure the Rule does
+    // not give. Worked across the card in `matrix-handicap-record.test.ts`.
+    expect(netDoubleBogey(4, -1)).toBe(5);
+    expect(netDoubleBogey(3, -1)).toBe(4);
   });
 });
 
@@ -95,6 +98,20 @@ describe("the card as handicapping reads it", () => {
     strokes[5] = null;
     expect(adjustedGrossScore({ ...scratch, blankHole: "refuse-card", strokes }).usable).toBe(false);
     expect(adjustedGrossScore({ ...scratch, blankHole: "refuse-card", strokes: [...PARS] }).usable).toBe(true);
+  });
+
+  it("prices a plus player's Stableford blank at net double bogey with the stroke given back (S9)", () => {
+    // A plus 3 gives its strokes back on stroke index 18, 17 and 16: holes 7,
+    // 12 (par 3s) and 4 (a par 4). A blank 4th is a hole picked up, so it
+    // counts 4 + 2 - 1 = 5: not 6 (the floored cap) and not 3 (net par).
+    const strokes: (number | null)[] = [...PARS];
+    strokes[3] = null;
+    const plus = { ...scratch, courseHandicap: -3, strokes };
+    const r = adjustedGrossScore(plus);
+    expect(r.adjusted).toBe(PARS.reduce((a, b) => a + b, 0) + 1);
+    expect(r.usable).toBe(true);
+    // The same blank on a Stroke Play card refuses the card, stroke back or not.
+    expect(adjustedGrossScore({ ...plus, blankHole: "refuse-card" }).usable).toBe(false);
   });
 
   it("refuses a card with a third of it missing", () => {
