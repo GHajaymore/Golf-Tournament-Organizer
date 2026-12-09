@@ -25,6 +25,8 @@
  * 63 cells, worked from the Rules by a route this file does not take).
  */
 
+import { needsStrokeIndex, parseIndex } from "./card-trust";
+
 /** A set of tees as stored: `strokeIndex` is the Tee row's JSON column ("" when the set has none of its own). */
 export interface PlayedTee {
   id: string;
@@ -50,48 +52,44 @@ export interface DealtIndex {
   used: IndexUsed;
 }
 
-/**
- * IS THIS A PUBLISHED ORDER OF HOLES (ruling 6)? On eighteen holes, each of 1 to 18 exactly once. On a nine, nine
- * different whole figures from 1 to 18 (a nine's card may print odd or even figures; row 10 ranks them 1 to 9).
- * Any other length, and any card that is neither nine nor eighteen, is `wrong-length`.
- */
-export function indexRefusal(values: readonly number[], cardHoles: number): "not-once-each" | "wrong-length" | null {
-  if ((cardHoles !== 9 && cardHoles !== 18) || values.length !== cardHoles) return "wrong-length";
+/** Every figure a whole number from 1 to 18, none twice (on eighteen figures: each of 1 to 18 exactly once). */
+function onceEach(values: readonly number[]): boolean {
   const seen = new Set<number>();
   for (const v of values) {
-    if (!Number.isInteger(v) || v < 1 || v > 18 || seen.has(v)) return "not-once-each";
+    if (!Number.isInteger(v) || v < 1 || v > 18 || seen.has(v)) return false;
     seen.add(v);
   }
-  return null;
-}
-
-/** A blank entry: nothing typed, or the 0 a directory import stores for "no index" (`needsStrokeIndex`). */
-function blankEntry(v: unknown): boolean {
-  return v === null || v === undefined || v === 0 || (typeof v === "string" && v.trim() === "");
+  return true;
 }
 
 /**
- * A SET'S OWN TABLE, as stored. `""`, `[]` or a list that is blank in every place is NO index of its own (ruling 5):
- * `null`, and the course's is dealt with no refusal. Anything else is returned for `indexRefusal` to judge: a blank
- * place among typed ones becomes NaN (not once each), and stored text that is not a list at all becomes `[]` (wrong
- * length). Nothing is filled in.
+ * IS THIS A PUBLISHED ORDER OF HOLES (ruling 6)?
+ *
+ * `cardHoles` is the STORED card's holes (the length of its pars), never the round's: a nine played twice is still a
+ * nine-hole card.
+ * - An EIGHTEEN-hole card: eighteen figures, each of 1 to 18 exactly once. A nine is `wrong-length`.
+ * - A NINE-hole card: either nine different whole figures from 1 to 18 (a nine's card may print odd or even
+ *   figures; `rankNine` ranks them 1 to 9), or the club's own printed index for its two loops, eighteen long, each
+ *   of 1 to 18 exactly once (`nineTwiceStrokeIndex` in `hole-number.ts`: "It wins").
+ * Any other length, and any card that is neither nine nor eighteen, is `wrong-length`.
+ */
+export function strokeIndexRefusal(values: readonly number[], cardHoles: number): "not-once-each" | "wrong-length" | null {
+  const lengthFits = cardHoles === 18 ? values.length === 18 : cardHoles === 9 && (values.length === 9 || values.length === 18);
+  if (!lengthFits) return "wrong-length";
+  return onceEach(values) ? null : "not-once-each";
+}
+
+/**
+ * A SET'S OWN TABLE, as stored. Whether there is one is asked of the ONE parse and the ONE test the app has
+ * (`parseIndex` and `needsStrokeIndex` in `card-trust.ts`), so this reader can never disagree with a card, a
+ * board or the Courses screen about it: `""`, `[]`, all zeros or all blank, numerals stored as text, and stored
+ * text that is not a list at all are NO index of its own (ruling 5): `null`, and the course's is dealt with no
+ * refusal. Any other list is returned as `parseIndex` reads it for `strokeIndexRefusal` to judge: a blank place
+ * among typed ones reads 0 (the "missing" marker) and is refused as not once each. Nothing is filled in.
  */
 export function ownIndex(stored: string | null | undefined): number[] | null {
-  const text = (stored ?? "").trim();
-  if (text === "") return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
-  if (parsed.every(blankEntry)) return null;
-  return parsed.map((v) => {
-    if (blankEntry(v)) return Number.NaN;
-    const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.trim()) : Number.NaN;
-    return Number.isFinite(n) ? n : Number.NaN;
-  });
+  const values = parseIndex(stored);
+  return needsStrokeIndex(values) ? null : values;
 }
 
 function onCourse(courseIndex: readonly number[], tee: IndexUsed["tee"], refused: IndexRefusal | null): DealtIndex {
@@ -109,6 +107,7 @@ function onCourse(courseIndex: readonly number[], tee: IndexUsed["tee"], refused
  *   own is the course's with NO refusal; a set from another course than the card's is refused (`another-course`).
  * - `courseIndex` is the card's, at full length, BEFORE any nine is narrowed and re-ranked (the caller narrows the
  *   table this returns, so Red's eighteen on a back nine is ranked as Red's).
+ * - `cardHoles` is the STORED card's holes, never the round's (`strokeIndexRefusal`).
  */
 export function dealtIndex(
   courseIndex: readonly number[],
@@ -122,7 +121,7 @@ export function dealtIndex(
   if (frozen !== undefined) {
     const table = ownIndex(frozen);
     if (table === null) return onCourse(courseIndex, asked, null);
-    const refusal = indexRefusal(table, cardHoles);
+    const refusal = strokeIndexRefusal(table, cardHoles);
     if (refusal) return onCourse(courseIndex, asked, refusal);
     return { strokeIndex: table, used: { source: "frozen", tee: asked, refused: null } };
   }
@@ -131,7 +130,7 @@ export function dealtIndex(
   const own = ownIndex(tee.strokeIndex);
   if (own === null) return onCourse(courseIndex, asked, null);
   if (cardCourseId !== undefined && tee.courseId !== cardCourseId) return onCourse(courseIndex, asked, "another-course");
-  const refusal = indexRefusal(own, cardHoles);
+  const refusal = strokeIndexRefusal(own, cardHoles);
   if (refusal) return onCourse(courseIndex, asked, refusal);
   return { strokeIndex: own, used: { source: "tee", tee: asked, refused: null } };
 }

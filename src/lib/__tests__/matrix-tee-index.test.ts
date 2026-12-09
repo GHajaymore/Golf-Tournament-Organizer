@@ -327,7 +327,7 @@ describe("the ruling's worked cells", () => {
     expect(pNet(COURSE)).toBe(5); // refused: Q's 4 would take the skin
   });
 
-  it("ruling 4, the control: no handicap moves with Red's table, so no flight, seed or tee time can", () => {
+  it("ruling 4, the control: the field's handicaps (26, 10, 4, 36) are worked from no table at all; that no draw, flight or seed reads one is 9b's sweep", () => {
     for (const red of RED_STATES) {
       const field = PLAYERS.map((w) => playingHandicapFrom(exactOf(w, SETS.mixed[w]), 100));
       expect(field).toEqual([26, 10, 4, 36]);
@@ -370,9 +370,27 @@ describe("the ruling's worked cells", () => {
     for (const table of [p("own").strokeIndex, COURSE]) expect(allocate(table, 25).reduce((a, b) => a + b, 0)).toBe(25);
   });
 
-  it("design note 3: a woman moved to White is dealt White's (the course's); nothing reads gender", () => {
+  it("design note 3: a woman moved to White is dealt White's (the course's); dealtIndex takes no gender (that nothing else reads one is 9b's)", () => {
     const d = dealtIndex(COURSE, { ...teeOf("White", "own"), gender: "F" } as PlayedTee, undefined, HOLES, COURSE_ID);
     expect(d.strokeIndex).toEqual(COURSE);
     expect(d.used.source).toBe("course");
+  });
+
+  it("a plus player: Index +3.5 on Red plays off -2 at 95% and gives back on Red's 17 and 18, holes 3 and 15 (the course's: 6 and 15)", () => {
+    // Worked by hand, a route the code does not take: -3.5 x 131 / 113 + (73.6 - 72) = -4.0575 + 1.6 = -2.4575; at 95%
+    // -2.3346, rounded once a half upwards (Rules of Handicapping 6.2a) -2. A plus handicap ADDS strokes back on the
+    // EASIEST holes of the table the player is dealt on: Red reads 17 on hole 3 and 18 on hole 15; the course reads
+    // 17 on hole 6 and 18 on hole 15. (Index +2.3 would play off -1: hole 15 on both, so it could not tell them apart.)
+    const exact = courseHandicapExact(-3.5, { courseRating: 73.6, slopeRating: 131, par: 72 });
+    expect(exact).toBeCloseTo(-2.4575, 4);
+    const ph = playingHandicapFrom(exact, 95);
+    expect(ph).toBe(-2);
+    const givenBack = (strokes: readonly number[]) => strokes.flatMap((s, i) => (s === -1 ? [i + 1] : []));
+    const own = allocate(p("own").strokeIndex, ph);
+    expect(givenBack(own)).toEqual([3, 15]);
+    expect(own.reduce((a, b) => a + b, 0)).toBe(-2);
+    expect(own.every((s) => s === 0 || s === -1)).toBe(true);
+    // Red's table refused (the slip) or none of its own: the course's easiest two.
+    for (const red of ["slip", "none"] as const) expect(givenBack(allocate(p(red).strokeIndex, ph)), red).toEqual([6, 15]);
   });
 });
