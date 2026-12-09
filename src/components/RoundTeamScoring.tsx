@@ -173,6 +173,8 @@ export function RoundTeamScoring({
   const [editingAllowance, setEditingAllowance] = useState(false);
   /** One ball per side — `countBest` is null exactly there (see the field). */
   const sharedBall = info.countBest === null;
+  /** A Best Ball round with no committee figure: each side plays its own (`bestBallAllowance`, S7). */
+  const perSide = info.name === "Best Ball" && !info.allowanceOverridden;
   const [allowance, setAllowance] = useState("");
   const [editingShares, setEditingShares] = useState(false);
   const [shares, setShares] = useState<string[]>([]);
@@ -242,6 +244,14 @@ export function RoundTeamScoring({
       <>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          {/* A BEST BALL ROUND IS PRICED PER SIDE (S7, PE review M2): no one figure is stated, because
+              no one figure is true for every side (75% for a four at best 1, 85% for a three). */}
+          {perSide ? (
+            <>
+              Handicap allowance <b style={{ color: "var(--color-text)" }}>set for each side</b>, by its size and how many scores count. The rules sheet lists each.
+            </>
+          ) : (
+          <>
           Handicap allowance <b style={{ color: "var(--color-text)" }}>{info.allowance}%</b>
           {sharedBall ? " of the side's combined course handicaps" : ""}
           {/* The words after the figure are `allowanceSaid`'s, which an individual
@@ -253,13 +263,16 @@ export function RoundTeamScoring({
             isConvention: info.allowanceIsConvention,
             replacesSplit: !!info.shares,
           })}
+          </>
+          )}
         </p>
         <button
           type="button"
           className="btn btn-secondary"
           style={{ padding: "2px 10px", fontSize: 13 }}
           onClick={() => {
-            setAllowance(String(info.allowance));
+            // Per side, nothing is pre-filled: saving a figure plays it for EVERY side, so it is typed, never inherited.
+            setAllowance(perSide ? "" : String(info.allowance));
             setEditingAllowance((o) => !o);
           }}
         >

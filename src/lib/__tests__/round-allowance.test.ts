@@ -205,3 +205,52 @@ describe("the round is asked, not the format", () => {
     }
   });
 });
+
+/**
+ * BEST BALL'S TABLE IS WRITTEN ONCE (PE review S1, 9 Dec 2026).
+ *
+ * The printed card, the event report and the team screen each said a single
+ * Best Ball figure of their own while the board priced each side by its size
+ * and count. Now `bestBallAllowance` is the table and `teamAllowanceShort` is
+ * how a sheet says it; nothing else holds 75 / 85 / 100 or asks the table
+ * directly. The guide and player Help say the table in words, which is their job.
+ */
+describe("Best Ball's table lives in one place", () => {
+  function sources(dir = "src", out: string[] = []): string[] {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (e.name === "__tests__" || e.name === "node_modules") continue;
+        sources(rel, out);
+      } else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) out.push(rel);
+    }
+    return out;
+  }
+  /** The three figures on one line, in the table's order: a second copy of the table. */
+  const TABLE = /\b75\b[^\n]{0,80}\b85\b[^\n]{0,80}\b100\b/;
+  const ASKS_THE_TABLE = /\bbestBallAllowance\(/;
+  const MAY: Record<string, string> = {
+    "src/lib/round-allowance.ts": "the rule itself",
+    "src/lib/guide-steps.ts": "the organizer's guide says the table in words",
+    "src/lib/player-help.ts": "the player's Help says the table in words",
+  };
+
+  it("CONTROL: the rule's own file holds the table and asks it", () => {
+    const rule = readSource("src/lib/round-allowance.ts");
+    expect(TABLE.test(rule)).toBe(true);
+    expect(ASKS_THE_TABLE.test(rule)).toBe(true);
+    expect(TABLE.test("const pct = counting === 1 ? 75 : counting === 2 ? 85 : 100;")).toBe(true);
+    expect(TABLE.test("const pct = 85;")).toBe(false);
+  });
+
+  it("no other screen, action or service holds Best Ball's table or asks it directly", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const offenders = sources().filter((f) => !(f in MAY) && (TABLE.test(readSource(f)) || ASKS_THE_TABLE.test(readSource(f))));
+    expect(offenders, "say a round's figure with teamAllowanceShort, price a player with playingHandicapInRound").toEqual([]);
+  });
+
+  it("the printed card and the event report say the round's figure by the one rule", () => {
+    expect(readSource("src/lib/services/print-kit.ts")).toMatch(/allowanceSaid: teamAllowanceShort\(/);
+    expect(readSource("src/lib/services/event-report.ts")).toMatch(/teamAllowanceShort\(/);
+    expect(readSource("src/components/TeeSheetPrint.tsx")).not.toMatch(/teamRound\.allowance\}%/);
+  });
+});

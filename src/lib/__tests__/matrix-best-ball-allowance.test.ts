@@ -10,6 +10,7 @@ import {
   joinerFrozenAllowance,
   playingHandicapInRound,
   sideAllowancesFor,
+  teamAllowanceShort,
   teamAllowanceWords,
 } from "@/lib/round-allowance";
 
@@ -78,7 +79,7 @@ function playsOff(
   const exact = EXACT[`p${who.replace(/\D/g, "")}`];
   return playingHandicapInRound(
     { format: "Best Ball", type: round.type, scoringBasis: round.scoringBasis ?? "net", handicapAllowance: round.handicapAllowance ?? 0 },
-    { sideAllowance },
+    { sideAllowance: sideAllowance ?? null },
     { whole: Math.round(exact), exact, parStrokes: 0 },
   );
 }
@@ -365,5 +366,34 @@ describe("F-1515-5: a Stableford round's figure for a side of four is the stroke
     const words = teamAllowanceWords(round, { sizes: [4, 2], countBest: 1, pinned: false })!;
     expect(words).toContain("Sides of 4: 75%, the stroke-play figure");
     expect(words).toContain("Sides of 2: 85%, the Rules' figure");
+  });
+});
+
+/**
+ * HOW A SHEET SAYS THE ROUND'S FIGURE (PE review M2, 9 Dec 2026): the printed
+ * card and the event report used to print one Best Ball figure while the board
+ * priced each side by size and count. Worked from Appendix C by hand: a four
+ * counting 1 is 75, a three counting 1 is 85 (club convention), a side the
+ * committee set says that figure, a round frozen before per-side figures keeps
+ * the four-ball figure it began at.
+ */
+describe("teamAllowanceShort says what the board prices", () => {
+  const bb = { format: "Best Ball", type: "Stroke Play", handicapAllowance: 0 };
+  it("a four and a three, best 1: each size its figure, largest first", () => {
+    expect(teamAllowanceShort(bb, { sizes: [3, 4, 4], countBest: 1, pinned: false })).toBe("75% for sides of 4, 85% for sides of 3");
+  });
+  it("every side a four, best 1: one figure", () => {
+    expect(teamAllowanceShort(bb, { sizes: [4, 4], countBest: 1, pinned: false })).toBe("75%");
+  });
+  it("the committee's figure wins flat", () => {
+    expect(teamAllowanceShort({ ...bb, handicapAllowance: 80 }, { sizes: [4], countBest: 1, pinned: false })).toBe("80%");
+  });
+  it("a round frozen before per-side figures keeps 85% at stroke play, 90% in a match", () => {
+    expect(teamAllowanceShort(bb, { sizes: [4], countBest: 1, pinned: true })).toBe("85%");
+    expect(teamAllowanceShort({ ...bb, type: "Round Robin" }, { sizes: [4], countBest: 1, pinned: true })).toBe("90%");
+  });
+  it("no sides drawn yet: the format's recommendation for the round", () => {
+    expect(teamAllowanceShort(bb, null)).toBe("85%");
+    expect(teamAllowanceShort({ format: "Four-Ball", type: "Round Robin", handicapAllowance: 0 }, null)).toBe("90%");
   });
 });

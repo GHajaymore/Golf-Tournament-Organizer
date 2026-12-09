@@ -57,6 +57,13 @@ import { effectiveAllowance, playingHandicapPartsInRound, type RoundPricing } fr
  * given by mistake has Change on its line, until the round's first card.
  */
 
+/**
+ * The band previews a no-index player's strokes before the side figure is carried to it: a Best Ball
+ * preview reads the round's figure (F-1515-2 carries `RoundHandicapView`'s side figure into `BandPlayer`;
+ * `stages/page.tsx` is held by other PRs). Named, so the gap is found by its name, not by a missing field.
+ */
+const BAND_NO_SIDE_FIGURE = null;
+
 export interface BandPlayer {
   id: string;
   name: string;
@@ -160,7 +167,7 @@ export function NeedsStrokesBand({ rounds }: { rounds: BandRound[] }) {
     const read = bandStrokes(typed[key] ?? "");
     if (!read || !read.ok) return;
     // The committee's figure is what the round resolves first, so the member figures only fill the shape.
-    const { allowance, playing } = playingHandicapPartsInRound(r.pricing, { override: read.value }, { whole: p.member, exact: p.memberExact, parStrokes: p.parStrokes });
+    const { allowance, playing } = playingHandicapPartsInRound(r.pricing, { override: read.value, sideAllowance: BAND_NO_SIDE_FIGURE }, { whole: p.member, exact: p.memberExact, parStrokes: p.parStrokes });
     setSaving(key);
     setFailed((f) => ({ ...f, [key]: "" }));
     try {
@@ -227,7 +234,7 @@ export function NeedsStrokesBand({ rounds }: { rounds: BandRound[] }) {
                 read && read.ok
                   ? figurePreviewSaid({
                       strokes: read.value,
-                      playing: playingHandicapPartsInRound(r.pricing, { override: read.value }, { whole: p.member, exact: p.memberExact, parStrokes: p.parStrokes }).playing,
+                      playing: playingHandicapPartsInRound(r.pricing, { override: read.value, sideAllowance: BAND_NO_SIDE_FIGURE }, { whole: p.member, exact: p.memberExact, parStrokes: p.parStrokes }).playing,
                       allowance,
                       round: r.label,
                     })

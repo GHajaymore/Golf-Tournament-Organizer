@@ -40,7 +40,8 @@ import { leadFor, picturesFor, type LeadGroup, type ReportKind } from "./event-r
 import { casualStanding } from "./casual-round";
 import type { HeroGraphic, HoleStripGraphic } from "../domain/report-graphics";
 import type { MovementRound } from "../domain/report-movement";
-import { individualAllowanceFor, effectiveAllowance } from "../round-allowance";
+import { individualAllowanceFor, teamAllowanceShort } from "../round-allowance";
+import { bestBallSheetFacts } from "./round-handicap";
 import { needsTeams } from "../formats";
 import { reportFoot, type ReportFoot } from "./report-foot";
 import type { ReportCardInput } from "../domain/report-card";
@@ -733,6 +734,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
         publicCopy: audience.kind === "public",
       });
 
+  // A Best Ball round's sides as drawn, so the report says each side's figure (S7, PE M2); null for any other round.
+  const bestBallFacts = new Map(await Promise.all(stages.map(async (s) => [s.id, await bestBallSheetFacts(eventId, s)] as const)));
   const facts: Array<{ label: string; value: string }> = [
     { label: "Format", value: stages.length === 1 ? "One round" : `${countWords(stages.length).replace(/^./, (c) => c.toUpperCase())} rounds` },
     ...stages.map((s) => {
@@ -748,15 +751,16 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
       /**
        * THE ALLOWANCE IT WAS PLAYED OFF ("95% of handicap"), where the round
        * has one: an individual net round by `individualAllowanceFor`, a team
-       * round off handicap by `effectiveAllowance` — the figures the board
+       * round off handicap by `teamAllowanceShort` (a Best Ball round by size of side) — the figures the board
        * priced it with. A gross round and a match have none to say.
        */
       const individualPct = individualAllowanceFor(s)?.allowance ?? null;
-      const teamPct = needsTeams(s.format) && s.scoringBasis.trim().toLowerCase() !== "gross" ? effectiveAllowance(s.format, s.handicapAllowance, s.type) : null;
-      const pct = individualPct ?? teamPct;
+      const teamPct =
+        needsTeams(s.format) && s.scoringBasis.trim().toLowerCase() !== "gross" ? teamAllowanceShort(s, bestBallFacts.get(s.id) ?? null) : null;
+      const pct = individualPct !== null ? (individualPct > 0 ? `${individualPct}%` : null) : teamPct;
       return {
         label: roundLabel(stages, s.id) || s.description || "Round",
-        value: `${what}, ${nineWords(s.holes, s.nine)}${pct ? `, ${pct}% of handicap` : ""}`,
+        value: `${what}, ${nineWords(s.holes, s.nine)}${pct ? `, ${pct} of handicap` : ""}`,
       };
     }),
     { label: "Field", value: `${state.confirmed.length} ${state.confirmed.length === 1 ? "player" : "players"}` },
