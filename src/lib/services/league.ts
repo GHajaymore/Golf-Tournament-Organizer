@@ -13,12 +13,14 @@ import { sharedBallRound } from "../domain/shared-ball";
 import { hasLeftTheField } from "../domain/left-the-field";
 import {
   meetingPoints,
+  finishedPairingPoints,
   meetingsIn,
+  pairingFinished,
   type LeaguePointsSystem,
   type PairingResult,
 } from "../domain/league-meeting";
 import type { HoleResult } from "../domain/types";
-import { matchIsOver } from "../domain/match";
+import { countedHoles } from "../domain/match";
 import { heldFromBoard } from "../domain/board-hold";
 import { needsTeams } from "../formats";
 import { scoringFrom } from "./tournament";
@@ -78,6 +80,17 @@ export interface LeaguePairing {
   holes: HoleResult[];
 }
 
+/**
+ * A pairing as a meeting shows it: whether it is finished (`pairingFinished`)
+ * and what it puts into the meeting (`finishedPairingPoints`; nothing until it
+ * is finished), side A first. The screen prints these, so its rows add up to
+ * the meeting's total and the table's columns move with them.
+ */
+export interface LeagueMeetingPairing extends LeaguePairing {
+  finished: boolean;
+  points: [number, number];
+}
+
 export interface LeagueMeeting {
   clubAId: string;
   clubBId: string;
@@ -85,7 +98,7 @@ export interface LeagueMeeting {
   clubBName: string;
   pointsA: number;
   pointsB: number;
-  pairings: LeaguePairing[];
+  pairings: LeagueMeetingPairing[];
   /**
    * How many pairings this meeting SHOULD have, from the league's own setting,
    * and whether it has them.
@@ -102,8 +115,8 @@ export interface LeagueMeeting {
   expectedPairings: number;
   short: boolean;
   /**
-   * Every pairing has a decided result, read with `matchIsOver` so an
-   * unplayed card is not a finished one. A play-off meeting only sends a club
+   * Every pairing is finished, read with `pairingFinished` (a Nassau's back
+   * nine too) so an unplayed card is not a finished one. A play-off meeting only sends a club
    * through once this is true.
    */
   complete: boolean;
@@ -331,13 +344,23 @@ export async function leagueMeetings(
     nameOfClub.set(p.clubB, p.clubBName);
   }
 
+  // A closed round finishes a Nassau whose players walked in (Golf Pro, 8 Dec 2026).
+  const roundClosed = stage.closedAt != null;
   return meetingsIn(pairings).map(([clubAId, clubBId]) => {
-    const own = pairings.filter(
-      (p) =>
-        (p.clubA === clubAId && p.clubB === clubBId) ||
-        (p.clubA === clubBId && p.clubB === clubAId),
-    );
-    const scored = meetingPoints(own, system, matchBonus);
+    const own = pairings
+      .filter(
+        (p) =>
+          (p.clubA === clubAId && p.clubB === clubBId) ||
+          (p.clubA === clubBId && p.clubB === clubAId),
+      )
+      .map((p) => ({
+        ...p,
+        // The ONE rule, asked once per pairing; the meeting, the table's holes and
+        // the screen's rows all read these two answers.
+        finished: pairingFinished(p.holes, system, p.forfeitedBy ?? null, roundClosed),
+        points: finishedPairingPoints(p.holes, system, p.forfeitedBy ?? null, roundClosed, matchBonus),
+      }));
+    const scored = meetingPoints(own, system, roundClosed, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
     return {
@@ -354,7 +377,11 @@ export async function leagueMeetings(
       // something deliberate, and refusing it would be the app arguing with a
       // club about its own league.
       short: expectedPairings > 0 && own.length < expectedPairings,
-      complete: own.length > 0 && own.every((p) => matchIsOver(p.holes)),
+      // The ONE rule the points use (`pairingFinished`): a Nassau closed out on
+      // the eighteen with its back nine still live is not finished until the
+      // round is closed, so until then the meeting is not Played, has no
+      // result and asks for no play-off hole.
+      complete: own.length > 0 && own.every((p) => p.finished),
     };
   });
 }
@@ -646,8 +673,13 @@ export async function leagueTable(
        * never disagree about what happened on a hole.
        */
       for (const p of m.pairings) {
+        // Only a FINISHED pairing, as its points: every column moves together. The
+        // meeting's own answer (`leagueMeetings`), asked with the same forfeit and close.
+        if (!p.finished) continue;
         const aIsHome = p.clubA === m.clubAId;
-        for (const h of p.holes) {
+        // Up to the closeout, as the points are: holes played on after a match was won
+        // belong to nobody (Rule 3.2a(3)), and the countback must agree with the points.
+        for (const h of countedHoles(p.holes)) {
           if (h === null || h === "H") continue;
           const homeWon = (h === "A") === aIsHome;
           add(homeWon ? holesWon : holesLost, m.clubAId, 1);

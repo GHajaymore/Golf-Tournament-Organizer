@@ -37,29 +37,30 @@ function card(a: number, b: number, h: number, unplayed = 0): HoleResult[] {
 
 describe("one pairing, under each system", () => {
   /**
-   * A wins 5, B wins 3, 10 halved — eighteen holes, and A is 2 up at the last,
+   * A wins 5, B wins 4, 9 halved — eighteen holes, and A is 1 up at the last,
    * so the match is decided but was played out. Deliberately not a closeout:
    * the closeout case is its own cell below, because it is where "holes won"
    * and "holes available" come apart.
    */
-  const played = card(5, 3, 10);
+  const played = card(5, 4, 9);
 
   it("match play pays one point, to the winner", () => {
     expect(pairingPoints(played, "match")).toEqual([1, 0]);
   });
 
   it("holes only pays the holes, halves split", () => {
-    // 5 + 10/2 = 10 against 3 + 10/2 = 8.
-    expect(pairingPoints(played, "holes")).toEqual([10, 8]);
+    // 5 + 9/2 = 9.5 against 4 + 9/2 = 8.5.
+    expect(pairingPoints(played, "holes")).toEqual([9.5, 8.5]);
   });
 
   it("holes and match adds the bonus on top", () => {
-    expect(pairingPoints(played, "holes-and-match")).toEqual([10 + DEFAULT_MATCH_BONUS, 8]);
+    expect(pairingPoints(played, "holes-and-match")).toEqual([9.5 + DEFAULT_MATCH_BONUS, 8.5]);
   });
 
   it("nassau pays three segments", () => {
     /**
-     * Front nine A 4 / B 1, back nine A 1 / B 2, overall A 5 / B 3. So A takes
+     * Front nine A 4 / B 1, back nine A 1 / B 2, overall A 5 / B 3 (closed out 2&1
+     * on the 17th; the back nine is its own match, all nine played). So A takes
      * the front and the overall, B takes the back.
      */
     const holes = [
@@ -80,7 +81,7 @@ describe("one pairing, under each system", () => {
      * and the loose bar was still cleared. A control that survives the defect
      * it exists for is decoration.
      *
-     * All four differ on this fixture — 1, 12, 10 and 2.5 — so any system
+     * All four differ on this fixture — 1, 11.5, 9.5 and 2.5 — so any system
      * collapsing into another fails here rather than only in its own cell.
      */
     const answers = LEAGUE_POINTS_SYSTEMS.map((s) => pairingPoints(played, s)[0]);
@@ -165,7 +166,7 @@ describe("a whole meeting of six four-balls", () => {
   ];
 
   it("adds the pairings up to the club teams", () => {
-    const rows = meetingPoints(six, "match");
+    const rows = meetingPoints(six, "match", false);
     const by = new Map(rows.map((r) => [r.teamId, r.points]));
     // Three wins and a half against two wins and a half.
     expect(by.get(SCHMIT)).toBe(3.5);
@@ -173,12 +174,12 @@ describe("a whole meeting of six four-balls", () => {
   });
 
   it("puts one point per pairing at stake under match play", () => {
-    const total = meetingPoints(six, "match").reduce((s, r) => s + r.points, 0);
+    const total = meetingPoints(six, "match", false).reduce((s, r) => s + r.points, 0);
     expect(total, "six four-balls, six points").toBe(6);
   });
 
   it("ranks the winner first", () => {
-    expect(meetingPoints(six, "match")[0].teamId).toBe(SCHMIT);
+    expect(meetingPoints(six, "match", false)[0].teamId).toBe(SCHMIT);
   });
 
   it("names the meeting from the pairs that played", () => {
@@ -193,7 +194,7 @@ describe("a whole meeting of six four-balls", () => {
      */
     const ordinary: PairingResult[] = [{ parentA: "", parentB: "", holes: card(5, 3, 10) }];
     expect(meetingsIn(ordinary), "not league play").toEqual([]);
-    expect(meetingPoints(ordinary, "match"), "and worth nothing to anybody").toEqual([]);
+    expect(meetingPoints(ordinary, "match", false), "and worth nothing to anybody").toEqual([]);
   });
 
   it("keeps two meetings on the same night apart", () => {
@@ -207,7 +208,7 @@ describe("a whole meeting of six four-balls", () => {
       { parentA: "team-kienle", parentB: "team-deuel", holes: card(9, 0, 9) },
     ];
     expect(meetingsIn(night)).toHaveLength(2);
-    const by = new Map(meetingPoints(night, "match").map((r) => [r.teamId, r.points]));
+    const by = new Map(meetingPoints(night, "match", false).map((r) => [r.teamId, r.points]));
     expect(by.get("team-kienle")).toBe(1);
     expect(by.get(SCHMIT), "untouched by the other meeting").toBe(3.5);
   });

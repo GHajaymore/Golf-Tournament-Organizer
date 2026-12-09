@@ -1,4 +1,5 @@
-import { matchIsOver, resolveMatch } from "./match";
+import { countedHoles, matchIsOver, resolveMatch } from "./match";
+import { nassauIsDecided, playNassau } from "./nassau";
 import type { HoleResult } from "./types";
 
 /**
@@ -68,11 +69,11 @@ export const LEAGUE_POINTS_HELP: Record<LeaguePointsSystem, string> = {
   match:
     "The simplest. Each four-ball is worth one point, shared when it is halved, so a six-pair meeting puts six points up.",
   "holes-and-match":
-    "The common Thursday-league system. A point for every hole a side wins, and a further bonus to whoever wins the match — so a thrashing is worth more than a one-hole win.",
+    "The common Thursday-league system. A point for every hole a side wins, and a further bonus to whoever wins the match — so a thrashing is worth more than a one-hole win. A four-ball's points go into the table when it is finished, not hole by hole.",
   holes:
-    "Holes won and nothing else. Every hole counts equally and closing a match out early costs a side the holes it never played.",
+    "Holes won and nothing else. Every hole counts equally, up to the hole the match was won on: closing a match out early costs a side the holes it never played, and holes played on afterwards count for nobody. A four-ball's holes go into the table when it is finished, not hole by hole.",
   nassau:
-    "Three points a pairing: the front nine, the back nine, and the match overall. Halves split each segment. A nine-hole week is one point — there is only the nine.",
+    "Three points a pairing: the front nine, the back nine, and the match overall. Each is its own match, and halves split each one. A nine is decided once one side leads by more holes than are left in it, or all its holes are played. If the match is won before the 18th, play on: the remaining holes still count for the back nine. A pairing's points go into the table when all three are decided. If the players walk in once the match is won, a nine still undecided is halved when the round is closed. A nine-hole week is one point — there is only the nine.",
 };
 
 /** What the bonus is worth when the system has one. A club may change it. */
@@ -84,7 +85,16 @@ export interface PairingResult {
   parentB: string;
   /** Per-hole winner, as `teamMatchHoles` returns it. */
   holes: HoleResult[];
+  /**
+   * The side that forfeited the pairing, if one did: "A" or "B", read off
+   * `Match.forfeitedBy` by the caller (which side's id it names). Absent or
+   * null is no forfeit. See `pairingFinished` and `forfeitPoints`.
+   */
+  forfeitedBy?: PairingSide | null;
 }
+
+/** One side of a pairing, as `HoleResult` names them. */
+export type PairingSide = "A" | "B";
 
 export interface MeetingPoints {
   /** Club team id. */
@@ -128,7 +138,10 @@ export function pairingPoints(
   matchBonus: number = DEFAULT_MATCH_BONUS,
 ): [number, number] {
   const resolved = resolveMatch(holes);
-  const won = holesWon(holes);
+  // Only the holes up to the closeout: what is played on after a match is won
+  // (Rule 3.2a(3)) is not part of it, and must not be paid to either side.
+  const counted = countedHoles(holes);
+  const won = holesWon(counted);
   // `matchIsOver`, not `resolved.complete`: an empty card has no holes left
   // to play, so `resolveMatch` calls it complete — and a halved one.
   const over = matchIsOver(holes);
@@ -155,20 +168,15 @@ export function pairingPoints(
      * bets"), so a league's points and a fourball's money now agree about
      * what a nine is worth.
      */
-    const segments: HoleResult[][] = holes.length > 9 ? [holes.slice(0, 9), holes.slice(9, 18), holes] : [holes];
-    let a = 0;
-    let b = 0;
-    for (const seg of segments) {
-      if (seg.length === 0 || !seg.some((h) => h !== null)) continue;
-      const s = holesWon(seg);
-      if (s.a > s.b) a += 1;
-      else if (s.b > s.a) b += 1;
-      else {
-        a += 0.5;
-        b += 0.5;
-      }
-    }
-    return [a, b];
+    // A Nassau is THREE matches (Golf Pro ruling, 6 Dec 2026): the eighteen's
+    // closeout ends the overall match only, and the back nine stays live until
+    // it is decided or its own nine holes are played. So the segments are read
+    // off the STORED card by `playNassau` - the one rule the money game uses -
+    // and each stops at its own closeout inside `resolveMatch`. A segment
+    // scores only when it is over (`complete`; never a lead): a nine nobody
+    // finished is pending, not halved (until the round is closed: see
+    // `finishedPairingPoints`).
+    return nassauSegmentPoints(holes, "pending");
   }
 
   // "match": one point, and an unfinished pairing is worth nothing yet.
@@ -179,16 +187,203 @@ export function pairingPoints(
 }
 
 /**
+ * A Nassau's three matches (one over nine holes), a point each, halves split.
+ * A match not yet decided is worth nothing while it is `"pending"`; once the
+ * round is closed on a walk-in it is `"halved"`, half each (Golf Pro ruling,
+ * 8 Dec 2026) — never given to the side that closed out the eighteen.
+ */
+function nassauSegmentPoints(holes: HoleResult[], undecided: "pending" | "halved"): [number, number] {
+  let a = 0;
+  let b = 0;
+  for (const seg of playNassau(holes).segments) {
+    const decided = !!seg.result && seg.result.complete;
+    if (!decided && undecided === "pending") continue;
+    if (decided && seg.result!.winner === "A") a += 1;
+    else if (decided && seg.result!.winner === "B") b += 1;
+    else {
+      a += 0.5;
+      b += 0.5;
+    }
+  }
+  return [a, b];
+}
+
+/**
+ * WHETHER THE PAIRING IS DECIDED ON ITS CARD ALONE: closed out or every hole
+ * played (`matchIsOver`), and under Nassau all three of its matches decided.
+ * No forfeit, no close of the round — the card.
+ */
+function decidedOnTheCard(holes: HoleResult[], system: LeaguePointsSystem): boolean {
+  return system === "nassau" ? nassauIsDecided(holes) : matchIsOver(holes);
+}
+
+/**
+ * THE FORFEIT A TABLE HONOURS, or null (Golf Pro ruling, 8 Dec 2026).
+ *
+ * A match may be conceded only before its result is decided (Rule 3.2b(1));
+ * once a side leads by more holes than remain it is decided (Rule 3.2a(3)) and
+ * there is nothing left to concede. So a forfeit stored on a pairing already
+ * decided on its card — an older row, or one written before the door refused
+ * it — is IGNORED, whichever side it names, and the card's result stands.
+ * Under Nassau a pairing with a nine still live is not decided, so a forfeit
+ * there still counts and concedes only what is undecided (`forfeitPoints`).
+ *
+ * The ONE answer for the points (`finishedPairingPoints`, `forfeitPoints`) and
+ * for who won (`teamMatchStandings`), so the two cannot disagree.
+ */
+export function forfeitThatCounts(
+  holes: HoleResult[],
+  system: LeaguePointsSystem,
+  forfeitedBy: PairingSide | null,
+): PairingSide | null {
+  if (forfeitedBy !== "A" && forfeitedBy !== "B") return null;
+  if (decidedOnTheCard(holes, system)) return null;
+  return forfeitedBy;
+}
+
+/**
+ * WHETHER A PAIRING IS FINISHED — the one test a TABLE asks before it counts
+ * anything (Golf Pro ruling, 8 Dec 2026).
+ *
+ * `pairingPoints` above is the arithmetic of a pairing as it STANDS: under
+ * "holes" and "holes-and-match" it pays the holes won so far, and under
+ * "nassau" a nine already decided. That is right for a live "as it stands"
+ * line and wrong for a table. The team-match table and the interclub meeting
+ * both called it for every pairing, so a four-ball on the 7th green showed
+ * Points 5 beside Played 0, and a meeting total moved hole by hole. No points
+ * system puts a match still being played into the table: every column
+ * (Played, W, H, L, Holes, Points) moves together, at the finish.
+ *
+ * Finished means:
+ *   - the pairing was forfeited before it was decided (a match is conceded
+ *     under Rule 3.2b(1), and won by the opponent), whatever the card says —
+ *     as `storedMatchIsOver` and the cup already treat it. A forfeit on a
+ *     pairing already decided changes nothing (`forfeitThatCounts`);
+ *   - "match", "holes", "holes-and-match": `matchIsOver` — closed out (Rule
+ *     3.2a(3)), or all its holes played (never `resolveMatch().complete`,
+ *     which calls an empty card a finished half);
+ *   - "nassau": all three of its matches decided (`nassauIsDecided`). The
+ *     eighteen's closeout ends only the overall match: the back nine is still
+ *     live, so a 6&5 at the 13th is not finished until the back nine is —
+ *   - or, under "nassau", the ROUND IS CLOSED and the overall match is over:
+ *     the players walked in, and the nine still undecided is halved
+ *     (Golf Pro ruling, 8 Dec 2026). A pairing whose overall match is still
+ *     live at the close stays unfinished for the committee to resolve.
+ *
+ * `forfeitedBy` and `roundClosed` are REQUIRED (null / false for none) so a
+ * caller cannot forget that either finishes a pairing.
+ */
+export function pairingFinished(
+  holes: HoleResult[],
+  system: LeaguePointsSystem,
+  forfeitedBy: PairingSide | null,
+  roundClosed: boolean,
+): boolean {
+  if (forfeitThatCounts(holes, system, forfeitedBy)) return true;
+  if (decidedOnTheCard(holes, system)) return true;
+  return system === "nassau" && roundClosed && matchIsOver(holes);
+}
+
+/**
+ * A FORFEITED PAIRING'S POINTS (Golf Pro ruling, 8 Dec 2026).
+ *
+ * The side that did not forfeit wins the match. Holes already on the card
+ * stand for both sides — up to a closeout, as `pairingPoints` counts them —
+ * and every hole not played is conceded to the winner (Rule 3.2b(1): a
+ * conceded hole is a hole won). So the side that forfeited never scores more
+ * than its card, and a no-show walkover is 18-0 (9-0 on a nine-hole card).
+ *
+ * A pairing already decided on its card has nothing left to concede: the
+ * forfeit is ignored and the card's points stand (`forfeitThatCounts`).
+ *
+ *   "match":           1-0.
+ *   "holes":           the holes, as above.
+ *   "holes-and-match": the holes, plus the whole match bonus to the winner.
+ *   "nassau":          a nine (or the overall) already decided on the card
+ *                      stands; each one not yet decided goes to the winner.
+ *                      A walkover is 3-0.
+ *
+ * An empty stored card (`"[]"`) says nothing about how long the round is; it
+ * is read as an untouched eighteen, which is how a match row is made.
+ */
+export function forfeitPoints(
+  holes: HoleResult[],
+  system: LeaguePointsSystem,
+  forfeitedBy: PairingSide,
+  matchBonus: number = DEFAULT_MATCH_BONUS,
+): [number, number] {
+  if (!forfeitThatCounts(holes, system, forfeitedBy)) return pairingPoints(holes, system, matchBonus);
+  const winner: PairingSide = forfeitedBy === "A" ? "B" : "A";
+  const toSides = (w: number, l: number): [number, number] => (winner === "A" ? [w, l] : [l, w]);
+  const card: HoleResult[] = holes.length > 0 ? holes : new Array<HoleResult>(18).fill(null);
+
+  if (system === "match") return toSides(1, 0);
+
+  if (system === "nassau") {
+    let w = 0;
+    let l = 0;
+    for (const seg of playNassau(card).segments) {
+      if (seg.result && seg.result.complete) {
+        if (seg.result.winner === winner) w += 1;
+        else if (seg.result.winner === forfeitedBy) l += 1;
+        else {
+          w += 0.5;
+          l += 0.5;
+        }
+      } else {
+        w += 1;
+      }
+    }
+    return toSides(w, l);
+  }
+
+  const counted = countedHoles(card);
+  const won = holesWon(counted);
+  const played = won.a + won.b + won.halved;
+  const notPlayed = card.length - played;
+  const [a, b] = split(won.a, won.b, won.halved, 1);
+  const [w, l] = winner === "A" ? [a + notPlayed, b] : [b + notPlayed, a];
+  if (system === "holes") return toSides(w, l);
+  return toSides(w + matchBonus, l);
+}
+
+/**
+ * What a pairing puts into a TABLE: nothing until it is finished
+ * (`pairingFinished`), then its points — a forfeit that counts by
+ * `forfeitPoints`, a Nassau finished by the close of the round with its
+ * undecided nine halved, anything else by `pairingPoints`. The one door both
+ * tables go through.
+ */
+export function finishedPairingPoints(
+  holes: HoleResult[],
+  system: LeaguePointsSystem,
+  forfeitedBy: PairingSide | null,
+  roundClosed: boolean,
+  matchBonus: number = DEFAULT_MATCH_BONUS,
+): [number, number] {
+  if (!pairingFinished(holes, system, forfeitedBy, roundClosed)) return [0, 0];
+  const forfeit = forfeitThatCounts(holes, system, forfeitedBy);
+  if (forfeit) return forfeitPoints(holes, system, forfeit, matchBonus);
+  // Decided nines stand; on a walk-in at the close the one left is halved.
+  if (system === "nassau") return nassauSegmentPoints(holes, "halved");
+  return pairingPoints(holes, system, matchBonus);
+}
+
+/**
  * A whole meeting — every pairing between two club teams — reduced to a point
  * each side.
  *
  * Takes the pairings rather than finding them, so the caller decides what a
  * meeting IS. That keeps the rule above — matches sharing a pair of parents —
  * in one place and out of the arithmetic.
+ *
+ * `roundClosed` is REQUIRED: whether the organizer has closed the round the
+ * meeting was played in (`Stage.closedAt`), which finishes a Nassau walk-in.
  */
 export function meetingPoints(
   pairings: readonly PairingResult[],
   system: LeaguePointsSystem,
+  roundClosed: boolean,
   matchBonus: number = DEFAULT_MATCH_BONUS,
 ): MeetingPoints[] {
   const totals = new Map<string, number>();
@@ -198,7 +393,9 @@ export function meetingPoints(
   };
 
   for (const p of pairings) {
-    const [a, b] = pairingPoints(p.holes, system, matchBonus);
+    // A pairing still on the course is worth nothing to the meeting yet; both
+    // clubs are still listed, on what their finished pairings have earned.
+    const [a, b] = finishedPairingPoints(p.holes, system, p.forfeitedBy ?? null, roundClosed, matchBonus);
     add(p.parentA, a);
     add(p.parentB, b);
   }

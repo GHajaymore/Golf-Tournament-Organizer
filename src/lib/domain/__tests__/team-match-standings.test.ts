@@ -22,11 +22,16 @@ import type { HoleResult } from "../types";
  * `league-meeting.ts` already calls the simplest of the four systems.
  */
 
-/** A card A wins by `by` holes with `left` to play — so `by`&`left`. */
+/**
+ * A card A wins by `by` holes with `left` to play — so `by`&`left`. The wins come LAST,
+ * so the lead only reaches `by` on the final hole played: the match is closed out
+ * there and nowhere earlier (a card that wins them first closes out sooner, and
+ * the holes after it are not part of the match).
+ */
 function closeout(by: number, left: number, total = 18): HoleResult[] {
   const played = total - left;
   const out: HoleResult[] = [];
-  for (let i = 0; i < played; i += 1) out.push(i < by ? "A" : "H");
+  for (let i = 0; i < played; i += 1) out.push(i >= played - by ? "A" : "H");
   for (let i = 0; i < left; i += 1) out.push(null);
   return out;
 }
@@ -38,6 +43,7 @@ const pairing = (teamAId: string, teamBId: string, holes: HoleResult[]): TeamMat
   teamAId,
   teamBId,
   holes,
+  roundClosed: false,
 });
 
 describe("a round robin of team matches", () => {
