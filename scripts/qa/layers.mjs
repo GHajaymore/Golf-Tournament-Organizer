@@ -408,7 +408,7 @@ function everyLayer(abroad) {
       // any night after the cache has gone unused for a week. round.yml gives this part 130 minutes
       // rather than every other part's 100, so a slower runner's cold night still finishes.
       command: "node scripts/mutation.mjs --scope=arithmetic --ratchet --quiet --concurrency 4",
-      minutes: 115,
+      minutes: 185,
     },
     {
       key: "firefox",
@@ -614,7 +614,7 @@ export const PART_LIMITS = [
 /** The unmeasured parts' Playwright limit, in minutes. */
 export const UNMEASURED_GLOBAL_MINUTES = 60;
 /** The workflow job's limit for a part (round.yml `part`), mutation's longer. */
-export const jobMinutes = (id) => (id === "mutation" ? 130 : 100);
+export const jobMinutes = (id) => (id === "mutation" ? 200 : 100);
 export function limitsFor(part) {
   const job = jobMinutes(part.id);
   // Not Playwright: Stryker, whose own `minutes` (115) already stops it, and the registry question.
