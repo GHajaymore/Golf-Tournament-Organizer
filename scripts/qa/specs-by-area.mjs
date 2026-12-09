@@ -178,6 +178,8 @@ export const AREAS = {
       // QA gate 1 of #1373: "Who keeps the card" (set on this screen) on two phones — the card moves while the keeper's save is
       // answering; the old keeper is told it follows, never "not saved" for a stored hole, and takes the card back.
       "e2e/follower-told-the-truth.spec.ts",
+      // FC2: a Single match set to first against second draws nobody from a shared 2nd, and names the tie.
+      "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts",
     ],
     // Every scenario builds its rounds through this screen.
     scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
@@ -244,6 +246,8 @@ export const AREAS = {
       "e2e/tee-times-on-a-completed-event.spec.ts",
       // Replace a player in a slot with a member or a guest: a no-show, a cancellation (B43).
       "e2e/tee-sheet-replace.spec.ts",
+      // A group of five is refused at Save and at Publish in one sentence; four, four and one publishes.
+      "e2e/tee-sheet-five-ball-refused.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
     ],
@@ -475,6 +479,7 @@ export const FULL_ONLY = [
   "e2e/pot-on-the-scores.spec.ts",
   // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
   "e2e/a-prize-waits-for-the-result.spec.ts",
+  "e2e/pace-of-play-clubs-clock.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   "e2e/prizes.spec.ts",
   // B137-c: a refused prize amount stays said and never has Saved beside it (F2 of #1270).

@@ -9,7 +9,8 @@ import { teeTimeNotices } from "../tee-time-notice";
  * The office practice, worked here by hand: after the draw is out, a late
  * entry or a reserve is written into a group that has room. Nobody else moves,
  * nobody's time changes, and nobody goes out as a five-ball — a group in stroke
- * play is two, three or four (the draw's own sizes). A player who has left the
+ * play takes four at most (a single stays allowed: an odd field or withdrawals;
+ * the committee appoints a marker, Rule 3.3b). A player who has left the
  * field leaves a place in their group, though their name stays in the stored
  * sheet; a placed player is moved only by a re-draw.
  */
