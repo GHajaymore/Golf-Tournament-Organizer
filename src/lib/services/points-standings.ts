@@ -4,6 +4,7 @@ import "server-only";
 import { prisma } from "../db";
 import { playSkins, skinsRoundClosed, type SkinsOutcome } from "../domain/skins";
 import { playNassau, type NassauOutcome } from "../domain/nassau";
+import { readResultOnly } from "../domain/result-only";
 import { modifiedStablefordForHole, holeStrokesReceived } from "../domain/stroke";
 import type { HoleResult } from "../domain/types";
 import { holesPlayed } from "../domain/handicap";
@@ -179,6 +180,8 @@ export interface NassauMatchRow {
   matchId: string;
   aName: string;
   bName: string;
+  /** The two players, so a player's own match can offer "Add the nines". */
+  playerIds?: [string, string];
   outcome: NassauOutcome;
 }
 
@@ -193,8 +196,10 @@ export async function nassauBoard(eventId: string, stageId: string): Promise<Nas
     matchId: m.id,
     aName: nameById.get(m.playerAId) ?? "—",
     bName: nameById.get(m.playerBId) ?? "—",
-    // A match in dispute is held, as on every board (`onBoard`).
-    outcome: playNassau(parse(onBoard(m).holes) as HoleResult[]),
+    playerIds: [m.playerAId, m.playerBId] as [string, string],
+    // A match in dispute is held, as on every board (`onBoard`). A Final
+    // result's nines are the ones given, or they wait (QS2).
+    outcome: playNassau(parse(onBoard(m).holes) as HoleResult[], readResultOnly(onBoard(m))),
   }));
 }
 

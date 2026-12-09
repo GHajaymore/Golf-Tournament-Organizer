@@ -179,7 +179,7 @@ describe("meetingPoints and meetingsIn: six pairings between two club teams", ()
   const won = card("ABABABABABABAB" + "AHHA"); // A wins 2 UP
   const lost = card("ABABABABABABAB" + "BHHB"); // A 7+0... B wins 2 UP
   const level = card("ABABABABABABABAB" + "HH");
-  const p = (holes: HoleResult[], a = X, b = Y): PairingResult => ({ parentA: a, parentB: b, holes });
+  const p = (holes: HoleResult[], a = X, b = Y): PairingResult => ({ parentA: a, parentB: b, resultOnly: null, holes });
 
   it("'match': X takes 3 wins, Y 2 wins, one halved: X 3.5, Y 2.5, six points up in all", () => {
     // X: 3 + 0 + 0.5 = 3.5. Y: 0 + 2 + 0.5 = 2.5. 3.5 + 2.5 = 6, one point a pairing.

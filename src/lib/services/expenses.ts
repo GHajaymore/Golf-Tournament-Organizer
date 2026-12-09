@@ -37,6 +37,7 @@ import { loadEventState, settingsOf, type HoleResultArr, type EventState } from 
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { matchIsOver } from "../domain/match";
 import { nassauIsDecided } from "../domain/nassau";
+import { readResultOnly } from "../domain/result-only";
 import { roundCard } from "./course-resolution";
 import { strokesReceivedOnHolesPlayed } from "../domain";
 import { roundStrokes } from "./round-cards";
@@ -291,6 +292,14 @@ export interface RoundFinality {
   /** Fixtures in this round, and how many are over — zero on a stroke round. */
   matchesTotal: number;
   matchesOver: number;
+  /**
+   * Matches entered as a Final result on a round carrying a Nassau whose nines
+   * nobody has given yet (QS2). The match is over and counted in
+   * `matchesOver`; its nines still WAIT (Golf Pro ruling, 9 Dec 2026), so the
+   * Nassau's amount can still change and the round's money is not final while
+   * any does — the round closing does not end the wait. Zero on any other round.
+   */
+  ninesWaiting: number;
 }
 
 /**
@@ -309,7 +318,7 @@ export function roundMoneyFinality(input: {
   stageId: string;
   holeCount: number;
   cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean }>;
-  matches: ReadonlyArray<{ stageId: string; holes: string; forfeitedBy?: string | null }>;
+  matches: ReadonlyArray<{ stageId: string; holes: string; forfeitedBy?: string | null; resultOnly?: string | null }>;
   eventCompleted: boolean;
   /**
    * Who is still PLAYING. When given, a withdrawn player's card is left out —
@@ -385,10 +394,13 @@ export function roundMoneyFinality(input: {
   }
 
   const stageMatches = input.matches.filter((m) => m.stageId === stageId);
-  const isOver = (m: { holes: string; forfeitedBy?: string | null }): boolean => {
+  const isOver = (m: { holes: string; forfeitedBy?: string | null; resultOnly?: string | null }): boolean => {
     if (m.forfeitedBy) return true;
     try {
       const holes = JSON.parse(m.holes) as HoleResultArr;
+      // A Final result is over the moment it is entered (QS2): the match result
+      // stands at once. Its Nassau nines are asked below, on their own.
+      if (readResultOnly(m)) return matchIsOver(holes);
       return input.nassau ? nassauIsDecided(holes) : matchIsOver(holes);
     } catch {
       // An unreadable card is not a finished match. Reading it as one would
@@ -396,6 +408,32 @@ export function roundMoneyFinality(input: {
       return false;
     }
   };
+  /**
+   * A FINAL RESULT WHOSE NASSAU NINES STILL WAIT (Golf Pro ruling, 9 Dec 2026).
+   *
+   * The money rule asks "can the amount still change", and here it can: a nine
+   * given later moves each player's Nassau total by a whole stake. So the
+   * round's money is not final while one waits — at the SINK, so neither
+   * caller (`gameNets`'s pots, `roundMoneyFor`'s round line) can forget it.
+   * Closing the round does not end the wait (a nine played and not reported
+   * is not a walk-in, and the desk can still add it); only a completed
+   * tournament, which refuses every score write, does. The Nassau's decided
+   * segments still pay as they are decided (`nassauNets`), so the overall is
+   * recorded at once and shown as settled so far, and the screen says what
+   * the round is waiting on.
+   */
+  const ninesWaiting = input.nassau
+    ? stageMatches.filter((m) => {
+        if (m.forfeitedBy) return false;
+        const ro = readResultOnly(m);
+        if (!ro) return false;
+        try {
+          return !nassauIsDecided(JSON.parse(m.holes) as HoleResultArr, ro);
+        } catch {
+          return false;
+        }
+      }).length
+    : 0;
   const matchesOver = stageMatches.filter(isOver).length;
   // Fixtures must EXIST: "every match is over" is vacuously true of a round
   // with none, which would settle a stroke round nobody had started.
@@ -448,11 +486,14 @@ export function roundMoneyFinality(input: {
     matchesDone,
     matchesTotal: stageMatches.length,
     matchesOver,
-    final: roundMoneyIsFinal({
-      holesReturned: cardsCanSettle && fieldIn ? holesReturned : 0,
-      holeCount,
-      roundComplete: matchesDone || input.eventCompleted || !!input.roundClosed,
-    }),
+    ninesWaiting,
+    final:
+      (ninesWaiting === 0 || input.eventCompleted) &&
+      roundMoneyIsFinal({
+        holesReturned: cardsCanSettle && fieldIn ? holesReturned : 0,
+        holeCount,
+        roundComplete: matchesDone || input.eventCompleted || !!input.roundClosed,
+      }),
   };
 }
 
@@ -756,7 +797,7 @@ async function gameNets(
        */
       const finalityMatches = await prisma.match.findMany({
         where: { eventId },
-        select: { stageId: true, holes: true, forfeitedBy: true },
+        select: { stageId: true, holes: true, forfeitedBy: true, resultOnly: true },
       });
       /**
        * Every course this tournament may be played on, read once.
@@ -889,6 +930,8 @@ async function gameNets(
                   return [] as HoleResultArr;
                 }
               })(),
+              // A Final result: its nines are the ones given, or they wait (QS2).
+              resultOnly: readResultOnly(m),
               stakeCents: game.buyInCents,
             }))
             .filter((b) => !inBet || [...b.sideA, ...b.sideB].every((id) => inBet.has(id)));
@@ -1701,6 +1744,13 @@ export interface RoundMoneyRow {
   matchesTotal: number;
   matchesOver: number;
   /**
+   * Final results on this round whose Nassau nines nobody has given yet
+   * (`RoundFinality.ninesWaiting`): while any wait the round is not final, and
+   * the screen says it waits on the nines rather than that it is still being
+   * played. Optional so hand-built rows stay valid; absent reads as none.
+   */
+  ninesWaiting?: number;
+  /**
    * A ROUND THAT CAN NEVER SETTLE A PER-PLAYER POT, which is not the same as
    * one that has not settled yet.
    *
@@ -1959,7 +2009,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
   // currentRoundIndex uses to decide which round a tournament is on.
   const matches = await prisma.match.findMany({
     where: { eventId },
-    select: { stageId: true, holes: true, forfeitedBy: true },
+    select: { stageId: true, holes: true, forfeitedBy: true, resultOnly: true },
   });
   // A round with a Nassau is final only when its last bet is — see
   // `nassauIsDecided`. Read the way `gameNets` reads it.
@@ -1986,7 +2036,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
      * The SAME reader the derived pots use, because this used to be a second
      * copy of it and the two had drifted. See `roundMoneyFinality`.
      */
-    const { final, holesReturned, matchesTotal, matchesOver } = roundMoneyFinality({
+    const { final, holesReturned, matchesTotal, matchesOver, ninesWaiting } = roundMoneyFinality({
       stageId: stage.id,
       holeCount,
       cards,
@@ -2032,6 +2082,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
       holeCount,
       matchesTotal,
       matchesOver,
+      ninesWaiting,
       sharedBall: sharedBallRound(stage.format),
       settledSoFarCents,
       yourCents: me ? nets.find((n) => n.playerId === me.id)?.netCents ?? 0 : 0,

@@ -2,10 +2,12 @@ import { resolveMatch } from "./match";
 import {
   finishedPairingPoints,
   forfeitThatCounts,
+  nassauPointsWaiting,
   pairingFinished,
   type LeaguePointsSystem,
   type PairingSide,
 } from "./league-meeting";
+import { nassauPointsWaitingWords, readResultOnly, type ResultOnly } from "./result-only";
 import type { HoleResult } from "./types";
 
 /**
@@ -59,6 +61,12 @@ export interface TeamMatchPairing {
    * table must agree on a closed walk-in ("two panels, one question").
    */
   roundClosed: boolean;
+  /**
+   * A Final result rather than a card (`readResultOnly`); null for a card.
+   * `pairingFinished` reads its Nassau nines as given, never the invented card.
+   * REQUIRED, as `roundClosed` is, so a caller cannot forget it.
+   */
+  resultOnly: ResultOnly | null;
 }
 
 export interface TeamMatchStanding {
@@ -71,7 +79,47 @@ export interface TeamMatchStanding {
   /** Holes won less holes lost, across the matches actually played. */
   holesDiff: number;
   points: number;
+  /**
+   * Pairings of this side's that are WAITING on a Final result's Nassau nines
+   * nobody has given, one sentence each ("Not in the table yet. Waiting on
+   * the front and back nine."). Such a pairing is not finished, so it puts
+   * nothing in any column until the nines are added; its points are not
+   * complete while any is here. Empty on a card and under every other system.
+   */
+  waiting?: string[];
   rank: number;
+}
+
+/**
+ * A STORED MATCH ROW AS THE PAIRS' TABLE READS IT — on every load, so after a
+ * reload too (`teamMatchBoard`). The caller has already held a result in
+ * dispute off the board (`onBoard`), which blanks its holes, so the mark of a
+ * Final result lapses with them (`readResultOnly` needs the card it names).
+ *
+ * The card is read as stored; a Final result keeps its mark beside it, so its
+ * Nassau nines are the ones given and never the card `marginToHoles` wrote
+ * (QS2). No forfeit is read yet (the forfeit-wiring item); the round's close is.
+ */
+export function teamMatchPairingFromRow(
+  row: { teamAId: string; teamBId: string; holes: string; resultOnly?: string | null },
+  roundClosed: boolean,
+): TeamMatchPairing {
+  let holes: HoleResult[] = [];
+  try {
+    holes = JSON.parse(row.holes) as HoleResult[];
+  } catch {
+    // An unreadable card is not a finished match, and a throw here would
+    // take the whole board down over one row.
+    holes = [];
+  }
+  return {
+    teamAId: row.teamAId,
+    teamBId: row.teamBId,
+    holes,
+    forfeitedBy: null,
+    roundClosed,
+    resultOnly: readResultOnly(row),
+  };
 }
 
 /**
@@ -98,6 +146,7 @@ export function teamMatchStandings(
     losses: 0,
     holesDiff: 0,
     points: 0,
+    waiting: [] as string[],
   });
   const acc = new Map<string, ReturnType<typeof blank>>();
   for (const id of teamIds) acc.set(id, blank());
@@ -114,11 +163,21 @@ export function teamMatchStandings(
     // ONE test, asked BEFORE any column moves (Golf Pro ruling, 8 Dec 2026): a
     // pairing still on the course puts nothing in the table — not holes won
     // so far, not a decided Nassau nine — so Points never stand beside
-    // Played 0, and every column moves together at the finish.
+    // Played 0, and every column moves together at the finish. A Final
+    // result's Nassau with a nine nobody has given is not finished either
+    // (QS2): it is said against the pairing instead, and waits.
     const forfeitedBy = p.forfeitedBy ?? null;
-    if (!pairingFinished(p.holes, system, forfeitedBy, p.roundClosed)) continue;
+    const resultOnly = p.resultOnly;
+    if (!pairingFinished(p.holes, system, forfeitedBy, p.roundClosed, resultOnly)) {
+      const waits = nassauPointsWaitingWords(nassauPointsWaiting(p.holes, system, resultOnly));
+      if (waits) {
+        (a.waiting ??= []).push(waits);
+        (b.waiting ??= []).push(waits);
+      }
+      continue;
+    }
 
-    const [pa, pb] = finishedPairingPoints(p.holes, system, forfeitedBy, p.roundClosed, matchBonus);
+    const [pa, pb] = finishedPairingPoints(p.holes, system, forfeitedBy, p.roundClosed, matchBonus, resultOnly);
     a.points += pa;
     b.points += pb;
 
@@ -129,7 +188,7 @@ export function teamMatchStandings(
     // the card says (Rule 3.2b(1)); one stored on a pairing already decided is
     // ignored and the card's result stands (`forfeitThatCounts`, the same
     // answer the points use).
-    const forfeit = forfeitThatCounts(p.holes, system, forfeitedBy);
+    const forfeit = forfeitThatCounts(p.holes, system, forfeitedBy, resultOnly);
     const winner = forfeit ? (forfeit === "A" ? "B" : "A") : res.winner;
     if (winner === "A") {
       a.wins += 1;

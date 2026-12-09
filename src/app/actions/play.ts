@@ -22,7 +22,9 @@ import { playRefusedBecause, refuseScoreWriteIfCompleted } from "@/lib/services/
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
-import { marginRefusal, marginToHoles } from "@/lib/domain";
+import { marginRefusal } from "@/lib/domain";
+import { finalResultWrite } from "@/lib/services/final-result";
+import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
@@ -377,7 +379,10 @@ export async function savePlayMatchHoles(
  * round-code surface with exactly the checks the console path has: the same
  * membership guard as savePlayMatchHoles, and the same refusal of margins
  * that describe no possible match. It reconstructs holes via marginToHoles so
- * a phoned-in result and a tapped-in card are identical downstream.
+ * every MARGIN reader reads a phoned-in result as it reads a tapped card, and
+ * marks it as a result with no card (`Match.resultOnly`, QS2) so no HOLE
+ * reader — a Nassau's nines, fewest holes lost, a countback — reads the
+ * invented holes as played.
  *
  * No canPlayerSavePartial check here, unlike the hole-by-hole path: a result
  * IS the finished round arriving in one submission, which is precisely what
@@ -401,6 +406,12 @@ export async function savePlayMatchResult(
   winner: "A" | "B" | "H",
   margin: string,
   opts?: PlaySaveOptions,
+  /**
+   * Who won each nine, where a Nassau reads the match (QS2): "A", "B", "H",
+   * or left out to wait. Never required; refused only when the three results
+   * cannot all be true (`finalResultWrite`).
+   */
+  nines?: { front?: unknown; back?: unknown } | null,
 ): Promise<ClaimResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: "Your session expired. Enter the round code again." };
@@ -458,11 +469,24 @@ export async function savePlayMatchResult(
   const refusal = marginRefusal(winner, margin, total);
   if (refusal) return { ok: false, error: refusal };
 
-  const holes = marginToHoles(winner, margin, total);
-  await prisma.match.update({
-    where: { id: matchId },
+  // The card every margin reader reads, and the mark that it is a result and
+  // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
+  const written = await finalResultWrite({ match, winner, margin, total, nines });
+  if (!written.ok) return { ok: false, error: written.error };
+  const holes = written.holes;
+  /**
+   * CONDITIONAL, AS `saveMatchHoles` IS (Security SHOULD 2 on #1659, 9 Dec 2026).
+   * `mayWriteMatch` read the row as not signed off; a sign-off landing between
+   * that read and this write would be overwritten and reset to pending. So the
+   * write asks again, and loses to it: nothing is changed, and the player is
+   * told in words beside the press that the result has been signed off and an
+   * organizer has to reopen it.
+   */
+  const savedResult = await prisma.match.updateMany({
+    where: { id: matchId, eventId: session.eventId, scoreStatus: { not: "confirmed" } },
     data: {
       holes: JSON.stringify(holes),
+      resultOnly: written.resultOnly,
       scoreStatus: "pending",
       scoredAt: new Date(),
       confirmedById: null,
@@ -478,6 +502,7 @@ export async function savePlayMatchResult(
       attestedBy: "[]",
     },
   });
+  if (savedResult.count === 0) return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");

@@ -134,6 +134,7 @@ const pair = (a: string, b: string, name: CardName): TeamMatchPairing => ({
   teamBId: b,
   holes: card(CARDS[name]),
   roundClosed: false,
+  resultOnly: null,
 });
 
 /** [teamId, played, wins, halved, losses, holesDiff, points, rank] */
@@ -436,7 +437,7 @@ describe("a side that has played nothing is last, whatever its points", () => {
     const rows = teamMatchStandings(
       ["zz-l1", "zz-l2", "zz-m1", "zz-m2"],
       [
-        { teamAId: "zz-l1", teamBId: "zz-l2", holes: card(live), roundClosed: false },
+        { teamAId: "zz-l1", teamBId: "zz-l2", holes: card(live), roundClosed: false, resultOnly: null },
         pair("zz-m1", "zz-m2", "closed65"),
       ],
       "holes",
@@ -448,7 +449,7 @@ describe("a side that has played nothing is last, whatever its points", () => {
   it("holes: a match still on the course earns its sides nothing (RULING (Golf Pro, 8 Dec): table moves only when the pairing is finished)", () => {
     const rows = teamMatchStandings(
       ["zz-l1", "zz-l2"],
-      [{ teamAId: "zz-l1", teamBId: "zz-l2", holes: card("A".repeat(9)), roundClosed: false }],
+      [{ teamAId: "zz-l1", teamBId: "zz-l2", holes: card("A".repeat(9)), roundClosed: false, resultOnly: null }],
       "holes",
     );
     expect(rows.map((r) => [r.played, r.points])).toEqual([
@@ -490,7 +491,7 @@ describe("THE PROBE: a match still on the course (hole 7)", () => {
   // Seven holes: A, A, H, B, A, H, A = A 4, B 1, 2 halved. A 3 up with 11 to play: not over.
   const hole7 = "AAHBAHA";
   const live = (system: LeaguePointsSystem) =>
-    teamMatchStandings(["zz-a", "zz-b"], [{ teamAId: "zz-a", teamBId: "zz-b", holes: card(hole7), roundClosed: false }], system);
+    teamMatchStandings(["zz-a", "zz-b"], [{ teamAId: "zz-a", teamBId: "zz-b", holes: card(hole7), roundClosed: false, resultOnly: null }], system);
 
   it("match: nothing moves (a match not over is worth nothing, Played 0)", () => {
     expect(live("match").map((r) => [r.played, r.points])).toEqual([
@@ -502,7 +503,7 @@ describe("THE PROBE: a match still on the course (hole 7)", () => {
   it("nassau: nothing moves while no nine is decided (hole 4, A 1 up with 5 left in the front nine)", () => {
     const rows = teamMatchStandings(
       ["zz-a", "zz-b"],
-      [{ teamAId: "zz-a", teamBId: "zz-b", holes: card("AHHH"), roundClosed: false }],
+      [{ teamAId: "zz-a", teamBId: "zz-b", holes: card("AHHH"), roundClosed: false, resultOnly: null }],
       "nassau",
     );
     expect(rows.map((r) => [r.played, r.points])).toEqual([
@@ -538,7 +539,7 @@ describe("THE PROBE: a match still on the course (hole 7)", () => {
     // match is on hole 10 and not over.
     const rows = teamMatchStandings(
       ["zz-a", "zz-b"],
-      [{ teamAId: "zz-a", teamBId: "zz-b", holes: card("AAHBAHAHHB"), roundClosed: false }],
+      [{ teamAId: "zz-a", teamBId: "zz-b", holes: card("AAHBAHAHHB"), roundClosed: false, resultOnly: null }],
       "nassau",
     );
     expect(rows.map((r) => [r.played, r.points])).toEqual([
@@ -571,6 +572,7 @@ describe("a forfeit finishes the pairing, in every system (before the start and 
     holes: card(s),
     forfeitedBy: by,
     roundClosed: false,
+    resultOnly: null,
   });
 
   for (const system of SYSTEMS) {
@@ -649,7 +651,7 @@ describe("a Nassau walk-in: the round's close finishes it, the undecided nine ha
   });
 
   it("nassau, round open: Played 0, nothing moves", () => {
-    expect(table("nassau", ["zz-a", "zz-b"], [{ ...pair("zz-a", "zz-b", "closed65"), roundClosed: false }])).toEqual([
+    expect(table("nassau", ["zz-a", "zz-b"], [{ ...pair("zz-a", "zz-b", "closed65"), roundClosed: false, resultOnly: null }])).toEqual([
       ["zz-a", 0, 0, 0, 0, 0, 0, 1],
       ["zz-b", 0, 0, 0, 0, 0, 0, 1],
     ]);

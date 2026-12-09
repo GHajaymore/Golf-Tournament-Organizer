@@ -11,6 +11,8 @@ import { HoleResultCard } from "./HoleResultCard";
 import { firstName } from "@/lib/format";
 import { matchSideLabels, sideMarks, wonBy } from "@/lib/domain/match-sides";
 import type { KeptMatch } from "@/lib/services/match-card";
+import { NassauNinesField } from "./NassauNinesField";
+import { NO_NINES, RESULT_ONLY_NO_CARD, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 
 /** A save's answer: its refusal in words, and the holes the row holds after it (A-relative) — the read-back. */
 type Saved = { ok: boolean; error?: string; holes?: HoleResult[] };
@@ -38,8 +40,8 @@ export interface MatchKeeperProps {
   otherMatches?: { href: string; label: string }[];
   /** Saves the holes, A-relative. Returns its refusal in words rather than throwing. */
   saveHoles: (matchId: string, holes: Array<"A" | "B" | "H" | null>) => Promise<Saved>;
-  /** Saves a finished match phoned in as a result ("3&2"). */
-  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string) => Promise<Saved>;
+  /** Saves a finished match phoned in as a result ("3&2"), with the Nassau's nines where it asks them (QS2). */
+  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines?: ResultOnly | null) => Promise<Saved>;
   /** What the "Match over" box offers next — another round's code, or the way back to Today. */
   next?: ReactNode;
   /** Under the card: who is keeping it, and how to leave. */
@@ -70,18 +72,42 @@ export function MatchKeeper(props: MatchKeeperProps) {
   // of those is what decides how many holes a round is.
   const holeCount = props.holes || props.pars?.length || m.holes.length || 18;
 
+  /**
+   * A MATCH THAT CAME IN AS A FINAL RESULT HAS NO CARD (QS2). Its stored holes
+   * are the result written out — sixteen halves and two wins for "2 UP" — so
+   * the hole-by-hole card starts BLANK and says so, rather than drawing holes
+   * nobody played for a scorer to tap on from. The form opens on the result.
+   */
+  const phoned = m.resultOnly ?? null;
+  const stored = phoned ? resolveMatch(m.holes ?? []) : null;
+  /**
+   * BUT THE RESULT IS STILL READ BACK. A Final result is a full and proper
+   * result of the match (Rule 3.2a), so the card opened again says it is
+   * over, in golf's words ("Match over: Wren 3&2"), where the player lands —
+   * on the result form. Blanking the card took that line away with the holes:
+   * a player who reopened their phoned-in match was shown the form again with
+   * nothing to say it had been recorded (round-code-certify-and-result.spec).
+   * Asked of the match as the SERVER holds it, each render, so a save that
+   * lands is read back as soon as the page has it.
+   */
+  const storedCard = Array.from({ length: m.holes?.length || holeCount }, (_, i) => m.holes?.[i] ?? null);
+  const phonedOver = phoned !== null && matchIsOverAfter(storedCard, storedCard.length);
   // Local copy of the hole results, A-relative as stored.
-  const [holes, setHoles] = useState<HoleResult[]>(m.holes ?? []);
+  const [holes, setHoles] = useState<HoleResult[]>(phoned ? [] : m.holes ?? []);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   // Two ways a finished match arrives: tapped hole by hole as it was played,
   // or phoned in from the green as "3&2". Both write the same record.
-  const [entryMode, setEntryMode] = useState<"holes" | "result">("holes");
-  const [resultWinner, setResultWinner] = useState<"A" | "H" | "B">("A");
+  const [entryMode, setEntryMode] = useState<"holes" | "result">(phoned ? "result" : "holes");
+  const [resultWinner, setResultWinner] = useState<"A" | "H" | "B">(stored?.winner ?? "A");
   // The Final result's own "saved", apart from the hole-by-hole one: sharing it
   // read "Saved" on a result nobody had sent.
   const [resultSaved, setResultSaved] = useState(false);
-  const [resultMargin, setResultMargin] = useState("");
+  const [resultMargin, setResultMargin] = useState(stored && stored.resultText !== "AS" ? stored.resultText : "");
+  // Who won each nine, where a Nassau reads this match: nothing chosen to
+  // start, or what was given last time ("Add the nines" opens here).
+  const [nines, setNines] = useState<ResultOnly>(phoned ?? NO_NINES);
+  const [savedNote, setSavedNote] = useState("");
 
   /**
    * "SAVES AS YOU GO" (2026-09-19): each change is written to the phone FIRST,
@@ -155,6 +181,10 @@ export function MatchKeeper(props: MatchKeeperProps) {
     matchQueue.push(Array.from({ length: holeCount }, (_, i) => holes[i] ?? null));
   };
 
+  // The nines are asked where a Nassau reads this match, and never of a halve:
+  // a halved match's two nines net to nothing whichever way they went.
+  const asksNines = !!m.asksNines && resultWinner !== "H";
+
   const saveResult = () => {
     setError("");
     // A RESULT REPLACES THE CARD. Typed over holes already tapped, it used to
@@ -165,12 +195,14 @@ export function MatchKeeper(props: MatchKeeperProps) {
     }
     startTransition(async () => {
       // A-relative like everything stored, and the answers are A, Halved, B as drawn.
-      const res = await props.saveResult(m.id, resultWinner, resultMargin);
+      const res = await props.saveResult(m.id, resultWinner, resultMargin, asksNines ? nines : null);
       if (!res.ok) {
         setError(res.error ?? "Couldn't save.");
         return;
       }
       setResultSaved(true);
+      // What the Nassau now holds, in the words its line uses (QS2).
+      setSavedNote(asksNines ? savedWithNinesWords(nines) : "");
     });
   };
 
@@ -203,6 +235,8 @@ export function MatchKeeper(props: MatchKeeperProps) {
    */
   const [sideA, sideB] = matchSideLabels(m);
   const marks = sideMarks(sideA, sideB);
+  // Three results that cannot all be true are refused where the press is.
+  const ninesProblem = asksNines ? ninesRefusal(resultWinner, nines, { a: sideA, b: sideB }) : null;
 
   return (
     <>
@@ -243,6 +277,15 @@ export function MatchKeeper(props: MatchKeeperProps) {
         </label>
       </div>
 
+      {entryMode === "result" && phonedOver && (
+        <div className="card elev-sm" style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
+          <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+            Match over: {matchStandingText(resolveMatch(storedCard), sideA, sideB)}. Nothing more to enter.
+          </p>
+          {props.next}
+        </div>
+      )}
+
       {entryMode === "result" && (
         <div className="card elev-sm" style={{ gap: 12 }}>
           <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
@@ -277,9 +320,27 @@ export function MatchKeeper(props: MatchKeeperProps) {
               {resultRefusal}
             </p>
           )}
-          <button type="button" className="btn btn-primary" disabled={pending || !!resultRefusal} onClick={saveResult}>
+          {asksNines && (
+            <NassauNinesField
+              aLabel={sideA}
+              bLabel={sideB}
+              value={nines}
+              onChange={(next) => {
+                setNines(next);
+                setResultSaved(false);
+                setSavedNote("");
+              }}
+              problem={ninesProblem}
+            />
+          )}
+          <button type="button" className="btn btn-primary" disabled={pending || !!resultRefusal || !!ninesProblem} onClick={saveResult}>
             {pending ? "Saving…" : resultSaved ? "Result saved" : "Save result"}
           </button>
+          {resultSaved && savedNote && (
+            <p role="status" style={{ fontSize: 13, margin: 0 }}>
+              {savedNote}
+            </p>
+          )}
           {error && (
             <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
               <Icon name="warning-circle" /> {error}
@@ -304,6 +365,14 @@ export function MatchKeeper(props: MatchKeeperProps) {
         {(() => {
           const padded = Array.from({ length: holeCount }, (_, i) => holes[i] ?? null);
           const r = resolveMatch(padded);
+          // A Final result is not a card: said, rather than drawn as holes (QS2).
+          if (r.played === 0 && phoned) {
+            return (
+              <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+                {RESULT_ONLY_NO_CARD} Tap who won each hole to enter the card instead.
+              </p>
+            );
+          }
           if (r.played === 0) return null;
           const text = matchStandingText(r, sideA, sideB);
           // A hole left EMPTY behind ones that have results — a second tap on

@@ -1,4 +1,5 @@
 import type { HoleResult } from "./types";
+import { RESULT_ONLY_COUNTBACK } from "./result-only";
 
 /**
  * Deciding a single match that finished all square.
@@ -161,7 +162,34 @@ export function breakMatchTie(
   holes: HoleResult[],
   strokeIndex: number[],
   sequence: MatchTiebreakKey[],
+  /**
+   * The match came in as a Final result (`readResultOnly`, QS2/QG2): its holes
+   * are sixteen-plus halves written out from "Halved", so there is nothing to
+   * count back. Every countback step is passed over. A play-off still reads as
+   * a play-off; a sequence that would have ENDED on a countback sends the match
+   * to the Committee (`needsManualResult`), because the round was set up so
+   * that a halve gets a winner. "Leave it halved" is untouched.
+   */
+  resultOnly = false,
 ): MatchTiebreakOutcome {
+  if (resultOnly) {
+    let countbackSkipped = false;
+    for (const key of sequence) {
+      if (key === "halved") break;
+      if (key === "sudden-death") {
+        return {
+          winner: null,
+          decidedBy: "sudden-death",
+          needsManualResult: true,
+          detail: "All square — play off on the course, then record the winner here.",
+        };
+      }
+      countbackSkipped = true;
+    }
+    return countbackSkipped
+      ? { winner: null, decidedBy: null, needsManualResult: true, detail: RESULT_ONLY_COUNTBACK }
+      : { winner: null, decidedBy: null, needsManualResult: false, detail: "All square — nothing in the countback separated them." };
+  }
   for (const key of sequence) {
     if (key === "halved") break;
 

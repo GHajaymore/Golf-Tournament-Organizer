@@ -273,7 +273,14 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
       return withPicker(<SkinsLeaderboard board={board} net={net} roundClosed={activeStage.closedAt != null} />);
     }
     if (kind === "nassau") {
-      return withPicker(<NassauLeaderboard rows={await nassauBoard(session.eventId, activeStage.id)} roundClosed={activeStage.closedAt != null} />);
+      return withPicker(
+        <NassauLeaderboard
+          rows={await nassauBoard(session.eventId, activeStage.id)}
+          roundClosed={activeStage.closedAt != null}
+          // A Final result whose nines wait: the same form, on Score entry (QS2).
+          addNines={{ href: (matchId) => `/entry?m=${encodeURIComponent(matchId)}` }}
+        />,
+      );
     }
     if (kind === "modified-stableford") {
       const rows = await modifiedStablefordBoard(
@@ -445,6 +452,14 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         <p className="text-muted" style={{ fontSize: 13, marginTop: 8 }}>
           {boardFootnote(boardCopy)}
         </p>
+        {/* A match that came in as a Final result: the hole step not used on a
+            tied group, and the per-hole points it does not carry (QS3). */}
+        {!state.boardIsStroke &&
+          state.standingsNotes.map((note) => (
+            <p key={note} className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
+              {note}
+            </p>
+          ))}
       </div>
 
       {boardShowsCommentary(casualRound) && (

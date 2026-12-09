@@ -5189,3 +5189,95 @@ describe("matrix: skins with a pick-up", () => {
     expect(skinsOf(left, "B")).toBe(1);
   });
 });
+
+import { marginRefusal as qsMarginRefusal, marginToHoles as qsMarginToHoles, resolveMatch as qsResolve } from "@/lib/domain/match";
+import { nassauNets as qsNassauNets } from "@/lib/domain/derived-games";
+import { pairingPoints as qsPairingPoints } from "@/lib/domain/league-meeting";
+import { breakMatchTie as qsBreakMatchTie, STANDARD_COUNTBACK as QS_COUNTBACK } from "@/lib/domain/match-tiebreak";
+import { holesDiffOf as qsHolesDiffOf } from "@/lib/domain/standings";
+import {
+  ninesRefusal as qsNinesRefusal,
+  ninesToKeep as qsNinesToKeep,
+  readResultOnly as qsReadResultOnly,
+  resultOnlyColumn as qsResultOnlyColumn,
+  type NineResult as QsNine,
+} from "@/lib/domain/result-only";
+
+/**
+ * A PHONED-IN RESULT HAS NO HOLES (QS2, QS3, QG2), over every result a match can
+ * finish on (Rule 3.2a: won by a lead greater than the holes left, or after the
+ * last hole), at 9 and 18 holes, with every set of nines the form can send.
+ *
+ * Invariants, from the Rules and the Golf Pro's ruling of 8 Dec 2026:
+ *   - a Nassau pays EXACTLY what was declared: the overall to the match's
+ *     winner, each nine given to its winner, a nine not given nothing; over
+ *     nine holes the match is the whole Nassau; a halve with no nines is level;
+ *     every Nassau sums to nought;
+ *   - league Nassau points are the same declared segments;
+ *   - a Final result contributes no hole to holes won or holes lost, and its
+ *     margin to won less lost; no countback ever finds a winner in it;
+ *   - the same card TAPPED (no mark) is read exactly as before: holes from the card.
+ */
+describe("matrix: a phoned-in result never contributes holes; a tapped card is unchanged", () => {
+  const results = (total: number): Array<{ winner: QsNine; margin: string }> => {
+    const out: Array<{ winner: QsNine; margin: string }> = [{ winner: "H", margin: "" }];
+    const margins = ["1 UP", "2 UP"];
+    for (let lead = 1; lead <= total; lead += 1) for (let toPlay = 1; toPlay < total; toPlay += 1) margins.push(`${lead}&${toPlay}`);
+    for (const winner of ["A", "B"] as const) {
+      for (const margin of margins) if (qsMarginRefusal(winner, margin, total) === null) out.push({ winner, margin });
+    }
+    return out;
+  };
+  const NINES: Array<QsNine | null> = [null, "A", "B", "H"];
+  const sign = (w: QsNine | null): number => (w === "A" ? 1 : w === "B" ? -1 : 0);
+  const STAKE = 1000;
+
+  for (const total of [9, 18]) {
+    it(`${total} holes: every result and every set of nines pays only what was declared`, () => {
+      let cells = 0;
+      for (const { winner, margin } of results(total)) {
+        const holes = qsMarginToHoles(winner, margin, total);
+        expect(qsResolve(holes).winner).toBe(winner);
+        for (const front of NINES) {
+          for (const back of NINES) {
+            const nines = qsNinesToKeep(winner, total, { front, back });
+            if (qsNinesRefusal(winner, nines, { a: "zz-Ann", b: "zz-Bea" })) continue;
+            const ro = qsReadResultOnly({ holes, resultOnly: qsResultOnlyColumn(holes, nines) });
+            expect(ro).toEqual(nines);
+            cells += 1;
+            const nets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, resultOnly: ro, stakeCents: STAKE });
+            const ann = nets.find((n) => n.playerId === "ann")?.netCents ?? 0;
+            expect(nets.reduce((s, n) => s + n.netCents, 0)).toBe(0);
+            const declared = total <= 9 ? sign(winner) : sign(winner) + sign(nines.front) + sign(nines.back);
+            expect(ann).toBe(declared * STAKE);
+            const [pa, pb] = qsPairingPoints(holes, "nassau", 2, ro);
+            const half = (w: QsNine | null) => (w === null ? [0, 0] : w === "A" ? [1, 0] : w === "B" ? [0, 1] : [0.5, 0.5]);
+            const segs: Array<QsNine | null> =
+              total <= 9 ? [winner] : winner === "H" && nines.front === null && nines.back === null ? ["H", "H", "H"] : [nines.front, nines.back, winner];
+            const want = segs.map(half).reduce((s, x) => [s[0] + x[0], s[1] + x[1]], [0, 0]);
+            expect([pa, pb]).toEqual(want);
+          }
+        }
+        // Standings: no hole in, the margin in won less lost; no countback winner.
+        const ro = qsReadResultOnly({ holes, resultOnly: qsResultOnlyColumn(holes, { front: null, back: null }) });
+        const players = [
+          { id: "ann", name: "zz-Ann", handicap: 0, seed: 1 },
+          { id: "bea", name: "zz-Bea", handicap: 0, seed: 2 },
+        ];
+        const match = { id: "m", stageId: "s", groupId: "g", round: 1, playerAId: "ann", playerBId: "bea", holes, resultOnly: ro };
+        const stats = aggregateStats(players, [match], DEFAULT_SCORING);
+        expect(stats.get("ann")).toMatchObject({ holesWon: 0, holesLost: 0, resultOnlyMatches: 1 });
+        expect(qsHolesDiffOf(stats.get("ann")!)).toBe(qsResolve(holes).lead);
+        expect(qsBreakMatchTie(holes, Array.from({ length: total }, (_, i) => i + 1), QS_COUNTBACK, true).winner).toBeNull();
+        // The same card tapped: holes from the card, exactly as before the mark.
+        const tapped = aggregateStats(players, [{ ...match, resultOnly: null }], DEFAULT_SCORING);
+        expect(tapped.get("ann")).toMatchObject({ holesWon: qsResolve(holes).holesWonA, holesLost: qsResolve(holes).holesWonB });
+        const tappedNets = qsNassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes, stakeCents: STAKE });
+        const onCard = (slice: typeof holes) => (slice.some((h) => h !== null) && qsResolve(slice).complete ? sign(qsResolve(slice).winner) : 0);
+        const cardSegs = total > 9 ? [holes.slice(0, 9), holes.slice(9, 18), holes] : [holes];
+        expect(tappedNets.find((n) => n.playerId === "ann")?.netCents ?? 0).toBe(cardSegs.map(onCard).reduce((s, x) => s + x, 0) * STAKE);
+      }
+      expect(cells).toBeGreaterThan(total === 18 ? 300 : 20);
+    });
+  }
+});

@@ -11,10 +11,9 @@ import { weekBasis, compareTeamRows, rankedFigureKnown } from "../domain/week-ba
 import { toParOnBasis } from "../domain/ranked-score";
 import { countbackCompare } from "../domain/stroke-countback";
 import { oneCardPerSide } from "../domain/team-entry";
-import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
+import { teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { onBoard } from "../domain/board-hold";
-import type { HoleResult } from "../domain/types";
 import {
   sideHandicap,
   aggregateTeamCard,
@@ -741,7 +740,7 @@ export async function teamMatchBoard(
     teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
-      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true },
+      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, resultOnly: true },
     }),
     prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } }),
     prisma.stage.findUnique({ where: { id: stageId }, select: { closedAt: true } }),
@@ -749,19 +748,10 @@ export async function teamMatchBoard(
   // A closed round finishes a Nassau walk-in here exactly as on the league table.
   const roundClosed = stage?.closedAt != null;
 
-  const pairings = matches.map((m) => {
-    let holeResults: HoleResult[] = [];
-    try {
-      // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
-      holeResults = JSON.parse(onBoard(m).holes) as HoleResult[];
-    } catch {
-      // An unreadable card is not a finished match, and a throw here would
-      // take the whole board down over one row.
-      holeResults = [];
-    }
-    // No forfeit is read yet (the forfeit-wiring item); the round's close is.
-    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults, forfeitedBy: null, roundClosed };
-  });
+  // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts);
+  // the stored row is then read as the table reads it, a Final result's mark
+  // with it (`teamMatchPairingFromRow`).
+  const pairings = matches.map((m) => teamMatchPairingFromRow(onBoard(m), roundClosed));
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
   const rows = teamMatchStandings(

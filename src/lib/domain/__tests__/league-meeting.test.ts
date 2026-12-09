@@ -157,12 +157,12 @@ describe("a whole meeting of six four-balls", () => {
 
   /** Six pairings: Schmit wins three, Carter two, one halved. */
   const six: PairingResult[] = [
-    { parentA: SCHMIT, parentB: CARTER, holes: card(5, 3, 10) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(6, 2, 10) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(5, 4, 9) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(3, 5, 10) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(2, 6, 10) },
-    { parentA: SCHMIT, parentB: CARTER, holes: card(4, 4, 10) },
+    { parentA: SCHMIT, parentB: CARTER, resultOnly: null, holes: card(5, 3, 10) },
+    { parentA: SCHMIT, parentB: CARTER, resultOnly: null, holes: card(6, 2, 10) },
+    { parentA: SCHMIT, parentB: CARTER, resultOnly: null, holes: card(5, 4, 9) },
+    { parentA: SCHMIT, parentB: CARTER, resultOnly: null, holes: card(3, 5, 10) },
+    { parentA: SCHMIT, parentB: CARTER, resultOnly: null, holes: card(2, 6, 10) },
+    { parentA: SCHMIT, parentB: CARTER, resultOnly: null, holes: card(4, 4, 10) },
   ];
 
   it("adds the pairings up to the club teams", () => {
@@ -192,7 +192,7 @@ describe("a whole meeting of six four-balls", () => {
      * and must not be read as a league meeting of nobody against nobody — which
      * is what an engine keying on empty strings would do.
      */
-    const ordinary: PairingResult[] = [{ parentA: "", parentB: "", holes: card(5, 3, 10) }];
+    const ordinary: PairingResult[] = [{ parentA: "", parentB: "", resultOnly: null, holes: card(5, 3, 10) }];
     expect(meetingsIn(ordinary), "not league play").toEqual([]);
     expect(meetingPoints(ordinary, "match", false), "and worth nothing to anybody").toEqual([]);
   });
@@ -205,7 +205,7 @@ describe("a whole meeting of six four-balls", () => {
      */
     const night: PairingResult[] = [
       ...six,
-      { parentA: "team-kienle", parentB: "team-deuel", holes: card(9, 0, 9) },
+      { parentA: "team-kienle", parentB: "team-deuel", resultOnly: null, holes: card(9, 0, 9) },
     ];
     expect(meetingsIn(night)).toHaveLength(2);
     const by = new Map(meetingPoints(night, "match", false).map((r) => [r.teamId, r.points]));
