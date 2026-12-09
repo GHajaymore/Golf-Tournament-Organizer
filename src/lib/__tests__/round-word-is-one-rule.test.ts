@@ -19,7 +19,14 @@ const KNOWN = [
   "lib/services/final-report.ts",
 ];
 
-const TEMPLATE = /\b(?:Week|Session) \$\{/;
+// Three forms of one second copy: the template (`Week ${n}`), the ternary (`${x ? "Week" : "Round"} ${n}`) and a label
+// variable (`const label = x ? "Week" : "Day"`). The last two are caught as a bare "Week" / "Session" string literal.
+const TEMPLATE = /\b(?:Week|Session) \$\{|(["'`])(?:Week|Session)\1/;
+// NAMED EXCEPTIONS, each with its reason (not slice B): a literal that is not the close job's name.
+const EXCEPTIONS = [
+  // Writes a stored round DESCRIPTION ("Week 1 of 10") that the club may edit afterwards, not what the close job is called.
+  "lib/domain/setup-questions.ts",
+];
 const HOME = "lib/domain/round-label.ts";
 const SRC = join(process.cwd(), "src");
 
@@ -37,7 +44,7 @@ function sourceFiles(dir: string): string[] {
 
 /** The files, relative to src, whose code (comments out) builds a Week or Session name by hand. */
 export function handBuilt(files: { file: string; src: string }[]): string[] {
-  return files.filter(({ file, src }) => file !== HOME && TEMPLATE.test(stripComments(src))).map(({ file }) => file);
+  return files.filter(({ file, src }) => file !== HOME && !EXCEPTIONS.includes(file) && TEMPLATE.test(stripComments(src))).map(({ file }) => file);
 }
 
 describe("the close job's word is one rule", () => {
@@ -51,6 +58,10 @@ describe("the close job's word is one rule", () => {
   it("CONTROL: the sweep sees a hand-built template, and not the rule's own file or a comment", () => {
     expect(handBuilt([{ file: "lib/services/fake.ts", src: "const a = `Session ${i + 1}`;" }])).toEqual(["lib/services/fake.ts"]);
     expect(handBuilt([{ file: "lib/services/fake.ts", src: "const a = `Week ${n}`;" }])).toEqual(["lib/services/fake.ts"]);
+    // the ternary form, the label-variable form, and the named exception
+    expect(handBuilt([{ file: "lib/services/fake.ts", src: 'const t = `${league ? "Week" : "Round"} ${n}`;' }])).toEqual(["lib/services/fake.ts"]);
+    expect(handBuilt([{ file: "lib/services/fake.ts", src: "const label = cup ? 'Session' : 'Day'; return `${label} ${i}`;" }])).toEqual(["lib/services/fake.ts"]);
+    expect(handBuilt([{ file: "lib/domain/setup-questions.ts", src: 'const label = a ? "Week" : "Day";' }])).toEqual([]);
     expect(handBuilt([{ file: HOME, src: "const a = `Week ${n}`;" }])).toEqual([]);
     expect(handBuilt([{ file: "lib/services/fake.ts", src: "// `Week ${n}` is the old way\nconst a = 1;" }])).toEqual([]);
   });

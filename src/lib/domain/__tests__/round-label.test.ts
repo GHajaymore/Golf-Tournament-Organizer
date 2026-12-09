@@ -224,6 +224,20 @@ describe("roundOrWeekLabel: Week for a league, Session for a cup, Round for the 
     expect(roundWordFor(medal, false)).toBe("Round");
   });
 
+  // Mixed: a stroke-play round + two team sessions (a cup with a qualifier added) -> Round 1, Round 2, Round 3 (one word per
+  // event, the number counting every playing round). A cup whose singles day is a Team Session too -> Session 1, 2, 3.
+  it("a cup with a stroke-play round added is mixed: Round on every one", () => {
+    const mixed = [stage("m", "Stroke Play Round"), stage("s1", "Team Session"), stage("s2", "Team Session")];
+    expect(roundWordFor(mixed, false)).toBe("Round");
+    expect(["m", "s1", "s2"].map((id) => roundOrWeekLabel(mixed, id, false))).toEqual(["Round 1", "Round 2", "Round 3"]);
+    expect(["m", "s1", "s2"].map((id) => roundOrWeekLabel(mixed, id, true))).toEqual(["Week 1", "Week 2", "Week 3"]);
+  });
+
+  it("a cup whose singles day is also a Team Session stays Session", () => {
+    const three = [stage("s1", "Team Session"), stage("s2", "Team Session"), stage("s3", "Team Session")];
+    expect(["s1", "s2", "s3"].map((id) => roundOrWeekLabel(three, id, false))).toEqual(["Session 1", "Session 2", "Session 3"]);
+  });
+
   it("a league's word wins over a cup stage in the same event", () => {
     expect(roundOrWeekLabel(cup, "s2", true)).toBe("Week 2");
   });
