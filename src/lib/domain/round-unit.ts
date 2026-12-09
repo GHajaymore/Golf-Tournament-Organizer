@@ -112,6 +112,30 @@ export function holesForASideToWinRound(round: {
 }
 
 /**
+ * HOW MANY BEGUN SIDES ARE STILL ON THE COURSE IN AN OPEN ROUND PLAYED BY SIDES (9 Dec 2026, ruled in the queue
+ * after the probe on #1688). The round line (`services/tournament-result.ts`) names nobody while this is above
+ * nought and the round is not closed; it asks nothing about whether the round is closed itself.
+ *
+ * STROKES: a side is out until it has COMPLETED every hole (`TeamCard.complete`: every counting ball holed), not
+ * merely begun it. A best-two side through 18 with one ball at the 18th has no score there yet (Rule 3.3c), and the
+ * ball still to come can change the order: Bea's 4 made the side's 143 to the leader's 144. Counting it on `played`
+ * called the side in, the winner filter then dropped it for being short, and the line named the side behind it.
+ *
+ * STANDARD STABLEFORD: on `played`, as before. A hole the side has begun stands on the points it holds (a blank
+ * ball is 0, Rule 21.1b), so a side through the last hole is in.
+ *
+ * A side with no `complete` (an older row) is read on `played`; a one-ball side's `complete` is its `played`.
+ */
+export function sidesStillOut(
+  round: { format: string; holes: number | null | undefined; scoringBasis: string | null | undefined },
+  sides: ReadonlyArray<{ played: number; complete?: number }>,
+): number {
+  const holes = holesPlayed(round.holes);
+  const stands = aBlankHoleStands(round);
+  return sides.filter((s) => s.played > 0 && (stands ? s.played : (s.complete ?? s.played)) < holes).length;
+}
+
+/**
  * HOW MANY OF A SIDE'S BALLS MUST BE HOLED FOR THE SIDE TO HAVE COMPLETED A HOLE,
  * on a round that counts the best `countBest` balls (9 Dec 2026).
  *

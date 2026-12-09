@@ -13,8 +13,8 @@ import { roundOutcomesFor } from "@/lib/services/tournament-result";
 import { teamStandings } from "@/lib/services/teams";
 
 /**
- * PROBE (tests only): AN OPEN ROUND, EVERY SIDE THRU 18, ONE SIDE A BALL SHORT AT ONE HOLE. WHO DOES THE ROUND LINE NAME?
- * (reviewer's follow-up on #1686, 9 Dec 2026)
+ * AN OPEN ROUND, EVERY SIDE THRU 18, ONE SIDE A BALL SHORT AT ONE HOLE. WHO DOES THE ROUND LINE NAME?
+ * (reviewer's follow-up on #1686, probed on #1688 and fixed after it, 9 Dec 2026)
  *
  * The round: "Best Ball", sides of three, the round counts the best TWO balls (`Stage.countBest` 2), strokes, gross,
  * scratch (handicap 0), eighteen par 4s (a side's par is 8 a hole, 144). The event is LIVE and the round is NOT closed.
@@ -40,10 +40,11 @@ import { teamStandings } from "@/lib/services/teams";
  *   the round line (open round): "1 side still on the course" (pending), as the sibling cells' BEST_TWO_LIVE says,
  *     OR at least not "Q, 144 gross, unofficial".
  *
- * What the line says TODAY (measured in this file): `sidesOut` counts begun sides with `played < 18`; X's `played` is 18
- * (begun), so nobody is out; the winner filter then counts COMPLETE holes (`t.complete ?? t.played >= 18`), X has 17 and
- * is dropped, and the line names Q on 144 gross, marked unofficial. While the board places X 1st. The test marked
- * `it.fails` pins the wrong answer; it must go green when `sidesOut` asks `complete` on a stroke round.
+ * What the line said before the fix (measured on #1688): `sidesOut` counted begun sides with `played < 18`; X's
+ * `played` is 18 (begun), so nobody was out; the winner filter then counts COMPLETE holes (`t.complete ?? t.played >= 18`),
+ * X has 17 and was dropped, and the line named Q on 144 gross, marked unofficial, while the board placed X 1st.
+ * The rule ruled in the queue: on an UNCLOSED stroke round a begun side is out while `complete < holes`
+ * (`sidesStillOut`, domain/round-unit.ts); Stableford stays on `played`.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/open-round-short-side.audit.test.ts
  */
@@ -186,16 +187,9 @@ describe("an open best-two stroke round, every side thru 18, side X a ball short
     ]);
   });
 
-  it("TODAY the line names Q on 144 gross, marked unofficial, though X can still win (measured)", async () => {
-    const outcome = await lineOf(SHORT);
-    if (outcome.kind !== "team") throw new Error(`the round line is ${outcome.kind}`);
-    expect(outcome.winners).toEqual([{ name: side("Q"), score: "144 gross" }]);
-    expect(outcome.unofficial).toBe(true);
-  });
-
-  // THE FINDING. X is the board's 1st and its second ball at the 18th may still be entered (a 4 wins it by one, a 5
-  // ties): the line must wait, as it does for a side that has not reached the 18th.
-  it.fails("the line does not name Q while X is a ball short: it waits ('1 side still on the course')", async () => {
+  // THE FINDING, FIXED. X is the board's 1st and its second ball at the 18th may still be entered (a 4 wins it by one,
+  // a 5 ties): the line waits, as it does for a side that has not reached the 18th. It named Q on 144 gross before.
+  it("the line does not name Q while X is a ball short: it waits ('1 side still on the course')", async () => {
     expect(await lineOf(SHORT)).toMatchObject({ kind: "pending", note: "1 side still on the course" });
   });
 

@@ -5208,3 +5208,142 @@ describe("the board's reading of a blank: zero points only on a returned standar
     expect(returned.order).toBeGreaterThan(0);
   });
 });
+
+/**
+ * AN OPEN ROUND PLAYED BY SIDES NAMES NO WINNER WHILE A BEGUN SIDE COULD STILL CHANGE THE ORDER (9 Dec 2026, the
+ * probe on #1688; the rule ruled in the queue after it).
+ *
+ * The round line (`services/tournament-result.ts`) says "N sides still on the course" and names nobody while
+ * `sidesStillOut` is above nought on a round not closed. It counted a side out on the holes it had BEGUN, so a best-two
+ * side through 18 with one ball at the 18th was "in"; the winner filter then dropped it for having no score there, and
+ * the line named the side behind it while the ball still owed could win the round (the audit's 143 against 144).
+ *
+ * The axis nothing had varied: how many balls a side has holed at the last hole, against how many the round counts.
+ * Swept over every side-aggregate format, 9 and 18 holes, best one to three of three, gross, net and Stableford, a
+ * field of one to three sides, and the short side from level to hopelessly behind. Scratch players, so the handicap
+ * cannot move a number this cell is not about (`sideHandicap` and the to-par cells above sweep that).
+ *
+ * Worked from the Rules by a route the code does not take: the side's paper total is added here hole by hole from the
+ * raw balls (the best k strokes, or the best k Stableford points off the table), never from `aggregateTeamCard`'s
+ * totals or its `complete` count. A side OWES a ball at a hole where it has fewer balls than the round counts: its
+ * score there IS those balls (Rule 3.3c, through the committee's terms of a best-k form; a ball beyond the count is a
+ * pick-up the counted balls cover, Rule 23.2b, so it is not owed). Every owed ball is filled from 1 to 8 and the
+ * finishing order of the whole field worked for each fill.
+ *
+ *   STROKES    the invariant: when some fill gives a different order, `sidesStillOut` is above nought (no winner).
+ *              And it counts exactly the begun sides that owe a ball somewhere, by the hand count.
+ *   STABLEFORD ruled to stay on the holes begun: a hole begun stands on the points it holds (a blank ball is 0,
+ *              Rule 21.1b), so a side through the last hole is in, and only a side short of it is out.
+ *
+ * CONTROLS: the sweep holds stroke cells where the owed ball could change the order AND the side has begun every hole
+ * (the defect: the old count on `played` called that side in), cells where it could not change the order, and with
+ * every ball in no side is out, so a winner may be named.
+ */
+import { sidesStillOut, ballsForASideToCompleteHole } from "@/lib/domain/round-unit";
+
+describe("an open round by sides: no winner while a begun side could still change the order", () => {
+  const SIDE_FORMATS = ["Four-Ball", "Best Ball", "Shamble"] as const;
+  const PAR = 4;
+  let changeableOnceBegun = 0;
+  let notChangeable = 0;
+  let everyBallIn = 0;
+  for (const format of SIDE_FORMATS) {
+    for (const H of [9, 18] as const) {
+      for (const countBest of [1, 2, 3]) {
+        for (const basis of ["gross", "net", "stableford"] as const) {
+          it(`${format}, ${H} holes, best ${countBest} of 3, ${basis}`, () => {
+            const pars = new Array(H).fill(PAR);
+            const si = Array.from({ length: H }, (_, i) => i + 1);
+            const points = basis === "stableford";
+            const k = Math.min(countBest, 3);
+            // A ball's worth by the table (scratch, so no strokes received): 2 points for a par, 0 the floor.
+            const worth = (s: number) => (points ? Math.max(0, 2 + PAR - s) : s);
+            /** The paper: best k balls added at each hole. Null where a hole lacks k balls (strokes only). */
+            const paper = (holes: (number | null)[][]): number | null => {
+              let total = 0;
+              for (const balls of holes) {
+                const vals = balls.filter((b): b is number => b != null).map(worth);
+                if (!points && vals.length < k) return null;
+                vals.sort((a, b) => (points ? b - a : a - b));
+                total += vals.slice(0, k).reduce((s, v) => s + v, 0);
+              }
+              return total;
+            };
+            const allFours = (): (number | null)[][] => Array.from({ length: H }, () => [PAR, PAR, PAR]);
+            for (const short of [0, 1, 2, 3]) {
+              for (const d of [-1, 0, 1, 6]) {
+                // Side X: every ball 4 + d at the 1st (d moves X ahead or behind), 4s after, and `short` balls
+                // missing at the last hole. Side Q: 4s everywhere. Side R: 5s everywhere, always behind.
+                const x = allFours();
+                x[0] = [PAR + d, PAR + d, PAR + d];
+                x[H - 1] = [0, 1, 2].map((i) => (i < 3 - short ? PAR : null));
+                const q = allFours();
+                const r: (number | null)[][] = Array.from({ length: H }, () => [PAR + 1, PAR + 1, PAR + 1]);
+                for (const fieldSize of [1, 2, 3]) {
+                  const field = [x, q, r].slice(0, fieldSize);
+                  // The balls X owes at the last hole, and every way they may yet go in.
+                  const entered = 3 - short;
+                  const owed = Math.max(0, k - entered);
+                  const orders = new Set<string>();
+                  const fills = owed === 0 ? [[]] : Array.from({ length: 8 ** owed }, (_, n) =>
+                    Array.from({ length: owed }, (_, j) => 1 + (Math.floor(n / 8 ** j) % 8)));
+                  for (const fill of fills) {
+                    const filled = x.map((h) => [...h]);
+                    fill.forEach((v, j) => { filled[H - 1][entered + j] = v; });
+                    const totals = [filled, ...field.slice(1)].map(paper);
+                    const signs: number[] = [];
+                    for (let a = 0; a < totals.length; a += 1)
+                      for (let b = a + 1; b < totals.length; b += 1) signs.push(Math.sign((totals[a] ?? NaN) - (totals[b] ?? NaN)));
+                    orders.add(signs.join(","));
+                  }
+                  const couldChange = orders.size > 1;
+                  // The hand count of who is out: a begun side that owes a ball somewhere (strokes), or has not begun
+                  // every hole (Stableford). Read off the raw balls.
+                  const begunHoles = (side: (number | null)[][]) => side.filter((h) => h.some((b) => b != null)).length;
+                  const owesABall = (side: (number | null)[][]) => side.some((h) => h.filter((b) => b != null).length < k);
+                  const byHand = field.filter((s) => begunHoles(s) > 0 && (points ? begunHoles(s) < H : owesABall(s))).length;
+                  const round = { format, holes: H, scoringBasis: basis };
+                  const cards = field.map((side) =>
+                    aggregateTeamCard(
+                      side.map((_, i) => i).slice(0, 3).map((i) => ({
+                        playerId: `zz-open-${i}`,
+                        courseHandicap: 0,
+                        strokes: side.map((h) => h[i]),
+                      })),
+                      pars,
+                      si,
+                      100,
+                      countBest,
+                      basis === "gross" ? "gross" : "net",
+                      ballsForASideToCompleteHole(round, countBest),
+                    ),
+                  );
+                  const out = sidesStillOut(round, cards);
+                  const where = `short ${short}, X ${d >= 0 ? "+" : ""}${d} at the 1st, ${fieldSize} side(s)`;
+                  expect(out, `${where}: who is out, by the hand count`).toBe(byHand);
+                  if (!points && couldChange) expect(out, `${where}: a ball still owed can change the order`).toBeGreaterThan(0);
+                  if (short === 0) expect(out, `${where}: every ball in, a winner may be named`).toBe(0);
+                  if (!points && couldChange && begunHoles(x) === H) changeableOnceBegun += 1;
+                  if (!points && !couldChange && owed > 0 && fieldSize > 1) notChangeable += 1;
+                  if (short === 0) everyBallIn += 1;
+                }
+              }
+            }
+          });
+        }
+      }
+    }
+  }
+
+  it("CONTROL: the sweep holds stroke sides through every hole whose owed ball could change the order", () => {
+    expect(changeableOnceBegun).toBeGreaterThan(0);
+  });
+
+  it("CONTROL: the sweep holds stroke sides owing a ball that could not change the order (held anyway)", () => {
+    expect(notChangeable).toBeGreaterThan(0);
+  });
+
+  it("CONTROL: with every ball in, the sweep reached cells where a winner may be named", () => {
+    expect(everyBallIn).toBeGreaterThan(0);
+  });
+});
