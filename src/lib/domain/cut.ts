@@ -58,14 +58,39 @@ export function isCutScope(v: string): v is CutScope {
   return v === "overall" || v === "perFlight";
 }
 
-/** How many survive out of a field of this size, never fewer than one. */
+/**
+ * HOW MANY PLACES A CUT LINE HOLDS (FV5, the Golf Pro's ruling of 8 Dec 2026).
+ *
+ * A percentage cut is taken of the players who STARTED, not of the cards that
+ * came back and not of the entry: "the leading 50% of the field" means the
+ * field that teed off. A no-return is a starter who did not finish — they were
+ * in the field, and if they shrank it one player walking in after nine holes
+ * would cost another a place. And the number is knowable once the field has
+ * teed off, rather than moving with every card that does not come in. So:
+ *
+ *   places = ceil(started × percent / 100), capped at the RANKED cards
+ *
+ * because a no-return, a withdrawal or a disqualification is never through. 20
+ * started, 4 no-returns, top 50%: 10 places out of 16 ranked cards — this read
+ * 8 (ceil(16 × 0.5)) until FV5. A count cut ("top 16") is not sized on anything
+ * and is only capped. Never fewer than one where anybody is ranked.
+ *
+ * `started` below `rankedCards` is read as `rankedCards`: a ranked card is a
+ * player who started, whatever a caller's list of starters forgot.
+ */
+export function cutPlaces(rule: CutRule, started: number, rankedCards: number): number {
+  if (rankedCards <= 0) return 0;
+  const base = Math.max(started, rankedCards);
+  const n = rule.mode === "percent" ? Math.ceil((base * rule.percent) / 100) : rule.count;
+  return Math.max(1, Math.min(n, rankedCards));
+}
+
+/**
+ * How many survive out of a field of this size, never fewer than one — a field
+ * where everybody who started is ranked (`cutPlaces` with the two equal).
+ */
 export function survivorCount(rule: CutRule, fieldSize: number): number {
-  if (fieldSize <= 0) return 0;
-  const n =
-    rule.mode === "percent"
-      ? Math.ceil((fieldSize * rule.percent) / 100)
-      : rule.count;
-  return Math.max(1, Math.min(n, fieldSize));
+  return cutPlaces(rule, fieldSize, fieldSize);
 }
 
 /**
@@ -202,7 +227,15 @@ export function cutTieDecisionsOf(json: string | null | undefined): CutTieDecisi
   }
 }
 
-/** One row of the field a cut is taken out of, in finishing order. */
+/**
+ * One row of the field a cut is taken out of, in finishing order.
+ *
+ * THE ROWS ARE EVERYBODY WHO STARTED (FV5): the ranked cards in the board's
+ * order, then a row at rank 0 for each starter with no place (a no-return, or
+ * a player who withdrew or was disqualified after teeing off). A rank-0 row is
+ * never through and never level with anybody; it is counted in the field a
+ * percentage is taken of (`cutPlaces`). A player who never teed off has no row.
+ */
 export interface CutLineRow extends CutCandidate {
   /** The board's place, after countback; 0 for a player with no position. */
   rank: number;
@@ -239,18 +272,35 @@ export interface CutOutcome {
 }
 
 /**
- * The board's stroke standings as the rows a cut reads: ranked players only, in
- * the board's order, each with the score it is decided on. The basis is
- * REQUIRED — "level" is a question about one number, and a net cut asked on
- * gross is a different cut.
+ * The board's stroke standings as the rows a cut reads: the ranked players in
+ * the board's order, each with the score it is decided on, then every other
+ * player who STARTED at rank 0. The basis is REQUIRED — "level" is a question
+ * about one number, and a net cut asked on gross is a different cut.
+ *
+ * `started` is REQUIRED too (FV5, 8 Dec 2026): the players who teed off in the
+ * first round of the cut's phase (round 1, or the round the last made cut
+ * fed), each with their flight — `EventState.cutStarters`,
+ * which counts a withdrawal or a disqualification after starting and leaves out
+ * a player who never teed off. Without it a percentage cut was taken of the
+ * returned cards: 20 started, 4 no-returns, top 50% sent 8 rather than 10.
  */
 export function cutLineRows(
   standings: ReadonlyArray<BasisScore & { player: { id: string; groupId?: string | null }; rank: number; ranked: boolean }>,
   basis: RankingBasis,
+  started: ReadonlyArray<CutCandidate>,
 ): CutLineRow[] {
-  return standings
+  const ranked: CutLineRow[] = standings
     .filter((s) => s.ranked)
     .map((s) => ({ id: s.player.id, groupId: s.player.groupId ?? null, rank: s.rank, score: scoreOnBasis(s, basis) }));
+  const seen = new Set(ranked.map((r) => r.id));
+  const unplaced: CutLineRow[] = [];
+  for (const p of started) {
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    // No score: a row with no place is never compared with anybody.
+    unplaced.push({ id: p.id, groupId: p.groupId ?? null, rank: 0, score: Number.NaN });
+  }
+  return [...ranked, ...unplaced];
 }
 
 /**
@@ -262,6 +312,10 @@ export function cutLineRows(
  * "countback" at a round robin's line is those tie-breaks, and a draw by lot is
  * owed only where they run out. `score` is the points: "level" for a play-off,
  * or for "and ties", is level on points, whatever the tie-breaks then say.
+ *
+ * Every row of the table is a player who started (FV5): a round robin's table
+ * holds the players who contested it, each with a place, and has no
+ * "no-return" — so the field a percentage is taken of is the table itself.
  */
 export function tableCutLineRows(
   table: ReadonlyArray<{ player: { id: string; groupId?: string | null }; stats: { totalPoints: number }; rank: number }>,
@@ -353,6 +407,11 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
  * for `survivors`. Only ranked rows (rank > 0) can go through. A per-flight
  * cut applies all of this inside each flight.
  *
+ * THE SIZE IS TAKEN OF EVERY ROW, THE PLACES ARE FILLED FROM THE RANKED ONES
+ * (FV5, 8 Dec 2026): the rows are everybody who started (`cutLineRows`), so a
+ * percentage is of the starters — in a per-flight cut, the flight's starters —
+ * and the places are capped at the ranked cards (`cutPlaces`).
+ *
  * NOTHING HERE IS ABOUT STROKES. A row is a place, a score and a flight
  * (`CutLineRow`), so a stroke board (`cutLineRows`) and a round robin's table
  * (`tableCutLineRows`) are asked the same question; a knockout's qualifying
@@ -371,7 +430,8 @@ export function cutLineOutcome(
   const take = (list: readonly CutLineRow[], groupId: string | null) => {
     const placed = list.filter((p) => p.rank > 0);
     if (placed.length === 0) return;
-    const n = survivorCount(rule, placed.length);
+    // Sized on the players who STARTED (every row), filled from the ranked.
+    const n = cutPlaces(rule, new Set(list.map((p) => p.id)).size, placed.length);
     const last = placed[n - 1];
     // Level with the last place: on the score for "ties" and a play-off (a
     // play-off is for players level on the score), on the board's place for a
@@ -668,14 +728,18 @@ export function currentRoundCut<R extends RoundCutFields & { id: string; type: s
   };
 }
 
-/** One line describing what the rule will do, for the setup screen. */
+/**
+ * One line describing what the rule will do, for the setup screen — before
+ * play, so `fieldSize` is the entry. A percentage is of the players who START
+ * (FV5), so its number is said as "if all … start", never as a promise.
+ */
 export function describeCut(rule: CutRule, fieldSize: number, flightCount: number): string {
   const perFlight = rule.scope === "perFlight" && flightCount > 0;
 
   if (rule.mode === "percent") {
     return perFlight
       ? `Top ${rule.percent}% of each flight advances.`
-      : `Top ${rule.percent}% of the field advances — ${survivorCount(rule, fieldSize)} of ${fieldSize}.`;
+      : `Top ${rule.percent}% of the players who start advance — ${survivorCount(rule, fieldSize)} if all ${fieldSize} start.`;
   }
 
   if (perFlight) {
