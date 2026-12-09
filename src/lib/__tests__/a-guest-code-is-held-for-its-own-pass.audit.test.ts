@@ -53,7 +53,7 @@ const typed = (code: string) => {
   f.set("code", code);
   return f;
 };
-/** The pass the waiting card is told is looking: the cookie's live pass, as `GuestWaitingCard` asks it. */
+/** The pass the waiting card is told is looking: the cookie's live pass, the one the viewer `GuestWaitingCard` asks is made from. */
 async function viewerPass(): Promise<string | null> {
   const g = await getGuestSession();
   return g ? guestPassTag(g.passId, g.version) : null;

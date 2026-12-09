@@ -74,7 +74,7 @@ describe("every place that holds, shows or leaves asks about the pass", () => {
   });
 
   it("the card is told the viewer's own pass by the server, and asks for the code with it", () => {
-    expect(card).toContain("getGuestSession()");
+    expect(card).toContain("requirePlayerViewer()");
     expect(card).toMatch(/pass=\{guest \? guestPassTag\(guest\.passId, guest\.version\) : null\}/);
     expect(card).not.toMatch(/^\s*["']use client["']/m);
     expect(view).toMatch(/heldGuestCode\(\s*pass\s*\)/);
