@@ -175,8 +175,9 @@ test("CONTROL: the audit finds a control with no name, a picture with no words a
  *   - a rule broken where it was not, or more often, fails; fewer passes and says the line can come down;
  *   - a line with no reason fails, and a serious or critical line is a FINDING for the UI/UX Lead, never a quiet exemption.
  *
- * PROVISIONAL: the baseline starts empty because no browser ran on the machine this was written on. The first CI run
- * prints every violation it measured (`[a11y-redesign] MEASURED {json}`); that output fills the baseline.
+ * FIRST MEASURE: CI run 48272446030, head ed4a83e7e, 9 Dec 2026 (desktop shard 2/3): all eight room-ground pairs
+ * printed `{}`, so no fault of any impact was found and the baseline is honestly empty. Any later line is a
+ * regression or a new finding; the printed `MEASURED` line is how a line is measured.
  */
 const REDESIGN_BASELINE = "e2e/a11y-redesign-baseline.json";
 const REDESIGN_ROOMS = [
@@ -229,7 +230,7 @@ test.describe("the redesign, under axe, on both grounds", () => {
           continue;
         }
         await page.evaluate(() => document.documentElement.setAttribute("data-card", ""));
-        await page.waitForLoadState("networkidle").catch(() => {});
+        await expect(page.locator("h1").first(), `${key} drew its heading`).toBeVisible();
         const found = await auditWithImpact(page);
         measured[key] = found;
         const known = baseline[key] ?? {};
