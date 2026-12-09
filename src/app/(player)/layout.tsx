@@ -1,3 +1,4 @@
+import { throwWhenTheTestAsks } from "@/lib/e2e-force-error";
 import { byAddress } from "@/lib/domain/my-entry";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -67,6 +68,7 @@ import { playStatusOf } from "@/lib/domain/play-status";
  * light ground on the course, which is what the sunlight argument was about.
  */
 export default async function PlayLayout({ children }: { children: React.ReactNode }) {
+  await throwWhenTheTestAsks();
   /**
    * AN ACCOUNT, OR A GUEST'S PLAYER LINK (J39/J40). A guest viewer is one
    * entry in one event with no address: every by-address reader below answers

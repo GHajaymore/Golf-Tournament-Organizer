@@ -19,9 +19,9 @@ vi.mock("next/navigation", () => ({ usePathname: () => currentPath }));
 
 import ErrorPage, { WAY_BACK_TABLE } from "@/app/error";
 
-function render(path: string, digest: string | undefined = "zz-digest-4821") {
+function render(path: string, digest: string | null = "zz-digest-4821") {
   currentPath = path;
-  const error = Object.assign(new Error("relation zz_member does not exist (Ann Zzwalk)"), { digest });
+  const error = Object.assign(new Error("relation zz_member does not exist (Ann Zzwalk)"), { digest: digest ?? undefined });
   return renderToStaticMarkup(createElement(ErrorPage, { error, reset: () => {} }));
 }
 
@@ -76,6 +76,20 @@ describe("the error screen's way back", () => {
     const organizer = render("/dashboard");
     expect(organizer).toContain("Copy reference");
     expect(organizer).toContain('role="status"');
+  });
+
+  it("promises a reference only when one is drawn: a client-side error has no digest", () => {
+    for (const path of ["/me", "/dashboard", "/live/zz-token"]) {
+      const without = render(path, null);
+      expect(without, path).not.toMatch(/reference/i);
+      expect(without, path).not.toContain("Copy reference");
+    }
+    expect(render("/me", null)).toContain("If it keeps happening, tell your organizer.");
+    expect(render("/dashboard", null)).toContain("If it keeps happening, tell us what you were doing.");
+    // And with one, both the sentence and the reference are there.
+    expect(render("/me")).toContain("the reference below");
+    expect(render("/me")).toContain("Reference:");
+    expect(render("/dashboard")).toContain("the reference below");
   });
 
   it("every prefix and destination in the table is a route on disk", () => {

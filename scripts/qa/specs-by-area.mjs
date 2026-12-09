@@ -43,6 +43,7 @@ export const ALWAYS_ON = [
   "e2e/fonts.spec.ts",
   // Layout and legibility.
   "e2e/layout.spec.ts",
+  "e2e/error-screen-way-back.spec.ts",
   "e2e/legible.spec.ts",
   "e2e/nothing-is-covered.spec.ts",
   "e2e/touch.spec.ts",

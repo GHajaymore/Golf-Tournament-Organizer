@@ -138,9 +138,14 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
         </h1>
         <p className="text-muted" style={{ fontSize: 15, lineHeight: 1.6, margin: "0 0 20px" }}>
           Scores that were already saved are safe. Try again.{" "}
-          {organizer
-            ? "If it keeps happening, copy the reference below and send it with your report."
-            : "If it keeps happening, tell your organizer and read them the reference below."}
+          {/* The reference is drawn only when Next gave one (a server error); a client-side error has none. */}
+          {error.digest
+            ? organizer
+              ? "If it keeps happening, copy the reference below and send it with your report."
+              : "If it keeps happening, tell your organizer and read them the reference below."
+            : organizer
+              ? "If it keeps happening, tell us what you were doing."
+              : "If it keeps happening, tell your organizer."}
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, minWidth: 0 }}>
           <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} onClick={() => reset()}>
