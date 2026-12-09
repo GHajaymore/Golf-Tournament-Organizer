@@ -1034,5 +1034,6 @@
 {"k":"faq:metered:answer:all three are built and not switched on ~02d6de7d12","t":"all three are built and not switched on for anybody yet. they cost us","w":31},
 {"k":"faq:several-clubs","t":"We run several clubs, or a corporate golf program.","w":9},
 {"k":"faq:several-clubs:answer:that is albatross, priced with each organization rather ~6d3051cd7d","t":"that is albatross, priced with each organization rather than published — our contact address","w":24},
-{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14}
+{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14},
+{"k":"guide:rounds:steps:a single match round chooses its two players","t":"a single match round chooses its two players under who plays this match. from the standings (first against sec","w":257}
 ]

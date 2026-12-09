@@ -220,7 +220,8 @@ describe("a final decided by the winners of two rounds", () => {
     const final = stages.find((s) => s.description === "The final")!;
     const winners: Record<string, string> = { [stages[0].id]: "ann", [stages[1].id]: "bea" };
     const res = resolveSingleMatch(parseSingleMatchRule(final.singleMatchRule), {
-      standingIds: [],
+      standing: [],
+      standingHeld: "",
       winnerOfStage: (id) => winners[id] ?? null,
       fieldIds: ["ann", "bea"],
     });
@@ -242,7 +243,8 @@ describe("a match between two named players", () => {
     const stages = await copyStages();
     const exhibition = stages.find((s) => s.description === "The exhibition")!;
     const res = resolveSingleMatch(parseSingleMatchRule(exhibition.singleMatchRule), {
-      standingIds: [],
+      standing: [],
+      standingHeld: "",
       winnerOfStage: () => null,
       fieldIds: ["ann", "bea"],
     });

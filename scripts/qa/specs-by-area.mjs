@@ -178,6 +178,8 @@ export const AREAS = {
       // QA gate 1 of #1373: "Who keeps the card" (set on this screen) on two phones — the card moves while the keeper's save is
       // answering; the old keeper is told it follows, never "not saved" for a stored hole, and takes the card back.
       "e2e/follower-told-the-truth.spec.ts",
+      // FC2: a Single match set to first against second draws nobody from a shared 2nd, and names the tie.
+      "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts",
     ],
     // Every scenario builds its rounds through this screen.
     scenarios: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
