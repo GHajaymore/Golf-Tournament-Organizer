@@ -10,6 +10,9 @@ import type { GuideVariant } from "./index";
 export const TEE_TIMES_GUIDE: GuideVariant = {
   screen: "teeTimes",
   replaces: [],
+  // The room's hint (UX-2): it names neither Publish nor Launch, which other work is still wording.
+  hint: "Pick a round, make its groups, then set the start and tee times.",
+  sectionId: "teetimes",
   sections: [
   {
     id: "teetimes",

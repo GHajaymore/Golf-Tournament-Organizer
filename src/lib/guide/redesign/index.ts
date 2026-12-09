@@ -33,6 +33,13 @@ export interface GuideVariant {
   screen: ScreenKey;
   replaces: string[];
   sections: GuideSection[];
+  /**
+   * HELP IN PLACE (UX-2): the one hint line a room draws under its title (90 characters or fewer; `room-hints.test.ts`),
+   * and the id of the section above that its "How this works" link opens. Both optional: a variant that has no hint
+   * yet draws none, and the words live here, never typed in a page.
+   */
+  hint?: string;
+  sectionId?: string;
 }
 
 /**
