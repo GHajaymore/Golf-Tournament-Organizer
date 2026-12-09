@@ -233,3 +233,5 @@ move a control, or touch a screen that reads a list which can be empty.
   `[hydration #418]` line is a REAL mismatch — fix the element it names. See `docs/claude/ci-failure-signatures.md`,
   `docs/claude/offline-chooser-flake.md`, `docs/claude/hydration-418.md`.
 
+
+**Rebuilding the organizer guide's PDF** (`public/guide/tourneyhq-organizer-guide.pdf`): the desktop cannot (no build, server or Playwright), so run the `guide-pdf.yml` workflow ("Run workflow" on the branch holding the guide), download its `guide-pdf` artifact and commit the file through a normal PR. The workflow holds no secret and commits nothing; it runs `scripts/build-guide-pdf.mjs` against its own CI database.

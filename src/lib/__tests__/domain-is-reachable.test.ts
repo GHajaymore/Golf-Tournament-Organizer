@@ -193,6 +193,11 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/carry.ts:carriedInto",
   "lib/domain/club-season.ts:inPlayingWindow",
   "lib/domain/cut.ts:describeCut",
+  // Row 5a (9 Dec 2026): the one division figure (the Golf Pro's ruling 3), written before its readers. 5b wires it
+  // (the draw and the round-robin cut in regroup.ts), 5d the label on Flights; each removes its line.
+  "lib/domain/division-figure.ts:divisionFigure",
+  "lib/domain/division-figure.ts:divisionFigureLabel",
+  "lib/services/division-handicap.ts:divisionHandicaps",
   "lib/domain/expenses.ts:evenShares",
   "lib/domain/grouping.ts:groupAvgHandicap",
   "lib/domain/grouping.ts:groupCountFor",

@@ -289,14 +289,26 @@ ${at} [slow-request] on, threshold 5000 ms
 
   it("no workflow starts a server of its own: they go through the config or round.mjs", () => {
     const dir = join(root, ".github", "workflows");
+    // The one named exception: guide-pdf.yml starts a server only to print a PDF from one page. It runs no
+    // browser test and reads no e2e verdict, so the slow-request log (a detector for e2e stalls) has nothing
+    // to say there. A workflow that runs specs is never added here.
+    const NOT_AN_E2E_SERVER = ["guide-pdf.yml"];
     const offenders = readdirSync(dir)
       .filter((n) => /\.ya?ml$/.test(n))
+      .filter((n) => !NOT_AN_E2E_SERVER.includes(n))
       .filter((n) =>
         readFileSync(join(dir, n), "utf8")
           .split(/\r?\n/)
           .some((l) => !l.trim().startsWith("#") && /next start/.test(l)),
       );
     expect(offenders).toEqual([]);
+    for (const n of NOT_AN_E2E_SERVER) {
+      const live = readFileSync(join(dir, n), "utf8")
+        .split(/\r?\n/)
+        .filter((l) => !l.trim().startsWith("#"))
+        .join("\n");
+      expect(live, `${n} is exempt only while it runs no specs`).not.toMatch(/playwright test|qa\/round\.mjs|test:e2e/);
+    }
   });
 
   it("round.mjs refuses to run a layer against a server without the control line, as INCOMPLETE", () => {
