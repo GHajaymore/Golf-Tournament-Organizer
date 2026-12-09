@@ -4,7 +4,7 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
-import { GROUP_MOST, parseTeeSheet, placeInGroup, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
+import { GROUP_MOST, groupSizeRefusal, parseTeeSheet, placeInGroup, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, settleSheet, SIDES_NOTE, type SheetMove } from "@/lib/domain/tee-sheet-moves";
 import { sheetFieldFor } from "@/lib/services/sheet-field";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
@@ -210,6 +210,14 @@ export async function setTeeSheetPublished(stageId: string, published: boolean):
   if (verdict && !verdict.ok) return { ok: false, error: verdict.says };
   if (published && !stage.teeSheet) {
     return { ok: false, error: "Save a sheet before publishing it — there's nothing to show yet." };
+  }
+  // A five can come to be stored (a member says out, a late entry takes the place, the member says in again), so publishing
+  // asks the same size question save does, of the round's field. Not the whole validateTeeSheet: a draft that still stores a
+  // withdrawn player's id is publishable.
+  if (published) {
+    const stored = parseTeeSheet(stage.teeSheet ?? "");
+    const tooMany = stored ? groupSizeRefusal(stored, (await sheetFieldFor(session.eventId, stageId)).ids) : null;
+    if (tooMany) return { ok: false, error: tooMany };
   }
   await prisma.stage.updateMany({
     where: { id: stageId, eventId: session.eventId },

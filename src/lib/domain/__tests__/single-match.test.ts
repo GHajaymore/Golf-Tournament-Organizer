@@ -6,8 +6,12 @@ import {
   DEFAULT_SINGLE_MATCH_RULE,
 } from "@/lib/domain/single-match";
 
+// Each id alone on its place: 1, 2, 3 (the field `standing` hands over).
+const placed = (ids: string[]) => ids.map((id, i) => ({ id, name: id, place: i + 1 }));
+
 const ctx = (over: Partial<Parameters<typeof resolveSingleMatch>[1]> = {}) => ({
-  standingIds: ["p1", "p2", "p3"],
+  standing: placed(["p1", "p2", "p3"]),
+  standingHeld: "",
   winnerOfStage: (id: string) => (id === "s1" ? "p1" : id === "s2" ? "p2" : null),
   fieldIds: ["p1", "p2", "p3", "p4"],
   ...over,
@@ -57,7 +61,7 @@ describe("first against second", () => {
   it("waits rather than guessing when the standings are short", () => {
     // The ordinary state for most of a tournament: a final cannot know its
     // players until the rounds before it are done.
-    const r = resolveSingleMatch({ kind: "seeds", a: 1, b: 2 }, ctx({ standingIds: ["p1"] }));
+    const r = resolveSingleMatch({ kind: "seeds", a: 1, b: 2 }, ctx({ standing: placed(["p1"]) }));
     expect(r.pairing).toBeNull();
     expect(r.problem).toMatch(/only 1 player has a score/);
   });
@@ -66,7 +70,7 @@ describe("first against second", () => {
     // The whole reason the pairing is derived rather than stored: correcting
     // an upstream score has to change who plays the final.
     const before = resolveSingleMatch(DEFAULT_SINGLE_MATCH_RULE, ctx());
-    const after = resolveSingleMatch(DEFAULT_SINGLE_MATCH_RULE, ctx({ standingIds: ["p3", "p1", "p2"] }));
+    const after = resolveSingleMatch(DEFAULT_SINGLE_MATCH_RULE, ctx({ standing: placed(["p3", "p1", "p2"]) }));
     expect(before.pairing).toEqual({ playerAId: "p1", playerBId: "p2" });
     expect(after.pairing).toEqual({ playerAId: "p3", playerBId: "p1" });
   });

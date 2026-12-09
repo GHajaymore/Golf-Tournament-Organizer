@@ -299,7 +299,7 @@
 {"k":"guide:day:list:leaderboard refreshes every 30 seconds and shows live","t":"leaderboard refreshes every 30 seconds and shows live or final. for the group chat, set who can see the leader","w":73},
 {"k":"guide:day:list:commentary: under the leaderboard, write a line —","t":"commentary: under the leaderboard, write a line — a run of birdies, a delay, where the cut is falling — and pr","w":62},
 {"k":"guide:day:list:weather: on any screen of the console while","t":"weather: on any screen of the console while the tournament is being played, suspend play is at the top (on a p","w":201},
-{"k":"guide:day:list:pace of play on the dashboard shows each","t":"pace of play on the dashboard shows each group's thru and due in, and names groups running behind.","w":18},
+{"k":"guide:day:list:pace of play on the dashboard shows each","t":"pace of play on the dashboard shows each group's thru and due in, and names groups running behind.","w":36},
 {"k":"guide:day:list:wrong scores: correct the card on score entry,","t":"wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole ","w":37},
 {"k":"guide:special","t":"Part 8 - Knockouts, team cup and leagues","w":5},
 {"k":"guide:special:h:knockout","t":"knockout","w":1},
@@ -1037,5 +1037,6 @@
 {"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14},
 {"k":"help:strokes:in best ball your allowance depends","t":"in best ball your allowance depends on your side.","w":9},
 {"k":"help:strokes:it is set by side size","t":"it is set by side size and how many scores count.","w":11},
-{"k":"help:strokes:your side's allowance is set when","t":"your side's allowance is set when its first card comes in.","w":11}
+{"k":"help:strokes:your side's allowance is set when","t":"your side's allowance is set when its first card comes in.","w":11},
+{"k":"guide:rounds:steps:a single match round chooses its two players","t":"a single match round chooses its two players under who plays this match. from the standings (first against sec","w":257}
 ]
