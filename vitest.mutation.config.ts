@@ -120,6 +120,11 @@ export default defineConfig({
   test: {
     ...base.test,
     exclude: [...(base.test?.exclude ?? []), ...CANNOT_RUN_IN_THE_SANDBOX],
+    // Added 2026-12-09. The instrumented copy of `series.ts` (scope "all") is slower, and the seeded-season shuffle
+    // property in `matrix-series-standings.test.ts` timed out at the base's 30 s in the dry run, twice. That test
+    // asserts behaviour of a module under mutation, so it stays IN; only the allowance is longer. A mutant that
+    // hangs is still ended by Stryker's own timeout, not by this one.
+    testTimeout: 120_000,
     sequence: { ...base.test?.sequence, sequencer: EndsFirstSequencer },
   },
 });
