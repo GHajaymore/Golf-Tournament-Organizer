@@ -44,12 +44,12 @@ function unasked(file: string, src: string): string[] {
     .map((d) => `${file}#${d.name}`);
 }
 
-function useServerFiles(dir: string, out: string[] = []): string[] {
+function filesMarkedUseServer(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
     const p = join(dir, e);
     if (statSync(p).isDirectory()) {
       if (e === "__tests__" || e === "node_modules") continue;
-      useServerFiles(p, out);
+      filesMarkedUseServer(p, out);
     } else if (/\.tsx?$/.test(e) && !/\.test\.tsx?$/.test(e)) {
       const rel = relative(process.cwd(), p).split("\\").join("/");
       if (/^\s*["']use server["']/.test(readSource(rel))) out.push(rel);
@@ -59,7 +59,7 @@ function useServerFiles(dir: string, out: string[] = []): string[] {
 }
 
 describe("every card door asks if play has started (D8)", () => {
-  const files = useServerFiles(join(process.cwd(), "src"));
+  const files = filesMarkedUseServer(join(process.cwd(), "src"));
   const found = files.flatMap((f) => unasked(f.split("/").pop()!, readSource(f)));
 
   it("sees the use-server files (the sweep is looking at something)", () => {
