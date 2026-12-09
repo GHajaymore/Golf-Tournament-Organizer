@@ -94,6 +94,16 @@ async function paintedBehind(page: Page): Promise<string> {
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   mkdirSync(CAPTURE, { recursive: true });
   const path = join(CAPTURE, `${name}.png`);
+  // Say whether the icons were there: a picture with empty boxes where Messages and sign-out should be is
+  // a finding, and the picture alone does not say if it is the capture or the screen. Recorded, not asserted.
+  const icons = await page.evaluate(() => {
+    const uses = Array.from(document.querySelectorAll("svg use"));
+    const symbols = document.getElementById("thq-icon-sprite")?.childElementCount ?? -1;
+    const unresolved = uses.filter((u) => !document.getElementById((u.getAttribute("href") || "").replace(/^#/, ""))).length;
+    return `${uses.length} icons, ${unresolved} unresolved, sprite holds ${symbols} symbols`;
+  });
+  testInfo.annotations.push({ type: "icons", description: `${name}: ${icons}` });
+  console.log(`[icons] ${name}: ${icons}`);
   await page.screenshot({ path, fullPage: true });
   await testInfo.attach(name, { path, contentType: "image/png" });
 }

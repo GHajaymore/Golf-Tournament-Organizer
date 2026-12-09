@@ -21,6 +21,10 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
  * sweeps the same mark if a run is killed.
  */
 export const UI1652_ORG = `${MARK}-ui1652-club`;
+/** The same club under a name of 45+ characters, for the long-name header pictures (invented, zz-marked). */
+export const UI1652_LONG_ORG = `${MARK}-ui1652-Royal Quillstone Heath & Downs Golf and Country Club`;
+/** The club is found by either name, so a picture can rename it and the rest still reach it. */
+const EITHER = { name: { in: [UI1652_ORG, UI1652_LONG_ORG] } };
 export const UI1652_MEMBER = `${MARK}-ui1652-member@example.invalid`;
 export const UI1652_STAFF = `${MARK}-ui1652-staff@example.invalid`;
 const OTHER = `${MARK}-ui1652-captain@example.invalid`;
@@ -34,8 +38,8 @@ export async function teardownUi1652() {
   const prisma = new PrismaClient();
   try {
     // Events first (their players, threads and messages go with them), then the club and the people.
-    await prisma.event.deleteMany({ where: { organization: { name: UI1652_ORG } } });
-    await prisma.organization.deleteMany({ where: { name: UI1652_ORG } });
+    await prisma.event.deleteMany({ where: { organization: EITHER } });
+    await prisma.organization.deleteMany({ where: EITHER });
     await prisma.user.deleteMany({ where: { email: { in: [UI1652_MEMBER, UI1652_STAFF] } } });
   } finally {
     await prisma.$disconnect();
@@ -100,7 +104,17 @@ export async function seedUi1652() {
 export async function setGround(appearance) {
   const prisma = new PrismaClient();
   try {
-    await prisma.organization.updateMany({ where: { name: UI1652_ORG }, data: { themeAppearance: appearance } });
+    await prisma.organization.updateMany({ where: EITHER, data: { themeAppearance: appearance } });
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/** The club under its long name (true) or its short one (false). */
+export async function setLongClubName(long) {
+  const prisma = new PrismaClient();
+  try {
+    await prisma.organization.updateMany({ where: EITHER, data: { name: long ? UI1652_LONG_ORG : UI1652_ORG } });
   } finally {
     await prisma.$disconnect();
   }
@@ -110,7 +124,7 @@ export async function setGround(appearance) {
 export async function setUnread(n) {
   const prisma = new PrismaClient();
   try {
-    const thread = await prisma.thread.findFirstOrThrow({ where: { organization: { name: UI1652_ORG } } });
+    const thread = await prisma.thread.findFirstOrThrow({ where: { organization: EITHER } });
     await prisma.message.deleteMany({ where: { threadId: thread.id } });
     await prisma.threadRead.deleteMany({ where: { threadId: thread.id } });
     const now = Date.now();

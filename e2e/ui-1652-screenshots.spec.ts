@@ -1,9 +1,9 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect, type Page, type TestInfo } from "./coverage";
 import { overflowing } from "./overflow";
 import { themeFor, themeScale, groundFor } from "../src/lib/themes";
-import { seedUi1652, teardownUi1652, setGround, setUnread } from "./ui-1652-fixture.mjs";
+import { seedUi1652, teardownUi1652, setGround, setUnread, setLongClubName } from "./ui-1652-fixture.mjs";
 
 /**
  * SCREENSHOTS FOR THE UI SIGN, PR 1652 (player: My events leads on, casual exit at body size, type floor).
@@ -223,5 +223,106 @@ for (const size of MATCH_SIZES) {
       await shot(page, testInfo, `ui-1652-match-new-exit-${size.name}-${ground}`, true);
     });
     }
+  });
+}
+
+/** Every icon the page draws points at a symbol the page holds: an empty box is a picture of a fault, not of the screen. */
+async function expectIconsDrawn(page: Page, what: string) {
+  const missing = await page.evaluate(() => {
+    const uses = Array.from(document.querySelectorAll("svg use"));
+    const bad = uses.filter((u) => {
+      const id = (u.getAttribute("href") || "").replace(/^#/, "");
+      return !id || !document.getElementById(id);
+    });
+    return { total: uses.length, bad: bad.slice(0, 5).map((u) => u.getAttribute("href")) };
+  });
+  expect(missing.total, `${what} draws no icons at all`).toBeGreaterThan(0);
+  expect(missing.bad, `${what}: icons whose symbol is not in the page`).toEqual([]);
+}
+
+/** One header row or two, from where the controls sit against the brand. */
+async function headerRows(page: Page) {
+  return page.evaluate(() => {
+    const brand = document.querySelector("header [data-player-brand]") as HTMLElement;
+    const controls = document.querySelector("header [data-player-controls]") as HTMLElement;
+    const header = document.querySelector("header") as HTMLElement;
+    return {
+      rows: controls.getBoundingClientRect().top < brand.getBoundingClientRect().bottom - 1 ? 1 : 2,
+      height: Math.round(header.getBoundingClientRect().height),
+    };
+  });
+}
+
+/**
+ * THE LONG CLUB NAME, the case `flex: 1 1 0` is for (r3 of #1646): the name is 45+ characters, so the brand's
+ * natural width is far past the row. On a tab root (`/me`, wordmark alone, 150px) the controls must stay on the
+ * brand's row at 320, 375 and 393; one level deeper (`/me/events`, Back link, 216px) 320 wraps to a second row
+ * by design and 375 and 393 stay on one. Either way nothing runs under the controls or past the edge.
+ */
+const LONG_SIZES = [
+  { name: "320", width: 320, height: 640, rootRows: 1, deepRows: 2 },
+  { name: "375", width: 375, height: 667, rootRows: 1, deepRows: 1 },
+  { name: "393", width: 393, height: 852, rootRows: 1, deepRows: 1 },
+] as const;
+for (const size of LONG_SIZES) {
+  test.describe(`a long club name, header at ${size.name}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+    test.afterEach(async () => {
+      await setLongClubName(false);
+    });
+
+    for (const ground of GROUNDS) {
+      for (const [where, path, rows] of [
+        ["tab-root", "/me", size.rootRows],
+        ["with-back", "/me/events", size.deepRows],
+      ] as const) {
+        test(`${where}, ${ground}`, async ({ page, baseURL }, testInfo) => {
+          await setLongClubName(true);
+          await setGround(ground);
+          await setUnread(1);
+          await signIn(page, "member", baseURL);
+          await page.goto(path);
+          await expect(page.getByRole("link", { name: "Messages, 1 unread" })).toBeVisible();
+          await expectGround(page, "#player-theme", ground);
+          await expectIconsDrawn(page, "the header");
+          await expectNoSidewaysScroll(page, "the header with a long club name");
+          await expectBrandClearOfControls(page);
+          const seen = await headerRows(page);
+          testInfo.annotations.push({ type: "header", description: `${size.name} ${where}: ${seen.rows} row(s), ${seen.height}px tall` });
+          expect(seen.rows, `the header at ${size.name} (${where}) is on ${seen.rows} row(s), ${seen.height}px tall`).toBe(rows);
+          await shot(page, testInfo, `ui-1652-header-longclub-${where}-${size.name}-${ground}`, false);
+        });
+      }
+    }
+  });
+}
+
+/**
+ * "FINISH MY CARD" WITH THE TAB BAR IN VIEW, the first screen of a player in mid-round (the fixture's own
+ * player, as `player-one-screen.spec.ts` and `player-round.spec.ts` use). The viewport shot, not the full page,
+ * so the tab bar is in the picture; the button's box is asserted above the bar's top.
+ */
+for (const size of [
+  { name: "320", width: 320, height: 720 },
+  { name: "393", width: 393, height: 852 },
+] as const) {
+  test.describe(`Finish my card at ${size.name}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+    test(`stands clear above the tab bar`, async ({ page }, testInfo) => {
+      const stored = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "player.json"), "utf8"));
+      await page.context().clearCookies();
+      await page.context().addCookies(stored.cookies);
+      await page.goto(`/me?bust=${Date.now()}`);
+      const nav = page.locator(`nav[aria-label="Sections"]`);
+      await expect(nav).toBeVisible();
+      const finish = page.getByRole("link", { name: /Finish my card/ });
+      await expect(finish).toBeVisible();
+      await expectIconsDrawn(page, "the player's first screen");
+      const box = (await finish.boundingBox())!;
+      const barTop = (await nav.boundingBox())!.y;
+      testInfo.annotations.push({ type: "finish", description: `${size.name}: button bottom ${Math.round(box.y + box.height)}, tab bar top ${Math.round(barTop)}` });
+      expect(box.y + box.height, "Finish my card runs under the tab bar").toBeLessThanOrEqual(barTop);
+      await shot(page, testInfo, `ui-1652-finish-my-card-${size.name}`, false);
+    });
   });
 }
