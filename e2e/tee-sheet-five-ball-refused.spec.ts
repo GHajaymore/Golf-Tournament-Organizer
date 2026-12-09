@@ -144,7 +144,10 @@ test.describe("tee sheet: a group of five", () => {
       await expect(said, "the refusal was not said").toBeVisible({ timeout: 20_000 });
       await expect(said).toBeInViewport();
       const a = await said.boundingBox();
-      const b = await confirm.boundingBox();
+      // The confirm step closes on the press (FoursomeMaker `setConfirmPublishSaved(false)`), so the button that is still
+      // on the screen where the press was is "Publish this sheet", back in its place.
+      await expect(publish, "Publish this sheet did not come back after the refusal").toBeVisible();
+      const b = await publish.boundingBox();
       expect(a && b).toBeTruthy();
       const gap = Math.max(0, a!.y - (b!.y + b!.height), b!.y - (a!.y + a!.height));
       expect(gap, `the refusal is ${Math.round(gap)}px from Publish`).toBeLessThanOrEqual(400);
