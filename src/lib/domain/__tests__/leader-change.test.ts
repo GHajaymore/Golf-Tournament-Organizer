@@ -21,19 +21,42 @@ describe("leaderChange", () => {
   it("says shares the lead, never alone, when a player draws level", () => {
     const after = [row("zz-a", 1), row("zz-b", 1), row("zz-c", 3)];
     expect(placeText(after[0], sharedRanks(after))).toBe("T1");
-    expect(leaderChange(before, after)).toEqual({ kind: "shares-lead", playerIds: ["zz-a", "zz-b"] });
+    expect(leaderChange(before, after)).toEqual({ kind: "shares-lead", playerIds: ["zz-a", "zz-b"], joined: ["zz-b"] });
+  });
+
+  it("two level, one goes clear: leads-alone, never new-leader", () => {
+    const tie = [row("zz-a", 1), row("zz-b", 1), row("zz-c", 3)];
+    expect(leaderChange(tie, [row("zz-a", 1), row("zz-b", 2), row("zz-c", 3)])).toEqual({ kind: "leads-alone", playerId: "zz-a" });
+  });
+
+  it("three level, one goes clear: leads-alone", () => {
+    const three = [row("zz-a", 1), row("zz-b", 1), row("zz-c", 1)];
+    expect(leaderChange(three, [row("zz-c", 1), row("zz-a", 2), row("zz-b", 2)])).toEqual({ kind: "leads-alone", playerId: "zz-c" });
+  });
+
+  it("alone, then level, then the other alone: shares-lead then leads-alone, no silent step", () => {
+    const one = [row("zz-a", 1), row("zz-b", 2)];
+    const level = [row("zz-a", 1), row("zz-b", 1)];
+    const two = [row("zz-b", 1), row("zz-a", 2)];
+    expect(leaderChange(one, level)).toEqual({ kind: "shares-lead", playerIds: ["zz-a", "zz-b"], joined: ["zz-b"] });
+    expect(leaderChange(level, two)).toEqual({ kind: "leads-alone", playerId: "zz-b" });
+  });
+
+  it("a tie that swaps one player names only the arrival in joined", () => {
+    const ab = [row("zz-a", 1), row("zz-b", 1), row("zz-c", 3)];
+    const ac = [row("zz-a", 1), row("zz-c", 1), row("zz-b", 3)];
+    expect(leaderChange(ab, ac)).toEqual({ kind: "shares-lead", playerIds: ["zz-a", "zz-c"], joined: ["zz-c"] });
   });
 
   it("says no change when the same player still leads alone", () => {
     expect(leaderChange(before, [row("zz-a", 1), row("zz-c", 2), row("zz-b", 3)])).toEqual({ kind: "no-change" });
   });
 
-  it("says no change when the tie is unchanged or thins, or one level player pulls clear", () => {
+  it("says no change when the tie is unchanged or thins but stays shared", () => {
     const tie = [row("zz-a", 1), row("zz-b", 1), row("zz-c", 3)];
     expect(leaderChange(tie, tie)).toEqual({ kind: "no-change" });
     const three = [row("zz-a", 1), row("zz-b", 1), row("zz-c", 1)];
     expect(leaderChange(three, tie)).toEqual({ kind: "no-change" });
-    expect(leaderChange(tie, [row("zz-a", 1), row("zz-b", 2), row("zz-c", 3)])).toEqual({ kind: "no-change" });
   });
 
   it("a shared lead that moves wholly to others is shared, not alone", () => {
