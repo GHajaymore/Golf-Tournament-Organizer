@@ -202,6 +202,8 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/grouping.ts:groupAvgHandicap",
   "lib/domain/grouping.ts:groupCountFor",
   "lib/domain/handicap-policy.ts:handicapStanding",
+  // leaderChange — UX-3 domain half, 9 Dec; the wiring waits on default-board.tsx and C3, by 20 Dec
+  "lib/domain/leader-change.ts:leaderChange",
   "lib/domain/locale.ts:formatDayIn",
   "lib/domain/locale.ts:formatDayRangeIn",
   "lib/domain/locale.ts:formatMonthIn",
