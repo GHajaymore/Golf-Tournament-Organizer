@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { basisFor, isStablefordFormat } from "../week-basis";
+import { basisFor, isStablefordFormat, weekBasis } from "../week-basis";
+import { carriedForm, formatFitsRound } from "../round-choices";
 import { readSource } from "../../__tests__/source";
 import { tournamentTerms } from "../../rules";
 
@@ -33,6 +34,22 @@ describe("the basis a round is stored with", () => {
     for (const f of ["Stroke Play", "Match Play", "Four-Ball", "", null]) {
       for (const asked of ["stableford", " Stableford ", "modified-stableford"]) expect(basisFor(f, asked), `${f}/${asked}`).toBe("net");
     }
+  });
+
+  it("a legacy Stroke Play round on points is CARRIED as the Stableford round the boards scored (#1665 MUST-FIX)", () => {
+    // Both spellings: the boards choose the table from the format, and Stroke Play's is standard.
+    for (const legacy of ["stableford", "modified-stableford"]) {
+      const carried = carriedForm("Stroke Play Round", "Stroke Play", legacy);
+      expect(carried, legacy).toEqual({ format: "Stableford", scoringBasis: "net" });
+      expect(weekBasis(carried.scoringBasis, carried.format)).toBe(weekBasis(legacy, "Stroke Play"));
+    }
+    // CONTROLS: every other round is exactly `basisFor`, its format untouched.
+    for (const [format, basis] of [["Stroke Play", "net"], ["Stroke Play", "gross"], ["Stroke Play", "both"], ["Stableford", "gross"], ["Modified Stableford", "net"], ["Match Play", "stableford"]]) {
+      expect(carriedForm("Stroke Play Round", format, basis), `${format}/${basis}`).toEqual({ format, scoringBasis: basisFor(format, basis) });
+    }
+    // A round whose type cannot be played as Stableford keeps its format (a bracket is head to head).
+    expect(formatFitsRound("Bracket Stage", "Stableford"), "CONTROL: a bracket is not played as Stableford").toBe(false);
+    expect(carriedForm("Bracket Stage", "Stroke Play", "stableford")).toEqual({ format: "Stroke Play", scoringBasis: "net" });
   });
 });
 

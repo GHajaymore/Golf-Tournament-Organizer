@@ -169,7 +169,17 @@ argument required, asked once in `memberHandicapRecord`:
   Fail-safe as well as consistent: net double bogey is the most a hole counts, so it cannot lower a
   handicap. `basisFor` no longer writes a points unit into the basis of a round that is not Stableford
   (asked for one, it stores net), so the contradiction lives only on rows already stored. Held by
-  case 13 of the audit file and the "one reader" cells of `matrix-handicap-feed.test.ts`.
+  case 13 of the audit file and the "one reader" cells of `matrix-handicap-feed.test.ts`. A COPY of
+  such a round (Copy last event, or the next round repeating the last) is carried by `carriedForm`
+  (`domain/round-choices.ts`) as the format the boards scored it on, Stableford off handicap (a Stroke
+  Play format is the standard table to `boardKind`, whichever legacy spelling), never as a net medal;
+  held by the legacy cells of `copy-last-event.audit.test.ts`.
+- **The cap for a plus player** (S9, 8 Dec 2026): Rule 3.1b is par + 2 + the strokes received, "or minus
+  any handicap stroke(s) that a plus handicap player gives back", so a plus 2 is held to 5 on a par 4
+  they give a stroke back on, never floored at 6. `netDoubleBogey(par, strokesReceived)` in
+  `domain/handicap-record.ts` is the one figure: the cap on a played hole, a blank on a Stableford card,
+  and the pick-up a card records (`stablefordPickUp` returns it). `net-double-bogey-is-one-rule.test.ts`
+  refuses a second copy of the `par + 2 + strokes` arithmetic anywhere else, with a control.
 - **Country**: one default everywhere at launch. The argument is required so that widening is one entry
   in `ASSOCIATION_ALSO_ACCEPTS`, not a second rule.
 - **Formats an association may also accept (match play, four-ball individual scores) are left out on

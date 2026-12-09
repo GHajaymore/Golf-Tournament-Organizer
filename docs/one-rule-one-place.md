@@ -259,7 +259,10 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `memberHandicapRecord`; `one-handicap-feed.test.ts` refuses a second reader of
   the record's arithmetic and a second copy of the feeding set, with a control;
   `matrix-handicap-feed.test.ts` sweeps format x standing x country. Until then
-  all sixteen formats fed it, a scramble included.
+  all sixteen formats fed it, a scramble included. Net double bogey itself (the cap,
+  a blank Stableford hole, the recorded pick-up; a plus player's stroke given back
+  since S9) is `netDoubleBogey` in `domain/handicap-record.ts`, and
+  `net-double-bogey-is-one-rule.test.ts` refuses a second `par + 2 + strokes`, with a control.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`
