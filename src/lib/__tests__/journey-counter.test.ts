@@ -204,6 +204,17 @@ describe("the ratchet fails both ways", () => {
     ]);
   });
 
+  it("J8 secretary-run-day is held per project at its measured figures: one press more or fewer fails, small-phone is unmeasured", () => {
+    const j8 = { name: "secretary-run-day", screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0, seconds: 40, route: ["/entry", "/dashboard"] };
+    expect(ceilingBreaches(figures({ ...j8, project: "desktop", presses: 12 })), "desktop as measured").toEqual([]);
+    expect(ceilingBreaches(figures({ ...j8, project: "phone", presses: 13 })), "phone as measured").toEqual([]);
+    const over = ceilingBreaches(figures({ ...j8, project: "desktop", presses: 13 }));
+    expect(over.join("\n")).toContain("secretary-run-day (desktop): presses is 13, over its ceiling of 12");
+    // The two "Approve anyway" presses go in a later PR; until it lowers the ceiling, running 2 under is a breach too.
+    expect(ceilingBreaches(figures({ ...j8, project: "desktop", presses: 10 })).join("\n")).toContain("presses is 10");
+    expect(ceilingBreaches(figures({ ...j8, project: "small-phone", presses: 13 })).join("\n")).toContain("UNMEASURED");
+  });
+
   it("every journey a spec walks has a budget, and every budget is walked by a spec", () => {
     const dir = join(process.cwd(), "e2e");
     const walked = new Set<string>();

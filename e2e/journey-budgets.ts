@@ -211,10 +211,22 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // (10 on a phone, "Open menu"). Route: /dashboard → /entry → /dashboard (one return).
   "secretary-run-day": {
     ceiling: { presses: 9, screens: 2, visits: 3, returns: 1, boxes: 0, chars: 0 },
-    ceilingByProject: { desktop: null, phone: null, "small-phone": null },
+    // MEASURED on #1685 at 198494c18, repeat-spec runs 48301829666 (desktop) and 48301834842 (phone), three repeats each, every
+    // count identical across the repeats: desktop 12 presses, phone 13 (the menu), both 2 screens over 2 visits, 0 returns, 0 boxes,
+    // 0 chars (40-43 s and 43-45 s; no seconds ceiling set). The desk count above (9) was short by 3: the 12 include 2 "Approve
+    // anyway" presses, one on each paper card. A later PR (keyed cards count as returned) removes those 2, and THIS CEILING IS
+    // LOWERED THEN (the ratchet fails an under-run, so that PR must). SMALL-PHONE IS A STATED GAP: no run yet, so it stays null
+    // (unmeasured, held to nothing) until a repeat-spec run on small-phone prints its JOURNEY line.
+    ceilingByProject: {
+      desktop: { presses: 12, screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0 },
+      phone: { presses: 13, screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0 },
+      "small-phone": null,
+    },
     target: { presses: 7, screens: 2 },
     by: "the card entry and the close meeting in one place (S5, NAV-2, C4): a measured before, then lower ceilings of their own",
   },
+  // J9 IS UNMEASURED IN ALL THREE PROJECTS: the green probe runs (48301829666, 48301834842) filtered on the J8 title only, so
+  // no secretary-finish JOURNEY line exists yet; a repeat-spec run on the J9 title must print one per project before it is set.
   // Desk count, J9: "Make results final" and its confirm, "Award prizes", the winner and the runner-up chosen: 5.
   // Route: /dashboard → /prizes (the job's address, /money, redirects to Prizes while the redesign is off).
   "secretary-finish": {
