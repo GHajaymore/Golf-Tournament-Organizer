@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roundNumber, roundLabel, roundLabelWith, roundOrWeekLabel, type NumberedStage } from "../round-label";
+import { roundNumber, roundLabel, roundLabelWith, roundOrWeekLabel, roundWordFor, type NumberedStage } from "../round-label";
 import { redrawRefusal } from "../tournament-status";
 import { isPlayingRound } from "@/lib/stage-types";
 
@@ -190,5 +190,41 @@ describe("roundOrWeekLabel: a league's rounds are weeks (B133)", () => {
 
   it("a stage nobody plays has no name in either word", () => {
     expect(roundOrWeekLabel(season, "zz", true)).toBe("");
+  });
+});
+
+/**
+ * THE CLOSE JOB'S WORD (GPL ruling 1, 9 Dec 2026): a league closes "Week n", a cup "Session n", everything else
+ * "Round n", the number always the count of rounds of golf (a cut has none). Worked by hand:
+ *
+ *   league, a cut in the middle   w1 w2 [cut] w3         -> Week 1, Week 2, "" for the cut, Week 3 (the cut is not counted)
+ *   cup, two sessions             s1 s2                  -> Session 1, Session 2
+ *   medal, one stroke-play round  m1                     -> Round 1
+ *   knockout, 4 players           semi, final            -> Round 1, Round 2
+ *   a league that also has a Team Session stage          -> Week n (a league's word wins)
+ */
+describe("roundOrWeekLabel: Week for a league, Session for a cup, Round for the rest", () => {
+  const league = [stage("w1", "Stroke Play Round"), stage("w2", "Stroke Play Round"), stage("cut", "Retired Stage Type"), stage("w3", "Stroke Play Round")];
+  const cup = [stage("s1", "Team Session"), stage("s2", "Team Session")];
+  const medal = [stage("m1", "Stroke Play Round")];
+  const knockout = [stage("semi", "Bracket Stage"), stage("final", "Bracket Stage")];
+
+  it("a league with a cut counts weeks over the rounds played", () => {
+    expect(["w1", "w2", "cut", "w3"].map((id) => roundOrWeekLabel(league, id, true))).toEqual(["Week 1", "Week 2", "", "Week 3"]);
+  });
+
+  it("a cup with two sessions says Session 1 and Session 2", () => {
+    expect(roundWordFor(cup, false)).toBe("Session");
+    expect(["s1", "s2"].map((id) => roundOrWeekLabel(cup, id, false))).toEqual(["Session 1", "Session 2"]);
+  });
+
+  it("a medal and a knockout stay Round n", () => {
+    expect(roundOrWeekLabel(medal, "m1", false)).toBe("Round 1");
+    expect(["semi", "final"].map((id) => roundOrWeekLabel(knockout, id, false))).toEqual(["Round 1", "Round 2"]);
+    expect(roundWordFor(medal, false)).toBe("Round");
+  });
+
+  it("a league's word wins over a cup stage in the same event", () => {
+    expect(roundOrWeekLabel(cup, "s2", true)).toBe("Week 2");
   });
 });

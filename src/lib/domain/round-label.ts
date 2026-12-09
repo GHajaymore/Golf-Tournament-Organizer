@@ -104,7 +104,24 @@ export function roundLabel(stages: readonly NumberedStage[], stageId: string): s
  */
 export function roundOrWeekLabel(stages: readonly NumberedStage[], stageId: string, league: boolean): string {
   const n = roundNumber(stages, stageId);
-  return n > 0 ? `${league ? "Week" : "Round"} ${n}` : "";
+  return n > 0 ? `${roundWordFor(stages, league)} ${n}` : "";
+}
+
+/** The word a round goes by: a league closes a Week, a cup a Session, everything else a Round. */
+export type RoundWord = "Round" | "Week" | "Session";
+
+/** The stage type a team cup's rounds are (`TEAM_SESSION` in `services/cup.ts`; a literal here to keep the domain free of services). */
+const CUP_STAGE_TYPE = "Team Session";
+
+/**
+ * WHAT THIS EVENT CALLS ITS ROUNDS, answered once (GPL ruling 1, 9 Dec 2026): a league (`leagueOf`, handed in as
+ * `league`) says "Week", a cup (any stage of the Team Session type) says "Session", everything else "Round". A league
+ * wins over a cup, as the league's own screens already read. Both arguments are REQUIRED: a caller that has not asked
+ * the event cannot get the word by default.
+ */
+export function roundWordFor(stages: readonly NumberedStage[], league: boolean): RoundWord {
+  if (league) return "Week";
+  return stages.some((s) => s.type === CUP_STAGE_TYPE) ? "Session" : "Round";
 }
 
 /**
