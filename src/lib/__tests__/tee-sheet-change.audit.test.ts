@@ -245,7 +245,7 @@ describe("a round with scores keeps its started groups, and nothing else", () =>
 
   it("a later round's sheet is its own, and open while this one has scores", async () => {
     await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids.hal, strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
-    const res = await saveTeeSheet(laterId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal", "ivy"]]), false);
+    const res = await saveTeeSheet(laterId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false);
     expect(res).toEqual({ ok: true });
   });
 });
