@@ -142,9 +142,9 @@ describe("matchPlayCard walks match, then round, then tournament", () => {
     expect(matchPlayCard({ match: BROKEN, round: HOME }, null, ROUND, EVENT)).toMatchObject({ source: "round", strokeIndex: HOME_SI });
   });
 
-  it("a tournament with no card of its own: the preset by name, said to be the tournament's", () => {
+  it("a tournament with no card of its own: the fallback by name, said to be NO card (row 10), never the tournament's", () => {
     const card = matchPlayCard({ match: null, round: null }, null, ROUND, NO_CARD);
-    expect(card.source).toBe("event");
+    expect(card.source).toBe("none");
     expect(card.strokeIndex).toEqual(resolveCourse(NO_CARD).strokeIndex);
   });
 
