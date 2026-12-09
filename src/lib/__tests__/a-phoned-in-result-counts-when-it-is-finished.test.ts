@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readSource } from "./source";
 import { marginToHoles } from "@/lib/domain/match";
 import { onBoard } from "@/lib/domain/board-hold";
 import { finishedPairingPoints, forfeitPoints, forfeitThatCounts, meetingPoints, pairingFinished, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
@@ -177,5 +178,33 @@ describe("a forfeit stored on a phoned-in Nassau (Golf Pro ruling, 9 Dec 2026: t
     const holes = card as Parameters<typeof forfeitThatCounts>[0];
     expect(forfeitThatCounts(holes, "nassau", "B", null)).toBe("B");
     expect(finishedPairingPoints(holes, "nassau", "B", false, 2, null)).toEqual([3, 0]);
+  });
+});
+
+describe("resultOnly is REQUIRED wherever a table decides a pairing (QA MUST on #1659), as roundClosed is", () => {
+  // A default of null compiles a caller that forgot it, and that caller reads the card `marginToHoles` invented (QS2).
+  const src = readSource("src/lib/domain/league-meeting.ts");
+  const params = (name: string) => {
+    const at = src.indexOf(`export function ${name}(`);
+    expect(at, `${name} is exported`).toBeGreaterThan(-1);
+    return src.slice(at, src.indexOf("{", src.indexOf(")", src.indexOf("resultOnly", at))));
+  };
+
+  for (const name of ["pairingFinished", "finishedPairingPoints", "forfeitThatCounts", "forfeitPoints"]) {
+    it(`${name} takes resultOnly with no default`, () => {
+      const p = params(name);
+      expect(p).toMatch(/resultOnly: ResultOnly \| null,?\s*\)/);
+      expect(p).not.toMatch(/resultOnly[^,)]*=/);
+    });
+  }
+
+  it("PairingResult and TeamMatchPairing carry it as a required field", () => {
+    expect(src).toMatch(/\n  resultOnly: ResultOnly \| null;/);
+    expect(readSource("src/lib/domain/team-match-standings.ts")).toMatch(/\n  resultOnly: ResultOnly \| null;/);
+  });
+
+  it("the control: pairingPoints, the arithmetic as it stands, keeps its default and the check sees it", () => {
+    const at = src.indexOf("export function pairingPoints(");
+    expect(src.slice(at, src.indexOf("): [number, number]", at))).toMatch(/resultOnly: ResultOnly \| null = null/);
   });
 });
