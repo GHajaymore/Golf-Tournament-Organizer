@@ -58,3 +58,17 @@ into the part by `limitsFor` in `scripts/qa/layers.mjs` from the slowest measure
 workflow step's `timeout-minutes` (`matrix.part.stepMinutes`, the backstop), both at least ten minutes under the
 job's 100 (mutation 130) so the log, trace and ledger are uploaded. Raise one only with a new measurement
 (`ci-e2e-matrix.test.ts` holds the order, as it does for ci.yml's shards).
+
+**The Actions cache is 10 GB and the nightly's mutation memory lives in it (9 Dec 2026).** Measured 9 Dec: 10.4 GB
+in 38 entries, 29 of them `codeql-dependencies-1-Linux-java-*` at about 321 MB each (9.3 GB), none of them ours.
+They come from GitHub's CodeQL DEFAULT setup (no CodeQL workflow is in this repository; the run is the dynamic
+`CodeQL` workflow), whose language list is read from the repository's `android/` and `ios/` folders and includes
+`java-kotlin` and `swift` beside `javascript-typescript` and `actions`. Every PR run saves one new java entry under a new
+key. Remedy (a repository setting, the main session's to press): set the languages to `javascript-typescript`
+and `actions` with `gh api -X PATCH repos/{owner}/{repo}/code-scanning/default-setup -f state=configured
+-f 'languages[]=javascript-typescript' -f 'languages[]=actions'`. Stryker's `stryker-incremental-*` entry was
+never missing for want of an `if:` — round.yml's save step is already `always()`; it is SKIPPED because
+`hashFiles('reports/stryker-incremental.json')` is empty: Stryker writes that file only when a run finishes, and a
+run cut off at the step limit (nightly 9 Dec 19:53, 2h) or failed in its dry run (9 Dec 14:46) writes nothing. The first
+finished night saves it; GitHub then evicts least-recently-used entries when the total passes 10 GB, so an entry
+used only once a night loses to a day of CodeQL saves unless the java entries stop.
