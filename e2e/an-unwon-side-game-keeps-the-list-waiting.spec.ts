@@ -182,7 +182,11 @@ test("a casual round's screen shows no final handover while a side game has nobo
     await expect(money, "the money card does not name the side game it is waiting on").toContainText(waitsOn);
     await expect(money, "the money card says it waits for the cards, which are all in").not.toContainText("when every card is in");
     await expect(money.locator("li"), "a handover is listed while a side game has nobody named").toHaveCount(0);
-    await expect(money, "a handover is printed while a side game has nobody named").not.toContainText(" pays ");
+    // A handover line reads "<player> pays <player> <amount>". Not a bare " pays ": the waiting sentence itself says
+    // "Who pays whom shows here", which is the card working, not a handover (CI run 48211991125 read it as one).
+    for (const p of players) {
+      await expect(money, `a handover from ${p.name} is printed while a side game has nobody named`).not.toContainText(`${p.name} pays `);
+    }
     await expect(money, "'Everyone's square' is said while a side game can still move the money").not.toContainText("square");
 
     // ── CONTROL: the drive's winner is named; the handovers appear ───────────────────────────────────────────────

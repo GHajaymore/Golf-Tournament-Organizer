@@ -563,3 +563,63 @@ describe("FU-F1a: a casual round with every card in and a contest nobody won", (
     expect(r.moneyPending).toBe("");
   });
 });
+
+/**
+ * THE BROWSER TEST'S OWN CASE, ON REAL ROWS (#1629, CI run 48211991125): the lines the casual screen prints, before and after.
+ *
+ * A casual round, no skins, every card in, two side games of $5 from all four: a closest to the pin on the 3rd with Ann
+ * named, and a long drive on the 9th with nobody named. `casualMoney.handovers` are the very strings "The money" lists.
+ *
+ * BY HAND, from the side games' own rules:
+ * - Before (drive unnamed): the drive can still go to anyone, so nothing is final. No line at all. (The old rule,
+ *   `decided && !final`, held nothing back for an UNNAMED contest and printed the pin alone as final: "Bea pays Ann $5.00",
+ *   "Cat pays Ann $5.00", "Dan pays Ann $5.00", which moved the moment the drive was named.)
+ * - After (Ann named on the drive): two pots of 4 x $5 = $20, both to Ann. Ann put in $10 and takes $40: +$30. Bea, Cat and
+ *   Dan each put in $10 and take nothing: -$10. Settled in the fewest handovers: "Bea pays Ann $10.00", "Cat pays Ann $10.00",
+ *   "Dan pays Ann $10.00" (three lines, $30 changing hands, nets sum to 0).
+ */
+describe("#1629: a casual round with one side game named and one not prints no line until both are", () => {
+  let casual: Made;
+  let driveId = "";
+  const who = (n: Name) => `${TAG} casual-two ${n}`;
+  beforeAll(async () => {
+    casual = await makeEvent("casual-two", { orgKind: "club", moneyMode: "", shape: "match", noSkins: true });
+    await prisma.settlement.deleteMany({ where: { eventId: casual.eventId } });
+    const sideGame = async (kind: string, name: string, hole: number, named: boolean) => {
+      const c = await prisma.contest.create({
+        data: { eventId: casual.eventId, stageId: casual.stageId, kind, name: `${TAG} ${name}`, hole, buyInCents: 500, entryMode: "opt-in" },
+      });
+      for (const n of NAMES) {
+        await prisma.contestEntry.create({ data: { contestId: c.id, playerId: casual.ids[n], confirmed: true, won: named && n === "Ann" } });
+      }
+      return c.id;
+    };
+    await sideGame("closest-pin", "casual-two pin", 3, true);
+    driveId = await sideGame("long-drive", "casual-two drive", 9, false);
+  }, 120_000);
+
+  it("before: every card in, the pin named, the drive not: no handover line, no position, and the sentence names the drive", async () => {
+    const cash = await casualMoney(casual.eventId, STAFF_EMAIL);
+    expect(cash.anyGame).toBe(true);
+    expect(cash.final, "every card in with the drive unnamed read as final").toBe(false);
+    expect(cash.handovers, "the pin alone printed as final handovers; naming the drive moves every one").toEqual([]);
+    expect(cash.positions).toEqual([]);
+    expect(cash.waitingOnSideGames).toEqual([`${TAG} casual-two drive (hole 9)`]);
+  });
+
+  it("after: Ann named on the drive: final, exactly three lines of $10.00 to Ann, Ann +$30, the rest -$10", async () => {
+    await prisma.contestEntry.updateMany({ where: { contestId: driveId, playerId: casual.ids.Ann }, data: { won: true } });
+    const cash = await casualMoney(casual.eventId, STAFF_EMAIL);
+    expect(cash.final).toBe(true);
+    expect(cash.waitingOnSideGames).toEqual([]);
+    expect(cash.handovers.length, "not three handovers").toBe(3);
+    const from = (["Bea", "Cat", "Dan"] as const).map((n) => cash.handovers.find((h) => h.startsWith(`${who(n)} pays ${who("Ann")} `)));
+    for (const [i, h] of from.entries()) {
+      expect(h, `${["Bea", "Cat", "Dan"][i]} does not hand Ann a line`).toBeDefined();
+      expect(h, "a line is not two stakes of $5").toMatch(/\D10\.00$/);
+    }
+    const pos = (n: Name) => cash.positions.find((p) => p.name === who(n))?.text;
+    expect(pos("Ann")).toMatch(/^\+\D*30\.00$/);
+    for (const n of ["Bea", "Cat", "Dan"] as const) expect(pos(n)).toMatch(/^−\D*10\.00$/);
+  });
+});
