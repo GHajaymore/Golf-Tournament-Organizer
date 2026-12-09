@@ -8,7 +8,7 @@
  * the flight whose total strength is lowest (strength = 60% handicap, 40% seed,
  * each scaled across the field). Players are invented.
  *
- * SURVIVORS NAMED EQUIVALENT (Stryker, 2026-12-08; 282 mutants, 14 left, none a behaviour change):
+ * SURVIVORS NAMED EQUIVALENT (Stryker, 2026-12-08; 282 mutants, 3 survive and 9 end in a timeout, none a behaviour change):
  *  - L33 and L178, the default `config = { mode: "auto" }` becoming `{}` or `{ mode: "" }`: a config with no
  *    recognised mode falls to the final `else`, which IS the auto rule.
  *  - L184 `if (count === 0) return []` becoming `false`: `count` is 0 only for an empty field, and every rule

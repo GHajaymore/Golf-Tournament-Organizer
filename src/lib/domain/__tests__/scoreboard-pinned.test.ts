@@ -8,8 +8,7 @@
  * SURVIVORS NAMED EQUIVALENT (Stryker, 2026-12-08; 184 mutants):
  *  - L37 `n.trim().split(/\s+/).filter(Boolean)` losing the `.filter(Boolean)`, the `.trim()` or the `+`:
  *    each of the three is covered by another (an empty piece left by a stray space is dropped by the filter;
- *    the trim only exists to avoid that empty piece), so no input changes. The mutant that drops all of them
- *    (`n`) is killed.
+ *    the trim only exists to avoid that empty piece), so no input changes.
  *  - L178 `rows.length > 0` becoming `true` or `>= 0`: with no rows, `every` is true and returns `[]`, which
  *    is also what the rest of the function returns for no rows.
  *  - L155 `row.roundHoles > 0` becoming `>= 0`: guarded by `row.roundHoles &&`, so 0 never reaches it and a
