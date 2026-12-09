@@ -16,6 +16,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *   - A NEW call that omits it is red: pass the group's startHole, or add the file here with a reason it is
  *     always the 1st (a nine-hole slice of a Nassau, a card `marginToHoles` built from a typed result).
  *   - A count that FALLS is red too until the list is lowered, so wiring one reader shrinks the list for good.
+ *   - A rename or a namespace import of the names is refused outright, since the count could not see its calls.
  * The wiring item's exit is this list EMPTY and the parameter made REQUIRED (the Principal Engineer's ruling on
  * #1699), at which point this file is deleted in favour of the type checker.
  */
@@ -69,9 +70,39 @@ function argumentCount(src: string, open: number): number | null {
   return null;
 }
 
-const CALL = new RegExp(`(?<![\\w$.])(${FUNCTIONS.join("|")})\\s*\\(`, "g");
+const NAMES = FUNCTIONS.join("|");
+/**
+ * A call: the name, then an optional type argument (`resolveMatch<X>(`) and an optional chain (`resolveMatch?.(`),
+ * then "(". A dotted call (`M.resolveMatch(`, a namespace or a dynamic import's module) is a call too.
+ */
+const CALL = new RegExp(`(?<![\\w$])(${NAMES})\\s*(?:<[^<>()]*>\\s*)?(?:\\?\\.\\s*)?\\(`, "g");
 /** The name standing alone, followed by `;`, `,`, a closing bracket or the end of the line: handed on, not called. */
-const BARE = new RegExp(`(?<![\\w$.\`"'])(${FUNCTIONS.join("|")})(?=\\s*[;,)\\]}]|[ \\t\\r]*$)`, "gm");
+const BARE = new RegExp(`(?<![\\w$\`"'])(${NAMES})(?=\\s*[;,)\\]}]|[ \\t\\r]*$)`, "gm");
+
+/**
+ * THE NAMES MUST STAY THE NAMES, or the count above is blind (the Principal Engineer's MUST 3 on #1699): a reader
+ * that renames one (`resolveMatch as readMatch`, `{ matchIsOver: over }`, `export { storedMatchIsOver as isOver }`)
+ * or takes the whole module as a namespace (`import * as M`, `const M = await import(...)`) calls it under a
+ * name this file does not know. So each of those is REFUSED outright, from either module the names come out of:
+ * domain/match.ts and the barrel domain/index.ts (`export * from "./match"`).
+ */
+function isMatchModule(spec: string, file: string): boolean {
+  if (/(^|\/)domain(\/(match|index))?$/.test(spec)) return true; // @/lib/domain, ../domain/match, ...
+  // inside src/lib/domain the two modules are ./match and . / ./index
+  return file.includes("/lib/domain/") && /^\.(\/(match|index))?\/?$/.test(spec);
+}
+function aliasRefusals(src: string, file = "src/x.ts"): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(new RegExp(`(?<![\\w$])(${NAMES})\\s+as\\s+[\\w$]+`, "g"))) out.push(`${m[1]} renamed with "as"`);
+  for (const m of src.matchAll(new RegExp(`(?<=[{,]\\s*)(${NAMES})\\s*:(?!:)`, "g"))) out.push(`${m[1]} renamed in a destructuring`);
+  for (const m of src.matchAll(/import\s*\*\s*as\s+[\w$]+\s+from\s*["']([^"']+)["']/g)) {
+    if (isMatchModule(m[1], file)) out.push(`namespace import of ${m[1]}`);
+  }
+  for (const m of src.matchAll(/(?<![\w$])(?:const|let|var)\s+[\w$]+\s*=\s*(?:await\s+)?import\(\s*["']([^"']+)["']\s*\)/g)) {
+    if (isMatchModule(m[1], file)) out.push(`module object of ${m[1]}`);
+  }
+  return out;
+}
 
 /** Every call in `src` that passes no start hole, by function name. Definitions are not calls. */
 function callsWithoutStart(src: string): string[] {
@@ -158,8 +189,13 @@ describe("a match's start hole is passed, or the reader is on the list", () => {
     expect(callsWithoutStart("matchIsOver(\n  holes,\n)")).toEqual(["matchIsOver"]);
     expect(callsWithoutStart("export function resolveMatch(holes: HoleResult[], startHole = 1)")).toEqual([]);
     expect(callsWithoutStart("type R = ReturnType<typeof resolveMatch>;")).toEqual([]);
-    expect(callsWithoutStart("state.resolveMatch(holes)")).toEqual([]);
     expect(callsWithoutStart("unresolveMatch(holes)")).toEqual([]);
+    // the call forms a plain "name(" would miss (MUST 3)
+    expect(callsWithoutStart("resolveMatch?.(holes)")).toEqual(["resolveMatch"]);
+    expect(callsWithoutStart("resolveMatch<HoleResult[]>(holes)")).toEqual(["resolveMatch"]);
+    expect(callsWithoutStart("resolveMatch<HoleResult[]>?.(holes, start)")).toEqual([]);
+    expect(callsWithoutStart("M.resolveMatch(holes)")).toEqual(["resolveMatch"]);
+    expect(callsWithoutStart("M.matchIsOverAfter(h, n, start)")).toEqual([]);
     // handed on by name: a reader the call count cannot see
     expect(callsWithoutStart("const roundMatchIsOver = storedMatchIsOver;")).toEqual(["storedMatchIsOver (by name)"]);
     expect(callsWithoutStart("const over = rows.filter(matchIsOver);")).toEqual(["matchIsOver (by name)"]);
@@ -172,6 +208,42 @@ describe("a match's start hole is passed, or the reader is on the list", () => {
     expect(callsWithoutStart('import { storedMatchIsOver } from "../domain/match";\r\n')).toEqual([]);
     expect(callsWithoutStart('export { countedHoles } from "./match";')).toEqual([]);
     expect(callsWithoutStart('const s = "matchIsOver";')).toEqual([]);
+  });
+
+  it("CONTROL: a renamed or namespaced import of the names is refused, from match.ts or the barrel", () => {
+    const one = (src: string, file?: string) => aliasRefusals(src, file).length;
+    // each form the re-read found slipping the count
+    expect(one('import { resolveMatch as readMatch } from "@/lib/domain/match";')).toBe(1);
+    expect(one('import { matchIsOver as over } from "@/lib/domain";')).toBe(1); // the barrel
+    expect(one('import * as M from "@/lib/domain/match";')).toBe(1);
+    expect(one('import * as D from "@/lib/domain";')).toBe(1);
+    expect(one('import * as D from "../domain";')).toBe(1);
+    expect(one('import * as M from "./match";', "src/lib/domain/cup.ts")).toBe(1);
+    expect(one('import * as I from ".";', "src/lib/domain/cup.ts")).toBe(1);
+    expect(one('const M = await import("@/lib/domain/match");')).toBe(1);
+    expect(one('const { matchIsOver: over } = await import("@/lib/domain/match");')).toBe(1);
+    expect(one("const { countedHoles: counted, resolveMatch } = mod;")).toBe(1);
+    expect(one('export { storedMatchIsOver as isOver } from "./match";')).toBe(1);
+    expect(one('export { matchIsOverAfter as overAfter };')).toBe(1);
+    // and what is NOT refused: the plain names, other modules, a look-alike module, a type position
+    expect(one('import { resolveMatch, matchIsOver } from "@/lib/domain/match";')).toBe(0);
+    expect(one('const { matchIsOver } = await import("@/lib/domain/match");')).toBe(0);
+    expect(one('import * as cards from "@/lib/domain/match-cards";')).toBe(0);
+    expect(one('import * as M from "./match";', "src/lib/services/x.ts")).toBe(0);
+    expect(one('const t = await import("@/lib/domain/stroke");')).toBe(0);
+    expect(one("type R = ReturnType<typeof resolveMatch>;")).toBe(0);
+    expect(one("const r = { complete: matchIsOver(holes) };")).toBe(0);
+  });
+
+  it("no source renames the names or takes their module whole", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const files = sources("src");
+    expect(files.length).toBeGreaterThan(200);
+    const found = files.flatMap((f) => aliasRefusals(readSource(f), f).map((why) => `${f}: ${why}`));
+    expect(
+      found,
+      "import resolveMatch, matchIsOver, matchIsOverAfter, countedHoles and storedMatchIsOver by their own names, " +
+        "so the start-hole count below can see every call",
+    ).toEqual([]);
   });
 
   it(
