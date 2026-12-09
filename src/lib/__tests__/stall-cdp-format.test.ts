@@ -62,6 +62,9 @@ describe("goto hang probe (30 Nov 2026)", () => {
     expect(isRetryableGotoError(new Error("page.goto: net::ERR_ABORTED; maybe frame was detached?"))).toBe(false);
     expect(isRetryableGotoError(new Error("page.goto: net::ERR_CONNECTION_REFUSED"))).toBe(false);
     expect(readSource("e2e/coverage.ts")).toContain("isRetryableGotoError(e)");
+    // reload gets the same narrow retry (Firefox NS_BINDING_ABORTED, team-cup.spec.ts, nightly 48358925027)
+    expect(readSource("e2e/coverage.ts")).toContain("retryingAbort(() => watchNavigation(page, `reload ");
+    expect(readSource("e2e/coverage.ts")).toContain("retryingAbort(() => watchNavigation(page, `goto ");
     expect(readSource("e2e/goto-watchdog.ts")).toContain("noQuery(");
   });
 

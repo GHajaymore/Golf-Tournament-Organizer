@@ -366,9 +366,9 @@ describe("a stuck round part keeps its evidence (B171-b)", () => {
   it("the run step reads its timeout from the part, and the job's own limit is the one the numbers assume", async () => {
     expect(jobStart).toBeGreaterThan(-1);
     expect(step("${{ matrix.part.id }}")).toMatch(/^ {8}timeout-minutes:\s*\$\{\{\s*matrix\.part\.stepMinutes\s*\}\}/m);
-    expect(job).toMatch(/^ {4}timeout-minutes:\s*\$\{\{\s*matrix\.part\.id == 'mutation' && 130 \|\| 100\s*\}\}/m);
+    expect(job).toMatch(/^ {4}timeout-minutes:\s*\$\{\{\s*matrix\.part\.id == 'mutation' && 200 \|\| 100\s*\}\}/m);
     const { jobMinutes } = await load();
-    expect([jobMinutes("suite-phone-1of2"), jobMinutes("mutation")]).toEqual([100, 130]);
+    expect([jobMinutes("suite-phone-1of2"), jobMinutes("mutation")]).toEqual([100, 200]);
   });
 
   it("every planned part ends its step at least ten minutes before its job, and Playwright before its step", async () => {
