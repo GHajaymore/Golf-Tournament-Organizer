@@ -100,12 +100,16 @@ describe("the leading N and ties", () => {
     expect(ids(cutLineOutcome(rows, rule({ count: 2 }), "ties", []).through)).toEqual(["a", "b"]);
   });
 
-  it("a player with no place is never through, and does not count toward the field", () => {
-    // Two placed players; the unplaced one shows the winning score but has no rank.
+  it("a player with no place is never through, but a starter counts toward the field (FV5)", () => {
+    // Two placed players; the unplaced one (a no-return) shows the winning score but has no rank.
     const rows = [row("x", 0, 60), row("a", 1, 70), row("b", 2, 71)];
     expect(ids(cutLineOutcome(rows, rule({ count: 1 }), "ties", []).through)).toEqual(["a"]);
-    // 50% of the two PLACED players is one, not two.
-    expect(ids(cutLineOutcome(rows, rule({ mode: "percent", percent: 50 }), "ties", []).through)).toEqual(["a"]);
+    // The Golf Pro's ruling FV5 (8 Dec 2026): 50% of the THREE who started is 1.5, rounded up
+    // to 2, filled from the two placed. Until FV5 it was 50% of the placed two: one.
+    expect(ids(cutLineOutcome(rows, rule({ mode: "percent", percent: 50 }), "ties", []).through)).toEqual(["a", "b"]);
+    // 25% of three is 0.75, so 1: x is never through, however many places there are.
+    expect(ids(cutLineOutcome(rows, rule({ mode: "percent", percent: 25 }), "ties", []).through)).toEqual(["a"]);
+    expect(ids(cutLineOutcome(rows, rule({ mode: "percent", percent: 100 }), "ties", []).through)).toEqual(["a", "b"]);
   });
 
   it("a field with nobody placed has nothing to cut and no tie", () => {
@@ -263,19 +267,32 @@ describe("a per-flight cut is a separate cut in each flight", () => {
 });
 
 describe("the rows a cut reads", () => {
-  it("a stroke board gives ranked players only, scored on the chosen basis against the holes played", () => {
+  it("a stroke board gives its ranked players, scored on the chosen basis against the holes played", () => {
     const base = { gross: 0, net: 0, points: 0, parThru: 0, levelPoints: 0 };
     const standings = [
       { ...base, gross: 76, net: 70, points: 30, parThru: 72, levelPoints: 36, player: { id: "a", groupId: "F" }, rank: 1, ranked: true },
       { ...base, gross: 40, net: 30, points: 10, parThru: 36, levelPoints: 18, player: { id: "b" }, rank: 0, ranked: false },
       { ...base, gross: 80, net: 74, points: 33, parThru: 72, levelPoints: 36, player: { id: "c", groupId: null }, rank: 2, ranked: true },
     ];
-    expect(cutLineRows(standings, "gross")).toEqual([
+    // Nobody but the ranked started (b, unranked, never teed off): the ranked rows only.
+    const started = [{ id: "a", groupId: "F" }, { id: "c", groupId: null }];
+    expect(cutLineRows(standings, "gross", started)).toEqual([
       { id: "a", groupId: "F", rank: 1, score: 4 },
       { id: "c", groupId: null, rank: 2, score: 8 },
     ]);
-    expect(cutLineRows(standings, "net").map((r) => r.score)).toEqual([-2, 2]);
-    expect(cutLineRows(standings, "stableford").map((r) => r.score)).toEqual([-6, -3]);
+    expect(cutLineRows(standings, "net", started).map((r) => r.score)).toEqual([-2, 2]);
+    expect(cutLineRows(standings, "stableford", started).map((r) => r.score)).toEqual([-6, -3]);
+  });
+
+  it("and every other STARTER after them at rank 0, once each, in their flight (FV5)", () => {
+    const base = { gross: 0, net: 0, points: 0, parThru: 0, levelPoints: 0 };
+    const standings = [
+      { ...base, gross: 76, parThru: 72, player: { id: "a", groupId: "F" }, rank: 1, ranked: true },
+      { ...base, gross: 40, parThru: 36, player: { id: "b", groupId: "F" }, rank: 0, ranked: false },
+    ];
+    // b started and did not return; w withdrew after starting (not in the standings at all).
+    const rows = cutLineRows(standings, "gross", [{ id: "a", groupId: "F" }, { id: "b", groupId: "F" }, { id: "w", groupId: "G" }, { id: "b", groupId: "F" }]);
+    expect(rows.map((r) => [r.id, r.groupId, r.rank])).toEqual([["a", "F", 1], ["b", "F", 0], ["w", "G", 0]]);
   });
 
   it("a round robin's table gives its places and match points", () => {
@@ -389,10 +406,10 @@ describe("a cut that changes nothing", () => {
 
 describe("the setup screen's one line", () => {
   it("a percentage", () => {
-    expect(describeCut(rule({ mode: "percent", percent: 25 }), 10, 0)).toBe("Top 25% of the field advances — 3 of 10.");
+    expect(describeCut(rule({ mode: "percent", percent: 25 }), 10, 0)).toBe("Top 25% of the players who start advance — 3 if all 10 start.");
     expect(describeCut(rule({ scope: "perFlight", mode: "percent", percent: 25 }), 10, 2)).toBe("Top 25% of each flight advances.");
     // Per flight with no flights is the field.
-    expect(describeCut(rule({ scope: "perFlight", mode: "percent", percent: 25 }), 10, 0)).toBe("Top 25% of the field advances — 3 of 10.");
+    expect(describeCut(rule({ scope: "perFlight", mode: "percent", percent: 25 }), 10, 0)).toBe("Top 25% of the players who start advance — 3 if all 10 start.");
   });
 
   it("a count, clamped to the field", () => {
