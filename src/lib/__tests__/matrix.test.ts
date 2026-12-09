@@ -5269,6 +5269,7 @@ describe("an open round by sides: no winner while a begun side could still chang
               }
               return total;
             };
+            const wrong: string[] = [];
             const allFours = (): (number | null)[][] => Array.from({ length: H }, () => [PAR, PAR, PAR]);
             for (const short of [0, 1, 2, 3]) {
               for (const d of [-1, 0, 1, 6]) {
@@ -5305,7 +5306,7 @@ describe("an open round by sides: no winner while a begun side could still chang
                   const round = { format, holes: H, scoringBasis: basis };
                   const cards = field.map((side) =>
                     aggregateTeamCard(
-                      side.map((_, i) => i).slice(0, 3).map((i) => ({
+                      [0, 1, 2].map((i) => ({
                         playerId: `zz-open-${i}`,
                         courseHandicap: 0,
                         strokes: side.map((h) => h[i]),
@@ -5318,18 +5319,20 @@ describe("an open round by sides: no winner while a begun side could still chang
                       ballsForASideToCompleteHole(round, countBest),
                     ),
                   );
-                  // The controls are counted before anything is asserted, so a failing cell cannot hide them.
+                  // The controls are counted on every combination, and the wrong answers collected and asserted once
+                  // at the end, so a failing cell cannot hide them.
                   if (!points && couldChange && begunHoles(x) === H) changeableOnceBegun += 1;
                   if (!points && !couldChange && owed > 0 && fieldSize > 1) notChangeable += 1;
                   if (short === 0) everyBallIn += 1;
                   const out = sidesStillOut(round, cards);
-                  const where = `short ${short}, X ${d >= 0 ? "+" : ""}${d} at the 1st, ${fieldSize} side(s)`;
-                  expect(out, `${where}: who is out, by the hand count`).toBe(byHand);
-                  if (!points && couldChange) expect(out, `${where}: a ball still owed can change the order`).toBeGreaterThan(0);
-                  if (short === 0) expect(out, `${where}: every ball in, a winner may be named`).toBe(0);
+                  const where = `short ${short}, X ${d >= 0 ? "+" : ""}${d} at the 1st, ${fieldSize} side(s), ${out} out`;
+                  if (out !== byHand) wrong.push(`${where}: the hand count says ${byHand}`);
+                  if (!points && couldChange && out === 0) wrong.push(`${where}: a ball still owed can change the order`);
+                  if (short === 0 && out !== 0) wrong.push(`${where}: every ball in, a winner may be named`);
                 }
               }
             }
+            expect(wrong).toEqual([]);
           });
         }
       }
