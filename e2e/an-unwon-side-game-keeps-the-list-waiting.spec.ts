@@ -115,7 +115,8 @@ test("an unwon side game on a completed event keeps the settle-up waiting; namin
  *
  * The journey: four friends play a casual round (no Close, no committee) with two side games, five dollars each from all four:
  * a closest to the pin on the 3rd, the first player named on the tee, and a long drive on the 9th nobody has been named for
- * yet. Every card is in. The host opens the round's own screen (Score entry, `CasualRoundScreen`) and reads "The money".
+ * yet. Every card is in. The host opens the round's own screen (`/entry`, which on a casual round draws `CasualRoundScreen`, headed "The round")
+ * and reads "The money".
  * With a staked side game nobody has won, no figure on it is final: naming the drive's winner moves every one of them.
  * So the card shows no handover and not "Everyone's square.", and says who pays whom is still to show.
  *
@@ -167,7 +168,7 @@ test("a casual round's screen shows no final handover while a side game has nobo
     const money = page.getByRole("region", { name: "The money", exact: true });
     const open = async () => {
       await page.goto(`/entry?bust=${Date.now()}`);
-      await expect(page.getByRole("heading", { level: 1, name: "Score entry", exact: true }), "the casual round's screen has not drawn").toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { level: 1, name: "The round", exact: true }), "the casual round's screen has not drawn").toBeVisible({ timeout: 30_000 });
       await expect(money, "the round's money card has not drawn").toBeVisible({ timeout: 30_000 });
     };
 
@@ -269,8 +270,15 @@ test("an unwon side game across the whole event keeps the settle-up waiting; nam
     await expect(ledger.getByText("over 0 handovers"), "the ledger does not say there is nothing to hand over").toBeVisible();
 
     // ── CONTROL: the secretary names the winner; the handovers appear and the waiting line goes ──────────────────
+    // The whole-event side game belongs to no round, so the round's Side games card lists it marked "whole tournament"
+    // (`roundContests`): without it there is nowhere to name the winner the list is waiting on.
+    await expect(
+      page.locator("span", { hasText: contestName }).filter({ hasText: "· whole tournament" }).first(),
+      "the whole-event side game is not on the round's Side games card, marked as the whole tournament's",
+    ).toBeVisible({ timeout: 30_000 });
     const winnerChip = page.locator('span.card-kicker:text-is("Winner") + div').getByRole("button", { name: winner.name });
     await expect(winnerChip, "the side game's winner chip has not drawn").toBeVisible({ timeout: 30_000 });
+    await expect(winnerChip).toHaveAttribute("aria-pressed", "false");
     await winnerChip.click();
     await expect(winnerChip, "the winner was not ticked").toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
     await expect

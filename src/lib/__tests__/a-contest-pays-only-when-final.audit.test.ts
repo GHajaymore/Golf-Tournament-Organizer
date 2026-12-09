@@ -12,6 +12,7 @@ import { moneyFor, roundMoneyFor } from "@/lib/services/expenses";
 import { settleHalfFor } from "@/lib/services/money-settle";
 import { eventReport } from "@/lib/services/event-report";
 import { casualMoney } from "@/lib/services/casual-round";
+import { roundContests } from "@/lib/services/contest-board";
 
 /**
  * A NAMED CONTEST PAYS ONLY WHEN IT IS FINAL (Golf Pro R13; FINDING contest-live-8dec, go-live blocker).
@@ -258,6 +259,16 @@ describe("state 3, the CONTROL: the tournament is Completed, so both contests ar
 
   it("the organizer's ledger holds the same figures", async () => {
     expect(netBy((await organizerLedger()).standing)).toEqual(BOTH);
+  });
+
+  it("the organizer can reach the long drive to name its winner: every round's Side games card lists it (roundContests, QA C3 on #1629)", async () => {
+    // The settle-up waits on a staked contest across the event until somebody is named (`outingContestsOpen`), so it must be
+    // on a screen where the winner is ticked. Prizes lists `roundContests(event, round)`: before this it asked for the round's
+    // own alone, and the drive (stageId "") was on no screen at all. Oldest first, as the card has always listed them.
+    expect((await roundContests(eventId, stageIds[0])).map((c) => c.id), "round 1's card: its pin, then the event's drive").toEqual([pinId, driveId]);
+    expect((await roundContests(eventId, stageIds[1])).map((c) => c.id), "round 2's card: the event's drive, never round 1's pin").toEqual([driveId]);
+    const drive = (await roundContests(eventId, stageIds[1]))[0];
+    expect(drive.entrants.filter((e) => e.won).map((e) => e.playerId), "the card is handed who won it").toEqual([ids.Bea]);
   });
 
   it("the report prints both pots ($40 and $20) and a settle-up", async () => {

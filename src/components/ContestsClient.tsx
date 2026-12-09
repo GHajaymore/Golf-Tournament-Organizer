@@ -91,6 +91,11 @@ export interface ContestView {
    * under the winners names no amount (`contestWinnerLine`).
    */
   final: boolean;
+  /**
+   * The contest runs across the whole tournament (`stageId` ""), listed on every round's card (`roundContests`). Marked so,
+   * and its Leading line waits for Completed rather than this round's close. Absent is this round's own.
+   */
+  eventWide?: boolean;
   /** Players who put their own name down and have not paid in yet. */
   pending: Array<{ playerId: string; name: string }>;
   /** opt-in | opt-out — who is in the pot by default. */
@@ -753,6 +758,7 @@ export function ContestsClient({
               <span style={{ fontSize: 15, fontWeight: 600 }}>
                 {c.name}
                 {c.hole > 0 && <span className="text-muted" style={{ fontWeight: 400 }}> · hole {c.hole}</span>}
+                {c.eventWide && <span className="text-muted" style={{ fontWeight: 400 }}> · whole tournament</span>}
               </span>
               <span style={{ fontVariantNumeric: "tabular-nums" }}>
                 {money(c.potCents)} pot
@@ -847,7 +853,7 @@ export function ContestsClient({
               <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
                 {/* FINAL ONLY (R13): the same reader the ledger pays by decides
                     whether an amount shows beside a named winner. */}
-                {contestWinnerLine({ final: c.final, eventWide: !stageId, winnerCount: won.size, pot: money(c.potCents) })}
+                {contestWinnerLine({ final: c.final, eventWide: c.eventWide === true || !stageId, winnerCount: won.size, pot: money(c.potCents) })}
               </p>
             </div>
 

@@ -99,6 +99,27 @@ describe("the organizer's contest card", () => {
     expect(card(["p1", "p2"], true)).toContain("$30.00 split 2 ways.");
   });
 
+  it("a contest across the whole tournament, listed on a round's card, is marked so and waits for Completed, not the round's close", () => {
+    // QA C3 on #1629: the round's card now lists the whole outing's contests too (`roundContests`), on stageId "s1".
+    const html = renderToStaticMarkup(
+      <ContestsClient
+        roundLabel="Round 1" stageId="s1" field={field} sideGames={[]}
+        contests={[{
+          id: "c2", kind: "long-drive", name: "zz-Long drive", hole: 0, buyInCents: 500,
+          entrantIds: ["p1", "p2", "p3"], winnerIds: ["p2"], potCents: 1500, final: false, eventWide: true,
+          pending: [], entryMode: "opt-in", excluded: [],
+        }]}
+      />,
+    );
+    expect(html, "the whole tournament's contest is not marked as such on a round's card").toContain("whole tournament");
+    expect(html).toContain("complete the tournament");
+    expect(html, "a whole-event contest is told it is won when this round closes").not.toContain("close this round");
+    // CONTROL: the round's own contest on the same card keeps its round's words and no mark.
+    const own = card(["p1"], false);
+    expect(own).toContain("close this round");
+    expect(own).not.toContain("whole tournament");
+  });
+
   it("the card's words come from the one line, and its finality from the ledger's reader", () => {
     const component = readSource("src/components/ContestsClient.tsx");
     expect(component, "the card writes its own winner line").not.toContain("to the winner");
@@ -106,5 +127,8 @@ describe("the organizer's contest card", () => {
     const page = readSource("src/app/(app)/prizes/page.tsx");
     expect(page).toContain("contestFinalityFor(session.eventId)");
     expect(page, "the page decides the card's finality some other way than the ledger's reader").toMatch(/final: contestIsFinal\(\{ stageId: c\.stageId, winnerIds \}\)/);
+    // The round's card lists the whole outing's contests too, each told whether it is one (QA C3 on #1629).
+    expect(page, "Prizes lists the round's contests some other way than `roundContests`").toContain("roundContests(session.eventId, week.id)");
+    expect(page, "Prizes does not tell the card which contests are the whole tournament's").toContain('eventWide: c.stageId === ""');
   });
 });
