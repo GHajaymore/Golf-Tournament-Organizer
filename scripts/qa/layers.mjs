@@ -1002,7 +1002,7 @@ export const TIER_RULES = [
   // Tests and tooling — nothing a user runs.
   ["tests", ["e2e/", "scripts/qa/", ".github/", "playwright.config.ts", "vitest.config.ts", "vitest.audit.config.ts", "vitest.mutation.config.ts", "stryker.config.mjs", ".claude/", ".gitignore"]],
   ["tests", ["src/lib/__tests__/", "src/lib/domain/__tests__/"]],
-  ["tests", ["scripts/smoke-all.mjs", "scripts/smoke-routes.mjs", "scripts/verify-*.mjs", "scripts/seed-club.mjs", "scripts/e2e-coverage.mjs", "scripts/look-at-screens.mjs", "scripts/run-mark.mjs", "scripts/session-cookie.mjs"]],
+  ["tests", ["scripts/smoke-all.mjs", "scripts/smoke-routes.mjs", "scripts/verify-*.mjs", "scripts/seed-club.mjs", "scripts/e2e-coverage.mjs", "scripts/look-at-screens.mjs", "scripts/run-mark.mjs", "scripts/session-cookie.mjs", "scripts/guide-help-ledger.mjs"]],
   // A read-only diagnostic a developer runs by hand to see which schema the shared client holds: no app code runs it.
   ["tests", ["scripts/prisma-client-check.mjs"]],
   // The foundation counts: read-only, print counts and ids, and a control that writes only its own zz rows. No app code runs them.
