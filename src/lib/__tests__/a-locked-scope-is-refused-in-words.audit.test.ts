@@ -384,12 +384,12 @@ describe("the committee correction opens ONE scope, for a reason, on the record 
 describe("Complete and Reopen leave their lines (panel 8.0 F1)", () => {
   it("completing writes tournament-completed; reopening writes tournament-reopened; a completed tournament refuses a round", async () => {
     await prisma.scorecard.create({ data: { eventId, stageId: round1, playerId, strokes: JSON.stringify(Array(18).fill(5)), status: "approved" } });
-    const completed = await setEventStatus("completed", false, true);
+    const completed = await setEventStatus(eventId, "completed", false, true);
     expect(completed, JSON.stringify(completed)).toMatchObject({ ok: true });
     expect(await prisma.auditLog.count({ where: { eventId, action: "tournament-completed" } })).toBe(1);
     expect(await addStage("Stroke Play Round", 1)).toMatchObject({ error: "Locked because the tournament is completed. Reopen it on the dashboard to add a round.", lock: { scope: "rounds", by: "completed" } });
     expect(await openCorrection("rounds", "Correcting after the prize-giving")).toMatchObject({ ok: false, error: expect.stringMatching(/Reopen it on the dashboard/) });
-    expect(await setEventStatus("live")).toMatchObject({ ok: true });
+    expect(await setEventStatus(eventId, "live")).toMatchObject({ ok: true });
     expect(await prisma.auditLog.count({ where: { eventId, action: "tournament-reopened" } })).toBe(1);
   });
 });

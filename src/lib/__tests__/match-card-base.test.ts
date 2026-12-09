@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { differsOnlyWhereUntouched, fitCard, sendAgainstBase, type MatchCardCells, type MatchCardSave } from "@/lib/domain/match-card-base";
+import {
+  differsOnlyWhereUntouched,
+  fitCard,
+  matchCardSender,
+  ownWritesAfter,
+  readAfterOwnSaves,
+  sendAgainstBase,
+  type MatchCardCells,
+  type MatchCardSave,
+} from "@/lib/domain/match-card-base";
+import { cardConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { readSource } from "./source";
 
 /**
@@ -128,12 +138,113 @@ describe("path 2: a save that landed with another phone's holes is landed", () =
   });
 });
 
+/**
+ * A server with the REAL rule (`writeWhatChanged`, the one `savePlayMatchCard` asks) and its real refusal words, so a
+ * conflict here is the conflict a phone is shown.
+ */
+function realServer(row: MatchCardCells) {
+  const reads: MatchCardCells[] = [];
+  const save: MatchCardSave = async (_m, sent, read) => {
+    reads.push([...read]);
+    const verdict = writeWhatChanged({ read, sent, stored: row });
+    if (!verdict.ok) return { ok: false, error: cardConflictWords(verdict.conflicts), card: [...row] };
+    row = verdict.card;
+    return { ok: true, card: [...row] };
+  };
+  return { save, reads, row: () => row };
+}
+
+describe("a phone's own correction pressed while its last save was out (CI run 47998684979)", () => {
+  /*
+   * The trace, phone A on a blank 9-hole card: Birdie on 1 and Par on 2 coalesce into one save, [3,4] read blank,
+   * which is out for 754 ms. Inside it the person goes back to hole 2 and presses Bogey: the screen still holds the
+   * blank base, so the queued card is [3,5] read blank. The [3,4] save lands; the [3,5] goes next and was refused,
+   * "hole 2 is now 4, you have 5", on every retry. Worked from the ruling: a card's read is what the person's screen
+   * showed — and it showed their own 4, not blank — so the 5 is a correction, not a conflict.
+   */
+  it("lands: the row holds the correction, and its read named this phone's own 4", async () => {
+    const s = realServer(blank());
+    const send = matchCardSender(blank(), HOLES);
+    const queuedWhileOut = { strokes: at(blank(), [0, 3], [1, 5]), read: blank() };
+    const first = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [0, 3], [1, 4]), read: blank() } });
+    expect(first.ok).toBe(true);
+    const second = await send({ save: s.save, matchId: "m", value: queuedWhileOut });
+    expect(second.ok ? "" : second.error, "phone A was refused a change to its own hole").toBe("");
+    expect(s.row().slice(0, 2), "phone A's own change to hole 2 was refused or lost").toEqual([3, 5]);
+    expect(s.reads[1].slice(0, 2)).toEqual([3, 4]);
+  });
+
+  it("a retry after the refusal lands too (the old read was carried into every retry)", async () => {
+    // The same card sent again later is lifted the same way: nothing about it depends on timing.
+    const s = realServer(blank());
+    const send = matchCardSender(blank(), HOLES);
+    await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
+    const value = { strokes: at(blank(), [1, 5]), read: blank() };
+    await send({ save: s.save, matchId: "m", value });
+    await send({ save: s.save, matchId: "m", value });
+    expect(s.row()[1]).toBe(5);
+  });
+
+  it("still refuses when ANOTHER phone changed that hole after this one's save landed", async () => {
+    const s = realServer(blank());
+    const send = matchCardSender(blank(), HOLES);
+    await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
+    // Phone B, having read A's 4, makes it 6. Phone A has not heard of it.
+    await s.save("m", at(blank(), [1, 6]), at(blank(), [1, 4]));
+    const res = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 5]), read: blank() } });
+    expect(res.ok).toBe(false);
+    expect(res.ok ? "" : res.error).toMatch(/hole 2 is now 6, you have 5/);
+    expect(s.row()[1]).toBe(6);
+  });
+
+  it("never lifts another phone's hole: a hole this phone did not touch still reads as it read it", async () => {
+    // Phone B already holds hole 1 = 3. Phone A (behind, blank) saves hole 2; the row returned brings B's 3.
+    const s = realServer(at(blank(), [0, 3]));
+    const send = matchCardSender(blank(), HOLES);
+    await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
+    // A card A queued during that save, which pressed hole 1 = 4 on a blank screen: a real conflict with B's 3.
+    const res = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [0, 4], [1, 4]), read: blank() } });
+    expect(res.ok ? "" : res.error).toMatch(/hole 1 is now 3, you have 4/);
+    expect(s.row()[0]).toBe(3);
+  });
+
+  it("a save that never landed lifts nothing: its holes still go with the next card", async () => {
+    let calls = 0;
+    const s = realServer(blank());
+    const flaky: MatchCardSave = async (m, sent, read) => {
+      calls += 1;
+      if (calls === 1) return { ok: false, error: "network" };
+      return s.save(m, sent, read);
+    };
+    const send = matchCardSender(blank(), HOLES);
+    await send({ save: flaky, matchId: "m", value: { strokes: at(blank(), [0, 3], [1, 4]), read: blank() } });
+    await send({ save: flaky, matchId: "m", value: { strokes: at(blank(), [0, 3], [1, 5]), read: blank() } });
+    expect(s.row().slice(0, 2)).toEqual([3, 5]);
+  });
+
+  it("readAfterOwnSaves and ownWritesAfter, by hand", () => {
+    // Own write of 4 on hole 2, the server answered it, the queued read is older there: lifted. Hole 1 is B's: not.
+    expect(readAfterOwnSaves({ read: [null, null], heard: [3, 4], own: [undefined, 4] })).toEqual([null, 4]);
+    // The server now holds something else on hole 2: not lifted.
+    expect(readAfterOwnSaves({ read: [null, null], heard: [3, 6], own: [undefined, 4] })).toEqual([null, null]);
+    // A clear is a write: own null, heard null, read 4 → lifted to null.
+    expect(readAfterOwnSaves({ read: [4], heard: [null], own: [null] })).toEqual([null]);
+    // Only holes the save changed AND the row took as sent become own.
+    expect(ownWritesAfter({ own: [undefined, undefined, 7], sent: [3, 4, 7], read: [null, 4, 7], stored: [3, 4, 7] })).toEqual([3, undefined, 7]);
+    expect(ownWritesAfter({ own: [undefined], sent: [4], read: [null], stored: [3] })).toEqual([undefined]);
+  });
+});
+
 describe("the keeper is wired to it (wiring)", () => {
   const src = readSource("src/components/MatchStrokeKeeper.tsx");
   it("keeps the screen and its base in one state, queues each card WITH its read, and sends that read", () => {
     expect(src).toMatch(/useState<\{ cells: \(number \| null\)\[\]; base: \(number \| null\)\[\] \}>/);
     expect(src).toMatch(/queue\.push\(\{ strokes: nextCard, read: screen\.base \}\)/);
-    expect(src).toMatch(/base: fitCard\(value\.read, holeCount\)/);
+    // The queued card goes, whole, to the one sender the card keeps for its life (which lifts the read past this
+    // phone's own landed saves); the keeper does not build a read of its own beside it.
+    expect(src).toMatch(/useState\(\(\) => matchCardSender\(drawn, holeCount\)\)/);
+    expect(src).toMatch(/await sender\(\{ save: props\.save, matchId: props\.match\.id, value \}\)/);
+    expect(src).not.toMatch(/sendAgainstBase\(/);
     expect(src).not.toMatch(/base\.current/);
   });
   it("a pressed hole pairs its cells with the base they were built on, not the newest one", () => {
