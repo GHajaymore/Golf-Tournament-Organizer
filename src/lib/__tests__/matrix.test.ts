@@ -4905,7 +4905,7 @@ describe("J20: a Best Ball side's allowance, every side size x count x round kin
       const exact = courseHandicapExact(index, TEE);
       return playingHandicapInRound(
         { format: "Best Ball", type: "Stroke Play Round", scoringBasis: "net", handicapAllowance: 0 },
-        { sideAllowance: figures.get(ids[i]) },
+        { sideAllowance: figures.get(ids[i]) ?? null },
         { whole: Math.round(exact), exact, parStrokes: 0 },
       );
     });
@@ -4970,7 +4970,7 @@ describe("J20: a Best Ball side's allowance, every side size x count x round kin
     for (const side of sides) {
       const playsOff = playingHandicapInRound(
         { format: "Best Ball", type: "Stroke Play Round", scoringBasis: "net", handicapAllowance: 0 },
-        { sideAllowance: figures.get(side[0].playerId) },
+        { sideAllowance: figures.get(side[0].playerId) ?? null },
         { whole: Math.round(exact), exact, parStrokes: 0 },
       );
       expect(playsOff, `a side of ${side.length}`).toBe(23);
@@ -4989,7 +4989,7 @@ describe("J20: a Best Ball side's allowance, every side size x count x round kin
         const exact = courseHandicapExact(index, TEE);
         return playingHandicapInRound(
           { format: "Best Ball", type, scoringBasis: "net", handicapAllowance: 0 },
-          { sideAllowance: figures.get(ids[i]) },
+          { sideAllowance: figures.get(ids[i]) ?? null },
           { whole: Math.round(exact), exact, parStrokes: 0 },
         );
       });
