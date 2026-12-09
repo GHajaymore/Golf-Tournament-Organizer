@@ -36,6 +36,7 @@
 import { holeStrokesReceived, allocationHoles } from "./stroke";
 import { clampSlope, STANDARD_SLOPE, type TeeRating } from "./handicap";
 import { holeOnCard } from "./hole-on-card";
+import type { BlankHole, FeedAnswer } from "./handicap-feed";
 
 /** The most recent scores a record considers, per the Rules of Handicapping. */
 export const RECORD_WINDOW = 20;
@@ -100,10 +101,14 @@ export interface AdjustedRound {
 /**
  * The card as handicapping reads it, rather than as it was played.
  *
- * A hole not played is not a zero and not an omission: the Rules score it as
- * net par, so a card with a hole missing still produces an honest differential
- * rather than an absurdly good one. A card missing more than a few holes is
- * refused instead — at some point it stops being a round.
+ * A blank hole is never a zero, and never net par on the app's own say (net
+ * par for a hole not played needs the association's approval, Rule 3.2b/2).
+ * What it counts as is the format's, and `feedsClubHandicap` says which
+ * (REQUIRED, so no caller can price a blank by default): on a Stableford card
+ * a blank is a hole picked up and counts net double bogey (Rules 3.1b, 3.3);
+ * on a Stroke Play card a blank is no score for the round and the card is
+ * refused. A card missing more than a few holes is refused either way — at
+ * some point it stops being a round.
  *
  * A hole the COURSE card holds nothing for is a different thing: there is no
  * par to cap it at and no index to place its strokes, so the round is refused
@@ -117,8 +122,10 @@ export function adjustedGrossScore(input: {
   courseHandicap: number;
   strokeIndex: readonly number[];
   holes: 9 | 18;
+  /** What a blank hole counts as, from `feedsClubHandicap` for the round's format. */
+  blankHole: BlankHole;
 }): AdjustedRound {
-  const { strokes, pars, courseHandicap, strokeIndex, holes } = input;
+  const { strokes, pars, courseHandicap, strokeIndex, holes, blankHole } = input;
   const alloc = allocationHoles(holes);
 
   let adjusted = 0;
@@ -138,9 +145,10 @@ export function adjustedGrossScore(input: {
     const played = strokes[i];
 
     if (typeof played !== "number" || played <= 0) {
-      // Net par for a hole not played — Rule 3.2. Not a zero, which would
+      // A blank: a Stableford pick-up counts net double bogey; a blank on a
+      // Stroke Play card refuses the card (below). Never a zero, which would
       // hand the player the best round of their life for not finishing.
-      adjusted += par + Math.max(0, Math.round(received));
+      if (blankHole === "net-double-bogey") adjusted += cap;
       missing += 1;
       continue;
     }
@@ -152,7 +160,8 @@ export function adjustedGrossScore(input: {
   // More than a third of the card absent and it is not a round any more. The
   // Rules allow a hole or two; a card with six holes blank is somebody who
   // walked in, and counting it would quietly lower their handicap.
-  return { adjusted, cappedHoles, usable: uncarded.length === 0 && missing <= Math.floor(holes / 3), uncarded };
+  const blanksAllowed = blankHole === "refuse-card" ? 0 : Math.floor(holes / 3);
+  return { adjusted, cappedHoles, usable: uncarded.length === 0 && missing <= blanksAllowed, uncarded };
 }
 
 /**
@@ -225,10 +234,12 @@ export interface RoundForRecord {
   courseHandicap: number;
   /** The tee actually played. Null where the club never rated it. */
   tee: TeeRating | null;
+  /** Whether this card feeds the record at all: `feedsClubHandicap`, asked of the round's format and the entry's standing. */
+  feed: FeedAnswer;
 }
 
 /** Why a returned card did not reach the record. */
-export type SkipReason = "unrated-tee" | "nine-hole" | "incomplete" | "no-card";
+export type SkipReason = "format" | "standing" | "unrated-tee" | "nine-hole" | "incomplete" | "no-card";
 
 export interface HandicapRecord {
   /** The club handicap these rounds support, or null if too few count. */
@@ -255,20 +266,30 @@ export interface HandicapRecord {
  *                 eighteen-hole score, which needs pairing rules this does not
  *                 implement yet. Skipping is honest; treating nine holes as
  *                 eighteen would halve every differential.
- *   incomplete  — more than a third of the card missing.
+ *   incomplete  — more than a third of the card missing, or any hole blank on
+ *                 a Stroke Play card.
  *   no-card     — the course card holds no par or no stroke index for a hole
  *                 of the round, so no hole can be capped or given net par
  *                 there (P44-B1). Never priced off a par or index made up.
+ *   format      — the round's format does not feed a handicap (a scramble,
+ *                 a four-ball, match play...): `feedsClubHandicap`, row 16.
+ *   standing    — the entry was disqualified; the committee's call, held out.
  *
  * Ordered by the date the round was PLAYED, not the date the card was entered.
  * The twenty-score window is about golf, and a club catching up on last
  * month's cards in one evening must not reorder a member's record.
  */
 export function handicapRecordFrom(rounds: readonly RoundForRecord[]): HandicapRecord {
-  const skipped: Record<SkipReason, number> = { "unrated-tee": 0, "nine-hole": 0, incomplete: 0, "no-card": 0 };
+  const skipped: Record<SkipReason, number> = { format: 0, standing: 0, "unrated-tee": 0, "nine-hole": 0, incomplete: 0, "no-card": 0 };
   const dated: Array<{ playedOn: string; differential: number }> = [];
 
   for (const round of rounds) {
+    // First, before anything is priced: a card the format or the standing
+    // keeps out never reaches the arithmetic.
+    if (!round.feed.feeds) {
+      skipped[round.feed.reason] += 1;
+      continue;
+    }
     if (round.holes !== 18) {
       skipped["nine-hole"] += 1;
       continue;
@@ -284,6 +305,7 @@ export function handicapRecordFrom(rounds: readonly RoundForRecord[]): HandicapR
       courseHandicap: round.courseHandicap,
       strokeIndex: round.strokeIndex,
       holes: 18,
+      blankHole: round.feed.blankHole,
     });
     if (adj.uncarded.length > 0) {
       skipped["no-card"] += 1;

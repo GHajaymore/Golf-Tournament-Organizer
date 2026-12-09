@@ -249,6 +249,15 @@ handicap readers became one (counted off the diff, not the inventory). The four
   required argument; every reader of a round selects `FIELD_PLAYER`.
   `the-organizer-decides-the-tees.test.ts` allows one write of a player's tees in
   the whole app.
+- **Which approved cards feed a club handicap** (step 4, GPL row 16, 2026-12-08):
+  `feedsClubHandicap({ format, entryStatus, country })` in `domain/handicap-feed.ts`,
+  all three arguments required. Stroke Play, Stableford and Modified Stableford
+  feed; a disqualified entry does not; a blank hole is net double bogey on a
+  Stableford card and refuses a Stroke Play card. Asked once, in
+  `memberHandicapRecord`; `one-handicap-feed.test.ts` refuses a second reader of
+  the record's arithmetic and a second copy of the feeding set, with a control;
+  `matrix-handicap-feed.test.ts` sweeps format x standing x country. Until then
+  all sixteen formats fed it, a scramble included.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`
