@@ -23,7 +23,9 @@ import { prisma, makeClub, dropClub, sessionOf, signInWith } from "./rounds-fixt
  * `/entry` the same way. On a casual round `/entry` draws `CasualRoundScreen`, whose heading is "The round" (not
  * "Score entry", the tournament screen's). So the spec first presses both addresses as the host and asserts where they land. What a casual round
  * DOES have is Money in the player's own tab (`/me/money`), which reads the finality (`contestFinalityFor`, `moneyFor`'s
- * `contests[].final`) for the side game's row and the settle-up.
+ * `contests[].final`) for the side game's row and the settle-up. The round shares costs (`moneyMode: "split"`), so Money
+ * leads with the one number and Settle up, and the side game's card ("Decided on the day") is under the one "More: Side
+ * games …" extender, closed on every visit: the member taps it, as a person would, before reading the row.
  *
  * CONTROL: with the cards nine holes in, the same side game reads "Leading", shows no winnings against it and no Settle up.
  * Final only, never live.
@@ -115,7 +117,12 @@ test("a casual round's side game, final with its cards, shows the loser's Money 
     const open = async () => {
       await page.goto(`/me/money?bust=${Date.now()}`);
       await expect(page.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money screen has not drawn").toBeVisible({ timeout: 30_000 });
-      await expect(sideGameRow(page), "the side game's card has not drawn").toBeVisible();
+      // A split round's Money leads with the one number and the handovers; the side game's card sits under the screen's
+      // ONE extender (MoneyClient's "More: Side games …", Ajay 2026-10-06), closed on every visit. The member taps it.
+      const more = page.locator("summary", { hasText: /^More:/ });
+      await expect(more, "Money's extender does not name the side games it holds").toContainText("Side games");
+      await more.click();
+      await expect(sideGameRow(page), "the side game's card has not drawn under More").toBeVisible();
     };
 
     // CONTROL: nine holes in, the winner named but the cards are out: leading, no winnings, no handover.
