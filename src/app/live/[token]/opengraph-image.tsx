@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { prisma } from "@/lib/db";
 import { liveBoard } from "@/lib/services/live-board";
 import { publicCopy } from "@/lib/services/public-names";
-import { resultsCard, rowsForBoardKind, type BoardForCard } from "@/lib/domain/results-card";
+import { resultsCard, cardFooterWords, rowsForBoardKind, type BoardForCard } from "@/lib/domain/results-card";
 import { cupBoard } from "@/lib/services/cup";
 import { Logo, LOGO_SIZE } from "@/components/Logo";
 import { SHARE_CARD } from "@/lib/themes";
@@ -126,6 +126,9 @@ export default async function Image({ params }: { params: Promise<{ token: strin
     );
   }
 
+  // "N level on T1" only when some tied leaders are not drawn; it rides in the footer, costing no height.
+  const footerWords = cardFooterWords(card);
+
   return new ImageResponse(
     (
       <div
@@ -213,11 +216,6 @@ export default async function Image({ params }: { params: Promise<{ token: strin
               </div>
             </div>
           ))}
-          {card.levelAtFirst > 1 ? (
-            <div style={{ display: "flex", color: MUTED, fontSize: 26, padding: "10px 20px 0" }}>
-              {`${card.levelAtFirst} level on T1`}
-            </div>
-          ) : null}
           {card.rows.length === 0 ? (
             <div style={{ display: "flex", color: MUTED, fontSize: 30, paddingTop: 18 }}>
               {card.note || "No scores in yet — the board goes live as cards come in."}
@@ -236,13 +234,13 @@ export default async function Image({ params }: { params: Promise<{ token: strin
           }}
         >
           <Wordmark />
-          {card.more > 0 ? (
+          {footerWords ? (
             /* One text node, not four. Satori refuses a div with more than one
                child unless it declares a display, and `+{n} more {word}` is
                four children — which fails at render time only, so it would
                have shipped as a broken preview nobody in the app ever sees. */
             <div style={{ display: "flex", color: MUTED, fontSize: 24 }}>
-              {`+${card.more} more ${card.more === 1 ? "player" : "players"}`}
+              {footerWords}
             </div>
           ) : null}
         </div>

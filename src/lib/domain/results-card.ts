@@ -351,6 +351,19 @@ export function fitSubtitle(raw: string, max = 58): string {
   return `${(space > max - 24 ? cut.slice(0, space) : cut).replace(/[·\s]+$/, "")}…`;
 }
 
+/**
+ * The words at the right of the share card's footer, where the eye already looks for who is not shown.
+ * "N level on T1" is said ONLY when some of the tied leaders are not drawn: when every one of them is on
+ * the card, the card has already said it. One string, so it is one text node (Satori) and costs no height.
+ */
+export function cardFooterWords(card: { rows: ReadonlyArray<{ rank: number }>; levelAtFirst: number; more: number }): string {
+  const drawnLeaders = card.rows.length > 0 ? card.rows.filter((r) => r.rank === card.rows[0].rank).length : 0;
+  const parts: string[] = [];
+  if (card.levelAtFirst > drawnLeaders) parts.push(`${card.levelAtFirst} level on T1`);
+  if (card.more > 0) parts.push(`+${card.more} more ${card.more === 1 ? "player" : "players"}`);
+  return parts.join(" · ");
+}
+
 export function resultsCard(
   board: BoardForCard | null,
   visibility: string,

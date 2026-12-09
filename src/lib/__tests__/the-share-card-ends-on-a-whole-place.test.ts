@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resultsCard, sideRowsForCard, type BoardForCard } from "@/lib/domain/results-card";
+import { resultsCard, cardFooterWords, sideRowsForCard, type BoardForCard } from "@/lib/domain/results-card";
 import { readSource } from "@/lib/__tests__/source";
 import { wholePlaceCut } from "@/lib/domain/whole-place-cut";
 
@@ -105,6 +105,25 @@ describe("side rows go through the same cut", () => {
   });
 });
 
+describe("the footer says the tie only when the card cannot", () => {
+  it("a two-way tie, both drawn, says nothing about T1", () => {
+    expect(cardFooterWords(cardOf([1, 1, 3]))).toBe("");
+  });
+  it("a two-way tie with players below the cut says only the field", () => {
+    expect(cardFooterWords(cardOf([1, 1, 3, 4, 5, 6, 7]))).toBe("+2 more players");
+  });
+  it("six level on T1: the count and the field share one footer note", () => {
+    expect(cardFooterWords(cardOf([1, 1, 1, 1, 1, 1, 7]))).toBe("6 level on T1 · +2 more players");
+  });
+  it("a tie lower down, or a clear leader, never mentions T1", () => {
+    expect(cardFooterWords(cardOf([1, 2, 3, 4, 5, 5, 5]))).toBe("+3 more players");
+    expect(cardFooterWords(cardOf([1, 2]))).toBe("");
+  });
+  it("the card draws no row of its own for it", () => {
+    expect(readSource("src/app/live/[token]/opengraph-image.tsx")).not.toContain("card.levelAtFirst");
+  });
+});
+
 describe("level at first: no tied leader is singled out or dropped", () => {
   it("counts every player level on T1, at any tie size", () => {
     const two = cardOf([1, 1, 3]);
@@ -120,7 +139,9 @@ describe("level at first: no tied leader is singled out or dropped", () => {
     const card = readSource("src/app/live/[token]/opengraph-image.tsx");
     expect(card).not.toMatch(/\bi === 0\b/);
     expect(card).toContain("card.rows[0].rank");
-    expect(card).toContain("level on T1");
+    // The count is said in the footer, through the one function that decides when (`cardFooterWords`).
+    expect(card).toContain("cardFooterWords(card)");
+    expect(card).not.toContain("level on T1");
     const rg = readSource("src/components/report/ReportGraphics.tsx");
     expect(rg).not.toMatch(/className=\{i === 0 \?/);
     expect(rg).toContain("g.rows[0].place");
