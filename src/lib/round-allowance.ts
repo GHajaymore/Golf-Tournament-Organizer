@@ -262,7 +262,7 @@ export function bestBallSideAllowances(
  * WHAT A BEST BALL ROUND WAS WHEN ITS FIGURE WENT PER SIDE (`Stage.bestBallAtChange`, written once by
  * migration A061; Golf Product Lead ruling 9, 9 Dec 2026):
  *
- *   BEST_BALL_KEPT   its event was under way (a Best Ball round played) and it was not: it keeps the figure
+ *   BEST_BALL_KEPT   its event was under way (any round played, in any format) and it was not: it keeps the figure
  *                    the event started at, 85 (90 in a match), until the committee moves it
  *   BEST_BALL_MOVED  its event had nothing played: it takes the per-side figure; the organizer is told once
  *   ""               every round made since

@@ -194,6 +194,17 @@ describe("a Best Ball event under way when the figure went per side keeps 85% fo
     expect(await playsOff("zz-r3")).toEqual(AT_75);
   });
 
+  it("an event whose round 1 was a stroke-play medal is under way: its Best Ball round 2 (kept) plays 85 until the press, then 75", async () => {
+    // A061 counts ANY played round of the event (PE review of #1701, M1); this is the round it marks "kept".
+    db.stages = [{ ...round("zz-r1", 0, ""), format: "Stroke Play" }, round("zz-r2", 1, "kept")];
+    db.rows = [];
+    db.teamCards = [];
+    expect(await playsOff("zz-r2")).toEqual(AT_85);
+    expect((await bestBallChangeNoticeFor("zz-e1"))?.press).toBe("Use the Rules' figure from Round 2");
+    expect((await moveBestBallToTheRules("zz-e1", "zz-organizer")).moved).toBe(1);
+    expect(await playsOff("zz-r2")).toEqual(AT_75);
+  });
+
   it("a new event (nothing marked) takes Appendix C, 75, and sees no notice", async () => {
     db.stages = [round("zz-r1", 0, ""), round("zz-r2", 1, "")];
     db.rows = [];

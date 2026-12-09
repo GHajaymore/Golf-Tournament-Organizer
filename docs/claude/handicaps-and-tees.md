@@ -125,7 +125,8 @@ unfrozen Best Ball round had before the change (85, 90 in a match) as the commit
 card's number moves (`a-played-best-ball-round-keeps-its-figure.audit.test.ts`).
 **An event under way keeps its starting figure** (Golf Product Lead ruling 9, 9 Dec 2026): a release never
 changes the terms of a competition in play. Migration A061 marked, ONCE (only in the run that creates the column),
-every unplayed Best Ball round of an event that had a played one `Stage.bestBallAtChange = "kept"`, and every Best
+every unplayed Best Ball round of an event under way (ANY round of it played, in any format, or a knockout winner
+recorded: a league's stroke week counts) `Stage.bestBallAtChange = "kept"`, and every Best
 Ball round of an event with nothing played `"moved"`; a round with the committee's own figure, another format and
 the demo club are never marked. A kept round plays 85 (90 in a match) for every side: `roundKeepsTheFigureItBeganAt`
 is the one question, asked by the loader, the freeze (a kept round freezes with no figure, so once played it stays),

@@ -2248,7 +2248,8 @@ model Stage {
    * Written ONCE, by migration A061, the moment the column appeared; nothing in the code writes it
    * except the committee's own press (`services/best-ball-at-change.ts`).
    *
-   *   "kept"   its event already had a played Best Ball round, and this one was not played: it keeps
+   *   "kept"   its event was under way (any round played, any format, or a knockout winner recorded),
+   *            and this one was not played: it keeps
    *            the figure the event started at, 85% (90% in a match), until the committee moves the
    *            unplayed rounds to the Rules' figure. A software release never changes the terms of a
    *            competition in play (`roundKeepsTheFigureItBeganAt`).

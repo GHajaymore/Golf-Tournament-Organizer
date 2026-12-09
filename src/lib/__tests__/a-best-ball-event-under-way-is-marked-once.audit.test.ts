@@ -4,7 +4,8 @@ import { PrismaClient } from "@prisma/client";
 
 /**
  * A061's DATA STEP, ON REAL ROWS (Golf Product Lead ruling 9, 9 Dec 2026): every UNPLAYED Best Ball round of an
- * event that has a PLAYED Best Ball round is marked "kept" (it keeps 85%, 90% in a match), every Best Ball round of
+ * event UNDER WAY (any round of it played, in any format, or a knockout winner recorded: PE review of #1701, M1) is
+ * marked "kept" (it keeps 85%, 90% in a match), every Best Ball round of
  * an event with nothing played is marked "moved" (it takes the per-side figure and the organizer is told). A played
  * round, a round with the committee's own figure, another format and the demo club are never marked.
  *
@@ -116,10 +117,15 @@ beforeAll(async () => {
   const setUp = await event("setup", club.id);
   await setUp.card(await setUp.round("r1"), new Array(18).fill(null));
   await setUp.card(await setUp.round("r2"), [0, 0, null]);
-  // Another format played does not put a Best Ball event under way.
+  // A stroke-play round 1 played puts the event under way: its Best Ball round 2 is kept (a league's stroke week, a
+  // two-day event whose first day was a medal).
   const other = await event("other", club.id);
   await other.card(await other.round("medal", { format: "Stroke Play" }), played);
   await other.round("r2");
+  // A knockout with a winner recorded (keyed by the event, no card, no match row): under way.
+  const knockout = await event("knockout", club.id);
+  await prisma.bracketWinner.create({ data: { eventId: knockout.id, key: "winners-0-0", winnerId: knockout.a.id, result: "3&2" } });
+  await knockout.round("r1");
   // The demo club: never marked, played or not.
   const demoUnder = await event("demo", demo.id);
   await demoUnder.card(await demoUnder.round("r1"), played);
@@ -160,7 +166,8 @@ describe("A061's data step: an event under way keeps its figure; an event not st
       "setup.r1": "moved",
       "setup.r2": "moved",
       "other.medal": null,
-      "other.r2": "moved",
+      "other.r2": "kept",
+      "knockout.r1": "kept",
       "demo.r1": null,
       "demo.r2": null,
     });
@@ -179,8 +186,8 @@ describe("A061's data step: an event under way keeps its figure; an event not st
     expect(SQL).not.toMatch(/UPDATE "(RoundHandicap|Scorecard|TeamScorecard|MatchScorecard|Match)"/);
   });
 
-  it("CONTROL: the fixture is in the database the SELECT read (sixteen rounds across seven events)", async () => {
-    expect(eventIds).toHaveLength(7);
-    expect(await prisma.stage.count({ where: { eventId: { in: eventIds } } })).toBe(16);
+  it("CONTROL: the fixture is in the database the SELECT read (seventeen rounds across eight events)", async () => {
+    expect(eventIds).toHaveLength(8);
+    expect(await prisma.stage.count({ where: { eventId: { in: eventIds } } })).toBe(17);
   });
 });

@@ -8,7 +8,8 @@ import { BEST_BALL_BEFORE_PER_SIDE, BEST_BALL_KEPT, BEST_BALL_MOVED, bestBallFig
  * The allowance is a term of the competition and belongs to the committee. A 36-hole event with round 1
  * played at 85% must not play round 2 at 75% because a release landed between the rounds; a lower allowance
  * favours the low handicaps and moves the balance of an aggregate or a league table. So migration A061 marked,
- * once, every unplayed Best Ball round of an event that had a played one "kept" (it plays 85%, 90% in a match:
+ * once, every unplayed Best Ball round of an event under way (any round of it played, in any format) "kept" (it
+ * plays 85%, 90% in a match:
  * `roundKeepsTheFigureItBeganAt`), and every Best Ball round of an event with nothing played "moved" (it takes
  * the per-side figure). Following the Rules is still offered, as the committee's decision and never as ours:
  *
