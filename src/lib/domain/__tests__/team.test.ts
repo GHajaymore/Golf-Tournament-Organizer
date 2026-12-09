@@ -170,6 +170,27 @@ describe("aggregate team card (four-ball / best ball)", () => {
     expect(card.toPar).toBe(0);
   });
 
+  /**
+   * ...BUT ON STROKES THAT HOLE IS NOT COMPLETE FOR THE SIDE (9 Dec 2026). A best-two side's score on a hole is
+   * two balls; with one holed it has no score there (Rule 3.3c, on the committee's terms), so the hole is not in
+   * `played`, and a full card one ball short cannot pass for a round completed. Worked by hand: a holes 1-8 both
+   * 4s (8 complete holes), the 9th only a's 4. Played 8, not 9; the figures still carry what was returned (68).
+   */
+  it("on strokes, a best-two hole with one ball holed is not played; with one ball needed it is", () => {
+    const team = [
+      member("a", [4, 4, 4, 4, 4, 4, 4, 4, 4], 0),
+      member("b", [4, 4, 4, 4, 4, 4, 4, 4, null], 0),
+      member("c", [null, null, null, null, null, null, null, null, null], 0),
+    ];
+    const strokes = aggregateTeamCard(team, PARS_9, SI_9, 100, 2, "gross", 2);
+    expect(strokes.played).toBe(8);
+    expect(strokes.grossTotal).toBe(8 * 8 + 4);
+    // The CONTROL: one ball enough (standard Stableford, or best one): all nine played.
+    expect(aggregateTeamCard(team, PARS_9, SI_9, 100, 2, "gross", 1).played).toBe(9);
+    // Never more balls than the side has partners: a side of two counting three can still finish a hole.
+    expect(aggregateTeamCard(team.slice(0, 2), PARS_9, SI_9, 100, 3, "gross", 3).played).toBe(8);
+  });
+
   it("awards Stableford points off the counting score", () => {
     // Net birdie on a par 4 is 3 points under standard Stableford.
     const a = member("a", [3, null, null, null, null, null, null, null, null], 0);

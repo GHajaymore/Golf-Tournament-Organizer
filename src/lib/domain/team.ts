@@ -126,7 +126,18 @@ export function aggregateTeamCard(
    * — every other basis is scored off handicap strokes.
    */
   basis: "gross" | "net" = "net",
+  /**
+   * HOW MANY BALLS MAKE A HOLE COMPLETE FOR THE SIDE (9 Dec 2026), asked of
+   * `ballsForASideToCompleteHole` (domain/round-unit.ts): every counting ball on
+   * strokes, one on standard Stableford. A hole with fewer is not in `played`,
+   * so a best-two side with one ball holed somewhere has not finished the round
+   * (it was counted played, and its total one ball short could win). The hole's
+   * figures still carry what was returned, as a hole part-way through does. Never
+   * more than the side has partners, so a side smaller than the count can finish.
+   */
+  ballsToCompleteHole = 1,
 ): TeamCard {
+  const need = Math.max(1, Math.min(ballsToCompleteHole, members.length));
   const holeCount = holesReturnedOver(pars.length, members.map((m) => m.strokes));
   // The ring the strokes are dealt round is the ROUND's, not the index list's: an eighteen-hole
   // round on a nine-entry card deals over eighteen, and the holes the card has no index for are
@@ -196,7 +207,7 @@ export function aggregateTeamCard(
       holes.push({ net: null, gross: null, playerId: "", points: 0 });
       continue;
     }
-    played += 1;
+    if (candidates.length >= need) played += 1;
     if (par === null) {
       parKnown = false;
       pointsKnown = false;

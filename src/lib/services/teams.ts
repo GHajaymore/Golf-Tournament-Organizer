@@ -25,6 +25,7 @@ import {
   SCRAMBLE_WEIGHTS_4,
   type TeamHole,
 } from "../domain/team";
+import { ballsForASideToCompleteHole, holesForASideToWinRound } from "../domain/round-unit";
 
 export interface TeamMemberView {
   playerId: string;
@@ -547,7 +548,7 @@ export async function teamStandingsWithCards(
     // or the event completed), for the countback's reading of a blank.
     prisma.stage.findFirst({
       where: { id: stageId, eventId },
-      select: { scoreInput: true, type: true, closedAt: true, event: { select: { status: true } } },
+      select: { scoreInput: true, type: true, closedAt: true, holes: true, event: { select: { status: true } } },
     }),
   ]);
   /**
@@ -596,6 +597,8 @@ export async function teamStandingsWithCards(
               effectiveAllowance(format, allowanceOverride, stageRow?.type),
               countBest,
               basis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              // A stroke side's hole is complete only with every counting ball holed.
+              ballsForASideToCompleteHole({ format, scoringBasis: basis }, countBest),
             );
     // The to-par is a true figure on a net basis only if the net was worked on every returned hole.
     const toParKnown = card.parKnown && (basis.trim().toLowerCase() === "gross" || card.netKnown);
@@ -687,18 +690,30 @@ export async function teamStandingsWithCards(
   // while the round is live the same blank may be a hole not yet played, so it reads open; Modified Stableford
   // reads open, as its board does. Read open whatever the round, a closed team Stableford tie with a back-nine
   // blank was shared here and decided on the round line beside it.
+  const cardsReturned = stageRow?.closedAt != null || stageRow?.event.status === "completed";
   const cbOn = countbackOnBoard({
     basis: order,
     modified: standingsUnit(format, basis) === "modified Stableford points",
-    cardsReturned: stageRow?.closedAt != null || stageRow?.event.status === "completed",
+    cardsReturned,
   });
   const countback = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
     countbackCompare(cb(a), cb(b), pars.length, cbOn);
+  /**
+   * A SIDE WITH NO SCORE FOR THE ROUND IS NOT PLACED ONCE THE CARDS ARE IN (9 Dec 2026). On strokes a side
+   * that did not hole out at every hole has no score (Rule 3.3c; a four-ball side needs a partner's score at
+   * every hole, Rule 23.2b), so on a closed round (or a completed event) a side short of the holes the round
+   * line asks, `holesForASideToWinRound`, follows the placed sides with no place: the board and the line ask
+   * ONE rule. It placed a gross side with seventeen holes 1st on 65 (-3) while the line named the 71. While
+   * the round is live the side keeps its provisional place on what it holds (thru N), as the individual
+   * board does. Standard Stableford asks one hole, so a side with a pick-up stands (Rule 21.1b).
+   */
+  const holesForAScore = holesForASideToWinRound({ format, holes: stageRow?.holes ?? pars.length, scoringBasis: basis });
+  const noScoreForTheRound = (r: (typeof rows)[number]) => cardsReturned && r.played > 0 && r.played < holesForAScore;
   // A SIDE IS NEVER RANKED ON A PARTIAL FIGURE (P44-B1b): one whose ranked figure cannot be worked (a net
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the
-  // board on fewer holes' strokes.
-  const rankedOn = (r: (typeof rows)[number]) => rankedFigureKnown(order, r);
+  // board on fewer holes' strokes; so does a side with no score for a closed round (above).
+  const rankedOn = (r: (typeof rows)[number]) => rankedFigureKnown(order, r) && !noScoreForTheRound(r);
   const sorted = rows.sort((a, b) => {
     // A side with no card yet has nothing to rank, and a gross of zero would
     // otherwise put it top.

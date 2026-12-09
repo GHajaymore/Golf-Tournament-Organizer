@@ -85,8 +85,10 @@ export function holesToWinRound(round: {
  * HOW MANY HOLES A SIDE'S CARD MUST HOLD TO WIN A CLOSED ROUND PLAYED BY SIDES
  * (B65 for sides, 9 Dec 2026). The same exemption as `holesToWinRound`, asked
  * through the same predicate, so a player's blank and a side's blank are read
- * one way. The round line (`services/tournament-result.ts`) asks it, and it now
- * agrees with the team board, which places a short side on what it holds.
+ * one way. The round line (`services/tournament-result.ts`) asks it, and so
+ * does the team board (`services/teams.ts`) once the cards are in, so the two
+ * cannot disagree about who has a score (9 Dec 2026: on a closed gross round the
+ * board placed a side with seventeen holes 1st on 65 while the line named the 71).
  *
  * STANDARD STABLEFORD: one hole. A hole nobody on the side holed out is 0
  * points and the card stands (Rule 21.1b); a four-ball side takes its form of
@@ -107,6 +109,27 @@ export function holesForASideToWinRound(round: {
   scoringBasis: string | null | undefined;
 }): number {
   return aBlankHoleStands(round) ? 1 : holesPlayed(round.holes);
+}
+
+/**
+ * HOW MANY OF A SIDE'S BALLS MUST BE HOLED FOR THE SIDE TO HAVE COMPLETED A HOLE,
+ * on a round that counts the best `countBest` balls (9 Dec 2026).
+ *
+ * STROKES: every ball that counts. A best-two-of-four side's score on a hole IS
+ * two balls; with one holed the side has no score for that hole, so the hole is
+ * not complete (Rule 3.3c, through the committee's terms of a form the Rules do
+ * not name; one ball counting is Rule 23.2b's four-ball, where one is enough).
+ * Counting such a hole complete gave the side a full card one ball short, an
+ * understated total the line could name the winner.
+ *
+ * STANDARD STABLEFORD: one. A ball not holed scores 0 points and the side's
+ * hole stands, as a side's blank does (`aBlankHoleStands`, Rule 21.1b).
+ */
+export function ballsForASideToCompleteHole(
+  round: { format: string; scoringBasis: string | null | undefined },
+  countBest: number,
+): number {
+  return aBlankHoleStands(round) ? 1 : Math.max(1, Math.round(Number.isFinite(countBest) ? countBest : 1));
 }
 
 /**
