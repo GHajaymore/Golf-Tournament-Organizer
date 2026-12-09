@@ -1036,5 +1036,5 @@
 {"k":"faq:several-clubs:answer:that is albatross, priced with each organization rather ~6d3051cd7d","t":"that is albatross, priced with each organization rather than published — our contact address","w":24},
 {"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14},
 {"k":"help:rules:ties: best last round, then its","t":"ties: best last round, then its last 9, 6, 3, 1.","w":11},
-{"k":"help:rules:ties: the better last round (when","t":"ties: the better last round (when there are several), then its last 9, 6, 3, 1.","w":16}
+{"k":"help:rules:ties: the better last round, when","t":"ties: the better last round, when there are several. then its last 9, 6, 3, 1.","w":16}
 ]
