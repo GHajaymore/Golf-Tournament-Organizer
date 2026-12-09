@@ -207,7 +207,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
           alignItems: "center",
           justifyContent: "space-between",
           gap: 12,
-          // Wraps only when the controls and the 216px brand cannot share a row
+          // Wraps only when the controls and the brand's minimum room (PLAYER_BRAND_ROOM) cannot share a row
           // (320px); at 393px the header stays one row,
           // so the card and its button keep the first screen.
           flexWrap: "wrap",
@@ -230,7 +230,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             run under Messages at 320. Short of that room the controls wrap to
             a second row; the club-name line inside keeps minWidth 0 and its
             ellipsis. */}
-        <div data-player-brand style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 auto" }}>
+        <div data-player-brand style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 0" }}>
           <BackLink />
           <OrgBrand brand={brand} />
         </div>
