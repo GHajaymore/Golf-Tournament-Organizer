@@ -33,6 +33,14 @@ import { PlayTabs } from "@/components/PlayTabs";
 import { usesExpenses } from "@/lib/services/expenses";
 import { membershipFor, unreadTotal } from "@/lib/services/messaging";
 import { BackLink } from "@/components/BackLink";
+
+// The brand box never shrinks below what it holds, because the wordmark cannot
+// (a smaller box let its "HQ" run under Messages at 320). On a tab root it holds
+// the wordmark alone (about 150px); one level deeper, the Back link too (about
+// 216px). Asking 216 on a tab root wrapped the controls to a second row at 375
+// and 320 and pushed "Finish my card" under the tab bar, so that room is asked
+// only where the Back link is drawn. Short of it, the controls wrap.
+const PLAYER_BRAND_ROOM = "[data-player-brand]{min-width:150px}[data-player-brand]:has(>a){min-width:216px}";
 import { PlayerSignOut } from "@/components/PlayerSignOut";
 import { Icon } from "@/components/Icon";
 import { TournamentSwitcher } from "@/components/TournamentSwitcher";
@@ -187,7 +195,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         flexDirection: "column",
       }}
     >
-      <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#player-theme") }} />
+      <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#player-theme") + PLAYER_BRAND_ROOM }} />
 
       {/* Off the printout with the tab bar — see the note on PlayTabs. A
           player printing their card was getting the club lockup, the messages
@@ -222,7 +230,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             run under Messages at 320. Short of that room the controls wrap to
             a second row; the club-name line inside keeps minWidth 0 and its
             ellipsis. */}
-        <div data-player-brand style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 auto", minWidth: 216 }}>
+        <div data-player-brand style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 auto" }}>
           <BackLink />
           <OrgBrand brand={brand} />
         </div>

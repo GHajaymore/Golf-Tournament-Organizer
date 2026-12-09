@@ -54,7 +54,9 @@ describe("the empty My events card", () => {
     // wrap, or the header grows a row at 375px and pushes the card under the tab bar.
     expect(layout).toMatch(/gap:\s*12,\s*flexWrap:\s*"wrap",\s*padding:/);
     expect(layout).toMatch(/flexShrink:\s*0,\s*marginLeft:\s*"auto"/);
-    expect(layout).toMatch(/flex:\s*"1 1 auto",\s*minWidth:\s*216/);
+    expect(layout).toMatch(/data-player-brand style=\{\{[^}]*flex:\s*"1 1 auto"\s*\}\}/);
+    // 216 only where the Back link is drawn; a tab root asks for the wordmark alone.
+    expect(layout).toContain("[data-player-brand]{min-width:150px}[data-player-brand]:has(>a){min-width:216px}");
     expect(layout).toMatch(/minWidth:\s*20,\s*height:\s*20,\s*lineHeight:\s*"20px"/);
   });
 
