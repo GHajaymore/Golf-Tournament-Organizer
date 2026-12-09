@@ -700,7 +700,7 @@ export default async function FoursomesPage({
     return (
       <TeeTimesScreen
         hint={
-          roomHintShows(undefined) ? (
+          roomHintShows(drawStop?.state === "done" ? undefined : drawStop?.state) ? (
             <RoomHint hint={TEE_TIMES_GUIDE.hint}>
               {helpSection && <HowThisWorks section={tableInClubWords(helpSection, terms)} />}
             </RoomHint>
