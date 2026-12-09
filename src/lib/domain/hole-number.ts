@@ -80,6 +80,34 @@ export function rankNine(strokeIndex: readonly number[]): number[] {
 }
 
 /**
+ * A STORED NINE'S INDEX FOR A NINE-HOLE ROUND, ranked 1..9 (row 10, 9 Dec 2026).
+ *
+ * A nine-hole club that plays eighteen as two loops prints odd numbers on its
+ * nine (1, 3, ..., 17), and a nine stored that way was handed on as it was. A
+ * stroke falls where the index is at most the strokes received (Rules of
+ * Handicapping 6.2, Appendix E), so a player receiving 5 over nine was dealt
+ * three (on the holes printed 1, 3 and 5), and one receiving 10 was dealt six,
+ * because an index above 9 is not a hole of a nine and receives nothing. The
+ * nine of an eighteen-hole card has been ranked for years (`rankNine`); the
+ * card that IS a nine was the one left out.
+ *
+ * Ranked only when it is an index: nine DIFFERENT whole numbers from 1 to 18.
+ * Ranking those keeps the club's own order of difficulty exactly, so it changes
+ * the numbers and never which hole is harder than which. Anything else is left
+ * as stored and never repaired here: a missing index (all zeros) stays missing
+ * (`needsStrokeIndex`), and an index with a number twice is a malformed table,
+ * which the Golf Pro's ruling of 9 Dec says is never dealt from and never
+ * mended silently; refusing it and telling the committee is row 9's job. Every
+ * way a card is written refuses both already, so neither should reach here.
+ */
+export function storedNineStrokeIndex(cardIndex: readonly number[]): number[] {
+  if (cardIndex.length !== 9) return [...cardIndex];
+  const isIndex =
+    new Set(cardIndex).size === 9 && cardIndex.every((v) => Number.isInteger(v) && v >= 1 && v <= 18);
+  return isIndex ? rankNine(cardIndex) : [...cardIndex];
+}
+
+/**
  * THE STROKE INDEX OF A NINE PLAYED TWICE — the one place this rule lives (S6, 6 Dec 2026).
  *
  * An eighteen-hole round on a nine-hole course plays the nine twice, and the
