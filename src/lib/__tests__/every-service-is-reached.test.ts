@@ -70,6 +70,10 @@ const UNREACHED: Record<string, string> = {
   // audit tests that held the flow's launch verdict through it read the dialog (`setupRailFor(id).launch`).
   "tournament-facts.ts:setupFactsFor":
     "The setup flow's own facts, read only by `launchCheckFor` — dead the moment PR 9a deleted that. Not deleted in 9a only because `tournament-facts.ts` is held by another open pull request (#1144); the second half of 9a deletes it. `setupSideFactsFor` is the live reader.",
+
+  // ── Written before its readers, for one PR's length ──
+  "course-resolution.ts:matchCardsFor":
+    "Row 6a (9 Dec 2026): every match's playing card by id, `matchPlayCard` for each. Its readers are the four that today deal a match on its ROUND's card (match-from-cards.ts, entry/page.tsx, cup.ts, print-kit.ts), each held by another open pull request; row 6b moves them onto it and removes this entry.",
 };
 
 /** Every `.ts` under services. */

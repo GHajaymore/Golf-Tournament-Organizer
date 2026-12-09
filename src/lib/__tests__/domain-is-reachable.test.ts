@@ -216,6 +216,9 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/tee-sheet.ts:teeSheetAsPlayed",
   "lib/domain/venue.ts:findCard",
   "lib/domain/venue.ts:libraryProvider",
+  // Row 6a (9 Dec 2026): every match's playing card by id, written before its readers. Row 6b moves the four that deal
+  // a match on its round's card (match-from-cards.ts, entry/page.tsx, cup.ts, print-kit.ts) onto it and removes this line.
+  "lib/services/course-resolution.ts:matchCardsFor",
   "lib/services/courses.ts:eventCourses",
   "lib/services/courses.ts:isMultiCourse",
   "lib/services/handicaps.ts:teePolicyFor",
