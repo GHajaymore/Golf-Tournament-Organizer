@@ -45,7 +45,6 @@ const SIZES = [
   { name: "320", width: 320, height: 640 },
   { name: "1280", width: 1280, height: 800 },
 ] as const;
-type Size = (typeof SIZES)[number];
 type Ground = "dark" | "light";
 const GROUND_BG: Record<Ground, string> = { dark: DARK_GROUND.bg, light: LIGHT_GROUND.bg };
 
