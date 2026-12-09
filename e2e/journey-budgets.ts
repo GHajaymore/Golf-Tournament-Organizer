@@ -170,8 +170,10 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   //
   // HELD PER PROJECT, AT WHAT CI MEASURES (the QA gate of #1577, 8 Dec, C1 and C2): a ceiling is the journey as it IS,
   // never a wish, so the "under 10" goal is held by the CLAIM GATE below (`standardSetupClaim`), not by the ceiling. The
-  // ceilings are `null` (unmeasured) until CI's first run of #1577 prints a JOURNEY line per project; those figures are
-  // then written here, one project at a time, each with its run id and sha, and from then on the ratchet holds both ways.
+  // ceilings were `null` until CI printed a JOURNEY line per project. MEASURED on #1685 at 29db3ed69, CI run 48314129264,
+  // all three projects: the redesign walk 12 presses on desktop, 15 on phone and small-phone (the menu), 5 screens over 5
+  // visits, 0 returns; the walk on today's screens 20 presses on desktop, 25 on phone and small-phone, 6 screens over 7
+  // visits (it passes through /stages), 1 return, 3 boxes, 20 characters. The ratchet holds both ways from here.
   // `ceiling` is the DESK count, for reference only (`ceilingByProject` governs).
   //
   // The redesign is the headline (it ships at launch). Desk count, at a desk: "Tournaments" in the menu, "Create
@@ -182,7 +184,11 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // /registration → /event → /foursomes. No seconds ceiling until the panel sets one.
   "secretary-standard-setup@redesign": {
     ceiling: { presses: 12, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
-    ceilingByProject: { desktop: null, phone: null, "small-phone": null },
+    ceilingByProject: {
+      desktop: { presses: 12, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+      phone: { presses: 15, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+      "small-phone": { presses: 15, screens: 5, visits: 5, returns: 0, boxes: 0, chars: 0 },
+    },
     target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     by: "S4 (one publish: two presses fewer), then the tees and the course answered at the create (U2: Event's three presses go) — the GPL's slices U1 and U2",
   },
@@ -196,7 +202,11 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // Route: /dashboard → /tournaments → /registration → /event → /dashboard → /foursomes (one return: Home, to launch).
   "secretary-standard-setup": {
     ceiling: { presses: 17, screens: 5, visits: 6, returns: 1, boxes: 3, chars: 20 },
-    ceilingByProject: { desktop: null, phone: null, "small-phone": null },
+    ceilingByProject: {
+      desktop: { presses: 20, screens: 6, visits: 7, returns: 1, boxes: 3, chars: 20 },
+      phone: { presses: 25, screens: 6, visits: 7, returns: 1, boxes: 3, chars: 20 },
+      "small-phone": { presses: 25, screens: 6, visits: 7, returns: 1, boxes: 3, chars: 20 },
+    },
     target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     by: "the redesign (it replaces these screens at launch), and with it every cut the redesign's key names",
   },
