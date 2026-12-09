@@ -50,6 +50,16 @@ function wordFindings(r: Read, state: string, word: "Round" | "Week" | "Session"
   return out;
 }
 
+/**
+ * The close button must say the family's own word and number 1. A MISSING button is not a word finding: the caller asserts that
+ * one exists first (a hard failure). A button that says another word, or no word, is a finding collected with the rest.
+ */
+function closeButtonFindings(r: Read, state: string, word: "Round" | "Week" | "Session"): string[] {
+  const names = r.primaries.map((p) => p.name);
+  if (names.some((n) => new RegExp(`Close ${word} 1`, "i").test(n))) return [];
+  return [`${state}: the ${word.toLowerCase()} family's close button does not say "Close ${word} 1": ${names.join(" | ")}`];
+}
+
 function sheet(ids: string[]) {
   return JSON.stringify({
     savedAt: new Date().toISOString(),
@@ -172,8 +182,9 @@ test("one answer in a club league: set up, ready, upcoming, a week live, a week 
     await w.at("league S4 week 1 live (2 of 6 cards in)", ["score"], { locked: true });
     await cardsIn(f, wk1, f.playerIds.slice(2));
     const all = await w.at("league S4 week 1 live (every card in)", ["close"], { locked: true });
-    // The control that this walk reaches the family's own word: a league closes a WEEK, said by the button.
-    expect(all.primaries.some((p) => /Close Week 1/i.test(p.name)), `the league's button does not say "Close Week 1": ${all.primaries.map((p) => p.name).join(" | ") || "no primary control"}`).toBe(true);
+    // The button must exist (a hard failure if not); what it SAYS is a finding, collected with the rest.
+    expect(all.primaries.length, "the league has no primary control when every card is in").toBeGreaterThan(0);
+    w.findings.push(...closeButtonFindings(all, "league S4 week 1 live (every card in)", "Week"));
     await prisma.stage.update({ where: { id: wk1 }, data: { closedAt: new Date() } });
     await w.at("league S5 week 1 closed, week 2 to come", ["wait"], { locked: true });
     // The season over: weeks 2 and 3 played and closed, results not final.
@@ -232,7 +243,9 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
     // Every singles match of session 1 finished (Blues win each, 18 holes written): the session is ready to close, and it is a SESSION.
     await prisma.match.deleteMany({ where: { eventId: f.eventId, stageId: s1 } });
     for (let i = 0; i < 4; i += 1) await single(i, new Array(18).fill("A"));
-    await w.at("cup S4 live (session 1 finished)", ["close"], { locked: true });
+    const done = await w.at("cup S4 live (session 1 finished)", ["close"], { locked: true });
+    expect(done.primaries.length, "the cup has no primary control when session 1 is finished").toBeGreaterThan(0);
+    w.findings.push(...closeButtonFindings(done, "cup S4 live (session 1 finished)", "Session"));
     await prisma.stage.updateMany({ where: { eventId: f.eventId }, data: { closedAt: new Date() } });
     await w.at("cup S5 both sessions closed", ["final"], { locked: true });
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });
@@ -269,4 +282,11 @@ test("one answer control: a surface that names another job is a finding, and a c
   wrongWord.primaries = [{ key: "close", name: "Close Round 1" }];
   expect(wordFindings(wrongWord, "control word", "Week").length, "a league saying Round was not caught").toBe(1);
   expect(wordFindings(wrongWord, "control word", "Round")).toEqual([]);
+  // The close button's own check: a league's "Close Round 1" is a finding, "Close Week 1" is not, a cup's "Close Week 1" is.
+  expect(closeButtonFindings(wrongWord, "control button", "Week").length, "a league button saying Round was not caught").toBe(1);
+  expect(closeButtonFindings(wrongWord, "control button", "Round")).toEqual([]);
+  const weekRead = consistent();
+  weekRead.primaries = [{ key: "close", name: "Close Week 1" }];
+  expect(closeButtonFindings(weekRead, "control button", "Week")).toEqual([]);
+  expect(closeButtonFindings(weekRead, "control button", "Session").length, "a cup button saying Week was not caught").toBe(1);
 });
