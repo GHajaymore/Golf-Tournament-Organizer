@@ -247,7 +247,11 @@ export async function memberHandicapRecord(
 
     let strokes: (number | null)[] = [];
     try {
-      strokes = JSON.parse(card.strokes) as (number | null)[];
+      const parsed: unknown = JSON.parse(card.strokes);
+      // Valid JSON that is not a list (an object, a number) is as corrupt as invalid JSON, and
+      // `pickedUpHoles` would throw on it: skipped the same way.
+      if (!Array.isArray(parsed)) continue;
+      strokes = parsed.map((v) => (typeof v === "number" ? v : null));
     } catch {
       // A corrupt card is not a round of zeros. Skipped entirely.
       continue;
@@ -270,8 +274,9 @@ export async function memberHandicapRecord(
        * the pick-up figure off the PLAYING handicap the card wrote it with (`playingHandicapInRound`,
        * the board's own pricing: this round's allowance, taken of the exact course handicap; no
        * strokes for the pars, which a points round never gives). The record then counts each as a
-       * hole picked up, net double bogey off the COURSE handicap above (`pickUpsAsBlanks`), never at
-       * the face value the allowance lowered. Only on a round whose card offers a pick-up.
+       * hole picked up, net double bogey off the COURSE handicap above, never at the face value the
+       * allowance lowered, and never as a missing hole ("A RECORDED PICK-UP" in
+       * `domain/handicap-record.ts`, with its accepted limit). Only on a round whose card offers one.
        */
       pickedUp: offersPickUp(stage.scoringBasis, stage.format)
         ? pickedUpHoles(

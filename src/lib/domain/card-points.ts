@@ -82,10 +82,15 @@ export function cardPoints(
  * so a pick-up on stroke index 1 is written 7 and the record counts 8. So the
  * record never takes a recorded pick-up at face value: it reads the hole back
  * with `pickedUpHoles` (only on a round that offers one, `offersPickUp`) and
- * counts it as a hole picked up, net double bogey off the course handicap,
- * exactly as it counts a blank (`pickUpsAsBlanks`). Where the two handicaps
- * are equal (a 100% round) the two figures are the same number. The points
- * are zero either way.
+ * counts it as a hole picked up: net double bogey off the course handicap, a
+ * hole played and so never one of the empty boxes a card may hold
+ * (`adjustedGrossScore`'s `pickedUp`). The points are zero either way.
+ *
+ * The card stores a pick-up as a bare number, so a hole HOLED in exactly that
+ * figure is read as a pick-up too: on at most CH - PH holes it counts a stroke
+ * more than was holed (index 17.1 at 95%: a holed 6 on a par 4 at stroke index
+ * 18 counts 7, the differential 0.9 high). The accepted limit until the card
+ * stores a pick-up mark; see "A RECORDED PICK-UP" in `handicap-record.ts`.
  */
 export function stablefordPickUp(par: number, strokesReceived: number): number {
   return netDoubleBogey(par, strokesReceived);

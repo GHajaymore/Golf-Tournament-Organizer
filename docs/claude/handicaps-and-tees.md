@@ -188,12 +188,22 @@ argument required, asked once in `memberHandicapRecord`:
   individual card stores no pick-up mark (only the team match card has `pickedUp`), so the record reads
   the hole back the way the card does: `memberHandicapRecord` asks `pickedUpHoles` off the round's own
   playing handicap (`playingHandicapInRound`) on a round that offers a pick-up (`offersPickUp`), and
-  `pickUpsAsBlanks` hands those holes to `adjustedGrossScore` as the blanks they stand for: priced, and
-  counted towards the six a card may hold, exactly as a blank. A figure on a Stroke Play card is a holed
-  score and stands. At 100% the two handicaps are one and nothing changes. Held by
-  `matrix-handicap-pickup.test.ts` (every tenth 0.0 to 36.0 at five allowances, a pick-up on each hole, in
-  whole numbers) and the pick-up cells of `which-rounds-feed-a-handicap.audit.test.ts` (95%, the 100%
-  control, and a plus index through the record).
+  `adjustedGrossScore` counts those holes (its `pickedUp`) at net double bogey off the course handicap.
+  **A recorded pick-up is a hole PLAYED, not a missing one**: Rule 3.3 sets no limit on holes started and
+  not holed out; the limit is Rule 3.2's, on holes not played, so only an EMPTY box counts towards the six
+  a card may hold, and a card with seven or more recorded pick-ups and no empty box posts. A figure on a
+  Stroke Play card is a holed score and stands.
+  **The accepted limit, until the card stores a pick-up mark** (a later item): the card stores a pick-up
+  as a bare number, so a hole HOLED in exactly the pick-up figure is read as a pick-up and counts the
+  course handicap's figure. That differs from what was holed only where the course handicap gives a
+  stroke the playing handicap does not, so on at most CH - PH holes, and always upward. Worked: index 17.1
+  off 71.0 / 125, par 72: CH = 17.1 x 125 / 113 + (71.0 - 72) = 17.916, so 18; PH at 95% = 17.02, so 17.
+  On a par 4 at stroke index 18 (no stroke off 17, one off 18) a holed 6 counts 7 where the Rules give 6:
+  adjusted 75 against 74, differential 3.6 against 2.7, 0.9 high. Held by
+  `matrix-handicap-pickup.test.ts` (the 18.0 case, the accepted-limit cell, seven and eight recorded
+  pick-ups posting, and every tenth 0.0 to 36.0 at five allowances with a pick-up on each hole, in whole
+  numbers) and the pick-up cells of `which-rounds-feed-a-handicap.audit.test.ts` (95%, a 100% round, a
+  plus index through the record, and a card whose strokes are not a list).
 - **Country**: one default everywhere at launch. The argument is required so that widening is one entry
   in `ASSOCIATION_ALSO_ACCEPTS`, not a second rule.
 - **Formats an association may also accept (match play, four-ball individual scores) are left out on

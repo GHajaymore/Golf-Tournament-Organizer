@@ -486,6 +486,18 @@ describe("a pick-up the card RECORDS is priced off the course handicap, not the 
     expect([...r.differentials].sort((a, b) => a - b)).toEqual([0.9, 0.9, 0.9, 2.7]);
     expect(r.suggestion?.handicap).toBe(-0.1);
   });
+
+  it("an approved Stableford card whose strokes are valid JSON but not a list is skipped, never a thrown record", async () => {
+    // Written directly: no door stores it, and a row that holds it must not take the member's record down.
+    const memberId = await memberWithThree("pickup-not-a-list");
+    const eventId = await makeEvent("pickup-not-a-list", ratedTee);
+    const stageId = await makeStage(eventId, "Stableford", 0, 18, "net");
+    const playerId = await enter(eventId, memberId);
+    await prisma.scorecard.create({ data: { eventId, stageId, playerId, strokes: JSON.stringify({ hole1: 7 }), status: "approved" } });
+    const r = await record(memberId);
+    expect(r.differentials).toEqual([0.9, 0.9, 0.9]);
+    expect(r.cardsFound, "found, and not counted").toBe(4);
+  });
 });
 
 describe("nine-hole and unrated-tee rounds keep their own skip reasons", () => {

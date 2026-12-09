@@ -136,8 +136,15 @@ export function adjustedGrossScore(input: {
   holes: 9 | 18;
   /** What a blank hole counts as, from `feedsClubHandicap` for the round's format. */
   blankHole: BlankHole;
+  /**
+   * The holes the card RECORDS as picked up (`RoundForRecord.pickedUp`, where it is required).
+   * Each counts net double bogey off `courseHandicap`, whatever figure the card wrote, and is NOT
+   * a missing hole ("A RECORDED PICK-UP", below `RoundForRecord`). Only on a card whose blank is a pick-up. Absent: none.
+   */
+  pickedUp?: readonly boolean[];
 }): AdjustedRound {
   const { strokes, pars, courseHandicap, strokeIndex, holes, blankHole } = input;
+  const pickedUp = blankHole === "net-double-bogey" ? input.pickedUp ?? [] : [];
   const alloc = allocationHoles(holes);
 
   let adjusted = 0;
@@ -156,6 +163,15 @@ export function adjustedGrossScore(input: {
     const cap = netDoubleBogey(par, received);
     const played = strokes[i];
 
+    if (pickedUp[i] === true) {
+      // A recorded pick-up: started and not holed out (Rule 3.3), so net double bogey off the
+      // COURSE handicap, never the playing-handicap figure the card wrote. A hole PLAYED, so it
+      // is not counted towards the blanks below: Rule 3.3 sets no limit on holes not holed out;
+      // the limit is Rule 3.2's, on holes not played ("A RECORDED PICK-UP", below `RoundForRecord`).
+      adjusted += cap;
+      continue;
+    }
+
     if (typeof played !== "number" || played <= 0) {
       // A blank: a Stableford pick-up counts net double bogey; a blank on a
       // Stroke Play card refuses the card (below). Never a zero, which would
@@ -173,7 +189,8 @@ export function adjustedGrossScore(input: {
 
   // More than a third of the card absent and it is not a round any more. The
   // Rules allow a hole or two; a card with six holes blank is somebody who
-  // walked in, and counting it would quietly lower their handicap.
+  // walked in, and counting it would quietly lower their handicap. Only EMPTY
+  // boxes count here; a pick-up the card recorded is a hole played (above).
   const blanksAllowed = blankHole === "refuse-card" ? 0 : Math.floor(holes / 3);
   return { adjusted, cappedHoles, usable: uncarded.length === 0 && missing <= blanksAllowed, uncarded };
 }
@@ -254,13 +271,13 @@ export interface RoundForRecord {
    * The holes this card RECORDS as picked up, per hole (`pickedUpHoles`, off the PLAYING handicap
    * the card wrote them with), or `[]` on a round that offers no pick-up (`offersPickUp`).
    * REQUIRED, so no caller can leave a recorded pick-up to be read as a played score
-   * (`pickUpsAsBlanks`).
+   * ("A RECORDED PICK-UP", below `RoundForRecord`).
    */
   pickedUp: readonly boolean[];
 }
 
-/**
- * A RECORDED PICK-UP IS A HOLE PICKED UP, NOT A SCORE (9 Dec 2026).
+/*
+ * A RECORDED PICK-UP COUNTS NET DOUBLE BOGEY OFF THE COURSE HANDICAP (9 Dec 2026).
  *
  * The card writes a Stableford pick-up as net double bogey off the PLAYING handicap
  * (`stablefordPickUp`): the zero-point figure in the competition. For handicap a hole not holed
@@ -268,20 +285,24 @@ export interface RoundForRecord {
  * wherever the allowance took strokes off. Read at face value, index 18.0 off 71.0 / 125 at 95%
  * (course 19, playing 18) posted 7 for a pick-up on stroke index 1 where the Rule gives 8, and
  * the differential came out 0.9 low: always downward, one hole for each stroke the allowance
- * removes. So a hole the card marks as picked up is handed to `adjustedGrossScore` as the blank
- * it stands for, and is priced (and counted towards the blanks a card may hold) exactly as a
- * blank on a Stableford card is: one rule for a pick-up however the card stored it. Only on a
- * card whose blank IS a pick-up (`blankHole` "net-double-bogey"); on any other a figure is a
- * holed score and stands.
- */
-export function pickUpsAsBlanks(
-  strokes: readonly (number | null)[],
-  pickedUp: readonly boolean[],
-  blankHole: BlankHole,
-): (number | null)[] {
-  if (blankHole !== "net-double-bogey") return [...strokes];
-  return strokes.map((s, i) => (pickedUp[i] === true ? null : s));
-}
+ * removes. So `adjustedGrossScore` counts a hole the card marks as picked up at the course
+ * handicap's net double bogey, whatever figure was written. Only on a card whose blank IS a
+ * pick-up (`blankHole` "net-double-bogey"); on any other a figure is a holed score and stands.
+ *
+ * NOT A MISSING HOLE. A pick-up is a hole started and not holed out (Rule 3.3), which the Rules
+ * do not limit; the limit on a card (six of eighteen here) is Rule 3.2's, on holes NOT PLAYED,
+ * and only an empty box counts towards it. A card with seven recorded pick-ups and no empty box
+ * posts.
+ *
+ * THE ACCEPTED LIMIT. The individual card stores a pick-up as a bare number (only the team match
+ * card has a `pickedUp` column), so a hole HOLED in exactly the pick-up figure reads as a pick-up
+ * too, and counts the course handicap's figure. That differs from the holed score only on a hole
+ * where the course handicap gives a stroke the playing handicap does not: at most CH - PH holes.
+ * Index 17.1 off 71.0 / 125: CH 17.916 so 18, PH at 95% 17.02 so 17. On a par 4 at stroke index
+ * 18 a holed 6 (the pick-up figure off 17) counts 7 where the Rules give 6, so the differential
+ * is 0.9 high (`matrix-handicap-pickup.test.ts`, "the accepted limit"). A stored pick-up mark on
+ * the card is the later item that removes it.
+ */
 
 /** Why a returned card did not reach the record. */
 export type SkipReason = "format" | "standing" | "unrated-tee" | "nine-hole" | "incomplete" | "no-card";
@@ -345,7 +366,8 @@ export function handicapRecordFrom(rounds: readonly RoundForRecord[]): HandicapR
     }
 
     const adj = adjustedGrossScore({
-      strokes: pickUpsAsBlanks(round.strokes, round.pickedUp, round.feed.blankHole),
+      strokes: round.strokes,
+      pickedUp: round.pickedUp,
       pars: round.pars,
       courseHandicap: round.courseHandicap,
       strokeIndex: round.strokeIndex,
