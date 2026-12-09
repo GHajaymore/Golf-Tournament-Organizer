@@ -319,6 +319,8 @@ export async function leagueMeetings(
       clubBName: b.club.name,
       parentA: a.club.id,
       parentB: b.club.id,
+      // Built from the players' cards, never a phoned-in Final result (see below).
+      resultOnly: null,
       // Off the lowest handicap in the four, not each side's full-allowance
       // net — see `matchHolesOffTheLow`. This decides the match and the league
       // points, and nothing else: the week sheet's own figures come from
@@ -357,11 +359,11 @@ export async function leagueMeetings(
         ...p,
         // The ONE rule, asked once per pairing; the meeting, the table's holes and
         // the screen's rows all read these two answers.
-        // (`resultOnly` is never set here: these holes are rebuilt from the
+        // (`resultOnly` is null here: these holes are rebuilt from the
         // players' cards, never a phoned-in Final result. Passed so the three
         // answers — finished, points, `meetingPoints` — read the same row.)
-        finished: pairingFinished(p.holes, system, p.forfeitedBy ?? null, roundClosed, p.resultOnly ?? null),
-        points: finishedPairingPoints(p.holes, system, p.forfeitedBy ?? null, roundClosed, matchBonus, p.resultOnly ?? null),
+        finished: pairingFinished(p.holes, system, p.forfeitedBy ?? null, roundClosed, p.resultOnly),
+        points: finishedPairingPoints(p.holes, system, p.forfeitedBy ?? null, roundClosed, matchBonus, p.resultOnly),
       }));
     const scored = meetingPoints(own, system, roundClosed, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));

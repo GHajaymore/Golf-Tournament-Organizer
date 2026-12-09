@@ -3686,10 +3686,21 @@ export async function applyMatchResult(
   // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
   const written = await finalResultWrite({ match, winner, margin, total, nines });
   if (!written.ok) throw new Error(written.error);
-  await prisma.match.update({
-    where: { id: matchId },
+  /**
+   * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
+   * on #1659, 9 Dec 2026), as `saveMatchHoles` writes. `assertOwnMatch` read the
+   * row as not signed off; a sign-off landing between that read and this write
+   * was overwritten and reset to pending. Now the write loses to it: nothing
+   * changes, and the refusal is said in words (`keepMyMatchResult` returns it
+   * beside the press). Staff may still record over a signed-off result — a
+   * committee's decision — as before.
+   */
+  const player = session.role === "player";
+  const savedResult = await prisma.match.updateMany({
+    where: { id: matchId, eventId, ...(player ? { scoreStatus: { not: "confirmed" } } : {}) },
     data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
+  if (savedResult.count === 0) throw new Error(SIGNED_OFF_MATCH_REFUSAL);
   await refresh();
 }
 

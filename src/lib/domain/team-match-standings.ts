@@ -62,10 +62,11 @@ export interface TeamMatchPairing {
    */
   roundClosed: boolean;
   /**
-   * A Final result rather than a card (`readResultOnly`); absent for a card.
+   * A Final result rather than a card (`readResultOnly`); null for a card.
    * `pairingFinished` reads its Nassau nines as given, never the invented card.
+   * REQUIRED, as `roundClosed` is, so a caller cannot forget it.
    */
-  resultOnly?: ResultOnly | null;
+  resultOnly: ResultOnly | null;
 }
 
 export interface TeamMatchStanding {
@@ -166,7 +167,7 @@ export function teamMatchStandings(
     // result's Nassau with a nine nobody has given is not finished either
     // (QS2): it is said against the pairing instead, and waits.
     const forfeitedBy = p.forfeitedBy ?? null;
-    const resultOnly = p.resultOnly ?? null;
+    const resultOnly = p.resultOnly;
     if (!pairingFinished(p.holes, system, forfeitedBy, p.roundClosed, resultOnly)) {
       const waits = nassauPointsWaitingWords(nassauPointsWaiting(p.holes, system, resultOnly));
       if (waits) {

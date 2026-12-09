@@ -5,6 +5,7 @@ import { nassauStagesIn } from "@/lib/services/expenses";
 import { marginRefusal, marginToHoles } from "@/lib/domain/match";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import {
+  NO_NINES,
   asksForNines,
   nineFrom,
   ninesRefusal,
@@ -33,7 +34,7 @@ import type { HoleResult } from "@/lib/domain/types";
  * and then nothing is saved (`ninesRefusal`).
  */
 export async function finalResultWrite(input: {
-  match: { eventId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string };
+  match: { eventId: string; stageId: string; holes: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string };
   winner: NineResult;
   margin: string;
   /** The round's length, from the stored card. */
@@ -47,7 +48,17 @@ export async function finalResultWrite(input: {
   const refusal = marginRefusal(winner, margin, total);
   if (refusal) return { ok: false, error: refusal };
   const holes = marginToHoles(winner, margin, total);
-  const nines = ninesToKeep(winner, total, { front: nineFrom(input.nines?.front), back: nineFrom(input.nines?.back) });
+  const sent: ResultOnly = { front: nineFrom(input.nines?.front), back: nineFrom(input.nines?.back) };
+  /**
+   * ONLY THE NINES THE FORM ASKED FOR (Security SHOULD 1 on #1659, 9 Dec 2026).
+   * The forms send them only where a Nassau reads the match, but a "use server"
+   * door is called with whatever the caller likes: nines stored on a match no
+   * Nassau reads would sit unread until somebody added a Nassau to the round,
+   * and then pay as given. So the server asks the same question the form does
+   * (`ninesAskedFor`) and stores none where it is not asked.
+   */
+  const asked = (sent.front !== null || sent.back !== null) && (await ninesAskedFor(match));
+  const nines = ninesToKeep(winner, total, asked ? sent : NO_NINES);
   if (nines.front !== null && nines.back !== null) {
     const names = await sideNames(match);
     const refused = ninesRefusal(winner, nines, names);

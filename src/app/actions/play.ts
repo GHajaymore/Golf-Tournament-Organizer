@@ -24,6 +24,7 @@ import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-
 import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
 import { finalResultWrite } from "@/lib/services/final-result";
+import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeScorecard, certifyCard, assertRoundOpen, storedCard } from "@/lib/services/scorecard-write";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
@@ -473,8 +474,16 @@ export async function savePlayMatchResult(
   const written = await finalResultWrite({ match, winner, margin, total, nines });
   if (!written.ok) return { ok: false, error: written.error };
   const holes = written.holes;
-  await prisma.match.update({
-    where: { id: matchId },
+  /**
+   * CONDITIONAL, AS `saveMatchHoles` IS (Security SHOULD 2 on #1659, 9 Dec 2026).
+   * `mayWriteMatch` read the row as not signed off; a sign-off landing between
+   * that read and this write would be overwritten and reset to pending. So the
+   * write asks again, and loses to it: nothing is changed, and the player is
+   * told in words beside the press that the result has been signed off and an
+   * organizer has to reopen it.
+   */
+  const savedResult = await prisma.match.updateMany({
+    where: { id: matchId, eventId: session.eventId, scoreStatus: { not: "confirmed" } },
     data: {
       holes: JSON.stringify(holes),
       resultOnly: written.resultOnly,
@@ -493,6 +502,7 @@ export async function savePlayMatchResult(
       attestedBy: "[]",
     },
   });
+  if (savedResult.count === 0) return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");

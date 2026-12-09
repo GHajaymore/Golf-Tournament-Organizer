@@ -154,6 +154,20 @@ export function nineFrom(v: unknown): NineResult | null {
   return isNine(v) ? v : null;
 }
 
+/**
+ * THE HOLE CARD A SCORER IS SHOWN, AND TAPS FROM (Golf Pro SHOULD 1 on #1659, 9 Dec 2026).
+ *
+ * A match that came in as a Final result stores the result written out —
+ * sixteen halves and two wins for "2 UP" — which is not golf anybody played.
+ * Drawn as holes, a scorer correcting one of them saved the rest as a real card,
+ * and the Nassau, fewest holes lost and toughest-N then read invented holes. So
+ * the card is BLANK while the match is a result only, as the player's card
+ * (`MatchKeeper`) already is; a tap starts a real card from nothing.
+ */
+export function cardToTapFrom(holes: readonly HoleResult[], resultOnly: boolean): readonly HoleResult[] {
+  return resultOnly ? new Array<HoleResult>(holes.length || 18).fill(null) : holes;
+}
+
 /* ── The words ───────────────────────────────────────────────────────────── */
 
 /** On a screen that would draw the card. */
@@ -168,6 +182,16 @@ export const NINES_NO_CARD_NOTE =
  * (`e2e/player-words.spec.ts`), so it is said in two.
  */
 export const NINES_NO_CARD_NOTE_PLAYER = "Entered as a final result. No card to read the nines from.";
+
+/**
+ * On the player's money card while a round waits on the nines of a final
+ * result (`RoundMoneyRow.ninesWaiting`): its money is not final, because a nine
+ * given later moves the Nassau. Short sentences: it is the player's screen.
+ */
+export function ninesWaitingMoneyLine(roundLabels: readonly string[]): string {
+  const its = roundLabels.length === 1 ? "Its" : "Their";
+  return `Waiting on the Nassau nines: ${roundLabels.join(", ")}. ${its} money is added here once they are in.`;
+}
 
 /** The one job a waiting nine names, wherever it is said. */
 export const ADD_THE_NINES = "Add the nines";

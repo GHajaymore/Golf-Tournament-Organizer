@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { marginToHoles } from "@/lib/domain/match";
 import { onBoard } from "@/lib/domain/board-hold";
-import { finishedPairingPoints, meetingPoints, pairingFinished, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { finishedPairingPoints, forfeitPoints, forfeitThatCounts, meetingPoints, pairingFinished, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { teamMatchPairingFromRow, teamMatchStandings } from "@/lib/domain/team-match-standings";
 import { NO_NINES, ninesToKeep, resultOnlyColumn, type NineResult, type ResultOnly } from "@/lib/domain/result-only";
 
@@ -154,5 +154,28 @@ describe("a phoned-in halve in a Nassau", () => {
     const { t1, t2 } = table(row, "nassau", true);
     expect([t1.points, t2.points]).toEqual([1.5, 1.5]);
     expect(meeting(row, "nassau", true)).toEqual([1.5, 1.5]);
+  });
+});
+
+describe("a forfeit stored on a phoned-in Nassau (Golf Pro ruling, 9 Dec 2026: the nines WAIT, never dropped)", () => {
+  it("is ignored: the result was decided and its nines were played, so nothing is conceded and nothing goes to the other side", () => {
+    // Worked by hand: Rule 3.2b(1) allows a concession only before the match is decided. zz-Ann's pair won 2 UP, so a
+    // forfeit by zz-Ann's pair later concedes nothing. Counting it would hand zz-Bea's pair the two waiting nines and
+    // the overall (0-3), on golf nobody reported. The pairing still waits for its nines: 0-0, not finished.
+    const p = readBack(storedRow("A", "2 UP"), true);
+    expect(forfeitThatCounts(p.holes, "nassau", "A", p.resultOnly)).toBeNull();
+    expect(forfeitThatCounts(p.holes, "nassau", "B", p.resultOnly)).toBeNull();
+    expect(pairingFinished(p.holes, "nassau", "A", true, p.resultOnly)).toBe(false);
+    expect(finishedPairingPoints(p.holes, "nassau", "A", true, 2, p.resultOnly)).toEqual([0, 0]);
+    expect(forfeitPoints(p.holes, "nassau", "A", 2, p.resultOnly)).toEqual([1, 0]);
+  });
+
+  it("the control: the same forfeit on a TAPPED card with the back nine still live counts, and concedes what is undecided", () => {
+    // 6&5 at the 13th on a tapped card (no mark): front A 3 up, back A 3 up with five to play (live), overall A. B forfeits:
+    // the back nine, still undecided, is conceded to A: 3-0.
+    const card: (string | null)[] = [..."AAAHHHHHHAAAH".split(""), null, null, null, null, null];
+    const holes = card as Parameters<typeof forfeitThatCounts>[0];
+    expect(forfeitThatCounts(holes, "nassau", "B", null)).toBe("B");
+    expect(finishedPairingPoints(holes, "nassau", "B", false, 2, null)).toEqual([3, 0]);
   });
 });

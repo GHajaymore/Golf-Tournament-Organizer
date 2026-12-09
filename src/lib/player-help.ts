@@ -412,6 +412,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Open Money, when your tournament uses it.",
       "It shows your share of costs and any winnings.",
       "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one.",
+      "Waiting on the Nassau nines? A match came in as a final result. Its money is added once the nines are in.",
       "TourneyHQ records money. It never moves it.",
     ],
   },

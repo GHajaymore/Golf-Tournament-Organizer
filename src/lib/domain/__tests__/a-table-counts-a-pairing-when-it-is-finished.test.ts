@@ -46,39 +46,39 @@ const playedOn = closed65 + "BBBBB";
 describe("pairingFinished: the one test a table asks", () => {
   it("a forfeit finishes a pairing under every system, even on a card nobody has touched", () => {
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      expect(pairingFinished(card(""), system, "A", false), system).toBe(true);
-      expect(pairingFinished(card(""), system, "B", false), system).toBe(true);
-      expect(pairingFinished([], system, "B", false), `${system}, a stored "[]"`).toBe(true);
+      expect(pairingFinished(card(""), system, "A", false, null), system).toBe(true);
+      expect(pairingFinished(card(""), system, "B", false, null), system).toBe(true);
+      expect(pairingFinished([], system, "B", false, null), `${system}, a stored "[]"`).toBe(true);
     }
   });
 
   it("CONTROL: with no forfeit, an untouched card is not finished under any system", () => {
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      expect(pairingFinished(card(""), system, null, false), system).toBe(false);
-      expect(pairingFinished([], system, null, false), system).toBe(false);
+      expect(pairingFinished(card(""), system, null, false, null), system).toBe(false);
+      expect(pairingFinished([], system, null, false, null), system).toBe(false);
     }
   });
 
   it("a match on the 7th is not finished under any system, though its Nassau front nine is decided", () => {
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      expect(pairingFinished(card(hole7), system, null, false), system).toBe(false);
+      expect(pairingFinished(card(hole7), system, null, false, null), system).toBe(false);
     }
   });
 
   it("6&5: finished for match, holes and holes-and-match; under Nassau the back nine is still live", () => {
-    expect(pairingFinished(card(closed65), "match", null, false)).toBe(true);
-    expect(pairingFinished(card(closed65), "holes", null, false)).toBe(true);
-    expect(pairingFinished(card(closed65), "holes-and-match", null, false)).toBe(true);
-    expect(pairingFinished(card(closed65), "nassau", null, false)).toBe(false);
+    expect(pairingFinished(card(closed65), "match", null, false, null)).toBe(true);
+    expect(pairingFinished(card(closed65), "holes", null, false, null)).toBe(true);
+    expect(pairingFinished(card(closed65), "holes-and-match", null, false, null)).toBe(true);
+    expect(pairingFinished(card(closed65), "nassau", null, false, null)).toBe(false);
   });
 
   it("6&5 played on until the back nine is decided: finished under Nassau too", () => {
-    expect(pairingFinished(card(playedOn), "nassau", null, false)).toBe(true);
+    expect(pairingFinished(card(playedOn), "nassau", null, false, null)).toBe(true);
   });
 
   it("a whole card halved is finished (all holes played)", () => {
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      expect(pairingFinished(card(H(18)), system, null, false), system).toBe(true);
+      expect(pairingFinished(card(H(18)), system, null, false, null), system).toBe(true);
     }
   });
 });
@@ -86,28 +86,28 @@ describe("pairingFinished: the one test a table asks", () => {
 describe("forfeitPoints: what a forfeited pairing is worth", () => {
   it("a walkover before a ball is hit: match 1-0, holes 18-0, holes-and-match 18 + 2 - 0, nassau 3-0", () => {
     // B forfeits: every one of the eighteen holes is conceded to A (Rule 3.2b), and each Nassau match goes to A.
-    expect(forfeitPoints(card(""), "match", "B")).toEqual([1, 0]);
-    expect(forfeitPoints(card(""), "holes", "B")).toEqual([18, 0]);
-    expect(forfeitPoints(card(""), "holes-and-match", "B")).toEqual([20, 0]);
-    expect(forfeitPoints(card(""), "nassau", "B")).toEqual([3, 0]);
+    expect(forfeitPoints(card(""), "match", "B", 2, null)).toEqual([1, 0]);
+    expect(forfeitPoints(card(""), "holes", "B", 2, null)).toEqual([18, 0]);
+    expect(forfeitPoints(card(""), "holes-and-match", "B", 2, null)).toEqual([20, 0]);
+    expect(forfeitPoints(card(""), "nassau", "B", 2, null)).toEqual([3, 0]);
   });
 
   it("the other side forfeiting is the mirror", () => {
-    expect(forfeitPoints(card(""), "match", "A")).toEqual([0, 1]);
-    expect(forfeitPoints(card(""), "holes", "A")).toEqual([0, 18]);
-    expect(forfeitPoints(card(""), "holes-and-match", "A")).toEqual([0, 20]);
-    expect(forfeitPoints(card(""), "nassau", "A")).toEqual([0, 3]);
+    expect(forfeitPoints(card(""), "match", "A", 2, null)).toEqual([0, 1]);
+    expect(forfeitPoints(card(""), "holes", "A", 2, null)).toEqual([0, 18]);
+    expect(forfeitPoints(card(""), "holes-and-match", "A", 2, null)).toEqual([0, 20]);
+    expect(forfeitPoints(card(""), "nassau", "A", 2, null)).toEqual([0, 3]);
   });
 
   it("a nine-hole walkover is 9-0 on holes and one Nassau point", () => {
-    expect(forfeitPoints(card("", 9), "holes", "B")).toEqual([9, 0]);
-    expect(forfeitPoints(card("", 9), "holes-and-match", "B")).toEqual([11, 0]);
-    expect(forfeitPoints(card("", 9), "nassau", "B")).toEqual([1, 0]);
+    expect(forfeitPoints(card("", 9), "holes", "B", 2, null)).toEqual([9, 0]);
+    expect(forfeitPoints(card("", 9), "holes-and-match", "B", 2, null)).toEqual([11, 0]);
+    expect(forfeitPoints(card("", 9), "nassau", "B", 2, null)).toEqual([1, 0]);
   });
 
   it("a stored empty card is an untouched eighteen", () => {
-    expect(forfeitPoints([], "holes", "B")).toEqual([18, 0]);
-    expect(forfeitPoints([], "nassau", "B")).toEqual([3, 0]);
+    expect(forfeitPoints([], "holes", "B", 2, null)).toEqual([18, 0]);
+    expect(forfeitPoints([], "nassau", "B", 2, null)).toEqual([3, 0]);
   });
 
   it("the side that forfeits keeps its card and no more; the winner is never below it", () => {
@@ -115,30 +115,30 @@ describe("forfeitPoints: what a forfeited pairing is worth", () => {
     // B: 3 won + 1 = 4. Bonus 2 to A under holes-and-match. Nassau: the front nine (B 3 up, 4 left) is not decided
     // and nothing else is, so all three go to A.
     const led = card("BBBHH");
-    expect(forfeitPoints(led, "match", "B")).toEqual([1, 0]);
-    expect(forfeitPoints(led, "holes", "B")).toEqual([14, 4]);
-    expect(forfeitPoints(led, "holes-and-match", "B")).toEqual([16, 4]);
-    expect(forfeitPoints(led, "nassau", "B")).toEqual([3, 0]);
+    expect(forfeitPoints(led, "match", "B", 2, null)).toEqual([1, 0]);
+    expect(forfeitPoints(led, "holes", "B", 2, null)).toEqual([14, 4]);
+    expect(forfeitPoints(led, "holes-and-match", "B", 2, null)).toEqual([16, 4]);
+    expect(forfeitPoints(led, "nassau", "B", 2, null)).toEqual([3, 0]);
   });
 
   it("nassau: a match already decided on the card stands, even for the side that forfeits", () => {
     // Front nine A A A A A H H H H: A 5 up with 4 left at the 5th, decided for A. Then B B on the 10th and 11th and A
     // forfeits. Front stands: A 1. Back (B 2 up, 7 left) is not decided: to B. Overall (A 3 up, 7 left) is not
     // decided: to B. A 1, B 2.
-    expect(forfeitPoints(card("AAAAA" + H(4) + "BB"), "nassau", "A")).toEqual([1, 2]);
+    expect(forfeitPoints(card("AAAAA" + H(4) + "BB"), "nassau", "A", 2, null)).toEqual([1, 2]);
   });
 
   it("nassau: a nine already halved stays halved", () => {
     // The front nine all halved (decided: all nine played, level): ½ each. B forfeits on the 10th tee: the back and
     // the overall go to A. A 2.5, B 0.5.
-    expect(forfeitPoints(card(H(9)), "nassau", "B")).toEqual([2.5, 0.5]);
+    expect(forfeitPoints(card(H(9)), "nassau", "B", 2, null)).toEqual([2.5, 0.5]);
   });
 
   it("holes played on after a closeout stay nobody's", () => {
     // 6&5 played on (B wins the last five), then B forfeits. The match was decided at the 13th (Rule 3.2a(3)), so
     // nothing is left to concede and the forfeit is ignored (Golf Pro, 8 Dec 2026): the counted card is the thirteen
     // holes to the closeout, A 6 + 7/2 = 9.5, B 0 + 7/2 = 3.5. The five holes played on are nobody's.
-    expect(forfeitPoints(card(playedOn), "holes", "B")).toEqual([9.5, 3.5]);
+    expect(forfeitPoints(card(playedOn), "holes", "B", 2, null)).toEqual([9.5, 3.5]);
   });
 });
 
@@ -147,35 +147,35 @@ describe("a forfeit stored on a pairing already decided is ignored (Golf Pro, 8 
   // Rule 3.2b(1): a match may be conceded only before it is decided; it was decided at the 13th. The card stands.
   it("forfeitThatCounts is null on a decided card, whichever side it names, under every system", () => {
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      expect(forfeitThatCounts(card(playedOn), system, "A"), system).toBeNull();
-      expect(forfeitThatCounts(card(playedOn), system, "B"), system).toBeNull();
+      expect(forfeitThatCounts(card(playedOn), system, "A", null), system).toBeNull();
+      expect(forfeitThatCounts(card(playedOn), system, "B", null), system).toBeNull();
       // CONTROL: on a card still being played it counts.
-      expect(forfeitThatCounts(card(hole7), system, "A"), system).toBe("A");
-      expect(forfeitThatCounts([], system, "B"), `${system}, a walkover`).toBe("B");
+      expect(forfeitThatCounts(card(hole7), system, "A", null), system).toBe("A");
+      expect(forfeitThatCounts([], system, "B", null), `${system}, a walkover`).toBe("B");
     }
   });
 
   it("the points are the card's, worked by hand", () => {
     // holes: 13 counted holes, A 6 + 7/2 = 9.5, B 0 + 7/2 = 3.5 (#1630 gave 9.5 - 8.5: the five played on to B).
-    expect(finishedPairingPoints(card(playedOn), "holes", "A", false)).toEqual([9.5, 3.5]);
+    expect(finishedPairingPoints(card(playedOn), "holes", "A", false, 2, null)).toEqual([9.5, 3.5]);
     // match: A won 6&5: 1 - 0 (#1630 gave 0 - 1, the forfeit flipping it).
-    expect(finishedPairingPoints(card(playedOn), "match", "A", false)).toEqual([1, 0]);
+    expect(finishedPairingPoints(card(playedOn), "match", "A", false, 2, null)).toEqual([1, 0]);
     // holes-and-match, bonus 2: 9.5 + 2 = 11.5, 3.5 (#1630 gave 9.5 - 10.5).
-    expect(finishedPairingPoints(card(playedOn), "holes-and-match", "A", false)).toEqual([11.5, 3.5]);
+    expect(finishedPairingPoints(card(playedOn), "holes-and-match", "A", false, 2, null)).toEqual([11.5, 3.5]);
     // nassau: front A (5 up, 4 left at the 5th), back B (3 up, 2 left at the 16th), overall A 6&5: 2 - 1, unchanged.
-    expect(finishedPairingPoints(card(playedOn), "nassau", "A", false)).toEqual([2, 1]);
+    expect(finishedPairingPoints(card(playedOn), "nassau", "A", false, 2, null)).toEqual([2, 1]);
     // forfeitPoints asked directly says the same.
-    expect(forfeitPoints(card(playedOn), "holes", "A")).toEqual([9.5, 3.5]);
+    expect(forfeitPoints(card(playedOn), "holes", "A", 2, null)).toEqual([9.5, 3.5]);
   });
 
   it("a Nassau with its back nine live can still be forfeited, and the forfeit concedes only that nine", () => {
     // closed65: front A, overall A 6&5, back nine four halved with five to play. A forfeits: front and overall stand
     // for A, the back nine goes to B. A 2, B 1. B forfeits instead: all three A's, 3 - 0.
-    expect(forfeitThatCounts(card(closed65), "nassau", "A")).toBe("A");
-    expect(finishedPairingPoints(card(closed65), "nassau", "A", false)).toEqual([2, 1]);
-    expect(finishedPairingPoints(card(closed65), "nassau", "B", false)).toEqual([3, 0]);
+    expect(forfeitThatCounts(card(closed65), "nassau", "A", null)).toBe("A");
+    expect(finishedPairingPoints(card(closed65), "nassau", "A", false, 2, null)).toEqual([2, 1]);
+    expect(finishedPairingPoints(card(closed65), "nassau", "B", false, 2, null)).toEqual([3, 0]);
     // CONTROL: under match play the same card is decided (6&5), so a forfeit there is ignored.
-    expect(finishedPairingPoints(card(closed65), "match", "A", false)).toEqual([1, 0]);
+    expect(finishedPairingPoints(card(closed65), "match", "A", false, 2, null)).toEqual([1, 0]);
   });
 });
 
@@ -186,37 +186,37 @@ describe("a Nassau walk-in is finished when the round is closed, its undecided n
 
   it("(a) 6&5 at the 13th, back nine level with five left, round closed: A 2.5, B 0.5", () => {
     // Front A 1, overall A 1, back nine undecided and halved: ½ each.
-    expect(pairingFinished(card(closed65), "nassau", null, true)).toBe(true);
-    expect(finishedPairingPoints(card(closed65), "nassau", null, true)).toEqual([2.5, 0.5]);
+    expect(pairingFinished(card(closed65), "nassau", null, true, null)).toBe(true);
+    expect(finishedPairingPoints(card(closed65), "nassau", null, true, 2, null)).toEqual([2.5, 0.5]);
   });
 
   it("(b) the back nine is halved even when the side that closed out is LOSING it: A 2.5, B 0.5, never 3 - 0", () => {
-    expect(pairingFinished(card(walkB), "nassau", null, true)).toBe(true);
-    expect(finishedPairingPoints(card(walkB), "nassau", null, true)).toEqual([2.5, 0.5]);
+    expect(pairingFinished(card(walkB), "nassau", null, true, null)).toBe(true);
+    expect(finishedPairingPoints(card(walkB), "nassau", null, true, 2, null)).toEqual([2.5, 0.5]);
   });
 
   it("(c) the same as (a) with the round NOT closed: pending, 0 - 0", () => {
-    expect(pairingFinished(card(closed65), "nassau", null, false)).toBe(false);
-    expect(finishedPairingPoints(card(closed65), "nassau", null, false)).toEqual([0, 0]);
+    expect(pairingFinished(card(closed65), "nassau", null, false, null)).toBe(false);
+    expect(finishedPairingPoints(card(closed65), "nassau", null, false, 2, null)).toEqual([0, 0]);
   });
 
   it("(d) as (a), B walked off and its forfeit is recorded: A 3, B 0, closed or not", () => {
-    expect(finishedPairingPoints(card(closed65), "nassau", "B", true)).toEqual([3, 0]);
-    expect(finishedPairingPoints(card(closed65), "nassau", "B", false)).toEqual([3, 0]);
+    expect(finishedPairingPoints(card(closed65), "nassau", "B", true, 2, null)).toEqual([3, 0]);
+    expect(finishedPairingPoints(card(closed65), "nassau", "B", false, 2, null)).toEqual([3, 0]);
   });
 
   it("CONTROL: an overall match still live at the close is not a walk-in; and closing changes nothing else", () => {
     // hole7: A 3 up with 11 to play. Not finished under any system, closed or not.
     for (const system of LEAGUE_POINTS_SYSTEMS) {
-      expect(pairingFinished(card(hole7), system, null, true), system).toBe(false);
-      expect(finishedPairingPoints(card(hole7), system, null, true), system).toEqual([0, 0]);
+      expect(pairingFinished(card(hole7), system, null, true, null), system).toBe(false);
+      expect(finishedPairingPoints(card(hole7), system, null, true, 2, null), system).toEqual([0, 0]);
     }
     // A Nassau decided on the card scores the same, closed or not: playedOn 2 - 1.
-    expect(finishedPairingPoints(card(playedOn), "nassau", null, true)).toEqual([2, 1]);
+    expect(finishedPairingPoints(card(playedOn), "nassau", null, true, 2, null)).toEqual([2, 1]);
   });
 
   it("the interclub meeting: (a) with the round closed is 2.5 - 0.5; open, 0 - 0", () => {
-    const pr = (s: string): PairingResult => ({ parentA: "zz-club-x", parentB: "zz-club-y", holes: card(s), forfeitedBy: null });
+    const pr = (s: string): PairingResult => ({ parentA: "zz-club-x", parentB: "zz-club-y", holes: card(s), forfeitedBy: null, resultOnly: null });
     expect(meetingPoints([pr(closed65)], "nassau", true)).toEqual([
       { teamId: "zz-club-x", points: 2.5 },
       { teamId: "zz-club-y", points: 0.5 },
@@ -236,6 +236,7 @@ describe("meetingPoints: a meeting adds only its finished pairings", () => {
     parentB: Y,
     holes: card(s),
     forfeitedBy,
+    resultOnly: null,
   });
 
   // Three four-balls: one won 1 UP by X's pair, one on the 7th (X's pair 3 up), one Y's pair forfeited on the 8th tee

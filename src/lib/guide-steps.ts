@@ -561,7 +561,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         kind: "steps",
         items: [
           "Pick the match from **Matches** (filter by Not started, Live, Awaiting approval, Final or Disputed).",
-          "Enter a **Hole-by-hole result**, a **Full scorecard**, or the **Final result only** — winner and margin such as 3&2, then [[Apply result]]. A margin no match can finish on — 6&3 (that match was over at 5&4), or 3 UP — is refused beside the box, so the board never shows a different result from the one typed. A final result is a result, not a card: no hole is invented from it, so nothing that counts holes (holes won and lost, a countback, a point a hole) reads it. Where a Nassau side game or Nassau league points read the match, the box also asks **Nassau: who won each nine?** — leave the nines if you do not know them yet: the match saves now and the front and back nine wait, paying nothing, until somebody presses **Add the nines** beside the match on the leaderboard. Three results that cannot go together — one side winning both nines and losing the match — are refused.",
+          "Enter a **Hole-by-hole result**, a **Full scorecard**, or the **Final result only** — winner and margin such as 3&2, then [[Apply result]]. A margin no match can finish on — 6&3 (that match was over at 5&4), or 3 UP — is refused beside the box, so the board never shows a different result from the one typed. A final result is a result, not a card: no hole is invented from it, so nothing that counts holes (holes won and lost, a countback, a point a hole) reads it. Where a Nassau side game or Nassau league points read the match, the box also asks **Nassau: who won each nine?** — leave the nines if you do not know them yet: the match saves now and the front and back nine wait, paying nothing, until somebody presses **Add the nines** beside the match on the leaderboard. Three results that cannot go together — one side winning both nines and losing the match — are refused. Opened again on **Hole-by-hole result**, such a match shows a blank card and **Final result only. No hole-by-hole card.**; tap a hole only to enter the real card instead, which replaces the result.",
           "A finished match can be confirmed ([[Confirm result]]) or disputed ([[Dispute]]); an {organizer} can [[Reopen]] it. Record a concession or walkover with [[‹Player› concedes]].",
         ],
       },
@@ -714,7 +714,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "Results money appears only once the round is final — every card in, or the round closed — so nobody sees a figure that can still change.",
           "Live: each player's stake, and a Nassau front or back nine that's already decided.",
-          "A match entered as a final result pays its overall; a nine nobody has given waits and pays nothing — it never holds up the rest of the round's money.",
+          "A match entered as a final result pays its overall at once; a nine nobody has given waits and pays nothing, and the round's money is not final until it is in — closing the round does not end the wait, because the nine was played. Players' Money says **Waiting on the Nassau nines** with the round's name; press **Add the nines** beside the match on the leaderboard to finish it.",
           "With Split shared costs, **The ledger** shows **Where everybody stands** and **To collect and pay out**; press [[Mark settled]] as payments happen ([[Undo]] reverses it).",
         ],
       },

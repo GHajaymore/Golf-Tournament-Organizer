@@ -93,11 +93,13 @@ export interface PairingResult {
    */
   forfeitedBy?: PairingSide | null;
   /**
-   * A Final result rather than a card (`readResultOnly`); absent for a card.
-   * The interclub league builds its holes from the players' cards and never
-   * sets it; the team-match table reads it off `Match.resultOnly`.
+   * A Final result rather than a card (`readResultOnly`); null for a card.
+   * The interclub league builds its holes from the players' cards and passes
+   * null; the team-match table reads it off `Match.resultOnly`. REQUIRED, as
+   * `roundClosed` is, so a table written later cannot forget it and read the
+   * card `marginToHoles` invented (QS2).
    */
-  resultOnly?: ResultOnly | null;
+  resultOnly: ResultOnly | null;
 }
 
 /** One side of a pairing, as `HoleResult` names them. */
@@ -288,9 +290,13 @@ export function forfeitThatCounts(
   holes: HoleResult[],
   system: LeaguePointsSystem,
   forfeitedBy: PairingSide | null,
-  resultOnly: ResultOnly | null = null,
+  resultOnly: ResultOnly | null,
 ): PairingSide | null {
   if (forfeitedBy !== "A" && forfeitedBy !== "B") return null;
+  // A FINAL RESULT IS A DECIDED MATCH, and so were its nines: they were played,
+  // only not reported. A later forfeit concedes nothing (Rule 3.2b(1)) and never
+  // hands a waiting nine to the other side (Golf Pro ruling, 9 Dec 2026).
+  if (resultOnly) return null;
   if (decidedOnTheCard(holes, system, resultOnly)) return null;
   return forfeitedBy;
 }
@@ -330,15 +336,15 @@ export function forfeitThatCounts(
  * so closing the round does NOT halve it: the pairing waits for "Add the
  * nines", and puts nothing in the table until then.
  *
- * `forfeitedBy` and `roundClosed` are REQUIRED (null / false for none) so a
- * caller cannot forget that either finishes a pairing.
+ * `forfeitedBy`, `roundClosed` and `resultOnly` are REQUIRED (null / false for
+ * none) so a caller cannot forget that any of them decides a pairing.
  */
 export function pairingFinished(
   holes: HoleResult[],
   system: LeaguePointsSystem,
   forfeitedBy: PairingSide | null,
   roundClosed: boolean,
-  resultOnly: ResultOnly | null = null,
+  resultOnly: ResultOnly | null,
 ): boolean {
   if (forfeitThatCounts(holes, system, forfeitedBy, resultOnly)) return true;
   if (decidedOnTheCard(holes, system, resultOnly)) return true;
@@ -372,7 +378,7 @@ export function forfeitPoints(
   system: LeaguePointsSystem,
   forfeitedBy: PairingSide,
   matchBonus: number = DEFAULT_MATCH_BONUS,
-  resultOnly: ResultOnly | null = null,
+  resultOnly: ResultOnly | null,
 ): [number, number] {
   if (!forfeitThatCounts(holes, system, forfeitedBy, resultOnly)) {
     return pairingPoints(holes, system, matchBonus, resultOnly);
@@ -427,7 +433,7 @@ export function finishedPairingPoints(
   forfeitedBy: PairingSide | null,
   roundClosed: boolean,
   matchBonus: number = DEFAULT_MATCH_BONUS,
-  resultOnly: ResultOnly | null = null,
+  resultOnly: ResultOnly | null,
 ): [number, number] {
   if (!pairingFinished(holes, system, forfeitedBy, roundClosed, resultOnly)) return [0, 0];
   const forfeit = forfeitThatCounts(holes, system, forfeitedBy, resultOnly);
@@ -469,7 +475,7 @@ export function meetingPoints(
       p.forfeitedBy ?? null,
       roundClosed,
       matchBonus,
-      p.resultOnly ?? null,
+      p.resultOnly,
     );
     add(p.parentA, a);
     add(p.parentB, b);
