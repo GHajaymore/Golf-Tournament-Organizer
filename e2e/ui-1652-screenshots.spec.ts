@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect, type Page, type TestInfo } from "./coverage";
+import { overflowing } from "./overflow";
 import { seedUi1652, teardownUi1652, setGround, setUnread } from "./ui-1652-fixture.mjs";
 
 /**
@@ -17,9 +18,9 @@ import { seedUi1652, teardownUi1652, setGround, setUnread } from "./ui-1652-fixt
  * then asserts the ground that was painted (the shell's computed background and `color-scheme`), so a
  * picture labelled light that is dark fails.
  *
- * `/match/new` sits outside the club's shell and has no ground of its own: it paints the dark tokens
- * whatever the club or the device says, so it is saved dark only (and asserted to stay dark under a
- * light club). There is no "light" picture of it to take.
+ * `/match/new` sits outside the player shell but asks the same question (`themeForEvent`, the default when there
+ * is no event) and paints it on `#match-theme`; it is saved light and dark like the rest, and each picture asserts
+ * the ground that was painted, so a light club whose casual set-up is still dark fails.
  *
  * Every picture asserts the page does not scroll sideways. Chromium at the spec's own two sizes: phone project only.
  * Serial: one club, whose ground and unread count the tests change in turn.
@@ -85,16 +86,16 @@ async function expectGround(page: Page, selector: string, want: Ground) {
   const lum = luminance(painted!.bg);
   if (want === "light") {
     expect(lum, `labelled light but ${selector} paints ${painted!.bg}`).toBeGreaterThan(0.6);
-    if (selector === "#player-theme") expect(painted!.scheme).toBe("light");
+    if (selector !== "body") expect(painted!.scheme).toBe("light");
   } else {
     expect(lum, `labelled dark but ${selector} paints ${painted!.bg}`).toBeLessThan(0.1);
-    if (selector === "#player-theme") expect(painted!.scheme).toBe("dark");
+    if (selector !== "body") expect(painted!.scheme).toBe("dark");
   }
 }
 
+/** Nothing drawn past the right edge: the one shared measure (`e2e/overflow.ts`), not a copy of it. */
 async function expectNoSidewaysScroll(page: Page, what: string) {
-  const w = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
-  expect(w.scroll, `${what} scrolls sideways (${w.scroll} > ${w.inner})`).toBeLessThanOrEqual(w.inner);
+  expect(await overflowing(page), `${what} runs past the edge`).toEqual([]);
 }
 
 for (const size of SIZES) {
@@ -171,14 +172,14 @@ test.describe("a staff member who also plays, at 320", () => {
   }
 });
 
-/** The casual exit, scrolled into view. The page has one ground (dark) whatever the club's is. */
+/** The casual exit, scrolled into view. Its ground is the club's, as the player shell's is. */
 for (const size of SIZES) {
   test.describe(`the casual set-up page at ${size.name}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test("its exit to a tournament, scrolled into view", async ({ page, baseURL }, testInfo) => {
-      // A club on the LIGHT ground: this page must still be the dark one, or the picture's name would lie.
-      await setGround("light");
+    for (const ground of GROUNDS) {
+    test(`its exit to a tournament, scrolled into view, ${ground}`, async ({ page, baseURL }, testInfo) => {
+      await setGround(ground);
       await signIn(page, "member", baseURL);
       await page.goto("/match/new");
       const exit = page.getByRole("link", { name: "Create a tournament instead" });
@@ -188,9 +189,10 @@ for (const size of SIZES) {
       expect(box, "the exit has no box").not.toBeNull();
       expect(box!.height, "the exit is under 44px tall").toBeGreaterThanOrEqual(44);
       expect(box!.y + box!.height, "the exit is not in view").toBeLessThanOrEqual(size.height);
-      await expectGround(page, "body", "dark");
+      await expectGround(page, "#match-theme", ground);
       await expectNoSidewaysScroll(page, "the casual set-up page");
-      await shot(page, testInfo, `ui-1652-match-new-exit-${size.name}-dark`, true);
+      await shot(page, testInfo, `ui-1652-match-new-exit-${size.name}-${ground}`, true);
     });
+    }
   });
 }

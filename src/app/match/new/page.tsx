@@ -17,6 +17,8 @@ import { golfRegisterForOrganization, golfTermsForEvent } from "@/lib/services/o
 import { clubDayInWords } from "@/lib/domain/club-clock";
 import { casualRoundKinds, countryRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { GolfTermsProvider } from "@/components/GolfTermsProvider";
+import { themeForEvent } from "@/lib/services/organization";
+import { themeCss, playerColorScheme, DEFAULT_CLUB_THEME } from "@/lib/themes";
 
 export const metadata = { title: "Set up a round", robots: NOINDEX };
 
@@ -129,9 +131,21 @@ export default async function NewMatchPage() {
     handicap: m.handicap < 0 ? `+${Math.abs(m.handicap)}` : String(m.handicap),
   }));
 
+  /**
+   * THE GROUND THE PERSON CAME FROM. This screen is reached from the player's `/me`, whose layout
+   * paints the event's club theme (`themeForEvent`), or the default when there is no event; this
+   * asks the same question the same way, so a member on a light club does not step from a light
+   * My golf into a dark form and back. One read, no new press.
+   */
+  const theme = session.eventId ? await themeForEvent(session.eventId) : DEFAULT_CLUB_THEME;
+
   return (
+    <>
+    <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#match-theme") }} />
     <main
+      id="match-theme"
       style={{
+        colorScheme: playerColorScheme(theme),
         minHeight: "100vh",
         display: "flex",
         flexDirection: "column",
@@ -228,5 +242,6 @@ export default async function NewMatchPage() {
         </div>
       </div>
     </main>
+    </>
   );
 }
