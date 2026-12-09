@@ -61,6 +61,11 @@ export const CANNOT_RUN_IN_THE_SANDBOX = [
   // Added 2026-12-08. It writes a scratch file under `node_modules` (absent in a worktree sandbox, as above) to
   // test the source reader, a test helper, not a module under mutation: excluding it can kill no mutant falsely.
   "src/lib/__tests__/source-reader.test.ts",
+  // Added 2026-12-09 (measuring cut-ready.ts and match-tiebreak.ts for TRAIN-32). It searches the TEXT of
+  // `domain/cut-ready.ts` for where `cutLineKindOf` is asked (offsets), and the instrumented copy shifts every
+  // offset, so Stryker's dry run aborted whenever cut-ready.ts is mutated. It tests no behaviour of a module
+  // under mutation (the cut's readiness is run by `cut-ready.test.ts`), so excluding it can kill no mutant falsely.
+  "src/lib/__tests__/one-reading-of-a-cut.test.ts",
 ];
 
 /** A test file whose every call is held to a deadline (`src/lib/__tests__/ends-within.ts`). */
