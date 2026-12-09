@@ -23,6 +23,8 @@ import { keepCardOf } from "./keep-on-play";
  *
  * Cedar & Damson receive 13 off the round's Whites (S.I. 1-13) and 11 off the match's own Blues (S.I. 1-11).
  * Rounding each partner first off the Blues would give 12, so the figure 11 can only be the Rules' one.
+ * Priced off the bare indexes, with no tees reached at all, it is (7.6 + 12.4) / 2 = 10.0 v (18.5 + 23.3) / 2
+ * = 20.9 -> 21, also 11: so the Blues' 11 alone cannot tell the match's tees from none, and the Whites' 13 can.
  *
  *   on the round's Whites     hole 14 (S.I. 12) and hole 9 (S.I. 13): "Shots here" names BOTH Cedar and Damson
  *   no shot to the lower side Alder and Birch are named on no hole at all
@@ -94,6 +96,11 @@ test.beforeAll(async () => {
     },
   });
   ids.event = event.id;
+  // The course is one of the tournament's venues, linked before the round points at it, as `setStageCourse`,
+  // `createMatch` and `nameMatchVenue` all link it. Without the row no tee here is the tournament's
+  // (`playedOnBy`), every partner is priced off the bare index, 10 v 21, and the side receives 11, not 13:
+  // CI run 48204163642 showed exactly that, "No shots on this hole" on S.I. 12.
+  await prisma.eventCourse.create({ data: { eventId: event.id, courseId: course.id } });
   const stage = await prisma.stage.create({
     data: {
       eventId: event.id,
