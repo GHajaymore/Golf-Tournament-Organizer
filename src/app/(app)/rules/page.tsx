@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { loadEventState, scoringFrom } from "@/lib/services/tournament";
+import { bestBallSheetFacts } from "@/lib/services/round-handicap";
 import { RULES, RULE_SOURCE_LABEL, TIER_LABEL, tournamentTerms, ruleFor } from "@/lib/rules";
 import { netCountbackMethodFor } from "@/lib/domain/stroke-countback";
 import type { TiebreakerKey } from "@/lib/domain";
@@ -44,6 +45,8 @@ export default async function RulesPage() {
   // nothing at all.
   const tiebreakers: TiebreakerKey[] = state ? scoringFrom(state.event).tiebreakers : [];
 
+  // A Best Ball round's sides as drawn, so the allowance line names the figure for each size (S7).
+  const bestBall = state && stage ? await bestBallSheetFacts(state.event.id, stage) : null;
   const terms =
     state && stage
       ? tournamentTerms({
@@ -54,6 +57,7 @@ export default async function RulesPage() {
           handicapAllowance: stage.handicapAllowance,
           allowanceWeights: stage.allowanceWeights,
           countBest: stage.countBest,
+          bestBall,
           tiebreakers,
           cutAfter: cutAfterRound(state.playRounds, stage.id),
           carryForwardEnabled: stage.carryForwardEnabled,

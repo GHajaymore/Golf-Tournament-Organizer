@@ -2,9 +2,9 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { roundLabel } from "@/lib/domain/round-label";
 import { teeNamesForRound, teesForEvent, teeForPlay, roundCourseHandicaps, flightTeeByPlayer } from "@/lib/services/handicaps";
-import { roundHandicapRows, type RoundHandicapRows } from "@/lib/services/round-handicap";
+import { bestBallSheetFacts, roundHandicapRows, type RoundHandicapRows } from "@/lib/services/round-handicap";
 import { roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
-import { parStrokesApply, playingHandicapPartsInRound } from "@/lib/round-allowance";
+import { parStrokesApply, playingHandicapPartsInRound, teamAllowanceShort } from "@/lib/round-allowance";
 import { effectiveAllowance, effectiveCountBest, teamsForStage, type TeamView } from "@/lib/services/teams";
 import { findFormat, needsTeams, sharesOneCard } from "@/lib/formats";
 import { isHeadToHead } from "@/lib/stage-types";
@@ -923,6 +923,8 @@ async function pricedRound(state: EventState, stage: Stage) {
       ? {
           format: stage.format,
           allowance,
+          // The figure each side plays at, by size of side (S7, PE M2): never one round figure a side is not playing at.
+          allowanceSaid: teamAllowanceShort(stage, await bestBallSheetFacts(eventId, stage)),
           teams: needsTeams(stage.format),
           sharedBall: needsTeams(stage.format) && sharesOneCard(stage.format),
           countBest: effectiveCountBest(stage.format, stage.countBest),
@@ -994,7 +996,7 @@ async function pricedRound(state: EventState, stage: Stage) {
     if (!confirmed) return new Array(cardStrokeIndex.length).fill(0);
     const low = lowForPlayer.get(id);
     return low === undefined
-      ? allocatedStrokes(frozenExactOf(id), allowance, cardStrokeIndex, parStrokesOf(id))
+      ? allocatedStrokes(frozenExactOf(id), partsOf(id).allowance, cardStrokeIndex, parStrokesOf(id))
       : matchStrokesPerHole(playsOff(id), low, cardStrokeIndex);
   };
   const kitPlayers = new Map<string, KitPlayer>();

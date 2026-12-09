@@ -2882,6 +2882,27 @@ model RoundHandicap {
    */
   frozenPar Int?
 
+  /**
+   * The allowance this player's own ball was RECOMMENDED when the round froze,
+   * in per cent (2026-12-06, S7). For Best Ball it is the figure for the
+   * player's side as drawn — its size and how many of its scores count
+   * (`bestBallAllowance`, Appendix C); for every other format, the format's
+   * recommendation for that kind of round. A committee's own figure
+   * (`Stage.handicapAllowance`) is not this, and still wins over it.
+   * Written with `frozen`, in the same statement.
+   *
+   * Null on a round frozen before this column existed. Such a Best Ball round
+   * was played at 85% (90% in a match) whatever its sides, and keeps it —
+   * the whole round, every side (`roundFrozenBeforeSideAllowance`): a round
+   * already played is not re-priced by a change of recommendation. On a
+   * frozen row the figure here IS what the ball plays at (after a committee's
+   * flat figure): the side keeps the shape it started in, so a removal,
+   * withdrawal or move re-prices nobody, and a player who joins a side is
+   * written the receiving side's figure (`joinerTakesSideFigure`; Golf Pro
+   * ruling golfpro-f1515-1).
+   */
+  frozenAllowance Int?
+
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@unique([stageId, playerId])

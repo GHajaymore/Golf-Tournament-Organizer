@@ -144,7 +144,7 @@ describe("J21: the rules sheet always states a team round's allowance", () => {
 
   it("the words are written once: the sheet reads teamAllowanceWords", () => {
     expect(readSource("src/lib/rules.ts")).toMatch(/teamAllowanceWords\(/);
-    expect(teamAllowanceWords({ format: "Foursomes", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [] })).toMatch(/^50%/);
+    expect(teamAllowanceWords({ format: "Foursomes", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [] }, null)).toMatch(/^50%/);
   });
 });
 

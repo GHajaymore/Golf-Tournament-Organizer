@@ -94,6 +94,31 @@ stage.type)`); the round's type is a required argument, so a caller cannot ask t
 and `round-allowance.test.ts` refuses a file that reads `findFormat(x).allowance` for a round.
 Best Ball's figure for a side of four is still not the table's — see the register.
 
+**Superseded 2026-12-06 (S7): Best Ball is priced per SIDE.** Appendix C prices a shape — how many balls a side has
+and how many count — so `bestBallAllowance(sideSize, countBest, headToHead)` is the one rule, every argument
+required: sides of four 75/85/100/100 by count, a pair 85 (90 in a match, 100 when both count), three of
+three 100; a side of three counting one or two and any side bigger than a pair in a match keep 85 (90) as a
+club convention (closed by the Golf Product Lead, 9 Dec 2026: no figure invented between the table's rows). The size is the side AS DRAWN (a withdrawn partner does not change it).
+`roundHandicapRows` puts each player's side figure on their row (`sideAllowance`), so every reader that
+prices a ball through `playingHandicapPartsInRound` gets it; a committee's own figure still wins for every
+side. A round frozen before `RoundHandicap.frozenAllowance` existed (a frozen row with none —
+`roundFrozenBeforeSideAllowance`, no date) keeps 85 (90) for every side, and a player frozen into it later
+is frozen the old way too. **A side keeps the figure it froze at** (F-1515-1, Golf Pro ruling 6 Dec): the
+order is the committee's flat figure, then a frozen row's `frozenAllowance`, then the old pin, then the live
+shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a removal re-prices nobody; a
+player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
+`addTeamMember`). Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
+"Re-work this side's allowance", by 10 Dec).
+**One figure on every screen** (PE review, 9 Dec): `sideAllowance` is a REQUIRED field of the row, so a
+reader cannot forget it; `loadEventState` builds its rows with `eventRoundHandicapRows` (one teams read per
+event), so the cards, the money and the board price a side the same way
+(`best-ball-one-figure-on-every-screen.test.ts`). The printed card and the event report say the figure with
+`teamAllowanceShort` ("75% for sides of 4, 85% for sides of 3"); the team screen says "set for each side" and
+its Change box starts empty rather than offering one figure for every side. A sweep in
+`round-allowance.test.ts` refuses a second copy of the table. Migration A060 pins the figure every played,
+unfrozen Best Ball round had before the change (85, 90 in a match) as the committee's figure, so no played
+card's number moves (`a-played-best-ball-round-keeps-its-figure.audit.test.ts`).
+
 **And the table is read against the SOURCE each time, not against the test that says it was.**
 `handicap-allowances.test.ts` held the scrambles to being "a club convention, not a published
 standard", with a paragraph explaining why that was the honest thing to say. Appendix C has carried

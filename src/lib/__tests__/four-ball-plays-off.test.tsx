@@ -116,7 +116,7 @@ const printed = (sharedBall: boolean) => {
       groups={[{ name: "Group 1", startHole: 1, time: "", players: [player("zz-Ann", "Side A", 7), player("zz-Bob", "Side A", 9), player("zz-Cat", "Side B", 5), player("zz-Dot", "Side B", 6)] }]}
       clubName="zz club" courseName="zz course" dates="" roundLabel="R1"
       pars={PARS} strokeIndex={SI} holes={18}
-      teamRound={{ format: sharedBall ? "Foursomes" : "Four-Ball", allowance: 85, teams: true, sharedBall, countBest: 1, matchPlay: false }}
+      teamRound={{ format: sharedBall ? "Foursomes" : "Four-Ball", allowance: 85, allowanceSaid: "85%", teams: true, sharedBall, countBest: 1, matchPlay: false }}
       sides={["Side A", "Side B"].map((name) => ({ name, playingHandicap: SIDE, shots: Array(18).fill(0) }))}
     />,
   );

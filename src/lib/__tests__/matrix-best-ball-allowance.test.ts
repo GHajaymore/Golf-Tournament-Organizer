@@ -1,0 +1,399 @@
+import { describe, it, expect } from "vitest";
+import { courseHandicapExact } from "@/lib/domain/handicap";
+import { roundFrozenBeforeSideAllowance } from "@/lib/domain/round-handicap";
+import {
+  BEST_BALL_BEFORE_PER_SIDE,
+  BEST_BALL_MATCH_CONVENTION,
+  BEST_BALL_SIDE_OF_THREE_CONVENTION,
+  bestBallAllowance,
+  bestBallSideAllowances,
+  joinerFrozenAllowance,
+  playingHandicapInRound,
+  sideAllowancesFor,
+  teamAllowanceShort,
+  teamAllowanceWords,
+} from "@/lib/round-allowance";
+
+/**
+ * A CELL OF THE COMBINATION SWEEP: WHAT A BEST BALL SIDE PLAYS AT (S7, 2026-12-06).
+ *
+ * Rules of Handicapping (2024), Appendix C, the recommended allowances for the
+ * formats where every player plays their own ball and some of the side's
+ * scores count on each hole:
+ *
+ *     Four-ball (best 1 of 2)   stroke play 85%   match play 90%
+ *     Best 1 ball of 4          stroke play 75%
+ *     Best 2 balls of 4         stroke play 85%
+ *     Best 3 balls of 4         stroke play 100%
+ *     All 4 balls of 4          stroke play 100%
+ *     Total score of 2          match play 100%
+ *
+ * Stableford takes the stroke-play figures (Appendix C gives the two the same
+ * figure wherever it lists both). The app played Best Ball at 85% at stroke
+ * play and 90% in a match whatever the side and whatever counted: best 1 of 4
+ * ten points generous, best 3 of 4 fifteen short. The Golf Pro's ruling
+ * (golfpro-s7-f1504g1, 6 Dec 2026): work the figure PER SIDE, from the side's
+ * size AS DRAWN and the round's count. A side of three counting one or two,
+ * and every side bigger than a pair in a match, have no row in the table: they
+ * keep today's figure as a club convention (closed by the 9 Dec 2026 ruling).
+ *
+ * The expectations are worked BY HAND, by another route than the code's: the
+ * Course Handicap from 6.1 and the allowance from 6.2a, written out below with
+ * every decimal, and only then compared with what the app gives.
+ *
+ * Tee: Course Rating 71.3, Slope 128, par 72. Exact CH = Index x 128/113 + (71.3 - 72).
+ *
+ *     P1  12.4   1587.2/113 = 14.046018 - 0.7 = 13.346018
+ *     P2  18.7   2393.6/113 = 21.182301 - 0.7 = 20.482301
+ *     P3   5.2    665.6/113 =  5.890265 - 0.7 =  5.190265
+ *     P4  22.0   2816.0/113 = 24.920354 - 0.7 = 24.220354
+ *
+ * The allowance of the EXACT figure, rounded once (.5 up):
+ *
+ *      75%   10.009513 -> 10   15.361726 -> 15   3.892699 -> 4   18.165265 -> 18
+ *      85%   11.344115 -> 11   17.409956 -> 17   4.411726 -> 4   20.587301 -> 21
+ *      90%   12.011416 -> 12   18.434071 -> 18   4.671239 -> 5   21.798319 -> 22
+ *     100%   13.346018 -> 13   20.482301 -> 20   5.190265 -> 5   24.220354 -> 24
+ *
+ * A second route for two of them, the allowance folded into the slope:
+ *   P4 at 75%: 22 x 96/113 - 0.525 = 18.690265 - 0.525 = 18.165265 -> 18. Agrees.
+ *   P1 at 85%: 12.4 x 108.8/113 - 0.595 = 11.939115 - 0.595 = 11.344115 -> 11. Agrees.
+ */
+
+const TEE = { courseRating: 71.3, slopeRating: 128, par: 72 };
+const INDEX: Record<string, number> = { p1: 12.4, p2: 18.7, p3: 5.2, p4: 22.0 };
+const EXACT: Record<string, number> = Object.fromEntries(
+  Object.entries(INDEX).map(([who, index]) => [who, courseHandicapExact(index, TEE)]),
+);
+
+const STROKE = "Stroke Play Round";
+const MATCH = "Round Robin";
+
+/** Each player's own ball, priced the way every reader prices it. */
+function playsOff(
+  who: string,
+  round: { type: string; scoringBasis?: string; handicapAllowance?: number },
+  sideAllowance: number | undefined,
+): number {
+  // a1, b3, c2 ... are copies of P1, P3, P2 on other sides.
+  const exact = EXACT[`p${who.replace(/\D/g, "")}`];
+  return playingHandicapInRound(
+    { format: "Best Ball", type: round.type, scoringBasis: round.scoringBasis ?? "net", handicapAllowance: round.handicapAllowance ?? 0 },
+    { sideAllowance: sideAllowance ?? null },
+    { whole: Math.round(exact), exact, parStrokes: 0 },
+  );
+}
+
+/** The sides as drawn: ids, and who has left the field. */
+const side = (ids: string[], withdrawn: string[] = []) => ids.map((playerId) => ({ playerId, withdrawn: withdrawn.includes(playerId) }));
+const FOUR = ["p1", "p2", "p3", "p4"];
+
+function strokesFor(
+  sides: { playerId: string; withdrawn: boolean }[][],
+  round: { type: string; countBest: number; scoringBasis?: string; handicapAllowance?: number },
+  pinned = false,
+): Record<string, number> {
+  const figures = bestBallSideAllowances({ format: "Best Ball", type: round.type, countBest: round.countBest }, sides, pinned);
+  const out: Record<string, number> = {};
+  for (const s of sides) for (const m of s) out[m.playerId] = playsOff(m.playerId, round, figures.get(m.playerId));
+  return out;
+}
+
+describe("the tee and the four players are as worked by hand", () => {
+  it("CONTROL: the exact Course Handicaps", () => {
+    expect(EXACT.p1).toBeCloseTo(13.346018, 5);
+    expect(EXACT.p2).toBeCloseTo(20.482301, 5);
+    expect(EXACT.p3).toBeCloseTo(5.190265, 5);
+    expect(EXACT.p4).toBeCloseTo(24.220354, 5);
+  });
+});
+
+describe("Appendix C, row by row", () => {
+  it("sides of four at stroke play: best 1 is 75, best 2 is 85, best 3 and all four are 100", () => {
+    expect(bestBallAllowance(4, 1, false)).toEqual({ pct: 75, rules: true });
+    expect(bestBallAllowance(4, 2, false)).toEqual({ pct: 85, rules: true });
+    expect(bestBallAllowance(4, 3, false)).toEqual({ pct: 100, rules: true });
+    expect(bestBallAllowance(4, 4, false)).toEqual({ pct: 100, rules: true });
+  });
+
+  it("a pair: the better ball is a four-ball, 85 at stroke play and 90 in a match; both balls count, 100", () => {
+    expect(bestBallAllowance(2, 1, false)).toEqual({ pct: 85, rules: true });
+    expect(bestBallAllowance(2, 1, true)).toEqual({ pct: 90, rules: true });
+    expect(bestBallAllowance(2, 2, false)).toEqual({ pct: 100, rules: true });
+    expect(bestBallAllowance(2, 2, true)).toEqual({ pct: 100, rules: true });
+  });
+
+  it("a side of three counting all three: every ball counts, 100", () => {
+    expect(bestBallAllowance(3, 3, false)).toEqual({ pct: 100, rules: true });
+  });
+
+  it("a count above the side's size counts the whole side", () => {
+    expect(bestBallAllowance(2, 3, false)).toEqual({ pct: 100, rules: true });
+  });
+
+  it("no row in the table: a side of three counting one or two keeps today's 85, said as convention", () => {
+    expect(BEST_BALL_SIDE_OF_THREE_CONVENTION).toBe(85);
+    expect(bestBallAllowance(3, 1, false)).toEqual({ pct: 85, rules: false });
+    expect(bestBallAllowance(3, 2, false)).toEqual({ pct: 85, rules: false });
+  });
+
+  it("no row in the table: a side bigger than a pair in a match keeps today's 90, said as convention", () => {
+    expect(BEST_BALL_MATCH_CONVENTION).toBe(90);
+    for (const count of [1, 2, 3, 4]) expect(bestBallAllowance(4, count, true)).toEqual({ pct: 90, rules: false });
+    for (const count of [1, 2, 3]) expect(bestBallAllowance(3, count, true)).toEqual({ pct: 90, rules: false });
+  });
+
+  it("INVARIANT: at stroke play, a side of four never plays at less as more of its balls count", () => {
+    const figures = [1, 2, 3, 4].map((n) => bestBallAllowance(4, n, false).pct);
+    for (let i = 1; i < figures.length; i += 1) expect(figures[i]).toBeGreaterThanOrEqual(figures[i - 1]);
+    expect(figures[0]).toBeLessThan(figures[3]);
+  });
+});
+
+describe("the strokes each player receives, a side of four at stroke play", () => {
+  const four = [side(FOUR)];
+  it("best 1 of 4, 75%: 10, 15, 4, 18", () => {
+    expect(strokesFor(four, { type: STROKE, countBest: 1 })).toEqual({ p1: 10, p2: 15, p3: 4, p4: 18 });
+  });
+  it("best 2 of 4, 85%: 11, 17, 4, 21", () => {
+    expect(strokesFor(four, { type: STROKE, countBest: 2 })).toEqual({ p1: 11, p2: 17, p3: 4, p4: 21 });
+  });
+  it("best 3 of 4, 100%: 13, 20, 5, 24", () => {
+    expect(strokesFor(four, { type: STROKE, countBest: 3 })).toEqual({ p1: 13, p2: 20, p3: 5, p4: 24 });
+  });
+  it("all 4 of 4, 100%: 13, 20, 5, 24", () => {
+    expect(strokesFor(four, { type: STROKE, countBest: 4 })).toEqual({ p1: 13, p2: 20, p3: 5, p4: 24 });
+  });
+  it("a Stableford round takes the same figures", () => {
+    expect(strokesFor(four, { type: STROKE, countBest: 1, scoringBasis: "stableford" })).toEqual({ p1: 10, p2: 15, p3: 4, p4: 18 });
+    expect(strokesFor(four, { type: STROKE, countBest: 3, scoringBasis: "stableford" })).toEqual({ p1: 13, p2: 20, p3: 5, p4: 24 });
+  });
+});
+
+describe("a pair", () => {
+  const pair = [side(["p1", "p2"])];
+  it("the better ball at stroke play, 85%: 11, 17", () => {
+    expect(strokesFor(pair, { type: STROKE, countBest: 1 })).toEqual({ p1: 11, p2: 17 });
+  });
+  it("the better ball in a match, 90%: 12, 18", () => {
+    expect(strokesFor(pair, { type: MATCH, countBest: 1 })).toEqual({ p1: 12, p2: 18 });
+  });
+  it("both balls count, 100%, at stroke play and in a match: 13, 20", () => {
+    expect(strokesFor(pair, { type: STROKE, countBest: 2 })).toEqual({ p1: 13, p2: 20 });
+    expect(strokesFor(pair, { type: MATCH, countBest: 2 })).toEqual({ p1: 13, p2: 20 });
+  });
+});
+
+describe("one round, sides of four, four and three", () => {
+  // Sides B and C copy P1-P4 and P1-P3 with ids of their own.
+  const sides = [side(["a1", "a2", "a3", "a4"]), side(["b1", "b2", "b3", "b4"]), side(["c1", "c2", "c3"])];
+  const named = (r: Record<string, number>, ids: string[]) => ids.map((id) => r[id]);
+
+  it("best 1: the fours at 75% (10, 15, 4, 18), the three at 85%, convention (11, 17, 4)", () => {
+    const r = strokesFor(sides, { type: STROKE, countBest: 1 });
+    expect(named(r, ["a1", "a2", "a3", "a4"])).toEqual([10, 15, 4, 18]);
+    expect(named(r, ["b1", "b2", "b3", "b4"])).toEqual([10, 15, 4, 18]);
+    expect(named(r, ["c1", "c2", "c3"])).toEqual([11, 17, 4]);
+  });
+  it("best 2: the fours at 85% (11, 17, 4, 21), the three at 85%, convention (11, 17, 4)", () => {
+    const r = strokesFor(sides, { type: STROKE, countBest: 2 });
+    expect(named(r, ["a1", "a2", "a3", "a4"])).toEqual([11, 17, 4, 21]);
+    expect(named(r, ["c1", "c2", "c3"])).toEqual([11, 17, 4]);
+  });
+  it("best 3: the fours at 100% (13, 20, 5, 24), the three at 100%, every ball counting (13, 20, 5)", () => {
+    const r = strokesFor(sides, { type: STROKE, countBest: 3 });
+    expect(named(r, ["a1", "a2", "a3", "a4"])).toEqual([13, 20, 5, 24]);
+    expect(named(r, ["c1", "c2", "c3"])).toEqual([13, 20, 5]);
+  });
+
+  it("a committee's 85% wins, flat, for every side", () => {
+    const r = strokesFor(sides, { type: STROKE, countBest: 1, handicapAllowance: 85 });
+    expect(named(r, ["a1", "a2", "a3", "a4"])).toEqual([11, 17, 4, 21]);
+    expect(named(r, ["c1", "c2", "c3"])).toEqual([11, 17, 4]);
+  });
+});
+
+describe("a partner who makes no return does not change the side", () => {
+  it("drawn as four, P4 withdrawn, best 1: P1 to P3 stay at 75% (10, 15, 4), not a three's 85% (11, 17, 4)", () => {
+    const r = strokesFor([side(FOUR, ["p4"])], { type: STROKE, countBest: 1 });
+    expect([r.p1, r.p2, r.p3]).toEqual([10, 15, 4]);
+  });
+});
+
+describe("a round frozen before the figure was worked per side keeps the old one", () => {
+  it("the marker: a frozen row with no frozen allowance", () => {
+    expect(roundFrozenBeforeSideAllowance([{ frozen: 13, frozenAllowance: null }, { frozen: 20, frozenAllowance: null }])).toBe(true);
+    expect(roundFrozenBeforeSideAllowance([{ frozen: 13, frozenAllowance: 100 }])).toBe(false);
+    // Nothing frozen: the round has not started, and takes the new figures.
+    expect(roundFrozenBeforeSideAllowance([{ frozen: null, frozenAllowance: null }])).toBe(false);
+    expect(roundFrozenBeforeSideAllowance([])).toBe(false);
+  });
+
+  it("best 3 of 4 frozen before: still 85% (11, 17, 4, 21); the same round unfrozen is 100% (13, 20, 5, 24)", () => {
+    expect(BEST_BALL_BEFORE_PER_SIDE).toEqual({ stroke: 85, match: 90 });
+    expect(strokesFor([side(FOUR)], { type: STROKE, countBest: 3 }, true)).toEqual({ p1: 11, p2: 17, p3: 4, p4: 21 });
+    expect(strokesFor([side(FOUR)], { type: STROKE, countBest: 3 }, false)).toEqual({ p1: 13, p2: 20, p3: 5, p4: 24 });
+  });
+
+  it("in a match, 90%: a pair counting both balls frozen before plays 12, 18, not 13, 20", () => {
+    expect(strokesFor([side(["p1", "p2"])], { type: MATCH, countBest: 2 }, true)).toEqual({ p1: 12, p2: 18 });
+  });
+});
+
+describe("only Best Ball is worked per side", () => {
+  it("another format gets no per-side figure", () => {
+    const figures = bestBallSideAllowances({ format: "Four-Ball", type: STROKE, countBest: 1 }, [side(["p1", "p2"])], false);
+    expect(figures.size).toBe(0);
+  });
+});
+
+describe("the rules sheet names the figure for each size of side", () => {
+  const round = { format: "Best Ball", type: STROKE, handicapAllowance: 0, allowanceWeights: [] };
+  it("sides of four and three, best 1: 75%, the Rules', and 85%, club convention", () => {
+    const words = teamAllowanceWords(round, { sizes: [4, 3, 4], countBest: 1, pinned: false })!;
+    expect(words).toContain("Sides of 3: 85%, club convention");
+    expect(words).toContain("Sides of 4: 75%, the Rules'");
+    expect(words.indexOf("Sides of 3")).toBeLessThan(words.indexOf("Sides of 4"));
+  });
+  it("a round frozen before says the figure it plays at", () => {
+    const words = teamAllowanceWords(round, { sizes: [4], countBest: 3, pinned: true })!;
+    expect(words).toContain("85%");
+    expect(words).not.toContain("100%");
+  });
+  it("a committee's figure is said as the committee's, whatever the sides", () => {
+    expect(teamAllowanceWords({ ...round, handicapAllowance: 85 }, { sizes: [4, 3], countBest: 1, pinned: false })).toBe(
+      "85% of each player's handicap, set by the committee",
+    );
+  });
+});
+
+/**
+ * F-1515-1: A SIDE'S MEMBERSHIP CHANGED AFTER ITS FIRST CARD (Golf Pro ruling golfpro-f1515-1, 6 Dec 2026).
+ *
+ * The allowance is a term of the competition, fixed by the shape the side STARTED in and frozen at
+ * the round's first card. So on a frozen row the stored `frozenAllowance` is what the ball plays at
+ * (after a committee's flat figure, which wins), then the old 85/90 pin for a round frozen without
+ * one, and only a round with no card works the figure from the live shape. A move or a substitute
+ * joins at the RECEIVING side's frozen figure; a withdrawal changes nobody's.
+ *
+ * Fixture: stroke play, best 1. Side A is P1-P4 (a1-a4); side B is Q1-Q3 (q1-q3, indexes 12.4, 18.7,
+ * 5.2). A card is in, so every row is frozen: A at 75 (10, 15, 4, 18), B at 85 (11, 17, 4).
+ *
+ * [s3] marks a cell on the side-of-three club convention, 85 (closed by the 9 Dec 2026 ruling).
+ */
+describe("F-1515-1: a side changed after its first card keeps its frozen figure", () => {
+  const ROUND = { format: "Best Ball", type: STROKE, countBest: 1 };
+  type Row = { frozen: number | null; frozenAllowance: number | null };
+  /** Every player frozen at their side's figure when the first card came in. */
+  const frozenAt = (ids: string[], pct: number | null): [string, Row][] => ids.map((id) => [id, { frozen: 1, frozenAllowance: pct }]);
+  const A = ["a1", "a2", "a3", "a4"];
+  const B = ["q1", "q2", "q3"];
+  const priced = (sides: string[][], rows: Map<string, Row>, handicapAllowance = 0, withdrawn: string[] = []) => {
+    const figures = sideAllowancesFor(ROUND, sides.map((s) => side(s, withdrawn)), rows);
+    const out: Record<string, number> = {};
+    for (const s of sides) for (const id of s) out[id] = playsOff(id, { type: STROKE, handicapAllowance }, figures.get(id));
+    return out;
+  };
+  const at = (r: Record<string, number>, ids: string[]) => ids.map((id) => r[id]);
+
+  it("F6: the stored figure is read, not worked out: A's rows hold 90, so 12, 18, 5, 22 (the live shape would give 10, 15, 4, 18)", () => {
+    const rows = new Map([...frozenAt(A, 90), ...frozenAt(B, 85)]);
+    expect(at(priced([A, B], rows), A)).toEqual([12, 18, 5, 22]);
+  });
+
+  it("F1: P4 removed from A (a withdrawal recorded as a removal): A stays at 75, 10, 15, 4; B unchanged", () => {
+    const rows = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    const r = priced([["a1", "a2", "a3"], B], rows);
+    // Live, A would now be a side of three at 85 [s3]: 11, 17, 4 [80: 11, 16, 4].
+    expect(at(r, ["a1", "a2", "a3"])).toEqual([10, 15, 4]);
+    expect(at(r, B)).toEqual([11, 17, 4]); // [s3]
+  });
+
+  it("F1b: a withdrawn partner left on the side changes nobody either", () => {
+    const rows = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    expect(at(priced([A, B], rows, 0, ["a4"]), ["a1", "a2", "a3"])).toEqual([10, 15, 4]);
+  });
+
+  it("F2: P4 moved from A to B, no re-price: A 10, 15, 4 at 75; B Q 11, 17, 4 and P4 21, all at B's 85 [s3]", () => {
+    const before = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    // The move writes P4's figure as the receiving side's: B's frozen figure.
+    const joined = joinerFrozenAllowance(ROUND, B.map((id) => before.get(id)!), false, B.length + 1);
+    expect(joined).toBe(85); // [s3] [80]
+    const rows = new Map(before);
+    rows.set("a4", { frozen: 1, frozenAllowance: joined });
+    const r = priced([["a1", "a2", "a3"], [...B, "a4"]], rows);
+    expect(at(r, ["a1", "a2", "a3"])).toEqual([10, 15, 4]);
+    expect(at(r, [...B, "a4"])).toEqual([11, 17, 4, 21]); // [s3] [80: 11, 16, 4, 19]
+    // One side, one figure: every frozen member of B holds the same one.
+    expect(new Set([...B, "a4"].map((id) => rows.get(id)!.frozenAllowance)).size).toBe(1);
+  });
+
+  it("F4: P4 out of A, a substitute in (index 22.0): A 10, 15, 4 and the substitute 18, at A's 75, in either order", () => {
+    const rows = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    // Remove, then add: A's others are P1-P3. Add, then remove: A's others are P1-P4.
+    const removeFirst = joinerFrozenAllowance(ROUND, ["a1", "a2", "a3"].map((id) => rows.get(id)!), false, 4);
+    const addFirst = joinerFrozenAllowance(ROUND, A.map((id) => rows.get(id)!), false, 5);
+    expect([removeFirst, addFirst]).toEqual([75, 75]);
+    rows.set("s4", { frozen: 1, frozenAllowance: removeFirst });
+    expect(at(priced([["a1", "a2", "a3", "s4"], B], rows), ["a1", "a2", "a3", "s4"])).toEqual([10, 15, 4, 18]);
+  });
+
+  it("F5: the same substitution in a round frozen before the per-side figure: the pin, 85, so 11, 17, 4 and the substitute 21", () => {
+    const rows = new Map([...frozenAt(A, null), ...frozenAt(B, null)]);
+    const joined = joinerFrozenAllowance(ROUND, ["a1", "a2", "a3"].map((id) => rows.get(id)!), true, 4);
+    expect(joined).toBeNull();
+    rows.set("s4", { frozen: 1, frozenAllowance: joined });
+    expect(at(priced([["a1", "a2", "a3", "s4"], B], rows), ["a1", "a2", "a3", "s4"])).toEqual([11, 17, 4, 21]);
+  });
+
+  it("F7: a committee's flat 85 set after the freeze wins for every player on both sides", () => {
+    const rows = new Map([...frozenAt(A, 75), ...frozenAt(B, 85)]);
+    const r = priced([A, B], rows, 85);
+    expect(at(r, A)).toEqual([11, 17, 4, 21]);
+    expect(at(r, B)).toEqual([11, 17, 4]);
+  });
+
+  it("a round with no card yet still works the figure from the live shape: a three at 85 [s3], a four at 75", () => {
+    const r = priced([["a1", "a2", "a3"], [...B, "a4"]], new Map());
+    expect(at(r, ["a1", "a2", "a3"])).toEqual([11, 17, 4]); // [s3] [80: 11, 16, 4]
+    expect(at(r, [...B, "a4"])).toEqual([10, 15, 4, 18]);
+  });
+});
+
+describe("F-1515-5: a Stableford round's figure for a side of four is the stroke-play one carried over", () => {
+  it("says so, rather than 'the Rules' figure', which Appendix C gives only to a Stableford pair", () => {
+    const round = { format: "Best Ball", type: STROKE, handicapAllowance: 0, allowanceWeights: [], scoringBasis: "stableford" };
+    const words = teamAllowanceWords(round, { sizes: [4, 2], countBest: 1, pinned: false })!;
+    expect(words).toContain("Sides of 4: 75%, the stroke-play figure");
+    expect(words).toContain("Sides of 2: 85%, the Rules' figure");
+  });
+});
+
+/**
+ * HOW A SHEET SAYS THE ROUND'S FIGURE (PE review M2, 9 Dec 2026): the printed
+ * card and the event report used to print one Best Ball figure while the board
+ * priced each side by size and count. Worked from Appendix C by hand: a four
+ * counting 1 is 75, a three counting 1 is 85 (club convention), a side the
+ * committee set says that figure, a round frozen before per-side figures keeps
+ * the four-ball figure it began at.
+ */
+describe("teamAllowanceShort says what the board prices", () => {
+  const bb = { format: "Best Ball", type: "Stroke Play", handicapAllowance: 0 };
+  it("a four and a three, best 1: each size its figure, largest first", () => {
+    expect(teamAllowanceShort(bb, { sizes: [3, 4, 4], countBest: 1, pinned: false })).toBe("75% for sides of 4, 85% for sides of 3");
+  });
+  it("every side a four, best 1: one figure", () => {
+    expect(teamAllowanceShort(bb, { sizes: [4, 4], countBest: 1, pinned: false })).toBe("75%");
+  });
+  it("the committee's figure wins flat", () => {
+    expect(teamAllowanceShort({ ...bb, handicapAllowance: 80 }, { sizes: [4], countBest: 1, pinned: false })).toBe("80%");
+  });
+  it("a round frozen before per-side figures keeps 85% at stroke play, 90% in a match", () => {
+    expect(teamAllowanceShort(bb, { sizes: [4], countBest: 1, pinned: true })).toBe("85%");
+    expect(teamAllowanceShort({ ...bb, type: "Round Robin" }, { sizes: [4], countBest: 1, pinned: true })).toBe("90%");
+  });
+  it("no sides drawn yet: the format's recommendation for the round", () => {
+    expect(teamAllowanceShort(bb, null)).toBe("85%");
+    expect(teamAllowanceShort({ format: "Four-Ball", type: "Round Robin", handicapAllowance: 0 }, null)).toBe("90%");
+  });
+});
