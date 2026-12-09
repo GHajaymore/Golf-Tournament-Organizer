@@ -192,9 +192,9 @@ export function countbackRoundsOver(strokeRoundsSummed: number): CountbackRounds
  * nobody has played. Inferred, the round step counted a live player's unplayed holes as zeros: through 9 on 18 points
  * he was placed behind a finished 36 "on countback, last round 18 to 36" (QA's re-gate, 9 Dec). And the steps inside
  * the round still refused a finished pick-up, so a two-round tie settled 18 to 17 on the back nine was shared (the
- * Golf Pro's case 2). The board says which (`countbackOnBoard`), and so do the round's winner line and the league
- * night, from the same facts, so none of them can read one card two ways; a team side and the Modified Stableford
- * table read the cards open, said at the call.
+ * Golf Pro's case 2). The board says which (`countbackOnBoard`), and so do the round's winner line, the league
+ * night and the team board, from the same facts, so none of them can read one card two ways; the Modified
+ * Stableford table reads the cards open, said at the call.
  */
 export type CountbackOn = "strokes" | "points, cards open" | "points, cards returned";
 
@@ -254,8 +254,8 @@ export function countbackCompare(
    * Which way the numbers run, and what a blank on a points card means (`CountbackOn`). REQUIRED (9 Dec 2026, the
    * third reads of #1653): with the reading fixed at "cards open", a closed one-round Stableford tie with a back-nine
    * pick-up was decided on the board and "Tied" on the round's own line, #1647's defect back again. A caller that
-   * stands beside the board (a round's winner, a league night) asks `countbackOnBoard` with the board's facts; a team
-   * side and the Modified Stableford table say "points, cards open" in so many words.
+   * stands beside the board (a round's winner, a league night, the team board) asks `countbackOnBoard` with the
+   * board's facts; the Modified Stableford table says "points, cards open" in so many words.
    */
   on: CountbackOn,
 ): number {

@@ -857,10 +857,19 @@ describe("a round played by sides follows the same rulings against the team boar
  * Level on 36; cards returned (closed), so the 17th is 0 in the last nine too: Q 18 to 17, Q alone.
  * Asserted here: the two readers agree (the same sides 1st), and Q alone is the paper answer.
  */
-const SIDES_POINTS = { key: "sides-stableford-blank", eventId: "", stageId: "" };
+type SidesPointsFixture = { key: string; status: string; closed: boolean; eventId: string; stageId: string };
+const SIDES_POINTS: SidesPointsFixture = { key: "sides-stableford-blank", status: "completed", closed: true, eventId: "", stageId: "" };
+/** The same cards, the event live and the round closed: the stage's own closing is enough to return the cards. */
+const SIDES_POINTS_CLOSED_LIVE: SidesPointsFixture = { key: "sides-stableford-blank-closed-live", status: "live", closed: true, eventId: "", stageId: "" };
+/** The CONTROL: the same cards, the event live and the round still open, so the 17th may be a hole not yet played. */
+const SIDES_POINTS_OPEN: SidesPointsFixture = { key: "sides-stableford-blank-open", status: "live", closed: false, eventId: "", stageId: "" };
 
 async function buildSidesPoints() {
-  const event = await makeEvent(SIDES_POINTS.key, {});
+  for (const fx of [SIDES_POINTS, SIDES_POINTS_CLOSED_LIVE, SIDES_POINTS_OPEN]) await buildSidesPointsOne(fx);
+}
+
+async function buildSidesPointsOne(fx: SidesPointsFixture) {
+  const event = await makeEvent(fx.key, { status: fx.status });
   const stage = await prisma.stage.create({
     data: {
       eventId: event.id,
@@ -871,7 +880,7 @@ async function buildSidesPoints() {
       scoringBasis: "stableford",
       handicapAllowance: 100,
       holes: 18,
-      closedAt: new Date(),
+      closedAt: fx.closed ? new Date() : null,
     },
   });
   const sides: Array<{ side: string; members: string[]; strokes: Hole[] }> = [
@@ -885,7 +894,7 @@ async function buildSidesPoints() {
         data: {
           eventId: event.id,
           name: `${TAG} ${who} pts`,
-          email: `${TAG}.${SIDES_POINTS.key}.${who}@example.invalid`.toLowerCase(),
+          email: `${TAG}.${fx.key}.${who}@example.invalid`.toLowerCase(),
           seed: s * 2 + i + 1,
           status: "confirmed",
           handicap: 0,
@@ -897,8 +906,8 @@ async function buildSidesPoints() {
       data: { eventId: event.id, stageId: stage.id, teamId: team.id, strokes: JSON.stringify(strokes) },
     });
   }
-  SIDES_POINTS.eventId = event.id;
-  SIDES_POINTS.stageId = stage.id;
+  fx.eventId = event.id;
+  fx.stageId = stage.id;
 }
 
 describe("a closed team Stableford round with a back-nine blank: the team board and the round line agree", () => {
@@ -928,6 +937,22 @@ describe("a closed team Stableford round with a back-nine blank: the team board 
     expect(outcome.kind).toBe("team");
     if (outcome.kind !== "team") return;
     expect(outcome.winners.map((w) => w.name)).toEqual([`${TAG} pts side Q`]);
+  });
+
+  const boardFirst = async (fx: SidesPointsFixture) =>
+    (await teamStandings(fx.eventId, fx.stageId, "Scramble", PARS, SI, "stableford"))
+      .filter((r) => r.place === 1)
+      .map((r) => r.name)
+      .sort();
+
+  it("the team board places Q alone on the round's own closing, the event still live", async () => {
+    expect(await boardFirst(SIDES_POINTS_CLOSED_LIVE)).toEqual([`${TAG} pts side Q`]);
+  });
+
+  it("CONTROL, the round still open: the team board shares (the 17th may be unplayed) and the line waits for the side out", async () => {
+    expect(await boardFirst(SIDES_POINTS_OPEN)).toEqual([`${TAG} pts side P`, `${TAG} pts side Q`]);
+    const state = (await loadEventState(SIDES_POINTS_OPEN.eventId))!;
+    expect((await roundOutcomesFor(state))[0].outcome.kind).toBe("pending");
   });
 });
 
