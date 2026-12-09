@@ -113,7 +113,7 @@
 {"k":"guide:rounds:steps:ties is first under customize this round, and","t":"ties is first under customize this round, and its closed bar says so. each tie question the round raises is on","w":291},
 {"k":"guide:rounds:steps:a round with matches also asks how players","t":"a round with matches also asks how players keep their matches, under customize this round: tap who won each ho","w":125},
 {"k":"guide:rounds:steps:on the day appears once the tournament is","t":"on the day appears once the tournament is live or the round has a card: is this round over? and the scoring wi","w":30},
-{"k":"guide:rounds:steps:each format comes with the usual handicap allowance","t":"each format comes with the usual handicap allowance (stroke play 95%, foursomes 50%, a four-ball 85% at stroke","w":184},
+{"k":"guide:rounds:steps:each format comes with the usual handicap allowance","t":"each format comes with the usual handicap allowance (stroke play 95%, foursomes 50%, a four-ball 85% at stroke","w":370},
 {"k":"guide:rounds:steps:the allowance is taken of a player's course","t":"the allowance is taken of a player's course handicap before that is rounded, and the result rounded once, as t","w":74},
 {"k":"guide:rounds:steps:to change one player's handicap, press change a","t":"to change one player's handicap, press change a player's handicap there, then change beside their name, and sa","w":115},
 {"k":"guide:rounds:steps:a player with no handicap index, in a","t":"a player with no handicap index, in a round scored net, in stableford, in a match with strokes, or in a net si","w":290},
@@ -134,7 +134,7 @@
 {"k":"guide:rounds:warn:this round cannot be scored as set means","t":"this round cannot be scored as set means the format and round type don't fit — for example stroke play on a ro","w":65},
 {"k":"guide:rounds:h:set a cut","t":"set a cut","w":3},
 {"k":"guide:rounds:steps:on the round before the cut, tick cut","t":"on the round before the cut, tick cut the field for round n — under what this round decides on a stroke play r","w":33},
-{"k":"guide:rounds:steps:choose top n or top n%, and overall","t":"choose top n or top n%, and overall or per flight. the preview reads “x of the y entered play round n”. a cut ","w":40},
+{"k":"guide:rounds:steps:choose top n or top n%, and overall","t":"choose top n or top n%, and overall or per flight. the preview reads “x of the y entered play round n”. a cut ","w":158},
 {"k":"guide:rounds:steps:a bracket after a stroke play round takes","t":"a bracket after a stroke play round takes the top 16 overall to begin with, as a club qualifying on strokes do","w":56},
 {"k":"guide:rounds:steps:the bracket's card also says what shape its","t":"the bracket's card also says what shape its draw takes, under the draw: one bracket (lose and you are out), ma","w":77},
 {"k":"guide:rounds:steps:on a stroke play cut, choose how a","t":"on a stroke play cut, choose how a tie for the last place is settled: ties go through (the usual one, and the ","w":108},
@@ -1034,5 +1034,8 @@
 {"k":"faq:metered:answer:all three are built and not switched on ~02d6de7d12","t":"all three are built and not switched on for anybody yet. they cost us","w":31},
 {"k":"faq:several-clubs","t":"We run several clubs, or a corporate golf program.","w":9},
 {"k":"faq:several-clubs:answer:that is albatross, priced with each organization rather ~6d3051cd7d","t":"that is albatross, priced with each organization rather than published — our contact address","w":24},
-{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14}
+{"k":"faq:several-clubs:answer:tell us how you work — ledger@example.invalid — ~5977e60fdd","t":"tell us how you work — ledger@example.invalid — and we’ll scope it with you.","w":14},
+{"k":"help:strokes:in best ball your allowance depends","t":"in best ball your allowance depends on your side.","w":9},
+{"k":"help:strokes:it is set by side size","t":"it is set by side size and how many scores count.","w":11},
+{"k":"help:strokes:your side's allowance is set when","t":"your side's allowance is set when its first card comes in.","w":11}
 ]
