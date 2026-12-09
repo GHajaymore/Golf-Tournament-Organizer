@@ -19,11 +19,16 @@
  * and two-balls are allowed proportionally less, which is how club pace
  * policies are written. The default is 4 hours 15 — the common club figure.
  *
- * The clock is the viewer's. Nothing here stores a time zone, and none is
- * needed: the committee reading this is at the course, so their device's local
- * time IS the course's, and a tee time of "8:10 AM" means 8:10 there. Callers
- * pass `now` so the whole thing is a pure function of its inputs.
+ * THE CLOCK IS THE CLUB'S, NOT THE VIEWER'S (2026-12-08). A tee time of
+ * "8:10 AM" is 8:10 on the club's wall, whoever is reading: a secretary, a
+ * county official or the owner may be watching from another time zone. Every
+ * figure here is worked in CLUB MINUTES (the club's calendar day and minute of
+ * the day, read through `clubWallClock(zone, now)`), so no device-local date
+ * or hour is touched. `zone` is `Organization.timeZone`; "" (a club that has
+ * not said) falls back exactly as `clubWallClock` does, to the machine's own
+ * wall clock. Callers pass `now` so the whole thing is a pure function.
  */
+import { clubWallClock } from "./club-clock";
 
 export const DEFAULT_PACE_MINUTES = 255;
 
@@ -46,15 +51,26 @@ export function hoursAndMinutes(minutes: number): string {
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 }
 
+/** A club calendar day and minute of the day as one count of minutes (null for a day that is not yyyy-mm-dd). */
+export function clubMinute(day: string, minutes: number): number | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
+  if (!d) return null;
+  return Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3])) / 60_000 + minutes;
+}
+
+/** The same count as a Date whose UTC fields ARE the club's wall clock: format it with `timeZone: "UTC"`. */
+export function clubMinuteAsWallClock(minute: number): Date {
+  return new Date(minute * 60_000);
+}
+
 /**
  * A tee time as written on the sheet — "8:10 AM", "8:10am", "14:30" — on the
- * round's day, in local time. Null when there is no time to read, which is a
- * group the committee simply has not timed rather than an error.
+ * round's day at the club, in club minutes. Null when there is no time to
+ * read, which is a group the committee simply has not timed rather than an error.
  */
-export function teeInstant(playedOn: string, time: string): Date | null {
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(playedOn.trim());
+export function teeMinute(playedOn: string, time: string): number | null {
   const t = /^(\d{1,2})[:.](\d{2})\s*([ap]\.?m\.?)?$/i.exec(time.trim());
-  if (!d || !t) return null;
+  if (!t) return null;
   let h = Number(t[1]);
   const min = Number(t[2]);
   const mer = t[3]?.toLowerCase().replace(/\./g, "");
@@ -64,7 +80,12 @@ export function teeInstant(playedOn: string, time: string): Date | null {
     if (mer === "am" && h === 12) h = 0;
   }
   if (h > 23 || min > 59) return null;
-  return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), h, min);
+  return clubMinute(playedOn, h * 60 + min);
+}
+
+/** Is this round's day the club's today? The panel shows only such a round. */
+export function playedOnClubToday(playedOn: string, zone: string, now: Date): boolean {
+  return playedOn === clubWallClock(zone, now).day;
 }
 
 export interface PaceGroupIn {
@@ -100,8 +121,8 @@ export interface PaceRow {
   state: PaceState;
   /** Whole minutes behind — zero unless `state` is behind or out-of-position. */
   behind: number;
-  /** When the time allowed says it should be in, as an instant. Null if untimed. */
-  dueIn: Date | null;
+  /** When the time allowed says it should be in, in club minutes (`clubMinuteAsWallClock`). Null if untimed. */
+  dueMinute: number | null;
 }
 
 export function paceOfPlay(opts: {
@@ -109,42 +130,46 @@ export function paceOfPlay(opts: {
   holes: number;
   paceMinutes: number;
   groups: readonly PaceGroupIn[];
+  /** The club's IANA zone (`Organization.timeZone`), or "" for a club that has not said. Required. */
+  zone: string;
   now: Date;
 }): PaceRow[] {
-  const { playedOn, holes, paceMinutes, groups, now } = opts;
+  const { playedOn, holes, paceMinutes, groups, zone, now } = opts;
+  const wall = clubWallClock(zone, now);
+  const nowMinute = clubMinute(wall.day, wall.minutes);
   return groups.map((g) => {
-    const tee = teeInstant(playedOn, g.time);
+    const tee = teeMinute(playedOn, g.time);
     const base = { name: g.name, time: g.time, thru: g.thru };
-    if (!tee) return { ...base, state: "untimed", behind: 0, dueIn: null };
+    if (tee === null || nowMinute === null) return { ...base, state: "untimed", behind: 0, dueMinute: null };
     const perHole = minutesPerHole(paceMinutes, g.size);
-    const dueIn = new Date(tee.getTime() + perHole * holes * 60_000);
-    if (g.thru >= holes) return { ...base, state: "finished", behind: 0, dueIn };
-    const elapsed = (now.getTime() - tee.getTime()) / 60_000;
+    const dueMinute = tee + perHole * holes;
+    if (g.thru >= holes) return { ...base, state: "finished", behind: 0, dueMinute };
+    const elapsed = nowMinute - tee;
     // Before the tee time AND nothing on the cards is a group waiting to go.
     // Holes on a card mean they are out there, whatever the sheet says — the
     // time was written wrong, or they went early — and "Off at 17:30" beside
     // "Thru 4" is the panel contradicting itself (walked 2026-09-29).
     if (elapsed < 0) {
       return g.thru > 0
-        ? { ...base, state: "on-pace", behind: 0, dueIn }
-        : { ...base, state: "not-started", behind: 0, dueIn };
+        ? { ...base, state: "on-pace", behind: 0, dueMinute }
+        : { ...base, state: "not-started", behind: 0, dueMinute };
     }
     // Long past its finishing time with cards still short is not slow play —
     // nobody is out there. It is cards not handed in, and saying "400 minutes
     // behind" at nine at night would bury the groups actually on the course.
-    if (now.getTime() - dueIn.getTime() > OVERDUE_AFTER * 60_000) {
-      return { ...base, state: "overdue", behind: 0, dueIn };
+    if (nowMinute - dueMinute > OVERDUE_AFTER) {
+      return { ...base, state: "overdue", behind: 0, dueMinute };
     }
     // Nothing on any card three holes in is a group not ENTERING, not a group
     // stuck on the 1st. It cannot be measured, and is said so rather than
     // priced at however long it has been since the tee time.
     if (g.thru === 0 && elapsed > NO_SCORES_AFTER_HOLES * perHole) {
-      return { ...base, state: "no-scores", behind: 0, dueIn };
+      return { ...base, state: "no-scores", behind: 0, dueMinute };
     }
     // The hole they are on should have been finished by (thru + 1) holes' time.
     const behind = Math.max(0, Math.floor(elapsed - (g.thru + 1) * perHole));
     const state: PaceState = behind >= OUT_OF_POSITION ? "out-of-position" : behind > 0 ? "behind" : "on-pace";
-    return { ...base, state, behind, dueIn };
+    return { ...base, state, behind, dueMinute };
   });
 }
 
