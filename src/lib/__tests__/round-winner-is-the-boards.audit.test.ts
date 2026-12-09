@@ -1100,16 +1100,15 @@ describe("B65 for sides: a side's blank on standard Stableford stands, on stroke
 type BestTwoSide = { side: string; players: Array<{ who: string; strokes: Hole[] }> };
 type BestTwoFixture = { key: string; status: string; closed: boolean; sides: BestTwoSide[]; eventId: string; stageId: string };
 const fivesEverywhere = (): Hole[] => Array.from({ length: 18 }, () => 5);
-const SIDE_Q: BestTwoSide = {
-  side: "Q",
-  players: [
-    { who: "Dot", strokes: card(18) },
-    { who: "Eve", strokes: card(18) },
-    { who: "Fay", strokes: fivesEverywhere() },
-  ],
-};
 const BEST_TWO_SIDES: BestTwoSide[] = [
-  SIDE_Q,
+  {
+    side: "Q",
+    players: [
+      { who: "Dot", strokes: card(18) },
+      { who: "Eve", strokes: card(18) },
+      { who: "Fay", strokes: Array.from({ length: 18 }, () => 5) },
+    ],
+  },
   {
     side: "P",
     players: [
@@ -1119,6 +1118,8 @@ const BEST_TWO_SIDES: BestTwoSide[] = [
     ],
   },
 ];
+/** The same side Q, 144 level par, in every best-two cell. */
+const SIDE_Q = BEST_TWO_SIDES[0];
 /** Y's holes 1-6 with Ann's ball alone: a 3, then 4s; null from the 7th unless `rest` fills them. */
 const annAloneThenRest = (rest: (h: number) => Hole): Hole[] =>
   Array.from({ length: 18 }, (_, i) => (i === 0 ? 3 : i < 6 ? 4 : rest(i + 1)));
