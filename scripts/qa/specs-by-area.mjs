@@ -355,6 +355,8 @@ export const FULL_ONLY = [
   "e2e/guest-entry-the-guests-path.spec.ts",
   // B96: a guest whose device mint is refused (alarm standing, the network's twelve spent) is told in words beside the button (registration: who gets in).
   "e2e/guest-mint-refused.spec.ts",
+  // Security review 9 Dec: on a shared phone, after Forget, the next guest’s waiting card never shows the last guest’s code (registration: who gets in).
+  "e2e/a-shared-phone-never-shows-the-last-guests-code.spec.ts",
   // B97: held then live, the public board, the event page and the share picture name no waiting guest and count none (registration: who gets in).
   "e2e/live-shows-no-guests-at-go-live.spec.ts",
   // One code box (plan row 4c, cut 1): either code in either box, one sentence for every wrong one (access: shared ground).
