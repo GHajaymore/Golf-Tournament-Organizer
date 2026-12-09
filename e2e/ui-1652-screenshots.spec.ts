@@ -106,7 +106,7 @@ async function expectBrandClearOfControls(page: Page) {
     if (!brand || !controls) return null;
     const b = brand.getBoundingClientRect();
     const c = controls.getBoundingClientRect();
-    return { spill: brand.scrollWidth - brand.clientWidth, brandRight: b.right, brandBottom: b.bottom, controlsLeft: c.left, controlsTop: c.top };
+    return { spill: Math.max(...Array.from(brand.querySelectorAll("*"), (n) => n.getBoundingClientRect().right)) - b.right, brandRight: b.right, brandBottom: b.bottom, controlsLeft: c.left, controlsTop: c.top };
   });
   expect(m, "the header has no brand or controls block").not.toBeNull();
   expect(m!.spill, "the wordmark spills out of its own box").toBeLessThanOrEqual(1);

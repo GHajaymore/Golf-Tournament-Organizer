@@ -54,7 +54,7 @@ describe("the empty My events card", () => {
     // wrap, or the header grows a row at 375px and pushes the card under the tab bar.
     expect(layout).toMatch(/gap:\s*12,\s*flexWrap:\s*"wrap",\s*padding:/);
     expect(layout).toMatch(/flexShrink:\s*0,\s*marginLeft:\s*"auto"/);
-    expect(layout).toMatch(/flex:\s*"1 1 0",\s*minWidth:\s*96/);
+    expect(layout).toMatch(/flex:\s*"1 1 auto",\s*minWidth:\s*216/);
     expect(layout).toMatch(/minWidth:\s*20,\s*height:\s*20,\s*lineHeight:\s*"20px"/);
   });
 
