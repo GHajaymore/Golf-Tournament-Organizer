@@ -60,6 +60,10 @@ const DEFINED_IN = new Set(["src/lib/domain/standings.ts", "src/lib/domain/match
 const EXEMPT: Record<string, string> = {
   "src/lib/domain/match-entry.ts":
     "decides ONE match from the context its caller builds for that match (`MatchScoringContext.strokeIndex`); it has no production caller today",
+  "src/lib/domain/my-match.ts":
+    "a player's own match (QS5): takes the tiebreak its one caller, services/me.ts, builds with `state.countbackCardFor` (pinned in my-match.test.ts)",
+  "src/lib/domain/match-line.ts":
+    "the casual one-match line (QS5): takes the tiebreak its one caller, services/casual-round.ts, builds from `state.countbackCardFor` (pinned in my-match.test.ts)",
 };
 
 function sourceFiles(dir: string): string[] {

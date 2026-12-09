@@ -57,6 +57,12 @@ What it does now (`services/golfcourseapi-live.ts`, called from `services/course
 - **Pick**: `fetchDirectoryCourse("gca:..", live)` fetches that ONE course, judges it with `cardRefusal` (`gcaCard`) and
   upserts it into `CourseCatalog`, so the next club asks us. A refused card is stored as its reason, never as a
   card, and never blanks a card already held. Re-check against source (`fetchLiveDirectoryCourse`) reads without storing.
+- **Whose card** (row 12, the Golf Pro, 9 Dec 2026): the provider lists tee sets by gender, and the women's card
+  can have its own pars and index. `gcaCourseCard` makes the course's ONE card the men's complete card, otherwise
+  any complete card; one gender only or identical cards keep the first complete card as before. The set it came
+  from is marked `cardFrom: true` on the stored catalogue tees (`CourseCatalog.tees`; not the `cardFrom()` function
+  of `domain/course-directory.ts`). That card is a fallback for the STROKE INDEX only, never a set's par: every set
+  keeps its own `par_total`. The mark is not carried to a club's course: import copies each tee's named fields only.
 - **Down or slow**: a 6 second timeout; any failure returns the plain-words notice (`GCA_UNAVAILABLE_NOTICE`) and
   never throws, and the paste box and manual entry stay beside it. No `GOLFCOURSE_API_KEY` means silence, not a notice.
 - Courses already stored (`gca:` rows) stay. The key is configuration: never log it, never put one in a test.
