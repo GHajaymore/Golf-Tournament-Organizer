@@ -11,9 +11,9 @@ import type { MoneyMode } from "./money-mode";
  *    and nothing naming anybody else. Split shared costs and a casual round are the groups that chose to settle from the
  *    app, so everybody there reads everybody. Staff always read the whole list. The rule is "the people in the list are
  *    the people who chose to settle from the app", written as the three answers it gives.
- * 2. THE STATE OF THE LIST (ruling R1): nothing, waiting, so far, complete, and which rounds are still to come.
- * 3. THE WORDS: the one sentence that stands above the list (the Golf Pro's words of record, S15) and the "still to
- *    come" line.
+ * 2. THE STATE OF THE LIST (ruling R1): nothing, waiting, so far, complete, which rounds are still to come, and which
+ *    staked contests wait with nobody named (Golf Pro, 8 Dec 2026, ruling b).
+ * 3. THE WORDS: the one sentence that stands above the list (the Golf Pro's words of record, S15) and the waiting line.
  *
  * No database, no clock, and no amount is worked out here: the figures arrive already worked out by `moneyFor` and
  * `roundMoneyFor` (through `gameNets`, which holds final-only at the sink). This file only decides what a viewer
@@ -70,40 +70,80 @@ export function mayMarkPaid(t: { fromPlayerId: string; toPlayerId: string }, vie
 }
 
 /**
+ * One staked contest as the list reads it. `final` is `contestFinalityFor(eventId)`'s answer (`moneyFor`'s
+ * `contests[].final`), the reader `gameNets` pays by; `winnerNamed` is whether the committee has named anybody (the same
+ * `won` rows). `winnerNamed` decides only the WORDS, never whether the contest is final: that is `final`'s alone.
+ */
+export interface ContestForTheList {
+  /** What the waiting line calls it: `contestLabelForTheList`. */
+  label: string;
+  final: boolean;
+  winnerNamed: boolean;
+}
+
+/** "Closest to the pin (hole 3)"; just the name for a contest on no one hole. */
+export function contestLabelForTheList(name: string, hole: number): string {
+  return hole > 0 ? `${name} (hole ${hole})` : name;
+}
+
+/**
  * Where the list has got to (R1: shown per finished round, with what is left said in one line).
  *
  * `rounds` are the playing rounds in order. A round counts only when it holds a staked game; a round played with one
- * ball per side can never pay a per-player pot, so it is never "still to come" (the reading `RoundMoney` keeps). Each
- * round's `final` is `roundFinalForTheList`'s answer. `outingOpen` counts the staked contests hung off the whole event
- * rather than a round (`Contest.stageId` ""): they are never named as "still to come", but the list is not complete
- * while one is open.
+ * ball per side can never pay a per-player pot, so it is never "still to come" (the reading `RoundMoney` keeps). A round
+ * is final by `roundFinalForTheList` (its cards, and each staked contest on it by the one rule). `outingContests` are the
+ * staked contests hung off the whole event rather than a round (`Contest.stageId` ""): they are never named as "still to
+ * come", but the list is not complete while one is not final (`outingContestsOpen`).
+ *
+ * A STAKED CONTEST NOBODY HAS WON HOLDS THE LIST (Golf Pro, 8 Dec 2026, ruling b: HOLD). "Nobody won" is a result the
+ * committee declares; "nobody named yet" is all the software can see, so the contest stays open, Completed or not, and
+ * the list says which contest it waits on (`noWinnerYet`) rather than a round "still to come" once the golf is over: a
+ * round whose cards are final and which waits only on contests with nobody named is not "still to come"; those contests
+ * are named instead. An outing contest is named once no round is still to come (before then nobody has been named
+ * because nobody has played). What becomes of an unwon stake is the club's money policy, not decided here.
  *
  * Money the figures already carry while a round is in play (a Nassau's finished segments; never a contest, which pays
  * only once final under R13, `contestMoneyIsFinal`) moves a list from waiting to so-far; the round it was played on is
  * still named as to come.
  *
  * - nothing: no staked game, no cost and no paid record (`anything` false);
- * - complete: no round holding a staked game is still to finish and no outing contest is open;
- * - waiting: no such round has finished and there is no cost, no paid record and no handover yet;
+ * - complete: every round holding a staked game is final and no outing contest is open;
+ * - waiting: no such round is final and there is no cost, no paid record and no handover yet;
  * - so-far: otherwise (some money is known and something is still to finish).
  *
  * Derived from facts, never summed.
  */
 export function listState(args: {
   anything: boolean;
-  rounds: ReadonlyArray<{ label: string; final: boolean; sharedBall: boolean; staked: boolean }>;
-  outingOpen: number;
+  rounds: ReadonlyArray<{
+    label: string;
+    sharedBall: boolean;
+    staked: boolean;
+    /** `roundMoneyFor`'s `final` for the round's pools. */
+    cardsFinal: boolean;
+    stakedContests: ReadonlyArray<ContestForTheList>;
+  }>;
+  outingContests: ReadonlyArray<ContestForTheList>;
   costs: number;
   paid: number;
   handovers: number;
-}): { state: WhoPaysWhomState; waitingFor: string[] } {
+}): { state: WhoPaysWhomState; waitingFor: string[]; noWinnerYet: string[] } {
   const counted = args.rounds.filter((r) => r.staked && !r.sharedBall);
-  const waitingFor = counted.filter((r) => !r.final).map((r) => r.label);
-  if (!args.anything) return { state: "nothing", waitingFor: [] };
-  if (waitingFor.length === 0 && args.outingOpen === 0) return { state: "complete", waitingFor };
-  const finished = counted.length - waitingFor.length;
-  if (finished === 0 && args.costs === 0 && args.paid === 0 && args.handovers === 0) return { state: "waiting", waitingFor };
-  return { state: "so-far", waitingFor };
+  const open = counted.filter((r) => !roundFinalForTheList(r));
+  const nobodyNamed = (cs: ReadonlyArray<ContestForTheList>) => cs.filter((c) => !c.final && !c.winnerNamed);
+  // Still to come: its cards are out, or a contest on it has a winner named and waits on the committee's close.
+  const waitingFor = open
+    .filter((r) => !r.cardsFinal || r.stakedContests.some((c) => !c.final && c.winnerNamed))
+    .map((r) => r.label);
+  const noWinnerYet = [
+    ...open.filter((r) => r.cardsFinal).flatMap((r) => nobodyNamed(r.stakedContests)),
+    ...(waitingFor.length === 0 ? nobodyNamed(args.outingContests) : []),
+  ].map((c) => c.label);
+  if (!args.anything) return { state: "nothing", waitingFor: [], noWinnerYet: [] };
+  if (open.length === 0 && outingContestsOpen(args.outingContests) === 0) return { state: "complete", waitingFor: [], noWinnerYet: [] };
+  const finished = counted.length - open.length;
+  if (finished === 0 && args.costs === 0 && args.paid === 0 && args.handovers === 0) return { state: "waiting", waitingFor, noWinnerYet };
+  return { state: "so-far", waitingFor, noWinnerYet };
 }
 
 /**
@@ -115,7 +155,8 @@ export function listState(args: {
  * round it is the casual close (every card in AND a winner named; Golf Product Lead, 8 Dec 2026). So the list can never
  * call a round "still to come" beside handovers the figures already hold as final (QA F1, 8 Dec 2026: it once asked a
  * second, closed-round-only copy of R13, and a casual round, which has no Close, read "Round 1 is still to come." for
- * ever). A staked contest on the whole event is counted by `outingContestsOpen`, not here.
+ * ever). A staked contest on the whole event is counted by `outingContestsOpen`, not here. A contest with nobody named is
+ * never final (`contestMoneyIsFinal`), so a round holding one is not final for the list, closed or Completed.
  */
 export function roundFinalForTheList(r: {
   cardsFinal: boolean;
@@ -126,9 +167,29 @@ export function roundFinalForTheList(r: {
   return r.stakedContests.every((c) => c.final);
 }
 
-/** The staked contests on the whole event still open (R13: final at the tournament's Completed). */
-export function outingContestsOpen(stakedOutingContests: number, eventCompleted: boolean): number {
-  return eventCompleted ? 0 : stakedOutingContests;
+/**
+ * The staked contests on the whole event still open, each by its own finality (`contests[].final`, the one rule, which
+ * in a tournament is Completed AND a winner named, and in a casual round every card in AND a winner named). No test of
+ * its own (QA FU-F1a, 8 Dec 2026): it once read "the tournament is Completed" alone, so an outing contest nobody had won
+ * read `complete` while the figures held it as not final, and naming the winner afterwards moved money on a list that
+ * had said complete.
+ */
+export function outingContestsOpen(stakedOutingContests: ReadonlyArray<{ final: boolean }>): number {
+  return stakedOutingContests.filter((c) => !c.final).length;
+}
+
+/**
+ * WHETHER A STAKED CONTEST STILL HOLDS THE SETTLE-UP, for the two readers that still read `moneyFor` themselves (the
+ * casual round's `casualMoney` and the report's settle-up; both move onto `whoPaysWhom` later). It holds no finality rule:
+ * each contest's `final` is `moneyFor`'s `contests[].final`, i.e. `contestFinalityFor` and `contestMoneyIsFinal`, the
+ * answer the list reads. A contest with a stake that is not final holds the money whether a winner is named or not (Golf
+ * Pro, 8 Dec 2026, ruling b: a staked contest nobody has won is NOT final, so the settle-up is not final; naming the winner
+ * moves every figure). Both readers once asked `decided && !final`, so a contest with nobody named held nothing back and
+ * a casual round with every card in printed final handovers that moved when the winner was named (Fable read, PR #1629).
+ * A contest with no stake carries no money and holds nothing, as on the list.
+ */
+export function aStakedContestIsOpen(contests: ReadonlyArray<{ buyInCents: number; final: boolean }>): boolean {
+  return contests.some((c) => c.buyInCents > 0 && !c.final);
 }
 
 /** Whether the handovers may be shown in this state: only once some money is known. */
@@ -185,9 +246,52 @@ export function settleUpSentence(collector: string): string {
 /** "Round 3 is still to come." for the rounds a so-far list is waiting on (R1); "" when none is. */
 export function stillToComeLine(waitingFor: readonly string[]): string {
   if (waitingFor.length === 0) return "";
-  const names =
-    waitingFor.length === 1
-      ? waitingFor[0]
-      : `${waitingFor.slice(0, -1).join(", ")} and ${waitingFor[waitingFor.length - 1]}`;
-  return `${names} ${waitingFor.length === 1 ? "is" : "are"} still to come.`;
+  return `${andList(waitingFor)} ${waitingFor.length === 1 ? "is" : "are"} still to come.`;
+}
+
+/** "No winner named yet for Closest to the pin (hole 3)." for the staked contests the list waits on with nobody named. */
+export function noWinnerYetLine(contests: readonly string[]): string {
+  if (contests.length === 0) return "";
+  return `No winner named yet for ${andList(contests)}.`;
+}
+
+/**
+ * THE STAKED CONTESTS NOBODY HAS NAMED A WINNER FOR, by `contestLabelForTheList`, for the two readers that still read
+ * `moneyFor` themselves (the casual round and the report). The same cut the list's `noWinnerYet` makes (`!final` and no
+ * winner named); a contest with no stake holds nothing. No finality rule here: `final` is `contests[].final`.
+ */
+export function unnamedStakedContestLabels(
+  contests: ReadonlyArray<{ name: string; hole: number; buyInCents: number; final: boolean; winners: readonly string[] }>,
+): string[] {
+  return contests.filter((c) => c.buyInCents > 0 && !c.final && c.winners.length === 0).map((c) => contestLabelForTheList(c.name, c.hole));
+}
+
+/**
+ * WHY A CASUAL ROUND'S MONEY IS NOT SHOWN once every card is in but a side game still has nobody named (8 Dec 2026, Fable
+ * C-words): not "when every card is in", which is already true, but the side game still to be decided. Names it, no amount.
+ */
+export function casualMoneyWaitsOnSideGames(contests: readonly string[]): string {
+  if (contests.length === 0) return "";
+  return `Who pays whom shows here once every side game has its winner. ${noWinnerYetLine(contests)}`;
+}
+
+/** The same reason on the report, for a side game with nobody named: "" when none is. */
+export function reportMoneyWaitsOnSideGames(contests: readonly string[]): string {
+  if (contests.length === 0) return "";
+  return `Side games settle once every side game has its winner. ${noWinnerYetLine(contests)}`;
+}
+
+/**
+ * THE WAITING LINE under the list, in one place. A so-far list says which rounds are still to come (R1) and which contests
+ * have nobody named; a waiting list says only the contests, because "nothing has finished" needs no line but a list
+ * waiting after the golf is over must say why. A complete or empty list says nothing.
+ */
+export function waitingLine(state: WhoPaysWhomState, waitingFor: readonly string[], noWinnerYet: readonly string[]): string {
+  if (state === "so-far") return [stillToComeLine(waitingFor), noWinnerYetLine(noWinnerYet)].filter(Boolean).join(" ");
+  if (state === "waiting") return noWinnerYetLine(noWinnerYet);
+  return "";
+}
+
+function andList(names: readonly string[]): string {
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

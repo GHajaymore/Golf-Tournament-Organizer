@@ -12,6 +12,7 @@ import { moneyFor, roundMoneyFor } from "@/lib/services/expenses";
 import { settleHalfFor } from "@/lib/services/money-settle";
 import { eventReport } from "@/lib/services/event-report";
 import { casualMoney } from "@/lib/services/casual-round";
+import { roundContests } from "@/lib/services/contest-board";
 
 /**
  * A NAMED CONTEST PAYS ONLY WHEN IT IS FINAL (Golf Pro R13; FINDING contest-live-8dec, go-live blocker).
@@ -260,6 +261,16 @@ describe("state 3, the CONTROL: the tournament is Completed, so both contests ar
     expect(netBy((await organizerLedger()).standing)).toEqual(BOTH);
   });
 
+  it("the organizer can reach the long drive to name its winner: every round's Side games card lists it (roundContests, QA C3 on #1629)", async () => {
+    // The settle-up waits on a staked contest across the event until somebody is named (`outingContestsOpen`), so it must be
+    // on a screen where the winner is ticked. Prizes lists `roundContests(event, round)`: before this it asked for the round's
+    // own alone, and the drive (stageId "") was on no screen at all. Oldest first, as the card has always listed them.
+    expect((await roundContests(eventId, stageIds[0])).map((c) => c.id), "round 1's card: its pin, then the event's drive").toEqual([pinId, driveId]);
+    expect((await roundContests(eventId, stageIds[1])).map((c) => c.id), "round 2's card: the event's drive, never round 1's pin").toEqual([driveId]);
+    const drive = (await roundContests(eventId, stageIds[1]))[0];
+    expect(drive.entrants.filter((e) => e.won).map((e) => e.playerId), "the card is handed who won it").toEqual([ids.Bea]);
+  });
+
   it("the report prints both pots ($40 and $20) and a settle-up", async () => {
     const r = await staffReport();
     expect(r.completed).toBe(true);
@@ -282,8 +293,12 @@ describe("state 3, the CONTROL: the tournament is Completed, so both contests ar
  *
  *   step                                               Eve      Fay      Gus
  *   1. Gus's card one hole short, Eve named on the pin  nothing (Leading; Fay's $15 still riding)
- *   2. Gus's 18th entered, no press                     +20      -10      -10   (the drive has nobody named: no amount)
- *   3. the host names Gus on the long drive             +15      -15      0
+ *   2. Gus's 18th entered, no press, drive unnamed      nothing (the pin is final on its own; the round's money is not)
+ *   3. the host names Gus on the long drive             +15      -15      0      the first final state: Fay pays Eve $15
+ *
+ * Step 2 follows the Golf Pro's ruling b (8 Dec 2026; Fable's DISAGREE on #1629): a staked contest nobody has won is not
+ * final, and the round's money (`casualMoney`) is final only once every staked contest on it is, because naming the drive's
+ * winner moves every figure. It once read final here, with two handovers to Eve that the press in step 3 then changed.
  */
 describe("a casual round: final with every card in and a winner named, no Close", () => {
   let casualId = "";
@@ -349,13 +364,13 @@ describe("a casual round: final with every card in and a winner named, no Close"
     expect((await roundMoneyFor(casualId, at("Fay"))).stake.cents).toBe(1500);
   });
 
-  it("2. Gus enters his 18th and nobody presses anything: Fay and Gus each hand Eve $10, Eve +$20; the unnamed drive pays nobody", async () => {
+  it("2. Gus enters his 18th, nobody presses anything, the drive has nobody named: the round's money is NOT final (ruling b)", async () => {
     await prisma.scorecard.update({ where: { id: gusCard }, data: { strokes: FULL } });
     const cash = await casualMoney(casualId, at("Fay"));
-    expect(cash.final, "every card is in and a winner named, so the casual contest is final with no Close").toBe(true);
-    expect(cash.handovers.length).toBe(2);
-    for (const h of cash.handovers) expect(h).toMatch(new RegExp(`pays ${nameOf("Eve")} \\D*10\\.00`));
-    expect(positionOf(cash, "Eve")).toMatch(/^\+\D*20\.00$/);
+    expect(cash.final, "every card in with a staked drive nobody has won read as final money (Fable, #1629)").toBe(false);
+    expect(cash.handovers, "Fay and Gus told to hand Eve $10, figures that move when the drive is named").toEqual([]);
+    expect(cash.positions, "a position printed while the drive can still move it").toEqual([]);
+    // The pin is final on its own (every card in, Eve named): the contest's own figure, not the round's settle-up.
     const book = await moneyFor(casualId, at("Fay"), { name: nameOf("Fay") });
     expect(book.contests.find((c) => c.name === "Closest to the pin")?.yourCents).toBe(-1000);
     const drive = book.contests.find((c) => c.id === driveCasual)!;
@@ -364,10 +379,12 @@ describe("a casual round: final with every card in and a winner named, no Close"
     expect(drive.yourCents).toBe(0);
   });
 
-  it("3. the host names Gus on the long drive: that press is when its amount appears (Eve +$15, Fay -$15, Gus square)", async () => {
+  it("3. the host names Gus on the long drive: the first final state (Eve +$15, Fay -$15, Gus square; Fay pays Eve $15)", async () => {
     await prisma.contestEntry.updateMany({ where: { contestId: driveCasual, playerId: casualIds.Gus }, data: { won: true } });
     const cash = await casualMoney(casualId, at("Fay"));
     expect(cash.final).toBe(true);
+    expect(cash.handovers.length, "one handover settles it: Fay pays Eve $15").toBe(1);
+    expect(cash.handovers[0]).toMatch(new RegExp(`^${nameOf("Fay")} pays ${nameOf("Eve")} \\D*15\\.00$`));
     expect(positionOf(cash, "Eve")).toMatch(/^\+\D*15\.00$/);
     expect(positionOf(cash, "Fay")).toMatch(/^−\D*15\.00$/);
     expect(positionOf(cash, "Gus")).toBe("square");

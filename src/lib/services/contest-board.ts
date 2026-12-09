@@ -1,5 +1,18 @@
 import { prisma } from "@/lib/db";
-import { contestTitle, shownOnBoard, sponsorsToThank } from "@/lib/domain/contest-board";
+import { contestTitle, roundAndWholeEvent, shownOnBoard, sponsorsToThank } from "@/lib/domain/contest-board";
+
+/**
+ * The contests the organizer's Side games card lists for a round (Prizes): the round's own and the whole outing's, each with
+ * who is in it and who won. A contest across the whole tournament is named HERE, on every round's card, because it belongs to
+ * no round and the settle-up waits on its winner (`outingContestsOpen`). Oldest first, as the card has always listed them.
+ */
+export async function roundContests(eventId: string, stageId: string) {
+  return prisma.contest.findMany({
+    where: { eventId, stageId: { in: roundAndWholeEvent(stageId) } },
+    orderBy: { createdAt: "asc" },
+    include: { entrants: true },
+  });
+}
 
 export interface ContestBoardLine {
   id: string;
@@ -27,7 +40,7 @@ export async function contestBoard(
 ): Promise<{ lines: ContestBoardLine[]; thanks: Array<{ name: string; url: string }> }> {
   const contests = (
     await prisma.contest.findMany({
-      where: { eventId, ...(stageId === null ? {} : { stageId: { in: ["", stageId] } }) },
+      where: { eventId, ...(stageId === null ? {} : { stageId: { in: roundAndWholeEvent(stageId) } }) },
       orderBy: { createdAt: "asc" },
       select: { id: true, kind: true, name: true, hole: true, sponsorName: true, sponsorUrl: true, entrants: { where: { won: true }, select: { playerId: true } } },
     })

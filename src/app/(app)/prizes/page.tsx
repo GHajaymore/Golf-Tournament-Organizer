@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { PrizesClient } from "@/components/PrizesClient";
 import { ContestsClient } from "@/components/ContestsClient";
+import { roundContests } from "@/lib/services/contest-board";
 import { MoreInfo } from "@/components/MoreInfo";
 import { isHeadToHead } from "@/lib/stage-types";
 import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
@@ -95,14 +96,10 @@ export default async function PrizesPage({
   });
 
   // This round's side bets. Scoped to the round for the same reason the skins
-  // pot is: a KP is a hole on a day, not a tournament-wide setting.
-  const contests = week
-    ? await prisma.contest.findMany({
-        where: { eventId: session.eventId, stageId: week.id },
-        orderBy: { createdAt: "asc" },
-        include: { entrants: true },
-      })
-    : [];
+  // pot is: a KP is a hole on a day, not a tournament-wide setting. And the
+  // whole outing's (`roundContests`): a contest across the tournament belongs
+  // to no round, and its winner is named here or nowhere.
+  const contests = week ? await roundContests(session.eventId, week.id) : [];
 
   /**
    * The pots the cards settle. No winner is stored for these by design.
@@ -396,6 +393,7 @@ export default async function PrizesPage({
               winnerIds,
               potCents: potCents(c.buyInCents, m.entrants.length),
               final: contestIsFinal({ stageId: c.stageId, winnerIds }),
+              eventWide: c.stageId === "",
               pending: m.pending.map((playerId) => ({
                 playerId,
                 name: nameOf(playerId),

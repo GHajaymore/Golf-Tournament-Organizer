@@ -8,6 +8,7 @@ import { roundStrokes } from "./round-cards";
 import { weekViewFor } from "./week-view";
 import { skinsPotFor } from "./skins-pot";
 import { moneyFor, sidePotOutcomes, type SidePotOutcome } from "./expenses";
+import { aStakedContestIsOpen, unnamedStakedContestLabels } from "../domain/who-pays-whom";
 import { nassauBoard } from "./points-standings";
 import { formattingForEvent } from "./organization";
 import { formatDay, formatMoney, type Formatting } from "../domain/locale";
@@ -269,6 +270,8 @@ export interface ReportMoney {
   standing: Array<{ name: string; net: string }> | null;
   /** A side game whose amount can still change: its result is not final yet. */
   pending: boolean;
+  /** The staked side games with nobody named, by label: why `pending` is true when it is (the report says so in its own words). */
+  unnamedContests: string[];
   /** The twos, each round that had a twos pot: who made them, and what a two was worth once final. */
   twos: Array<{ what: string; who: string; detail: string }>;
   /** What each FINAL contest's pot held, by contest id (R13) — staff and the field only. */
@@ -448,15 +451,16 @@ export async function moneySections(
   let settleUp: ReportMoney["settleUp"] = null;
   let standing: ReportMoney["standing"] = null;
   const contestPots = new Map<string, number>();
+  let unnamedContests: string[] = [];
   if (amounts) {
     const email = audience.kind === "public" ? "" : audience.email;
     const view = await moneyFor(eventId, audience.kind === "player" ? email : "");
-    for (const c of view.contests) {
-      // R13: a named leader whose money is not final yet holds back the
-      // settle-up, as a side game still being played does, and prints no pot.
-      if (c.decided && !c.final) pending = true;
-      else if (c.final && c.potCents > 0) contestPots.set(c.id, c.potCents);
-    }
+    // R13 and the Golf Pro's ruling b (8 Dec 2026): a staked contest that is not final holds back the
+    // settle-up, as a side game still being played does, whether a leader is named or nobody is yet
+    // (each contest's own `final`, `aStakedContestIsOpen`; the list reads the same). Only a final pot is printed.
+    if (aStakedContestIsOpen(view.contests)) pending = true;
+    unnamedContests = unnamedStakedContestLabels(view.contests);
+    for (const c of view.contests) if (c.final && c.potCents > 0) contestPots.set(c.id, c.potCents);
 
     const org = await prisma.organization.findUnique({
       where: { id: state.event.organizationId },
@@ -535,6 +539,7 @@ export async function moneySections(
     settleUp,
     standing,
     pending,
+    unnamedContests,
     twos,
     contestPots,
     prizeAmount: (amount: number) =>

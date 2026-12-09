@@ -451,6 +451,8 @@ export const FULL_ONLY = [
   "e2e/who-pays-whom-club-default.spec.ts",
   // QA F1 (#1584): a casual round's side game is final with its cards: /me/money shows the handover, never "still to come"; the host has no screen that prints it.
   "e2e/casual-contest-final-handovers.spec.ts",
+  // QA FU-F1a (PR 1629): a staked side game nobody has won keeps the staff settle-up WAITING on a completed event (its own line, no handovers); naming a winner opens the handovers.
+  "e2e/an-unwon-side-game-keeps-the-list-waiting.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
