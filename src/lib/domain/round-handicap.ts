@@ -149,11 +149,23 @@ export interface RoundHandicapRow {
    * WHAT THIS PLAYER'S BALL IS RECOMMENDED, where that is worked per side (Best
    * Ball, S7): the figure for the side as drawn, or the old 85/90 for a round
    * frozen before it was (`bestBallSideAllowances`). Resolved by the loader
-   * (`roundHandicapRows`), never by a screen. Absent: the round's own
-   * recommendation, `recommendedAllowance(format, type)`.
+   * (`roundHandicapRows`, `eventRoundHandicapRows`), never by a screen. Null:
+   * the round's own recommendation, `recommendedAllowance(format, type)`.
+   *
+   * REQUIRED (PE review M1, 9 Dec 2026): while it was optional, `loadEventState`
+   * built its rows without it and the player's own card, side-game money and the
+   * result priced a Best Ball ball at 85 while the board said 75. A row builder
+   * that leaves it out no longer compiles.
    */
-  sideAllowance?: number | null;
+  sideAllowance: number | null;
 }
+
+/**
+ * The frozen fact and the committee's figure without the side figure: what the
+ * readers of the HANDICAP (`roundParStrokesOf`, `roundHandicapExactOf`) need.
+ * Only a reader that prices a BALL takes a whole `RoundHandicapRow`.
+ */
+export type RoundHandicapFacts = Omit<RoundHandicapRow, "sideAllowance">;
 
 /**
  * WHETHER A ROUND FROZE BEFORE THE ALLOWANCE WAS WRITTEN DOWN WITH IT (S7, 2026-12-06).
@@ -190,7 +202,7 @@ export function roundFrozenBeforeSideAllowance(
  * keeps exactly the nets it was given. The fault is corrected from the next
  * round on, not by moving finishing places after the prize-giving.
  */
-export function roundParStrokesOf(row: RoundHandicapRow | null | undefined, live: number): number {
+export function roundParStrokesOf(row: RoundHandicapFacts | null | undefined, live: number): number {
   if (row && typeof row.frozen === "number") {
     return typeof row.frozenParStrokes === "number" && Number.isFinite(row.frozenParStrokes) ? row.frozenParStrokes : 0;
   }
@@ -205,7 +217,7 @@ export function roundParStrokesOf(row: RoundHandicapRow | null | undefined, live
  * `CourseHandicaps.exact(id)`; with none in hand the whole number stands.
  */
 export function roundHandicapExactOf(
-  row: RoundHandicapRow | null | undefined,
+  row: RoundHandicapFacts | null | undefined,
   member: number,
   memberExact?: number | null,
 ): number {

@@ -24,7 +24,7 @@ import {
   SCRAMBLE_WEIGHTS_4,
   type TeamHole,
 } from "../domain/team";
-import { effectiveCountBest } from "../round-allowance";
+import { effectiveCountBest, sidesOfRound } from "../round-allowance";
 
 export interface TeamMemberView {
   playerId: string;
@@ -182,8 +182,7 @@ export async function teamsForStage(
 
   // A round that has its own teams uses only those; falling through to the
   // event-wide set as well would field every pairing twice.
-  const scoped = rows.filter((t) => t.stageId === stageId);
-  const use = scoped.length > 0 ? scoped : rows.filter((t) => t.stageId === null);
+  const use = sidesOfRound(rows, stageId);
 
   const allMembers = use.flatMap((t) => t.members.map((m) => m.player));
   // A side's handicap is read out on the tee, so it has to be the one the

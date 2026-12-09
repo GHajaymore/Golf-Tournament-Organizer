@@ -114,6 +114,15 @@ shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a
 player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
 `addTeamMember`). Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
 "Re-work this side's allowance", by 10 Dec).
+**One figure on every screen** (PE review, 9 Dec): `sideAllowance` is a REQUIRED field of the row, so a
+reader cannot forget it; `loadEventState` builds its rows with `eventRoundHandicapRows` (one teams read per
+event), so the cards, the money and the board price a side the same way
+(`best-ball-one-figure-on-every-screen.test.ts`). The printed card and the event report say the figure with
+`teamAllowanceShort` ("75% for sides of 4, 85% for sides of 3"); the team screen says "set for each side" and
+its Change box starts empty rather than offering one figure for every side. A sweep in
+`round-allowance.test.ts` refuses a second copy of the table. Migration A060 pins the figure every played,
+unfrozen Best Ball round had before the change (85, 90 in a match) as the committee's figure, so no played
+card's number moves (`a-played-best-ball-round-keeps-its-figure.audit.test.ts`).
 
 **And the table is read against the SOURCE each time, not against the test that says it was.**
 `handicap-allowances.test.ts` held the scrambles to being "a club convention, not a published

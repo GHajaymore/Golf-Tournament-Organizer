@@ -1418,7 +1418,7 @@ describe("a guest with no figure, at every format, round type and scoring basis 
             expect(figureRefusal(bases, "Wren Calloway", true), at).toBeNull();
             if (COUNTS_STROKES.has(basis)) {
               const allowance = effectiveAllowance(format, 0, type);
-              const playing = playingHandicapInRound({ format, type, scoringBasis: basis, handicapAllowance: 0 }, { override: 18 }, { whole: 0, exact: 0, parStrokes: 0 });
+              const playing = playingHandicapInRound({ format, type, scoringBasis: basis, handicapAllowance: 0 }, { override: 18, sideAllowance: null }, { whole: 0, exact: 0, parStrokes: 0 });
               expect(playing, `${at}: a given 18 at ${allowance}%`).toBeGreaterThan(0);
             }
           }
@@ -1464,7 +1464,7 @@ describe("a player with no handicap index, at every format, round type, basis an
             const par = parStrokesApply(format, scoringBasis) ? 1 : 0;
             for (const f of FIGURES) {
               const byTheRule = Math.floor((f * allowance + 50) / 100) + par;
-              expect(playingHandicapInRound(round, { override: f }, { whole: 0, exact: 0, parStrokes: 1 }), `${format} / ${type} / ${scoringBasis}: given ${f} at ${allowance}%`).toBe(byTheRule);
+              expect(playingHandicapInRound(round, { override: f, sideAllowance: null }, { whole: 0, exact: 0, parStrokes: 1 }), `${format} / ${type} / ${scoringBasis}: given ${f} at ${allowance}%`).toBe(byTheRule);
             }
           }
         }
@@ -4117,7 +4117,7 @@ describe("an allowance changed after play re-prices off the frozen figure, by th
 
         const field = indexes(n).map((index, i) => {
           const exact = exactOf(index);
-          return { playerId: `p${i}`, row: { frozen: once(exact), frozenExact: exact, frozenParStrokes: 0, override: null }, exact };
+          return { playerId: `p${i}`, row: { frozen: once(exact), frozenExact: exact, frozenParStrokes: 0, override: null, sideAllowance: null }, exact };
         });
         const priced = (allowance: number) =>
           field.map((p) => ({
@@ -4145,7 +4145,7 @@ describe("an allowance changed after play re-prices off the frozen figure, by th
    * 15.7752…; 95% = 14.986… → 15; 85% = 13.408… → 13.
    */
   it("one row by hand: index 12.4 plays off 15 at 95% and 13 at 85%, and the move says 15 → 13", () => {
-    const row = { frozen: 16, frozenExact: 15.775221238938052, frozenParStrokes: 0, override: null };
+    const row = { frozen: 16, frozenExact: 15.775221238938052, frozenParStrokes: 0, override: null, sideAllowance: null };
     const at = (allowance: number) => playingHandicapInRound({ format: "Stroke Play", type: "Stroke Play Round", scoringBasis: "net", handicapAllowance: allowance }, row, { whole: 0, exact: 0, parStrokes: 0 });
     expect(at(95)).toBe(15);
     expect(at(85)).toBe(13);

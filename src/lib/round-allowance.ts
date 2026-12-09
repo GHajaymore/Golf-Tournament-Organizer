@@ -179,6 +179,43 @@ export function bestBallAllowance(sideSize: number, countBest: number, headToHea
 }
 
 /**
+ * A TEAM ROUND'S ALLOWANCE IN A FEW WORDS, for paper and the results report (PE review M2, 9 Dec 2026):
+ * "85%", or for a Best Ball round whose sides play different figures, each one by the size of side
+ * ("75% for sides of 4, 85% for sides of 3"). Asks `bestBallAllowance` and nothing else, so a printed
+ * card never states a figure a side is not playing at. `bestBall` is `bestBallSheetFacts` (REQUIRED, null
+ * for any other round or before sides are drawn, which says the round's own figure). The committee's own
+ * figure wins, flat, as it does on the ball.
+ */
+export function teamAllowanceShort(
+  s: { format: string; type: string; handicapAllowance: number },
+  bestBall: { sizes: readonly number[]; countBest: number; pinned: boolean } | null,
+): string {
+  if (s.handicapAllowance > 0) return `${s.handicapAllowance}%`;
+  const headToHead = isHeadToHead(s.type);
+  if (findFormat(s.format).name === "Best Ball" && bestBall !== null && bestBall.sizes.length > 0) {
+    if (bestBall.pinned) return `${headToHead ? BEST_BALL_BEFORE_PER_SIDE.match : BEST_BALL_BEFORE_PER_SIDE.stroke}%`;
+    const sizes = [...new Set(bestBall.sizes)].sort((a, b) => b - a);
+    const figures = sizes.map((n) => ({ n, pct: bestBallAllowance(n, bestBall.countBest, headToHead).pct }));
+    if (new Set(figures.map((f) => f.pct)).size === 1) return `${figures[0].pct}%`;
+    return figures.map((f) => `${f.pct}% for sides of ${f.n}`).join(", ");
+  }
+  return `${recommendedAllowance(s.format, s.type)}%`;
+}
+
+/**
+ * THE SIDES A ROUND IS PLAYED IN — the one answer (PE review S2, 9 Dec 2026): the
+ * round's own sides where it has any, else the tournament's (`stageId` null).
+ * Never both: a round with its own sides that also took the tournament's would
+ * field every pairing twice. `teamsForStage`, the side figure's loaders and a
+ * joiner's figure all ask this, so they cannot disagree about which side a
+ * player is on.
+ */
+export function sidesOfRound<T extends { stageId: string | null }>(teams: readonly T[], stageId: string): T[] {
+  const scoped = teams.filter((t) => t.stageId === stageId);
+  return scoped.length > 0 ? scoped : teams.filter((t) => t.stageId === null);
+}
+
+/**
  * EACH PLAYER'S RECOMMENDED FIGURE IN A BEST BALL ROUND, by the side they are on.
  *
  * `sides` are the sides AS DRAWN — every member, withdrawn or not (`withdrawn` is
