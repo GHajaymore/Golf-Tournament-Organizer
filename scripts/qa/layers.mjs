@@ -840,6 +840,10 @@ export const ARITHMETIC = [
   "src/lib/domain/team-match-standings.ts",
   "src/lib/services/league.ts",
   "src/lib/services/series.ts",
+  // Who pays whom (golf money PR 2, #1580): the one reader of every settle-up list. It works a cents figure
+  // (gamesRemainderCents), says when the list is final (R13) and cuts whose money a player is sent (R9).
+  "src/lib/domain/who-pays-whom.ts",
+  "src/lib/services/who-pays-whom.ts",
 ];
 
 /**
@@ -998,7 +1002,7 @@ export const TIER_RULES = [
   // Tests and tooling — nothing a user runs.
   ["tests", ["e2e/", "scripts/qa/", ".github/", "playwright.config.ts", "vitest.config.ts", "vitest.audit.config.ts", "vitest.mutation.config.ts", "stryker.config.mjs", ".claude/", ".gitignore"]],
   ["tests", ["src/lib/__tests__/", "src/lib/domain/__tests__/"]],
-  ["tests", ["scripts/smoke-all.mjs", "scripts/smoke-routes.mjs", "scripts/verify-*.mjs", "scripts/seed-club.mjs", "scripts/e2e-coverage.mjs", "scripts/look-at-screens.mjs", "scripts/run-mark.mjs", "scripts/session-cookie.mjs"]],
+  ["tests", ["scripts/smoke-all.mjs", "scripts/smoke-routes.mjs", "scripts/verify-*.mjs", "scripts/seed-club.mjs", "scripts/e2e-coverage.mjs", "scripts/look-at-screens.mjs", "scripts/run-mark.mjs", "scripts/session-cookie.mjs", "scripts/guide-help-ledger.mjs"]],
   // A read-only diagnostic a developer runs by hand to see which schema the shared client holds: no app code runs it.
   ["tests", ["scripts/prisma-client-check.mjs"]],
   // The foundation counts: read-only, print counts and ids, and a control that writes only its own zz rows. No app code runs them.
@@ -1021,6 +1025,8 @@ export const TIER_RULES = [
   ["core", ["src/lib/domain/money.ts", "src/lib/domain/money-layout.ts", "src/lib/domain/money-mode.ts", "src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts", "src/lib/domain/nassau.ts", "src/lib/domain/derived-games.ts", "src/lib/domain/carry.ts", "src/lib/domain/expenses.ts", "src/lib/domain/score-payload.ts", "src/lib/services/scorecard-write.ts", "src/lib/services/handicaps.ts", "src/lib/services/round-handicap.ts", "src/lib/services/tournament.ts", "src/lib/services/skins-pot.ts", "src/lib/services/expenses.ts", "src/lib/domain/contests.ts", "src/lib/services/points-standings.ts", "src/lib/services/teams.ts", "src/lib/services/match-from-cards.ts", "src/lib/services/stroke-cut.ts", "src/lib/domain/league-meeting.ts", "src/lib/domain/series.ts", "src/lib/services/league.ts", "src/lib/services/series.ts", "src/lib/domain/hole-number.ts", "src/lib/services/course-resolution.ts", "src/lib/domain/figure-working.ts", "src/lib/domain/handicap-record.ts", "src/lib/services/match-card.ts", "src/lib/services/cup.ts", "src/lib/services/bracket-results.ts", "src/lib/services/finish-order.ts", "src/lib/services/intake-lock.ts", "src/lib/services/limits.ts", "src/lib/services/entitlements.ts", "src/lib/plans.ts"]],
   // The one answer to what a card holds for a hole (P44-B1): every points, net and pick-up reader asks it.
   ["core", ["src/lib/domain/hole-on-card.ts"]],
+  // Who pays whom (#1580): every settle-up list reads it; a wrong "complete" is people settling on a live list.
+  ["core", ["src/lib/domain/who-pays-whom.ts", "src/lib/services/who-pays-whom.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];

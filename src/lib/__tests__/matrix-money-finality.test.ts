@@ -264,3 +264,59 @@ describe("a named contest: final when its round is closed or the tournament Comp
     expect(reported({ stageId: "", roundClosed: true, eventCompleted: true }, poker)).toEqual(FINAL_FIGURE);
   });
 });
+
+/**
+ * 4. A CASUAL ROUND'S CONTEST (Golf Product Lead, 8 Dec 2026, "casual close"). A casual round (`shape: "match"`) has no Close
+ *    control and no committee, so under R13 alone its contest would never be final and its money would never show. The ruling:
+ *    in a casual round ONLY, a contest is final when every card is in AND a winner is named. No press. Until then it reads
+ *    "Leading: <name>" with no amount. A tournament keeps R13: every card in is not a close.
+ *
+ * Each row's answer is read off the ruling's sentences and written as a literal.
+ */
+describe("a casual round's contest: final when every card is in and a winner is named, with no Close (GPL 8 Dec)", () => {
+  const kp: Contest = { id: "zz-kp3", kind: "closest-pin", name: "zz Closest to the pin, 3rd", buyInCents: 1000, entrantIds: ["eve", "fay", "gus"], winnerIds: ["eve"] };
+  // Worked by hand: 3 x $10 = a $30 pot; Eve takes it, so Eve is up $30 - $10 = $20 and Fay and Gus are each down $10.
+  const EVE_WINS: Array<{ playerId: string; netCents: number }> = [
+    { playerId: "eve", netCents: 2000 },
+    { playerId: "fay", netCents: -1000 },
+    { playerId: "gus", netCents: -1000 },
+  ];
+  const casual = { stageId: "r1", roundClosed: false, eventCompleted: false, casualRound: true };
+  const reported = (everyCardIn: boolean, winnerIds: readonly string[]) =>
+    moneyLayout.contestMoneyIsFinal({ ...casual, everyCardIn, winnerIds }) ? contestNets({ ...kp, winnerIds: [...winnerIds] }) : [];
+
+  it("every card in, Eve named: final with no press, Eve +$20, Fay and Gus -$10 each", () => {
+    expect(moneyLayout.contestMoneyIsFinal({ ...casual, everyCardIn: true, winnerIds: ["eve"] })).toBe(true);
+    expect(reported(true, ["eve"])).toEqual(EVE_WINS);
+  });
+
+  it("one card still short of a hole, Eve named: not final, no amount (she is only Leading)", () => {
+    expect(moneyLayout.contestMoneyIsFinal({ ...casual, everyCardIn: false, winnerIds: ["eve"] })).toBe(false);
+    expect(reported(false, ["eve"])).toEqual([]);
+  });
+
+  it("every card in, a tie and nobody named yet: not final; naming the winner is the press that makes it final", () => {
+    expect(moneyLayout.contestMoneyIsFinal({ ...casual, everyCardIn: true, winnerIds: [] })).toBe(false);
+    expect(moneyLayout.contestMoneyIsFinal({ ...casual, everyCardIn: true, winnerIds: [""] })).toBe(false);
+    expect(reported(true, [])).toEqual([]);
+    // The host names both of the tie: the pot splits, $15 each to Eve and Fay, so each is up $5 and Gus is down $10.
+    expect(reported(true, ["eve", "fay"])).toEqual([
+      { playerId: "eve", netCents: 500 },
+      { playerId: "fay", netCents: 500 },
+      { playerId: "gus", netCents: -1000 },
+    ]);
+  });
+
+  it("a casual contest across the whole round (stageId \"\") is final with every card in too", () => {
+    expect(moneyLayout.contestMoneyIsFinal({ ...casual, stageId: "", everyCardIn: true, winnerIds: ["eve"] })).toBe(true);
+    expect(moneyLayout.contestMoneyIsFinal({ ...casual, stageId: "", everyCardIn: false, winnerIds: ["eve"] })).toBe(false);
+  });
+
+  it("CONTROL, a TOURNAMENT keeps R13: every card in and a winner named is still only Leading until the round is closed", () => {
+    const tournament = { stageId: "r1", eventCompleted: false, casualRound: false, everyCardIn: true, winnerIds: ["eve"] };
+    expect(moneyLayout.contestMoneyIsFinal({ ...tournament, roundClosed: false })).toBe(false);
+    expect(moneyLayout.contestMoneyIsFinal({ ...tournament, roundClosed: true })).toBe(true);
+    // The outing's contest in a tournament: every card in and every round closed still waits for Completed.
+    expect(moneyLayout.contestMoneyIsFinal({ ...tournament, stageId: "", roundClosed: true })).toBe(false);
+  });
+});
