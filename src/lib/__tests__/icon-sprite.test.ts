@@ -26,7 +26,10 @@ import { readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * fragments — `` `ph ph-${…}` `` — rather than written out.
  */
 
-const SPRITE = readVerbatim("src/components/IconSprite.tsx");
+const SPRITE_COMPONENT = readVerbatim("src/components/IconSprite.tsx");
+const SYMBOLS_MODULE = readVerbatim("src/components/icon-symbols.ts");
+// The component and the module that holds its symbols, read as one.
+const SPRITE = SPRITE_COMPONENT + SYMBOLS_MODULE;
 
 describe("the sprite is not stale", () => {
   it("contains every icon the source asks for", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
@@ -53,11 +56,26 @@ describe("the sprite is not stale", () => {
    * The browser half — that a page carries them once — is `e2e/round-code-before-the-script.spec.ts`.
    */
   it("is a client component, with its symbols in the server's copy only", () => {
-    expect(SPRITE.trimStart().startsWith('"use client";'), "the sprite is a server component again, so every page sends it twice").toBe(true);
-    expect(SPRITE).toMatch(/const SYMBOLS = typeof window === "undefined" \? "<symbol /);
+    expect(SPRITE_COMPONENT.trimStart().startsWith('"use client";'), "the sprite is a server component again, so every page sends it twice").toBe(true);
+    // The server reads the symbols from their own module, in a branch the browser's build removes…
+    expect(SPRITE_COMPONENT).toMatch(/typeof window === "undefined"\s*\?[^(]*\(require\("\.\/icon-symbols"\)/);
+    expect(SYMBOLS_MODULE).toMatch(/export const SYMBOLS = "<symbol /);
     // …and the browser reads them back from the page, so a page React draws again keeps its icons.
-    expect(SPRITE).toMatch(/document\.getElementById\(ICON_SPRITE_ID\)\?\.innerHTML/);
-    expect(SPRITE).toMatch(/id=\{ICON_SPRITE_ID\}/);
+    expect(SPRITE_COMPONENT).toMatch(/document\.getElementById\(ICON_SPRITE_ID\)\?\.innerHTML/);
+    expect(SPRITE_COMPONENT).toMatch(/id=\{ICON_SPRITE_ID\}/);
+  });
+
+  /**
+   * AN ERROR SCREEN HAS NO SPRITE IN ITS PAGE (2026-12-09). When a server render throws, the HTML is the
+   * error shell without the layout, so there is nothing to read back and every icon was blank. The
+   * browser then brings the symbols in as a chunk of its own, only when the page held none. The
+   * browser half is `e2e/error-screen-way-back.spec.ts` ("0 unresolved icons" on every shot).
+   */
+  it("brings its symbols in by a dynamic import when the page held none", () => {
+    expect(SPRITE_COMPONENT).toMatch(/childElementCount > 0\) return/);
+    expect(SPRITE_COMPONENT).toMatch(/import\("\.\/icon-symbols"\)/);
+    // Never a static import: that would put 64 KB into every page's script.
+    expect(SPRITE_COMPONENT, "a static import ships the symbols to every browser").not.toMatch(/^import .* from "\.\/icon-symbols"/m);
   });
 });
 
