@@ -200,6 +200,29 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
     target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     by: "the redesign (it replaces these screens at launch), and with it every cut the redesign's key names",
   },
+
+  // J8 THE RUN DAY and J9 THE FINISH (the Golf Product Lead's item 2, 9 Dec 2026), on TODAY'S screens, walked by
+  // `e2e/secretary-run-day.spec.ts`. UNMEASURED: `ceilingByProject` is null until CI's first run prints a JOURNEY line per
+  // project; those figures are then written here, each with its run id and sha, and the ratchet holds both ways. They are
+  // NEVER a guess. `ceiling` below is the DESK count, for reference only (`ceilingByProject` governs); the targets are the
+  // GPL's. A card's 18 hole figures are counted apart (printed as JOURNEY-HOLES), not as presses or boxes.
+  // Desk count, J8: "Open score entry"; per paper card the player's choice, "Full card" and "Save scorecard" (the second
+  // card's "Full card" only if the screen shows it again); "Dashboard" in the menu; "Close Round 1"; "Close the round": 9
+  // (10 on a phone, "Open menu"). Route: /dashboard → /entry → /dashboard (one return).
+  "secretary-run-day": {
+    ceiling: { presses: 9, screens: 2, visits: 3, returns: 1, boxes: 0, chars: 0 },
+    ceilingByProject: { desktop: null, phone: null, "small-phone": null },
+    target: { presses: 7, screens: 2 },
+    by: "the card entry and the close meeting in one place (S5, NAV-2, C4): a measured before, then lower ceilings of their own",
+  },
+  // Desk count, J9: "Make results final" and its confirm, "Award prizes", the winner and the runner-up chosen: 5.
+  // Route: /dashboard → /prizes (the job's address, /money, redirects to Prizes while the redesign is off).
+  "secretary-finish": {
+    ceiling: { presses: 5, screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0 },
+    ceilingByProject: { desktop: null, phone: null, "small-phone": null },
+    target: { presses: 4, screens: 2, returns: 0 },
+    by: "the finish asked once (NAV-3: Award prizes arriving where a winner can be chosen)",
+  },
 };
 
 /**

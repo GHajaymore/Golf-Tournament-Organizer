@@ -269,7 +269,8 @@
    "e2e/tee-sheet-replace.spec.ts": 11.4,
    "e2e/a-prize-waits-for-the-result.spec.ts": 14,
    "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10,
-   "e2e/standard-setup-under-ten.spec.ts": 300
+   "e2e/standard-setup-under-ten.spec.ts": 300,
+   "e2e/secretary-run-day.spec.ts": 120
   },
   "desktop": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
@@ -539,7 +540,8 @@
    "e2e/tee-sheet-replace.spec.ts": 10.6,
    "e2e/a-prize-waits-for-the-result.spec.ts": 14,
    "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10,
-   "e2e/standard-setup-under-ten.spec.ts": 300
+   "e2e/standard-setup-under-ten.spec.ts": 300,
+   "e2e/secretary-run-day.spec.ts": 120
   },
   "small-phone": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
@@ -809,7 +811,8 @@
    "e2e/tee-sheet-replace.spec.ts": 11.4,
    "e2e/a-prize-waits-for-the-result.spec.ts": 14,
    "e2e/prize-amounts-keep-what-was-typed.spec.ts": 10,
-   "e2e/standard-setup-under-ten.spec.ts": 300
+   "e2e/standard-setup-under-ten.spec.ts": 300,
+   "e2e/secretary-run-day.spec.ts": 120
   }
  }
 }
