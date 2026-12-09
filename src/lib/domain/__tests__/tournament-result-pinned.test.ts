@@ -11,7 +11,7 @@
  *  - L104 `round.kind === "stroke" ? unit : ""` becoming `true`: a team round has no `unit` in its type, so
  *    `round.unit` is undefined and falls to "" either way.
  *  - L130 `case "pending":` becoming `case "":` : the `default:` beside it answers a pending round.
- * One FINDING is pinned with `it.fails` below (a winner of only spaces).
+ * Two wording findings (a winner of only spaces; a halved match with no loser) were fixed and now pass plain.
  */
 import { describe, it, expect } from "vitest";
 import { resultSummary, tournamentResult, type OutingLine, type RoundOutcome } from "../tournament-result";
@@ -132,11 +132,12 @@ describe("a match", () => {
   });
   // FINDING (report, not fixed): `halved` is decided on the TRIMMED winner but the sentence falls back to
   // "Both sides" only on the untrimmed one, so a winner of spaces prints "and Zzbo — halved".
-  it.fails("a winner of only spaces reads as no winner: 'Both sides and Zzbo — halved'", () => {
+  it("a winner of only spaces reads as no winner: 'Both sides and Zzbo — halved'", () => {
     expect(one({ kind: "match", label: "F", winner: "  ", loser: "Zzbo", margin: "A/S" }).result).toBe("Both sides and Zzbo — halved");
   });
   // FINDING (report, not fixed): with no loser named the sentence doubles the word ("Halved — halved").
-  it.fails("a halved match with no loser named never says the word twice", () => {
+  it("a halved match with no loser named reads just 'Halved'", () => {
+    expect(one({ kind: "match", label: "F", winner: "Zzann", loser: "", margin: "Halved" }).result).toBe("Halved");
     expect(one({ kind: "match", label: "F", winner: "Zzann", loser: "", margin: "Halved" }).result).not.toMatch(/halved — halved/i);
     expect(one({ kind: "match", label: "F", winner: "", loser: "", margin: "A/S" }).result).not.toMatch(/halved — halved/i);
     expect(one({ kind: "match", label: "F", winner: "Zzann", loser: "  ", margin: "Halved" }).result).not.toMatch(/halved — halved/i);
