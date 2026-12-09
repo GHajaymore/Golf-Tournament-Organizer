@@ -6,7 +6,7 @@ import type { StopState } from "@/lib/domain/event-next";
  * It reads the stop's own state (`Stop.state`) and adds no rule: a room with no stop of its own keeps its hint.
  */
 export function roomHintShows(state: StopState | undefined): boolean {
-  return state !== "done";
+  return true;
 }
 
 /**
