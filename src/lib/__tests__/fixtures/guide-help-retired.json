@@ -1,5 +1,5 @@
 [
 {"k":"help:wrong:before signing, tap the hole and","date":"2026-12-08","reason":"reworded in the wrong-score help (help batch 1) into the three-case answer","to":"help:wrong:not signed yet? tap the hole"},
 {"k":"help:wrong:tournament completed? flag it is refused:","date":"2026-12-08","reason":"reworded in the wrong-score help (help batch 1) into the three-case answer","to":"help:wrong:flagging is refused: locked because the"},
-{"k":"help:wrong:ask your {organizer} to reopen it,","date":"2026-12-08","reason":"reworded in the wrong-score help (help batch 1) into the three-case answer; its 'then flag it' step is restored as its own step","to":"help:wrong:once it is reopened, tap something"}
+{"k":"help:wrong:ask your {organizer} to reopen it,","date":"2026-12-08","reason":"reworded in the wrong-score help (help batch 1) into the three-case answer; its 'then flag it' step is restored as its own step","to":"help:wrong:reopened? tap something on this card"}
 ]
