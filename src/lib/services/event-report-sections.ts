@@ -271,7 +271,7 @@ export interface ReportMoney {
   pending: boolean;
   /** The twos, each round that had a twos pot: who made them, and what a two was worth once final. */
   twos: Array<{ what: string; who: string; detail: string }>;
-  /** What each contest's pot held, by contest id — staff and the field only. */
+  /** What each FINAL contest's pot held, by contest id (R13) — staff and the field only. */
   contestPots: Map<string, number>;
   /** A prize's amount, in the club's words. "" on the public copy, or for a prize with none. */
   prizeAmount: (amount: number) => string;
@@ -451,7 +451,12 @@ export async function moneySections(
   if (amounts) {
     const email = audience.kind === "public" ? "" : audience.email;
     const view = await moneyFor(eventId, audience.kind === "player" ? email : "");
-    for (const c of view.contests) if (c.decided && c.potCents > 0) contestPots.set(c.id, c.potCents);
+    for (const c of view.contests) {
+      // R13: a named leader whose money is not final yet holds back the
+      // settle-up, as a side game still being played does, and prints no pot.
+      if (c.decided && !c.final) pending = true;
+      else if (c.final && c.potCents > 0) contestPots.set(c.id, c.potCents);
+    }
 
     const org = await prisma.organization.findUnique({
       where: { id: state.event.organizationId },
