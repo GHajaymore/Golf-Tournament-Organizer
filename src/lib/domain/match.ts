@@ -22,6 +22,30 @@ export interface MatchResolution {
 }
 
 /**
+ * A match card in the order its holes were PLAYED (QS1, 2026-12-09).
+ *
+ * A card is stored in hole-NUMBER order: index 0 is the 1st. A match sent off
+ * the 10th tee on a two-tee start, or off any hole in a shotgun, plays 10–18
+ * and then 1–9, and Rule 3.2a(3) — a match ends when one side leads by more
+ * holes than remain to be played — counts "remain" in that order. A hole's
+ * number is only its label. Read in number order, a match won 3&2 on the 7th
+ * green went on to be scored as the 8th and 9th were walked in, and closed
+ * out, dormie and "holes to play" were all counted from the wrong hole.
+ *
+ * `startHole` is the hole the match went off, 1-based, as the tee sheet
+ * holds it. It is OPTIONAL and defaults to 1 so that no caller had to change
+ * when the domain learnt it; a reader that knows the group's start passes it.
+ * A start outside 1..holes (unset, or a sheet from a longer course) is read as
+ * 1, the ordinary start — the same reading as `nextHoleToPlay`.
+ */
+function holesInPlayOrder(holes: HoleResult[], startHole: number): HoleResult[] {
+  const total = holes.length;
+  const start = Number.isInteger(startHole) && startHole >= 1 && startHole <= total ? startHole : 1;
+  if (start === 1) return holes;
+  return holes.map((_, i) => holes[(start - 1 + i) % total]);
+}
+
+/**
  * Find the hole at which the match was decided, if it was.
  *
  * Rule 3.2a(3): a match ends when one side leads by more holes than remain.
@@ -29,16 +53,18 @@ export interface MatchResolution {
  * reading only the final state is how a match that ended 3&2 came to be
  * reported as "1 UP" because the players carried on and lost 17 and 18.
  *
- * The scan runs over the contiguous run of decided holes from the first. It
- * stops at the first undecided hole on purpose: nothing past a hole with no
- * result is known, so a match cannot be proven closed out beyond it.
+ * The scan runs over the contiguous run of decided holes from the first one
+ * PLAYED. It stops at the first undecided hole on purpose: nothing past a hole
+ * with no result is known, so a match cannot be proven closed out beyond it.
+ * `atIndex` is a position in PLAY order (see `holesInPlayOrder`).
  */
-function closeoutOf(holes: HoleResult[]): { atIndex: number; remaining: number } | null {
-  const total = holes.length;
+function closeoutOf(holes: HoleResult[], startHole = 1): { atIndex: number; remaining: number } | null {
+  const played = holesInPlayOrder(holes, startHole);
+  const total = played.length;
   let a = 0;
   let b = 0;
   for (let i = 0; i < total; i += 1) {
-    const h = holes[i];
+    const h = played[i];
     if (h === null) return null;
     if (h === "A") a += 1;
     else if (h === "B") b += 1;
@@ -64,10 +90,17 @@ function closeoutOf(holes: HoleResult[]): { atIndex: number; remaining: number }
  * on a match that did not happen that way.
  *
  * A whole-card match (nobody closed out) returns the card unchanged.
+ *
+ * The list is in PLAY order: entry i is the (i+1)th hole played, hole number
+ * `((startHole - 1 + i) % holes.length) + 1`. From the 1st tee (the default)
+ * that is hole-number order, as it always was. A reader that indexes the
+ * result by hole NUMBER (`holesDiffOn`'s stroke-index lookup) must map the
+ * position back before it passes a start other than 1.
  */
-export function countedHoles(holes: HoleResult[]): HoleResult[] {
-  const closeout = closeoutOf(holes);
-  return closeout ? holes.slice(0, closeout.atIndex + 1) : holes;
+export function countedHoles(holes: HoleResult[], startHole = 1): HoleResult[] {
+  const played = holesInPlayOrder(holes, startHole);
+  const closeout = closeoutOf(holes, startHole);
+  return closeout ? played.slice(0, closeout.atIndex + 1) : played;
 }
 
 /**
@@ -97,10 +130,13 @@ export function countedHoles(holes: HoleResult[]): HoleResult[] {
  * COMPLETE: nothing is left to play, so `remaining` is zero. A scheduled match
  * nobody has touched is stored as `"[]"`, so without this line a round of
  * matches that had never been started would read as finished.
+ *
+ * `startHole` (optional, 1 by default) is the hole the match went off; the
+ * closeout is counted in the order the holes were played (`holesInPlayOrder`).
  */
-export function matchIsOver(holes: HoleResult[]): boolean {
+export function matchIsOver(holes: HoleResult[], startHole = 1): boolean {
   if (!holes.some((h) => h !== null)) return false;
-  return resolveMatch(holes).complete;
+  return resolveMatch(holes, startHole).complete;
 }
 
 /**
@@ -109,8 +145,8 @@ export function matchIsOver(holes: HoleResult[]): boolean {
  * short list reads as fewer holes left: five wins in a list of five would be a
  * match won 5 up with nothing to play.
  */
-export function matchIsOverAfter(holes: readonly HoleResult[], holeCount: number): boolean {
-  return matchIsOver(Array.from({ length: holeCount }, (_, i) => holes[i] ?? null));
+export function matchIsOverAfter(holes: readonly HoleResult[], holeCount: number, startHole = 1): boolean {
+  return matchIsOver(Array.from({ length: holeCount }, (_, i) => holes[i] ?? null), startHole);
 }
 
 /**
@@ -139,13 +175,19 @@ export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | nul
   }
 }
 
-export function resolveMatch(holes: HoleResult[]): MatchResolution {
+/**
+ * `startHole` (optional, 1 by default) is the hole the match went off. The
+ * closeout, `remaining` and therefore dormie are counted in PLAY order — off
+ * the 10th that is 10–18 then 1–9 — because Rule 3.2a(3) counts the holes that
+ * remain to be PLAYED, not the ones with higher numbers.
+ */
+export function resolveMatch(holes: HoleResult[], startHole = 1): MatchResolution {
   const total = holes.length;
 
   // `remaining` and `complete` below need the closeout itself, not only the
   // holes it selects — see the two reads further down.
-  const closeout = closeoutOf(holes);
-  const counted = countedHoles(holes);
+  const closeout = closeoutOf(holes, startHole);
+  const counted = countedHoles(holes, startHole);
 
   let holesWonA = 0;
   let holesWonB = 0;
