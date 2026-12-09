@@ -16,9 +16,9 @@ export function loweredFloors(before, after) {
   const was = before?.modules ?? {};
   const now = after?.modules ?? {};
   const out = [];
-  for (const module of Object.keys(was).sort()) {
-    const to = Object.prototype.hasOwnProperty.call(now, module) ? now[module] : null;
-    if (to === null || to < was[module]) out.push({ module, from: was[module], to });
+  for (const name of Object.keys(was).sort()) {
+    const to = Object.prototype.hasOwnProperty.call(now, name) ? now[name] : null;
+    if (to === null || to < was[name]) out.push({ module: name, from: was[name], to });
   }
   return out;
 }
