@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resultsCard, cardFooterWords, sideRowsForCard, type BoardForCard } from "@/lib/domain/results-card";
+import { resultsCard, cardFooterWords, sideRowsForCard, fitTitle, titleWraps, type BoardForCard } from "@/lib/domain/results-card";
 import { readSource } from "@/lib/__tests__/source";
 import { wholePlaceCut } from "@/lib/domain/whole-place-cut";
 
@@ -145,5 +145,40 @@ describe("level at first: no tied leader is singled out or dropped", () => {
     const rg = readSource("src/components/report/ReportGraphics.tsx");
     expect(rg).not.toMatch(/className=\{i === 0 \?/);
     expect(rg).toContain("g.rows[0].place");
+  });
+});
+
+describe("a long event name never pushes the footer off the card", () => {
+  const named = (name: string, n = 8): BoardForCard => ({ ...board(Array.from({ length: n }, (_, i) => i + 1)), name });
+  const draw = (name: string) => {
+    const c = resultsCard(named(name), "public", "zz Club");
+    if (c.kind !== "standings") throw new Error("expected standings");
+    return c;
+  };
+
+  it("a short name keeps five rows", () => {
+    expect(draw("zz Summer Medal").rows).toHaveLength(5);
+  });
+
+  it("a name on two lines costs a row, and the footer still counts what is left off", () => {
+    const c = draw("zz Club Championship Round 2 Summer Medal");
+    expect(titleWraps(c.event, c.live)).toBe(true);
+    expect(c.rows).toHaveLength(4);
+    expect(c.more).toBe(4);
+    expect(cardFooterWords(c)).toBe("+4 more players");
+  });
+
+  it("a name is held to two lines, cut at a word with an ellipsis", () => {
+    const t = fitTitle("Larchfield Invitational Championship Trophy Weekend Finals And Presentation Dinner");
+    expect(t.length).toBeLessThanOrEqual(66);
+    expect(t.endsWith("…")).toBe(true);
+    expect(t).not.toMatch(/ …$/);
+    expect(fitTitle("Spring Medal")).toBe("Spring Medal");
+  });
+
+  it("the renderer gives the footer room and the title the full width when there is no pill", () => {
+    const src = readSource("src/app/live/[token]/opengraph-image.tsx");
+    expect(src.includes("flexShrink: 0")).toBe(true);
+    expect(src.includes("card.live ? 780 : 1088")).toBe(true);
   });
 });

@@ -94,6 +94,29 @@ export function fitName(raw: string, max = 22): string {
   return `${cut.slice(0, max - 1)}…`;
 }
 
+/**
+ * How many characters of the event name fit on ONE line at 52px: the title column is 1088px wide, or 780px when
+ * the LIVE pill shares the row. Kept a little short on purpose; the share-card spec's captures show it.
+ */
+export const TITLE_ONE_LINE = { live: 24, still: 34 } as const;
+/** The event name is held to two lines; the rest is an ellipsis, cut at a word. */
+export const TITLE_MAX = { live: 46, still: 66 } as const;
+
+/** Cap the event name at two lines, cut at a word boundary (as `fitSubtitle` does for the line below it). */
+export function fitTitle(raw: string, live = false): string {
+  const max = live ? TITLE_MAX.live : TITLE_MAX.still;
+  const s = clean(raw);
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max - 16 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** Whether the (fitted) event name takes a second line. A two-line name costs the card one row. */
+export function titleWraps(title: string, live: boolean): boolean {
+  return title.length > (live ? TITLE_ONE_LINE.live : TITLE_ONE_LINE.still);
+}
+
 export interface BoardForCard {
   name: string;
   dates: string;
@@ -388,9 +411,19 @@ export function resultsCard(
   // over every ranked row, not the five shown.
   const ranked = board.rows.filter((r) => r.ranked !== false);
   const shared = (rank: number) => ranked.filter((r) => r.rank === rank).length > 1;
+  // "Live" only while somebody is still out there. A finished tournament
+  // labelled live is the kind of small lie that makes the rest look unsafe.
+  const live = !board.official && !board.allIn && board.rows.some((r) => {
+    if (offTheCourse(r)) return false;
+    const t = cardThru(r);
+    return t !== "" && t !== "F";
+  });
+  const event = fitTitle(board.name, live);
+  // A name on two lines costs a row: the footer (the mark and "+N more") is never what gives way.
+  const rowRoom = titleWraps(event, live) ? CARD_ROWS - 1 : CARD_ROWS;
   // The card ends on a WHOLE place: never one of three players level on 5th.
   const rows: CardRow[] = ranked
-    .slice(0, wholePlaceCut(ranked.map((r) => r.rank), CARD_ROWS))
+    .slice(0, wholePlaceCut(ranked.map((r) => r.rank), rowRoom))
     .map((r) => ({
       rank: r.rank,
       place: shared(r.rank) ? `T${r.rank}` : String(r.rank),
@@ -411,18 +444,12 @@ export function resultsCard(
   return {
     kind: "standings",
     club: clean(club),
-    event: clean(board.name),
+    event,
     subtitle,
     rows,
     more: Math.max(0, counted - rows.length),
     levelAtFirst: ranked.length > 0 && shared(ranked[0].rank) ? ranked.filter((r) => r.rank === ranked[0].rank).length : 0,
     note: clean(board.note ?? ""),
-    // "Live" only while somebody is still out there. A finished tournament
-    // labelled live is the kind of small lie that makes the rest look unsafe.
-    live: !board.official && !board.allIn && board.rows.some((r) => {
-      if (offTheCourse(r)) return false;
-      const t = cardThru(r);
-      return t !== "" && t !== "F";
-    }),
+    live,
   };
 }

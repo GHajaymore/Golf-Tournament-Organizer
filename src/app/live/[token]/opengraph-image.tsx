@@ -143,13 +143,23 @@ export default async function Image({ params }: { params: Promise<{ token: strin
       >
         {/* Club and tournament */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: 780 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: card.live ? 780 : 1088 }}>
             {card.club ? (
               <div style={{ display: "flex", color: ACCENT, fontSize: 22, fontWeight: 600, letterSpacing: 1 }}>
                 {card.club.toUpperCase()}
               </div>
             ) : null}
-            <div style={{ display: "flex", color: TEXT, fontSize: 52, fontWeight: 700, letterSpacing: -1.5 }}>
+            <div
+              style={{
+                display: "flex",
+                color: TEXT,
+                fontSize: 52,
+                fontWeight: 700,
+                letterSpacing: -1.5,
+                maxHeight: 128,
+                overflow: "hidden",
+              }}
+            >
               {card.event}
             </div>
             {card.subtitle ? (
@@ -176,7 +186,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
         </div>
 
         {/* The standings */}
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 22, flexGrow: 1 }}>
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 22, flexGrow: 1, minHeight: 0, overflow: "hidden" }}>
           {card.rows.map((r) => (
             <div
               key={r.rank + r.name}
@@ -231,6 +241,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
             alignItems: "center",
             borderTop: `1px solid ${DIVIDER}`,
             paddingTop: 16,
+            flexShrink: 0,
           }}
         >
           <Wordmark />
