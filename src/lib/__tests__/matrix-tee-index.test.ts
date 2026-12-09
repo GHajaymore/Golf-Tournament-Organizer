@@ -293,9 +293,12 @@ describe("the ruling's worked cells", () => {
     expect(diff).toBeCloseTo(3.6239, 4);
     const given = playingHandicapFrom(diff, 50);
     expect(given).toBe(2);
-    const mixed = oneBallIndex(COURSE, [dealt("White", "own"), dealt("Red", "own"), dealt("White", "own"), dealt("Red", "own")]);
-    expect(holesWith(allocate(mixed.strokeIndex, given), 1)).toEqual([4, 14]);
-    expect(mixed.used.source).toBe("course");
+    // In either order of the four: a one-ball table never depends on who is listed first.
+    for (const order of [["White", "Red", "White", "Red"], ["Red", "White", "Red", "White"]] as const) {
+      const mixed = oneBallIndex(COURSE, order.map((set) => dealt(set, "own")));
+      expect(holesWith(allocate(mixed.strokeIndex, given), 1), order.join(" ")).toEqual([4, 14]);
+      expect(mixed.used.source).toBe("course");
+    }
     const allRed = oneBallIndex(COURSE, [p("own"), p("own"), p("own"), p("own")]);
     expect(holesWith(allocate(allRed.strokeIndex, 2), 1)).toEqual([2, 12]);
     expect(allRed.used.source).toBe("tee");
