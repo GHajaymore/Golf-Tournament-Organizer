@@ -48,7 +48,7 @@ export async function seedUi1652() {
   const prisma = new PrismaClient();
   try {
     const org = await prisma.organization.create({
-      data: { name: UI1652_ORG, kind: "club", themeAppearance: "dark" },
+      data: { name: UI1652_ORG, kind: "club", themeAppearance: "dark", themeKey: "claret" },
     });
     const member = await prisma.user.create({
       data: { email: UI1652_MEMBER, name: "Mia Zed", password: "x:unusable", emailVerifiedAt: new Date() },
