@@ -199,6 +199,10 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
           alignItems: "center",
           justifyContent: "space-between",
           gap: 12,
+          // Wraps only when the controls and a 96px brand cannot share a row
+          // (320px); at 375px the brand narrows and the header stays one row,
+          // so the card and its button keep the first screen.
+          flexWrap: "wrap",
           // Pays back the top inset that viewportFit:"cover" opts into.
           padding: "calc(14px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 14px calc(16px + env(safe-area-inset-left, 0px))",
           borderBottom: "1px solid var(--color-divider)",
@@ -213,20 +217,20 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         {/* Brand on a tab root; a way back on anything deeper. Inside an
             installed PWA there is no browser chrome, so without this a
             sub-screen is a room with no door. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 0", minWidth: 96 }}>
           <BackLink />
           <OrgBrand brand={brand} />
         </div>
         {/* The way back for someone who is both — an organizer who also plays
             should not have to sign out to run their own tournament. Rendered
             only for staff; a player has nothing to switch to. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
           {ctx && (
           <Link
             href="/me/messages"
             aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}
             className="btn btn-secondary"
-            style={{ fontSize: 12.5, position: "relative", padding: "6px 10px" }}
+            style={{ fontSize: 13, position: "relative", padding: "6px 10px" }}
           >
             <Icon name="chat-circle-dots" style={{ fontSize: 17 }} />
             {unread > 0 && (
@@ -234,14 +238,15 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
                 aria-hidden
                 style={{
                   position: "absolute",
-                  top: -5,
-                  right: -5,
-                  minWidth: 17,
-                  height: 17,
+                  top: -6,
+                  right: -6,
+                  minWidth: 20,
+                  height: 20,
+                  lineHeight: "20px",
                   borderRadius: 999,
                   background: "var(--color-accent-300)",
                   color: "var(--color-on-accent)",
-                  fontSize: 10.5,
+                  fontSize: 13,
                   fontWeight: 700,
                   display: "grid",
                   placeItems: "center",
@@ -257,7 +262,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             <Link
               href="/dashboard"
               className="btn btn-secondary"
-              style={{ fontSize: 12.5, whiteSpace: "nowrap" }}
+              style={{ fontSize: 13, whiteSpace: "nowrap" }}
             >
               <Icon name="gear" /> {roleName("admin", organizer)}
             </Link>
@@ -313,7 +318,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             <p className="text-muted" style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
               Your club is still setting it up. Nothing to do — it opens here when ready.
             </p>
-            <p className="text-muted" style={{ fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>
+            <p className="text-muted" style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
               Playing in something else today? Use the switcher above.
             </p>
           </div>
