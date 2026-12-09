@@ -1716,3 +1716,18 @@ The fix:
 - Test it the way `a-status-press-moves-the-shown-tournament.audit.test.ts` does:
   a Launch carrying X's id while the cookie names Y is refused, and neither
   tournament changes.
+
+## The Best Ball "under way" notice and its press are built but not on a screen — OPEN, launch item 10 (2026-12-09)
+
+#1701 (GPL ruling 9, migration A061) keeps the starting 85% (90% in a match) for
+the remaining Best Ball rounds of an event already under way, and builds the
+notice (`bestBallChangeNoticeFor`) and the press (`moveBestBallToTheRules`,
+`keepBestBallFigure`) as `server-only` services. It adds no `"use server"` action,
+because the Rounds screen (`src/app/(app)/stages/page.tsx`) was held by #1604, #1497
+and #1487. Pricing is already safe; only the organizer's notice and the one press
+are missing. The wiring PR's action must pass the 8 checks listed in #1701's body
+(staff role, no payload, `assertEventWritable`, `rounds` lock, the mark repeated in
+the WHERE, Keep's "nothing played" re-checked in the same write, silent on a
+completed event, a spec plus its `known-actions.json` line). It must also prove the
+press audit can fail (the WHERE without the mark, a played round moved, round 1's
+frozen rows touched) and swap the guide sentence for the press words.
