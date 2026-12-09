@@ -19,6 +19,8 @@ export const FORCE_ERROR_HEADER = "x-e2e-force-error";
 export async function throwWhenTheTestAsks(): Promise<void> {
   const key = process.env.E2E_FORCE_ERROR_KEY;
   if (!key) return;
+  // Never on any Vercel deployment (production or preview), even if the key were set there by mistake.
+  if (process.env.VERCEL) return;
   const sent = (await headers()).get(FORCE_ERROR_HEADER);
   if (sent !== null && sent === key) throw new Error("zz-forced-error: a test asked this screen to fail");
 }

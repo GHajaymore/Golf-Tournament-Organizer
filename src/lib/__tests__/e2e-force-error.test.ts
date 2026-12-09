@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { readSource } from "./source";
 
 /**
@@ -40,6 +42,34 @@ describe("throwWhenTheTestAsks", () => {
     process.env.E2E_FORCE_ERROR_KEY = "zz-key";
     sent = "zz-key";
     await expect(throwWhenTheTestAsks()).rejects.toThrow("zz-forced-error");
+  });
+
+  it("does nothing when the key is empty and the header is empty", async () => {
+    process.env.E2E_FORCE_ERROR_KEY = "";
+    sent = "";
+    await expect(throwWhenTheTestAsks()).resolves.toBeUndefined();
+  });
+
+  it("does nothing on any Vercel deployment, even with the key set and the header sent", async () => {
+    const vercel = process.env.VERCEL;
+    process.env.E2E_FORCE_ERROR_KEY = "zz-key";
+    process.env.VERCEL = "1";
+    sent = "zz-key";
+    try {
+      await expect(throwWhenTheTestAsks()).resolves.toBeUndefined();
+    } finally {
+      if (vercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = vercel;
+    }
+  });
+
+  it("no workflow sets the cue's key", () => {
+    const dir = join(process.cwd(), ".github", "workflows");
+    const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+    expect(files.length, "no workflow files found: the sweep would pass on nothing").toBeGreaterThan(0);
+    for (const f of files) {
+      expect(readFileSync(join(dir, f), "utf8"), `${f} must never set the cue`).not.toContain("E2E_FORCE_ERROR_KEY");
+    }
   });
 
   it("only the Playwright config hands a server the key", () => {

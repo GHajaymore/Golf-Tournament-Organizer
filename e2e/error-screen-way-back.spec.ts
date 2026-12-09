@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { test, expect, type Page, type TestInfo } from "./coverage";
 import { overflowing } from "./overflow";
 import { E2E_FORCE_ERROR_KEY } from "./force-error-fixture.mjs";
+import { DARK_GROUND } from "../src/lib/themes";
 
 /**
  * THE ERROR SCREEN SENDS A GOLFER BACK TO THEIR ROUND (gpl row 9), SEEN IN A BROWSER.
@@ -14,25 +15,35 @@ import { E2E_FORCE_ERROR_KEY } from "./force-error-fixture.mjs";
  * the server the header does nothing, so a spec run against a server not started by this config says
  * NOT REACHED and stops rather than pass on a page that never failed.
  *
- * What it asserts, at 393x851 and 320x640:
+ * What it asserts, at 393x851, 320x640 and 1280x800 (one project, resized with `setViewportSize`):
  *   - /me          the way back is "Back to my golf" to /me, there is no Copy button, the reference is
  *                  drawn (a server error has a digest) and the page does not scroll sideways
  *   - /dashboard   "Back to the dashboard" to /dashboard; Copy reference says "Reference copied."; every
  *                  button is at least 44px tall and at least 8px from the next
  *   - /live/<zz>   "Enter a round code" to /play
- * and it SAVES a picture of each (`shard-proof/error-screens/`, handed in by CI as an artifact of the
- * shard; `ERROR_SCREEN_CAPTURE=<dir>` puts them elsewhere), for the UI/UX Lead to see.
+ * and it SAVES a picture of each, `error-<screen>-<width>-<ground>.png` (`shard-proof/error-screens/`,
+ * handed in by CI as an artifact of the shard; `ERROR_SCREEN_CAPTURE=<dir>` puts them elsewhere).
+ *
+ * THE GROUND. The error screen is drawn by `src/app/error.tsx` under the root layout, OUTSIDE the club's
+ * wrapper (`#club-theme[data-appearance]`, which is what carries the light ground), so it stands on the
+ * foundation tokens in globals.css: the dark ground, whatever the club chose and whatever the device
+ * prefers. `emulateMedia` does not change that and nothing a visitor can set does. So every picture is
+ * named for the ground the page was MEASURED on (the body's computed background against `DARK_GROUND.bg`),
+ * and a picture taken on a device set to light says so in its name. If the screen is ever given a light
+ * ground the assertion goes red and the names must change with it.
  *
  * The digest rule — "the reference below" is said only when a reference is drawn — is held for a
  * client-side error (no digest) in `error-screen-leads-somewhere.test.ts`.
  *
- * Chromium's two phone sizes are set here, so it runs in the phone project only.
+ * The sizes are set here, so it runs in the phone project only.
  */
 
 const SIZES = [
   { name: "393", width: 393, height: 851 },
   { name: "320", width: 320, height: 640 },
+  { name: "1280", width: 1280, height: 800 },
 ] as const;
+type Size = (typeof SIZES)[number];
 
 const CAPTURE = process.env.ERROR_SCREEN_CAPTURE || join("shard-proof", "error-screens");
 
@@ -46,6 +57,32 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
   const path = join(CAPTURE, `${name}.png`);
   await page.screenshot({ path, fullPage: true });
   await testInfo.attach(name, { path, contentType: "image/png" });
+}
+
+function rgbOf(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+
+/** The ground the page stands on, measured: the body's computed background. */
+async function groundOf(page: Page): Promise<"dark" | "other"> {
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  return bg === rgbOf(DARK_GROUND.bg) ? "dark" : "other";
+}
+
+/**
+ * Save the picture, named for the MEASURED ground. At 393 the same screen is also seen on a device that
+ * asks for light, to show (and keep showing) that the error screen does not follow it.
+ */
+async function capture(page: Page, testInfo: TestInfo, screen: string, size: Size) {
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await groundOf(page), "the error screen is not on the dark ground: rename the pictures").toBe("dark");
+  await shot(page, testInfo, `error-${screen}-${size.name}-dark`);
+  if (size.name === "393") {
+    await page.emulateMedia({ colorScheme: "light" });
+    expect(await groundOf(page), "a device set to light changed the error screen's ground: name the picture for it").toBe("dark");
+    await shot(page, testInfo, `error-${screen}-${size.name}-dark-on-a-light-device`);
+  }
 }
 
 /** Open an address the test server has been told to fail, and wait for the error screen itself. */
@@ -68,15 +105,16 @@ function room(a: { x: number; y: number; width: number; height: number }, b: typ
 }
 
 test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "Chromium at two phone sizes set by the spec");
+  test.skip(testInfo.project.name !== "phone", "Chromium at the sizes set by the spec (two phones and a desktop width)");
 });
 
 for (const size of SIZES) {
   test.describe(`the error screen at ${size.name}`, () => {
-    test.use({ viewport: { width: size.width, height: size.height } });
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+    });
 
     test("a player on /me is sent back to their golf, and is shown a reference to read out", async ({ page }, testInfo) => {
-      await page.emulateMedia({ colorScheme: "dark" });
       await openFailing(page, "/me");
       const back = page.getByRole("link", { name: "Back to my golf" });
       await expect(back).toHaveAttribute("href", "/me");
@@ -87,12 +125,11 @@ for (const size of SIZES) {
       await expect(main).toContainText("the reference below");
       await expect(main).toContainText("tell your organizer");
       expect(await overflowing(page), "the error screen scrolls sideways").toEqual([]);
-      await shot(page, testInfo, `error-me-${size.name}-dark`);
+      await capture(page, testInfo, "me", size);
     });
 
     test("an organizer on /dashboard is sent back to the dashboard and can copy the reference", async ({ page, context }, testInfo) => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
-      await page.emulateMedia({ colorScheme: "light" });
       await openFailing(page, "/dashboard");
       const back = page.getByRole("link", { name: "Back to the dashboard" });
       await expect(back).toHaveAttribute("href", "/dashboard");
@@ -118,21 +155,16 @@ for (const size of SIZES) {
         }
       }
       expect(await overflowing(page), "the error screen scrolls sideways").toEqual([]);
-      await shot(page, testInfo, `error-dashboard-${size.name}-light`);
+      await capture(page, testInfo, "dashboard", size);
+    });
+
+    test("a spectator on /live is sent to enter a round code", async ({ page }, testInfo) => {
+      await openFailing(page, "/live/zz-error-screen-token");
+      await expect(page.getByRole("link", { name: "Enter a round code" })).toHaveAttribute("href", "/play");
+      // Nothing of the failing address is shown.
+      await expect(page.locator("main")).not.toContainText("zz-error-screen-token");
+      expect(await overflowing(page), "the error screen scrolls sideways").toEqual([]);
+      await capture(page, testInfo, "live", size);
     });
   });
 }
-
-test.describe("the error screen on a public board", () => {
-  test.use({ viewport: { width: 393, height: 851 } });
-
-  test("a spectator on /live is sent to enter a round code", async ({ page }, testInfo) => {
-    await page.emulateMedia({ colorScheme: "dark" });
-    await openFailing(page, "/live/zz-error-screen-token");
-    await expect(page.getByRole("link", { name: "Enter a round code" })).toHaveAttribute("href", "/play");
-    // Nothing of the failing address is shown.
-    await expect(page.locator("main")).not.toContainText("zz-error-screen-token");
-    expect(await overflowing(page), "the error screen scrolls sideways").toEqual([]);
-    await shot(page, testInfo, "error-live-393-dark");
-  });
-});
