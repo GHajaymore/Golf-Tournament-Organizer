@@ -34,7 +34,7 @@ describe("the weekly ratchets every floor, not only the arithmetic core", () => 
 
   it("runs Node 22 (StrykerJS 10), keeps its own incremental cache, and has a time limit above a cold run", () => {
     expect(job).toContain('node-version: "22"');
-    expect(job).toContain("stryker-incremental-all-");
+    expect(job).toContain("stryker-weekly-all-");
     const jobMin = Number(/^ {4}timeout-minutes:\s*(\d+)/m.exec(job)?.[1]);
     const stepMin = Number(/- name: Mutation ratchet \(all\)\n\s+timeout-minutes:\s*(\d+)/.exec(job)?.[1]);
     // 5,144 mutants x 2.2 s at concurrency 4 + 5 min dry run = ~195 min cold; the step must outlast it,
@@ -74,5 +74,36 @@ describe("qa:changed names a lowered mutation floor", () => {
   it("is wired into qa:changed", () => {
     const script = readVerbatim("scripts/qa/what-changed.mjs");
     expect(script).toContain("loweredFloorLines(loweredFloors(was, now))");
+  });
+});
+
+/**
+ * F-1694-1 (QA gate on #1694): the weekly's cache key began with the nightly's restore prefix, so the
+ * nightly could restore the weekly's all-scope file. Pins the GUARANTEE: no save key or restore prefix of
+ * one workflow is a prefix of any save key or restore prefix of the other, in either direction.
+ */
+describe("the weekly's and the nightly's Stryker caches cannot reach each other", () => {
+  // The static part of every `key:` / `restore-keys:` value that names a Stryker file, up to the first `${{`.
+  const staticKeys = (file: string, kind: "key" | "restore-keys"): string[] =>
+    [...readVerbatim(file).replace(/\r\n/g, "\n").matchAll(new RegExp(`^\\s*${kind}:\\s*(stryker[^\\s]*)`, "gm"))].map(
+      (m) => m[1].split("${{")[0],
+    );
+  const names = (file: string) => [...staticKeys(file, "key"), ...staticKeys(file, "restore-keys")];
+
+  const nightly = names(".github/workflows/round.yml");
+  const weekly = names(".github/workflows/weekly.yml");
+
+  it("finds both workflows' keys and restore prefixes (control: not an empty sweep)", () => {
+    expect(staticKeys(".github/workflows/round.yml", "key").length).toBeGreaterThanOrEqual(2);
+    expect(staticKeys(".github/workflows/round.yml", "restore-keys").length).toBeGreaterThanOrEqual(1);
+    expect(staticKeys(".github/workflows/weekly.yml", "key").length).toBeGreaterThanOrEqual(2);
+    expect(staticKeys(".github/workflows/weekly.yml", "restore-keys").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("no key or restore prefix of one is a prefix of the other's", () => {
+    const clashes = nightly.flatMap((n) =>
+      weekly.filter((w) => n.startsWith(w) || w.startsWith(n)).map((w) => `${n}  <->  ${w}`),
+    );
+    expect(clashes).toEqual([]);
   });
 });
