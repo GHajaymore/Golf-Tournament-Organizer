@@ -348,7 +348,19 @@ describe("QG2: a phoned-in halve has nothing to count back (case 13)", () => {
       needsManualResult: true,
       detail: "All square — play off on the course, then record the winner here.",
     });
-    expect(breakMatchTie(p.holes, si, ["halved"], true)).toMatchObject({ winner: null, needsManualResult: false });
+    const leftHalved = { winner: null, decidedBy: null, needsManualResult: false, detail: "All square — nothing in the countback separated them." };
+    expect(breakMatchTie(p.holes, si, ["halved"], true)).toEqual(leftHalved);
+    // "Leave it halved" ENDS the sequence: a countback listed after it is never reached, so nothing goes to the Committee.
+    expect(breakMatchTie(p.holes, si, ["halved", "last-9", "sudden-death"], true)).toEqual(leftHalved);
+    // No steps at all is a halve left halved, too.
+    expect(breakMatchTie(p.holes, si, [], true)).toEqual(leftHalved);
+    // A play-off reached after a skipped countback is still the play-off, in full.
+    expect(breakMatchTie(p.holes, si, ["sudden-death"], true)).toEqual({
+      winner: null,
+      decidedBy: "sudden-death",
+      needsManualResult: true,
+      detail: "All square — play off on the course, then record the winner here.",
+    });
   });
 });
 
