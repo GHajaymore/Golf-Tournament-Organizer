@@ -393,7 +393,7 @@ for (const layer of layers) {
   // A run that reports nothing passed has not tested anything, whatever its exit code says.
   const empty = r.passed === 0;
   const partial = [PROJECTS ? PROJECTS.join("+") : "", SHARD ? `shard ${SHARD}` : "", CRAWL_ONLY ? `crawl ${CRAWL}` : ""].filter(Boolean).join(", ");
-  results.push({ ...row(layer), reallyIs: layer.reallyIs + (layer.key === "elsewhere" ? ` (${env.E2E_TZ})` : ""), ran: true, exit: code, ...r, empty, minutes, unit: "tests", partial });
+  results.push({ ...row(layer), reallyIs: layer.reallyIs + (["elsewhere", "proof-elsewhere"].includes(layer.key) ?` (${env.E2E_TZ})` : ""), ran: true, exit: code, ...r, empty, minutes, unit: "tests", partial });
   say(`${layer.key}${partial ? ` (${partial})` : ""}: ${r.passed} passed, ${r.failed} failed${r.flaky ? `, ${r.flaky} flaky` : ""}${r.didNotRun ? `, ${r.didNotRun} did not run` : ""}, hydration ${r.hydration} — exit ${code}, ${minutes} min${r.stopped ? " — STOPPED ON TIME" : ""}`);
   for (const line of r.said) say(`    ${line}`);
   for (const f of r.failures.slice(0, 12)) say(`    ✗ ${f}`);
