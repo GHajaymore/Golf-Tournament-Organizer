@@ -6,6 +6,10 @@ import { seed, setPlanFor, names, indexes, memberSession, eventFacts, eachKeepsT
 import { expectLaunched, pressComplete } from "../end-early";
 import { addDays, dayIn } from "../rounds-fixture";
 import { openDisclosure } from "../console/index";
+import { PHASE_WORDS } from "../../src/lib/domain/event-next";
+
+/** The home's head is "<event name> · <phaseWord>" (docs/navigation.md); the phase words are the app's own. */
+const HOME_HEAD = new RegExp(` · (${Object.values(PHASE_WORDS).join("|")})$`);
 
 /**
  * SCENARIO — tournament C: a 36-hole Club Championship at an Eagle
@@ -669,7 +673,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
         await cut.getByRole("button", { name: /Make the cut/ }).click();
         await expect(async () => {
           await open(page, "/dashboard");
-          await expect(page.getByRole("heading", { level: 1, name: "Tournament dashboard" }), "the dashboard has not drawn its heading").toBeVisible();
+          await expect(page.getByRole("heading", { level: 1, name: HOME_HEAD }), "the dashboard has not drawn its heading").toBeVisible();
           await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
         }).toPass({ timeout: 60_000 });
       }
@@ -728,7 +732,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
         await cut.getByRole("button", { name: /Make the cut/ }).click();
         await expect(async () => {
           await open(page, "/dashboard");
-          await expect(page.getByRole("heading", { level: 1, name: "Tournament dashboard" }), "the dashboard has not drawn its heading").toBeVisible();
+          await expect(page.getByRole("heading", { level: 1, name: HOME_HEAD }), "the dashboard has not drawn its heading").toBeVisible();
           await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
         }).toPass({ timeout: 60_000 });
       }

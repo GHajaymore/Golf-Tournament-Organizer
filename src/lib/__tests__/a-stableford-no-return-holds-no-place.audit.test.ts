@@ -122,7 +122,7 @@ describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
       expect(rows.filter((r) => r.ranked).map((r) => [r.id, r.rank])).toEqual(["a", "b", "c", "d", "e"].map((n, i) => [b.id[n], i + 1]));
       expect(rows[rows.length - 1].id).toBe(b.id.L);
       // The overall prize is not his; the picker still lists him.
-      const field = prizeFieldFor((await loadEventState(b.eventId))!);
+      const field = prizeFieldFor((await loadEventState(b.eventId))!, { step: "completed" });
       expect(field.players.find((p) => p.id === b.id.L)!.place).toBeNull();
       expect(field.players.find((p) => p.id === b.id.a)!.place).toBe(1);
       expect(field.players.some((p) => p.id === b.id.L)).toBe(true);
@@ -162,6 +162,8 @@ describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
       const late = await rowOf(b, "L");
       // 24 + 54 = 78 beats a's 54: he leads, because holes not played score nothing and the card counts.
       expect([late.ranked, late.rank, late.missedRound]).toEqual([true, 1, ""]);
+      // B161 F-h: and Entries agrees with the board: a short Stableford card is a return, no round is named.
+      expect((await closedRoundsMissedBy(b.eventId, [b.id.L])).get(b.id.L)).toEqual([]);
     } finally {
       await cleanup();
     }

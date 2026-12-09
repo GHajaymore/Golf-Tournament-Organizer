@@ -49,13 +49,16 @@ const TAG = "zz-organizer-tees";
 const RUN = randomBytes(4).toString("hex");
 
 type Rating = { courseRating: number; slopeRating: number; par: number };
+/** The card every set here is scored on: eighteen fours. */
+const CARD_PAR = 72;
 const WHITE: Rating = { courseRating: 70.8, slopeRating: 129, par: 71 };
 const RED: Rating = { courseRating: 72.9, slopeRating: 127, par: 72 };
 const YELLOW: Rating = { courseRating: 68.0, slopeRating: 118, par: 70 };
 
 /** The course handicap of a 12.0 by the Rule, in whole numbers (1,130ths of a stroke), rounded once. */
 const course = (t: Rating, indexTenths = 120) => {
-  const n = indexTenths * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113;
+  // The par of the CARD the round is scored on (all fours: 72), not the par typed for the tees (GP-1a).
+  const n = indexTenths * t.slopeRating + (Math.round(t.courseRating * 10) - CARD_PAR * 10) * 113;
   return Math.floor((2 * n + 1130) / 2260);
 };
 
@@ -242,11 +245,13 @@ async function readers(playerId: string) {
     tee: onCard.teeName,
   };
 }
-/** The lowest par the confirmed field is playing, for the strokes Rule 6.2b adds on the board and the list. */
-const LOWEST_PAR = 71;
-const expectOn = (t: Rating, name: string, lowestPar = LOWEST_PAR) => ({
-  board: course(t) + Math.max(0, t.par - lowestPar),
-  list: course(t) + Math.max(0, t.par - lowestPar),
+/**
+ * Rule 6.2b adds the difference from the lowest par the field is playing; since GP-1a every set is worked
+ * from the one card's par, so whatever was typed for the whites, reds and yellows, it adds nothing.
+ */
+const expectOn = (t: Rating, name: string) => ({
+  board: course(t),
+  list: course(t),
   listCourse: course(t),
   card: course(t),
   tee: name,
@@ -272,24 +277,24 @@ describe("each level the organizer sets beats the one before it", () => {
     const res = await setFlightTee(flight.id, ids.yellow);
     expect(res.ok, `refused: ${res.ok === false ? res.error : ""}`).toBe(true);
     // The yellows are par 70, so they are now the lowest par in the field.
-    for (const key of ["ann", "bob"]) expect(await readers(who[key]), key).toEqual(expectOn(YELLOW, "Yellow", 70));
+    for (const key of ["ann", "bob"]) expect(await readers(who[key]), key).toEqual(expectOn(YELLOW, "Yellow"));
     // Cat is in no flight: still the ladies' set. Dee: still the tournament's.
-    expect(await readers(who.cat)).toEqual(expectOn(RED, "Red", 70));
-    expect(await readers(who.dee)).toEqual(expectOn(WHITE, "White", 70));
+    expect(await readers(who.cat)).toEqual(expectOn(RED, "Red"));
+    expect(await readers(who.dee)).toEqual(expectOn(WHITE, "White"));
   });
 
   it("one player moved by the organizer beats her flight's", async () => {
     session.current = admin;
     const res = await setPlayerTee(who.ann, ids.white);
     expect(res.ok, `refused: ${res.ok === false ? res.error : ""}`).toBe(true);
-    expect(await readers(who.ann)).toEqual(expectOn(WHITE, "White", 70));
+    expect(await readers(who.ann)).toEqual(expectOn(WHITE, "White"));
     // Bob, in the same flight and not moved, is still on the flight's.
-    expect(await readers(who.bob)).toEqual(expectOn(YELLOW, "Yellow", 70));
+    expect(await readers(who.bob)).toEqual(expectOn(YELLOW, "Yellow"));
   });
 
   it("and one set for everyone puts the whole field on the tournament's, men and women alike", async () => {
     await prisma.event.update({ where: { id: ids.event }, data: { teePolicy: "one" } });
-    for (const key of ["ann", "bob", "cat", "dee"]) expect(await readers(who[key]), key).toEqual(expectOn(WHITE, "White", 71));
+    for (const key of ["ann", "bob", "cat", "dee"]) expect(await readers(who[key]), key).toEqual(expectOn(WHITE, "White"));
     // And under it the organizer is told a player's own set would not count, rather than having it stored.
     session.current = admin;
     const res = await setPlayerTee(who.cat, ids.yellow);
@@ -299,9 +304,9 @@ describe("each level the organizer sets beats the one before it", () => {
 
   it("a tournament stored with the retired setting is scored as 'a flight or a player may play their own'", async () => {
     await prisma.event.update({ where: { id: ids.event }, data: { teePolicy: "player" } });
-    expect(await readers(who.ann)).toEqual(expectOn(WHITE, "White", 70));
-    expect(await readers(who.bob)).toEqual(expectOn(YELLOW, "Yellow", 70));
-    expect(await readers(who.cat)).toEqual(expectOn(RED, "Red", 70));
+    expect(await readers(who.ann)).toEqual(expectOn(WHITE, "White"));
+    expect(await readers(who.bob)).toEqual(expectOn(YELLOW, "Yellow"));
+    expect(await readers(who.cat)).toEqual(expectOn(RED, "Red"));
     // And a player still cannot choose their own under it.
     session.current = member;
     expect((await setPlayerTee(who.ann, ids.red)).ok).toBe(false);

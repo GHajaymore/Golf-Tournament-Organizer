@@ -550,6 +550,18 @@ function PlayScreens(props: Props) {
     Array.from({ length: holeCount0 }, (_, i) => strokes?.[i] ?? null);
   // The card as the server held it when this page was drawn: every hole on it is "Sent".
   const [drawnCard] = useState(() => (props.stage === "card" ? fitted(props.card) : null));
+  /**
+   * THE CARD AS THE SERVER LAST SAID IT HELD IT — named in every save, so the
+   * server writes only the holes this phone changed and only where the stored
+   * hole is still the one read here (`writeWhatChanged`). A hole the committee
+   * or the group's scorer saved since is not written over; one both changed is
+   * refused in words at the hole. Moves on with each accepted save.
+   */
+  const serverCard = useRef<(number | null)[] | null>(drawnCard);
+  const readOpts = () => {
+    const base = keeperOpts();
+    return serverCard.current ? { ...base, read: serverCard.current } : base;
+  };
   const cardQueue = usePendingCard<(number | null)[]>({
     stageId: props.stageId ?? "play",
     playerId: props.playerId ?? "code",
@@ -561,9 +573,10 @@ function PlayScreens(props: Props) {
     // hole is in, then sent on its own.
     holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
     send: async (value) => {
-      const res = await savePlayCard(value, keeperOpts());
+      const res = await savePlayCard(value, readOpts());
       heardKeeper(res);
       if (!res.ok) throw new Error(res.error ?? "Couldn't save that card.");
+      if (res.card) serverCard.current = fitted(res.card);
       setSaved(true);
       // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
       return { serverHolds: fitted(res.card) };
@@ -1290,12 +1303,13 @@ function PlayScreens(props: Props) {
         // Save first: signing a card the server has not seen would certify
         // numbers nobody stored. Same order as the console's own card.
         const sent = card;
-        const wrote = await savePlayCard(sent, keeperOpts());
+        const wrote = await savePlayCard(sent, readOpts());
         heardKeeper(wrote);
         if (!wrote.ok) {
           setError(wrote.error ?? "Couldn't save that card.");
           return;
         }
+        if (wrote.card) serverCard.current = fitted(wrote.card);
         setSaved(true);
         // Saved beside the queue: tell it what the row now holds, so the marks stay true.
         cardQueue.heard(fitted(wrote.card));
@@ -1727,11 +1741,17 @@ function PlayScreens(props: Props) {
     heardKeeper(res);
     return res;
   };
-  const keptCard = async (matchId: string, strokes: (number | null)[]) => {
-    const res = await savePlayMatchCard(matchId, strokes, keeperOpts());
+  /**
+   * A MATCH-CARD SAVE NAMES THE CARD THE SCREEN READ. The keeper (`MatchStrokeKeeper`) holds it — the card as the
+   * server last said it held it, taken into its own screen after each accepted save — and hands it here as `read`,
+   * so a stale phone writes only the holes it changed and never over a newer hole (`writeWhatChanged`).
+   */
+  const keepMatchCard = async (matchId: string, strokes: (number | null)[], read: (number | null)[], extra?: { playerId?: string }) => {
+    const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
     heardKeeper(res);
     return res;
   };
+  const keptCard = (matchId: string, strokes: (number | null)[], read: (number | null)[]) => keepMatchCard(matchId, strokes, read);
 
   if (following && props.match) {
     return (
@@ -1803,10 +1823,8 @@ function PlayScreens(props: Props) {
               roundLabel={props.roundLabel}
               eventName={props.eventName}
               otherMatches={otherMatches}
-              save={async (matchId, strokes) => {
-                const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), playerId: b.id });
-                heardKeeper(res);
-                return res;
+              save={async (matchId, strokes, read) => {
+                return keepMatchCard(matchId, strokes, read, { playerId: b.id });
               }}
               next={next}
               footer={footer}

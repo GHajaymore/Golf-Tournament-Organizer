@@ -166,12 +166,32 @@ test("a committee changes a live four-ball's allowance and how many balls count,
     (best, t) => (WOMAN.test(t.gender.trim()) && (!best || t.courseRating <= best.courseRating) ? t : best),
     null,
   );
+  /**
+   * A SET'S PAR IS ITS CARD'S (GP-1a): its own hole pars where it has a card, else the course's, added
+   * up here (a nine twice); the typed par only where neither is a card. Every set here is at the round's course.
+   */
+  const { pars: coursePars } = await prisma.course.findUniqueOrThrow({ where: { id: roundTee.courseId }, select: { pars: true } });
+  const holesOf = (json: string): number[] | null => {
+    try {
+      const xs: unknown = JSON.parse(json);
+      return Array.isArray(xs) && (xs.length === 9 || xs.length === 18) && xs.every((v) => Number.isInteger(v) && v >= 3 && v <= 6) ? (xs as number[]) : null;
+    } catch {
+      return null;
+    }
+  };
+  const parOfCard = (t: { par: number; pars: string }) => {
+    const holes = holesOf(t.pars) ?? holesOf(coursePars);
+    if (!holes) return t.par;
+    const sum = holes.reduce((a, b) => a + b, 0);
+    return holes.length === 9 ? 2 * sum : sum;
+  };
   type Entry = { teeId: string | null; gender: string | null; group: { teeId: string | null } | null };
   const teeOf = async (p: Entry) => {
     const own = p.teeId ? await prisma.tee.findUnique({ where: { id: p.teeId } }) : null;
     const flight = p.group?.teeId ? await prisma.tee.findUnique({ where: { id: p.group.teeId } }) : null;
     const here = (t2: typeof own) => (t2 && t2.courseId === roundTee.courseId ? t2 : null);
-    return here(own) ?? here(flight) ?? (WOMAN.test((p.gender ?? "").trim()) ? ladies : null) ?? roundTee;
+    const t = here(own) ?? here(flight) ?? (WOMAN.test((p.gender ?? "").trim()) ? ladies : null) ?? roundTee;
+    return { ...t, par: parOfCard(t) };
   };
   // Rule 6.2b: the lowest par the tournament's FIELD is playing, and the difference to anybody above it.
   const field = await prisma.player.findMany({ where: { eventId: ev.id, status: "confirmed" }, include: { group: true } });

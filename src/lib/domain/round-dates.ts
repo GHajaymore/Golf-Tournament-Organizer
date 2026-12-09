@@ -18,9 +18,24 @@ export type IsoDate = string;
 
 export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** THE year bound for any day this app accepts: a year 0002 is a typo, not a tournament. Defined once, here. */
+export const MIN_YEAR = 1900;
+export const MAX_YEAR = 2100;
+
+export function isYearInRange(year: number): boolean {
+  return Number.isInteger(year) && year >= MIN_YEAR && year <= MAX_YEAR;
+}
+
+/** The year of a "yyyy-…" string, held to the same bound (for callers that check only the shape). */
+export function isoYearInRange(v: string): boolean {
+  const [y] = v.split("-").map(Number);
+  return isYearInRange(y);
+}
+
 export function isIsoDate(v: string): v is IsoDate {
   if (!ISO_DATE.test(v)) return false;
   const [y, m, d] = v.split("-").map(Number);
+  if (!isYearInRange(y)) return false;
   if (m < 1 || m > 12 || d < 1) return false;
   return d <= daysInMonth(y, m);
 }

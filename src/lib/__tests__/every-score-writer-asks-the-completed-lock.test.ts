@@ -1,0 +1,157 @@
+import { describe, it, expect } from "vitest";
+import { readdirSync } from "node:fs";
+import { readSource } from "./source";
+
+/**
+ * EVERY SCORE WRITER ASKS THE ONE COMPLETED-TOURNAMENT CHECK (WA-7, QA gate on #1485).
+ *
+ * A completed competition's result is final (Rule 20.2e) and the Golf Pro ruled that NO score write is accepted until it
+ * is reopened. The gate found writers by hand, three times: the console's card, then six others, then five more. So this
+ * ENUMERATES them from source instead of from a list: every exported action in `src/app/actions` that writes the
+ * score tables (a match, a match card, a side's card, a stroke card) or calls the card sink must either ask
+ * `refuseScoreWriteIfCompleted` (services/tournament-status.ts), reach it through `writeScorecard`, or be named in
+ * EXEMPT with the FACT that makes it not a score write. A seventh writer added later is red here until it does one.
+ */
+
+/**
+ * THE RESULT TABLES, not only the score ones (the data audit, 6 Dec 2026, items 4 and 5): a completed event's result moved
+ * through a knockout's winner, a dispute, a reopen, an approval and a disqualification, none of which write a stroke. So the
+ * sweep reads every table a result is made of — a match and its card, a side's card, a stroke card, a bracket's winner and
+ * its report, a play-off hole, a round's frozen handicap — and a player's STATUS (a disqualification takes the result off
+ * every board). The card sink and the knockout sinks (`clearTieResult`, `recordBracketWinner`) count as writes too, so an
+ * action that reaches a table through a helper is found.
+ */
+const WRITES =
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|certifyCard|clearTieResult|recordBracketWinner)\(/;
+/** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
+const ASKS = /\brefuseScoreWriteIfCompleted\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
+
+/** Every exported action in a source text that writes a result table, with its body. */
+export function scoreWriters(files: Record<string, string>): Array<{ file: string; name: string; body: string }> {
+  const out: Array<{ file: string; name: string; body: string }> = [];
+  for (const [file, src] of Object.entries(files)) {
+    for (const part of src.split(/\nexport async function /).slice(1)) {
+      const name = part.slice(0, part.indexOf("(")).trim();
+      if (WRITES.test(part)) out.push({ file, name, body: part });
+    }
+  }
+  return out;
+}
+
+/** The check comes BEFORE the first write: an action that writes and then asks has already changed the result. */
+export function asksBeforeWriting(body: string): boolean {
+  const ask = body.search(ASKS);
+  const write = body.search(WRITES);
+  return ask >= 0 && ask <= write;
+}
+
+/** Writers that need no completion check, each with the fact that makes it so. */
+const EXEMPT: Record<string, string> = {
+  // Pairings and venues: set-up of the draw, which the draw / cup / sides locks ask. They write no stroke and no result.
+  "courses.ts setEventCourses": "chooses courses; writes no score",
+  "courses.ts setMatchCourse": "names a match's venue; writes no score",
+  "courses.ts nameMatchVenue": "names a match's venue; writes no score",
+  "match-setup.ts createMatch": "creates a pairing; asks the draw lock",
+  "teams.ts generateTeamMatches": "creates pairings; asks the draw lock",
+  "tournament.ts createSingleMatch": "creates a pairing; asks the draw lock",
+  "tournament.ts createThirdPlaceMatch": "creates a pairing; asks the draw lock",
+  // Entry is the field's, not the result's: these set who is in the field and ask the `field` scope (`fieldRefusal`), which a
+  // completed tournament holds. (A DISQUALIFICATION is a result and is NOT here: it asks the check.)
+  "tournament.ts updateSignup": "edits an entry's details; asks the field lock (`fieldRefusal`)",
+  "tournament.ts approveSignup": "admits a pending entry; asks the field lock (`fieldRefusal`)",
+  "tournament.ts applyManualCount": "sets the field limit and who is waitlisted; asks the field lock (`refuseIfLocked(eventId, \"field\")`)",
+  "tournament.ts reinstateWithdrawn": "puts a withdrawn entry back; asks the field lock (`fieldRefusal`)",
+  // Already asks the rounds scope, in full (launched or completed): `refuseIfLocked(eventId, "rounds", …)`.
+  "tournament.ts clearRoundScores": "asks the rounds lock, which a completed tournament holds",
+  // Refuses a finished event in its own words, naming Reopen (`isFinished(event.status)`), before any write.
+  "committee-figure.ts correctRoundStrokes": "refuses a finished tournament itself: \"Results are released. Reopen…\"",
+};
+
+const dir = "src/app/actions";
+const real = (): Record<string, string> =>
+  Object.fromEntries(
+    readdirSync(dir)
+      .filter((n) => n.endsWith(".ts"))
+      .map((n) => [n, readSource(`${dir}/${n}`)]),
+  );
+
+describe("every result writer asks the one completed-tournament check", () => {
+  const writers = scoreWriters(real());
+
+  it("CONTROL: the sweep finds the writers it is about, and a planted unguarded one is seen", () => {
+    const names = writers.map((w) => `${w.file} ${w.name}`);
+    for (const known of [
+      "tournament.ts saveMatchHoles",
+      "tournament.ts applyMatchResult",
+      "tournament.ts clearMatch",
+      "tournament.ts forfeitMatch",
+      "tournament.ts saveTeamScorecard",
+      "tournament.ts importScores",
+      "play.ts savePlayMatchHoles",
+      "play.ts savePlayMatchResult",
+      "play.ts savePlayMatchCard",
+      // Signing a card is an acceptance (cut-ready, cards-returned): the sink `certifyCard` is a write.
+      "tournament.ts certifyScorecard",
+      "play.ts certifyPlayCard",
+      // The knockout, the sign-off and the disqualification (the data audit's items 4 and 5).
+      "tournament.ts setBracketWinner",
+      "tournament.ts setBracketResult",
+      "tournament.ts recordTieResult",
+      "tournament.ts approveBracketReport",
+      "tournament.ts rejectBracketReport",
+      "tournament.ts reportBracketResult",
+      "knockout-results.ts undoTieResult",
+      "tournament.ts disputeMatch",
+      "tournament.ts reopenMatch",
+      "tournament.ts approveScorecard",
+      "tournament.ts approveRound",
+      "tournament.ts reopenScorecard",
+      "disqualify.ts disqualifyPlayer",
+      "disqualify.ts reinstatePlayer",
+      "tournament.ts setRoundHandicapOverride",
+      "league.ts setPlayoffHoleWinner",
+    ]) {
+      expect(names, known).toContain(known);
+    }
+    const planted = scoreWriters({
+      "zz.ts": "\nexport async function zzSave(id: string) {\n  await prisma.match.update({ where: { id }, data: { holes: \"[]\" } });\n}\n",
+      "zz2.ts": "\nexport async function zzWin(id: string) {\n  await prisma.bracketWinner.deleteMany({ where: { id } });\n}\n",
+      "zz3.ts": "\nexport async function zzDq(id: string) {\n  await prisma.player.update({ where: { id }, data: { status: \"disqualified\" } });\n}\n",
+    });
+    expect(planted.map((w) => w.name)).toEqual(["zzSave", "zzWin", "zzDq"]);
+    for (const w of planted) expect(asksBeforeWriting(w.body), w.name).toBe(false);
+    // An ask AFTER the write has already changed the result.
+    expect(asksBeforeWriting("zz() {\n await prisma.bracketWinner.deleteMany({});\n await refuseScoreWriteIfCompleted(e);\n}")).toBe(false);
+    expect(asksBeforeWriting("zz() {\n await refuseScoreWriteIfCompleted(e);\n await prisma.bracketWinner.deleteMany({});\n}")).toBe(true);
+  });
+
+  it("each writer asks the check BEFORE its first write (directly or through the card sink), or is exempt for a stated fact", () => {
+    const bare = writers.filter((w) => !asksBeforeWriting(w.body) && !(`${w.file} ${w.name}` in EXEMPT)).map((w) => `${w.file} ${w.name}`);
+    expect(bare, "ask refuseScoreWriteIfCompleted(eventId, what) before the write, or name it in EXEMPT with the reason").toEqual([]);
+  });
+
+  it("an exemption is still a writer, and is not already covered (it cannot outlive its reason)", () => {
+    const names = new Set(writers.map((w) => `${w.file} ${w.name}`));
+    for (const key of Object.keys(EXEMPT)) {
+      expect(names.has(key), `${key} is no longer a result writer: drop it from EXEMPT`).toBe(true);
+      const w = writers.find((x) => `${x.file} ${x.name}` === key)!;
+      expect(asksBeforeWriting(w.body), `${key} asks the check now: drop it from EXEMPT`).toBe(false);
+    }
+  });
+
+  it("the exemptions that rest on another lock really ask it", () => {
+    const body = (name: string) => writers.find((w) => w.name === name)!.body;
+    expect(body("clearRoundScores")).toMatch(/refuseIfLocked\(eventId, "rounds"/);
+    expect(body("correctRoundStrokes")).toMatch(/isFinished\(event\.status\)[\s\S]*Reopen the tournament/);
+    for (const entry of ["updateSignup", "approveSignup", "reinstateWithdrawn"]) expect(body(entry), entry).toMatch(/fieldRefusal\(eventId/);
+  });
+
+  it("the money LEDGER is not a result writer and never asks (Ajay, 19 Nov: settling up happens after the result is final)", () => {
+    const files = real();
+    for (const name of ["setPrizeWinner", "setContestWinners", "recordSettlement", "addExpense"]) {
+      const body = Object.values(files).flatMap((src) => src.split(/\nexport async function /).slice(1)).find((p) => p.startsWith(`${name}(`));
+      expect(body, `${name} exists`).toBeTruthy();
+      expect(body!, `${name} must stay open after completion`).not.toMatch(/refuseScoreWriteIfCompleted\(/);
+    }
+  });
+});

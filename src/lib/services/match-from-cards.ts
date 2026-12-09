@@ -14,7 +14,7 @@ import type { Match as MatchRow } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { COURSE_REF, roundCard, cardForMatch, courseForMatch } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
-import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER } from "@/lib/services/handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { roundHandicapRows } from "@/lib/services/round-handicap";
 import { roundHandicapExactOf } from "@/lib/domain/round-handicap";
 import { playingHandicapInRound } from "@/lib/round-allowance";
@@ -119,6 +119,7 @@ export async function deriveMatchFromItsCards(
   const holeCount = holesPlayed(stage?.holes);
   const netTees = await prisma.tee.findMany({
     where: { course: playedOnBy(eventId) },
+    include: TEE_CARD,
     orderBy: [{ position: "asc" }],
   });
   // Net match play under the `flight` policy: each side plays off their own
@@ -316,6 +317,7 @@ export async function recomputeTeamMatch(
    */
   const teeRows = await prisma.tee.findMany({
     where: { course: playedOnBy(eventId) },
+    include: TEE_CARD,
     orderBy: [{ position: "asc" }],
   });
   const teamRound = await roundHandicapRows(eventId, match.stageId);

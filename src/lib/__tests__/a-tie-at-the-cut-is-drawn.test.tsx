@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/dashboard",
+  useSearchParams: () => new URLSearchParams(), usePathname: () => "/dashboard",
 }));
 vi.mock("@/app/actions/tournament", () => ({ setRoundClosed: vi.fn(), settleCutTie: vi.fn() }));
 

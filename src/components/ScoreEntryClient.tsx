@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import {
   resolveMatch,
   matchIsOver,
@@ -422,6 +422,14 @@ export function ScoreEntryClient({
   const [bStrokesById, setBStrokesById] = useState<Record<string, (number | null)[]>>(() =>
     Object.fromEntries(matches.map((m) => [m.id, m.bStrokes])),
   );
+  /**
+   * EACH SIDE'S CARD AS THE SERVER LAST HELD IT, by match and side (6 Dec 2026): named in every card save, so only the
+   * holes tapped here are written and only where the stored hole is still the one read here (`writeWhatChanged`).
+   * Moves on with each accepted save, and to the stored card when one is refused.
+   */
+  const sideRead = useRef<Record<string, (number | null)[]>>({});
+  /** One side-card save at a time, in the order tapped: each names the card the one before it left, so two taps on a hole cannot refuse each other. */
+  const sideChain = useRef<Promise<unknown>>(Promise.resolve());
   const [selectedId, setSelectedId] = useState<string>(matches[0]?.id ?? "");
   const [filter, setFilter] = useState<MatchFilter>(EMPTY_FILTER);
   const [showAll, setShowAll] = useState(false);
@@ -899,7 +907,12 @@ export function ScoreEntryClient({
     setSaveNote("");
     startTransition(async () => {
       try {
-        await reopenMatch(id);
+        const res = await reopenMatch(id);
+        if (!res.ok) {
+          setSaveState("failed");
+          setSaveNote(res.error ?? "That result could not be reopened.");
+          return;
+        }
         setStatus(id, "pending");
         setSaveState("saved");
       } catch {
@@ -1043,7 +1056,23 @@ export function ScoreEntryClient({
     const derived = deriveNetHoles(nextA, nextB, effAHandicap, effBHandicap, strokeIndex.length ? strokeIndex : new Array(totalHoles).fill(18));
     writeHoles(active.id, derived);
     setStatusById((prev) => ({ ...prev, [active.id]: "pending" }));
-    save(() => saveMatchScorecard(active.id, slot, next));
+    const key = `${active.id}:${slot}`;
+    const initial = slot === "A" ? active.aStrokes : active.bStrokes;
+    const run = async () => {
+      const res = await saveMatchScorecard(active.id, slot, next, sideRead.current[key] ?? initial);
+      if (res.ok) {
+        sideRead.current[key] = next;
+      } else {
+        // Refused in words (the note says which hole and what is there now); the card shows what is stored.
+        sideRead.current[key] = res.theirs;
+        (slot === "A" ? setAStrokesById : setBStrokesById)((prev) => ({ ...prev, [active.id]: res.theirs }));
+      }
+      return res;
+    };
+    // A network failure must not stall the ones behind it.
+    const turn = sideChain.current.then(run, run);
+    sideChain.current = turn.catch(() => undefined);
+    save(() => turn);
   };
 
   /**

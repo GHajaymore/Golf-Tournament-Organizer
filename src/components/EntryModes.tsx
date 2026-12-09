@@ -118,6 +118,8 @@ export interface EntryRound {
     /** Handicap strokes per hole, per player, allocated on the server so the
      *  dots on the card agree with how the round is actually scored. */
     shotsByPlayer: Record<string, number[]>;
+    /** What each player plays off in THIS round (the round's frozen figure, whole), where they have their own ball. */
+    playsOff?: Record<string, number>;
   };
 }
 
@@ -142,6 +144,7 @@ export function EntryModes({
   absentByStage = {},
   casual = false,
   setupLocked = false,
+  completedBecause = "",
   sessionNav = null,
   meId,
 }: {
@@ -222,6 +225,8 @@ export function EntryModes({
   venueIsHome?: boolean;
   /** Setup is locked — clearing a round's scores is refused until it is unlocked. */
   setupLocked?: boolean;
+  /** The tournament is COMPLETED (WA-7: `completionLockFor(eventId, "rounds")`): the sentence that says why, "" while it is live. Import and Clear go; the card is read-only. */
+  completedBecause?: string;
 }) {
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -388,7 +393,7 @@ export function EntryModes({
                 destructive control beside the card they are filling in as
                 they play. A wrong score on a quick round is fixed by typing
                 over it, which is the only correction two people need. */}
-            {isStaff && !casual && !bracket && !cupRound && (
+            {isStaff && !casual && !bracket && !cupRound && !completedBecause && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -401,7 +406,7 @@ export function EntryModes({
             {/* ORGANIZER ONLY, as `clearRoundScores` is — it deletes results.
                 Gated on staff, it was a button an assistant pressed to a
                 refusal. */}
-            {isAdmin && !casual && !clearing && !bracket && (
+            {isAdmin && !casual && !clearing && !bracket && !completedBecause && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -562,9 +567,11 @@ export function EntryModes({
           holes={round.stroke.holes}
           stageId={round.stroke.stageId}
           cardsByPlayer={round.stroke.cardsByPlayer}
+          readOnlyBecause={completedBecause}
           cardStatus={round.stroke.cardStatus}
           teeGroups={round.stroke.teeGroups}
           shotsByPlayer={round.stroke.shotsByPlayer}
+          playsOff={round.stroke.playsOff}
           brand={brand}
           scoringBasis={round.scoringBasis}
           format={round.format}

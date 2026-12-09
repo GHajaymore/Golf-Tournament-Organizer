@@ -11,6 +11,7 @@ import { CopyDayFields } from "./CopyDayFields";
 import { useOrgProfile } from "./OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { landingAfterCreate } from "@/lib/domain/after-create";
+import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
 export interface EventRow {
   id: string;
@@ -80,6 +81,8 @@ export function EventSwitcher({
   // says "Start from, combo box" rather than an unnamed "combo box".
   const fid = useId();
   const router = useRouter();
+
+  const keep = useKeepingPreview();
   /**
    * SWITCH, THEN GO THERE (2026-09-25).
    *
@@ -139,7 +142,7 @@ export function EventSwitcher({
   const openIn = (eventId: string, to: string) =>
     startTransition(async () => {
       await switchEvent(eventId);
-      router.push(to);
+      router.push(keep(to));
     });
 
   // Only tournaments this person organizes. A copy is created inside the source
@@ -460,7 +463,7 @@ export function EventSwitcher({
               // Into the tournament just made — see the note on `openIn`.
               else {
                 setName("");
-                router.push(landingAfterCreate(copyId ? "copied" : "created"));
+                router.push(keep(landingAfterCreate(copyId ? "copied" : "created")));
               }
             });
           }}
