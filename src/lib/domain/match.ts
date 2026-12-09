@@ -3,6 +3,7 @@
 
 import type { HoleResult } from "./types";
 import { holeStrokesReceived , allocationHoles } from "./stroke";
+import { playOrder, playOrderStart } from "./next-hole";
 
 export interface MatchResolution {
   /** Holes with a non-null value. */
@@ -32,17 +33,19 @@ export interface MatchResolution {
  * green went on to be scored as the 8th and 9th were walked in, and closed
  * out, dormie and "holes to play" were all counted from the wrong hole.
  *
- * `startHole` is the hole the match went off, 1-based, as the tee sheet
- * holds it. It is OPTIONAL and defaults to 1 so that no caller had to change
- * when the domain learnt it; a reader that knows the group's start passes it.
- * A start outside 1..holes (unset, or a sheet from a longer course) is read as
- * 1, the ordinary start — the same reading as `nextHoleToPlay`.
+ * `startHole` is the POSITION on the card the match went off, 1..holes, as
+ * the tee sheet stores it — never the number on the course
+ * (`startHoleNumber`): a back-nine card sent off "3" went off the 12th, and
+ * 12 is outside a nine-hole card, so it would be read as 1. It is OPTIONAL and
+ * defaults to 1 so that no caller had to change when the domain learnt it; a
+ * reader that knows the group's start passes it, and
+ * `match-start-hole-is-passed.test.ts` lists every reader that does not yet.
+ * The order itself is ONE rule, `playOrder` / `playOrderStart` in
+ * next-hole.ts, which `nextHoleToPlay` reads too.
  */
 function holesInPlayOrder(holes: HoleResult[], startHole: number): HoleResult[] {
-  const total = holes.length;
-  const start = Number.isInteger(startHole) && startHole >= 1 && startHole <= total ? startHole : 1;
-  if (start === 1) return holes;
-  return holes.map((_, i) => holes[(start - 1 + i) % total]);
+  if (playOrderStart(startHole, holes.length) === 1) return holes;
+  return playOrder(holes.length, startHole).map((n) => holes[n - 1]);
 }
 
 /**
@@ -163,11 +166,14 @@ export function matchIsOverAfter(holes: readonly HoleResult[], holeCount: number
  * strict tests came to be confused three times in the first place — see
  * `match-settled-source.test.ts`. A caller written later should not have to
  * know that a forfeit counts.
+ *
+ * `startHole` (optional, 1 by default): the position the match went off, as
+ * for `matchIsOver`.
  */
-export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | null }): boolean {
+export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | null }, startHole = 1): boolean {
   if (m.forfeitedBy) return true;
   try {
-    return matchIsOver(JSON.parse(m.holes) as HoleResult[]);
+    return matchIsOver(JSON.parse(m.holes) as HoleResult[], startHole);
   } catch {
     // An unreadable card is not a finished match. Reading it as one would
     // settle a round, and money, on a parse error.

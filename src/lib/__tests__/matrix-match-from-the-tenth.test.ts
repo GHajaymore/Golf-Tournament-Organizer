@@ -33,7 +33,10 @@ import {
   matchIsOverAfter,
   matchStandingText,
   resolveMatch,
+  storedMatchIsOver,
 } from "@/lib/domain/match";
+import { nextHoleToPlay, playOrder } from "@/lib/domain/next-hole";
+import { readSource } from "./source";
 
 const QS1 = "QS1 (qa-accuracy-sweep-3-8dec.md)";
 const ANN = "Ann";
@@ -116,9 +119,10 @@ export const START_HOLE_CELLS: StartHoleCell[] = [
   },
   {
     // E: a gap in PLAY order stops the scan. Off the 10th: Ann wins 10 and 11, the 12th is blank, and play went
-    // on (1-9 all Ann, as a keeper can skip a hole). In play order the scan stops at the 12th: two holes count,
-    // the 12th is the one named, NO closeout is proved beyond it. In hole-number order the scan reads 1 to 10
-    // as ten straight wins and closes it 10&8.
+    // on (1-9 all Ann, as a keeper can skip a hole). This is the app's POLICY, the same as from the 1st tee, not
+    // the Rule: whatever the 12th was, Ann is 9 up with 7 to play after the 2nd, so the Rule would close it. The
+    // engine closes nothing past a blank hole; the keeper must fill the 12th, which is the hole named. In
+    // hole-number order the scan reads 1 to 10 as ten straight wins and closes it 10&8.
     name: "E: off the 10th, the 12th left blank stops the scan (no closeout beyond it)",
     startHole: 10,
     card: cardOf({ ...run(1, 9, "A"), 10: "A", 11: "A", ...run(13, 18, "A") }),
@@ -435,6 +439,75 @@ describe("QG1: a match that starts off the 10th, or in a shotgun, is decided in 
         });
       }
     }
+  });
+
+  describe("a stored match row off the 7th (storedMatchIsOver takes the start hole too)", () => {
+    const g = cell("G:");
+    const row = (holes: HoleResult[], forfeitedBy: string | null = null) => ({ holes: JSON.stringify(holes), forfeitedBy });
+    it("G after the 3rd green is over from the 7th, and not over read from the 1st", () => {
+      expect(storedMatchIsOver(row(throughPlayed(g, 15)), 7)).toBe(true);
+      expect(storedMatchIsOver(row(throughPlayed(g, 15)))).toBe(false);
+      expect(storedMatchIsOver(row(throughPlayed(g, 14)), 7)).toBe(false); // dormie 4: not over
+    });
+    it("a forfeit is decided from any tee, and an unreadable card from none", () => {
+      expect(storedMatchIsOver(row(Array(18).fill(null), "A"), 7)).toBe(true);
+      expect(storedMatchIsOver({ holes: "not json", forfeitedBy: null }, 7)).toBe(false);
+    });
+  });
+
+  describe("a nine-hole card: the start hole is a POSITION on the card, never the number on the course", () => {
+    // A back-nine card of nine: positions 1..9 are the 10th..18th. A shotgun sent off position 3 (the 12th).
+    // Play order: positions 3..9 then 1, 2.
+    //   3, 4, 5 Ann                         -> Ann 3 up, 3 played, 6 to play
+    //   6, 7, 8 halved                      -> Ann 3 up, 6 played, 3 to play: dormie 3
+    //   9 halved                            -> Ann 3 up, 7 played, 2 to play: 3 > 2 -> OVER, Ann 3&2
+    // Bea wins positions 1 and 2 on the walk-in: in no figure. Read from position 1: 1-2 Bea, 3-5 Ann, 6-9
+    // halved: "1 UP" after nine.
+    const nine: HoleResult[] = ["B", "B", "A", "A", "A", "H", "H", "H", "H"];
+    it("off position 3 (the 12th) it is Ann 3&2, counted 7: Ann 3, halved 4", () => {
+      expectResolution(resolveMatch(nine, 3), {
+        complete: true,
+        winner: "A",
+        resultText: "3&2",
+        played: 7,
+        remaining: 2,
+        holesWonA: 3,
+        holesWonB: 0,
+      });
+      expect(tally(countedHoles(nine, 3))).toEqual({ a: 3, b: 0, halved: 4 });
+      expect(standing(nine.map((h, i) => ([2, 3, 4, 5, 6, 7].includes(i) ? h : null)), 3)).toBe("Ann dormie 3");
+    });
+    it("handed the course number (12) instead, the start is outside the card and read as position 1: wrong", () => {
+      expect(resolveMatch(nine, 12)).toEqual(resolveMatch(nine, 1));
+      expect(resolveMatch(nine, 12).resultText).toBe("1 UP");
+    });
+  });
+
+  describe("ONE play order: match.ts asks next-hole.ts, and the two readers agree", () => {
+    it("nextHoleToPlay and the match engine walk the same holes in the same order", () => {
+      for (const start of [1, 5, 7, 10, 18]) {
+        const order = playOrder(18, start);
+        expect(order[0]).toBe(start);
+        // the hole the next-hole reader names after k holes is the (k+1)th of the match's play order
+        for (let k = 0; k < 18; k += 1) {
+          const strokes = Array.from({ length: 18 }, (_, i) => (order.slice(0, k).includes(i + 1) ? 4 : null));
+          expect(nextHoleToPlay(strokes, start)).toBe(order[k]);
+        }
+        const card = cardOf({ [start]: "A" });
+        expect(countedHoles(card, start)[0]).toBe("A");
+      }
+    });
+    const ROTATION = /%\s*(total|holes|card\.length|holes\.length|n)\b/;
+    it("CONTROL: the sweep sees a private rotation", () => {
+      expect(ROTATION.test("return holes.map((_, i) => holes[(start - 1 + i) % total]);")).toBe(true);
+      expect(ROTATION.test("const hole = ((start - 1 + k) % holes) + 1;")).toBe(true);
+      expect(ROTATION.test("return playOrder(holes.length, startHole).map((n) => holes[n - 1]);")).toBe(false);
+    });
+    it("match.ts rotates no card of its own: it imports playOrder", () => {
+      const src = readSource("src/lib/domain/match.ts");
+      expect(src).toMatch(/import\s*\{[^}]*\bplayOrder\b[^}]*\}\s*from\s*"\.\/next-hole"/);
+      expect(ROTATION.test(src)).toBe(false);
+    });
   });
 
   // Held by other work, so named here rather than skipped silently (the wiring item, after QS1's domain half):
