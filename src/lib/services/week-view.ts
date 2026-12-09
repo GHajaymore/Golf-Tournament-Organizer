@@ -28,6 +28,7 @@ import {
   type WeekBasis,
 } from "../domain/week-basis";
 import { roundOrWeekLabel } from "../domain/round-label";
+import { standingsUnit } from "../format-chain";
 import { cleanIsoDate, shortDate } from "../domain/round-dates";
 import { formattingForEvent } from "./organization";
 import { standingsThroughRound } from "./standings-through";
@@ -398,6 +399,12 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   const played = wasPlayed(stage);
 
   const basis = weekBasis(stage.scoringBasis, stage.format);
+  // The night's cards are read as the board reads them (`compareNight`'s `cards`, 9 Dec 2026): a standard Stableford
+  // pick-up is 0 points once the night is closed or the event completed, and a blank waits while it is open.
+  const nightCards = {
+    modified: standingsUnit(stage.format, stage.scoringBasis ?? "") === "modified Stableford points",
+    returned: stage.closedAt != null || state.event.status === "completed",
+  };
   // A level night is broken by the SAME countback the leaderboard and `/live`
   // use — see `compareNight`. Each row carries this round's per-hole card on the
   // night's basis so the tiebreak has something to count back over — built by
@@ -433,7 +440,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     // a league where missing a Tuesday puts you bottom of the sheet is a
     // league nobody comes back to.
     .filter((r) => r.thru > 0)
-    .sort((x, y) => compareNight(basis, stage.holes, x, y));
+    .sort((x, y) => compareNight(basis, stage.holes, x, y, nightCards));
 
   /**
    * A NIGHT THIS TABLE CANNOT SHOW IS NOT RANKED IN IT.
@@ -468,7 +475,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
     ? [
         ...positionWithTies(
           scored.filter((r) => r.thru >= owed),
-          (a, b) => nightLevel(basis, stage.holes, a, b),
+          (a, b) => nightLevel(basis, stage.holes, a, b, nightCards),
         ),
         ...scored.filter((r) => r.thru < owed).map((r) => ({ ...r, position: null })),
       ]

@@ -87,7 +87,7 @@ function cell(holes: 9 | 18, basis: RankingBasis, field: number, seed: number) {
   // The code's route: the board's card and comparison, through the round line's chooser.
   const card = (e: Entry) => countbackCardOn(e.id, boardCard(e), basis, "fractions");
   const chosen = (list: Entry[]) =>
-    firstOnCountback(list, (a, b) => countbackCompare(card(a), card(b), holes, higherWins))
+    firstOnCountback(list, (a, b) => countbackCompare(card(a), card(b), holes, higherWins ? "points, cards open" : "strokes"))
       .map((e) => e.id)
       .sort();
   return { entries, expected, chosen, next };
@@ -121,7 +121,7 @@ describe("matrix: a round's winner among level cards is the countback's, shared 
     const field = [mk("a", g), mk("b", g), mk("c", better)];
     const chooser = (list: Entry[]) =>
       firstOnCountback(list, (x, y) =>
-        countbackCompare(countbackCardOn(x.id, boardCard(x), "gross", "fractions"), countbackCardOn(y.id, boardCard(y), "gross", "fractions"), 18),
+        countbackCompare(countbackCardOn(x.id, boardCard(x), "gross", "fractions"), countbackCardOn(y.id, boardCard(y), "gross", "fractions"), 18, "strokes"),
       ).map((e) => e.id);
     expect(chooser(field)).toEqual(["c"]);
     expect(chooser(field.slice(0, 2))).toEqual(["a", "b"]);

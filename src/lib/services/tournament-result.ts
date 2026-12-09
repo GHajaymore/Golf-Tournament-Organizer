@@ -18,7 +18,8 @@ import { holesPlayed } from "../domain/handicap";
 import { roundCard } from "./course-resolution";
 import { teamStandings } from "./teams";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
-import { countbackCardOn, countbackCompare, netCountbackMethodFor, type RankingBasis } from "../domain/stroke-countback";
+import { countbackCardOn, countbackCompare, countbackOnBoard, netCountbackMethodFor, type RankingBasis } from "../domain/stroke-countback";
+import { standingsUnit } from "../format-chain";
 import { roundStandsAlone, firstOnCountback } from "../domain/round-competition";
 
 /**
@@ -422,9 +423,17 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
     const rankingBasis: RankingBasis = unit.higherWins ? "stableford" : basis === "gross" ? "gross" : "net";
     const countbackCard = (playerId: string) =>
       countbackCardOn(playerId, agg.get(playerId)?.holesByStage.get(stage.id), rankingBasis, netCountback);
+    // And the cards read as the board reads them (`countbackOnBoard`, 9 Dec 2026): a pick-up is 0 points on a
+    // standard Stableford round once it is closed or the event completed, so a back-nine pick-up the board
+    // counts back is counted back here too, never "Tied" beside one player placed 1st.
+    const cbOn = countbackOnBoard({
+      basis: rankingBasis,
+      modified: standingsUnit(stage.format, stage.scoringBasis ?? "") === "modified Stableford points",
+      cardsReturned: stage.closedAt != null || state.event.status === "completed",
+    });
     const decided = roundStandsAlone(stage.id, summedIds, state.event)
       ? firstOnCountback(level, (a, b) =>
-          countbackCompare(countbackCard(a.playerId), countbackCard(b.playerId), holes, unit.higherWins),
+          countbackCompare(countbackCard(a.playerId), countbackCard(b.playerId), holes, cbOn),
         )
       : level;
     const winners = decided.map((s) => ({ name: nameOf.get(s.playerId) ?? "—", score: String(best) }));

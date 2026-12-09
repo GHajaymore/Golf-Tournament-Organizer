@@ -83,7 +83,7 @@ describe("(b) case 9: Ann 74 + 70 and Bea 71 + 73, level on 144 — the better l
   it("the same two cards as ONE round's (countbackCompare, or 'one round') go to the last nine: Bea, 34 to 38", () => {
     // Were these the whole competition, 70 and 73 would not be level and no countback would be asked; the cell
     // pins only that a one-round comparison never takes the round step.
-    expect(countbackCompare(ann, bea, 18)).toBeGreaterThan(0);
+    expect(countbackCompare(ann, bea, 18, "strokes")).toBeGreaterThan(0);
     expect(countbackBetween(ann, bea, 18, "one round", "strokes").decidedBy).toEqual({ holes: 9, a: 38, b: 34 });
     expect(countbackStep(ann, bea, 18, "one round", "strokes")).toEqual({ holes: 9, compare: 4 });
   });
@@ -247,7 +247,7 @@ describe("(l) one round of Stableford with a pick-up on the front nine: decided 
   });
 
   it("countbackCompare (round winners, a team side) and countbackStep say the same", () => {
-    expect(countbackCompare(pointsCard("cy", CY), pointsCard("dee", DEE), 18, true)).toBeLessThan(0);
+    expect(countbackCompare(pointsCard("cy", CY), pointsCard("dee", DEE), 18, "points, cards open")).toBeLessThan(0);
     expect(countbackStep(pointsCard("cy", CY), pointsCard("dee", DEE), 18, "one round", "points, cards open")).toEqual({ holes: 9, compare: -3 });
   });
 
@@ -258,8 +258,8 @@ describe("(l) one round of Stableford with a pick-up on the front nine: decided 
       points: pts.reduce<number>((s, p) => s + (p ?? 0), 0),
       countback: pointsCard(id, pts),
     });
-    expect(compareNight("stableford", 18, row(CY, "cy"), row(DEE, "dee"))).toBeLessThan(0);
-    expect(compareNight("stableford", 18, row(DEE, "dee"), row(CY, "cy"))).toBeGreaterThan(0);
+    expect(compareNight("stableford", 18, row(CY, "cy"), row(DEE, "dee"), { modified: false, returned: false })).toBeLessThan(0);
+    expect(compareNight("stableford", 18, row(DEE, "dee"), row(CY, "cy"), { modified: false, returned: false })).toBeGreaterThan(0);
   });
 
   it("the Modified Stableford table's comparison (its card's own points, a pick-up null): Cy on the back nine, +4 to 0", () => {
@@ -269,7 +269,7 @@ describe("(l) one round of Stableford with a pick-up on the front nine: decided 
     const dee = Array.from({ length: 18 }, () => 0);
     expect(cy.reduce<number>((s, p) => s + (p ?? 0), 0)).toBe(0);
     // As points-standings.ts asks it: the card's points, the round's holes, most wins.
-    expect(countbackCompare({ playerId: "cy", total: 0, holes: cy }, { playerId: "dee", total: 0, holes: dee }, 18, true)).toBeLessThan(0);
+    expect(countbackCompare({ playerId: "cy", total: 0, holes: cy }, { playerId: "dee", total: 0, holes: dee }, 18, "points, cards open")).toBeLessThan(0);
   });
 
   it("a team Stableford side with a hole nobody holed out (teams.ts: null): decided on the back nine", () => {
@@ -278,7 +278,7 @@ describe("(l) one round of Stableford with a pick-up on the front nine: decided 
     const a = holes(18, { 1: 3, 2: null, 3: 3, 18: 3 }, 2);
     const b = holes(18, { 4: 3 }, 2);
     expect([a, b].map((h) => h.reduce<number>((s, p) => s + (p ?? 0), 0))).toEqual([37, 37]);
-    expect(countbackCompare({ playerId: "A", total: 0, holes: a }, { playerId: "B", total: 0, holes: b }, 18, true)).toBeLessThan(0);
+    expect(countbackCompare({ playerId: "A", total: 0, holes: a }, { playerId: "B", total: 0, holes: b }, 18, "points, cards open")).toBeLessThan(0);
   });
 });
 
@@ -320,7 +320,7 @@ describe("(n) the blank rule is the basis's: zero points on points, no round on 
 describe("(j) one-round events keep their answer: the round step is level by definition", () => {
   it("a side's card (teams.ts hands countbackCompare its holes): level on 70, split on the back nine", () => {
     // Side A: 3s at 1 and 2 = 70; back nine 36. Side B: 3s at 1 and 18 = 70; back nine 35. B.
-    expect(countbackCompare({ playerId: "A", total: 0, holes: holes(18, { 1: 3, 2: 3 }) }, { playerId: "B", total: 0, holes: holes(18, { 1: 3, 18: 3 }) }, 18)).toBeGreaterThan(0);
+    expect(countbackCompare({ playerId: "A", total: 0, holes: holes(18, { 1: 3, 2: 3 }) }, { playerId: "B", total: 0, holes: holes(18, { 1: 3, 18: 3 }) }, 18, "strokes")).toBeGreaterThan(0);
   });
 
   it("a league night (compareNight): level on net 72, split on the back nine by fractions", () => {
@@ -332,7 +332,7 @@ describe("(j) one-round events keep their answer: the round step is level by def
       points: 0,
       countback: netCard(id, g, playing),
     });
-    expect(compareNight("net", 18, row(annG, 10, "ann"), row(holes(18), 0, "bea"))).toBeLessThan(0);
+    expect(compareNight("net", 18, row(annG, 10, "ann"), row(holes(18), 0, "bea"), { modified: false, returned: false })).toBeLessThan(0);
   });
 });
 
@@ -421,6 +421,20 @@ describe("(p) case 2: a returned pick-up on the 17th, level on the round: Quinn 
   it("one round, cards returned: the same back nine decides it", () => {
     const d = countbackBetween(pointsCard("pat", PAT), pointsCard("quinn", QUINN), 18, "one round", "points, cards returned");
     expect(d).toEqual({ order: 1, decidedBy: { holes: 9, a: 17, b: 18 }, levelOn: [], incomplete: false });
+  });
+
+  it("the one-round readers beside the board say the same: countbackCompare and a league night (compareNight)", () => {
+    expect(countbackCompare(pointsCard("pat", PAT), pointsCard("quinn", QUINN), 18, "points, cards returned")).toBeGreaterThan(0);
+    const row = (pts: (number | null)[], id: string): NightRow => ({
+      gross: 0,
+      net: 0,
+      points: pts.reduce<number>((s, p) => s + (p ?? 0), 0),
+      countback: pointsCard(id, pts),
+    });
+    // Closed: Quinn first. Open: level, shared. Modified, closed: still open, so level (a blank is not 0 there).
+    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: false, returned: true })).toBeGreaterThan(0);
+    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: false, returned: false })).toBe(0);
+    expect(compareNight("stableford", 18, row(PAT, "pat"), row(QUINN, "quinn"), { modified: true, returned: true })).toBe(0);
   });
 
   it("cards still open (the round not closed): shared for now, both kinds of comparison", () => {

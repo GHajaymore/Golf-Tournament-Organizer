@@ -677,7 +677,8 @@ export async function teamStandingsWithCards(
     holes: r.holes.map((h) => (h.gross == null ? null : order === "stableford" ? h.points : order === "gross" ? h.gross : h.net)),
   });
   const countback = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-    countbackCompare(cb(a), cb(b), pars.length, order === "stableford");
+    // Open on points, said here (9 Dec 2026, #1653): a side's blank is "nobody holed out", kept as main read it.
+    countbackCompare(cb(a), cb(b), pars.length, order === "stableford" ? "points, cards open" : "strokes");
   // A SIDE IS NEVER RANKED ON A PARTIAL FIGURE (P44-B1b): one whose ranked figure cannot be worked (a net
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the

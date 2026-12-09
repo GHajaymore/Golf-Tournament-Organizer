@@ -252,7 +252,7 @@ describe("a countback (Committee Procedures, Section 5A)", () => {
             const B = { playerId: "b", total: 0, holes: b };
             const d = countbackBetween(A, B, holes, rounds, points ? "points, cards open" : "strokes");
             // The comparison a one-round table ranks by is this decision.
-            if (rounds === "one round") expect(countbackCompare(A, B, holes, points)).toBe(d.order);
+            if (rounds === "one round") expect(countbackCompare(A, B, holes, points ? "points, cards open" : "strokes")).toBe(d.order);
             const w = tieWorking([{ name: "Bea Invented", decision: d }], "E", 3, { points })!;
             const [t] = readTieSentences(w.says);
             // The last round's own score first where there are several rounds (8 Dec 2026), then the steps inside it.

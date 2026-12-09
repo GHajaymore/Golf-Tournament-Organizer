@@ -168,7 +168,7 @@ describe("a countback (Committee Procedures 5A(6)): last 9, 6, 3, 1 — last 6, 
           const back = countbackBetween(B, A, n, rounds, higherWins ? "points, cards open" : "strokes").order;
           expect(Math.sign(back)).toBe(-expected);
           // countbackCompare is the one-round comparison.
-          if (rounds === "one round") expect(Math.sign(countbackCompare(A, B, n, higherWins))).toBe(expected);
+          if (rounds === "one round") expect(Math.sign(countbackCompare(A, B, n, higherWins ? "points, cards open" : "strokes"))).toBe(expected);
         },
       ),
       RUNS,
@@ -179,7 +179,7 @@ describe("a countback (Committee Procedures 5A(6)): last 9, 6, 3, 1 — last 6, 
     fc.assert(
       fc.property(fc.array(score, { minLength: 18, maxLength: 18 }), fc.array(score, { minLength: 18, maxLength: 18 }), fc.integer({ min: 9, max: 17 }), (a, b, gap) => {
         const holes = a.map((s, i) => (i === gap ? null : s));
-        expect(countbackCompare({ playerId: "a", total: 0, holes }, { playerId: "b", total: 0, holes: b }, 18)).toBe(0);
+        expect(countbackCompare({ playerId: "a", total: 0, holes }, { playerId: "b", total: 0, holes: b }, 18, "strokes")).toBe(0);
       }),
       RUNS,
     );

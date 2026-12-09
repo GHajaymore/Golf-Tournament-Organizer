@@ -502,7 +502,48 @@ const LEVEL_144_INVERTED: Cell = {
   ],
 };
 
+/**
+ * (#1653, the third reads) A BACK-NINE PICK-UP ON A CLOSED ONE-ROUND STANDARD STABLEFORD: the Golf Pro's case 2.
+ * Both off scratch, par 4 everywhere, so a 3 is 3 points, a 4 is 2, a blank 0 (Rule 21.1b).
+ *   Pat   3 at the 1st, 3 at the 10th, NO SCORE at the 17th, 4s elsewhere: 3 + 3 + 0 + 15 x 2 = 36;
+ *         last nine 3 + 6 x 2 + 0 + 2 = 17.
+ *   Quinn all 4s: 36; last nine 18.
+ * Closed, so the cards are returned and the 17th is a 0 in the last nine too: Quinn alone, 18 to 17. The board
+ * placed Quinn 1st while the round line (and the week sheet) read the blank as "cannot be read" and said Tied.
+ */
+const PICKUP_CLOSED: Cell = {
+  key: "stableford-pickup-17-closed",
+  holes: 18,
+  format: "Stableford",
+  basis: "net",
+  closed: true,
+  field: [
+    { who: "Pat", index: 0, cards: [card(18, { 1: 3, 10: 3, 17: null })] },
+    { who: "Quinn", index: 0, cards: [card(18)] },
+  ],
+};
+
+/**
+ * (#1653, `cardsReturned` on the board) TWO ROUNDS OF STANDARD STABLEFORD, LEVEL ON THE RUNNING TOTAL, ONE PLAYER
+ * STILL OUT. Both off scratch. A board of several rounds ranks on the raw points (every round charged in full).
+ *   Pat   round 1: 3s at 1-9 (3 points each), 4s at 10-18: 27 + 18 = 45. Round 2: 4s at 1-9, holes 10-18 not
+ *         played yet: 18. Running total 63.
+ *   Quinn round 1: all 4s, 36. Round 2 finished: 5s at 1-9 (1 point each), 4s at 10-18: 9 + 18 = 27. Total 63.
+ * LIVE (round 2 open): Pat is still on the course, so nothing on his card can be counted back: shared for now.
+ * CLOSED (the same cards, the committee closed the rounds): Pat's 10-18 are returned without a score, 0 points,
+ * so Quinn is ahead on the last round, 27 to 18.
+ */
+const LIVE_TWO_ROUNDS_FIELD: Player[] = [
+  { who: "Pat", index: 0, cards: [card(18, Object.fromEntries(range(1, 9).map((h) => [h, 3]))), card(18, blanks(range(10, 18)))] },
+  { who: "Quinn", index: 0, cards: [card(18), card(18, fives(range(1, 9)))] },
+];
+const LIVE_TWO_ROUNDS: Cell = { key: "stableford-36-live-out", holes: 18, format: "Stableford", basis: "net", status: "live", field: LIVE_TWO_ROUNDS_FIELD };
+const CLOSED_TWO_ROUNDS: Cell = { key: "stableford-36-closed-short", holes: 18, format: "Stableford", basis: "net", closed: true, field: LIVE_TWO_ROUNDS_FIELD };
+
 const CELLS = [
+  PICKUP_CLOSED,
+  LIVE_TWO_ROUNDS,
+  CLOSED_TWO_ROUNDS,
   CONTROL,
   GROSS_LAST9,
   GROSS_LAST6,
@@ -815,5 +856,40 @@ describe("case 9: a 36-hole total level on 144", () => {
   });
   it("INVERTED: Ann's lower last round places her 1st alone, whatever its last nine", async () => {
     expect(await boardFirst(LEVEL_144_INVERTED.key)).toEqual(named("Ann"));
+  });
+});
+
+describe("#1653: a returned Stableford pick-up is read the same way by the board, the round line and the week sheet", () => {
+  it("the paper: Pat and Quinn 36 each, last nines 17 and 18 (Pat's 17th a 0)", () => {
+    const pts = (h: Hole[]) => h.map((s) => (s == null ? 0 : Math.max(0, 6 - s)));
+    const [pat, quinn] = PICKUP_CLOSED.field.map((p) => pts(p.cards[0]));
+    expect([sum(pat), sum(quinn)]).toEqual([36, 36]);
+    expect([last(pat, 9), last(quinn, 9)]).toEqual([17, 18]);
+  });
+  it("closed, one round: the board places Quinn 1st alone", async () => {
+    expect(await boardFirst(PICKUP_CLOSED.key)).toEqual(named("Quinn"));
+  });
+  it("and the round line names Quinn alone, never Tied", async () => {
+    expect(await roundWinners(PICKUP_CLOSED.key)).toEqual(named("Quinn"));
+  });
+  it("and the week sheet places Quinn 1st alone", async () => {
+    const b = built.get(PICKUP_CLOSED.key)!;
+    const week = await weekViewFor(b.eventId, b.stageIds[0]);
+    expect(week?.results.filter((r) => r.position === 1).map((r) => r.name).sort()).toEqual(named("Quinn"));
+  });
+});
+
+describe("#1653: the board reads a blank as 0 only once the cards are in (`cardsReturned`)", () => {
+  it("the paper: level on 63 over the two rounds; round 2 Pat 18 (nine holes) and Quinn 27", () => {
+    const pts = (h: Hole[]) => h.map((s) => (s == null ? 0 : Math.max(0, 6 - s)));
+    const total = (p: Player) => sum(pts(p.cards[0])) + sum(pts(p.cards[1]));
+    expect(LIVE_TWO_ROUNDS_FIELD.map(total)).toEqual([63, 63]);
+    expect(LIVE_TWO_ROUNDS_FIELD.map((p) => sum(pts(p.cards[1])))).toEqual([18, 27]);
+  });
+  it("live, round 2 open, Pat still out: the board shares the place (nothing is counted back over unplayed holes)", async () => {
+    expect(await boardFirst(LIVE_TWO_ROUNDS.key)).toEqual(named("Pat", "Quinn"));
+  });
+  it("CONTROL, the same cards closed: Quinn 1st alone on the last round, 27 to 18", async () => {
+    expect(await boardFirst(CLOSED_TWO_ROUNDS.key)).toEqual(named("Quinn"));
   });
 });

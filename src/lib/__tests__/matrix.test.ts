@@ -5139,10 +5139,8 @@ describe("a multi-round tie counted back on the last round first, every basis an
               const ba = Math.sign(countbackBetween(card(b), card(a), H, rounds, on).order);
               expect(ab, `${a.id} v ${b.id}, ${basis} over ${H}, ${rounds}, ${on}`).toBe(byTable(a, b));
               expect(ab + ba, "antisymmetric").toBe(0);
-              // countbackCompare is the one-round comparison with the cards open, as its callers always read them.
-              if (rounds === "one round" && on !== "points, cards returned") {
-                expect(Math.sign(countbackCompare(card(a), card(b), H, basis === "stableford"))).toBe(ab);
-              }
+              // countbackCompare is the one-round comparison, read the same way.
+              if (rounds === "one round") expect(Math.sign(countbackCompare(card(a), card(b), H, on))).toBe(ab);
             }
           }
         });
