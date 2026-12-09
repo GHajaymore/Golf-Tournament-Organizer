@@ -91,7 +91,7 @@ async function paintedBehind(page: Page): Promise<string> {
   });
 }
 
-async function shot(page: Page, testInfo: TestInfo, name: string) {
+async function shot(page: Page, testInfo: TestInfo, name: string, hasIcons = true) {
   mkdirSync(CAPTURE, { recursive: true });
   const path = join(CAPTURE, `${name}.png`);
   // Say whether the icons were there: a picture with empty boxes where Messages and sign-out should be is
@@ -106,7 +106,9 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
     });
   await expect.poll(async () => (await count()).unresolved, { message: `${name}: icons with no symbol`, timeout: 10_000 }).toBe(0);
   const c = await count();
-  expect(c.uses, `${name}: no icons at all, so "0 unresolved" proves nothing`).toBeGreaterThan(0);
+  // The public /live error screen is the root one and draws no icons by design; every screen that does keeps the control.
+  if (hasIcons) expect(c.uses, `${name}: no icons at all, so "0 unresolved" proves nothing`).toBeGreaterThan(0);
+  else expect(c.uses, `${name}: this screen is meant to draw no icons`).toBe(0);
   const icons = `${c.uses} icons, ${c.unresolved} unresolved, sprite holds ${c.symbols} symbols`;
   testInfo.annotations.push({ type: "icons", description: `${name}: ${icons}` });
   console.log(`[icons] ${name}: ${icons}`);
@@ -115,9 +117,9 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
 }
 
 /** Assert the painted ground is the one the picture is named for, then save it. */
-async function capture(page: Page, testInfo: TestInfo, name: string, ground: Ground) {
+async function capture(page: Page, testInfo: TestInfo, name: string, ground: Ground, hasIcons = true) {
   expect(await paintedBehind(page), `the picture ${name} is not painted on the ${ground} ground`).toBe(rgbOf(GROUND_BG[ground]));
-  await shot(page, testInfo, name);
+  await shot(page, testInfo, name, hasIcons);
 }
 
 /**
@@ -220,7 +222,7 @@ for (const size of SIZES) {
         // Nothing of the failing address is shown.
         await expect(main).not.toContainText("zz-error-screen-token");
         expect(await overflowing(page), "the error screen scrolls sideways").toEqual([]);
-        await capture(page, testInfo, `error-live-${size.name}-dark`, "dark");
+        await capture(page, testInfo, `error-live-${size.name}-dark`, "dark", false);
       });
     });
 
