@@ -18,10 +18,10 @@ import { PrismaClient } from "@prisma/client";
  * and are let through. A committee that printed a wrong index corrects it
  * through the reopen path, on the record, never silently.
  *
- * TODAY `saveCustomCourse` has no such refusal, so the two refusal cells are
- * pinned with `it.fails`: they pass while the defect stands and go red as an
- * "unexpected pass" the moment the fix lands, at which point `.fails` comes off
- * (the fixer's one edit). The controls are green today and stay green.
+ * `saveCustomCourse` asks the rule (`eventCardRefusal`, `domain/round-change.ts`)
+ * before it writes. The two refusal cells were pinned with `it.fails` while the
+ * defect stood and are plain tests since the fix; the controls were green
+ * before it and stay green.
  *
  *   npx vitest run --config vitest.audit.config.ts custom-course-card-after-play
  */
@@ -115,8 +115,8 @@ async function scoreOneCard() {
 }
 
 describe("the event's own card under scored cards (D8)", () => {
-  // ── The defect, pinned. `.fails` comes off with the fix. ─────────────────
-  it.fails("refuses a different par or stroke index once a card is scored, in words, and leaves the stored card alone", async () => {
+  // ── The refusals (D8). ───────────────────────────────────────────────────
+  it("refuses a different par or stroke index once a card is scored, in words, and leaves the stored card alone", async () => {
     await scoreOneCard();
     const res = await saveCustomCourse(COURSE, "", OTHER_PARS, YARDS, OTHER_SI);
     expect(res.ok).toBe(false);
@@ -126,7 +126,7 @@ describe("the event's own card under scored cards (D8)", () => {
     expect(now.si).toEqual(SI);
   });
 
-  it.fails("a completed event always refuses a changed card, until results are reopened", async () => {
+  it("a completed event always refuses a changed card, until results are reopened", async () => {
     await scoreOneCard();
     await prisma.event.update({ where: { id: ids.event }, data: { status: "completed", completedAt: new Date() } });
     const res = await saveCustomCourse(COURSE, "", OTHER_PARS, YARDS, OTHER_SI);
@@ -137,7 +137,7 @@ describe("the event's own card under scored cards (D8)", () => {
     expect(now.si).toEqual(SI);
   });
 
-  // ── Controls: green today, green after the fix. ──────────────────────────
+  // ── Controls: green before the fix, green after it. ──────────────────────
   it("control: with no card scored, a changed card saves", async () => {
     const res = await saveCustomCourse(COURSE, "", OTHER_PARS, YARDS, OTHER_SI);
     expect(res.ok).toBe(true);
@@ -148,6 +148,16 @@ describe("the event's own card under scored cards (D8)", () => {
 
   it("control: the same values sent again are no change, even with a card scored", async () => {
     await scoreOneCard();
+    const res = await saveCustomCourse(COURSE, "", PARS, YARDS, SI);
+    expect(res.ok).toBe(true);
+    const now = await stored();
+    expect(now.pars).toEqual(PARS);
+    expect(now.si).toEqual(SI);
+  });
+
+  it("control: a FIRST card where the event had none is open even with a round played (nothing was worked out on no card)", async () => {
+    await scoreOneCard();
+    await prisma.event.update({ where: { id: ids.event }, data: { customPars: "", customYards: "", customStrokeIndex: "" } });
     const res = await saveCustomCourse(COURSE, "", PARS, YARDS, SI);
     expect(res.ok).toBe(true);
     const now = await stored();

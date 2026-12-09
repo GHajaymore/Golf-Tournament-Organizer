@@ -1,7 +1,7 @@
 "use server";
 import { byAddress } from "@/lib/domain/my-entry";
 import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
-import { COURSE_REF, roundCard } from "@/lib/services/course-resolution";
+import { COURSE_REF, courseForRound, roundCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
 import { parseDeadlineIso } from "@/lib/deadline";
 import {
@@ -223,8 +223,8 @@ import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "
 import type { MatchEntryMode } from "@/lib/domain/match-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
-import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
-import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
+import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundsFactsFor, roundVerdictFor } from "@/lib/services/round-change";
+import { eventCardRefusal, filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
 import { purgeEvent, purgeRound } from "@/lib/services/purge";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
@@ -3967,7 +3967,8 @@ export async function saveCustomCourse(
   // Deliberately no assertUnlocked: this supplies missing reference data
   // (par/yardage/stroke index) for scoring math, not a structural change to
   // the field/schedule — and the gap is most likely to surface exactly when
-  // the event is already live and staff are trying to enter scores.
+  // the event is already live and staff are trying to enter scores. What it
+  // asks instead is whether play has started ON the card (D8, below).
   const eventId = await requireStaffEvent();
 
   /**
@@ -3980,6 +3981,31 @@ export async function saveCustomCourse(
    */
   const refusal = cardRefusal(pars, yards, strokeIndex, 18);
   if (refusal) return { ok: false as const, error: refusal };
+
+  /**
+   * NOT UNDER A PLAYED ROUND (D8, the Golf Pro's ruling of 9 Dec 2026): once any
+   * round has a result, a different par or stroke index from the card the event
+   * is scored on now is refused in words and nothing is written; a completed
+   * tournament refuses any change until it is reopened. The same card sent again
+   * is no change, and a first card where the event had none moves nothing that
+   * was worked out. The rule is `eventCardRefusal`; the card is `courseForRound`,
+   * the walk every scorer takes.
+   */
+  const before = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
+  const now = before ? courseForRound(null, before) : null;
+  const same = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const moves = now !== null && (!same(now.pars, pars) || !same(now.strokeIndex, strokeIndex));
+  const changes =
+    !before ||
+    before.course !== courseName ||
+    before.city !== city ||
+    before.customPars !== JSON.stringify(pars) ||
+    before.customYards !== JSON.stringify(yards) ||
+    before.customStrokeIndex !== JSON.stringify(strokeIndex);
+  const facts = await roundsFactsFor(eventId);
+  const held = facts ? eventCardRefusal(facts, { moves, changes }) : null;
+  if (held) return { ok: false as const, error: held.says };
+
   await prisma.event.update({
     where: { id: eventId },
     data: {

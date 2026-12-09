@@ -13,21 +13,20 @@ import { readSource } from "./source";
  * `customStrokeIndex`) has several writers, and each `"use server"` export
  * that writes it must ask a play-has-started refusal before it does.
  *
- * ONE exception is listed, `saveCustomCourse`, because it is the open defect
- * (D8). The list may only SHRINK: a door that gains its refusal comes off the
- * list (the test below goes red until it does, so the list cannot rot), and a
- * new door is never added to it.
+ * The exception list is EMPTY: `saveCustomCourse`, the one door listed while
+ * D8 stood, asks `eventCardRefusal` since the fix. The list may only SHRINK
+ * (it cannot now grow at all), and a new door is never added to it.
  *
  * Pinned by the audit cell `custom-course-card-after-play.audit.test.ts`.
  */
 
 /** Names whose call means "has play started on this card?" was asked. */
-const ASKS = /\b(refuseIfLocked|acrossRoundsRefusal|settlePlayedCards|playedHere|refuseIfCardScored)\b/;
+const ASKS = /\b(refuseIfLocked|acrossRoundsRefusal|settlePlayedCards|playedHere|eventCardRefusal)\b/;
 /** A source token that writes (or clears) the event's own card. */
 const WRITES = /\b(customPars|customYards|customStrokeIndex|clearedCard)\b/;
 
-/** The ONE listed exception. May only shrink; never add to it. */
-const EXCEPTIONS: readonly string[] = ["tournament.ts#saveCustomCourse"];
+/** The listed exceptions: none since D8 was fixed. May only shrink; never add to it. */
+const EXCEPTIONS: readonly string[] = [];
 
 function doorsOf(src: string): { name: string; body: string }[] {
   const starts = [...src.matchAll(/^export\s+async\s+function\s+(\w+)/gm)];
@@ -72,7 +71,7 @@ describe("every card door asks if play has started (D8)", () => {
     expect(all).toEqual(expect.arrayContaining(["saveCustomCourse", "saveEvent", "deleteClubCourse"]));
   });
 
-  it("no door writes the card without asking, except the one listed", () => {
+  it("no door writes the card without asking", () => {
     const stray = found.filter((d) => !EXCEPTIONS.includes(d));
     expect(stray).toEqual([]);
   });
@@ -80,7 +79,7 @@ describe("every card door asks if play has started (D8)", () => {
   it("the exception list only shrinks: a listed door that now asks must come off", () => {
     const stale = EXCEPTIONS.filter((d) => !found.includes(d));
     expect(stale).toEqual([]);
-    expect(EXCEPTIONS.length).toBeLessThanOrEqual(1);
+    expect(EXCEPTIONS.length).toBe(0);
   });
 
   it("CONTROL: a planted second door is found", () => {

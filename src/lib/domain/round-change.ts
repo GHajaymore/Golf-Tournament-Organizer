@@ -277,6 +277,45 @@ export function teesFrozenWords(label: string, clear: { what: string; where: str
   return `${r}’s handicaps were frozen off its tees at its first card. Clear ${r}’s ${clear.what} ${clear.where} first.`;
 }
 
+/** A completed tournament's own course card, refused (the Golf Pro's words, D8, 9 Dec 2026). */
+export const COMPLETED_CARD = "The tournament is completed, so its course card is final. An Organizer can reopen it on the dashboard.";
+
+/** A scored round of cards holds the card it was worked out on (the Golf Pro's words, D8). */
+export function cardHeldWords(label: string, clear: { what: string; where: string } = { what: "scores", where: "on Score entry" }): string {
+  const r = label || "This round";
+  return `${r} has ${clear.what} worked out on this card, so its par and stroke index are held. Clear ${r}’s ${clear.what} ${clear.where} first.`;
+}
+
+/**
+ * THE EVENT'S OWN COURSE CARD UNDER PLAYED ROUNDS (D8, the Golf Pro's ruling of
+ * 9 Dec 2026). Par and stroke index decide every net score, Stableford point and
+ * where a match's strokes fall, so once ANY playing round has a result a change
+ * to either is refused in words, never "unplayed holes only" (one round, one
+ * card for the whole field; a stroke index is a ranking, so moving one hole
+ * moves others). A round of matches keeps the sentence the tee doors use
+ * ("…were played off these strokes", Rule 3.2c(2)). Completed refuses ANY change
+ * until it is reopened (Rule 20.2e). The same values sent again are no change
+ * and are open at any time, so both facts about the change are REQUIRED:
+ * `moves` (par or stroke index differ from the card the event is scored on
+ * now; false where it had none, since nothing was worked out on no card) and
+ * `changes` (anything stored would differ). A correction that keeps the scores
+ * and re-scores every card is a later door; this pins the refusal, not a way
+ * round it.
+ */
+export function eventCardRefusal(
+  f: Pick<TournamentFacts, "status" | "rounds">,
+  change: { moves: boolean; changes: boolean },
+): { says: string; wayOut: WayOut } | null {
+  if (isFinished(f.status)) return change.changes ? { says: COMPLETED_CARD, wayOut: REOPEN } : null;
+  if (!change.moves) return null;
+  const played = f.rounds.find((r) => r.playing && r.hasResult);
+  if (!played) return null;
+  const clear = clearing(played);
+  const label = named(played);
+  const says = filesMatches(played) ? `${label}’s matches were played off these strokes. Clear its ${clear.what} ${clear.where} first.` : cardHeldWords(played.label, clear);
+  return { says, wayOut: clear.wayOut };
+}
+
 /**
  * A CHANGE THAT REACHES SEVERAL ROUNDS (a tournament's, a flight's or a
  * player's tees; dating every round): each playing round is asked, and the
