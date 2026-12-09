@@ -5,6 +5,7 @@ import {
   nameFrom,
   hasNameColumn,
   duplicateColumns,
+  doubledColumnRefusal,
   csvSizeRefusal,
   MAX_CSV_BYTES,
 } from "@/lib/csv";
@@ -68,6 +69,36 @@ describe("D14 — two headers claiming one field", () => {
     const t = table("Name,Phone,Mobile,Email\nTom,,07700 900123,a@b.test");
     expect(duplicateColumns(t)).toEqual(["phone"]);
     expect(duplicateColumns(table("Name,Email\nTom,a@b.test"))).toEqual([]);
+  });
+});
+
+describe("two columns filled differently: both doors refuse rather than guess (QA gate 1677)", () => {
+  it("names both columns as the file wrote them, and says how to fix it", () => {
+    const refusal = doubledColumnRefusal(table("Name,Phone,Mobile\nTom,07700 900111,07700 900222"));
+    expect(refusal).toContain('"Phone" and "Mobile" both give a phone number');
+    expect(refusal).toContain("one row has a different one in each");
+    expect(refusal).toContain("nothing was imported");
+    expect(refusal).toContain("upload the file again");
+  });
+
+  it("counts the rows that disagree", () => {
+    const t = table("Name,Email,E-mail\nTom,t@example.invalid,x@example.invalid\nAnn,a@example.invalid,\nCy,c@example.invalid,d@example.invalid");
+    expect(doubledColumnRefusal(t)).toContain("2 rows have a different one in each");
+  });
+
+  it("lets through a blank beside a value, and one fact written two ways", () => {
+    expect(doubledColumnRefusal(table("Name,Phone,Mobile\nTom,,07700 900123"))).toBeNull();
+    expect(doubledColumnRefusal(table("Name,Phone,Mobile\nTom,07700 900123,07700-900123"))).toBeNull();
+    expect(doubledColumnRefusal(table("Name,Email,E-mail\nTom,T@example.invalid,t@example.invalid"))).toBeNull();
+  });
+
+  it("refuses two handicaps that disagree", () => {
+    expect(doubledColumnRefusal(table("Name,Handicap,Index\nTom,12,14.2"))).toContain("both give a handicap");
+  });
+
+  it("leaves other doubled fields to the reader, as club exports carry them", () => {
+    // "Member" is a name header; a Y/N column under it beside "Name" imports correctly today.
+    expect(doubledColumnRefusal(table("Name,Member,Email\nTom Example,Y,t@example.invalid"))).toBeNull();
   });
 });
 

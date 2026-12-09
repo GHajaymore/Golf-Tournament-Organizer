@@ -108,6 +108,8 @@ export function matchColumn(header: string): string | null {
 export interface CsvTable {
   /** Field name per column position; null where the header wasn't recognised. */
   columns: (string | null)[];
+  /** The header row as the file wrote it, trimmed, so a refusal can name a column the organizer will recognise. */
+  headers: string[];
   /** Data rows, already split. Header excluded. */
   rows: string[][];
 }
@@ -160,8 +162,10 @@ export function splitCsvRecords(csv: string): string[] {
 export function parseCsv(csv: string): CsvTable | null {
   const lines = splitCsvRecords(csv).filter((l) => l.trim() !== "");
   if (lines.length === 0) return null;
+  const header = splitCsvLine(lines[0]);
   return {
-    columns: splitCsvLine(lines[0]).map(matchColumn),
+    columns: header.map(matchColumn),
+    headers: header.map((h) => h.replace(/^﻿/, "").trim()),
     rows: lines.slice(1).map(splitCsvLine),
   };
 }
@@ -178,6 +182,10 @@ export function parseCsv(csv: string): CsvTable | null {
  *
  * Falls back to the first matching column when every one of them is empty, so
  * "no value" still reads as "".
+ *
+ * When two such columns are BOTH filled, differently, this would take the first —
+ * a guess. Both import doors refuse that file first (`doubledColumnRefusal`), for
+ * the fields where a guess stores a wrong fact about a person.
  */
 export function cell(table: CsvTable, row: string[], field: string): string {
   let first = -1;
@@ -215,6 +223,55 @@ export function duplicateColumns(table: CsvTable): string[] {
     seen.add(c);
   }
   return [...dupes];
+}
+
+/**
+ * The fields an import must never guess between, in the words the refusal uses.
+ *
+ * A contact detail or a handicap figure reaches a person (a call on the morning, a code
+ * sent, strokes given), so picking one of two is a wrong fact stored. Other doubled fields
+ * are left to `cell`: "Name" beside a "Member" yes/no column, or "Membership" beside
+ * "Category", are ordinary club exports, and refusing them would turn away files that
+ * import correctly today.
+ */
+const NEVER_GUESSED: Record<string, string> = {
+  phone: "a phone number",
+  email: "an email address",
+  handicap: "a handicap",
+  ghin: "a handicap ID",
+};
+
+/**
+ * WHY THIS FILE CANNOT BE IMPORTED AS IT STANDS: two of its columns give one field
+ * different values on the same row (QA gate 1677, 9 Dec 2026). Null when it can.
+ *
+ * The one rule both import doors ask, before anything is stored: the entry list
+ * (`readEntryList`, so the preview refuses exactly what the import would) and the
+ * roster (`importCsvMembers`). It refuses rather than warns, because a warning after
+ * the import would have stored one of the two numbers already, and there is no way
+ * to know which the club meant. Two columns where one is blank on a row, or where
+ * both say the same, are not a guess: `cell` reads them as before.
+ */
+export function doubledColumnRefusal(table: CsvTable): string | null {
+  for (const field of duplicateColumns(table)) {
+    const what = NEVER_GUESSED[field];
+    if (!what) continue;
+    const at = table.columns.flatMap((c, i) => (c === field ? [i] : []));
+    // One number written two ways ("07700 900111", "07700-900111") or one address in two
+    // cases is the same fact, not a choice.
+    const same = (v: string) => (field === "phone" ? v.replace(/[\s().-]/g, "") : v.trim().toLowerCase());
+    const clashing = table.rows.filter((row) => new Set(at.map((i) => same(row[i] ?? "")).filter(Boolean)).size > 1);
+    if (clashing.length === 0) continue;
+    const names = at.map((i) => `"${table.headers[i] || field}"`);
+    const listed = names.length === 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    const rows = clashing.length === 1 ? "one row has" : `${clashing.length} rows have`;
+    return (
+      `The columns ${listed} ${names.length === 2 ? "both" : "all"} give ${what}, and ${rows} a different one in each, ` +
+      "so nothing was imported: we will not guess which is right. " +
+      "Delete the column you do not want (or clear the unwanted cells) and upload the file again."
+    );
+  }
+  return null;
 }
 
 /**

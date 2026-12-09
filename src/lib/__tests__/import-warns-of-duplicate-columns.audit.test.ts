@@ -3,19 +3,19 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
 /**
- * TWO COLUMNS, ONE FIELD: THE IMPORTS PICK ONE IN SILENCE (QA gate 1677, 9 Dec 2026).
+ * TWO COLUMNS, ONE FIELD: THE IMPORTS NEVER PICK ONE IN SILENCE (QA gate 1677, 9 Dec 2026).
  *
  * `duplicateColumns` (src/lib/csv.ts) exists to warn "two phone columns, so the wrong number
- * lands on the tee sheet". Nothing on either import door calls it. Measured today, through the
- * real actions on a throwaway club: a file with "Phone" and "Mobile" both filled stores the FIRST
- * column's number (`cell` takes the first column carrying a value), and the result says nothing
- * about the second. The expectation below is worked from the helper's own stated purpose: the
- * organizer is told which field was claimed twice. The warning's field name is a proposal
- * (`duplicateColumns: string[]`, the helper's return); the guarantee is that SOME warning
- * naming "phone" reaches the result.
+ * lands on the tee sheet". Until this fix nothing on either import door called it: measured
+ * through the real actions on a throwaway club, a file with "Phone" and "Mobile" both filled
+ * stored the FIRST column's number (`cell` takes the first column carrying a value), and the
+ * result said nothing about the second.
  *
- * `it.fails` pins the defect: it passes while the warning is missing and goes red the day the
- * warning arrives, at which point it becomes a plain `it`.
+ * Now both doors ask `doubledColumnRefusal` before anything is stored, and refuse with words
+ * that name both columns and say how to fix the file: a warning after the import would have
+ * stored a guessed number already. The guarantee: a refusal naming "phone" and "mobile",
+ * nothing stored. And the legitimate shape still imports: "Phone" and "Mobile" where one is
+ * blank on the row (D14 in importer-parity.test.ts) is not a guess.
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
@@ -28,13 +28,13 @@ const session = { email: EMAIL, name: `${TAG} organizer`, eventId: "", role: "ad
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { createEvent, addStage, importCsvSignups } = await import("@/app/actions/tournament");
+const { createEvent, addStage, importCsvSignups, previewCsvSignups } = await import("@/app/actions/tournament");
 const { importCsvMembers } = await import("@/app/actions/roster");
 
 const OFFICE = "07700 900111";
 const MOBILE = "07700 900222";
-const FILE = (who: string) =>
-  "name,email,phone,mobile,handicap\n" + `${TAG} ${who},zz-dupcol-${who.toLowerCase()}@example.invalid,${OFFICE},${MOBILE},12\n`;
+const FILE = (who: string, office = OFFICE, mobile = MOBILE) =>
+  "name,email,phone,mobile,handicap\n" + `${TAG} ${who},zz-dupcol-${who.toLowerCase()}@example.invalid,${office},${mobile},12\n`;
 
 async function scrub() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -42,8 +42,13 @@ async function scrub() {
   await prisma.user.deleteMany({ where: { email: EMAIL } });
 }
 
-/** Anything in the result that names the doubled field, however the fix words or shapes it. */
-const warnsOf = (result: object, field: string) => JSON.stringify(result).toLowerCase().includes(field);
+/** The refusal names both columns the organizer will find in the file, and says to fix it. */
+function refusesNamingBoth(error: string | undefined) {
+  const words = (error ?? "").toLowerCase();
+  expect(words, "a refusal naming the phone column").toContain('"phone"');
+  expect(words, "a refusal naming the mobile column").toContain('"mobile"');
+  expect(words, "says how to fix the file").toContain("upload the file again");
+}
 
 beforeAll(async () => {
   await scrub();
@@ -71,35 +76,43 @@ afterAll(async () => {
 });
 
 describe("the entry-list import and two phone columns", () => {
-  it("today stores the first column's number and imports without comment (evidence)", async () => {
-    const r = await importCsvSignups(FILE("Ann"));
+  it("refuses a file whose phone and mobile columns disagree, naming both, and stores nothing", async () => {
+    const r = await importCsvSignups(FILE("Ben"));
+    expect(r.imported).toBe(0);
+    refusesNamingBoth(r.error);
+    expect(await prisma.player.count({ where: { eventId: session.eventId, name: `${TAG} Ben` } })).toBe(0);
+  });
+
+  it("says so at Check the list, before the import is pressed", async () => {
+    const r = await previewCsvSignups(FILE("Bea"));
+    expect(r.ok).toBe(false);
+    refusesNamingBoth(r.ok ? undefined : r.error);
+  });
+
+  it("still imports a file where one of the two is blank, with the number it holds", async () => {
+    const r = await importCsvSignups(FILE("Ann", "", MOBILE));
     expect(r.error).toBeUndefined();
     expect(r.imported).toBe(1);
     const p = await prisma.player.findFirstOrThrow({ where: { eventId: session.eventId, name: `${TAG} Ann` } });
-    expect(p.phone).toBe(OFFICE);
-    expect(p.phone).not.toBe(MOBILE);
-  });
-
-  it.fails("tells the organizer the phone field was given twice", async () => {
-    const r = await importCsvSignups(FILE("Ben"));
-    expect(r.imported).toBe(1);
-    expect(warnsOf(r, "phone"), "a warning naming the doubled phone field").toBe(true);
+    expect(p.phone).toBe(MOBILE);
   });
 });
 
 describe("the roster import and two phone columns", () => {
-  it("today stores the first column's number and imports without comment (evidence)", async () => {
-    const r = await importCsvMembers(FILE("Cy"));
+  it("refuses a file whose phone and mobile columns disagree, naming both, and stores nothing", async () => {
+    const r = await importCsvMembers(FILE("Di"));
+    expect(r.imported).toBe(0);
+    refusesNamingBoth(r.error);
+    const org = await prisma.organization.findFirstOrThrow({ where: { name: `${TAG} organizer` } });
+    expect(await prisma.member.count({ where: { organizationId: org.id, name: `${TAG} Di` } })).toBe(0);
+  });
+
+  it("still imports a file where one of the two is blank, with the number it holds", async () => {
+    const r = await importCsvMembers(FILE("Cy", OFFICE, ""));
     expect(r.error).toBeUndefined();
     expect(r.imported).toBe(1);
     const org = await prisma.organization.findFirstOrThrow({ where: { name: `${TAG} organizer` } });
     const m = await prisma.member.findFirstOrThrow({ where: { organizationId: org.id, name: `${TAG} Cy` } });
     expect(m.phone).toBe(OFFICE);
-  });
-
-  it.fails("tells the organizer the phone field was given twice", async () => {
-    const r = await importCsvMembers(FILE("Di"));
-    expect(r.imported).toBe(1);
-    expect(warnsOf(r, "phone"), "a warning naming the doubled phone field").toBe(true);
   });
 });

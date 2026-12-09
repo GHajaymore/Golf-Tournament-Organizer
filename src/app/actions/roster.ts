@@ -18,7 +18,7 @@ import { championFor } from "@/lib/services/honours";
 import { CHAMPION_REFUSAL } from "@/lib/domain/honours";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { HONOURS_LOCKED } from "@/lib/plans";
-import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords } from "@/lib/csv";
+import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords, doubledColumnRefusal } from "@/lib/csv";
 import { parseHandicapInput, parseHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
@@ -231,6 +231,8 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
         'Couldn\'t find a name column in the header row. Expected a header like: name, email, handicap, phone — or first name and last name in separate columns.',
     };
   }
+  const doubled = doubledColumnRefusal(table);
+  if (doubled) return { ...empty, error: doubled };
 
   // Through the same record splitter as parseCsv, or a quoted newline in the
   // HEADER would make this read a different first row than the table did.
