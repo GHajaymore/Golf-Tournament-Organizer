@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readVerbatim } from "./source";
@@ -334,25 +334,34 @@ describe("the train, built with git", () => {
     if (r.status !== 0) throw new Error(`git ${a.join(" ")}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  const commitFile = (file: string, text: string, msg: string) => {
-    writeFileSync(join(repo, file), text);
-    g("add", file);
-    g("commit", "-q", "-m", msg);
-    return g("rev-parse", "HEAD");
-  };
   let main = "";
   const heads: Record<number, string> = {};
 
+  // Setup is FOUR git spawns, not twenty (measured 8 Dec: ~0.3 s alone against ~1.1 s for one
+  // spawn per add/commit/checkout/rev-parse, and the old form timed out the 10 s hook on a
+  // loaded machine, where every spawn is slow). `git fast-import` writes all five commits
+  // (main, main 2, and three PR heads off main 2) from one stream; one checkout fills the
+  // working tree; one rev-parse reads the four tips.
   beforeAll(() => {
     repo = mkdtempSync(join(tmpdir(), "zz-train-"));
     g("init", "-q");
-    commitFile("a.txt", "a\n", "main");
-    commitFile("b.txt", "b\n", "main 2");
-    main = g("rev-parse", "HEAD");
-    for (const [pr, file, text] of [[1, "a.txt", "a from 1\n"], [2, "b.txt", "b from 2\n"], [3, "a.txt", "a from 3\n"]] as const) {
-      g("checkout", "-q", "--detach", main);
-      heads[pr] = commitFile(file, text, `pr ${pr}`);
-    }
+    const who = "zz-train <zz-train@example.invalid> 1700000000 +0000";
+    const blob = (mark: number, text: string) => `blob\nmark :${mark}\ndata ${text.length}\n${text}\n`;
+    const commit = (ref: string, mark: number, msg: string, parent: number | null, file: string, blobMark: number) =>
+      `commit ${ref}\nmark :${mark}\ncommitter ${who}\ndata ${msg.length}\n${msg}\n${parent ? `from :${parent}\n` : ""}M 100644 :${blobMark} ${file}\n\n`;
+    const stream =
+      blob(1, "a\n") + blob(2, "b\n") + blob(3, "a from 1\n") + blob(4, "b from 2\n") + blob(5, "a from 3\n") +
+      commit("refs/heads/main", 10, "main", null, "a.txt", 1) +
+      commit("refs/heads/main", 11, "main 2", 10, "b.txt", 2) +
+      commit("refs/heads/pr1", 12, "pr 1", 11, "a.txt", 3) +
+      commit("refs/heads/pr2", 13, "pr 2", 11, "b.txt", 4) +
+      commit("refs/heads/pr3", 14, "pr 3", 11, "a.txt", 5);
+    const fi = spawnSync("git", ["fast-import", "--quiet"], { cwd: repo, input: stream, encoding: "utf8" });
+    if (fi.status !== 0) throw new Error(`git fast-import: ${fi.stderr}`);
+    g("checkout", "-q", "--detach", "main");
+    const tips = g("rev-parse", "main", "pr1", "pr2", "pr3").split("\n");
+    main = tips[0];
+    [1, 2, 3].forEach((pr, i) => { heads[pr] = tips[i + 1]; });
   });
   afterAll(() => {
     if (repo) rmSync(repo, { recursive: true, force: true });
