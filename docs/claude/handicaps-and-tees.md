@@ -96,9 +96,14 @@ Best Ball's figure for a side of four is still not the table's — see the regis
 
 **Superseded 2026-12-06 (S7): Best Ball is priced per SIDE.** Appendix C prices a shape — how many balls a side has
 and how many count — so `bestBallAllowance(sideSize, countBest, headToHead)` is the one rule, every argument
-required: sides of four 75/85/100/100 by count, a pair 85 (90 in a match, 100 when both count), three of
-three 100; a side of three counting one or two and any side bigger than a pair in a match keep 85 (90) as a
-club convention (closed by the Golf Product Lead, 9 Dec 2026: no figure invented between the table's rows). The size is the side AS DRAWN (a withdrawn partner does not change it).
+required: sides of four 75/85/100/100 by count at stroke play, a pair's better ball 85 (90 in a match): the
+Rules' figures. **J20 (8 Dec 2026), checked against the R&A's current table and the 2020 text:** Appendix C has
+no row for a pair counting both or for any side of three, so those are club conventions, never "the Rules'".
+**Golf Product Lead, 9 Dec 2026:** a side counting EVERY ball where the table has no row (a pair counting both,
+three of three, four of four in a match) plays 100, club convention (`BEST_BALL_EVERY_BALL_CONVENTION`: nothing
+is picked, so nothing is cut, and a short side never plays fewer strokes than a full one); a side of three
+counting one or two plays 85, and any side but a better-ball pair in a match 90, both club conventions and
+closed (no figure invented between the table's rows). The size is the side AS DRAWN (a withdrawn partner does not change it).
 `roundHandicapRows` puts each player's side figure on their row (`sideAllowance`), so every reader that
 prices a ball through `playingHandicapPartsInRound` gets it; a committee's own figure still wins for every
 side. A round frozen before `RoundHandicap.frozenAllowance` existed (a frozen row with none —

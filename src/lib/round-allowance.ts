@@ -86,9 +86,32 @@ export const BEST_BALL_BEFORE_PER_SIDE = { stroke: FOUR_BALL_STROKE_PLAY, match:
 export const BEST_BALL_SIDE_OF_THREE_CONVENTION = 85;
 
 /**
- * A SIDE BIGGER THAN A PAIR IN A MATCH: no row in Appendix C (its match-play rows
- * are four-ball, 90, and total of two, 100), so the default is a club convention:
- * 90, the four-ball match figure. Closed by the same 9 Dec ruling.
+ * A SIDE THAT COUNTS EVERY BALL, where Appendix C has no row for it: a pair
+ * counting both, a three counting all three (stroke play or a match), and a four
+ * counting all four in a match. 100, said as a CLUB CONVENTION (Golf Product Lead,
+ * 9 Dec 2026, the one change to J20's 85/90):
+ *
+ *   - an allowance is cut below 100 because a side PICKS its best ball, which
+ *     favours high handicaps; when every ball counts nothing is picked and the
+ *     side's score is the sum of its players' nets;
+ *   - both every-ball rows the table has ever carried say 100 ("All 4 of 4"
+ *     stroke play; "Total score of 2" match play in the 2020 text);
+ *   - at 85 a best-3 round drawn 4 / 4 / 3 would play the fours at 100 and the
+ *     three, who must count every ball, at 85: fewer balls AND fewer strokes.
+ *
+ * Never "the Rules' figure" (J20's finding stands: Appendix C has no row for a
+ * pair counting both at stroke play or for any side of three). A pair counting
+ * both in a match becomes the Rules' figure only once somebody has read "Total
+ * score of 2 match play 100%" in the 2024 printed text. A four counting all four
+ * at STROKE play is the table's own row and is not this (`rules: true`).
+ */
+export const BEST_BALL_EVERY_BALL_CONVENTION = 100;
+
+/**
+ * A SIDE BIGGER THAN A PAIR IN A MATCH, counting fewer than all its balls: no row
+ * in Appendix C (its match-play rows are four-ball, 90, and total of two, 100), so
+ * the default is a club convention: 90, the four-ball match figure. Closed by the
+ * same 9 Dec ruling. Every ball counting is 100 (`BEST_BALL_EVERY_BALL_CONVENTION`).
  */
 export const BEST_BALL_MATCH_CONVENTION = FOUR_BALL_MATCH_PLAY;
 
@@ -101,18 +124,31 @@ export const BEST_BALL_MATCH_CONVENTION = FOUR_BALL_MATCH_PLAY;
  *
  *     stroke play (and Stableford, which Appendix C gives the same figures)
  *       best 1 of 2 (four-ball)   85        best 1 of 4   75
- *       all of a side count       100       best 2 of 4   85
+ *                                           best 2 of 4   85
  *                                           best 3 of 4  100
+ *                                           all 4 of 4   100
  *     match play
- *       best 1 of 2 (four-ball)   90        total of 2   100
+ *       best 1 of 2 (four-ball)   90
  *
  *     (par/bogey, which the app does not offer, is its own column: four-ball 90;
- *     best 1, 2, 3, 4 of 4 at 75, 80, 90, 100.)
+ *     best 1, 2, 3, 4 of 4 at 75, 80, 90, 100. The 2020 text's "total of 2" in a
+ *     match, 100, is not in the R&A's current table and is not cited: J20.)
  *
  * The fewer of a side's balls that count, the more a high handicap's good holes
- * help it, so the allowance falls. Where the table has no row — a side of three
- * counting one or two, a side bigger than a pair in a match — the figure is a club
- * convention, said as one (`rules: false`), and kept at today's figure for now.
+ * help it, so the allowance falls. Where the table has no row the figure is a club
+ * convention, said as one (`rules: false`): every ball counting is 100
+ * (`BEST_BALL_EVERY_BALL_CONVENTION`), a three counting one or two 85, and any side
+ * but a better-ball pair in a match 90 (Golf Product Lead, 9 Dec 2026):
+ *
+ *     side  counting   stroke / Stableford     match
+ *     4     best 1     75  Rules               90  convention
+ *     4     best 2     85  Rules               90  convention
+ *     4     best 3    100  Rules               90  convention
+ *     4     all 4     100  Rules              100  convention
+ *     2     better     85  Rules               90  Rules
+ *     2     both      100  convention         100  convention
+ *     3     best 1-2   85  convention          90  convention
+ *     3     all 3     100  convention         100  convention
  *
  * `sideSize` is the side AS DRAWN: a partner who withdraws or makes no return does
  * not change the others' strokes (Rule 23.1, and Appendix C's note on four-ball).
@@ -130,15 +166,16 @@ export function bestBallAllowance(sideSize: number, countBest: number, headToHea
   if (!Number.isFinite(size) || size < 2) return unknown;
   const asked = Number.isFinite(countBest) ? Math.round(countBest) : 1;
   const counting = Math.min(size, Math.max(1, asked));
+  if (size > 4) return unknown;
+  // All 4 of 4 at stroke play is the table's own row; every other side counting every ball has none.
+  if (counting === size && !(size === 4 && !headToHead)) return { pct: BEST_BALL_EVERY_BALL_CONVENTION, rules: false };
   if (headToHead) {
-    if (size === 2) return { pct: counting === 2 ? 100 : FOUR_BALL_MATCH_PLAY, rules: true };
+    if (size === 2) return { pct: FOUR_BALL_MATCH_PLAY, rules: true };
     return { pct: BEST_BALL_MATCH_CONVENTION, rules: false };
   }
-  if (counting === size) return { pct: 100, rules: true };
-  if (size === 2) return { pct: FOUR_BALL_STROKE_PLAY, rules: true };
   if (size === 4) return { pct: counting === 1 ? 75 : counting === 2 ? 85 : 100, rules: true };
-  if (size === 3) return { pct: BEST_BALL_SIDE_OF_THREE_CONVENTION, rules: false };
-  return unknown;
+  if (size === 2) return { pct: FOUR_BALL_STROKE_PLAY, rules: true };
+  return { pct: BEST_BALL_SIDE_OF_THREE_CONVENTION, rules: false };
 }
 
 /**
@@ -559,10 +596,12 @@ export function teamAllowanceWords(
     const parts = sizes.map((n) => `${names[n] ?? n}: ${declared[n].join(" / ")}.`);
     return `Lowest handicap first. ${parts.join(" ")} The Rules' figure.`;
   }
-  // Best Ball with no sides drawn yet: the figure for a pair, which is the
+  // Best Ball with no sides drawn yet: the four-ball figure, which is the
   // format's own size. Once sides are drawn the sentence above names each size.
+  // NOT "the Rules' for a pair" (J20): the four-ball row prices a pair's BETTER
+  // ball, and Appendix C has no row for a pair counting both.
   if (f.name === "Best Ball") {
-    return `${recommended}% ${flatOf}. The app's default; the Rules' for a pair ${isHeadToHead(s.type) ? "in a match" : "at stroke play"}.`;
+    return `${recommended}% ${flatOf}. The app's default; the Rules' four-ball figure ${isHeadToHead(s.type) ? "in a match" : "at stroke play"}.`;
   }
   return f.allowanceIsConvention
     ? `${recommended}% ${flatOf}, club convention, not the Rules`

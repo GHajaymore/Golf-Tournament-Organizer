@@ -99,16 +99,18 @@ describe("J21: the rules sheet always states a team round's allowance", () => {
     expect(checked).toBeGreaterThan(20); // CONTROL: the loop looked at something
   });
 
-  it("Best Ball does not claim the Rules for a figure they give only to a pair at stroke play", () => {
+  it("Best Ball does not claim the Rules for a figure they give only to a four-ball (a pair's better ball) at stroke play", () => {
     expect(sheet({ format: "Best Ball" })).toBe(
-      "85% of each player's handicap. The app's default; the Rules' for a pair at stroke play.",
+      "85% of each player's handicap. The app's default; the Rules' four-ball figure at stroke play.",
     );
     expect(sheet({ format: "Best Ball" })).not.toContain("the Rules' figure");
+    // J20: Appendix C has no row for a pair counting BOTH balls, so "the Rules' for a pair" was untrue for one.
+    expect(sheet({ format: "Best Ball" })).not.toContain("for a pair");
   });
 
-  it("Best Ball in a match says 90%, the Rules' figure for a pair in a match (Appendix C, four-ball match play)", () => {
+  it("Best Ball in a match says 90%, the Rules' four-ball match play figure (Appendix C)", () => {
     expect(sheet({ format: "Best Ball", type: "Round Robin" })).toBe(
-      "90% of each player's handicap. The app's default; the Rules' for a pair in a match.",
+      "90% of each player's handicap. The app's default; the Rules' four-ball figure in a match.",
     );
   });
 

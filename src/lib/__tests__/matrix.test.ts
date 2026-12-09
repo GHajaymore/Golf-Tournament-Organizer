@@ -110,6 +110,7 @@ import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/han
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
+import { bestBallAllowance, bestBallSideAllowances } from "@/lib/round-allowance";
 import { hasCourseData, resolveCourse, type EventCourseFields } from "@/lib/courses";
 
 /**
@@ -4857,6 +4858,189 @@ describe("stroke allocation through cardForStage: a missing index is never inven
       }
     });
   }
+});
+
+/**
+ * J20: A BEST BALL SIDE'S ALLOWANCE, FOR EVERY SHAPE A ROUND CAN HOLD (sides of 2 to 4, best 1 to 4,
+ * stroke play and match), against the Rules of Handicapping, Appendix C (R&A current table, checked
+ * 8 Dec 2026, with the 2020 text):
+ *
+ *   stroke play   best 1 of 4  75   best 2 of 4  85   best 3 of 4  100   all 4 of 4  100
+ *                 four-ball (a pair's better ball)  85
+ *   match play    four-ball  90
+ *
+ * Every other shape (a side of three, a pair counting both, any side but a better-ball pair in a match)
+ * has NO row: the figure is a club convention and must be said as one (J20). Its FIGURE is the Golf
+ * Product Lead's (9 Dec 2026):
+ *
+ *   every ball counting (2 of 2, 3 of 3; 4 of 4 in a match)   100   nothing is picked, so nothing is cut;
+ *                                                                   both every-ball rows the table has ever
+ *                                                                   carried say 100 ("All 4 of 4"; the 2020
+ *                                                                   text's "Total score of 2" match play)
+ *   a three counting 1 or 2 at stroke play                     85
+ *   any side but a better-ball pair in a match, not all count  90
+ *
+ * The 2020 "total of 2, match play, 100" is still not CITED as the Rules' until the 2024 text is read
+ * (deferred register, J20): the pair counting both in a match plays 100 as a convention.
+ *
+ * The worked example is the allowance check's (8 Dec 2026), by a route the code does not take: whole
+ * numbers in 1,130ths. Tees Course Rating 71.2, Slope 125, par 72, one tee for all (no par strokes).
+ * Course Handicap x 1130 = (index in tenths) x 125 + (712 - 720) x 113 = tenths x 125 - 904:
+ *
+ *   8.4   84 x 125 - 904 =  9,596   (8.4920)
+ *   14.7 147 x 125 - 904 = 17,471  (15.4611)
+ *   21.3 213 x 125 - 904 = 25,721  (22.7619)
+ *   27.9 279 x 125 - 904 = 33,971  (30.0628)
+ *
+ * Playing handicap = nearest(n x pct / 113,000), a half up (6.2a: allowance of the exact figure, rounded once):
+ *
+ *   100%:  8.49 ->  8   15.46 -> 15   22.76 -> 23   30.06 -> 30     total 76
+ *    85%:  7.22 ->  7   13.14 -> 13   19.35 -> 19   25.55 -> 26     total 65
+ *    75%:  6.37 ->  6   11.60 -> 12   17.07 -> 17   22.55 -> 23
+ *
+ * Best 3 of 4 is 100%: 8, 15, 23, 30. The old one figure, 85%, gave 7, 13, 19, 26 — eleven strokes short
+ * over the side when every ball counts. And rounded FIRST, 85% of 23 is 19.55 -> 20, not 19, so a cell
+ * that rounded twice is told apart too.
+ */
+describe("J20: a Best Ball side's allowance, every side size x count x round kind, against Appendix C", () => {
+  const ROWS: Record<string, number> = { "stroke 4/1": 75, "stroke 4/2": 85, "stroke 4/3": 100, "stroke 4/4": 100, "stroke 2/1": 85, "match 2/1": 90 };
+  /** No row in the table: the club convention's figure, by the 9 Dec ruling. Every key not in ROWS is here. */
+  const CONVENTION: Record<string, number> = {
+    "stroke 2/2": 100, "stroke 3/3": 100, "match 2/2": 100, "match 3/3": 100, "match 4/4": 100,
+    "stroke 3/1": 85, "stroke 3/2": 85,
+    "match 3/1": 90, "match 3/2": 90, "match 4/1": 90, "match 4/2": 90, "match 4/3": 90,
+  };
+  const nearest = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
+  const n1130 = (index: number) => Math.round(index * 10) * 125 - 904;
+  const INDEXES = [8.4, 14.7, 21.3, 27.9];
+  const TEE = { courseRating: 71.2, slopeRating: 125, par: 72 };
+
+  for (const kind of ["stroke", "match"] as const) {
+    for (const size of [2, 3, 4]) {
+      for (let count = 1; count <= 4; count += 1) {
+        const counting = Math.min(count, size);
+        const key = `${kind} ${size}/${counting}`;
+        it(`${key}${count > size ? ` (asked ${count})` : ""}: ${key in ROWS ? `${ROWS[key]}%, the Rules'` : `no row: ${CONVENTION[key]}%, club convention`}`, () => {
+          const got = bestBallAllowance(size, count, kind === "match");
+          if (key in ROWS) {
+            expect(got).toEqual({ pct: ROWS[key], rules: true });
+          } else {
+            // No row: never claimed as the Rules'; the figure is the ruling's convention.
+            expect(key in CONVENTION, `${key} has no expected figure`).toBe(true);
+            expect(got).toEqual({ pct: CONVENTION[key], rules: false });
+          }
+        });
+      }
+    }
+  }
+
+  it("CONTROL: the exact course handicaps in 1,130ths agree with the app's decimal figure", () => {
+    for (const index of INDEXES) expect(courseHandicapExact(index, TEE) * 1130).toBeCloseTo(n1130(index), 6);
+  });
+
+  const playsOffEach = (countBest: number) => {
+    const ids = INDEXES.map((_, i) => `zz-p${i + 1}`);
+    const figures = bestBallSideAllowances(
+      { format: "Best Ball", type: "Stroke Play Round", countBest },
+      [ids.map((playerId) => ({ playerId, withdrawn: false }))],
+      false,
+    );
+    return INDEXES.map((index, i) => {
+      const exact = courseHandicapExact(index, TEE);
+      return playingHandicapInRound(
+        { format: "Best Ball", type: "Stroke Play Round", scoringBasis: "net", handicapAllowance: 0 },
+        { sideAllowance: figures.get(ids[i]) ?? null },
+        { whole: Math.round(exact), exact, parStrokes: 0 },
+      );
+    });
+  };
+  const byHand = (pct: number) => INDEXES.map((index) => nearest(n1130(index) * pct, 113_000));
+
+  it("the check's example, best 3 of 4: 8, 15, 23, 30 at 100%, not 85%'s 7, 13, 19, 26", () => {
+    expect(byHand(100)).toEqual([8, 15, 23, 30]);
+    expect(byHand(85)).toEqual([7, 13, 19, 26]);
+    expect(playsOffEach(3)).toEqual([8, 15, 23, 30]);
+    // When every ball counts the side's whole difference is 76 - 65 = 11 strokes.
+    expect(playsOffEach(4).reduce((a, b) => a + b, 0) - byHand(85).reduce((a, b) => a + b, 0)).toBe(11);
+  });
+
+  it("the same side at best 1 of 4 is 75%: 6, 12, 17, 23; at best 2 of 4, 85%: 7, 13, 19, 26", () => {
+    expect(byHand(75)).toEqual([6, 12, 17, 23]);
+    expect(playsOffEach(1)).toEqual([6, 12, 17, 23]);
+    expect(playsOffEach(2)).toEqual([7, 13, 19, 26]);
+  });
+
+  it("CONTROL: rounded first, the 21.3 player is 20 at 85%, so a figure rounded twice would be seen", () => {
+    expect(nearest(nearest(n1130(21.3), 1130) * 85, 100)).toBe(20);
+    expect(byHand(85)[2]).toBe(19);
+  });
+
+  it("INVARIANT: at stroke play a side of four never plays at less as more of its balls count", () => {
+    const figures = [1, 2, 3, 4].map((n) => bestBallAllowance(4, n, false).pct);
+    for (let i = 1; i < figures.length; i += 1) expect(figures[i]).toBeGreaterThanOrEqual(figures[i - 1]);
+  });
+
+  it("INVARIANT: in one round a smaller side never plays at less than a bigger one (fewer balls, never fewer strokes)", () => {
+    for (const match of [false, true]) {
+      for (let count = 1; count <= 4; count += 1) {
+        for (const [small, big] of [[2, 3], [2, 4], [3, 4]]) {
+          expect(
+            bestBallAllowance(small, count, match).pct,
+            `${match ? "match" : "stroke"}, best ${count}: a side of ${small} against a side of ${big}`,
+          ).toBeGreaterThanOrEqual(bestBallAllowance(big, count, match).pct);
+        }
+      }
+    }
+  });
+
+  it("INVARIANT: a side counting every ball plays 100, whatever its size and whatever the round", () => {
+    for (const match of [false, true]) for (const size of [2, 3, 4]) expect(bestBallAllowance(size, size, match).pct).toBe(100);
+  });
+
+  /**
+   * THE RULING'S WORKED CELL, BY HAND: a best-3 round drawn 4 / 4 / 3, and the 21.3 player on each side.
+   * 21.3 is 213 tenths; 213 x 125 - 904 = 25,721 1,130ths (22.7619).
+   *   the fours count 3 of 4: Appendix C's best 3 of 4, 100%  -> nearest(25,721 x 100 / 113,000) = 22.76 -> 23
+   *   the three counts 3 of 3, every ball: convention 100%    -> 23
+   * At J20's 85 the three's 21.3 would have played 19.35 -> 19: four strokes fewer than the same player on a
+   * four, in the same round, for a side with fewer balls.
+   */
+  it("the ruling's worked cell: best 3, sides 4 / 4 / 3, index 21.3 plays 23 on every side", () => {
+    const sides = [4, 4, 3].map((n, s) => Array.from({ length: n }, (_, i) => ({ playerId: `zz-s${s}p${i}`, withdrawn: false })));
+    const figures = bestBallSideAllowances({ format: "Best Ball", type: "Stroke Play Round", countBest: 3 }, sides, false);
+    const exact = courseHandicapExact(21.3, TEE);
+    expect(nearest(n1130(21.3) * 100, 113_000)).toBe(23);
+    expect(nearest(n1130(21.3) * 85, 113_000)).toBe(19);
+    for (const side of sides) {
+      const playsOff = playingHandicapInRound(
+        { format: "Best Ball", type: "Stroke Play Round", scoringBasis: "net", handicapAllowance: 0 },
+        { sideAllowance: figures.get(side[0].playerId) ?? null },
+        { whole: Math.round(exact), exact, parStrokes: 0 },
+      );
+      expect(playsOff, `a side of ${side.length}`).toBe(23);
+    }
+  });
+
+  /**
+   * A PAIR COUNTING BOTH, by hand, off the same tees: 100% of each exact figure, 8, 15, 23, 30 (above). At
+   * J20's 85 they would have been 7, 13, 19, 26. In a match the same: the pair counting both plays 100.
+   */
+  it("a pair counting both plays 100 at stroke play and in a match: 8.4 -> 8 and 27.9 -> 30", () => {
+    for (const type of ["Stroke Play Round", "Match Play Round"]) {
+      const ids = ["zz-a", "zz-b"];
+      const figures = bestBallSideAllowances({ format: "Best Ball", type, countBest: 2 }, [ids.map((playerId) => ({ playerId, withdrawn: false }))], false);
+      const got = [8.4, 27.9].map((index, i) => {
+        const exact = courseHandicapExact(index, TEE);
+        return playingHandicapInRound(
+          { format: "Best Ball", type, scoringBasis: "net", handicapAllowance: 0 },
+          { sideAllowance: figures.get(ids[i]) ?? null },
+          { whole: Math.round(exact), exact, parStrokes: 0 },
+        );
+      });
+      expect(got, type).toEqual([nearest(n1130(8.4) * 100, 113_000), nearest(n1130(27.9) * 100, 113_000)]);
+      expect(got, type).toEqual([8, 30]);
+    }
+  });
 });
 
 describe("nine-hole rounds: the half index is rounded to a tenth before the slope (Rule 6.1b)", () => {
