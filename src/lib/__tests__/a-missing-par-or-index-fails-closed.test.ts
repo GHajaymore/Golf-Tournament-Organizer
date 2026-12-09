@@ -188,6 +188,7 @@ describe("case A, worked by hand: a nine-hole card under an eighteen-hole round,
       courseHandicap: 20,
       tee: { courseRating: 71.2, slopeRating: 128, par: 72 },
       feed: { feeds: true, blankHole: "refuse-card" },
+      pickedUp: [],
     };
     const rec = handicapRecordFrom([round]);
     expect(rec.differentials).toEqual([]);

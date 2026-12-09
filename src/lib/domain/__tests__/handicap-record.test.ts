@@ -263,6 +263,7 @@ describe("a member's whole record", () => {
     courseHandicap: 12,
     tee: BLUE,
     feed: { feeds: true, blankHole: "refuse-card" },
+    pickedUp: [],
     ...extra,
   });
 

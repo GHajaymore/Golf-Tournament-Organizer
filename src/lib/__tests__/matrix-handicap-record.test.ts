@@ -121,7 +121,7 @@ function roundOn(
   extra: Partial<RoundForRecord> = {},
 ): RoundForRecord {
   const feed: FeedAnswer = feedsClubHandicap({ format, scoringBasis: "net", entryStatus: "confirmed", country: "GB" });
-  return { playedOn: "", strokes, pars: QA_PARS, strokeIndex: QA_SI, holes: 18, courseHandicap, tee: QA_TEE, feed, ...extra };
+  return { playedOn: "", strokes, pars: QA_PARS, strokeIndex: QA_SI, holes: 18, courseHandicap, tee: QA_TEE, feed, pickedUp: [], ...extra };
 }
 
 describe("the brief's cases, on row 16's card (71.0 / 125, par 72, stroke index in order)", () => {
@@ -245,6 +245,7 @@ describe("a plus handicap's net double bogey is par + 2 minus the strokes given 
       courseHandicap: -3,
       tee,
       feed: feedsClubHandicap({ format: "Stableford", scoringBasis: "net", entryStatus: "confirmed", country: "GB" }),
+      pickedUp: [],
     };
     const record = handicapRecordFrom([round, { ...round, playedOn: "2026-05-08" }, { ...round, playedOn: "2026-05-15" }]);
     expect(record.differentials).toEqual([4.0, 4.0, 4.0]);

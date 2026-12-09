@@ -1,6 +1,8 @@
 import { stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived } from "./stroke";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
 import { netDoubleBogey } from "./handicap-record";
+import { isStablefordRound } from "./week-basis";
+import { boardKind } from "../formats";
 
 /** Which Stableford table a round is scored on, or none. */
 export type PointsTable = "standard" | "modified";
@@ -68,11 +70,36 @@ export function cardPoints(
  * par 4 it gives a stroke back on was recorded 6 where the Rule's net double
  * bogey is 5 (Rule 3.1b: "minus any handicap stroke(s) that a plus handicap
  * player gives back"). Every writer of a pick-up (the three cards) and every
- * reader of one (`pickedUpHoles`: skins, the report) asks this one function,
- * so they agree with the club handicap record.
+ * reader of one (`pickedUpHoles`: skins, the report, the club handicap record)
+ * asks this one function.
+ *
+ * THE CARD AND THE CLUB HANDICAP RECORD PRICE THE SAME PICK-UP OFF DIFFERENT
+ * HANDICAPS, AND BOTH ARE RIGHT (9 Dec 2026). The card writes it off the
+ * PLAYING handicap, the strokes the competition gives (after the allowance),
+ * because that is the figure worth zero points. The record must use the
+ * COURSE handicap (Rule 3.1b), which is higher wherever the allowance took
+ * strokes off: index 18.0 off 71.0 / 125 at 95% is course 19 and playing 18,
+ * so a pick-up on stroke index 1 is written 7 and the record counts 8. So the
+ * record never takes a recorded pick-up at face value: it reads the hole back
+ * with `pickedUpHoles` (only on a round that offers one, `offersPickUp`) and
+ * counts it as a hole picked up, net double bogey off the course handicap,
+ * exactly as it counts a blank (`pickUpsAsBlanks`). Where the two handicaps
+ * are equal (a 100% round) the two figures are the same number. The points
+ * are zero either way.
  */
 export function stablefordPickUp(par: number, strokesReceived: number): number {
   return netDoubleBogey(par, strokesReceived);
+}
+
+/**
+ * Whether a round's card offers a Stableford pick-up: a round the board scores
+ * on points (`isStablefordRound`, so a legacy Stroke Play round stored on a
+ * "stableford" basis too) on the STANDARD table. Modified Stableford pays a
+ * negative score for a double bogey, so there is nothing to pick up from. The
+ * same reading the player's card offers the button by.
+ */
+export function offersPickUp(scoringBasis: string | null | undefined, format: string | null | undefined): boolean {
+  return isStablefordRound(scoringBasis, format) && boardKind(format) !== "modified-stableford";
 }
 
 /**

@@ -61,6 +61,7 @@ const roundOf = (strokes: (number | null)[], feed: FeedAnswer): RoundForRecord =
   courseHandicap: 19,
   tee: TEE,
   feed,
+  pickedUp: [],
 });
 const BASE = [0, 1, 2].map(() => roundOf([...PARS], { feeds: true, blankHole: "refuse-card" }));
 const SIXTY_TWO = PARS.map((p, i) => (i < 10 ? p - 1 : p));

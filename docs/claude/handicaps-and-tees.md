@@ -180,6 +180,20 @@ argument required, asked once in `memberHandicapRecord`:
   `domain/handicap-record.ts` is the one figure: the cap on a played hole, a blank on a Stableford card,
   and the pick-up a card records (`stablefordPickUp` returns it). `net-double-bogey-is-one-rule.test.ts`
   refuses a second copy of the `par + 2 + strokes` arithmetic anywhere else, with a control.
+- **A pick-up the card RECORDS is a hole picked up, not a score** (9 Dec 2026, the second reader of
+  #1665). The card writes it off the PLAYING handicap (`stablefordPickUp`, the zero-point figure in the
+  competition); for handicap it counts net double bogey off the COURSE handicap (3.1b, 3.3). Read at face
+  value, index 18.0 off 71.0 / 125 at 95% (course 19, playing 18) posted 7 for a pick-up on stroke index 1
+  where the Rule gives 8: 0.9 low, always downward, one hole per stroke the allowance removes. The
+  individual card stores no pick-up mark (only the team match card has `pickedUp`), so the record reads
+  the hole back the way the card does: `memberHandicapRecord` asks `pickedUpHoles` off the round's own
+  playing handicap (`playingHandicapInRound`) on a round that offers a pick-up (`offersPickUp`), and
+  `pickUpsAsBlanks` hands those holes to `adjustedGrossScore` as the blanks they stand for: priced, and
+  counted towards the six a card may hold, exactly as a blank. A figure on a Stroke Play card is a holed
+  score and stands. At 100% the two handicaps are one and nothing changes. Held by
+  `matrix-handicap-pickup.test.ts` (every tenth 0.0 to 36.0 at five allowances, a pick-up on each hole, in
+  whole numbers) and the pick-up cells of `which-rounds-feed-a-handicap.audit.test.ts` (95%, the 100%
+  control, and a plus index through the record).
 - **Country**: one default everywhere at launch. The argument is required so that widening is one entry
   in `ASSOCIATION_ALSO_ACCEPTS`, not a second rule.
 - **Formats an association may also accept (match play, four-ball individual scores) are left out on

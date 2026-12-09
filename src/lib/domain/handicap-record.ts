@@ -250,6 +250,37 @@ export interface RoundForRecord {
   tee: TeeRating | null;
   /** Whether this card feeds the record at all: `feedsClubHandicap`, asked of the round's format and the entry's standing. */
   feed: FeedAnswer;
+  /**
+   * The holes this card RECORDS as picked up, per hole (`pickedUpHoles`, off the PLAYING handicap
+   * the card wrote them with), or `[]` on a round that offers no pick-up (`offersPickUp`).
+   * REQUIRED, so no caller can leave a recorded pick-up to be read as a played score
+   * (`pickUpsAsBlanks`).
+   */
+  pickedUp: readonly boolean[];
+}
+
+/**
+ * A RECORDED PICK-UP IS A HOLE PICKED UP, NOT A SCORE (9 Dec 2026).
+ *
+ * The card writes a Stableford pick-up as net double bogey off the PLAYING handicap
+ * (`stablefordPickUp`): the zero-point figure in the competition. For handicap a hole not holed
+ * out counts net double bogey off the COURSE handicap (Rules 3.1b, 3.3), which is higher
+ * wherever the allowance took strokes off. Read at face value, index 18.0 off 71.0 / 125 at 95%
+ * (course 19, playing 18) posted 7 for a pick-up on stroke index 1 where the Rule gives 8, and
+ * the differential came out 0.9 low: always downward, one hole for each stroke the allowance
+ * removes. So a hole the card marks as picked up is handed to `adjustedGrossScore` as the blank
+ * it stands for, and is priced (and counted towards the blanks a card may hold) exactly as a
+ * blank on a Stableford card is: one rule for a pick-up however the card stored it. Only on a
+ * card whose blank IS a pick-up (`blankHole` "net-double-bogey"); on any other a figure is a
+ * holed score and stands.
+ */
+export function pickUpsAsBlanks(
+  strokes: readonly (number | null)[],
+  pickedUp: readonly boolean[],
+  blankHole: BlankHole,
+): (number | null)[] {
+  if (blankHole !== "net-double-bogey") return [...strokes];
+  return strokes.map((s, i) => (pickedUp[i] === true ? null : s));
 }
 
 /** Why a returned card did not reach the record. */
@@ -314,7 +345,7 @@ export function handicapRecordFrom(rounds: readonly RoundForRecord[]): HandicapR
     }
 
     const adj = adjustedGrossScore({
-      strokes: round.strokes,
+      strokes: pickUpsAsBlanks(round.strokes, round.pickedUp, round.feed.blankHole),
       pars: round.pars,
       courseHandicap: round.courseHandicap,
       strokeIndex: round.strokeIndex,

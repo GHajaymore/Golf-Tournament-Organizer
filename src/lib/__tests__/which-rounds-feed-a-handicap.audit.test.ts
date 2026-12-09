@@ -421,6 +421,73 @@ describe("cases 11 and 12: a blank hole", () => {
   });
 });
 
+describe("a pick-up the card RECORDS is priced off the course handicap, not the playing one (9 Dec 2026)", () => {
+  /**
+   * The second reader of #1665, SHOULD 4 and 5. The card writes a Stableford pick-up as net double bogey
+   * off the PLAYING handicap (zero points); the record read it as a played score. Through the real save and
+   * approve doors (which freeze the round's handicap), on a Stableford round at the allowance given.
+   */
+  async function stablefordRound(memberId: string, label: string, allowance: number, strokes: (number | null)[], index = 18) {
+    const eventId = await makeEvent(`pickup-${label}`, ratedTee);
+    await prisma.event.update({ where: { id: eventId }, data: { format: "Stableford" } });
+    const stageId = await makeStage(eventId, "Stableford", 0, 18, "net");
+    await prisma.stage.update({ where: { id: stageId }, data: { handicapAllowance: allowance } });
+    const playerId = await enter(eventId, memberId);
+    await prisma.player.update({ where: { id: playerId }, data: { handicap: index } });
+    await onEvent(eventId);
+    expect((await saveScorecard(stageId, playerId, strokes)).ok, "saved").toBe(true);
+    expect((await approveScorecard(stageId, playerId)).ok, "approved").toBe(true);
+    const frozen = await prisma.roundHandicap.findFirst({ where: { stageId, playerId }, select: { frozen: true } });
+    return { stageId, playerId, frozen: frozen?.frozen ?? null };
+  }
+
+  it("index 18.0 at 95%: the card's 7 on stroke index 1 counts 8, so 4.5, not 3.6", async () => {
+    /**
+     * By hand (Rule 6.1, then 6.2a, then 3.1b), decimal index, 71.0 / 125, par 72:
+     *   course handicap 18.0 x 125 / 113 + (71.0 - 72) = 19.912 - 1 = 18.912, so 19: a stroke a hole and a
+     *   second on stroke index 1. Playing handicap at 95% of the unrounded 18.912 = 17.966, so 18: one a hole.
+     *   Hole 1, par 4, stroke index 1: the card records the pick-up off 18, 4 + 2 + 1 = 7 (net 6: no points).
+     *   Rule 3.1b off the course handicap 19: 4 + 2 + 2 = 8. Adjusted 72 - 4 + 8 = 76.
+     *   Rule 5.1: (113 / 125) x (76 - 71.0) = 4.52, so 4.5. At face value 75 gave 3.616, so 3.6: 0.9 low.
+     */
+    const memberId = await memberWithThree("pickup-95");
+    const strokes = AT_PAR.map((p, i) => (i === 0 ? 7 : p));
+    const round = await stablefordRound(memberId, "95", 95, strokes);
+    expect(round.frozen, "the round froze at the course handicap 19").toBe(19);
+    const r = await record(memberId);
+    expect(r.skipped.incomplete).toBe(0);
+    expect([...r.differentials].sort((a, b) => a - b), "the recorded pick-up counts 8").toEqual([0.9, 0.9, 0.9, 4.5]);
+  });
+
+  it("the control, index 18.0 at 100%: the card records 8 (the Rule's own figure), and the record counts 8, 4.5", async () => {
+    // Playing handicap at 100% is the course handicap, 19; the card's pick-up 4 + 2 + 2 = 8 is the Rule 3.1b cap.
+    const memberId = await memberWithThree("pickup-100");
+    await stablefordRound(memberId, "100", 100, AT_PAR.map((p, i) => (i === 0 ? 8 : p)));
+    const r = await record(memberId);
+    expect([...r.differentials].sort((a, b) => a - b)).toEqual([0.9, 0.9, 0.9, 4.5]);
+  });
+
+  it("a plus index through memberHandicapRecord: plus 1.3 gives a stroke back, on the recorded pick-up and on a blank", async () => {
+    /**
+     * By hand: course handicap -1.3 x 125 / 113 + (71.0 - 72) = -1.438 - 1 = -2.438, so plus 2 (Rule 6.1).
+     * At 95%, -2.316: plus 2 again, so the card and the record agree here. Appendix E: plus 2 gives back on
+     * stroke index 18 (hole 18, par 5) and 17 (hole 17, par 4).
+     *   Hole 17, picked up on the card: 4 + 2 - 1 = 5 (net 6, a net double bogey: no points). Counts 5.
+     *   Hole 18, left blank: Rule 3.1b, 5 + 2 - 1 = 6 (never the floored 7).
+     *   Adjusted 72 - 4 - 5 + 5 + 6 = 74; (113 / 125) x 3 = 2.712, so 2.7.
+     * Rule 5.2a with four scores: the lowest one, minus 1.0: 0.9 - 1.0 = -0.1, a plus 0.1 suggestion.
+     */
+    const memberId = await memberWithThree("pickup-plus");
+    const strokes: (number | null)[] = AT_PAR.map((p, i) => (i === 16 ? 5 : i === 17 ? null : p));
+    const round = await stablefordRound(memberId, "plus", 95, strokes, -1.3);
+    expect(round.frozen, "the round froze at plus 2").toBe(-2);
+    const r = await record(memberId);
+    expect(r.skipped.incomplete).toBe(0);
+    expect([...r.differentials].sort((a, b) => a - b)).toEqual([0.9, 0.9, 0.9, 2.7]);
+    expect(r.suggestion?.handicap).toBe(-0.1);
+  });
+});
+
 describe("nine-hole and unrated-tee rounds keep their own skip reasons", () => {
   it("counts them as found, skips them under their own reasons, and adds no differential", async () => {
     const memberId = await memberWithThree("c11");
