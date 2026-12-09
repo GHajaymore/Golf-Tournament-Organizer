@@ -80,6 +80,18 @@ export function MatchKeeper(props: MatchKeeperProps) {
    */
   const phoned = m.resultOnly ?? null;
   const stored = phoned ? resolveMatch(m.holes ?? []) : null;
+  /**
+   * BUT THE RESULT IS STILL READ BACK. A Final result is a full and proper
+   * result of the match (Rule 3.2a), so the card opened again says it is
+   * over, in golf's words ("Match over: Wren 3&2"), where the player lands —
+   * on the result form. Blanking the card took that line away with the holes:
+   * a player who reopened their phoned-in match was shown the form again with
+   * nothing to say it had been recorded (round-code-certify-and-result.spec).
+   * Asked of the match as the SERVER holds it, each render, so a save that
+   * lands is read back as soon as the page has it.
+   */
+  const storedCard = Array.from({ length: m.holes?.length || holeCount }, (_, i) => m.holes?.[i] ?? null);
+  const phonedOver = phoned !== null && matchIsOverAfter(storedCard, storedCard.length);
   // Local copy of the hole results, A-relative as stored.
   const [holes, setHoles] = useState<HoleResult[]>(phoned ? [] : m.holes ?? []);
   const [error, setError] = useState("");
@@ -264,6 +276,15 @@ export function MatchKeeper(props: MatchKeeperProps) {
           Final result
         </label>
       </div>
+
+      {entryMode === "result" && phonedOver && (
+        <div className="card elev-sm" style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
+          <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+            Match over: {matchStandingText(resolveMatch(storedCard), sideA, sideB)}. Nothing more to enter.
+          </p>
+          {props.next}
+        </div>
+      )}
 
       {entryMode === "result" && (
         <div className="card elev-sm" style={{ gap: 12 }}>
