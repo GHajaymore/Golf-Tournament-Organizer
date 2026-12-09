@@ -25,8 +25,10 @@ import { addDays } from "../src/lib/domain/round-dates";
  * job at each state is written from the decided order, and where the sequence leaves a choice (a club with no tee sheet, a cup with
  * no lineup yet) the list names the choices; the agreement of the four surfaces is the claim and is never loosened.
  *
- * KNOWN RED, as the medal's spec is (same cause, same date): the navigation slices have not landed, so the surfaces still
- * disagree. Only the collected FINDINGS are the expected red; a crash, a missing element, a page error or a short walk still FAILS,
+ * KNOWN RED, as the medal's spec is (same cause, same date): the surfaces still disagree, and the close words ("Close Round 1" in a
+ * league or a cup) wait for #1692 SLICE B (event-next, dashboard/page, entry/page, tournament-status: the files that hold the button and
+ * card words; slice A changed only round-label.ts and two tests, no screen words). If slice B has not landed by `KNOWN_RED_UNTIL`,
+ * the red on that day is true: the answer is a dated extension with an owner, never deleting the check. Only the collected FINDINGS are the expected red; a crash, a missing element, a page error or a short walk still FAILS,
  * and once a family has no findings its test goes RED, the cue to delete `KNOWN_RED`. It expires on `KNOWN_RED_UNTIL`.
  *
  * THE CONTROL: the last test swaps one surface's text in a Read (no browser, no fixture) and requires the judge to name it, and
@@ -94,7 +96,7 @@ function walker(page: Page, f: StatusFixture, word: "Round" | "Week" | "Session"
       expect(reads, `the ${family} walk stopped early`).toBe(want);
       const report = `the four surfaces disagree in the ${family}, or a rule of the sequence is broken:\n${findings.join("\n")}`;
       if (KNOWN_RED && clubToday(ZONE) <= KNOWN_RED_UNTIL) {
-        expect(findings.length, `NO findings in the ${family}: the navigation slices have landed. Delete KNOWN_RED here and in the other families once all are clean (docs/testing.md, known-red specs).`).toBeGreaterThan(0);
+        expect(findings.length, `NO findings in the ${family}: #1692 slice B and the navigation slices have landed. Delete KNOWN_RED here and in the other families once all are clean (docs/testing.md, known-red specs).`).toBeGreaterThan(0);
         console.log(`[known red] ${family}: ${findings.length} findings:\n${report}`);
       } else {
         expect(findings, report).toEqual([]);
@@ -183,7 +185,7 @@ test("one answer in a club league: set up, ready, upcoming, a week live, a week 
     await cardsIn(f, wk1, f.playerIds.slice(2));
     const all = await w.at("league S4 week 1 live (every card in)", ["close"], { locked: true });
     // The button must exist (a hard failure if not); what it SAYS is a finding, collected with the rest.
-    expect(all.primaries.length, "the league has no primary control when every card is in").toBeGreaterThan(0);
+    expect(all.primaries.some((p) => p.key === "close"), `the league has no Close button when every card is in: ${all.primaries.map((p) => p.name).join(" | ") || "no primary at all"}`).toBe(true);
     w.findings.push(...closeButtonFindings(all, "league S4 week 1 live (every card in)", "Week"));
     await prisma.stage.update({ where: { id: wk1 }, data: { closedAt: new Date() } });
     await w.at("league S5 week 1 closed, week 2 to come", ["wait"], { locked: true });
@@ -244,7 +246,7 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
     await prisma.match.deleteMany({ where: { eventId: f.eventId, stageId: s1 } });
     for (let i = 0; i < 4; i += 1) await single(i, new Array(18).fill("A"));
     const done = await w.at("cup S4 live (session 1 finished)", ["close"], { locked: true });
-    expect(done.primaries.length, "the cup has no primary control when session 1 is finished").toBeGreaterThan(0);
+    expect(done.primaries.some((p) => p.key === "close"), `the cup has no Close button when session 1 is finished: ${done.primaries.map((p) => p.name).join(" | ") || "no primary at all"}`).toBe(true);
     w.findings.push(...closeButtonFindings(done, "cup S4 live (session 1 finished)", "Session"));
     await prisma.stage.updateMany({ where: { eventId: f.eventId }, data: { closedAt: new Date() } });
     await w.at("cup S5 both sessions closed", ["final"], { locked: true });
@@ -262,7 +264,9 @@ test("one answer control: a surface that names another job is a finding, and a c
   const consistent = (): Read => ({
     trackNow: "final",
     trackNowText: "Now: Make results final",
-    nextLines: [{ key: "final", text: "zz event Make results final" }],
+    nextLines: [], // the open event has NO line in What's next (filtered since #954): the state the app can produce
+    headText: "zz event · Results final",
+    head: null, // "Results final" is a phase word that names no job: the head joins the answer only where it does
     card: "final",
     cardText: "Tournament status Play over Make results final",
     primaries: [{ key: "final", name: "Make results final" }],
@@ -277,6 +281,22 @@ test("one answer control: a surface that names another job is a finding, and a c
   swapped.card = "publish";
   const f1 = judge(swapped, "control swapped", ["final"]);
   expect(f1.some((s) => /surfaces name different jobs/.test(s)), `swapping the status card's words was not caught: ${f1.join(" | ") || "no findings"}`).toBe(true);
+
+  // The home's head, where it names a job, joins the answer: "Upcoming" (wait) against a card that says final is a finding.
+  const headSwapped = consistent();
+  headSwapped.headText = "zz event · Upcoming";
+  headSwapped.head = "wait";
+  const f2 = judge(headSwapped, "control head", ["final"]);
+  expect(f2.some((s) => /surfaces name different jobs/.test(s) && /home head/.test(s)), `a head naming another job was not caught: ${f2.join(" | ") || "no findings"}`).toBe(true);
+  // A What's next line for the open event is a finding by itself, and the absence of one is not.
+  const listed = consistent();
+  listed.nextLines = [{ key: "final", text: "zz event Make results final" }];
+  const f3 = judge(listed, "control listed", ["final"]);
+  expect(f3.some((s) => /What's next lists the open event/.test(s)), `a What's next line for the open event was not caught: ${f3.join(" | ") || "no findings"}`).toBe(true);
+  // A close button that has vanished is not a word finding: the walk's hard check is `some(key === "close")`.
+  const noClose = consistent();
+  noClose.primaries = [{ key: "score", name: "Open score entry" }];
+  expect(noClose.primaries.some((p) => p.key === "close")).toBe(false);
 
   const wrongWord = consistent();
   wrongWord.primaries = [{ key: "close", name: "Close Round 1" }];

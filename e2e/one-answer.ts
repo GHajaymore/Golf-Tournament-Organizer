@@ -40,13 +40,22 @@ export function jobOf(text: string): JobKey | null {
 
 export const squash = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
-/** Text of the first match, or "" if it is gone: a re-render between count() and the read must not wait out the test (it hung 8 minutes). */
-const txt = (l: Locator) => l.first().textContent({ timeout: 3000 }).catch(() => "");
+/**
+ * Text of the first match AS A PERSON SEES IT, or "" if it is gone. `innerText`, not `textContent`: textContent glues the
+ * children together ("Tournament statusLive"), so a word-boundary check never matched. The 3 s deadline stays: a re-render
+ * between count() and the read must not wait out the test (it hung 8 minutes).
+ */
+const txt = (l: Locator) => l.first().innerText({ timeout: 3000 }).catch(() => "");
 
 export interface Read {
   trackNow: JobKey | null;
   trackNowText: string;
+  /** Lines What's next gives THIS (the open) event. By design none: the open event's job is its home's head and its status card. */
   nextLines: Array<{ key: JobKey | null; text: string }>;
+  /** The home's head, "<event> · <phase>" (the page's h1). It joins the one answer only where it names a job (Upcoming). */
+  headText: string;
+  head: JobKey | null;
+  /** The status card's words WITHOUT its lock summary ("Open: late entries on the tee sheet" is a lock, not a job). */
   card: JobKey | null;
   cardText: string;
   primaries: Array<{ key: JobKey; name: string }>;
@@ -92,7 +101,30 @@ export async function read(page: Page, eventName: string): Promise<Read> {
   }
 
   const card = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) }).first();
-  const cardText = (await card.count()) > 0 ? squash(await txt(card)) : "";
+  const headText = squash(await txt(page.locator("h1.page-title")));
+  // The card's own words, the lock summary (the span holding the lock icon) hidden while they are read, then put back.
+  const cardText =
+    (await card.count()) > 0
+      ? squash(
+          await card
+            .first()
+            .evaluate(
+              (el) => {
+                const hidden: Array<{ e: HTMLElement; d: string }> = [];
+                el.querySelectorAll("span").forEach((sp) => {
+                  if (sp.querySelector('use[href$="lock-simple"]')) hidden.push({ e: sp as HTMLElement, d: (sp as HTMLElement).style.display });
+                });
+                hidden.forEach((h) => (h.e.style.display = "none"));
+                const t = (el as HTMLElement).innerText;
+                hidden.forEach((h) => (h.e.style.display = h.d));
+                return t;
+              },
+              undefined,
+              { timeout: 3000 },
+            )
+            .catch(() => ""),
+        )
+      : "";
 
   // Every visible primary control that names a job.
   const controls = page.locator(".btn-primary, .ls-press a, .ls-press button");
@@ -124,6 +156,8 @@ export async function read(page: Page, eventName: string): Promise<Read> {
     trackNow: hasNow ? jobOf(trackNowText) : null,
     trackNowText,
     nextLines,
+    headText,
+    head: jobOf(headText),
     card: jobOf(cardText),
     cardText,
     primaries,
@@ -141,16 +175,16 @@ export function judge(r: Read, state: string, expected: JobKey[]): string[] {
   const out: string[] = [];
   const say = (s: string) => out.push(`${state}: ${s}`);
 
-  // ONE ANSWER: the track's Now, What's next for this event, the status card, the primary button.
+  // ONE ANSWER: the track's Now, the home's head (where it names a job), the status card, the primary button.
+  // What's next is NOT one of the open event's surfaces: it lists the OTHER events (this one is filtered out since #954), so a
+  // line there for this event is itself a finding, and counting its absence as "none" would swallow every real disagreement.
   const named = new Map<string, JobKey | null>();
   named.set(`track Now ("${r.trackNowText}")`, r.hasNow ? r.trackNow : "none");
-  const nextKeys = new Set(r.nextLines.map((l) => l.key));
-  if (r.nextLines.length === 0) named.set("What's next (no line for this event)", "none");
-  for (const l of r.nextLines) named.set(`What's next ("${l.text}")`, l.key);
+  if (r.head !== null) named.set(`home head ("${r.headText}")`, r.head);
   named.set(`status card ("${r.cardText.slice(0, 140)}")`, r.card ?? "none");
   for (const [who, key] of named) if (key === null) say(`${who} names no job in the table`);
   const keys = new Set([...named.values()].filter((k): k is JobKey => k !== null));
-  if (r.nextLines.length > 1 && nextKeys.size > 1) say(`What's next gives this event ${r.nextLines.length} lines naming different jobs`);
+  if (r.nextLines.length > 0) say(`What's next lists the open event (by design it has no line for it): ${r.nextLines.map((l) => `"${l.text}"`).join(" | ")}`);
   if (keys.size > 1) say(`the surfaces name different jobs: ${[...named].map(([w, k]) => `${w} = ${k}`).join(" | ")}`);
   if (keys.size === 1 && !expected.includes([...keys][0])) say(`they agree on "${[...keys][0]}" but the order of the sequence wants ${expected.join(" or ")}`);
 

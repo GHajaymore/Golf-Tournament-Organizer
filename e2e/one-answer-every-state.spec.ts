@@ -19,8 +19,9 @@ import { addDays } from "../src/lib/domain/round-dates";
  *   S5 round closed  play over, results not final
  *   S6 final         (a) a prize offered, not awarded  (b) the prize awarded
  *
- * and at each one the same four things must name ONE next job: the track's Now stop, What's next's line for this event,
- * the status card, and the primary button. Beside that:
+ * and at each one these must name ONE next job: the track's Now stop, the home's head (where it names a job), the status
+ * card, and the primary button. What's next is not one of them: it lists the OTHER events (the open one is filtered out
+ * since #954), so a line there for this event is a finding. Beside that:
  *
  *   - the count says "of N" with N the required stops DRAWN in its group, optional stops counted apart;
  *   - no stop reads "To do" under a lock (from S3 on Flights is fixed), and a skipped optional stop reads "Not used";
@@ -32,11 +33,11 @@ import { addDays } from "../src/lib/domain/round-dates";
  * is a finding too (the table is the oracle; extend it, never loosen a check). The expected job at each state is written down
  * from the decided order (Tee times & draw before Publish; Upcoming until the day; Make results final then Winners & money).
  *
- * KNOWN RED ON TODAY'S MAIN (452ddac89). Ajay's two screens show it: What's next lists Launch AND "Publish the tee sheet"
+ * KNOWN RED ON MAIN (read 9 Dec 2026, 439e0bf1c). Ajay's two screens show it: What's next lists Launch AND "Publish the tee sheet"
  * (S2), "3 of 4 done" over six drawn stops, Flights "To do" after the launch, "Live" and "Suspend play" a week early,
  * "Nothing is waiting on you" beside "Now: Round 1". So the walk carries `KNOWN_RED`: only the collected one-answer FINDINGS are the
- * expected red (a crash, a missing element, a fixture failure or a page error still FAILS the test), and once the navigation slices
- * leave no findings the test goes RED, the cue to delete `KNOWN_RED`. It expires on `KNOWN_RED_UNTIL`. It is not in
+ * expected red (a crash, a missing element, a fixture failure or a page error still FAILS the test), and once #1692 slice B (the screen
+ * words) and the navigation slices leave no findings the test goes RED, the cue to delete `KNOWN_RED`. It expires on `KNOWN_RED_UNTIL`. It is not in
  * `e2e/quarantine.json`: that list is for tests wrong about THEMSELVES, and this one is right about the app.
  *
  * Every finding of the whole walk is collected and asserted at the end, so one red run names every state's disagreement.
@@ -45,8 +46,10 @@ import { addDays } from "../src/lib/domain/round-dates";
  */
 
 /**
- * KNOWN RED on main 452ddac89. Delete this constant (and the branch at the end of the test) when the navigation slices
- * (event-next, track, home, publish, finish) merge. It stops counting on KNOWN_RED_UNTIL, so a stale expected-red cannot hide a regression.
+ * KNOWN RED on main 439e0bf1c. Delete this constant (and the branch at the end of the test) when #1692 slice B and the navigation
+ * slices (event-next, track, home, publish, finish) merge. On KNOWN_RED_UNTIL the red must be the APP's: the oracle cannot make a
+ * finding of its own (What's next is not counted for the open event, the card is read without its lock summary, a consistent read
+ * is one the app can produce). If the slices are late, extend the date with an owner; never delete the check. It stops counting on KNOWN_RED_UNTIL, so a stale expected-red cannot hide a regression.
  */
 const KNOWN_RED = true;
 const KNOWN_RED_UNTIL = "2026-12-20";
@@ -112,7 +115,7 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     await check("S3 upcoming", ["wait"], (r) => {
       lockedWords("S3 upcoming")(r);
       const shown = `${r.trackNowText} ${r.cardText}`;
-      if (/\bLive\b/.test(shown)) findings.push(`S3 upcoming: "Live" is said six days before the round: "${shown.slice(0, 160)}"`);
+      if (/\bLive\b/i.test(shown)) findings.push(`S3 upcoming: "Live" is said six days before the round: "${shown.slice(0, 160)}"`);
     });
     await expect(page.getByRole("region", { name: "Where this tournament is" })).toBeVisible();
     const suspend = await page.getByRole("button", { name: /Suspend play/i }).count();
@@ -162,7 +165,7 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     expect(statesRead, "the walk stopped before S6b").toBe(8);
     const report = `the four surfaces disagree, or a rule of the sequence is broken:\n${findings.join("\n")}`;
     if (KNOWN_RED && clubToday(ZONE) <= KNOWN_RED_UNTIL) {
-      expect(findings.length, "NO findings: the navigation slices have landed. Delete KNOWN_RED and this branch (docs/testing.md, known-red specs).").toBeGreaterThan(0);
+      expect(findings.length, "NO findings: #1692 slice B and the navigation slices have landed. Delete KNOWN_RED and this branch (docs/testing.md, known-red specs).").toBeGreaterThan(0);
       console.log(`[known red] ${findings.length} findings:\n${report}`);
     } else {
       expect(findings, report).toEqual([]);
