@@ -435,7 +435,7 @@ days out. The round reports each in a section of its own; an entry past its date
 and fails the nightly's check. It starts empty, and adding to it is a decision written in the pull
 request, with the failing log beside it.
 
-**A known-red spec** (not the quarantine, which is for tests wrong about themselves) is one right about a build that is not finished: it asserts the whole walk, collects its findings, and counts only the FINDINGS as the expected red (`KNOWN_RED` in the spec; a crash, a missing element or a short walk still fails, and zero findings fails too). Owner: the Test Engineer. Delete the flag when the slices it waits for merge; it expires on its `KNOWN_RED_UNTIL` day. Known-red specs today: `e2e/one-answer-every-state.spec.ts` (waits for the navigation slices).
+**A known-red spec** (not the quarantine, which is for tests wrong about themselves) is one right about a build that is not finished: it asserts the whole walk, collects its findings, and counts only the FINDINGS as the expected red (`KNOWN_RED` in the spec; a crash, a missing element or a short walk still fails, and zero findings fails too). Owner: the Test Engineer. Delete the flag when the slices it waits for merge; it expires on its `KNOWN_RED_UNTIL` day. Known-red specs today: `e2e/one-answer-every-state.spec.ts` and `e2e/one-answer-families.spec.ts` (a knockout, a league and a team cup; both wait for the navigation slices).
 
 ### What a finding costs
 

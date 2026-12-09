@@ -1,0 +1,200 @@
+import type { Page } from "@playwright/test";
+import { expect } from "./coverage";
+
+/**
+ * ONE ANSWER: THE TABLE, THE READ AND THE JUDGE, SHARED (Ajay, 6 Dec 2026).
+ *
+ * `one-answer-every-state.spec.ts` (one medal) and `one-answer-families.spec.ts` (a knockout, a club league, a team cup)
+ * both read the redesigned dashboard (`/dashboard?stepper=1&build=1`) and put each surface's text through the ONE table
+ * `JOBS`, so there is one table and no second copy. A surface whose text names no job in the table is a finding (the
+ * table is the oracle; extend it, never loosen a check).
+ *
+ * `judge` is PURE (a `Read` in, findings out), so the families spec can hold a control: one surface's text swapped must
+ * produce a finding, with no browser and no fixture.
+ */
+
+export const ZONE = process.env.E2E_TZ || "America/New_York";
+
+export type JobKey = "entries" | "strokes" | "settle" | "guests" | "lineup" | "draw" | "publish" | "wait" | "score" | "close" | "final" | "award" | "none";
+
+/** Words to a job, most specific first. The ONE table every surface goes through. COUPLING: it must equal `ACT_WORDS` of `event-next.ts` once S1 merges (a unit test then checks each act word maps to its key). */
+export const JOBS: Array<{ key: JobKey; re: RegExp }> = [
+  { key: "final", re: /Make results final/i },
+  { key: "award", re: /Award prizes|Winners (&|and) money/i },
+  { key: "close", re: /Close (Round|Week|Session) \d+|Close the round/i }, // `ACT_WORDS.closeRound(label)`: the machine's own label, so a league reads Week, a cup Session
+  { key: "score", re: /score entry|Enter scores|\d+ of \d+ cards in/i },
+  { key: "publish", re: /Publish to players|Launch/i },
+  { key: "draw", re: /tee sheet|tee times|\bdraw\b/i },
+  { key: "strokes", re: /Give strokes|needs? strokes/i },
+  { key: "settle", re: /Settle it|disputed/i },
+  { key: "guests", re: /Check in guests/i },
+  { key: "lineup", re: /lineup/i },
+  { key: "entries", re: /entries|registration/i },
+  { key: "wait", re: /tees off|Upcoming|nothing to do until|nothing is waiting|is being played/i },
+];
+
+export function jobOf(text: string): JobKey | null {
+  for (const j of JOBS) if (j.re.test(text)) return j.key;
+  return null;
+}
+
+export const squash = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+
+export interface Read {
+  trackNow: JobKey | null;
+  trackNowText: string;
+  nextLines: Array<{ key: JobKey | null; text: string }>;
+  card: JobKey | null;
+  cardText: string;
+  primaries: Array<{ key: JobKey; name: string }>;
+  count: { text: string; of: number | null; drawn: number; optionalDrawn: number; optionalFigure: number | null };
+  stops: Array<{ label: string; state: string; word: string }>;
+  hasNow: boolean;
+}
+
+const stopsOf = async (page: Page) => {
+  const rows = page.locator(".ls-track .ls-stop");
+  const n = await rows.count();
+  const out: Read["stops"] = [];
+  for (let i = 0; i < n; i += 1) {
+    const r = rows.nth(i);
+    out.push({
+      label: squash(await r.locator(".ls-stop-label").textContent()),
+      state: (await r.getAttribute("data-state")) ?? "",
+      word: squash(await r.locator(".ls-stop-word").textContent()),
+    });
+  }
+  return out;
+};
+
+/** What the four surfaces say now. Waits for the page to have drawn first, so an absence is an absence. */
+export async function read(page: Page, eventName: string): Promise<Read> {
+  await page.goto("/dashboard?stepper=1&build=1");
+  const track = page.getByRole("region", { name: "Where this tournament is" });
+  await expect(track, "the track is not drawn").toBeVisible();
+  await expect(page.getByRole("region", { name: "What's next" }).or(page.getByRole("heading", { level: 1 })).first()).toBeVisible();
+
+  const nowStop = track.locator('[aria-current="step"]');
+  const hasNow = (await nowStop.count()) > 0;
+  const focus = squash(await track.locator(".ls-focus").textContent().catch(() => ""));
+  const trackNowText = hasNow ? focus || squash(await nowStop.textContent()) : "";
+
+  // What's next: every line that names THIS event.
+  const next = page.getByRole("region", { name: "What's next" });
+  const rows = next.locator("[data-job]").filter({ hasText: eventName });
+  const nextLines: Read["nextLines"] = [];
+  for (let i = 0; i < (await rows.count()); i += 1) {
+    const text = squash(await rows.nth(i).textContent());
+    nextLines.push({ key: jobOf(text), text });
+  }
+
+  const card = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) }).first();
+  const cardText = (await card.count()) > 0 ? squash(await card.textContent()) : "";
+
+  // Every visible primary control that names a job.
+  const controls = page.locator(".btn-primary, .ls-press a, .ls-press button");
+  const primaries: Read["primaries"] = [];
+  for (let i = 0; i < (await controls.count()); i += 1) {
+    const c = controls.nth(i);
+    if (!(await c.isVisible())) continue;
+    const name = squash(await c.textContent());
+    const key = jobOf(name);
+    if (key) primaries.push({ key, name });
+  }
+
+  // The count: "Set up · 4 of 5 done · 2 optional"; the stops drawn in THAT group.
+  const title = squash(await track.locator(".ls-title").textContent().catch(() => ""));
+  const m = title.match(/(\d+) of (\d+) done(?:\s*·\s*(\d+) optional)?/i);
+  const group = title.split("·")[0].trim();
+  const phase = track.locator(".ls-phase").filter({ has: page.locator(".ls-phase-title", { hasText: group }) }).first();
+  let drawn = 0;
+  let optionalDrawn = 0;
+  if (group && (await phase.count()) > 0) {
+    const inPhase = phase.locator(".ls-stop");
+    drawn = await inPhase.count();
+    for (let i = 0; i < drawn; i += 1) {
+      if (/Optional|Not used/i.test(squash(await inPhase.nth(i).textContent()))) optionalDrawn += 1;
+    }
+  }
+
+  return {
+    trackNow: hasNow ? jobOf(trackNowText) : null,
+    trackNowText,
+    nextLines,
+    card: jobOf(cardText),
+    cardText,
+    primaries,
+    count: { text: title, of: m ? Number(m[2]) : null, drawn, optionalDrawn, optionalFigure: m?.[3] ? Number(m[3]) : null },
+    stops: await stopsOf(page),
+    hasNow,
+  };
+}
+
+/**
+ * One state: hold the four surfaces to one answer, the count to the stops drawn, and the primary button to the job.
+ * Returns the findings, each beginning with `state`. PURE.
+ */
+export function judge(r: Read, state: string, expected: JobKey[]): string[] {
+  const out: string[] = [];
+  const say = (s: string) => out.push(`${state}: ${s}`);
+
+  // ONE ANSWER: the track's Now, What's next for this event, the status card, the primary button.
+  const named = new Map<string, JobKey | null>();
+  named.set(`track Now ("${r.trackNowText}")`, r.hasNow ? r.trackNow : "none");
+  const nextKeys = new Set(r.nextLines.map((l) => l.key));
+  if (r.nextLines.length === 0) named.set("What's next (no line for this event)", "none");
+  for (const l of r.nextLines) named.set(`What's next ("${l.text}")`, l.key);
+  named.set(`status card ("${r.cardText.slice(0, 140)}")`, r.card ?? "none");
+  for (const [who, key] of named) if (key === null) say(`${who} names no job in the table`);
+  const keys = new Set([...named.values()].filter((k): k is JobKey => k !== null));
+  if (r.nextLines.length > 1 && nextKeys.size > 1) say(`What's next gives this event ${r.nextLines.length} lines naming different jobs`);
+  if (keys.size > 1) say(`the surfaces name different jobs: ${[...named].map(([w, k]) => `${w} = ${k}`).join(" | ")}`);
+  if (keys.size === 1 && !expected.includes([...keys][0])) say(`they agree on "${[...keys][0]}" but the order of the sequence wants ${expected.join(" or ")}`);
+
+  // The primary button: exactly one carries the job's words; none while the job is a wait or nothing.
+  const job = keys.size === 1 ? [...keys][0] : expected[0];
+  const mine = r.primaries.filter((p) => p.key === job);
+  if (job === "wait" || job === "none") {
+    if (r.primaries.length > 0) say(`a primary button while the job is "${job}": ${r.primaries.map((p) => p.name).join(", ")}`);
+  } else if (mine.length !== 1) {
+    say(`${mine.length} primary controls carry the job "${job}" (${mine.map((p) => p.name).join(" | ") || "none"}); there must be exactly one`);
+  }
+  const others = r.primaries.filter((p) => p.key !== job && job !== "none");
+  if (others.length > 0) say(`a primary control names another job: ${others.map((p) => `${p.name} (${p.key})`).join(", ")}`);
+
+  // THE COUNT equals the stops drawn, optional counted apart.
+  if (r.count.of === null) say(`the track has no "k of N done" count ("${r.count.text}")`);
+  else {
+    const required = r.count.drawn - r.count.optionalDrawn;
+    if (r.count.of !== required) {
+      say(`the count says "of ${r.count.of}" but ${required} required stops are drawn (${r.count.drawn} drawn, ${r.count.optionalDrawn} optional): "${r.count.text}"`);
+    }
+    if (r.count.optionalDrawn > 0 && r.count.optionalFigure !== r.count.optionalDrawn) {
+      say(`${r.count.optionalDrawn} optional stops are drawn but the count does not say so: "${r.count.text}"`);
+    }
+  }
+
+  // One Now.
+  if (expected[0] !== "none" && !r.hasNow) say("no stop is marked Now");
+  return out;
+}
+
+/** Under a lock no stop reads "To do", and a skipped Flights reads "Not used". */
+export function judgeLocked(r: Read, state: string): string[] {
+  const out: string[] = [];
+  for (const s of r.stops) {
+    if (/Flights|Prizes/i.test(s.label) && /To do/i.test(s.word)) out.push(`${state}: "${s.label}" reads "To do" under a lock`);
+  }
+  const flights = r.stops.find((s) => /Flights/i.test(s.label));
+  if (flights && !/Not used|\d+ flight/i.test(flights.word)) out.push(`${state}: Flights is skipped and reads "${flights.word}", not "Not used"`);
+  return out;
+}
+
+/** A final event has no open stop and no stop marked Now. */
+export function judgeFinal(r: Read, state: string): string[] {
+  const out: string[] = [];
+  const open = r.stops.filter((s) => ["now", "todo", "held"].includes(s.state));
+  if (open.length > 0) out.push(`${state}: a final event has ${open.length} open stop(s): ${open.map((s) => `${s.label} (${s.word})`).join(", ")}`);
+  if (r.hasNow) out.push(`${state}: a stop is still marked Now on a final event`);
+  return out;
+}
