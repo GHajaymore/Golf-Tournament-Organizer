@@ -5239,7 +5239,8 @@ describe("the board's reading of a blank: zero points only on a returned standar
  * (the defect: the old count on `played` called that side in), cells where it could not change the order, and with
  * every ball in no side is out, so a winner may be named.
  */
-import { sidesStillOut, ballsForASideToCompleteHole } from "@/lib/domain/round-unit";
+import { sidesStillOut, ballsForASideToCompleteHole, ballsToCompleteSideHole, effectiveCountBest, sideCardIsIn, sideHolesOnCards } from "@/lib/domain/round-unit";
+import { roundReadyToClose } from "@/lib/domain/round-ready";
 
 describe("an open round by sides: no winner while a begun side could still change the order", () => {
   const SIDE_FORMATS = ["Four-Ball", "Best Ball", "Shamble"] as const;
@@ -5255,7 +5256,9 @@ describe("an open round by sides: no winner while a begun side could still chang
             const pars = new Array(H).fill(PAR);
             const si = Array.from({ length: H }, (_, i) => i + 1);
             const points = basis === "stableford";
-            const k = Math.min(countBest, 3);
+            // The count in force, as the team board reads the setting (a four-ball counts at most its two).
+            const counted = effectiveCountBest(format, countBest);
+            const k = Math.min(counted, 3);
             // A ball's worth by the table (scratch, so no strokes received): 2 points for a par, 0 the floor.
             const worth = (s: number) => (points ? Math.max(0, 2 + PAR - s) : s);
             /** The paper: best k balls added at each hole. Null where a hole lacks k balls (strokes only). */
@@ -5314,9 +5317,9 @@ describe("an open round by sides: no winner while a begun side could still chang
                       pars,
                       si,
                       100,
-                      countBest,
+                      counted,
                       basis === "gross" ? "gross" : "net",
-                      ballsForASideToCompleteHole(round, countBest),
+                      ballsForASideToCompleteHole(round, counted),
                     ),
                   );
                   // The controls are counted on every combination, and the wrong answers collected and asserted once
@@ -5329,6 +5332,23 @@ describe("an open round by sides: no winner while a begun side could still chang
                   if (out !== byHand) wrong.push(`${where}: the hand count says ${byHand}`);
                   if (!points && couldChange && out === 0) wrong.push(`${where}: a ball still owed can change the order`);
                   if (short === 0 && out !== 0) wrong.push(`${where}: every ball in, a winner may be named`);
+                  // The board's FINAL (`live-board.ts`: every side certified) and the dashboard's "Every side's card
+                  // is in" (`roundReadyToClose`) read `roundProgress`, which counts a side certified off its raw
+                  // cards (`sideHolesOnCards`, `ballsToCompleteSideHole`) and asks `sideCardIsIn`. The same field,
+                  // counted that way: its holes must be the team board's, and its verdict the round line's.
+                  const needOnCards = ballsToCompleteSideHole({ format, scoringBasis: basis, scoreInput: "", countBest }, 3);
+                  const onCards = field.map((side) => sideHolesOnCards([0, 1, 2].map((i) => side.map((h) => h[i])), H, needOnCards));
+                  onCards.forEach((c, i) => {
+                    if (c.played !== cards[i].played || c.complete !== cards[i].complete)
+                      wrong.push(`${where}: side ${i} on its cards is ${c.played}/${c.complete}, the board's ${cards[i].played}/${cards[i].complete}`);
+                  });
+                  const certified = onCards.filter((c) => sideCardIsIn(round, c)).length;
+                  const boardFinal = certified >= fieldSize;
+                  const readyToClose = roundReadyToClose({ unit: "sides", total: fieldSize, certified, approved: 0, needsApproval: false, closed: false });
+                  if (!points && couldChange && (boardFinal || readyToClose))
+                    wrong.push(`${where}: FINAL ${boardFinal}, every side's card in ${readyToClose}, while a ball owed can change the order`);
+                  if (out > 0 && (boardFinal || readyToClose)) wrong.push(`${where}: FINAL or all in while the line says still on the course`);
+                  if (short === 0 && !(boardFinal && readyToClose)) wrong.push(`${where}: every ball in, the board is final and the round ready`);
                 }
               }
             }

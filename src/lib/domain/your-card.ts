@@ -1,4 +1,4 @@
-import { sidesStillOut } from "./round-unit";
+import { sideCardIsIn } from "./round-unit";
 
 /**
  * WHAT TO TELL A PLAYER WHOSE ROUND IS SCORED FOR THEM.
@@ -46,8 +46,8 @@ export type SideRoundScoring = { format: string; scoringBasis: string | null | u
  * scoring in hand, or its length (`holes` 0), nothing is claimed.
  */
 function sideCardIn(side: SideProgress, holes: number, scoredAs: SideRoundScoring): boolean {
-  if (holes <= 0 || !scoredAs || side.played <= 0) return false;
-  return sidesStillOut({ ...scoredAs, holes }, [side]) === 0;
+  if (holes <= 0 || !scoredAs) return false;
+  return sideCardIsIn({ ...scoredAs, holes }, side);
 }
 
 export function yourCardNote(input: {

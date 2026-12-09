@@ -1,6 +1,8 @@
 import { standingsUnit } from "../format-chain";
 import { holesToComplete } from "./completed-round";
 import { holesPlayed } from "./handicap";
+import { findFormat, sideSizeRange } from "../formats";
+import { oneCardPerSide } from "./team-entry";
 
 /**
  * WHAT A ROUND IS RANKED IN, AND WHICH WAY.
@@ -125,6 +127,13 @@ export function holesForASideToWinRound(round: {
  * ball is 0, Rule 21.1b), so a side through the last hole is in.
  *
  * A side with no `complete` (an older row) is read on `played`; a one-ball side's `complete` is its `played`.
+ *
+ * WHAT NOUGHT MEANS, AND WHAT IT DOES NOT (the PE review on #1695): every begun side has a SCORE at every hole, the
+ * fewest balls its score needs. It does NOT mean no score can change: a ball beyond the k counted (strokes), or a
+ * partner's ball still to come (Stableford), may still lower or raise a side's figure, because a lifted ball and a
+ * ball still in play look the same in the data (Rule 23.2b lets a partner whose ball cannot count lift). Demanding
+ * every ball would hold every best-k round "on the course" whenever anybody picks up. So the open line stays
+ * `unofficial`, and no money or "final" sink may read nought as final: only the committee's close is.
  */
 export function sidesStillOut(
   round: { format: string; holes: number | null | undefined; scoringBasis: string | null | undefined },
@@ -133,6 +142,72 @@ export function sidesStillOut(
   const holes = holesPlayed(round.holes);
   const stands = aBlankHoleStands(round);
   return sides.filter((s) => s.played > 0 && (stands ? s.played : (s.complete ?? s.played)) < holes).length;
+}
+
+/**
+ * IS THIS SIDE'S CARD IN? One side, asked of `sidesStillOut`: begun, and no longer still on the course. Every
+ * reader of "is the side done" asks this (the round line's count, the board's FINAL and "Every side's card is in"
+ * through `roundProgress`, the player's home), and `side-done-is-asked-once.test.ts` refuses a reader that compares
+ * a side's `played` with the round's holes for itself.
+ */
+export function sideCardIsIn(
+  round: { format: string; holes: number | null | undefined; scoringBasis: string | null | undefined },
+  side: { played: number; complete?: number },
+): boolean {
+  return side.played > 0 && sidesStillOut(round, [side]) === 0;
+}
+
+/**
+ * How many partners' scores count on each hole for this round (moved here from `services/teams.ts`, which re-exports
+ * it, so `roundProgress` and the team board read one answer).
+ *
+ * Zero means the organizer has said nothing, which is one — the single best
+ * ball, as four-ball and best ball are normally played. A stored zero must
+ * never read as "count none", which would score every hole as blank.
+ *
+ * Capped at the number of players a side can hold: "best 6 of 4" is not a
+ * format, and letting it through would just be a confusing way of writing
+ * "everyone counts".
+ */
+export function effectiveCountBest(format: string, override: number): number {
+  if (!Number.isFinite(override) || override <= 0) return 1;
+  return Math.min(Math.round(override), sideSizeRange(format).max);
+}
+
+/**
+ * HOW MANY BALLS COMPLETE ONE OF THIS SIDE'S HOLES, as the team board scores the side (`teamStandingsWithCards`):
+ * a shared ball, or a two-ball round the committee set to one card for the side, files one card and one score
+ * completes the hole (`singleBallTeamCard`); otherwise `ballsForASideToCompleteHole` of the counting balls, never
+ * more than the side has partners (`aggregateTeamCard`'s cap). `sideSize` 0 (not known) leaves it uncapped.
+ */
+export function ballsToCompleteSideHole(
+  round: { format: string; scoringBasis: string | null | undefined; scoreInput: string | null | undefined; countBest: number },
+  sideSize: number,
+): number {
+  const basis = round.scoringBasis ?? "";
+  if (findFormat(round.format).ball === "single" || oneCardPerSide(round.format, round.scoreInput, basis)) return 1;
+  const need = ballsForASideToCompleteHole(round, effectiveCountBest(round.format, round.countBest));
+  return sideSize > 0 ? Math.max(1, Math.min(need, sideSize)) : need;
+}
+
+/**
+ * A side's holes BEGUN (any ball) and COMPLETE (`need` balls), off the raw cards it filed: one per partner, or the
+ * side's one card. The counts `aggregateTeamCard` makes (`played`, `complete`), for a reader with the cards and no
+ * course (`roundProgress`); the matrix holds the two to the same answer.
+ */
+export function sideHolesOnCards(
+  cards: ReadonlyArray<ReadonlyArray<number | null | undefined>>,
+  holes: number,
+  need: number,
+): { played: number; complete: number } {
+  let played = 0;
+  let complete = 0;
+  for (let i = 0; i < holes; i += 1) {
+    const balls = cards.filter((c) => typeof c[i] === "number" && Number.isFinite(c[i])).length;
+    if (balls > 0) played += 1;
+    if (balls >= Math.max(1, need)) complete += 1;
+  }
+  return { played, complete };
 }
 
 /**

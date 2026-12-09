@@ -101,6 +101,7 @@ import type { Event, Player as DbPlayer, Group as DbGroup, Stage as DbStage, Mat
 import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../tournament-settings";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
+import { ballsToCompleteSideHole, sideCardIsIn, sideHolesOnCards } from "../domain/round-unit";
 import { filledHoles } from "../domain/card-approval";
 import { isStablefordRound } from "../domain/week-basis";
 import { holesToComplete } from "../domain/completed-round";
@@ -1226,7 +1227,7 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
      * row to be counted. Stage-less teams belong to no round and are filtered
      * where they are used.
      */
-    prisma.team.findMany({ where: { eventId }, select: { id: true, stageId: true } }),
+    prisma.team.findMany({ where: { eventId }, select: { id: true, stageId: true, _count: { select: { members: true } } } }),
     // The tournament's venues, so a round played at another club is scored
     // against that club's card rather than the first round's.
     prisma.course.findMany({ where: { ...playedOnBy(eventId) } }),
@@ -1760,18 +1761,18 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
       const own = teamCards.filter((c) => c.stageId === s.id);
       const holes = holesPlayed(s.holes);
       const sides = teamSides.filter((t) => t.stageId === s.id);
-      const played = (teamId: string): number => {
-        const cards = own.filter((c) => c.teamId === teamId).map((c) => parseHoles(c.strokes));
-        let count = 0;
-        for (let i = 0; i < holes; i += 1) {
-          if (cards.some((holesOnCard) => typeof holesOnCard[i] === "number")) count += 1;
-        }
-        return count;
-      };
-      const counts = sides.map((t) => played(t.id));
+      // Begun on any ball; RETURNED when the side's card is in by the round line's rule (`sideCardIsIn`): a
+      // best-two stroke side a ball short at the 18th is still out (9 Dec 2026, #1695).
+      const counts = sides.map((t) =>
+        sideHolesOnCards(
+          own.filter((c) => c.teamId === t.id).map((c) => parseHoles(c.strokes)),
+          holes,
+          ballsToCompleteSideHole(s, t._count?.members ?? 0),
+        ),
+      );
       return {
-        started: counts.filter((n) => n > 0).length,
-        certified: counts.filter((n) => n >= holes).length,
+        started: counts.filter((n) => n.played > 0).length,
+        certified: counts.filter((n) => sideCardIsIn(s, n)).length,
         approved: 0,
         disputed: 0,
         total: sides.length,

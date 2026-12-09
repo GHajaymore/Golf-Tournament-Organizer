@@ -24,6 +24,7 @@ import { isStablefordRound } from "@/lib/domain/week-basis";
 import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { hasStandingToShow } from "@/lib/domain/player-standing";
 import { yourCardNote, yourCardShort } from "@/lib/domain/your-card";
+import { sideCardIsIn } from "@/lib/domain/round-unit";
 import { myTieLine } from "@/lib/domain/my-tie";
 import { recordBetween } from "@/lib/services/head-to-head";
 import { yourHistory } from "@/lib/domain/head-to-head";
@@ -763,7 +764,7 @@ export default async function PlayTodayPage() {
               )}
               {mySide.played > 0 ? (
                 <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.6 }}>
-                  {mySide.played >= holes ? "Round complete" : `Thru ${mySide.played}`} ·{" "}
+                  {roundStage && sideCardIsIn(roundStage, mySide) ? "Round complete" : `Thru ${mySide.played}`} ·{" "}
                   {sideFiguresWords(mySide, isStablefordRound(roundStage?.scoringBasis, roundStage?.format))}
                   {myPlace
                     ? ` · ${placeLabel(myPlace)} of ${sidesThisRound.length} sides`
