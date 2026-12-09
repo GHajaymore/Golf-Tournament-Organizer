@@ -130,20 +130,16 @@ describe("a match", () => {
   it("no winner named is halved too, naming both sides", () => {
     expect(one({ kind: "match", label: "F", winner: "", loser: "Zzbo", margin: "A/S" }).result).toBe("Both sides and Zzbo — halved");
   });
-  it("a winner of only spaces is still read as halved, not as somebody who beat the loser", () => {
-    // today's wording, pinned: the leading space is trimmed away
-    expect(one({ kind: "match", label: "F", winner: "  ", loser: "Zzbo", margin: "A/S" }).result).toBe("and Zzbo — halved");
-  });
   // FINDING (report, not fixed): `halved` is decided on the TRIMMED winner but the sentence falls back to
   // "Both sides" only on the untrimmed one, so a winner of spaces prints "and Zzbo — halved".
   it.fails("a winner of only spaces reads as no winner: 'Both sides and Zzbo — halved'", () => {
     expect(one({ kind: "match", label: "F", winner: "  ", loser: "Zzbo", margin: "A/S" }).result).toBe("Both sides and Zzbo — halved");
   });
-  // Pinned as it reads today: with no loser the sentence doubles the word ("Halved — halved").
-  it("a halved match with no loser named reads 'Halved — halved' (today's wording)", () => {
-    expect(one({ kind: "match", label: "F", winner: "Zzann", loser: "", margin: "Halved" }).result).toBe("Halved — halved");
-    expect(one({ kind: "match", label: "F", winner: "", loser: "", margin: "A/S" }).result).toBe("Halved — halved");
-    expect(one({ kind: "match", label: "F", winner: "Zzann", loser: "  ", margin: "Halved" }).result).toBe("Halved — halved");
+  // FINDING (report, not fixed): with no loser named the sentence doubles the word ("Halved — halved").
+  it.fails("a halved match with no loser named never says the word twice", () => {
+    expect(one({ kind: "match", label: "F", winner: "Zzann", loser: "", margin: "Halved" }).result).not.toMatch(/halved — halved/i);
+    expect(one({ kind: "match", label: "F", winner: "", loser: "", margin: "A/S" }).result).not.toMatch(/halved — halved/i);
+    expect(one({ kind: "match", label: "F", winner: "Zzann", loser: "  ", margin: "Halved" }).result).not.toMatch(/halved — halved/i);
   });
   it("a margin that merely contains 'halved' is not halved", () => {
     expect(one({ kind: "match", label: "F", winner: "Zzann", loser: "Zzbo", margin: "halved at 19" }).result).toBe(
