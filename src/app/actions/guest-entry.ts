@@ -12,7 +12,7 @@ import { createWaitingGuest, entryForNonce, GuestWaitingFull, guestEntryRefusal,
 import { deviceHashOf, unsealCode } from "@/lib/services/player-link";
 import { openAnyCode } from "@/lib/services/code-door";
 import { cleanGuestRegistration, GUEST_WORDS, isGuestNonce } from "@/lib/domain/guest-entry";
-import { groupedCode } from "@/lib/domain/player-link";
+import { groupedCode, guestPassTag } from "@/lib/domain/player-link";
 import { roundCodeLink } from "@/lib/code-format";
 
 /**
@@ -29,7 +29,7 @@ import { roundCodeLink } from "@/lib/code-format";
 const NO_CLIENT = "no-client-address";
 
 export type GuestEntryResult =
-  | { ok: true; /** Waiting for staff (the only status this door makes). */ status: "pending"; /** The browser's own code, grouped; shown ONCE, held in client state only (C3.3). */ code: string | null; already?: boolean }
+  | { ok: true; /** Waiting for staff (the only status this door makes). */ status: "pending"; /** The browser's own code, grouped; shown ONCE, held in client state only (C3.3). */ code: string | null; /** Which pass the code is for (`guestPassTag`): the page holds the code for that pass only. */ pass?: string; already?: boolean }
   | { ok: false; error: string };
 
 /**
@@ -76,7 +76,7 @@ export async function registerAsGuest(token: unknown, form: unknown, nonce: unkn
   if (retry) {
     await setGuestCookie(retry.id, retry.version);
     const again = unsealCode(retry.sealed, retry.id, retry.version);
-    return { ok: true, status: "pending", code: again ? groupedCode(again) : null, already: true };
+    return { ok: true, status: "pending", code: again ? groupedCode(again) : null, pass: guestPassTag(retry.id, retry.version), already: true };
   }
 
   // One browser, one guest per event: a browser already holding a live pass here is sent to its Today.
@@ -111,7 +111,7 @@ export async function registerAsGuest(token: unknown, form: unknown, nonce: unkn
   await setGuestCookie(made.passId, made.version);
   // On the organizer's record, by the name given. Never the code (S7).
   await logAudit(event.id, "guest-entry.asked", `${cleaned.value.name} asked to play as a guest (waiting for approval).`, { actor: cleaned.value.name });
-  return { ok: true, status: "pending", code: groupedCode(made.code) };
+  return { ok: true, status: "pending", code: groupedCode(made.code), pass: guestPassTag(made.passId, made.version) };
 }
 
 export interface TypedEntryState {

@@ -4,6 +4,7 @@ import { Icon } from "./Icon";
 import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
 import { choosePlayerView, forgetThisPhone } from "@/app/actions/player-link";
 import { thisDevicesPushEndpoint } from "@/lib/push-client";
+import { dropGuestCode } from "@/lib/guest-code-memory";
 
 /**
  * A GUEST'S OWN TWO CONTROLS in the player shell (J39/J40 PR 1).
@@ -36,8 +37,14 @@ export function GuestForget() {
         style={{ fontSize: 13, padding: "6px 10px" }}
         disabled={pending}
         // This browser's push endpoint, so the guest's notices stop on this phone too (SEC-1). The
-        // action itself redirects to /p; no navigation here, or the two race (QA finding G638-1 #2).
-        onClick={() => start(async () => forgetThisPhone(await thisDevicesPushEndpoint()))}
+        // action itself redirects to /p; no navigation here, or the two race (QA finding G638-1 #2). The code the
+        // page holds goes first: the redirect is a soft one and page memory outlives it (security review, 9 Dec).
+        onClick={() =>
+          start(async () => {
+            dropGuestCode();
+            await forgetThisPhone(await thisDevicesPushEndpoint());
+          })
+        }
       >
         Forget
       </button>
