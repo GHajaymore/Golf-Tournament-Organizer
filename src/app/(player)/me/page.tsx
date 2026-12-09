@@ -780,7 +780,7 @@ export default async function PlayTodayPage() {
                 // is the one place Today talks about it (2026-10-06).
                 <>
                   <MoreInfo short="Your side’s card hasn’t been started yet.">
-                    {yourCardNote({ side: mySide, holes, round: true, knockout: round?.knockout })}
+                    {yourCardNote({ side: mySide, holes, scoredAs: roundStage, round: true, knockout: round?.knockout })}
                   </MoreInfo>
                   {/* And the way to start it, where players keep their own
                       scores (2026-10-10) — a four-ball member read this line
@@ -1000,10 +1000,10 @@ export default async function PlayTodayPage() {
               <span className="card-title" style={{ fontSize: 14 }}>Your card</span>
               {round && (
                 <MoreInfo
-                  short={yourCardShort({ side: mySide, holes, round: true, knockout: round.knockout })}
+                  short={yourCardShort({ side: mySide, holes, scoredAs: roundStage, round: true, knockout: round.knockout })}
                   style={{ marginTop: 4 }}
                 >
-                  {yourCardNote({ side: mySide, holes, round: true, knockout: round.knockout })}
+                  {yourCardNote({ side: mySide, holes, scoredAs: roundStage, round: true, knockout: round.knockout })}
                 </MoreInfo>
               )}
             </section>

@@ -110,11 +110,11 @@ describe("myTie", () => {
 
 describe("yourCardNote on a knockout", () => {
   it("sends the player to the draw, not to a card or the qualifying board", () => {
-    const note = yourCardNote({ side: null, holes: 18, round: true, knockout: true });
+    const note = yourCardNote({ scoredAs: null, side: null, holes: 18, round: true, knockout: true });
     expect(note).toMatch(/on the draw/);
     expect(note).not.toMatch(/as soon as it’s in/);
     // Control: a plain match round keeps its own sentence.
-    expect(yourCardNote({ side: null, holes: 18, round: true })).toMatch(/against your opponent/);
+    expect(yourCardNote({ scoredAs: null, side: null, holes: 18, round: true })).toMatch(/against your opponent/);
   });
 });
 
