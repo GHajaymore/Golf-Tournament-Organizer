@@ -7,9 +7,11 @@ import { distanceUnitFor } from "@/lib/services/round-card";
 import { firstHoleOf } from "@/lib/domain/hole-number";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { matchStrokesGiven } from "@/lib/domain/match";
-import { matchStrokesPerHole } from "@/lib/domain/team";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { isCupSession } from "@/lib/domain/cup-lineup";
+import { sideMatchShots } from "@/lib/domain/side-match-shots";
+import { teamsForStage } from "@/lib/services/teams";
+import { findFormat } from "@/lib/formats";
 import type { HoleResult } from "@/lib/domain";
 import type { DistanceUnit } from "@/lib/domain/distance-unit";
 
@@ -103,7 +105,17 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       : [],
     prisma.stage.findUnique({
       where: { id: match.stageId },
-      select: { type: true, holes: true, scoringBasis: true, nine: true, courseId: true },
+      select: {
+        type: true,
+        holes: true,
+        scoringBasis: true,
+        nine: true,
+        courseId: true,
+        // How a side is priced: one ball or each its own, and the round's own allowance.
+        format: true,
+        handicapAllowance: true,
+        allowanceWeights: true,
+      },
     }),
   ]);
   const playerA = singles.find((p) => p.id === match.playerAId) ?? null;
@@ -181,18 +193,44 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
 
   /**
    * A SIDE'S SHOTS, named per player (2026-10-17). Four players' strokes do not
-   * fit two rows of dots, so a four-ball card says under each hole who gets a
-   * shot there — off the lowest of the four, through `matchStrokesPerHole`,
-   * the one definition the engine and the printed card use too.
+   * fit two rows of dots, so the card says under each hole who gets a shot
+   * there (`sideMatchShots`).
+   *
+   * A four-ball: each ball its own, off the lowest of the four. A side that
+   * plays ONE ball (foursomes, greensomes, Chapman, a scramble): the SIDE's
+   * figure — the partners' unrounded course handicaps combined at the format's
+   * allowance and rounded once (`sideHandicapFromPartners`, read here through
+   * `teamsForStage` as Score entry's side card reads it) — and the higher side
+   * receives the difference, on every partner's row. This priced each partner
+   * of a foursomes alone, off the lowest single player, until 8 Dec 2026.
    */
   let sideShots: Array<{ name: string; perHole: number[]; playerId?: string }> | null = null;
   if (sideMatch && netMatch && card?.strokeIndex?.length) {
-    const state = await loadEventState(event.id);
     const ordered = [...membersA, ...membersB];
-    const playing = ordered.map((x) => state?.matchHandicapFor(x.playerId, match.id) ?? 0);
-    const low = playing.length ? Math.min(...playing) : 0;
-    const index = card.strokeIndex;
-    sideShots = ordered.map((x, i) => ({ name: x.player.name, playerId: x.playerId, perHole: matchStrokesPerHole(playing[i], low, index) }));
+    const named = (x: (typeof ordered)[number]) => ({ playerId: x.playerId, name: x.player.name });
+    if (stage && findFormat(stage.format).ball === "single") {
+      // THIS match's tees and course where it names its own, as the stored result is priced (8 Dec 2026).
+      const teams = await teamsForStage(event.id, match.stageId, stage.format, stage.handicapAllowance, holeCount, stage.allowanceWeights, {
+        teeId: match.teeId,
+        courseId: match.courseId,
+      });
+      const figure = (teamId: string) => teams.find((t) => t.id === teamId)?.playingHandicap ?? 0;
+      sideShots = sideMatchShots({
+        ball: "side",
+        sides: [
+          { playing: figure(match.teamAId), members: membersA.map(named) },
+          { playing: figure(match.teamBId), members: membersB.map(named) },
+        ],
+        strokeIndex: card.strokeIndex,
+      });
+    } else {
+      const state = await loadEventState(event.id);
+      sideShots = sideMatchShots({
+        ball: "own",
+        players: ordered.map((x) => ({ ...named(x), playing: state?.matchHandicapFor(x.playerId, match.id) ?? 0 })),
+        strokeIndex: card.strokeIndex,
+      });
+    }
   }
 
   return {

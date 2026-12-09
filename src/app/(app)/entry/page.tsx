@@ -32,7 +32,7 @@ import { needsTeams, entryModeFor, findFormat } from "@/lib/formats";
 import { generatesPairings, isHeadToHead, isKnockoutRound, isIndividualStrokeRound, isPlayingRound } from "@/lib/stage-types";
 import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
-import { teamsForStage, effectiveAllowance, effectiveCountBest } from "@/lib/services/teams";
+import { teamsByMatch, effectiveAllowance, effectiveCountBest } from "@/lib/services/teams";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import { TeamEntryClient, type TeamEntryRow } from "@/components/TeamEntryClient";
 import { TeamScoreImport } from "@/components/TeamScoreImport";
@@ -518,11 +518,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       resolveTeamEntry(activeStage.format, activeStage.scoreInput, activeStage.scoringBasis) ===
       "side-only";
     const holeCount = holesPlayed(activeStage.holes);
-    const teams = await teamsForStage(session.eventId, activeStage.id, activeStage.format, activeStage.handicapAllowance, holeCount, activeStage.allowanceWeights);
-    const teamById = new Map(teams.map((t) => [t.id, t]));
     const stageMatches = state.matches.filter(
       (m) => m.stageId === activeStage.id && m.teamAId && m.teamBId,
     );
+    // Each match's sides off the tees THAT match was played from, as its stored
+    // result is (8 Dec 2026); the round's own ("", no match) for names and the list.
+    const sidesOf = await teamsByMatch(session.eventId, activeStage.id, activeStage.format, activeStage.handicapAllowance, holeCount, activeStage.allowanceWeights, stageMatches);
+    const teamById = sidesOf("");
+    const teams = [...teamById.values()];
 
     // Kept by tapping: the one tap view above.
     if (stageMatches.length > 0 && matchKeptBy(activeStage) === "holes") {
@@ -601,8 +604,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       if (!teamMatchPlay) return 0;
       const m = stageMatches.find((x) => x.id === matchId);
       if (!m) return 0;
-      const a = teamById.get(m.teamAId);
-      const b = teamById.get(m.teamBId);
+      const a = sidesOf(matchId).get(m.teamAId);
+      const b = sidesOf(matchId).get(m.teamBId);
       if (!a || !b) return 0;
       // A shared ball is measured against the other SIDE; a four-ball against
       // every player in it. Same split `matchHolesOffTheLow` makes.
@@ -626,7 +629,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       return m ? storedMatchLine(m.holes, teamById.get(m.teamAId)?.name ?? "", teamById.get(m.teamBId)?.name ?? "") : "";
     };
     const pushRow = (teamId: string, matchId: string, opponentName?: string) => {
-      const t = teamById.get(teamId);
+      // A medal row has no match (""), and reads the round's tees.
+      const t = sidesOf(matchId).get(teamId);
       if (!t) return;
       /**
        * THE SHOTS EACH CARD RECEIVES, hole by hole.

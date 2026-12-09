@@ -327,7 +327,7 @@ describe("the rounds the Rule leaves out", () => {
 
 describe("a four-ball, where each player plays their own ball", () => {
   it("each player's own ball plays off the allowance and then their stroke for the pars", async () => {
-    const sides = await teamsForStage(eventId, round.fourball, "Four-Ball", 0, 18);
+    const sides = await teamsForStage(eventId, round.fourball, "Four-Ball", 0, 18, undefined, null);
     expect(sides, "the sides are missing, so this asserts nothing").toHaveLength(2);
     const members = sides.flatMap((s) => s.members);
     for (const who of Object.keys(FIELD)) {
@@ -339,7 +339,7 @@ describe("a four-ball, where each player plays their own ball", () => {
   });
 
   it("a round whose only side is the two ladies still measures from the field's lowest par", async () => {
-    const sides = await teamsForStage(eventId, round.ladies, "Four-Ball", 0, 18);
+    const sides = await teamsForStage(eventId, round.ladies, "Four-Ball", 0, 18, undefined, null);
     expect(sides).toHaveLength(1);
     for (const who of ["ann", "bea"]) {
       const m = sides[0].members.find((x) => x.playerId === player[who])!;

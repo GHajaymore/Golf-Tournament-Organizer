@@ -332,7 +332,7 @@ export default async function FoursomesPage({
   /** The round's sides, so partners go out together on the sheet (`groupBySides`). */
   const teams =
     stage && needsTeams(stage.format)
-      ? await teamsForStage(session.eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights)
+      ? await teamsForStage(session.eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights, null)
       : [];
   /**
    * A PAIRS ROUND IS DRAWN BY THE SIDES' POSITION (2026-10-10). Round 2 of a
