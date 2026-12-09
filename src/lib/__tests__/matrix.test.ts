@@ -5318,14 +5318,15 @@ describe("an open round by sides: no winner while a begun side could still chang
                       ballsForASideToCompleteHole(round, countBest),
                     ),
                   );
+                  // The controls are counted before anything is asserted, so a failing cell cannot hide them.
+                  if (!points && couldChange && begunHoles(x) === H) changeableOnceBegun += 1;
+                  if (!points && !couldChange && owed > 0 && fieldSize > 1) notChangeable += 1;
+                  if (short === 0) everyBallIn += 1;
                   const out = sidesStillOut(round, cards);
                   const where = `short ${short}, X ${d >= 0 ? "+" : ""}${d} at the 1st, ${fieldSize} side(s)`;
                   expect(out, `${where}: who is out, by the hand count`).toBe(byHand);
                   if (!points && couldChange) expect(out, `${where}: a ball still owed can change the order`).toBeGreaterThan(0);
                   if (short === 0) expect(out, `${where}: every ball in, a winner may be named`).toBe(0);
-                  if (!points && couldChange && begunHoles(x) === H) changeableOnceBegun += 1;
-                  if (!points && !couldChange && owed > 0 && fieldSize > 1) notChangeable += 1;
-                  if (short === 0) everyBallIn += 1;
                 }
               }
             }
