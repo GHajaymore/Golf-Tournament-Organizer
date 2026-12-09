@@ -50,7 +50,11 @@ describe("the empty My events card", () => {
 
   it("the header cluster wraps and the unread badge fits its type (320px)", () => {
     const layout = readSource("src/app/(player)/layout.tsx");
-    expect(layout).toMatch(/flexWrap:\s*"wrap",\s*justifyContent:\s*"flex-end",\s*minWidth:\s*0/);
+    // The HEADER wraps (320px); the control cluster never shrinks into its own
+    // wrap, or the header grows a row at 375px and pushes the card under the tab bar.
+    expect(layout).toMatch(/gap:\s*12,\s*flexWrap:\s*"wrap",\s*padding:/);
+    expect(layout).toMatch(/flexShrink:\s*0,\s*marginLeft:\s*"auto"/);
+    expect(layout).toMatch(/flex:\s*"1 1 0",\s*minWidth:\s*96/);
     expect(layout).toMatch(/minWidth:\s*20,\s*height:\s*20,\s*lineHeight:\s*"20px"/);
   });
 
