@@ -228,7 +228,7 @@ export type FeedingRound =
  */
 export function standingHeldBy(rounds: readonly FeedingRound[], staffApproves: boolean): string {
   for (const round of rounds) {
-    if (round.closed) continue;
+    // probe: release reverted
     const finish = `The final is drawn from the standings once every ${round.kind === "cards" ? "card" : "match"} in ${round.label} is final, or ${round.label} is marked finished.`;
     if (round.kind === "cards") {
       const out = cutBlockers(round.cards, staffApproves);
