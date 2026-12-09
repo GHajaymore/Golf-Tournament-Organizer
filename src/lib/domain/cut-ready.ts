@@ -317,6 +317,31 @@ export function cutProgress(
   return { final: played - cutBlockers(cards, staffApproves).total, total: played };
 }
 
+/**
+ * WHO IN A ROUND'S FIELD IS UNACCOUNTED FOR — no card, or a blank one (no hole
+ * scored), the players the cut prompt names as `noCard`. A row with nothing on
+ * it and no row at all are the same fact, so they are counted the same.
+ *
+ * Deliberately NOT part of `cutBlockers`' total: a no-show never refuses the
+ * cut (the 2026-10-09 walk: one player not turning up kept a 120-player cut
+ * from ever being asked for), because the cut is only made by the committee
+ * closing the round, which is what makes "no card" mean "did not start". A
+ * seeded final has no such act, so it reads this BESIDE `cutBlockers` and is
+ * held while anybody is unaccounted for and the round is open (Golf Pro
+ * ruling, follow-up "no card row", 8 Dec 2026).
+ *
+ * `fieldIds` is the round's field — the confirmed field, or those who made the
+ * cut into it, less anybody out on the week. The caller decides it; this only
+ * counts.
+ */
+export function playersWithNoCard(
+  fieldIds: Iterable<string>,
+  cards: ReadonlyArray<{ playerId: string; strokes: string }>,
+): string[] {
+  const started = new Set(cards.filter((c) => hasAnyStroke(c.strokes)).map((c) => c.playerId));
+  return [...fieldIds].filter((id) => !started.has(id));
+}
+
 export function hasAnyStroke(json: string): boolean {
   try {
     return (JSON.parse(json) as unknown[]).some((v) => typeof v === "number" && v > 0);

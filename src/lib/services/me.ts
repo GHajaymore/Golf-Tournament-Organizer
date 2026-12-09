@@ -11,7 +11,7 @@ import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
 import { strokeCutField, cutFeederName } from "@/lib/services/stroke-cut";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
-import { standingRows, settingsOf, type EventState } from "@/lib/services/tournament";
+import { standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
 import { positionLabel } from "@/lib/domain/shared-position";
@@ -521,6 +521,8 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
         forfeitedBy: m.forfeitedBy,
         nameOf,
         roundClosed: stage.closedAt != null,
+        tiebreak: { sequence: parseMatchTiebreakers(state.event.matchTiebreakers), strokeIndex: state.countbackCardFor },
+        matchRef: { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round },
       });
       return view ? { ...view, id: m.id } : null;
     })
