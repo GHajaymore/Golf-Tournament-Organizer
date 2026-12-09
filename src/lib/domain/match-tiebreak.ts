@@ -199,6 +199,18 @@ export function breakMatchTie(
   };
 }
 
+/**
+ * THE COUNTBACK THAT DECIDED A LEVEL MATCH, in words a player reads
+ * ("last 9 holes: 3–2"), or "" when no step separated them. Words only: WHO
+ * won is `decidedOutcome`'s answer (standings.ts), which the table, the
+ * head-to-head, the player's own match and the casual line all ask.
+ */
+export function countbackDetail(holes: HoleResult[], strokeIndex: number[], sequence: MatchTiebreakKey[]): string {
+  const r = breakMatchTie(holes, strokeIndex, sequence);
+  if (!r.winner || !r.decidedBy) return "";
+  return r.detail.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase());
+}
+
 /** Whether a stored sequence is usable, dropping anything unrecognised. */
 export function cleanMatchTiebreakers(input: unknown): MatchTiebreakKey[] {
   if (!Array.isArray(input)) return [];
