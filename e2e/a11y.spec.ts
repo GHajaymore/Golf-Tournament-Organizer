@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { test, expect, type Page } from "./coverage";
 import { consoleScreens, playerScreens, entryUrl } from "./routes";
 import { eachOtherSection } from "./settings-tabs";
+import { consoleUrl } from "../src/lib/console-url";
 
 /**
  * CAN IT BE USED BY SOMEBODY WHO CANNOT SEE IT, OR CANNOT USE A MOUSE?
@@ -162,3 +163,108 @@ test("CONTROL: the audit finds a control with no name, a picture with no words a
   const { found } = await audit(page);
   expect(Object.keys(found).sort()).toEqual(expect.arrayContaining(["button-name", "image-alt", "label"]));
 });
+
+/**
+ * A5: AXE ON THE REDESIGN, BOTH GROUNDS (UI/UX delight bar, row A5).
+ *
+ * HOME, ENTRY, BOARD and MONEY at their building address (`?stepper=1&build=1`), with the card look on (`data-card`
+ * on the page, as C1 will set it) on a dark club and a light club (`colorScheme`). A RATCHET BOTH WAYS, like the
+ * sweeps above, but its own list, `a11y-redesign-baseline.json`, because each line there carries its impact and a
+ * reason: `{ "<ground> <path>": { "<rule>": { "count": n, "impact": "serious", "reason": "..." } } }`.
+ *
+ *   - a rule broken where it was not, or more often, fails; fewer passes and says the line can come down;
+ *   - a line with no reason fails, and a serious or critical line is a FINDING for the UI/UX Lead, never a quiet exemption.
+ *
+ * FIRST MEASURE: CI run 48272446030, head ed4a83e7e, 9 Dec 2026 (desktop shard 2/3): all eight room-ground pairs
+ * printed `{}`, so no fault of any impact was found and the baseline is honestly empty. Any later line is a
+ * regression or a new finding; the printed `MEASURED` line is how a line is measured.
+ */
+const REDESIGN_BASELINE = "e2e/a11y-redesign-baseline.json";
+const REDESIGN_ROOMS = [
+  { name: "HOME", path: "/dashboard" },
+  { name: "ENTRY", path: "/entry" },
+  { name: "BOARD", path: "/leaderboard" },
+  { name: "MONEY", path: "/money" },
+] as const;
+const GROUNDS_UNDER_AXE = ["dark", "light"] as const;
+
+type Measured = Record<string, { count: number; impact: string; help: string; sample: string }>;
+type RedesignLine = { count: number; impact: string; reason: string };
+
+async function auditWithImpact(page: Page): Promise<Measured> {
+  await page.evaluate(axeSource);
+  const violations = await page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run: (ctx: Document, opts: object) => Promise<{ violations: Array<{ id: string; impact: string | null; help: string; nodes: Array<{ html: string }> }> }> } }).axe;
+    const result = await axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+      rules: { "color-contrast": { enabled: false } },
+    });
+    return result.violations.map((v) => ({ id: v.id, impact: v.impact ?? "unknown", help: v.help, count: v.nodes.length, sample: v.nodes[0]?.html.slice(0, 140) ?? "" }));
+  });
+  const out: Measured = {};
+  for (const v of violations) out[v.id] = { count: v.count, impact: v.impact, help: v.help, sample: v.sample };
+  return out;
+}
+
+test.describe("the redesign, under axe, on both grounds", () => {
+  test.use({ storageState: ".e2e/organizer.json" });
+  test("HOME, ENTRY, BOARD and MONEY have no new accessibility fault on a dark or a light club", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the console is audited at the width it is worked at");
+    test.setTimeout(300_000);
+    const baseline: Record<string, Record<string, RedesignLine>> = existsSync(REDESIGN_BASELINE) ? JSON.parse(readFileSync(REDESIGN_BASELINE, "utf8")) : {};
+    const measured: Record<string, Measured> = {};
+    const faults: string[] = [];
+    const improved: string[] = [];
+    const unreasoned: string[] = [];
+    const notOpened: string[] = [];
+
+    for (const ground of GROUNDS_UNDER_AXE) {
+      await page.emulateMedia({ colorScheme: ground });
+      for (const room of REDESIGN_ROOMS) {
+        const key = `${ground} ${room.path}`;
+        const res = await page.goto(consoleUrl(room.path, "build"), { waitUntil: "domcontentloaded" }).catch(() => null);
+        await page.locator("h1").first().waitFor({ timeout: 15_000 }).catch(() => {});
+        // A room that sent this person elsewhere was not looked at; the control below says so by name.
+        if (!res || res.status() >= 400 || new URL(page.url()).pathname !== room.path) {
+          notOpened.push(`${key} (${res?.status() ?? "no response"}, landed on ${new URL(page.url()).pathname})`);
+          continue;
+        }
+        await page.evaluate(() => document.documentElement.setAttribute("data-card", ""));
+        await expect(page.locator("h1").first(), `${key} drew its heading`).toBeVisible();
+        const found = await auditWithImpact(page);
+        measured[key] = found;
+        const known = baseline[key] ?? {};
+        for (const [rule, v] of Object.entries(found)) {
+          const was = known[rule];
+          if (!was) faults.push(`${key}: ${rule} [${v.impact}] ×${v.count} — ${v.help} — e.g. ${v.sample}`);
+          else if (v.count > was.count) faults.push(`${key}: ${rule} [${v.impact}] ×${v.count}, was ×${was.count} — e.g. ${v.sample}`);
+          else if (v.count < was.count) improved.push(`${key}: ${rule} ×${v.count}, baseline says ×${was.count}`);
+        }
+        for (const rule of Object.keys(known)) if (!(rule in found)) improved.push(`${key}: ${rule} is fixed — take it off the baseline`);
+      }
+    }
+
+    // The first CI run's whole measurement, in one line, so the baseline can be filled from the log.
+    console.log(`[a11y-redesign] MEASURED ${JSON.stringify(measured)}`);
+    for (const line of improved) console.log(`[a11y-redesign]   can come off the baseline — ${line}`);
+    for (const [key, rules] of Object.entries(baseline)) {
+      for (const [rule, line] of Object.entries(rules)) if (!line.reason?.trim()) unreasoned.push(`${key}: ${rule}`);
+    }
+
+    // CONTROL: every room on both grounds was really opened and audited (4 rooms x 2 grounds).
+    expect(notOpened, "a redesign room did not open where it was sent").toEqual([]);
+    expect(Object.keys(measured).length, "rooms audited").toBe(REDESIGN_ROOMS.length * GROUNDS_UNDER_AXE.length);
+    expect(unreasoned, "baseline lines with no reason").toEqual([]);
+    expect(faults, `accessibility faults in the redesign that were not there before:\n${faults.join("\n")}`).toEqual([]);
+  });
+});
+
+test("CONTROL: the redesign's audit reports a planted fault WITH its impact, under the card look", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "one project");
+  await page.setContent(`<!doctype html><html lang="en" data-card><head><title>t</title></head><body><main><h1>t</h1>
+    <button></button></main></body></html>`);
+  const found = await auditWithImpact(page);
+  expect(found["button-name"]?.impact, "a nameless button must read as critical").toBe("critical");
+  expect(found["button-name"]?.count).toBe(1);
+});
+
