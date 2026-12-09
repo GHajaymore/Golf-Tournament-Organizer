@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { matchLine } from "@/lib/domain/match-line";
 import type { HoleResult } from "@/lib/domain/types";
-import { standingRows, type EventState } from "@/lib/services/tournament";
+import { standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { usesStandardBoard, boardKind } from "@/lib/formats";
 import { modifiedStablefordBoard, type ModStablefordRow } from "@/lib/services/points-standings";
 import { isStablefordRound } from "@/lib/domain/week-basis";
@@ -94,6 +94,10 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
           bName: nameOf(oneMatch.playerBId),
           holes,
           forfeitedBy: oneMatch.forfeitedBy ?? "",
+          tiebreak: {
+            sequence: parseMatchTiebreakers(state.event.matchTiebreakers),
+            strokeIndex: () => state.countbackCardFor(oneMatch),
+          },
         })
       : matchLine({
           // A team match cannot be forfeited (`forfeitMatch` refuses a side),

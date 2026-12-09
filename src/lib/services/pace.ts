@@ -3,15 +3,18 @@ import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { holesEntered, type PaceGroupIn } from "@/lib/domain/pace";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { roundLabel } from "@/lib/domain/round-label";
+import { clubToday } from "@/lib/domain/club-clock";
+import { zoneOfEvent } from "@/lib/services/club-clock";
 
 /**
  * The rounds that could be under way today, with each timed group and how far
  * its furthest card has got — for the committee's pace-of-play panel.
  *
- * "Today" is decided in the BROWSER, which knows the course's clock (see
- * `domain/pace.ts`); the server only narrows to rounds dated within a day of
- * its own, so a panel in any time zone gets its round and a season of league
- * weeks is not shipped to the page. A round with no date, no saved sheet or no
+ * "Today" is the CLUB's (`Organization.timeZone`, see `domain/pace.ts`): each
+ * round carries the club's zone so the browser measures against the club's
+ * wall clock, never the viewer's device. The server only narrows to rounds
+ * dated within a day of the club's own, so a panel viewed from any time zone
+ * gets its round and a season of league weeks is not shipped to the page. A round with no date, no saved sheet or no
  * times on it has nothing to measure and is left out, as is a closed round.
  *
  * Every card is counted wherever it lives: an individual Scorecard, or a
@@ -24,6 +27,8 @@ export interface PaceRound {
   playedOn: string;
   holes: number;
   paceMinutes: number;
+  /** The club's IANA zone, or "" for a club that has not said (then the machine's own wall clock). */
+  zone: string;
   groups: PaceGroupIn[];
 }
 
@@ -44,10 +49,11 @@ export async function paceRoundsFor(eventId: string, now = new Date()): Promise<
     },
     orderBy: { position: "asc" },
   });
+  const zone = await zoneOfEvent(eventId);
+  const clubNoon = Date.parse(`${clubToday(zone, now)}T12:00:00Z`);
   const near = stages.filter((s) => {
     if (s.closedAt || !/^\d{4}-\d{2}-\d{2}$/.test(s.playedOn)) return false;
-    const day = Date.parse(`${s.playedOn}T12:00:00Z`);
-    return Math.abs(day - now.getTime()) <= 1.5 * DAY;
+    return Math.abs(Date.parse(`${s.playedOn}T12:00:00Z`) - clubNoon) <= DAY;
   });
 
   const out: PaceRound[] = [];
@@ -82,6 +88,7 @@ export async function paceRoundsFor(eventId: string, now = new Date()): Promise<
       playedOn: s.playedOn,
       holes: holesPlayed(s.holes),
       paceMinutes: s.paceMinutes,
+      zone,
       groups: timed.map((g) => ({
         name: g.name,
         time: g.time,
