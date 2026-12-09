@@ -70,7 +70,7 @@ export function HowThisWorks({ section }: { section: GuideSection }) {
       <button
         type="button"
         data-how-this-works=""
-        onClick={() => setOpen(true)}
+        onClick={() => {}}
         style={{ minHeight: 44, minWidth: 44, padding: "0 4px", background: "none", border: 0, color: "var(--color-accent-200)", font: "inherit", fontSize: 14, textDecoration: "underline", cursor: "pointer" }}
       >
         How this works
