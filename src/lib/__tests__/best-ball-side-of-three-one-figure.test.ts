@@ -55,10 +55,10 @@ const TENTHS: Record<string, number> = { ...THREE, ...FOUR };
 const THREE_IDS = Object.keys(THREE);
 const FOUR_IDS = Object.keys(FOUR);
 
-type Round = { id: string; format: string; type: string; countBest: number; holes: number; scoringBasis: string; handicapAllowance: number };
+type Round = { id: string; format: string; type: string; countBest: number; holes: number; scoringBasis: string; handicapAllowance: number; bestBallAtChange: string };
 const db = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
-  stage: { id: "zz-s1", format: "Best Ball", type: "Stroke Play Round", countBest: 1, holes: 18, scoringBasis: "net", handicapAllowance: 0 } as Round,
+  stage: { id: "zz-s1", format: "Best Ball", type: "Stroke Play Round", countBest: 1, holes: 18, scoringBasis: "net", handicapAllowance: 0, bestBallAtChange: "" } as Round,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("../db", () => ({
@@ -108,7 +108,7 @@ async function onEveryScreen(ids: string[]) {
 }
 
 const round = (type: string, countBest: number, handicapAllowance = 0) => {
-  db.stage = { id: "zz-s1", format: "Best Ball", type, countBest, holes: 18, scoringBasis: "net", handicapAllowance };
+  db.stage = { id: "zz-s1", format: "Best Ball", type, countBest, holes: 18, scoringBasis: "net", handicapAllowance, bestBallAtChange: "" };
 };
 
 beforeEach(() => {

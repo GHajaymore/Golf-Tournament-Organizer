@@ -25,7 +25,7 @@ import { playingHandicapInRound } from "../round-allowance";
 const TEE = { courseRating: 72.4, slopeRating: 131, par: 72 };
 const INDEX: Record<string, number> = { "zz-p1": 1.1, "zz-p2": 11.8, "zz-p3": 19.4, "zz-p4": 27.3 };
 const IDS = Object.keys(INDEX);
-const STAGE = { id: "zz-s1", format: "Best Ball", type: "Stroke Play Round", countBest: 0, holes: 18, scoringBasis: "net", handicapAllowance: 0 };
+const STAGE = { id: "zz-s1", format: "Best Ball", type: "Stroke Play Round", countBest: 0, holes: 18, scoringBasis: "net", handicapAllowance: 0, bestBallAtChange: "" };
 
 const db = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
 vi.mock("server-only", () => ({}));

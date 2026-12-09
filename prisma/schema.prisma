@@ -2244,6 +2244,26 @@ model Stage {
   countBest Int @default(0)
 
   /**
+   * WHAT A BEST BALL ROUND WAS WHEN ITS FIGURE WENT PER SIDE (Golf Product Lead ruling 9, 9 Dec 2026).
+   * Written ONCE, by migration A061, the moment the column appeared; nothing in the code writes it
+   * except the committee's own press (`services/best-ball-at-change.ts`).
+   *
+   *   "kept"   its event was under way (any round played, any format, or a knockout winner recorded),
+   *            and this one was not played: it keeps
+   *            the figure the event started at, 85% (90% in a match), until the committee moves the
+   *            unplayed rounds to the Rules' figure. A software release never changes the terms of a
+   *            competition in play (`roundKeepsTheFigureItBeganAt`).
+   *   "moved"  its event had nothing played: it takes the per-side figure, and the organizer is told
+   *            once that it was 85% (90%), with one press to keep that.
+   *   ""       every round made since, and every round A061 had nothing to say about.
+   *
+   * A MARK, NOT A DATE AND NOT "EQUALS THE OLD DEFAULT": a committee that typed 85 is still a
+   * committee, and a date in the code is the day it was written, not the day it reached the club.
+   * Never copied (`NOT_CLONED_STAGE_FIELDS`): a copy is a new competition and takes the Rules' figure.
+   */
+  bestBallAtChange String @default("")
+
+  /**
    * Round Code — the shared code players enter to report scores for this
    * round, modelled on the GGID golfers already know from Golf Genius.
    * Per round rather than per player because distribution is the problem that

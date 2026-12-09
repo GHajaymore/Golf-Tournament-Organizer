@@ -203,6 +203,21 @@ export function teamAllowanceShort(
 }
 
 /**
+ * EACH SIZE OF SIDE A BEST BALL ROUND HAS, WITH ITS FIGURE, largest side first: what the notice to an event under
+ * way says the Rules' figure would be (Golf Product Lead ruling 9, `domain/best-ball-at-change.ts`). `counting` is
+ * how many of that side's balls count (the count, capped at the side). Asks `bestBallAllowance` and nothing else.
+ */
+export function bestBallFiguresBySize(
+  sizes: readonly number[],
+  countBest: number,
+  headToHead: boolean,
+): { size: number; counting: number; pct: number; rules: boolean }[] {
+  return [...new Set(sizes.filter((n) => n > 0))]
+    .sort((a, b) => b - a)
+    .map((size) => ({ size, counting: Math.min(size, Math.max(1, countBest)), ...bestBallAllowance(size, countBest, headToHead) }));
+}
+
+/**
  * THE SIDES A ROUND IS PLAYED IN — the one answer (PE review S2, 9 Dec 2026): the
  * round's own sides where it has any, else the tournament's (`stageId` null).
  * Never both: a round with its own sides that also took the tournament's would
@@ -243,6 +258,32 @@ export function bestBallSideAllowances(
   return out;
 }
 
+/**
+ * WHAT A BEST BALL ROUND WAS WHEN ITS FIGURE WENT PER SIDE (`Stage.bestBallAtChange`, written once by
+ * migration A061; Golf Product Lead ruling 9, 9 Dec 2026):
+ *
+ *   BEST_BALL_KEPT   its event was under way (any round played, in any format) and it was not: it keeps the figure
+ *                    the event started at, 85 (90 in a match), until the committee moves it
+ *   BEST_BALL_MOVED  its event had nothing played: it takes the per-side figure; the organizer is told once
+ *   ""               every round made since
+ */
+export const BEST_BALL_KEPT = "kept";
+export const BEST_BALL_MOVED = "moved";
+
+/**
+ * WHETHER A BEST BALL ROUND PLAYS THE FIGURE IT BEGAN AT — 85 (90 in a match) for every side — rather than
+ * each side's own: a round frozen before the per-side figure (`roundFrozenBeforeSideAllowance`), or a round of
+ * an event already under way when it landed (`BEST_BALL_KEPT`). A software release never changes the terms of a
+ * competition in play; the committee may, by its own press. Both arguments REQUIRED: the loader, the freeze, a
+ * joiner and the rules sheet each ask this, so they cannot disagree about which rounds are pinned.
+ */
+export function roundKeepsTheFigureItBeganAt(
+  atChange: string,
+  rows: Iterable<{ frozen?: number | null; frozenAllowance?: number | null }>,
+): boolean {
+  return atChange === BEST_BALL_KEPT || roundFrozenBeforeSideAllowance(rows);
+}
+
 /** A player's frozen row, as far as the allowance is concerned. */
 type FrozenAllowanceRow = { frozen?: number | null; frozenAllowance?: number | null };
 
@@ -260,8 +301,9 @@ const frozenFigure = (row: FrozenAllowanceRow | null | undefined): number | null
  *   1. a FROZEN row's `frozenAllowance`: what the side started at. The allowance is a term of the
  *      competition, fixed by the shape the side began in, so a partner removed, a move or a substitute
  *      never re-prices anybody (`joinerFrozenAllowance` writes a joiner's);
- *   2. a round frozen before that was written down (`roundFrozenBeforeSideAllowance`): the old 85/90,
- *      for every side and every player in it;
+ *   2. a round frozen before that was written down, or a round of an event under way when it was
+ *      (`roundKeepsTheFigureItBeganAt`, `atChange` is `Stage.bestBallAtChange`): the old 85/90, for every
+ *      side and every player in it;
  *   3. a round with no card: the side's figure for its shape as drawn now (`bestBallSideAllowances`).
  *
  * Empty for any other format, whose players take the round's own recommendation.
@@ -270,8 +312,9 @@ export function sideAllowancesFor(
   round: { format: string; type: string | null | undefined; countBest: number },
   sides: ReadonlyArray<ReadonlyArray<{ playerId: string; withdrawn: boolean }>>,
   rows: ReadonlyMap<string, FrozenAllowanceRow>,
+  atChange: string,
 ): Map<string, number> {
-  const out = bestBallSideAllowances(round, sides, roundFrozenBeforeSideAllowance(rows.values()));
+  const out = bestBallSideAllowances(round, sides, roundKeepsTheFigureItBeganAt(atChange, rows.values()));
   for (const playerId of out.keys()) {
     const stored = frozenFigure(rows.get(playerId));
     if (stored !== null) out.set(playerId, stored);

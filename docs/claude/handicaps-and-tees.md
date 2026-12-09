@@ -123,6 +123,19 @@ its Change box starts empty rather than offering one figure for every side. A sw
 `round-allowance.test.ts` refuses a second copy of the table. Migration A060 pins the figure every played,
 unfrozen Best Ball round had before the change (85, 90 in a match) as the committee's figure, so no played
 card's number moves (`a-played-best-ball-round-keeps-its-figure.audit.test.ts`).
+**An event under way keeps its starting figure** (Golf Product Lead ruling 9, 9 Dec 2026): a release never
+changes the terms of a competition in play. Migration A061 marked, ONCE (only in the run that creates the column),
+every unplayed Best Ball round of an event under way (ANY round of it played, in any format, or a knockout winner
+recorded: a league's stroke week counts) `Stage.bestBallAtChange = "kept"`, and every Best
+Ball round of an event with nothing played `"moved"`; a round with the committee's own figure, another format and
+the demo club are never marked. A kept round plays 85 (90 in a match) for every side: `roundKeepsTheFigureItBeganAt`
+is the one question, asked by the loader, the freeze (a kept round freezes with no figure, so once played it stays),
+a joiner and the rules sheet. The committee moves the unplayed rounds to the Rules' figure with one press
+(`moveBestBallToTheRules`; played rounds never move); an event not started may keep 85 (`keepBestBallFigure`, refused
+once anything is played). The words are `domain/best-ball-at-change.ts`; the mark is never copied. A mark, not a date
+and not "equals the old default". The Rounds-screen notice, the staff action and its spec are the follow-up (the
+page is held). `best-ball-event-under-way-keeps-its-figure.test.ts`, `best-ball-event-under-way-press.audit.test.ts`,
+`a-best-ball-event-under-way-is-marked-once.audit.test.ts`.
 
 **And the table is read against the SOURCE each time, not against the test that says it was.**
 `handicap-allowances.test.ts` held the scrambles to being "a club convention, not a published

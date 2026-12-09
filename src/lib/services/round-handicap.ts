@@ -12,9 +12,15 @@ import {
   isReturnedCard,
   type HandicapSource,
 } from "../domain/round-handicap";
-import { roundFrozenBeforeSideAllowance } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
-import { effectiveCountBest, joinerFrozenAllowance, recommendedAllowance, sideAllowancesFor, sidesOfRound } from "../round-allowance";
+import {
+  effectiveCountBest,
+  joinerFrozenAllowance,
+  recommendedAllowance,
+  roundKeepsTheFigureItBeganAt,
+  sideAllowancesFor,
+  sidesOfRound,
+} from "../round-allowance";
 import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handicap";
 
 /** What a side's figure needs of a team: which round it is for, and who was drawn on it. */
@@ -40,6 +46,8 @@ function drawnSidesIn(teams: readonly DrawnTeam[], stageId: string): { playerId:
 
 /** What a round needs to say per side: its format, kind and count. */
 type SideRound = { format: string; type: string; countBest: number };
+/** And what it was when the figure went per side (`Stage.bestBallAtChange`, A061): "kept" plays the figure it began at. */
+type MarkedRound = SideRound & { bestBallAtChange: string };
 
 /** A round's `RoundHandicap` rows, as far as its allowance is concerned. */
 type AllowanceRow = { playerId: string; frozen: number | null; frozenAllowance: number | null };
@@ -53,7 +61,7 @@ type AllowanceRow = { playerId: string; frozen: number | null; frozenAllowance: 
 async function sideAllowancesOf(
   eventId: string,
   stageId: string,
-  round: SideRound,
+  round: MarkedRound,
   rows: readonly AllowanceRow[],
 ): Promise<Map<string, number>> {
   if (findFormat(round.format).name !== "Best Ball") return new Map();
@@ -61,6 +69,7 @@ async function sideAllowancesOf(
     { format: round.format, type: round.type, countBest: effectiveCountBest(round.format, round.countBest) },
     await drawnSidesOf(eventId, stageId),
     new Map(rows.map((r) => [r.playerId, r])),
+    round.bestBallAtChange,
   );
 }
 
@@ -74,13 +83,15 @@ export async function bestBallSheetFacts(
   stage: { id: string } & SideRound,
 ): Promise<{ sizes: number[]; countBest: number; pinned: boolean } | null> {
   if (findFormat(stage.format).name !== "Best Ball") return null;
-  const [sides, rows] = await Promise.all([
+  const [sides, rows, marked] = await Promise.all([
     drawnSidesOf(eventId, stage.id),
     prisma.roundHandicap.findMany({ where: { eventId, stageId: stage.id }, select: { frozen: true, frozenAllowance: true } }),
+    // Read here rather than asked of every caller's select: the sheet, the print and the report say what the ball plays.
+    prisma.stage.findFirst({ where: { id: stage.id, eventId }, select: { bestBallAtChange: true } }),
   ]);
   const sizes = sides.map((s) => s.length).filter((n) => n > 0);
   if (sizes.length === 0) return null;
-  return { sizes, countBest: effectiveCountBest(stage.format, stage.countBest), pinned: roundFrozenBeforeSideAllowance(rows) };
+  return { sizes, countBest: effectiveCountBest(stage.format, stage.countBest), pinned: roundKeepsTheFigureItBeganAt(marked?.bestBallAtChange ?? "", rows) };
 }
 
 /**
@@ -95,10 +106,12 @@ export async function bestBallSheetFacts(
 async function allowancesToFreeze(
   eventId: string,
   stageId: string,
-  round: SideRound,
+  round: MarkedRound,
   rows: readonly AllowanceRow[],
 ): Promise<(playerId: string) => number | null> {
-  if (roundFrozenBeforeSideAllowance(rows)) return () => null;
+  // A round kept at the figure its event began at freezes the old way too, so once played it stays there
+  // whatever the committee later does to the event's unplayed rounds.
+  if (roundKeepsTheFigureItBeganAt(round.bestBallAtChange, rows)) return () => null;
   const fallback = recommendedAllowance(round.format, round.type);
   if (findFormat(round.format).name !== "Best Ball") return () => fallback;
   const sides = await drawnSidesOf(eventId, stageId);
@@ -115,7 +128,7 @@ async function allowancesToFreeze(
 /** The figure to freeze for one player (the committee's correction writes one row). */
 export async function allowanceToFreezeFor(eventId: string, stageId: string, playerId: string): Promise<number | null> {
   const [stage, rows] = await Promise.all([
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, type: true, countBest: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, type: true, countBest: true, bestBallAtChange: true } }),
     prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
   ]);
   if (!stage) return null;
@@ -143,7 +156,7 @@ export async function joinerTakesSideFigure(eventId: string, teamId: string, pla
   const stages = (
     await prisma.stage.findMany({
       where: team.stageId ? { id: team.stageId, eventId } : { eventId },
-      select: { id: true, format: true, type: true, countBest: true },
+      select: { id: true, format: true, type: true, countBest: true, bestBallAtChange: true },
     })
   ).filter((s) => sidesOfRound(teams, s.id).some((t) => t.id === teamId));
   let written = 0;
@@ -154,7 +167,7 @@ export async function joinerTakesSideFigure(eventId: string, teamId: string, pla
       select: { playerId: true, frozen: true, frozenAllowance: true },
     });
     if (!before.some((r) => typeof r.frozen === "number")) continue;
-    const pinned = roundFrozenBeforeSideAllowance(before);
+    const pinned = roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, before);
     if ((before.find((r) => r.playerId === playerId)?.frozen ?? null) === null) await freezeRoundHandicaps(eventId, stage.id);
     const side = (await drawnSidesOf(eventId, stage.id)).find((s) => s.some((m) => m.playerId === playerId));
     if (!side) continue;
@@ -305,7 +318,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
     where: { id: stageId, eventId },
     // `teeId` and `courseId` because the number being written into history is a
     // conversion off THIS ROUND'S tees — see `roundCourseHandicaps`.
-    select: { holes: true, teeId: true, courseId: true, format: true, type: true, countBest: true },
+    select: { holes: true, teeId: true, courseId: true, format: true, type: true, countBest: true, bestBallAtChange: true },
   });
   if (!stage) return 0;
 
@@ -490,7 +503,7 @@ function withSideFigures(rows: readonly StoredRow[], sideFigures: ReadonlyMap<st
  */
 export async function eventRoundHandicapRows(
   eventId: string,
-  stages: ReadonlyArray<{ id: string } & SideRound>,
+  stages: ReadonlyArray<{ id: string } & MarkedRound>,
   rows: readonly (StoredRow & { stageId: string })[],
 ): Promise<Map<string, RoundHandicapRow>> {
   const bestBall = stages.filter((s) => findFormat(s.format).name === "Best Ball");
@@ -505,6 +518,7 @@ export async function eventRoundHandicapRows(
           { format: stage.format, type: stage.type, countBest: effectiveCountBest(stage.format, stage.countBest) },
           drawnSidesIn(teams, stageId),
           new Map(own.map((r) => [r.playerId, r])),
+          stage.bestBallAtChange,
         )
       : new Map<string, number>();
     for (const [playerId, row] of withSideFigures(own, figures)) out.set(roundHandicapKey(stageId, playerId), row);
@@ -539,7 +553,7 @@ export async function roundHandicapRows(eventId: string, stageId: string): Promi
       where: { eventId, stageId },
       select: { playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true, frozenAllowance: true },
     }),
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, type: true, countBest: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, type: true, countBest: true, bestBallAtChange: true } }),
   ]);
   return withSideFigures(rows, stage ? await sideAllowancesOf(eventId, stageId, stage, rows) : new Map());
 }

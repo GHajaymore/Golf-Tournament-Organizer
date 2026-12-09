@@ -254,3 +254,57 @@ describe("Best Ball's table lives in one place", () => {
     expect(readSource("src/components/TeeSheetPrint.tsx")).not.toMatch(/teamRound\.allowance\}%/);
   });
 });
+
+/**
+ * ONE ANSWER TO "DOES THIS BEST BALL ROUND KEEP THE FIGURE IT BEGAN AT" (GPL ruling 9; PE review of #1701, M3).
+ *
+ * A round frozen before the per-side figure, or a round of an event under way when it landed (`Stage.bestBallAtChange`
+ * "kept", migration A061), plays 85% (90% in a match) for every side. `roundKeepsTheFigureItBeganAt` is the one
+ * question. A reader written later that asked `roundFrozenBeforeSideAllowance` itself, or compared the mark to "kept",
+ * would silently price the kept rounds per side: one round, two figures, which is how the first M2 survived.
+ */
+describe("whether a Best Ball round keeps the figure it began at has one answer", () => {
+  function sources(dir = "src", out: string[] = []): string[] {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (e.name === "__tests__" || e.name === "node_modules") continue;
+        sources(rel, out);
+      } else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) out.push(rel);
+    }
+    return out;
+  }
+  /** Asking the old half of the question directly. */
+  const ASKS_THE_FREEZE_ALONE = /\broundFrozenBeforeSideAllowance\(/;
+  /** Reading the mark's meaning: the constant, or the word "kept" in a file that reads the mark. */
+  const readsTheMark = (src: string) => /\bBEST_BALL_KEPT\b/.test(src) || (/\bbestBallAtChange\b/.test(src) && /["'`]kept["'`]/.test(src));
+  const MAY_ASK_THE_FREEZE: Record<string, string> = {
+    "src/lib/round-allowance.ts": "the one question itself",
+    "src/lib/domain/round-handicap.ts": "where the freeze's half is defined",
+  };
+  const MAY_READ_THE_MARK: Record<string, string> = {
+    "src/lib/round-allowance.ts": "the one question itself, and the constant",
+    "src/lib/domain/best-ball-at-change.ts": "the notice and which rounds a press moves",
+    "src/lib/services/best-ball-at-change.ts": "the presses, which write the mark",
+  };
+
+  it("CONTROL: the patterns see a second answer, and the rule's own file holds the one", () => {
+    expect(ASKS_THE_FREEZE_ALONE.test("const pinned = roundFrozenBeforeSideAllowance(rows);")).toBe(true);
+    expect(readsTheMark('const pinned = stage.bestBallAtChange === "kept";')).toBe(true);
+    expect(readsTheMark("if (s.bestBallAtChange === BEST_BALL_KEPT) return 85;")).toBe(true);
+    expect(readsTheMark('select: { bestBallAtChange: true }; return "redrawn";')).toBe(false);
+    const rule = readSource("src/lib/round-allowance.ts");
+    expect(ASKS_THE_FREEZE_ALONE.test(rule)).toBe(true);
+    expect(readsTheMark(rule)).toBe(true);
+    // A reader that only passes the mark on to the one question is not a second answer.
+    expect(readsTheMark(readSource("src/lib/services/round-handicap.ts"))).toBe(false);
+  });
+
+  it("no other screen, action or service asks it another way", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const all = sources();
+    const freezeAlone = all.filter((f) => !(f in MAY_ASK_THE_FREEZE) && ASKS_THE_FREEZE_ALONE.test(readSource(f)));
+    const markRead = all.filter((f) => !(f in MAY_READ_THE_MARK) && readsTheMark(readSource(f)));
+    expect(freezeAlone, "ask roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows)").toEqual([]);
+    expect(markRead, "ask roundKeepsTheFigureItBeganAt; never compare Stage.bestBallAtChange yourself").toEqual([]);
+  });
+});
