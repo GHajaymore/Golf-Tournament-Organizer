@@ -177,3 +177,18 @@ export function indexLabel(p: IndexLike): string {
 export function hasIndex(p: Partial<IndexLike>): boolean {
   return (p.handicapSource ?? "manual") !== "none";
 }
+
+/**
+ * THE PICKER'S FIGURE FOR ONE PLAYER IN ONE ROUND (WA-5): "Index 24.6 · plays off 35".
+ *
+ * The net on the card is worked from what the player PLAYS OFF in this round, frozen at the first card, so that figure
+ * is printed beside the index and the two cannot be read as one another. Where the round has no whole-number figure for
+ * an own ball (a side sharing one ball) the index alone is said, as before.
+ */
+export function roundFigureLabel(p: IndexLike, playsOff: number | undefined): string {
+  const none = (p.handicapSource ?? "manual") === "none";
+  const one = p.handicap < 0 ? `+${Math.abs(p.handicap).toFixed(1)}` : p.handicap.toFixed(1);
+  const index = none ? NO_INDEX : p.handicapType === "9" ? `${one} (9)` : one;
+  if (playsOff === undefined) return `hcp ${index}`;
+  return none ? `No index · plays off ${playsOff}` : `Index ${index} · plays off ${playsOff}`;
+}

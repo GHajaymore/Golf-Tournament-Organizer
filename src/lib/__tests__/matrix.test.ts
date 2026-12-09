@@ -19,7 +19,7 @@ import {
   sideSizeRange,
   GOLF_FORMATS,
 } from "@/lib/formats";
-import { sideHandicap, aggregateTeamCard, matchHolesOffTheLow } from "@/lib/domain/team";
+import { sideHandicap, aggregateTeamCard, singleBallTeamCard, matchHolesOffTheLow } from "@/lib/domain/team";
 import { leagueSideBalls } from "@/lib/services/league";
 import { STAGE_TYPES, generatesPairings, isPlayingRound, stageTypeInfo, roundIsStroke, isHeadToHead, boardKindForRound } from "@/lib/stage-types";
 import {
@@ -70,6 +70,8 @@ import { countbackCardsFor, cardForStage } from "@/lib/services/course-resolutio
 import { entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { matchCardFinished, matchStrokeCards, type MatchForCards } from "@/lib/domain/match-cards";
 import { aggregateStroke, isRanked, netOf, noReturnRound, type StrokeCard } from "@/lib/domain/stroke-agg";
+import { closedRoundsNotReturned } from "@/lib/domain/rounds-returned";
+import { holesToComplete } from "@/lib/domain/completed-round";
 import { resolveMatch } from "@/lib/domain/match";
 import { holeStrokesReceived, stablefordPointsForHole, allocationHoles } from "@/lib/domain";
 import { countbackBetween, countbackCardOn } from "@/lib/domain/stroke-countback";
@@ -79,7 +81,8 @@ import {
   resolveRoundHandicap,
   roundHandicapKey,
 } from "@/lib/domain/round-handicap";
-import { playingHandicapFrom, courseHandicapMap, teeIdFor, courseHandicapExact, courseHandicap } from "@/lib/domain/handicap";
+import { playingHandicapFrom, courseHandicapMap, teeIdFor, courseHandicapExact, courseHandicap, roundPlayingHandicap } from "@/lib/domain/handicap";
+import { teeRatingsOf, type TeeWithCard } from "@/lib/services/handicaps";
 import { TEE_POLICY } from "@/lib/tournament-settings";
 import { teeAfterVenue } from "@/lib/domain/venue";
 import {
@@ -101,9 +104,12 @@ import type { TeeSheet } from "@/lib/domain/tee-sheet";
 import { acrossRounds, handicapMoves, roundChangeAllowed, roundStepOf, teesFrozenWords, type RoundChangeAsk, type RoundChangeRound, type RoundStep, type RoundVerdict } from "@/lib/domain/round-change";
 import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
+import { defaultTeeFor } from "@/lib/domain/venue";
+import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/handicaps";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
+import { hasCourseData, resolveCourse, type EventCourseFields } from "@/lib/courses";
 
 /**
  * The combination sweep.
@@ -2083,6 +2089,142 @@ describe("tee policy, on every field size", () => {
 });
 
 /**
+ * THE PAR A COURSE HANDICAP IS WORKED FROM IS THE CARD'S, AT EVERY TYPED TEE PAR, ALLOWANCE AND HOLE
+ * COUNT (GP-1a, 6 Dec 2026; the Golf Pro's check and follow-up (a)).
+ *
+ * The invariant, by the Golf Pro's route (Rules of Handicapping 6.1), which never builds a Course
+ * Handicap the way the code does: for every player, whatever their tees,
+ *
+ *     net to-par (100%) = gross - Course Rating - Index x Slope / 113    (to within rounding)
+ *
+ * so the playing handicap must be the whole number nearest `allowance x (Index x Slope/113 + CR - P)`
+ * where P is the par of the CARD the holes are scored on, not the par typed for the tee. Worked here in
+ * WHOLE NUMBERS (index and rating in tenths, everything over 1130, or 113000 with the allowance in
+ * per cent), half up, sharing neither formula nor floating point with `domain/handicap.ts`.
+ *
+ * Tees typed ABOVE, EQUAL TO and BELOW the card, on a card of 72 and on a par-71 card of 35 and 36, at
+ * 100% and 95%, with decimal indexes, one of them (12.5) only ONE stroke out at 95% under the old par,
+ * where 4.2 and 18.3 are two. With one card per round, Rule 6.2b gives nobody anything. A nine halves the
+ * eighteen's Course Handicap (CR / 2, par / 2: a par-71 card is 35.5 a nine), and Stableford points with
+ * no hole on the floor are 18 + the playing handicap for a round of bogeys.
+ */
+describe("a Course Handicap is worked from the par of the card being scored, at every typed par, allowance and hole count", () => {
+  const halfUp = (num: number, den: number) => Math.floor((2 * num + den) / (2 * den));
+  /** Rule 6.1b: a nine's index is half the 18-hole index, ROUNDED TO A TENTH (5.1c, .05 up), in tenths here. */
+  const halfIndex10 = (i10: number) => Math.floor((i10 + 1) / 2);
+  const CARD_72 = new Array(18).fill(4);
+  const CARD_71 = [4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4];
+  const sumOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  /** Ratings in tenths: zz-White as in the ruling, typed at the par named; zz-Red a ladies' set. */
+  const setsFor = (card: number[]) => [
+    { id: "above", name: "zz-Above", cr10: 694, slope: 124, typed: sumOf(card) + 2 },
+    { id: "equal", name: "zz-Equal", cr10: 694, slope: 124, typed: sumOf(card) },
+    { id: "below", name: "zz-Below", cr10: 694, slope: 124, typed: sumOf(card) - 2 },
+    { id: "red", name: "zz-Red", cr10: 731, slope: 130, typed: sumOf(card) - 1 },
+  ];
+  const INDEXES10 = [42, 125, 183];
+
+  for (const card of [CARD_72, CARD_71]) {
+    const P = sumOf(card);
+    const sets = setsFor(card);
+    const tees: TeeWithCard[] = sets.map((s, i) => ({
+      id: s.id,
+      courseId: "zz-course",
+      name: s.name,
+      courseRating: s.cr10 / 10,
+      slopeRating: s.slope,
+      par: s.typed,
+      position: i,
+      pars: "",
+      course: { pars: JSON.stringify(card) },
+    }));
+    const players = sets.flatMap((s) =>
+      INDEXES10.map((i10) => ({ id: `${s.id}-${i10}`, handicap: i10 / 10, teeId: s.id, flightTeeId: null, set: s, i10 })),
+    );
+    /** The numerator over 1130 of `Index x Slope/113 + CR - P`, by the Rules, with the CARD's par. */
+    const numer = (p: (typeof players)[number]) => p.i10 * p.set.slope + 113 * (p.set.cr10 - 10 * P);
+
+    for (const allowance of [100, 95]) {
+      it(`card of ${P}, ${allowance}%: every typed par plays off the card's, and 6.2b gives nothing`, () => {
+        const map = courseHandicapMap(players, teeRatingsOf(tees), "equal", 18, "own", players);
+        for (const p of players) {
+          const want = halfUp(allowance * numer(p), 113000);
+          const got = roundPlayingHandicap(map.exact(p.id)!, allowance, map.parStrokes(p.id));
+          expect(got, `${p.set.name} typed ${p.set.typed}, index ${p.i10 / 10}`).toBe(want);
+          expect(map.parStrokes(p.id)).toBe(0);
+          // The invariant itself, for a round of 90: net to-par within half a stroke of gross - CR - I x S/113.
+          if (allowance === 100) {
+            const netToPar = 90 - got - P;
+            const rules = (1130 * 90 - 113 * p.set.cr10 - p.i10 * p.set.slope) / 1130;
+            expect(Math.abs(netToPar - rules)).toBeLessThanOrEqual(0.5);
+          }
+        }
+      });
+    }
+
+    it(`card of ${P}, a nine: half the eighteen's Course Handicap, the par the card's halved`, () => {
+      const map = courseHandicapMap(players, teeRatingsOf(tees), "equal", 9, "own", players);
+      for (const p of players) {
+        // Rule 6.1b: (I9 x S/113) + CR/2 - P/2, I9 the half index rounded to a tenth, over 2260 in whole numbers.
+        const nine = 2 * halfIndex10(p.i10) * p.set.slope + 113 * (p.set.cr10 - 10 * P);
+        expect(map.get(p.id), `${p.set.name}, index ${p.i10 / 10}`).toBe(halfUp(nine, 2260));
+      }
+    });
+
+    it(`card of ${P}, Stableford at 95%: a round of bogeys scores 18 + the card's playing handicap`, () => {
+      const map = courseHandicapMap(players, teeRatingsOf(tees), "equal", 18, "own", players);
+      const si = Array.from({ length: 18 }, (_, h) => h + 1);
+      for (const p of players) {
+        const ph = playingHandicapFrom(map.exact(p.id)!, 95);
+        // Every hole a bogey and at least one point, so no hole is on the floor (the Golf Pro's correction B).
+        const points = card.reduce((sum, par, h) => sum + stablefordPointsForHole(par + 1, par, holeStrokesReceived(ph, si[h], 18)), 0);
+        expect(points, `${p.set.name} typed ${p.set.typed}, index ${p.i10 / 10}`).toBe(18 + halfUp(95 * numer(p), 113000));
+      }
+    });
+  }
+
+  /**
+   * RULE 6.2b STILL GIVES THE STROKE WHERE A SET HAS A CARD OF A HIGHER PAR. A ladies' set whose OWN card
+   * (`Tee.pars`) is par 72 on a par-71 course: her Course Handicap is worked from 72, the allowance taken
+   * of it and rounded once, and the difference from the field's lowest par (71) added whole. Counted
+   * against the round's par-71 card, her net to-par is still gross - CR - Index x S/113.
+   */
+  for (const allowance of [100, 95, 85]) {
+    it(`a ladies' set with its own par-72 card on a par-71 course, ${allowance}%: the allowance of a CH from 72, then 1 stroke (6.2b)`, () => {
+      const LADIES_72 = [...CARD_71.slice(0, 4), 6, ...CARD_71.slice(5)];
+      expect(LADIES_72.reduce((a, b) => a + b, 0)).toBe(72);
+      const tees: TeeWithCard[] = [
+        { id: "white", courseId: "zz-course", name: "zz-White", courseRating: 69.4, slopeRating: 124, par: 71, position: 0, pars: "", course: { pars: JSON.stringify(CARD_71) } },
+        { id: "red", courseId: "zz-course", name: "zz-Red", courseRating: 73.1, slopeRating: 130, par: 72, position: 1, pars: JSON.stringify(LADIES_72), course: { pars: JSON.stringify(CARD_71) } },
+      ];
+      const players = [42, 125, 183].flatMap((i10) => [
+        { id: `w-${i10}`, handicap: i10 / 10, teeId: "white", flightTeeId: null, i10, slope: 124, cr10: 694, par: 71 },
+        { id: `r-${i10}`, handicap: i10 / 10, teeId: "red", flightTeeId: null, i10, slope: 130, cr10: 731, par: 72 },
+      ]);
+      const map = courseHandicapMap(players, teeRatingsOf(tees), "white", 18, "own", players);
+      for (const p of players) {
+        const extra = p.par - 71;
+        const want = halfUp(allowance * (p.i10 * p.slope + 113 * (p.cr10 - 10 * p.par)), 113000) + extra;
+        expect(map.parStrokes(p.id), p.id).toBe(extra);
+        expect(roundPlayingHandicap(map.exact(p.id)!, allowance, map.parStrokes(p.id)), p.id).toBe(want);
+        if (allowance === 100) {
+          const rules = (1130 * 90 - 113 * p.cr10 - p.i10 * p.slope) / 1130;
+          expect(Math.abs(90 - want - 71 - rules), p.id).toBeLessThanOrEqual(0.5);
+        }
+      }
+    });
+  }
+
+  it("12.5 at 95% is only one stroke out under a typed par two below the card, where 4.2 and 18.3 are two", () => {
+    // The Golf Pro's correction A, worked on zz-White (CR 69.4, S124) against a card of 72 and a typed 70.
+    const at = (i10: number, par: number) => halfUp(95 * (i10 * 124 + 113 * (694 - 10 * par)), 113000);
+    expect(at(125, 70) - at(125, 72)).toBe(1);
+    expect(at(42, 70) - at(42, 72)).toBe(2);
+    expect(at(183, 70) - at(183, 72)).toBe(2);
+  });
+});
+
+/**
  * A NINE-HOLE ROUND KEEPS THE COMMITTEE'S TEES WHEN ITS NINE CHANGES — every
  * field size from ONE × every nine move × every tee policy (QA Director, item 1,
  * 14 Nov).
@@ -2172,6 +2314,44 @@ describe("a nine-hole round keeps the committee's tees when its nine changes, on
     // A set named with no course to be on is not stored.
     expect(teeAfterVenue({ courseId: "home", teeId: "blue" }, { courseId: null, teeId: "blue" })).toBeNull();
   });
+});
+
+describe("the default tee, with no tournament tee chosen, on every field size (WA-3)", () => {
+  // Position order (Open, Blue, Green) is NOT name order (Blue, Green, Open): the shape a directory import has.
+  const SETS = [
+    { id: "g", name: "Green", position: 2, courseRating: 69.4, slopeRating: 117, par: 70 },
+    { id: "b", name: "Blue", position: 1, courseRating: 72.1, slopeRating: 125, par: 72 },
+    { id: "o", name: "US Open", position: 0, courseRating: 76.5, slopeRating: 138, par: 70 },
+  ];
+  const card = { id: "c", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]" };
+  const views = teeViewsOf({ ...card, tees: SETS.map((t) => ({ ...t, gender: "men", pars: "[]", yards: "[]", strokeIndex: "[]" })) });
+  // Rules of Handicapping 6.1 in 1/1130ths of a stroke (index in tenths): (h x slope + (CR x 10 - par x 10) x 113) / 1130.
+  const exactOf = (h: number, t: { courseRating: number; slopeRating: number; par: number }) =>
+    (h * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113) / 1130;
+
+  for (const n of FIELD_SIZES) {
+    it(`${n}-player field: the tee the card names is the tee every player is priced off`, () => {
+      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, handicap: (i * 17 + 4) / 10 % 36, teeId: null, gender: null }));
+      const named = teeForPlay(views, {}, "c");
+      // The first set by position, whatever the names say, and the same through the bare resolver.
+      expect(views.find((t) => t.id === named)?.name).toBe("US Open");
+      expect(defaultTeeFor("c", views)?.id).toBe(named);
+      const m = roundCourseHandicaps({
+        tees: views,
+        players,
+        field: players,
+        flightTeeOf: new Map(),
+        stage: { courseId: "c" },
+        event: { defaultTeeId: null, courseId: "c", teePolicy: "own" },
+      });
+      const open = SETS[2];
+      for (const p of players) {
+        const h = Math.round(p.handicap * 10);
+        expect(m.exact(p.id)!, `${p.id} off ${p.handicap}`).toBeCloseTo(exactOf(h, open), 9);
+        if (n > 1 && h > 0) expect(exactOf(h, open)).not.toBeCloseTo(exactOf(h, SETS[1]), 3);
+      }
+    });
+  }
 });
 
 /**
@@ -3501,6 +3681,37 @@ describe("a late entrant placed for the remaining rounds holds no total and no p
     const full = aggregateStroke([cardOf(0, "r1", 81)], optionsFor(STROKES)).get("p1")!;
     expect(noReturnRound(full, CLOSED, { stableford: false, everyRoundCounts: false })).toBeNull();
   });
+
+  /**
+   * B161 F-h: THE QUESTION ON ENTRIES NAMES EXACTLY THE ROUNDS THE SINK UNRANKS. Every card a closed round can hold (none,
+   * all pick-ups recorded as blanks, one hole, twelve, seventeen, eighteen, and nine of a nine-hole round) × stroke and a
+   * one-competition Stableford: the Entries reader (`closedRoundsNotReturned`) and the sink (`noReturnRound` over
+   * `aggregateStroke`) agree on every cell. By the Rules: stroke play returns a round only with every hole (Rule 3.3a, 3.3c),
+   * Stableford with any hole (Rule 21.1); the hand column below is that, counted by hand.
+   */
+  it("B161 F-h: the rounds Entries names are the rounds the sink unranks, every card × stroke and Stableford", () => {
+    const cardsBy: Record<string, { holes: 9 | 18; strokes: (number | null)[]; strokeReturns: boolean; sfReturns: boolean }> = {
+      none: { holes: 18, strokes: [], strokeReturns: false, sfReturns: false },
+      blank: { holes: 18, strokes: new Array(18).fill(null), strokeReturns: false, sfReturns: false },
+      one: { holes: 18, strokes: [4, ...new Array(17).fill(null)], strokeReturns: false, sfReturns: true },
+      twelve: { holes: 18, strokes: [...new Array(12).fill(4), ...new Array(6).fill(null)], strokeReturns: false, sfReturns: true },
+      seventeen: { holes: 18, strokes: [...new Array(17).fill(5), null], strokeReturns: false, sfReturns: true },
+      eighteen: { holes: 18, strokes: new Array(18).fill(5), strokeReturns: true, sfReturns: true },
+      nineOfNine: { holes: 9, strokes: new Array(9).fill(4), strokeReturns: true, sfReturns: true },
+    };
+    for (const stableford of [false, true]) {
+      for (const [kind, c] of Object.entries(cardsBy)) {
+        const stage = { id: "r1", type: "Stroke Play Round", format: stableford ? "Stableford" : "Stroke Play", scoringBasis: "net", holes: c.holes, position: 0, closedAt: new Date("2026-06-01T12:00:00Z") };
+        const stored = kind === "none" ? [] : [{ playerId: "p1", stageId: "r1", strokes: JSON.stringify(c.strokes) }];
+        const named = closedRoundsNotReturned([stage], stored, ["p1"]).get("p1")!;
+        const a = aggregateStroke(kind === "none" ? [] : [{ playerId: "p1", stageId: "r1", strokes: c.strokes, finished: true }], optionsFor(STROKES)).get("p1") ?? { holesPlayedByStage: new Map<string, number>() };
+        const sink = noReturnRound(a, [{ id: "r1", holesOwed: holesToComplete(stage) }], { stableford, everyRoundCounts: true });
+        const byHand = stableford ? c.sfReturns : c.strokeReturns;
+        expect(named, `${kind}, ${stableford ? "Stableford" : "stroke"}: Entries`).toEqual(byHand ? [] : ["Round 1"]);
+        expect(sink, `${kind}, ${stableford ? "Stableford" : "stroke"}: the sink`).toBe(byHand ? null : "r1");
+      }
+    }
+  });
 });
 
 /**
@@ -4550,6 +4761,36 @@ describe("stroke allocation: every playing handicap on every valid card, and no 
   }
 });
 
+describe("a nine-hole card played as eighteen, at every playing handicap, on every shape of nine's index (S6)", () => {
+  // Rules of Handicapping, Appendix E, and the R&A / USGA stroke index guidance (Golf Pro, 6 Dec 2026): strokes are
+  // spread evenly across the two nines, odd indexes on one and even on the other — a hole whose nine-hole index is k
+  // is 2k - 1 on loop one and 2k on loop two. So the SAME hole on its two loops differs by at most one stroke, loop one
+  // never has fewer, and the loops hold ceil(H/2) and floor(H/2) of a playing handicap H (a plus figure too: plus 1
+  // gives its stroke back on loop two). The old `[k, k + 9]` put indexes 1-9 all on loop one: off 9, nine and none.
+  const nines: { label: string; strokeIndex: number[] }[] = [
+    { label: "index in hole order", strokeIndex: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+    { label: "index out of hole order", strokeIndex: [5, 9, 1, 3, 7, 8, 2, 4, 6] },
+    { label: "one half of an eighteen's numbers", strokeIndex: [2, 18, 10, 6, 14, 4, 16, 8, 12] },
+  ];
+  for (const nine of nines) {
+    it(`${nine.label}: the two loops split every playing handicap from plus 5 to 54 evenly, hole by hole`, () => {
+      const card = cardForStage({ name: "zz-s6", pars: new Array(9).fill(4), yards: [], strokeIndex: nine.strokeIndex }, { holes: 18, nine: "full" });
+      expect([...card.strokeIndex].sort((a, b) => a - b)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+      for (let ph = -5; ph <= 54; ph += 1) {
+        const dealt = card.strokeIndex.map((si) => holeStrokesReceived(ph, si, 18));
+        const one = dealt.slice(0, 9);
+        const two = dealt.slice(9, 18);
+        expect(one.reduce((a, b) => a + b, 0), `PH ${ph}, loop one`).toBe(Math.ceil(ph / 2) || 0);
+        expect(two.reduce((a, b) => a + b, 0), `PH ${ph}, loop two`).toBe(Math.floor(ph / 2));
+        for (let h = 0; h < 9; h += 1) {
+          expect(one[h] - two[h], `PH ${ph}, hole ${h + 1}`).toBeGreaterThanOrEqual(0);
+          expect(one[h] - two[h], `PH ${ph}, hole ${h + 1}`).toBeLessThanOrEqual(1);
+        }
+      }
+    });
+  }
+});
+
 describe("stroke allocation through cardForStage: a missing index is never invented by the nine narrowing", () => {
   // A card with no index (all zeros) on every round shape: 18 holes, either nine of an 18-hole card, and a nine-hole
   // card played as 18. By the Rules (6.2) a stroke goes on a hole by its stroke index; no index, no strokes.
@@ -4572,4 +4813,232 @@ describe("stroke allocation through cardForStage: a missing index is never inven
       }
     });
   }
+});
+
+describe("nine-hole rounds: the half index is rounded to a tenth before the slope (Rule 6.1b)", () => {
+  // Rules of Handicapping 6.1b: over nine holes the Course Handicap is (Handicap Index / 2, rounded to the nearest
+  // tenth) x Slope / 113 + (9-hole rating - 9-hole par), rounded to a whole number as the final step (6.2a). Worked in
+  // whole numbers: an index is t tenths; its half is t / 2 when t is even and (t + 1) / 2 when odd (.05 towards the
+  // larger number, as 5.1c rounds a plus figure); the course handicap is then an exact count of 2,260ths of a stroke.
+  // Only an ODD-tenth index can tell this from a plain half, so the sweep walks odd tenths only, and the Golf Pro's
+  // four rulings (6 Dec 2026, C2) are pinned by name: each is a stroke below the Rule with the half left unrounded.
+  const nineRule = (t: number, tee: { courseRating: number; slopeRating: number; par: number }, pct: number) => {
+    const half = t % 2 === 0 ? t / 2 : (t + 1) / 2;
+    const n = (2 * half * tee.slopeRating + (Math.round(tee.courseRating * 10) - 10 * tee.par) * 113) * pct;
+    return Math.floor((2 * n + 226_000) / 452_000);
+  };
+  const SETS = {
+    short: { courseRating: 69.4, slopeRating: 124, par: 72 },
+    standard: { courseRating: 71.0, slopeRating: 113, par: 72 },
+  };
+  const ninePlays = (index: number, set: keyof typeof SETS, pct: number) => {
+    const tees = new Map([["t", { ...SETS[set], courseId: "c" }]]);
+    const map = courseHandicapMap([{ id: "p", handicap: index, flightTeeId: null }], tees, "t", 9, "one");
+    return playingHandicapFrom(map.exact("p")!, pct);
+  };
+
+  it("the four rulings: 10.5 plays 5, 9.9 plays 5, 12.5 at 95% plays 6, plus 2.1 plays plus 1", () => {
+    expect(ninePlays(10.5, "short", 100)).toBe(5);
+    expect(ninePlays(9.9, "standard", 100)).toBe(5);
+    expect(ninePlays(12.5, "standard", 95)).toBe(6);
+    expect(ninePlays(-2.1, "standard", 100)).toBe(-1);
+  });
+
+  for (const set of Object.keys(SETS) as (keyof typeof SETS)[]) {
+    for (const pct of [100, 95]) {
+      it(`${set} tees at ${pct}%: every odd-tenth index from plus 4.9 to 53.9 plays what the Rule says`, () => {
+        const wrong: string[] = [];
+        for (let t = -49; t <= 539; t += 2) {
+          const got = ninePlays(t / 10, set, pct);
+          const want = nineRule(t, SETS[set], pct);
+          if (got !== want) wrong.push(`${t / 10}: ${got}, Rule ${want}`);
+        }
+        expect(wrong.slice(0, 10)).toEqual([]);
+      });
+    }
+  }
+});
+
+describe("a course the entry gate calls a card is a card the scorer reads (C2, F-1463-1)", () => {
+  // By the Rules, a card for scoring is a par for every hole AND a stroke index for every hole: par alone gives a gross
+  // total and nothing to allocate strokes on (Rules of Handicapping 6.2). Worked here by an oracle that does not call
+  // the code: a card is two JSON lists of 9 or 18 numbers, and the entry screen may say "known" only when one exists.
+  const full18 = (n: number) => JSON.stringify(Array.from({ length: 18 }, (_, i) => i + n));
+  const parsOnly = { pars: JSON.stringify(new Array(18).fill(4)), strokeIndex: "", yards: "" };
+  const fullCard = { pars: JSON.stringify(new Array(18).fill(4)), strokeIndex: full18(1), yards: "" };
+  const nothing = { pars: "", strokeIndex: "", yards: "" };
+  const indexOnly = { pars: "", strokeIndex: full18(1), yards: "" };
+  const refs = { none: null, fullCard, parsOnly, nothing, indexOnly };
+  const customs = {
+    full: { customPars: fullCard.pars, customStrokeIndex: fullCard.strokeIndex },
+    parsOnly: { customPars: parsOnly.pars, customStrokeIndex: "" },
+    empty: { customPars: "", customStrokeIndex: "" },
+  };
+  const holesOf = (json: string) => {
+    try {
+      const a = JSON.parse(json);
+      return Array.isArray(a) && (a.length === 9 || a.length === 18) ? a.length : 0;
+    } catch {
+      return 0;
+    }
+  };
+  let cells = 0;
+  for (const [refName, ref] of Object.entries(refs)) {
+    for (const [cName, custom] of Object.entries(customs)) {
+      it(`courseRef ${refName}, own card ${cName}: "known" only when a full card exists, and then it scores on real pars`, () => {
+        cells += 1;
+        const event = {
+          course: "zz-cell",
+          city: "",
+          customYards: "",
+          ...custom,
+          courseRef: ref ? { id: "zz", name: "zz-ref", city: "", ...ref } : null,
+        } as unknown as EventCourseFields;
+        const refCard = !!ref && holesOf(ref.pars) > 0 && holesOf(ref.strokeIndex) > 0;
+        const ownCard = holesOf(custom.customPars) > 0 && holesOf(custom.customStrokeIndex) > 0;
+        const known = hasCourseData(event);
+        expect(known).toBe(refCard || ownCard);
+        const course = resolveCourse(event);
+        // The gate and the scorer agree: never "known" with par 0 / stroke index 18 behind it, never "unknown" with a card.
+        expect(course.pars.length > 0 && course.strokeIndex.length === course.pars.length).toBe(known);
+      });
+    }
+  }
+  it("CONTROL: the cell reaches the pars-only courseRef that used to say yes and every combination", () => {
+    expect(Object.keys(refs).length * Object.keys(customs).length).toBe(15);
+    expect(cells).toBe(15);
+  });
+});
+
+describe("cell: a team side on a damaged card (P44-B1b)", () => {
+  // Par 4 throughout, index 1..18 in order, the 16th hole's index stored as 0 (none); gross 5 a hole.
+  const PARS = new Array(18).fill(4);
+  const SI_BLANK = Array.from({ length: 18 }, (_, i) => (i === 15 ? 0 : i + 1));
+  const SI_FULL = Array.from({ length: 18 }, (_, i) => i + 1);
+  const FIVES = new Array(18).fill(5);
+  let cells = 0;
+  for (let ph = -5; ph <= 54; ph += 1) {
+    it(`single ball off ${ph}: a finished round nets gross less the handicap; part-way, the net is unknown iff a returned hole cannot be priced`, () => {
+      cells += 1;
+      // By hand: over the whole ring the strokes dealt add up to the playing handicap wherever they fall.
+      const done = singleBallTeamCard(FIVES, PARS, ph, SI_BLANK);
+      expect(done.netTotal).toBe(90 - ph);
+      expect(done.netKnown).toBe(true);
+      // Part-way through the 15th: the blank hole (the 16th) is not in, so the net is known.
+      expect(singleBallTeamCard(FIVES.slice(0, 15), PARS, ph, SI_BLANK).netKnown).toBe(true);
+      // Part-way through the 17th: the blank hole is in. Unknown unless nobody is dealt a stroke.
+      const part = singleBallTeamCard(FIVES.slice(0, 17), PARS, ph, SI_BLANK);
+      expect(part.netKnown).toBe(ph === 0);
+      // The hole with no index adds nothing to the points, and the whole card says it cannot count them.
+      expect(part.holes[15].points).toBe(ph === 0 ? 2 - (5 - 4) : 0);
+      expect(part.pointsKnown).toBe(ph === 0);
+      // The same round on a whole card is known throughout.
+      const whole = singleBallTeamCard(FIVES.slice(0, 17), PARS, ph, SI_FULL);
+      expect(whole.netKnown && whole.pointsKnown && whole.parKnown).toBe(true);
+    });
+  }
+  for (const ch of [-4.6, 0, 3.4, 12.5, 26.7, 41.2]) {
+    it(`four-ball, course handicap ${ch}: a gross round's order and countback ignore a missing index; a net round never counts an unscored hole`, () => {
+      cells += 1;
+      const members = [
+        { playerId: "a", strokes: FIVES, courseHandicap: ch },
+        { playerId: "b", strokes: FIVES.map((g, i) => g + (i % 3)), courseHandicap: 0 },
+      ];
+      const whole = aggregateTeamCard(members, PARS, SI_FULL, 85, 1, "gross");
+      const damaged = aggregateTeamCard(members, PARS, SI_BLANK, 85, 1, "gross");
+      // The gross is nobody's strokes: hole by hole and in total, a missing index changes none of it.
+      expect(damaged.holes.map((h) => h.gross)).toEqual(whole.holes.map((h) => h.gross));
+      expect(damaged.grossTotal).toBe(whole.grossTotal);
+      expect(damaged.toPar).toBe(whole.toPar);
+      expect(damaged.parKnown).toBe(true);
+      // A net round: the unscored hole adds nothing and the side's net is unknown (unless nobody is dealt a stroke there).
+      const net = aggregateTeamCard(members, PARS, SI_BLANK, 85, 1, "net");
+      // By hand: a ball off a non-zero figure is dealt strokes that cannot be placed on the blank hole, so on a
+      // NET round the best ball cannot be chosen there and the hole is not scored; off scratch both are known.
+      const priced = Math.round(ch * 0.85) === 0; // the partner is off scratch, so is always priced
+      expect(net.holes[15].net === null).toBe(!priced);
+      expect(net.netKnown).toBe(priced);
+      expect(net.holes[15].points === 0 || net.holes[15].net !== null).toBe(true);
+    });
+  }
+  it("CONTROL: the cell reached every handicap and every course handicap", () => {
+    expect(cells).toBe(60 + 6);
+  });
+});
+
+// ── Skins and a pick-up (S4, Golf Pro 6 Dec 2026) ───────────────────────────
+// A skin goes to the low score among the players who HOLE OUT. A blank is "not
+// yet" while the round is open and "no score" once it is closed. Worked by hand,
+// not by the code: three players, gross skins, 4 holes, a 1000-cent stake each.
+//   H1  A4 B5 C6            A wins 1.
+//   H2  A -  B -  C4        C holes out alone: C wins 1.
+//   H3  nobody holes out    carries; worth 2 at H4.
+//   H4  A4 B -  C -         A wins the hole and the carry: 2.
+//   A 1+2 = 3 skins, B 0, C 1: weights 3:0:1 over a 3000 pot = 2250 / 0 / 750.
+// Live, a hole with one score is "in progress" and nothing carries: A holds H1 only.
+import { playSkins } from "@/lib/domain/skins";
+import { skinsPot, holesUnplayedIn } from "@/lib/domain/skins-pot";
+import { pickedUpHoles } from "@/lib/domain/card-points";
+
+describe("matrix: skins with a pick-up", () => {
+  const cards = {
+    A: [4, null, null, 4],
+    B: [5, null, null, null],
+    C: [6, 4, null, null],
+  } as Record<string, (number | null)[]>;
+  const field = Object.entries(cards).map(([playerId, strokes]) => ({ playerId, strokes, courseHandicap: 0 }));
+  const ids = ["A", "B", "C"];
+  const skinsOf = (o: ReturnType<typeof playSkins>, id: string) => o.standings.find((s) => s.playerId === id)!.skins;
+
+  it("a lone finisher wins the hole, with the carry, once the round is closed", () => {
+    const o = playSkins(field, 4, { net: false, settled: true });
+    expect(skinsOf(o, "A")).toBe(3);
+    expect(skinsOf(o, "B")).toBe(0);
+    expect(skinsOf(o, "C")).toBe(1);
+    expect(o.holes.map((h) => [h.hole, h.playerId, h.value])).toEqual([[1, "A", 1], [2, "C", 1], [3, null, 1], [4, "A", 2]]);
+    expect(o.unclaimed).toBe(0);
+  });
+
+  it("everyone picking up carries the hole; holes after the last anybody played are not holes", () => {
+    const o = playSkins(
+      [{ playerId: "A", strokes: [4, null, null, null], courseHandicap: 0 }, { playerId: "B", strokes: [5, null, null, null], courseHandicap: 0 }],
+      4,
+      { net: false, settled: true },
+    );
+    expect(o.holes.map((h) => h.hole)).toEqual([1]);
+    expect(o.unclaimed).toBe(0);
+  });
+
+  it("a blank on a closed round settles; on a live round it does not", () => {
+    const closed = skinsPot(playSkins(field, 4, { net: false, settled: true }), 1000, ids, 0);
+    expect(closed.provisional).toBe(false);
+    expect(closed.shares.map((s) => s.wonCents)).toEqual([2250, 0, 750]);
+    const live = playSkins(field, 4, { net: false });
+    expect(skinsOf(live, "A")).toBe(1);
+    expect(skinsOf(live, "C")).toBe(0);
+    expect(skinsPot(live, 1000, ids, holesUnplayedIn(Object.values(cards), 4)).provisional).toBe(true);
+  });
+
+  it("a Stableford pick-up is no score: it neither beats a worse score nor halves a skin", () => {
+    // Par 4, playing handicap 0: net double bogey is 6. B picked up (6), A holed out in 7.
+    const pars = [4];
+    const up = (s: number | null) => pickedUpHoles([s], pars, [1], 0, 1)[0];
+    expect(up(6)).toBe(true);
+    expect(up(7)).toBe(false);
+    const asPlayed = (s: number | null) => (up(s) ? null : s);
+    const o = playSkins(
+      [{ playerId: "A", strokes: [asPlayed(7)], courseHandicap: 0 }, { playerId: "B", strokes: [asPlayed(6)], courseHandicap: 0 }],
+      1,
+      { net: false, settled: true },
+    );
+    expect(skinsOf(o, "A")).toBe(1);
+    expect(skinsOf(o, "B")).toBe(0);
+    // The pick-up left in is the fault: B's 6 would have taken the skin off A's 7.
+    const left = playSkins(
+      [{ playerId: "A", strokes: [7], courseHandicap: 0 }, { playerId: "B", strokes: [6], courseHandicap: 0 }],
+      1,
+      { net: false, settled: true },
+    );
+    expect(skinsOf(left, "B")).toBe(1);
+  });
 });

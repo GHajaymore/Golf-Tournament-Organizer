@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { playerTabHref, type PlayerTab, type PlayerTabKey } from "@/lib/domain/players-tabs";
 
 /**

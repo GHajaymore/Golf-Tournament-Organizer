@@ -124,6 +124,22 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
     by: "cut D (the code submits itself: no Confirm); the create itself asks nothing more of a first event than a club's name",
   },
 
+  // J2 WITH THE REDESIGN SHOWN (R10b's key; `secretary-playable-event@redesign`): the one create answers the day, Round 1 on
+  // it and how it is scored, so Event asks only the course, Rounds & formats is not visited, and Launch is pressed in the
+  // shell on Tee times & draw, so Home is not visited either. 14 presses: Sign up, "A golf club or course", Create account,
+  // Confirm, Create tournament, Import 8 players, "Event details" in the menu, the catalogue's course, Save, "Tee times &
+  // draw" in the menu, Launch in the shell, Launch in the dialog, Save & publish, Publish the tee sheet. 7 boxes: full name,
+  // email, password, the code, the club's name, the members' file, the course. 121 characters: J1@redesign's 112 (its mark
+  // and this one are both 22) and "Larchmere" (9). 5 screens over 5 visits: / → /choose → /registration → /event →
+  // /foursomes. Against J2's 19 · 7 · 7 · 10 · 154. The build preview's own address of the screen a press landed on is the
+  // same path, so not a visit. DESK-COUNTED from the spec, not yet read off CI's JOURNEY line: the first CI run confirms
+  // it, and a mismatch is lowered or raised there, with the figure, in the same pull request. The seconds are J2's 180.
+  "secretary-playable-event@redesign": {
+    ceiling: { presses: 14, screens: 5, visits: 5, returns: 0, boxes: 7, chars: 121, seconds: 180 },
+    target: { screens: 5, returns: 0, seconds: 600 },
+    by: "the one create answers the day and the round; Launch in the shell (no Home visit); next: the course answered at the create when the club has one",
+  },
+
   // J3 WITH THE REDESIGN SHOWN (R5b; `secretary-copy-last-event@redesign`): Copy last event from the home in build mode. The
   // create does not touch the copy, so the walk is J3's own: 3 presses (Create the copy, Entries, Open entries), 2 screens,
   // 1 box (the day), no characters. DESK-COUNTED from the spec, not yet read off CI's JOURNEY line: the first CI run

@@ -89,9 +89,10 @@ describe("cards saved together", () => {
       { playerId: ids.ann, strokes: NINE },
       { playerId: ids.bea, strokes: NINE.map((s) => (s == null ? null : s + 1)) },
     ]);
+    // `stored` is the card as the row now holds it, sent back so the screen can show what is really there.
     expect(res).toEqual([
-      { playerId: ids.ann, ok: true },
-      { playerId: ids.bea, ok: true },
+      { playerId: ids.ann, ok: true, stored: NINE },
+      { playerId: ids.bea, ok: true, stored: NINE.map((s) => (s == null ? null : s + 1)) },
     ]);
     const rows = await prisma.scorecard.findMany({ where: { stageId: ids.stageA }, select: { playerId: true, strokes: true } });
     const byPlayer = Object.fromEntries(rows.map((r) => [r.playerId, JSON.parse(r.strokes)]));
@@ -105,7 +106,7 @@ describe("cards saved together", () => {
       { playerId: ids.ann, strokes: NINE },
     ]);
     expect(res[0]).toMatchObject({ playerId: ids.stranger, ok: false });
-    expect(res[1]).toEqual({ playerId: ids.ann, ok: true });
+    expect(res[1]).toMatchObject({ playerId: ids.ann, ok: true });
     expect(await prisma.scorecard.findFirst({ where: { playerId: ids.stranger } })).toBeNull();
     expect(await prisma.scorecard.findFirst({ where: { stageId: ids.stageA, playerId: ids.ann } })).not.toBeNull();
   });
