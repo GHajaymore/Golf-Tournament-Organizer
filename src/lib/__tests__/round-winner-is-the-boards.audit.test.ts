@@ -857,15 +857,81 @@ describe("a round played by sides follows the same rulings against the team boar
  * Level on 36; cards returned (closed), so the 17th is 0 in the last nine too: Q 18 to 17, Q alone.
  * Asserted here: the two readers agree (the same sides 1st), and Q alone is the paper answer.
  */
-type SidesPointsFixture = { key: string; status: string; closed: boolean; eventId: string; stageId: string };
+type SidesPointsFixture = {
+  key: string;
+  status: string;
+  closed: boolean;
+  eventId: string;
+  stageId: string;
+  /** The round's basis: "stableford" unless said ("gross" for the strokes control). */
+  basis?: "stableford" | "gross";
+  /** Side P's and side Q's cards, when not the cell above's. */
+  p?: Hole[];
+  q?: Hole[];
+};
 const SIDES_POINTS: SidesPointsFixture = { key: "sides-stableford-blank", status: "completed", closed: true, eventId: "", stageId: "" };
 /** The same cards, the event live and the round closed: the stage's own closing is enough to return the cards. */
 const SIDES_POINTS_CLOSED_LIVE: SidesPointsFixture = { key: "sides-stableford-blank-closed-live", status: "live", closed: true, eventId: "", stageId: "" };
 /** The CONTROL: the same cards, the event live and the round still open, so the 17th may be a hole not yet played. */
 const SIDES_POINTS_OPEN: SidesPointsFixture = { key: "sides-stableford-blank-open", status: "live", closed: false, eventId: "", stageId: "" };
 
+/**
+ * B65 FOR SIDES (9 Dec 2026): WHO MAY WIN A ROUND PLAYED BY SIDES. The round line kept only a side with every hole
+ * (`played >= sideHoles`, since #842), so on standard Stableford a side with a pick-up was left off the line while
+ * the team board placed it. Worked from the Rules, by hand, on the same course (par 4s, scratch Scramble sides, so a
+ * 3 is 3 points, a 4 is 2, a blank 0; strokes: the total of the holes, Rule 3.3a):
+ *
+ *   SIDES_38_BLANK, standard Stableford, closed, event completed
+ *     Side P  3s at the 1st, 2nd, 10th and 11th, NO SCORE at the 17th, 4s elsewhere:
+ *             4 x 3 + 13 x 2 + 0 = 12 + 26 + 0 = 38.
+ *     Side Q  all 4s: 18 x 2 = 36.
+ *     A blank is 0 points and the card stands (Rule 21.1b; a side takes its form of play's scoring, Rule 23.2):
+ *     P 38 beats Q 36 by two, no countback asked. P alone, on the board and the line.
+ *
+ *   SIDES_36_BLANK_FRONT, standard Stableford, closed, event completed
+ *     Side P  NO SCORE at the 2nd, 3s at the 1st and 10th, 4s elsewhere:
+ *             front 3 + 0 + 7 x 2 = 17; back 3 + 8 x 2 = 19; total 36.
+ *     Side Q  all 4s: 36; last nine 18.
+ *     Level on 36; the countback's last nine, 19 to 18 (Committee Procedures 5A(6)). P alone.
+ *
+ *   SIDES_STROKES_SHORT, gross strokes, closed, event completed (the CONTROL: the reading kept)
+ *     Side P  3s at the 1st, 2nd and 10th, NO SCORE at the 17th, 4s elsewhere: 3 x 3 + 14 x 4 = 65 over SEVENTEEN
+ *             holes (3 under the 68 par of the seventeen).
+ *     Side Q  a 3 at the 1st, 4s elsewhere: 3 + 17 x 4 = 71 over eighteen.
+ *     A side must hole out at every hole (Rule 3.3c); seventeen holes are no score for the round, however few
+ *     strokes they hold. Q alone, 71 gross; P is not named.
+ */
+const SIDES_38_BLANK: SidesPointsFixture = {
+  key: "sides-stableford-38-blank",
+  status: "completed",
+  closed: true,
+  eventId: "",
+  stageId: "",
+  p: card(18, { 1: 3, 2: 3, 10: 3, 11: 3, 17: null }),
+};
+const SIDES_36_BLANK_FRONT: SidesPointsFixture = {
+  key: "sides-stableford-36-blank-front",
+  status: "completed",
+  closed: true,
+  eventId: "",
+  stageId: "",
+  p: card(18, { 1: 3, 2: null, 10: 3 }),
+};
+const SIDES_STROKES_SHORT: SidesPointsFixture = {
+  key: "sides-strokes-short",
+  status: "completed",
+  closed: true,
+  eventId: "",
+  stageId: "",
+  basis: "gross",
+  p: card(18, { 1: 3, 2: 3, 10: 3, 17: null }),
+  q: card(18, { 1: 3 }),
+};
+
 async function buildSidesPoints() {
-  for (const fx of [SIDES_POINTS, SIDES_POINTS_CLOSED_LIVE, SIDES_POINTS_OPEN]) await buildSidesPointsOne(fx);
+  for (const fx of [SIDES_POINTS, SIDES_POINTS_CLOSED_LIVE, SIDES_POINTS_OPEN, SIDES_38_BLANK, SIDES_36_BLANK_FRONT, SIDES_STROKES_SHORT]) {
+    await buildSidesPointsOne(fx);
+  }
 }
 
 async function buildSidesPointsOne(fx: SidesPointsFixture) {
@@ -877,15 +943,15 @@ async function buildSidesPointsOne(fx: SidesPointsFixture) {
       description: "Round 1",
       type: "Stroke Play Round",
       format: "Scramble",
-      scoringBasis: "stableford",
+      scoringBasis: fx.basis ?? "stableford",
       handicapAllowance: 100,
       holes: 18,
       closedAt: fx.closed ? new Date() : null,
     },
   });
   const sides: Array<{ side: string; members: string[]; strokes: Hole[] }> = [
-    { side: "Q", members: ["Cal", "Dot"], strokes: card(18) },
-    { side: "P", members: ["Ann", "Bea"], strokes: card(18, { 1: 3, 10: 3, 17: null }) },
+    { side: "Q", members: ["Cal", "Dot"], strokes: fx.q ?? card(18) },
+    { side: "P", members: ["Ann", "Bea"], strokes: fx.p ?? card(18, { 1: 3, 10: 3, 17: null }) },
   ];
   for (const [s, { side, members, strokes }] of sides.entries()) {
     const team = await prisma.team.create({ data: { eventId: event.id, name: `${TAG} pts side ${side}`, seed: s + 1 } });
@@ -931,7 +997,9 @@ describe("a closed team Stableford round with a back-nine blank: the team board 
     expect({ board: boardFirst1, line: lineFirst }).toEqual({ board: lineFirst, line: lineFirst });
   });
 
-  it("and the round line names the paper's answer: Q alone, 18 to 17 on the last nine", async () => {
+  // P's blank stands (B65 for sides), so P enters the line level on 36 and Q is named on the board's countback,
+  // not because P was dropped: with `teams.ts` back on the open reading the board shares and this goes red.
+  it("and the round line names the paper's answer: P enters on 36 and Q alone wins, 18 to 17 on the last nine", async () => {
     const state = (await loadEventState(SIDES_POINTS.eventId))!;
     const outcome = (await roundOutcomesFor(state))[0].outcome;
     expect(outcome.kind).toBe("team");
@@ -953,6 +1021,45 @@ describe("a closed team Stableford round with a back-nine blank: the team board 
     expect(await boardFirst(SIDES_POINTS_OPEN)).toEqual([`${TAG} pts side P`, `${TAG} pts side Q`]);
     const state = (await loadEventState(SIDES_POINTS_OPEN.eventId))!;
     expect((await roundOutcomesFor(state))[0].outcome.kind).toBe("pending");
+  });
+});
+
+describe("B65 for sides: a side's blank on standard Stableford stands, on strokes it does not", () => {
+  const pts = (h: Hole[]) => h.map((s) => (s == null ? 0 : Math.max(0, 6 - s)));
+  const sideBoardFirst = async (fx: SidesPointsFixture) =>
+    (await teamStandings(fx.eventId, fx.stageId, "Scramble", PARS, SI, fx.basis ?? "stableford"))
+      .filter((r) => r.place === 1)
+      .map((r) => r.name)
+      .sort();
+  const sideLine = async (fx: SidesPointsFixture) => {
+    const state = (await loadEventState(fx.eventId))!;
+    const outcome = (await roundOutcomesFor(state))[0].outcome;
+    if (outcome.kind !== "team") throw new Error(`${fx.key}: the round line is ${outcome.kind}, not a side's win`);
+    return { names: outcome.winners.map((w) => w.name).sort(), scores: outcome.winners.map((w) => w.score) };
+  };
+
+  it("the paper: P 38 with the 17th blank, Q 36; P 36 with the 2nd blank (last nine 19), Q 36 (18); P 65 over 17 holes, Q 71", () => {
+    expect([sum(pts(SIDES_38_BLANK.p!)), sum(pts(card(18)))]).toEqual([38, 36]);
+    expect([sum(pts(SIDES_36_BLANK_FRONT.p!)), last(pts(SIDES_36_BLANK_FRONT.p!), 9), last(pts(card(18)), 9)]).toEqual([36, 19, 18]);
+    expect([sum(SIDES_STROKES_SHORT.p!), SIDES_STROKES_SHORT.p!.filter((s) => s != null).length, sum(SIDES_STROKES_SHORT.q!)]).toEqual([65, 17, 71]);
+  });
+
+  it("38 with a pick-up beats 36: the team board places P 1st alone", async () => {
+    expect(await sideBoardFirst(SIDES_38_BLANK)).toEqual([`${TAG} pts side P`]);
+  });
+  it("and the round line names P alone on 38 pts, never Q on 36", async () => {
+    expect(await sideLine(SIDES_38_BLANK)).toEqual({ names: [`${TAG} pts side P`], scores: ["38 pts"] });
+  });
+
+  it("36 with a front-nine pick-up, 19 to 18 on the last nine: the board places P 1st alone", async () => {
+    expect(await sideBoardFirst(SIDES_36_BLANK_FRONT)).toEqual([`${TAG} pts side P`]);
+  });
+  it("and the round line names P alone on the countback", async () => {
+    expect(await sideLine(SIDES_36_BLANK_FRONT)).toEqual({ names: [`${TAG} pts side P`], scores: ["36 pts"] });
+  });
+
+  it("CONTROL, gross strokes: a side with an unfinished hole has no score, so the round line names Q alone on 71", async () => {
+    expect(await sideLine(SIDES_STROKES_SHORT)).toEqual({ names: [`${TAG} pts side Q`], scores: ["71 gross"] });
   });
 });
 

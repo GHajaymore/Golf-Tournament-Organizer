@@ -9,7 +9,7 @@ import { tournamentResult, type OutingLine, type RoundOutcome } from "../domain/
 import { roundLabel } from "../domain/round-label";
 import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
 import { skinsBoard, nassauBoard } from "./points-standings";
-import { roundUnit, holesToWinRound } from "../domain/round-unit";
+import { roundUnit, holesToWinRound, holesForASideToWinRound } from "../domain/round-unit";
 import { isHeadToHead } from "../stage-types";
 import { resolveMatch, matchIsOver } from "../domain/match";
 import { aggregateStroke } from "../domain/stroke-agg";
@@ -307,7 +307,13 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
       if (sidesOut > 0 && !stage.closedAt && state.event.status !== "completed") {
         return { kind: "pending", label, note: `${sidesOut} ${sidesOut === 1 ? "side" : "sides"} still on the course` };
       }
-      const played = begun.filter((t) => t.played >= sideHoles);
+      // Who may win, asked of the side's card (B65 for sides, 9 Dec 2026): on
+      // standard Stableford a hole nobody on the side holed out is 0 points and
+      // the card stands (Rule 21.1b), as the team board places it; on strokes a
+      // side that did not complete a hole has no score for the round (Rule 3.3c).
+      // It asked `sideHoles` of every round, so a side on 38 with a pick-up was
+      // left off and the side on 36 named under a board that placed the 38 1st.
+      const played = begun.filter((t) => t.played >= holesForASideToWinRound(stage));
       if (played.length === 0) return { kind: "pending", label };
       const value = (t: (typeof played)[number]) =>
         unit.higherWins ? t.points : unit.label === "gross" ? t.gross : t.net;
