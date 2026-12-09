@@ -230,12 +230,15 @@ describe("matchCardsFor: every match's card by id", () => {
   const rounds = [
     { id: "zz-r1", courseId: HOME.id, holes: 18, nine: "full" },
     { id: "zz-r2", courseId: null, holes: 9, nine: "back" },
+    { id: "zz-r3", courseId: HOME.id, holes: 9, nine: "full" },
   ];
   const matches = [
     { id: "zz-moved", stageId: "zz-r1", courseId: AWAY.id, nine: null },
     { id: "zz-stayed", stageId: "zz-r1", courseId: null, nine: null },
     { id: "zz-back", stageId: "zz-r2", courseId: AWAY.id, nine: null },
     { id: "zz-unknown-venue", stageId: "zz-r1", courseId: "zz-not-a-venue", nine: null },
+    { id: "zz-own-back", stageId: "zz-r3", courseId: AWAY.id, nine: "back" },
+    { id: "zz-own-back-home", stageId: "zz-r3", courseId: null, nine: "back" },
   ];
   const cardOf = matchCardsFor(EVENT, rounds, matches, venueOf);
   const countbackOf = countbackCardsFor(EVENT, rounds, matches, venueOf);
@@ -247,6 +250,13 @@ describe("matchCardsFor: every match's card by id", () => {
     expect(cardOf({ id: "zz-unknown-venue" })).toMatchObject({ source: "round", strokeIndex: HOME_SI });
     // A nine-hole round on the back: the away back nine, re-ranked as above.
     expect(cardOf({ id: "zz-back" }).strokeIndex).toEqual([1, 6, 3, 8, 5, 2, 7, 4, 9]);
+  });
+
+  it("a match's own nine decides the holes: the away back nine, and the round's own course back nine, each re-ranked by hand", () => {
+    // Away back nine, re-ranked 1 to 9 by hand: 1, 6, 3, 8, 5, 2, 7, 4, 9.
+    expect(cardOf({ id: "zz-own-back" })).toMatchObject({ source: "match", strokeIndex: [1, 6, 3, 8, 5, 2, 7, 4, 9] });
+    // Home back nine 8, 16, 4, 12, 2, 18, 10, 14, 6 re-ranks to 4, 8, 2, 6, 1, 9, 5, 7, 3.
+    expect(cardOf({ id: "zz-own-back-home" })).toMatchObject({ source: "round", strokeIndex: [4, 8, 2, 6, 1, 9, 5, 7, 3] });
   });
 
   it("is the countback's card for every match the reader holds: one answer, two readers", () => {
