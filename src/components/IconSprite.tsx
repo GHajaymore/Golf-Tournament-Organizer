@@ -53,10 +53,15 @@ export function IconSprite() {
     const el = ref.current;
     if (!el || el.childElementCount > 0) return;
     // Nothing in the page: an error screen. Bring the symbols in as a chunk of their own.
-    void import("./icon-symbols").then(({ SYMBOLS }) => {
-      if (el.childElementCount === 0) el.innerHTML = SYMBOLS;
-      kept = SYMBOLS;
-    });
+    // A failed fetch (offline) leaves the icons blank, as before; say so in the console, not to the person.
+    void import("./icon-symbols")
+      .then(({ SYMBOLS }) => {
+        if (el.childElementCount === 0) el.innerHTML = SYMBOLS;
+        kept = SYMBOLS;
+      })
+      .catch((error: unknown) => {
+        console.warn("The icon symbols did not load; icons stay blank until the page is reloaded.", error);
+      });
   }, []);
   return (
     <svg
