@@ -1889,6 +1889,49 @@ describe("interclub league table, at every club count and week count", () => {
     expect(orderClubs([], [...CHAIN], NO_MEETINGS)).toEqual([]);
     expect(placesByValue([] as ClubRecord[], (r) => r.points, () => true)).toEqual([]);
   });
+
+  /**
+   * FD5: an unplaced row is invisible to the places around it.
+   *
+   * The invariant (Golf Pro's ruling, 8 Dec 2026: a place is one more than the
+   * number of placed rows that did better): the place shown for a placed row
+   * depends only on the placed rows above it and its level group, never on
+   * unplaced rows. So the places a table gives with rows that hold none put
+   * between its rows are exactly the places it gives without them, and every
+   * unplaced row is null. Swept with one such row at every gap and two at
+   * every pair of gaps, over the real league table at every field size.
+   */
+  for (const n of FIELD_SIZES) {
+    it(`${n} club(s): places do not move when unplaced rows are put between them`, () => {
+      const table = orderClubs(clubsFor(n, 3), [...CHAIN], NO_MEETINGS);
+      type Cell = { club: ClubRecord | null };
+      const valueOf = (c: Cell) => c.club?.points ?? 0;
+      const placed = (c: Cell) => c.club !== null;
+      const bare = placesByValue(table.map((club) => ({ club })), valueOf, placed);
+      // The table has real ties at most sizes (points on i % 3), so the sweep
+      // crosses level groups, not only rows that differ.
+      if (n >= 6) expect(new Set(bare).size, "the fixture holds a tie").toBeLessThan(n);
+
+      const gapSets: number[][] = [];
+      for (let a = 0; a <= n; a += 1) {
+        gapSets.push([a]);
+        for (let b = a; b <= n; b += 1) gapSets.push([a, b]);
+      }
+      for (const gaps of gapSets) {
+        const cells: Cell[] = [];
+        table.forEach((club, i) => {
+          for (const g of gaps) if (g === i) cells.push({ club: null });
+          cells.push({ club });
+        });
+        for (const g of gaps) if (g === n) cells.push({ club: null });
+        const got = placesByValue(cells, valueOf, placed);
+        expect(got.filter((p) => p !== null), `unplaced rows at ${gaps.join(",")}`).toEqual(bare);
+        cells.forEach((c, i) => {
+          if (c.club === null) expect(got[i], `the unplaced row at ${i} holds a place`).toBeNull();
+        });
+      }
+    });
+  }
 });
 
 /**

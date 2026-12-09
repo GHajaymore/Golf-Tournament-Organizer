@@ -75,29 +75,32 @@ export function placesByValue<T>(
    * Whether this row holds a position. A side with no card and a player with
    * no skins are on the sheet without one, and must not take a place off
    * somebody who earned it — nor share one with each other.
+   *
+   * An unplaced row is INVISIBLE to the rows around it (FD5, the Golf Pro's
+   * ruling of 8 Dec 2026): a place is one more than the number of placed rows
+   * that did better, so where an unplaced row is printed can never change
+   * anybody's place. 68, (no card), 68 is T1, none, T1 — before FD5 the gap
+   * ended the run and the second 68 read 2nd, a result nobody played.
    */
   placed: (row: T) => boolean,
 ): (number | null)[] {
   let place = 0;
   let seen = 0;
+  // The figure of the last PLACED row. Null only before the first one, and a
+  // number is never equal to null, so the first placed row always takes a place.
   let previous: number | null = null;
-  let previousPlaced = false;
 
   return rows.map((row) => {
-    if (!placed(row)) {
-      // Not counted, so it cannot push the next placed row down — and it ends
-      // any run, so two unplaced rows never share a place with each other.
-      previous = null;
-      previousPlaced = false;
-      return null;
-    }
+    // Not counted, so it cannot push the next placed row down; not
+    // remembered, so it cannot end a run either. It holds no place, so two
+    // unplaced rows never share one.
+    if (!placed(row)) return null;
     seen += 1;
     const value = valueOf(row);
-    // Equal to the row before keeps that row's place; anything else takes the
-    // place its position in the list implies.
-    if (!previousPlaced || previous === null || value !== previous) place = seen;
+    // Level with the placed row before keeps that row's place; anything else
+    // takes the place its count of placed rows implies.
+    if (value !== previous) place = seen;
     previous = value;
-    previousPlaced = true;
     return place;
   });
 }
