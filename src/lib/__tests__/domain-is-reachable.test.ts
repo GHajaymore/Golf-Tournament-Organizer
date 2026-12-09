@@ -227,6 +227,8 @@ const KNOWN_DEAD: string[] = [
   "lib/services/identity-repair.ts:applyRepair",
   "lib/services/identity-repair.ts:loadRepair",
   "lib/services/league-nomination.ts:clubsIn",
+  // S4 slice 1 (9 Dec 2026): written before its door; slice 2 wires it (actions/tournament.ts) and removes this line.
+  "lib/services/publish-to-players.ts:publishToPlayersNow",
   "lib/services/tournament.ts:expectedRrTotal",
   // The state machine's retired readers. PR 9a (14 Nov) DELETED five of them —
   // `lifecycleMismatch`, `nextLifecycleAction`, `datesPassedUnlaunched`,
