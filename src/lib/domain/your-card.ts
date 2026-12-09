@@ -1,3 +1,5 @@
+import { sideCardIsIn } from "./round-unit";
+
 /**
  * WHAT TO TELL A PLAYER WHOSE ROUND IS SCORED FOR THEM.
  *
@@ -21,13 +23,37 @@
  * rather than the current behaviour.
  */
 export interface SideProgress {
-  /** Holes the side has written down. */
+  /** Holes the side has written down (begun: any ball holed). The "thru". */
   played: number;
+  /**
+   * Holes the side has COMPLETED, with every ball its score counts (`TeamCard.complete`). A best-two stroke side
+   * through 18 with one ball at the 18th has played 18 and completed 17: its card is not in.
+   */
+  complete?: number;
+}
+
+/**
+ * The round a side's card belongs to, as `sidesStillOut` (domain/round-unit.ts) asks it: the format and the basis
+ * say whether a hole needs every counting ball (strokes) or stands on the holes begun (standard Stableford).
+ * REQUIRED (null where the round has no side, or is not in hand), so a caller cannot leave the rule out.
+ */
+export type SideRoundScoring = { format: string; scoringBasis: string | null | undefined } | null;
+
+/**
+ * IS THE SIDE'S CARD IN? Asked of the round line's own rule (9 Dec 2026, #1695): the side is no longer still on the
+ * course (`sidesStillOut`). It counted `played >= holes`, so the home said "Your side's card is in" to a best-two
+ * side a ball short at the 18th, the side the round line now says is still on the course. Without the round's
+ * scoring in hand, or its length (`holes` 0), nothing is claimed.
+ */
+function sideCardIn(side: SideProgress, holes: number, scoredAs: SideRoundScoring): boolean {
+  if (holes <= 0 || !scoredAs) return false;
+  return sideCardIsIn({ ...scoredAs, holes }, side);
 }
 
 export function yourCardNote(input: {
   side: SideProgress | null;
   holes: number;
+  scoredAs: SideRoundScoring;
   round?: boolean;
   knockout?: boolean;
 }): string {
@@ -69,7 +95,7 @@ export function yourCardNote(input: {
    * arrival that has already half happened.
    */
   if (!side || side.played <= 0) return `${whose} It appears on the board as soon as it’s in.`;
-  if (holes > 0 && side.played >= holes) return `${whose} Your side’s card is in.`;
+  if (sideCardIn(side, holes, input.scoredAs)) return `${whose} Your side’s card is in.`;
   return `${whose} Your side is thru ${side.played}.`;
 }
 
@@ -87,6 +113,6 @@ export function yourCardShort(input: Parameters<typeof yourCardNote>[0]): string
   if (input.knockout) return "Your tie is recorded on the draw.";
   if (!side) return "Your organizer records your match.";
   if (side.played <= 0) return "This card belongs to your side.";
-  if (holes > 0 && side.played >= holes) return "Your side’s card is in.";
+  if (sideCardIn(side, holes, input.scoredAs)) return "Your side’s card is in.";
   return `Your side is thru ${side.played}.`;
 }

@@ -24,6 +24,7 @@ import { isStablefordRound } from "@/lib/domain/week-basis";
 import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { hasStandingToShow } from "@/lib/domain/player-standing";
 import { yourCardNote, yourCardShort } from "@/lib/domain/your-card";
+import { sideCardIsIn } from "@/lib/domain/round-unit";
 import { myTieLine } from "@/lib/domain/my-tie";
 import { recordBetween } from "@/lib/services/head-to-head";
 import { yourHistory } from "@/lib/domain/head-to-head";
@@ -763,7 +764,7 @@ export default async function PlayTodayPage() {
               )}
               {mySide.played > 0 ? (
                 <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.6 }}>
-                  {mySide.played >= holes ? "Round complete" : `Thru ${mySide.played}`} ·{" "}
+                  {roundStage && sideCardIsIn(roundStage, mySide) ? "Round complete" : `Thru ${mySide.played}`} ·{" "}
                   {sideFiguresWords(mySide, isStablefordRound(roundStage?.scoringBasis, roundStage?.format))}
                   {myPlace
                     ? ` · ${placeLabel(myPlace)} of ${sidesThisRound.length} sides`
@@ -780,7 +781,7 @@ export default async function PlayTodayPage() {
                 // is the one place Today talks about it (2026-10-06).
                 <>
                   <MoreInfo short="Your side’s card hasn’t been started yet.">
-                    {yourCardNote({ side: mySide, holes, round: true, knockout: round?.knockout })}
+                    {yourCardNote({ side: mySide, holes, scoredAs: roundStage, round: true, knockout: round?.knockout })}
                   </MoreInfo>
                   {/* And the way to start it, where players keep their own
                       scores (2026-10-10) — a four-ball member read this line
@@ -1000,10 +1001,10 @@ export default async function PlayTodayPage() {
               <span className="card-title" style={{ fontSize: 14 }}>Your card</span>
               {round && (
                 <MoreInfo
-                  short={yourCardShort({ side: mySide, holes, round: true, knockout: round.knockout })}
+                  short={yourCardShort({ side: mySide, holes, scoredAs: roundStage, round: true, knockout: round.knockout })}
                   style={{ marginTop: 4 }}
                 >
-                  {yourCardNote({ side: mySide, holes, round: true, knockout: round.knockout })}
+                  {yourCardNote({ side: mySide, holes, scoredAs: roundStage, round: true, knockout: round.knockout })}
                 </MoreInfo>
               )}
             </section>

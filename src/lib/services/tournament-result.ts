@@ -9,7 +9,7 @@ import { tournamentResult, type OutingLine, type RoundOutcome } from "../domain/
 import { roundLabel } from "../domain/round-label";
 import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
 import { skinsBoard, nassauBoard } from "./points-standings";
-import { roundUnit, holesToWinRound, holesForASideToWinRound } from "../domain/round-unit";
+import { roundUnit, holesToWinRound, holesForASideToWinRound, sidesStillOut } from "../domain/round-unit";
 import { isHeadToHead } from "../stage-types";
 import { resolveMatch, matchIsOver } from "../domain/match";
 import { aggregateStroke } from "../domain/stroke-agg";
@@ -299,11 +299,12 @@ export async function roundOutcomesFor(state: EventState): Promise<Array<{ stage
      */
     if (needsTeams(stage.format)) {
       const unit = roundUnit(stage);
-      const sideHoles = holesPlayed(stage.holes);
       const begun = (teamRows.get(stage.id) ?? []).filter((t) => t.played > 0);
       // The stroke path's rule, for sides: a side part-way round can still
-      // change the result, so nobody has won it yet (2026-10-08).
-      const sidesOut = begun.filter((t) => t.played < sideHoles).length;
+      // change the result, so nobody has won it yet (2026-10-08). On strokes a
+      // side is out until every hole is COMPLETE, a best-two side a ball short
+      // at the 18th included (9 Dec 2026, #1688): `sidesStillOut` is the rule.
+      const sidesOut = sidesStillOut(stage, begun);
       if (sidesOut > 0 && !stage.closedAt && state.event.status !== "completed") {
         return { kind: "pending", label, note: `${sidesOut} ${sidesOut === 1 ? "side" : "sides"} still on the course` };
       }

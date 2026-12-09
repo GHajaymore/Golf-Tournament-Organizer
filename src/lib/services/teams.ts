@@ -25,7 +25,7 @@ import {
   SCRAMBLE_WEIGHTS_4,
   type TeamHole,
 } from "../domain/team";
-import { ballsForASideToCompleteHole, holesForASideToWinRound } from "../domain/round-unit";
+import { ballsForASideToCompleteHole, effectiveCountBest, holesForASideToWinRound } from "../domain/round-unit";
 
 export interface TeamMemberView {
   playerId: string;
@@ -353,10 +353,7 @@ export { effectiveAllowance, recommendedAllowance };
  * format, and letting it through would just be a confusing way of writing
  * "everyone counts".
  */
-export function effectiveCountBest(format: string, override: number): number {
-  if (!Number.isFinite(override) || override <= 0) return 1;
-  return Math.min(Math.round(override), sideSizeRange(format).max);
-}
+export { effectiveCountBest };
 
 export interface TeamProblem {
   teamId: string;

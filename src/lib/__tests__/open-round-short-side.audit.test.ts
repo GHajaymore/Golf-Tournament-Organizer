@@ -11,10 +11,12 @@ vi.mock("next/cache", () => ({
 import { loadEventState } from "@/lib/services/tournament";
 import { roundOutcomesFor } from "@/lib/services/tournament-result";
 import { teamStandings } from "@/lib/services/teams";
+import { liveBoard } from "@/lib/services/live-board";
+import { roundReadyToClose, roundReadyWord } from "@/lib/domain/round-ready";
 
 /**
- * PROBE (tests only): AN OPEN ROUND, EVERY SIDE THRU 18, ONE SIDE A BALL SHORT AT ONE HOLE. WHO DOES THE ROUND LINE NAME?
- * (reviewer's follow-up on #1686, 9 Dec 2026)
+ * AN OPEN ROUND, EVERY SIDE THRU 18, ONE SIDE A BALL SHORT AT ONE HOLE. WHO DOES THE ROUND LINE NAME?
+ * (reviewer's follow-up on #1686, probed on #1688 and fixed after it, 9 Dec 2026)
  *
  * The round: "Best Ball", sides of three, the round counts the best TWO balls (`Stage.countBest` 2), strokes, gross,
  * scratch (handicap 0), eighteen par 4s (a side's par is 8 a hole, 144). The event is LIVE and the round is NOT closed.
@@ -40,10 +42,11 @@ import { teamStandings } from "@/lib/services/teams";
  *   the round line (open round): "1 side still on the course" (pending), as the sibling cells' BEST_TWO_LIVE says,
  *     OR at least not "Q, 144 gross, unofficial".
  *
- * What the line says TODAY (measured in this file): `sidesOut` counts begun sides with `played < 18`; X's `played` is 18
- * (begun), so nobody is out; the winner filter then counts COMPLETE holes (`t.complete ?? t.played >= 18`), X has 17 and
- * is dropped, and the line names Q on 144 gross, marked unofficial. While the board places X 1st. The test marked
- * `it.fails` pins the wrong answer; it must go green when `sidesOut` asks `complete` on a stroke round.
+ * What the line said before the fix (measured on #1688): `sidesOut` counted begun sides with `played < 18`; X's
+ * `played` is 18 (begun), so nobody was out; the winner filter then counts COMPLETE holes (`t.complete ?? t.played >= 18`),
+ * X has 17 and was dropped, and the line named Q on 144 gross, marked unofficial, while the board placed X 1st.
+ * The rule ruled in the queue: on an UNCLOSED stroke round a begun side is out while `complete < holes`
+ * (`sidesStillOut`, domain/round-unit.ts); Stableford stays on `played`.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/open-round-short-side.audit.test.ts
  */
@@ -121,7 +124,7 @@ async function build(fx: Fixture) {
     },
   });
   for (const [s, { side, players }] of fx.sides.entries()) {
-    const team = await prisma.team.create({ data: { eventId: event.id, name: `${TAG} side ${side}`, seed: s + 1 } });
+    const team = await prisma.team.create({ data: { eventId: event.id, stageId: stage.id, name: `${TAG} side ${side}`, seed: s + 1 } });
     for (const [i, { who, strokes }] of players.entries()) {
       const p = await prisma.player.create({
         data: {
@@ -146,6 +149,17 @@ async function build(fx: Fixture) {
 const board = (fx: Fixture) => teamStandings(fx.eventId, fx.stageId, "Best Ball", PARS, SI, "gross", 100, null, 2);
 const lineOf = async (fx: Fixture) => (await roundOutcomesFor((await loadEventState(fx.eventId))!))[0].outcome;
 const side = (s: string) => `${TAG} side ${s}`;
+/** What the board and the dashboard are handed: the round's progress in sides, FINAL, and "ready to close". */
+const doneness = async (fx: Fixture) => {
+  const bp = (await loadEventState(fx.eventId))!.boardProgress;
+  return {
+    unit: bp.unit,
+    certified: bp.certified,
+    total: bp.total,
+    readyToClose: roundReadyToClose({ ...bp, needsApproval: false, closed: false }),
+    final: (await liveBoard(fx.eventId))!.allIn,
+  };
+};
 /** The paper: the two best balls added at a hole, or null where fewer than two are in. */
 const best2 = (players: Side["players"], hole: number) => {
   const balls = players.map((p) => p.strokes[hole]).filter((s): s is number => s != null).sort((a, b) => a - b);
@@ -186,17 +200,21 @@ describe("an open best-two stroke round, every side thru 18, side X a ball short
     ]);
   });
 
-  it("TODAY the line names Q on 144 gross, marked unofficial, though X can still win (measured)", async () => {
-    const outcome = await lineOf(SHORT);
-    if (outcome.kind !== "team") throw new Error(`the round line is ${outcome.kind}`);
-    expect(outcome.winners).toEqual([{ name: side("Q"), score: "144 gross" }]);
-    expect(outcome.unofficial).toBe(true);
+  // THE FINDING, FIXED. X is the board's 1st and its second ball at the 18th may still be entered (a 4 wins it by one,
+  // a 5 ties): the line waits, as it does for a side that has not reached the 18th. It named Q on 144 gross before.
+  it("the line does not name Q while X is a ball short: it waits ('1 side still on the course')", async () => {
+    expect(await lineOf(SHORT)).toMatchObject({ kind: "pending", note: "1 side still on the course" });
   });
 
-  // THE FINDING. X is the board's 1st and its second ball at the 18th may still be entered (a 4 wins it by one, a 5
-  // ties): the line must wait, as it does for a side that has not reached the 18th.
-  it.fails("the line does not name Q while X is a ball short: it waits ('1 side still on the course')", async () => {
-    expect(await lineOf(SHORT)).toMatchObject({ kind: "pending", note: "1 side still on the course" });
+  // THE PE REVIEW ON #1695 (MUST-2): `roundProgress` counted a side returned on any ball, so on this very fixture the
+  // public board said FINAL and the dashboard "Every side's card is in" while the line said X was still out.
+  it("the board is not FINAL and the dashboard does not say every side's card is in while X is a ball short", async () => {
+    expect(await doneness(SHORT)).toEqual({ unit: "sides", certified: 1, total: 2, readyToClose: false, final: false });
+    expect(roundReadyWord("sides")).toBe("Every side's card is in");
+  });
+
+  it("CONTROL: with Bea's 4 entered both sides are in, the board is FINAL-ready and the round ready to close", async () => {
+    expect(await doneness(ENTERED)).toEqual({ unit: "sides", certified: 2, total: 2, readyToClose: true, final: true });
   });
 
   it("CONTROL: with Bea's 4 at the 18th entered, X is 143, the board's 1st, and the line names X (unofficial)", async () => {
