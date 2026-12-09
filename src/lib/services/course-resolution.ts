@@ -406,6 +406,39 @@ export function cardForMatch<
 }
 
 /**
+ * WHICH CARD THIS MATCH IS PLAYED ON: its own venue, then its round's, then
+ * the tournament's, narrowed to the nine it is played over (row 6, 9 Dec 2026).
+ *
+ * One answer to two questions that must never differ: which holes a match's
+ * strokes fall on, and which holes decide it when it is halved. A match moved
+ * to another course is played on THAT course's card (Rules of Handicapping,
+ * Appendix E: the stroke index is allocated per course, so the same numbers at
+ * another club are another club's holes), and a foursomes receiving eleven
+ * there receives them on the away card's S.I. 1 to 11, not the home card's.
+ *
+ * Until this existed the countback asked it (`matchCountbackIndex`) and the
+ * tap card asked it (`courseForMatch` + `cardForMatch`), while the stored
+ * result of a side match, Score entry's side cards, the cup's card line and
+ * the print kit dealt every match on its ROUND's card. Those four readers move
+ * onto this in their own PR; the countback reads it from today.
+ *
+ * All four arguments are REQUIRED. `match: null` is said out loud — a reader
+ * with no match row — and is exactly the round's card (`roundCard`), because a
+ * match with no nine of its own plays the round's. When nothing names a card
+ * the tournament's preset by name answers, as it does for a round.
+ */
+export function matchPlayCard(
+  venue: { match: StoredCourse | null; round: StoredCourse | null },
+  match: { nine?: string | null } | null,
+  round: { holes?: number | null; nine?: string | null } | null | undefined,
+  event: EventCourseFields,
+): ResolvedCourse {
+  const course: ResolvedCourse =
+    courseForMatch(venue.match, venue.round, event) ?? { ...resolveCourse(event), source: "event" };
+  return cardForMatch(course, match, round);
+}
+
+/**
  * WHICH CARD'S HOLES DECIDE THIS MATCH — the stroke index a halved match's
  * "toughest N holes" countback is ranked on (J26, 2026-11-06).
  *
@@ -428,6 +461,9 @@ export function cardForMatch<
  * Every reader goes through `countbackCardsFor` below, which calls this;
  * `the-countback-card-is-the-match-venue.test.ts` refuses a fifth that goes
  * back to the tournament's card.
+ *
+ * It is `matchPlayCard`'s stroke index and nothing else (row 6a), so the card
+ * that decides a halved match and the card its strokes fall on are one answer.
  */
 export function matchCountbackIndex(
   venue: { match: StoredCourse | null; round: StoredCourse | null },
@@ -435,8 +471,7 @@ export function matchCountbackIndex(
   round: { holes?: number | null; nine?: string | null } | null | undefined,
   event: EventCourseFields,
 ): number[] {
-  const course = courseForMatch(venue.match, venue.round, event) ?? resolveCourse(event);
-  return cardForMatch(course, match, round).strokeIndex;
+  return matchPlayCard(venue, match, round, event).strokeIndex;
 }
 
 /**
@@ -473,6 +508,51 @@ export function countbackCardsFor(
       event,
     );
     cards.set(m.id, card);
+    return card;
+  };
+}
+
+/**
+ * Every match's PLAYING card, by match id, for a reader holding a round's or a
+ * tournament's matches — `matchPlayCard` for each, looked up the way
+ * `countbackCardsFor` looks up the countback's (the two are pinned to each
+ * other in `match-play-card.test.ts`).
+ *
+ * One difference, on purpose. A match not in `matches` has no venue of its own
+ * to ask, and is played on its ROUND's card when the caller says which round
+ * (`stageId`): a stroke still has to fall somewhere, and the round's card is
+ * where every such match is dealt today. The countback instead returns `[]`
+ * for it and skips its toughest-holes steps, which is why that guard stays in
+ * `countbackCardsFor`. With no round either, the tournament's card answers, as
+ * `roundCard` does for a round nobody named.
+ */
+export function matchCardsFor(
+  event: EventCourseFields,
+  rounds: ReadonlyArray<{ id: string; courseId?: string | null; holes?: number | null; nine?: string | null }>,
+  matches: ReadonlyArray<{ id: string; stageId: string; courseId?: string | null; nine?: string | null }>,
+  venueOf: (courseId: string) => StoredCourse | null,
+): (m: { id: string; stageId?: string | null }) => ResolvedCourse {
+  const roundById = new Map(rounds.map((r) => [r.id, r]));
+  const matchById = new Map(matches.map((m) => [m.id, m]));
+  const cards = new Map<string, ResolvedCourse>();
+  return (m) => {
+    const row = matchById.get(m.id) ?? null;
+    const stageId = row?.stageId ?? m.stageId ?? null;
+    // Cached only for a known match: an unknown id is answered from the round
+    // the caller names this time, which a cache keyed by id would not see.
+    const cached = row ? cards.get(m.id) : undefined;
+    if (cached) return cached;
+    const round = stageId ? (roundById.get(stageId) ?? null) : null;
+    const card = matchPlayCard(
+      {
+        match: row?.courseId ? venueOf(row.courseId) : null,
+        round: round?.courseId ? venueOf(round.courseId) : null,
+      },
+      row,
+      round,
+      event,
+    );
+    if (row) cards.set(m.id, card);
     return card;
   };
 }
