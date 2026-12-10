@@ -1,6 +1,6 @@
 "use client";
 import { useId, useMemo, useState } from "react";
-import { searchGuide, type GuideEntry } from "@/lib/guide-search";
+import { searchGuide, snippetFor, type GuideEntry } from "@/lib/guide-search";
 import { Icon } from "./Icon";
 
 /**
@@ -51,7 +51,7 @@ export function GuideSearch({ index }: { index: GuideEntry[] }) {
                   {r.heading && <span className="text-muted"> · {r.section}</span>}
                   {r.text !== r.heading && (
                     <span className="text-muted" style={{ display: "block", fontSize: 13 }}>
-                      {r.text.length > 140 ? `${r.text.slice(0, 140)}…` : r.text}
+                      {snippetFor(r, q)}
                     </span>
                   )}
                 </a>
