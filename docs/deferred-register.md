@@ -1384,6 +1384,55 @@ The two can differ by a stroke for the higher handicaps in a match. Ajay's call
 whether a club should be able to choose; nothing is wrong for a club outside
 those four.
 
+**CLOSED 2026-12-06 (S7):** Best Ball is now priced per SIDE, from the side's
+size as drawn and the round's count (`bestBallAllowance` in `round-allowance.ts`;
+the Golf Pro's ruling golfpro-s7-f1504g1). Sides of four 75/85/100/100 by count,
+a pair 85 (90 in a match, 100 both balls), three of three 100 (the last two
+are no row, J20 below: 100 as a club convention since the 9 Dec ruling). The shapes the
+table does not give — a side of three counting one or two, a side bigger than a
+pair in a match — keep 85 (90) as a club convention; the proposed 80/95 and
+"stroke play + 5" were withdrawn by the Golf Product Lead, 9 Dec 2026. A round frozen before
+`RoundHandicap.frozenAllowance` existed keeps 85 (90) for every side. Left open:
+a FOUR-BALL pair counting both balls still plays at 85 where Appendix C's
+aggregate figure is 100. The entry below is kept as it was written.
+
+**J20, 8 Dec 2026: the shapes Appendix C does not give, corrected.** Read
+against the R&A's current table (the image) and the 2020 text, the table has no
+stroke-play row for a PAIR counting both balls and none for any side of three:
+its every-ball row is "All 4 of 4", a side of four. S7 had priced a pair counting
+both, and three of three, at 100 as "the Rules' figure"; that was an inference.
+Both now keep 85 and are said as a club convention (`bestBallAllowance`;
+`BEST_BALL_PAIR_BOTH_COUNT_CONVENTION`, `BEST_BALL_SIDE_OF_THREE_CONVENTION`),
+and the rules sheet before sides are drawn says "the Rules' four-ball figure",
+not "the Rules' for a pair". The FOUR-BALL line just above is corrected the
+same way: there is no aggregate row for a pair at stroke play, so 85 there is
+not a mismatch with the text, only not the Rules' (the Rounds panel still calls
+it "the recommended allowance for this format"; held page files). No played
+card moves: a round frozen since S7 holds its side's figure in
+`frozenAllowance`, a round frozen before keeps 85 (90), and the dev database
+holds no Best Ball round (read 8 Dec).
+
+**Golf Product Lead, 9 Dec 2026: the FIGURE for every-ball shapes is 100.** J20's
+label stands (no row, so "club convention", never "the Rules'"), but its 85/90
+for a side counting every ball does not: when every ball counts nothing is
+picked, so nothing is cut; both every-ball rows the table has carried say 100;
+and at 85 a best-3 round drawn 4 / 4 / 3 would give the three, who must count
+every ball, fewer strokes than the fours. So a pair counting both, three of
+three, and four of four in a match play 100, club convention
+(`BEST_BALL_EVERY_BALL_CONVENTION`, which replaces
+`BEST_BALL_PAIR_BOTH_COUNT_CONVENTION`). A three counting one or two stays 85
+and any other side in a match 90, convention, closed. Still OPEN, from the same
+ruling: a FOUR-BALL round set to count both balls is priced by
+`recommendedAllowance`, not `bestBallAllowance`, and still plays 85 (90 in a
+match); one small follow-up on `round-allowance.ts` after this merges.
+
+**OPEN (J20): a pair counting both balls IN A MATCH.** The 2020 text lists
+"Total score of 2, match play, 100%"; the R&A's current table does not, and the
+USGA's 2024 text refused the fetch (HTTP 403), so it is unread. Since the 9 Dec
+ruling the pair plays 100 there, said as a club convention. If the 2024 text keeps
+the row: `bestBallAllowance(2, 2, true)` becomes 100 with `rules: true` (only the
+label moves), and the matrix cell in `matrix.test.ts` (J20) moves with it.
+
 **Best Ball plays at 85% whatever the size of the side or the number of balls
 that count, and Appendix C does not.** The table gives best 1 of 4 at 75%, best
 2 of 4 at 85% and best 3 of 4 (and all four) at 100%; a pair playing their best
@@ -1667,3 +1716,18 @@ The fix:
 - Test it the way `a-status-press-moves-the-shown-tournament.audit.test.ts` does:
   a Launch carrying X's id while the cookie names Y is refused, and neither
   tournament changes.
+
+## The Best Ball "under way" notice and its press are built but not on a screen — OPEN, launch item 10 (2026-12-09)
+
+#1701 (GPL ruling 9, migration A061) keeps the starting 85% (90% in a match) for
+the remaining Best Ball rounds of an event already under way, and builds the
+notice (`bestBallChangeNoticeFor`) and the press (`moveBestBallToTheRules`,
+`keepBestBallFigure`) as `server-only` services. It adds no `"use server"` action,
+because the Rounds screen (`src/app/(app)/stages/page.tsx`) was held by #1604, #1497
+and #1487. Pricing is already safe; only the organizer's notice and the one press
+are missing. The wiring PR's action must pass the 8 checks listed in #1701's body
+(staff role, no payload, `assertEventWritable`, `rounds` lock, the mark repeated in
+the WHERE, Keep's "nothing played" re-checked in the same write, silent on a
+completed event, a spec plus its `known-actions.json` line). It must also prove the
+press audit can fail (the WHERE without the mark, a played round moved, round 1's
+frozen rows touched) and swap the guide sentence for the press words.

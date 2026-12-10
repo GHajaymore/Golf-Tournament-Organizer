@@ -24,9 +24,9 @@ import { allowanceMeans, effectiveAllowance, playsOffWords, recommendedAllowance
  * stageType)`. The round's type is a required argument, so a caller cannot ask
  * the format alone — that is the half this file reads the source for.
  *
- * WHAT IT DOES NOT COVER: Appendix C also gives best 1 of 4 at 75% and best 3
- * of 4 at 100%, which the app's Best Ball does not follow at stroke play (it
- * plays 85% whatever the side; 90% in a match, below). That is written down in
+ * BEST BALL is worked per side since S7 (`matrix-best-ball-allowance.test.ts`); before it, Appendix C's best 1 of 4 at 75% and best 3
+ * of 4 at 100% were not followed at stroke play (Best Ball
+ * played 85% whatever the side; 90% in a match, below), as the register records in
  * `docs/deferred-register.md`.
  */
 
@@ -124,10 +124,10 @@ describe("what an allowance is a share of, and the words for a side", () => {
   });
 
   it("a scramble is told Appendix C's three tables, lowest handicap first", () => {
-    expect(teamAllowanceWords({ format: "Scramble", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [] })).toBe(
+    expect(teamAllowanceWords({ format: "Scramble", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [] }, null)).toBe(
       "Lowest handicap first. Two: 35 / 15. Three: 30 / 20 / 10. Four: 25 / 20 / 15 / 10. The Rules' figure.",
     );
-    expect(teamAllowanceWords({ format: "Scramble", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [30, 20, 10] })).toBe(
+    expect(teamAllowanceWords({ format: "Scramble", type: "Stroke Play Round", handicapAllowance: 0, allowanceWeights: [30, 20, 10] }, null)).toBe(
       "30% / 20% / 10% of the players' handicaps, lowest first, set by the committee",
     );
   });
@@ -203,5 +203,108 @@ describe("the round is asked, not the format", () => {
     for (const file of ["src/app/(app)/stages/page.tsx", "src/app/(app)/teams/page.tsx"]) {
       expect(readSource(file), file).toMatch(/recommendedAllowance: recommendedAllowance\(\w+\.format, \w+\.type\)/);
     }
+  });
+});
+
+/**
+ * BEST BALL'S TABLE IS WRITTEN ONCE (PE review S1, 9 Dec 2026).
+ *
+ * The printed card, the event report and the team screen each said a single
+ * Best Ball figure of their own while the board priced each side by its size
+ * and count. Now `bestBallAllowance` is the table and `teamAllowanceShort` is
+ * how a sheet says it; nothing else holds 75 / 85 / 100 or asks the table
+ * directly. The guide and player Help say the table in words, which is their job.
+ */
+describe("Best Ball's table lives in one place", () => {
+  function sources(dir = "src", out: string[] = []): string[] {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (e.name === "__tests__" || e.name === "node_modules") continue;
+        sources(rel, out);
+      } else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) out.push(rel);
+    }
+    return out;
+  }
+  /** The three figures on one line, in the table's order: a second copy of the table. */
+  const TABLE = /\b75\b[^\n]{0,80}\b85\b[^\n]{0,80}\b100\b/;
+  const ASKS_THE_TABLE = /\bbestBallAllowance\(/;
+  const MAY: Record<string, string> = {
+    "src/lib/round-allowance.ts": "the rule itself",
+    "src/lib/guide-steps.ts": "the organizer's guide says the table in words",
+    "src/lib/player-help.ts": "the player's Help says the table in words",
+  };
+
+  it("CONTROL: the rule's own file holds the table and asks it", () => {
+    const rule = readSource("src/lib/round-allowance.ts");
+    expect(TABLE.test(rule)).toBe(true);
+    expect(ASKS_THE_TABLE.test(rule)).toBe(true);
+    expect(TABLE.test("const pct = counting === 1 ? 75 : counting === 2 ? 85 : 100;")).toBe(true);
+    expect(TABLE.test("const pct = 85;")).toBe(false);
+  });
+
+  it("no other screen, action or service holds Best Ball's table or asks it directly", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const offenders = sources().filter((f) => !(f in MAY) && (TABLE.test(readSource(f)) || ASKS_THE_TABLE.test(readSource(f))));
+    expect(offenders, "say a round's figure with teamAllowanceShort, price a player with playingHandicapInRound").toEqual([]);
+  });
+
+  it("the printed card and the event report say the round's figure by the one rule", () => {
+    expect(readSource("src/lib/services/print-kit.ts")).toMatch(/allowanceSaid: teamAllowanceShort\(/);
+    expect(readSource("src/lib/services/event-report.ts")).toMatch(/teamAllowanceShort\(/);
+    expect(readSource("src/components/TeeSheetPrint.tsx")).not.toMatch(/teamRound\.allowance\}%/);
+  });
+});
+
+/**
+ * ONE ANSWER TO "DOES THIS BEST BALL ROUND KEEP THE FIGURE IT BEGAN AT" (GPL ruling 9; PE review of #1701, M3).
+ *
+ * A round frozen before the per-side figure, or a round of an event under way when it landed (`Stage.bestBallAtChange`
+ * "kept", migration A061), plays 85% (90% in a match) for every side. `roundKeepsTheFigureItBeganAt` is the one
+ * question. A reader written later that asked `roundFrozenBeforeSideAllowance` itself, or compared the mark to "kept",
+ * would silently price the kept rounds per side: one round, two figures, which is how the first M2 survived.
+ */
+describe("whether a Best Ball round keeps the figure it began at has one answer", () => {
+  function sources(dir = "src", out: string[] = []): string[] {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (e.name === "__tests__" || e.name === "node_modules") continue;
+        sources(rel, out);
+      } else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) out.push(rel);
+    }
+    return out;
+  }
+  /** Asking the old half of the question directly. */
+  const ASKS_THE_FREEZE_ALONE = /\broundFrozenBeforeSideAllowance\(/;
+  /** Reading the mark's meaning: the constant, or the word "kept" in a file that reads the mark. */
+  const readsTheMark = (src: string) => /\bBEST_BALL_KEPT\b/.test(src) || (/\bbestBallAtChange\b/.test(src) && /["'`]kept["'`]/.test(src));
+  const MAY_ASK_THE_FREEZE: Record<string, string> = {
+    "src/lib/round-allowance.ts": "the one question itself",
+    "src/lib/domain/round-handicap.ts": "where the freeze's half is defined",
+  };
+  const MAY_READ_THE_MARK: Record<string, string> = {
+    "src/lib/round-allowance.ts": "the one question itself, and the constant",
+    "src/lib/domain/best-ball-at-change.ts": "the notice and which rounds a press moves",
+    "src/lib/services/best-ball-at-change.ts": "the presses, which write the mark",
+  };
+
+  it("CONTROL: the patterns see a second answer, and the rule's own file holds the one", () => {
+    expect(ASKS_THE_FREEZE_ALONE.test("const pinned = roundFrozenBeforeSideAllowance(rows);")).toBe(true);
+    expect(readsTheMark('const pinned = stage.bestBallAtChange === "kept";')).toBe(true);
+    expect(readsTheMark("if (s.bestBallAtChange === BEST_BALL_KEPT) return 85;")).toBe(true);
+    expect(readsTheMark('select: { bestBallAtChange: true }; return "redrawn";')).toBe(false);
+    const rule = readSource("src/lib/round-allowance.ts");
+    expect(ASKS_THE_FREEZE_ALONE.test(rule)).toBe(true);
+    expect(readsTheMark(rule)).toBe(true);
+    // A reader that only passes the mark on to the one question is not a second answer.
+    expect(readsTheMark(readSource("src/lib/services/round-handicap.ts"))).toBe(false);
+  });
+
+  it("no other screen, action or service asks it another way", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const all = sources();
+    const freezeAlone = all.filter((f) => !(f in MAY_ASK_THE_FREEZE) && ASKS_THE_FREEZE_ALONE.test(readSource(f)));
+    const markRead = all.filter((f) => !(f in MAY_READ_THE_MARK) && readsTheMark(readSource(f)));
+    expect(freezeAlone, "ask roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows)").toEqual([]);
+    expect(markRead, "ask roundKeepsTheFigureItBeganAt; never compare Stage.bestBallAtChange yourself").toEqual([]);
   });
 });

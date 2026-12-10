@@ -32,7 +32,7 @@ import { needsTeams, entryModeFor, findFormat } from "@/lib/formats";
 import { generatesPairings, isHeadToHead, isKnockoutRound, isIndividualStrokeRound, isPlayingRound } from "@/lib/stage-types";
 import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
-import { teamsForStage, effectiveAllowance, effectiveCountBest } from "@/lib/services/teams";
+import { teamsForStage, effectiveCountBest } from "@/lib/services/teams";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import { TeamEntryClient, type TeamEntryRow } from "@/components/TeamEntryClient";
 import { TeamScoreImport } from "@/components/TeamScoreImport";
@@ -647,7 +647,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
        * `playingHandicap` is already allowance-applied — `singleBallTeamCard`
        * uses it raw — so the allowance is 100 rather than applied twice.
        */
-      const teamAllowance = effectiveAllowance(activeStage.format, activeStage.handicapAllowance, activeStage.type);
+      // The side's own figure, as the board takes it (a Best Ball side by its shape, S7).
+      const teamAllowance = t.allowance;
       // Zero on a medal round, so `- low` is the identity there and nothing
       // about a four-ball medal changes.
       const low = lowInMatch(matchId);

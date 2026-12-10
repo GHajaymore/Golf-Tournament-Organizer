@@ -79,7 +79,7 @@ describe("the guide, the player's Help and the FAQ are whole", () => {
     // with their text, and stay green). `--add` prints the new counts; change these literals in the same commit, where
     // review sees them. A count that FALLS is a loss: the entry goes back, or into guide-help-retired.json.
     expect(n("guide:"), "guide entries in the ledger").toBe(485);
-    expect(n("help:"), "help entries in the ledger").toBe(285);
+    expect(n("help:"), "help entries in the ledger").toBe(289);
     expect(n("redesign:"), "redesign entries in the ledger").toBe(188);
     expect(n("faq:"), "/faq entries in the ledger").toBe(89);
     expect(ledger.length, "every ledger entry is one of the four").toBe(n("guide:") + n("help:") + n("redesign:") + n("faq:"));

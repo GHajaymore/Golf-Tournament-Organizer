@@ -446,7 +446,8 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     // The printed card, built in the Print kit's service since 2026-10-23.
     const card = codeOf.get("src/lib/services/print-kit.ts")!;
     expect(card).toMatch(/const frozenExactOf = \(id: string\): number =>\s*roundHandicapExactOf\(/);
-    expect(card).toMatch(/allocatedStrokes\(frozenExactOf\(id\), allowance, cardStrokeIndex, parStrokesOf\(id\)\)/);
+    // The allowance is the player's own ball's (a Best Ball side's figure, S7); the figure it is taken of is the exact one.
+    expect(card).toMatch(/allocatedStrokes\(frozenExactOf\(id\), partsOf\(id\)\.allowance, cardStrokeIndex, parStrokesOf\(id\)\)/);
     expect(card).not.toMatch(/\broundHandicapOf\(/);
   });
 
@@ -476,17 +477,24 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     const rows = codeOf.get("src/lib/services/round-handicap.ts")!;
     const reader = rows.slice(rows.indexOf("export async function roundHandicapRows("));
     expect(reader.slice(0, 600)).toMatch(
-      /select: \{ playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true \}/,
+      // `frozenAllowance` beside them since S7: the marker of a round frozen before Best Ball was priced per side.
+      /select: \{ playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true, frozenAllowance: true \}/,
     );
-    expect(reader.slice(0, 600)).toMatch(/frozenExact: r\.frozenExact/);
+    // ONE builder maps a stored row for both loaders (PE review M1, 9 Dec 2026): the round's and the
+    // event's. It carries both forms, and the side figure beside them.
+    const builder = rows.slice(rows.indexOf("function withSideFigures("));
+    expect(builder.slice(0, 800)).toMatch(/frozen: r\.frozen,\s*frozenExact: r\.frozenExact,\s*frozenParStrokes: r\.frozenParStrokes,\s*override: r\.override,\s*sideAllowance:/);
+    expect(reader.slice(0, 1200)).toMatch(/return withSideFigures\(rows,/);
+    const eventReader = rows.slice(rows.indexOf("export async function eventRoundHandicapRows("));
+    expect(eventReader.slice(0, 1600)).toMatch(/withSideFigures\(own, figures\)/);
+    // The board's state reads every row of the event, whole (no `select` to forget a column), through it.
     const board = codeOf.get("src/lib/services/tournament.ts")!;
-    expect(board).toMatch(
-      /\{ frozen: r\.frozen, frozenExact: r\.frozenExact, frozenParStrokes: r\.frozenParStrokes, override: r\.override \}/,
-    );
+    expect(board).toMatch(/prisma\.roundHandicap\.findMany\(\{ where: \{ eventId \} \}\)/);
+    expect(board).toMatch(/const roundHandicapBy = await eventRoundHandicapRows\(eventId, stages, roundHandicaps\);/);
     // And the freeze writes the two in one statement, both ways it can write.
     expect(rows).toMatch(/frozen: valueFor\(p\),\s*frozenExact: exactFor\(p\),/);
     expect(rows).toMatch(
-      /data: \{ frozen: valueFor\(p\), frozenExact: exactFor\(p\), frozenParStrokes: parFor\(p\), frozenPar: cardParFor\(p\), frozenAt \}/,
+      /data: \{ frozen: valueFor\(p\), frozenExact: exactFor\(p\), frozenParStrokes: parFor\(p\), frozenPar: cardParFor\(p\), frozenAllowance: allowanceFor\(p\.id\), frozenAt \}/,
     );
     // Un-freezing clears both.
     const actions = codeOf.get("src/app/actions/tournament.ts")!;

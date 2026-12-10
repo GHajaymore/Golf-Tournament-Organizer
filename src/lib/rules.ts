@@ -198,6 +198,11 @@ export interface TermsInput {
   /** The committee's own split for a team round (`Stage.allowanceWeights`), none when empty. */
   allowanceWeights?: number[];
   countBest: number;
+  /**
+   * A Best Ball round's sides as drawn, for the allowance line (S7): `bestBallSheetFacts`. Absent or null
+   * before the sides are drawn, and for any other round: the sheet then says the figure for a pair.
+   */
+  bestBall?: { sizes: readonly number[]; countBest: number; pinned: boolean } | null;
   tiebreakers: TiebreakerKey[];
   /** The cut made after this round (`cutAfterRound`), or null for none. */
   cutAfter: { rule: CutRule; ties: boolean; tieRule?: CutTieRule | null; decidedOn?: CutLineKind | null; into?: string | null } | null;
@@ -292,7 +297,7 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
    * handicap — the one figure a player works out for themselves on the tee.
    */
   const individual = individualAllowanceFor(input);
-  const teamSaid = teamAllowanceWords({ ...input, allowanceWeights: input.allowanceWeights ?? [] });
+  const teamSaid = teamAllowanceWords({ ...input, allowanceWeights: input.allowanceWeights ?? [] }, input.bestBall ?? null);
   if (individual) {
     out.push({
       label: "Handicap allowance",

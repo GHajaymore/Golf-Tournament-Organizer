@@ -94,6 +94,49 @@ stage.type)`); the round's type is a required argument, so a caller cannot ask t
 and `round-allowance.test.ts` refuses a file that reads `findFormat(x).allowance` for a round.
 Best Ball's figure for a side of four is still not the table's — see the register.
 
+**Superseded 2026-12-06 (S7): Best Ball is priced per SIDE.** Appendix C prices a shape — how many balls a side has
+and how many count — so `bestBallAllowance(sideSize, countBest, headToHead)` is the one rule, every argument
+required: sides of four 75/85/100/100 by count at stroke play, a pair's better ball 85 (90 in a match): the
+Rules' figures. **J20 (8 Dec 2026), checked against the R&A's current table and the 2020 text:** Appendix C has
+no row for a pair counting both or for any side of three, so those are club conventions, never "the Rules'".
+**Golf Product Lead, 9 Dec 2026:** a side counting EVERY ball where the table has no row (a pair counting both,
+three of three, four of four in a match) plays 100, club convention (`BEST_BALL_EVERY_BALL_CONVENTION`: nothing
+is picked, so nothing is cut, and a short side never plays fewer strokes than a full one); a side of three
+counting one or two plays 85, and any side but a better-ball pair in a match 90, both club conventions and
+closed (no figure invented between the table's rows). The size is the side AS DRAWN (a withdrawn partner does not change it).
+`roundHandicapRows` puts each player's side figure on their row (`sideAllowance`), so every reader that
+prices a ball through `playingHandicapPartsInRound` gets it; a committee's own figure still wins for every
+side. A round frozen before `RoundHandicap.frozenAllowance` existed (a frozen row with none —
+`roundFrozenBeforeSideAllowance`, no date) keeps 85 (90) for every side, and a player frozen into it later
+is frozen the old way too. **A side keeps the figure it froze at** (F-1515-1, Golf Pro ruling 6 Dec): the
+order is the committee's flat figure, then a frozen row's `frozenAllowance`, then the old pin, then the live
+shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a removal re-prices nobody; a
+player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
+`addTeamMember`). Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
+"Re-work this side's allowance", by 10 Dec).
+**One figure on every screen** (PE review, 9 Dec): `sideAllowance` is a REQUIRED field of the row, so a
+reader cannot forget it; `loadEventState` builds its rows with `eventRoundHandicapRows` (one teams read per
+event), so the cards, the money and the board price a side the same way
+(`best-ball-one-figure-on-every-screen.test.ts`). The printed card and the event report say the figure with
+`teamAllowanceShort` ("75% for sides of 4, 85% for sides of 3"); the team screen says "set for each side" and
+its Change box starts empty rather than offering one figure for every side. A sweep in
+`round-allowance.test.ts` refuses a second copy of the table. Migration A060 pins the figure every played,
+unfrozen Best Ball round had before the change (85, 90 in a match) as the committee's figure, so no played
+card's number moves (`a-played-best-ball-round-keeps-its-figure.audit.test.ts`).
+**An event under way keeps its starting figure** (Golf Product Lead ruling 9, 9 Dec 2026): a release never
+changes the terms of a competition in play. Migration A061 marked, ONCE (only in the run that creates the column),
+every unplayed Best Ball round of an event under way (ANY round of it played, in any format, or a knockout winner
+recorded: a league's stroke week counts) `Stage.bestBallAtChange = "kept"`, and every Best
+Ball round of an event with nothing played `"moved"`; a round with the committee's own figure, another format and
+the demo club are never marked. A kept round plays 85 (90 in a match) for every side: `roundKeepsTheFigureItBeganAt`
+is the one question, asked by the loader, the freeze (a kept round freezes with no figure, so once played it stays),
+a joiner and the rules sheet. The committee moves the unplayed rounds to the Rules' figure with one press
+(`moveBestBallToTheRules`; played rounds never move); an event not started may keep 85 (`keepBestBallFigure`, refused
+once anything is played). The words are `domain/best-ball-at-change.ts`; the mark is never copied. A mark, not a date
+and not "equals the old default". The Rounds-screen notice, the staff action and its spec are the follow-up (the
+page is held). `best-ball-event-under-way-keeps-its-figure.test.ts`, `best-ball-event-under-way-press.audit.test.ts`,
+`a-best-ball-event-under-way-is-marked-once.audit.test.ts`.
+
 **And the table is read against the SOURCE each time, not against the test that says it was.**
 `handicap-allowances.test.ts` held the scrambles to being "a club convention, not a published
 standard", with a paragraph explaining why that was the honest thing to say. Appendix C has carried
