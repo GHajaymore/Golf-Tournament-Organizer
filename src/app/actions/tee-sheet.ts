@@ -52,6 +52,7 @@ import { indexFigure, NO_INDEX, readHandicapIndex } from "@/lib/domain/handicap-
 import { GUEST } from "@/lib/domain/entry-standing";
 import { upsertMember, memberGender } from "@/lib/services/roster";
 import { TEAM_SESSION } from "@/lib/services/cup";
+import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
 
 /**
  * Everything on this screen changed — and so did the public board.
@@ -743,7 +744,7 @@ export async function replaceInTeeSheet(
           }),
         },
       });
-      return { next, groupName: final.groupName, time: sheet.groups[final.group].time };
+      return { next, groupName: final.groupName, time: sheet.groups[final.group].time, subId };
     })
     .catch((e: unknown) => {
       if (e instanceof ReplaceRefused) return e;
@@ -755,6 +756,12 @@ export async function replaceInTeeSheet(
     });
   if (result instanceof ReplaceRefused) return { ok: false, error: result.says };
   if ("busy" in result) return { ok: false, error: REDRAW_BUSY_REFUSAL };
+
+  // A SUBSTITUTE ON A SIDE PLAYS THE SIDE'S FIGURE (golfpro-f1515-1), exactly as a player added through
+  // `addTeamMember` does: in a Best Ball round already frozen he is written the RECEIVING side's figure, never
+  // the format's own he froze at while on no side. The one rule is `joinerTakesSideFigure`; it reads the swap
+  // above, so it runs once that transaction has committed.
+  if (pair) await joinerTakesSideFigure(session.eventId, pair.id, result.subId);
 
   // A published sheet tells the one who stepped in their time, and nobody else: the notice is the diff.
   if (stage.teeSheetPublished) {
