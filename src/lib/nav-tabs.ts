@@ -16,14 +16,14 @@ import type { NavItem, NavSection } from "./nav";
  * In a file of its own (B180): `MobileTabBar` is a client component on every console screen, and `nav.ts` is the whole menu (48 KB
  * of source and what it imports). `nav.ts` still exports `primaryTabs`.
  */
+/** The event home's one word: the first tab says what the menu's first entry says (S6a, unconditional since the stepper went on). */
+export const HOME_WORD = "Home";
+
 const PRIMARY_TABS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: "dashboard", label: "Dashboard" },
+  { key: "dashboard", label: HOME_WORD },
   { key: "leaderboard", label: "Board" },
   { key: "entry", label: "Scores" },
 ];
-
-/** The first tab's word under the redesign's menu, as the menu's own first entry says it (`nav-lifecycle.ts`, `ABOVE`). */
-export const HOME_WORD = "Home";
 
 /**
  * The tab bar's primary tabs, DERIVED from the same filtered sections the
@@ -37,13 +37,11 @@ export const HOME_WORD = "Home";
  * Taking `sections` rather than a role means this cannot drift from the
  * sidebar: they are the same list, filtered once.
  */
-export function primaryTabs(sections: NavSection[], opts: { preview?: boolean } = {}): NavItem[] {
+export function primaryTabs(sections: NavSection[]): NavItem[] {
   const byKey = new Map(sections.flatMap((s) => s.items).map((i) => [i.key, i]));
   return PRIMARY_TABS.flatMap((tab) => {
     const item = byKey.get(tab.key);
-    // The redesign's menu calls the first door "Home" (S6a); the tab says what the menu beside it says. Only under the preview.
-    const label = opts.preview && tab.key === "dashboard" ? HOME_WORD : tab.label;
-    return item ? [{ ...item, label }] : [];
+    return item ? [{ ...item, label: tab.label }] : [];
   });
 }
 

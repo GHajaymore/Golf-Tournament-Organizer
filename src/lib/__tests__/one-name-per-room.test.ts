@@ -19,7 +19,7 @@ import { HOME_WORD } from "../nav-tabs";
  *
  *   a room in both    a menu entry that opens a room the track has a stop for carries that stop's name, exactly
  *   one door          Players and Entries are ONE door: a room has one entry in the menu, whichever way it is reached
- *   the phone         under the preview the first tab is "Home", as the menu's first entry is; the flat bar is untouched
+ *   the phone         the first tab is "Home", as the menu's first entry is
  *
  * The track's half (S6a-2): `eventNext` names each room ONCE (the stop, its button, its reasons and What's next all read that name),
  * so a stop's button and words never call the room by the flat menu's other name ("Open Tournament details" under a stop that
@@ -40,8 +40,7 @@ const EVERYTHING = { hasTeamRound: true, hasKnockout: true, hasCup: true, hasWee
 const path = (href: string) => href.split(/[?#]/)[0];
 
 function trackOf(f: TournamentFacts): LifecycleTrack {
-  // The preview is what draws the track and the menu together, so the track is asked for as the preview asks (`redesign`).
-  const track = trackOfFacts(f, { finish: { offered: true, placing: 1, placingAwarded: 0 } }, undefined, true);
+  const track = trackOfFacts(f, { finish: { offered: true, placing: 1, placingAwarded: 0 } });
   if (!track) throw new Error("a tournament that is not a casual round has a track");
   return track;
 }
@@ -123,16 +122,11 @@ describe("a room's name in the menu is its name on the track", () => {
 describe("the phone's first tab says what the menu's first entry says", () => {
   const flat = navForRole("admin", undefined, EVERYTHING);
 
-  it("is Home under the preview", () => {
-    expect(primaryTabs(flat, { preview: true })[0].label).toBe(HOME_WORD);
+  it("is Home, as the menu's first entry is, with no preview asked for (A5)", () => {
+    expect(primaryTabs(flat)[0].label).toBe(HOME_WORD);
     const menu = lifecycleNav(flat, trackOf(dated("stroke")));
     expect(menu[0].items[0].label).toBe(HOME_WORD);
-  });
-
-  it("is still Dashboard on the flat bar, where the sidebar says Dashboard", () => {
-    expect(primaryTabs(flat)[0].label).toBe("Dashboard");
-    expect(primaryTabs(flat, { preview: false })[0].label).toBe("Dashboard");
-    expect(flat[0].items[0].label).toBe("Dashboard");
+    expect(menu[0].items[0].href).toBe(primaryTabs(flat)[0].href);
   });
 });
 

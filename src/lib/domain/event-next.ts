@@ -238,8 +238,6 @@ export interface EventNextInput {
   today: string;
   /** How the club writes a day (`shortDate`). */
   day: (iso: string) => string;
-  /** The redesign's room names (`room-names.ts`), when the preview is drawn. Absent: the flat menu's words (`screenName`). */
-  redesign?: boolean;
 }
 
 /* ----------------------------------------------------------------- the rule */
@@ -259,9 +257,9 @@ const lockedOf = (st: TournamentStatus, scope: LockScope | null): Lock => (scope
 
 /** Null for a casual round, which has no event home to read. */
 export function eventNext(input: EventNextInput): EventNext | null {
-  const { status: st, facts, today, day, redesign = false } = input;
-  /** A room's ONE name: the redesign's when drawn, else the flat menu's. The stop, its job, its reasons and the track all read it. */
-  const roomName = (href: string) => (redesign ? redesignRoomName(href) : null) ?? screenName(href);
+  const { status: st, facts, today, day } = input;
+  /** A room's ONE name (`room-names.ts`, else the menu's). The stop, its job, its reasons and the track all read it. */
+  const roomName = (href: string) => redesignRoomName(href) ?? screenName(href);
   const sf = stopFamilyOf(st.family);
   if (!sf) return null;
   const order = STOP_ORDER[sf];

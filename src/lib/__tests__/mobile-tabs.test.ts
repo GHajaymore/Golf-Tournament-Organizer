@@ -43,14 +43,14 @@ describe("the phone tab bar shows what the sidebar shows", () => {
   it("offers all three when the tournament allows all three", () => {
     // The control. Without it, a bar that returned [] would satisfy every
     // "does not offer" assertion below and look like a passing fix.
-    expect(tabsFor(OPEN)).toEqual(["Dashboard", "Board", "Scores"]);
+    expect(tabsFor(OPEN)).toEqual(["Home", "Board", "Scores"]);
   });
 
   it("drops Board in a blind event, as the sidebar does", () => {
     const tabs = tabsFor(BLIND);
     expect(tabs).not.toContain("Board");
     // Still useful, rather than emptied out.
-    expect(tabs).toContain("Dashboard");
+    expect(tabs).toContain("Home");
     expect(tabs).toContain("Scores");
   });
 
@@ -97,7 +97,7 @@ describe("the tab bar keeps no second copy of the nav", () => {
     // Read through readSource: the comment above the call names primaryTabs,
     // and an absence check that a comment can satisfy proves nothing.
     const src = readSource("src/components/MobileTabBar.tsx");
-    expect(src).toMatch(/primaryTabs\(sections(, \{ preview \})?\)/);
+    expect(src).toMatch(/primaryTabs\(sections\)/);
     expect(src, "a hard-coded href is a second source of truth").not.toMatch(/href:\s*["']\//);
   });
 });
