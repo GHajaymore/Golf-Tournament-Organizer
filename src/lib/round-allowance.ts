@@ -212,9 +212,11 @@ export function keptFigureLine(
 ): string | null {
   if (findFormat(round.format).name !== "Best Ball" || round.handicapAllowance > 0 || pinned || figure === null) return null;
   if (side.size < 2) return null;
-  const shape = shapeFigureWhereKept(figure, side.size, round.countBest, isHeadToHead(round.type));
+  const headToHead = isHeadToHead(round.type);
+  const shape = shapeFigureWhereKept(figure, side.size, round.countBest, headToHead);
   if (shape === null) return null;
-  const counting = Math.min(side.size, Math.max(1, Math.round(round.countBest)));
+  // How many of the side's balls count: the one statement of "a count above the side is the whole side".
+  const { counting } = bestBallFiguresBySize([side.size], round.countBest, headToHead)[0];
   const balls = counting === side.size ? (side.size === 2 ? "both balls" : "every ball") : counting === 1 ? "1 ball" : `${counting} balls`;
   return `${side.name} keeps ${figure}%, the figure it began the round at. A side of ${side.size} counting ${balls} plays ${shape}%.`;
 }
