@@ -163,7 +163,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         items: [
           "It starts from your most recent tournament. To start from another, pick it under **Copy from**.",
           "Check **Name of the copy**, then pick the **First day** (and the **Last day** if it runs over more than one). Press [[Create the copy]] and you are taken into the new tournament.",
-          "Comes across: the format, rounds, handicap allowances, who decides the tees, flight rules, side games (with nobody entered), entry settings and who can see the leaderboard.",
+          "Comes across: the format, rounds, handicap allowances, who decides the tees, flight rules, side games (with nobody entered), entry settings and who can see the leaderboard. One allowance does not: a **Best Ball** round played at 85% (90% in a match), the app's figure before Best Ball was priced side by side, comes across at the figure for each side instead — the Rules' figure where their table gives one, so a side of four counting one score plays at 75%. That is so even if your committee chose 85%: to play the copy at 85%, set it on the round's card.",
           "Never comes across: players, cards, results, money, notices, the tee sheet, round codes or the public links. The copy gets a new sign-up link when you publish it, and the old tournament keeps its own.",
           "The entry window and each round keep the same distance from the first day as last time — entries closed three days before, so they do again. A day that has already gone at your club is left empty, and a first day that has already gone is refused.",
         ],

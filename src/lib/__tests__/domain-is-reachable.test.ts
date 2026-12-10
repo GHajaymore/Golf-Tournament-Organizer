@@ -193,6 +193,11 @@ const KNOWN_DEAD: string[] = [
   "lib/services/best-ball-at-change.ts:bestBallChangeNoticeFor",
   "lib/services/best-ball-at-change.ts:keepBestBallFigure",
   "lib/services/best-ball-at-change.ts:moveBestBallToTheRules",
+  // Golf Product Lead ruling 7 (9 Dec 2026): the notice and the "Use 85%" press on a round Copy last event took off the
+  // pinned figure, written before their screen. Launch item 10 (the Rounds-page wiring above) removes these three.
+  "lib/domain/best-ball-at-change.ts:bestBallCopiedNotices",
+  "lib/domain/best-ball-at-change.ts:usedTheCopiedFigureAuditLine",
+  "lib/domain/best-ball-at-change.ts:usedTheCopiedFigureSaid",
   "lib/domain/bracket.ts:pickQualifiers",
   "lib/domain/bracket.ts:splitBrackets",
   "lib/domain/carry.ts:carriedInto",

@@ -181,6 +181,8 @@ import { basisFor, isStablefordFormat } from "@/lib/domain/week-basis";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { bracketDraws, tieByKey, tieReportRefusal, marginWords } from "@/lib/domain/my-tie";
 import { cleanPlayBy, resultLine, tieStillHolds } from "@/lib/domain/knockout-play-by";
+import { copiedBestBallTerms } from "@/lib/domain/best-ball-at-change";
+import { playedRounds } from "@/lib/services/best-ball-at-change";
 import {
   planWithPlayerAdded,
   isFlightCriterion,
@@ -5361,6 +5363,8 @@ export async function cloneEvent(
   // fields and not `cutScope`, so a per-flight cut quietly became an overall
   // one and advanced a different set of players.
   const newStageId = new Map<string, string>();
+  // Which source rounds were played: a played Best Ball round may carry the figure A060 pinned (below).
+  const playedSource = await playedRounds(source.id, source.stages.map((s) => s.id));
   for (const s of source.stages) {
     const round = Object.fromEntries(
       CLONED_STAGE_FIELDS.map((f) => [f, s[f]]),
@@ -5388,6 +5392,13 @@ export async function cloneEvent(
          * state an organizer can see and fix.
          */
         singleMatchRule: "",
+        /**
+         * Last, so it wins over the carried figure: a played Best Ball round whose committee figure is the old
+         * default (85, 90 in a match) is the pin A060 wrote, not a committee's choice, and the copy takes the
+         * Rules' figure instead, marked so the copied round can say so once (Golf Product Lead ruling 7,
+         * `copiedBestBallTerms`). Any other round carries its figure, split and count as they stand.
+         */
+        ...copiedBestBallTerms(s, playedSource.has(s.id)),
       },
     });
     newStageId.set(s.id, copyStage.id);

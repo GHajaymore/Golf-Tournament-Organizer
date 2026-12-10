@@ -42,8 +42,8 @@ function returned(strokes: string): boolean {
   }
 }
 
-/** The Best Ball rounds of `stageIds` that hold any result. */
-async function playedRounds(eventId: string, stageIds: readonly string[]): Promise<Set<string>> {
+/** The rounds of `stageIds` that hold any result. Copy last event asks it of the source (`copiedBestBallTerms`). */
+export async function playedRounds(eventId: string, stageIds: readonly string[]): Promise<Set<string>> {
   if (stageIds.length === 0) return new Set();
   const ids = [...stageIds];
   const [frozen, cards, teamCards, matchCards, matches] = await Promise.all([
