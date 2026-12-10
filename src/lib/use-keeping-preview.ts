@@ -4,11 +4,11 @@ import { keepingPreviewIn, previewModeOf, type ConsoleMode } from "@/lib/console
 
 /**
  * THE BROWSER'S SIDE OF `keepingPreview` (WA-36). Reads the preview the page was opened in off its own address and returns the
- * function that turns a path into that preview's address. `fallback` is for a menu that was drawn by the server as "in the preview"
- * when the address itself cannot say (a unit test with no router): it then keeps the plain preview.
+ * function that turns a path into that preview's address. The address is the only witness: nothing is drawn "in a preview" that
+ * the address does not say (the stepper's switch, which once drew a menu as a preview, is gone).
  */
-export function useKeepingPreview(fallback = false): (path: string) => string {
+export function useKeepingPreview(): (path: string) => string {
   const search = useSearchParams()?.toString() ?? "";
-  const mode: ConsoleMode | null = previewModeOf(search) ?? (fallback ? "preview" : null);
+  const mode: ConsoleMode | null = previewModeOf(search);
   return (path) => keepingPreviewIn(path, mode);
 }

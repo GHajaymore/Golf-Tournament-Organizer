@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { END_EARLY } from "../src/lib/domain/lifecycle-track";
+import { LAUNCH_WORDS } from "../src/lib/domain/launch-words";
 import { expectScopeLock, LOCKED_COMPLETED, LOCKED_LIVE } from "./expect-tournament-locks";
 import { openDisclosure } from "./console/index";
 
@@ -19,12 +20,13 @@ import { openDisclosure } from "./console/index";
  *   the one next action              the dashboard's status card, with its
  *                                    refusal in place and the way out
  *                                    (`RefusedAction`)
- *   the setup rail                   Tournament details (`SetupFlowRail`)
  *   "Still to set up"                the dashboard's checklist
- *   the journey's "You are here"     Tournament details (`TournamentJourney`)
+ *   the track's count and part       the dashboard (`LifecycleStepper`, drawn in full on
+ *                                    the event home; it replaced the set-up rail and the
+ *                                    journey card, both deleted with its switch, B5)
  *
- * It navigates (dashboard, then Tournament details), so call it where the next
- * step of a walk can start from either.
+ * It navigates to the dashboard (and to Rounds & formats first when `lock` is
+ * asked), so call it where the next step of a walk can start from there.
  */
 export interface TournamentSays {
   /** The chip: "Setting up", "Setting up · results in", "Live", "Play over", "Completed". */
@@ -48,15 +50,18 @@ export interface TournamentSays {
   /** Refused in place: part of the reason, and the way out under it. Null: the button is live. */
   refused?: { because: string | RegExp; wayOut: { says: string; href: string } } | null;
   /**
-   * The setup rail on Tournament details, and the dashboard's "Still to set up":
-   *   `{ holds, done, of }`  a step holds launch — the rail counts, the checklist names it;
-   *   `{ ready, done, of, optional }`  nothing holds — "Ready to launch", each optional
-   *                          step marked "Optional", and no "Still to set up" card;
-   *   `null`                 past launch — no rail at all.
+   * The track on Home (the stepper's head and its Set up stops), and the dashboard's "Still to set up":
+   *   `{ holds }`            a step holds launch — the checklist names it, and the track counts Set up with that stop
+   *                          and Launch still open;
+   *   `{ ready, optional }`  nothing holds — the track counts Set up with Launch open, its Now is Launch or one of the
+   *                          `optional` steps (open, not holding), and no "Still to set up" card;
+   *   `null`                 past launch — no set-up stop open, and the track counts another part.
+   * `done` and `of` were the deleted set-up rail's count (B5, 10 Dec 2026) and are kept only so a spec can say them: the track
+   * counts over its own stops (`countWords`), and the helper checks that count against the stops it draws.
    */
-  setup?: { holds: string; done: number; of: number } | { ready: true; done: number; of: number; optional: string[] } | null;
-  /** The phase the journey card marks "You are here". */
-  journey?: "Set up" | "Launch" | "Play" | "Finish";
+  setup?: { holds: string; done?: number; of?: number } | { ready: true; done?: number; of?: number; optional: string[] } | null;
+  /** The part the track's head counts: Set up (through launch), Play (the rounds), Finish (results final, the winners). */
+  part?: "Set up" | "Play" | "Finish";
   /**
    * The tournament's own job, once on the secretary's home (state machine PR 6). Since S3 it is the status card's press and the home
    * lists only the club's OTHER events, so either value asserts that What's next holds no line for this tournament.
@@ -70,6 +75,8 @@ export interface TournamentSays {
    */
   timeline?: boolean;
 }
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** The dashboard's lifecycle buttons — never "Unlock configuration" or a quick action. */
 const LIFECYCLE = /^(Launch|Complete|Reopen|Generate|Set |End this event early)/;
@@ -137,32 +144,49 @@ export async function expectTournamentSays(page: Page, says: TournamentSays): Pr
     await expect(stillToDo, "the dashboard says setup is not finished while nothing holds launch").toHaveCount(0);
   }
 
+  if (says.setup !== undefined || says.part !== undefined) await expectTrackSays(page, says);
   if (says.timeline) await expectTimelineSays(page, says);
+}
 
-  if (says.setup === undefined && says.journey === undefined) return;
-  await page.goto(`/event?bust=${Date.now()}`);
-  const main = page.locator("main");
+/**
+ * THE TRACK SAYS IT TOO (asked on the dashboard, where the event home draws it in full): its head's part and count, and its
+ * Set up stops, against `says` and against the checklist above it. Called before the timeline, which leaves the page.
+ */
+async function expectTrackSays(page: Page, says: TournamentSays): Promise<void> {
+  // THE TRACK, ON HOME (the stepper, on for good since 10 Dec 2026). The set-up rail and the journey card it replaced are deleted
+  // (B5), so the count and the part are asked of the track, on the page already open: the event home draws it in full.
+  const track = page.locator("section.ls:not(.ls-folded)");
+  const head = track.locator(".ls-title");
+  await expect(head, "the event home draws no track").toHaveText(/^(Set up|Play|Finish) · \d+ of \d+ done/, { timeout: 30_000 });
+  const count = /^(Set up|Play|Finish) · (\d+) of (\d+) done/.exec(squash(await head.innerText()))!;
+  const [part, done, of] = [count[1], Number(count[2]), Number(count[3])];
+  const setupStops = track.locator('[data-group="setup"] li.ls-stop');
   if (says.setup && "holds" in says.setup) {
-    await expect(main, "the rail's count").toContainText(`${says.setup.done} of ${says.setup.of} done`, { timeout: 30_000 });
-    await expect(main).not.toContainText("Ready to launch");
+    // A step holds launch: the track counts Set up with that step and Launch both still open, and the step the checklist names
+    // is not Done on the track (one answer).
+    expect(part, "the track counts another part while setup holds launch").toBe("Set up");
+    expect(done, `the track's count (${done} of ${of}) leaves no step besides Launch open`).toBeLessThanOrEqual(of - 2);
+    const held = setupStops.filter({ hasText: says.setup.holds });
+    await expect(held.first(), `the track has no ${says.setup.holds} stop`).toBeVisible();
+    await expect(held.first(), `the track marks ${says.setup.holds} Done while the checklist names it`).not.toHaveAttribute("data-state", "done");
   } else if (says.setup) {
-    const rail = page.locator(".card").filter({ hasText: "Ready to launch" });
-    await expect(rail, "the rail does not say it is ready to launch").toContainText(
-      `Ready to launch — ${says.setup.done} of ${says.setup.of} done, the rest optional`,
-      { timeout: 30_000 },
-    );
-    for (const label of says.setup.optional) {
-      await expect(rail.locator("li", { hasText: label }), `${label} is not marked optional on the rail`).toContainText(/Optional/i);
+    // Nothing holds: the track counts Set up with Launch still open, and its Now is Launch — or, where the machine leaves a step
+    // open that does not hold launch (a later round's day), that step: the track draws it To do (a finding for the Golf Product
+    // Lead, 10 Dec 2026), so the Now may name it, and nothing else.
+    expect(part, "the track counts another part while ready to launch").toBe("Set up");
+    expect(done, `the track's count (${done} of ${of}) has nothing left to do, not even Launch`).toBeLessThan(of);
+    const launch = setupStops.filter({ hasText: LAUNCH_WORDS.act });
+    await expect(launch.first(), "the track has no Launch stop").toBeVisible();
+    await expect(launch.first(), "the track marks Launch Done before launch").not.toHaveAttribute("data-state", "done");
+    const now = squash(await track.locator(".ls-now-kick").innerText());
+    if (!now.includes(LAUNCH_WORDS.act)) {
+      expect(says.setup.optional.some((label) => now.includes(label)), `the track's Now (${now}) is neither Launch nor a step that does not hold it`).toBe(true);
     }
   } else if (says.setup === null) {
-    await expect(main.locator(".card-kicker", { hasText: "Setting up" }), "a launched tournament still shows the rail").toHaveCount(0);
-    await expect(main, "a launched tournament is offered launching").not.toContainText("Ready to launch");
+    expect(part, "a launched tournament's track still counts Set up").not.toBe("Set up");
+    await expect(track.locator('[data-group="setup"] li.ls-stop[data-state="todo"], [data-group="setup"] li.ls-stop[data-state="now"]'), "a launched tournament has a set-up stop open").toHaveCount(0);
   }
-  if (says.journey) {
-    const journey = page.locator(".card").filter({ hasText: "How a tournament runs" });
-    await expect(journey.locator("li").filter({ hasText: "You are here" }), "the journey card disagrees").toContainText(says.journey, { timeout: 30_000 });
-    await expect(journey, "the journey card counts again").not.toContainText(/phase \d of \d/);
-  }
+  if (says.part) expect(part, "the track's head counts another part").toBe(says.part);
 }
 
 /**

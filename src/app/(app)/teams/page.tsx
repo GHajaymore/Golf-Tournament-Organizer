@@ -13,7 +13,7 @@ import { teamsForStage, unassignedPlayers, teamProblems, effectiveAllowance, eff
 import { TEAM_FORMAT_NAMES, findFormat, sideSizeRange } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { generatesPairings } from "@/lib/stage-types";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, scopeLockFor, completionLockFor, tournamentStatusNow } from "@/lib/services/tournament-status";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { matchGeneratorPlace, leagueDrawPlace } from "@/lib/domain/draw-sections";
@@ -48,7 +48,6 @@ export default async function TeamsPage({
     const flightsTab = PLAYER_TABS.find((t) => t.key === "flights")!;
     return (
       <>
-        <SetupFlowRail flow={cupFlow} href="/teams" />
         <PlayersTabs tabs={room.tabs} active="cup" search={room.search} />
         <p className="kicker">Players</p>
         <h1 className="page-title">Cup teams</h1>
@@ -121,7 +120,6 @@ export default async function TeamsPage({
 
   return (
     <>
-      <SetupFlowRail flow={flow} href="/teams" />
       {room && <PlayersTabs tabs={room.tabs} active="teams" search={room.search} />}
       <p className="kicker">Set up</p>
       <h1 className="page-title">Teams &amp; pairs</h1>

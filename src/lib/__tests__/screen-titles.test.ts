@@ -185,8 +185,8 @@ describe("the names themselves", () => {
     expect(screenName("/reports", true)).toBe("Export this round");
     // And the tournament wording is genuinely different, so the pair above
     // cannot pass by the two readings happening to agree.
-    expect(screenName("/dashboard", false)).toBe("Dashboard");
-    expect(screenName("/reports", false)).toBe("Reports & export");
+    expect(screenName("/dashboard", false)).toBe("Home");
+    expect(screenName("/reports", false)).toBe("Results");
   });
 
   it("calls the settings screen what the outfit actually is", () => {

@@ -643,8 +643,8 @@ export const SETUP_ORDER: readonly string[] = [
   // Only in a team cup, in place of the two below — see the step.
   "/cup",
   // Only in a tournament with a round played in sides — see the step. Listed
-  // here so every reader places it the same way when it is present; the
-  // journey card filters it out when it is not (see TournamentJourney).
+  // here so every reader places it the same way when it is present; a flow
+  // without it simply has no such step.
   "/teams",
   "/grouping",
   // The money, last — see the step. It is the only one of the five that is not
@@ -652,35 +652,6 @@ export const SETUP_ORDER: readonly string[] = [
   // "changeable per tournament later" without saying where.
   "/prizes",
 ];
-
-/**
- * The setup screens THIS tournament walks, in `SETUP_ORDER`.
- *
- * `stepHrefs` is the flow's own list of steps. A conditional step — one with
- * `applies`, which today is only Teams & pairs — is kept only when the flow has
- * it, so the journey card does not show a medal a Teams chip it can never tick.
- * Absent, and it is the always-present steps: what the card showed before a
- * conditional step existed.
- */
-export function setupScreens(stepHrefs?: readonly string[]): string[] {
-  const conditional = STEPS.filter((s) => s.applies).map((s) => s.href);
-  if (stepHrefs) return SETUP_ORDER.filter((h) => !conditional.includes(h) || stepHrefs.includes(h));
-  /**
-   * NO LIST: the steps a PLAIN tournament has, asked of each step's own
-   * `applies` rather than assumed absent. Teams & pairs is opt-in (only a team
-   * event) and Flights opt-out (every tournament but a straight knockout) —
-   * treating every conditional step as absent dropped Flights from the card
-   * the day it gained its exception.
-   */
-  const plain: SetupFacts = {
-    confirmed: 0, rounds: [], groups: 0, named: false, dated: false, venued: false,
-    moneyAnswered: false, launched: false,
-  };
-  return SETUP_ORDER.filter((h) => {
-    const s = STEPS.find((x) => x.href === h);
-    return !s?.applies || s.applies(plain);
-  });
-}
 
 /** Sort anything carrying an `href` into `SETUP_ORDER`, unknown hrefs last. */
 export function bySetupOrder<T extends { href: string }>(items: readonly T[]): T[] {

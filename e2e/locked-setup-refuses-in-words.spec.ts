@@ -218,10 +218,10 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     };
 
     await pressedAfterTheLock({
-      label: "Tournament details · Save",
+      label: "Event details · Save",
       path: "/event",
       scope: "details",
-      heading: /^Tournament details$/,
+      heading: /^Event details$/,
       said: LIVE("change the tournament’s details"),
       stored: async () => (await prisma.event.findUniqueOrThrow({ where: { id: ev.id } })).name,
       press: async (p) => {
@@ -364,7 +364,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       await expect(said, "Money · Add a prize: the refusal was not said").toBeVisible({ timeout: 20_000 });
       await expect(said, "Money · Add a prize: the refusal was said off screen").toBeInViewport();
       expect(await inViewOnceTheLockIsDrawn(said), "Money · Add a prize: the refusal is neither in view nor ended at the Locked banner once it is drawn").toMatch(RIGHT_ENDS);
-      await expect(page.getByRole("heading", { level: 1, name: /^Prizes & payouts$/ }), "Money · the screen was replaced by an error page").toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: /^Prizes & side games$/ }), "Money · the screen was replaced by an error page").toBeVisible();
       const moneyBanner = page.getByRole("region", { name: "Locked" });
       await expect(moneyBanner, "Money · the screen did not catch up with the lock").toContainText(/Prizes and games offered · Locked because the tournament is completed\./, { timeout: 20_000 });
       await expect(moneyBanner.getByRole("link", { name: "Reopen it on the dashboard" }), "Money · Reopen is not offered on the banner").toBeVisible();

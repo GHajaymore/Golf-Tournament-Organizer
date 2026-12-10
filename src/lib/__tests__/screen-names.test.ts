@@ -36,7 +36,9 @@ const SRC = join(process.cwd(), "src");
  */
 const WRONG: Array<{ wrong: RegExp; right: string }> = [
   { wrong: /Rounds\s*(?:&amp;|&)\s*format(?!s)/, right: "Rounds & formats" },
-  { wrong: /Prizes\s*(?:&amp;|&)\s*Reports/, right: "Prizes & payouts" },
+  { wrong: /Prizes\s*(?:&amp;|&)\s*Reports/, right: "Prizes & side games" },
+  // The room's name until the track went on for good (10 Dec 2026): one name per room.
+  { wrong: /Prizes\s*(?:&amp;|&)\s*payouts/, right: "Prizes & side games" },
 ];
 
 const files = globSync("**/*.{ts,tsx}", { cwd: SRC, absolute: true }).filter(

@@ -97,14 +97,13 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   });
 
   await test.step("the setup guide asks for the two teams — not sides, not flights", async () => {
-    // The setup rail on the field's own screen: five steps, the cup's teams
-    // among them, and neither of the two a cup does not have.
-    await open(page, "/registration");
-    const main = page.locator("main");
-    await expect(main).toContainText("2 of 5 done");
-    await expect(main).toContainText("Team cup");
-    await expect(main).not.toContainText("Teams & pairs");
-    await expect(main).not.toContainText("Flights");
+    // The track on Home (the set-up rail it replaced is deleted, B5, 10 Dec 2026): the cup's teams are one of its Set up
+    // stops, and neither of the two a cup does not have is.
+    await open(page, "/dashboard");
+    const setup = page.locator('section.ls:not(.ls-folded) [data-group="setup"]');
+    await expect(setup.locator("li.ls-stop").filter({ hasText: "Team cup" }), "the track has no Team cup stop").toHaveCount(1, { timeout: 30_000 });
+    await expect(setup).not.toContainText("Teams & pairs");
+    await expect(setup).not.toContainText("Flights");
   });
 
   await test.step("make the teams on the Team cup screen, by name", async () => {
@@ -158,10 +157,9 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   });
 
   await test.step("the guide counts the teams as done, and moves on to the money", async () => {
-    await open(page, "/registration");
-    const main = page.locator("main");
-    await expect(main).toContainText("3 of 5 done");
-    await expect(main).toContainText("DoneTeam cup");
+    await open(page, "/dashboard");
+    const cup = page.locator('section.ls:not(.ls-folded) [data-group="setup"] li.ls-stop').filter({ hasText: "Team cup" });
+    await expect(cup, "the track does not count the teams as done").toHaveAttribute("data-state", "done", { timeout: 30_000 });
   });
 
   await test.step("the dashboard is the cup, and says the next job is the first lineup", async () => {

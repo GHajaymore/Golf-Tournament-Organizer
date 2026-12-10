@@ -261,17 +261,13 @@ export function newIn(ledger, current) {
 
 /** Read the sources from `root` and return their data. Plain reads; nothing written. */
 export function loadSources(root) {
-  // Every file is read from disk with what it imports (makeLoader); only the two switches below are stubbed.
+  // Every file is read from disk with what it imports (makeLoader); only the club's golf words are stubbed.
   const golf = { tableInClubWords: (v) => v };
-  const stubsFor = (on) => ({ "./domain/golf-terms": golf, "./domain/lifecycle-track": { LIFECYCLE_STEPPER_ON: on } });
-  // The guide is read in BOTH states of LIFECYCLE_STEPPER_ON, so the ledger holds both wordings and the
-  // script and the test see the same thing whichever way the switch is set.
+  // The guide has ONE state: the stepper's switch was deleted (10 Dec 2026), and with it the second wording the ledger
+  // once read. The switch-off sentence is retired in guide-help-retired.json, naming the line that took its place.
   // The owners' demo-club part moved out of the guide to the owner console (owner-guide.ts); it is still held.
-  const guides = [false, true].map((on) => {
-    const l = makeLoader(root, stubsFor(on));
-    return [...l.at("src/lib/guide-steps.ts").GUIDE_STEPS, l.at("src/lib/owner-guide.ts").OWNER_DEMO_GUIDE];
-  });
-  const loader = makeLoader(root, stubsFor(true));
+  const loader = makeLoader(root, { "./domain/golf-terms": golf });
+  const guides = [[...loader.at("src/lib/guide-steps.ts").GUIDE_STEPS, loader.at("src/lib/owner-guide.ts").OWNER_DEMO_GUIDE]];
   const help = loader.at("src/lib/player-help.ts");
   // The redesign variants: every src/lib/guide/redesign/<screen>.ts except the registry.
   const dir = "src/lib/guide/redesign";

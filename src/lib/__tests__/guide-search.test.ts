@@ -17,7 +17,7 @@ describe("searching the guide", () => {
   it("finds the heading a one-word question means, first", () => {
     expect(searchGuide(index, "cut")[0]).toMatchObject({ heading: "Set a cut", section: "Part 3 · Rounds and formats" });
     expect(searchGuide(index, "flights")[0].heading).toBe("Flights");
-    expect(searchGuide(index, "tee sheet")[0].heading).toBe("Tee sheet");
+    expect(searchGuide(index, "tee sheet")[0].heading).toBe("Tee times & draw");
   });
 
   it("reads into the steps, not only the headings, and whatever the case", () => {
@@ -33,8 +33,8 @@ describe("searching the guide", () => {
     const hits = searchGuide(index, "waiting list");
     expect(hits.length).toBeGreaterThan(0);
     expect(hits.some((h) => /waitlist/i.test(h.text))).toBe(true);
-    // And the other way round, and for a tee time against the Tee sheet.
-    expect(searchGuide(index, "tee times").some((h) => h.heading === "Tee sheet")).toBe(true);
+    // And the other way round. (The room was "Tee sheet" until 10 Dec 2026; the old name above still finds it.)
+    expect(searchGuide(index, "tee times").some((h) => h.heading === "Tee times & draw")).toBe(true);
   });
 
   it("needs every word, and gives one result per place", () => {
@@ -68,7 +68,7 @@ describe("a result is the answer, not the paragraph (help audit row 7)", () => {
     ["division", "Flights", /flight/i],
     ["pull out", "On the day: withdrawals and late entries", /withdraw/i],
     ["side game", "Side games and group games", /side games/i],
-    ["tee times", "Tee sheet", /tee sheet/i],
+    ["tee times", "Tee times & draw", /tee time/i],
   ];
   it.each(asked)("%s: the right step first, with a short snippet", (q, heading, holds) => {
     const first = searchGuide(index, q)[0];

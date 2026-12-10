@@ -67,7 +67,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
         wayOut: { says: "Open Rounds & formats", href: "/stages" },
       },
       setup: { holds: "Rounds & formats", done: 3, of: 5 },
-      journey: "Set up",
+      part: "Set up",
     });
 
     // Week 1 dated, weeks 2 and 3 not: the Rounds step is DONE, and nothing holds (J08).
@@ -79,10 +79,11 @@ test("a league needs only its next week dated, and a medal of the same rounds is
       refused: null,
       setup: { ready: true, done: 4, of: 5, optional: ["Flights"] },
       home: { text: "ready to launch", action: "Launch tournament" },
-      journey: "Launch",
+      part: "Set up",
     });
-    const rail = page.locator(".card").filter({ hasText: "Ready to launch" });
-    await expect(rail.locator("li", { hasText: "Rounds & formats" }), "the Rounds step is still open for later weeks").toContainText(/Done/i);
+    // On the track on Home (the set-up rail is deleted, B5): Rounds & formats reads Done though later weeks have no day yet.
+    const rounds = page.locator('section.ls:not(.ls-folded) [data-group="setup"] li.ls-stop').filter({ hasText: "Rounds & formats" });
+    await expect(rounds, "the Rounds step is still open for later weeks").toHaveAttribute("data-state", "done");
 
     // The CONTROL: the same rounds with everyone in every round are a three-round medal.
     await prisma.event.update({ where: { id: f.eventId }, data: { attendanceMode: "everyone" } });
@@ -93,7 +94,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
       refused: null,
       setup: { ready: true, done: 3, of: 5, optional: ["Rounds & formats", "Flights"] },
       home: { text: "ready to launch", action: "Launch tournament" },
-      journey: "Launch",
+      part: "Set up",
     });
     await prisma.event.update({ where: { id: f.eventId }, data: { attendanceMode: "opt-out" } });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SETUP_ORDER, bySetupOrder, setupScreens, setupFlow } from "@/lib/domain/setup-flow";
+import { SETUP_ORDER, bySetupOrder, setupFlow } from "@/lib/domain/setup-flow";
 import { allNavItems, TOURNAMENT_ONLY_SCREENS, screenAppliesToMatch } from "@/lib/nav";
 import { setupChecklist, type ChecklistState } from "@/lib/services/checklist";
 import { readSource } from "./source";
@@ -92,58 +92,6 @@ describe("the setup sequence is stated once", () => {
     ]);
     expect(sorted.map((x) => x.href)).toEqual(["/event", "/grouping", "/nowhere"]);
   });
-
-  it("reads the order off SETUP_ORDER rather than restating it", () => {
-    /**
-     * The card is prose in JSX rather than a list this can import, so it is
-     * read as source — and read through `readSource`, because the comment
-     * ABOVE it now names the order too and would otherwise satisfy the
-     * assertion on its own. See source-guard.test.ts.
-     *
-     * Asserted as relative position rather than exact strings: the wording of
-     * a step is allowed to change, the sequence is not.
-     */
-    /**
-     * READ AS HREFS NOW, not as prose.
-     *
-     * The card was a flat `<ol>` of hand-written step names, and this test had
-     * to match those strings — which is why it carried "Rounds &amp; formats"
-     * with its entity escape. `TournamentJourney` names every screen through
-     * `screenName`, so the card can no longer call a screen something the
-     * sidebar does not, and the thing left to pin here is the SEQUENCE.
-     */
-    const src = readSource("src", "components", "TournamentJourney.tsx");
-    const at = (s: string) => src.indexOf(s);
-
-    /**
-     * IT NO LONGER HAS AN ORDER OF ITS OWN TO CHECK.
-     *
-     * The setup phase was a hand-written four-element array and this test
-     * pinned its sequence in source. That is a second copy of SETUP_ORDER
-     * however carefully it is asserted — and it proved it: adding the money
-     * step to the guide left this card describing four steps under a count
-     * reading "0 of 5".
-     *
-     * So what is pinned now is that the card SPREADS the order rather than
-     * listing it. A card with nothing of its own cannot disagree, which is the
-     * same shape as the dashboard's quick actions below.
-     */
-    // Through `setupScreens` since 2026-09-26 — SETUP_ORDER filtered to the
-    // steps THIS tournament has, so the conditional Teams step shows only on a
-    // team event. Still no list of its own: the guarantee is unchanged.
-    expect(src).toContain("screens: setupScreens(setup?.hrefs)");
-    expect(src).toContain('import { setupScreens } from "@/lib/domain/setup-flow"');
-    // And no href of its own in that phase — a literal is how the second copy
-    // came back last time.
-    const setupPhase = src.slice(src.indexOf('key: "setup"'), src.indexOf('key: "launch"'));
-    expect(setupPhase, "the setup phase named a screen itself").not.toMatch(/"\/[a-z]/);
-    // And setup still finishes before the tournament is handed to the field.
-    expect(at("setupScreens(setup"), "the setup phase is gone").toBeGreaterThan(-1);
-    expect(at("setupScreens(setup")).toBeLessThan(at('title: "Launch"'));
-    // Which in turn comes before playing it and before settling up.
-    expect(at('title: "Launch"')).toBeLessThan(at('title: "Play"'));
-    expect(at('title: "Play"')).toBeLessThan(at('title: "Finish"'));
-  });
 });
 
 describe("the step the dashboard never had", () => {
@@ -215,16 +163,6 @@ describe("the sides step, which only a team event has", () => {
     expect(row?.detail).toBe("No sides yet.");
     expect(row?.done).toBe(false);
   });
-
-  it("is on the journey card only when the flow has it", () => {
-    expect(setupScreens()).not.toContain("/teams");
-    expect(setupScreens(["/event", "/stages", "/registration", "/grouping", "/prizes"])).not.toContain("/teams");
-    expect(setupScreens(["/event", "/stages", "/registration", "/teams", "/grouping", "/prizes"])).toEqual(
-      SETUP_ORDER.filter((h) => h !== "/cup"),
-    );
-    // The always-present steps are never dropped — the control.
-    expect(setupScreens()).toEqual(SETUP_ORDER.filter((h) => h !== "/teams" && h !== "/cup"));
-  });
 });
 
 /**
@@ -276,7 +214,6 @@ describe("a team cup's setup", () => {
   it("CONTROL: a tournament with no cup has no cup step", () => {
     const plain = { ...facts({ flights: 0, unplaced: 0 }), cup: undefined };
     expect(setupFlow(plain, (h) => h).steps.map((s) => s.href)).not.toContain("/cup");
-    expect(setupScreens()).not.toContain("/cup");
   });
 });
 

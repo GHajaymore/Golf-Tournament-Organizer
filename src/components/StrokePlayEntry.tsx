@@ -640,7 +640,7 @@ export function StrokePlayEntry({
             <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.45 }}>
               <Icon name="warning-circle" /> {player.name} is marked out for this round. Entering a card
               here still counts it — change who is playing on the{" "}
-              <Link href="/foursomes">Tee sheet</Link> if they did play.
+              <Link href="/foursomes">Tee times &amp; draw</Link> if they did play.
             </p>
           )}
         </div>

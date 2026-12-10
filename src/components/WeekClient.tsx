@@ -127,7 +127,7 @@ function NightPurseTable({ games }: { games: WeekView["skins"] }) {
       </div>
       {!balanced && (
         <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }}>
-          The payouts do not add up to the stakes. Check the pots on Prizes &amp; payouts before
+          The payouts do not add up to the stakes. Check the pots on Prizes &amp; side games before
           anybody settles.
         </p>
       )}

@@ -7,12 +7,11 @@ import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES } from "../domain/__tests__/tournament-facts-fixtures";
 
 /**
- * WHAT THE MENU DRAWS, WITH THE SWITCH OFF AND ON (`NavSections`, the sidebar's and the drawer's one list).
+ * WHAT THE MENU DRAWS (`NavSections`, the sidebar's and the drawer's one list). There is no switch (10 Dec 2026):
  *
- *   off   the flat menu, link for link as both drew it: one plain link per screen, in order, no stops,
- *         no "Event", nothing set in, nothing carrying the preview's query
- *   on    the stops with their marks, the grouped screens beneath their entry, every link keeping
- *         the preview on, and one entry marked as here
+ *   no event  a club with no tournament open (and a casual round's data) keeps `navForRole`'s flat list: one plain link
+ *             per screen, in order, no stops, no "Event", nothing set in
+ *   an event  the stops with their marks, the grouped screens beneath their entry, plain links, and one entry marked as here
  */
 
 const flat = navForRole("admin", undefined, { hasTeamRound: true, hasKnockout: true, hasCup: true, hasWeeks: true, isPlayerToo: true });
@@ -22,7 +21,7 @@ const track = trackOfFacts(f)!;
 const hrefs = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]);
 
 describe("the menu's one drawing", () => {
-  it("switch off: the flat menu, exactly one plain link per screen, in order", () => {
+  it("no event: the flat menu, exactly one plain link per screen, in order", () => {
     const html = renderToStaticMarkup(<NavSections sections={flat} pathname="/stages" />);
     expect(hrefs(html)).toEqual(flat.flatMap((s) => s.items.map((i) => i.href)));
     for (const never of ["data-nav-stop", "data-nav-scope", "data-nav-heading", "data-nav-beneath", "data-state", 'role="group"', "aria-label", 'aria-current="step"', "stepper=1", "padding-left"]) {
@@ -37,19 +36,19 @@ describe("the menu's one drawing", () => {
     expect(headings(renderToStaticMarkup(<NavSections sections={flat} pathname="/stages" headEmpty />))).toBe(flat.length);
   });
 
-  it("switch on: the stops, the grouped screens beneath their entry, and the preview kept on every link", () => {
+  it("an event: the stops, the grouped screens beneath their entry, and plain links", () => {
     const menu = lifecycleNav(flat, track, { roundName: "Round 1 of 2 · Stroke Play" });
-    const html = renderToStaticMarkup(<NavSections sections={menu} pathname="/registration" preview />);
+    const html = renderToStaticMarkup(<NavSections sections={menu} pathname="/registration" />);
     expect([...html.matchAll(/data-nav-stop="([a-z]+)"/g)].map((m) => m[1])).toEqual(["setup", "draw", "day", "after"]);
     expect(html.match(/data-nav-scope/g)).toHaveLength(1);
     // One stop is where the tournament is, said in words as the stepper says it.
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-current="step"[^>]*>Set up<span[^>]*> · (Now|Needs you)<\/span>/);
     expect(html).toContain("Round 1 of 2 · Stroke Play");
-    // Every link keeps the preview on, a place on a screen included.
+    // Every link is plain, a place on a screen included: nothing is drawn "as a preview" any more.
     const links = hrefs(html);
-    expect(links.filter((h) => !h.includes("stepper=1"))).toEqual([]);
-    expect(links).toContain("/event?stepper=1#courses");
+    expect(links.filter((h) => h.includes("stepper="))).toEqual([]);
+    expect(links).toContain("/event#courses");
     // One door to the field (S6a): Entries carries the one mark.
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     // A top-level entry wears its icon before its name; the one beneath an entry did not.
@@ -58,9 +57,7 @@ describe("the menu's one drawing", () => {
     // reader hears them as a group named for their entry; each stop is a group named for itself.
     const beneath = menu.flatMap((s) => s.items.flatMap((i) => i.children ?? []));
     expect(html.match(/data-nav-beneath/g)).toHaveLength(beneath.length);
-    expect(html).toMatch(/role="group" aria-label="Entries"><a [^>]*href="\/teams\?stepper=1"/);
+    expect(html).toMatch(/role="group" aria-label="Entries"><a [^>]*href="\/teams"/);
     expect([...html.matchAll(/data-nav-stop="[a-z]+"[^>]*role="group" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(menu.filter((s) => s.stop).map((s) => s.label));
-    // And without the preview (the switch on for good) the links are plain.
-    expect(hrefs(renderToStaticMarkup(<NavSections sections={menu} pathname="/registration" />)).filter((h) => h.includes("stepper"))).toEqual([]);
   });
 });

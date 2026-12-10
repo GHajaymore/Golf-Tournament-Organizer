@@ -327,7 +327,7 @@ export const NAV: NavSection[] = [
      */
     label: "",
     items: [
-      { key: "dashboard", label: "Dashboard", href: "/dashboard", icon: "ph ph-squares-four", tier: "at-desk" },
+      { key: "dashboard", label: "Home", href: "/dashboard", icon: "ph ph-squares-four", tier: "at-desk" },
     ],
   },
   {
@@ -344,7 +344,7 @@ export const NAV: NavSection[] = [
        * tournament open. This group's own comment already drew the line it
        * was on the wrong side of.
        */
-      { key: "tournaments", label: "Tournaments", href: "/tournaments", icon: "ph ph-cards", tier: "at-desk" },
+      { key: "tournaments", label: "Events", href: "/tournaments", icon: "ph ph-cards", tier: "at-desk" },
       { key: "roster", label: "Members", href: "/roster", icon: "ph ph-address-book", tier: "at-desk" },
       /**
        * DIRECTLY UNDER MEMBERS, because it is the same list asked a different
@@ -356,7 +356,7 @@ export const NAV: NavSection[] = [
        * item that lands on an empty screen is a nav item nobody presses twice.
        */
       { key: "member", label: "Member history", href: "/member", icon: "ph ph-clock-counter-clockwise", tier: "at-desk" },
-      { key: "series", label: "Season standings", href: "/series", icon: "ph ph-trophy", tier: "at-desk" },
+      { key: "series", label: "Seasons & honours", href: "/series", icon: "ph ph-trophy", tier: "at-desk" },
       { key: "organization", label: "Club settings", href: "/organization", icon: "ph ph-buildings", tier: "at-desk" },
     ],
   },
@@ -368,7 +368,7 @@ export const NAV: NavSection[] = [
     // before Flights here exactly as they do on the strip. Screens it does not
     // name (Staff & helpers) keep their place after the guided ones.
     items: bySetupOrder([
-      { key: "event", label: "Tournament details", href: "/event", icon: "ph ph-gear-six", tier: "at-desk" },
+      { key: "event", label: "Event details", href: "/event", icon: "ph ph-gear-six", tier: "at-desk" },
       /**
        * ROUNDS BEFORE THE FIELD, matching the guided chain.
        *
@@ -398,7 +398,7 @@ export const NAV: NavSection[] = [
       // In Set up, where the strip has it (2026-10-16, the review panel): the fee, the
       // prize table and who handles the money are decided before anybody tees off;
       // paying out is one short act afterwards. Coins, not the trophy of Season standings.
-      { key: "prizes", label: "Prizes & payouts", href: "/prizes", icon: "ph ph-coins", tier: "at-desk" },
+      { key: "prizes", label: "Prizes & side games", href: "/prizes", icon: "ph ph-coins", tier: "at-desk" },
       { key: "access", label: "Staff & helpers", href: "/access", icon: "ph ph-shield-check", tier: "at-desk" },
     ]),
   },
@@ -418,7 +418,7 @@ export const NAV: NavSection[] = [
      */
     label: ROUND_SECTION,
     items: [
-      { key: "foursomes", label: "Tee sheet", href: "/foursomes", icon: "ph ph-users-four", tier: "on-course" },
+      { key: "foursomes", label: "Tee times & draw", href: "/foursomes", icon: "ph ph-users-four", tier: "on-course" },
       // Under the Tee sheet it prints from (2026-10-23): the morning's paper — cards, cart signs, the
       // starting sheet. Desk work: it is done at a printer, not on the first tee.
       { key: "print", label: "Print kit", href: "/print", icon: "ph ph-printer", tier: "at-desk" },
@@ -477,7 +477,7 @@ export const NAV: NavSection[] = [
      */
     label: "Afterwards",
     items: [
-      { key: "reports", label: "Reports & export", href: "/reports", icon: "ph ph-export", tier: "at-desk" },
+      { key: "reports", label: "Results", href: "/reports", icon: "ph ph-export", tier: "at-desk" },
       // Its own entry, not a section of Prizes, because it is different money
       // with different owners: the field's pot is the club's, a group's pot is
       // four players' own. Two lists of identical-looking cards on one screen

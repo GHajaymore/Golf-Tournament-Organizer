@@ -8,7 +8,7 @@ vi.mock("@/app/actions/tournament", () => ({
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { statusCardOf } = await import("@/lib/domain/tournament-status");
-const { facts, round, launched, completed } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
+const { facts, round, launched, completed, MOVING_JOB } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
 
 /**
  * A FINISHED TOURNAMENT CAN BE REOPENED (2026-10-10). Completing finalizes the
@@ -27,6 +27,7 @@ const bar = (status: "live" | "completed") =>
   renderToStaticMarkup(
     <LifecycleBar launchHere
       status={statusCardOf(status === "completed" ? completed(played) : launched(played))}
+      job={MOVING_JOB}
       isAdmin
       summary={summary}
     />,

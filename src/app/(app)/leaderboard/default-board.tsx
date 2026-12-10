@@ -434,7 +434,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
                 round by its own format; see `scoringMismatch`. */}
             <b>The Scoring setting does not match the rounds.</b> {mismatch.message}{" "}
             <Link href="/event" style={{ color: "var(--color-accent-200)" }}>
-              Tournament details
+              Event details
             </Link>
           </p>
         </div>

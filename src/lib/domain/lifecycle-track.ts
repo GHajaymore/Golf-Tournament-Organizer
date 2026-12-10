@@ -196,7 +196,7 @@ export function trackFrom(next: EventNext, status: Pick<TournamentStatus, "famil
  *   link   any other job: a primary link to where it is done ("Open score entry", "Close Round 1")
  *   none   waiting: its line and no button ("Round 1 tees off Sun 29 Nov")
  *
- * With no job (the switch off) the card presses the next action, exactly as before.
+ * The job is always told (`eventNext`'s): there is no second contract for a card drawn without one.
  */
 export type CardPress =
   | { kind: "move"; action: NextAction; text: string }
@@ -228,52 +228,29 @@ export function endEarlyOf(st: Pick<TournamentStatus, "nextAction" | "rounds">, 
   return left.length > 0 ? next : null;
 }
 
-export function cardPressOf(next: NextAction | null, job?: TournamentJob | null): CardPress {
-  if (job === undefined) return next ? { kind: "move", action: next, text: "" } : { kind: "none", text: "" };
+export function cardPressOf(next: NextAction | null, job: TournamentJob | null): CardPress {
   if (!job || !next) return { kind: "none", text: "" };
   if (job.moves) return { kind: "move", action: next, text: "" };
   if (job.action && job.enabled) return { kind: "link", label: job.action, href: job.href, text: job.text };
   return { kind: "none", text: job.text };
 }
 
-/* ------------------------------------------------------------------ switch */
-
-/**
- * THE SWITCH (off until Ajay's OK, like #994's timeline). While it is off the
- * stepper is drawn only for a preview — `?stepper=1` on any console screen —
- * and the rail, the journey card and the dashboard's button stay exactly as
- * they are. Switching it on is this one line.
- */
-export const LIFECYCLE_STEPPER_ON = false;
+/* ------------------------------------------------------------- the preview's word */
 
 // Written in `preview-params.ts` (B180): `console-url.ts` needs the word without this file.
 import { STEPPER_PREVIEW } from "./preview-params";
 export { STEPPER_PREVIEW };
 
-/**
- * NO PARTIAL PREVIEWS IN PRODUCTION (Ajay, 14 Nov): there the preview's query draws the stepper
- * for an owner on `OWNER_EMAILS` only, and anybody else is shown today's console without a word —
- * a pilot club's staff run real events. Previews, dev and CI are not production and stay open to the
- * query. `deployment` is read from the server's environment, so this is called on the SERVER only
- * (`console-merges.test.ts` holds every caller to that), and the layout passes `isOwner`.
- */
-export function stepperShown(search: string, viewer: { owner: boolean }, deployment: string | undefined = process.env.VERCEL_ENV): boolean {
-  if (LIFECYCLE_STEPPER_ON) return true;
-  if (deployment === "production" && !viewer.owner) return false;
-  return new URLSearchParams(search).get(STEPPER_PREVIEW) === "1";
-}
-
 /*
- * A link that KEEPS THE PREVIEW ON is `consoleUrl(href, "preview")` (`src/lib/console-url.ts`): the
- * console's layout is not drawn again as an organizer moves between its screens, but anything that
- * draws it afresh (a reload, a saved form) reads the address, so every link the stepper and the menu
- * draw while previewing carries the query (before a `#place`). Called only while previewing: once
- * the switch is on, links are plain. (`keepPreview` was its twin and is gone, R1b.)
+ * THE TRACK IS DRAWN FOR EVERY EVENT HOME (Golf Product Lead, 10 Dec 2026, under Ajay's "no need to keep two different versions"):
+ * there is no switch and no query that draws it. `STEPPER_PREVIEW` survives only as half of the engineer's key for a room still
+ * "building" (`?stepper=1&build=1`, never in production; `console-merges.ts`), and a link inside that preview keeps it on through
+ * `keepingPreviewIn` (`src/lib/console-url.ts`).
  */
 
 /**
  * WHERE THE TRACK IS DRAWN IN FULL: the event home, and nowhere else (the navigation design, S2). Every room keeps its first
- * screen for its own job, so everywhere else, Tournament details included, it is folded to ONE line of 48px at most.
+ * screen for its own job, so everywhere else, Event details included, it is folded to ONE line of 48px at most.
  */
 export function stepperOpenOn(here: string): boolean {
   return here === "/dashboard";

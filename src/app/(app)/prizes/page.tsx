@@ -22,7 +22,7 @@ import { SettleHalf } from "@/components/money/SettleHalf";
 import { settleHalfFor } from "@/lib/services/money-settle";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
 import { playedOnceRoundIsOver, sidePotResults } from "@/lib/services/expenses";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
@@ -195,11 +195,11 @@ export default async function PrizesPage({
     : await settleHalfFor({ eventId: session.eventId, email: session.email, name: session.name, isStaff, moneyMode });
 
   /**
-   * The last step of setting up, which is why this screen carries the rail.
+   * A step of setting up, which is why this screen carries the set-up footer.
    *
-   * Staff only: the guide is an organizer's, and the rail's Back and Next walk
+   * Staff only: the guide is an organizer's, and the footer's Back and Next walk
    * screens a player cannot open. Null for everybody else, which is exactly
-   * what `SetupFlowRail` renders nothing for — see its first line.
+   * what `SetupFlowFooter` renders nothing for — see its first line.
    */
   const flow = isStaff ? await setupRailFor(session.eventId) : null;
   /**
@@ -235,7 +235,6 @@ export default async function PrizesPage({
 
   return (
     <>
-      <SetupFlowRail flow={flow} href="/prizes" />
       {isStaff && <ScopeLockBanner locks={moneyLock.locks} correction={moneyLock.correction} isAdmin={session.viewRole === "admin"} />}
       <div style={{ marginBottom: 20 }} {...(newScreen ? { "data-prizes-screen": "" } : {})}>
         {/* "Set up" while the guide is still running, because that is what
@@ -254,7 +253,7 @@ export default async function PrizesPage({
               ? "Set up"
               : "Results"}
         </div>
-        <h1 className="page-title">{newScreen ? "Prizes & side games" : "Prizes & payouts"}</h1>
+        <h1 className="page-title">Prizes &amp; side games</h1>
         {newScreen ? (
           <p className="page-sub" style={{ marginTop: 6 }}>
             {moneyShown ? (
@@ -305,6 +304,8 @@ export default async function PrizesPage({
           {moneySetup}
         </SectionFold>
       )}
+      {/* WHERE PRIZES ARE AWARDED (A2): the track's Finish stop, Winners & money, lands here (`WINNERS_DOOR`) until its own room is on. */}
+      <div id="winners" style={{ scrollMarginTop: 16, minWidth: 0 }}>
       <PrizesClient
         prizes={prizes.map((p) => ({
           id: p.id,
@@ -322,6 +323,7 @@ export default async function PrizesPage({
         onePrizePerPlayer={state.event.onePrizePerPlayer}
         locked={moneyLocked}
       />
+      </div>
       {/* ONE BALL PER SIDE, SO NO PER-PLAYER POT — THE CLUB'S OWN SCREEN.
           `/group-games` said this from the day the rule landed (#495) and this
           one did not, which is the wrong way round: that screen is a

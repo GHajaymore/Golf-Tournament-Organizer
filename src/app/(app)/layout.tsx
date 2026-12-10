@@ -19,7 +19,7 @@ import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
 import { launchShellFor } from "@/lib/services/launch-shell";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
-import { LIFECYCLE_STEPPER_ON, playStepFor, stepperShown, trackFrom } from "@/lib/domain/lifecycle-track";
+import { playStepFor, trackFrom } from "@/lib/domain/lifecycle-track";
 import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
@@ -157,21 +157,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    */
   const told = event && roundState ? await tournamentStatusFor(event.id, roundState.today) : null;
   /**
-   * THE LIFECYCLE STEPPER (B03), from the same status as the chip — behind its switch: off until
-   * Ajay's OK, drawn meanwhile by `?stepper=1` (the middleware hands the query over, as a layout
-   * cannot read it). Which screen it sits on is the stepper's own question (`usePathname`): this
-   * layout is not drawn again as an organizer moves between its screens.
+   * THE LIFECYCLE STEPPER (B03), from the same status as the chip, drawn for every event home: there is no switch (the Golf Product
+   * Lead, 10 Dec 2026, under Ajay's "no need to keep two different versions"). The middleware hands the query over, as a layout cannot
+   * read it, for the engineer's building rooms only (`mergesShown`). Which screen it sits on is the stepper's own question
+   * (`usePathname`): this layout is not drawn again as an organizer moves between its screens.
    */
   const asked = await headers();
-  const trackWanted = stepperShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) });
   /**
-   * WHAT IS NEXT, ASKED ONCE (navigation slice S2): `eventNext` (`domain/event-next.ts`) is the one answer, and both the track
-   * and Suspend play read it. It is read for the track (behind its switch) and for an event that is published or whose play is
-   * suspended, which is the only time Suspend play can be offered; a draft event pays nothing for it.
+   * WHAT IS NEXT, ASKED ONCE (navigation slice S2): `eventNext` (`domain/event-next.ts`) is the one answer, and the track, the
+   * menu and Suspend play all read it. A casual round has none (`eventNext` is null), so it keeps its one screen and no track.
    */
-  const mayBePlaying = told?.status.step === "live" || !!event?.playSuspendedAt;
-  const next = event && roundState && told && (trackWanted || mayBePlaying) ? await eventNextFor(event.id, roundState.today) : null;
-  const track = next && told && trackWanted ? trackFrom(next, told.status) : null;
+  const next = event && roundState && told ? await eventNextFor(event.id, roundState.today) : null;
+  const track = next && told ? trackFrom(next, told.status) : null;
   // SUSPEND PLAY IS OFFERED ON THE DAY, NEVER WHILE UPCOMING (A6): the shell tells it the phase, so `play-status.ts` keeps its one rule.
   const playStep = playStepFor(next);
   const boardRound = roundState?.boardStage ?? null;
@@ -215,16 +212,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     roundName,
   });
   /**
-   * THE MENU FOLLOWS THE LIFECYCLE wherever the stepper is drawn (the console structure review,
-   * 9 Nov) — the same switch, so nothing changes until Ajay has previewed it. Its sections are the
-   * track's own stops; which screens it lists is still `navForRole`'s answer above, rearranged
-   * (`lifecycleNav`). No track (the switch off, a casual round, no tournament open): the menu as it was.
-   * The redesign's screens reach it only where one is shown (`mergesShown`: none, without `&build=1`;
-   * a preview in production to an owner only).
+   * THE MENU FOLLOWS THE LIFECYCLE wherever the stepper is drawn (the console structure review, 9 Nov). Its sections are the
+   * track's own stops; which screens it lists is still `navForRole`'s answer above, rearranged (`lifecycleNav`). No track (a
+   * casual round, no tournament open): `navForRole`'s menu. The redesign's screens reach it only where one is shown
+   * (`mergesShown`: a room once it is "on"; a building room with `?stepper=1&build=1`, never in production).
    */
   const merges = mergesShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) });
   const sections = track ? lifecycleNav(flatSections, track, { roundName, merges, role: session.viewRole }) : flatSections;
-  const menuPreview = track !== null && !LIFECYCLE_STEPPER_ON;
   // Club branding replaces the TourneyHQ mark in the sidebar for every
   // tournament this organization runs (with attribution kept on free plans).
   const brand = session.eventId ? await brandForEvent(session.eventId) : null;
@@ -310,7 +304,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       // and a black calendar popup on a white page is the tell that a light
       // theme was bolted on.
       data-appearance={theme.appearance}
-      // The rail and the journey card stand aside while the stepper is drawn (lifecycle-stepper.css).
+      // The event bar folds to one line on a phone while the stepper is drawn (lifecycle-stepper.css).
       data-stepper={track ? "" : undefined}
       style={{
         display: "flex",
@@ -332,7 +326,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           initials={initials}
           brand={brand}
           organizer={organizer}
-          preview={menuPreview}
         />
       )}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -376,7 +369,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={playStep} event={event} />
           {casualShell && <BackToTheRound />}
-          {track && <LifecycleStepperLazy track={track} preview={!LIFECYCLE_STEPPER_ON} press={press} />}
+          {track && <LifecycleStepperLazy track={track} press={press} />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}
           {event && event.organization.timeZone === "" && session.role === "admin" && <ClubClockAdopter />}
@@ -397,7 +390,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           initials={initials}
           brand={brand}
           organizer={organizer}
-          preview={menuPreview}
         />
       )}
     </div>

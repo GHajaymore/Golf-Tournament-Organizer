@@ -63,7 +63,7 @@ test("a single match says the same thing on every panel from the draw to the las
       chip: "Setting up",
       lock: "open",
       nextAction: "Launch tournament",
-      refused: { because: "This tournament has no dates", wayOut: { says: "Open Tournament details", href: "/event" } },
+      refused: { because: "This tournament has no dates", wayOut: { says: "Open Event details", href: "/event" } },
     });
 
     // Dated, but nobody has made the match: there is nothing to score.

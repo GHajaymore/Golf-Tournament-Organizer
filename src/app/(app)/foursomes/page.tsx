@@ -780,7 +780,7 @@ export default async function FoursomesPage({
     <>
       <div style={{ marginBottom: 20 }}>
         <div className="page-kicker">Manage</div>
-        <h1 className="page-title">Tee sheet</h1>
+        <h1 className="page-title">Tee times &amp; draw</h1>
         {/* One line, the rest an ⓘ away (2026-10-05). */}
         <MoreInfo short="Who plays together, in what order, from which tee." style={{ marginTop: 6 }}>
           Once a round has been played you can re-pair off the leaderboard and send the leaders out last.

@@ -52,19 +52,17 @@ const NO_PRESS: StepperPress = { mayPress: true, archived: null, homeShown: fals
 export function LifecycleStepper({
   track,
   here: told,
-  preview = false,
   press = NO_PRESS,
 }: {
   track: LifecycleTrack | null;
   /** The screen it is drawn on: read from the router; given only by a test. */
   here?: string;
-  /** Drawn by `?stepper=1` while the switch is off: links keep the preview on. */
-  preview?: boolean;
   press?: StepperPress;
 }) {
   const path = usePathname();
   const why = useId();
-  const keep = useKeepingPreview(preview);
+  // Inside the engineer's building preview the address says so, and a link keeps it on; anywhere else a link is plain.
+  const keep = useKeepingPreview();
   if (!track) return null;
   const here = told ?? path ?? "";
   const cur = track.steps[track.current];
@@ -73,13 +71,13 @@ export function LifecycleStepper({
   const wayOut = job.wayOut && job.wayOut.href.split(/[?#]/)[0] !== here ? job.wayOut : null;
   const drawn = nowPressDrawn({ door: job.door, here, homeShown: press.homeShown });
   const nowPress = (variant: "primary" | "strip") => (
-    <NowPress job={job} variant={variant} here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} preview={preview} />
+    <NowPress job={job} variant={variant} here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} />
   );
   const complete = track.now === null;
   // Launch is offered beside the job while it is not the job (publishing is the last stop; the machine allows it earlier).
   const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
   const offerHere = !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown);
-  const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} preview={preview} /> : null);
+  const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} /> : null);
 
   if (!stepperOpenOn(here)) {
     // FOLDED: one line, 48px at most, on a phone too.

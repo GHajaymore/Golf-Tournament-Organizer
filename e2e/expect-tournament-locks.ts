@@ -74,7 +74,7 @@ export interface ScopeLockSays {
 
 /** The h1 each screen `expectScopeLock` visits draws (the words of its page title, as locked-setup-refuses-in-words.spec.ts holds them). */
 const SCREEN_HEADING: Record<string, RegExp> = {
-  "/event": /^Tournament details$/,
+  "/event": /^Event details$/,
   "/stages": /^Rounds & formats$/,
   "/registration": /^Entries$/,
   "/grouping": /^Flights$/,

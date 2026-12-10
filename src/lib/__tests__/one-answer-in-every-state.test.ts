@@ -3,7 +3,8 @@ import { endEarlyOf, playStepFor, trackFrom, type LifecycleTrack } from "../doma
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
 import { legacyJobShape, pressOf } from "../domain/next-press";
 import { consoleOffersPlayStop } from "../domain/play-status";
-import { STOP_SCOPE, countWords, eventNext, type EventNext, type StopKey } from "../domain/event-next";
+import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, type EventNext, type StopKey } from "../domain/event-next";
+import { NEW_ROOM_NAMES } from "../room-names";
 import { ALL_CELLS, TODAY, day, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
 
@@ -47,6 +48,7 @@ const SURFACES = {
 };
 
 const id = (c: Cell, inv: string) => `${c.family} · ${c.phase} · ${inv}`;
+const GROUP_WORDS_OF = GROUP_WORDS;
 
 /* ------------------------------------------------------------- (a) eventNext */
 
@@ -107,7 +109,7 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
 const RED_TODAY = new Set<string>([]);
 
 const EXPECTED_RED = 0;
-const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish"];
+const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish", "A1 every stop is named in words", "A4 the Now is the job's stop and the count is its part"];
 
 function cell(name: string, body: () => void) {
   (RED_TODAY.has(name) ? it.fails : it)(name, body);
@@ -142,6 +144,41 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       const home = SURFACES.home(c).map((l) => l.action);
       const want = ph === "complete" ? [] : [job.enabled ? job.action : (job.wayOut?.says ?? null)];
       expect(home).toEqual(want);
+    });
+
+    // A1 (the Golf Product Lead, 10 Dec 2026): a stop is named in words, never by its address. The winners stop once read "/money",
+    // the fallback of a room not in the menu; it reads the room's own name and lands where prizes are awarded today, with no hop.
+    cell(id(c, "A1 every stop is named in words"), () => {
+      const track = SURFACES.track(c);
+      for (const s of track.steps) {
+        const path = s.href.split(/[?#]/)[0];
+        expect(s.label.startsWith("/"), `${s.key} reads "${s.label}"`).toBe(false);
+        expect([s.href, path], s.key).not.toContain(s.label);
+        expect(s.label.trim().length, s.key).toBeGreaterThan(0);
+      }
+      for (const s of track.steps.filter((x) => x.key === "winners")) {
+        expect(s.label).toBe(NEW_ROOM_NAMES["/money"]);
+        expect(s.label).toBe("Winners & money");
+        expect(s.href, "A2 the winners press hops through /money").toBe(WINNERS_DOOR);
+      }
+      const award = n().job;
+      if (award.key === "award") expect(award.door, "A2 the award job's door").toEqual({ kind: "go", href: WINNERS_DOOR });
+    });
+
+    // A4 one answer on the stepper itself: its Now is the job's own stop, and its head counts the part that stop is in. With the
+    // card's press, What's next and the track's press above, every surface names one job in every cell.
+    cell(id(c, "A4 the Now is the job's stop and the count is its part"), () => {
+      const track = SURFACES.track(c);
+      if (ph === "complete") {
+        expect(track.now).toBeNull();
+        return;
+      }
+      const stop = n().stops[n().job.stop!];
+      expect(track.now, "the track has no Now").not.toBeNull();
+      expect(track.steps[track.now!].key).toBe(stop.key);
+      expect(track.steps[track.now!].label).toBe(stop.label);
+      expect(track.count.group).toBe(stop.group);
+      expect(track.countWords.startsWith(GROUP_WORDS_OF[stop.group])).toBe(true);
     });
 
     cell(id(c, "A2 count equals the stops drawn"), () => {
@@ -231,6 +268,16 @@ describe("the ratchet", () => {
 
   it("the sweep sees the cells it should: 31 of 32 (a knockout is never between rounds)", () => {
     expect(ALL_CELLS).toHaveLength(31);
+  });
+
+  it("the A1 cell meets a winners stop (control: the fixtures offer prizes somewhere, so the cell is not passing on nothing)", () => {
+    const winners = ALL_CELLS.flatMap((c) => trackFrom(nextOf(c), c.status).steps.filter((s) => s.key === "winners"));
+    expect(winners.length).toBeGreaterThan(0);
+  });
+
+  it("the prizes page holds the place the winners door lands on (A2)", () => {
+    expect(WINNERS_DOOR).toBe("/prizes#winners");
+    expect(readSource("src", "app", "(app)", "prizes", "page.tsx")).toContain('id="winners"');
   });
 });
 

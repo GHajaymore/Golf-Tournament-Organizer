@@ -309,7 +309,7 @@ export interface TournamentStatus {
   chipDetail: string;
   /** Results are in and it was never launched (absorbs `lifecycleMismatch`). */
   underWayUnlaunched: boolean;
-  /** For `TournamentJourney` and `eventPhase`. */
+  /** For `eventPhase` (the journey card that also read it is deleted, B5). */
   journey: "setup" | "launch" | "play" | "results";
   setup: { steps: StatusStep[]; done: number; of: number; current: StatusStep | null };
   /**

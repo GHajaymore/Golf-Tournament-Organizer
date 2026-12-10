@@ -981,7 +981,7 @@ export async function sendArchiveNoticeEmail(n: {
   const body =
     `<p>The paid plan for <strong>${escapeHtml(club)}</strong> on TourneyHQ has ended, and its ${escapeHtml(what)} ${n.tournaments === 1 ? "has" : "have"} been kept read-only since.</p>` +
     `<p><strong>${n.days === 7 ? "In 7 days" : "In 30 days"}, on ${escapeHtml(n.until)}, ${n.tournaments === 1 ? "it is" : "they are"} deleted for good</strong> — entries, cards, results, prizes and money records.</p>` +
-    `<p>To keep everything, choose a plan again before then: every tournament carries on exactly where it stopped. Or download what you want to keep from Reports &amp; export on each tournament.</p>`;
+    `<p>To keep everything, choose a plan again before then: every tournament carries on exactly where it stopped. Or download what you want to keep from Results on each tournament.</p>`;
   for (const to of n.to) {
     const fail = async (message: string, statusCode?: number) =>
       recordFailure({

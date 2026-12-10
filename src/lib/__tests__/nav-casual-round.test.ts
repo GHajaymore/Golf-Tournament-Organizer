@@ -77,7 +77,7 @@ describe("what a casual round's sidebar offers", () => {
     // The control, and the one that matters most: a change for ONE shape that
     // leaked would rewrite the console for every club in the product.
     const ls = labels(false);
-    for (const kept of ["Entries", "Rounds & formats", "Tournament details", "Messages"]) {
+    for (const kept of ["Entries", "Rounds & formats", "Event details", "Messages"]) {
       expect(ls, kept).toContain(kept);
     }
     expect(sidebar(false).map((s) => s.label)).toContain("Set up");
@@ -255,12 +255,12 @@ describe("a casual round is one screen", () => {
 describe("what a casual round calls the screens it keeps", () => {
   it("calls the export and the overview what they are for a round", () => {
     expect(screenName("/reports", true)).toBe("Export this round");
-    expect(screenName("/reports")).toBe("Reports & export");
+    expect(screenName("/reports")).toBe("Results");
     // "Dashboard" is a word for a desk, and this screen already titles itself
     // "The match" on a casual round — the sidebar was the half still calling
     // it something else.
     expect(screenName("/dashboard", true)).toBe("This round");
-    expect(screenName("/dashboard")).toBe("Dashboard");
+    expect(screenName("/dashboard")).toBe("Home");
   });
 
   it("renames nothing else", () => {

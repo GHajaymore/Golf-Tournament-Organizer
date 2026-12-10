@@ -31,8 +31,7 @@ const playing = () => trackOfFacts(launched(medal({ rounds: [round({ id: "r1", p
 const readyToPublish = () => trackOfFacts(medal());
 const upcoming = () => trackOfFacts(launched(medal()), {}, "2026-11-20");
 
-const draw = (track: ReturnType<typeof trackOfFacts>, here: string, preview = false) =>
-  renderToStaticMarkup(<LifecycleStepper track={track} here={here} preview={preview} />);
+const draw = (track: ReturnType<typeof trackOfFacts>, here: string) => renderToStaticMarkup(<LifecycleStepper track={track} here={here} />);
 const count = (s: string, needle: RegExp) => (s.match(needle) ?? []).length;
 
 describe("the stepper, drawn", () => {
@@ -92,11 +91,11 @@ describe("the stepper, drawn", () => {
     expect(stop("Round 1")?.[1]).toBe("a");
   });
 
-  it("the preview keeps itself on: every link carries ?stepper=1", () => {
-    const html = draw(playing(), "/dashboard", true);
+  it("drawn for every event with no preview asked: every link is plain (the building preview is the address's, a-press-in-the-build-preview-stays-in-it)", () => {
+    const html = draw(playing(), "/dashboard");
     const hrefs = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
     expect(hrefs.length).toBeGreaterThan(3);
-    for (const h of hrefs) expect(h).toMatch(/[?&]stepper=1$/);
+    for (const h of hrefs) expect(h).not.toContain("stepper=");
   });
 
   it("draws nothing for a casual round", () => {

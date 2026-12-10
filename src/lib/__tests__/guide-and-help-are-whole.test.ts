@@ -24,8 +24,8 @@ import { retentionNotice } from "@/lib/plans";
  * built from a function call (`faqWords(launch).tryFree`, `retentionNotice("free")`) is held by what it says. The
  * ledger's size is held EXACTLY, per prefix, below. Each entry also
  * keeps the WORD COUNT of its text, and the source must hold at least half of it. A change further into a line than
- * its opening words, that keeps half its words, is a reword and costs nothing. Today's guide (both states of
- * LIFECYCLE_STEPPER_ON) and each redesign variant (`redesign:<screen>:...`) are covered; a step of today's guide that
+ * its opening words, that keeps half its words, is a reword and costs nothing. Today's guide (one state: the
+ * stepper's switch was deleted on 10 Dec 2026) and each redesign variant (`redesign:<screen>:...`) are covered; a step of today's guide that
  * a variant carries counts as kept ONLY when the variant's copy is itself in the ledger and the variant replaces
  * that section.
  */
@@ -42,7 +42,7 @@ const newIn = ledgerScript.newIn as (ledger: Entry[], current: Entry[]) => Entry
 
 const ledger: Entry[] = JSON.parse(read("src/lib/__tests__/fixtures/guide-help-ledger.json"));
 const retired: Retired[] = JSON.parse(read("src/lib/__tests__/fixtures/guide-help-retired.json"));
-// Read the way the script reads them: the guide in both states of LIFECYCLE_STEPPER_ON, every redesign variant,
+// Read the way the script reads them: the guide (one state, since the stepper's switch went), every redesign variant,
 // the help, the /faq answers.
 const current: Entry[] = ledgerScript.allEntries(ledgerScript.loadSources(process.cwd())) as Entry[];
 const retiredKeys = new Set(retired.map((r) => r.k));
@@ -78,9 +78,9 @@ describe("the guide, the player's Help and the FAQ are whole", () => {
     // EXACT, not a floor (QA gate 2 on #1555: a `>=` floor that never rose left room to remove ledger lines by hand,
     // with their text, and stay green). `--add` prints the new counts; change these literals in the same commit, where
     // review sees them. A count that FALLS is a loss: the entry goes back, or into guide-help-retired.json.
-    expect(n("guide:"), "guide entries in the ledger").toBe(580);
+    expect(n("guide:"), "guide entries in the ledger").toBe(610);
     expect(n("help:"), "help entries in the ledger").toBe(302);
-    expect(n("redesign:"), "redesign entries in the ledger").toBe(189);
+    expect(n("redesign:"), "redesign entries in the ledger").toBe(194);
     expect(n("faq:"), "/faq entries in the ledger").toBe(89);
     expect(ledger.length, "every ledger entry is one of the four").toBe(n("guide:") + n("help:") + n("redesign:") + n("faq:"));
     expect(new Set(ledger.map((e) => e.k)).size).toBe(ledger.length);

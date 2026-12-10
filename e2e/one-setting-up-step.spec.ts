@@ -84,7 +84,7 @@ test("a draft with players says Setting up and offers Launch, refused in place w
     await expect(launch).toHaveAttribute("aria-disabled", "true");
     const reason = page.locator(`#${await launch.getAttribute("aria-describedby")}`);
     await expect(reason).toContainText(NO_DATES);
-    await expect(reason.getByRole("link", { name: "Open Tournament details" })).toHaveAttribute("href", "/event");
+    await expect(reason.getByRole("link", { name: "Open Event details" })).toHaveAttribute("href", "/event");
     expect(await status(), "refusing changed the tournament").toBe("draft");
 
     // The dates set, the same button launches it — straight from draft.

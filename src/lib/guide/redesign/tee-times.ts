@@ -3,7 +3,7 @@ import type { GuideVariant } from "./index";
 /**
  * THE GUIDE AS IT WILL BE, FOR TEE TIMES & DRAW (R9a): shown only while the screen is (`REDESIGN_GUIDE`,
  * `screen: "teeTimes"`). It ADDS a section (`replaces: []`) rather than replacing Part 5, which also holds
- * Flights and Teams: at R16, when the screens go on, this takes the Tee sheet and Print kit paragraphs of
+ * Flights and Teams: at R16, when the screens go on, this takes the Tee times & draw and Print kit paragraphs of
  * "draw" into one place. Written for every round R9a, R9b and R9c build: the stroke and Stableford round, a match, a round robin of
  * flights, a league week, a sided round, a knockout (in flights or not) and a cup session.
  */

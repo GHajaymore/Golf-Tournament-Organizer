@@ -18,7 +18,7 @@
  *   - UPCOMING lasts until the club's own day: no "Live", no "Suspend play" before it.
  */
 import { screenName } from "../nav";
-import { redesignRoomName } from "../room-names";
+import { newRoomName } from "../room-names";
 import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { GUEST_WORDS } from "./guest-entry";
@@ -60,6 +60,14 @@ export const PHASE_WORDS: Record<EventPhase, string> = {
 };
 
 export const GROUP_WORDS = { setup: "Set up", play: "Play", finish: "Finish" } as const;
+
+/**
+ * WHERE PRIZES ARE AWARDED TODAY (A2, the Golf Product Lead, 10 Dec 2026): the winners part of Prizes & side games, the room that has
+ * always held the award. The Finish stop is NAMED for its own room, Winners & money (`room-names.ts`), and LANDS here, with no
+ * redirect hop, while that room is "building" (`/money` sends anybody it is not shown to on to `/prizes`). When Winners & money goes
+ * "on", its PR moves this door with it. `id="winners"` on the prizes page is the place (`one-answer-in-every-state.test.ts`).
+ */
+export const WINNERS_DOOR = "/prizes#winners";
 
 /* ------------------------------------------------------------------ stops */
 
@@ -258,8 +266,8 @@ const lockedOf = (st: TournamentStatus, scope: LockScope | null): Lock => (scope
 /** Null for a casual round, which has no event home to read. */
 export function eventNext(input: EventNextInput): EventNext | null {
   const { status: st, facts, today, day } = input;
-  /** A room's ONE name (`room-names.ts`, else the menu's). The stop, its job, its reasons and the track all read it. */
-  const roomName = (href: string) => redesignRoomName(href) ?? screenName(href);
+  /** A room's ONE name: the menu's (`screenName`), or a room `NAV` does not hold yet (`room-names.ts`). The stop, its job, its reasons and the track all read it. */
+  const roomName = (href: string) => newRoomName(href) ?? screenName(href);
   const sf = stopFamilyOf(st.family);
   if (!sf) return null;
   const order = STOP_ORDER[sf];
@@ -403,7 +411,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       key: "winners",
       group: "finish",
       label: roomName("/money"),
-      href: "/money",
+      href: WINNERS_DOOR,
       state: finished && owed === 0 ? "done" : "todo",
       reason: finished && owed === 0 ? "" : finished ? `${plural(owed, "prize", "prizes")} to award.` : "Waits for the results to be final.",
       required: true,
@@ -543,7 +551,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       };
     }
     // winners
-    return { ...base, key: "award", text: `${plural(owed, "prize", "prizes")} to award`, action: ACT_WORDS.award, door: go("/money"), stop };
+    return { ...base, key: "award", text: `${plural(owed, "prize", "prizes")} to award`, action: ACT_WORDS.award, door: go(WINNERS_DOOR), stop };
   }
 
   function playJob(s: Stop, stop: number): NextJob {

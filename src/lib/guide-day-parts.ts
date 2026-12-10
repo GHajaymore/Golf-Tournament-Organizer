@@ -86,7 +86,7 @@ export const TROUBLE_PART: GuideSection = {
         "**A player who may not be told.** A phone in a pocket with alerts off, and an iPhone using the browser instead of the Home Screen app, hears nothing until the player looks. Sound the horn as well.",
         "**Back out.** Press [[Resume play]], then [[Resume play now]]. It asks first because a resume sends the field back out.",
         "**The round is rained off.** When nobody has played a hole, closing the round takes every place away on a stroke board. Press [[Keep it open]] and change the round's day under **Played on** on " + ROUNDS + ".",
-        "**The event cannot be finished.** On the " + DASHBOARD + ", open **More actions** on the status card and press **End this event early…**. Results are decided on the rounds played.",
+        "**The event cannot be finished.** On " + DASHBOARD + ", open **More actions** on the status card and press **End this event early…**. Results are decided on the rounds played.",
       ],
     },
     { kind: "h", text: "Tell the players something" },
@@ -132,7 +132,7 @@ export const WRONG_SCORE_PART: GuideSection = {
         ["Round still open", "Correct the card on " + ENTRY + " and save it.", "{Organizer} or assistant"],
         ["Card approved, round open", "Reopen the card, correct it, approve it again.", "{Organizer} or assistant"],
         ["Round closed, tournament not final", "Take the tick off “Is this round over?” on " + ROUNDS + ", then correct the card.", "{Organizer} or assistant"],
-        ["Results final", "Reopen tournament on the " + DASHBOARD + ", correct the card, then make the results final again.", "{Organizer}"],
+        ["Results final", "Reopen tournament on " + DASHBOARD + ", correct the card, then make the results final again.", "{Organizer}"],
       ],
     },
     { kind: "h", text: "The steps, for a card the committee has already approved" },
@@ -150,7 +150,7 @@ export const WRONG_SCORE_PART: GuideSection = {
     {
       kind: "steps",
       items: [
-        "On the " + DASHBOARD + ", press [[Reopen tournament]] and confirm. Score entry is read-only while the tournament is complete, so nothing can be corrected before this.",
+        "On " + DASHBOARD + ", press [[Reopen tournament]] and confirm. Score entry is read-only while the tournament is complete, so nothing can be corrected before this.",
         "Correct and approve the card as above.",
         "Press [[Make results final]] again and confirm. The boards switch back to Final standings.",
         "Tell the players. Post a notice on " + ANNOUNCEMENTS + " saying what changed, because the final report and any link already shared will show the new figures when it is opened.",

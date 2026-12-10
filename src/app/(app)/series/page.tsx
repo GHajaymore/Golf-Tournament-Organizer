@@ -61,7 +61,7 @@ export default async function SeriesPage({
   return (
     <>
       <p className="kicker">{section}</p>
-      <h1 className="page-title">Season standings</h1>
+      <h1 className="page-title">Seasons &amp; honours</h1>
       {!seasonsOn || (table && !table.allowed) ? (
         /* Locked rather than hidden, the same way a metered feature renders:
            a club that cannot see why a screen is empty cannot decide to pay

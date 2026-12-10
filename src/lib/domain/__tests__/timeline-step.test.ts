@@ -102,7 +102,7 @@ describe("dates passed and never launched", () => {
     expect(d.step.datesPassed).toBe(true);
     const line = d.items.find((i) => i.rest === DATES_PASSED_UNLAUNCHED);
     expect(line, words(d).join("\n")).toBeDefined();
-    expect(line!.action).toEqual({ kind: "link", href: "/event", says: "Launch it or change its dates on Tournament details" });
+    expect(line!.action).toEqual({ kind: "link", href: "/event", says: "Launch it or change its dates on Event details" });
     // Launch itself is still the lead: passed dates warn, they do not refuse.
     expect(d.lead).toMatchObject({ label: "Launch tournament", enabled: true });
   });
@@ -131,7 +131,7 @@ describe("the strip is the machine's list — what launch refuses and its dialog
   it("tee times: asked of a stroke round once somebody has entered, never of a round robin", () => {
     const medal = day(facts({ rounds: [round({ id: "r1", position: 0, teeSheetSaved: false })] }));
     expect(medal.items.find((i) => i.said === "Round 1 has no tee times")).toMatchObject({
-      action: { kind: "link", href: "/foursomes?round=r1", says: "Tee sheet" },
+      action: { kind: "link", href: "/foursomes?round=r1", says: "Tee times & draw" },
       holds: false,
     });
     // The launch dialog's "no tee sheet" warning is that line, so it is not said a second time.
@@ -194,10 +194,10 @@ describe("the strip is the machine's list — what launch refuses and its dialog
     expect(d.rounds.r1.chip).toBe("Not drawn yet");
   });
 
-  it("no dates: the refusal's way out is Tournament details, and that step is not listed again", () => {
+  it("no dates: the refusal's way out is Event details, and that step is not listed again", () => {
     const d = day({ ...FAMILY_FIXTURES.stroke(), dated: false });
-    expect(d.lead).toMatchObject({ enabled: false, wayOut: { kind: "link", href: "/event", says: "Open Tournament details" } });
-    expect(d.items.some((i) => i.said === "Tournament details")).toBe(false);
+    expect(d.lead).toMatchObject({ enabled: false, wayOut: { kind: "link", href: "/event", says: "Open Event details" } });
+    expect(d.items.some((i) => i.said === "Event details")).toBe(false);
   });
 
   it("in setup order: a step that holds on another screen, then each round, then the dialog's warnings", () => {

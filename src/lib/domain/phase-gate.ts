@@ -110,7 +110,7 @@ export function launchRefusal(facts: LaunchFacts): string | null {
   if (!facts.dated) {
     // "Tournament details" is the screen's name in the sidebar. This said
     // "Tournament setup", which is no screen a newcomer can find.
-    return "This tournament has no dates, so nobody can plan around it. Add them on Tournament details — mark them tentative if the committee hasn't fixed them yet — then launch.";
+    return "This tournament has no dates, so nobody can plan around it. Add them on Event details — mark them tentative if the committee hasn't fixed them yet — then launch.";
   }
   if (facts.unscorable.length > 0) {
     const names = facts.unscorable.join(" and ");

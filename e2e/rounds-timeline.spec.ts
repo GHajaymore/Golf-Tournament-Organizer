@@ -81,7 +81,7 @@ test("the timeline guides: the next thing first with its consequence, opened in 
     const launch = lead.getByRole("button", { name: "Launch tournament" });
     await expect(launch, "the lead is not the machine's next action").toHaveAttribute("aria-disabled", "true");
     await expect(lead, "the refusal is not said in the lead").toContainText("This tournament has no dates");
-    await expect(lead.getByRole("link", { name: "Open Tournament details" })).toHaveAttribute("href", "/event");
+    await expect(lead.getByRole("link", { name: "Open Event details" })).toHaveAttribute("href", "/event");
     const words = (await innerTextsOf(needs.locator(".rt-need-rest .rt-need-words"))).filter((w) => w.startsWith("Round"));
     expect(words, "Needs you is not in the order a round is set up").toEqual([
       "Round 2 has no tee times — players cannot see when they start.",
@@ -89,7 +89,7 @@ test("the timeline guides: the next thing first with its consequence, opened in 
       "Round 3 has no tee times — players cannot see when they start.",
     ]);
     // The refusal is the lead, so its step is not a line again below it.
-    await expect(needs.locator(".rt-need-rest .rt-need-words").filter({ hasText: /^Tournament details/ })).toHaveCount(0);
+    await expect(needs.locator(".rt-need-rest .rt-need-words").filter({ hasText: /^Event details/ })).toHaveCount(0);
     // ── said once: the old "1 round has no date" notice does not repeat the Needs you line ──
     await expect(
       page.getByRole("button", { name: /rounds? (has|have) no date/ }),
@@ -99,7 +99,7 @@ test("the timeline guides: the next thing first with its consequence, opened in 
     await expect(filled, "more than one filled button on the screen").toHaveCount(1);
     await expect(filled).toHaveAttribute("aria-disabled", "true");
     // Round 2's tee times are a quiet link straight to its tee sheet.
-    await expect(needs.getByRole("link", { name: "Tee sheet for Round 2" })).toHaveAttribute("href", `/foursomes?round=${r2.id}`);
+    await expect(needs.getByRole("link", { name: "Tee times & draw for Round 2" })).toHaveAttribute("href", `/foursomes?round=${r2.id}`);
     // ── each round's chip names its first need — the same need its line says (D7) ──
     await expect(page.locator(`[id="round-${r2.id}"] .tag`).first()).toHaveText("No tee times");
     await expect(page.locator(`[id="round-${r3.id}"] .tag`).first()).toHaveText("No date");

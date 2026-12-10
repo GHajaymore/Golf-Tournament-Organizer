@@ -217,7 +217,7 @@ export const LAUNCH_DOES =
 
 /** And the half that was being attributed to launch by mistake. */
 export const VISIBILITY_IS_ELSEWHERE =
-  "It doesn't decide what the field can see — that's “Who can see the leaderboard” on Tournament details.";
+  "It doesn't decide what the field can see — that's “Who can see the leaderboard” on Event details.";
 
 /**
  * HOW MANY RESULTS THIS TOURNAMENT HOLDS, from both sources, over all of it.

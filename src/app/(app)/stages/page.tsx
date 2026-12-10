@@ -48,7 +48,7 @@ import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { ROUNDS_UNDER_WAY, roundChangeFactsOf, roundDoors } from "@/lib/domain/round-change";
 import { cutsMadeAfter } from "@/lib/domain/cut-ready";
 import { DescribeTournament } from "@/components/DescribeTournament";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, tournamentStatusFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { findFormat, needsTeams, sideSizeRange } from "@/lib/formats";
 import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason } from "@/lib/domain/team-entry";
@@ -526,7 +526,6 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <SetupFlowRail flow={flow} href="/stages" />
       {step2 ? (
         <TimelineHero
           club={step2.club}
@@ -619,7 +618,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
                 body: (
                   <>
                     {scoring.message}{" "}
-                    <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Tournament details</Link>
+                    <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Event details</Link>
                   </>
                 ),
               }]
@@ -678,7 +677,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
                 body: (
                   <>
                     {handicapWarning} Add tees with a rating and slope under the course on{" "}
-                    <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Tournament details</Link>.
+                    <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Event details</Link>.
                   </>
                 ),
               }]

@@ -206,7 +206,7 @@ export function MoneySetup({
           style={{ marginTop: 2 }}
         >
           A tournament that has not chosen for itself uses this. Each one can still be set on its own
-          Prizes &amp; payouts screen.
+          Prizes &amp; side games screen.
         </MoreInfo>
       </section>
     );

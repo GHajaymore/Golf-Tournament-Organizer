@@ -66,7 +66,7 @@ export function CurrencyPicker({ currency }: { currency: string }) {
                 longer follows is worse than one that says nothing. */}
           </p>
           <p>
-            A single tournament can be priced in something else, on Tournament details — for an
+            A single tournament can be priced in something else, on Event details — for an
             invitational whose visiting field is paying in their own money.
           </p>
           <p>

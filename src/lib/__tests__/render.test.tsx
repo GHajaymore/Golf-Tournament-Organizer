@@ -7,7 +7,7 @@ import { LoginPanel } from "@/components/LoginPanel";
 import { PlayClient } from "@/components/PlayClient";
 import { PLANS } from "@/lib/plans";
 import { MIN_PASSWORD_LENGTH } from "@/lib/domain/password";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupFlow } from "@/lib/domain/setup-flow";
 import { screenName } from "@/lib/nav";
 import { FactCard } from "@/components/PageHeader";
@@ -17,6 +17,7 @@ import {
   round as statusRound,
   launched as launchedFacts,
   completed as completedFacts,
+  MOVING_JOB,
 } from "../domain/__tests__/tournament-facts-fixtures";
 
 /**
@@ -378,165 +379,6 @@ describe("tees and ratings", () => {
       <TeeEditor courseId="c1" cardPars={null} canEdit tees={[set("t1", "Blue"), set("t2", "Society", "men", false)]} />,
     );
     expect(html).toContain("1 unrated");
-  });
-});
-
-describe("the journey card counts phases, not steps", () => {
-  /**
-   * TWO COUNTERS ON ONE SCREEN, WITH TWO DENOMINATORS.
-   *
-   * On /event this card sits about two thousand pixels below the setup
-   * rail's "Setup is done — all 5 parts", and the rail's progress line reads
-   * "N of 5 done". The journey counts something else — the four PHASES of
-   * running a tournament — and said "You are on step 4 of 4".
-   *
-   * So a reader met "step 4 of 4" under a banner saying five, with nothing
-   * to tell them the two sentences were answering different questions.
-   * "Phase" is also what this component's own type calls them
-   * (`JourneyPhase`) and what every comment in the file says.
-   *
-   * Neither component had a render test, which is how a screen ends up with
-   * two counters nobody compared.
-   */
-  const journey = async (props: Record<string, unknown> = {}) => {
-    const { TournamentJourney } = await import("@/components/TournamentJourney");
-    return render(
-      <TournamentJourney
-        setup={{
-          doneCount: 5,
-          total: 5,
-          complete: true,
-          doneHrefs: ["/event", "/stages", "/registration", "/grouping", "/prizes"],
-        }}
-        journey="launch"
-        hasBracket
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        {...(props as any)}
-      />,
-    );
-  };
-
-  /**
-   * THE CARD ANSWERS "WHAT NOW", NOT ONLY "HOW FAR AM I".
-   *
-   * Ticks alone left every unfinished chip identical, so an organizer could
-   * read that two parts were outstanding and still not know which to open.
-   * Ajay, 2026-09-21: make the sequential flow more visible.
-   *
-   * The marker comes from `flow.current` — the same value the rail on this
-   * screen already calls "Now" — so the two panels cannot name different
-   * steps. These tests pin that it marks exactly ONE, and the right one.
-   */
-  describe("which step to do next", () => {
-    const partial = {
-      setup: {
-        doneCount: 2,
-        total: 5,
-        complete: false,
-        doneHrefs: ["/event", "/stages"],
-        currentHref: "/registration",
-      },
-    };
-
-    it("marks exactly one chip as the next step", async () => {
-      const html = await journey(partial);
-      expect(html.match(/>NOW</g)?.length ?? 0, "more than one step claimed to be next").toBe(1);
-    });
-
-    it("marks the step the flow calls current, not the first undone it guesses", async () => {
-      /**
-       * The distinction matters: a card that recomputed "first chip without a
-       * tick" would be a second reader of a settled question, and would
-       * disagree with the rail the moment the flow's own ordering changed.
-       * Handed a `currentHref` that is NOT the first undone, it must still
-       * follow the flow.
-       */
-      const html = await journey({
-        setup: { ...partial.setup, currentHref: "/grouping" },
-      });
-      const nowAt = html.indexOf("NOW");
-      expect(nowAt, "nothing marked").toBeGreaterThan(-1);
-      expect(html.slice(0, nowAt), "the marker landed on an earlier chip").toContain("Entries");
-    });
-
-    it("marks nothing once setup is complete", async () => {
-      // `flow.current` is null there, which arrives as "". A card still
-      // pointing at a step would be telling somebody to do a finished thing.
-      const html = await journey();
-      expect(html).not.toContain(">NOW<");
-    });
-
-    it("never marks a finished step as the next one", async () => {
-      /**
-       * THE CONTROL. Every assertion above is satisfied by a card that marks
-       * whatever it is handed; this refuses a contradiction — a step cannot be
-       * both ticked and outstanding, and if the two ever disagree the tick
-       * wins, because a done step is a fact and "next" is a suggestion.
-       */
-      const html = await journey({
-        setup: { ...partial.setup, currentHref: "/event" },
-      });
-      expect(html, "a completed step was labelled NOW").not.toContain(">NOW<");
-    });
-  });
-
-  /**
-   * THE COUNTER IS RETIRED (state machine PR 3; UI/UX, panel 8.3 Q4). "You are
-   * on phase N of 4" sat on /event below the rail's "N of 6 done" — two
-   * counters with two denominators, exactly the shape of D1. The chip is the
-   * step and the rail is the only counter during setup; this card keeps its
-   * phases and marks where the tournament is with "You are here".
-   */
-  it("has no counter of its own — the rail is the only one", async () => {
-    for (const setup of [
-      { doneCount: 2, total: 5, complete: false, doneHrefs: ["/event", "/stages"] },
-      { doneCount: 5, total: 5, complete: true, doneHrefs: ["/event"] },
-    ]) {
-      const html = await journey({ setup, journey: "setup" });
-      expect(html).not.toContain("You are on phase");
-      expect(html).not.toMatch(/of 4\b/);
-      expect(html, "the setup phase counting steps beside the rail").not.toMatch(/\d of \d done/);
-    }
-  });
-
-  it("still draws the four phases of running a tournament", async () => {
-    const html = await journey();
-    for (const title of ["Set up", "Launch", "Play", "Finish"]) expect(html).toContain(title);
-  });
-
-  /**
-   * "YOU ARE HERE" IS THE MACHINE'S `journey`, handed in — never worked out by
-   * the card. What a returned card means (Play, never Finish; a draft with
-   * cards is being played) is the machine's rule now and is pinned in
-   * `tournament-status.test.ts`.
-   */
-  it("marks the phase the machine names, and only that one", async () => {
-    const titles = { setup: "Set up", launch: "Launch", play: "Play", results: "Finish" } as const;
-    for (const [phase, title] of Object.entries(titles)) {
-      const html = await journey({ journey: phase });
-      expect(html.match(/You are here/g)?.length ?? 0, phase).toBe(1);
-      const here = html.indexOf("You are here");
-      const at = html.lastIndexOf(`>${title}<`, here);
-      expect(at, `${phase}: "You are here" is not on ${title}`).toBeGreaterThan(-1);
-      for (const other of Object.values(titles).filter((t) => t !== title)) {
-        const otherAt = html.indexOf(`>${other}<`);
-        expect(otherAt < at || otherAt > here, `${phase}: ${other} sits between ${title} and its marker`).toBe(true);
-      }
-    }
-  });
-
-  /**
-   * The control: a completed tournament's journey must actually reach Finish,
-   * or the assertions above pass on a component that has simply stopped
-   * reaching it. Asked of the machine, as the page asks it — completed, with
-   * every round played — so the card and the rule are walked together.
-   */
-  it("still reaches Finish when the organizer says it is over", async () => {
-    const { tournamentStatus } = await import("@/lib/domain/tournament-status");
-    const phase = tournamentStatus(completedFacts(statusFacts())).journey;
-    expect(phase).toBe("results");
-    const html = await journey({ journey: phase });
-    expect(html.indexOf("You are here")).toBeGreaterThan(html.indexOf(">Finish<"));
   });
 });
 
@@ -7114,48 +6956,23 @@ describe("tournament details", () => {
       "Target player count", "Apply",
       // The save button reads "Saved" until something is dirty, which on a
       // fresh render is always.
-      "Summary", "How a tournament runs", "Saved",
+      "Summary", "Saved",
     ]) {
       expect(html, `missing control: ${control}`).toContain(control);
     }
   });
 
-  it("does not walk a league to a bracket it will never have", async () => {
+  it("draws no second map of the event: the track and the menu are the one order (B5, 10 Dec 2026)", async () => {
     /**
-     * THE THIRD READER OF ONE RULE.
-     *
-     * `navForRole` hides `/bracket` unless the tournament has a knockout round
-     * — without it "every tournament carried a permanent door to an empty
-     * screen" — and `ReportsClient` had the identical door closed on
-     * 2026-09-10. The "Recommended flow" card was never told, so a society
-     * league and a club medal were each pointed at a bracket, from the screen
-     * whose whole job is telling an organizer what to do next.
-     *
-     * Walked on 2026-09-11 on a round-robin league: no Bracket entry in the
-     * sidebar, this card still listing it, and `/bracket` rendering a manager
-     * reading "Champion TBD".
+     * The "How a tournament runs" card (`TournamentJourney`) was a third reader of the order — it once walked a league to a
+     * bracket it would never have (2026-09-11). With the track on for good it is deleted, and its doors with it: the track
+     * (`eventNext`) and the menu (`lifecycleNav`) are where the order is said, each asked of the event's own rounds.
      */
-    const league = await setup({}, { hasBracket: false });
-    expect(league).toContain("How a tournament runs");
-    expect(league).not.toContain('href="/bracket"');
-    // The steps either side of it stay, so this cannot pass off the card
-    // having failed to render at all.
-    expect(league).toContain('href="/foursomes"');
-    expect(league).toContain('href="/reports"');
-  });
-
-  it("still walks a knockout to its bracket", async () => {
-    // The control. Removing the line unconditionally would satisfy the test
-    // above, and would take the step away from the tournaments that need it.
-    const knockout = await setup({}, { hasBracket: true });
-    expect(knockout).toContain('href="/bracket"');
-  });
-
-  it("offers the step by default, so an untaught caller loses nothing", async () => {
-    // `hasBracket` defaults to true for the same reason ReportsClient's does:
-    // a caller that has not been taught must offer exactly what it did before.
-    const untaught = await setup();
-    expect(untaught).toContain('href="/bracket"');
+    const html = await setup();
+    expect(html).not.toContain("How a tournament runs");
+    expect(html).not.toContain('href="/bracket"');
+    // CONTROL: the card itself still rendered, so this cannot pass off a blank screen.
+    expect(html).toContain("Tournament identity");
   });
 
   it("does not file the scoring question under Tournament identity", async () => {
@@ -7223,9 +7040,10 @@ describe("tournament details", () => {
     // of this card wore the same name, and the Recommended flow card below it
     // told organizers to go to "Entries" — meaning the screen.
     const html = await setup();
-    // In the Recommended flow list and in the line that says where the entry
-    // terms went, where it means the screen. Never as a SECTION heading.
-    expect(html.match(/>Entries</g)?.length ?? 0).toBe(2);
+    // In the line that says where the entry terms went, where it means the
+    // screen (the Recommended flow list that also named it is deleted, B5).
+    // Never as a SECTION heading.
+    expect(html.match(/>Entries</g)?.length ?? 0).toBe(1);
     expect(html).not.toMatch(/card-kicker[^>]*>Entries</);
     expect(html).not.toMatch(/card-kicker[^>]*>Registration</);
   });
@@ -7254,20 +7072,6 @@ describe("tournament details", () => {
     expect(html).toContain("are set on");
     expect(html).toContain('href="/registration"');
     // CONTROL: the Entries screen has them (see "registration and field").
-  });
-
-  it("names real screens in the recommended flow", async () => {
-    const { NAV } = await import("@/lib/nav");
-    const labels = new Set(NAV.flatMap((s) => s.items.map((i) => i.label)));
-    const html = await setup();
-    // Every screen the flow names has to be one the sidebar actually offers.
-    // The list used to say "Rounds & format" (it is Rounds & formats) and
-    // "Prizes & Reports" (two screens, neither called that).
-    for (const label of ["Rounds &amp; formats", "Tee sheet", "Score entry", "Bracket", "Prizes &amp; payouts", "Reports &amp; export", "Flights"]) {
-      const plain = label.replace(/&amp;/g, "&");
-      expect(labels, `not a real screen: ${plain}`).toContain(plain);
-      expect(html, `not named in the flow: ${plain}`).toContain(label);
-    }
   });
 });
 
@@ -7955,6 +7759,7 @@ describe("the lifecycle button names the phase, not the link", () => {
     return render(
       <LifecycleBar launchHere
         status={cardFor(status)}
+        job={MOVING_JOB}
         isAdmin
         summary={summary}
       />,
@@ -8078,6 +7883,7 @@ describe("a draft that is already being played", () => {
     return render(
       <LifecycleBar launchHere
         status={cardFor(status, played)}
+        job={MOVING_JOB}
         isAdmin={isAdmin}
         summary={summary}
       />,
@@ -8913,112 +8719,17 @@ describe("the round-code card is drawn for the round's own holes", () => {
 });
 
 
-describe("the setup rail", () => {
+describe("the setup footer", () => {
+  // The set-up RAIL across the top is deleted (B5, 10 Dec 2026): the lifecycle track is the one count. The footer stays.
   /** One round, set up: a day of its own and its fixtures drawn. */
   const aRound = { label: "Round 1", drawsPairings: true, scheduled: true, scorable: true, cutFed: false, matches: 6 };
   const facts = {
     confirmed: 0, rounds: [] as (typeof aRound)[], groups: 0,
     named: false, dated: false, venued: false, moneyAnswered: false, launched: false,
   };
-  const rail = (over: Partial<typeof facts>) =>
-    renderToStaticMarkup(
-      <SetupFlowRail flow={setupFlow({ ...facts, ...over }, screenName)} href="/stages" />,
-    );
-  const done = { named: true, venued: true, rounds: [aRound], confirmed: 2, groups: 1, moneyAnswered: true };
-
-  it("guides while there is anything left to do", () => {
-    const html = rail({ rounds: [aRound] });
-    expect(html).toContain("Setting up");
-    expect(html).toContain("1 of 5 done");
-    // The screen being looked at is finished, so it says what still is not —
-    // and calls it "still to do" rather than "next", because the outstanding
-    // step is behind this one.
-    expect(html).toContain("Still to do");
-    expect(html).toContain(screenName("/event"));
-  });
-
-  it("hands over rather than vanishing when setup finishes", () => {
-    /**
-     * The gap: the rail used to render nothing at all the moment the last step
-     * went green, at the exact moment the tournament became real. Nothing said
-     * the organizer was finished, and nothing said what was left to do.
-     *
-     * REWORDED, NOT RELAXED. It used to pin "Nobody in the field can see any
-     * of it yet", which was false — measured on 2026-09-11 as a player on a
-     * `draft` tournament, where the board and the card both rendered.
-     * `launchTournament` writes status, launchedAt and configUnlocked and
-     * nothing else. The banner now says what launching does do, from the one
-     * string both it and the dashboard warning read.
-     *
-     * DATED, since 2026-09-26. `done` has a venue and no date — which finishes
-     * every step and still cannot launch — and this used to pin the "take it
-     * live" hand-off over exactly that tournament, which is the defect the next
-     * test is about. The hand-off below is the one a launchable tournament gets.
-     */
-    const html = rail({ ...done, dated: true, launched: false });
-    expect(html).toContain("Setup is done");
-    expect(html).toContain("locks the configuration");
-    expect(html).toContain("/dashboard");
-    // And it does not re-acquire the claim it just lost.
-    expect(html).not.toContain("Nobody in the field can see any of it yet");
-    // It offers the launch; it does not perform one. Launching locks
-    // configuration, which is a decision.
-    expect(html).toContain("Go to the dashboard");
-    /**
-     * And it names the SCREEN, not a button on it.
-     *
-     * A tournament still in draft is offered "Start taking entries" on the
-     * dashboard, not "Launch" — so promising a Launch button would send an
-     * organizer hunting for a control two lifecycle steps away. Same fault as
-     * a refusal naming a button that no longer exists.
-     */
-    expect(html).not.toContain("Launch it from the dashboard");
-  });
-
-  it("says what is left, and where, when setup is done but launch would refuse", () => {
-    /**
-     * Found 2026-09-26 running a Stableford from scratch: every step done (a
-     * venue in place of a date is a real answer for the details step), the
-     * rail said "take it live", and Launch on the dashboard was disabled for
-     * want of a date. Now the rail says the gate's own sentence and opens the
-     * screen that fixes it.
-     */
-    const html = rail({ ...done, launched: false });
-    expect(html).toContain("Setup is done");
-    expect(html).toContain("One thing before it can go live");
-    expect(html).toContain("no dates");
-    expect(html).toContain('href="/event"');
-    expect(html).not.toContain("take it live");
-  });
-
-  it("says Now on the step on screen, not on an unfinished one elsewhere", () => {
-    // Walked 2026-10-16: on Rounds & formats, with Tournament details still
-    // missing a date, the strip said "Now" over Tournament details.
-    const html = renderToStaticMarkup(
-      <SetupFlowRail flow={setupFlow({ ...facts, named: true, dated: false, venued: false }, screenName)} href="/stages" />,
-    );
-    const now = [...html.matchAll(/>Now</g)].length;
-    expect(now, "one step says Now").toBe(1);
-    const at = html.indexOf(">Now<");
-    // The Now sits in the link to the screen being shown.
-    expect(html.lastIndexOf('href="/stages"', at)).toBeGreaterThan(html.lastIndexOf('href="/event"', at));
-  });
-
-  it("goes silent for good once the tournament is launched", () => {
-    // What makes the hand-off worth showing: it has an exit and takes itself
-    // through it. A rail reading "4 of 4" over every setup screen for the rest
-    // of the season is furniture.
-    expect(rail({ ...done, launched: true })).toBe("");
-    // And the guide is gone, not merely quiet about the launch.
-    expect(rail({ ...done, launched: true })).not.toContain("Setting up");
-    // Even with a step left undone — a finished championship with no flights
-    // was told "NOW Flights" (2026-09-26).
-    expect(rail({ ...done, groups: 0, launched: true })).toBe("");
-  });
 
   it("shows nothing at all for a match", () => {
     // Two people playing each other have no tournament to set up.
-    expect(renderToStaticMarkup(<SetupFlowRail flow={null} href="/stages" />)).toBe("");
     expect(renderToStaticMarkup(<SetupFlowFooter flow={null} href="/stages" />)).toBe("");
   });
 

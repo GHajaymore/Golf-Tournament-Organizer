@@ -4,6 +4,7 @@
  * one through its steps. Invented, and pure: no database, no names of anybody.
  */
 import type { DrawFacts, Family, RoundFacts, TournamentFacts } from "../tournament-status";
+import type { TournamentJob } from "../needs-you-now";
 
 export function round(over: Partial<RoundFacts> & { id: string; position: number }): RoundFacts {
   return {
@@ -142,3 +143,13 @@ export function playedOut(f: TournamentFacts): TournamentFacts {
 export function completed(f: TournamentFacts): TournamentFacts {
   return { ...playedOut(f), status: "completed" };
 }
+
+/**
+ * THE JOB WHEN THE JOB IS THE STATUS MOVE (Launch, Complete, Reopen): what `tournamentJob` hands the status card then, so the
+ * card presses the machine's own move. The card has no job-less contract any more (the stepper on for good, 10 Dec 2026, B5):
+ * a test of the card's move hands it this, as the dashboard hands it the real one.
+ */
+export const MOVING_JOB: TournamentJob = {
+  key: "launch", text: "", action: null, href: "/dashboard", enabled: true, disabledBecause: null, wayOut: null,
+  moves: true, quiet: false, roundId: null,
+};

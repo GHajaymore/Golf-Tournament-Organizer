@@ -95,7 +95,7 @@ test.describe("@redesign Results before completion holds no currency figure", ()
       for (const drawn of ["$5.00", "$20", "£12.50", "€7", "5.00 USD", "1,250.00"]) expect(drawn, `the pattern misses "${drawn}"`).toMatch(CURRENCY_FIGURE);
       for (const notMoney of ["Round 1", "4 cards in", "18 holes", "Par 72"]) expect(notMoney, `the pattern matches "${notMoney}"`).not.toMatch(CURRENCY_FIGURE);
       const body = page.getByRole("main");
-      await expect(body).toContainText("Reports & export");
+      await expect(body).toContainText("Results");
       await expect(body).toContainText("The results so far");
       await expect(body).not.toContainText(CURRENCY_FIGURE);
 

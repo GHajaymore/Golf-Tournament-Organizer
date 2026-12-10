@@ -10,7 +10,7 @@ import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 /**
  * THE LIFECYCLE STEPPER, WALKED AS AN ORGANIZER WALKS A TWO-DAY MEDAL (B03; the panel's ruling, 9 Nov).
  *
- * Behind its switch (`?stepper=1` while it is off). A two-round medal is taken from setting up to play
+ * On for good since 10 Dec 2026: there is no switch. A two-round medal is taken from setting up to play
  * over, and at each step the organizer opens the dashboard and reads three things that must be ONE
  * answer — the stepper's current stop (`aria-current="step"`), the status card's button, and the
  * stepper's line on another screen:
@@ -51,9 +51,9 @@ async function noCompleteButMore(page: Page) {
   await expect(statusCard(page).getByRole("button", { name: "More actions", exact: true })).toBeVisible();
 }
 
-/** The dashboard, previewing the stepper: its current stop and the status card's button. */
+/** The dashboard, with the stepper drawn in full: its current stop and the status card's button. */
 async function dashboard(page: Page) {
-  await page.goto("/dashboard?stepper=1");
+  await page.goto(`/dashboard?bust=${Date.now()}`);
   const stepper = page.getByRole("region", { name: "Where this tournament is" });
   await expect(stepper).toBeVisible();
   await noSidewaysScroll(page, "the dashboard");
@@ -90,7 +90,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     d = await dashboard(page);
     // S2 (docs/navigation.md, "Upcoming"): the owed sheet is the ROUND's job, and Tee times & draw reads Not used once published.
     await expect(d.current).toContainText("Round 1");
-    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes?stepper=1");
+    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes");
     await noCompleteButMore(page);
 
     // The sheet out: no button at all, only when it tees off.
@@ -116,21 +116,15 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await expect(page.getByRole("link", { name: /Open score entry/ }).first()).toBeVisible();
     await noCompleteButMore(page);
 
-    // THE SAME WITH THE SWITCH OFF (the PM, 10 Nov): the dashboard's button follows the job for everyone.
-    await page.goto(`/dashboard?bust=${Date.now()}`);
-    await expect(page.getByRole("link", { name: /Open score entry/ }).first()).toBeVisible();
-    await expect(page.getByRole("region", { name: "Where this tournament is" }), "the stepper is drawn without its switch").toHaveCount(0);
-    await noCompleteButMore(page);
-
     // Folded on another screen: one line, and a quiet link to where the job is done.
-    await page.goto("/registration?stepper=1");
+    await page.goto(`/registration?bust=${Date.now()}`);
     const folded = page.getByRole("region", { name: "Where this tournament is" });
     await expect(folded).toContainText("Round 1 · 4 of 6 cards in");
     expect((await folded.boundingBox())!.height, "the folded stepper is taller than one line").toBeLessThanOrEqual(48);
-    await expect(folded.getByRole("link", { name: /Open score entry/ })).toHaveAttribute("href", /\/entry\?stepper=1$/);
+    await expect(folded.getByRole("link", { name: /Open score entry/ })).toHaveAttribute("href", /\/entry$/);
     await noSidewaysScroll(page, "Entries");
     // And on Score entry itself, where the job is done, no action.
-    await page.goto("/entry?stepper=1");
+    await page.goto(`/entry?bust=${Date.now()}`);
     await expect(page.getByRole("heading", { level: 1, name: "Score entry" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Where this tournament is" }).getByRole("link")).toHaveCount(0);
 
@@ -145,7 +139,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await prisma.scorecard.create({
       data: { eventId: f.eventId, stageId: r1, playerId: typed.id, strokes: JSON.stringify([...new Array(9).fill(5), ...new Array(9).fill(null)]), status: "entered" },
     });
-    await page.goto("/entry?stepper=1");
+    await page.goto(`/entry?bust=${Date.now()}`);
     const lists = page.locator("[data-cards-returned]");
     await expect(lists).toContainText("4 of 6 cards returned");
     await expect(lists.locator("[data-cards-not-returned] li")).toHaveCount(2);

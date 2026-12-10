@@ -20,7 +20,7 @@ test("a launched tournament's setup reads short, and every explanation is one ta
   const checklist = main.getByText(/^Setup checklist · \d+ of \d+ done$/);
   await expect(checklist).toBeVisible();
   await checklist.click();
-  await expect(main.getByText("Tournament details", { exact: true }).first()).toBeVisible();
+  await expect(main.getByText("Event details", { exact: true }).first()).toBeVisible();
 
   // An option is its name; its explanation opens from its own ⓘ — and lands
   // inside the screen, on a phone as on a desktop.

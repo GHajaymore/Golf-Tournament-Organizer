@@ -121,7 +121,7 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
 
     await test.step("the secretary draws threes, balanced on handicap, off two tees, and saves a draft", async () => {
       await open(page, "/foursomes", page.getByRole("button", { name: /^Balanced handicap/ }));
-      await expect(page.getByRole("heading", { level: 1, name: "Tee sheet" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
       await page.getByRole("button", { name: /^Balanced handicap/ }).click();
       await page.locator("label.seg-opt", { hasText: /^\s*3\s*$/ }).click();
       await page.locator("label.seg-opt", { hasText: /^\s*Split\s*$/ }).click();
