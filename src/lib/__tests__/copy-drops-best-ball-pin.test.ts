@@ -8,7 +8,7 @@ import {
   bestBallCopiedNotice,
   bestBallCopiedNotices,
   copiedBestBallTerms,
-  useTheCopiedFigure,
+  copiedFigurePress,
   usedTheCopiedFigureSaid,
   type BestBallRoundAtChange,
 } from "../domain/best-ball-at-change";
@@ -148,13 +148,13 @@ describe("the copied round's notice and its one press (acceptance 3, not yet on 
 
   it("the press writes the old figure as the committee's and clears the mark, so the notice goes; refused once played", () => {
     const r = atChange();
-    const written = useTheCopiedFigure(r);
+    const written = copiedFigurePress(r);
     expect(written).toEqual({ handicapAllowance: 85, bestBallAtChange: "" });
     expect(usedTheCopiedFigureSaid(r)).toBe("Round 1 plays at 85%, the figure you set.");
     expect(bestBallCopiedNotice({ ...r, ...written!, atChange: written!.bestBallAtChange })).toBeNull();
-    expect(useTheCopiedFigure({ ...r, played: true })).toBeNull();
-    expect(useTheCopiedFigure({ ...r, atChange: "" })).toBeNull();
-    expect(useTheCopiedFigure(atChange({ type: "Round Robin" }))?.handicapAllowance).toBe(90);
+    expect(copiedFigurePress({ ...r, played: true })).toBeNull();
+    expect(copiedFigurePress({ ...r, atChange: "" })).toBeNull();
+    expect(copiedFigurePress(atChange({ type: "Round Robin" }))?.handicapAllowance).toBe(90);
   });
 });
 

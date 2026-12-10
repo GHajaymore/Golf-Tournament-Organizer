@@ -1742,7 +1742,7 @@ takes the per-side figure and is marked `bestBallAtChange = "copied"`.
 
 Acceptance 3 is deferred: the notice shown once on the copied round, offering the old
 figure in one press. The words and the press are pure and tested in
-`domain/best-ball-at-change.ts` (`bestBallCopiedNotices`, `useTheCopiedFigure`,
+`domain/best-ball-at-change.ts` (`bestBallCopiedNotices`, `copiedFigurePress`,
 `usedTheCopiedFigureSaid`, `usedTheCopiedFigureAuditLine`). They ship with launch
 item 10, the Rounds-page wiring above, which waits on `src/app/(app)/stages/page.tsx`.
 The wiring PR's action needs:

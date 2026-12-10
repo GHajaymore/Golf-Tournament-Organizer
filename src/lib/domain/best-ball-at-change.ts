@@ -275,7 +275,7 @@ export function bestBallCopiedNotices(rounds: readonly BestBallRoundAtChange[]):
  * committee has set a figure since. The figure becomes the committee's own, which it now is, and the mark is cleared
  * so the notice does not show again.
  */
-export function useTheCopiedFigure(r: BestBallRoundAtChange): { handicapAllowance: number; bestBallAtChange: string } | null {
+export function copiedFigurePress(r: BestBallRoundAtChange): { handicapAllowance: number; bestBallAtChange: string } | null {
   if (r.atChange !== BEST_BALL_COPIED || r.played || r.handicapAllowance !== 0) return null;
   return { handicapAllowance: figureItBeganAt(r.type), bestBallAtChange: "" };
 }
@@ -286,7 +286,7 @@ export const NOTHING_TO_USE =
 
 /** Said after "Use 85%". */
 export function usedTheCopiedFigureSaid(r: BestBallRoundAtChange): string {
-  const written = useTheCopiedFigure(r);
+  const written = copiedFigurePress(r);
   return written ? `${r.label} plays at ${written.handicapAllowance}%, the figure you set.` : NOTHING_TO_USE;
 }
 
