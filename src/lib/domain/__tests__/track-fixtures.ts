@@ -34,12 +34,12 @@ export function nextFactsOf(f: TournamentFacts, over: Partial<EventNextFacts> = 
 }
 
 /** `eventNext` for facts, or null for a casual round. */
-export function eventNextOfFacts(f: TournamentFacts, over: Partial<EventNextFacts> = {}, today = TRACK_TODAY): EventNext | null {
-  return eventNext({ status: tournamentStatus(f), facts: nextFactsOf(f, over), today, day: dayWords });
+export function eventNextOfFacts(f: TournamentFacts, over: Partial<EventNextFacts> = {}, today = TRACK_TODAY, redesign = false): EventNext | null {
+  return eventNext({ status: tournamentStatus(f), facts: nextFactsOf(f, over), today, day: dayWords, redesign });
 }
 
 /** The track for facts, or null for a casual round. */
-export function trackOfFacts(f: TournamentFacts, over: Partial<EventNextFacts> = {}, today = TRACK_TODAY): LifecycleTrack | null {
-  const next = eventNextOfFacts(f, over, today);
+export function trackOfFacts(f: TournamentFacts, over: Partial<EventNextFacts> = {}, today = TRACK_TODAY, redesign = false): LifecycleTrack | null {
+  const next = eventNextOfFacts(f, over, today, redesign);
   return next ? trackFrom(next, tournamentStatus(f)) : null;
 }

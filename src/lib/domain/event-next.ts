@@ -18,6 +18,7 @@
  *   - UPCOMING lasts until the club's own day: no "Live", no "Suspend play" before it.
  */
 import { screenName } from "../nav";
+import { redesignRoomName } from "../room-names";
 import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { GUEST_WORDS } from "./guest-entry";
@@ -237,6 +238,8 @@ export interface EventNextInput {
   today: string;
   /** How the club writes a day (`shortDate`). */
   day: (iso: string) => string;
+  /** The redesign's room names (`room-names.ts`), when the preview is drawn. Absent: the flat menu's words (`screenName`). */
+  redesign?: boolean;
 }
 
 /* ----------------------------------------------------------------- the rule */
@@ -256,7 +259,9 @@ const lockedOf = (st: TournamentStatus, scope: LockScope | null): Lock => (scope
 
 /** Null for a casual round, which has no event home to read. */
 export function eventNext(input: EventNextInput): EventNext | null {
-  const { status: st, facts, today, day } = input;
+  const { status: st, facts, today, day, redesign = false } = input;
+  /** A room's ONE name: the redesign's when drawn, else the flat menu's. The stop, its job, its reasons and the track all read it. */
+  const roomName = (href: string) => (redesign ? redesignRoomName(href) : null) ?? screenName(href);
   const sf = stopFamilyOf(st.family);
   if (!sf) return null;
   const order = STOP_ORDER[sf];
@@ -297,7 +302,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       return { key: "setup-publish", group: "setup", label: ACT_WORDS.publish, href: "/dashboard", state: settingUp ? "todo" : "done", reason: settingUp ? "Waits for the stops before it." : "", required: true, roundId: null };
     }
     const href = ROOM_OF[key as keyof typeof ROOM_OF](st.family);
-    const label = screenName(href);
+    const label = roomName(href);
     const base = { key: `setup-${key}`, group: "setup" as const, label, href, roundId: null as string | null };
     const step = stepOf(key);
     const missing = step ? sentence(step.missing || step.question) : key === "flights" ? "Make the flights and put every player in one." : "";
@@ -399,7 +404,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     stops.push({
       key: "winners",
       group: "finish",
-      label: screenName("/money"),
+      label: roomName("/money"),
       href: "/money",
       state: finished && owed === 0 ? "done" : "todo",
       reason: finished && owed === 0 ? "" : finished ? `${plural(owed, "prize", "prizes")} to award.` : "Waits for the results to be final.",

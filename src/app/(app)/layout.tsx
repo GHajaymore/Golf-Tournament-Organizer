@@ -170,7 +170,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * suspended, which is the only time Suspend play can be offered; a draft event pays nothing for it.
    */
   const mayBePlaying = told?.status.step === "live" || !!event?.playSuspendedAt;
-  const next = event && roundState && told && (trackWanted || mayBePlaying) ? await eventNextFor(event.id, roundState.today) : null;
+  const next = event && roundState && told && (trackWanted || mayBePlaying) ? await eventNextFor(event.id, roundState.today, trackWanted) : null;
   const track = next && told && trackWanted ? trackFrom(next, told.status) : null;
   // SUSPEND PLAY IS OFFERED ON THE DAY, NEVER WHILE UPCOMING (A6): the shell tells it the phase, so `play-status.ts` keeps its one rule.
   const playStep = playStepFor(next);
