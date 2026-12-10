@@ -286,10 +286,10 @@ describe("a round's longest part is not whole", () => {
   it("cuts Firefox's laptop suite in three: its second of two shares hit the 60-minute limit (nightly G113-1, 10 Dec 2026)", async () => {
     const { SHARDS, partsFor } = (await import("../../../scripts/qa/layers.mjs")) as unknown as {
       SHARDS: Record<string, number>;
-      partsFor: (round: string, plan?: object) => { id: string; layer: string }[];
+      partsFor: (round: number, plan?: object) => { id: string; layer: string }[];
     };
     expect(SHARDS["firefox:desktop"], "firefox:desktop is two machines again").toBeGreaterThanOrEqual(3);
-    const ids = partsFor("nightly").filter((p) => p.id.startsWith("firefox-desktop")).map((p) => p.id);
+    const ids = partsFor(1, { schedule: "nightly", countries: "all" }).filter((p) => p.id.startsWith("firefox-desktop")).map((p) => p.id);
     expect(ids, "the verdict must expect every share").toHaveLength(SHARDS["firefox:desktop"]);
   });
 });
