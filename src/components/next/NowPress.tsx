@@ -6,6 +6,7 @@ import Link from "@/components/RoomLink";
 import type { LaunchCheck } from "@/lib/domain/launch-check";
 import type { LaunchLists } from "@/lib/domain/launch-lists";
 import type { NextJob } from "@/lib/domain/event-next";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { nowPressDrawn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
@@ -24,7 +25,7 @@ const loadDialog = () => orNeedsSignal(() => import("../launch/LaunchConfirm").t
 
 /** What the publish dialog is drawn from: the dialog's summary, its warnings and its three lists (`launchShellFor`). */
 export interface PublishDialog {
-  /** The press's own words: the machine's action (`nextAction.label`), which says "Launch tournament" until S4 renames the act. */
+  /** The press's own words: the machine's action (`nextAction.label`), which is `LAUNCH_WORDS.act` until S4 renames the act. */
   label: string;
   summary: LaunchSummary;
   launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">;
@@ -41,7 +42,7 @@ export interface PublishDialog {
  * It draws `job.door`, the event's one next job, and nothing else:
  *
  *   go      a link to the room the job is done in
- *   press   Publish to players: a button that opens the launch dialog in place (`LaunchConfirm`, loaded when pressed)
+ *   press   Launch tournament: a button that opens the launch dialog in place (`LaunchConfirm`, loaded when pressed)
  *   none    nothing at all
  *
  * WHETHER it is drawn is `nowPressDrawn`'s answer (never the room it points at, never a card that holds the press). It does
@@ -178,7 +179,7 @@ export function LaunchOffer({
           {words}
         </button>
         <span id={id} className="ls-reason">
-          <span className="ls-reason-text">{publish.refusal ?? "Publishing is refused."}</span>{" "}
+          <span className="ls-reason-text">{publish.refusal ?? LAUNCH_WORDS.refused}</span>{" "}
           {out && (
             <Link href={out.href} className="ls-reason-link">
               {out.says}

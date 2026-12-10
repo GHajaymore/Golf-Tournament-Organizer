@@ -1,11 +1,10 @@
-import Link from "next/link";
-import { Icon } from "@/components/Icon";
+import { PlayerHelpList } from "@/components/PlayerHelpList";
 import { requirePlayerViewer } from "@/lib/page-helpers";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { screenName } from "@/lib/nav";
-import { helpInClubWords, helpLineText } from "@/lib/player-help";
+import { helpInClubWords, helpLineText, PLAYER_HELP_GROUPS, PLAYER_START_HERE } from "@/lib/player-help";
 import { golfRegisterForEvent } from "@/lib/services/organization";
-import { golfTermsFor } from "@/lib/domain/golf-terms";
+import { golfTermsFor, inClubWords } from "@/lib/domain/golf-terms";
 
 export const metadata = screenMetadata("/me/help");
 
@@ -30,49 +29,25 @@ export default async function PlayerHelpPage() {
   // The club's golf words — "Ask your organiser" to a British member.
   const words = golfTermsFor(session.eventId ? await golfRegisterForEvent(session.eventId) : "us");
   const topics = helpInClubWords(words);
+  const views = topics.map((t) => ({
+    id: t.id,
+    question: t.question,
+    lines: t.steps.map(helpLineText),
+    href: t.href,
+    open: `Open ${screenName(t.href)}`,
+  }));
   return (
     <>
       <div className="page-kicker">Your club</div>
       <h1 className="page-title">Help</h1>
-      <p style={{ margin: "8px 0 16px", fontSize: 14 }}>Tap a question to see how.</p>
+      <p style={{ margin: "8px 0 16px", fontSize: 14 }}>Start here, or search, or tap a question to see how.</p>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {topics.map((t) => (
-          <details key={t.id} id={t.id} className="card elev-sm" style={{ padding: 0 }}>
-            <summary
-              style={{
-                cursor: "pointer",
-                minHeight: 48,
-                padding: "10px 14px",
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                fontSize: 15,
-                fontWeight: 600,
-              }}
-            >
-              <span style={{ flex: 1, minWidth: 0 }}>{t.question}</span>
-              <Icon name="caret-down" className="text-muted" />
-            </summary>
-            <div style={{ padding: "0 14px 14px" }}>
-              <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>
-                {t.steps.map((line) => (
-                  <li key={line} style={{ fontSize: 14, lineHeight: 1.5 }}>
-                    {helpLineText(line)}
-                  </li>
-                ))}
-              </ol>
-              <Link
-                href={t.href}
-                className="btn btn-secondary"
-                style={{ marginTop: 12, minHeight: 44, alignSelf: "flex-start" }}
-              >
-                Open {screenName(t.href)} <Icon name="arrow-right" />
-              </Link>
-            </div>
-          </details>
-        ))}
-      </div>
+      <PlayerHelpList
+        topics={views}
+        groups={PLAYER_HELP_GROUPS.map((g) => ({ title: g.title, ids: [...g.ids] }))}
+        start={PLAYER_START_HERE.map((s) => ({ line: inClubWords(s.line, words), topic: s.topic }))}
+        searchable={topics}
+      />
 
       <p className="text-muted" style={{ margin: "18px 0 0", fontSize: 14 }}>
         Still stuck? Ask your {words.organizer}.

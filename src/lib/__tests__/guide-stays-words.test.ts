@@ -30,7 +30,7 @@ function walk(dir: string): string[] {
 }
 
 /** Module specifiers a guide file may import (type-only or not): its own files and these two pure domain files. */
-const ALLOWED_RUNTIME = [/^\.\/[\w-]+$/, /^@\/lib\/guide\/redesign$/, /^@\/lib\/domain\/console-merges$/, /^@\/lib\/domain\/golf-terms$/];
+const ALLOWED_RUNTIME = [/^\.\/[\w-]+$/, /^@\/lib\/guide\/redesign$/, /^@\/lib\/domain\/console-merges$/, /^@\/lib\/domain\/golf-terms$/, /^@\/lib\/domain\/launch-words$/];
 /** Imported only as a TYPE (erased at run time), so nothing of the module runs. */
 const ALLOWED_TYPE_ONLY = [/^@\/lib\/guide-steps$/];
 

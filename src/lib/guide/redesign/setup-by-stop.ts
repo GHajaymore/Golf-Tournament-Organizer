@@ -1,16 +1,17 @@
 import type { GuideVariant } from "./index";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 
 /**
  * THE SET-UP GUIDE, STOP BY STOP: one short paragraph for each stop of the track's Set up group, in the order the track
  * shows them, KEYED BY `STOP_ORDER`'s keys (`src/lib/domain/event-next.ts`) so the guide and the track cannot drift.
  *
- * This file imports nothing at run time (the guide ledger reads these files with their imports stubbed), so the keys are
+ * This file imports only `LAUNCH_WORDS` at run time (the guide ledger reads these files with their imports stubbed), so the keys are
  * written here and `guide-setup-by-stop.test.ts` holds them to `STOP_ORDER`: every key has exactly one paragraph, none is
  * extra, and they sit in the track's order. This is the medal and knockout order (a cup and a league swap Flights for Cup
  * or Teams & pairs and have no draw stop; the track says so on the screen).
  *
  * Words are the ones on main today: each stop is named as the track names it (`screenName`), and the press at the end is
- * **Launch tournament**, the button's words, though the track's last stop reads **Publish to players** (`ACT_WORDS.publish`).
+ * **Launch tournament**, the button's words, and the track's last stop reads the same (`LAUNCH_WORDS.act`).
  * It replaces nothing; it is drawn beside Home, where the track is drawn.
  */
 export const SETUP_STOP_PARAGRAPHS = {
@@ -27,7 +28,7 @@ export const SETUP_STOP_PARAGRAPHS = {
   draw:
     "**Tee sheet** (**Tee times & draw**; **Bracket** for a knockout). Make the draw and save the tee times for the first round, once entries have closed. The stop reads **Not used** if you launch without tee times on purpose; you can publish the tee sheet later, before the first tee.",
   publish:
-    "**Publish to players**, which is the **Launch tournament** button on the Dashboard and in the bar above every set-up screen. It is the last stop and waits for all the others. Pressing it opens a box that says what becomes fixed, what players see the moment you launch and what is not done yet but not stopping you; confirm, and the event reads **Upcoming** until the day of the first round, then **Live**.",
+    `**${LAUNCH_WORDS.act}**, the button on the Dashboard and in the bar above every set-up screen. It is the last stop and waits for all the others. Pressing it opens a box that says what becomes fixed, what players see the moment you launch and what is not done yet but not stopping you; confirm, and the event reads **Upcoming** until the day of the first round, then **Live**.`,
 } as const;
 
 export type SetupStopKey = keyof typeof SETUP_STOP_PARAGRAPHS;
