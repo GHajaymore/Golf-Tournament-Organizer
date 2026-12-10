@@ -519,7 +519,8 @@ export const SHARDS = {
   "suite:desktop": 3,
   "suite:phone": 2,
   "suite:small-phone": 2,
-  "firefox:desktop": 2,
+  // Three since 2026-12-10: two shares ran 46 and 62 minutes and the second hit its 60-minute limit (nightly G113-1, 5 nightlies 52 to 62).
+  "firefox:desktop": 3,
   "firefox:phone": 2,
   "firefox:small-phone": 2,
   "iphone:phone": 2,

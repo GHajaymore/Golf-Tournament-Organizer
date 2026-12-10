@@ -501,6 +501,11 @@ puts the longest part at about seventeen minutes and a round at about twenty-fiv
 is slower than it was said to be, measure the parts before explaining it**: the first answer that
 came to mind that evening was the queue, and the queue was nought.
 
+**Update 10 Dec 2026:** Firefox at laptop size grew from 52 to 62 minutes over five nightlies and its
+second share stopped on time at its 60-minute limit (nightly G113-1: 426 passed, 0 failed, 3 did not
+run). It is now cut in THREE (`"firefox:desktop": 3` in `SHARDS`); every other part stays at two.
+Firefox phone (49 and 51 minutes wall) and small phone (36 and 41) are the next to watch.
+
 4. **A deliberate break is proven on a machine of its own, not one after another on a desk.**
    A browser test is only worth its green if the app, broken, turns it red, and that takes a
    build per break. Eighteen of them run one at a time on the machine the app is written on took
