@@ -1045,7 +1045,7 @@ export const TIER_RULES = [
   // The load test and the production canary: they ask the app questions and ship nothing.
   ["tests", ["scripts/load/", "scripts/prod-smoke.mjs"]],
   // Words.
-  ["words", ["docs/", "CLAUDE.md", "README.md", "src/lib/guide-steps.ts", "src/lib/guide-search.ts", "src/lib/player-help.ts", "public/guide/", "scripts/build-guide-pdf.mjs"]],
+  ["words", ["docs/", "CLAUDE.md", "README.md", "src/lib/guide-steps.ts", "src/lib/guide-search.ts", "src/lib/guide/", "src/lib/player-help.ts", "public/guide/", "scripts/build-guide-pdf.mjs"]],
   // The front door and its three sister pages.
   ["landing", ["src/app/page.tsx", "src/lib/landing/", "src/lib/landing-palette.ts", "src/components/landing/", "src/components/LandingAuth.tsx", "src/components/LandingEffects.tsx", "src/components/LandingHomeEffects.tsx", "public/landing/", "src/app/landing.css/", "src/app/faq/", "src/app/privacy/", "src/app/terms/", "scripts/place-landing-shots.mjs", "src/lib/domain/landing-event.ts"]],
   // Core: what every screen stands on.
