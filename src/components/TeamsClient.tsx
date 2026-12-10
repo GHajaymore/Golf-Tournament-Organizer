@@ -162,6 +162,11 @@ export function TeamsClient({
   // Said after a draw that also gave the same sides to rounds that had none.
   const [drawNote, setDrawNote] = useState("");
   const [addingTo, setAddingTo] = useState("");
+  /**
+   * A JOIN TO A SIDE THAT KEEPS ANOTHER FIGURE (Golf Pro check, 10 Dec 2026, owed item 1): the action's one line,
+   * said under the side it is about. No press: it says what the side plays and what its shape would.
+   */
+  const [keptNote, setKeptNote] = useState<{ teamId: string; text: string } | null>(null);
 
   /**
    * Taking somebody out of a side they have already scored for.
@@ -183,6 +188,8 @@ export function TeamsClient({
 
   const removeMember = (teamId: string, playerId: string, name: string, force: boolean) => {
     setError("");
+    // The line spoke of the side's size at the join; a removal changes it.
+    setKeptNote(null);
     startTransition(async () => {
       const res = caughtUp(await removeTeamMember(teamId, playerId, force));
       if (res.needsConfirm) {
@@ -517,6 +524,12 @@ export function TeamsClient({
                 </ul>
               )}
 
+              {keptNote?.teamId === t.id && (
+                <p className="text-muted" role="status" style={{ fontSize: 13, margin: 0 }}>
+                  {keptNote.text}
+                </p>
+              )}
+
               {short && (
                 <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
                   Needs {format.min - t.members.length} more.
@@ -533,7 +546,12 @@ export function TeamsClient({
                   value=""
                   onChange={(e) => {
                     const playerId = e.target.value;
-                    if (playerId) run(async () => caughtUp(await addTeamMember(t.id, playerId)));
+                    if (playerId)
+                      run(async () => {
+                        const res = caughtUp(await addTeamMember(t.id, playerId));
+                        setKeptNote(res.ok && res.keptFigure ? { teamId: t.id, text: res.keptFigure } : null);
+                        return res;
+                      });
                     setAddingTo("");
                   }}
                   onBlur={() => setAddingTo("")}

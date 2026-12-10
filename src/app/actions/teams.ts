@@ -9,6 +9,7 @@ import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
 import { roundTakesAllowance } from "@/lib/round-allowance";
 import { bestBallCountChange, joinerTakesSideFigure, setBestBallCount, sideLostAMember } from "@/lib/services/round-handicap";
+import { keptFigureNotice } from "@/lib/services/side-kept-figure";
 import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal, countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -59,6 +60,11 @@ export interface TeamResult {
   confirmLabel?: string;
   keepLabel?: string;
   done?: string;
+  /**
+   * A join to a Best Ball side that keeps a figure other than its shape's (it has begun; Golf Pro check, 10 Dec
+   * 2026, owed item 1): the one line saying so, naming the side and both figures (`keptFigureNotice`). No press.
+   */
+  keptFigure?: string;
 }
 
 /**
@@ -267,8 +273,10 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
   // THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling golfpro-f1515-1); a side made up
   // after the round froze, and not yet played, is priced at its shape, every member at once.
   await joinerTakesSideFigure(eventId, teamId, playerId);
+  // A side that has begun keeps its figure; where that is not its shape's, the committee is told in one line.
+  const keptFigure = await keptFigureNotice(eventId, teamId, playerId);
   await refresh();
-  return { ok: true };
+  return keptFigure ? { ok: true, keptFigure } : { ok: true };
 }
 
 /**
