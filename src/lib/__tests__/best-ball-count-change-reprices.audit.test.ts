@@ -324,10 +324,20 @@ describe("launched, no correction open: a Best Ball count asks first, like its a
 
   const count = async (key: string) => (await prisma.stage.findUniqueOrThrow({ where: { id: stage[key] }, select: { countBest: true } })).countBest;
 
+  /**
+   * The rest of the event's field in "live", as `OFF_SIDE` is in "main": the freeze writes a row for every player of the
+   * event, and the seventeen players drawn only in the earlier rounds (e4 included: he left side E, not the event) are
+   * on no side here, frozen at the round's recommendation (85 at stroke play) and re-priced to the same at any count.
+   */
+  const LIVE_OFF_SIDE = {
+    a1: 85, a2: 85, a3: 85, a4: 85, b1: 85, b2: 85, b3: 85, c1: 85, c2: 85,
+    d1: 85, d2: 85, d3: 85, d4: 85, e1: 85, e2: 85, e3: 85, e4: 85,
+  };
+
   it("CONTROL: launched, no correction open; the four is frozen at 75% and plays 7 11 16 20", async () => {
     const ev = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true, correctionScope: true } });
     expect(ev).toEqual({ status: "live", correctionScope: null });
-    expect(await figures("live")).toMatchObject({ f1: 75, f2: 75, f3: 75, f4: 75 });
+    expect(await figures("live")).toEqual({ f1: 75, f2: 75, f3: 75, f4: 75, ...LIVE_OFF_SIDE });
     expect(await playing("live", "F")).toEqual([7, 11, 16, 20]);
   });
 
@@ -347,7 +357,7 @@ describe("launched, no correction open: a Best Ball count asks first, like its a
     expect(await count("live"), "asked and wrote anyway").toBe(1);
     expect(await setStageCountBest(stage.live, 2, true)).toEqual({ ok: true, done: `${LIVE_LABEL} now counts best 2. 4 cards re-scored at 85%.` });
     expect(await count("live")).toBe(2);
-    expect(await figures("live")).toMatchObject({ f1: 85, f2: 85, f3: 85, f4: 85 });
+    expect(await figures("live")).toEqual({ f1: 85, f2: 85, f3: 85, f4: 85, ...LIVE_OFF_SIDE });
     expect(await playing("live", "F")).toEqual([8, 13, 18, 22]);
     const line = await prisma.auditLog.findFirst({ where: { eventId, action: "round.recomputed" }, orderBy: { createdAt: "desc" } });
     expect(line?.actor).toBe(`${TAG} Live Org`);
@@ -361,7 +371,7 @@ describe("launched, no correction open: a Best Ball count asks first, like its a
     expect(JSON.stringify(asked)).not.toContain("Ask the Organizer");
     expect((await setStageCountBest(stage.live, 1, true)).ok).toBe(true);
     expect(await count("live")).toBe(1);
-    expect(await figures("live")).toMatchObject({ f1: 75, f2: 75, f3: 75, f4: 75 });
+    expect(await figures("live")).toEqual({ f1: 75, f2: 75, f3: 75, f4: 75, ...LIVE_OFF_SIDE });
     expect(await playing("live", "F")).toEqual([7, 11, 16, 20]);
     const line = await prisma.auditLog.findFirst({ where: { eventId, action: "round.recomputed" }, orderBy: { createdAt: "desc" } });
     expect(line?.actor).toBe(`${TAG} Live Assistant`);
@@ -387,7 +397,7 @@ describe("launched, no correction open: a Best Ball count asks first, like its a
         error: `${completed} Reopen it on the dashboard to change how many scores count.`,
       });
       expect(await count("live")).toBe(1);
-      expect(await figures("live")).toMatchObject({ f1: 75, f4: 75 });
+      expect(await figures("live")).toEqual({ f1: 75, f2: 75, f3: 75, f4: 75, ...LIVE_OFF_SIDE });
     } finally {
       await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
     }
