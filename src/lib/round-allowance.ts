@@ -179,24 +179,72 @@ export function bestBallAllowance(sideSize: number, countBest: number, headToHea
 }
 
 /**
+ * WHETHER A BEST BALL SIDE PLAYS A FIGURE OTHER THAN ITS SHAPE'S — the one comparison (S7, Golf Pro check
+ * of 10 Dec 2026, owed item 1). `figure` is what the side's balls are priced at, as the loader resolves it
+ * (`sideAllowancesFor`: a frozen row's figure, then the pin, then the shape); `size` the side as drawn and
+ * `countBest` the round's effective count. Returns the figure its shape would give where the two differ —
+ * a side that has BEGUN keeps the figure it began at (golfpro-f1515-1), so a four that began as a three
+ * keeps 85 where a four counting one is 75 — and null where they agree. The print, the report and the
+ * notice at a join all ask this, so they cannot disagree about which side keeps another figure.
+ */
+export function shapeFigureWhereKept(figure: number, size: number, countBest: number, headToHead: boolean): number | null {
+  const shape = bestBallAllowance(size, countBest, headToHead).pct;
+  return figure === shape ? null : shape;
+}
+
+/**
+ * THE ONE LINE A JOIN SAYS WHEN THE SIDE KEEPS ANOTHER FIGURE (Golf Pro check, 10 Dec 2026, owed item 1): a
+ * player joined a Best Ball side whose figure — what the loader prices its balls at, `figure` — is not the
+ * figure for its shape now. The side keeps it (a side's figure is fixed by the shape it began in, and only a
+ * committee re-prices it); the committee is told, with no press added, naming the side and both figures,
+ * so a desk that typed a four in one at a time can see the side has kept the figure of the side it began as.
+ *
+ * Null where there is nothing to say: any format but Best Ball, a committee's flat figure (which every side
+ * plays), a round kept at the figure it began at (`pinned`: every side plays it, and the rules sheet says
+ * so), no figure yet, or a figure that IS the shape's. Every argument REQUIRED; `countBest` is the
+ * effective count (`effectiveCountBest`).
+ */
+export function keptFigureLine(
+  round: { format: string; type: string; countBest: number; handicapAllowance: number },
+  side: { name: string; size: number },
+  figure: number | null,
+  pinned: boolean,
+): string | null {
+  if (findFormat(round.format).name !== "Best Ball" || round.handicapAllowance > 0 || pinned || figure === null) return null;
+  if (side.size < 2) return null;
+  const shape = shapeFigureWhereKept(figure, side.size, round.countBest, isHeadToHead(round.type));
+  if (shape === null) return null;
+  const counting = Math.min(side.size, Math.max(1, Math.round(round.countBest)));
+  const balls = counting === side.size ? (side.size === 2 ? "both balls" : "every ball") : counting === 1 ? "1 ball" : `${counting} balls`;
+  return `${side.name} keeps ${figure}%, the figure it began the round at. A side of ${side.size} counting ${balls} plays ${shape}%.`;
+}
+
+/**
  * A TEAM ROUND'S ALLOWANCE IN A FEW WORDS, for paper and the results report (PE review M2, 9 Dec 2026):
  * "85%", or for a Best Ball round whose sides play different figures, each one by the size of side
- * ("75% for sides of 4, 85% for sides of 3"). Asks `bestBallAllowance` and nothing else, so a printed
- * card never states a figure a side is not playing at. `bestBall` is `bestBallSheetFacts` (REQUIRED, null
- * for any other round or before sides are drawn, which says the round's own figure). The committee's own
- * figure wins, flat, as it does on the ball.
+ * ("75% for sides of 4, 85% for sides of 3"). A side that keeps a figure other than its shape's (it has
+ * begun, golfpro-f1515-1) is said as kept, never folded into its size's figure: "75% for sides of 4, 85%
+ * kept by a side of 4" (Golf Pro check, 10 Dec 2026), so a printed card never states a figure a side is
+ * not playing at. `bestBall` is `bestBallSheetFacts` (REQUIRED, null for any other round or before sides
+ * are drawn, which says the round's own figure), and its `sides` — each side's figure AS ITS ROWS CARRY
+ * IT — are REQUIRED here: without them the sizes alone would answer with the shape's figure. The
+ * committee's own figure wins, flat, as it does on the ball.
  */
 export function teamAllowanceShort(
   s: { format: string; type: string; handicapAllowance: number },
-  bestBall: BestBallSheet | null,
+  bestBall: BestBallSheetPriced | null,
 ): string {
   if (s.handicapAllowance > 0) return `${s.handicapAllowance}%`;
   const headToHead = isHeadToHead(s.type);
   if (findFormat(s.format).name === "Best Ball" && bestBall !== null && bestBall.sizes.length > 0) {
     if (bestBall.pinned) return `${headToHead ? BEST_BALL_BEFORE_PER_SIDE.match : BEST_BALL_BEFORE_PER_SIDE.stroke}%`;
-    const figures = sideFiguresOf(bestBall, headToHead).sort((a, b) => b.size - a.size || a.pct - b.pct);
+    const figures = sideFiguresOf(bestBall, headToHead).sort(
+      (a, b) => b.size - a.size || Number(b.asShape) - Number(a.asShape) || a.pct - b.pct,
+    );
     if (new Set(figures.map((f) => f.pct)).size === 1) return `${figures[0].pct}%`;
-    return figures.map((f) => `${f.pct}% for sides of ${f.size}`).join(", ");
+    return figures
+      .map((f) => (f.asShape ? `${f.pct}% for sides of ${f.size}` : `${f.pct}% kept by ${f.count === 1 ? "a side" : `${f.count} sides`} of ${f.size}`))
+      .join(", ");
   }
   return `${recommendedAllowance(s.format, s.type)}%`;
 }
@@ -220,17 +268,23 @@ export interface BestBallSheet {
   sides?: ReadonlyArray<{ size: number; pct: number }>;
 }
 
+/** The sheet with each side's figure as its rows carry it, REQUIRED: what `teamAllowanceShort` prints from. */
+export type BestBallSheetPriced = Omit<BestBallSheet, "sides"> & { sides: ReadonlyArray<{ size: number; pct: number }> };
+
 /**
- * EACH DIFFERENT (size, figure) A BEST BALL ROUND'S SIDES PLAY: the figure the rows carry where the sheet was
- * told it, else the figure for the side's shape; `asShape` says whether the two agree, so the words can say
- * "the figure the side began at" where they do not.
+ * EACH DIFFERENT (size, figure) A BEST BALL ROUND'S SIDES PLAY, with how many sides play it: the figure the rows
+ * carry where the sheet was told it, else the figure for the side's shape; `asShape` says whether the two agree
+ * (`shapeFigureWhereKept`), so the words can say "the figure the side began at" where they do not.
  */
-function sideFiguresOf(b: BestBallSheet, headToHead: boolean): { size: number; pct: number; asShape: boolean }[] {
-  const shape = (size: number) => bestBallAllowance(size, b.countBest, headToHead).pct;
-  const sides = b.sides ?? b.sizes.map((size) => ({ size, pct: shape(size) }));
-  const seen = new Map<string, { size: number; pct: number; asShape: boolean }>();
+function sideFiguresOf(b: BestBallSheet, headToHead: boolean): { size: number; pct: number; asShape: boolean; count: number }[] {
+  const sides = b.sides ?? b.sizes.map((size) => ({ size, pct: bestBallAllowance(size, b.countBest, headToHead).pct }));
+  const seen = new Map<string, { size: number; pct: number; asShape: boolean; count: number }>();
   for (const s of sides) {
-    if (s.size > 0) seen.set(`${s.size}:${s.pct}`, { size: s.size, pct: s.pct, asShape: s.pct === shape(s.size) });
+    if (s.size <= 0) continue;
+    const key = `${s.size}:${s.pct}`;
+    const was = seen.get(key);
+    if (was) was.count += 1;
+    else seen.set(key, { size: s.size, pct: s.pct, asShape: shapeFigureWhereKept(s.pct, s.size, b.countBest, headToHead) === null, count: 1 });
   }
   return [...seen.values()];
 }

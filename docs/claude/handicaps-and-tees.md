@@ -125,6 +125,15 @@ removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`) suc
 its shape on EVERY member (`figureAfterSideChange`); once it returns a card it is fixed like any other.
 `best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. Not
 caught: a side created EMPTY before the freeze and filled after it reads as begun (membership has no timestamp).
+**A side that keeps another figure is SAID as kept** (Golf Pro check, 10 Dec, owed item 1): `shapeFigureWhereKept` is the
+one comparison of a side's priced figure with its shape's. `teamAllowanceShort` takes `bestBallSheetFacts(...).sides` as a
+REQUIRED field (`BestBallSheetPriced`) and says a kept side as kept ("75% for sides of 4, 85% kept by a side of 4"); a join
+on Teams (`addTeamMember` → `keptFigureNotice`, `services/side-kept-figure.ts`) returns ONE line, `keptFigure`, shown under
+the side, worded by `keptFigureLine` from the joiner's `sideAllowance` as the one loader prices it ("Team 7 keeps 85%, the
+figure it began the round at. A side of 4 counting 1 ball plays 75%."); nothing in a pinned round or under a committee's
+figure. `best-ball-kept-figure-said.audit.test.ts`, a cell in `matrix-best-ball-allowance.test.ts`. Not yet: the side's
+NAME in the printed sentence (`bestBallSheetFacts` carries no name), the line staying on the side's row until the figures
+agree, and the same line from the tee sheet's Replace, the league's and the cup's pair.
 **A change of COUNT after the first card re-prices the whole round** (Golf Product Lead ruling, point 5, 9 Dec):
 on a Best Ball round the count is what sets the allowance, so `setStageCountBest` takes the allowance's row of
 the rounds rule (`beforeTermChange`, kind "allowance": refused where the allowance is, asked once after scores
