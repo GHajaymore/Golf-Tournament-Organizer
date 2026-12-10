@@ -125,6 +125,17 @@ removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`) suc
 its shape on EVERY member (`figureAfterSideChange`); once it returns a card it is fixed like any other.
 `best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. Not
 caught: a side created EMPTY before the freeze and filled after it reads as begun (membership has no timestamp).
+**WHEN a side began is RECORDED** (A062, GPL ruling 10 Dec; record only until a reader asks it): `SideInRound.beganAt`,
+written by ONE wrap of every card write, `scoreWrite` (`services/side-in-round.ts`), in the card's own transaction
+(`SCORE_WRITE_TRANSACTION`: 10 s to finish, 5 s for a connection, never Prisma's 5 s/2 s defaults; measured 10 Dec at
+a 3.5 ms median, 5.9 ms max on the dev database). It stamps only when a hole score is SAVED (`savesAHole`): the same
+card sent again (a replay, save-and-certify, a file imported twice) starts nothing, so every caller says what the row
+held (`ScoredBy.before`, required). A card emptied that leaves its side holding no returned card
+(`sidesHoldingACard`, also the answer `sidePlayedIn` asks) takes the start away (`sidesLeftWithoutACardStartAgain`,
+also after the committee clears chosen players); so does a side emptied of members, the only member of a side of one
+substituted, and the whole round cleared. Not caught: a side still holding a card a member entered BEFORE he joined
+keeps its start (the committee's re-work). `a-side-is-stamped-at-its-first-score.audit.test.ts`,
+`a-side-begins-in-one-place.test.ts`.
 **A side that keeps another figure is SAID as kept** (Golf Pro check, 10 Dec, owed item 1): `shapeFigureWhereKept` is the
 one comparison of a side's priced figure with its shape's. `teamAllowanceShort` takes `bestBallSheetFacts(...).sides` as a
 REQUIRED field (`BestBallSheetPriced`) and says a kept side as kept ("75% for sides of 4, 85% kept by a side of 4"); a join
