@@ -460,7 +460,7 @@ jobs:
           restore-keys: stryker-incremental-
       - name: ${{ matrix.part.id }}
         id: run
-        # B171-b (1 Dec 2026): a stuck part ends HERE, with its evidence, not at the job's 100 minutes (130 for
+        # B171-b (1 Dec 2026): a stuck part ends HERE, with its evidence, not at the job's 100 minutes (200 for
         # mutation) where GitHub cancels the job and this step has no log. The limit is per part and is written
         # into the part by scripts/qa/layers.mjs (`limitsFor`, from the slowest step of each part over five
         # complete rounds): Playwright's --global-timeout (round.mjs) comes first and names the test in

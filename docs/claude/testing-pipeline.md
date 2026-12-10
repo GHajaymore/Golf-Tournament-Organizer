@@ -56,5 +56,5 @@ with `playwright`, `next` or `round.mjs` in the command line) and kill what is l
 into the part by `limitsFor` in `scripts/qa/layers.mjs` from the slowest measured step of each part: Playwright
 `--global-timeout` (passed by `round.mjs`; it interrupts the test in flight and names it in the log) and the
 workflow step's `timeout-minutes` (`matrix.part.stepMinutes`, the backstop), both at least ten minutes under the
-job's 100 (mutation 130) so the log, trace and ledger are uploaded. Raise one only with a new measurement
+job's 100 (mutation 200) so the log, trace and ledger are uploaded. Raise one only with a new measurement
 (`ci-e2e-matrix.test.ts` holds the order, as it does for ci.yml's shards).
