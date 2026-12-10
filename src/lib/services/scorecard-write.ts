@@ -5,6 +5,7 @@ import { cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { isCardLocked, statusAfterEdit, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import { mayReportPartialCard, type TournamentSettings } from "@/lib/tournament-settings";
 import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
+import { scoreWrite } from "@/lib/services/side-in-round";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
@@ -130,7 +131,9 @@ export async function writeScorecard(input: {
   // signature is erased at runtime, and these strokes are summed straight into
   // gross, net and Stableford totals — so an out-of-range value does not sit
   // in a column, it lands on the leaderboard.
-  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true, nine: true } });
+  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true, nine: true, format: true } });
+  // The round and the player this card is for, as the one wrap of a card write asks them (A062).
+  const round = { id: stageId, format: stage?.format ?? "" };
   const roundHoles = holesPlayed(stage?.holes);
   let clean = cleanStrokes(strokes, roundHoles);
   // Names the hole and the number. "Reload the round and try again" was the
@@ -282,21 +285,25 @@ export async function writeScorecard(input: {
    * makes the update match nothing and the caller is told, never overwritten.
    * The upsert below is every other caller's, unchanged.
    */
-  if (compareAndSwap) return swapCard({ eventId, stageId, playerId, existing, clean, reset, roundHoles });
+  if (compareAndSwap) return swapCard({ eventId, round, playerId, existing, clean, reset, roundHoles });
 
-  const saved = await prisma.scorecard.upsert({
-    where: { stageId_playerId: { stageId, playerId } },
-    // New strokes retract a certification given for the old ones — the same
-    // rule the match path applies, where any score edit drops the result back
-    // to pending. certifyScorecard re-signs it a moment later on the one
-    // screen that saves and certifies together, so the marker's own flow is
-    // unaffected.
-    update: {
-      strokes: JSON.stringify(clean),
-      ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
-    },
-    create: { eventId, stageId, playerId, strokes: JSON.stringify(clean) },
-  });
+  const card = clean;
+  const saved = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card }, async (db) => ({
+    landed: true,
+    result: await db.scorecard.upsert({
+      where: { stageId_playerId: { stageId, playerId } },
+      // New strokes retract a certification given for the old ones — the same
+      // rule the match path applies, where any score edit drops the result back
+      // to pending. certifyScorecard re-signs it a moment later on the one
+      // screen that saves and certifies together, so the marker's own flow is
+      // unaffected.
+      update: {
+        strokes: JSON.stringify(card),
+        ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
+      },
+      create: { eventId, stageId, playerId, strokes: JSON.stringify(card) },
+    }),
+  }));
   // The round is now being scored, so what it is scored against stops moving.
   // After the write, never before: a card that failed validation above did not
   // start a round. An empty save does not either — see isReturnedCard.
@@ -322,32 +329,31 @@ export async function writeScorecard(input: {
  */
 async function swapCard(input: {
   eventId: string;
-  stageId: string;
+  round: { id: string; format: string };
   playerId: string;
   existing: { id: string; status: string; strokes: string } | null;
   clean: (number | null)[];
   reset: string | null;
   roundHoles: number;
 }): Promise<SaveCardResult> {
-  const { eventId, stageId, playerId, existing, clean, reset, roundHoles } = input;
-  let landed = true;
-  if (existing) {
-    const won = await prisma.scorecard.updateMany({
-      where: { id: existing.id, strokes: existing.strokes },
-      data: {
-        strokes: JSON.stringify(clean),
-        ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
-      },
-    });
-    landed = won.count > 0;
-  } else {
-    try {
-      await prisma.scorecard.create({ data: { eventId, stageId, playerId, strokes: JSON.stringify(clean) } });
-    } catch (e) {
-      if ((e as { code?: string })?.code !== "P2002") throw e;
-      landed = false;
+  const { eventId, round, playerId, existing, clean, reset, roundHoles } = input;
+  const stageId = round.id;
+  const landed = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card: clean }, async (db) => {
+    if (existing) {
+      const won = await db.scorecard.updateMany({
+        where: { id: existing.id, strokes: existing.strokes },
+        data: {
+          strokes: JSON.stringify(clean),
+          ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
+        },
+      });
+      return { landed: won.count > 0, result: won.count > 0 };
     }
-  }
+    // A first card the unique key refuses did not land. Skipped rather than caught, so a refusal inside
+    // `scoreWrite`'s transaction (Best Ball) never aborts it.
+    const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean) }], skipDuplicates: true });
+    return { landed: made.count > 0, result: made.count > 0 };
+  });
   if (!landed) {
     const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true } });
     const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
