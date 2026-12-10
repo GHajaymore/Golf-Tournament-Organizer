@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { readSource, readVerbatim } from "./source";
 // Plain JavaScript on purpose, as in qa-framework.test.ts: the pipeline runs on a bare runner.
 import { ABROAD, ARITHMETIC, ARITHMETIC_KEEPS_THREE_ROUNDS, CRAWL_PARTS, SCHEDULES, crawlNeeded, layersFor, partsFor, roundPlan, targetLine, tierOf } from "../../../scripts/qa/layers.mjs";
+import { ARITHMETIC_CORE } from "../../../scripts/qa/mutation-ratchet.mjs";
 import { ACCOUNT_JOBS, RESERVED, countRunning, roundCap } from "../../../scripts/qa/round-cap.mjs";
 import { activeEntries, quarantineProblems, quarantinedBy, readQuarantine } from "../../../scripts/qa/quarantine.mjs";
 import { infraReason } from "../../../scripts/qa/infra.mjs";
@@ -84,6 +85,13 @@ describe("rounds by tier (item A)", () => {
     for (const file of ARITHMETIC) {
       expect(existsSync(at(file)), file).toBe(true);
       expect(tierOf(file), file).toBe("core");
+    }
+  });
+
+  it("every module the mutation ratchet holds as arithmetic is in ARITHMETIC — a change to it is three rounds, not one", () => {
+    for (const file of ARITHMETIC_CORE as string[]) {
+      expect(ARITHMETIC, file).toContain(file);
+      expect(roundPlan([file]).rounds, file).toBe(3);
     }
   });
 
