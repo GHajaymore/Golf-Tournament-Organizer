@@ -440,7 +440,7 @@ function everyLayer(abroad) {
       // Measured 2026-10-31 on the build machine: a COLD run (no incremental file) of 1,371 mutants is
       // 51 min at concurrency 4, the dry run of the whole unit suite 5 of them; a night with the
       // incremental file and a test or two changed, 10 to 17 min. A cold night is the first one, and
-      // any night after the cache has gone unused for a week. round.yml gives this part 130 minutes
+      // any night after the cache has gone unused for a week. round.yml gives this part 200 minutes
       // rather than every other part's 100, so a slower runner's cold night still finishes.
       command: "node scripts/mutation.mjs --scope=arithmetic --ratchet --quiet --concurrency 4",
       minutes: 185,
@@ -630,7 +630,7 @@ export function partsFor(round, plan = {}) {
  * (Playwright's `--global-timeout`) read the same figure:
  *   globalMinutes: Playwright stops itself, interrupts the test in flight and names it in its summary;
  *   stepMinutes:   the workflow step's own limit, the backstop for a hang the global timeout cannot cut, and
- *                  at least ten minutes under the job's (100, mutation 130) so the evidence steps still run.
+ *                  at least ten minutes under the job's (100, mutation 200) so the evidence steps still run.
  * MEASURED: the slowest `run` step of each part over five complete rounds (runs 46473436578, 46495871115,
  * 46538990934, 46565136345, 46579412120; 1 Dec 2026), in minutes. The global limit is about 1.4x that, rounded
  * up to five. A part with no row here has not been in a recent round (the weekly's engines, the tablet and
@@ -656,7 +656,7 @@ export const UNMEASURED_GLOBAL_MINUTES = 60;
 export const jobMinutes = (id) => (id === "mutation" ? 200 : 100);
 export function limitsFor(part) {
   const job = jobMinutes(part.id);
-  // Not Playwright: Stryker, whose own `minutes` (115) already stops it, and the registry question.
+  // Not Playwright: Stryker, whose own `minutes` (185) already stops it, and the registry question.
   if (part.id === "mutation") return { globalMinutes: 0, stepMinutes: job - 10 };
   if (part.layer === "dependencies") return { globalMinutes: 0, stepMinutes: 15 };
   // A tournament-scenario part already gives every phase its own --global-timeout (round.mjs, 24 minutes).
