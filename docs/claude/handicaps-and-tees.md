@@ -112,7 +112,9 @@ is frozen the old way too. **A side keeps the figure it froze at** (F-1515-1, Go
 order is the committee's flat figure, then a frozen row's `frozenAllowance`, then the old pin, then the live
 shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a removal re-prices nobody; a
 player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
-`addTeamMember`). Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
+`addTeamMember`, the tee sheet's Replace, the league's pair and the cup's pair; until 10 Dec 2026 Replace did not ask
+it, so a substitute on a side of four played 85 for 75: `substitute-takes-side-figure.audit.test.ts`).
+`every-side-joiner-takes-the-side-figure.test.ts` pins every file that writes a `TeamMember` to it. Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
 "Re-work this side's allowance", by 10 Dec).
 **That is a side that has BEGUN** (`bestBallSideHasBegun`, 10 Dec): there when the round froze (`Team.createdAt`
 no later than the round's earliest `frozenAt`), or with a returned card of its own since. A side made up after
