@@ -27,7 +27,7 @@
  * second answer.
  */
 
-import { isPlayingRound } from "@/lib/stage-types";
+import { isPlayingRound, type StageTypeKey } from "@/lib/stage-types";
 import { firstHoleForRound } from "./hole-number";
 
 /** All this needs of a round: which one it is, and whether it is played. */
@@ -97,14 +97,33 @@ export function roundLabel(stages: readonly NumberedStage[], stageId: string): s
 }
 
 /**
- * A ROUND'S NAME IN ITS OWN SEASON'S WORD: a club league's rounds are weeks, so
- * "Week 3"; everything else "Round 3". The same count as `roundLabel` (and so the
+ * A ROUND'S NAME IN ITS OWN EVENT'S WORD: a club league's rounds are weeks, so
+ * "Week 3"; a cup's are sessions, "Session 2"; everything else "Round 3". The same count as `roundLabel` (and so the
  * same number the league's own screens show), only the word differs. Empty for a
  * stage the field does not play, as `roundLabel` is.
  */
 export function roundOrWeekLabel(stages: readonly NumberedStage[], stageId: string, league: boolean): string {
   const n = roundNumber(stages, stageId);
-  return n > 0 ? `${league ? "Week" : "Round"} ${n}` : "";
+  return n > 0 ? `${roundWordFor(stages, league)} ${n}` : "";
+}
+
+/** The word a round goes by: a league closes a Week, a cup a Session, everything else a Round. */
+export type RoundWord = "Round" | "Week" | "Session";
+
+/** The stage type a team cup's rounds are (`TEAM_SESSION` in `services/cup.ts`; a literal here to keep the domain free of services). */
+const CUP_STAGE_TYPE: StageTypeKey = "Team Session";
+
+/**
+ * WHAT THIS EVENT CALLS ITS ROUNDS, answered once (GPL ruling 1, 9 Dec 2026): a league (`leagueOf`, handed in as
+ * `league`) says "Week", a cup (EVERY playing round is a Team Session) says "Session", everything else "Round". A league
+ * wins over a cup, as the league's own screens already read. A cup with a stroke-play round added is MIXED and keeps "Round":
+ * one word per event, and the number (a count of every playing round) then agrees with it. Both arguments are REQUIRED: a caller that has not asked
+ * the event cannot get the word by default.
+ */
+export function roundWordFor(stages: readonly NumberedStage[], league: boolean): RoundWord {
+  if (league) return "Week";
+  const played = stages.filter((s) => isPlayingRound(s.type));
+  return played.length > 0 && played.every((s) => s.type === CUP_STAGE_TYPE) ? "Session" : "Round";
 }
 
 /**

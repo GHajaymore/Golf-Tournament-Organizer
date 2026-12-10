@@ -1,3 +1,4 @@
+import { throwWhenTheTestAsks } from "@/lib/e2e-force-error";
 import { byAddress } from "@/lib/domain/my-entry";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -32,6 +33,14 @@ import { PlayTabs } from "@/components/PlayTabs";
 import { usesExpenses } from "@/lib/services/expenses";
 import { membershipFor, unreadTotal } from "@/lib/services/messaging";
 import { BackLink } from "@/components/BackLink";
+
+// The brand box never shrinks below what it holds, because the wordmark cannot
+// (a smaller box let its "HQ" run under Messages at 320). On a tab root it holds
+// the wordmark alone (about 150px); one level deeper, the Back link too (about
+// 216px). Asking 216 on a tab root wrapped the controls to a second row at 375
+// and 320 and pushed "Finish my card" under the tab bar, so that room is asked
+// only where the Back link is drawn. Short of it, the controls wrap.
+const PLAYER_BRAND_ROOM = "[data-player-brand]{min-width:150px}[data-player-brand]:has(>a){min-width:216px}";
 import { PlayerSignOut } from "@/components/PlayerSignOut";
 import { Icon } from "@/components/Icon";
 import { TournamentSwitcher } from "@/components/TournamentSwitcher";
@@ -67,6 +76,7 @@ import { playStatusOf } from "@/lib/domain/play-status";
  * light ground on the course, which is what the sunlight argument was about.
  */
 export default async function PlayLayout({ children }: { children: React.ReactNode }) {
+  await throwWhenTheTestAsks();
   /**
    * AN ACCOUNT, OR A GUEST'S PLAYER LINK (J39/J40). A guest viewer is one
    * entry in one event with no address: every by-address reader below answers
@@ -185,7 +195,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         flexDirection: "column",
       }}
     >
-      <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#player-theme") }} />
+      <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#player-theme") + PLAYER_BRAND_ROOM }} />
 
       {/* Off the printout with the tab bar — see the note on PlayTabs. A
           player printing their card was getting the club lockup, the messages
@@ -197,6 +207,10 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
           alignItems: "center",
           justifyContent: "space-between",
           gap: 12,
+          // Wraps only when the controls and the brand's minimum room (PLAYER_BRAND_ROOM) cannot share a row
+          // (320px); at 393px the header stays one row,
+          // so the card and its button keep the first screen.
+          flexWrap: "wrap",
           // Pays back the top inset that viewportFit:"cover" opts into.
           padding: "calc(14px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 14px calc(16px + env(safe-area-inset-left, 0px))",
           borderBottom: "1px solid var(--color-divider)",
@@ -211,20 +225,25 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
         {/* Brand on a tab root; a way back on anything deeper. Inside an
             installed PWA there is no browser chrome, so without this a
             sub-screen is a room with no door. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        {/* The brand never shrinks below the Back link and the wordmark (about
+            216px): the wordmark cannot shrink, so a smaller box let its "HQ"
+            run under Messages at 320. Short of that room the controls wrap to
+            a second row; the club-name line inside keeps minWidth 0 and its
+            ellipsis. */}
+        <div data-player-brand style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 0" }}>
           <BackLink />
           <OrgBrand brand={brand} />
         </div>
         {/* The way back for someone who is both — an organizer who also plays
             should not have to sign out to run their own tournament. Rendered
             only for staff; a player has nothing to switch to. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div data-player-controls style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
           {ctx && (
           <Link
             href="/me/messages"
             aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}
             className="btn btn-secondary"
-            style={{ fontSize: 12.5, position: "relative", padding: "6px 10px" }}
+            style={{ fontSize: 13, position: "relative", padding: "6px 10px" }}
           >
             <Icon name="chat-circle-dots" style={{ fontSize: 17 }} />
             {unread > 0 && (
@@ -232,14 +251,15 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
                 aria-hidden
                 style={{
                   position: "absolute",
-                  top: -5,
-                  right: -5,
-                  minWidth: 17,
-                  height: 17,
+                  top: -6,
+                  right: -6,
+                  minWidth: 20,
+                  height: 20,
+                  lineHeight: "20px",
                   borderRadius: 999,
                   background: "var(--color-accent-300)",
                   color: "var(--color-on-accent)",
-                  fontSize: 10.5,
+                  fontSize: 13,
                   fontWeight: 700,
                   display: "grid",
                   placeItems: "center",
@@ -255,7 +275,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             <Link
               href="/dashboard"
               className="btn btn-secondary"
-              style={{ fontSize: 12.5, whiteSpace: "nowrap" }}
+              style={{ fontSize: 13, whiteSpace: "nowrap" }}
             >
               <Icon name="gear" /> {roleName("admin", organizer)}
             </Link>
@@ -311,7 +331,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
             <p className="text-muted" style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
               Your club is still setting it up. Nothing to do — it opens here when ready.
             </p>
-            <p className="text-muted" style={{ fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>
+            <p className="text-muted" style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
               Playing in something else today? Use the switcher above.
             </p>
           </div>
