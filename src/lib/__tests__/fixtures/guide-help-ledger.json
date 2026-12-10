@@ -1157,5 +1157,6 @@
 {"k":"help:wrong:they fix the card, then make","t":"they fix the card, then make results final again.","w":9},
 {"k":"help:weeks:say nothing? the day shows in","t":"say nothing? the day shows in by default or out by default.","w":12},
 {"k":"help:weeks:that is your league's own default,","t":"that is your league's own default, not a choice you made.","w":11},
-{"k":"help:weeks:when the sign-up window closes, the","t":"when the sign-up window closes, the day is locked.","w":9}
+{"k":"help:weeks:when the sign-up window closes, the","t":"when the sign-up window closes, the day is locked.","w":9},
+{"k":"redesign:home:setupbystop:p:launch tournament, the button on the dashboard and","t":"launch tournament, the button on the dashboard and in the bar above every set-up screen. it is the last stop a","w":68}
 ]
