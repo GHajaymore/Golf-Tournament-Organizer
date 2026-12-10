@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countryCode } from "../country";
+import { defaultPaper } from "../print-kit";
 import { clubDistanceUnit } from "../distance-unit";
 
 /** The names a club secretary types into the free-text country box (design F18, 10 Dec 2026). */
@@ -51,5 +52,11 @@ describe("a country typed by name becomes its code", () => {
       expect(clubDistanceUnit(c), c).toBe("yards");
     }
     expect(clubDistanceUnit("Atlantis")).toBe("yards");
+  });
+
+  it("Mexico typed by name is printed on Letter (MX is a Letter country; it was A4 while the name was unmapped)", () => {
+    expect(defaultPaper("Mexico")).toBe("letter");
+    expect(defaultPaper("Sweden")).toBe("a4");
+    expect(defaultPaper("South Korea")).toBe("a4");
   });
 });

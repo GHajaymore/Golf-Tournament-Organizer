@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
-import { countryRegister } from "../domain/golf-terms";
-import { playKindsFor } from "../domain/play-kind";
 
 /**
  * ONE LIST OF KINDS, ONE SET OF WORDS (2026-11-09). The kinds a club is offered
@@ -107,15 +105,5 @@ describe("the kinds of play follow the club's country, from one place", () => {
     expect(readSource("src/components/event/EventWhat.tsx")).toMatch(/playKindsFor\(register/);
     // The dates label is named after the event's kind (Ajay, 2026-11-09), not the word Tournament.
     expect(readSource("src/components/event/EventWhen.tsx")).toMatch(/\{words\.kind\} dates/);
-  });
-});
-
-describe("the kinds of play follow a country typed by name", () => {
-  it("Spain typed is the UK register, so its kinds are the UK's; Sweden typed is not a guess at one", () => {
-    expect(countryRegister("Spain")).toBe("uk");
-    expect(playKindsFor(countryRegister("Spain"))).toEqual(playKindsFor(countryRegister("ES")));
-    expect(countryRegister("Sweden")).toBe(countryRegister("SE"));
-    expect(countryRegister("South Korea")).toBe(countryRegister("KR"));
-    expect(countryRegister("United Arab Emirates")).toBe(countryRegister("AE"));
   });
 });

@@ -15,12 +15,15 @@
  * copied. `course-directory.ts` re-exports it, so nothing that already imports
  * it from there has to change.
  *
- * ONLY NAMES ACTUALLY OBSERVED are mapped, and anything unrecognised comes
- * back UNCHANGED rather than guessed at. That is deliberate and worth keeping
- * whichever caller is asking: a wrong two-letter code is a course filed under
- * the wrong country and invisible once written, while an unmapped long name is
- * merely untidy and shows up the moment somebody looks. The failure mode is
- * the loud one on purpose.
+ * The map holds the names observed from the two providers and the names a club
+ * secretary types into the free-text country box (design F18, 10 Dec 2026), and
+ * anything unrecognised comes back UNCHANGED rather than guessed at. That is
+ * deliberate and worth keeping whichever caller is asking: a wrong two-letter
+ * code is a course filed under the wrong country and invisible once written,
+ * while an unmapped long name is merely untidy and shows up the moment somebody
+ * looks. The failure mode is the loud one on purpose. A new country gets its
+ * typed NAME here and is checked against the week, paper, distance, register
+ * and handicap-body tables.
  */
 
 const ISO_BY_NAME: Record<string, string> = {
