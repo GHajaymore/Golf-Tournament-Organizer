@@ -180,9 +180,23 @@ test("a scorer on side B: the code, the group, one confirmation, a hole to their
     await board.close();
 
     // ASKED ONCE PER PHONE: out and back in on the same phone goes straight to the card.
+    // Sign out leaves, then RELOADS the page (`window.location.reload()`), and the code box can be drawn on the old
+    // page just before that: a fill there is wiped by the reload, and a fill before the new page is live is the slow
+    // phone (docs/claude/e2e-traps.md, "a spec types into a page that loaded long ago"). So wait for the reload's
+    // own load, then for the box to be live (hydrated), and only then type; and see the code in the box before Continue.
+    const reloaded = page.waitForEvent("load", { timeout: 20_000 });
     await page.getByRole("button", { name: "Sign out" }).click();
+    await reloaded;
     await expect(page.getByLabel("Your code")).toBeVisible({ timeout: 20_000 });
+    // LIVE: React has taken the box over (it holds its props), which is what `TypedBeforeLoadSync` waits for too.
+    await expect
+      .poll(() => page.getByLabel("Your code").evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$"))), {
+        timeout: 20_000,
+        message: "the code box never went live after the sign-out reload",
+      })
+      .toBe(true);
     await page.getByLabel("Your code").fill(CODE);
+    await expect(page.getByLabel("Your code"), "the code did not stay in the box").toHaveValue(CODE);
     await page.getByRole("button", { name: "Continue" }).click();
     // The phone confirmed this group a moment ago, so the page offers it first (2026-11-05): the list is behind "Not my group".
     await openFullList(page);
