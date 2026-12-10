@@ -114,6 +114,16 @@ shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a
 player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
 `addTeamMember`). Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
 "Re-work this side's allowance", by 10 Dec).
+**A change of COUNT after the first card re-prices the whole round** (Golf Product Lead ruling, point 5, 9 Dec):
+on a Best Ball round the count is what sets the allowance, so `setStageCountBest` takes the allowance's row of
+the rounds rule (`beforeTermChange`, kind "allowance": refused where the allowance is, asked once after scores
+with both figures in `countChangeAsk`), then `setBestBallCount` writes the count and every frozen row's
+`frozenAllowance` in one transaction at the figure for its side's shape as drawn now (`repriceWrites` →
+`repricedSideFigure`, the resolver the freeze asks); the frozen course handicaps never move, a committee's figure
+and a round kept at its starting figure are untouched, and a finished round (`closedAt`) refuses
+(`countFinishedRefusal`). The sheet, the print and the report state the figure the rows carry, not the live
+shape (`bestBallSheetFacts(...).sides`, second read point 6). `domain/best-ball-count-change.ts`;
+`matrix-best-ball-count-change.test.ts`, `best-ball-count-change-reprices.audit.test.ts`.
 **One figure on every screen** (PE review, 9 Dec): `sideAllowance` is a REQUIRED field of the row, so a
 reader cannot forget it; `loadEventState` builds its rows with `eventRoundHandicapRows` (one teams read per
 event), so the cards, the money and the board price a side the same way

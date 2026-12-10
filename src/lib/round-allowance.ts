@@ -188,18 +188,63 @@ export function bestBallAllowance(sideSize: number, countBest: number, headToHea
  */
 export function teamAllowanceShort(
   s: { format: string; type: string; handicapAllowance: number },
-  bestBall: { sizes: readonly number[]; countBest: number; pinned: boolean } | null,
+  bestBall: BestBallSheet | null,
 ): string {
   if (s.handicapAllowance > 0) return `${s.handicapAllowance}%`;
   const headToHead = isHeadToHead(s.type);
   if (findFormat(s.format).name === "Best Ball" && bestBall !== null && bestBall.sizes.length > 0) {
     if (bestBall.pinned) return `${headToHead ? BEST_BALL_BEFORE_PER_SIDE.match : BEST_BALL_BEFORE_PER_SIDE.stroke}%`;
-    const sizes = [...new Set(bestBall.sizes)].sort((a, b) => b - a);
-    const figures = sizes.map((n) => ({ n, pct: bestBallAllowance(n, bestBall.countBest, headToHead).pct }));
+    const figures = sideFiguresOf(bestBall, headToHead).sort((a, b) => b.size - a.size || a.pct - b.pct);
     if (new Set(figures.map((f) => f.pct)).size === 1) return `${figures[0].pct}%`;
-    return figures.map((f) => `${f.pct}% for sides of ${f.n}`).join(", ");
+    return figures.map((f) => `${f.pct}% for sides of ${f.size}`).join(", ");
   }
   return `${recommendedAllowance(s.format, s.type)}%`;
+}
+
+/**
+ * WHAT A BEST BALL ROUND'S SHEET IS TOLD (`bestBallSheetFacts`, S7): the size of each side as drawn, the round's
+ * effective count, whether it plays the figure it began at, and each side's figure AS ITS ROWS CARRY IT.
+ *
+ * `sides` is the second read's point 6 (9 Dec 2026): the sheet, the print and the report state the figure the
+ * ball is priced at, not the figure the side's live shape would give. A four frozen at 75% that loses a partner
+ * plays 75% (golfpro-f1515-1), and the sheet said "Sides of 3: 85%". Each entry is the loader's own figure
+ * (`sideAllowancesFor`: a frozen row's figure, then the side's shape). It is optional in the type only because
+ * `TermsInput` (`rules.ts`, held by another pull request) declares the older shape; the one producer,
+ * `bestBallSheetFacts`, always fills it (`best-ball-count-change-reprices.audit.test.ts`), and without it the
+ * live shape answers, as before.
+ */
+export interface BestBallSheet {
+  sizes: readonly number[];
+  countBest: number;
+  pinned: boolean;
+  sides?: ReadonlyArray<{ size: number; pct: number }>;
+}
+
+/**
+ * EACH DIFFERENT (size, figure) A BEST BALL ROUND'S SIDES PLAY: the figure the rows carry where the sheet was
+ * told it, else the figure for the side's shape; `asShape` says whether the two agree, so the words can say
+ * "the figure the side began at" where they do not.
+ */
+function sideFiguresOf(b: BestBallSheet, headToHead: boolean): { size: number; pct: number; asShape: boolean }[] {
+  const shape = (size: number) => bestBallAllowance(size, b.countBest, headToHead).pct;
+  const sides = b.sides ?? b.sizes.map((size) => ({ size, pct: shape(size) }));
+  const seen = new Map<string, { size: number; pct: number; asShape: boolean }>();
+  for (const s of sides) {
+    if (s.size > 0) seen.set(`${s.size}:${s.pct}`, { size: s.size, pct: s.pct, asShape: s.pct === shape(s.size) });
+  }
+  return [...seen.values()];
+}
+
+/**
+ * WHOSE A BEST BALL SIDE'S FIGURE IS, in the words the sheet and the count change's confirm both use: "club
+ * convention" where Appendix C has no row, "the stroke-play figure" where a Stableford round carries the
+ * stroke-play row over (Appendix C has Stableford rows only for the individual and the four-ball; golfpro-s7 (e),
+ * F-1515-5), else "the Rules' figure". Asks `bestBallAllowance` for the row.
+ */
+export function bestBallFigureWhose(size: number, countBest: number, headToHead: boolean, stableford: boolean): string {
+  const { rules } = bestBallAllowance(size, countBest, headToHead);
+  const carried = stableford && !(size === 2 && Math.min(Math.max(1, countBest), size) === 1);
+  return !rules ? "club convention" : carried ? "the stroke-play figure" : "the Rules' figure";
 }
 
 /**
@@ -591,7 +636,7 @@ export function playsOffWords(figures: ReadonlyArray<number | null | undefined>)
  */
 export function teamAllowanceWords(
   s: { format: string; type: string; handicapAllowance: number; allowanceWeights: number[]; scoringBasis?: string },
-  bestBall: { sizes: readonly number[]; countBest: number; pinned: boolean } | null,
+  bestBall: BestBallSheet | null,
 ): string | null {
   if (!needsTeams(s.format)) return null;
   const perSide = findFormat(s.format).name === "Best Ball" && bestBall !== null && bestBall.sizes.length > 0 ? bestBall : null;
@@ -603,15 +648,13 @@ export function teamAllowanceWords(
       return `${pct}% of each player's handicap, the figure the round began at.`;
     }
     const stableford = /stableford/i.test(s.scoringBasis ?? "") || /stableford/i.test(s.format);
-    const sizes = [...new Set(perSide.sizes)].sort((a, b) => a - b);
-    const parts = sizes.map((n) => {
-      const { pct, rules } = bestBallAllowance(n, perSide.countBest, headToHead);
-      // Appendix C has Stableford rows only for the individual and the four-ball; for any other shape a
-      // Stableford round carries the stroke-play figure over (golfpro-s7 (e)), and says so (F-1515-5).
-      const carried = stableford && !(n === 2 && Math.min(Math.max(1, perSide.countBest), n) === 1);
-      const whose = !rules ? "club convention" : carried ? "the stroke-play figure" : "the Rules' figure";
-      return `Sides of ${n}: ${pct}%, ${whose}.`;
-    });
+    // Each side's figure as its rows carry it (point 6): a side whose figure is not its shape's says so.
+    const parts = sideFiguresOf(perSide, headToHead)
+      .sort((a, b) => a.size - b.size || a.pct - b.pct)
+      .map(({ size, pct, asShape }) => {
+        const whose = asShape ? bestBallFigureWhose(size, perSide.countBest, headToHead, stableford) : "the figure the side began at";
+        return `Sides of ${size}: ${pct}%, ${whose}.`;
+      });
     return `Of each player's handicap. ${parts.join(" ")}`;
   }
   const f = findFormat(s.format);
