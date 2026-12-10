@@ -72,6 +72,21 @@ const ISO_BY_NAME: Record<string, string> = {
   slovakia: "SK",
   slovenia: "SI",
   bulgaria: "BG",
+  // Names a secretary types (design F18, 10 Dec 2026); each code is already in the distance, paper, currency tables.
+  "south korea": "KR",
+  korea: "KR",
+  "korea, republic of": "KR",
+  sweden: "SE",
+  thailand: "TH",
+  "united arab emirates": "AE",
+  uae: "AE",
+  japan: "JP",
+  india: "IN",
+  mexico: "MX",
+  china: "CN",
+  switzerland: "CH",
+  norway: "NO",
+  denmark: "DK",
 };
 
 /**
