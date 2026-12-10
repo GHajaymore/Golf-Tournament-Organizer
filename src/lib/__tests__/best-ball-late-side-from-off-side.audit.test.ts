@@ -43,6 +43,14 @@ import { teamsForStage } from "../services/teams";
  * One absolute row: a late four at best 1 plays 9, 14, 4, 17 (75%); at the off-side 85 it would be
  * 11, 16, 4, 19.
  *
+ * WHAT THE PROBE FOUND (10 Dec 2026, main 11a5f4eb5): confirmed, but not for the reason suspected. The
+ * off-side 85 is overwritten when the first member joins; the side's figure is then that FIRST
+ * joiner's, priced as a side of ONE (`bestBallAllowance` answers a side under two with the old 85/90),
+ * and each later joiner inherits it as "the receiving side's frozen figure" (`joinerFrozenAllowance`
+ * returns the first partner's stored figure). Measured: with the off-side figure mutated to 75 the late
+ * three still played 85; with the side-of-one figure mutated to 70 the late threes and the best 1 pair
+ * went red (no longer 85).
+ *
  * NEEDS A060 (`RoundHandicap.frozenAllowance`) and A061 (`Stage.bestBallAtChange`) applied.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/best-ball-late-side-from-off-side.audit.test.ts
@@ -178,6 +186,8 @@ describe("best 1: a side made up late from players frozen on no side", () => {
     expect(byHand(4, 75)).toEqual([9, 14, 4, 17]);
   });
 
+  // This three, this pair and the best 2 three are green on main only because their figure (85) is the same as the
+  // side-of-one figure every late side inherits; they guard the figure, not the mechanism.
   it("a late three plays 85%, club convention (no Appendix C row for a three): 11, 16, 4", async () => {
     const team = await makeUpLateSide("best1", "t", 3);
     expect(await allowances("best1", "t", 3)).toEqual([85, 85, 85]);
