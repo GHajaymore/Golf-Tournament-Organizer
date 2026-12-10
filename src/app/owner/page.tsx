@@ -5,6 +5,7 @@ import { isOwner } from "@/lib/owner";
 import { ownerCounts, interestShown } from "@/lib/services/owner-counts";
 import { demoMark, demoStatus } from "@/lib/services/demo-club";
 import { OwnerDemoClub } from "@/components/OwnerDemoClub";
+import { OwnerDemoHelp } from "@/components/OwnerDemoHelp";
 import { ownerMetrics } from "@/lib/domain/owner-metrics";
 import { PLANS, PRICED_PLANS, planFor, planTagline, effectiveLimit, enforcementEnabled, LIMIT_KEYS, WORLD_REGION_ID, effectiveRegions, defaultMonthly, ANNUAL_MONTHS_CHARGED, OFFERS_CAN_BE_BOUGHT, seasonalTiers, type Plan, type PriceRegion } from "@/lib/plans";
 import { golfTermsFor } from "@/lib/domain/golf-terms";
@@ -310,6 +311,7 @@ export default async function OwnerConsolePage({ searchParams }: { searchParams:
         holesIn={demo.holesIn}
         links={demo.links}
       />
+      <OwnerDemoHelp />
 
       {/* The course catalogue, loaded from the export script's file through the app (J29). */}
       <OwnerCatalogue withCards={catalogue.withCards} lastLine={catalogue.lastLine} />

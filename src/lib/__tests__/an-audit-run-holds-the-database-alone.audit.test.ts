@@ -8,7 +8,9 @@ import { AUDIT_LOCK_CLASS, AUDIT_LOCK_OBJECT } from "../../../vitest.audit.globa
  *
  * A second, separate connection (this test's own) asks for the lock the run's global setup took. If the global
  * setup were dropped from `vitest.audit.config.ts`, the lock would be free here and this fails. The run's own
- * holder is visible in `pg_locks` too: exactly one backend holds it.
+ * holder is visible in `pg_locks` too: exactly one backend holds it IN THIS DATABASE. `pg_locks` is server-wide and an
+ * advisory lock is per database, so another database's run on the same server (another worktree's) holds the same
+ * key; the count is taken for `current_database()` only.
  */
 const prisma = new PrismaClient();
 afterAll(() => prisma.$disconnect());
@@ -22,8 +24,9 @@ describe("an audit run holds the database alone", () => {
 
   it("is held by exactly one backend", async () => {
     const rows = await prisma.$queryRaw<{ n: bigint }[]>`
-      SELECT count(*) AS n FROM pg_locks
-      WHERE locktype = 'advisory' AND classid = ${AUDIT_LOCK_CLASS}::oid AND objid = ${AUDIT_LOCK_OBJECT}::oid AND granted`;
+      SELECT count(*) AS n FROM pg_locks l
+      JOIN pg_database d ON d.oid = l.database AND d.datname = current_database()
+      WHERE l.locktype = 'advisory' AND l.classid = ${AUDIT_LOCK_CLASS}::oid AND l.objid = ${AUDIT_LOCK_OBJECT}::oid AND l.granted`;
     expect(Number(rows[0].n)).toBe(1);
   });
 });

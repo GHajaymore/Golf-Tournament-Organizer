@@ -78,7 +78,7 @@ export function NeedsYouNow({
  * event is not here: its own job is its home's head and its status card, and no line links to the page it is drawn on.
  *
  * A line with a door has one button, for somebody who may act (`mayAct`: the club's `canEdit`), and it ENTERS that event
- * (`enterTournament`, with a place `isJobScreen` allows): a press door (Publish to players, Make results final) lands on that
+ * (`enterTournament`, with a place `isJobScreen` allows): a press door (Launch tournament, Make results final) lands on that
  * event's home with its dialog open (`?job=`), a room's door on the room. A line that waits has no button at all.
  *
  * Said even when empty: "nothing is waiting on you" is the answer to the question the home exists for.

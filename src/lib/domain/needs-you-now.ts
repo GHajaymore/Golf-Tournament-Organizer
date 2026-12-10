@@ -1,6 +1,7 @@
 import type { ReviewQueue } from "./review-queue";
 import type { EventNext, EventPhase, NextJobKey } from "./event-next";
 import { GUEST_WORDS } from "./guest-entry";
+import { LAUNCH_WORDS } from "./launch-words";
 import type { TournamentStatus, WayOut } from "./tournament-status";
 import { addDays, shortDate } from "./round-dates";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR, scratchJobSaid, strokesJobSaid } from "./committee-figure";
@@ -354,7 +355,7 @@ function lifecycleJob(t: TournamentJobFacts, today: string, day: (iso: string) =
     const lead = st.underWayUnlaunched ? "Results are in · not launched" : first ? `Starts ${day(first)}` : "No dates yet";
     const due = first && first > today ? first : today;
     if (!next.enabled) return { ...base, key: "launch", due, ...refused(lead) };
-    return { ...base, key: "launch", text: `${lead}${st.underWayUnlaunched ? "" : " · ready to launch"}`, href: "/dashboard", action: next.label, due };
+    return { ...base, key: "launch", text: `${lead}${st.underWayUnlaunched ? "" : ` · ${LAUNCH_WORDS.phase.toLowerCase()}`}`, href: "/dashboard", action: next.label, due };
   }
   if (st.step === "live" && (next.kind === "draw" || next.kind === "schedule")) {
     return {
@@ -409,7 +410,7 @@ export function whatsNextLegacy(input: {
  * event's name, its phase and its one job; a job with a door has a button, and a job that waits (`quiet`) is a quiet line with none.
  * A complete event has no line at all, bar its share line inside the window (B32); a results-final event has its prizes to award.
  *
- * `door` is the event's own: `press` (Publish to players, Make results final) opens that dialog on the event's home
+ * `door` is the event's own: `press` (Launch tournament, Make results final) opens that dialog on the event's home
  * (`/dashboard?job=publish`), `go` opens the room that does the job. The refused job (a publish the machine refuses) offers its
  * way out instead of a press that would be refused.
  */

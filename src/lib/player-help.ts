@@ -268,12 +268,19 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     question: "Something on my card is wrong.",
     href: "/me/card",
     steps: [
-      "Before signing, tap the hole and fix it.",
+      "Three cases. Find yours.",
+      "Not signed yet? Tap the hole and fix it.",
+      "It saves as you go. Your {organizer} sees it once sent.",
       "Signed already? Ask your {organizer} to reopen it.",
+      "They open your card on Score entry and press Reopen.",
+      "Then the card can be corrected.",
       "Someone else kept your card? Tap [[Something on this card is wrong]].",
       "The committee settles it before it counts.",
-      "Tournament completed? Flag it is refused: Locked because the tournament is completed.",
-      "Ask your {organizer} to reopen it, then flag it.",
+      "Tournament completed? The results are final.",
+      "Flagging is refused: Locked because the tournament is completed.",
+      "Your {organizer} reopens the tournament.",
+      "Reopened? Tap [[Something on this card is wrong]] to flag it.",
+      "They fix the card, then make results final again.",
       "Says Read-only at the top? The club's plan has ended.",
       "You can still see your card and the board.",
       "Nothing can change until the club renews.",
@@ -375,6 +382,9 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Open Your calendar from Events.",
       "Every round you're in is on its day.",
       "Where your league lets you choose, set In or Out there.",
+      "Say nothing? The day shows In by default or Out by default.",
+      "That is your league's own default, not a choice you made.",
+      "When the sign-up window closes, the day is locked.",
     ],
   },
   {
@@ -519,4 +529,60 @@ export function helpInClubWords(words: GolfWords): readonly PlayerHelpTopic[] {
 /** The control labels a line names. */
 export function helpLineLabels(line: string): string[] {
   return [...line.matchAll(/\[\[(.+?)\]\]/g)].map((m) => m[1]);
+}
+
+/**
+ * THE PLAYER'S HELP, IN ORDER (help audit, 8 Dec 2026, fix 6): the topics grouped by when a player needs them, so the
+ * page is four short lists and not one of twenty-seven. `player-help.test.ts` holds every topic to exactly one group.
+ */
+export const PLAYER_HELP_GROUPS: readonly { title: string; ids: readonly string[] }[] = [
+  { title: "Before play", ids: ["enter", "tee-time", "tees", "weeks", "season", "casual", "withdraw", "joined-late", "player-link"] },
+  {
+    title: "On the course",
+    ids: ["card", "sent", "match", "who-keeps", "end-check", "suspended", "strokes", "working", "uncarded", "knockout", "rules"],
+  },
+  { title: "After the round", ids: ["sign", "wrong", "board", "money", "messages"] },
+  { title: "Your account", ids: ["email-code", "other-devices", "switch"] },
+];
+
+/** "Start here": a player's first five minutes, one short line each, and the topic that has the rest. */
+export const PLAYER_START_HERE: readonly { line: string; topic: string }[] = [
+  { line: "Where is my tee time? Open Today.", topic: "tee-time" },
+  { line: "How do I score? Open My card and tap a hole.", topic: "card" },
+  { line: "No signal? Keep playing. The phone keeps your scores.", topic: "sent" },
+  { line: "Done? Tap Certify my card.", topic: "sign" },
+  { line: "Something wrong on my card? Fix it before you sign.", topic: "wrong" },
+  { line: "Not sure? Ask your {organizer}.", topic: "enter" },
+];
+
+/** What a topic is searched on: its question and every line, as plain words. */
+function helpHay(t: PlayerHelpTopic): string {
+  return `${t.question} ${t.steps.map(helpLineText).join(" ")}`.toLowerCase();
+}
+
+/** Other ways a player says the same thing (help audit fix 7). Each pair is tried both ways. */
+const HELP_SAME: readonly (readonly [string, string])[] = [
+  ["offline", "no signal"],
+  ["tee off", "tee time"],
+  ["pull out", "withdraw"],
+  ["scorecard", "card"],
+  ["wrong score", "wrong"],
+  ["rain", "suspended"],
+];
+
+/**
+ * The topics holding every word of the query, question matches first. Under two characters: nothing. A plain filter
+ * over the page's own words, as the organizer's guide search is (no model answers here, by Ajay's decision).
+ */
+export function searchHelp(topics: readonly PlayerHelpTopic[], query: string): PlayerHelpTopic[] {
+  const q = query.toLowerCase().replace(/\s+/g, " ").trim();
+  if (q.replace(/ /g, "").length < 2) return [];
+  const ways = new Set([q]);
+  for (const [a, b] of HELP_SAME) {
+    if (q.includes(a)) ways.add(q.replace(a, b));
+    else if (q.includes(b)) ways.add(q.replace(b, a));
+  }
+  const all = (hay: string) => [...ways].some((w) => w.split(" ").every((x) => hay.includes(x)));
+  const hits = topics.filter((t) => all(helpHay(t)));
+  return [...hits.filter((t) => all(t.question.toLowerCase())), ...hits.filter((t) => !all(t.question.toLowerCase()))];
 }

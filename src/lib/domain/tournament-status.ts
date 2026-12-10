@@ -30,6 +30,7 @@
  * a family's play is over, and the lock's reason and way out.
  */
 import { isFinished, isLaunched } from "./lifecycle-state";
+import { LAUNCH_WORDS } from "./launch-words";
 import { playedAsMatches } from "./closing-words";
 import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
@@ -1170,7 +1171,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         // A control is not renamed by the state it is pressed in (PM/UX ruling, PR 3): the button is
         // "Launch tournament" whether or not results are in. "It's being played" is said by the
         // chip ("Setting up · results in") and the card's notice (`underWay`), never by the button.
-        label: "Launch tournament",
+        label: LAUNCH_WORDS.act,
         href: DASHBOARD,
         roundId: null,
         enabled,

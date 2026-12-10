@@ -152,7 +152,8 @@ export const FAQ_CONTEXTS = ["held", "live"].flatMap((launch) =>
  * Render every /faq answer with React, from the real `src/lib/landing/faq.tsx` and everything it imports
  * (transpiled in memory; `@/` resolved to `src/`; packages from node_modules). Returns `{ id, q, answers }`.
  */
-export function renderFaq(root) {
+/** Transpile in memory and require from disk: `@/` is `src/`, packages come from node_modules; `stubs` (by spec) win. */
+function makeLoader(root, stubs = {}) {
   const require = createRequire(join(root, "package.json"));
   const ts = require("typescript");
   const cache = new Map();
@@ -172,11 +173,16 @@ export function renderFaq(root) {
     const mod = { exports: {} };
     cache.set(file, mod);
     const req = (name) =>
-      name.startsWith("@/") || name.startsWith(".") ? load(resolveFile(name, dirname(file))) : require(name);
+      name in stubs ? stubs[name] : name.startsWith("@/") || name.startsWith(".") ? load(resolveFile(name, dirname(file))) : require(name);
     new Function("exports", "require", "module", js)(mod.exports, req, mod);
     return mod.exports;
   };
   const at = (p) => load(join(root, p));
+  return { require, at };
+}
+
+export function renderFaq(root) {
+  const { require, at } = makeLoader(root);
   const { FAQ } = at("src/lib/landing/faq.tsx");
   const { landingPrices } = at("src/lib/landing/pricing.ts");
   const { editionFor } = at("src/lib/landing/edition.ts");
@@ -255,33 +261,23 @@ export function newIn(ledger, current) {
 
 /** Read the sources from `root` and return their data. Plain reads; nothing written. */
 export function loadSources(root) {
-  const require = createRequire(join(root, "package.json"));
-  const ts = require("typescript");
-  const run = (file, stubs) => {
-    const src = readFileSync(join(root, file), "utf8");
-    const js = ts.transpileModule(src, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    }).outputText;
-    const mod = { exports: {} };
-    new Function("exports", "require", "module", js)(mod.exports, (name) => stubs[name] ?? {}, mod);
-    return mod.exports;
-  };
+  // Every file is read from disk with what it imports (makeLoader); only the two switches below are stubbed.
   const golf = { tableInClubWords: (v) => v };
+  const stubsFor = (on) => ({ "./domain/golf-terms": golf, "./domain/lifecycle-track": { LIFECYCLE_STEPPER_ON: on } });
   // The guide is read in BOTH states of LIFECYCLE_STEPPER_ON, so the ledger holds both wordings and the
   // script and the test see the same thing whichever way the switch is set.
-  const guides = [false, true].map(
-    (on) =>
-      run("src/lib/guide-steps.ts", {
-        "./domain/golf-terms": golf,
-        "./domain/lifecycle-track": { LIFECYCLE_STEPPER_ON: on },
-      }).GUIDE_STEPS,
-  );
-  const help = run("src/lib/player-help.ts", { "./domain/golf-terms": golf });
+  // The owners' demo-club part moved out of the guide to the owner console (owner-guide.ts); it is still held.
+  const guides = [false, true].map((on) => {
+    const l = makeLoader(root, stubsFor(on));
+    return [...l.at("src/lib/guide-steps.ts").GUIDE_STEPS, l.at("src/lib/owner-guide.ts").OWNER_DEMO_GUIDE];
+  });
+  const loader = makeLoader(root, stubsFor(true));
+  const help = loader.at("src/lib/player-help.ts");
   // The redesign variants: every src/lib/guide/redesign/<screen>.ts except the registry.
   const dir = "src/lib/guide/redesign";
   const variants = [];
   for (const f of readdirSync(join(root, dir)).filter((n) => n.endsWith(".ts") && n !== "index.ts").sort()) {
-    const mod = run(`${dir}/${f}`, {});
+    const mod = loader.at(`${dir}/${f}`);
     for (const v of Object.values(mod)) if (v && typeof v === "object" && Array.isArray(v.sections)) variants.push(v);
   }
   return { guides, topics: help.PLAYER_HELP_TOPICS, variants, faq: renderFaq(root) };

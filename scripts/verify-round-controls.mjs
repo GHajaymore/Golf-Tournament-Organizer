@@ -218,7 +218,7 @@ async function main() {
     // The control on the control: the player's dashboard is still a dashboard.
     // Without this, deleting the whole page would pass the line above.
     // S3: the heading says the tournament and where it stands ("<name> · Live"), not "Tournament dashboard".
-    check("and still get their own dashboard", playerDash.html, /<h1[^>]*class="page-title"[^>]*>[^<]* · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)</);
+    check("and still get their own dashboard", playerDash.html, /<h1[^>]*class="page-title"[^>]*>[^<]* · (Setting up|Ready to launch|Upcoming|Live|Between rounds|Play over|Results final|Complete)</);
 
     console.log(`\n${failures === 0 ? "All checks passed." : `${failures} check(s) FAILED.`}`);
   } finally {

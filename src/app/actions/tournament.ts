@@ -241,6 +241,7 @@ import { resultsTheRepairDiscards } from "@/lib/services/regroup";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 
 /**
  * Primary Organizer only (admin) — critical config and access control.
@@ -6160,7 +6161,7 @@ async function landAfterDeleting(session: { email: string; eventId: string }): P
  * Launch press (`launchTournament`; S4 renames it Publish to players), which asks the launch gate and tells the
  * field. This door only completes and reopens.
  */
-const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Launch tournament” on the dashboard to launch this tournament.";
+const LAUNCH_HAS_ITS_OWN_PRESS = `Use “${LAUNCH_WORDS.act}” on the dashboard to launch this tournament.`;
 
 export async function setEventStatus(
   /**
