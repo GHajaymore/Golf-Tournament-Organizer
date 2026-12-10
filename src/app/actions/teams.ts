@@ -8,7 +8,8 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
 import { roundTakesAllowance } from "@/lib/round-allowance";
-import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
+import { bestBallCountChange, joinerTakesSideFigure, setBestBallCount } from "@/lib/services/round-handicap";
+import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal } from "@/lib/domain/best-ball-count-change";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
@@ -50,6 +51,14 @@ export interface TeamResult {
    * with its reason and way out, so a screen drawn before the lock can catch up.
    */
   lock?: ScopeLock;
+  /**
+   * A Best Ball round's count changed after play (Golf Product Lead ruling, point 5): the confirm's own question,
+   * its button and what declining keeps (`countChangeAsk`), and, once made, what was done (`countChangeDone`).
+   */
+  headline?: string;
+  confirmLabel?: string;
+  keepLabel?: string;
+  done?: string;
 }
 
 /**
@@ -652,6 +661,9 @@ export async function setStageAllowance(
  * different count — not a different format.
  *
  * Zero clears the setting and returns the round to counting one.
+ *
+ * A finished round's count is refused; a Best Ball round's count is its allowance and is asked of the rounds
+ * rule, re-pricing every ball once confirmed (below, Golf Product Lead ruling point 5).
  */
 export async function setStageCountBest(
   stageId: string,
@@ -670,7 +682,7 @@ export async function setStageCountBest(
 
   const stage = await prisma.stage.findUnique({
     where: { id: stageId },
-    select: { format: true, countBest: true },
+    select: { format: true, countBest: true, closedAt: true },
   });
   const max = sideSizeRange(stage?.format ?? "").max;
   if (count > max) {
@@ -678,6 +690,39 @@ export async function setStageCountBest(
       ok: false,
       error: `${stage?.format} plays at most ${max} a side, so no more than ${max} scores can count.`,
     };
+  }
+  if (!stage) return { ok: false, error: "That round isn’t in this tournament." };
+
+  const fromCount = effectiveCountBest(stage.format, stage.countBest);
+  const toCount = effectiveCountBest(stage.format, Math.round(count));
+  const changed = fromCount !== toCount;
+  // A finished round's results stand: its count is not changed under them (Golf Product Lead ruling, point 5).
+  if (changed && stage.closedAt) return { ok: false, error: countFinishedRefusal(await roundWordsFor(eventId, stageId)) };
+
+  /**
+   * A BEST BALL ROUND'S COUNT IS ITS ALLOWANCE (ruling point 5, `domain/best-ball-count-change.ts`): Appendix C
+   * prices the shape, so the count takes the allowance's row of the rounds rule — refused where the allowance would
+   * be (a completed tournament, recorded matches, a cut made out of it), asked once after scores with what happens
+   * to each side's figure, then every frozen row of the round re-priced at the new count's figure and the change
+   * written to Recent changes. Before, the confirm promised a re-score and the figure stayed behind.
+   */
+  if (findFormat(stage.format).name === "Best Ball") {
+    const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
+    if ("refused" in gate) return gate.refused;
+    const label = await roundWordsFor(eventId, stageId);
+    const plan = changed ? await bestBallCountChange(eventId, stageId, toCount) : null;
+    if ("asked" in gate) {
+      return { ...gate.asked, ...(plan ? countChangeAsk(label, gate.asked.cards, fromCount, toCount, plan) : {}) };
+    }
+    if (!changed) {
+      await prisma.stage.update({ where: { id: stageId }, data: { countBest: Math.round(count) } });
+      await refresh();
+      return { ok: true };
+    }
+    await setBestBallCount(eventId, stageId, Math.round(count), toCount);
+    if (plan) await afterTermChange(eventId, gate.go, countChangeAuditLine(label, fromCount, toCount, plan));
+    await refresh();
+    return gate.go && plan ? { ok: true, done: countChangeDone(label, toCount, gate.go.cards, plan) } : { ok: true };
   }
 
   const refusal = await rescoreRefusal(

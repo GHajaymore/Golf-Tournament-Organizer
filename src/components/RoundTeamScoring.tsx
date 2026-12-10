@@ -70,6 +70,10 @@ interface Rescore {
   cards: number;
   /** The rounds rule's words, where it asked (a term changed after play — J12, PR 7b). */
   says?: string;
+  /** A Best Ball count change's own question, button and kept value (Golf Product Lead ruling, point 5). */
+  headline?: string;
+  confirmLabel?: string;
+  keepLabel?: string;
   call: (force: boolean) => Promise<TeamResult>;
   close: () => void;
 }
@@ -112,6 +116,9 @@ export function RoundTeamScoring({
      foot of the panel, below every other setting — out of view on a phone (round G245-1 saw
      "0% is playing off scratch" there, 2026-10-21). */
   const [errorKind, setErrorKind] = useState<RescoreKind | null>(null);
+  /* What a confirmed re-score did, said under the setting that did it ("Round 1 now counts best 2. 6 cards
+     re-scored at 85%."): its own body rather than `run`, which does not hand the result on. */
+  const [done, setDone] = useState<{ kind: RescoreKind; says: string } | null>(null);
 
   const save = (kind: RescoreKind, call: (force: boolean) => Promise<TeamResult>, close: () => void) =>
     startTransition(async () => {
@@ -120,13 +127,14 @@ export function RoundTeamScoring({
       setRescore(null);
       const res = await call(false);
       if (res.needsConfirm) {
-        setRescore({ kind, cards: res.cards ?? 0, says: res.says, call, close });
+        setRescore({ kind, cards: res.cards ?? 0, says: res.says, headline: res.headline, confirmLabel: res.confirmLabel, keepLabel: res.keepLabel, call, close });
         return;
       }
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
       }
+      setDone(res.done ? { kind, says: res.done } : null);
       close();
     });
 
@@ -134,13 +142,18 @@ export function RoundTeamScoring({
     const r = rescore;
     if (!r) return;
     setErrorKind(r.kind);
-    run(
-      () => r.call(true),
-      () => {
-        setRescore(null);
-        r.close();
-      },
-    );
+    startTransition(async () => {
+      setError("");
+      setDone(null);
+      const res = await r.call(true);
+      if (!res.ok) {
+        setError(res.error ?? "Couldn't save that.");
+        return;
+      }
+      setRescore(null);
+      setDone(res.done ? { kind: r.kind, says: res.done } : null);
+      r.close();
+    });
   };
 
   const rescoreWarning = (kind: RescoreKind, keepLabel: string) =>
@@ -148,7 +161,9 @@ export function RoundTeamScoring({
       <RescoreWarning
         cards={rescore.cards}
         consequence={rescore.says ?? RESCORE_CONSEQUENCE[kind]}
-        keepLabel={keepLabel}
+        keepLabel={rescore.keepLabel ?? keepLabel}
+        headline={rescore.headline}
+        confirmLabel={rescore.confirmLabel}
         pending={kind === "countBest" ? pending : pricing}
         onConfirm={confirmRescore}
         onCancel={() => {
@@ -167,6 +182,11 @@ export function RoundTeamScoring({
         </p>
       )}
       {rescoreWarning(kind, keepLabel)}
+      {done?.kind === kind && (
+        <p className="text-muted" role="status" style={{ margin: 0, fontSize: 13 }}>
+          {done.says}
+        </p>
+      )}
     </>
   );
 

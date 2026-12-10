@@ -22,6 +22,7 @@ import {
   sidesOfRound,
 } from "../round-allowance";
 import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handicap";
+import { countChangePlan, repriceWrites, type CountChangePlan } from "../domain/best-ball-count-change";
 
 /** What a side's figure needs of a team: which round it is for, and who was drawn on it. */
 const DRAWN_SIDE = { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } } as const;
@@ -81,17 +82,96 @@ async function sideAllowancesOf(
 export async function bestBallSheetFacts(
   eventId: string,
   stage: { id: string } & SideRound,
-): Promise<{ sizes: number[]; countBest: number; pinned: boolean } | null> {
+): Promise<{ sizes: number[]; countBest: number; pinned: boolean; sides: { size: number; pct: number }[] } | null> {
   if (findFormat(stage.format).name !== "Best Ball") return null;
   const [sides, rows, marked] = await Promise.all([
     drawnSidesOf(eventId, stage.id),
-    prisma.roundHandicap.findMany({ where: { eventId, stageId: stage.id }, select: { frozen: true, frozenAllowance: true } }),
+    prisma.roundHandicap.findMany({ where: { eventId, stageId: stage.id }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
     // Read here rather than asked of every caller's select: the sheet, the print and the report say what the ball plays.
     prisma.stage.findFirst({ where: { id: stage.id, eventId }, select: { bestBallAtChange: true } }),
   ]);
-  const sizes = sides.map((s) => s.length).filter((n) => n > 0);
-  if (sizes.length === 0) return null;
-  return { sizes, countBest: effectiveCountBest(stage.format, stage.countBest), pinned: roundKeepsTheFigureItBeganAt(marked?.bestBallAtChange ?? "", rows) };
+  const drawn = sides.filter((s) => s.length > 0);
+  if (drawn.length === 0) return null;
+  const atChange = marked?.bestBallAtChange ?? "";
+  // Each side's figure as the loader prices its balls (second read, point 6): the sheet states what the rows carry.
+  const figures = await sideAllowancesOf(eventId, stage.id, { ...stage, bestBallAtChange: atChange }, rows);
+  return {
+    sizes: drawn.map((s) => s.length),
+    countBest: effectiveCountBest(stage.format, stage.countBest),
+    pinned: roundKeepsTheFigureItBeganAt(atChange, rows),
+    sides: drawn.map((s) => ({ size: s.length, pct: sideFigureOf(s, figures, rows) })),
+  };
+}
+
+/** One side's figure out of the loader's: a frozen member's where there is one (the figure the side began at), else the first member's. */
+function sideFigureOf(side: readonly { playerId: string }[], figures: ReadonlyMap<string, number>, rows: readonly AllowanceRow[]): number {
+  const frozen = side.find((m) => rows.some((r) => r.playerId === m.playerId && typeof r.frozen === "number"));
+  return figures.get((frozen ?? side[0]).playerId) ?? 0;
+}
+
+/**
+ * WHAT CHANGING A BEST BALL ROUND'S COUNT WOULD DO (Golf Product Lead ruling, point 5; `domain/best-ball-count-change.ts`):
+ * each side's figure now, as the loader prices it, and after, at the new count. `toCount` is the new EFFECTIVE count.
+ * Null for any other round.
+ */
+export async function bestBallCountChange(eventId: string, stageId: string, toCount: number): Promise<CountChangePlan | null> {
+  const stage = await prisma.stage.findFirst({
+    where: { id: stageId, eventId },
+    select: { id: true, format: true, type: true, countBest: true, scoringBasis: true, handicapAllowance: true, bestBallAtChange: true },
+  });
+  if (!stage || findFormat(stage.format).name !== "Best Ball") return null;
+  const [sides, rows] = await Promise.all([
+    drawnSidesOf(eventId, stageId),
+    prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
+  ]);
+  const figures = await sideAllowancesOf(eventId, stageId, stage, rows);
+  const drawn = sides.filter((s) => s.length > 0);
+  return countChangePlan(
+    { ...stage, pinned: roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows) },
+    drawn.map((s) => ({ size: s.length, from: sideFigureOf(s, figures, rows) })),
+    toCount,
+  );
+}
+
+/**
+ * CHANGE A BEST BALL ROUND'S COUNT AND RE-PRICE EVERY BALL IN IT, in one transaction (ruling point 5): `countBest`
+ * is written as given (0 is "the format's default"), and every FROZEN row of the round has its `frozenAllowance`
+ * rewritten to the figure for its side's shape as drawn now at the new count (`repricedSideFigure`, the resolver
+ * the freeze asks, as if the first card had arrived now). Each frozen course handicap stays as frozen: only the
+ * percentage moves. A round kept at the figure it began at is not re-priced (its rows keep the pin), and a
+ * committee's flat figure, which wins where the ball is priced, is not touched. A frozen player on no side takes
+ * the round's recommendation, as the freeze gives him. Returns how many rows were re-priced.
+ *
+ * The caller has already asked the rounds rule and the confirm (`setStageCountBest`); this only writes.
+ */
+export async function setBestBallCount(eventId: string, stageId: string, stored: number, toCount: number): Promise<number> {
+  const stage = await prisma.stage.findFirst({
+    where: { id: stageId, eventId },
+    select: { format: true, type: true, bestBallAtChange: true },
+  });
+  if (!stage) return 0;
+  const [sides, rows] = await Promise.all([
+    drawnSidesOf(eventId, stageId),
+    prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
+  ]);
+  const writes = repriceWrites(
+    { format: stage.format, type: stage.type, countBest: toCount },
+    sides,
+    rows.filter((r) => typeof r.frozen === "number").map((r) => r.playerId),
+    roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows),
+  );
+  let repriced = 0;
+  await prisma.$transaction(async (tx) => {
+    await tx.stage.update({ where: { id: stageId }, data: { countBest: stored } });
+    for (const w of writes) {
+      const { count } = await tx.roundHandicap.updateMany({
+        where: { eventId, stageId, playerId: { in: w.playerIds }, frozen: { not: null } },
+        data: { frozenAllowance: w.figure },
+      });
+      repriced += count;
+    }
+  });
+  return repriced;
 }
 
 /**

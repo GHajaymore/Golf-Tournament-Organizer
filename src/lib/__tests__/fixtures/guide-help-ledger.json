@@ -113,7 +113,7 @@
 {"k":"guide:rounds:steps:ties is first under customize this round, and","t":"ties is first under customize this round, and its closed bar says so. each tie question the round raises is on","w":291},
 {"k":"guide:rounds:steps:a round with matches also asks how players","t":"a round with matches also asks how players keep their matches, under customize this round: tap who won each ho","w":125},
 {"k":"guide:rounds:steps:on the day appears once the tournament is","t":"on the day appears once the tournament is live or the round has a card: is this round over? and the scoring wi","w":30},
-{"k":"guide:rounds:steps:each format comes with the usual handicap allowance","t":"each format comes with the usual handicap allowance (stroke play 95%, foursomes 50%, a four-ball 85% at stroke","w":377},
+{"k":"guide:rounds:steps:each format comes with the usual handicap allowance","t":"each format comes with the usual handicap allowance (stroke play 95%, foursomes 50%, a four-ball 85% at stroke","w":455},
 {"k":"guide:rounds:steps:the allowance is taken of a player's course","t":"the allowance is taken of a player's course handicap before that is rounded, and the result rounded once, as t","w":74},
 {"k":"guide:rounds:steps:to change one player's handicap, press change a","t":"to change one player's handicap, press change a player's handicap there, then change beside their name, and sa","w":115},
 {"k":"guide:rounds:steps:a player with no handicap index, in a","t":"a player with no handicap index, in a round scored net, in stableford, in a match with strokes, or in a net si","w":290},
@@ -227,7 +227,7 @@
 {"k":"guide:draw:h:tee sheet","t":"tee sheet","w":2},
 {"k":"guide:draw:where:the round in play → tee sheet","t":"the round in play → tee sheet","w":7},
 {"k":"guide:draw:steps:who plays together: random, balanced handicap, balanced skill,","t":"who plays together: random, balanced handicap, balanced skill, seeded, or by position (once a round has been p","w":35},
-{"k":"guide:draw:steps:choose the order off the tee and the","t":"choose the order off the tee and the group size (2, 3 or 4).","w":14},
+{"k":"guide:draw:steps:choose the order off the tee and the","t":"choose the order off the tee and the group size (2, 3 or 4).","w":53},
 {"k":"guide:draw:steps:start: one tee, split (1st and 10th) or","t":"start: one tee, split (1st and 10th) or shotgun (a group on every hole; a second group on a hole is 1a, 1b, an","w":63},
 {"k":"guide:draw:steps:players' pairing requests are kept together where possible","t":"players' pairing requests are kept together where possible (not in a draw by position); any that couldn't fit ","w":20},
 {"k":"guide:draw:steps:in a team round partners always go out","t":"in a team round partners always go out together, and where sides play a match — a cup's four-balls or foursome","w":36},
@@ -1039,5 +1039,6 @@
 {"k":"help:strokes:it is set by side size","t":"it is set by side size and how many scores count.","w":11},
 {"k":"help:strokes:your side's allowance is set when","t":"your side's allowance is set when its first card comes in.","w":11},
 {"k":"help:strokes:no figure in the rules for","t":"no figure in the rules for your side? the sheet says club convention.","w":13},
-{"k":"guide:rounds:steps:a single match round chooses its two players","t":"a single match round chooses its two players under who plays this match. from the standings (first against sec","w":257}
+{"k":"guide:rounds:steps:a single match round chooses its two players","t":"a single match round chooses its two players under who plays this match. from the standings (first against sec","w":257},
+{"k":"guide:rounds:steps:how many scores count on a best ball","t":"how many scores count on a best ball round, once cards are in. on a best ball round the count decides each sid","w":263}
 ]
