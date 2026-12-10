@@ -10,7 +10,7 @@ import { EventScreen } from "./console/event";
  * the screen an organizer comes back to mid-season: setup finished, a setting
  * to check or change.
  */
-test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
+test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json"), serviceWorkers: "block" });
 
 test("a launched tournament's setup reads short, and every explanation is one tap away", async ({ page }) => {
   await page.goto(`/event?bust=${Date.now()}`);
@@ -221,7 +221,15 @@ test.describe("@redesign", () => {
         if (req.method() === "POST" && req.headers()["next-action"]) presses++;
       });
       const screen = new EventScreen(page);
+      // PROOF ONLY (not for merge): hold every script chunk back ~2 s so the page is slow to hydrate.
+      let held = 0;
+      await page.route("**/_next/static/**/*.js", async (route) => {
+        held++;
+        await new Promise((r) => setTimeout(r, 2000));
+        await route.continue();
+      });
       await screen.open();
+      console.log(`PROOF-1719 held=${held}`);
 
       // Two steps in the plan: the details (a new name) and the tees.
       await screen.nameInput().fill(`${mark} Renamed Medal`);
