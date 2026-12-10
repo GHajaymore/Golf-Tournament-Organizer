@@ -104,6 +104,7 @@ import {
   roundHandicapRows,
   roundHasReturnedCard,
 } from "@/lib/services/round-handicap";
+import { scoreWrite, sideStartsAgain } from "@/lib/services/side-in-round";
 import {
   acceptsHandicapChange,
   isReturnedCard,
@@ -4402,13 +4403,17 @@ export async function saveTeamScorecard(
     }
   }
 
-  await prisma.teamScorecard.upsert({
-    where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId } },
-    // `pickedUp` only when the caller sent it: a save from a screen that knows
-    // nothing about picking up must not wipe the marks another one recorded.
-    update: { strokes: JSON.stringify(cleanCard), ...(pickedUp !== undefined ? { pickedUp: JSON.stringify(picks) } : {}) },
-    create: { eventId, stageId, matchId, teamId, playerId, strokes: JSON.stringify(cleanCard), pickedUp: JSON.stringify(picks) },
-  });
+  const cardStage = stageId;
+  await scoreWrite(eventId, { id: cardStage, format: stage.format }, { teamId, playerIds: playerId ? [playerId] : [], card: cleanCard }, async (db) => ({
+    landed: true,
+    result: await db.teamScorecard.upsert({
+      where: { stageId_matchId_teamId_playerId: { stageId: cardStage, matchId, teamId, playerId } },
+      // `pickedUp` only when the caller sent it: a save from a screen that knows
+      // nothing about picking up must not wipe the marks another one recorded.
+      update: { strokes: JSON.stringify(cleanCard), ...(pickedUp !== undefined ? { pickedUp: JSON.stringify(picks) } : {}) },
+      create: { eventId, stageId: cardStage, matchId, teamId, playerId, strokes: JSON.stringify(cleanCard), pickedUp: JSON.stringify(picks) },
+    }),
+  }));
   // A side's card is aggregated net of each partner's handicap, so a team
   // round freezes on its first card like any other.
   if (isReturnedCard(cleanCard)) await freezeRoundHandicaps(eventId, stageId);
@@ -7796,11 +7801,15 @@ export async function importScores(
             : finished && before?.status !== "certified"
               ? "certified"
               : null;
-      await prisma.scorecard.upsert({
-        where: { stageId_playerId: { stageId, playerId: row.playerId } },
-        update: { strokes: json, ...(status ? { status, ...returnedBy } : {}) },
-        create: { eventId, stageId, playerId: row.playerId, strokes: json, ...(status ? { status, ...returnedBy } : {}) },
-      });
+      const cardOf = row.playerId;
+      await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes }, async (db) => ({
+        landed: true,
+        result: await db.scorecard.upsert({
+          where: { stageId_playerId: { stageId, playerId: cardOf } },
+          update: { strokes: json, ...(status ? { status, ...returnedBy } : {}) },
+          create: { eventId, stageId, playerId: cardOf, strokes: json, ...(status ? { status, ...returnedBy } : {}) },
+        }),
+      }));
       if (isReturnedCard(strokes)) returned = true;
       written += 1;
       continue;
@@ -7992,11 +8001,14 @@ export async function importTeamScores(
       .map((v) => (isStroke(v) ? v : null));
     const match = matchOf(teamId);
     const matchId = match?.id ?? "";
-    await prisma.teamScorecard.upsert({
-      where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } },
-      update: { strokes: JSON.stringify(strokes) },
-      create: { eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes) },
-    });
+    await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes }, async (db) => ({
+      landed: true,
+      result: await db.teamScorecard.upsert({
+        where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } },
+        update: { strokes: JSON.stringify(strokes) },
+        create: { eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes) },
+      }),
+    }));
     done.add(key);
     if (match) touched.set(match.id, match);
     if (isReturnedCard(strokes)) returned = true;
@@ -8155,6 +8167,8 @@ export async function clearRoundScores(
       where: { eventId, stageId },
       data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAt: null },
     });
+    // And every side starts the round again (A062): nobody has played it.
+    await sideStartsAgain(prisma, { eventId, stageId });
   }
 
   /**

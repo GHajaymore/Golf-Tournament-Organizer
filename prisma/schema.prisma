@@ -1640,6 +1640,7 @@ model Event {
   matchScorecards MatchScorecard[]
   teams           Team[]
   teamScorecards  TeamScorecard[]
+  sidesInRounds   SideInRound[]
   prizes          Prize[]
   announcements   Announcement[]
   auditLogs       AuditLog[]
@@ -2349,6 +2350,7 @@ model Stage {
   course     Course?           @relation(fields: [courseId], references: [id], onDelete: SetNull)
   matches    Match[]
   teams      Team[]
+  sidesBegun SideInRound[]
   attendance RoundAttendance[]
   skinsPots  SkinsPot[]
   keepers    ScoringKeeper[]
@@ -2686,6 +2688,7 @@ model Team {
   stage      Stage?          @relation(fields: [stageId], references: [id], onDelete: Cascade)
   members    TeamMember[]
   scorecards TeamScorecard[]
+  rounds     SideInRound[]
 
   /**
    * The CLUB this side plays for, in a league that has two levels.
@@ -2782,6 +2785,33 @@ model TeamScorecard {
   team  Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
   @@unique([stageId, matchId, teamId, playerId])
+  @@index([eventId])
+  @@index([teamId])
+}
+
+/**
+ * When a Best Ball side BEGAN a round (A062, 10 Dec 2026): one row per side per round.
+ * A side has begun when a hole score is saved in the round for one of its members while he
+ * is on the side; nothing else starts it. A table, not a column: a tournament-wide side
+ * (`Team.stageId` null) plays several rounds, and a per-player column would let a moved
+ * player carry the start. Written only by `services/side-in-round.ts` (and the freeze's
+ * `thereAtFreeze`); cleared when the side is emptied or the whole round is unfrozen.
+ * `thereAtFreeze` is a recorded fact that cannot be rebuilt later (as `frozenPar`, A055);
+ * it is read only behind `A_SIDE_THERE_AT_THE_FREEZE_HAS_BEGUN`.
+ */
+model SideInRound {
+  id            String    @id @default(cuid())
+  eventId       String
+  stageId       String
+  teamId        String
+  beganAt       DateTime?
+  thereAtFreeze Boolean   @default(false)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  stage Stage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  team  Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([stageId, teamId])
   @@index([eventId])
   @@index([teamId])
 }

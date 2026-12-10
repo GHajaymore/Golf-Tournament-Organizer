@@ -106,6 +106,8 @@ async function deleteRoundRows(tx: Tx, eventId: string, stageIds: string[]) {
   const where = { eventId, stageId: { in: stageIds } };
   await tx.scorecard.deleteMany({ where });
   await tx.teamScorecard.deleteMany({ where });
+  // When each side began the round (A062). Its foreign key cascades too; listed so a delete is explicit.
+  await tx.sideInRound.deleteMany({ where });
   await tx.roundHandicap.deleteMany({ where });
   await tx.handicapPost.deleteMany({ where });
   await tx.expense.deleteMany({ where });
