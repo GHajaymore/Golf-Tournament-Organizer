@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { sideSizeRange } from "../src/lib/formats";
+import { effectiveCountBest } from "../src/lib/round-allowance";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, gotoStages, openRound, centre, saidBeside, CARD_PARS, type Club } from "./rounds-fixture";
 
 /**
@@ -212,7 +213,10 @@ test("a launched Best Ball with cards in: Scores that count is open under the li
   // Read from the fixture, never assumed: a net Best Ball at the format's own count and allowance, and no correction.
   expect(round.format, "the fixture's round is not a Best Ball").toBe("Best Ball");
   expect(round.scoringBasis, "the fixture's round is not net").toBe("net");
-  expect(round.countBest, "the fixture's round carries a committee count").toBeNull();
+  // `Stage.countBest` defaults to 0, "no committee count": the app reads it through `effectiveCountBest` (0 → the
+  // format's 1) and calls it the committee's only above 0 (`countBestOverridden` on Rounds). Asked the same two ways.
+  expect(round.countBest > 0, `the fixture's round carries a committee count (${round.countBest})`).toBe(false);
+  expect(effectiveCountBest(round.format, round.countBest), "the fixture's round does not count best 1").toBe(1);
   expect(round.handicapAllowance, "the fixture's round carries a committee allowance").toBe(0);
   expect(made.event.correctionScope, "the fixture opened a committee correction").toBeNull();
   const side = await prisma.team.create({
@@ -261,7 +265,7 @@ test("a launched Best Ball with cards in: Scores that count is open under the li
     await expect(card.getByText(`${cards} cards are in. Every card in Round 1 will be re-scored with 2 balls counting`, { exact: false })).toBeVisible();
     // Absent only once the question above has been drawn, so a half-drawn card cannot pass it.
     await expect(card.getByText("Make a committee correction to change how many scores count.", { exact: false }), "the launch lock answered a Best Ball's count").toHaveCount(0);
-    expect(await counted(), "stored before the question was answered").toBeNull();
+    expect(await counted(), "stored before the question was answered").toBe(round.countBest);
 
     await card.getByRole("button", { name: "Change and re-score", exact: true }).click();
     await expect.poll(counted, { timeout: 20_000, message: "Change and re-score stored nothing" }).toBe(2);
