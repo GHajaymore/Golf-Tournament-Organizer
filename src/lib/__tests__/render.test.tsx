@@ -3822,12 +3822,13 @@ describe("printed foursome cards", () => {
   const medalTerms = {
     format: "Four-Ball",
     allowance: 85,
+    allowanceSaid: "85%",
     teams: true,
     sharedBall: false,
     countBest: 1,
     matchPlay: false,
   };
-  const matchTerms = { ...medalTerms, allowance: 90, matchPlay: true };
+  const matchTerms = { ...medalTerms, allowance: 90, allowanceSaid: "90%", matchPlay: true };
 
   it("brackets the strokes a player receives on a match card, and the index on a medal", () => {
     const match = render(<TeeSheetPrint {...fourBall} teamRound={matchTerms} />);
@@ -3873,7 +3874,7 @@ describe("printed foursome cards", () => {
         render(
           <TeeSheetPrint
             {...singles}
-            teamRound={{ ...matchTerms, format: "Match Play", allowance: 100, teams: false }}
+            teamRound={{ ...matchTerms, format: "Match Play", allowance: 100, allowanceSaid: "100%", teams: false }}
           />,
         ),
       ),
@@ -3921,7 +3922,7 @@ describe("printed foursome cards", () => {
     const singles = render(
       <TeeSheetPrint
         {...base}
-        teamRound={{ ...matchTerms, format: "Match Play", allowance: 100, teams: false }}
+        teamRound={{ ...matchTerms, format: "Match Play", allowance: 100, allowanceSaid: "100%", teams: false }}
         sides={[]}
       />,
     );

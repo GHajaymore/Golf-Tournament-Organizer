@@ -29,6 +29,7 @@ import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-ti
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
 import { playingHandicapInRound, playingHandicapPartsInRound } from "../round-allowance";
+import { eventRoundHandicapRows } from "./round-handicap";
 import type { HandicapParts, TieWith } from "../domain/figure-working";
 import {
   holeStrokesReceived, stablefordPointsForHole, modifiedStablefordForHole, allocationHoles } from "../domain";
@@ -1992,12 +1993,8 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   const stageById = new Map(stages.map((s) => [s.id, s]));
   /** For `matchHandicapFor`, which needs a match's round before it can price it. */
   const matchById = new Map(matches.map((m) => [m.id, m]));
-  const roundHandicapBy = new Map(
-    roundHandicaps.map((r) => [
-      roundHandicapKey(r.stageId, r.playerId),
-      { frozen: r.frozen, frozenExact: r.frozenExact, frozenParStrokes: r.frozenParStrokes, override: r.override },
-    ]),
-  );
+  // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
+  const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps);
 
   /**
    * Playing Handicap, not Course Handicap: the format's allowance — 95% for an
