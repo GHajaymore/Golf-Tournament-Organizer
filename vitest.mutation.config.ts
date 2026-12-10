@@ -71,6 +71,10 @@ export const CANNOT_RUN_IN_THE_SANDBOX = [
   // arithmetic sandbox instruments those two files, so the count differs. It tests no behaviour of a module
   // under mutation (it is a source guard); verify keeps running it in the default config.
   "src/lib/__tests__/no-par-or-index-is-made-up.test.ts",
+  // Added 2026-12-10 (the nightly's dry run, run 48481518288: "expected '\nfunction stryNS_9fa48() …' to match /if \(round\.handicapAllowance > 0\)…/").
+  // It matches three exact STATEMENTS of `round-allowance.ts`, which is under mutation, so the instrumented copy no longer
+  // matches. Split out of `handicap-wiring.test.ts` (whose behaviour tests stay in); a source guard, so it can kill no mutant falsely.
+  "src/lib/__tests__/round-allowance-wiring.test.ts",
 ];
 
 /** A test file whose every call is held to a deadline (`src/lib/__tests__/ends-within.ts`). */
