@@ -4,7 +4,7 @@
  * The card, What's next and the head say the SAME next job, so the card works nothing out: it reads the event's one job
  * (`eventNext(...).job`) and turns its DOOR into what the card draws.
  *
- *   press  (Publish to players, Make results final, Reopen)  the machine's own status move, `status.nextAction`, pressed here:
+ *   press  (Launch tournament, Make results final, Reopen)  the machine's own status move, `status.nextAction`, pressed here:
  *                                                            its dialog, its refusal in place and its way out
  *   go     (a room that does the job)                        a link there, in the words the job gives
  *   none   (a wait)                                          its line, and no button
