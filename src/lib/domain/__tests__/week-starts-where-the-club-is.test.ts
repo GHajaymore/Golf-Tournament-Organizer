@@ -18,6 +18,30 @@ describe("which day a week starts on", () => {
     for (const l of ["en-US", "en-CA", "en-IN", "ja-JP", "ko-KR"]) expect(firstDayOfWeek(l), l).toBe(0);
   });
 
+  it("Sunday in Thailand; Monday in New Zealand and the UAE; Sunday for Canada's French (2026-12-10)", () => {
+    expect(firstDayOfWeek("th-TH")).toBe(0);
+    expect(firstDayOfWeek("en-NZ")).toBe(1);
+    // The UAE moved its weekend to Saturday-Sunday in 2022; its week starts on Monday.
+    expect(firstDayOfWeek("en-AE")).toBe(1);
+    expect(firstDayOfWeek("ar-AE")).toBe(1);
+    expect(firstDayOfWeek("fr-CA")).toBe(0);
+  });
+
+  it("agrees with the platform's own week data for every place asked for, where the platform has it", () => {
+    // By another route: CLDR's `firstDay` (7 is Sunday, 1 Monday), which the table is not read from.
+    type WeekLocale = Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
+    let asked = 0;
+    for (const tag of ["th-TH", "en-NZ", "en-AE", "ar-AE", "fr-CA", "es-ES", "de-DE", "ko-KR", "en-CA", "en-US", "en-GB"]) {
+      const l = new Intl.Locale(tag) as WeekLocale;
+      const first = l.getWeekInfo?.().firstDay ?? l.weekInfo?.firstDay;
+      if (first === undefined) continue;
+      asked += 1;
+      expect(firstDayOfWeek(tag), tag).toBe(first === 7 ? 0 : 1);
+    }
+    // CONTROL on an engine that has week data: it was asked, not skipped.
+    if (typeof (new Intl.Locale("en-US") as WeekLocale).getWeekInfo === "function") expect(asked).toBe(11);
+  });
+
   it("keeps the old answer for a tag with no region", () => {
     expect(firstDayOfWeek("en")).toBe(0);
   });

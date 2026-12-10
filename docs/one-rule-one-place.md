@@ -68,6 +68,18 @@ handicap readers became one (counted off the diff, not the inventory). The four
   course rating read as 7 and 13. **Not closed:** the owner's pricing screen has
   no browser test, so the emptied-price fix is held only by the sweep holding
   it to the shared reader, not by anything that presses Save.
+  **One reader of typed DIGITS (2026-12-10):** `plainFigure` in `domain/decimal-text.ts`
+  spells every script's decimal digits (Arabic-Indic, Persian, Thai, Devanagari,
+  full-width: Unicode category Nd), the Arabic decimal and thousands marks, a true
+  minus and the invisible direction marks as ASCII, and nothing else folds digits:
+  `minorUnitsFrom` and `moneyBoxRefusal` call it first (money had no folding at
+  all, so "5" with an Arabic nought read as 5.00 and was not refused). Held by
+  `figures-are-read-in-every-language.test.ts` (the money reader calls it; no other
+  file in `src` folds a script) and `a-typed-figure-is-read-one-way.test.ts`.
+  **And one place that asks the platform for Latin digits and the Gregorian year:**
+  `latinDigits` (`money-format.ts`) and `platformOptions` (`locale.ts`); the
+  domain's other askers are a ratchet in `the-platform-writes-gregorian-latin.test.ts`
+  (club-clock, figure-working, round-dates owed).
 - **Whether a cut has been made** (step 2): `cutHasBeenMade` in
   `domain/cut-ready.ts`, reading `Stage.cutMadeAt` (migration
   `A000_stage_cut_made_at`), which `applyStrokeCut` writes the first time.
