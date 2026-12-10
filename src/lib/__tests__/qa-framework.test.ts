@@ -244,6 +244,7 @@ describe("how much testing a changed file asks for", () => {
   it("grades by what a file is, with the safe answer for a file nothing names", () => {
     expect(tierOf("docs/testing.md")).toBe("words");
     expect(tierOf("src/lib/guide-steps.ts")).toBe("words");
+    expect(tierOf("src/lib/guide/redesign/index.ts")).toBe("words");
     expect(tierOf("src/app/page.tsx")).toBe("landing");
     expect(tierOf("src/lib/landing/home-styles.ts")).toBe("landing");
     expect(tierOf("e2e/members.spec.ts")).toBe("tests");
