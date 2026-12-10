@@ -5,6 +5,7 @@ import { useState } from "react";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
+import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import {
   setStageAllowance,
   setStageAllowanceWeights,
@@ -86,7 +87,11 @@ export function RoundTeamScoring({
 }: {
   stageId: string;
   info: RoundScoringInfo;
-  /** Setup is locked. How many scores count and how they are recorded refuse it in words (`refuseIfLocked`, "rounds"), said under that setting's Save. */
+  /**
+   * Setup is locked. How scores are recorded, and how many count on every format but Best Ball, refuse it in words
+   * (`refuseIfLocked`, "rounds"), said under that setting's Save. A Best Ball round's count is its allowance and takes
+   * the allowance's door instead (`countIsTheAllowance`, Golf Product Lead ruling of 10 Dec 2026).
+   */
   locked?: boolean;
   /**
    * THE ALLOWANCE AND THE SPLIT ASK THE ROUNDS RULE instead (J12, PR 7b;
@@ -101,6 +106,9 @@ export function RoundTeamScoring({
   const pending = saving || locked;
   // The allowance and the split: the rounds rule's door where one came, else the lock.
   const pricing = saving || (allowanceDoor === undefined ? locked : allowanceDoor !== null);
+  // How many scores count: on a Best Ball round it IS the allowance, so it is drawn by the allowance's door and stays
+  // open under the "is live" banner like the allowance beside it; on every other format, by the lock.
+  const counting = countIsTheAllowance(info.name) ? pricing : pending;
   const [rescore, setRescore] = useState<Rescore | null>(null);
 
   /**
@@ -164,7 +172,7 @@ export function RoundTeamScoring({
         keepLabel={rescore.keepLabel ?? keepLabel}
         headline={rescore.headline}
         confirmLabel={rescore.confirmLabel}
-        pending={kind === "countBest" ? pending : pricing}
+        pending={kind === "countBest" ? counting : pricing}
         onConfirm={confirmRescore}
         onCancel={() => {
           rescore.close();
@@ -513,7 +521,7 @@ export function RoundTeamScoring({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={pending}
+            disabled={counting}
             onClick={() => {
               const n = figureOr(readWhole(countBest), Number.NaN);
               save(
@@ -529,7 +537,7 @@ export function RoundTeamScoring({
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={pending}
+              disabled={counting}
               onClick={() => {
                 save(
                   "countBest",

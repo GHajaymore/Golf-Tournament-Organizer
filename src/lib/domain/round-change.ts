@@ -80,7 +80,10 @@
  * LAUNCH IS NOT A STEP HERE. Launching invalidates nothing a round setting
  * decides, so after launch these changes are judged as before it — the scoped
  * lock "rounds" (PR 5b) still holds every round setting this rule does not own
- * (holes, how many scores count, the cut, tie-breakers, points). No committee
+ * (holes, how many scores count, the cut, tie-breakers, points). EXCEPT A BEST
+ * BALL ROUND'S COUNT (Golf Product Lead ruling, 10 Dec 2026): there the count
+ * IS the allowance, so it takes the allowance's row here and is held only by
+ * completion (`countIsTheAllowance`, `setStageCountBest`). No committee
  * correction is ever named: every refusal here is by scores or by completion,
  * and a correction never opens over recorded scores (TD, panel 8.1).
  *
@@ -340,7 +343,9 @@ export function goesWithItWords(round: Pick<RoundChangeRound, "label" | "matches
  */
 export const ROUNDS_UNDER_WAY = [
   "Until a round has scores, its format, holes, allowance, tees and day can change.",
-  "A round with no scores can still be deleted. The cut, tie-breakers and scores that count stay locked.",
+  // A Best Ball round's count changes like its allowance (Golf Product Lead ruling, 10 Dec 2026): the banner says so,
+  // so it never reads as locking a control that writes.
+  "A round with no scores can still be deleted. The cut, tie-breakers and scores that count stay locked, except on a Best Ball round, where scores that count change like its allowance.",
 ] as const;
 
 /** A played round's day moved: who sees it (section 3, "Name, dates, venue"). */
