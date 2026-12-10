@@ -18,6 +18,7 @@ import { RecentChanges } from "@/components/RecentChanges";
 import { ManualRoundNotice } from "@/components/ManualRoundBoard";
 import { TeamStandingsTable, teamBoardNote } from "@/components/TeamLeaderboard";
 import { weekBasis, isStablefordRound } from "@/lib/domain/week-basis";
+import { sideFigureCell } from "@/lib/domain/side-figure";
 import {
   SkinsStandingsTable,
   NassauMatches,
@@ -295,7 +296,8 @@ export default async function ReportsPage({
               places[i] != null ? String(places[i]) : "",
               t.name,
               t.members.join(" / "),
-              String(t.playingHandicap),
+              // A Best Ball side has no combined handicap (GPL 8(e)): the cell is empty.
+              sideFigureCell(activeStage.format, t.playingHandicap),
               String(t.played),
               t.played > 0 ? String(t.gross) : "",
               t.played > 0 && (stableford ? t.pointsKnown : t.netKnown) !== false ? String(stableford ? t.points : t.net) : "",

@@ -235,10 +235,9 @@ describe("Best Ball's table lives in one place", () => {
     "src/lib/player-help.ts": "the player's Help says the table in words",
   };
 
-  it("CONTROL: the rule's own file holds the table and asks it", () => {
-    const rule = readSource("src/lib/round-allowance.ts");
-    expect(TABLE.test(rule)).toBe(true);
-    expect(ASKS_THE_TABLE.test(rule)).toBe(true);
+  // The rule's own file holds the table and asks it: that read of round-allowance.ts lives in
+  // `round-allowance-wiring.test.ts`, held out of Stryker's sandbox (the instrumented copy splits the line).
+  it("CONTROL: the pattern finds a table written on one line and not a lone figure", () => {
     expect(TABLE.test("const pct = counting === 1 ? 75 : counting === 2 ? 85 : 100;")).toBe(true);
     expect(TABLE.test("const pct = 85;")).toBe(false);
   });
