@@ -5,6 +5,7 @@ import { useState } from "react";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
+import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import {
   setStageAllowance,
   setStageAllowanceWeights,
@@ -70,6 +71,10 @@ interface Rescore {
   cards: number;
   /** The rounds rule's words, where it asked (a term changed after play — J12, PR 7b). */
   says?: string;
+  /** A Best Ball count change's own question, button and kept value (Golf Product Lead ruling, point 5). */
+  headline?: string;
+  confirmLabel?: string;
+  keepLabel?: string;
   call: (force: boolean) => Promise<TeamResult>;
   close: () => void;
 }
@@ -82,7 +87,11 @@ export function RoundTeamScoring({
 }: {
   stageId: string;
   info: RoundScoringInfo;
-  /** Setup is locked. How many scores count and how they are recorded refuse it in words (`refuseIfLocked`, "rounds"), said under that setting's Save. */
+  /**
+   * Setup is locked. How scores are recorded, and how many count on every format but Best Ball, refuse it in words
+   * (`refuseIfLocked`, "rounds"), said under that setting's Save. A Best Ball round's count is its allowance and takes
+   * the allowance's door instead (`countIsTheAllowance`, Golf Product Lead ruling of 10 Dec 2026).
+   */
   locked?: boolean;
   /**
    * THE ALLOWANCE AND THE SPLIT ASK THE ROUNDS RULE instead (J12, PR 7b;
@@ -97,6 +106,9 @@ export function RoundTeamScoring({
   const pending = saving || locked;
   // The allowance and the split: the rounds rule's door where one came, else the lock.
   const pricing = saving || (allowanceDoor === undefined ? locked : allowanceDoor !== null);
+  // How many scores count: on a Best Ball round it IS the allowance, so it is drawn by the allowance's door and stays
+  // open under the "is live" banner like the allowance beside it; on every other format, by the lock.
+  const counting = countIsTheAllowance(info.name) ? pricing : pending;
   const [rescore, setRescore] = useState<Rescore | null>(null);
 
   /**
@@ -112,6 +124,9 @@ export function RoundTeamScoring({
      foot of the panel, below every other setting — out of view on a phone (round G245-1 saw
      "0% is playing off scratch" there, 2026-10-21). */
   const [errorKind, setErrorKind] = useState<RescoreKind | null>(null);
+  /* What a confirmed re-score did, said under the setting that did it ("Round 1 now counts best 2. 6 cards
+     re-scored at 85%."): its own body rather than `run`, which does not hand the result on. */
+  const [done, setDone] = useState<{ kind: RescoreKind; says: string } | null>(null);
 
   const save = (kind: RescoreKind, call: (force: boolean) => Promise<TeamResult>, close: () => void) =>
     startTransition(async () => {
@@ -120,13 +135,14 @@ export function RoundTeamScoring({
       setRescore(null);
       const res = await call(false);
       if (res.needsConfirm) {
-        setRescore({ kind, cards: res.cards ?? 0, says: res.says, call, close });
+        setRescore({ kind, cards: res.cards ?? 0, says: res.says, headline: res.headline, confirmLabel: res.confirmLabel, keepLabel: res.keepLabel, call, close });
         return;
       }
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
       }
+      setDone(res.done ? { kind, says: res.done } : null);
       close();
     });
 
@@ -134,13 +150,18 @@ export function RoundTeamScoring({
     const r = rescore;
     if (!r) return;
     setErrorKind(r.kind);
-    run(
-      () => r.call(true),
-      () => {
-        setRescore(null);
-        r.close();
-      },
-    );
+    startTransition(async () => {
+      setError("");
+      setDone(null);
+      const res = await r.call(true);
+      if (!res.ok) {
+        setError(res.error ?? "Couldn't save that.");
+        return;
+      }
+      setRescore(null);
+      setDone(res.done ? { kind: r.kind, says: res.done } : null);
+      r.close();
+    });
   };
 
   const rescoreWarning = (kind: RescoreKind, keepLabel: string) =>
@@ -148,8 +169,10 @@ export function RoundTeamScoring({
       <RescoreWarning
         cards={rescore.cards}
         consequence={rescore.says ?? RESCORE_CONSEQUENCE[kind]}
-        keepLabel={keepLabel}
-        pending={kind === "countBest" ? pending : pricing}
+        keepLabel={rescore.keepLabel ?? keepLabel}
+        headline={rescore.headline}
+        confirmLabel={rescore.confirmLabel}
+        pending={kind === "countBest" ? counting : pricing}
         onConfirm={confirmRescore}
         onCancel={() => {
           rescore.close();
@@ -167,6 +190,11 @@ export function RoundTeamScoring({
         </p>
       )}
       {rescoreWarning(kind, keepLabel)}
+      {done?.kind === kind && (
+        <p className="text-muted" role="status" style={{ margin: 0, fontSize: 13 }}>
+          {done.says}
+        </p>
+      )}
     </>
   );
 
@@ -493,7 +521,7 @@ export function RoundTeamScoring({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={pending}
+            disabled={counting}
             onClick={() => {
               const n = figureOr(readWhole(countBest), Number.NaN);
               save(
@@ -509,7 +537,7 @@ export function RoundTeamScoring({
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={pending}
+              disabled={counting}
               onClick={() => {
                 save(
                   "countBest",

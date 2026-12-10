@@ -8,10 +8,11 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
 import { roundTakesAllowance } from "@/lib/round-allowance";
-import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
+import { bestBallCountChange, joinerTakesSideFigure, setBestBallCount, sideLostAMember } from "@/lib/services/round-handicap";
+import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal, countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
-import { refuseIfLocked } from "@/lib/services/tournament-status";
+import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-status";
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
 import { roundWordsFor } from "@/lib/services/action-shared";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
@@ -50,6 +51,14 @@ export interface TeamResult {
    * with its reason and way out, so a screen drawn before the lock can catch up.
    */
   lock?: ScopeLock;
+  /**
+   * A Best Ball round's count changed after play (Golf Product Lead ruling, point 5): the confirm's own question,
+   * its button and what declining keeps (`countChangeAsk`), and, once made, what was done (`countChangeDone`).
+   */
+  headline?: string;
+  confirmLabel?: string;
+  keepLabel?: string;
+  done?: string;
 }
 
 /**
@@ -255,7 +264,8 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
     data: { teamId, playerId, position: (maxPos._max.position ?? -1) + 1 },
   });
   // In a Best Ball round already under way the joiner — moved, substituted or added late — plays at
-  // THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling golfpro-f1515-1).
+  // THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling golfpro-f1515-1); a side made up
+  // after the round froze, and not yet played, is priced at its shape, every member at once.
   await joinerTakesSideFigure(eventId, teamId, playerId);
   await refresh();
   return { ok: true };
@@ -302,6 +312,9 @@ export async function removeTeamMember(
   }
 
   await prisma.teamMember.deleteMany({ where: { teamId, playerId } });
+  // A side that has begun keeps its frozen figure (golfpro-f1515-1); one made up after the round froze, and not
+  // yet played, is priced at the shape it is now (`figureAfterSideChange`).
+  await sideLostAMember(eventId, teamId);
   await refresh();
   return { ok: true };
 }
@@ -652,6 +665,10 @@ export async function setStageAllowance(
  * different count — not a different format.
  *
  * Zero clears the setting and returns the round to counting one.
+ *
+ * A finished round's count is refused; a Best Ball round's count is its allowance and is asked of the rounds
+ * rule, re-pricing every ball once confirmed (below, Golf Product Lead ruling point 5) — and, like the allowance,
+ * it is not held by the launch lock (ruling of 10 Dec 2026), only by completion. Every other format's count is.
  */
 export async function setStageCountBest(
   stageId: string,
@@ -659,25 +676,68 @@ export async function setStageCountBest(
   force = false,
 ): Promise<TeamResult> {
   const eventId = await requireStaff();
-  // How the round is scored, like its allowance — a term of the round.
-  const locked = await refuseIfLocked(eventId, "rounds", "change how many scores count");
-  if (locked) return locked;
   await stageInEvent(eventId, stageId);
+  const stage = await prisma.stage.findUnique({
+    where: { id: stageId },
+    select: { format: true, countBest: true, closedAt: true },
+  });
+  /**
+   * WHICH DOOR (Golf Product Lead ruling, 10 Dec 2026; `countIsTheAllowance`). A Best Ball round's count is its
+   * allowance, so it follows the allowance out of the launch lock: refused here only once the tournament is completed
+   * (the 'rounds' scope, read completion-only), then asked of the rounds rule below. Every other format's count is how
+   * the round is scored and stays a term held by the 'rounds' lock from launch.
+   */
+  if (stage && countIsTheAllowance(stage.format)) {
+    const completed = await refuseIfCompleted(eventId, "rounds", "change how many scores count");
+    if (completed) return completed;
+  } else {
+    const locked = await refuseIfLocked(eventId, "rounds", "change how many scores count");
+    if (locked) return locked;
+  }
 
   if (!Number.isFinite(count) || count < 0) {
     return { ok: false, error: "Enter how many scores count, or 0 to use the format's default." };
   }
 
-  const stage = await prisma.stage.findUnique({
-    where: { id: stageId },
-    select: { format: true, countBest: true },
-  });
   const max = sideSizeRange(stage?.format ?? "").max;
   if (count > max) {
     return {
       ok: false,
       error: `${stage?.format} plays at most ${max} a side, so no more than ${max} scores can count.`,
     };
+  }
+  if (!stage) return { ok: false, error: "That round isn’t in this tournament." };
+
+  const fromCount = effectiveCountBest(stage.format, stage.countBest);
+  const toCount = effectiveCountBest(stage.format, Math.round(count));
+  const changed = fromCount !== toCount;
+  // A finished round's results stand: its count is not changed under them (Golf Product Lead ruling, point 5).
+  if (changed && stage.closedAt) return { ok: false, error: countFinishedRefusal(await roundWordsFor(eventId, stageId)) };
+
+  /**
+   * A BEST BALL ROUND'S COUNT IS ITS ALLOWANCE (ruling point 5, `domain/best-ball-count-change.ts`): Appendix C
+   * prices the shape, so the count takes the allowance's row of the rounds rule — refused where the allowance would
+   * be (a completed tournament, recorded matches, a cut made out of it), asked once after scores with what happens
+   * to each side's figure, then every frozen row of the round re-priced at the new count's figure and the change
+   * written to Recent changes. Before, the confirm promised a re-score and the figure stayed behind.
+   */
+  if (countIsTheAllowance(stage.format)) {
+    const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
+    if ("refused" in gate) return gate.refused;
+    const label = await roundWordsFor(eventId, stageId);
+    const plan = changed ? await bestBallCountChange(eventId, stageId, toCount) : null;
+    if ("asked" in gate) {
+      return { ...gate.asked, ...(plan ? countChangeAsk(label, gate.asked.cards, fromCount, toCount, plan) : {}) };
+    }
+    if (!changed) {
+      await prisma.stage.update({ where: { id: stageId }, data: { countBest: Math.round(count) } });
+      await refresh();
+      return { ok: true };
+    }
+    await setBestBallCount(eventId, stageId, Math.round(count), toCount);
+    if (plan) await afterTermChange(eventId, gate.go, countChangeAuditLine(label, fromCount, toCount, plan));
+    await refresh();
+    return gate.go && plan ? { ok: true, done: countChangeDone(label, toCount, gate.go.cards, plan) } : { ok: true };
   }
 
   const refusal = await rescoreRefusal(

@@ -14,7 +14,9 @@ import {
 } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
 import {
+  bestBallSideHasBegun,
   effectiveCountBest,
+  figureAfterSideChange,
   joinerFrozenAllowance,
   recommendedAllowance,
   roundKeepsTheFigureItBeganAt,
@@ -22,6 +24,7 @@ import {
   sidesOfRound,
 } from "../round-allowance";
 import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handicap";
+import { countChangePlan, repriceWrites, type CountChangePlan } from "../domain/best-ball-count-change";
 
 /** What a side's figure needs of a team: which round it is for, and who was drawn on it. */
 const DRAWN_SIDE = { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } } as const;
@@ -81,17 +84,96 @@ async function sideAllowancesOf(
 export async function bestBallSheetFacts(
   eventId: string,
   stage: { id: string } & SideRound,
-): Promise<{ sizes: number[]; countBest: number; pinned: boolean } | null> {
+): Promise<{ sizes: number[]; countBest: number; pinned: boolean; sides: { size: number; pct: number }[] } | null> {
   if (findFormat(stage.format).name !== "Best Ball") return null;
   const [sides, rows, marked] = await Promise.all([
     drawnSidesOf(eventId, stage.id),
-    prisma.roundHandicap.findMany({ where: { eventId, stageId: stage.id }, select: { frozen: true, frozenAllowance: true } }),
+    prisma.roundHandicap.findMany({ where: { eventId, stageId: stage.id }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
     // Read here rather than asked of every caller's select: the sheet, the print and the report say what the ball plays.
     prisma.stage.findFirst({ where: { id: stage.id, eventId }, select: { bestBallAtChange: true } }),
   ]);
-  const sizes = sides.map((s) => s.length).filter((n) => n > 0);
-  if (sizes.length === 0) return null;
-  return { sizes, countBest: effectiveCountBest(stage.format, stage.countBest), pinned: roundKeepsTheFigureItBeganAt(marked?.bestBallAtChange ?? "", rows) };
+  const drawn = sides.filter((s) => s.length > 0);
+  if (drawn.length === 0) return null;
+  const atChange = marked?.bestBallAtChange ?? "";
+  // Each side's figure as the loader prices its balls (second read, point 6): the sheet states what the rows carry.
+  const figures = await sideAllowancesOf(eventId, stage.id, { ...stage, bestBallAtChange: atChange }, rows);
+  return {
+    sizes: drawn.map((s) => s.length),
+    countBest: effectiveCountBest(stage.format, stage.countBest),
+    pinned: roundKeepsTheFigureItBeganAt(atChange, rows),
+    sides: drawn.map((s) => ({ size: s.length, pct: sideFigureOf(s, figures, rows) })),
+  };
+}
+
+/** One side's figure out of the loader's: a frozen member's where there is one (the figure the side began at), else the first member's. */
+function sideFigureOf(side: readonly { playerId: string }[], figures: ReadonlyMap<string, number>, rows: readonly AllowanceRow[]): number {
+  const frozen = side.find((m) => rows.some((r) => r.playerId === m.playerId && typeof r.frozen === "number"));
+  return figures.get((frozen ?? side[0]).playerId) ?? 0;
+}
+
+/**
+ * WHAT CHANGING A BEST BALL ROUND'S COUNT WOULD DO (Golf Product Lead ruling, point 5; `domain/best-ball-count-change.ts`):
+ * each side's figure now, as the loader prices it, and after, at the new count. `toCount` is the new EFFECTIVE count.
+ * Null for any other round.
+ */
+export async function bestBallCountChange(eventId: string, stageId: string, toCount: number): Promise<CountChangePlan | null> {
+  const stage = await prisma.stage.findFirst({
+    where: { id: stageId, eventId },
+    select: { id: true, format: true, type: true, countBest: true, scoringBasis: true, handicapAllowance: true, bestBallAtChange: true },
+  });
+  if (!stage || findFormat(stage.format).name !== "Best Ball") return null;
+  const [sides, rows] = await Promise.all([
+    drawnSidesOf(eventId, stageId),
+    prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
+  ]);
+  const figures = await sideAllowancesOf(eventId, stageId, stage, rows);
+  const drawn = sides.filter((s) => s.length > 0);
+  return countChangePlan(
+    { ...stage, pinned: roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows) },
+    drawn.map((s) => ({ size: s.length, from: sideFigureOf(s, figures, rows) })),
+    toCount,
+  );
+}
+
+/**
+ * CHANGE A BEST BALL ROUND'S COUNT AND RE-PRICE EVERY BALL IN IT, in one transaction (ruling point 5): `countBest`
+ * is written as given (0 is "the format's default"), and every FROZEN row of the round has its `frozenAllowance`
+ * rewritten to the figure for its side's shape as drawn now at the new count (`repricedSideFigure`, the resolver
+ * the freeze asks, as if the first card had arrived now). Each frozen course handicap stays as frozen: only the
+ * percentage moves. A round kept at the figure it began at is not re-priced (its rows keep the pin), and a
+ * committee's flat figure, which wins where the ball is priced, is not touched. A frozen player on no side takes
+ * the round's recommendation, as the freeze gives him. Returns how many rows were re-priced.
+ *
+ * The caller has already asked the rounds rule and the confirm (`setStageCountBest`); this only writes.
+ */
+export async function setBestBallCount(eventId: string, stageId: string, stored: number, toCount: number): Promise<number> {
+  const stage = await prisma.stage.findFirst({
+    where: { id: stageId, eventId },
+    select: { format: true, type: true, bestBallAtChange: true },
+  });
+  if (!stage) return 0;
+  const [sides, rows] = await Promise.all([
+    drawnSidesOf(eventId, stageId),
+    prisma.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } }),
+  ]);
+  const writes = repriceWrites(
+    { format: stage.format, type: stage.type, countBest: toCount },
+    sides,
+    rows.filter((r) => typeof r.frozen === "number").map((r) => r.playerId),
+    roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, rows),
+  );
+  let repriced = 0;
+  await prisma.$transaction(async (tx) => {
+    await tx.stage.update({ where: { id: stageId }, data: { countBest: stored } });
+    for (const w of writes) {
+      const { count } = await tx.roundHandicap.updateMany({
+        where: { eventId, stageId, playerId: { in: w.playerIds }, frozen: { not: null } },
+        data: { frozenAllowance: w.figure },
+      });
+      repriced += count;
+    }
+  });
+  return repriced;
 }
 
 /**
@@ -137,10 +219,13 @@ export async function allowanceToFreezeFor(eventId: string, stageId: string, pla
 
 /**
  * A PLAYER HAS JOINED A SIDE — moved from another, a substitute, a late add — in a
- * round already under way (Golf Pro ruling golfpro-f1515-1). He joins at the
- * RECEIVING side's frozen figure, written on his row, so one side holds one figure
- * and nobody already on it is re-priced. A withdrawal or a removal writes nothing:
- * the partners keep the figure they froze at.
+ * round already under way (Golf Pro ruling golfpro-f1515-1). On a side that has
+ * BEGUN (`bestBallSideHasBegun`: it was there when the round froze, or it has played)
+ * he joins at the RECEIVING side's frozen figure, written on his row, so one side
+ * holds one figure and nobody already on it is re-priced. On a side made up after the
+ * freeze and not yet played, the whole side is written the figure for its shape now
+ * (`figureAfterSideChange`), so a side built one player at a time ends at its own
+ * shape's figure, never the side of one it started as.
  *
  * For every Best Ball round the side plays in that has a frozen row; a round with
  * no card yet is priced from its live shape and needs nothing. The joiner is frozen
@@ -148,7 +233,46 @@ export async function allowanceToFreezeFor(eventId: string, stageId: string, pla
  * figure. Returns how many rounds were written.
  */
 export async function joinerTakesSideFigure(eventId: string, teamId: string, playerId: string): Promise<number> {
-  const team = await prisma.team.findFirst({ where: { id: teamId, eventId }, select: { stageId: true } });
+  return sideMembershipChanged(eventId, teamId, playerId);
+}
+
+/**
+ * A PLAYER HAS LEFT A SIDE (removed under a correction). A side that has begun keeps
+ * the figure it froze at and nothing is written (golfpro-f1515-1 (a)); a side made up
+ * after the freeze and not yet played is written the figure for the shape it is now.
+ * Call it after the membership row is gone. Returns how many rounds were written.
+ */
+export async function sideLostAMember(eventId: string, teamId: string): Promise<number> {
+  return sideMembershipChanged(eventId, teamId, null);
+}
+
+/** Whether a side has returned a card of its own in a round: a side card, or one of its members' own. */
+async function sidePlayedIn(eventId: string, stageId: string, teamId: string, memberIds: readonly string[]): Promise<boolean> {
+  const [team, own] = await Promise.all([
+    prisma.teamScorecard.findMany({ where: { eventId, stageId, teamId }, select: { strokes: true } }),
+    prisma.scorecard.findMany({ where: { eventId, stageId, playerId: { in: [...memberIds] } }, select: { strokes: true } }),
+  ]);
+  return [...team, ...own].some((c) => {
+    try {
+      return isReturnedCard(JSON.parse(c.strokes) as (number | null)[]);
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** The instant a round froze: the earliest `frozenAt` of its frozen rows (null when none was written). */
+function roundFrozeAt(rows: readonly { frozen: number | null; frozenAt: Date | null }[]): Date | null {
+  let first: Date | null = null;
+  for (const r of rows) {
+    if (typeof r.frozen === "number" && r.frozenAt && (first === null || r.frozenAt.getTime() < first.getTime())) first = r.frozenAt;
+  }
+  return first;
+}
+
+/** The one writer behind a join and a removal: asks `figureAfterSideChange` for every frozen Best Ball round of the side. */
+async function sideMembershipChanged(eventId: string, teamId: string, joiner: string | null): Promise<number> {
+  const team = await prisma.team.findFirst({ where: { id: teamId, eventId }, select: { stageId: true, createdAt: true } });
   if (!team) return 0;
   // A round's own side, or a tournament-wide side in every round that has no sides of its own:
   // every round whose sides (`sidesOfRound`, the one answer) include this team.
@@ -164,24 +288,28 @@ export async function joinerTakesSideFigure(eventId: string, teamId: string, pla
     if (findFormat(stage.format).name !== "Best Ball") continue;
     const before = await prisma.roundHandicap.findMany({
       where: { eventId, stageId: stage.id },
-      select: { playerId: true, frozen: true, frozenAllowance: true },
+      select: { playerId: true, frozen: true, frozenAllowance: true, frozenAt: true },
     });
     if (!before.some((r) => typeof r.frozen === "number")) continue;
     const pinned = roundKeepsTheFigureItBeganAt(stage.bestBallAtChange, before);
-    if ((before.find((r) => r.playerId === playerId)?.frozen ?? null) === null) await freezeRoundHandicaps(eventId, stage.id);
-    const side = (await drawnSidesOf(eventId, stage.id)).find((s) => s.some((m) => m.playerId === playerId));
-    if (!side) continue;
+    if (joiner && (before.find((r) => r.playerId === joiner)?.frozen ?? null) === null) await freezeRoundHandicaps(eventId, stage.id);
+    // The side AS DRAWN, every member, withdrawn or not (as `drawnSidesOf` reads it).
+    const side = (await prisma.teamMember.findMany({ where: { teamId }, select: { playerId: true } })).map((m) => m.playerId);
+    if (joiner && !side.includes(joiner)) continue;
+    const begun = bestBallSideHasBegun(team.createdAt, roundFrozeAt(before), await sidePlayedIn(eventId, stage.id, teamId, side));
     const byPlayer = new Map(before.map((r) => [r.playerId, r]));
-    const others = side.filter((m) => m.playerId !== playerId).map((m) => byPlayer.get(m.playerId));
-    const figure = joinerFrozenAllowance(
+    const change = figureAfterSideChange(
       { format: stage.format, type: stage.type, countBest: effectiveCountBest(stage.format, stage.countBest) },
-      others,
+      { joining: joiner !== null, others: side.filter((id) => id !== joiner).map((id) => byPlayer.get(id)), sizeAfter: side.length },
       pinned,
-      side.length,
+      begun,
     );
+    if (!change) continue;
+    const who = change.everyone ? side : joiner ? [joiner] : [];
+    if (who.length === 0) continue;
     await prisma.roundHandicap.updateMany({
-      where: { eventId, stageId: stage.id, playerId, frozen: { not: null } },
-      data: { frozenAllowance: figure },
+      where: { eventId, stageId: stage.id, playerId: { in: who }, frozen: { not: null } },
+      data: { frozenAllowance: change.figure },
     });
     written += 1;
   }

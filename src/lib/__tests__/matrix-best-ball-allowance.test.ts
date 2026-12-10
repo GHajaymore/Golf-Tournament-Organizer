@@ -8,6 +8,8 @@ import {
   BEST_BALL_SIDE_OF_THREE_CONVENTION,
   bestBallAllowance,
   bestBallSideAllowances,
+  bestBallSideHasBegun,
+  figureAfterSideChange,
   joinerFrozenAllowance,
   playingHandicapInRound,
   sideAllowancesFor,
@@ -395,6 +397,85 @@ describe("F-1515-1: a side changed after its first card keeps its frozen figure"
     expect(at(moved, B)).toEqual([11, 17, 4]);
     // "moved" (an event not started) takes the per-side figure, exactly as a round made since.
     expect(priced([A, B], new Map(), 0, [], "moved")).toEqual(moved);
+  });
+});
+
+/**
+ * A SIDE MADE UP AFTER THE ROUND FROZE (Fable second read, observation 3; 10 Dec 2026).
+ *
+ * The freeze writes every player on no side at the round's recommendation (85 at stroke play), and a side made
+ * up afterwards, one `addTeamMember` at a time, never froze AS A SIDE: no card was priced at any figure of its
+ * own. So until it has played it takes the figure for its shape — Appendix C's row, or the club convention where
+ * the table has none — and it takes it at EVERY change, for every member. Until this cell, the first member was
+ * priced as a side of ONE (85) and each partner inherited that, so a late four at best 1 played 85 (11, 17, 4, 21)
+ * where the Rules give 75 (10, 15, 4, 18), and a late pair counting both played 85 (11, 17) where the convention
+ * gives 100 (13, 20). A side that HAS begun is the F-1515-1 cell above and keeps its figure: the control here.
+ */
+describe("a side made up after the round froze is worked out from its shape until it has played", () => {
+  type Row = { frozen: number | null; frozenAllowance: number | null };
+  const ROUND = (type: string, countBest: number) => ({ format: "Best Ball", type, countBest });
+  /** Every player frozen on no side, at the round's recommendation, then made up into one side in `order`. */
+  function makeUp(order: string[], round: { format: string; type: string; countBest: number }, begun: boolean): Map<string, Row> {
+    const offSide = round.type === STROKE ? 85 : 90;
+    const rows = new Map<string, Row>(order.map((id) => [id, { frozen: 1, frozenAllowance: offSide }]));
+    const on: string[] = [];
+    for (const joiner of order) {
+      on.push(joiner);
+      const change = figureAfterSideChange(round, { joining: true, others: on.filter((id) => id !== joiner).map((id) => rows.get(id)), sizeAfter: on.length }, false, begun);
+      for (const id of change!.everyone ? on : [joiner]) rows.set(id, { frozen: 1, frozenAllowance: change!.figure });
+    }
+    return rows;
+  }
+  const plays = (rows: Map<string, Row>, ids: string[], type: string) =>
+    ids.map((id) => playsOff(id, { type }, sideAllowancesFor(ROUND(type, 1), [side(ids)], rows, "").get(id)));
+
+  it("a late four at best 1 plays Appendix C's 75: 10, 15, 4, 18 (not the side of one's 85: 11, 17, 4, 21)", () => {
+    const rows = makeUp(FOUR, ROUND(STROKE, 1), false);
+    expect(FOUR.map((id) => rows.get(id)!.frozenAllowance)).toEqual([75, 75, 75, 75]);
+    expect(plays(rows, FOUR, STROKE)).toEqual([10, 15, 4, 18]);
+  });
+
+  it("a late pair counting both plays 100, club convention: 13, 20 (not 85's 11, 17)", () => {
+    const rows = makeUp(["p1", "p2"], ROUND(STROKE, 2), false);
+    expect(["p1", "p2"].map((id) => rows.get(id)!.frozenAllowance)).toEqual([100, 100]);
+  });
+
+  it("INVARIANT: every shape, in every order, at stroke play and in a match, ends at its own figure on every member", () => {
+    for (const type of [STROKE, MATCH]) {
+      for (const size of [2, 3, 4]) {
+        for (const countBest of [1, 2, 3, 4]) {
+          const ids = FOUR.slice(0, size);
+          const want = bestBallAllowance(size, countBest, type === MATCH).pct;
+          for (const order of [ids, [...ids].reverse()]) {
+            const rows = makeUp(order, ROUND(type, countBest), false);
+            expect(ids.map((id) => rows.get(id)!.frozenAllowance), `${type} ${size} best ${countBest}`).toEqual(ids.map(() => want));
+          }
+        }
+      }
+    }
+  });
+
+  it("a late four that loses a member before it plays is a three, 85 [s3]: 11, 17, 4", () => {
+    const rows = makeUp(FOUR, ROUND(STROKE, 1), false);
+    const left = ["p1", "p2", "p3"];
+    const change = figureAfterSideChange(ROUND(STROKE, 1), { joining: false, others: left.map((id) => rows.get(id)), sizeAfter: 3 }, false, false);
+    expect(change).toEqual({ figure: 85, everyone: true });
+  });
+
+  it("CONTROL: a side that has begun keeps its figure (F-1515-1): a joiner takes B's 85, a removal writes nothing, a pinned round null", () => {
+    const B = [{ frozen: 1, frozenAllowance: 85 }, { frozen: 1, frozenAllowance: 85 }, { frozen: 1, frozenAllowance: 85 }];
+    expect(figureAfterSideChange(ROUND(STROKE, 1), { joining: true, others: B, sizeAfter: 4 }, false, true)).toEqual({ figure: 85, everyone: false });
+    expect(figureAfterSideChange(ROUND(STROKE, 1), { joining: false, others: B, sizeAfter: 2 }, false, true)).toBeNull();
+    expect(figureAfterSideChange(ROUND(STROKE, 1), { joining: true, others: B, sizeAfter: 4 }, true, false)).toEqual({ figure: null, everyone: false });
+  });
+
+  it("which sides have begun: there when the round froze, or played since; a round with no frozen instant changes nothing", () => {
+    const froze = new Date("2026-12-10T09:00:00Z");
+    expect(bestBallSideHasBegun(new Date("2026-12-10T08:00:00Z"), froze, false)).toBe(true);
+    expect(bestBallSideHasBegun(froze, froze, false)).toBe(true);
+    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), froze, false)).toBe(false);
+    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), froze, true)).toBe(true);
+    expect(bestBallSideHasBegun(new Date("2026-12-10T09:30:00Z"), null, false)).toBe(true);
   });
 });
 

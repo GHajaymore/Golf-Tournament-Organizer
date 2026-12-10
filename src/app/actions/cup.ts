@@ -11,6 +11,7 @@ import { lookupFormat } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { TEAM_SESSION, cupBoard, sessionKind } from "@/lib/services/cup";
 import { notifyLineupPublished } from "@/lib/services/cup-notify";
+import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
 import { isMatch } from "@/lib/tournament-shape";
 import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
 
@@ -323,6 +324,10 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
         select: { id: true },
       });
     const [sa, sb] = [await pair(a, teams[0].id), await pair(b, teams[1].id)];
+    // A pair put up in a Best Ball session already under way plays the figure for its own shape, never the format's
+    // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
+    for (const playerId of a) await joinerTakesSideFigure(eventId, sa.id, playerId);
+    for (const playerId of b) await joinerTakesSideFigure(eventId, sb.id, playerId);
     await prisma.match.create({
       data: { eventId, stageId: stage.id, groupId, round, playerAId: "", playerBId: "", teamAId: sa.id, teamBId: sb.id, holes },
     });

@@ -1731,3 +1731,31 @@ the WHERE, Keep's "nothing played" re-checked in the same write, silent on a
 completed event, a spec plus its `known-actions.json` line). It must also prove the
 press audit can fail (the WHERE without the mark, a played round moved, round 1's
 frozen rows touched) and swap the guide sentence for the press words.
+
+## The copied Best Ball round's notice and its "Use 85%" press are built but not on a screen — OPEN, launch item 10 (2026-12-09)
+
+GPL ruling 7 (Copy last event and the A060 pin). `cloneEvent` no longer carries the
+85% (90% in a match) that migration A060 wrote as the committee figure of a played
+Best Ball round. A060 left no mark, so the copy recognises the pin as the ruling
+allows: a played Best Ball round whose figure is exactly the old default. The copy
+takes the per-side figure and is marked `bestBallAtChange = "copied"`.
+
+Acceptance 3 is deferred: the notice shown once on the copied round, offering the old
+figure in one press. The words and the press are pure and tested in
+`domain/best-ball-at-change.ts` (`bestBallCopiedNotices`, `copiedFigurePress`,
+`usedTheCopiedFigureSaid`, `usedTheCopiedFigureAuditLine`). They ship with launch
+item 10, the Rounds-page wiring above, which waits on `src/app/(app)/stages/page.tsx`.
+The wiring PR's action needs:
+
+- the same checks as #1701's presses (staff role, no payload, `assertEventWritable`,
+  the `rounds` lock);
+- the write repeating `bestBallAtChange = "copied"`, `handicapAllowance = 0` and
+  "not played" in its WHERE;
+- the audit line filed as `round.recomputed`;
+- its spec and its `known-actions.json` line.
+
+When the notice is on screen, the guide sentence under Copy last event ("set it on the
+round's card") becomes the press words.
+
+Until then the only visible change is the copied round's figure and its rules sheet:
+"Sides of 4: 75%, the Rules' figure" instead of "85% ..., set by the committee".

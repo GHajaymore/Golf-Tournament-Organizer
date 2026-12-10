@@ -18,6 +18,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { needsTeams } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { leagueMeetings, leaguePlayoffs, leagueSeason } from "@/lib/services/league";
+import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
 
 /**
  * Organizer or assistant, on the active tournament.
@@ -210,6 +211,9 @@ export async function nominatePair(
   for (const [i, playerId] of clean.entries()) {
     await prisma.teamMember.create({ data: { teamId: pair.id, playerId, position: i } });
   }
+  // A pair put up in a Best Ball week already under way plays the figure for its own shape, never the format's
+  // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
+  for (const playerId of clean) await joinerTakesSideFigure(eventId, pair.id, playerId);
 
   revalidatePath("/teams");
   return { ok: true };

@@ -52,6 +52,24 @@ the answer the form showed (or the cadence’s, `standingsOverFor`) and is not b
 weekly sign-up is a season: `standingsOverRefusal` refuses "competition" where the press was. Migration `A049_a_standings_over_choice`
 (the redesign’s R4b-2 is A050, below).
 
+## A Best Ball round's count follows its allowance out of the launch lock (Golf Product Lead ruling, 10 Dec 2026)
+
+How many scores count is a `rounds` term held from launch (`setStageCountBest`, "change how many scores count"), **except on a
+Best Ball round**, where the count IS the allowance (Appendix C prices the shape: how many balls a side has and how many count).
+The allowance left the launch lock in J12 PR 7b because launch invalidates no allowance, so a Best Ball count asks only what the
+allowance asks: `refuseIfCompleted(eventId, "rounds", "change how many scores count")` (the scope still asked, completion-only:
+"Locked because the tournament is completed. Reopen it on the dashboard to change how many scores count.", "Ask the Organizer to
+reopen it…" to an assistant), then the rounds rule (`beforeTermChange`, kind `allowance`: recorded matches, a cut made out of it),
+then its own finished-round sentence and the confirm that re-prices every ball. No committee correction is named, and an
+assistant may change it as they may the allowance. Every other format (a Four-Ball, for one) keeps the launch lock and its
+sentence, "Locked because the tournament is live. Make a committee correction to change how many scores count." One switch,
+`countIsTheAllowance` (`domain/best-ball-count-change.ts`), decides for the action and for the Rounds screen, which draws the
+Best Ball count by the allowance's door (open under the "is live" banner; the banner's second line says so) and every other
+count by the lock. Held by `the-scoped-locks-return.test.ts` (the branch, before any write; the screen), on real rows by
+`best-ball-count-change-reprices.audit.test.ts` (launched, no correction: Organizer, assistant, no cards, the Four-Ball control,
+completion), and in the browser by `e2e/round-changes-after-scores.spec.ts`; the Four-Ball's refusal stays in
+`e2e/locked-sides-refuse-in-words.spec.ts`.
+
 ## Money (Ajay, 19 Nov 2026)
 
 At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT`; a committee correction cannot open it).
