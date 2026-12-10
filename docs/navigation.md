@@ -27,7 +27,7 @@ played". What the secretary sees is derived, from the rounds and the club's day.
 | Phase | When | Word |
 | --- | --- | --- |
 | `setting-up` | stored `draft`, a required stop before Publish is open | Setting up |
-| `ready` | stored `draft`, every required stop before Publish is done | Ready to publish |
+| `ready` | stored `draft`, every required stop before Publish is done | Ready to launch |
 | `upcoming` | published, nothing played, the next round's day is after the club's today | Upcoming |
 | `live` | published, a round is under way or its day has come | Live (· Suspended) |
 | `between-rounds` | a round is closed and the next one's day is ahead | Between rounds |
@@ -42,7 +42,7 @@ then") or, if the second write of Publish failed, the round's tee sheet.
 ## The stops (`STOP_ORDER`, one table)
 
 Set up: Event details, Rounds & formats, Entries (the closing date is the hinge: the draw waits for it), Flights
-(optional; required for a flighted knockout), Prizes & side games (optional), Tee times & draw, **Publish to players**
+(optional; required for a flighted knockout), Prizes & side games (optional), Tee times & draw, **Launch tournament**
 (the last set-up stop, ONE press: the launch plus Round 1's saved sheet). A cup has its teams in place of the draw
 (lineups are the day's work); a league has teams only when the machine asks them. Play: one stop per round the
 machine lists. Finish: Make results final, then Winners & money (drawn only when something was offered).
@@ -101,7 +101,7 @@ for a round that is not the Now (a finding, not changed here: `event-next.ts` is
   `eventNext(...).job` (never worked out there). A wait is a quiet line with no button. The OPEN event is not drawn (its job is its
   home's head and status card, so no line links to the page it is on). A complete event has no line, bar `share` (B32, absorbed):
   `resultsReadyShare(completedOn, today)` hands `eventNext` its `share` fact for seven club days.
-- **A press door** (Publish to players, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
+- **A press door** (Launch tournament, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
   and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). `isJobScreen` is the one guard for every place a line may
   enter an event at (a room, `?round=`, `?job=publish|final`, a `#place`); it is what `enterTournament` asks.
 - **The status card's press** is `pressOf(eventNext.job, status.nextAction)` (`domain/next-press.ts`): a press door is the machine's own
