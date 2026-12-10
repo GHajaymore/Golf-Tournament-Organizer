@@ -279,6 +279,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Tournament completed? The results are final.",
       "Flagging is refused: Locked because the tournament is completed.",
       "Your {organizer} reopens the tournament.",
+      "Reopened? Tap [[Something on this card is wrong]] to flag it.",
       "They fix the card, then make results final again.",
       "Says Read-only at the top? The club's plan has ended.",
       "You can still see your card and the board.",
@@ -574,7 +575,7 @@ const HELP_SAME: readonly (readonly [string, string])[] = [
  * over the page's own words, as the organizer's guide search is (no model answers here, by Ajay's decision).
  */
 export function searchHelp(topics: readonly PlayerHelpTopic[], query: string): PlayerHelpTopic[] {
-  const q = query.toLowerCase().replace(/s+/g, " ").trim();
+  const q = query.toLowerCase().replace(/\s+/g, " ").trim();
   if (q.replace(/ /g, "").length < 2) return [];
   const ways = new Set([q]);
   for (const [a, b] of HELP_SAME) {
