@@ -108,15 +108,15 @@ test("with the switch on the menu is the stepper's four stops, and every old des
     // same stops regrouped (`menuPhaseOf`), so the stop the stepper marks is under the menu stop that holds it.
     await expect(stepper.locator(".ls-phase-title")).toHaveText(["Set up", "Play", "Finish"]);
     // Setting up, nothing drawn yet: the Now is the first stop not done, the tee sheet, which the menu files under Tee times.
-    await expect(stepper.locator('[aria-current="step"]')).toContainText("Tee sheet");
+    await expect(stepper.locator('[aria-current="step"]')).toContainText("Tee times & draw");
     await expect(menu.locator('[data-nav-stop] > [aria-current="step"]')).toHaveCount(1);
     await expect(menu.locator('[data-nav-stop="draw"] > [aria-current="step"]')).toContainText(/tee times/i);
 
     // The decided entries, and what is grouped beneath them.
-    for (const entry of ["Home", "Messages", "Event details", "Rounds & formats", "Players", "Prizes & side games", "Tee times & draw", "Score entry", "Leaderboard", "Results", "Winners & money", "Events", "Members", "Courses", "Seasons & honours", "Club settings", "Guide & rules"]) {
+    for (const entry of ["Home", "Messages", "Event details", "Rounds & formats", "Entries", "Prizes & side games", "Tee times & draw", "Score entry", "Leaderboard", "Results", "Winners & money", "Events", "Members", "Courses", "Seasons & honours", "Club settings", "Guide & rules"]) {
       await expect(menu.getByRole("link", { name: entry, exact: true }), `the menu has no "${entry}"`).toBeVisible();
     }
-    for (const beneath of ["Announcements", "Entries", "Flights", "Print kit", "Side games", "Member history", "Staff & helpers", "How TourneyHQ works", "Rules reference"]) {
+    for (const beneath of ["Announcements", "Flights", "Print kit", "Side games", "Member history", "Staff & helpers", "How TourneyHQ works", "Rules reference"]) {
       await expect(menu.getByRole("link", { name: beneath, exact: true }), `"${beneath}" is not in the menu`).toBeVisible();
     }
 
@@ -195,8 +195,8 @@ test("with the switch on the menu is the stepper's four stops, and every old des
     await menu.getByRole("link", { name: "Winners & money", exact: true }).click();
     await expect(page).toHaveURL(/\/prizes\?stepper=1$/);
     menu = await menuOf(page);
-    // Two doors to one screen, one mark: Entries, beneath Players.
-    await menu.getByRole("link", { name: "Players", exact: true }).click();
+    // One door to the field (S6a): Entries, with Flights beneath it, carries the one mark.
+    await menu.getByRole("link", { name: "Entries", exact: true }).click();
     await expect(page).toHaveURL(/\/registration\?stepper=1$/);
     menu = await menuOf(page);
     await expect(menu.locator('a.side-link[aria-current="page"]')).toHaveText("Entries");

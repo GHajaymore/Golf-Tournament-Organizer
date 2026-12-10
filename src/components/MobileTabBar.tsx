@@ -40,7 +40,7 @@ export function MobileTabBar({ sections, name, role, viewRole, initials, brand, 
    * than the static list of three that used to sit here. See `primaryTabs`.
    * A tab the sidebar hides is a tab that bounces straight back to /dashboard.
    */
-  const tabs = primaryTabs(sections);
+  const tabs = primaryTabs(sections, { preview });
   const keep = useKeepingPreview(preview);
 
   return (
