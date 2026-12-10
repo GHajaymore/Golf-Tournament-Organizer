@@ -1,3 +1,4 @@
+import { findFormat } from "../formats";
 import { isHeadToHead } from "../stage-types";
 import { BEST_BALL_BEFORE_PER_SIDE, BEST_BALL_KEPT, BEST_BALL_MOVED, bestBallFiguresBySize } from "../round-allowance";
 
@@ -184,4 +185,112 @@ export function bestBallChangeAuditLine(
   return kind === BEST_BALL_TO_THE_RULES
     ? `Best Ball: ${labels} moved from ${began} to the Rules' figure for each side`
     : `Best Ball: ${labels} kept at ${began}, the figure the event was set up with`;
+}
+
+/**
+ * COPY LAST EVENT DROPS THE PINNED BEST BALL FIGURE (Golf Product Lead ruling 7, 9 Dec 2026).
+ *
+ * Migration A060 kept every played Best Ball round at the figure it was played at by writing that figure, 85 (90
+ * in a match), as the round's committee figure. Nobody chose it: it is a record of how an old round was played.
+ * Copied as it stood (`CLONED_STAGE_FIELDS` carries `handicapAllowance`), every copy of that round would be a NEW
+ * round priced flat at 85 under a sheet saying "set by the committee", and the clubs most likely to press Copy last
+ * event would never get Appendix C and never be told.
+ *
+ * A060 left no mark on the rows it pinned, so the pin is recognised as the ruling allows when no mark can be had: a
+ * Best Ball round, PLAYED (A060 pinned only played rounds), whose committee figure is exactly the old default for
+ * its type. Such a round copies with no committee figure, so it takes the Appendix C figure for its count and side
+ * size, and is marked `BEST_BALL_COPIED` so the copied round can say so once. Any other committee figure (80, say),
+ * an unplayed round's figure, and every other format's figure, split and count copy as they stand. The cost the
+ * ruling accepts: a committee that truly chose 85 on a played round has it dropped, said on the copied round, and
+ * gets it back in one press.
+ */
+export const BEST_BALL_COPIED = "copied";
+
+/** A source round, as the copy needs it. */
+export interface BestBallCopySource {
+  format: string;
+  /** The stage type: a head-to-head round's old default was 90, any other 85. */
+  type: string;
+  /** The committee's own figure on the SOURCE round, 0 for none. */
+  handicapAllowance: number;
+}
+
+/**
+ * WHAT THE COPY WRITES OVER THE ROUND'S CARRIED TERMS, or null to carry them as they stand. `played` is whether the
+ * source round holds any result (`playedRounds` in the service: a frozen row, a returned card, a match hole decided
+ * or a forfeit). REQUIRED, so no caller can forget that an unplayed round was never pinned.
+ */
+export function copiedBestBallTerms(
+  source: BestBallCopySource,
+  played: boolean,
+): { handicapAllowance: number; bestBallAtChange: string } | null {
+  if (!played) return null;
+  if (findFormat(source.format).name !== "Best Ball") return null;
+  if (source.handicapAllowance !== figureItBeganAt(source.type)) return null;
+  return { handicapAllowance: 0, bestBallAtChange: BEST_BALL_COPIED };
+}
+
+/** The notice on one copied round: what it now plays at, what it was played at last time, and the press. */
+export interface BestBallCopiedNotice {
+  kind: "copied";
+  roundId: string;
+  title: string;
+  text: string;
+  press: string;
+  /** The committee figure the press writes: the figure the round was played at last time. */
+  figure: number;
+}
+
+/**
+ * THE NOTICE ON A COPIED ROUND, or null. Said only when the figure differs from the old event's: a four counting
+ * two at stroke play is 85% either way, a four in a match 90% either way, and those say nothing. Not before the
+ * sides are drawn (a figure is not said until it is known), not once the round has been played (its figure is
+ * then the one it was played at), and not once the committee has set a figure of its own.
+ *
+ *   "Best Ball handicaps now follow the Rules: 75% for sides of 4 with 1 ball counting. This round was played at
+ *    85% last time."   [Use 85%]
+ */
+export function bestBallCopiedNotice(r: BestBallRoundAtChange): BestBallCopiedNotice | null {
+  if (r.atChange !== BEST_BALL_COPIED || r.played || r.handicapAllowance !== 0 || r.sizes.length === 0 || !wouldChange(r)) return null;
+  const began = figureItBeganAt(r.type);
+  const lead = figuresBySize(r).every((f) => f.rules) ? "Best Ball handicaps now follow the Rules" : "Best Ball handicaps are now set for each side";
+  return {
+    kind: "copied",
+    roundId: r.id,
+    title: lead,
+    text: `${lead}: ${perSideFiguresSaid(r)}. This round was played at ${began}% last time.`,
+    press: `Use ${began}%`,
+    figure: began,
+  };
+}
+
+/** Each copied round's notice, in play order: one per round, so each shows once, on its own round. */
+export function bestBallCopiedNotices(rounds: readonly BestBallRoundAtChange[]): BestBallCopiedNotice[] {
+  return rounds.map(bestBallCopiedNotice).filter((n): n is BestBallCopiedNotice => n !== null);
+}
+
+/**
+ * WHAT THE PRESS "Use 85%" WRITES on a copied round, or null when it may not: the round is no longer a copied round
+ * waiting (pressed already), has been played (changing its figure now would change a competition in play), or the
+ * committee has set a figure since. The figure becomes the committee's own, which it now is, and the mark is cleared
+ * so the notice does not show again.
+ */
+export function useTheCopiedFigure(r: BestBallRoundAtChange): { handicapAllowance: number; bestBallAtChange: string } | null {
+  if (r.atChange !== BEST_BALL_COPIED || r.played || r.handicapAllowance !== 0) return null;
+  return { handicapAllowance: figureItBeganAt(r.type), bestBallAtChange: "" };
+}
+
+/** Said when "Use 85%" finds nothing to set. */
+export const NOTHING_TO_USE =
+  "This round has been played, or its figure has been set already, so there is nothing to change.";
+
+/** Said after "Use 85%". */
+export function usedTheCopiedFigureSaid(r: BestBallRoundAtChange): string {
+  const written = useTheCopiedFigure(r);
+  return written ? `${r.label} plays at ${written.handicapAllowance}%, the figure you set.` : NOTHING_TO_USE;
+}
+
+/** The committee's record of the press, filed as `round.recomputed` beside the other Best Ball presses. */
+export function usedTheCopiedFigureAuditLine(r: BestBallRoundAtChange): string {
+  return `Best Ball: ${r.label} set to ${figureItBeganAt(r.type)}%, the figure it was played at last time`;
 }
