@@ -78,6 +78,55 @@ const ALLOWED_OUTSIDE: Record<string, string> = {
   "src/lib/services/stroke-cut.ts: tx.scorecard.create": "the next round's empty card for each survivor of a cut",
 };
 
+/** One value of an object literal: from `from` to the first `,` or closing bracket at its own depth. */
+function valueFrom(src: string, from: number): string {
+  let depth = 0;
+  for (let i = from; i < src.length; i += 1) {
+    const c = src[i];
+    if (c === "{" || c === "(" || c === "[") depth += 1;
+    else if (c === "}" || c === ")" || c === "]") {
+      if (depth === 0) return src.slice(from, i);
+      depth -= 1;
+    } else if (c === "," && depth === 0) return src.slice(from, i);
+  }
+  return src.slice(from);
+}
+const squash = (s: string) => s.replace(/\s+/g, "");
+
+/**
+ * WHAT THE ROW HELD IS READ FROM THAT ROW (PE review of #1726, C1). Every `scoreWrite` call whose callback UPSERTS
+ * a card and whose `before` does not read that same row, as `file: model where`. The `before` the call names
+ * (`before`, or `before: name`) must be a `const` defined above the call, taking the transaction's `db`, whose body
+ * reads `db.<the upsert's model>.findUnique({ where: <the upsert's own where> })`. A `before` answering null, a
+ * read of another row or another table, or a read on the shared client is listed.
+ */
+export function upsertsNotReadingTheirOwnRow(file: string, src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/\bscoreWrite\s*(<[^>]*>)?\s*\(/g)) {
+    const open = m.index! + m[0].length - 1;
+    const { text: args } = argsAt(src, open);
+    const up = /\bdb\.(\w+)\.upsert\(\{\s*where:/.exec(args);
+    if (!up) continue;
+    const wrote = `${up[1]} ${squash(valueFrom(args, up.index + up[0].length))}`;
+    const named = /\bbefore(?:\s*:\s*(\w+))?\s*[,}]/.exec(args);
+    const above = src.slice(Math.max(0, m.index! - 1500), m.index!);
+    const def = named ? [...above.matchAll(new RegExp(`const ${named[1] ?? "before"} = async \\(db(?:: ScoreDb)?\\) =>`, "g"))].at(-1) : undefined;
+    const body = def ? above.slice(def.index!, def.index! + 400) : "";
+    const read = /\bdb\.(\w+)\.findUnique\(\{\s*where:/.exec(body);
+    const reads = read ? `${read[1]} ${squash(valueFrom(body, read.index + read[0].length))}` : null;
+    if (reads !== wrote) out.push(`${file}: ${wrote}`);
+  }
+  return out;
+}
+
+/**
+ * Upserts allowed a `before` that is not a read of their row in the transaction, by name, with the reason.
+ */
+const PRIOR_CARD_ALLOWED: Record<string, string> = {
+  "src/lib/services/scorecard-write.ts: scorecard {stageId_playerId:{stageId,playerId}}":
+    "writeScorecard passes the stored card it read for `changed`, so the signature rule and the stamp agree; read before the transaction opens (window N1 in docs/claude/handicaps-and-tees.md)",
+};
+
 describe("the sweeps: one writer of when a side began, and every card write goes through it", () => {
   it("control: the sweep sees the lines this replaced, and passes the wrapped form", () => {
     // The exact unwrapped writes the four save paths held before A062 (play.ts, tournament.ts, scorecard-write.ts).
@@ -113,6 +162,30 @@ describe("the sweeps: one writer of when a side began, and every card write goes
     expect(outside.filter((w) => !(w in ALLOWED_OUTSIDE)), "write the card inside scoreWrite (services/side-in-round.ts), on the callback's db").toEqual([]);
     // Every allowance is still used, so the list cannot rot into a blanket pass.
     for (const name of Object.keys(ALLOWED_OUTSIDE)) expect(outside, `${name} is allowed but no longer exists`).toContain(name);
+  });
+
+  it("control: the prior-card sweep passes a read of the upsert's own row, and lists null, another row and another table", () => {
+    const call = (before: string, scored = "before") =>
+      `${before}\nconst row = await scoreWrite(eventId, round, { teamId, playerIds: [], card: clean, ${scored} }, async (db) => ({ landed: true, result: await db.teamScorecard.upsert({ where: key, update: { strokes: s }, create: c }) }));`;
+    const own = "const before = async (db: ScoreDb) => cardOfRow(await db.teamScorecard.findUnique({ where: key, select: { strokes: true } }));";
+    expect(upsertsNotReadingTheirOwnRow("ok.ts", call(own))).toEqual([]);
+    // Named another way (`before: was`), as the two imports name it.
+    expect(upsertsNotReadingTheirOwnRow("ok.ts", call(own.replace("const before", "const was"), "before: was"))).toEqual([]);
+    expect(upsertsNotReadingTheirOwnRow("null.ts", call("const before = async () => null;"))).toEqual(["null.ts: teamScorecard key"]);
+    expect(upsertsNotReadingTheirOwnRow("inline.ts", call(own, "before: async () => null"))).toEqual(["inline.ts: teamScorecard key"]);
+    expect(upsertsNotReadingTheirOwnRow("row.ts", call(own.replace("where: key", "where: otherKey")))).toEqual(["row.ts: teamScorecard key"]);
+    expect(upsertsNotReadingTheirOwnRow("table.ts", call(own.replace("db.teamScorecard.findUnique", "db.scorecard.findUnique")))).toEqual(["table.ts: teamScorecard key"]);
+    expect(upsertsNotReadingTheirOwnRow("shared.ts", call(own.replace("await db.teamScorecard", "await prisma.teamScorecard")))).toEqual(["shared.ts: teamScorecard key"]);
+  });
+
+  it("every upserting card write reads its own row for what it held (F1 at every door)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const listed = files("src").flatMap((f) => upsertsNotReadingTheirOwnRow(f, readSource(f)));
+    expect(listed.filter((w) => !(w in PRIOR_CARD_ALLOWED)), "the `before` of an upsert must read db.<model>.findUnique with the upsert's own where").toEqual([]);
+    for (const name of Object.keys(PRIOR_CARD_ALLOWED)) expect(listed, `${name} is allowed but no longer exists`).toContain(name);
+    // The sweep reads the doors it is for: the round code's side card, the console's side card and both imports.
+    const seen = (f: string) => [...readSource(f).matchAll(/\bscoreWrite\s*\(/g)].length;
+    expect(seen("src/app/actions/play.ts")).toBe(2);
+    expect(seen("src/app/actions/tournament.ts")).toBe(3);
   });
 
   it("SideInRound is written only by side-in-round.ts, and deleted with a round only by purge.ts", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {

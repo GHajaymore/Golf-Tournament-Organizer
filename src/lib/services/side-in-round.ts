@@ -34,10 +34,24 @@ export type Card = readonly (number | null)[];
  *     while it has a member.
  *
  * `card` is the strokes written. `before` answers what the row held before this write (null: no card was
- * stored). It is asked only in Best Ball, inside the card's own transaction and before the write, so every
- * other format still pays nothing: a compare-and-swap answers the strokes it compared (the write lands only
- * while the row still holds them), an upsert reads its row on the `db` it is handed. Required, so no caller can
- * leave it out and have a re-sent card start a side (F1 of the second read of #1721).
+ * stored). It is called only in Best Ball, inside the card's own transaction and before the write, so every
+ * other format still pays nothing. A compare-and-swap answers the strokes it compared (the write lands only
+ * while the row still holds them). The round code's and the console's side cards and both imports read their
+ * row on the `db` they are handed (held by `a-side-begins-in-one-place.test.ts`). `writeScorecard`'s plain save
+ * does NOT: it answers the stored card it read for `changed`, before the transaction opened (window N1 below).
+ * Required, so no caller can leave it out and have a re-sent card start a side (F1 of the second read of #1721).
+ *
+ * THREE WINDOWS CAN LOSE A START (PE review of #1726; nothing locks the card's row or the round, so each is open
+ * until the reader's design closes it, for instance by locking the round's `Stage` row at the start of both paths):
+ *   N1. `writeScorecard`'s plain save reads the stored card, then opens the transaction. An empty save of the same
+ *       card committing in between (which clears the start) leaves this write comparing against a stale card: it
+ *       re-sends the old strokes, saves "no hole", and the side holds a card with no start.
+ *   N2. An empty save racing a partner's first save: the clearer cannot see the partner's uncommitted card, and the
+ *       partner's transaction read the start as there and wrote nothing. The side holds a saved hole and no start.
+ *   N3. The committee's per-player clear (`clearRoundScores`) deletes, then clears, on the shared client, with no
+ *       transaction: a save between the two ends as N2 does.
+ * Each heals at the side's next saved hole, and does not if that was its last hole or a file. Each errs toward
+ * "not begun", the harmful direction once a reader re-prices an unbegun side.
  */
 export type ScoredBy = {
   teamId: string | null;

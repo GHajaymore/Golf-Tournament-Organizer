@@ -45,7 +45,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { scoreWrite, cardOfRow, SCORE_WRITE_TRANSACTION } = await import("@/lib/services/side-in-round");
 const { joinerTakesSideFigure, sideLostAMember } = await import("@/lib/services/round-handicap");
-const { clearRoundScores } = await import("@/app/actions/tournament");
+const { clearRoundScores, saveTeamScorecard, importScores, importTeamScores } = await import("@/app/actions/tournament");
 const { DEFAULT_SETTINGS } = await import("@/lib/tournament-settings");
 const { correctionColumns } = await import("./correction-fixture");
 
@@ -126,7 +126,7 @@ beforeAll(async () => {
   stage.bb = (await prisma.stage.create({ data: { eventId, position: 0, type: "Stroke Play Round", format: "Best Ball", scoringBasis: "net", holes: 18, countBest: 1 } })).id;
   stage.medal = (await prisma.stage.create({ data: { eventId, position: 1, type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net", holes: 18 } })).id;
 
-  const people = ["a1", "a2", "d1", "e1", "e2", "f1", "g1", "g2", "h1", "lone", "late", "r1", "s1", "s2", "u1", "u2", "v1", "v2", "v3", "m1", "m2"];
+  const people = ["a1", "a2", "d1", "e1", "e2", "f1", "g1", "g2", "h1", "lone", "late", "r1", "s1", "s2", "u1", "u2", "v1", "v2", "v3", "m1", "m2", "x1", "y1", "z1"];
   for (const [i, who] of people.entries()) {
     player[who] = (
       await prisma.player.create({
@@ -330,6 +330,48 @@ describe("a Best Ball side is stamped at its own first score, and nothing else s
     await prisma.teamMember.updateMany({ where: { teamId: team.V, playerId: player.v2 }, data: { playerId: player.v3 } });
     await joinerTakesSideFigure(eventId, team.V, player.v3);
     expect((await records("bb")).V?.began?.getTime()).toBe(at);
+  });
+
+  /*
+   * F1 AT EVERY OTHER DOOR (PE review of #1726, C1): each reads its own row for what it held, inside the write's
+   * transaction, and a wrong key or no read brings the bug back for that door alone. Through the real actions.
+   * (The round code's side card, `savePlayMatchCard`, is held by the sweep in `a-side-begins-in-one-place.test.ts`.)
+   */
+  it("F1, a file imported twice (importScores): his own card, entered on no side, imported again after he joins starts nothing; a new hole does", async () => {
+    const imported = (card: (number | null)[]) => importScores(stage.bb, "strokes", [{ playerId: player.x1, strokes: card }]);
+    await newSide("X", []);
+    expect((await imported(ONE_HOLE)).ok).toBe(true);
+    await join("X", "x1");
+    expect((await imported(ONE_HOLE)).ok).toBe(true);
+    expect((await records("bb")).X?.began ?? null, "the same file imported again started the side").toBeNull();
+    expect((await imported(TWO_HOLES)).ok).toBe(true);
+    expect((await records("bb")).X?.began, "a new hole from the file did not start the side").not.toBeNull();
+  });
+
+  /**
+   * A side card in, the side emptied (it starts again, and its old cards start nobody who refills it), refilled by
+   * the same player: the card re-sent starts nothing, a new hole does. `send` is the door under test.
+   */
+  async function sideCardResent(key: string, who: string, send: (card: (number | null)[]) => Promise<{ ok: boolean }>) {
+    await newSide(key, [who]);
+    expect((await send(ONE_HOLE)).ok).toBe(true);
+    expect((await records("bb"))[key]?.began, "the door's first card did not start the side").not.toBeNull();
+    await prisma.teamMember.deleteMany({ where: { teamId: team[key] } });
+    await sideLostAMember(eventId, team[key]);
+    expect((await records("bb"))[key] ?? null).toBeNull();
+    await join(key, who);
+    expect((await send(ONE_HOLE)).ok).toBe(true);
+    expect((await records("bb"))[key]?.began ?? null, "the same side card sent again started the side").toBeNull();
+    expect((await send(TWO_HOLES)).ok).toBe(true);
+    expect((await records("bb"))[key]?.began, "a new hole on the side card did not start the side").not.toBeNull();
+  }
+
+  it("F1, a side card re-sent from the console (saveTeamScorecard) starts nothing; a new hole does", async () => {
+    await sideCardResent("Y", "y1", (card) => saveTeamScorecard(team.Y, player.y1, "", card));
+  });
+
+  it("F1, a side's file imported twice (importTeamScores) starts nothing; a new hole does", async () => {
+    await sideCardResent("Z", "z1", (card) => importTeamScores(stage.bb, [{ playerId: player.z1, teamId: team.Z, strokes: card }]));
   });
 
   it("F3: a Best Ball save's transaction, measured on real rows, is far inside its stated limit", async () => {
