@@ -16,6 +16,7 @@ import { MEMBERS_GUIDE } from "./members";
 import { COURSES_GUIDE } from "./courses";
 import { CLUB_SETTINGS_GUIDE } from "./club-settings";
 import { MESSAGES_GUIDE } from "./messages";
+import { SETUP_BY_STOP_GUIDE } from "./setup-by-stop";
 
 /**
  * THE GUIDE'S REDESIGN VARIANTS (R1b): each redesigned screen's PR fills in its ONE file beside this one,
@@ -59,8 +60,8 @@ const VARIANTS: Readonly<Record<ScreenKey, GuideVariant | null>> = {
   messages: MESSAGES_GUIDE,
 };
 
-// In `SCREEN_KEYS` order; a screen with no variant yet is skipped.
-export const REDESIGN_GUIDE: readonly GuideVariant[] = SCREEN_KEYS.flatMap((k) => VARIANTS[k] ?? []);
+// In `SCREEN_KEYS` order; a screen with no variant yet is skipped. The set-up guide by stop (drawn beside Home) comes last.
+export const REDESIGN_GUIDE: readonly GuideVariant[] = [...SCREEN_KEYS.flatMap((k) => VARIANTS[k] ?? []), SETUP_BY_STOP_GUIDE];
 
 /**
  * The guide as the screens now shown describe themselves. Each shown screen's variant takes the place
