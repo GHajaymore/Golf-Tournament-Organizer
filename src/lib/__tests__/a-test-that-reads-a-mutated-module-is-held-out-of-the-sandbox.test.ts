@@ -75,7 +75,7 @@ export function mutatedModulesRead(code: string, modules: readonly string[]): st
     const lits = literalsOf(args);
     const named = [lits.join("/"), ...lits];
     for (const id of args.match(/\b[A-Za-z_]\w*\b/g) ?? []) if (held.has(id)) named.push(held.get(id)!);
-    for (const module of modules) if (named.some((n) => n === module || n.endsWith(`/${module}`))) found.add(module);
+    for (const mod of modules) if (named.some((n) => n === mod || n.endsWith(`/${mod}`))) found.add(mod);
   }
   return [...found];
 }
