@@ -157,6 +157,13 @@ const figures = async (stageKey: string) =>
     ]),
   );
 
+/**
+ * The rest of the event's field in "main": the freeze writes a row for every player of the event, not only the
+ * round's sides, and a player on no side of the round is frozen at the round's recommendation (85 at stroke play,
+ * `allowancesToFreeze`). The re-price gives him the same (`repriceWrites`), at any count: nobody's side moved.
+ */
+const OFF_SIDE = { d1: 85, d2: 85, d3: 85, d4: 85, e1: 85, e2: 85, e3: 85, e4: 85 };
+
 const playing = async (stageKey: string, teamKey: string) => {
   const own = await prisma.stage.findUniqueOrThrow({ where: { id: stage[stageKey] }, select: { handicapAllowance: true } });
   const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", own.handicapAllowance, 18, []);
@@ -170,7 +177,7 @@ const sheet = async (stageKey: string) => {
 
 describe("a four, a three and a pair frozen at best 1", () => {
   it("CONTROL: the freeze wrote 75 for the four, 85 for the three and the pair; they play 7 11 16 20, 7 12 21, 10 16", async () => {
-    expect(await figures("main")).toMatchObject({ a1: 75, a4: 75, b1: 85, b3: 85, c1: 85, c2: 85 });
+    expect(await figures("main")).toEqual({ a1: 75, a2: 75, a3: 75, a4: 75, b1: 85, b2: 85, b3: 85, c1: 85, c2: 85, ...OFF_SIDE });
     expect(await playing("main", "A")).toEqual([7, 11, 16, 20]);
     expect(await playing("main", "B")).toEqual([7, 12, 21]);
     expect(await playing("main", "C")).toEqual([10, 16]);
@@ -196,7 +203,7 @@ describe("a four, a three and a pair frozen at best 1", () => {
     const res = await setStageCountBest(stage.main, 2, true);
     expect(res).toEqual({ ok: true, done: `${LABEL} now counts best 2. 9 cards re-scored at 85% for sides of 4, 85% for sides of 3 and 100% for sides of 2.` });
     expect((await prisma.stage.findUniqueOrThrow({ where: { id: stage.main } })).countBest).toBe(2);
-    expect(await figures("main")).toEqual({ a1: 85, a2: 85, a3: 85, a4: 85, b1: 85, b2: 85, b3: 85, c1: 100, c2: 100 });
+    expect(await figures("main")).toEqual({ a1: 85, a2: 85, a3: 85, a4: 85, b1: 85, b2: 85, b3: 85, c1: 100, c2: 100, ...OFF_SIDE });
     expect(await playing("main", "A")).toEqual([8, 13, 18, 22]);
     expect(await playing("main", "B")).toEqual([7, 12, 21]);
     expect(await playing("main", "C")).toEqual([11, 19]);
@@ -215,7 +222,7 @@ describe("a four, a three and a pair frozen at best 1", () => {
   it("changed back to best 1: every ball plays its first figure again", async () => {
     expect(await setStageCountBest(stage.main, 1)).toMatchObject({ ok: false, needsConfirm: true });
     expect((await setStageCountBest(stage.main, 1, true)).ok).toBe(true);
-    expect(await figures("main")).toEqual({ a1: 75, a2: 75, a3: 75, a4: 75, b1: 85, b2: 85, b3: 85, c1: 85, c2: 85 });
+    expect(await figures("main")).toEqual({ a1: 75, a2: 75, a3: 75, a4: 75, b1: 85, b2: 85, b3: 85, c1: 85, c2: 85, ...OFF_SIDE });
     expect(await playing("main", "A")).toEqual([7, 11, 16, 20]);
     expect(await playing("main", "C")).toEqual([10, 16]);
   });
