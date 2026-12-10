@@ -8,7 +8,7 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
 import { roundTakesAllowance } from "@/lib/round-allowance";
-import { bestBallCountChange, joinerTakesSideFigure, setBestBallCount } from "@/lib/services/round-handicap";
+import { bestBallCountChange, joinerTakesSideFigure, setBestBallCount, sideLostAMember } from "@/lib/services/round-handicap";
 import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal, countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -264,7 +264,8 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
     data: { teamId, playerId, position: (maxPos._max.position ?? -1) + 1 },
   });
   // In a Best Ball round already under way the joiner — moved, substituted or added late — plays at
-  // THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling golfpro-f1515-1).
+  // THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling golfpro-f1515-1); a side made up
+  // after the round froze, and not yet played, is priced at its shape, every member at once.
   await joinerTakesSideFigure(eventId, teamId, playerId);
   await refresh();
   return { ok: true };
@@ -311,6 +312,9 @@ export async function removeTeamMember(
   }
 
   await prisma.teamMember.deleteMany({ where: { teamId, playerId } });
+  // A side that has begun keeps its frozen figure (golfpro-f1515-1); one made up after the round froze, and not
+  // yet played, is priced at the shape it is now (`figureAfterSideChange`).
+  await sideLostAMember(eventId, teamId);
   await refresh();
   return { ok: true };
 }

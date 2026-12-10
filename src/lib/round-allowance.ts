@@ -371,8 +371,9 @@ export function sideAllowancesFor(
  * THE FIGURE TO WRITE FOR A PLAYER WHO JOINS A SIDE IN A ROUND ALREADY UNDER WAY — moved from another side,
  * a substitute, a late add (golfpro-f1515-1 (1b, 1c)). One side, one figure: the RECEIVING side's frozen
  * figure, never one the joiner carried from elsewhere and never the side's new live shape. Null in a round
- * frozen before the per-side figure (`pinned`), so the joiner reads the same pin as his partners. Only a
- * side with nobody frozen on it (a side made up under the correction) takes the figure for its shape.
+ * frozen before the per-side figure (`pinned`), so the joiner reads the same pin as his partners. This is
+ * the rule for a side that HAS BEGUN (`bestBallSideHasBegun`); a side that has not is priced at its shape,
+ * every member at once (`figureAfterSideChange`), because its partners' stored figures were never its own.
  *
  * `others` are the side's other members' rows; `sizeAfter` the side's size with the joiner on it.
  */
@@ -388,6 +389,53 @@ export function joinerFrozenAllowance(
     if (stored !== null) return stored;
   }
   return bestBallAllowance(sizeAfter, round.countBest, isHeadToHead(round.type ?? "")).pct;
+}
+
+/**
+ * WHETHER A BEST BALL SIDE HAS BEGUN, so that it has a figure of its own to keep (Fable second read,
+ * observation 3; confirmed by `best-ball-late-side-from-off-side.audit.test.ts`, 10 Dec 2026).
+ *
+ * The figure is fixed by the shape the side STARTED in (golfpro-f1515-1), and a side starts in one of two
+ * ways: it was there when the round froze at its first card, so the freeze wrote its shape on every member
+ * (its rows ARE its figure, played or not); or it has returned a card of its own since. A side made up after
+ * the freeze, and not yet played, has neither: every member's stored figure was written for something else
+ * — the round's recommendation for a player on no side, the side he was moved from, or (before this) the
+ * side of ONE he was while the committee added his partners one by one. Inheriting any of those is how a
+ * late four at best 1 played 85, not Appendix C's 75.
+ *
+ * Two recorded facts, not a guess: `Team.createdAt` against the instant the round froze (the earliest
+ * `RoundHandicap.frozenAt` of the round), and whether the side has a returned card in it. `roundFrozeAt`
+ * null (a round with no frozen instant written) answers "begun", which keeps every figure where it is.
+ */
+export function bestBallSideHasBegun(sideCreatedAt: Date, roundFrozeAt: Date | null, played: boolean): boolean {
+  if (played || roundFrozeAt === null) return true;
+  return sideCreatedAt.getTime() <= roundFrozeAt.getTime();
+}
+
+/**
+ * WHAT IS WRITTEN WHEN A BEST BALL SIDE'S MEMBERSHIP CHANGES in a round already frozen — the one rule the
+ * membership actions ask (`joinerTakesSideFigure`, `sideLostAMember`):
+ *
+ *   - a round kept at the figure it began at (`pinned`): the pin, null, for a joiner only;
+ *   - a side that HAS BEGUN (`bestBallSideHasBegun`): the joiner takes the receiving side's frozen figure and
+ *     nobody else moves (`joinerFrozenAllowance`, golfpro-f1515-1); a removal writes nothing;
+ *   - a side that has NOT begun: the figure for its shape now — its size after the change and the round's
+ *     count (`bestBallAllowance`) — written on EVERY member (`everyone`), so a side made up one player at a
+ *     time is worked out again at each step and never inherits the side of one it started as.
+ *
+ * `joining` says whether a player joined (else one left); `others` are the rows of the side's members other
+ * than the joiner (all of them, after a removal); `sizeAfter` is the side as drawn after the change.
+ */
+export function figureAfterSideChange(
+  round: { format: string; type: string | null | undefined; countBest: number },
+  change: { joining: boolean; others: ReadonlyArray<FrozenAllowanceRow | null | undefined>; sizeAfter: number },
+  pinned: boolean,
+  begun: boolean,
+): { figure: number | null; everyone: boolean } | null {
+  if (pinned) return change.joining ? { figure: null, everyone: false } : null;
+  if (begun) return change.joining ? { figure: joinerFrozenAllowance(round, change.others, false, change.sizeAfter), everyone: false } : null;
+  if (change.sizeAfter < 1) return null;
+  return { figure: bestBallAllowance(change.sizeAfter, round.countBest, isHeadToHead(round.type ?? "")).pct, everyone: true };
 }
 
 /**

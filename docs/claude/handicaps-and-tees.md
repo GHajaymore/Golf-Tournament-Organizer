@@ -114,6 +114,15 @@ shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a
 player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
 `addTeamMember`). Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
 "Re-work this side's allowance", by 10 Dec).
+**That is a side that has BEGUN** (`bestBallSideHasBegun`, 10 Dec): there when the round froze (`Team.createdAt`
+no later than the round's earliest `frozenAt`), or with a returned card of its own since. A side made up after
+the freeze and not yet played never froze as a side, so every member's stored figure was written for something
+else (the round's 85 for a player on no side, the side he left, or the side of ONE he was while partners were
+added one by one, which each partner then inherited: a late four at best 1 played 85, not 75). At each join or
+removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`) such a side is written the figure for
+its shape on EVERY member (`figureAfterSideChange`); once it returns a card it is fixed like any other.
+`best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. Not
+caught: a side created EMPTY before the freeze and filled after it reads as begun (membership has no timestamp).
 **A change of COUNT after the first card re-prices the whole round** (Golf Product Lead ruling, point 5, 9 Dec):
 on a Best Ball round the count is what sets the allowance, so `setStageCountBest` takes the allowance's row of
 the rounds rule (`beforeTermChange`, kind "allowance": refused where the allowance is, asked once after scores

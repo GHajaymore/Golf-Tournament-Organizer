@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-import { freezeRoundHandicaps, joinerTakesSideFigure, roundHandicapsFor } from "../services/round-handicap";
+import { freezeRoundHandicaps, joinerTakesSideFigure, roundHandicapsFor, sideLostAMember } from "../services/round-handicap";
 import { teamsForStage } from "../services/teams";
 
 /**
@@ -50,6 +50,11 @@ import { teamsForStage } from "../services/teams";
  * returns the first partner's stored figure). Measured: with the off-side figure mutated to 75 the late
  * three still played 85; with the side-of-one figure mutated to 70 the late threes and the best 1 pair
  * went red (no longer 85).
+ *
+ * THE FIX (10 Dec 2026): a side that has not BEGUN (`bestBallSideHasBegun`: made up after the round froze
+ * and not yet played) is written the figure for its shape on EVERY member at each change of membership
+ * (`figureAfterSideChange`), a join or a removal. A side that has begun keeps its figure (golfpro-f1515-1):
+ * the last describe holds both halves.
  *
  * NEEDS A060 (`RoundHandicap.frozenAllowance`) and A061 (`Stage.bestBallAtChange`) applied.
  *
@@ -113,6 +118,9 @@ beforeAll(async () => {
   await people("p", 2);
   await people("r", 2);
   await people("s", 3);
+  // u, v: on no side in "best1" when it freezes; each later made up into a four that then loses a member.
+  await people("u", 4);
+  await people("v", 4);
 
   for (const [key, position, countBest] of [["best1", 0, 1], ["best2", 1, 2]] as const) {
     const s = await prisma.stage.create({
@@ -177,9 +185,9 @@ describe("the premise: a frozen Best Ball round freezes its off-side players at 
 });
 
 describe("best 1: a side made up late from players frozen on no side", () => {
-  // DEFECT (confirmed on main 11a5f4eb5): the late four keeps the off-side 85 (11, 16, 4, 19) where
-  // Appendix C's best 1 of 4 gives 75% (9, 14, 4, 17). Flip to `it` when the fix lands.
-  it.fails("a late four plays Appendix C's 75% for best 1 of 4: 9, 14, 4, 17 [DEFECT: plays 85]", async () => {
+  // Was the DEFECT (main 11a5f4eb5): the late four kept 85 (11, 16, 4, 19), the side of one its first member
+  // was priced as, inherited by each partner. Fixed: a side that has not begun is priced at its shape at each change.
+  it("a late four plays Appendix C's 75% for best 1 of 4: 9, 14, 4, 17", async () => {
     const team = await makeUpLateSide("best1", "q", 4);
     expect(await allowances("best1", "q", 4)).toEqual([75, 75, 75, 75]);
     expect(await playing("best1", team)).toEqual(byHand(4, 75));
@@ -203,9 +211,9 @@ describe("best 1: a side made up late from players frozen on no side", () => {
 });
 
 describe("best 2: a side made up late from players frozen on no side", () => {
-  // DEFECT (confirmed on main 11a5f4eb5): the late pair counting both balls keeps the off-side 85
-  // (11, 16) where the club convention for a side counting every ball gives 100% (12, 19).
-  it.fails("a late pair counting both plays 100%, club convention: 12, 19 [DEFECT: plays 85]", async () => {
+  // Was the DEFECT (main 11a5f4eb5): the late pair counting both balls kept 85 (11, 16) where the club
+  // convention for a side counting every ball gives 100% (12, 19).
+  it("a late pair counting both plays 100%, club convention: 12, 19", async () => {
     const team = await makeUpLateSide("best2", "r", 2);
     expect(await allowances("best2", "r", 2)).toEqual([100, 100]);
     expect(await playing("best2", team)).toEqual(byHand(2, 100));
@@ -216,5 +224,32 @@ describe("best 2: a side made up late from players frozen on no side", () => {
     const team = await makeUpLateSide("best2", "s", 3);
     expect(await allowances("best2", "s", 3)).toEqual([85, 85, 85]);
     expect(await playing("best2", team)).toEqual(byHand(3, 85));
+  });
+});
+
+describe("a side made up late keeps being worked out until it has played", () => {
+  /** What `removeTeamMember` does: the membership row goes, then the side is asked again. */
+  async function takeOut(teamId: string, who: string) {
+    await prisma.teamMember.deleteMany({ where: { teamId, playerId: player[who] } });
+    await sideLostAMember(eventId, teamId);
+  }
+
+  it("a late four, not yet played, loses a member: the three left play 85%, club convention: 11, 16, 4", async () => {
+    const team = await makeUpLateSide("best1", "u", 4);
+    expect(await allowances("best1", "u", 4)).toEqual([75, 75, 75, 75]);
+    await takeOut(team, "u4");
+    expect(await allowances("best1", "u", 3)).toEqual([85, 85, 85]);
+    expect(await playing("best1", team)).toEqual(byHand(3, 85));
+  });
+
+  it("once it has returned a card it has begun: a member leaving changes nobody (golfpro-f1515-1): 9, 14, 4 at 75%", async () => {
+    const team = await makeUpLateSide("best1", "v", 4);
+    await prisma.teamScorecard.create({
+      data: { eventId, stageId: stage.best1, teamId: team, playerId: player.v1, strokes: JSON.stringify(new Array(18).fill(5)) },
+    });
+    await takeOut(team, "v4");
+    expect(await allowances("best1", "v", 3)).toEqual([75, 75, 75]);
+    expect(await playing("best1", team)).toEqual(byHand(3, 75));
+    expect(byHand(3, 75)).toEqual([9, 14, 4]);
   });
 });
