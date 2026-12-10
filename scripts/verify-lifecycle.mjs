@@ -261,7 +261,7 @@ async function build(label, steps) {
       data: {
         eventId: event.id,
         name: `${MARK} P${i}`,
-        email: `${MARK}-p${i}-${randomBytes(2).toString("hex")}@example.invalid`,
+        email: `${MARK}-${label}-p${i}-${randomBytes(2).toString("hex")}@example.invalid`,
         // Spread, not equal: an even field cannot tell a weighted allowance
         // from a flat one, and several screens price a side.
         handicap: 2 + i * 6,
