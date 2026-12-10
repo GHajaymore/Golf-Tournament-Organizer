@@ -11,6 +11,19 @@ import { readSource } from "./source";
  */
 const read = (p: string) => readSource(p);
 
+// Moved here from `round-allowance.test.ts` (2026-12-10): line 176 of round-allowance.ts, `counting === 1 ? 75 : …`,
+// instruments into more than 80 characters between the figures, so the TABLE pattern no longer matches in the sandbox.
+describe("Best Ball's table lives in one place", () => {
+  const TABLE = /\b75\b[^\n]{0,80}\b85\b[^\n]{0,80}\b100\b/;
+  const ASKS_THE_TABLE = /\bbestBallAllowance\(/;
+
+  it("CONTROL: the rule's own file holds the table and asks it", () => {
+    const rule = readSource("src/lib/round-allowance.ts");
+    expect(TABLE.test(rule)).toBe(true);
+    expect(ASKS_THE_TABLE.test(rule)).toBe(true);
+  });
+});
+
 describe("individual standings play off the Playing Handicap", () => {
   it("applies the stage's allowance to each scorecard", () => {
     // The allowance is the ROUND's (`round-allowance.ts`), taken there by `playingHandicapInRound`

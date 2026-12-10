@@ -19,8 +19,10 @@ import { CANNOT_RUN_IN_THE_SANDBOX } from "../../../vitest.mutation.config";
  * So a test file that reads a mutated module's source is one of:
  *   - in `CANNOT_RUN_IN_THE_SANDBOX` (vitest.mutation.config.ts), the default; or
  *   - in `READS_AND_SURVIVES` below, with the reason it is safe: its match is on a thing the
- *     instrumenter leaves alone (a call, an export, an import, a name), and the nightly's dry run
- *     passed with it in. A test that does BOTH (reads text and runs behaviour) should be split, as
+ *     instrumenter leaves alone (a call, an export, an import, a name), PROVED on an instrumented copy
+ *     (instrument the ARITHMETIC_CORE files, run the mutation config with `--bail 0`). "The dry run
+ *     passed" proves nothing: Stryker's dry run stops at the first failure (bail 1), and only the core
+ *     files are instrumented, so a listed file's read of any other module has never been instrumented. A test that does BOTH (reads text and runs behaviour) should be split, as
  *     `handicap-wiring.test.ts` and `round-allowance-wiring.test.ts` were, rather than listed here.
  *
  * What counts as a READ: a call to `readSource`, `readVerbatim`, `read` or `readFileSync` whose
@@ -30,7 +32,7 @@ import { CANNOT_RUN_IN_THE_SANDBOX } from "../../../vitest.mutation.config";
  * instrumenter does not change (`mutation-ratchet.test.ts`, `vitest.mutation.config.ts` header).
  */
 const READS_AND_SURVIVES: Record<string, string> = {
-  "src/lib/__tests__/round-allowance.test.ts": "its text matches are on names and calls of round-allowance.ts; the dry run of 10 Dec failed on one test only, the one moved out",
+  "src/lib/__tests__/round-allowance.test.ts": "after the Best Ball TABLE read moved to round-allowance-wiring.test.ts, what it still matches in round-allowance.ts (OFF_THE_FORMAT, the freeze call, BEST_BALL_KEPT) is a call or a name; proved on an instrumented copy, 0 failures at --bail 0",
   "src/lib/__tests__/match-play-is-tapped-not-dictated.test.tsx": "asks whether stroke.ts and match.ts EXPORT a reader: an export line survives",
   "src/lib/__tests__/an-unranked-stableford-row-prints-no-total.test.tsx": "matches a name in stroke-agg.ts",
   "src/lib/__tests__/matrix-match-from-the-tenth.test.ts": "a matrix test: its read of match.ts is a call match, and the rest of the file RUNS the engine and must keep killing mutants",
