@@ -269,3 +269,137 @@ describe("point 6: a four that loses a partner after its first card", () => {
     expect(await sheet("short")).toBe("Of each player's handicap. Sides of 3: 85%, club convention.");
   });
 });
+
+/**
+ * LAUNCHED, WITH NO COMMITTEE CORRECTION OPEN (Golf Product Lead ruling, 10 Dec 2026, "a Best Ball count under the
+ * 'rounds' lock"). An event is launched before its first score, so "cards are in" and "launched" are the same moment:
+ * a Best Ball count follows its allowance out of the launch lock and reaches the confirm above, as the Organizer and as
+ * an assistant alike. A Four-Ball's count stays under the lock (the control); completion refuses both, with Reopen.
+ *
+ * A fresh four ("live", cards in, frozen at best 1: 7 11 16 20 at 75%, as the CONTROL above works them), a Best Ball
+ * round with no cards ("unplayed") and a Four-Ball round ("fourBall"), added after the draft walk above is done.
+ */
+describe("launched, no correction open: a Best Ball count asks first, like its allowance", () => {
+  const LIVE = (what: string) => `Locked because the tournament is live. Make a committee correction to ${what}.`;
+  const LIVE_LABEL = "Sunday best ball";
+
+  async function asStaff(role: "admin" | "assistant", name: string) {
+    const email = `${TAG.toLowerCase()}-${role}-${Date.now()}@example.invalid`;
+    const user = await prisma.user.create({ data: { email, name: `${TAG} ${name}`, password: "x", emailVerifiedAt: new Date() } });
+    await prisma.account.create({ data: { eventId, email, name: `${TAG} ${name}`, role } });
+    jar.clear();
+    await createSession(user.id);
+    await setActiveEvent(eventId);
+  }
+
+  beforeAll(async () => {
+    const make = async (key: string, position: number, description: string, format: string) => {
+      const s = await prisma.stage.create({
+        data: { eventId, position, description, type: "Stroke Play Round", format, scoringBasis: "net", holes: 18, countBest: 1, handicapAllowance: 0 },
+      });
+      stage[key] = s.id;
+    };
+    await make("live", 3, LIVE_LABEL, "Best Ball");
+    await make("unplayed", 4, "Monday best ball", "Best Ball");
+    await make("fourBall", 5, "Tuesday four-ball", "Four-Ball");
+    const members: string[] = [];
+    for (const [who, index] of [["f1", 9.6], ["f2", 15.3], ["f3", 20.8], ["f4", 26.4]] as const) {
+      const p = await prisma.player.create({
+        data: { eventId, name: `${TAG} ${who}`, email: `${TAG}.${who}@example.invalid`.toLowerCase(), seed: 100 + members.length, status: "confirmed", handicap: index },
+      });
+      player[who] = p.id;
+      members.push(who);
+    }
+    const t = await prisma.team.create({ data: { eventId, stageId: stage.live, name: `${TAG} F`, seed: 1 } });
+    await prisma.teamMember.createMany({ data: members.map((m, i) => ({ teamId: t.id, playerId: player[m], position: i })) });
+    team.F = t.id;
+    await prisma.teamScorecard.createMany({
+      data: members.map((m) => ({ eventId, stageId: stage.live, teamId: t.id, playerId: player[m], strokes: JSON.stringify(new Array(18).fill(5)) })),
+    });
+    await freezeRoundHandicaps(eventId, stage.live);
+    // Launched, as `launchTournament` leaves it; no committee correction open on any scope.
+    await prisma.event.update({ where: { id: eventId }, data: { status: "live", correctionScope: null, correctionReason: null, correctionBy: null, correctionUntil: null } });
+    await asStaff("admin", "Live Org");
+  });
+
+  const count = async (key: string) => (await prisma.stage.findUniqueOrThrow({ where: { id: stage[key] }, select: { countBest: true } })).countBest;
+
+  /**
+   * The rest of the event's field in "live", as `OFF_SIDE` is in "main": the freeze writes a row for every player of the
+   * event, and the seventeen players drawn only in the earlier rounds (e4 included: he left side E, not the event) are
+   * on no side here, frozen at the round's recommendation (85 at stroke play) and re-priced to the same at any count.
+   */
+  const LIVE_OFF_SIDE = {
+    a1: 85, a2: 85, a3: 85, a4: 85, b1: 85, b2: 85, b3: 85, c1: 85, c2: 85,
+    d1: 85, d2: 85, d3: 85, d4: 85, e1: 85, e2: 85, e3: 85, e4: 85,
+  };
+
+  it("CONTROL: launched, no correction open; the four is frozen at 75% and plays 7 11 16 20", async () => {
+    const ev = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true, correctionScope: true } });
+    expect(ev).toEqual({ status: "live", correctionScope: null });
+    expect(await figures("live")).toEqual({ f1: 75, f2: 75, f3: 75, f4: 75, ...LIVE_OFF_SIDE });
+    expect(await playing("live", "F")).toEqual([7, 11, 16, 20]);
+  });
+
+  it("CONTROL: a launched Four-Ball still refuses its count with the live sentence, even when told, and writes nothing", async () => {
+    expect(await setStageCountBest(stage.fourBall, 2, true)).toEqual({
+      ok: false,
+      error: LIVE("change how many scores count"),
+      lock: expect.objectContaining({ scope: "rounds", by: "launch", correctable: true }),
+    });
+    expect(await count("fourBall")).toBe(1);
+  });
+
+  it("as the Organizer: the count is asked first (no launch sentence); confirmed, every ball plays 85% and Recent changes holds the line", async () => {
+    const asked = await setStageCountBest(stage.live, 2);
+    expect(asked).toMatchObject({ ok: false, needsConfirm: true, cards: 4, headline: "Count best 2 instead of best 1?", confirmLabel: "Change and re-score" });
+    expect(asked.error, "the launch lock answered").toBeUndefined();
+    expect(await count("live"), "asked and wrote anyway").toBe(1);
+    expect(await setStageCountBest(stage.live, 2, true)).toEqual({ ok: true, done: `${LIVE_LABEL} now counts best 2. 4 cards re-scored at 85%.` });
+    expect(await count("live")).toBe(2);
+    expect(await figures("live")).toEqual({ f1: 85, f2: 85, f3: 85, f4: 85, ...LIVE_OFF_SIDE });
+    expect(await playing("live", "F")).toEqual([8, 13, 18, 22]);
+    const line = await prisma.auditLog.findFirst({ where: { eventId, action: "round.recomputed" }, orderBy: { createdAt: "desc" } });
+    expect(line?.actor).toBe(`${TAG} Live Org`);
+    expect(line?.detail).toContain(`${LIVE_LABEL}: count best 1 → best 2; handicaps 75% → 85% for sides of 4 after play.`);
+  });
+
+  it("as an assistant: the same confirm and the same result, with no 'Ask the Organizer'", async () => {
+    await asStaff("assistant", "Live Assistant");
+    const asked = await setStageCountBest(stage.live, 1);
+    expect(asked).toMatchObject({ ok: false, needsConfirm: true, cards: 4, headline: "Count best 1 instead of best 2?" });
+    expect(JSON.stringify(asked)).not.toContain("Ask the Organizer");
+    expect((await setStageCountBest(stage.live, 1, true)).ok).toBe(true);
+    expect(await count("live")).toBe(1);
+    expect(await figures("live")).toEqual({ f1: 75, f2: 75, f3: 75, f4: 75, ...LIVE_OFF_SIDE });
+    expect(await playing("live", "F")).toEqual([7, 11, 16, 20]);
+    const line = await prisma.auditLog.findFirst({ where: { eventId, action: "round.recomputed" }, orderBy: { createdAt: "desc" } });
+    expect(line?.actor).toBe(`${TAG} Live Assistant`);
+  });
+
+  it("a launched Best Ball round with no cards changes its count on one press, like its allowance", async () => {
+    expect(await setStageCountBest(stage.unplayed, 2)).toEqual({ ok: true });
+    expect(await count("unplayed")).toBe(2);
+  });
+
+  it("completed: refused with the completed sentence, Reopen to the Organizer and 'Ask the Organizer' to an assistant; nothing written", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+    try {
+      const completed = "Locked because the tournament is completed.";
+      expect(await setStageCountBest(stage.live, 2, true)).toMatchObject({
+        ok: false,
+        error: `${completed} Ask the Organizer to reopen it on the dashboard to change how many scores count.`,
+        lock: { scope: "rounds", by: "completed" },
+      });
+      await asStaff("admin", "Live Org Again");
+      expect(await setStageCountBest(stage.live, 2, true)).toMatchObject({
+        ok: false,
+        error: `${completed} Reopen it on the dashboard to change how many scores count.`,
+      });
+      expect(await count("live")).toBe(1);
+      expect(await figures("live")).toEqual({ f1: 75, f2: 75, f3: 75, f4: 75, ...LIVE_OFF_SIDE });
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
+    }
+  });
+});

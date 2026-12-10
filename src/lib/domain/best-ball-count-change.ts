@@ -1,3 +1,4 @@
+import { findFormat } from "../formats";
 import { isHeadToHead } from "../stage-types";
 import { BEST_BALL_BEFORE_PER_SIDE, bestBallFigureWhose, joinerFrozenAllowance, recommendedAllowance } from "../round-allowance";
 
@@ -168,4 +169,17 @@ export function countChangeAuditLine(label: string, fromCount: number, toCount: 
 /** A finished round's count, refused (the ruling's words), said where the press was. */
 export function countFinishedRefusal(label: string): string {
   return `${label} is finished, so its count cannot change. Untick “This round is finished” on ${label} first.`;
+}
+
+/**
+ * WHICH DOOR A ROUND'S COUNT ASKS (Golf Product Lead ruling, 10 Dec 2026, "a Best Ball count under the 'rounds'
+ * lock"). On a Best Ball round the count IS its allowance, and the allowance left the launch lock in J12 PR 7b
+ * because launch invalidates no allowance; so a Best Ball count asks only what the allowance asks: completion
+ * (`refuseIfCompleted(eventId, "rounds", …)`) and the rounds rule (`beforeTermChange`, kind `allowance`). Every other
+ * format's count stays under the 'rounds' lock, refused from launch with the committee correction as its way out.
+ * The action (`setStageCountBest`) and the Rounds screen (`RoundTeamScoring`) both ask this, so the control is never
+ * drawn open over an action that refuses, nor shut over one that writes. `format` is the stored format or its name.
+ */
+export function countIsTheAllowance(format: string): boolean {
+  return findFormat(format).name === "Best Ball";
 }

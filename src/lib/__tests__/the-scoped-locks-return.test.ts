@@ -351,3 +351,40 @@ describe("the screens draw the lock their actions ask", () => {
     expect(banner).not.toMatch(/Unlock setup/);
   });
 });
+
+/**
+ * A BEST BALL ROUND'S COUNT FOLLOWS ITS ALLOWANCE OUT OF THE LAUNCH LOCK (Golf Product Lead ruling, 10 Dec 2026).
+ * On a Best Ball round the count IS the allowance, and the allowance left the 'rounds' lock in J12 PR 7b; so there
+ * the count asks the 'rounds' scope COMPLETION-ONLY (`refuseIfCompleted`) and then the rounds rule, and every other
+ * format keeps the launch lock pinned in `SITES` above. One switch (`countIsTheAllowance`) decides for the action and
+ * the Rounds screen, so the control is never drawn open over a press that is refused, nor shut over one that writes.
+ * The rows are `best-ball-count-change-reprices.audit.test.ts`; the browser is `round-changes-after-scores.spec.ts`.
+ */
+describe("a Best Ball round's count asks what its allowance asks", () => {
+  it("setStageCountBest: Best Ball asks the rounds scope completion-only and returns it; every other format the launch lock; both before any write", () => {
+    const b = body(TEAMS, "setStageCountBest");
+    expect(b).toMatch(
+      /if \(stage && countIsTheAllowance\(stage\.format\)\) \{\s*const completed = await refuseIfCompleted\(eventId, "rounds", "change how many scores count"\);\s*if \(completed\) return completed;\s*\} else \{\s*const locked = await refuseIfLocked\(eventId, "rounds", "change how many scores count"\);\s*if \(locked\) return locked;\s*\}/,
+    );
+    const write = b.search(FIRST_WRITE);
+    expect(write, "the action's write was not found").toBeGreaterThan(-1);
+    expect(b.indexOf("refuseIfCompleted("), "asked after a write").toBeLessThan(write);
+    // And then the rounds rule, as the allowance asks it: the one gate, kind allowance, before the count is written.
+    expect(b).toMatch(/if \(countIsTheAllowance\(stage\.format\)\) \{\s*const gate = await beforeTermChange\(eventId, stageId, \{ kind: "allowance" \}, \{ changed, force \}\);\s*if \("refused" in gate\) return gate\.refused;/);
+  });
+
+  it("the switch is the format's own name, Best Ball and nothing else", async () => {
+    const { countIsTheAllowance } = await import("@/lib/domain/best-ball-count-change");
+    expect(countIsTheAllowance("Best Ball")).toBe(true);
+    for (const other of ["Four-Ball", "Stroke Play", "Scramble", "Greensomes", "Stableford", "Match Play"]) expect(countIsTheAllowance(other), other).toBe(false);
+  });
+
+  it("the Rounds screen draws a Best Ball count by the allowance's door, every other format's by the lock", () => {
+    const screen = readSource("src", "components", "RoundTeamScoring.tsx");
+    expect(screen).toMatch(/const counting = countIsTheAllowance\(info\.name\) \? pricing : pending;/);
+    // Every control that writes the count is drawn from it: the Save, Back to best 1, and the confirm.
+    const counts = screen.match(/disabled=\{counting\}/g)?.length ?? 0;
+    expect(counts, "the count's Save and Back to best 1").toBe(2);
+    expect(screen).toMatch(/pending=\{kind === "countBest" \? counting : pricing\}/);
+  });
+});
