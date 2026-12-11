@@ -443,7 +443,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       {
         kind: "steps",
         items: [
-          "**Who plays together**: Random, Balanced handicap, Balanced skill, Seeded, or By position (once a round has been played). In a pairs event By position follows the pairs' own board, and partners always go out together.",
+          "**Who plays together**: Random, Balanced handicap, Balanced skill, Seeded, or By position (once a round has been played). In a pairs event By position follows the pairs' own board, and partners always go out together. Once a round has been played you can re-pair off the leaderboard (By position) and send the leaders out last.",
           "Choose the order off the tee and the group size (2, 3 or 4). A group takes four at most: a sheet with five in one group is not saved or published, and the screen says which (“Group 3 has 5 players. A group takes four at most. Move one to another group.”).",
           "**Start**: One tee, **Split** (1st and 10th) or **Shotgun** (a group on every hole; a second group on a hole is 1A, 1B, and a third 1C). When any hole would get a third group (more than 36 groups on 18 holes, 18 on 9) the screen says how many holes do; it warns, it does not refuse. Set **First tee** and **Interval**.",
           "Players' pairing requests are kept together where possible (not in a draw by position); any that couldn't fit are listed.",
