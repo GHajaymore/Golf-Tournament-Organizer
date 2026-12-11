@@ -15,7 +15,8 @@ import { netDoubleBogey } from "../handicap-record";
  */
 describe("a Stableford pick-up", () => {
   for (const par of [3, 4, 5]) {
-    for (const received of [0, 1, 2]) {
+    // -1: a plus handicap on a hole it gives a stroke back on (S9, Rule 3.1b).
+    for (const received of [-1, 0, 1, 2]) {
       it(`scores zero on a par ${par} with ${received} received`, () => {
         const recorded = stablefordPickUp(par, received);
         expect(stablefordPointsForHole(recorded, par, received)).toBe(0);

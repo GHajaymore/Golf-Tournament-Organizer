@@ -90,7 +90,7 @@ import { holdsItsName, UNNAMED_TOURNAMENT } from "@/lib/domain/tournament-name";
 import { generateShareToken } from "@/lib/codes";
 import { templateFor, type TemplateRound } from "@/lib/tournament-templates";
 import { defaultFormatFor } from "@/lib/side-style";
-import { formatFitsRound, naturalFormatFor, newRoundBasis } from "@/lib/domain/round-choices";
+import { carriedForm, formatFitsRound, naturalFormatFor, newRoundBasis } from "@/lib/domain/round-choices";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
 import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
@@ -2860,7 +2860,9 @@ export async function setStageFormat(stageId: string, format: string, force = fa
   if (!judged.verdict.ok) return { ok: false as const, error: judged.verdict.says };
   const value = format;
   // A round becoming Stableford becomes net with it — `basisFor`. Its current
-  // basis is kept for every other format.
+  // basis is kept for every other format. And ONLY A CHANGE of format moves it:
+  // the rounds rule lets the same format be saved again with cards in, and that
+  // must not turn a legacy round on points into a net medal (PE review of #1756, M2).
   const before = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
     select: { scoringBasis: true, format: true, type: true, handicapAllowance: true, allowanceWeights: true },
@@ -2870,7 +2872,7 @@ export async function setStageFormat(stageId: string, format: string, force = fa
     where: { id: stageId, eventId },
     data: {
       format: value,
-      scoringBasis: basisFor(value, before?.scoringBasis),
+      ...(before?.format === value ? {} : { scoringBasis: basisFor(value, before?.scoringBasis) }),
       // A committee's figure is kept only where it still means the same thing
       // (`overridesAfterFormatChange`): a medal's 95 is not 95% of a foursomes
       // pair's combined handicaps.
@@ -3291,7 +3293,15 @@ export async function addStage(
    * NET, because only the first round should start from the club default. A
    * championship is gross every day; a medal series is net every week.
    */
-  const scoringBasis = previous ? basisFor(common.format, previous.scoringBasis) : newRoundBasis(common.format);
+  // Repeating the last round's format, it is carried as `carriedForm` carries it: a legacy Stroke
+  // Play round stored on points stays the points round the boards scored it as (QA MUST-FIX, #1665).
+  const repeated = previous && common.format === previous.format ? carriedForm(stageType, previous.format, previous.scoringBasis) : null;
+  if (repeated) common.format = repeated.format;
+  const scoringBasis = repeated
+    ? repeated.scoringBasis
+    : previous
+      ? basisFor(common.format, previous.scoringBasis)
+      : newRoundBasis(common.format);
   const holes = Number(opts.holes);
   if (holes === 9 || holes === 18) (common as { holes?: number }).holes = holes;
 
@@ -5385,8 +5395,11 @@ export async function cloneEvent(
         ...round,
         eventId: created.id,
         // A copy of a Stableford round stored "gross" before the ruling comes
-        // out net — `basisFor`. Every other round keeps its basis.
-        scoringBasis: basisFor(s.format, s.scoringBasis),
+        // out net, and a legacy Stroke Play round stored on points comes out
+        // the Stableford round the boards scored it as, and a side's round on
+        // points stays on points — `carriedForm`. Every other round keeps its
+        // format and basis.
+        ...carriedForm(s.type, s.format, s.scoringBasis),
         // Always in the past on a copy.
         deadline: "",
         // The round's day from the copy's first day — see `copiedCalendar`.

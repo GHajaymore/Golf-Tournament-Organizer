@@ -3,8 +3,11 @@ import { playedOnByAny } from "./courses";
 import { prisma } from "../db";
 import { COURSE_REF, courseForRound, applyNine, cleanNine } from "./course-resolution";
 import { teeRatingFor, teeForPlay, TEE_CARD } from "./handicaps";
-import { courseHandicap, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn } from "../domain/handicap";
+import { courseHandicap, courseHandicapExact, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn, NO_PAR_STROKES } from "../domain/handicap";
 import { resolveRoundHandicap } from "../domain/round-handicap";
+import { feedsClubHandicap } from "../domain/handicap-feed";
+import { offersPickUp, pickedUpHoles } from "../domain/card-points";
+import { playingHandicapInRound } from "../round-allowance";
 import {
   handicapRecordFrom,
   maySuggestFor,
@@ -54,7 +57,7 @@ export async function memberHandicapRecord(
 ): Promise<MemberRecord | null> {
   const member = await prisma.member.findFirst({
     where: { id: memberId, organizationId },
-    select: { id: true, handicap: true, handicapSource: true },
+    select: { id: true, handicap: true, handicapSource: true, organization: { select: { country: true } } },
   });
   if (!member) return null;
 
@@ -94,7 +97,7 @@ export async function memberHandicapRecord(
      * nine or an eighteen, and passing a nine-hole index raw into an 18-hole
      * round doubles nothing and halves nothing — it just uses the wrong number.
      */
-    select: { id: true, eventId: true, handicap: true, teeId: true, groupId: true, handicapType: true, gender: true },
+    select: { id: true, eventId: true, handicap: true, teeId: true, groupId: true, handicapType: true, gender: true, status: true },
   });
   if (entries.length === 0) {
     return {
@@ -128,7 +131,7 @@ export async function memberHandicapRecord(
   const [stages, events, venues, tees, frozen] = await Promise.all([
     prisma.stage.findMany({
       where: { id: { in: stageIds } },
-      select: { id: true, eventId: true, holes: true, playedOn: true, courseId: true, teeId: true, nine: true },
+      select: { id: true, eventId: true, holes: true, playedOn: true, courseId: true, teeId: true, nine: true, format: true, scoringBasis: true, type: true, handicapAllowance: true },
     }),
     prisma.event.findMany({ where: { id: { in: eventIds } }, include: COURSE_REF }),
     prisma.course.findMany({ where: playedOnByAny(eventIds) }),
@@ -138,7 +141,7 @@ export async function memberHandicapRecord(
     // handicap in force ON THE DAY, not from whatever the roster says now.
     prisma.roundHandicap.findMany({
       where: { stageId: { in: stageIds }, playerId: { in: playerIds } },
-      select: { stageId: true, playerId: true, frozen: true, override: true },
+      select: { stageId: true, playerId: true, frozen: true, frozenExact: true, override: true },
     }),
   ]);
 
@@ -235,15 +238,20 @@ export async function memberHandicapRecord(
     // that may be a nine, and a nine handed to an eighteen-hole round is simply
     // the wrong number — it is not scaled by either path below.
     const index = indexForHoles(entry.handicap, entry.handicapType, holes);
+    const memberCourse = rating ? courseHandicap(index, rating) : index;
     const played = resolveRoundHandicap({
       frozen: row?.frozen,
       override: row?.override,
-      member: rating ? courseHandicap(index, rating) : index,
+      member: memberCourse,
     });
 
     let strokes: (number | null)[] = [];
     try {
-      strokes = JSON.parse(card.strokes) as (number | null)[];
+      const parsed: unknown = JSON.parse(card.strokes);
+      // Valid JSON that is not a list (an object, a number) is as corrupt as invalid JSON, and
+      // `pickedUpHoles` would throw on it: skipped the same way.
+      if (!Array.isArray(parsed)) continue;
+      strokes = parsed.map((v) => (typeof v === "number" ? v : null));
     } catch {
       // A corrupt card is not a round of zeros. Skipped entirely.
       continue;
@@ -257,6 +265,33 @@ export async function memberHandicapRecord(
       holes,
       courseHandicap: played.handicap,
       tee: rating,
+      // Row 16: the one rule for which approved cards feed a handicap, asked
+      // of THIS round's format and basis (a legacy "stableford" basis is a points
+      // round, as the boards read it) and THIS entry's standing.
+      feed: feedsClubHandicap({ format: stage.format, scoringBasis: stage.scoringBasis, entryStatus: entry.status, country: member.organization.country }),
+      /**
+       * THE HOLES THIS CARD RECORDS AS PICKED UP, read back the way the card reads them: a hole at
+       * the pick-up figure off the PLAYING handicap the card wrote it with (`playingHandicapInRound`,
+       * the board's own pricing: this round's allowance, taken of the exact course handicap; no
+       * strokes for the pars, which a points round never gives; no side figure, which is Best Ball's alone
+       * and a Best Ball card never feeds). The record then counts each as a
+       * hole picked up, net double bogey off the COURSE handicap above, never at the face value the
+       * allowance lowered, and never as a missing hole ("A RECORDED PICK-UP" in
+       * `domain/handicap-record.ts`, with its accepted limit). Only on a round whose card offers one.
+       */
+      pickedUp: offersPickUp(stage.scoringBasis, stage.format)
+        ? pickedUpHoles(
+            strokes,
+            card18.pars,
+            card18.strokeIndex,
+            playingHandicapInRound(stage, row ? { ...row, sideAllowance: null } : null, {
+              whole: memberCourse,
+              exact: rating ? courseHandicapExact(index, rating) : index,
+              parStrokes: NO_PAR_STROKES,
+            }),
+            holes,
+          )
+        : [],
     });
   }
 

@@ -14,7 +14,7 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { setStageHoles, setStageScoringBasis } from "@/app/actions/tournament";
+import { setStageFormat, setStageHoles, setStageScoringBasis } from "@/app/actions/tournament";
 import { setStageAllowance, setStageAllowanceWeights, setStageCountBest } from "@/app/actions/teams";
 import { enteredCardCount } from "../services/round-cards";
 
@@ -257,7 +257,16 @@ describe("and the actions actually ask it", () => {
     expect(await basisOf(fresh.stage.id)).toBe("net");
 
     const { stage } = await playedRound();
+    // Asked for the legacy "stableford" on a Stroke Play round, it stores net: a points unit is never
+    // written into the allocation field again (`basisFor`, QA's gate SHOULD 1, 9 Dec 2026).
     expect(await setStageScoringBasis(stage.id, "stableford", true)).toEqual({ ok: true });
+    expect(await basisOf(stage.id)).toBe("net");
+  });
+
+  it("the same format saved again leaves a legacy points round with cards on points (PE review of #1756, M2)", async () => {
+    const { stage } = await playedRound();
+    await prisma.stage.update({ where: { id: stage.id }, data: { format: "Stroke Play", scoringBasis: "stableford" } });
+    expect(await setStageFormat(stage.id, "Stroke Play")).toEqual({ ok: true });
     expect(await basisOf(stage.id)).toBe("stableford");
   });
 

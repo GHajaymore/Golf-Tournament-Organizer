@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { prisma } from "@/lib/db";
-import { basisFor } from "@/lib/domain/week-basis";
+import { carriedForm } from "@/lib/domain/round-choices";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { getSession } from "@/lib/auth";
 import { assertEventWritable } from "@/lib/services/club-archive";
@@ -192,10 +192,11 @@ export async function applySetupProposal(rounds: unknown): Promise<SetupSuggestR
       eventId,
       position: from + i,
       type: r.type,
-      format: r.format,
       holes: r.holes,
-      // A Stableford round is net — `basisFor` (2026-09-28).
-      scoringBasis: basisFor(r.format, r.scoringBasis),
+      // A Stableford round is net, and a proposal's Stroke Play on a "stableford" basis (the old
+      // spelling the parser still accepts, shown to the organizer as a points round) is saved as the
+      // Stableford round they accepted, never a net medal: `carriedForm` (QA MUST-FIX, #1665).
+      ...carriedForm(r.type, r.format, r.scoringBasis),
       description: r.description,
       ...scoringForNewRound({ scoreKeeping: eventScoringRow?.scoreKeeping ?? null, shape: eventScoringRow?.shape }),
     })),
