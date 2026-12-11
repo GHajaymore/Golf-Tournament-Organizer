@@ -18,3 +18,14 @@ export function wholePlaceCut(places: ReadonlyArray<string | number>, max: numbe
   while (keep > 0 && places[keep - 1] === places[n]) keep--;
   return keep >= Math.max(1, floor) ? keep : n;
 }
+
+/**
+ * Who carries the leader's emphasis: ONE rule for the share card, the points
+ * bars and the ladder. True for every row on the FIRST row's place, so two
+ * level at the top both carry it and neither is crowned by list order. A board
+ * that parted them (countback) gave them different places, so only one does.
+ * The renderers read the flag this sets and never compare against the first row.
+ */
+export function sharesFirstPlace(places: ReadonlyArray<string | number>): boolean[] {
+  return places.map((p) => places.length > 0 && p === places[0]);
+}

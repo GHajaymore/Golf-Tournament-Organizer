@@ -25,12 +25,14 @@
 import { todaysThru } from "./scoreboard";
 import { rankedScore, unitIsNet, type RankedRow } from "./ranked-score";
 import { placesByValue } from "./flight-places";
-import { wholePlaceCut } from "./whole-place-cut";
+import { wholePlaceCut, sharesFirstPlace } from "./whole-place-cut";
 import { type WeekBasis } from "./week-basis";
 
 /** A standings row, narrowed to what a share card can use. */
 export interface CardRow {
   rank: number;
+  /** On the first row's place: the card gives these the leader's emphasis (`sharesFirstPlace`). */
+  lead: boolean;
   /** "1", "T3" — as the board prints the place. */
   place: string;
   name: string;
@@ -380,7 +382,7 @@ export function fitSubtitle(raw: string, max = 58): string {
  * the card, the card has already said it. One string, so it is one text node (Satori) and costs no height.
  */
 export function cardFooterWords(card: { rows: ReadonlyArray<{ rank: number }>; levelAtFirst: number; more: number }): string {
-  const drawnLeaders = card.rows.length > 0 ? card.rows.filter((r) => r.rank === card.rows[0].rank).length : 0;
+  const drawnLeaders = sharesFirstPlace(card.rows.map((r) => r.rank)).filter(Boolean).length;
   const parts: string[] = [];
   if (card.levelAtFirst > drawnLeaders) parts.push(`${card.levelAtFirst} level on T1`);
   if (card.more > 0) parts.push(`+${card.more} more ${card.more === 1 ? "player" : "players"}`);
@@ -422,10 +424,12 @@ export function resultsCard(
   // A name on two lines costs a row: the footer (the mark and "+N more") is never what gives way.
   const rowRoom = titleWraps(event, live) ? CARD_ROWS - 1 : CARD_ROWS;
   // The card ends on a WHOLE place: never one of three players level on 5th.
-  const rows: CardRow[] = ranked
-    .slice(0, wholePlaceCut(ranked.map((r) => r.rank), rowRoom))
-    .map((r) => ({
+  const drawn = ranked.slice(0, wholePlaceCut(ranked.map((r) => r.rank), rowRoom));
+  const leads = sharesFirstPlace(drawn.map((r) => r.rank));
+  const rows: CardRow[] = drawn
+    .map((r, i) => ({
       rank: r.rank,
+      lead: leads[i],
       place: shared(r.rank) ? `T${r.rank}` : String(r.rank),
       name: fitName(r.name),
       score: scoreOf(r, board),

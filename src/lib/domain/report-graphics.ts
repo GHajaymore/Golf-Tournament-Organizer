@@ -29,7 +29,7 @@ import { placeIn, type MovementRound } from "./report-movement";
 import type { HighlightRound } from "./report-highlights";
 import { placeOrdinal } from "../format";
 import { listWords } from "./final-report";
-import { wholePlaceCut } from "./whole-place-cut";
+import { wholePlaceCut, sharesFirstPlace } from "./whole-place-cut";
 
 /* ------------------------------------------------------------------------ */
 /*  The ladder: the place after each round                                   */
@@ -82,9 +82,10 @@ export function ladderGraphic(input: {
   const led = lead.places.every((p) => placeNumber(p) === 1);
   const firstTop = lead.places.findIndex((p) => placeNumber(p) === 1);
   const from = lead.places[0];
-  const tiedTop = rows.filter((_, i) => ladderLeaders(rows)[i]);
-  const caption = tiedTop.length > 1
-    ? `${tiedTop.length > 4 ? `${tiedTop.length} players` : listWords(tiedTop.map((r) => r.name))} ${input.completed ? "finished" : "are"} level on top.`
+  // Counted over the whole placed board, never the drawn lines: nine level is nine.
+  const levelOnTop = placed.filter((r) => r.place === placed[0].place);
+  const caption = levelOnTop.length > 1
+    ? `${levelOnTop.length > 4 ? `${levelOnTop.length} players` : listWords(levelOnTop.map((r) => r.name))} ${input.completed ? "finished" : "are"} level on top.`
     : !input.completed
     ? led
       ? `${lead.name} has led after every round.`
@@ -117,8 +118,7 @@ function placeWords(place: string): string {
  * crowned by list order.
  */
 export function ladderLeaders(rows: ReadonlyArray<LadderRow>): boolean[] {
-  const last = (r: LadderRow) => r.places[r.places.length - 1];
-  return rows.map((r) => rows.length > 0 && last(r) === last(rows[0]));
+  return sharesFirstPlace(rows.map((r) => r.places[r.places.length - 1]));
 }
 
 /**
@@ -243,7 +243,7 @@ export interface PointsBar {
 export interface PointsGraphic {
   kind: "points";
   caption: string;
-  rows: PointsBar[];
+  rows: Array<PointsBar & { lead: boolean }>;
   /** The longest bar's figure: every bar is drawn against it. */
   most: number;
 }
@@ -271,7 +271,8 @@ export function pointsGraphic(rows: ReadonlyArray<PointsBar>, completed: boolean
       : by > 0
         ? `${who} ${completed ? "won" : "leads"} on ${top[0].points} points, ${by} clear.`
         : `${who} ${completed ? "won" : "leads"} on ${top[0].points} points, on countback.`;
-  return { kind: "points", caption, rows: top, most };
+  const leads = sharesFirstPlace(top.map((r) => r.place));
+  return { kind: "points", caption, rows: top.map((r, i) => ({ ...r, lead: leads[i] })), most };
 }
 
 /* ------------------------------------------------------------------------ */

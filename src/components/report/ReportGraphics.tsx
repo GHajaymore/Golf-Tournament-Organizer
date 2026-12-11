@@ -211,7 +211,7 @@ function Points({ g }: { g: PointsGraphic }) {
     <>
       <ol className="fr-bars" aria-hidden="true">
         {g.rows.map((r, i) => (
-          <li key={`${r.name}-${i}`} className={r.place === g.rows[0].place ? "fr-bar-lead" : undefined}>
+          <li key={`${r.name}-${i}`} className={r.lead ? "fr-bar-lead" : undefined}>
             <span className="fr-bar-pl">{r.place}</span>
             <span className="fr-bar-nm">{r.name}</span>
             <span className="fr-bar-track">

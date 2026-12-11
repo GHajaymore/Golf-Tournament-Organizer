@@ -107,6 +107,12 @@ describe("the ladder ends on a whole place", () => {
     expect(run(["1", "2", "3"])!.caption).not.toMatch(/level/);
   });
 
+  it("(h) nine level on top: eight lines drawn, the caption counts nine", () => {
+    const g = run(["T1", "T1", "T1", "T1", "T1", "T1", "T1", "T1", "T1", "10"])!;
+    expect(g.rows).toHaveLength(8);
+    expect(g.caption).toBe("9 players finished level on top.");
+  });
+
   it("(g) a clear leader holds the only thick line", () => {
     expect(ladderLeaders(run(["1", "2", "T3", "T3"])!.rows)).toEqual([true, false, false, false]);
   });

@@ -185,7 +185,8 @@ export function leadersWithYou<T extends { id: string; ranked?: boolean; rank?: 
   // drawn between different places. Rows without a rank, unranked or not yet
   // started hold no place and are never joined to one.
   const last = top[top.length - 1]?.row;
-  const holds = (r: T) => r.ranked !== false && r.started !== false && (r.rank ?? 0) > 0;
+  const holds = (r: T) =>
+    r.rank !== undefined && r.rank > 0 && holdsPosition({ ranked: r.ranked ?? true, started: r.started ?? true });
   const level = !!last && holds(you) && holds(last) && you.rank === last.rank;
   return [...top, { row: you, gap: !level }];
 }

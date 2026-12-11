@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { resultsCard, cardFooterWords, sideRowsForCard, fitTitle, titleWraps, type BoardForCard } from "@/lib/domain/results-card";
 import { readSource } from "@/lib/__tests__/source";
-import { wholePlaceCut } from "@/lib/domain/whole-place-cut";
+import { wholePlaceCut, sharesFirstPlace } from "@/lib/domain/whole-place-cut";
+import { pointsGraphic } from "@/lib/domain/report-graphics";
 
 /**
  * The club's share card ends on a WHOLE place. A member left off a published
@@ -135,16 +136,45 @@ describe("level at first: no tied leader is singled out or dropped", () => {
     expect(cardOf([1, 2, 2]).levelAtFirst).toBe(0);
   });
 
+  it("sharesFirstPlace: every row on the first row's place, by place only", () => {
+    expect(sharesFirstPlace(["T1", "T1", "3"])).toEqual([true, true, false]);
+    expect(sharesFirstPlace([1, 2])).toEqual([true, false]);
+    expect(sharesFirstPlace([])).toEqual([]);
+  });
+
+  it("the card's rows carry the flag: two level at first both lead; parted by countback, one", () => {
+    expect(cardOf([1, 1, 3]).rows.map((r) => r.lead)).toEqual([true, true, false]);
+    expect(cardOf([1, 2, 3]).rows.map((r) => r.lead)).toEqual([true, false, false]);
+  });
+
+  it("the points bars carry the flag the same way", () => {
+    const b = (places: string[]) => places.map((place, i) => ({ place, name: `zz P${i}`, points: 30 - i }));
+    expect(pointsGraphic(b(["T1", "T1", "3"]), true)!.rows.map((r) => r.lead)).toEqual([true, true, false]);
+    expect(pointsGraphic(b(["1", "2", "3"]), true)!.rows.map((r) => r.lead)).toEqual([true, false, false]);
+  });
+
+  it("a drawn list is cut by the one rule: no plain slice of placed rows (planted control)", () => {
+    const plain = /\.slice\(0, (CARD_ROWS|rowRoom|8|10)\)/;
+    expect(plain.test("ranked.slice(0, CARD_ROWS)")).toBe(true); // the control: the check can refuse
+    for (const f of ["src/lib/domain/results-card.ts", "src/lib/domain/report-graphics.ts"]) {
+      const src = readSource(f);
+      expect(src, f).toContain("wholePlaceCut(");
+      expect(plain.test(src), f).toBe(false);
+    }
+  });
+
   it("emphasis is by place, never by list position, on the card and both report pictures", () => {
     const card = readSource("src/app/live/[token]/opengraph-image.tsx");
     expect(card).not.toMatch(/\bi === 0\b/);
-    expect(card).toContain("card.rows[0].rank");
+    expect(card).toContain("r.lead");
+    expect(card).not.toContain("rows[0]");
     // The count is said in the footer, through the one function that decides when (`cardFooterWords`).
     expect(card).toContain("cardFooterWords(card)");
     expect(card).not.toContain("level on T1");
     const rg = readSource("src/components/report/ReportGraphics.tsx");
     expect(rg).not.toMatch(/className=\{i === 0 \?/);
-    expect(rg).toContain("g.rows[0].place");
+    expect(rg).toContain("r.lead");
+    expect(rg).not.toContain("rows[0]");
   });
 });
 
