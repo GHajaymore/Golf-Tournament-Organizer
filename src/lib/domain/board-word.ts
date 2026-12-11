@@ -85,5 +85,8 @@ export function boardPhaseOf(phase: EventPhase | null, rounds: readonly { hasRes
  * ("Between rounds", "Live", "All in"). The board chip keeps "Final" beside the round's name. A round with no event answer (casual) keeps the chip's.
  */
 export function seasonWordOf(input: { official: boolean; allIn: boolean; phase: EventPhase | null }): string {
-  return boardWordOf({ ...input, official: input.phase === null ? input.official : false }).word;
+  if (input.phase === null) return boardWordOf(input).word;
+  // A closed round on the board while the event is live is an EARLIER round: its cards being in says nothing of today's.
+  const allIn = input.allIn && !(input.official && input.phase === "live");
+  return boardWordOf({ official: false, allIn, phase: input.phase }).word;
 }

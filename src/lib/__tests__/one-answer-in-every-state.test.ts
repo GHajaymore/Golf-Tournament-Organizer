@@ -313,9 +313,12 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       const season = seasonWordOf({ official: true, allIn: true, phase });
       expect(season === BOARD_WORDS.final, "Final on the season list with golf to play").toBe(phase === "complete" || phase === "results-final");
       if (phase === "between-rounds") expect(season).toBe(BOARD_WORDS.between);
-      if (phase === "live") expect(season).toBe(BOARD_WORDS.allIn);
       if (phase === "play-over") expect(season).toBe(BOARD_WORDS.allIn);
-      if (phase === "live") expect(seasonWordOf({ official: true, allIn: false, phase })).toBe(BOARD_WORDS.live);
+      if (phase === "live") {
+        expect(season, "round 2's day, the board still on closed round 1").toBe(BOARD_WORDS.live);
+        expect(seasonWordOf({ official: false, allIn: true, phase }), "every card of the day in").toBe(BOARD_WORDS.allIn);
+        expect(seasonWordOf({ official: false, allIn: false, phase })).toBe(BOARD_WORDS.live);
+      }
     });
 
     cell(id(c, "A7 one Now"), () => {

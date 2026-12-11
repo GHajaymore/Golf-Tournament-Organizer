@@ -131,7 +131,7 @@ function hasHole(json: string): boolean {
   }
 }
 
-/** The board's chip, word for word (`boardWordOf`, the one function for this audience): "Live" only on a day of play. */
+/** The season list's word (`seasonWordOf`): the board's, but "Final" only when the event is over. "Live" only on a day of play. */
 function stateWord(board: LiveBoardView): string {
   return seasonWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
 }
