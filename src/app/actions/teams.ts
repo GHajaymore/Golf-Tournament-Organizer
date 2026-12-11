@@ -7,20 +7,31 @@ import { getSession } from "@/lib/auth";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
-import { roundTakesAllowance } from "@/lib/round-allowance";
-import { bestBallCountChange, joinerTakesSideFigure, setBestBallCount, sideLostAMember } from "@/lib/services/round-handicap";
+import { FOUR_BALL_MATCH_PLAY, FOUR_BALL_STROKE_PLAY, roundTakesAllowance } from "@/lib/round-allowance";
+import { bestBallCountChange, joinerTakesSideFigure, reworkSide, setBestBallCount, sideCardCount, sideLostAMember, sideReworksOn } from "@/lib/services/round-handicap";
+import {
+  REWORK_NOT_A_SIDE,
+  REWORK_NOT_BEST_BALL,
+  REWORK_NOTHING,
+  reworkAsk,
+  reworkAuditLine,
+  reworkDone,
+  reworkFinishedRefusal,
+  reworkFlatRefusal,
+  reworkPinnedRefusal,
+} from "@/lib/domain/best-ball-side-rework";
 import { keptFigureNotice } from "@/lib/services/side-kept-figure";
 import { countChangeAsk, countChangeAuditLine, countChangeDone, countFinishedRefusal, countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import { roundRobinSchedule } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-status";
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
-import { roundWordsFor } from "@/lib/services/action-shared";
+import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { enteredCardCount, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
+import { enteredCardCount, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { isLeaguePointsSystem, LEAGUE_SIDES_REFUSAL } from "@/lib/domain/league-meeting";
 import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
-import { generatesPairings } from "@/lib/stage-types";
+import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
 
 const NO_MATCHES_TO_DRAW = "Only a round robin draws matches between sides — this round has none to draw.";
@@ -764,6 +775,79 @@ export async function setStageCountBest(
   });
   await refresh();
   return { ok: true };
+}
+
+/**
+ * RE-WORK THIS SIDE'S ALLOWANCE (F-1515-2; PE design and Golf Pro check, 10 Dec 2026).
+ *
+ * A Best Ball side that has begun keeps the figure it began at (golfpro-f1515-1). Where that is not the figure for
+ * its shape as drawn now — a four whose lone member saved hole 1 before the desk typed his partners, playing 85
+ * where a four counting one is 75 — the committee may put it right with this press: every frozen member's row of
+ * this side, in this round, takes the shape's figure (`reworkSide`). Gross is untouched; net is worked at read.
+ *
+ * WHO: Organizer or assistant organizer of the open tournament (`requireStaff`; the Golf Product Lead, 10 Dec: an
+ * assistant may change the allowance). A player, a stranger and another club's staff are refused by the gate.
+ * WHICH DOOR: the allowance's, as the Best Ball count takes it (`setStageCountBest`): the `rounds` scope read
+ * completion-only, then the rounds rule (`beforeTermChange`, kind `allowance`), which refuses a round of matches
+ * with a result and a round a cut was made out of, and asks once with this side's cards. A finished round is
+ * refused (untick it first: Golf Pro, 4.4). A committee's flat figure and a round kept at the figure it began at
+ * have no side figure to re-work. Every refusal is returned in words before anything is written; completion and the
+ * finished round are asked again inside the write, under the event's lock (`reworkSide`).
+ * RECORDED every time something is written: after play by `afterTermChange`, and with no result in the round (frozen
+ * rows can outlive the cards) by the same line without "after play", because no card was worked again.
+ */
+export async function reworkSideAllowance(teamId: string, stageId: string, force = false): Promise<TeamResult> {
+  const eventId = await requireStaff();
+  // A public endpoint: two ids of a sane length, and a confirm only when it is exactly `true`.
+  if (typeof teamId !== "string" || typeof stageId !== "string" || !teamId || !stageId || teamId.length > 64 || stageId.length > 64) {
+    return { ok: false, error: REWORK_NOT_A_SIDE };
+  }
+  const confirmed = force === true;
+  // The tenant, asked where the ids arrive: the round and the team are this tournament's, else no such side here.
+  const [ownRound, ownTeam] = await Promise.all([
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true } }),
+    prisma.team.findFirst({ where: { id: teamId, eventId }, select: { id: true } }),
+  ]);
+  if (!ownRound || !ownTeam) return { ok: false, error: REWORK_NOT_A_SIDE };
+  // And the team is one of the round's sides (`sidesOfRound`, read by event).
+  const facts = await sideReworksOn(prisma, eventId, stageId);
+  const side = facts?.sides.find((s) => s.id === teamId);
+  if (!facts || !side) return { ok: false, error: REWORK_NOT_A_SIDE };
+  if (!facts.round.bestBall) return { ok: false, error: REWORK_NOT_BEST_BALL };
+  const completed = await refuseIfCompleted(eventId, "rounds", "re-work a side’s allowance");
+  if (completed) return completed;
+  const label = await roundWordsFor(eventId, stageId);
+  if (facts.round.finished) return { ok: false, error: reworkFinishedRefusal(label) };
+  if (facts.round.handicapAllowance > 0) return { ok: false, error: reworkFlatRefusal(label, facts.round.handicapAllowance) };
+  if (facts.round.pinned) return { ok: false, error: reworkPinnedRefusal(label, isHeadToHead(facts.round.type) ? FOUR_BALL_MATCH_PLAY : FOUR_BALL_STROKE_PLAY) };
+  // A second press, or a side whose figures already agree: nothing to ask, nothing written, nothing logged.
+  // The screen that pressed was drawn before that was so, so it is drawn again: its line goes and these words show.
+  if (!side.plan) {
+    await refresh();
+    return { ok: true, done: REWORK_NOTHING };
+  }
+
+  const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: true, force: confirmed });
+  if ("refused" in gate) return gate.refused;
+  const cards = await sideCardCount(eventId, stageId, side.id, side.memberIds);
+  if ("asked" in gate) return { ...gate.asked, cards, ...reworkAsk(facts.round, side.plan, cards) };
+
+  const written = await refusedIfBusy(() =>
+    reworkSide(eventId, stageId, side.id, {
+      label,
+      completedNow: (tx) => refuseIfCompleted(eventId, "rounds", "re-work a side’s allowance", tx),
+    }),
+  );
+  if (written && "error" in written) return written;
+  if (!written) {
+    await refresh();
+    return { ok: true, done: REWORK_NOTHING };
+  }
+  const record = reworkAuditLine(label, facts.round, written.plan);
+  if (gate.go) await afterTermChange(eventId, { ...gate.go, cards }, record);
+  else await logAudit(eventId, "round.recomputed", record);
+  await refresh();
+  return { ok: true, done: reworkDone(written.plan, cards) };
 }
 
 /**

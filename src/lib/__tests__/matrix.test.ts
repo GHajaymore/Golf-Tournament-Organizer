@@ -111,6 +111,8 @@ import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
 import { bestBallAllowance, bestBallSideAllowances } from "@/lib/round-allowance";
+import { REWORK_GIVES_STROKES, reworkAsk, sideRework } from "@/lib/domain/best-ball-side-rework";
+import { repricedSideFigure } from "@/lib/domain/best-ball-count-change";
 import { hasCourseData, resolveCourse, type EventCourseFields } from "@/lib/courses";
 
 /**
@@ -5382,4 +5384,104 @@ describe("a seeded final, at every field size, in three flights", () => {
       }
     });
   }
+});
+
+/**
+ * F-1515-2: "RE-WORK THIS SIDE'S ALLOWANCE", EVERY SHAPE A BEST BALL SIDE CAN HOLD x EVERY MIX OF FIGURES ITS
+ * FROZEN MEMBERS CAN CARRY (`domain/best-ball-side-rework.ts`; PE design and Golf Pro check, 10 Dec 2026).
+ *
+ * The figure each shape plays is typed out here from Appendix C (2024) and the Golf Product Lead's club conventions
+ * of 9 Dec — never asked of `bestBallAllowance` — and the playing handicaps are worked by the Golf Pro's own route
+ * (Course Handicap = Index x Slope / 113 + (Course Rating - Par), the allowance of the UNROUNDED figure, rounded
+ * once, the par stroke added whole after), with his table typed in as the answer:
+ *
+ *     tee 71.6 / 131, par 72     exact CH    75%   85%
+ *       6.4                       7.0195      5     6
+ *       13.7                     15.4823     12    13
+ *       19.8                     22.5540     17    19
+ *       25.1                     28.6982     22    24
+ *     par-73 tee 73.9 / 128, 19.8: 23.3283, at 75% 17 + 1 = 18, at 85% 20 + 1 = 21
+ *
+ * Invariants, for every cell: a side whose frozen members all hold their shape's figure has nothing to re-work; any
+ * other mix is re-worked to the shape's figure; once applied there is nothing left (idempotent); a round kept at the
+ * figure it began at or a committee's flat figure gives no plan; and the figure named is the one the count change and
+ * the freeze write for that shape (`repricedSideFigure`), so the confirm cannot name a figure the rows are not given;
+ * and the confirm says the side gains strokes exactly where somebody goes up and nobody comes down (GPL, 11 Dec 2026).
+ */
+describe("F-1515-2: re-working a Best Ball side's allowance, every shape x held figures, against Appendix C", () => {
+  // Appendix C (2024) stroke play / Stableford, and the club conventions where it has no row (GPL, 9 Dec 2026).
+  const STROKE: Record<number, Record<number, number>> = { 2: { 1: 85, 2: 100 }, 3: { 1: 85, 2: 85, 3: 100 }, 4: { 1: 75, 2: 85, 3: 100, 4: 100 } };
+  // Appendix C four-ball match play 90; every other side in a match 90, every ball counting 100 (conventions).
+  const MATCH: Record<number, Record<number, number>> = { 2: { 1: 90, 2: 100 }, 3: { 1: 90, 2: 90, 3: 100 }, 4: { 1: 90, 2: 90, 3: 90, 4: 100 } };
+  const FIGURES = [75, 85, 90, 100];
+  /** Every multiset of `k` figures from FIGURES, as a sorted list. */
+  const multisets = (k: number, from = 0): number[][] =>
+    k === 0 ? [[]] : FIGURES.slice(from).flatMap((f, i) => multisets(k - 1, from + i).map((rest) => [f, ...rest]));
+
+  for (const [kind, table, type] of [
+    ["stroke", STROKE, "Stroke Play Round"],
+    ["match", MATCH, "Round Robin"],
+  ] as const) {
+    for (const size of [2, 3, 4]) {
+      for (let count = 1; count <= size; count += 1) {
+        it(`${kind}: a side of ${size} counting ${count}, every mix of 1 to ${size} frozen members' figures`, () => {
+          const want = table[size][count];
+          const round = { format: "Best Ball", type, scoringBasis: "net", countBest: count, handicapAllowance: 0 };
+          const side = { name: "Zz Side", size };
+          expect(repricedSideFigure(round, size, false), "the hand table and the freeze disagree about this shape").toBe(want);
+          for (let frozen = 1; frozen <= size; frozen += 1) {
+            for (const held of multisets(frozen)) {
+              const plan = sideRework(round, side, held, false);
+              const cell = `${kind} ${size}x${count} held [${held.join(",")}]`;
+              if (held.every((f) => f === want)) {
+                expect(plan, `${cell}: a side at its shape's figure was offered a re-work`).toBeNull();
+                continue;
+              }
+              expect(plan, `${cell}: a side holding another figure has nothing to re-work`).not.toBeNull();
+              expect(plan!.to, `${cell}: re-worked to a figure that is not its shape's`).toBe(want);
+              expect(plan!.from, cell).toEqual([...new Set(held)].sort((a, b) => a - b));
+              expect(reworkAsk(round, plan!, 1).says.endsWith(REWORK_GIVES_STROKES), `${cell}: the confirm is wrong about the strokes`).toBe(held.every((f) => f <= want));
+              // Applied: every frozen member holds the shape's figure, and a second press finds nothing.
+              expect(sideRework(round, side, held.map(() => plan!.to), false), `${cell}: not idempotent`).toBeNull();
+              // A round kept at the figure it began at, or a committee's flat figure, has no side figure to re-work.
+              expect(sideRework(round, side, held, true), `${cell}: a pinned round was offered a re-work`).toBeNull();
+              expect(sideRework({ ...round, handicapAllowance: 80 }, side, held, false), `${cell}: a flat figure was offered a re-work`).toBeNull();
+            }
+          }
+          // No frozen member: nothing has been fixed, so nothing to re-work.
+          expect(sideRework(round, side, [], false)).toBeNull();
+        });
+      }
+    }
+  }
+
+  it("any other format has no side figure to re-work", () => {
+    for (const format of ["Four-Ball", "Foursomes", "Scramble", "Stroke Play"]) {
+      expect(sideRework({ format, type: "Stroke Play Round", scoringBasis: "net", countBest: 1, handicapAllowance: 0 }, { name: "Zz", size: 4 }, [85, 85, 85, 85], false), format).toBeNull();
+    }
+  });
+
+  it("the Golf Pro's table: a four held at 85 re-worked to 75 plays 5 12 17 22 for 6 13 19 24, off the EXACT course handicap", () => {
+    const round = { format: "Best Ball", type: "Stroke Play Round", scoringBasis: "net", handicapAllowance: 0 };
+    // His route: Index x Slope / 113 + (Rating - Par), unrounded.
+    const exact = (index: number, rating: number, slope: number, par: number) => (index * slope) / 113 + (rating - par);
+    const indexes = [6.4, 13.7, 19.8, 25.1];
+    const priced = (pct: number) =>
+      indexes.map((i) => {
+        const e = exact(i, 71.6, 131, 72);
+        return playingHandicapInRound(round, { frozen: Math.round(e), frozenExact: e, frozenParStrokes: 0, sideAllowance: pct }, { whole: Math.round(e), exact: e, parStrokes: 0 });
+      });
+    const plan = sideRework({ ...round, countBest: 1 }, { name: "Zz Team 7", size: 4 }, [85, 85, 85, 85], false);
+    expect(plan?.to).toBe(75);
+    expect(priced(85), "held at 85").toEqual([6, 13, 19, 24]);
+    expect(priced(plan!.to), "re-worked to 75").toEqual([5, 12, 17, 22]);
+    // Rounding first would give 13.7 a course handicap of 15 and 75% of it 11: the re-work must never be priced so.
+    expect(Math.round(Math.round(exact(13.7, 71.6, 131, 72)) * 0.75)).toBe(11);
+    // The par-73 member (73.9 / 128, field's lowest par 72): the par stroke is the same 1 at either figure, added after.
+    const e73 = exact(19.8, 73.9, 128, 73);
+    const member = (pct: number) =>
+      playingHandicapInRound(round, { frozen: Math.round(e73), frozenExact: e73, frozenParStrokes: 1, sideAllowance: pct }, { whole: Math.round(e73), exact: e73, parStrokes: 1 });
+    expect(member(85)).toBe(21);
+    expect(member(75)).toBe(18);
+  });
 });

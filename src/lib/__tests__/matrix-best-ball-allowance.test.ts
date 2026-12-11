@@ -599,10 +599,10 @@ describe("a side that has begun and keeps its figure: the card and the join say 
   it("the join's one line names the side and both figures; nothing where the side plays its shape's", () => {
     const round = { format: "Best Ball", type: STROKE, countBest: 1, handicapAllowance: 0 };
     expect(keptFigureLine(round, { name: "Team 7", size: 4 }, 85, false)).toBe(
-      "Team 7 keeps 85%, the figure it began the round at. A side of 4 counting 1 ball plays 75%.",
+      "Team 7 keeps 85% in this round. A side of 4 counting 1 ball plays 75%.",
     );
     expect(keptFigureLine({ ...round, countBest: 2 }, { name: "Pair 3", size: 2 }, 85, false)).toBe(
-      "Pair 3 keeps 85%, the figure it began the round at. A side of 2 counting both balls plays 100%.",
+      "Pair 3 keeps 85% in this round. A side of 2 counting both balls plays 100%.",
     );
     expect(shapeFigureWhereKept(85, 4, 1, false)).toBe(75);
     expect(shapeFigureWhereKept(75, 4, 1, false)).toBeNull();

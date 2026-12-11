@@ -429,6 +429,7 @@
   "app/actions/push.ts:savePushSubscription": "e2e/tee-time-alerts.spec.ts",
   "app/actions/register.ts:confirmEntryCode": "e2e/organizer-entry.spec.ts",
   "app/actions/setup-suggest.ts:suggestSetup": "e2e/switched-off-services-answer-in-words.spec.ts",
+  "app/actions/teams.ts:reworkSideAllowance": "e2e/round-changes-after-scores.spec.ts",
   "app/actions/tee-sheet.ts:moveInTeeSheet": "e2e/tee-sheet-moves.spec.ts",
   "app/actions/tee-sheet.ts:placeInTeeGroup": "e2e/day-of-tee-sheet.spec.ts",
   "app/actions/tee-sheet.ts:replaceInTeeSheet": "e2e/tee-sheet-replace.spec.ts",

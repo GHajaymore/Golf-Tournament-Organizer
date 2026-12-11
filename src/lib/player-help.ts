@@ -199,6 +199,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "It is set by side size and how many scores count.",
       "No figure in the Rules for your side? The sheet says club convention.",
       "Your side's allowance is set when its first card comes in.",
+      "It stays for the round, even if a partner withdraws.",
+      "The committee may correct it if the side was drawn wrongly.",
       "No handicap index? The {organizer} gives you strokes for net play.",
       "Until then you are scored as a scratch golfer (index 0).",
       "Ask them before your net score is final.",

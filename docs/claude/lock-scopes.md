@@ -70,6 +70,16 @@ count by the lock. Held by `the-scoped-locks-return.test.ts` (the branch, before
 completion), and in the browser by `e2e/round-changes-after-scores.spec.ts`; the Four-Ball's refusal stays in
 `e2e/locked-sides-refuse-in-words.spec.ts`.
 
+**"Re-work this side's allowance" takes the same door (F-1515-2, 11 Dec 2026).** `reworkSideAllowance` (`actions/teams.ts`)
+changes one Best Ball side's allowance in one round, so it asks what the count asks: staff (an assistant too),
+`refuseIfCompleted(eventId, "rounds", "re-work a side’s allowance")` (never the `sides` lock: nobody joins or leaves, and `sides`
+locks at launch, which would shut the press on the day it is needed), a finished round refused (`reworkFinishedRefusal`: untick
+it first), then the rounds rule (`beforeTermChange`, kind `allowance`), asked once with the side's own cards. Completion and
+the finished round are asked again inside the write, under the event's lock (`reworkSide`, B124's pattern). The team row draws
+the press only where all of these would let it through (`sideReworkLinesFor`). Held by
+`rework-side-asks-the-allowance-door.test.ts` (the order, before the write), on real rows by
+`rework-side-allowance.audit.test.ts`, and in the browser by `e2e/round-changes-after-scores.spec.ts`.
+
 ## Money (Ajay, 19 Nov 2026)
 
 At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT`; a committee correction cannot open it).
