@@ -43,7 +43,8 @@ any session but the one named in the untracked `.claude/main-session` (or from a
 to the shared dev database from anywhere but the main checkout (`--create-only` is fine), a branch switch in
 the main checkout (switch in your own worktree; the main session may only put it back on `main`), a branch
 move, a reset or a whole-tree restore in the main checkout, and — on the
-Windows desktop only — builds, dev servers and Playwright.
+Windows desktop only — builds, dev servers, Playwright, and a full local test run (`vitest run` or `npm test`
+naming no test file, or the whole audit config: CI is the full run).
 A refusal names its rule. Text in quotes and heredocs is never read as a command. To change what it
 allows, edit the script with `src/lib/__tests__/claude-guard-hook.test.ts`.
 
@@ -131,10 +132,15 @@ Run before committing anything non-trivial:
 npx tsc --noEmit && npx vitest run && npx next lint && NEXT_DIST_DIR=.next-ci npx next build
 ```
 
+That whole command is CI's (`verify`) on Ajay's Windows desktop, where the guard refuses a bare `vitest run`, the whole
+audit config, and builds (the desktop has 16 GB and several builders at once ran it out of memory). Locally run only the
+test files you touched, `npx vitest run --maxWorkers=1 <files>`, one command at a time, plus `npx tsc --noEmit`.
+
 The command above runs the DEFAULT config, which excludes `*.audit.test.ts` — those need a real
 database and live in `vitest.audit.config.ts`. Anything whose behaviour is only provable against
 real rows (handicap resolution, authorization, money) is asserted there, so a change to one of
-those areas is not verified until you have also run:
+those areas is not verified until the audit config has run (on the desktop, name the audit files you touched; CI and the
+cloud run the whole of it):
 
 ```bash
 npx vitest run --config vitest.audit.config.ts

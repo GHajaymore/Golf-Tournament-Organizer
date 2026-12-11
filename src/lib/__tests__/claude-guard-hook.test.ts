@@ -72,6 +72,68 @@ describe("the hard-rule guard refuses", () => {
   });
 });
 
+describe("CI is the full run (agent standard q: builders running the whole suite at once exhausted the 16 GB desktop)", () => {
+  it.each([
+    "npx vitest run",
+    "vitest run",
+    "npx vitest",
+    "npx vitest run --maxWorkers=1",
+    "npx vitest run --maxWorkers 1",
+    "npx vitest run --shard=1/3",
+    "npx vitest run --shard 1/3 --reporter=dot",
+    "npm test",
+    "npm run test",
+    "npm test -- --maxWorkers=1",
+    "cd src && npx vitest run && echo done",
+    "node node_modules/vitest/vitest.mjs run",
+    "node node_modules/vitest/vitest.mjs run --maxWorkers=1",
+    "bash -c 'npx vitest run'",
+  ])("a bare full run on Windows: %s", (command) => {
+    const r = run(command, { platform: "win32" });
+    expect(r.code, command).toBe(2);
+    expect(r.stderr).toContain("CI is the full run");
+    expect(r.stderr).toContain("--maxWorkers=1");
+  });
+
+  it.each([
+    "npx vitest run --config vitest.audit.config.ts",
+    "npx vitest run --config=vitest.audit.config.ts --maxWorkers=1",
+    "npx vitest run -c vitest.audit.config.ts",
+  ])("the whole audit config on Windows: %s", (command) => {
+    const r = run(command, { platform: "win32" });
+    expect(r.code, command).toBe(2);
+    expect(r.stderr).toContain("whole audit config");
+  });
+
+  it.each([
+    "npx vitest run src/lib/__tests__/x.test.ts",
+    "npx vitest run --maxWorkers=1 src/lib/__tests__/x.test.ts src/lib/__tests__/y.test.ts",
+    "npx vitest run src/lib/__tests__/x.test.ts --maxWorkers 1",
+    "npx vitest run --maxWorkers 1 src/lib/__tests__",
+    "npx vitest run claude-guard-hook",
+    "npx vitest run --config vitest.audit.config.ts src/lib/__tests__/z.audit.test.ts",
+    "npx vitest run --config vitest.audit.config.ts --maxWorkers=1 z.audit.test.ts",
+    "npx vitest src/lib/__tests__/x.test.ts",
+    "npm test -- src/lib/__tests__/x.test.ts",
+    "node node_modules/vitest/vitest.mjs run src/lib/__tests__/x.test.ts",
+    "npx tsc --noEmit",
+    "npx next lint",
+    // quoted or heredoc text is text, never a command
+    'git commit --dry-run -m "never npx vitest run bare"',
+    "cat <<'EOF' > /dev/null\nnpx vitest run\nEOF",
+    "echo 'npm test'",
+  ])("lets through on Windows: %s", (command) => {
+    const r = run(command, { platform: "win32" });
+    expect(r.stderr, command).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  it("is a desktop rule only: the same bare run passes elsewhere", () => {
+    expect(run("npx vitest run", { platform: "linux" }).code).toBe(0);
+    expect(run("npx vitest run --config vitest.audit.config.ts", { platform: "linux" }).code).toBe(0);
+  });
+});
+
 describe("waiting on CI (agent standard a: the GitHub API budget is shared)", () => {
   it.each([
     "gh run watch",

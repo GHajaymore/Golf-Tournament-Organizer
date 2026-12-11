@@ -42,6 +42,9 @@
 //   on Windows only: Playwright, next dev/start/build, npm run dev/build/start/test:e2e/
 //   smoke:all/electron:*              Ajay's ruling: no builds, servers or browsers on
 //                                     the desktop; CI and the cloud run them.
+//   on Windows only: a full local test run — vitest run / npm test with no test file named, or the whole
+//   audit config                    Agent standard (q), .claude/agents/STANDARDS.md — CI is the full run
+//                                     (builders running the suite at once exhausted the 16 GB desktop)
 //
 // To change what it allows, edit this file; the test is
 // src/lib/__tests__/claude-guard-hook.test.ts.
@@ -562,6 +565,59 @@ export function waitLoopRefusal(script, wrapped = false) {
   return null;
 }
 
+const NO_FULL_LOCAL_RUN =
+  "CI is the full run (Ajay's ruling, after builder agents running the whole suite at once ran his 16 GB desktop out of memory; " +
+  "agent standard (q), .claude/agents/STANDARDS.md). A bare `vitest run` / `npm test`, or the whole audit config, does not run on this desktop. " +
+  "Run only the test files you touched, one command at a time, with --maxWorkers=1: " +
+  "`npx vitest run --maxWorkers=1 src/lib/__tests__/<file>.test.ts` (for the audit config add `--config vitest.audit.config.ts` and name the audit file). " +
+  "Then `npx tsc --noEmit`. Push and let CI run everything else.";
+
+/** Flags that take a value in a separate word, so the value is not mistaken for a test file. */
+const VITEST_VALUE_FLAGS = /^(-c|-r|--config|--root|--project|--reporter|--outputFile|--pool|--shard|--environment|--maxWorkers|--max-workers|--minWorkers|--min-workers|--testTimeout|--test-timeout|--dir|--mode|--coverage\.\w+)$/;
+
+/**
+ * A full local test run: `vitest` / `vitest run` / `npm test` with no test file or path filter named (flags alone, such as
+ * --maxWorkers or --shard, do not name one). Returns null when a file is named or the segment is not a vitest run.
+ */
+export function fullTestRunRefusal(words) {
+  let i = commandStart(words);
+  let args = null;
+  const runners = /^(npx|pnpx|bunx|pnpm|yarn|npm|exec|dlx|node|nodejs)(\.exe|\.cmd)?$/i;
+  for (; i < words.length; i++) {
+    const w = words[i];
+    if (/(^|[\\/])vitest(\.mjs|\.js|\.cmd)?$/i.test(w)) {
+      args = words.slice(i + 1);
+      break;
+    }
+    if (/^(test|t)$/.test(w) && /^(npm|pnpm|yarn)(\.exe|\.cmd)?$/i.test(words[i - 1] ?? "")) {
+      args = words.slice(i + 1);
+      break;
+    }
+    if (w === "run" && /^test$/.test(words[i + 1] ?? "") && /^(npm|pnpm|yarn)(\.exe|\.cmd)?$/i.test(words[i - 1] ?? "")) {
+      args = words.slice(i + 2);
+      break;
+    }
+    if (!runners.test(w) && !w.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) && !/(^|[\\/])node(\.exe)?$/i.test(w)) return null;
+  }
+  if (!args) return null;
+  let config = "";
+  for (let j = 0; j < args.length; j++) {
+    const a = args[j];
+    if (a === "--") continue;
+    if (a.startsWith("-")) {
+      const m = /^(?:-c|--config)(?:=(.*))?$/.exec(a);
+      if (m) config = m[1] ?? args[j + 1] ?? "";
+      if (!a.includes("=") && VITEST_VALUE_FLAGS.test(a)) j++;
+      continue;
+    }
+    if (/^(run|watch|dev)$/.test(a) && !args.slice(0, j).some((x) => !x.startsWith("-") && x !== "--")) continue;
+    if (/^\d+(\/\d+)?$/.test(a)) continue; // a count or a shard such as 1/3, the value of a flag
+    return null; // a test file or path filter is named
+  }
+  const audit = /audit/i.test(config) ? " This is the whole audit config." : "";
+  return refuse(`${NO_FULL_LOCAL_RUN}${audit}`);
+}
+
 function checkSegment(words, platform, dir, who = {}) {
   // A word holding spaces came from quotes (a message, a title): text, not part of the command.
   const joined = words.map((w) => (/\s/.test(w) ? "_" : w)).join(" ");
@@ -651,6 +707,8 @@ function checkSegment(words, platform, dir, who = {}) {
     if (/\bplaywright (test|install|codegen|open|show-report|ui)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);
     if (/\bnext (dev|start|build)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);
     if (/\bnpm (run )?(dev|build|start|test:e2e(:ui)?|smoke:all|electron:\w+)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);
+    const fullRun = fullTestRunRefusal(words);
+    if (fullRun) return fullRun;
   }
   return null;
 }
