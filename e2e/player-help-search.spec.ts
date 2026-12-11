@@ -64,6 +64,8 @@ test("Help: Start here and the search box answer a player in their words", async
     await test.step("one press from Start here opens the answer", async () => {
       await main.getByRole("button", { name: "Find your tee time" }).click();
       await expect(main.locator("details#help-tee-time")).toHaveJSProperty("open", true);
+      // For the UI/UX render pass: the live screen after the press, saved with the round's captures.
+      await page.screenshot({ path: testInfo.outputPath(`help-after-start-here-${testInfo.project.name}.png`) });
     });
 
     await test.step('typing "tee time" and "wrong score" puts the right topic first', async () => {

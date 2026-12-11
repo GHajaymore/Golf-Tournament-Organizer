@@ -19,7 +19,11 @@ export function PlayerStartHere({ onPick }: { onPick: (topic: string) => void })
               type="button"
               onClick={() => onPick(s.topic)}
               style={{
-                all: "unset",
+                background: "none",
+                border: 0,
+                padding: 0,
+                font: "inherit",
+                textAlign: "left",
                 cursor: "pointer",
                 boxSizing: "border-box",
                 width: "100%",
@@ -33,7 +37,7 @@ export function PlayerStartHere({ onPick }: { onPick: (topic: string) => void })
               }}
             >
               <span style={{ flex: 1, minWidth: 0 }}>{s.job}</span>
-              <Icon name="arrow-right" className="text-muted" />
+              <Icon name="caret-down" className="text-muted" />
             </button>
           </li>
         ))}

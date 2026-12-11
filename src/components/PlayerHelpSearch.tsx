@@ -1,5 +1,5 @@
 "use client";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import type { HelpAnswer } from "@/lib/player-help-search";
 
 /**
@@ -16,11 +16,13 @@ export function PlayerHelpSearch({
   answer: HelpAnswer;
 }) {
   const id = useId();
+  const box = useRef<HTMLInputElement>(null);
   return (
     <div className="card elev-sm" style={{ padding: "12px 14px", gap: 8, marginBottom: 12 }}>
       <label htmlFor={id} className="card-kicker" style={{ margin: 0 }}>Search help</label>
       <input
         id={id}
+        ref={box}
         type="search"
         className="input"
         value={value}
@@ -35,8 +37,11 @@ export function PlayerHelpSearch({
             <span className="text-muted">Nothing matches. Try one word, or </span>
             <button
               type="button"
-              onClick={() => onChange("")}
-              style={{ all: "unset", cursor: "pointer", textDecoration: "underline", minHeight: 44, display: "inline-flex", alignItems: "center" }}
+              onClick={() => {
+                onChange("");
+                box.current?.focus();
+              }}
+              style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: "pointer", textDecoration: "underline", minHeight: 44, display: "inline-flex", alignItems: "center" }}
             >
               see every question
             </button>

@@ -41,7 +41,11 @@ export function PlayerHelpList({
     setQ("");
     setOpen((prev) => new Set(prev).add(topicId));
     // After the topic has opened, bring it into view.
-    requestAnimationFrame(() => document.getElementById(`help-${topicId}`)?.scrollIntoView({ block: "start" }));
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`help-${topicId}`);
+      el?.scrollIntoView({ block: "start" });
+      el?.querySelector("summary")?.focus({ preventScroll: true });
+    });
   };
 
   const card = (t: HelpTopicView) => (
@@ -49,7 +53,7 @@ export function PlayerHelpList({
       key={t.id}
       id={`help-${t.id}`}
       className="card elev-sm"
-      style={{ padding: 0 }}
+      style={{ padding: 0, scrollMarginTop: 120 }}
       open={open.has(t.id) || (asked && answer.hits.length === 1)}
       onToggle={(e) => {
         const isOpen = (e.currentTarget as HTMLDetailsElement).open;

@@ -36,6 +36,12 @@ describe("the player's Help: Start here and the groups", () => {
     for (const t of PLAYER_HELP_TOPICS) expect(src).not.toContain(t.question);
   });
 
+  it("the new buttons keep their keyboard focus ring (all: unset removes it)", () => {
+    for (const f of ["src/components/PlayerStartHere.tsx", "src/components/PlayerHelpSearch.tsx"]) {
+      expect(readSource(f), f).not.toMatch(/all:\s*"unset"/);
+    }
+  });
+
   it("the page draws the start card and the search from the shared pieces", () => {
     const list = readSource("src/components/PlayerHelpList.tsx");
     for (const w of ["PlayerStartHere", "PlayerHelpSearch", "answerHelp"]) expect(list).toContain(w);
