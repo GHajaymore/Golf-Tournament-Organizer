@@ -144,8 +144,19 @@ before a reader asks the stamp:
   transaction, so an empty save committing in between leaves it comparing against a stale card, and the old strokes
   re-sent save "no hole"; **N2** an empty save racing a partner's first save, where the clearer cannot see the
   partner's uncommitted card and the partner's transaction saw the start as there; **N3** the committee's per-player
-  clear deletes, then clears, with no transaction, so a save between the two ends as N2. Each heals at the side's
+  clear deleted, then cleared, with no transaction; since N4 (11 Dec) both are in the clear's one transaction, so
+  only N2's window is left to it (a partner's save not yet committed while it reads). Each heals at the side's
   next saved hole, not if that was its last hole or a file.
+
+**Clearing a whole round un-plays it for everybody** (N4, GPL ruling 11 Dec 2026; `clearRoundScores`): players'
+cards, SIDE CARDS (`TeamScorecard`, which it never touched before, so the freeze and the starts went while the side
+cards stayed, to be re-priced off today's indexes), team and singles matches blanked, match cards, the frozen
+handicaps (the committee's override stays), every side's start and a league play-off settled on the round, in ONE
+transaction with the Event locked first. A selection keeps the freeze and the starts; a side keeping one card, or a
+team match, is cleared as a unit. Money is never touched. Refused: an approved card, a signed-off match, a round
+marked finished, a round a cut was made from (`cutsMadeAfter`). `a-clear-reaches-every-result-table.test.ts` holds
+the clear to every result table the completed-lock sweep lists; the invariant "no round holds a released freeze and
+a returned side card" is asserted after every clear in `clearing-a-round-clears-its-side-cards.audit.test.ts`.
 
 Tests: `a-side-is-stamped-at-its-first-score.audit.test.ts`, `a-side-begins-in-one-place.test.ts`.
 
