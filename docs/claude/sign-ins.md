@@ -262,7 +262,7 @@ you.").
   in client memory only (`guest-code-memory.ts`) and is never server-rendered. It is held FOR ITS OWN PASS
   (`guestPassTag`: the pass and its version): the card asks with the viewer's pass and is given nothing for any other, and
   the card is keyed by that pass, so a new pass is a new card. Forget me on this phone, the player app's Sign out and a
-  page restored from the back/forward cache drop it. A new way out of a guest's screen calls `dropGuestCode()` too. Taking or clearing a code also says so to the phone's other open tabs on a `BroadcastChannel` (`onGuestCodeGone`): the one word "gone", never the code, a pass or a name; where there is no `BroadcastChannel` nothing is sent and the pass binding alone remains.
+  page restored from the back/forward cache drop it. A new way out of a guest's screen calls `dropGuestCode()` too. Ask to play, Forget me and the player app's Sign out also say so to the phone's other open tabs on a `BroadcastChannel` (`onGuestCodeGone`): the one word "gone", never the code, a pass or a name; where there is no `BroadcastChannel` nothing is sent and the pass binding alone remains.
 - **A retry returns the same entry (C3.5):** a nonce of at least 128 bits, its keyed hash stored with the pass, bound to
   the event, the device and the guest's name (case and spacing ignored), for 15 minutes; another
   name is an entry of its own; never matched on the name alone.

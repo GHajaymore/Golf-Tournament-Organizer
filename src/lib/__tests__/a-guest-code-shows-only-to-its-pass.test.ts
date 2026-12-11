@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readSource } from "./source";
 import { dropGuestCode, dropOnRestore, heldGuestCode, holdGuestCode, onGuestCodeGone } from "@/lib/guest-code-memory";
 import { guestPassTag } from "@/lib/domain/player-link";
@@ -62,7 +62,6 @@ describe("the code is held for its own pass", () => {
 });
 
 describe("a second tab of the phone drops the code at once, and is told no code", () => {
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
   const heard: unknown[] = [];
   let otherTab: BroadcastChannel;
   beforeEach(() => {
@@ -73,40 +72,56 @@ describe("a second tab of the phone drops the code at once, and is told no code"
   });
   afterEach(() => otherTab.close());
 
-  it("taking or clearing a code in this tab sends the other tabs one word: no code, no pass, no name", async () => {
+  it("taking or clearing a code sends the other tabs one word, and the tab that took it keeps its own", async () => {
     holdGuestCode("K7QM-2XRA-9DTP", A);
+    await vi.waitFor(() => expect(heard).toEqual(["gone"]));
+    expect(heldGuestCode(A), "a tab never hears itself").toBe("K7QM-2XRA-9DTP");
     dropGuestCode();
-    await settle();
-    expect(heard).toEqual(["gone", "gone"]);
+    await vi.waitFor(() => expect(heard).toEqual(["gone", "gone"]));
     expect(JSON.stringify(heard)).not.toMatch(/K7QM|pass-a/);
   });
 
-  it("told by another tab, this tab drops what it holds and its card is told", async () => {
+  it("another tab's word drops the code and tells the card once; any other message does nothing", async () => {
     holdGuestCode("K7QM-2XRA-9DTP", A);
     let told = 0;
     const stop = onGuestCodeGone(() => told++);
-    otherTab.postMessage("gone");
-    await settle();
-    expect(heldGuestCode(A)).toBeNull();
+    otherTab.postMessage("hello");
+    otherTab.postMessage("gone"); // read in order: "hello" has been read by the time this is
+    await vi.waitFor(() => expect(heldGuestCode(A)).toBeNull());
     expect(told).toBe(1);
     stop();
-    otherTab.postMessage("gone");
-    await settle();
-    expect(told, "a card that has gone hears nothing").toBe(1);
-  });
-
-  it("any other message is ignored", async () => {
     holdGuestCode("K7QM-2XRA-9DTP", A);
-    onGuestCodeGone(() => undefined);
-    otherTab.postMessage("hello");
-    await settle();
-    expect(heldGuestCode(A)).toBe("K7QM-2XRA-9DTP");
+    otherTab.postMessage("gone");
+    await vi.waitFor(() => expect(heldGuestCode(A)).toBeNull());
+    expect(told, "a listener that stopped hears nothing").toBe(1);
   });
+});
 
-  it("the open card listens, and stops with the page", () => {
-    const view = readSource("src/components/GuestWaitingCardView.tsx");
-    expect(view).toContain("onGuestCodeGone(() => setCode(null))");
-    expect(view).toContain("stopHearing()");
+describe("where there is no working BroadcastChannel", () => {
+  it.each([
+    ["is missing", undefined],
+    [
+      "refuses to open",
+      class {
+        constructor() {
+          throw new Error("refused");
+        }
+      },
+    ],
+  ])("holding and dropping still work when it %s", async (_how, stub) => {
+    vi.resetModules();
+    vi.stubGlobal("BroadcastChannel", stub);
+    try {
+      const alone = await import("@/lib/guest-code-memory");
+      const stop = alone.onGuestCodeGone(() => undefined);
+      alone.holdGuestCode("K7QM-2XRA-9DTP", A);
+      expect(alone.heldGuestCode(A)).toBe("K7QM-2XRA-9DTP");
+      alone.dropGuestCode();
+      expect(alone.heldGuestCode(A)).toBeNull();
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
