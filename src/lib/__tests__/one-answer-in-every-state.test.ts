@@ -6,6 +6,7 @@ import { tournamentJob, whatsNext } from "../domain/needs-you-now";
 import { cardTagOf, legacyJobShape, pressOf, viewOf } from "../domain/next-press";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
+import { playingRoundDays } from "../domain/round-dates";
 import { STEP_TAG, launchDialogOf, statusCardOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
 import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
@@ -379,6 +380,64 @@ describe("A4 a step that does not hold launch is never the Now (every cell, and 
     const n = eventNext({ status, facts: undated.next, today: TODAY, day })!;
     expect(status.setup.steps.find((s) => s.key === "event")?.holds).toBe(true);
     expect(n.stops.find((s) => s.key === "setup-details")?.state).toBe("now");
+  });
+});
+
+/**
+ * THE EVENT'S DAY IS ROUND 1'S DAY (12 Dec 2026): Event details dates the event, and a one-round event's round is never dated on its
+ * own. Home read only the round's own day, so after Launch it said "nothing to do until then" over a tee sheet nobody had published.
+ * The days here come from the rule the service reads (`playingRoundDays`); `the-next-job-reads-real-rows.audit.test.ts` holds the service to it.
+ */
+describe("the event's day is lent to the first playing round, and to no other", () => {
+  const AHEAD = "2026-11-09"; // six days after TODAY
+  const told = (c: Cell, startOn: string, playedOn: readonly string[]) => {
+    const days = playingRoundDays(c.tf.rounds.map((r, i) => ({ id: r.id, playedOn: playedOn[i] ?? "" })), startOn);
+    const open = c.tf.rounds.find((r) => !r.closed)!;
+    const facts = {
+      ...c.next,
+      startOn,
+      endOn: startOn,
+      nextSheet: { roundId: open.id, round: open.label, day: days.get(open.id) ?? "", published: false },
+      rounds: c.next.rounds.map((r) => ({ ...r, day: days.get(r.id) ?? "" })),
+    };
+    return { days, n: eventNext({ status: c.status, facts, today: TODAY, day })! };
+  };
+
+  for (const c of ALL_CELLS.filter((x) => x.phase === "upcoming")) {
+    it(`${c.family}: the event dated, the round blank: Publish the tee sheet, for the event's day, and still Upcoming`, () => {
+      const { n } = told(c, AHEAD, []);
+      expect(n.phase).toBe("upcoming");
+      expect(n.job).toMatchObject({ key: "tee-sheet", action: "Publish the tee sheet", quiet: false, text: `${c.tf.rounds[0].label} tee sheet for ${day(AHEAD)} is not published` });
+    });
+  }
+
+  const stroke = ALL_CELLS.find((c) => c.family === "stroke" && c.phase === "upcoming")!;
+
+  it("the event dated and the round dated differently: the round's own day wins", () => {
+    const { n } = told(stroke, AHEAD, ["2026-11-10"]);
+    expect(n.job.key).toBe("tee-sheet");
+    expect(n.job.text).toContain(day("2026-11-10"));
+    expect(n.job.text).not.toContain(day(AHEAD));
+  });
+
+  it("a second round nobody dated borrows no day, so it is never asked for a sheet on the event's first day", () => {
+    const between = LAUNCHED_LATER_ROUND_UNDATED.find((c) => c.family === "stroke" && c.phase === "between-rounds")!;
+    const { days, n } = told(between, AHEAD, []);
+    expect([days.get("r1"), days.get("r2")]).toEqual([AHEAD, ""]);
+    expect(n.job).toMatchObject({ key: "schedule", roundId: "r2" });
+  });
+
+  it("no day anywhere: exactly the answer an undated event had, with no sheet asked for", () => {
+    const { days, n } = told(stroke, "", []);
+    expect([...days.values()]).toEqual([""]);
+    expect(n.phase).toBe("live");
+    expect(n.job.key).toBe("cards");
+  });
+
+  it("the day itself: a blank round is played on the event's day, so the event is Live, not waiting", () => {
+    const { n } = told(stroke, TODAY, []);
+    expect(n.phase).toBe("live");
+    expect(n.job.key).toBe("cards");
   });
 });
 
