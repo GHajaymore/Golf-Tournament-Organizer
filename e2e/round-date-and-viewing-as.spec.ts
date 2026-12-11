@@ -113,6 +113,12 @@ async function viewingAs(page: Page) {
   return select;
 }
 
+/** Chooses a view; viewingAs has already proved the switch live, so this is the one place that presses it. */
+async function chooseView(page: Page, view: "player" | "admin") {
+  const select = await viewingAs(page);
+  await select.selectOption(view);
+}
+
 /** Whether the menu this width draws offers Rounds & formats. */
 async function offersRounds(page: Page): Promise<boolean> {
   const menu = page.getByRole("button", { name: "Open menu" });
@@ -142,7 +148,7 @@ test("Viewing as a player takes the organizer screens away and keeps the switch 
     expect(await offersRounds(page), "an organizer is not offered Rounds & formats").toBe(true);
 
     await test.step("Viewing as Player: held, the organizer screens leave the menu and do not open, after a reload", async () => {
-      await (await viewingAs(page)).selectOption("player");
+      await chooseView(page, "player");
       await expect.poll(preview, { message: "the preview was not held" }).toBe("player");
       await open("/dashboard");
       await expect(await viewingAs(page), "the switch does not say whose view this is").toHaveValue("player");
@@ -154,8 +160,7 @@ test("Viewing as a player takes the organizer screens away and keeps the switch 
 
     await test.step("Viewing as Organizer: all of it back", async () => {
       await open("/dashboard");
-      const asSwitch = await viewingAs(page);
-      await asSwitch.selectOption("admin");
+      await chooseView(page, "admin");
       await expect.poll(preview, { message: "the preview was not let go" }).toBeNull();
       await open("/dashboard");
       expect(await offersRounds(page), "Rounds & formats did not come back").toBe(true);
