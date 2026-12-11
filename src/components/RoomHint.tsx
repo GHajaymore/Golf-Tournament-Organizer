@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import type { StopState } from "@/lib/domain/event-next";
 
 /**
- * WHEN THE HINT IS DRAWN (H1): while the room's stop is Now, To do or Needs you, and gone once it is Done.
- * It reads the stop's own state (`Stop.state`) and adds no rule: a room with no stop of its own keeps its hint.
+ * WHEN THE HINT IS DRAWN (H1): until THIS round has a saved sheet. It is keyed to the round's own fact, not to the
+ * track's draw stop: that stop reads Done for a set-up event whose entries have closed even with no tee times
+ * saved, and it follows only the first round.
  */
-export function roomHintShows(state: StopState | undefined): boolean {
-  return state !== "done";
+export function roomHintShows(sheetMade: boolean): boolean {
+  return !sheetMade;
 }
 
 /**

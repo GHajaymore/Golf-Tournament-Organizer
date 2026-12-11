@@ -102,13 +102,19 @@ describe("room hints", () => {
     expect(link).not.toMatch(/opacity/);
   });
 
-  it("the hint shows while the stop is Now, To do or Needs you (Now), and is gone at Done", () => {
-    for (const s of ["now", "todo"] as const) expect(roomHintShows(s), s).toBe(true);
-    expect(roomHintShows("done")).toBe(false);
-    // The page asks the draw stop's own state and nothing else.
+  it("the hint is keyed to THIS round's saved sheet: shown with none, gone with one", () => {
+    expect(roomHintShows(false)).toBe(true);
+    expect(roomHintShows(true)).toBe(false);
+  });
+
+  it("the page asks this round's own saved groups, never the track's draw stop (set-up with entries closed reads Done with no sheet; round 2 follows round 1)", () => {
     const page = readSource("src/app/(app)/foursomes/page.tsx");
-    expect(page).toContain('s.key === "setup-draw"');
-    expect(page).toContain("roomHintShows(drawStop?.state)");
+    // Set-up, entries closed, no sheet saved -> the hint is shown (this round has no groups).
+    // Round 2 with no sheet, while round 1 is drawn -> shown too: the groups are this round's own.
+    expect(page).toContain("const sheetMade = groupsOf.length > 0;");
+    expect(page).toContain("roomHintShows(sheetMade)");
+    expect(page).not.toContain("setup-draw");
+    expect(page).not.toContain("eventNextFor");
   });
 
   it("no page types a hint: the foursomes page reads it from the variant", () => {

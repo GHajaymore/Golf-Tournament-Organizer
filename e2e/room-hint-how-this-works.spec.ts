@@ -53,6 +53,34 @@ test.describe("the room's hint and How this works", () => {
     await prisma.$disconnect();
   });
 
+  test("an event still being set up shows the hint on round 2 with no sheet (the hint follows this round's sheet, not the track)", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const mark = `zz-roomhint-setup-${testInfo.project.name}`;
+    await dropClub(mark);
+    const club = await makeClub(mark, { timeZone: "UTC" });
+    try {
+      const made = await makeEvent(club, "Spring Medal", {
+        status: "draft",
+        stages: [{ playedOn: addDays(dayIn("UTC"), 3) }, { playedOn: addDays(dayIn("UTC"), 4) }],
+        players: 6,
+      });
+      const round2 = made.stages[1].id;
+      for (const s of made.stages) {
+        const row = await prisma.stage.findUnique({ where: { id: s.id }, select: { teeSheet: true } });
+        expect(JSON.parse(row?.teeSheet || "{}").groups ?? [], "the fixture's rounds have no sheet").toEqual([]);
+      }
+      await withTeeTimesAs(browser, baseURL!, testInfo, { club, eventId: made.event.id }, async (screen, page) => {
+        await screen.open(round2);
+        // Wait for what the loaded page draws before anything else.
+        await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
+        await expect(page.locator("[data-room-hint]")).toBeVisible();
+        await expect(page.getByRole("button", { name: "How this works", exact: true })).toBeVisible();
+      });
+    } finally {
+      await dropClub(mark);
+    }
+  });
+
   test("the hint shows, the panel opens and closes onto its link, and a saved draw takes the hint away", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(240_000);
     const mark = `zz-roomhint-${testInfo.project.name}`;
