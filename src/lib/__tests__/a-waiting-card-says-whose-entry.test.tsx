@@ -16,6 +16,8 @@ type Viewer = { name: string; guest: null | { passId: string; version: number; p
 const now = vi.hoisted(() => ({ viewer: null as unknown as Viewer }));
 
 vi.mock("@/lib/page-helpers", () => ({ requirePlayerViewer: async () => now.viewer }));
+vi.mock("@/lib/services/organization", () => ({ formattingForEvent: async () => ({ locale: "en-US", currency: "USD" }) }));
+vi.mock("@/lib/services/club-clock", () => ({ zoneOfEvent: async () => "America/New_York" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/app/actions/player-link", () => ({ choosePlayerView: async () => {}, forgetThisPhone: async () => {} }));
 

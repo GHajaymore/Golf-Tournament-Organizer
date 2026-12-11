@@ -4,6 +4,8 @@ import { consoleOffersPlayStop } from "@/lib/domain/play-status";
 import { isMatch } from "@/lib/tournament-shape";
 import { prisma } from "@/lib/db";
 import { noticesOffPlayerIds } from "@/lib/services/push";
+import { formattingForEvent } from "@/lib/services/organization";
+import { zoneOfEvent } from "@/lib/services/club-clock";
 
 /**
  * SUSPEND PLAY, ITS BANNER AND RESUME PLAY ON EVERY CONSOLE SCREEN (Rule 5.7;
@@ -50,9 +52,10 @@ export async function ConsolePlayStatus({
     const off = new Set(await noticesOffPlayerIds(eventId, field.map((p) => p.id)));
     alertsOff = field.filter((p) => off.has(p.id)).map((p) => p.name);
   }
+  const [{ locale }, zone] = await Promise.all([formattingForEvent(eventId), zoneOfEvent(eventId)]);
   return (
     <PlayStatusFrame since={since}>
-      <PlayStatusControl suspended={suspended} note={event.playSuspendedNote} since={since} alertsOff={alertsOff} />
+      <PlayStatusControl suspended={suspended} note={event.playSuspendedNote} since={since} alertsOff={alertsOff} locale={locale} zone={zone} />
     </PlayStatusFrame>
   );
 }

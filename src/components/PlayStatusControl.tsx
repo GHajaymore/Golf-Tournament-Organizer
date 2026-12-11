@@ -7,6 +7,10 @@ import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { formatClock } from "@/lib/domain/locale";
 
+/** "since 9:05 AM", the club's way and the club's zone, from the instant the suspension began. */
+export const suspendedSince = (since: string, locale: string, zone: string) =>
+  formatClock(new Date(since), locale, { hour: "numeric", minute: "2-digit", timeZone: zone || undefined });
+
 /**
  * The organizer's half of "play suspended" (Rule 5.7): one button to stop the
  * field, one to start it again. Two taps to suspend — the button, then the
@@ -36,11 +40,16 @@ export function PlayStatusControl({
   note,
   since,
   alertsOff = [],
+  locale,
+  zone,
 }: {
   suspended: boolean;
   note: string;
   since: string;
   alertsOff?: readonly string[];
+  /** The club's way of writing a time and the club's zone (S5, F23), not the organizer's device's. */
+  locale: string;
+  zone: string;
 }) {
   const [open, setOpen] = useState(false);
   const [resuming, setResuming] = useState(false);
@@ -91,8 +100,8 @@ export function PlayStatusControl({
    */
   const [at, setAt] = useState("");
   useEffect(() => {
-    setAt(since ? formatClock(new Date(since), undefined, { hour: "numeric", minute: "2-digit" }) : "");
-  }, [since]);
+    setAt(since ? suspendedSince(since, locale, zone) : "");
+  }, [since, locale, zone]);
 
   if (suspended) {
     return (
