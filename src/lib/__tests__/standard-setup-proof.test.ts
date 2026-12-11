@@ -33,7 +33,7 @@ import {
   timeShownPattern,
   wordsOfHtml,
 } from "../../../e2e/standard-setup-proof";
-import { layersFor, partsFor } from "../../../scripts/qa/layers.mjs";
+import { ABROAD, layersFor, partsFor } from "../../../scripts/qa/layers.mjs";
 import { AREAS } from "../../../scripts/qa/specs-by-area.mjs";
 import { readSource } from "./source";
 
@@ -338,13 +338,13 @@ describe("the spec is wired to judge, to be watched, and to run everywhere", () 
     expect(step.slice(0, step.indexOf("uses:"))).toContain("if: ${{ !cancelled() }}");
   });
 
-  it("is in the tee sheet's area, so a change there runs it, and the nightly runs it far away and in all six countries", () => {
+  it("is in the tee sheet's area, so a change there runs it, and the nightly runs it far away and in every country of ABROAD", () => {
     expect((AREAS as Record<string, { specs: string[] }>)["tee-sheet"].specs).toContain(SPEC);
     const nightly = layersFor(1, { schedule: "nightly", countries: "all" }) as { key: string; specs: string[] }[];
     const elsewhere = nightly.find((l) => l.key === "proof-elsewhere");
     expect(elsewhere?.specs).toEqual([SPEC]);
     const abroad = nightly.filter((l) => l.key.startsWith("proof-") && l.key !== "proof-elsewhere");
-    expect(abroad).toHaveLength(6);
+    expect(abroad).toHaveLength(ABROAD.flat().length);
     for (const l of abroad) expect(l.specs, l.key).toEqual([SPEC]);
   });
 
@@ -353,7 +353,7 @@ describe("the spec is wired to judge, to be watched, and to run everywhere", () 
     for (const l of nightly.filter((x) => !x.key.startsWith("proof-"))) expect(l.specs ?? [], l.key).not.toContain(SPEC);
     const parts = partsFor(1, { schedule: "nightly", countries: "all" }) as { id: string; globalMinutes: number; stepMinutes: number }[];
     const proof = parts.filter((p) => p.id.startsWith("proof-"));
-    expect(proof).toHaveLength(7);
+    expect(proof).toHaveLength(ABROAD.flat().length + 1);
     // The existing walk parts keep their 25.
     expect(parts.find((p) => p.id === "elsewhere")?.globalMinutes).toBe(25);
     // 3 sizes x ~5 minutes (spec-durations.json: 300 s) is 15; the limit is not below that.

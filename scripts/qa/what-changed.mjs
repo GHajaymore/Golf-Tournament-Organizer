@@ -14,7 +14,7 @@
  * author feels about it.
  *
  * Since 2026-10-23 it also says the EXACT rounds (`roundPlan`): how many
- * `round/<name>-N` branches to push, whether they visit all six countries,
+ * `round/<name>-N` branches to push, whether they visit every country of ABROAD,
  * whether they run the console crawl and which file asked for it, and whether
  * the change then waits for the nightly round before production. The Round
  * workflow plans a pushed branch with the same function, so what this prints
@@ -24,7 +24,7 @@
  * leaves the fingerprint alone leaves the count of clean rounds alone too.
  */
 import { spawnSync } from "node:child_process";
-import { TIERS, ARITHMETIC_KEEPS_THREE_ROUNDS, roundPlan, targetLine, tierOf } from "./layers.mjs";
+import { TIERS, ARITHMETIC_KEEPS_THREE_ROUNDS, countriesWord, roundPlan, targetLine, tierOf } from "./layers.mjs";
 import { appId, changedBetween } from "./app-id.mjs";
 import { pathsFromStatusLines } from "./changed-paths.mjs";
 import { existsSync, readFileSync } from "node:fs";
@@ -98,7 +98,7 @@ if (plan.rounds === 0) {
   } else if (plan.tier === "function" || (plan.tier !== "core" && plan.rounds === 1)) {
     console.log(`  a FULL round, not a targeted one: ${plan.fullBecause}`);
   }
-  console.log(`  countries: ${plan.countries === "all" ? (plan.tier === "core" ? "all six in each round (a core change)" : "all six (the area reads days, times or zones)") : "the three that round's number picks (the nightly visits all six)"}`);
+  console.log(`  countries: ${plan.countries === "all" ? (plan.tier === "core" ? `all ${countriesWord()} in each round (a core change)` : `all ${countriesWord()} (the area reads days, times or zones)`) : `the three that round's number picks (the nightly visits all ${countriesWord()})`}`);
   console.log(
     plan.target
       ? "  the console crawl: IN the round — a targeted round always runs it"

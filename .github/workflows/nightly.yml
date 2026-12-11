@@ -6,7 +6,7 @@ name: Nightly round
 # A change's round (round.yml, `round/**`) runs what that change can reach. This
 # runs everything a round can, every night, on whatever `main` is at 02:17 UTC:
 #
-#   every layer of a change's round, with ALL SIX countries in it
+#   every layer of a change's round, with EVERY country of ABROAD in it
 #   the console crawl in full (every dropdown, choice and tick-box, four shares)
 #   the Android tablet
 #   the libraries' published holes, and the quarantine list held to its dates

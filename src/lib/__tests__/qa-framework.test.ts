@@ -3,7 +3,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { readSource, readVerbatim } from "./source";
 // Plain JavaScript on purpose: the framework runs on a bare runner, before anything is installed.
-import { ABROAD, CRAWL_PARTS, SCENARIOS, SCREEN_SPECS, TIER_RULES, TIERS, WALK, findingsSaid, isSharedE2eRig, layersFor, partFile, partsFor, roundPlan, targetedSpecs, tierOf } from "../../../scripts/qa/layers.mjs";
+import { ABROAD, CRAWL_PARTS, countriesWord, SCENARIOS, SCREEN_SPECS, TIER_RULES, TIERS, WALK, findingsSaid, isSharedE2eRig, layersFor, partFile, partsFor, roundPlan, targetedSpecs, tierOf } from "../../../scripts/qa/layers.mjs";
 import { ALWAYS_ON, AREAS, FULL_ONLY, manifestProblems, outsideImporters } from "../../../scripts/qa/specs-by-area.mjs";
 import { BASELINE, VERDICTS, applyBreak } from "../../../scripts/qa/breaks.mjs";
 
@@ -81,16 +81,32 @@ describe("a round names things that exist", () => {
     }
   });
 
-  it("three rounds visit every country the framework names, and the seeded club can be put in each", () => {
+  it("one round per row visits every country the framework names, and the seeded club can be put in each", () => {
     const seed = readSource("scripts/seed-club.mjs");
     const visited = new Set<string>();
     for (const trio of ABROAD as Array<Array<{ club: string }>>) for (const place of trio) visited.add(place.club);
     for (const club of visited) expect(seed).toMatch(new RegExp(`\\b${club}: \\{ city:`));
-    expect(ABROAD.length).toBe(3);
-    // And the round number really does change which are visited.
+    // Five rows of two (2026-12-11: Canada and New Zealand, South Korea and Germany joined the first three).
+    expect(ABROAD.length).toBe(5);
+    expect(ABROAD.every((row: unknown[]) => row.length === 2)).toBe(true);
+    expect(visited.size).toBe(ABROAD.flat().length);
+    expect(countriesWord()).toBe("ten");
+    // And the round number really does change which are visited: one row a round, and the sixth round is the first again.
     const keys = (n: number) => layersFor(n).map((l: { key: string }) => l.key).filter((k: string) => k.startsWith("abroad-")).join(",");
-    expect(new Set([keys(1), keys(2), keys(3)]).size).toBe(3);
-    expect(keys(4)).toBe(keys(1));
+    expect(new Set([1, 2, 3, 4, 5].map(keys)).size).toBe(5);
+    expect(keys(6)).toBe(keys(1));
+    // Every country asked at once is every row, and the words that say so are read from the list, not written by hand.
+    const allKeys = (layersFor(1, { countries: "all" }) as Array<{ key: string }>).map((l) => l.key).filter((k) => k.startsWith("abroad-"));
+    for (const place of ABROAD.flat() as Array<{ club: string; reader: string }>) expect(allKeys).toContain(`abroad-${place.club}-${place.reader}`);
+  });
+
+  it("no message says how many countries by hand: the count is read from ABROAD (F26)", () => {
+    // The phrases the framework's own scripts and workflows used to write, with the number in words. A new row makes them stale.
+    for (const file of ["scripts/qa/layers.mjs", "scripts/qa/merge.mjs", "scripts/qa/what-changed.mjs", "scripts/qa/round.mjs", ".github/workflows/round.yml", ".github/workflows/nightly.yml"]) {
+      expect(readVerbatim(file), `${file} counts the countries by hand`).not.toMatch(/\b(all|ALL) (six|SIX|ten|TEN)\b/);
+    }
+    // CONTROL: the reader does see the count where it is meant to be.
+    expect(readSource("scripts/qa/merge.mjs")).toContain("countriesWord()");
   });
 });
 
