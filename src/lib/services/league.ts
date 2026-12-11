@@ -29,6 +29,7 @@ import {
   playoffBracket,
   playoffChampion,
   splitSeason,
+  standingDecision,
   type MeetingOutcome,
 } from "../domain/league-playoff";
 
@@ -528,16 +529,9 @@ export async function leaguePlayoffs(
       decisions: r.meetings
         .filter((m): m is NonNullable<typeof m> => m !== null)
         .flatMap((m) => {
-          const o = outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB);
-          if (!o?.holeWinner) return [];
-          return [{
-            clubA: m.clubA,
-            clubB: m.clubB,
-            winner: o.holeWinner,
-            overrode: o.overrode ?? false,
-            note: o.note ?? "",
-            decidedBy: o.decidedBy ?? "",
-          }];
+          // Said only while the meeting is over (`standingDecision`): after a clear it is arranged, not played.
+          const d = standingDecision(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB));
+          return d ? [{ clubA: m.clubA, clubB: m.clubB, ...d }] : [];
         }),
     })),
     names: Object.fromEntries(table.rows.map((r) => [r.clubId, r.name])),
