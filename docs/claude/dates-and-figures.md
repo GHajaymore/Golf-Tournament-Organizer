@@ -92,10 +92,9 @@ like the yen), the baht and the dirham. Each line writes its own country's dolla
 had to choose "United States" and read "CA$1,234.50", a New Zealand club "NZD 1,234.50".
 
 - **Thailand's line is read as Gregorian with Latin digits** (`READ_AS` in `build-date-words.mjs`:
-  `th-TH-u-ca-gregory-nu-latn`, kept under `th-TH`): Thai month words, the year 2026. The builder refuses
-  any line whose 14 May 2026 does not hold "2026", because a line read in another calendar passes its own
-  proof (the platform agrees with itself). The bare `th` still reaches the platform and is held Gregorian
-  by `platformOptions`.
+  `th-TH-u-ca-gregory-nu-latn`, kept under `th-TH`): Thai month words, the year 2026. Read bare, the
+  builder's own proof refuses the line (the table fills the year from the day, the platform writes 2569:
+  412 lines, measured). The bare `th` still reaches the platform and is held Gregorian by `platformOptions`.
 - **Club settings' currency example is written in the club's locale** (`CurrencyPicker`'s required
   `locale`): it wrote American whatever was chosen beside it.
 - `date-words.test.ts` types each new line by hand (days, spans, clocks, money, and a Thai year of days
