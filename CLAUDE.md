@@ -134,17 +134,20 @@ npx tsc --noEmit && npx vitest run && npx next lint && NEXT_DIST_DIR=.next-ci np
 
 That whole command is CI's (`verify`) on Ajay's Windows desktop, where the guard refuses a bare `vitest run`, the whole
 audit config, and builds (the desktop has 16 GB and several builders at once ran it out of memory). Locally run only the
-test files you touched, `npx vitest run --maxWorkers=1 <files>`, one command at a time, plus `npx tsc --noEmit`.
+test files you touched, `npx vitest run --maxWorkers=1 <files>`, one command at a time, plus `npx tsc --noEmit` and
+`npx next lint --file <touched files>` (a bare `next lint` is refused too). On the desktop the guard also refuses a
+vitest, tsc or next lint start while two heavy runs are already going (they take 1 to 2 GB each): wait, then run it again.
 
 The command above runs the DEFAULT config, which excludes `*.audit.test.ts` — those need a real
 database and live in `vitest.audit.config.ts`. Anything whose behaviour is only provable against
 real rows (handicap resolution, authorization, money) is asserted there, so a change to one of
-those areas is not verified until the audit config has run (on the desktop, name the audit files you touched; CI and the
-cloud run the whole of it):
+those areas is not verified until you have also run:
 
 ```bash
 npx vitest run --config vitest.audit.config.ts
 ```
+
+On the desktop, name the audit files you touched; CI and the cloud run the whole config.
 
 Use `NEXT_DIST_DIR=.next-ci` for builds while a dev server is running; sharing `.next` between
 them corrupts it.
