@@ -21,7 +21,7 @@ vi.mock("@/components/StrokePad", async (original) => {
 });
 
 type PadProps = Parameters<typeof StrokePad>[0];
-const padProps = (over: Partial<PadProps> = {}): PadProps => ({ label: "Score for hole 7", boxLabel: "Strokes on hole 7", par: 4, strokes: null, onPick: () => {}, onDone: () => {}, live: true, holding: false, ...over });
+const padProps = (over: Partial<PadProps> = {}): PadProps => ({ label: "Score for hole 7", boxLabel: "Strokes on hole 7", par: 4, strokes: null, onPick: () => {}, onDone: () => {}, onType: () => {}, live: true, holding: false, ...over });
 const draw = (over: Partial<PadProps> = {}) => renderToStaticMarkup(<StrokePad {...padProps(over)} />);
 /** The cells in order, as a person reads them: "4 Par". */
 const cells = (html: string) =>
@@ -99,6 +99,15 @@ describe("what a press and a typed figure send", () => {
     expect(select, "focus, by a thumb or the Tab key").toHaveBeenCalledTimes(1);
     (box.props.onClick as (e: unknown) => void)(at);
     expect(select, "and the press, which may put the caret back").toHaveBeenCalledTimes(2);
+  });
+
+  it("the box opened says so, so the card does not move from under what is typed", () => {
+    const onType = vi.fn();
+    const { box } = elements({ onType });
+    const at = { currentTarget: { select: () => {} } };
+    box.props.onFocus!(at);
+    (box.props.onClick as (e: unknown) => void)(at);
+    expect(onType).toHaveBeenCalledTimes(2);
   });
 
   it("Enter finishes a typed score, and does nothing in an empty box", () => {
@@ -195,16 +204,10 @@ describe("the one-player card", () => {
     expect(card(blank())).not.toContain("picked up on hole");
   });
 
-  it("the group's card is untouched by this slice: steppers, no pad, no read-back", () => {
-    const html = card(blank(), { players: [{ id: "p1", name: "zz-Ann" }, { id: "p2", name: "zz-Bea" }], cards: { p1: [5], p2: [4] } });
-    expect(html).toContain("One more stroke for zz-Bea on hole 2");
-    expect(html).not.toContain("sc-pad");
-    expect(said(html)).toBe("no line");
-  });
-
-  it("what was heard is fixed with the control that is there", () => {
-    const src = readSource("src/components/HoleByHoleCard.tsx");
-    expect(src).toContain('solo ? "Check it, and tap the right score to fix it." : "Check and fix with − and +."');
+  it("one player is drawn no tiles and no name: the card is as it was (the group's is `group-score-pad.test.tsx`)", () => {
+    const html = card([5]);
+    expect(html).not.toMatch(/sc-tile|Score for zz-Ann|aria-current="true" aria-label="zz-Ann/);
+    expect(html).toContain('aria-label="Strokes on hole 2"');
   });
 
   it("the pad arrives with the card: with no signal a chunk never fetched cannot be", () => {

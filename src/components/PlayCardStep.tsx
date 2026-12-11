@@ -316,12 +316,15 @@ export function PlayCardStep(props: PlayProps) {
               for exactly that reason. */}
           {shown.map((t, i) => (
             <span key={t} className={i === 0 ? undefined : "text-muted"}>
-              <b>{figure(t)}</b> {TOTAL_LABEL[t].toLowerCase()}
+              {/* Three figures' room from the first hole: a total that grew from 9 to 10, or 99 to 100, wrapped
+                  this line on a small phone and slid the score keys below it under the thumb that pressed. */}
+              <b style={{ display: "inline-block", minWidth: "3ch", fontVariantNumeric: "tabular-nums" }}>{figure(t)}</b> {TOTAL_LABEL[t].toLowerCase()}
             </span>
           ))}
-          {/* Never progress the server refused: under a refusal the holes are on this phone only. */}
-          <span className="text-muted" style={{ marginLeft: "auto" }}>
-            {filledHoles}/{holeCount} holes{cardQueue.status.tone === "warn" ? " · not saved" : ""}
+          {/* Never progress the server refused: under a refusal the holes are on this phone only. In the count's
+              place and never beside it, so a refusal wraps nothing either. */}
+          <span className="text-muted" style={{ marginLeft: "auto", minWidth: "11ch", textAlign: "right" }}>
+            {cardQueue.status.tone === "warn" ? "Not saved" : `${filledHoles}/${holeCount} holes`}
           </span>
         </div>
 
@@ -342,7 +345,6 @@ export function PlayCardStep(props: PlayProps) {
             holding={(s) => !!props.submitWhole && s.filter((v) => typeof v === "number" && v > 0).length < holeCount}
             firstHole={props.firstHole ?? 1}
             showVoice={props.voiceEntry ?? true}
-            dense
             offerPickUp={isStablefordRound(props.scoringBasis, props.roundFormat) && boardKind(props.roundFormat ?? "") !== "modified-stableford"}
             savePartner={savePartnerByCode}
           />
@@ -360,10 +362,6 @@ export function PlayCardStep(props: PlayProps) {
           strokeIndex={props.strokeIndex ?? []}
           holes={holeCount}
           firstHole={props.firstHole ?? 1}
-          // The pad's second row — bogey, the commonest score in the
-          // amateur game — on the first screen: mic beside the hole, its
-          // notes under the pad (2026-10-07). See `HoleByHoleCard`'s `dense`.
-          dense
           onSet={(_id, hole, value) => {
             const next = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
             next[hole] = value;

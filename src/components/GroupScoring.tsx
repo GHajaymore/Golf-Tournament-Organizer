@@ -88,8 +88,6 @@ export function GroupScoring({
    * so this is the group view's as much as the holder's own (2026-10-08).
    */
   offerPickUp?: boolean;
-  /** Read by nobody since C2a; `PlayClient` still passes it. See `HoleByHoleCard`. */
-  dense?: boolean;
   /** The round's pin sheet, passed through to the hole card. */
   pins?: PinSheet;
   /** The course's number for the first hole on the card — 10 on a back nine. */
@@ -291,6 +289,9 @@ function PartnerQueue({
         const theirs = Array.from({ length: value.length }, (_, i) => res.conflict.strokes[i] ?? null);
         known.current = cardRevision(theirs);
         onTheirs(partner.id, partner.name, res.conflict.strokes);
+        // A hole pressed while this send was out is in the queue as a NEWER card, built on the one just refused. Left
+        // there it went next, with the revision this answer carries, and wrote over the card now on the screen.
+        queue.settle(theirs);
         return { serverHolds: theirs, theirsWins: true };
       }
       revision.current = res.revision;

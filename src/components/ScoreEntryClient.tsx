@@ -1883,7 +1883,6 @@ export function ScoreEntryClient({
                   // The phone's holder, by slot, so the mic hears "me".
                   meId={meId === active.aId ? "A" : meId === active.bId ? "B" : undefined}
                   voice={casual}
-                  dense={casual}
                   onSet={(pid, i, v) => applyStroke(pid === "A" ? "A" : "B", i, v)}
                 />
               ) : (
