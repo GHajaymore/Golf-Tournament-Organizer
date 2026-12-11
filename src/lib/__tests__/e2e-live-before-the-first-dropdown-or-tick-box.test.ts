@@ -25,7 +25,7 @@ import { readSource } from "./source";
  */
 
 const TARGET = /\.(selectOption|check|uncheck)\(/;
-const LOAD = /\.(goto|reload|goBack|goForward)\(|\bwaitForURL\(|\bawait\s+(?:goto|open|visit|load)\w*\(/;
+const LOAD = /\.(goto|reload|goBack|goForward)\(|\bwaitForURL\(|\bawait\s+(?:goto|open|visit|load)\w*\(|\.open\w*\(/;
 const PROOF = /\b(live)\(|\.(fill|click|dblclick|press|pressSequentially|tap|setInputFiles|selectOption|check|uncheck)\(/;
 const TOP_OF_FUNCTION = /(=>\s*\{|\bfunction\b[^{]*\{)\s*$/;
 
@@ -88,6 +88,9 @@ describe("a dropdown or tick-box is pressed only once the page is live", () => {
     expect(unguardedFirstPresses(racy)).toEqual([2]);
     const racyTick = ['await page.reload();', 'await box.check();'].join("\n");
     expect(unguardedFirstPresses(racyTick)).toEqual([2]);
+    // A page object's open() is a load too (console/*.ts: goto and a marker wait, no hydration proof).
+    const pageObject = ["await screen.open();", 'await page.getByLabel("A").selectOption("1");'].join("\n");
+    expect(unguardedFirstPresses(pageObject)).toEqual([2]);
     const guarded = ['await page.goto("/x");', 'await live(page.getByLabel("A"));', 'await page.getByLabel("A").selectOption("1");'].join("\n");
     expect(unguardedFirstPresses(guarded)).toEqual([]);
     const second = ['await page.goto("/x");', 'await page.getByLabel("T").fill("a");', 'await page.getByLabel("A").selectOption("1");'].join("\n");

@@ -299,6 +299,7 @@ test.describe("@redesign players", () => {
       // The briefed press: a placed player is MOVED between flights here (Entries only places an unplaced one).
       const mover = players[0];
       expect(mover.groupId, "the fixture did not put the first player in Flight A").toBe(flights[0].id);
+      await live(page.getByRole("combobox", { name: `Move ${mover.name} to another flight` }));
       await page.getByRole("combobox", { name: `Move ${mover.name} to another flight` }).selectOption({ label: "Flight B" });
       await expect
         .poll(async () => (await rounds.player.findUniqueOrThrow({ where: { id: mover.id } })).groupId, { message: "the player was not moved to Flight B" })

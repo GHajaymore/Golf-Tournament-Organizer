@@ -178,6 +178,7 @@ test.describe("@redesign", () => {
       await rf.signIn(context, baseURL!, club, event.id);
       const screen = new PrizesScreen(page);
       await screen.open();
+      await live(page.getByLabel("One prize per player", { exact: true }));
       await page.getByLabel("One prize per player", { exact: true }).check();
       await expect
         .poll(async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id } })).onePrizePerPlayer, { timeout: 20_000, message: "the box was not stored" })
@@ -187,6 +188,7 @@ test.describe("@redesign", () => {
       await money.open();
       await expect(page.getByText(/One prize per player is on/), "Winners & money does not say the rule is on").toBeVisible();
       const winner = players[1].id;
+      await live(money.winnerOf(best));
       await money.winnerOf(best).selectOption(winner);
       await expect
         .poll(async () => (await rf.prisma.prize.findFirstOrThrow({ where: { eventId: event.id, category: best } })).winnerId, { timeout: 20_000, message: "the award was not recorded" })

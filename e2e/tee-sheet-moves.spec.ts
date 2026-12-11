@@ -332,6 +332,7 @@ test.describe("@redesign moving a player on Tee times & draw", () => {
     await withTeeTimes(browser, baseURL!, testInfo, day, async (screen, page) => {
       await screen.open(day.round1);
       const mover = day.placed[3]; // the fourth of Group 1's four; Group 2 holds two (read from the fixture)
+      await live(screen.section("draw").getByLabel(`Move ${mover.name} to`, { exact: true }));
       await screen.section("draw").getByLabel(`Move ${mover.name} to`, { exact: true }).selectOption({ label: "Group 2 · 8:10 AM · 2 players" });
       await expect(page.getByText("1 change not saved yet.")).toBeVisible();
       await page.getByRole("button", { name: "Save changes" }).click();

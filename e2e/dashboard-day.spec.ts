@@ -7,6 +7,7 @@ import * as messages from "./console/messages";
 import { prisma, makeClub, dropClub, makeEvent, signInWith } from "./rounds-fixture";
 import { assistantFor } from "./state-fixtures";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * THE DASHBOARD ON TOURNAMENT DAY — Ajay, 2026-10-05: "I just want a clean
@@ -121,6 +122,7 @@ test.describe("@redesign home the Share card", () => {
     let card = await home.openShare();
     await expect(home.visibility(card, /^Anyone with the link$/), "CONTROL: the fixture's board is not public").toBeChecked();
 
+    await live(home.visibility(card, /^Organizers and players$/));
     await home.visibility(card, /^Organizers and players$/).check();
     await home.saveAndWait(card);
     // Kept on the server, not only in the card.

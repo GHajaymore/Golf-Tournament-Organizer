@@ -125,6 +125,7 @@ test.describe("@redesign", () => {
       await prisma.eventCourse.create({ data: { eventId: event.id, courseId: course.id } });
       await prisma.event.update({ where: { id: event.id }, data: { courseId: course.id, course: course.name } });
       await screen.open();
+      await live(screen.teeSelect());
       await screen.teeSelect().selectOption(tee.id);
       await screen.saveAndWait();
       // "Saved" is the button's own word (EventScreen.tsx, `pending ? "Saving…" : dirty ? "Save" : "Saved"`); the stored tee is the proof.

@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { seedScoreEntryDay, dropScoreEntryDay, ScoreEntryPage, type ScoreEntryDay } from "./console/scoreEntry";
 import { CARD_PARS, prisma, returnCard, signIn } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * STAFF SAVE A CARD THEY OPENED BEFORE A PHONE SAVED A HOLE (6 Dec 2026, the data audit's item 2).
@@ -53,6 +54,7 @@ async function openCard(page: Page, read: number[]) {
   await screen.open(day.round2);
   const picker = page.getByLabel("Player", { exact: true });
   const value = await picker.locator("option", { hasText: day.missing.name }).first().getAttribute("value");
+  await live(picker);
   await picker.selectOption(value!);
   const full = page.getByRole("button", { name: "Full card" });
   if (await full.count()) await full.click();

@@ -209,6 +209,7 @@ test.describe("@redesign a late entry on Tee times & draw", () => {
       const card = (await screen.openSection("teeTimes")).locator('section[aria-label="Put in a group"]');
       // Group 1 holds four (read from the fixture): only Group 2 is offered.
       await expect(card).toContainText("Not in a group yet (1)");
+      await live(card.getByLabel(`Group for ${day.unplaced.name}`));
       await card.getByLabel(`Group for ${day.unplaced.name}`).selectOption({ index: 1 });
       await card.getByRole("button", { name: "Put in group" }).click();
       await expect

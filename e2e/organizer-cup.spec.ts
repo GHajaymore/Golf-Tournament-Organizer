@@ -302,6 +302,7 @@ test.describe("@redesign a cup session's lineup on Tee times & draw", () => {
       await screen.open(stages[0].id);
       const lineup = (await screen.openSection("draw")).getByRole("region", { name: /lineup$/ });
       await expect(lineup, "the session's lineup is not in the draw section").toBeVisible();
+      await live(lineup.getByLabel(new RegExp(`^${flights[0].name} player 1`)));
       await lineup.getByLabel(new RegExp(`^${flights[0].name} player 1`)).selectOption({ label: a.name });
       await lineup.getByLabel(new RegExp(`^${flights[1].name} player 1`)).selectOption({ label: b.name });
       await lineup.getByRole("button", { name: "Add match", exact: true }).click();

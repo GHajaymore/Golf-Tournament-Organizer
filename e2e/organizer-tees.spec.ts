@@ -354,6 +354,7 @@ test.describe("@redesign", () => {
       await expect(screen.teeSelect()).toHaveValue("");
 
       // PRESSED as the secretary would: choose the White set and keep it with the one Save.
+      await live(screen.teeSelect());
       await screen.teeSelect().selectOption(white.id);
       await screen.saveAndWait();
       // "Saved" is the button's own word (EventScreen.tsx:427); the stored tee is the proof the save landed.

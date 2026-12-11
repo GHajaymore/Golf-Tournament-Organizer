@@ -574,6 +574,7 @@ test.describe("@redesign", () => {
       const screen = new RoundsScreen(page);
       await screen.open();
       await expect(screen.formatSelect("Round 1")).toHaveValue("Stroke Play");
+      await live(screen.formatSelect("Round 1"));
       await screen.formatSelect("Round 1").selectOption("Stableford");
       await expect.poll(async () => (await stored()).format, { message: "the format chosen was not stored" }).toBe("Stableford");
       await pick(screen.holesGroup("Round 1"), "9");
