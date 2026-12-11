@@ -530,20 +530,6 @@ export async function skinsPotFor(
     return full.map((s, i) => (up[i] ? null : s)).slice(from, to);
   };
 
-  const outcome = playSkins(
-    inPot.map((p) => ({
-      playerId: p.id,
-      strokes: cardFor(p),
-      // Falls back to the Index only when the course has no tees on file at
-      // all, which is the old behaviour and the best available guess.
-      // Steps 2 and 3, and the strokes for tees of a higher par (Rule 6.2b):
-      // a skin is won on net strokes.
-      courseHandicap: strokesForPot(playingOff(p)),
-    })),
-    holeCount,
-    { net, strokeIndex, settled: roundClosed },
-  );
-
   /**
    * Holes at least one entrant has still to return — `holesUnplayedIn`, which
    * carries the reasoning.
@@ -576,10 +562,11 @@ export async function skinsPotFor(
    * the committee closing the round — or the tournament — releases it, which
    * is the answer for a no-show.
    */
+  const somebodyNotStarted = inPot.some(
+    (p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null),
+  );
   const waitingToStart =
-    !oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) &&
-    !roundClosed &&
-    inPot.some((p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
+    !oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) && !roundClosed && somebodyNotStarted;
   // A closed round has no hole still to come: a blank is a pick-up, so the pot settles.
   const unplayed = roundClosed
     ? 0
@@ -589,6 +576,28 @@ export async function skinsPotFor(
           inPot.map((p) => (strokesBy.get(p.id) ?? []).slice(from, to)),
           holeCount,
         );
+
+  /**
+   * EVERY HOLE IS ANSWERED (11 Dec 2026): the round is closed, or every entrant has recorded every hole. A recorded
+   * pick-up is an answer, so a hole it leaves one finisher on is won and one it leaves nobody on carries, NOW and not
+   * at the close: a pot that reads final must already be the pot the close pays. A partner with no card of his own has
+   * answered nothing. `matrix-skins-final-is-the-close.test.ts`.
+   */
+  const everyHoleAnswered = roundClosed || (unplayed === 0 && !somebodyNotStarted);
+
+  const outcome = playSkins(
+    inPot.map((p) => ({
+      playerId: p.id,
+      strokes: cardFor(p),
+      // Falls back to the Index only when the course has no tees on file at
+      // all, which is the old behaviour and the best available guess.
+      // Steps 2 and 3, and the strokes for tees of a higher par (Rule 6.2b):
+      // a skin is won on net strokes.
+      courseHandicap: strokesForPot(playingOff(p)),
+    })),
+    holeCount,
+    { net, strokeIndex, settled: everyHoleAnswered },
+  );
 
   const result =
     inPot.length > 0
