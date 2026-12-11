@@ -56,7 +56,7 @@ export async function expectFitsAt320(page: Page, screen: Locator, where: string
     for (const [i, control] of controls.entries()) {
       await expect(control, `${where}: control ${i + 1} is not drawn at 320px`).toBeVisible();
     }
-    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const over = await pageSidewaysPx(page);
     expect(over, `${where}: the page scrolls sideways by ${over}px at 320px`).toBeLessThanOrEqual(0);
     const sideways = await screen.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(sideways, `${where}: the screen scrolls sideways at 320px`).toBeLessThanOrEqual(0);

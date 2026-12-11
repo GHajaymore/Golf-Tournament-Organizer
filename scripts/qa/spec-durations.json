@@ -282,7 +282,7 @@
    "e2e/the-bar.spec.ts": 40,
    "e2e/the-bar-controls.spec.ts": 8,
    "e2e/the-bar-motion.spec.ts": 3,
-   "e2e/the-bar-first-response.spec.ts": 90
+   "e2e/the-bar-first-response.spec.ts": 930
   },
   "desktop": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
@@ -565,7 +565,7 @@
    "e2e/the-bar.spec.ts": 40,
    "e2e/the-bar-controls.spec.ts": 8,
    "e2e/the-bar-motion.spec.ts": 3,
-   "e2e/the-bar-first-response.spec.ts": 90
+   "e2e/the-bar-first-response.spec.ts": 930
   },
   "small-phone": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
@@ -848,7 +848,7 @@
    "e2e/the-bar.spec.ts": 40,
    "e2e/the-bar-controls.spec.ts": 8,
    "e2e/the-bar-motion.spec.ts": 3,
-   "e2e/the-bar-first-response.spec.ts": 90
+   "e2e/the-bar-first-response.spec.ts": 930
   }
  }
 }

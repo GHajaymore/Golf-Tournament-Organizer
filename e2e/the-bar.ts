@@ -148,6 +148,17 @@ export const FIRST_RESPONSE_OWED: readonly { press: string; slice: string; why: 
 ];
 
 /**
+ * F3 on the STAFF card. The bar asks for a hole entered with the network cut on the staff card too (`/entry`, "Save scorecard"
+ * offline: it must not say Saved); `the-bar.spec.ts` does only the player's card (`/me/card`). It is a register, not a
+ * NOT_YET line, because a NOT_YET line must be read by a spec and counts against its slice's ceiling (this is neither: no spec
+ * reads it yet, and it is a gap in what is MEASURED, not a figure main misses). C2 adds the step, using `whileOffline` and
+ * `offlineStatusVerdict`, and deletes this line in the same PR.
+ */
+export const OFFLINE_OWED: readonly { screen: string; slice: string; why: string }[] = [
+  { screen: "/entry", slice: "C2", why: "F3 on the staff card is not measured: C2 enters a hole offline on /entry and asserts the status never says Saved" },
+];
+
+/**
  * E4 measured ANOTHER way, NOT asserted here: a register of who owes one, not a list the spec reads (as
  * `FIRST_RESPONSE_OWED`). Score entry's E4 is the first hole box's TOP above y 771 at 393x851 (bar section 7,
  * "E4 card-first"), not a primary's bottom, so `firstScreenVerdict` cannot judge it. S5b measures it in its own
@@ -267,9 +278,12 @@ export async function axeSeriousFaults(page: Page, axeSource: string): Promise<A
 /**
  * F1. Press, and read how long the page took to SHOW something. `press` is the Playwright press itself
  * (`() => locator.click()`), so a slice measures the press it already makes. The clock starts at the page's own
- * `click` (capture phase, before any handler; a press is the click, not the finger resting on the glass) and stops at the first change to the document or, for a go
- * link, at `pagehide`. `scope` limits which part of the page counts (default: the whole body) so a clock that
- * ticks elsewhere cannot answer for the press. `null` = nothing within 2 s.
+ * `click` (capture phase, before any handler; a press is the click, not the finger resting on the glass) and stops at the first change that BELONGS TO THE PRESS or, for a go
+ * link, at `pagehide`. What belongs to it: a change inside the pressed control (its label, `disabled`, `aria-busy`, a class),
+ * the pressed control taken out of the page (a confirm that closes its dialog), inside what it names with `aria-controls`,
+ * `aria-owns` or `aria-describedby`, a status, alert or dialog added anywhere, or the address changing (a soft navigation).
+ * For a dropdown or text box the control's own row or form counts, since its value is not a mutation. A clock, a poll or a
+ * late hydration elsewhere does not answer for the press. `scope` limits where the observer looks at all. `null` = nothing within 2 s.
  */
 export async function firstResponseMs(page: Page, press: () => Promise<unknown>, scope?: Locator): Promise<number | null> {
   // Self-contained: Playwright sends this function's source to the page.
@@ -282,8 +296,31 @@ export async function firstResponseMs(page: Page, press: () => Promise<unknown>,
       /* storage refused: the in-page figure still answers */
     }
     const state = { t0: null as number | null, at: null as number | null, stop: () => {} };
-    const onDown = () => {
-      if (state.t0 === null) state.t0 = performance.now();
+    let pressed: Element | null = null;
+    const href0 = location.href;
+    const LIVE = '[role="status"], [role="alert"], [role="dialog"], [role="alertdialog"], dialog';
+    const onDown = (e: Event) => {
+      if (state.t0 !== null) return;
+      state.t0 = performance.now();
+      const el = e.target instanceof Element ? e.target : null;
+      pressed = el ? (el.closest("button, a, select, input, textarea, summary, [role=button], [role=link], [role=menuitem]") ?? el) : null;
+    };
+    // Whether a change is the pressed control's own (see the docblock of firstResponseMs).
+    const belongs = (r: MutationRecord): boolean => {
+      const p = pressed;
+      if (!p) return false;
+      const target = r.target;
+      const box = p.matches("select, input, textarea") ? (p.closest("li, tr, [role=row], fieldset, form, [role=group]") ?? p) : p;
+      if (box.contains(target)) return true;
+      for (const attr of ["aria-controls", "aria-owns", "aria-describedby"]) {
+        for (const id of (p.getAttribute(attr) ?? "").split(/\s+/).filter(Boolean)) {
+          const named = document.getElementById(id);
+          if (named && named.contains(target)) return true;
+        }
+      }
+      for (const n of Array.from(r.removedNodes)) if (n.contains(p)) return true;
+      for (const n of Array.from(r.addedNodes)) if (n instanceof Element && (n.matches(LIVE) || n.querySelector(LIVE))) return true;
+      return location.href !== href0;
     };
     const mark = () => {
       if (state.t0 === null || state.at !== null) return;
@@ -294,13 +331,17 @@ export async function firstResponseMs(page: Page, press: () => Promise<unknown>,
         /* as above */
       }
     };
-    const mo = new MutationObserver(mark);
+    const mo = new MutationObserver((records) => {
+      if (records.some(belongs)) mark();
+    });
     mo.observe(root ?? document.body, { subtree: true, childList: true, attributes: true, characterData: true });
     document.addEventListener("click", onDown, true);
+    document.addEventListener("change", onDown, true);
     window.addEventListener("pagehide", mark, true);
     state.stop = () => {
       mo.disconnect();
       document.removeEventListener("click", onDown, true);
+      document.removeEventListener("change", onDown, true);
       window.removeEventListener("pagehide", mark, true);
     };
     w.__barFirst = state;

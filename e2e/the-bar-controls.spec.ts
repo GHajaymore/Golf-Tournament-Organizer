@@ -43,7 +43,7 @@ test.describe("the bar's checks can fail", () => {
     await serve(
       page,
       "press",
-      doc("button{min-height:48px;min-width:96px}", `<button id="fast" onclick="this.textContent='Saving…'">Fast</button><button id="slow" onclick="const b=this;setTimeout(()=>{b.textContent='Saving…'},450)">Slow</button><button id="dead">Dead</button>`),
+      doc("button{min-height:48px;min-width:96px}", `<button id="fast" onclick="this.textContent='Saving…'">Fast</button><button id="slow" onclick="const b=this;setTimeout(()=>{b.textContent='Saving…'},450)">Slow</button><button id="dead">Dead</button><span id="clock"></span><script>setInterval(()=>{document.getElementById("clock").textContent=String(Date.now())},20)</script>`),
     );
     const fast = await firstResponseMs(page, () => page.locator("#fast").click());
     expect(fast, "the fast press showed nothing").not.toBeNull();
@@ -51,7 +51,7 @@ test.describe("the bar's checks can fail", () => {
     const slow = await firstResponseMs(page, () => page.locator("#slow").click());
     expect(firstResponseVerdict(slow, "Slow"), "a press that answers after 450 ms was passed").not.toBeNull();
     const dead = await firstResponseMs(page, () => page.locator("#dead").click());
-    expect(dead, "a button that does nothing showed a change").toBeNull();
+    expect(dead, "a button that does nothing showed a change (a clock ticking elsewhere answered for it)").toBeNull();
     expect(firstResponseVerdict(dead, "Dead")).toMatch(/changed nothing/);
   });
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   FIRST_RESPONSE_MS,
   FIRST_RESPONSE_OWED,
+  OFFLINE_OWED,
   F1_PRESSES,
   FIRST_SCREEN_OWED,
   BAR_SCREENS,
@@ -209,6 +210,13 @@ describe("a NOT_YET line is read by a spec", () => {
       expect(notYet("first-response", p.press)?.slice, `${p.press} has no NOT_YET line`).toBe(p.slice);
     }
     expect(NOT_YET.filter((n) => n.check === "first-response").length).toBe(F1_PRESSES.length);
+  });
+  it("F3 on the staff card is owed in a register, never a NOT_YET line, and names a slice", () => {
+    expect(OFFLINE_OWED.length, "CONTROL: the register is empty").toBeGreaterThan(0);
+    for (const o of OFFLINE_OWED) {
+      expect(SLICES, o.screen).toContain(o.slice);
+      expect(o.why.length).toBeGreaterThan(20);
+    }
   });
   it("the F1 spec presses every press on the list, by the name the list gives (control: a name nobody presses is found)", () => {
     const f1 = readSource("e2e/the-bar-first-response.spec.ts");
