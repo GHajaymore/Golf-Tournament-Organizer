@@ -350,7 +350,7 @@ test("Best Ball: a side that began as a three takes a fourth, says it keeps 85, 
     await add.click();
     await page.getByRole("combobox", { name: `Add a player to ${name}` }).selectOption(late.id);
     const kept = card.getByText(
-      `${name} keeps 85% in this round. A side of 4 counting 1 ball plays 75%. If the side started the round as it is drawn now, re-work this side’s allowance. If a partner withdrew or a player joined part-way, leave it: the side keeps its figure.`,
+      `${name} keeps 85% in this round. A side of 4 counting 1 ball plays 75%. If these were the side’s players when it started the round, re-work this side’s allowance, even if one of them arrived late. If a partner withdrew or a player was added to the side during the round, leave it: the side keeps its figure.`,
     );
     await expect(kept, "the side's row does not say it keeps 85").toBeVisible({ timeout: 20_000 });
     expect(await figures(), "the join re-priced the side").toEqual([85, 85, 85, 85]);

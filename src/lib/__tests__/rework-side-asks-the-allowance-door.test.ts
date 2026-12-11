@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
+import { REWORK_WAY_OUT } from "@/lib/domain/best-ball-side-rework";
 
 /**
  * "RE-WORK THIS SIDE'S ALLOWANCE" TAKES THE ALLOWANCE'S DOOR, IN ORDER, BEFORE IT WRITES (F-1515-2; PE design of
@@ -96,6 +97,17 @@ describe("reworkSideAllowance asks the allowance's door before it writes", () =>
       expect(readSource(file), file).not.toMatch(/started together|it began the round at|the side began at/);
     }
     expect(readSource("src/lib/round-allowance.ts")).toContain("% in this round. A ");
+  });
+
+  it("a partner who was on the side and arrived late is never told to leave it: Rule 23.4 (Golf Pro, 11 Dec 2026)", () => {
+    const files = ["src/lib/round-allowance.ts", "src/lib/domain/best-ball-side-rework.ts", "src/lib/guide-steps.ts", "src/lib/player-help.ts", "src/components/SideAllowanceRework.tsx"];
+    for (const file of files) expect(readSource(file), file).not.toContain("joined part-way");
+    expect(REWORK_WAY_OUT).toBe(
+      "If these were the side’s players when it started the round, re-work this side’s allowance, even if one of them arrived late. " +
+        "If a partner withdrew or a player was added to the side during the round, leave it: the side keeps its figure.",
+    );
+    // The guide quotes the line the screen draws, word for word.
+    expect(readSource("src/lib/guide-steps.ts")).toContain(REWORK_WAY_OUT);
   });
 
   it("CONTROL: the order check sees a body that writes before it asks", () => {

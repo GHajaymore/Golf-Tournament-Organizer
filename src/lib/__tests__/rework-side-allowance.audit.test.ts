@@ -507,8 +507,9 @@ describe("the assistant presses for Team 7", () => {
     // The row after a REMOVAL: the figure it keeps (never "began at": it began at 85), and when to leave it alone.
     expect((await sideReworkLinesFor(eventId, stage.r1, true))[team.seven]).toEqual({
       line:
-        `${TAG} Team 7 keeps 75% in this round. A side of 3 counting 1 ball plays 85%. If the side started the round as it is drawn now, ` +
-        "re-work this side’s allowance. If a partner withdrew or a player joined part-way, leave it: the side keeps its figure.",
+        `${TAG} Team 7 keeps 75% in this round. A side of 3 counting 1 ball plays 85%. If these were the side’s players when it started the round, ` +
+        "re-work this side’s allowance, even if one of them arrived late. If a partner withdrew or a player was added to the side " +
+        "during the round, leave it: the side keeps its figure.",
       offered: true,
     });
     // The question says the press would give the three strokes, and asking writes nothing.

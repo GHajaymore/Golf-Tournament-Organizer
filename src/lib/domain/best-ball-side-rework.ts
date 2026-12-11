@@ -76,12 +76,14 @@ export interface SideReworkLine {
 }
 
 /**
- * The way out the team row adds to the line, where the press would be taken (Golf Product Lead, 11 Dec 2026). Both
- * sentences every time: the app cannot tell a name put in the wrong side from a withdrawal (both are a removal), nor a
- * four typed in late from a late arrival, so the words are true after a join, a removal or both, and say when to leave it.
+ * The way out the team row adds to the line, where the press would be taken (Golf Product Lead and Golf Pro, 11 Dec
+ * 2026). Both sentences every time: the app cannot tell a name put in the wrong side from a withdrawal (both are a
+ * removal), nor a partner typed in late from one added during the round, so the words are true after a join, a removal
+ * or both, and say when to leave it. What counts is who was ON THE SIDE when it started, not who was on the tee: Rule
+ * 23.4 lets a partner arrive late, and his side plays its full shape’s figure throughout.
  */
 export const REWORK_WAY_OUT =
-  "If the side started the round as it is drawn now, re-work this side’s allowance. If a partner withdrew or a player joined part-way, leave it: the side keeps its figure.";
+  "If these were the side’s players when it started the round, re-work this side’s allowance, even if one of them arrived late. If a partner withdrew or a player was added to the side during the round, leave it: the side keeps its figure.";
 
 /** Added to the confirm where the press GIVES strokes (the same ruling): the withdrawal is the case it must not reach. */
 export const REWORK_GIVES_STROKES = "This gives the side more strokes. A side that lost a partner during the round keeps its figure.";
