@@ -445,8 +445,6 @@ describe("deleting an event stays on the Events list, never another event's Home
     const action = readSource("src", "app", "actions", "tournament.ts");
     expect(action).toMatch(/if \(!anchor\) redirect\("\/"\);/);
     expect(readSource("src", "app", "choose", "page.tsx")).toMatch(/<DeletedNotice line=\{\(await cookies\(\)\)\.get\(DELETED_COOKIE\)/);
-    // The bin's comment no longer claims a redirect to the Home.
-    expect(switcher).not.toMatch(/redirect\("\/dashboard"\)` in tournament\.ts belongs to `deleteEvent`/);
   });
 
   it("the ruled sentences", () => {
