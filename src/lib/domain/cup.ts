@@ -190,9 +190,33 @@ export function cupPointsDecided(t: CupTally): number {
 export function pointsToWin(target: number, totalMatches: number): number {
   if (target > 0) return target;
   if (totalMatches <= 0) return 0;
-  // Half the points plus a half-point: 28 → 14½, 12 → 6½, 5 → 3. Not
-  // floor(n/2) + ½, which makes 5 → 2½ — a score the other team can equal.
-  return totalMatches / 2 + 0.5;
+  // The smallest score a cup can stand on (half points) that is more than half:
+  // 28 → 14½, 12 → 6½, 5 → 3. Not floor(n/2) + ½, which makes 5 → 2½ — a score
+  // the other team can equal. And not n/2 + ½ either, which is right only for
+  // a whole total: a point outside the matches may be worth ½, and 28½ made it
+  // 14¾ — a score nobody can have, printed "14½ to win" while 14½ was not
+  // enough, and "needs 0" (¼, written in half points) beside it.
+  return (Math.floor(totalMatches) + 1) / 2;
+}
+
+/**
+ * THE TYPED TARGET THAT STANDS — the ONE rule `cupVerdict` and `cupBoard` both
+ * read, so the verdict and the "to win" figure beside it cannot disagree.
+ *
+ * At or below half of the points in play both teams can reach the figure, so it
+ * cannot say who has won: 14 of 28 is 14–14. It is then read as "more than
+ * half" (0 here, which `pointsToWin` turns into 14½). Read as typed it named a
+ * winner by list order, told a team it "needs 0" that had not won, and hid the
+ * holder's clinch: 14–13 of 28 with one match out is the holder's whatever
+ * happens.
+ *
+ * `_totalKnown` (every lineup out and announced) is not read yet. Every caller
+ * passes it because the rule for a figure ABOVE more than half needs it, and
+ * that rule is a separate change.
+ */
+export function cupTargetFor(typed: number, points: number, _totalKnown: boolean): number {
+  if (!(typed > 0) || typed <= points / 2) return 0;
+  return typed;
 }
 
 export type CupVerdict =
@@ -224,15 +248,18 @@ export type CupVerdict =
  *
  * A TIE IS NEVER WON, whichever team is listed first (FU6-b). A typed target
  * the other team can also reach (at or below half the points, say 14½ with an
- * outside point making 29) cannot tell who reached it first, so a team at the
- * target wins only once the other cannot draw level with it; level at the end
- * is the holder's, or shared. A target over half the points always passes that
- * test, so a Ryder Cup's 14½ of 28 wins the moment it is reached, as before.
+ * outside point making 29) is not read at all: `cupTargetFor` hands the cup
+ * back to "more than half" (15 of 29), so no team is told it "needs 0" without
+ * having won. A team at the target still wins only once the other cannot draw
+ * level with it, which a target over half the points always passes, so 14½ of
+ * 28 wins the moment it is reached, as before.
  */
-export function cupVerdict(t: CupTally, target: number, holder: CupSide | null, totalKnown = true): CupVerdict {
-  if (target <= 0 && !totalKnown) return { kind: "open", needA: null, needB: null };
+export function cupVerdict(t: CupTally, typedTarget: number, holder: CupSide | null, totalKnown = true): CupVerdict {
   // On every point there is — the matches and any points outside them.
   const points = cupPointsInPlay(t);
+  // A typed target that does not stand (`cupTargetFor`) is not a target: "more than half" decides instead.
+  const target = cupTargetFor(typedTarget, points, totalKnown);
+  if (target <= 0 && !totalKnown) return { kind: "open", needA: null, needB: null };
   const win = pointsToWin(target, points);
   const left = points - cupPointsDecided(t);
   // At the target, ahead, and (once the total is known) out of the other team's reach.
@@ -334,6 +361,8 @@ export function cupResultNote(r: CupResult): string {
     const keeps = r.holder ? ` ${(r.holder === "A" ? r.teams[0] : r.teams[1]).name} keep the cup as holders.` : "";
     return `The cup was halved, ${cupPoints(r.teams[0].points)}–${cupPoints(r.teams[1].points)}.${keeps}`;
   }
+  // Open with nothing left to decide: a session has no lineup out yet, so its points are not counted here.
+  if (r.decided >= r.inPlay) return `${r.scoreLine}, with matches still to be lined up.`;
   return `${r.scoreLine}, with ${cupPoints(r.inPlay - r.decided)} of ${cupPoints(r.inPlay)} points still to be decided.`;
 }
 

@@ -29,7 +29,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { addCupMatch, publishCupLineup } = await import("@/app/actions/cup");
 const { saveMatchHoles, confirmMatches, setEventStatus } = await import("@/app/actions/tournament");
-const { cupResult } = await import("@/lib/services/cup");
+const { cupBoard, cupResult } = await import("@/lib/services/cup");
 const { finalReport } = await import("@/lib/services/final-report");
 const { championFor, championSuggestions } = await import("@/lib/services/honours");
 const { seriesTable } = await import("@/lib/services/series");
@@ -51,7 +51,7 @@ const card = (w: "A" | "B" | "H"): HoleResult[] =>
  * way round — Elmbridge in the A columns — so the readers have to credit them
  * through the cup's own mapping, as `cupBoard` does.
  */
-async function playCup(label: string, results: Array<"A" | "B" | "H">, holderTeam: "oak" | "elm" | null = null) {
+async function playCup(label: string, results: Array<"A" | "B" | "H">, holderTeam: "oak" | "elm" | null = null, typedTarget = 0) {
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const series = await prisma.series.create({ data: { organizationId: orgId, name: `${TAG} season ${label}` } });
   const event = await prisma.event.create({
@@ -73,6 +73,7 @@ async function playCup(label: string, results: Array<"A" | "B" | "H">, holderTea
   const eventId = event.id;
   const oak = await prisma.group.create({ data: { eventId, name: `${TAG} Oakmere`, position: 0 } });
   const elm = await prisma.group.create({ data: { eventId, name: `${TAG} Elmbridge`, position: 1 } });
+  if (typedTarget > 0) await prisma.event.update({ where: { id: eventId }, data: { cupPointsToWin: typedTarget } });
   if (holderTeam) {
     await prisma.event.update({ where: { id: eventId }, data: { cupHolderGroupId: holderTeam === "oak" ? oak.id : elm.id } });
   }
@@ -230,5 +231,30 @@ describe("a halved cup", () => {
     const t = await seriesTable(f.seriesId);
     expect(t!.standings).toHaveLength(20);
     expect(new Set(t!.standings.map((s) => s.total)).size).toBe(1);
+  });
+});
+
+describe("a points target typed too low (4 of 10) names no winner of its own", () => {
+  // Oakmere win the first four and touch 4 first; Elmbridge win the last six. By hand: 6-4 to Elmbridge, and more than
+  // half of ten is 5½, so it was Elmbridge's sixth win that passed it. The board and the report must both say so.
+  const results: Array<"A" | "B" | "H"> = ["A", "A", "A", "A", "B", "B", "B", "B", "B", "B"];
+  let f: Awaited<ReturnType<typeof playCup>>;
+  beforeAll(async () => {
+    f = await playCup("low target", results, null, 4);
+  }, 120_000);
+
+  it("the board is played to 5½, and Elmbridge won", async () => {
+    const r = await cupBoard(f.eventId);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.board.target).toBe(5.5);
+    expect(r.board.verdict).toEqual({ kind: "won", by: "B" });
+  });
+
+  it("the final report credits the clinch to Elmbridge, never to Oakmere", async () => {
+    const rep = await finalReport(f.eventId);
+    expect(rep!.verdict).toEqual({ kind: "won", by: "B" });
+    expect(rep!.progress!.clinch).toContain(`clinched it for ${TAG} Elmbridge`);
+    expect(rep!.progress!.clinch).not.toContain("Oakmere");
   });
 });
