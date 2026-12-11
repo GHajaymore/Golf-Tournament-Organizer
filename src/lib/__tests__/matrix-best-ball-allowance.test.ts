@@ -11,7 +11,9 @@ import {
   bestBallSideHasBegun,
   figureAfterSideChange,
   joinerFrozenAllowance,
+  keptFigureLine,
   playingHandicapInRound,
+  shapeFigureWhereKept,
   sideAllowancesFor,
   teamAllowanceShort,
   teamAllowanceWords,
@@ -499,20 +501,116 @@ describe("F-1515-5: a Stableford round's figure for a side of four is the stroke
 describe("teamAllowanceShort says what the board prices", () => {
   const bb = { format: "Best Ball", type: "Stroke Play", handicapAllowance: 0 };
   it("a four and a three, best 1: each size its figure, largest first", () => {
-    expect(teamAllowanceShort(bb, { sizes: [3, 4, 4], countBest: 1, pinned: false })).toBe("75% for sides of 4, 85% for sides of 3");
+    const sides = [{ size: 3, pct: 85 }, { size: 4, pct: 75 }, { size: 4, pct: 75 }];
+    expect(teamAllowanceShort(bb, { sizes: [3, 4, 4], countBest: 1, pinned: false, sides })).toBe("75% for sides of 4, 85% for sides of 3");
   });
   it("every side a four, best 1: one figure", () => {
-    expect(teamAllowanceShort(bb, { sizes: [4, 4], countBest: 1, pinned: false })).toBe("75%");
+    expect(teamAllowanceShort(bb, { sizes: [4, 4], countBest: 1, pinned: false, sides: [{ size: 4, pct: 75 }, { size: 4, pct: 75 }] })).toBe("75%");
   });
   it("the committee's figure wins flat", () => {
-    expect(teamAllowanceShort({ ...bb, handicapAllowance: 80 }, { sizes: [4], countBest: 1, pinned: false })).toBe("80%");
+    expect(teamAllowanceShort({ ...bb, handicapAllowance: 80 }, { sizes: [4], countBest: 1, pinned: false, sides: [{ size: 4, pct: 75 }] })).toBe("80%");
   });
   it("a round frozen before per-side figures keeps 85% at stroke play, 90% in a match", () => {
-    expect(teamAllowanceShort(bb, { sizes: [4], countBest: 1, pinned: true })).toBe("85%");
-    expect(teamAllowanceShort({ ...bb, type: "Round Robin" }, { sizes: [4], countBest: 1, pinned: true })).toBe("90%");
+    expect(teamAllowanceShort(bb, { sizes: [4], countBest: 1, pinned: true, sides: [{ size: 4, pct: 85 }] })).toBe("85%");
+    expect(teamAllowanceShort({ ...bb, type: "Round Robin" }, { sizes: [4], countBest: 1, pinned: true, sides: [{ size: 4, pct: 90 }] })).toBe("90%");
   });
   it("no sides drawn yet: the format's recommendation for the round", () => {
     expect(teamAllowanceShort(bb, null)).toBe("85%");
     expect(teamAllowanceShort({ format: "Four-Ball", type: "Round Robin", handicapAllowance: 0 }, null)).toBe("90%");
+  });
+});
+
+/**
+ * A SIDE THAT HAS BEGUN AND KEEPS ITS FIGURE, SAID AS THE FIGURE IT PLAYS (Golf Pro check, 10 Dec 2026, owed item 1).
+ *
+ * golfpro-f1515-1: a side's figure is fixed by the shape it began in; a side that has begun keeps it when somebody
+ * joins, and only a committee re-prices it. So a side can play a figure its shape now does not give. The printed card
+ * and the results report (`teamAllowanceShort`) and the notice at the join (`keptFigureLine`) must say the figure the
+ * side's balls are PRICED at — never the shape's, which the side does not play.
+ *
+ * Worked from Appendix C by hand (the tee and the decimal indexes at the top of this file, 6.2a, rounded once):
+ *
+ *   A four that began as a three. The three began at 85 (club convention: Appendix C has no row for a side of three,
+ *   Golf Product Lead 9 Dec), then a fourth joined. A four counting 1 is Appendix C's 75 (10, 15, 4, 18), but this
+ *   side keeps 85:
+ *       P1 13.346018 x 0.85 = 11.344115 -> 11     P2 20.482301 x 0.85 = 17.409956 -> 17
+ *       P3  5.190265 x 0.85 =  4.411726 ->  4     P4 24.220354 x 0.85 = 20.587301 -> 21
+ *   A second route for P2: 18.7 x (128 x 0.85)/113 - 0.7 x 0.85 = 18.7 x 108.8/113 - 0.595 = 18.004956 - 0.595
+ *   = 17.409956 -> 17. Agrees. So the card says 85, and the strokes the board gives are 11, 17, 4, 21.
+ *
+ *   A pair that began as a side of one. Best 2, so a pair counts both balls: 100 by club convention (13, 20), but a
+ *   side of one has no shape and was priced at the four-ball 85, which it keeps once it has begun:
+ *       P1 13.346018 x 0.85 -> 11                 P2 20.482301 x 0.85 -> 17
+ *   (at 100: 13.346018 -> 13, 20.482301 -> 20). So the card says 85, not 100.
+ */
+describe("a side that has begun and keeps its figure: the card and the join say the figure it plays", () => {
+  type Row = { frozen: number | null; frozenAllowance: number | null };
+  const bb = { format: "Best Ball", type: STROKE, handicapAllowance: 0 };
+  /** The side's members frozen in `start`, then the rest joining one at a time, the side having begun. */
+  function begunThenJoined(start: string[], joiners: string[], round: { format: string; type: string; countBest: number }, startFigure: number) {
+    const rows = new Map<string, Row>(start.map((id) => [id, { frozen: 1, frozenAllowance: startFigure }]));
+    const on = [...start];
+    for (const joiner of joiners) {
+      on.push(joiner);
+      const change = figureAfterSideChange(round, { joining: true, others: on.filter((id) => id !== joiner).map((id) => rows.get(id)), sizeAfter: on.length }, false, true);
+      rows.set(joiner, { frozen: 1, frozenAllowance: change!.figure });
+    }
+    return rows;
+  }
+  /** What the loader prices each ball at, and the figure the sheet is told for the side (`bestBallSheetFacts`). */
+  function priced(rows: Map<string, Row>, ids: string[], round: { format: string; type: string; countBest: number }) {
+    const figures = sideAllowancesFor(round, [side(ids)], rows, "");
+    return { strokes: ids.map((id) => playsOff(id, { type: round.type }, figures.get(id))), figure: figures.get(ids[0])! };
+  }
+
+  it("a four that began as a three keeps 85: 11, 17, 4, 21 on the board, and the card says 85%, not the four's 75%", () => {
+    const round = { format: "Best Ball", type: STROKE, countBest: 1 };
+    const rows = begunThenJoined(["p1", "p2", "p3"], ["p4"], round, bestBallAllowance(3, 1, false).pct);
+    const { strokes, figure } = priced(rows, FOUR, round);
+    expect(strokes).toEqual([11, 17, 4, 21]);
+    expect(figure).toBe(85);
+    expect(teamAllowanceShort(bb, { sizes: [4], countBest: 1, pinned: false, sides: [{ size: 4, pct: figure }] })).toBe("85%");
+  });
+
+  it("beside a four drawn whole at 75 (10, 15, 4, 18): the card names both, the kept one as kept", () => {
+    const sides = [{ size: 4, pct: 85 }, { size: 4, pct: 75 }];
+    expect(strokesFor([side(FOUR)], { type: STROKE, countBest: 1 })).toEqual({ p1: 10, p2: 15, p3: 4, p4: 18 });
+    expect(teamAllowanceShort(bb, { sizes: [4, 4], countBest: 1, pinned: false, sides })).toBe("75% for sides of 4, 85% kept by a side of 4");
+    const two = [...sides, { size: 4, pct: 85 }, { size: 3, pct: 85 }];
+    expect(teamAllowanceShort(bb, { sizes: [4, 4, 4, 3], countBest: 1, pinned: false, sides: two })).toBe(
+      "75% for sides of 4, 85% kept by 2 sides of 4, 85% for sides of 3",
+    );
+  });
+
+  it("a pair counting both that began as a side of one keeps 85: 11, 17, and the card says 85%, not 100%", () => {
+    const round = { format: "Best Ball", type: STROKE, countBest: 2 };
+    const rows = begunThenJoined(["p1"], ["p2"], round, bestBallAllowance(1, 2, false).pct);
+    const { strokes, figure } = priced(rows, ["p1", "p2"], round);
+    expect(strokes).toEqual([11, 17]);
+    expect(figure).toBe(85);
+    expect(teamAllowanceShort(bb, { sizes: [2], countBest: 2, pinned: false, sides: [{ size: 2, pct: figure }] })).toBe("85%");
+    // Beside a pair drawn whole at the convention's 100 (13, 20).
+    expect(strokesFor([side(["p1", "p2"])], { type: STROKE, countBest: 2 })).toEqual({ p1: 13, p2: 20 });
+    expect(teamAllowanceShort(bb, { sizes: [2, 2], countBest: 2, pinned: false, sides: [{ size: 2, pct: 85 }, { size: 2, pct: 100 }] })).toBe(
+      "100% for sides of 2, 85% kept by a side of 2",
+    );
+  });
+
+  it("the join's one line names the side and both figures; nothing where the side plays its shape's", () => {
+    const round = { format: "Best Ball", type: STROKE, countBest: 1, handicapAllowance: 0 };
+    expect(keptFigureLine(round, { name: "Team 7", size: 4 }, 85, false)).toBe(
+      "Team 7 keeps 85%, the figure it began the round at. A side of 4 counting 1 ball plays 75%.",
+    );
+    expect(keptFigureLine({ ...round, countBest: 2 }, { name: "Pair 3", size: 2 }, 85, false)).toBe(
+      "Pair 3 keeps 85%, the figure it began the round at. A side of 2 counting both balls plays 100%.",
+    );
+    expect(shapeFigureWhereKept(85, 4, 1, false)).toBe(75);
+    expect(shapeFigureWhereKept(75, 4, 1, false)).toBeNull();
+    // CONTROLS: the side plays its shape's figure; a committee's figure; a round kept at the figure it began at; no figure.
+    expect(keptFigureLine(round, { name: "Team 7", size: 4 }, 75, false)).toBeNull();
+    expect(keptFigureLine({ ...round, handicapAllowance: 80 }, { name: "Team 7", size: 4 }, 85, false)).toBeNull();
+    expect(keptFigureLine(round, { name: "Team 7", size: 4 }, 85, true)).toBeNull();
+    expect(keptFigureLine(round, { name: "Team 7", size: 4 }, null, false)).toBeNull();
+    expect(keptFigureLine({ ...round, format: "Four-Ball" }, { name: "Team 7", size: 2 }, 90, false)).toBeNull();
   });
 });

@@ -308,6 +308,8 @@ export const CLONE_IGNORED_RELATIONS = [
   "matchScorecards",
   "teams",
   "teamScorecards",
+  // When each side began a round (A062): a fact about rounds played, by sides a copy does not carry.
+  "sidesInRounds",
   "prizes",
   "announcements",
   "auditLogs",
@@ -477,6 +479,7 @@ export const NOT_CLONED_STAGE_FIELDS: Record<string, string> = {
   carriers:
     "the Group rows holding this round's matches — and the matches are not copied, so there is nothing for one to carry. A carrier is created on demand by matchCarrierGroup the first time the copy generates that round",
   teams: "made from the field, which is not copied",
+  sidesBegun: "when each side began last year's round (A062) — a copy's sides have not been drawn, let alone played",
   attendance: "who turned up last year",
   keepers: "who kept each group's card on last year's day — a copy's groups have not met yet",
   skinsPots: "money — see the Event policy",
