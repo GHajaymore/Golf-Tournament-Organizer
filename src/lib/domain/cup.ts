@@ -219,6 +219,18 @@ export function cupTargetFor(typed: number, points: number, _totalKnown: boolean
   return typed;
 }
 
+/**
+ * THE SCORE THAT KEEPS THE CUP FOR ITS HOLDER, beside the one that wins it:
+ * half of every point, because the other team can then only draw level. 14 of
+ * 28, 14½ of 29. Null when there is no such score to name: a lineup is still
+ * missing, a total no two teams can halve (28½), or a target typed above "more
+ * than half" (15 of 28), where half is not what the board is played to.
+ */
+export function cupKeepsAt(target: number, points: number, totalKnown: boolean): number | null {
+  if (!totalKnown || points <= 0 || !Number.isInteger(points)) return null;
+  return target === pointsToWin(0, points) ? points / 2 : null;
+}
+
 export type CupVerdict =
   | { kind: "won"; by: CupSide }
   | { kind: "retained"; by: CupSide }

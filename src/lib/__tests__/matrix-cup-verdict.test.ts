@@ -270,7 +270,8 @@ describe("matrix: the cup's named boundaries, by hand", () => {
 });
 
 // Imported here, not on the first line, so that #1604 (which rewrites the first import) meets no change of ours there.
-import { cupFinishingPositions, cupResultNote, cupTargetFor } from "../domain/cup";
+import { cupFinishingPositions, cupKeepsAt, cupResultNote, cupTargetFor } from "../domain/cup";
+import { cupVerdictLine } from "@/components/CupScoreboard";
 import { cupProgress, reportRibbon, type ReportMatch } from "../domain/final-report";
 
 /**
@@ -405,6 +406,65 @@ describe("matrix: no early verdict, a tie is never won (item 1)", () => {
     expect(read(level, cupAt(28, 0, 14, 14, 0), 14, "B").clinchedFor).toBeNull();
     // CONTROL: handed the figure as typed, the same ten matches credit A, the team that lost.
     expect(cupProgress([{ name: "Singles", matches: tenPoints }], 4).clinch?.by).toBe("A");
+  });
+
+  /**
+   * THE BOARD'S WORDS (Golf Product Lead's ruling, 11 Dec 2026). Keeping is not winning: the holder on half keeps the
+   * cup, a team on more than half wins it, and the board names the target the cup is played to, never the typed 14.
+   */
+  it("the board's line: the target used, what keeps it for the holder, and keep / win / shared", () => {
+    const line = (t: ReturnType<typeof cupAt>, typed: number, holder: CupSide | null, known = true) => {
+      const points = t.total + t.outside;
+      const used = cupTargetFor(typed, points, known);
+      const target = used > 0 || known ? pointsToWin(used, points) : 0;
+      const at = cupKeepsAt(target, points, known);
+      const teams = [{ name: "Oaks" }, { name: "Pines" }];
+      const board = { teams, sessions: [], outside: [], tally: t, target, verdict: cupVerdict(t, typed, holder, known), keeps: holder && at !== null ? { by: holder, at } : null };
+      return cupVerdictLine(board as unknown as Parameters<typeof cupVerdictLine>[0]);
+    };
+    // 12 each of 28 with four out: both need 2½ for 14½, typed 14, typed 10 or empty.
+    for (const typed of [0, 10, 14, 14.5]) {
+      expect(line(cupAt(28, 0, 12, 12, 4), typed, "A")).toBe("14½ to win · 14 keeps it for Oaks · Oaks need 2½, Pines need 2½.");
+      expect(line(cupAt(28, 0, 12, 12, 4), typed, null)).toBe("14½ to win · Oaks need 2½, Pines need 2½.");
+    }
+    expect(line(cupAt(28, 1, 13, 14, 2), 0, "B")).toBe("15 to win · 14½ keeps it for Pines · Oaks need 2, Pines need 1.");
+    // The holder on half with a match out keeps it; a point later they have won it.
+    expect(line(cupAt(28, 0, 14, 13, 1), 14, "A")).toBe("Oaks keep the cup.");
+    expect(line(cupAt(28, 0, 15, 13, 0), 14, "A")).toBe("Oaks win the cup.");
+    expect(line(cupAt(28, 0, 14, 14, 0), 14, "A")).toBe("Level — Oaks keep the cup.");
+    expect(line(cupAt(28, 0, 14, 14, 0), 14, null)).toBe("Level — the cup is shared.");
+    // A lineup missing: what keeps it is not known yet, and nothing is tied or shared.
+    expect(line(cupAt(8, 0, 4, 4, 0), 14.5, "A", false)).toBe("14½ to win · Oaks need 10½, Pines need 10½.");
+    expect(line(cupAt(8, 0, 4, 4, 0), 4, "A", false)).toBe("Points to win: set once every lineup is out.");
+  });
+  it("what keeps the cup: half, when two teams can halve the points and more than half is the target", () => {
+    expect([cupKeepsAt(14.5, 28, true), cupKeepsAt(15, 29, true), cupKeepsAt(13.5, 26, true)]).toEqual([14, 14.5, 13]);
+    // 28½ cannot be halved in half points; 15 of 28 is not more than half's figure; no total yet.
+    expect([cupKeepsAt(14.5, 28.5, true), cupKeepsAt(15, 28, true), cupKeepsAt(14.5, 28, false), cupKeepsAt(0, 0, true)]).toEqual([null, null, null, null]);
+  });
+
+  /**
+   * NOBODY IS EVER TOLD THEY NEED 0, at any score of a 12-match cup under any typed target from 0 to 13, with every
+   * lineup out or one missing, whoever holds it. A team that needs nothing more has won it, or keeps it.
+   */
+  it("an open cup never says 'need 0'", () => {
+    let open = 0;
+    for (let typed = 0; typed <= 13; typed += 0.5) {
+      for (let left = 0; left <= 12; left += 1) {
+        for (let a = 0; a <= 12 - left; a += 0.5) {
+          const t = { a, b: 12 - left - a, total: 12, decided: 12 - left, inPlay: left, notStarted: 0, outside: 0, outsideDecided: 0 };
+          for (const holder of ["A", "B", null] as const) {
+            for (const known of [true, false]) {
+              const v = cupVerdict(t, typed, holder, known);
+              if (v.kind !== "open" || v.needA === null || v.needB === null) continue;
+              open += 1;
+              expect(Math.min(v.needA, v.needB), `${a}-${t.b}, ${left} left, typed ${typed}`).toBeGreaterThanOrEqual(0.5);
+            }
+          }
+        }
+      }
+    }
+    expect(open, "CONTROL: the sweep met open cups").toBeGreaterThan(1000);
   });
 
   it("the printed note never says '0 of 8 points still to be decided' (CONTROL: points left are still counted)", () => {

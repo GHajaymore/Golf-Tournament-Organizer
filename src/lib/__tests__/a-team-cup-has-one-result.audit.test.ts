@@ -249,6 +249,11 @@ describe("a points target typed too low (4 of 10) names no winner of its own", (
     if (!r.ok) return;
     expect(r.board.target).toBe(5.5);
     expect(r.board.verdict).toEqual({ kind: "won", by: "B" });
+    expect(r.board.keeps, "nobody holds it, so no score keeps it").toBeNull();
+    // With Elmbridge named as holders, five of the ten points would keep it for them.
+    await prisma.event.update({ where: { id: f.eventId }, data: { cupHolderGroupId: f.elm } });
+    const held = await cupBoard(f.eventId);
+    expect(held.ok && held.board.keeps).toEqual({ by: "B", at: 5 });
   });
 
   it("the final report credits the clinch to Elmbridge, never to Oakmere", async () => {

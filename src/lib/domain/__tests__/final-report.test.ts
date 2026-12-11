@@ -161,7 +161,7 @@ describe("the final report's arithmetic", () => {
   it("the ribbon names the winner, and says nothing while the cup is open", () => {
     expect(reportRibbon({ teams: ["Ardlui", "Balfron"], verdict: { kind: "won", by: "A" } })).toBe("Ardlui win the cup");
     expect(reportRibbon({ teams: ["Ardlui", "Balfron"], verdict: { kind: "retained", by: "B" } })).toBe(
-      "Balfron retain the cup",
+      "Balfron keep the cup",
     );
     expect(reportRibbon({ teams: ["Ardlui", "Balfron"], verdict: { kind: "open" } })).toBe("");
   });
