@@ -42,7 +42,9 @@ const MatchStep = dynamic(() => untilItComes(() => import("./PlayMatchStep").the
 /** The same files, as the code page asks for them ahead of the tap. */
 const FILES: Record<PlayFile, () => Promise<unknown>> = {
   card: () => import("./PlayCardStep"),
-  group: () => import("./PlayGroupPart"),
+  // ONE NAME IN BOTH PLACES (here and `PlayCardStep`): without it webpack cuts two different files for the two
+  // callers, and the one waited for before the claim is not the one the card opens.
+  group: () => import(/* webpackChunkName: "play-group" */ "./PlayGroupPart"),
   match: () => import("./PlayMatchStep"),
 };
 /**
@@ -237,9 +239,17 @@ function CodeStep(props: PlayProps) {
    * woke (below), so there is nearly always nothing to wait for. If they cannot
    * be had, nothing is claimed and the press can be made again.
    */
-  const claimName = (playerId: string, files: readonly PlayFile[], withCode = code) =>
+  const claimName = (playerId: string, wanted: readonly PlayFile[], withCode = code) =>
     startTransition(async () => {
-      if (!(await allIn(files.map((f) => FILES[f])))) {
+      const files = await allIn(wanted.map((f) => FILES[f]));
+      if (files === "gone") {
+        // This page is older than the app. The new page opens the same code; nothing has been claimed.
+        const typed = codeShapeOf(withCode);
+        if (typed.shape === "eight") history.replaceState(null, "", `/play#${formatAccessCode(typed.code)}`);
+        window.location.reload();
+        return;
+      }
+      if (files === "late") {
         setError("Couldn't start your session.");
         return;
       }

@@ -5,6 +5,7 @@ import { MatchKeeper } from "./MatchKeeper";
 import { MatchStrokeKeeper } from "./MatchStrokeKeeper";
 import { Shell, type PlayProps } from "./PlayShell";
 import { forgetUnsent, usePlayKeeper } from "./usePlayKeeper";
+import { cardOpen } from "@/lib/play-files";
 import { leavePlay, savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } from "@/app/actions/play";
 
 /**
@@ -19,6 +20,13 @@ export function PlayMatchStep(props: PlayProps) {
   const { role, following, refusedBy, keeperOpts, heardKeeper, onKept } = usePlayKeeper(props.group);
   /** The ball on screen, when the scorer keeps every ball of a match on stroke cards (`strokeBalls`). */
   const [ball, setBall] = useState(props.playerId ?? "");
+
+  useEffect(() => {
+    cardOpen.now = true;
+    return () => {
+      cardOpen.now = false;
+    };
+  }, []);
 
   /**
    * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten, as `PlayCardStep` does

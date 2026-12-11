@@ -321,6 +321,52 @@ test.describe("a round code before the page's script", () => {
     }
   });
 
+  test("a deploy while the code page is open: the old file names are gone, the name is not claimed, and the page opens again on the same code", async ({ browser, baseURL, request }, testInfo) => {
+    const context = await phone(browser, baseURL, testInfo.project.use);
+    try {
+      const page = await context.newPage();
+      // The page's own scripts come; every other script is an old name the server no longer has, until the page is opened again.
+      const html = await (await request.get("/play")).text();
+      let reopened = false;
+      let gone = 0;
+      await page.route("**/_next/static/**/*.js", async (route) => {
+        const file = new URL(route.request().url()).pathname.replace("/_next/", "");
+        if (!reopened && !html.includes(file)) {
+          gone += 1;
+          await route.fulfill({ status: 404, body: "" });
+          return;
+        }
+        await route.continue().catch(() => {});
+      });
+      let posts = 0;
+      page.on("request", (r) => {
+        if (r.isNavigationRequest() && r.frame() === page.mainFrame() && r.method() === "GET" && new URL(r.url()).pathname === "/play") {
+          if (posts > 0) reopened = true;
+        }
+        if (r.method() === "POST" && new URL(r.url()).pathname === "/play") posts += 1;
+      });
+      await page.goto("/play");
+      await expect.poll(() => isLive(page), { timeout: 30_000 }).toBe(true);
+      await page.getByLabel("Your code").fill(CODE);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: NAMES[0], exact: true }).click();
+      const yes = page.getByRole("button", { name: "Yes, that's right" });
+      await expect(yes).toBeVisible();
+      await yes.click();
+      // The page opens again on its own: the round's names are there, the code is kept, nothing was claimed.
+      await expect(page.getByRole("button", { name: NAMES[1], exact: true })).toBeVisible({ timeout: 30_000 });
+      expect(gone, "CONTROL: the card's file was asked for under an old name and refused").toBeGreaterThan(0);
+      expect(reopened, "the page was never opened again").toBe(true);
+      expect((await context.cookies()).some((c) => c.name.toLowerCase().includes("play")), "a name was claimed from a page that could not open its card").toBe(false);
+      // The same name now opens an enabled pad.
+      await page.getByRole("button", { name: NAMES[0], exact: true }).click();
+      await page.getByRole("button", { name: "Yes, that's right" }).click();
+      await expect(page.getByRole("button", { name: /Par$/ }).first()).toBeEnabled({ timeout: 30_000 });
+    } finally {
+      await context.close();
+    }
+  });
+
   test("the page carries the icons once, and nothing of the player app's layout", async ({ browser, baseURL, request }, testInfo) => {
     const html = await (await request.get("/play")).text();
     // Escaped in the page's data it would read `id=\"i-bold-check\"`; either way the name is there.

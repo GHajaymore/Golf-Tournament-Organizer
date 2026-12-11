@@ -16,14 +16,18 @@ import { boardKind } from "@/lib/formats";
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import { stablefordPickUp } from "@/lib/domain/card-points";
 import { certifyPrompt } from "@/lib/domain/card-approval";
-import { untilItComes } from "@/lib/play-files";
+import { cardOpen, untilItComes } from "@/lib/play-files";
 
 /**
  * The group's parts, only for a round kept by one scorer per group. Server-drawn, so the file comes
  * with the page that needs it (`next/dynamic` preloads what the server drew — which it can only do
  * for an `import()` written HERE, inside the call). See `PlayGroupPart` for why it is one component.
  */
-const GroupPart = dynamic(() => untilItComes(() => import("./PlayGroupPart").then((m) => m.PlayGroupPart)));
+// ONE NAME IN BOTH PLACES (here and `PlayClient`'s FILES): without it webpack cuts two different files for the two
+// callers, and the one waited for before the claim is not the one the card opens.
+const GroupPart = dynamic(() =>
+  untilItComes(() => import(/* webpackChunkName: "play-group" */ "./PlayGroupPart").then((m) => m.PlayGroupPart)),
+);
 
 /**
  * A round scored from a card, not against an opponent — `/play`'s stroke card.
@@ -36,6 +40,13 @@ export function PlayCardStep(props: PlayProps) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const { role, following, refusedBy, keeperOpts, heardKeeper, onKept } = usePlayKeeper(props.group);
+
+  useEffect(() => {
+    cardOpen.now = true;
+    return () => {
+      cardOpen.now = false;
+    };
+  }, []);
 
   // Set as the card saves; nothing reads it.
   const [, setSaved] = useState(false);

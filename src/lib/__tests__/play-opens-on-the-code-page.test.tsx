@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { PlayClient } from "@/components/PlayClient";
-import { allIn, filesToOpen, untilItComes } from "@/lib/play-files";
+import { allIn, cardOpen, filesToOpen, untilItComes } from "@/lib/play-files";
 import { drawn } from "./drawn";
 import { readSource } from "./source";
 
@@ -96,7 +96,7 @@ describe("a card on the screen never needs another trip", () => {
     const lazies = [c("PlayClient.tsx"), ...STEPS, c("PlayGroupPart.tsx")].flatMap((f) =>
       [...readSource(f).matchAll(/\bdynamic\([\s\S]*?;\r?\n/g)].map((m) => ({ f, call: m[0] })),
     );
-    expect(lazies.map((l) => `${l.f} ${/import\("\.\/(\w+)"\)/.exec(l.call)?.[1]}`)).toEqual([
+    expect(lazies.map((l) => `${l.f} ${/import\(\s*"\.\/(\w+)"\)/.exec(l.call)?.[1]}`)).toEqual([
       `${c("PlayClient.tsx")} PlayCardStep`,
       `${c("PlayClient.tsx")} PlayMatchStep`,
       // The group's one file, drawn wherever there is a group — never a part of it on its own.
@@ -104,7 +104,7 @@ describe("a card on the screen never needs another trip", () => {
     ]);
     for (const { call } of lazies) {
       // Next finds what to preload by reading the import() written inside the call.
-      expect(call).toMatch(/^dynamic\(\(\) => untilItComes\(\(\) => import\(/);
+      expect(call).toMatch(/^dynamic\(\(\) =>\s*untilItComes\(\(\) => import\(/);
       expect(call).not.toMatch(/ssr|loading/);
     }
   });
@@ -120,7 +120,7 @@ describe("a card on the screen never needs another trip", () => {
     const src = readSource(c("PlayClient.tsx"));
     expect(src).toMatch(/useEffect\(\(\) => \{\s*void allIn\(\[FILES\.card\]\);\s*\}, \[\]\);/);
     const claim = src.slice(src.indexOf("const claimName ="), src.indexOf("type At ="));
-    const waits = claim.indexOf("if (!(await allIn(");
+    const waits = claim.indexOf("await allIn(");
     expect(waits, "the claim waits for nothing").toBeGreaterThan(0);
     expect(claim.indexOf("await claimPlayerSlot(")).toBeGreaterThan(waits);
     // Refused in place, before the claim: the way out is taken when the files did not come.
@@ -141,39 +141,87 @@ describe("a card on the screen never needs another trip", () => {
     expect(filesToOpen(null, true)).toEqual(["card", "group", "match"]);
   });
 
-  it("the signal dead: the claim is told no after three tries a file, and a file that comes late is a yes", async () => {
-    const wait = vi.fn(async () => {});
-    const dead = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
+  it("the group's file has one name wherever it is asked for: two callers without it are two different files", () => {
+    const calls = [c("PlayClient.tsx"), c("PlayCardStep.tsx")].flatMap((f) =>
+      [...readFileSync(join(process.cwd(), f), "utf8").matchAll(/import\(([^)]*)"\.\/PlayGroupPart"\)/g)].map((m) => m[1].trim()),
+    );
+    expect(calls).toEqual(['/* webpackChunkName: "play-group" */', '/* webpackChunkName: "play-group" */']);
+  });
+
+  const lost = Object.assign(new Error("Loading chunk 1 failed."), { name: "ChunkLoadError", request: "/_next/static/chunks/1.js" });
+  const dead = async () => {
+    throw lost;
+  };
+  const wait = async () => {};
+
+  it("the signal dead: the claim is told late after three tries a file, and a file that comes late is a yes", async () => {
+    const waitSpy = vi.fn(async () => {});
+    const deadSpy = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
     const here = vi.fn(async () => ({}));
-    expect(await allIn([here, dead], wait)).toBe(false);
-    expect(dead).toHaveBeenCalledTimes(3);
+    expect(await allIn([here, deadSpy], { wait: waitSpy, gone: async () => false })).toBe("late");
+    expect(deadSpy).toHaveBeenCalledTimes(3);
     expect(here).toHaveBeenCalledTimes(1);
     let n = 0;
     const late = async () => {
       if (++n < 3) throw new Error("blip");
     };
-    expect(await allIn([here, late], wait)).toBe(true);
-    expect(await allIn([], wait)).toBe(true);
+    expect(await allIn([here, late], { wait: waitSpy })).toBe("in");
+    expect(await allIn([], { wait: waitSpy })).toBe("in");
+  });
+
+  it("late is not gone: only a server that answers 404 makes an old page", async () => {
+    expect(await allIn([dead], { wait, gone: async () => false })).toBe("late");
+    expect(await allIn([dead, async () => 1], { wait, gone: async () => true })).toBe("gone");
   });
 
   it("a drawn card's file is asked for until it comes, and never turns the card into an error screen", async () => {
     const waits: number[] = [];
-    const wait = async (ms: number) => void waits.push(ms);
+    const record = async (ms: number) => void waits.push(ms);
     let n = 0;
     const card = await untilItComes(
       async () => {
-        if (++n <= 8) throw new Error("no signal");
+        if (++n <= 8) throw Object.assign(new Error("no signal"), { name: "ChunkLoadError" });
         return "the card";
       },
-      wait,
-      false,
+      { wait: record, gone: async () => false, onServer: false },
     );
     expect(card).toBe("the card");
     expect(waits).toEqual([1000, 2000, 3000, 4000, 5000, 5000, 5000, 5000]);
   });
 
   it("on the server a broken file is thrown, not waited on for ever", async () => {
-    await expect(untilItComes(() => Promise.reject(new Error("broken build")), async () => {}, true)).rejects.toThrow("broken build");
+    await expect(untilItComes(() => Promise.reject(new Error("broken build")), { wait, onServer: true })).rejects.toThrow("broken build");
+  });
+
+  it("a card whose file a deploy took opens the page again, once, and then says so", async () => {
+    const reopen = vi.fn(() => true);
+    void untilItComes(dead, { wait, gone: async () => true, reopen, onServer: false });
+    await vi.waitFor(() => expect(reopen).toHaveBeenCalledTimes(1));
+    await expect(untilItComes(dead, { wait, gone: async () => true, reopen: () => false, onServer: false })).rejects.toBe(lost);
+  });
+
+  it("a file that came and broke is thrown, never asked for again", async () => {
+    const broken = vi.fn(async () => {
+      throw new TypeError("broken");
+    });
+    await expect(untilItComes(broken, { wait, onServer: false })).rejects.toThrow("broken");
+    expect(broken).toHaveBeenCalledTimes(1);
+  });
+
+  it("the page is never reloaded under a card that is being kept", async () => {
+    cardOpen.now = true;
+    try {
+      let n = 0;
+      const reopen = vi.fn(() => true);
+      const late = async () => {
+        if (++n < 6) throw lost;
+        return "part";
+      };
+      expect(await untilItComes(late, { wait, gone: async () => true, reopen, onServer: false })).toBe("part");
+      expect(reopen).not.toHaveBeenCalled();
+    } finally {
+      cardOpen.now = false;
+    }
   });
 });
 
