@@ -66,6 +66,10 @@ export function StrokePad({
           inputMode="numeric"
           autoComplete="off"
           value={strokes ?? ""}
+          // A figure typed REPLACES the one held: "9" after a 5 read as 59, which is no score, and blanked the hole.
+          // On the press as well as on focus: lifting the finger may put the caret back.
+          onFocus={(e) => e.currentTarget.select()}
+          onClick={(e) => e.currentTarget.select()}
           onChange={(e) => onPick(parseStroke(e.target.value), false)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && strokes != null) onDone();

@@ -414,14 +414,15 @@ export function HoleByHoleCard({
   const [picksAsked, setPicksAsked] = useState(false);
   const picksOpen = picksAsked || players.some((p) => pickedUp?.[p.id]?.[hole] === true);
 
-  /** One player's hole in words, and for a screen reader the hole the card is on now. */
+  /** One player's hole in words, and for a screen reader the hole the card is on now. THE FIGURE FIRST: a Stableford
+      card marks every hole at net double bogey as picked up, a pressed one too, and this line says which key was taken. */
   const readBack = (i: number) => {
     const v = strokesOf(players[0].id)[i];
     const word = scoreWord(v, pars[i]).toLowerCase();
     return (
       <>
         Hole {holeNumber(i, firstHole)}:{" "}
-        {pickedUp?.[players[0].id]?.[i] ? "picked up" : v == null ? "no score yet" : <><strong>{v}</strong>{word && `, ${word}`}</>}
+        {v != null ? <><strong>{v}</strong>{word && `, ${word}`}</> : pickedUp?.[players[0].id]?.[i] ? "picked up" : "no score yet"}
         <span className="sr-only">. Now hole {holeNo}.</span>
       </>
     );
@@ -547,7 +548,16 @@ export function HoleByHoleCard({
 
         {/* Where this hole's score is, in words: on the phone, sent, or not
             sent and why — under the hole's number, where the eye already is. */}
-        {sync && <HoleSyncWords sync={sync[hole]} refusal={refusal} />}
+        {/* One player: the line's height is held on a blank hole too (`.sc-sync`). It sits above the pad, and a
+            line that arrived with the press slid the par row under the second half of a double tap. */}
+        {sync &&
+          (solo ? (
+            <div className="sc-sync">
+              <HoleSyncWords sync={sync[hole]} refusal={refusal} />
+            </div>
+          ) : (
+            <HoleSyncWords sync={sync[hole]} refusal={refusal} />
+          ))}
 
         {solo ? (
           <>
@@ -566,6 +576,9 @@ export function HoleByHoleCard({
                     on={pickedUp?.[players[0].id]?.[hole] === true}
                     live={live}
                     holding={settle.holding}
+                    // ONE WIDTH, pressed or not, so a press re-wraps neither the shots nor the button. 124px is the
+                    // least that holds the longer words in two lines (34px of the 44); past 204 they are one line.
+                    style={{ flex: "0 0 clamp(124px, 50%, 204px)", padding: "0 8px" }}
                     onToggle={(on) => {
                       if (settle.refused()) return;
                       onPickUp(players[0].id, hole, on);

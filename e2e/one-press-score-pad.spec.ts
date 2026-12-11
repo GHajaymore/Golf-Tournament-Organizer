@@ -35,7 +35,7 @@ test.afterAll(async () => {
 });
 
 test("one press a score: big enough, answered at once, read back, and put right through Previous", async ({ browser, baseURL }, testInfo) => {
-  test.skip(testInfo.project.name === "desktop", "a score is pressed on a phone; a desktop opens the full card");
+  test.skip(testInfo.project.name === "desktop", "measured on phone widths");
   test.setTimeout(150_000);
   const mark = `zz-one-press-${projectTag(testInfo.project.name)}`;
   const errors: string[] = [];
@@ -83,6 +83,9 @@ test("one press a score: big enough, answered at once, read back, and put right 
         expect(axeVerdict(await axeSeriousFaults(page, axeSource), [], where)).toBeNull();
       }
 
+      const padTop = (hole: number) => pad(hole).evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
+      const blankTop = await padTop(1);
+
       // HOLE 1: four over par, once typed into Other, is one press.
       const high = pars[0] + 4;
       const ms = await firstResponseMs(page, () => key(1, high).click(), pad(1));
@@ -98,6 +101,13 @@ test("one press a score: big enough, answered at once, read back, and put right 
       await page.getByRole("button", { name: "Previous", exact: true }).click();
       await expect(key(2, pars[1] + 1), "back on the hole, its score's key is not the filled one").toHaveAttribute("aria-pressed", "true");
       await expect(box(2)).toHaveValue(String(pars[1] + 1));
+      // "Sent" is one short line at every width.
+      await expect(page.locator('[data-hole-sync="sent"]'), "CONTROL: the line that says where the score is").toBeVisible({ timeout: 30_000 });
+      expect(await padTop(2), "the keys sit lower on a scored hole, so a press moves them under the thumb").toBe(blankTop);
+      // A figure typed over the one held replaces it: 59 is no score, and left the hole blank.
+      await box(2).click();
+      await page.keyboard.type("9");
+      await expect(box(2), "typed after the score instead of over it").toHaveValue("9");
       await key(2, pars[1]).click();
       await expect(page.getByText(`Hole 2: ${pars[1]}, par`)).toBeVisible();
       await expect(box(3), "the card did not come back by itself").toHaveValue("");

@@ -27,7 +27,7 @@ const draw = (over: Partial<PadProps> = {}) => renderToStaticMarkup(<StrokePad {
 const cells = (html: string) =>
   [...html.matchAll(/<(button|label)\b[^>]*>(.*?)<\/\1>/g)].map((m) => m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
 
-type El = ReactElement<{ children?: ReactNode; onClick?: () => void; onChange?: (e: unknown) => void; onKeyDown?: (e: unknown) => void }>;
+type El = ReactElement<{ children?: ReactNode; onClick?: () => void; onChange?: (e: unknown) => void; onFocus?: (e: unknown) => void; onKeyDown?: (e: unknown) => void }>;
 /** The pad's own elements, so a press can be made without a browser. */
 function elements(over: Partial<PadProps> = {}) {
   let root: ReactNode = null;
@@ -91,6 +91,16 @@ describe("what a press and a typed figure send", () => {
     expect(sent).toEqual([[1, false], [10, false], [null, false], [null, false]]);
   });
 
+  it("a figure typed into a box that holds one replaces it: after a 5, a 9 is never a 59", () => {
+    const { box } = elements({ strokes: 5 });
+    const select = vi.fn();
+    const at = { currentTarget: { select } };
+    box.props.onFocus!(at);
+    expect(select, "focus, by a thumb or the Tab key").toHaveBeenCalledTimes(1);
+    (box.props.onClick as (e: unknown) => void)(at);
+    expect(select, "and the press, which may put the caret back").toHaveBeenCalledTimes(2);
+  });
+
   it("Enter finishes a typed score, and does nothing in an empty box", () => {
     const onDone = vi.fn();
     elements({ onDone }).box.props.onKeyDown!({ key: "Enter" });
@@ -142,6 +152,8 @@ describe("the one-player card", () => {
     const third = { meId: "p1", startHole: 3 };
     expect(said(card(blank(), third))).toBe("Hole 2: no score yet. Now hole 3.");
     expect(said(card(blank(), { ...third, pickedUp: { p1: [false, true] } }))).toBe("Hole 2: picked up. Now hole 3.");
+    // Stableford works a pick-up out from the figure, so a double bogey that was PRESSED is marked too: the figure is what is read back.
+    expect(said(card([6], { pickedUp: { p1: [true] } }))).toBe("Hole 1: 6, double bogey. Now hole 2.");
   });
 
   it("the line above the pad holds its height on every hole of a card with shots, and is not drawn on one without", () => {
@@ -152,6 +164,28 @@ describe("the one-player card", () => {
     expect(noShotHere, "the keys would move up on a hole without a shot").toMatch(line);
     expect(card(blank(), {}, () => -1)).toContain("+ 1 shot given back on this hole");
     expect(card(blank(), {}, () => 0)).not.toMatch(line);
+  });
+
+  it("the line that says where the score is holds its height on a blank hole, so a press moves no key", () => {
+    const line = (html: string) => /<div class="sc-sync">(.*?)<\/div>/.exec(html)?.[1] ?? "not drawn";
+    const rest = new Array(17).fill("none");
+    expect(line(card(blank(), { sync: ["none", ...rest] })), "a blank hole holds the room").toBe("");
+    // One hole on the card, so a scored hole is the one shown: the last hole, where nothing moves on and no second tap is held.
+    expect(line(card([5], { holes: 1, sync: ["phone"] }))).toContain("On your phone");
+    expect(card(blank()), "staff have no queue, so no empty line").not.toContain("sc-sync");
+    // The room held is the line's own: 8px of margin and 1.45 of 14px, and the card's 8px gap given back. Twice the
+    // words' height where they take two lines: 244px of them, in a round code's card 92px narrower than the phone.
+    const css = readSource("src/app/design-system.css");
+    const NARROW = /@media \(max-width: (\d+)px\) \{ \.sc-sync \{ min-height: (\d+)px; \} \}/;
+    expect(declarationsOf(css.replace(NARROW, ""), ".sc-sync")).toMatchObject({ "min-height": `${Math.ceil(8 + 14 * 1.45)}px`, "margin-top": "-8px" });
+    const narrow = NARROW.exec(css);
+    expect(Number(narrow?.[1])).toBeGreaterThanOrEqual(244 + 92);
+    expect(Number(narrow?.[2])).toBe(Math.ceil(8 + 2 * 14 * 1.45));
+  });
+
+  it("the Picked up button is one size, pressed or not, so the press that marks it moves no key", () => {
+    const button = (on: boolean) => /<button[^>]*picked up on hole 1"[^>]*style="([^"]*)"/.exec(card([6], { holes: 1, onPickUp: () => {}, pickedUp: { p1: [on] } }, () => 1))?.[1] ?? "";
+    for (const on of [false, true]) expect(button(on), String(on)).toContain("flex:0 0 clamp(124px, 50%, 204px);padding:0 8px");
   });
 
   it("Picked up is one button above the pad, and only where a round offers it", () => {
@@ -228,6 +262,10 @@ describe("the pad's colours, both grounds", () => {
     const vars = themeVarsFor(DEFAULT_CLUB_THEME, LIGHT_GROUND);
     const surface = resolve("var(--color-surface)", vars);
     expect(contrastRatio(toHex(over(resolve("var(--color-divider)", vars), surface)), toHex(surface))).toBeLessThan(3);
+  });
+
+  it("Other fills its cell in every browser: an absolutely placed box is stretched to neither edge by inset alone", () => {
+    expect(declarationsOf(css, ".sc-pad input")).toMatchObject({ position: "absolute", inset: "0", width: "100%", height: "100%" });
   });
 
   it("tokens only: no hex and no opacity in any rule of the pad", () => {
