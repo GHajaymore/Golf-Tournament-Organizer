@@ -3,6 +3,7 @@
  "projects": {
   "phone": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
+   "e2e/a-round-line-names-the-countback-winner.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.8,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
@@ -23,6 +24,7 @@
    "e2e/refused-prize-amount-never-says-saved.spec.ts": 9,
    "e2e/an-address-is-proved.spec.ts": 8.2,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 15,
+   "e2e/round-winner-names-the-full-card.spec.ts": 8,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 8,
    "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts": 8.1,
    "e2e/an-away-halve-on-the-away-card.spec.ts": 1.9,
@@ -282,6 +284,7 @@
   },
   "desktop": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
+   "e2e/a-round-line-names-the-countback-winner.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.5,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
@@ -302,6 +305,7 @@
    "e2e/refused-prize-amount-never-says-saved.spec.ts": 9,
    "e2e/an-address-is-proved.spec.ts": 7.2,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 15,
+   "e2e/round-winner-names-the-full-card.spec.ts": 8,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 8,
    "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts": 6.8,
    "e2e/an-away-halve-on-the-away-card.spec.ts": 1.6,
@@ -561,6 +565,7 @@
   },
   "small-phone": {
    "e2e/a-finished-board-offers-the-report.spec.ts": 12,
+   "e2e/a-round-line-names-the-countback-winner.spec.ts": 12,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 1.8,
    "e2e/a-guest-takes-full-part.spec.ts": 45,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 20,
@@ -581,6 +586,7 @@
    "e2e/refused-prize-amount-never-says-saved.spec.ts": 9,
    "e2e/an-address-is-proved.spec.ts": 8.2,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 15,
+   "e2e/round-winner-names-the-full-card.spec.ts": 8,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 8,
    "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts": 7.9,
    "e2e/an-away-halve-on-the-away-card.spec.ts": 1.8,
