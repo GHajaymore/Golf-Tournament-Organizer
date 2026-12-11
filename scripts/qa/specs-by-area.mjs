@@ -281,6 +281,8 @@ export const AREAS = {
       "e2e/home-head-says-the-phase.spec.ts",
       // R12 gate 1 F3 and F4: the archive's words on Score entry; no currency figure on Results before completion.
       "e2e/score-entry-and-results-gate-one.spec.ts",
+      // S5b: Score entry shows the card first on a phone (hole 1 on the first screen at 393x851, tools after the card, no sideways scroll at 320).
+      "e2e/score-entry-card-first-on-a-phone.spec.ts",
       // J8 and J9 (9 Dec): the run day (two paper cards in, Round 1 closed) and the finish (results final, two prizes awarded), counted.
       "e2e/secretary-run-day.spec.ts",
     ],
