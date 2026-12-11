@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { test, expect, type Page, type TestInfo } from "./coverage";
 import { overflowing } from "./overflow";
+import { expectAtLeastPx } from "./at-least-px";
 import { E2E_FORCE_ERROR_KEY } from "./force-error-fixture.mjs";
 import { DARK_GROUND, LIGHT_GROUND } from "../src/lib/themes";
 
@@ -199,7 +200,7 @@ for (const size of SIZES) {
           ] as const) {
             const box = await loc.boundingBox();
             expect(box, `${name} has no box`).not.toBeNull();
-            expect(box!.height, `${name} is under 44px tall`).toBeGreaterThanOrEqual(44);
+            expectAtLeastPx(box!.height, 44, `${name} is under 44px tall`);
             boxes.push({ name, ...box! });
           }
           for (let i = 0; i < boxes.length; i++) {

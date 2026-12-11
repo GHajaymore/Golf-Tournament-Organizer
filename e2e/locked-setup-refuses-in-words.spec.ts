@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeCommitteeCorrection, CORRECTION_REASON } from "./committee-correction";
+import { expectAtLeastPx } from "./at-least-px";
 import { inViewOnceTheLockIsDrawn, RIGHT_ENDS, watchTheBannersMove, theBannersMoves, allowMotion, restoreReducedMotion } from "./refusal-in-view";
 
 /**
@@ -389,7 +390,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     await pressedAfterTheLock(entriesPress);
     const button = page.getByRole("region", { name: "Locked" }).getByRole("button", { name: "Make a committee correction" });
     const box = await button.boundingBox();
-    expect(box?.height ?? 0, "the banner's button is under 48 px high on a phone").toBeGreaterThanOrEqual(47.99); // 48 px less a Firefox float (47.99998)
+    expectAtLeastPx(box?.height ?? 0, 48, "the banner's button is under 48 px high on a phone");
     await button.click();
     const dialog = page.getByRole("dialog", { name: "Make a committee correction" });
     await expect(dialog.getByLabel("Open which part"), "the dialog did not open on the refused part").toHaveValue("field");
