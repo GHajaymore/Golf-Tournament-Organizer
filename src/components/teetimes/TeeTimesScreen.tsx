@@ -71,9 +71,11 @@ export function TeeTimesScreen({ kicker, roundLabel, roundChip, tabs, activeStag
           )}
         </div>
         {hint}
-        <MoreInfo short="Who plays together, in what order, from which tee." style={{ marginTop: 6 }}>
-          Once a round has been played you can re-pair off the leaderboard and send the leaders out last.
-        </MoreInfo>
+        {!hint && (
+          <MoreInfo short="Who plays together, in what order, from which tee." style={{ marginTop: 6 }}>
+            Once a round has been played you can re-pair off the leaderboard and send the leaders out last.
+          </MoreInfo>
+        )}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, minWidth: 0, marginBottom: 8 }}>

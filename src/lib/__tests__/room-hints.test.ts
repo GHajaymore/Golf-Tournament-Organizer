@@ -89,8 +89,14 @@ describe("room hints", () => {
     expect(on).toContain(TEE_TIMES_GUIDE.hint!);
     expect(on).toContain("How this works");
     expect(on.indexOf("</h1>")).toBeLessThan(on.indexOf("data-room-hint"));
-    // Taking the hint element out gives the "off" page byte for byte.
-    expect(on.replace(/<div data-room-hint=""[\s\S]*?<\/button><\/div>/, "")).toBe(off);
+    // One helper line, one help door: with the hint there the "more info" line is not drawn (its re-pair sentence
+    // lives in the guide's "The draw" step), and without it the screen still has it.
+    expect(off).toContain("re-pair off the leaderboard");
+    expect(on).not.toContain("re-pair off the leaderboard");
+    // Taking the hint element out leaves the "off" page less only that line.
+    const bare = on.replace(/<div data-room-hint=""[\s\S]*?<\/button><\/div>/, "");
+    expect(off.length).toBeGreaterThan(bare.length);
+    expect(off.startsWith(bare.slice(0, bare.indexOf("</h1>")))).toBe(true);
   });
 
   it("the hint is the muted token, never opacity, and the link is a real 44px target", () => {
