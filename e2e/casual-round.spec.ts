@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { seedCasual, teardownCasual } from "./casual-fixture.mjs";
 import { keepCardOf } from "./keep-on-play";
+import { expectAtLeastPx } from "./at-least-px";
 
 /**
  * A CASUAL ROUND, PLAYED THE WAY IT IS PLAYED: at the course, on a phone.
@@ -241,7 +242,7 @@ test.describe("a casual round at the course", () => {
     const box = (await first.boundingBox())!;
     // Thumb-sized on every phone — the grid's pickers are 32px, for a row of
     // eighteen — and inside the screen rather than in a sideways scroll.
-    expect(box.height, "hole 1's answers are not thumb-sized").toBeGreaterThanOrEqual(44);
+    expectAtLeastPx(box.height, 44, "hole 1's answers are not thumb-sized");
     expect(box.x + box.width, "hole 1's answers run off the screen").toBeLessThanOrEqual(page.viewportSize()!.width);
     if (page.viewportSize()!.height >= 727) {
       expect(box.y + box.height, "hole 1's answers are below the first screen").toBeLessThanOrEqual(727);
@@ -775,7 +776,7 @@ test.describe("a casual round at the course", () => {
       const mine = p.getByRole("button", { name: `Hole 1 to ${BEA}` });
       await expect(mine, "the friend's match card did not open on hole 1").toBeVisible({ timeout: 30_000 });
       const box = (await mine.boundingBox())!;
-      expect(box.height, "the friend's answers are not thumb-sized").toBeGreaterThanOrEqual(44);
+      expectAtLeastPx(box.height, 44, "the friend's answers are not thumb-sized");
       expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), "/play scrolls sideways").toBeLessThanOrEqual(0);
 
       for (let h = 1; h <= 18; h += 1) {

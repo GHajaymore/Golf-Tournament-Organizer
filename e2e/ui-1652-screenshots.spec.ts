@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect, type Page, type TestInfo } from "./coverage";
 import { overflowing } from "./overflow";
+import { expectAtLeastPx } from "./at-least-px";
 import { themeFor, themeScale, groundFor } from "../src/lib/themes";
 import { seedUi1652, teardownUi1652, setGround, setUnread, setLongClubName } from "./ui-1652-fixture.mjs";
 
@@ -210,7 +211,7 @@ for (const size of MATCH_SIZES) {
       await exit.scrollIntoViewIfNeeded();
       const box = await exit.boundingBox();
       expect(box, "the exit has no box").not.toBeNull();
-      expect(box!.height, "the exit is under 44px tall").toBeGreaterThanOrEqual(44);
+      expectAtLeastPx(box!.height, 44, "the exit is under 44px tall");
       expect(box!.y + box!.height, "the exit is not in view").toBeLessThanOrEqual(size.height);
       await expectGround(page, "#match-theme", ground);
       // The club's PALETTE, not only its ground: the fixture club is claret, so a page that ignored the
