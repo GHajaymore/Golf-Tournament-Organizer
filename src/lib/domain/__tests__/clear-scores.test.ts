@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
+import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, playoffsLine, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
 
 /** The words of a clear (N4, GPL ruling 11 Dec 2026): what the confirm says goes, the done line, the refusals. */
 
@@ -36,9 +36,24 @@ describe("what the confirm says goes beyond the names ticked", () => {
 
 describe("the done line, the record and the refusals", () => {
   it("counts cards, singular and plural", () => {
-    expect(clearedWords(1)).toBe("Cleared 1 card.");
-    expect(clearedWords(7)).toBe("Cleared 7 cards.");
+    expect(clearedWords(1, 0)).toBe("Cleared 1 card.");
+    expect(clearedWords(7, 0)).toBe("Cleared 7 cards.");
+    expect(clearedWords(0, 0)).toBe("Cleared 0 cards.");
     expect(clearedTally({ playerCards: 0, sideCards: 2, matches: 1, playoffs: 0, kept: 0 })).toBe("0 player cards, 2 side cards, 1 match");
+  });
+
+  it("the done line never counts a play-off result as a card", () => {
+    expect(clearedWords(2, 1)).toBe("Cleared 2 cards and 1 play-off result.");
+    expect(clearedWords(1, 2)).toBe("Cleared 1 card and 2 play-off results.");
+    expect(clearedWords(0, 1)).toBe("Cleared 1 play-off result.");
+  });
+
+  it("the confirm says a play-off result goes and a committee decision stays, each only when there is one", () => {
+    expect(playoffsLine(0, 0)).toBeNull();
+    expect(playoffsLine(1, 0)).toBe("This also removes 1 play-off result, settled on these scores.");
+    expect(playoffsLine(0, 1)).toBe("1 committee decision is kept: the league result the committee overturned stays as decided.");
+    expect(playoffsLine(1, 1)).toBe("This also removes 1 play-off result, settled on these scores. 1 committee decision is kept: the league result the committee overturned stays as decided.");
+    expect(playoffsLine(2, 2)).toBe("This also removes 2 play-off results, settled on these scores. 2 committee decisions are kept: the league results the committee overturned stay as decided.");
   });
 
   it("names a play-off result that went and a committee decision that was kept, only when there is one", () => {

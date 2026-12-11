@@ -27,6 +27,22 @@ export function sideCardsLine(sideCards: number, playerCards: number): string | 
   return `This clears ${plural(sideCards, "side card", "side cards")} as well as ${plural(playerCards, "player card", "player cards")}. Handicaps for this round are released and will be taken again from the first new card.`;
 }
 
+const staysAsDecided = (kept: number) =>
+  kept === 1 ? "the league result the committee overturned stays as decided." : "the league results the committee overturned stay as decided.";
+
+/**
+ * Above the whole-round confirm, when the round settled league meetings (PE review of #1739, C3): a play-off result
+ * goes with no undo, and a committee decision that overturned a result stays. Each half only when there is one; null
+ * when there is neither.
+ */
+export function playoffsLine(playoffs: number, kept: number): string | null {
+  const lines = [
+    ...(playoffs > 0 ? [`This also removes ${plural(playoffs, "play-off result", "play-off results")}, settled on these scores.`] : []),
+    ...(kept > 0 ? [`${plural(kept, "committee decision is", "committee decisions are")} kept: ${staysAsDecided(kept)}`] : []),
+  ];
+  return lines.length ? lines.join(" ") : null;
+}
+
 /** A side of a team round, as the selection's confirm needs it. `oneCard`: the side keeps ONE card (a shared ball). */
 export interface ClearSide {
   id: string;
@@ -70,9 +86,11 @@ export function selectionLines(
   return lines;
 }
 
-/** The done line. */
-export function clearedWords(n: number): string {
-  return `Cleared ${plural(n, "card", "cards")}.`;
+/** The done line. A league play-off result that went is named as one: it is not a card. */
+export function clearedWords(cards: number, playoffs: number): string {
+  const results = plural(playoffs, "play-off result", "play-off results");
+  if (playoffs <= 0) return `Cleared ${plural(cards, "card", "cards")}.`;
+  return cards > 0 ? `Cleared ${plural(cards, "card", "cards")} and ${results}.` : `Cleared ${results}.`;
 }
 
 /** Refused: a signed-off match in what is being cleared. Re-entering the holes does not bring back who signed it. */
@@ -117,7 +135,5 @@ export function clearedTally(c: { playerCards: number; sideCards: number; matche
  */
 export function keptWords(kept: number): string | null {
   if (kept <= 0) return null;
-  return kept === 1
-    ? "1 committee decision kept: the league result the committee overturned stays as decided."
-    : `${kept} committee decisions kept: the league results the committee overturned stay as decided.`;
+  return `${plural(kept, "committee decision", "committee decisions")} kept: ${staysAsDecided(kept)}`;
 }

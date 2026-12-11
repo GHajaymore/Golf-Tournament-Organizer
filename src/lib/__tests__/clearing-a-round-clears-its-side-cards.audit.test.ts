@@ -386,8 +386,8 @@ describe("clearing a round un-plays it for everybody, whatever card they kept (N
       const due = await owed(key);
       expect(due, "nothing to clear: the case is vacuous").toBeGreaterThan(0);
       const res = await clearRoundScores(stage[key]);
-      // The scramble round's committee decision is kept, and the result says so; the others had none to keep.
-      expect(res).toEqual({ ok: true, cleared: due, ...(key === "scr" ? { kept: 1 } : {}) });
+      // The scramble round: its play-off result named apart from the cards, its committee decision kept. The others had neither.
+      expect(res).toEqual({ ok: true, cleared: due, ...(key === "scr" ? { playoffs: 1, kept: 1 } : {}) });
       expect(await prisma.teamScorecard.count({ where: { eventId, stageId: stage[key] } }), "side cards outlived the clear").toBe(0);
       expect(await prisma.scorecard.count({ where: { eventId, stageId: stage[key] } })).toBe(0);
       expect(await frozenCount(key), "the freeze was not released").toBe(0);

@@ -26,6 +26,8 @@ export function TeamClearScores(props: {
   locked: boolean;
   sideCards: number;
   playerCards: number;
+  playoffs: number;
+  committeeDecisions: number;
   sides: ClearSide[];
   matches: ClearTeamMatch[];
 }) {

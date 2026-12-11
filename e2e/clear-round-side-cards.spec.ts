@@ -12,9 +12,11 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
  * "Cleared" while every side's score stayed. Walked as the secretary, the journey "score on the course":
  *
  *   Score entry, the scramble round  → Clear scores
- *   Clear the whole round             → the confirm says "This clears 3 side cards as well as 0 player cards"
- *   Yes — clear every score in Round 1 → "Cleared 3 cards."; no side card left in the round, the frozen handicaps
- *                                       released, the sides and members still there
+ *   Clear the whole round             → the confirm says "This clears 3 side cards as well as 0 player cards", and that
+ *                                       the league play-off result goes while the committee's decision stays
+ *   Yes — clear every score in Round 1 → "Cleared 3 cards and 1 play-off result.", 1 committee decision kept; no side
+ *                                       card left in the round, the frozen handicaps released, the sides and members
+ *                                       still there
  *   a round marked finished           → refused beside the button: "Round 2 is marked finished. Unmark it on Rounds
  *                                       first, then clear it."; its side cards are kept
  *
@@ -86,6 +88,13 @@ test.beforeAll(async () => {
   // The scramble froze its handicaps at its first card, as a save would have.
   const players = await prisma.player.findMany({ where: { eventId: event.id }, select: { id: true } });
   await prisma.roundHandicap.createMany({ data: players.map((p) => ({ eventId: event.id, stageId: ids.scramble, playerId: p.id, frozen: 12, frozenExact: 12.4, frozenAt: new Date() })) });
+  // Two league meetings on the scramble: one level, settled by a play-off hole; one the committee overturned.
+  await prisma.leaguePlayoffHole.createMany({
+    data: [
+      { eventId: event.id, stageId: ids.scramble, clubLowId: `${MARK}-a`, clubHighId: `${MARK}-b`, winnerId: `${MARK}-a`, decidedBy: "Zz Organizer" },
+      { eventId: event.id, stageId: ids.scramble, clubLowId: `${MARK}-c`, clubHighId: `${MARK}-d`, winnerId: `${MARK}-d`, overrode: true, note: "zz: an ineligible side", decidedBy: "Zz Organizer" },
+    ],
+  });
   const organizer = await prisma.user.create({ data: { email: `${MARK}-organizer@example.invalid`, name: "Zz Organizer", password: "x:unusable" } });
   await prisma.account.create({ data: { eventId: event.id, email: organizer.email, name: "Zz Organizer", role: "admin" } });
   ids.user = organizer.id;
@@ -120,8 +129,15 @@ test("the organizer clears a scramble round's side cards from its Score entry, a
     await page.getByRole("button", { name: "Clear the whole round" }).click();
     // Said before the press: the side cards go, and the handicaps are taken again.
     await expect(page.getByText("This clears 3 side cards as well as 0 player cards.", { exact: false })).toBeVisible({ timeout: 20_000 });
+    // And what the round decided: the play-off result goes, the committee's decision stays.
+    await expect(
+      page.getByText("This also removes 1 play-off result, settled on these scores. 1 committee decision is kept: the league result the committee overturned stays as decided."),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Yes — clear every score in Round 1" }).click();
-    await expect(page.getByText("Cleared 3 cards.")).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.getByText("Cleared 3 cards and 1 play-off result. 1 committee decision kept: the league result the committee overturned stays as decided."),
+    ).toBeVisible({ timeout: 20_000 });
+    expect(await prisma.leaguePlayoffHole.findMany({ where: { eventId: ids.event }, select: { overrode: true, note: true } })).toEqual([{ overrode: true, note: "zz: an ineligible side" }]);
     await expect.poll(() => sideCards(ids.scramble), { message: "side cards outlived the clear" }).toBe(0);
     expect(await prisma.roundHandicap.count({ where: { eventId: ids.event, stageId: ids.scramble, frozen: { not: null } } }), "the freeze was not released").toBe(0);
     // The draw stays: three sides of two.

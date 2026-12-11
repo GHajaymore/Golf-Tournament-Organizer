@@ -5,6 +5,7 @@ import {
   CLEAR_SCORES_EXPLAINED,
   clearedWords,
   keptWords,
+  playoffsLine,
   selectionLines,
   sideCardsLine,
   type ClearSide,
@@ -39,6 +40,8 @@ export function ClearScores({
   locked = false,
   sideCards = 0,
   playerCards = 0,
+  playoffs = 0,
+  committeeDecisions = 0,
   sides = [],
   matches = [],
 }: {
@@ -52,23 +55,28 @@ export function ClearScores({
   /** The round's side cards and players' cards: said above the whole-round confirm when there are side cards. */
   sideCards?: number;
   playerCards?: number;
+  /** League play-off results settled on the round's scores, which go, and committee decisions that overturned one, which stay. */
+  playoffs?: number;
+  committeeDecisions?: number;
   /** A team round's sides and matches: what a ticked player's side takes with him. */
   sides?: ClearSide[];
   matches?: ClearTeamMatch[];
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
-  const [done, setDone] = useState<number | null>(null);
-  // Committee decisions the whole-round clear kept (a league result overturned): said beside the done line.
-  const [kept, setKept] = useState(0);
+  // What went (cards, and league play-off results apart) and the committee decisions kept, as the server counted them.
+  const [done, setDone] = useState<{ cards: number; playoffs: number; kept: number } | null>(null);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
 
   const all = picked.size === 0;
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "this player";
-  // What the confirm says beyond the names ticked: a whole round's side cards, or a selection's sides and matches.
-  const goesToo = all ? [sideCardsLine(sideCards, playerCards)].filter((l): l is string => l !== null) : selectionLines([...picked], nameOf, sides, matches);
+  // What the confirm says beyond the names ticked: a whole round's side cards and league play-off results, or
+  // a selection's sides and matches (a selection leaves a play-off result alone).
+  const goesToo = all
+    ? [sideCardsLine(sideCards, playerCards), playoffsLine(playoffs, committeeDecisions)].filter((l): l is string => l !== null)
+    : selectionLines([...picked], nameOf, sides, matches);
   const toggle = (id: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -85,8 +93,8 @@ export function ClearScores({
         setError(res.error ?? "Couldn't clear those scores.");
         return;
       }
-      setDone(res.cleared);
-      setKept(res.kept ?? 0);
+      const gone = res.playoffs ?? 0;
+      setDone({ cards: res.cleared - gone, playoffs: gone, kept: res.kept ?? 0 });
       setPicked(new Set());
       setConfirming(false);
     });
@@ -170,8 +178,7 @@ export function ClearScores({
       )}
       {done !== null && (
         <p style={{ fontSize: 13, margin: 0, color: "var(--color-accent-2-200)" }}>
-          <Icon name="check" /> {clearedWords(done)}
-          {keptWords(kept) && <> {keptWords(kept)}</>}
+          <Icon name="check" /> {[clearedWords(done.cards, done.playoffs), keptWords(done.kept)].filter(Boolean).join(" ")}
         </p>
       )}
 

@@ -8036,7 +8036,10 @@ export async function importTeamScores(
 
 export interface ClearScoresOutcome {
   ok: boolean;
+  /** Everything that went: cards, matches that held a result, and `playoffs`. */
   cleared: number;
+  /** Of `cleared`, the league play-off results: not cards, so the done line names them apart. Present only when > 0. */
+  playoffs?: number;
   /** Committee decisions a whole-round clear KEPT (a league result the committee overturned). Present only when > 0. */
   kept?: number;
   error?: string;
@@ -8326,8 +8329,8 @@ export async function clearRoundScores(
   }
 
   await refresh();
-  const kept = busy.tally?.kept ?? 0;
-  return kept > 0 ? { ok: true, cleared, kept } : { ok: true, cleared };
+  const { playoffs = 0, kept = 0 } = busy.tally ?? {};
+  return { ok: true, cleared, ...(playoffs > 0 ? { playoffs } : {}), ...(kept > 0 ? { kept } : {}) };
 }
 
 /* ── Scorecard certification and approval ──────────────────────────────────

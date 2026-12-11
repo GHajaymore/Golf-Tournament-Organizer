@@ -815,6 +815,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             locked={(await scopeLockFor(session.eventId, "rounds")) !== null}
             sideCards={cards.length}
             playerCards={await prisma.scorecard.count({ where: { eventId: session.eventId, stageId: activeStage.id } })}
+            playoffs={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: false } })}
+            committeeDecisions={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: true } })}
             sides={teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.members.map((m) => m.playerId), oneCard: sideOnly }))}
             matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
           />
