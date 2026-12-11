@@ -462,8 +462,8 @@ export async function sideCardCount(eventId: string, stageId: string, teamId: st
  * completion check, given this transaction (handed in, because the status service reads this file); the finished round
  * is the re-read's. Either refusal is returned in the first check's words and nothing is written.
  *
- * The freeze stays BEFORE the transaction: it runs on its own connection, and its insert needs a key share on the
- * Event row held here `FOR UPDATE`, so inside it would wait on itself.
+ * The freeze stays BEFORE the transaction. If it is ever moved inside, hand it `tx`: on its own connection its insert
+ * waits on the Event row held here.
  */
 export async function reworkSide(
   eventId: string,

@@ -317,6 +317,9 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
     const busy = await refusedIfBusy(() =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, eventId);
+        // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+        const completed = await refuseIfCompleted(eventId, "cup", "add a match", tx);
+        if (completed) return completed;
         const pair = async (ids: string[], flight: string) =>
           tx.team.create({
             data: {

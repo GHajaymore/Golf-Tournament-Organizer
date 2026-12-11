@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 
 /**
  * A PLAYER IS ON A SIDE AT THE SIDE'S FIGURE, OR HE IS NOT ON IT: NOTHING IN BETWEEN — ON REAL ROWS.
@@ -11,6 +11,9 @@ import { PrismaClient } from "@prisma/client";
  * captain could not put up again, or two cup sides with no match. Here the second write is MADE to fail, at each door,
  * and the database must read exactly as it did before the press; then the same press goes through and the figures are
  * right. The draw never asked for the figure at all.
+ *
+ * And each door asks AGAIN, once it holds the event, whether the tournament was completed while it waited; the draw
+ * reads there which other rounds to fill, and never fills a finished one, whose strokes are its result.
  *
  * THE FIGURES, from the Rules by a route the code does not take: whole numbers only, nothing rounded before the end.
  * The allowance is taken of the UNROUNDED Course Handicap and rounded once, a half upwards (Rules of Handicapping 6.2a).
@@ -181,6 +184,46 @@ async function failsWhole(eventId: string, on: "figure" | "match", press: () => 
   expect(await everything(eventId)).toEqual(before);
 }
 
+/**
+ * The press, made while a colleague holds the event and then changes something: its first checks pass (nothing is
+ * committed yet), it is SEEN waiting for the event's lock, and only then is the change made and committed.
+ */
+async function pressedWhile<T>(eventId: string, press: () => Promise<T>, change: (tx: Prisma.TransactionClient) => Promise<unknown>): Promise<T> {
+  let pressed: Promise<T> | null = null;
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+      const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      pressed = press();
+      pressed.catch(() => {});
+      let waiting = 0;
+      for (let i = 0; i < 200 && waiting === 0; i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+        [{ n: waiting }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+      }
+      expect(waiting, "the press never waited for the event's lock").toBeGreaterThan(0);
+      await change(tx);
+    },
+    { timeout: 15_000 },
+  );
+  return pressed!;
+}
+
+/** The tournament is completed while the press waits: refused in the lock's own words, and nothing is written. */
+async function refusedOnceCompleted(eventId: string, what: string, press: () => Promise<{ ok: boolean; error?: string }>) {
+  const { status } = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true } });
+  const before = await everything(eventId);
+  try {
+    const res = await pressedWhile(eventId, press, (tx) => tx.event.update({ where: { id: eventId }, data: { status: "completed" } }));
+    expect(res.ok, JSON.stringify(res)).toBe(false);
+    expect(res.error).toContain("completed");
+    expect(res.error?.endsWith(` to ${what}.`), res.error).toBe(true);
+    expect(await everything(eventId)).toEqual(before);
+  } finally {
+    await prisma.event.update({ where: { id: eventId }, data: { status } });
+  }
+}
+
 beforeAll(async () => {
   await cleanup();
   orgId = (await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club", timeZone: "UTC" } })).id;
@@ -227,6 +270,10 @@ describe("Teams & pairs: a player added to a side, and one taken off", () => {
     expect(await prisma.roundHandicap.count({ where: { stageId, playerId: p.late } })).toBe(0);
   });
 
+  it("the tournament is completed while the join waits: refused, and he is not on the side", async () => {
+    await refusedOnceCompleted(eventId, "change teams", () => addTeamMember(side.four, p.late));
+  });
+
   it("pressed again it goes through: 14.6 at the four's 75% plays 11, and the other three stay at 9, 14, 4", async () => {
     expect(await addTeamMember(side.four, p.late)).toEqual({ ok: true });
     expect(await membersOf(side.four)).toEqual([p.b1, p.b2, p.b3, p.late]);
@@ -245,6 +292,10 @@ describe("Teams & pairs: a player added to a side, and one taken off", () => {
     expect(rows.map((r) => r.position)).toEqual([0, 1, 2, 3]);
     const figures = await Promise.all([p.q1, p.q2, p.q3, p.q4].map((id) => figureOf(eventId, stageId, id)));
     expect(figures).toEqual([9, 14, 4, 11].map((playing) => ({ allowance: 75, playing })));
+  });
+
+  it("the tournament is completed while a removal waits: refused, and he is still on the side", async () => {
+    await refusedOnceCompleted(eventId, "change teams", () => removeTeamMember(side.late, p.q4));
   });
 
   it("a removal whose figure fails leaves all four on at 75%; pressed again the three left play 85%: 11, 16, 4", async () => {
@@ -295,6 +346,11 @@ describe("the tee sheet's Replace", () => {
     expect(await savedAt()).toBe(base);
   });
 
+  it("the tournament is completed while the Replace waits: refused, and the sheet and the side are as they were", async () => {
+    const base = await savedAt();
+    await refusedOnceCompleted(eventId, "change the tee sheet", () => replaceInTeeSheet(stageId, base, p.b4, { kind: "member", playerId: p.sub }, "no-show"));
+  });
+
   it("pressed again he is on side B at its 75%: 14.6 plays 11, not the 12 he froze at on no side", async () => {
     expect(await figureOf(eventId, stageId, p.sub)).toEqual({ allowance: 85, playing: 12 });
     const done = await replaceInTeeSheet(stageId, await savedAt(), p.b4, { kind: "member", playerId: p.sub }, "no-show");
@@ -333,6 +389,8 @@ describe("the league's pair", () => {
     await failsWhole(eventId, "figure", () => nominatePair(week, club, [ann, bea]));
     expect(await prisma.team.count({ where: { eventId } })).toBe(0);
     expect(await figureOf(eventId, week, ann)).toEqual({ allowance: 85, playing: 12 });
+    // Nor once the season is completed while the press waits.
+    await refusedOnceCompleted(eventId, "nominate a pair", () => nominatePair(week, club, [ann, bea]));
 
     expect(await nominatePair(week, club, [ann, bea])).toEqual({ ok: true });
     expect(await figureOf(eventId, week, ann)).toEqual({ allowance: 100, playing: 15 });
@@ -359,6 +417,9 @@ describe("the cup's match", () => {
       // In a match session everybody on no side froze at 90%.
       expect(await figureOf(eventId, stageId, a[0]), on).toEqual({ allowance: 90, playing: 13 });
     }
+
+    // Nor once the cup is completed while the press waits.
+    await refusedOnceCompleted(eventId, "add a match", () => addCupMatch(stageId, a, b));
 
     expect(await addCupMatch(stageId, a, b)).toEqual({ ok: true });
     expect(await prisma.match.count({ where: { eventId, stageId } })).toBe(1);
@@ -403,6 +464,10 @@ describe("the draw, into a round whose first card came in before it had sides", 
     for (const [position, key] of ["pressed", "filled", "untouched"].entries()) stage[key] = await makeRound(eventId, position, 2);
     await firstCard(eventId, stage.pressed, ids[0]);
     await firstCard(eventId, stage.filled, ids[1]);
+    // And one played with no sides drawn and marked finished: its strokes are its result.
+    stage.finished = await makeRound(eventId, 3, 2);
+    await firstCard(eventId, stage.finished, ids[2]);
+    await prisma.stage.update({ where: { id: stage.finished }, data: { closedAt: new Date() } });
     late = await makePlayer(eventId, "d5", 10.2, 5);
     index.set(late, 10.2);
   });
@@ -424,6 +489,11 @@ describe("the draw, into a round whose first card came in before it had sides", 
     expect(await prisma.team.count({ where: { eventId } })).toBe(0);
   });
 
+  it("the tournament is completed while the draw waits: refused, and no round has a side", async () => {
+    await refusedOnceCompleted(eventId, "change teams", () => autoDrawTeams(stage.pressed));
+    expect(await prisma.team.count({ where: { eventId } })).toBe(0);
+  });
+
   it("pressed again, every side plays the figure for its own shape in each round that was frozen, the late player too", async () => {
     expect(await autoDrawTeams(stage.pressed)).toEqual({ ok: true, alsoRounds: 2 });
     for (const key of ["pressed", "filled"]) {
@@ -434,6 +504,14 @@ describe("the draw, into a round whose first card came in before it had sides", 
     const frozenLate = await prisma.roundHandicap.findMany({ where: { eventId, playerId: late }, select: { stageId: true, frozen: true } });
     expect(frozenLate.map((r) => r.stageId).sort()).toEqual([stage.pressed, stage.filled].sort());
     expect(frozenLate.every((r) => r.frozen === 11)).toBe(true);
+  });
+
+  it("the finished round nobody named was left alone: no sides, and the four still at 85%: 6, 13, 19, 24", async () => {
+    expect(await prisma.team.count({ where: { stageId: stage.finished } })).toBe(0);
+    const rows = (await roundHandicapsFor(eventId, stage.finished)).filter((r) => r.frozen !== null);
+    expect(rows.map((r) => [r.allowance, r.playing])).toEqual([6, 13, 19, 24].map((playing) => [OFF_SIDE, playing]));
+    const stored = await prisma.roundHandicap.findMany({ where: { stageId: stage.finished }, select: { frozenAllowance: true } });
+    expect(stored.map((r) => r.frozenAllowance)).toEqual([OFF_SIDE, OFF_SIDE, OFF_SIDE, OFF_SIDE]);
   });
 
   it("a round with no card is priced from its sides as drawn, and nothing is frozen in it", async () => {
@@ -450,5 +528,15 @@ describe("the draw, into a round whose first card came in before it had sides", 
     expect((await autoDrawTeams(stage.pressed, true)).ok).toBe(true);
     const sides = await sidesOf(stage.pressed);
     expect(sides).toEqual(right(sides));
+  });
+
+  it("a round marked finished while the draw waits is not filled: the rounds to fill are read under the lock", async () => {
+    const gap = await makeRound(eventId, 4, 2);
+    await firstCard(eventId, gap, [...index.keys()][0]);
+    const done = await pressedWhile(eventId, () => autoDrawTeams(stage.pressed, true), (tx) => tx.stage.update({ where: { id: gap }, data: { closedAt: new Date() } }));
+    expect(done).toEqual({ ok: true, alsoRounds: 0 });
+    expect(await prisma.team.count({ where: { stageId: gap } })).toBe(0);
+    const stored = await prisma.roundHandicap.findMany({ where: { stageId: gap }, select: { frozenAllowance: true } });
+    expect(stored.map((r) => r.frozenAllowance)).toEqual(new Array(5).fill(OFF_SIDE));
   });
 });

@@ -197,6 +197,9 @@ export async function nominatePair(
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(async (tx) => {
       await lockEventFirst(tx, eventId);
+      // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+      const completed = await refuseIfCompleted(eventId, "sides", "nominate a pair", tx);
+      if (completed) return completed;
       const seed = await tx.team.aggregate({
         where: { eventId, stageId, clubGroupId: clubId },
         _max: { seed: true },

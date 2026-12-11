@@ -293,6 +293,9 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(async (tx) => {
       await lockEventFirst(tx, eventId);
+      // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+      const completed = await refuseIfCompleted(eventId, "sides", "change teams", tx);
+      if (completed) return completed;
       const maxPos = await tx.teamMember.aggregate({ where: { teamId }, _max: { position: true } });
       await tx.teamMember.create({
         data: { teamId, playerId, position: (maxPos._max.position ?? -1) + 1 },
@@ -354,6 +357,9 @@ export async function removeTeamMember(
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(async (tx) => {
       await lockEventFirst(tx, eventId);
+      // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+      const completed = await refuseIfCompleted(eventId, "sides", "change teams", tx);
+      if (completed) return completed;
       await tx.teamMember.deleteMany({ where: { teamId, playerId } });
       await sideLostAMember(tx, eventId, teamId);
       return null;
@@ -592,28 +598,33 @@ export async function autoDrawTeams(
    * say why, and drawing Round 2's sides meant unlocking setup mid-event.
    *
    * Only rounds with NO sides yet are filled, so a club that pairs differently
-   * each round keeps what it built; and only rounds with no team cards, which a
-   * round without sides cannot have anyway.
+   * each round keeps what it built; and never a FINISHED one. Sides drawn into a
+   * round already frozen are given their own figure (below), and a finished
+   * round's strokes are its result: untick it and draw it by name.
    */
-  const others = await prisma.stage.findMany({
-    where: { eventId, id: { not: stageId }, format: stage.format, type: { not: CUP_SESSION } },
-    select: { id: true, _count: { select: { teams: true } } },
-  });
-  const empty = others.filter((s) => s._count.teams === 0).map((s) => s.id);
+  let empty: string[] = [];
   /**
    * ALL OR NOTHING, AND UNDER LOCK (B124, B134): the old sides' removal and the new sides' writing are ONE transaction, and
    * it re-asks the redraw rule under the round's row locks before deleting anything. Two statements per round (the sides,
-   * then their members), not two per side, so sixty pairs over two rounds stays well inside the timeout.
+   * then their members), not two per side, so sixty pairs over two rounds stays well inside the timeout. The rounds to fill
+   * are read here too, so two draws at once never fill one round twice.
    */
   let refusedInside: DrawResult | null;
   try {
     refusedInside = await prisma.$transaction(
       async (tx): Promise<DrawResult | null> => {
         const scoredNow = await redrawRefusalUnderLock(tx, eventId, stageId);
+        const completed = await refuseIfCompleted(eventId, "sides", "change teams", tx);
+        if (completed) return completed;
         const nowThere = await tx.team.count({ where: { eventId, stageId } });
         if (nowThere > 0 && scoredNow) return { ok: false, error: scoredNow };
         if (nowThere > 0 && !replace) return { ok: false, needsConfirm: true, existing: nowThere };
         if (nowThere > 0) await tx.team.deleteMany({ where: { eventId, stageId } });
+        const others = await tx.stage.findMany({
+          where: { eventId, id: { not: stageId }, format: stage.format, type: { not: CUP_SESSION }, closedAt: null },
+          select: { id: true, _count: { select: { teams: true } } },
+        });
+        empty = others.filter((s) => s._count.teams === 0).map((s) => s.id);
         for (const round of [stageId, ...empty]) {
           const made = await tx.team.createManyAndReturn({
             data: sides.map((_, i) => ({ eventId, stageId: round, name: `Team ${i + 1}`, seed: i + 1 })),

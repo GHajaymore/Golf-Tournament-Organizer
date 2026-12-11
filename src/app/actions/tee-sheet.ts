@@ -18,6 +18,7 @@ import { notifyTeeTimesPublished } from "@/lib/services/tee-time-notify";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { fieldRefusal } from "@/lib/services/field-change";
+import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { afterTeeSheetChange, teeSheetVerdictFor } from "@/lib/services/tee-sheet-change";
 import { startedGroupsRefusal } from "@/lib/domain/tee-sheet-change";
 import { revokePlayerAccount } from "@/lib/services/player-access";
@@ -613,6 +614,9 @@ export async function replaceInTeeSheet(
     .$transaction(async (tx) => {
       // LOCK ORDER (B140): Event first, like the redraws, before the Team rename below locks a Team row.
       await lockEventFirst(tx, session.eventId);
+      // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+      const completed = await refuseIfCompleted(session.eventId, "teeSheet", "change the tee sheet", tx);
+      if (completed) throw new ReplaceRefused(completed.error);
       // THE GROUP HAS NOT STARTED — asked again, here, on this transaction's own reads, so a card or a hole
       // that arrived since the checks above is not written over (and a refusal leaves nothing behind).
       const lateRefusal = replaceRefusal(sheet, absenteeId, await slotLocksFor(session.eventId, stageId, sheet, tx));
