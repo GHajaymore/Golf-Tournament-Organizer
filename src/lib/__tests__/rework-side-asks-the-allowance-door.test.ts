@@ -60,7 +60,10 @@ describe("reworkSideAllowance asks the allowance's door before it writes", () =>
     const sink = readSource("src/lib/services/round-handicap.ts");
     const at = sink.indexOf("export async function reworkSide(");
     expect(at).toBeGreaterThan(-1);
-    const fn = sink.slice(at, sink.indexOf("\n}\n", at));
+    // The function, to its closing brace at the start of a line (the file may be CRLF).
+    const end = /\r?\n\}\r?\n/.exec(sink.slice(at));
+    expect(end, "reworkSide has no closing brace").not.toBeNull();
+    const fn = sink.slice(at, at + end!.index);
     expect(fn).toMatch(/await lockEventFirst\(tx, eventId\);/);
     expect(fn).toMatch(/where: \{ eventId, stageId, playerId: \{ in: side\.memberIds \}, frozen: \{ not: null \} \}/);
     expect(fn).toMatch(/data: \{ frozenAllowance: side\.plan\.to \}/);

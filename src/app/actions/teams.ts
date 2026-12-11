@@ -800,7 +800,13 @@ export async function reworkSideAllowance(teamId: string, stageId: string, force
     return { ok: false, error: REWORK_NOT_A_SIDE };
   }
   const confirmed = force === true;
-  // The tenant: the round is this tournament's, and the team one of its sides (`sidesOfRound`, read by event).
+  // The tenant, asked where the ids arrive: the round and the team are this tournament's, else no such side here.
+  const [ownRound, ownTeam] = await Promise.all([
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true } }),
+    prisma.team.findFirst({ where: { id: teamId, eventId }, select: { id: true } }),
+  ]);
+  if (!ownRound || !ownTeam) return { ok: false, error: REWORK_NOT_A_SIDE };
+  // And the team is one of the round's sides (`sidesOfRound`, read by event).
   const facts = await sideReworksOn(prisma, eventId, stageId);
   const side = facts?.sides.find((s) => s.id === teamId);
   if (!facts || !side) return { ok: false, error: REWORK_NOT_A_SIDE };

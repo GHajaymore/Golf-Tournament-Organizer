@@ -113,7 +113,7 @@
 {"k":"guide:rounds:steps:ties is first under customize this round, and","t":"ties is first under customize this round, and its closed bar says so. each tie question the round raises is on","w":291},
 {"k":"guide:rounds:steps:a round with matches also asks how players","t":"a round with matches also asks how players keep their matches, under customize this round: tap who won each ho","w":125},
 {"k":"guide:rounds:steps:on the day appears once the tournament is","t":"on the day appears once the tournament is live or the round has a card: is this round over? and the scoring wi","w":30},
-{"k":"guide:rounds:steps:each format comes with the usual handicap allowance","t":"each format comes with the usual handicap allowance (stroke play 95%, foursomes 50%, a four-ball 85% at stroke","w":496},
+{"k":"guide:rounds:steps:each format comes with the usual handicap allowance","t":"each format comes with the usual handicap allowance (stroke play 95%, foursomes 50%, a four-ball 85% at stroke","w":601},
 {"k":"guide:rounds:steps:the allowance is taken of a player's course","t":"the allowance is taken of a player's course handicap before that is rounded, and the result rounded once, as t","w":74},
 {"k":"guide:rounds:steps:to change one player's handicap, press change a","t":"to change one player's handicap, press change a player's handicap there, then change beside their name, and sa","w":115},
 {"k":"guide:rounds:steps:a player with no handicap index, in a","t":"a player with no handicap index, in a round scored net, in stableford, in a match with strokes, or in a net si","w":290},
@@ -260,7 +260,7 @@
 {"k":"guide:launch","t":"Part 6 - Launch","w":1},
 {"k":"guide:launch:steps:until it is launched, a tournament's status is","t":"until it is launched, a tournament's status is setting up — one step, however far you are. entries are not a s","w":59},
 {"k":"guide:launch:steps:work through the setup steps on the bar","t":"work through the setup steps on the bar across the top of each set-up screen — it is the one count of how far ","w":95},
-{"k":"guide:launch:steps:some steps are optional and never stop you:","t":"some steps are optional and never stop you: flights for a medal or a stableford (one field is a complete setup","w":129},
+{"k":"guide:launch:steps:some steps are optional and never stop you:","t":"some steps are optional and never stop you: flights for a medal or a stableford (one field is a complete setup","w":197},
 {"k":"guide:launch:steps:press the launch button on the status bar.","t":"press the launch button on the status bar. launch “‹name›”? first lists what setup still has open — no flights","w":132},
 {"k":"guide:launch:steps:press launch tournament. setup locks; part 3 lists","t":"press launch tournament. setup locks; part 3 lists what you can still change.","w":13},
 {"k":"guide:launch:warn:launch is refused, with the reason under the","t":"launch is refused, with the reason under the button and a link to the screen that puts it right, when the tour","w":120},
@@ -1193,5 +1193,7 @@
 {"k":"redesign:home:setupbystop:p:event details. the name, the kind of event,","t":"event details. the name, the kind of event, the first and last day and the course, kept with one save. do it f","w":52},
 {"k":"redesign:home:setupbystop:p:prizes & side games. the entry fee, the","t":"prizes & side games. the entry fee, the prize table, the side games and who handles the money. optional: leave","w":55},
 {"k":"redesign:home:setupbystop:p:tee times & draw (bracket for a knockout).","t":"tee times & draw (bracket for a knockout). make the draw and save the tee times for the first round, once entr","w":48},
-{"k":"redesign:home:setupbystop:p:launch tournament, the button on home and in","t":"launch tournament, the button on home and in the bar above every set-up screen. it is the last stop and waits ","w":67}
+{"k":"redesign:home:setupbystop:p:launch tournament, the button on home and in","t":"launch tournament, the button on home and in the bar above every set-up screen. it is the last stop and waits ","w":67},
+{"k":"guide:draw:steps:best ball: a side that keeps another figure.","t":"best ball: a side that keeps another figure. a side keeps the figure it began the round at. if its first playe","w":212},
+{"k":"help:strokes:the committee may re-work it if","t":"the committee may re-work it if your side started together.","w":10}
 ]
