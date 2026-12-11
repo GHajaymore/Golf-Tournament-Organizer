@@ -143,7 +143,8 @@ export const NOT_YET: readonly NotYet[] = [
  * `firstResponseMs` (with its pressed control's cell as `scope`) in its OWN spec and removes its line in the same PR.
  */
 export const FIRST_RESPONSE_OWED: readonly { press: string; slice: string; why: string }[] = [
-  { press: "pad key", slice: "C2", why: "the pad key (one press per score) does not exist yet; C2 measures it with firstResponseMs" },
+  // The one-player card's pad key is measured and asserted in `one-press-score-pad.spec.ts` (C2a).
+  { press: "pad key, group card", slice: "C2", why: "the group's pad does not exist yet; C2b measures it with firstResponseMs" },
   { press: "Publish", slice: "S4", why: "measured when S4 lands the Publish dialog" },
 ];
 

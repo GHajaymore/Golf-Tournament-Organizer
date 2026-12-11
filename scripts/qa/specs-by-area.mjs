@@ -493,6 +493,8 @@ export const FULL_ONLY = [
   // Work plan row 0b (14 Nov): a member's and a guest's first hole, MEASURED — screens, presses, characters, seconds
   // (one JOURNEY line each). Shared ground: sign-in, the player link, the card and the board at once.
   "e2e/player-journey.spec.ts",
+  // C2a (11 Dec): a member's one-press pad: key sizes, the first answer within 100 ms, the read-back, a score put right.
+  "e2e/one-press-score-pad.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
   // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
   "e2e/a-prize-waits-for-the-result.spec.ts",

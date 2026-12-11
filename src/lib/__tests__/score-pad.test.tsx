@@ -188,7 +188,7 @@ describe("the one-player card", () => {
 describe("the pad's colours, both grounds", () => {
   const css = readSource("src/app/design-system.css");
   const KEY = ".sc-pad > *";
-  const PRESSED = '.sc-pad > button[aria-pressed="true"]';
+  const PRESSED = '.sc-pad [aria-pressed="true"], .sc-pad [aria-pressed="true"] small';
   const colourOf = (selector: string, property: string) => {
     const value = declarationsOf(css, selector)[property];
     if (!value) throw new Error(`${selector} declares no ${property}`);
@@ -211,8 +211,8 @@ describe("the pad's colours, both grounds", () => {
       note("word", ratio(".sc-pad small", "color", key));
       note("typed figure", ratio(".sc-pad input", "color", key));
       note("pressed fill", contrastRatio(toHex(fill), toHex(key)));
-      note("pressed figure", ratio(PRESSED, "color", fill));
-      note("pressed word", ratio(`${PRESSED} > small`, "color", fill));
+      // One rule for the key and its word, so one sum.
+      note("pressed label", ratio(PRESSED, "color", fill));
     }
     return { low, clubs: clubs.length };
   }
@@ -221,7 +221,7 @@ describe("the pad's colours, both grounds", () => {
     const { low, clubs } = worst(ground);
     expect(clubs, "CONTROL: the sweep tried a real number of clubs").toBeGreaterThan(80);
     for (const part of ["edge", "pressed fill"]) expect(low[part], part).toBeGreaterThanOrEqual(3);
-    for (const part of ["figure", "word", "typed figure", "pressed figure", "pressed word"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
+    for (const part of ["figure", "word", "typed figure", "pressed label"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
   });
 
   it("CONTROL: the hairline the pad used to be drawn with is refused by the same sum", () => {
@@ -232,7 +232,7 @@ describe("the pad's colours, both grounds", () => {
 
   it("tokens only: no hex and no opacity in any rule of the pad", () => {
     const rules = [...css.matchAll(/([^{}]*\.sc-pad[^{}]*)\{([^{}]*)\}/g)];
-    expect(rules.length).toBeGreaterThanOrEqual(8);
-    for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/#[0-9a-f]{3}|opacity|rgb|hsl/i);
+    expect(rules.length).toBeGreaterThanOrEqual(7);
+    for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/#[0-9a-f]{3}|opacity|\brgb|\bhsl/i);
   });
 });

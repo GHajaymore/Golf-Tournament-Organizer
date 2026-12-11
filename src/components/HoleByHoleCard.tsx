@@ -238,6 +238,8 @@ export function HoleByHoleCard({
   const labels = players.map((p, i) => p.label?.trim() || shortened[i]);
 
   const par = pars[hole];
+  /** The hole on the card, by the course's number. */
+  const holeNo = holeNumber(hole, firstHole);
   const solo = players.length === 1;
 
   /**
@@ -373,7 +375,7 @@ export function HoleByHoleCard({
       className="btn btn-secondary"
       onClick={listen}
       aria-pressed={listening}
-      aria-label={solo ? `Say your score for hole ${holeNumber(hole, firstHole)}` : `Say the scores for hole ${holeNumber(hole, firstHole)}`}
+      aria-label={solo ? `Say your score for hole ${holeNo}` : `Say the scores for hole ${holeNo}`}
       style={{
         width: 48,
         height: 48,
@@ -419,8 +421,8 @@ export function HoleByHoleCard({
     return (
       <>
         Hole {holeNumber(i, firstHole)}:{" "}
-        {pickedUp?.[players[0].id]?.[i] ? "picked up" : v == null ? "no score yet" : <><strong style={{ color: "var(--color-text)" }}>{v}</strong>{word && `, ${word}`}</>}
-        <span className="sr-only">. Now hole {holeNumber(hole, firstHole)}.</span>
+        {pickedUp?.[players[0].id]?.[i] ? "picked up" : v == null ? "no score yet" : <><strong>{v}</strong>{word && `, ${word}`}</>}
+        <span className="sr-only">. Now hole {holeNo}.</span>
       </>
     );
   };
@@ -514,7 +516,7 @@ export function HoleByHoleCard({
               Hole
             </div>
             <div style={{ fontFamily: "var(--font-heading)", fontSize: 42, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-              {holeNumber(hole, firstHole)}
+              {holeNo}
             </div>
           </div>
           {/* The mic beside the number, where the eye already is. */}
@@ -549,7 +551,7 @@ export function HoleByHoleCard({
 
         {solo ? (
           <>
-            <TapNotTaken show={settle.flash} hole={holeNumber(hole, firstHole)} />
+            <TapNotTaken show={settle.flash} hole={holeNo} />
             {/* The line above the pad: this hole's shots, and Picked up at its right. Its height is
                 held on every hole of a card that ever draws it, so the keys never move between holes. */}
             {(onPickUp || pars.some((_, i) => players[0].shotsOn?.(i))) && (
@@ -560,7 +562,7 @@ export function HoleByHoleCard({
                 {onPickUp && (
                   <PickUpToggle
                     name={players[0].name}
-                    hole={holeNumber(hole, firstHole)}
+                    hole={holeNo}
                     on={pickedUp?.[players[0].id]?.[hole] === true}
                     live={live}
                     holding={settle.holding}
@@ -576,8 +578,8 @@ export function HoleByHoleCard({
               </div>
             )}
             <StrokePad
-              label={`Score for hole ${holeNumber(hole, firstHole)}`}
-              boxLabel={`Strokes on hole ${holeNumber(hole, firstHole)}`}
+              label={`Score for hole ${holeNo}`}
+              boxLabel={`Strokes on hole ${holeNo}`}
               par={par}
               strokes={strokesOf(players[0].id)[hole] ?? null}
               onPick={(v, moveOn) => set(players[0].id, v, moveOn)}
@@ -636,7 +638,7 @@ export function HoleByHoleCard({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      aria-label={`One fewer stroke for ${p.name} on hole ${holeNumber(hole, firstHole)}`}
+                      aria-label={`One fewer stroke for ${p.name} on hole ${holeNo}`}
                       disabled={!live}
                       onClick={() => set(p.id, Math.max(1, (value ?? (par ?? 4) + 1) - 1))}
                       style={{ minWidth: 44, minHeight: 44, fontSize: 18, padding: 0 }}
@@ -647,7 +649,7 @@ export function HoleByHoleCard({
                   <span
                     className={`sc-score${scoreMark(value, par)}`}
                     role="img"
-                    aria-label={`${p.name}, hole ${holeNumber(hole, firstHole)}${picked ? ", picked up" : value == null ? ", not scored" : `, ${value} strokes`}`}
+                    aria-label={`${p.name}, hole ${holeNo}${picked ? ", picked up" : value == null ? ", not scored" : `, ${value} strokes`}`}
                     style={{
                       // `.sc-score` is `width: 100%` for the grid cells it was
                       // written for; in this row that took 193 of 311px and
@@ -672,7 +674,7 @@ export function HoleByHoleCard({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      aria-label={`One more stroke for ${p.name} on hole ${holeNumber(hole, firstHole)}`}
+                      aria-label={`One more stroke for ${p.name} on hole ${holeNo}`}
                       disabled={!live}
                       onClick={() => set(p.id, (value ?? (par ?? 4) - 1) + 1)}
                       style={{ minWidth: 44, minHeight: 44, fontSize: 18, padding: 0 }}
@@ -686,7 +688,7 @@ export function HoleByHoleCard({
                 {onPickUp && picksOpen && !p.signed && (
                   <PickUpToggle
                     name={p.name}
-                    hole={holeNumber(hole, firstHole)}
+                    hole={holeNo}
                     on={picked}
                     live={live}
                     style={{ marginTop: 6 }}
@@ -722,7 +724,7 @@ export function HoleByHoleCard({
       {/* THE READ-BACK (C2a). The card moves on 160ms after a press, so the score just entered is
           read here, and Previous goes back to it. Below the pad, its line held, so it moves no key. */}
       {solo && (
-        <p aria-live="polite" aria-atomic="true" style={{ minHeight: 21, margin: "10px 0 0", fontSize: 14, lineHeight: 1.5, color: "var(--color-text-muted)" }}>
+        <p aria-live="polite" aria-atomic="true" className="text-muted" style={{ minHeight: 22, margin: "10px 0 0", fontSize: 14 }}>
           {hole > 0 && readBack(hole - 1)}
         </p>
       )}
@@ -779,7 +781,7 @@ function PickUpToggle({
         fontSize: 14,
         // "Picked up — tap to undo" wraps beside the shots on a 320px phone; held, it is not dimmed.
         whiteSpace: "normal",
-        ...(holding ? { opacity: 1 } : {}),
+        opacity: holding ? 1 : undefined,
         ...style,
         ...(on ? { borderColor: "var(--color-accent)", color: "var(--color-accent-200)", fontWeight: 600 } : {}),
       }}
@@ -794,7 +796,7 @@ function ShotsLine({ player, hole }: { player: CardPlayer; hole: number }) {
   const shots = player.shotsOn?.(hole) ?? 0;
   if (shots === 0) return null;
   const n = Math.abs(shots);
-  const mark = `${(shots > 0 ? "•" : "+").repeat(n)} ${n === 1 ? "1 shot" : `${n} shots`} ${shots > 0 ? "on" : "given back on"} this hole`;
+  const mark = `${(shots > 0 ? "•" : "+").repeat(n)} ${n} shot${n === 1 ? "" : "s"}${shots > 0 ? "" : " given back"} on this hole`;
   return (
     <div style={{ fontSize: 14, color: "var(--color-accent-200)", fontWeight: 600 }}>
       <FigureWhy figure={mark} working={player.shotsWhy?.(hole) ?? null} name={mark} shape="inline" />
