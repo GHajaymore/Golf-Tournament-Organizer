@@ -12,7 +12,7 @@
  * Pure: no directive, no clock, no I/O.
  */
 import type { EventNext, NextJob } from "./event-next";
-import type { NextAction } from "./tournament-status";
+import type { NextAction, StatusCard } from "./tournament-status";
 import type { TournamentJob } from "./needs-you-now";
 
 /** The act a status move performs, in the words of the door (`JobDoor`): the card's launch is the job's "publish". */
@@ -58,13 +58,28 @@ export function pressOf(job: NextJob, machine: NextAction | null, endEarly = fal
 
 /** What the card hands the fold of its dialogs: the phase and lock words, and the one press. */
 export interface NextView {
+  phase: EventNext["phase"];
   phaseWord: EventNext["phaseWord"];
   /** "Fixed: details, formats · Open: late entries …", or "" while setting up. */
   lockLine: string;
   job: NextJob;
 }
 
-export const viewOf = (n: EventNext): NextView => ({ phaseWord: n.phaseWord, lockLine: n.lockLine, job: n.job });
+export const viewOf = (n: EventNext): NextView => ({ phase: n.phase, phaseWord: n.phaseWord, lockLine: n.lockLine, job: n.job });
+
+/**
+ * THE STATUS CARD'S TAG (12 Dec 2026). The machine has one word, "Live", for every launched event with golf still to play, so the card
+ * said "Live" days before anybody teed off, under a title that said "Upcoming". While the machine says live, the tag says the event's ONE
+ * phase word (Upcoming, Live, Between rounds), and the dot and the live colour are for play under way only. A suspension is never lost.
+ * Every other word is the machine's own and stays: "Setting up · results in", "Play over" (with its line under it), "Completed".
+ * `next` is absent only where there is no event answer (a test that hands none): the machine's chip as it was.
+ */
+export function cardTagOf(machine: Pick<StatusCard, "step" | "chip" | "tag">, next: Pick<NextView, "phase" | "phaseWord"> | null | undefined): { word: string; tag: string; dot: boolean } {
+  if (machine.step !== "live" || !next) return { word: machine.chip, tag: machine.tag, dot: machine.step === "live" };
+  const underWay = next.phase === "live";
+  const suspended = machine.chip.includes("Suspended") && !next.phaseWord.includes("Suspended");
+  return { word: suspended ? `${next.phaseWord} · Suspended` : next.phaseWord, tag: underWay ? machine.tag : "tag-neutral", dot: underWay };
+}
 
 /**
  * The shape `endEarlyOf` (lifecycle-track.ts, the one rule for ending early) reads of a job: whether it MOVES the status, which job
