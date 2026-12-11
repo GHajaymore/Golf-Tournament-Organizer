@@ -449,6 +449,8 @@ describe("a legacy Stroke Play round stored on points is carried as the round th
     ["Stroke Play", "gross"],
     ["Stableford", "net"],
     ["Modified Stableford", "net"],
+    // A side's round on points: no format says it, so the basis is carried as it is (PE review of #1756).
+    ["Four-Ball", "stableford"],
   ];
   const LEGACY = `${MARK} Legacy Points Medal`;
   const LEGACY_COPY = `${MARK} Legacy Points Medal 2027`;
@@ -491,6 +493,7 @@ describe("a legacy Stroke Play round stored on points is carried as the round th
       "Stroke Play/gross",
       "Stableford/net",
       "Modified Stableford/net",
+      "Four-Ball/stableford",
     ]);
   });
 
@@ -505,17 +508,26 @@ describe("a legacy Stroke Play round stored on points is carried as the round th
     expect(`${added.format}/${added.scoringBasis}`).toBe("Stableford/net");
   });
 
+  it("the next round repeating a four-ball on points is a four-ball on points", async () => {
+    const ev = await eventWith(`${MARK} Four-Ball Points League`, "draft", [["Four-Ball", "stableford"]]);
+    await signInAs(users.owner, ev.id);
+    const made = await addStage("Stroke Play Round", { format: "Four-Ball" });
+    expect(made.error, "the round should be added").toBeUndefined();
+    const added = await prisma.stage.findUniqueOrThrow({ where: { id: made.id! }, select: { format: true, scoringBasis: true } });
+    expect(`${added.format}/${added.scoringBasis}`).toBe("Four-Ball/stableford");
+  });
+
   it("an accepted described set-up: Stroke Play on a 'stableford' basis is saved as the Stableford round shown, the controls as asked", async () => {
     const ev = await eventWith(`${MARK} Described Set-up`, "draft", []);
     await signInAs(users.owner, ev.id);
-    const asked: Array<[string, string]> = [["Stroke Play", "stableford"], ["Stroke Play", "net"], ["Stroke Play", "gross"], ["Stableford", "net"]];
+    const asked: Array<[string, string]> = [["Stroke Play", "stableford"], ["Stroke Play", "net"], ["Stroke Play", "gross"], ["Stableford", "net"], ["Four-Ball", "stableford"]];
     const res = await applySetupProposal(asked.map(([format, scoringBasis]) => ({ type: "Stroke Play Round", format, holes: 18, scoringBasis, description: "" })));
     expect(res.ok, res.error ?? "the proposal should be applied").toBe(true);
     const made = await prisma.stage.findMany({ where: { eventId: ev.id }, orderBy: { position: "asc" }, select: { format: true, scoringBasis: true } });
     for (const [i, [format, basis]] of asked.entries()) {
       expect(scoredAs(made[i].format, made[i].scoringBasis), `round ${i + 1}: ${format}/${basis}`).toEqual(scoredAs(format, basis));
     }
-    expect(made.map((s) => `${s.format}/${s.scoringBasis}`)).toEqual(["Stableford/net", "Stroke Play/net", "Stroke Play/gross", "Stableford/net"]);
+    expect(made.map((s) => `${s.format}/${s.scoringBasis}`)).toEqual(["Stableford/net", "Stroke Play/net", "Stroke Play/gross", "Stableford/net", "Four-Ball/stableford"]);
   });
 
   it("CONTROL: the next round after a plain medal repeats it exactly, gross stays gross", async () => {

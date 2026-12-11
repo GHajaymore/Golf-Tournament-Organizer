@@ -281,6 +281,7 @@ argument required, asked once in `memberHandicapRecord`:
   such a round (Copy last event, or the next round repeating the last) is carried by `carriedForm`
   (`domain/round-choices.ts`) as the format the boards scored it on, Stableford off handicap (a Stroke
   Play format is the standard table to `boardKind`, whichever legacy spelling), never as a net medal;
+  a SIDE's round on points (a four-ball Stableford) has no such format and keeps its stored unit;
   held by the legacy cells of `copy-last-event.audit.test.ts`.
 - **The cap for a plus player** (S9, 8 Dec 2026): Rule 3.1b is par + 2 + the strokes received, "or minus
   any handicap stroke(s) that a plus handicap player gives back", so a plus 2 is held to 5 on a par 4

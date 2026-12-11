@@ -2860,7 +2860,9 @@ export async function setStageFormat(stageId: string, format: string, force = fa
   if (!judged.verdict.ok) return { ok: false as const, error: judged.verdict.says };
   const value = format;
   // A round becoming Stableford becomes net with it — `basisFor`. Its current
-  // basis is kept for every other format.
+  // basis is kept for every other format. And ONLY A CHANGE of format moves it:
+  // the rounds rule lets the same format be saved again with cards in, and that
+  // must not turn a legacy round on points into a net medal (PE review of #1756, M2).
   const before = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
     select: { scoringBasis: true, format: true, type: true, handicapAllowance: true, allowanceWeights: true },
@@ -2870,7 +2872,7 @@ export async function setStageFormat(stageId: string, format: string, force = fa
     where: { id: stageId, eventId },
     data: {
       format: value,
-      scoringBasis: basisFor(value, before?.scoringBasis),
+      ...(before?.format === value ? {} : { scoringBasis: basisFor(value, before?.scoringBasis) }),
       // A committee's figure is kept only where it still means the same thing
       // (`overridesAfterFormatChange`): a medal's 95 is not 95% of a foursomes
       // pair's combined handicaps.
@@ -5394,8 +5396,9 @@ export async function cloneEvent(
         eventId: created.id,
         // A copy of a Stableford round stored "gross" before the ruling comes
         // out net, and a legacy Stroke Play round stored on points comes out
-        // the Stableford round the boards scored it as — `carriedForm`. Every
-        // other round keeps its format and basis.
+        // the Stableford round the boards scored it as, and a side's round on
+        // points stays on points — `carriedForm`. Every other round keeps its
+        // format and basis.
         ...carriedForm(s.type, s.format, s.scoringBasis),
         // Always in the past on a copy.
         deadline: "",

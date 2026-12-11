@@ -1,4 +1,4 @@
-import { GOLF_FORMATS, SAME_GAME_AS, boardKind, isPlayable, lookupFormat } from "@/lib/formats";
+import { GOLF_FORMATS, SAME_GAME_AS, boardKind, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
 import { basisFor, isStablefordFormat, isStablefordRound } from "@/lib/domain/week-basis";
 
@@ -145,16 +145,24 @@ export function newRoundBasis(format: string): string {
  * standard table, so both legacy spellings were scored, and are carried, as standard Stableford.
  *
  * Only where that format fits the round's type; otherwise the format stands and the basis is
- * `basisFor`'s. Every other round is exactly `{ format, scoringBasis: basisFor(format, basis) }`.
+ * `basisFor`'s.
+ *
+ * A SIDE'S round on points (a four-ball Stableford) has no Stableford format to be carried as: the
+ * stored unit is the only place it is said, and the team board ranks on it (`weekBasis`). It is
+ * carried on points as it is, never as a net round (PE review of #1756, M1).
+ *
+ * Every other round is exactly `{ format, scoringBasis: basisFor(format, basis) }`.
  */
 export function carriedForm(
   type: string,
   format: string,
   basis: string | null | undefined,
 ): { format: string; scoringBasis: string } {
-  if (lookupFormat(format)?.name === "Stroke Play" && !isStablefordFormat(format) && isStablefordRound(basis, format)) {
+  const onPoints = !isStablefordFormat(format) && isStablefordRound(basis, format);
+  if (onPoints && lookupFormat(format)?.name === "Stroke Play") {
     const scoredAs = boardKind(format) === "modified-stableford" ? "Modified Stableford" : "Stableford";
     if (formatFitsRound(type, scoredAs)) return { format: scoredAs, scoringBasis: basisFor(scoredAs, basis) };
   }
+  if (onPoints && needsTeams(format)) return { format, scoringBasis: "stableford" };
   return { format, scoringBasis: basisFor(format, basis) };
 }

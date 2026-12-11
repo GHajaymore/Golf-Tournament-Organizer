@@ -51,6 +51,17 @@ describe("the basis a round is stored with", () => {
     expect(formatFitsRound("Bracket Stage", "Stableford"), "CONTROL: a bracket is not played as Stableford").toBe(false);
     expect(carriedForm("Bracket Stage", "Stroke Play", "stableford")).toEqual({ format: "Stroke Play", scoringBasis: "net" });
   });
+
+  it("a SIDE'S round on points is carried on points: no Stableford format exists for a side (PE review of #1756, M1)", () => {
+    for (const f of ["Four-Ball", "Best Ball", "Scramble"]) {
+      for (const unit of ["stableford", "modified-stableford"]) {
+        const carried = carriedForm("Stroke Play Round", f, unit);
+        expect(weekBasis(carried.scoringBasis, carried.format), `${f}/${unit}`).toBe("stableford");
+        expect(carried.format).toBe(f);
+      }
+    }
+    for (const b of ["net", "gross", "both"]) expect(carriedForm("Stroke Play Round", "Four-Ball", b)).toEqual({ format: "Four-Ball", scoringBasis: b });
+  });
 });
 
 describe("a Stableford round stored 'gross' before this is told the truth", () => {
@@ -99,6 +110,9 @@ describe("every writer of a round's basis goes through basisFor", () => {
     const body = src.slice(src.indexOf("export function carriedForm"));
     const returns = body.slice(0, body.indexOf("\n}")).match(/return\s*\{[^}]*\}/g) ?? [];
     expect(returns.length, "CONTROL: the sweep sees carriedForm's returns").toBeGreaterThan(1);
-    for (const r of returns) expect(r, "a carriedForm return writes the basis raw").toMatch(/scoringBasis:\s*basisFor\(/);
+    // One exception, named: a SIDE's round on points, which has no Stableford format to be carried as.
+    const raw = returns.filter((r) => !/scoringBasis:\s*basisFor\(/.test(r));
+    expect(raw, "a carriedForm return writes the basis raw").toEqual(['return { format, scoringBasis: "stableford" }']);
+    expect(body).toContain("if (onPoints && needsTeams(format)) return");
   });
 });
