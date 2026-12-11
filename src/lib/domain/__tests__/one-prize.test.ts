@@ -237,15 +237,31 @@ describe("the winner picker", () => {
     expect(p.free.some((o) => o.suggested)).toBe(false);
   });
 
-  it("level with a holder still counts as level: Ann holds gross, Bea and Ann share 1st, nobody is suggested", () => {
+  it("level with a HOLDER leaves one player who may take it: Bea is next in line, still printed T1", () => {
     const shared = [
       { id: "ann", name: "Ann Example", place: 1 },
       { id: "bea", name: "Bea Example", place: 1 },
       { id: "cat", name: "Cat Example", place: 3 },
     ];
     const p = pickerFor(shared, prizes, "n", true);
-    expect(p.holding.map((o) => o.placeText)).toEqual(["T1"]);
-    expect(p.free.map((o) => [o.id, o.suggested])).toEqual([["bea", false], ["cat", false]]);
+    expect(p.free.map((o) => [o.id, o.placeText, o.suggested, o.undecided])).toEqual([
+      ["bea", "T1", true, false],
+      ["cat", "3", false, false],
+    ]);
+  });
+
+  it("nobody placed (a side's prize, no cards): the first by the alphabet is not next in line", () => {
+    const none = [{ id: "a", name: "A", place: null }, { id: "b", name: "B", place: null }];
+    expect(pickerFor(none, prizes, "n", true).free.some((o) => o.suggested || o.undecided)).toBe(false);
+  });
+
+  it("the committee's note is not on a skill prize, with the rule off, or on a line already awarded", () => {
+    const level = [{ id: "bea", name: "Bea", place: 1 }, { id: "cat", name: "Cat", place: 1 }];
+    const given = prizes.map((p) => (p.id === "n" ? { ...p, winnerId: "cat" } : p));
+    expect(pickerFor(level, prizes, "n", true).free.every((o) => o.undecided), "CONTROL").toBe(true);
+    expect(pickerFor(level, prizes, "k", true).free.some((o) => o.undecided)).toBe(false);
+    expect(pickerFor(level, prizes, "n", false).free.some((o) => o.undecided)).toBe(false);
+    expect(pickerFor(level, given, "n", true).free.some((o) => o.undecided)).toBe(false);
   });
 
   // CONTROL: a countback that DOES separate them is 1, 2, 3 and keeps today's suggestion.
@@ -290,7 +306,7 @@ describe("the prizes screen prints the board's place words", () => {
   const src = readSource("src/components/PrizesClient.tsx");
   it("prints placeText, not the bare number, and says a tie is the committee's", () => {
     expect(src).toMatch(/pl\.placeText \?\? pl\.place/);
-    expect(src).toMatch(/pl\.tied[^\n]*TIED_PLACE_NOTE/);
+    expect(src).toMatch(/pl\.undecided[^\n]*TIED_PLACE_NOTE/);
   });
   it("never preselects: the select's value is only ever the stored winner", () => {
     expect(src).toMatch(/value=\{p\.winnerId \?\? ""\}/);

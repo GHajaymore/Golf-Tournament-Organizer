@@ -49,6 +49,19 @@ test.beforeAll(async ({}, testInfo) => {
   const made = await playOverEvent(myMark);
   data.eventId = made.event.id;
   clubOf = made.club;
+  // Cards, so the suggestion is a RESULT: gross 90, 89, 88, 87 (pars plus one, player i saving a shot on i holes), off
+  // 6, 9.4, 12.8 and 16.2, so nobody is level on gross or on net and the last player leads both.
+  for (const [i, p] of made.players.entries()) {
+    await prisma.scorecard.create({
+      data: {
+        eventId: made.event.id,
+        stageId: made.stages[0].id,
+        playerId: p.id,
+        strokes: JSON.stringify(rf.CARD_PARS.map((par, h) => (h < i ? par : par + 1))),
+        status: "approved",
+      },
+    });
+  }
 });
 
 test.afterAll(async () => {

@@ -301,7 +301,7 @@ export function PrizesClient({
         {picker.free.map((pl) => (
           <option key={pl.id} value={pl.id}>
             {optionText(pl)}
-            {pl.suggested ? " · next in line" : pl.tied && pl.id === picker.free[0]?.id ? ` · ${TIED_PLACE_NOTE}` : ""}
+            {pl.suggested ? " · next in line" : pl.undecided ? ` · ${TIED_PLACE_NOTE}` : ""}
           </option>
         ))}
         {picker.holding.length > 0 && (

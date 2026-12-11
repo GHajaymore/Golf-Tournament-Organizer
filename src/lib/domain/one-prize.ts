@@ -162,6 +162,9 @@ export const TIED_PLACE_NOTE = "Tied — the committee decides";
 /** An option with its place as the boards print it ("T1" when shared, "1" alone, null unplaced). */
 export type PlacedOption = PickerOption & { placeText: string | null; tied: boolean };
 
+/** `undecided`: two or more who may take this line are level on the next place, and it has not been awarded. */
+export type FreeOption = PlacedOption & { suggested: boolean; undecided: boolean };
+
 /**
  * The winner picker for one line while the rule is on: the players who may
  * take it, in the order offered (finishing order), the first of them marked as
@@ -171,28 +174,35 @@ export type PlacedOption = PickerOption & { placeText: string | null; tied: bool
  * A line that does not count, or the rule off, is offered as it came.
  *
  * A PLACE TWO OR MORE ARE LEVEL ON (the countback could not part them) is
- * shared: each of them carries `tied` and `placeText` "T1", and nobody is
- * suggested when the first free player is one of them, because list order
- * there is entry order, not a result. Level is judged over the whole field,
- * holders included, by `placeTexts` (the boards' own rule).
+ * shared: each of them carries `tied` and `placeText` "T1" (the board's,
+ * whole field, holders included). Who is LEVEL FOR THIS PRIZE is judged among
+ * the players who may still take it: a holder is refused it, so level with a
+ * holder leaves nothing to decide.
  */
 export function pickerFor(
   options: PickerOption[],
   prizes: PrizeHolding[],
   prizeId: string,
   on: boolean,
-): { free: Array<PlacedOption & { suggested: boolean }>; holding: Array<PlacedOption & { holds: string }> } {
+): { free: FreeOption[]; holding: Array<PlacedOption & { holds: string }> } {
   const texts = placeTexts(options.map((o) => o.place ?? null));
   const marked: PlacedOption[] = options.map((o, i) => ({ ...o, placeText: texts[i], tied: texts[i]?.startsWith("T") ?? false }));
   const prize = prizes.find((p) => p.id === prizeId);
-  if (!on || !prize || !prize.counts) return { free: marked.map((o) => ({ ...o, suggested: false })), holding: [] };
-  const free: Array<PlacedOption & { suggested: boolean }> = [];
+  if (!on || !prize || !prize.counts) return { free: marked.map((o) => ({ ...o, suggested: false, undecided: false })), holding: [] };
+  const free: FreeOption[] = [];
   const holding: Array<PlacedOption & { holds: string }> = [];
   for (const o of marked) {
     const held = otherPrizeHeld(prizes, prizeId, o.id);
     if (held) holding.push({ ...o, holds: held.category });
-    else free.push({ ...o, suggested: false });
+    else free.push({ ...o, suggested: false, undecided: false });
   }
-  if (free[0] && !free[0].tied) free[0].suggested = true;
+  // Next in line is the best PLACED player who may still take it. Level among those who may take it, nobody is, and the
+  // committee decides until the line is awarded. With no place (a side's prize, no card) list order is the alphabet.
+  const first = free[0];
+  if (first && first.place != null) {
+    const level = free.filter((o) => o.place === first.place);
+    if (level.length === 1) first.suggested = true;
+    else if (!prize.winnerId) for (const o of level) o.undecided = true;
+  }
   return { free, holding };
 }
