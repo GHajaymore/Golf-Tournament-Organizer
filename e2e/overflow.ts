@@ -28,7 +28,8 @@ export async function overflowing(page: Page) {
       }
       if (!scrollable) {
         out.push({
-          cls: String((el as HTMLElement).className ?? "").slice(0, 40),
+          // An SVG's `className` is an object (it printed as "[object SVGAnimatedString]"): read its baseVal, and name the tag.
+          cls: (el instanceof SVGElement ? `${el.tagName.toLowerCase()}.${(el.className as unknown as SVGAnimatedString).baseVal ?? ""}` : String((el as HTMLElement).className ?? "")).slice(0, 40),
           right: Math.round(r.right),
           text: (el.textContent ?? "").trim().slice(0, 40),
         });
@@ -55,7 +56,7 @@ export async function expectFitsAt320(page: Page, screen: Locator, where: string
     for (const [i, control] of controls.entries()) {
       await expect(control, `${where}: control ${i + 1} is not drawn at 320px`).toBeVisible();
     }
-    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const over = await pageSidewaysPx(page);
     expect(over, `${where}: the page scrolls sideways by ${over}px at 320px`).toBeLessThanOrEqual(0);
     const sideways = await screen.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(sideways, `${where}: the screen scrolls sideways at 320px`).toBeLessThanOrEqual(0);
@@ -69,4 +70,12 @@ export async function expectFitsAt320(page: Page, screen: Locator, where: string
   } finally {
     if (before) await page.setViewportSize(before);
   }
+}
+
+/**
+ * How far the PAGE scrolls sideways, in pixels (0 when it does not): the document's width past the window's. The
+ * one place this is read besides `expectFitsAt320` (the delight bar's `noPageScrollX` in `the-bar.ts` calls it).
+ */
+export async function pageSidewaysPx(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
