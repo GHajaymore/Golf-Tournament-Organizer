@@ -259,4 +259,5 @@ you.").
   (no new guest action), only while the page is visible (`waiting-refresh.ts`), with **Check now**. The guest's code is held
   in client memory only (`guest-code-memory.ts`) and is never server-rendered.
 - **A retry returns the same entry (C3.5):** a nonce of at least 128 bits, its keyed hash stored with the pass, bound to
-  the event and the device, for 15 minutes; never matched on the name.
+  the event, the device and the guest's name (case and spacing ignored), for 15 minutes; another
+  name is an entry of its own; never matched on the name alone.

@@ -69,7 +69,7 @@ export async function registerAsGuest(token: unknown, form: unknown, nonce: unkn
   // This browser, as the link's own key hashes it: a device WE signed, or none (an unsigned or forged value is none, B96).
   const device = await signedDeviceHere();
   const deviceHash = device ? deviceHashOf(device) : "";
-  const nonceHash = nonceHashOf(nonce, event.id, deviceHash);
+  const nonceHash = nonceHashOf(nonce, event.id, deviceHash, cleaned.value.name);
 
   // C3.5: a retry of the SAME press, from the same device, inside its window, is the same entry: never a second one.
   const retry = await entryForNonce(event.id, nonceHash);
