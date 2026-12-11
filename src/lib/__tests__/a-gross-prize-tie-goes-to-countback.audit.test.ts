@@ -5,6 +5,8 @@ import { PrismaClient } from "@prisma/client";
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 import { loadEventState } from "@/lib/services/tournament";
+import { prizeFieldFor } from "@/lib/services/prize-field";
+import { pickerFor } from "@/lib/domain/one-prize";
 
 /**
  * A TIE FOR BEST GROSS IN A NET MEDAL IS BROKEN BY COUNTBACK ON THE GROSS CARDS.
@@ -109,5 +111,17 @@ describe("a net medal with a tie on gross", () => {
     const state = (await loadEventState(eventId))!;
     expect(placesOf(state.strokeStandingsOn("net"))[0]).toEqual(["Brody", 1]);
     expect(placesOf(state.strokeStandings)).toEqual(placesOf(state.strokeStandingsOn("net")));
+  });
+
+  it("the prize field hands the picker places 1, 2, 3 for Best gross, and the picker marks Ainsley next in line, not T1", async () => {
+    const state = (await loadEventState(eventId))!;
+    const field = prizeFieldFor(state, { step: "completed" });
+    expect(field.byScore.gross!.map((o) => o.place)).toEqual([1, 2, 3]);
+    const picker = pickerFor(field.byScore.gross!, [{ id: "g", category: "Best gross", winnerId: null, counts: true }], "g", true);
+    expect(picker.free.map((o) => [Object.keys(ids).find((k) => ids[k] === o.id), o.placeText, o.suggested, o.undecided])).toEqual([
+      ["Ainsley", "1", true, false],
+      ["Brody", "2", false, false],
+      ["Cassidy", "3", false, false],
+    ]);
   });
 });
