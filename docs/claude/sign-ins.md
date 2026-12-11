@@ -262,4 +262,5 @@ you.").
   the card is keyed by that pass, so a new pass is a new card. Forget me on this phone, the player app's Sign out and a
   page restored from the back/forward cache drop it. A new way out of a guest's screen calls `dropGuestCode()` too.
 - **A retry returns the same entry (C3.5):** a nonce of at least 128 bits, its keyed hash stored with the pass, bound to
-  the event and the device, for 15 minutes; never matched on the name.
+  the event, the device and the guest's name (case and spacing ignored), for 15 minutes; another
+  name is an entry of its own; never matched on the name alone.
