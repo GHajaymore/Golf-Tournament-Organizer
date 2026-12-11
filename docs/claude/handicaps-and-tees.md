@@ -303,23 +303,30 @@ argument required, asked once in `memberHandicapRecord`:
   #1665). The card writes it off the PLAYING handicap (`stablefordPickUp`, the zero-point figure in the
   competition); for handicap it counts net double bogey off the COURSE handicap (3.1b, 3.3). Read at face
   value, index 18.0 off 71.0 / 125 at 95% (course 19, playing 18) posted 7 for a pick-up on stroke index 1
-  where the Rule gives 8: 0.9 low, always downward, one hole per stroke the allowance removes. The
-  individual card stores no pick-up mark (only the team match card has `pickedUp`), so the record reads
-  the hole back the way the card does: `memberHandicapRecord` asks `pickedUpHoles` off the round's own
-  playing handicap (`playingHandicapInRound`) on a round that offers a pick-up (`offersPickUp`), and
+  where the Rule gives 8: 0.9 low, always downward, one hole per stroke the allowance removes. 
+  `memberHandicapRecord` asks `pickedUpHoles` with the card's marks (below), off the round's own
+  playing handicap (`playingHandicapInRound`), on a round that offers a pick-up (`offersPickUp`), and
   `adjustedGrossScore` counts those holes (its `pickedUp`) at net double bogey off the course handicap.
   **A recorded pick-up is a hole PLAYED, not a missing one**: Rule 3.3 sets no limit on holes started and
   not holed out; the six a card may hold is the app's own allowance for holes NOT PLAYED (Rule 3.2 asks for a
   minimum of holes played and leaves the number to the association), so only an EMPTY box counts towards it, and a card with seven or more recorded pick-ups and no empty box posts. A figure on a
   Stroke Play card is a holed score and stands.
-  **The accepted limit, until the card stores a pick-up mark** (a later item): the card stores a pick-up
-  as a bare number, so a hole HOLED in exactly the pick-up figure is read as a pick-up and counts the
-  course handicap's figure. That differs from what was holed only where the course handicap gives a
+  **The card says which it was (A063, 11 Dec 2026).** `Scorecard.pickUpMarks` holds per hole what the scorer
+  said: `true` picked up, `false` holed out, `null` not said; the column is NULL while nothing has been said.
+  `holePickedUp` (`domain/pick-up-mark.ts`) is the one answer, whatever the figure, so a handicap corrected
+  after play cannot un-pick a hole. A typed or an imported number is a holed score. The mark is written in the
+  card's own conditional write (`writeScorecard`), and two keepers' cards are compared with it ("P" against 7
+  is a conflict). Never backfill it: a guess stored as a fact cannot be told from one.
+  **The accepted limit, for a hole nothing was said about** (a card from before the mark, or a client that
+  sends none; the phones send it from slice 2): a hole HOLED in exactly the pick-up figure is read as a
+  pick-up and counts the course handicap's figure. That differs from what was holed only where the course handicap gives a
   stroke the playing handicap does not, so on at most CH - PH holes, and always upward. Worked: index 17.1
   off 71.0 / 125, par 72: CH = 17.1 x 125 / 113 + (71.0 - 72) = 17.916, so 18; PH at 95% = 17.02, so 17.
   On a par 4 at stroke index 18 (no stroke off 17, one off 18) a holed 6 counts 7 where the Rules give 6:
   adjusted 75 against 74, differential 3.6 against 2.7, 0.9 high. Held by
-  `matrix-handicap-pickup.test.ts` (the 18.0 case, the accepted-limit cell, seven and eight recorded
+  `pick-up-mark.test.ts`, `a-pick-up-is-read-from-its-mark.test.ts` (nobody else compares a hole with the
+  figure), `a-pick-up-is-marked.audit.test.ts` (real rows),
+  `matrix-handicap-pickup.test.ts` (the 18.0 case, the marked and the accepted-limit cells, seven and eight recorded
   pick-ups posting, and every tenth 0.0 to 36.0 at five allowances with a pick-up on each hole, in whole
   numbers) and the pick-up cells of `which-rounds-feed-a-handicap.audit.test.ts` (95%, a 100% round, a
   plus index through the record, and a card whose strokes are not a list).

@@ -318,7 +318,7 @@ describe("a plus player's Stableford pick-up is the same net double bogey (Rules
     strokes[17] = 5;
     strokes[5] = 6;
     strokes[6] = 5;
-    const up = pickedUpHoles(strokes, PARS, SI, -3, 18);
+    const up = pickedUpHoles(strokes, PARS, SI, -3, 18, []);
     expect(up.map((u, i) => (u ? i + 1 : 0)).filter(Boolean)).toEqual([6, 18]);
   });
 

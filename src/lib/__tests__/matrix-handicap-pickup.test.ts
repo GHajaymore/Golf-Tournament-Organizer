@@ -5,6 +5,7 @@ import { offersPickUp, pickedUpHoles, stablefordPickUp } from "../domain/card-po
 import { stablefordPointsForHole } from "../domain/stroke";
 import { courseHandicap, courseHandicapExact, NO_PAR_STROKES } from "../domain/handicap";
 import { playingHandicapInRound } from "../round-allowance";
+import type { PickUpMark } from "../domain/pick-up-mark";
 
 /**
  * A PICK-UP THE CARD RECORDS IS PRICED OFF THE COURSE HANDICAP IN THE CLUB HANDICAP RECORD (9 Dec 2026).
@@ -67,7 +68,7 @@ function dealt(strokes: number, si: readonly number[] = SI): number[] {
 const differentialByHand = (adjusted: number) => Math.floor((2 * 113 * (adjusted * 10 - CR10) + SLOPE) / (2 * SLOPE)) / 10;
 
 /** A card at par but for the holes given, as the record's caller (`memberHandicapRecord`) builds it. */
-function roundFor(strokes: (number | null)[], playing: number, si: readonly number[] = SI): RoundForRecord {
+function roundFor(strokes: (number | null)[], playing: number, si: readonly number[] = SI, marks: readonly PickUpMark[] = []): RoundForRecord {
   return {
     playedOn: "2026-05-01",
     strokes,
@@ -77,8 +78,8 @@ function roundFor(strokes: (number | null)[], playing: number, si: readonly numb
     courseHandicap: 0, // set by the caller
     tee: TEE,
     feed: STABLEFORD,
-    // What the service reads back: the card's own pick-up reading off the playing handicap.
-    pickedUp: pickedUpHoles(strokes, PARS, si, playing, 18),
+    // What the service reads back: the card's marks, and its figures off the playing handicap where it says nothing.
+    pickedUp: pickedUpHoles(strokes, PARS, si, playing, 18, marks),
   };
 }
 
@@ -189,9 +190,10 @@ describe("a recorded pick-up is a hole PLAYED, not a missing one: seven or eight
   });
 });
 
-describe("the accepted limit: a hole HOLED in the pick-up figure reads as a pick-up (the card stores a bare number)", () => {
+describe("the accepted limit, on an UNMARKED card: a hole HOLED in the pick-up figure reads as a pick-up", () => {
   /**
-   * Accepted until the card stores a pick-up mark (a later item). Worked by hand: index 17.1 off 71.0 / 125,
+   * A card from before the mark (A063), or from a client that sends none, says nothing: it is still read from its
+   * figure, and nothing is filled in afterwards. Worked by hand: index 17.1 off 71.0 / 125,
    * par 72. Rule 6.1: 171 x 125 + (710 - 720) x 113 = 21375 - 1130 = 20245 1130ths = 17.916, so CH 18.
    * Rule 6.2a at 95%: 20245 x 95 = 1923275 113000ths = 17.020, so PH 17. A card whose par 4 at hole 17 is
    * stroke index 18: PH 17 gives it no stroke, CH 18 gives it one. A HOLED 6 there is the pick-up figure off
@@ -213,7 +215,7 @@ describe("the accepted limit: a hole HOLED in the pick-up figure reads as a pick
     const holed = [...PARS];
     holed[16] = 6;
     const round = { ...roundFor(holed, P, SI_17_IS_18), courseHandicap: C };
-    expect(round.pickedUp[16], "read as a pick-up: the card cannot tell").toBe(true);
+    expect(round.pickedUp[16], "read as a pick-up: the card does not say").toBe(true);
     const r = handicapRecordFrom([round]);
     expect(r.differentials).toEqual([differentialByHand(75)]);
     expect(r.differentials).toEqual([3.6]);
@@ -226,6 +228,85 @@ describe("the accepted limit: a hole HOLED in the pick-up figure reads as a pick
     const differs = toCourse.filter((s, h) => s !== toPlaying[h]).length;
     expect(differs).toBe(C - P);
     expect(differs).toBe(1);
+  });
+});
+
+describe("the mark on the card decides (A063): holed and picked up in the SAME figure are two different scores", () => {
+  // The design's worked examples, each from the Rules in whole numbers as above.
+  /** `strokes` at par but for `changes` (hole 1-based); `marks` null but for the holes given. */
+  const card = (changes: Record<number, number>) => PARS.map((p, i) => changes[i + 1] ?? p);
+  const said = (marks: Record<number, boolean>): PickUpMark[] => PARS.map((_, i) => marks[i + 1] ?? null);
+  const differentialOf = (strokes: number[], marks: PickUpMark[], course: number, playing: number, si: readonly number[]) =>
+    handicapRecordFrom([{ ...roundFor(strokes, playing, si, marks), courseHandicap: course }]).differentials[0];
+
+  describe("A. index 17.1 at 95%: CH 18, PH 17, a 6 on the par 4 at stroke index 18", () => {
+    const SI_17_IS_18 = [...SI.slice(0, 16), 18, 17];
+    const C = nearest(courseN(171), 1130)!;
+    const P = nearest(courseN(171) * 95, 113000)!;
+    const six = card({ 17: 6 });
+
+    it("HOLED in 6: the score is 6, adjusted 74, (113 / 125) x 3 = 2.712, so 2.7", () => {
+      expect(differentialOf(six, said({ 17: false }), C, P, SI_17_IS_18)).toBe(2.7);
+      expect(differentialByHand(74)).toBe(2.7);
+    });
+    it("PICKED UP: net double bogey off the course handicap 18 is 4 + 2 + 1 = 7, adjusted 75, 3.616, so 3.6", () => {
+      expect(differentialOf(six, said({ 17: true }), C, P, SI_17_IS_18)).toBe(3.6);
+      expect(differentialByHand(75)).toBe(3.6);
+    });
+    it("NOTHING SAID: read from the figure, 3.6, exactly as before the mark", () => {
+      expect(differentialOf(six, said({}), C, P, SI_17_IS_18)).toBe(3.6);
+    });
+  });
+
+  it("B. index 36.0 at 95%: two 8s holed at stroke index 2 and 3 count 16, not 18: 1.8 lower", () => {
+    // Rule 6.1: 360 x 125 - 1130 = 43870 1130ths = 38.82, so 39. Rule 6.2a: x 95 = 36.88, so 37.
+    // 39 deals two a hole and a third on stroke index 1 to 3; 37 a third on stroke index 1 alone.
+    const C = nearest(courseN(360), 1130)!;
+    const P = nearest(courseN(360) * 95, 113000)!;
+    expect([C, P]).toEqual([39, 37]);
+    // Two par 4s (holes 1 and 4) given stroke index 2 and 3; hole 2 takes 1 and hole 3 takes 4.
+    const si = [2, 1, 4, 3, ...SI.slice(4)];
+    expect([PARS[0], PARS[3]]).toEqual([4, 4]);
+    expect([dealt(P, si)[0], dealt(P, si)[3], dealt(C, si)[0], dealt(C, si)[3]]).toEqual([2, 2, 3, 3]);
+    const eights = card({ 1: 8, 4: 8 }); // 4 + 2 + 2: the card's pick-up figure off 37
+    // Holed: 72 - 8 + 16 = 80, (113 / 125) x 9 = 8.136, so 8.1. Read as pick-ups: 9 each, 82, x 11 = 9.944, so 9.9.
+    expect(differentialOf(eights, said({ 1: false, 4: false }), C, P, si)).toBe(8.1);
+    expect([differentialByHand(80), differentialByHand(82)]).toEqual([8.1, 9.9]);
+    expect(differentialOf(eights, said({}), C, P, si)).toBe(9.9);
+  });
+
+  it("C. at 100% the two handicaps are one, so a holed and a picked-up pick-up figure count alike", () => {
+    const C = nearest(courseN(171), 1130)!;
+    const si = [...SI.slice(0, 16), 18, 17];
+    const seven = card({ 17: 7 }); // 4 + 2 + 1 off 18
+    for (const mark of [true, false]) expect(differentialOf(seven, said({ 17: mark }), C, C, si)).toBe(differentialByHand(75));
+  });
+
+  it("E. the handicap corrected after play (17 to 20): a 6 said to be picked up stays one; unsaid, it turns into a score", () => {
+    // Playing 20 deals two strokes to stroke index 1 and 2 and one elsewhere, so the pick-up figure at stroke
+    // index 18 is now 4 + 2 + 1 = 7 and the stored 6 no longer equals it. Committee's figure, at 100%: CH 20, cap 7.
+    const si = [...SI.slice(0, 16), 18, 17];
+    expect(dealt(20, si)[16]).toBe(1);
+    const six = card({ 17: 6 });
+    expect(differentialOf(six, said({ 17: true }), 20, 20, si), "picked up: 7 counts, adjusted 75").toBe(differentialByHand(75));
+    expect(differentialOf(six, said({}), 20, 20, si), "nothing said: read as a holed 6, adjusted 74").toBe(differentialByHand(74));
+  });
+
+  it("every tenth of an index to 36.0 at 95%: a hole HOLED in the pick-up figure counts that figure, never more", () => {
+    let walked = 0;
+    for (let index10 = 0; index10 <= 360; index10 += 1) {
+      const C = nearest(courseN(index10), 1130);
+      const P = nearest(courseN(index10) * 95, 113000);
+      if (C === null || P === null || C < 0 || P < 0) continue;
+      const toPlaying = dealt(P);
+      for (let h = 0; h < 18; h += 1) {
+        const holed = PARS[h] + 2 + toPlaying[h]; // at or under the cap off C, since C >= P here
+        const strokes = card({ [h + 1]: holed });
+        expect(differentialOf(strokes, said({ [h + 1]: false }), C, P, SI), `index ${index10 / 10} hole ${h + 1}`).toBe(differentialByHand(72 - PARS[h] + holed));
+        walked += 1;
+      }
+    }
+    expect(walked).toBeGreaterThan(5000);
   });
 });
 

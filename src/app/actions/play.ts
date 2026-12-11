@@ -99,6 +99,13 @@ export interface PlaySaveOptions {
    * since survives, and a hole both changed is refused with the newer value.
    */
   read?: (number | null)[];
+  /**
+   * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
+   * said (`domain/pick-up-mark.ts`; `savePlayCard` only). `readPickUps` is what `read` carried. Validated by
+   * `writeScorecard`. A phone that sends neither says nothing, and its card is read as it always was.
+   */
+  pickUps?: (boolean | null)[];
+  readPickUps?: (boolean | null)[];
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -596,6 +603,8 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
       role: "player",
       expectedRevision: undefined,
       ...(opts?.read !== undefined ? { readCard: opts.read } : {}),
+      pickUps: opts?.pickUps,
+      readPickUps: opts?.readPickUps,
     });
     if (!result.ok) {
       // Said with the holes in dispute and the newer card, so the phone can show

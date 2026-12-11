@@ -2825,6 +2825,14 @@ model Scorecard {
   strokes  String @default("[]")
 
   /**
+   * Per hole, what the scorer SAID (A063): a JSON array, true = picked up,
+   * false = holed out, null = not said (a row or a client from before the
+   * mark). NULL = no hole said. Read ONLY through domain/pick-up-mark.ts.
+   * Not TeamScorecard.pickedUp, which is the match-play concession.
+   */
+  pickUpMarks String?
+
+  /**
    * Where this card is in the two steps Rule 3.3b describes.
    * entered   — written down. Not yet claimed to be right by anyone.
    * certified — the marker and player say the hole scores are correct. This

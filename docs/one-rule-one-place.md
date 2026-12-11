@@ -275,6 +275,13 @@ handicap readers became one (counted off the diff, not the inventory). The four
   a blank Stableford hole, the recorded pick-up; a plus player's stroke given back
   since S9) is `netDoubleBogey` in `domain/handicap-record.ts`, and
   `net-double-bogey-is-one-rule.test.ts` refuses a second `par + 2 + strokes`, with a control.
+- **Whether a hole was picked up** (A063, 11 Dec 2026): `holePickedUp` in
+  `domain/pick-up-mark.ts`, every argument required: the scorer's mark decides, and the
+  figure only where nothing was said. `pickedUpHoles` asks it for skins, the report and
+  the club handicap record; `marksAfterWrite` is the one answer to what a write does to
+  the marks (the card writer and the import). Until then six readers compared a hole with
+  the pick-up figure. `a-pick-up-is-read-from-its-mark.test.ts` refuses another, with a
+  control; the three phone cards are listed there by name until slice 2 moves them.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`

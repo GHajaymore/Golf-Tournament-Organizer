@@ -25,6 +25,7 @@ import { boardKind } from "../formats";
 import { oneCardPerSide } from "../domain/team-entry";
 import { isStablefordRound } from "../domain/week-basis";
 import { pickedUpHoles } from "../domain/card-points";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 
 /**
  * A week's skins pot, resolved into money.
@@ -291,6 +292,7 @@ export async function skinsPotFor(
     }
   };
   const strokesBy = new Map(cards.map((c) => [c.playerId, parse(c.strokes)]));
+  const marksBy = new Map(cards.map((c) => [c.playerId, c.pickUpMarks]));
 
   const returned = (id: string) => (strokesBy.get(id) ?? []).some((s) => s != null);
 
@@ -514,15 +516,17 @@ export async function skinsPotFor(
    * recorded as net double bogey (`stablefordPickUp`) so the card is complete,
    * but that is a handicap figure and not a score played: left in, it halved
    * a skin with somebody who really holed out at it and beat a worse score.
-   * Read back the way the card reads it (`pickedUpHoles`), over the whole
-   * round before the pot's holes are cut out.
+   * And a hole HOLED in that same figure is a score and can win (A063): what the
+   * scorer said decides, and only a hole nothing was said about is read from its
+   * figure (`pickedUpHoles`). Over the whole round, before the pot's holes are
+   * cut out.
    */
   const stablefordRound =
     isStablefordRound(stage.scoringBasis, stage.format) && boardKind(stage.format) !== "modified-stableford";
   const cardFor = (p: (typeof inPot)[number]): (number | null)[] => {
     const full = strokesBy.get(p.id) ?? [];
     if (!stablefordRound) return full.slice(from, to);
-    const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles);
+    const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles, storedPickUpMarks(marksBy.get(p.id), roundHoles));
     return full.map((s, i) => (up[i] ? null : s)).slice(from, to);
   };
 
