@@ -8,24 +8,26 @@ import { PLAYER_LINK_WORDS } from "../src/lib/domain/player-link";
  * A SHARED PHONE NEVER SHOWS THE LAST GUEST'S CODE (Security Lead review, 9 Dec 2026), pressed as the two guests.
  *
  * The journey is "a guest with no email": a guest scans the poster, asks to play, waits for the desk's yes, and leaves
- * with Forget me on this phone. The code on the waiting card is held in page memory (`guest-code-memory.ts`), and
- * Forget, Sign out and a code typed into a code box are soft navigations, so that memory used to outlive them. In each
- * test below:
+ * with Forget me on this phone. The code on the waiting card is held in page memory (`guest-code-memory.ts`) for its
+ * own pass, and page memory lasts across a soft navigation. In each test below:
  *
  *   1. Guest B asks to play on their own phone and is shown their own code (then the battery dies: the context closes).
  *   2. Guest A borrows a phone, asks to play, and is shown A's code. CONTROL: binding the code to its pass did not hide
  *      it from its own guest.
  *   3. A presses Forget me on this phone, and lands on /p.
  *   4. B, on the same phone, types B's own code, and B's waiting card is drawn. Three ways:
- *        - by soft navigation: straight into /p's own code box;
+ *        - by soft navigation: from /p to `/register` by the app router's own push, and B's code in its box. The push
+ *          stands in for a tap on an in-app link (/p has none to `/register`); /p's own code box does a full load, so
+ *          it is not this walk;
  *        - by Back: Back until `/register` is on screen, and B's code in its box;
  *        - in a second tab: A's card stays open in tab 1; Forget and B's code happen in tab 2; tab 1 presses Check now.
- *   5. A's code is nowhere on B's screen. Before the fix it was shown under "Save this code", and it opens A's entry
- *      once the desk confirms A.
+ *   5. A's code is nowhere on B's screen.
  *
  * CONTROL for 5: a mark set on the page before Forget is still there at the end, so the walk stayed in ONE page lifetime
  * (a full reload empties page memory and would pass step 5 whatever the code did). In the second-tab walk the mark is on
- * tab 1, which never navigates; A's code is first seen there, then pressed away.
+ * tab 1, which never navigates; A's code is first seen there, then pressed away. An open card is redrawn at its next
+ * check (Check now, every 20 seconds while visible, or on return to the tab). A check needs a signal: with none, the
+ * card stays as it is until the signal returns.
  *
  * Sign out drops the code too (`PlayerSignOut`); a guest's shell shows Forget in its place, so that press is pinned by
  * `a-guest-code-shows-only-to-its-pass.test.ts`, and the pass binding covers it as well.

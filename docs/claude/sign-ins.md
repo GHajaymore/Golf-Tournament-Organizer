@@ -257,6 +257,9 @@ you.").
   "none". The figure is validated as a payload (`figurePayload`).
 - **The waiting screen** is the layout's waiting card (`GuestWaitingCard`): `router.refresh()` of Today with no argument
   (no new guest action), only while the page is visible (`waiting-refresh.ts`), with **Check now**. The guest's code is held
-  in client memory only (`guest-code-memory.ts`) and is never server-rendered.
+  in client memory only (`guest-code-memory.ts`) and is never server-rendered. It is held FOR ITS OWN PASS
+  (`guestPassTag`: the pass and its version): the card asks with the viewer's pass and is given nothing for any other, and
+  the card is keyed by that pass, so a new pass is a new card. Forget me on this phone, the player app's Sign out and a
+  page restored from the back/forward cache drop it. A new way out of a guest's screen calls `dropGuestCode()` too.
 - **A retry returns the same entry (C3.5):** a nonce of at least 128 bits, its keyed hash stored with the pass, bound to
   the event and the device, for 15 minutes; never matched on the name.
