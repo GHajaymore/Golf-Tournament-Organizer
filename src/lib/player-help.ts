@@ -98,6 +98,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Tap a hole, then your strokes.",
       "Higher than the keys go? Tap Other and type it.",
       "Wrong score? Press Previous, then the right one.",
+      "Keeping the group's card? Each score goes to the lit name.",
+      "The next name lights by itself. Tap a name to fix one.",
       "A tap just after the card moves on is ignored. Tap again.",
       "With a round code? Scan your sign, or type the code.",
       "Tap your group, confirm it once, then pick your card.",
