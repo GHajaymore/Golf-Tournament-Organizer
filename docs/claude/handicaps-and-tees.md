@@ -333,6 +333,28 @@ argument required, asked once in `memberHandicapRecord`:
   pick-ups posting, and every tenth 0.0 to 36.0 at five allowances with a pick-up on each hole, in whole
   numbers) and the pick-up cells of `which-rounds-feed-a-handicap.audit.test.ts` (95%, a 100% round, a
   plus index through the record, and a card whose strokes are not a list).
+- **The cap is taken on the card of the TEES PLAYED** (the Golf Pro's ruling, 11 Dec 2026). Rule 3.1b's par and
+  stroke index are the played set's (Appendices E and F), as its Course Rating and Slope already were. The record
+  capped every hole on the ROUND's card, so on a set with its own card (`Tee.pars`, `Tee.strokeIndex`) a hole
+  blown up on or picked up was a stroke low where its par is higher, a stroke high where it is lower, and either
+  where its index differs: 113 / slope, about 0.9, and all of it on the figure offered to a member with three to
+  five cards (the single lowest counts). Worked: index 14.7 off 72.3 / 127, par 72 on a par-71 round: course
+  handicap 16.821, 17; a 9 on her par 5 (the round's par 4) at stroke index 1 counts 5 + 2 + 1 = 8, adjusted 75,
+  2.4, where the round's card gave 7, 74, 1.5. `handicapCardFor` (`services/handicap-card.ts`, every argument
+  required) is the one answer, asked once in `memberHandicapRecord`: the set's own pars by `teeCard`, its own index
+  by `dealtIndex`, each falling back to the round's by itself, then narrowed by `applyNine`. **A competition is
+  still scored on the round's one card**, and a recorded pick-up is still READ BACK off that card (it was written
+  there) and then COUNTED on the tees' own; so the accepted limit above also covers a hole HOLED in that figure
+  where the tees' own cap is higher (always upward, never over the Rule's maximum). **And only a set at the course
+  played rates the round**: `teeForPlay` ends at "the first set there is", so a round away at a course with no tees
+  was rated off the home set, and an event left with no course (its card corrected and the old one kept, or its
+  course deleted) off ANOTHER tournament's, because the record loads the venues of every event the member entered.
+  The course is now asked first (the round's, the tournament's, its only venue, the course of a set the committee
+  named) and only its sets are offered; none, or nobody can say which course, and the round is counted out as
+  `unrated-tee` (Rule 5.1). A list of NINE pars on an eighteen-hole course is not that set's card (`teeCard`). Nothing is stored: the record is
+  worked on each open, so old rounds are right at the next one, and a figure already accepted stays until accepted
+  again. Held by `matrix-handicap-tees-card.test.ts` (by hand, then every tenth plus 5.0 to 36.0 on four sets) and
+  `a-handicap-cap-is-the-played-tees-card.audit.test.ts`.
 - **Country**: one default everywhere at launch. The argument is required so that widening is one entry
   in `ASSOCIATION_ALSO_ACCEPTS`, not a second rule.
 - **Formats an association may also accept (match play, four-ball individual scores) are left out on

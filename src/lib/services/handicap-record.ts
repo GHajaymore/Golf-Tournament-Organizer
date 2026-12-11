@@ -1,10 +1,11 @@
 import "server-only";
 import { playedOnByAny } from "./courses";
 import { prisma } from "../db";
-import { COURSE_REF, courseForRound, applyNine, cleanNine } from "./course-resolution";
+import { COURSE_REF, courseForRound, applyNine, cleanNine, soleVenueCourse } from "./course-resolution";
 import { teeRatingFor, teeForPlay, TEE_CARD } from "./handicaps";
 import { courseHandicap, courseHandicapExact, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn, NO_PAR_STROKES } from "../domain/handicap";
 import { resolveRoundHandicap } from "../domain/round-handicap";
+import { handicapCardFor } from "./handicap-card";
 import { feedsClubHandicap } from "../domain/handicap-feed";
 import { offersPickUp, pickedUpHoles } from "../domain/card-points";
 import { playingHandicapInRound } from "../round-allowance";
@@ -172,7 +173,9 @@ export async function memberHandicapRecord(
     const venue = stage.courseId ? venueById.get(stage.courseId) ?? null : null;
     const resolved = courseForRound(venue, event);
     if (!resolved) continue;
-    const card18 = applyNine(resolved, cleanNine(stage.nine), holes);
+    // THE ROUND'S card: what the competition was scored on, and so what a recorded pick-up was WRITTEN off.
+    // The holes are capped on another, the card of the tees this player played (`handicapCardFor`, below).
+    const scoredCard = applyNine(resolved, cleanNine(stage.nine), holes);
 
     /**
      * The tee this round was SCORED off, through the one resolver.
@@ -207,12 +210,19 @@ export async function memberHandicapRecord(
      * and stays — so a rating borrowed from another venue is the one place this
      * mistake cannot later be corrected by re-scoring.
      */
-    const roundTee = teeForPlay(
-      tees,
-      { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId },
-      stage.courseId ?? event.courseId ?? null,
-    );
-    const roundCourse = roundTee ? teeById.get(roundTee)?.courseId : (stage.courseId ?? event.courseId ?? undefined);
+    /**
+     * WHERE THE ROUND WAS PLAYED, and only a set THERE may rate it (Rule 5.1: the rating of the tees played).
+     *
+     * The round's course, the tournament's, its only venue, then the course of a set the committee named. An event
+     * can name none after the fact: correcting a card and keeping the old one for played results, or deleting the
+     * course, leaves the event its own card and no `courseId`. `tees` holds the venues of EVERY event this member
+     * entered, so "the first set there is" was another tournament's. Where the club holds no set for the course
+     * played, or nobody can say which course it was, the round is counted out as `unrated-tee`.
+     */
+    const namedTee = teeById.get(stage.teeId ?? "") ?? teeById.get(event.defaultTeeId ?? "");
+    const playedAt = stage.courseId ?? event.courseId ?? soleVenueCourse(event)?.id ?? namedTee?.courseId ?? null;
+    const teesThere = playedAt ? tees.filter((t) => t.courseId === playedAt) : [];
+    const roundTee = teeForPlay(teesThere, { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId }, playedAt);
     const tee =
       teeById.get(
         teeIdFor(
@@ -220,13 +230,16 @@ export async function memberHandicapRecord(
           entry.teeId,
           entry.groupId ? flightTeeOf.get(entry.groupId) ?? null : null,
           roundTee,
-          (id) => !roundCourse || teeById.get(id)?.courseId === roundCourse,
+          (id) => teeById.get(id)?.courseId === playedAt,
           // The ladies' set at that course, for a woman nobody had put elsewhere —
           // the rung the board read on the day, so the record reads it too.
-          ladiesTeeFor(entry.gender, ladiesTeeOn(teeById, roundCourse)),
+          ladiesTeeFor(entry.gender, ladiesTeeOn(teeById, playedAt)),
         ),
       ) ?? null;
     const rating = teeRatingFor(tee, holes);
+    // The par and stroke index of the tees PLAYED, for the cap on each hole (Rule 3.1b), never the round's
+    // where the set has its own.
+    const cappedOn = handicapCardFor(resolved, tee, playedAt ?? undefined, cleanNine(stage.nine), holes);
 
     // What this player played off THAT DAY. The frozen value first, then the
     // committee's override, then the entry's own snapshot — the same order
@@ -260,8 +273,8 @@ export async function memberHandicapRecord(
     rounds.push({
       playedOn: stage.playedOn || event.dates || "",
       strokes,
-      pars: card18.pars,
-      strokeIndex: card18.strokeIndex,
+      pars: cappedOn.pars,
+      strokeIndex: cappedOn.strokeIndex,
       holes,
       courseHandicap: played.handicap,
       tee: rating,
@@ -278,12 +291,15 @@ export async function memberHandicapRecord(
        * hole picked up, net double bogey off the COURSE handicap above, never at the face value the
        * allowance lowered, and never as a missing hole ("A RECORDED PICK-UP" in
        * `domain/handicap-record.ts`, with its accepted limit). Only on a round whose card offers one.
+       *
+       * Off the ROUND'S card, not the tees' own: the figure is recognised by the par and index it was WRITTEN
+       * with, and then counted on the tees' own card like every other hole.
        */
       pickedUp: offersPickUp(stage.scoringBasis, stage.format)
         ? pickedUpHoles(
             strokes,
-            card18.pars,
-            card18.strokeIndex,
+            scoredCard.pars,
+            scoredCard.strokeIndex,
             playingHandicapInRound(stage, row ? { ...row, sideAllowance: null } : null, {
               whole: memberCourse,
               exact: rating ? courseHandicapExact(index, rating) : index,

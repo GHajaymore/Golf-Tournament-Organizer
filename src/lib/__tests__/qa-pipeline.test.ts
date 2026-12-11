@@ -62,6 +62,12 @@ describe("rounds by tier (item A)", () => {
       "src/lib/domain/stroke-countback.ts",
       "src/lib/domain/figure-working.ts",
       "src/lib/domain/handicap-record.ts",
+      // The club handicap record's other halves: each alone was told ONE round (#1765).
+      "src/lib/services/handicap-card.ts",
+      "src/lib/services/handicap-record.ts",
+      "src/lib/domain/handicap-feed.ts",
+      "src/lib/domain/tee-index.ts",
+      "src/lib/domain/tee-par.ts",
       "src/lib/services/match-card.ts",
       "src/lib/services/tournament.ts",
       "src/lib/services/cup.ts",
