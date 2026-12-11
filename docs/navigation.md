@@ -37,7 +37,8 @@ played". What the secretary sees is derived, from the rounds and the club's day.
 
 **Complete is a state, never a stop and never a button.** **Upcoming lasts until the club's own day:** it never says
 "Live", never offers Suspend play, and its job is a quiet wait ("Round 1 tees off Sat 12 Dec · nothing to do until
-then") or, if the second write of Publish failed, the round's tee sheet.
+then"), the round's tee sheet if the second write of Publish failed, or, when a later round has no date, "Set Round N’s day"
+(a link to that round on Rounds & formats; a round's day stays open after launch until completion).
 
 ## The stops (`STOP_ORDER`, one table)
 

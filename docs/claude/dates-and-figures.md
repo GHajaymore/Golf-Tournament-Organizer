@@ -84,3 +84,19 @@ design, slices S1 and S2):
   helpers; `club-clock.ts`, `figure-working.ts` and `round-dates.ts` are on its owed list.
 - **Thailand's week starts on Sunday** (`SUNDAY_FIRST_REGIONS`); the UAE's on Monday (Saturday-Sunday
   weekend since 2022). `week-starts-where-the-club-is.test.ts` checks the table against CLDR's week data.
+
+**THE LINES TO CHOOSE (2026-12-11, slice S3).** The picker (`LOCALES`) offers Canada in English (`en-CA`)
+and in French (`fr-CA`), New Zealand (`en-NZ`, no longer sharing Australia's line), the United Arab Emirates
+in English (`en-AE`) and Thailand (`th-TH`); the currency list (`CURRENCIES`) adds the won (no minor unit,
+like the yen), the baht and the dirham. Each line writes its own country's dollar as "$": a Canadian club
+had to choose "United States" and read "CA$1,234.50", a New Zealand club "NZD 1,234.50".
+
+- **Thailand's line is read as Gregorian with Latin digits** (`READ_AS` in `build-date-words.mjs`:
+  `th-TH-u-ca-gregory-nu-latn`, kept under `th-TH`): Thai month words, the year 2026. Read bare, the
+  builder's own proof refuses the line (the table fills the year from the day, the platform writes 2569:
+  412 lines, measured). The bare `th` still reaches the platform and is held Gregorian by `platformOptions`.
+- **Club settings' currency example is written in the club's locale** (`CurrencyPicker`'s required
+  `locale`): it wrote American whatever was chosen beside it.
+- `date-words.test.ts` types each new line by hand (days, spans, clocks, money, and a Thai year of days
+  with no 2569); `zero-decimal-currency.audit.test.ts` stores a won amount; `formats-agree.spec.ts` names
+  the new rows; `e2e/intl-lines-in-club-settings.spec.ts` picks each on Club settings and reads it back.

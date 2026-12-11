@@ -28,20 +28,25 @@ const OTHER_DIGITS = /(?![0-9])\p{Nd}/u;
 
 describe("a stored tag the table does not hold", () => {
   it("CONTROL: these tags really are written by the platform, and the platform really writes the trap", () => {
-    for (const tag of ["th-TH", "ar-SA", "ar-EG", "fa-IR"]) expect(dateWordsFor(tag), `${tag} has a line in the table now`).toBeNull();
-    const bare = new Intl.DateTimeFormat("th-TH", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(AT);
-    expect(bare, "th-TH no longer counts in the Buddhist era here, so this proves nothing").toContain(BUDDHIST_YEAR);
+    // `th-TH` has its own line since S3 (2026-12-11), read as Gregorian; the bare language `th` has none, so
+    // it is the Thai tag that still reaches the platform.
+    for (const tag of ["th", "ar-SA", "ar-EG", "fa-IR"]) expect(dateWordsFor(tag), `${tag} has a line in the table now`).toBeNull();
+    const bare = new Intl.DateTimeFormat("th", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(AT);
+    expect(bare, "th no longer counts in the Buddhist era here, so this proves nothing").toContain(BUDDHIST_YEAR);
     expect(OTHER_DIGITS.test(new Intl.NumberFormat("ar-SA").format(12)), "ar-SA no longer writes its own digits").toBe(true);
   });
 
   it("a Thai club's day is in 2026, never 2569", () => {
-    for (const text of [formatDay(DAY, "th-TH"), formatDayAt(AT, "th-TH", "UTC"), formatDayRange(DAY, "2026-05-16", "th-TH"), formatDayRange("2026-12-30", "2027-01-02", "th-TH")]) {
-      expect(text).toMatch(/2026/);
-      expect(text).not.toContain(BUDDHIST_YEAR);
-      expect(text).not.toContain(String(2027 + 543));
+    // `th-TH` from the table (offered since S3), `th` from the platform: both Gregorian.
+    for (const tag of ["th-TH", "th"]) {
+      for (const text of [formatDay(DAY, tag), formatDayAt(AT, tag, "UTC"), formatDayRange(DAY, "2026-05-16", tag), formatDayRange("2026-12-30", "2027-01-02", tag)]) {
+        expect(text, tag).toMatch(/2026/);
+        expect(text, tag).not.toContain(BUDDHIST_YEAR);
+        expect(text, tag).not.toContain(String(2027 + 543));
+      }
+      // The day is still the 14th: only the year's count changed, not the day.
+      expect(formatDay(DAY, tag), tag).toMatch(/\b14\b/);
     }
-    // The day is still the 14th: only the year's count changed, not the day.
-    expect(formatDay(DAY, "th-TH")).toMatch(/\b14\b/);
   });
 
   it("an Arabic-digit club's dates, times and money are in Latin digits", () => {

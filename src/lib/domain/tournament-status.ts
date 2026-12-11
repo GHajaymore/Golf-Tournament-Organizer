@@ -31,6 +31,7 @@
  */
 import { isFinished, isLaunched } from "./lifecycle-state";
 import { LAUNCH_WORDS } from "./launch-words";
+import { setRoundDayAction } from "./set-day-words";
 import { playedAsMatches } from "./closing-words";
 import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
@@ -1197,7 +1198,7 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
           asks: null,
         };
       } else if (week && !week.scheduled) {
-        nextAction = { kind: "schedule", label: `Set ${week.label || "the next week"}’s day`, href: "/stages", roundId: week.id, enabled: true, disabledBecause: null, wayOut: null, asks: null };
+        nextAction = { kind: "schedule", label: setRoundDayAction(week.label || "the next week"), href: "/stages", roundId: week.id, enabled: true, disabledBecause: null, wayOut: null, asks: null };
       } else {
         const enabled = refusals.complete === null;
         nextAction = {

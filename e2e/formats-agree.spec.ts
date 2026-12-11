@@ -139,6 +139,12 @@ test("the server and the browser format every date and amount the app offers in 
   expect(Object.keys(there).sort()).toEqual(Object.keys(here).sort());
   expect(here["day en-GB 2026-05-14"]).toBe("14 May 2026");
   expect(here["money en-US USD"]).toBe("$1,234.56");
+  // And the lines and currencies added for Canada, New Zealand, the UAE, Thailand and Korea (2026-12-11, S3)
+  // are among them: the money on both sides is still the PLATFORM's, so a new line is a new chance to differ.
+  for (const tag of ["en-CA", "fr-CA", "en-NZ", "en-AE", "th-TH"]) expect(here[`day ${tag} 2026-05-14`], `${tag} is not swept`).toBeTruthy();
+  for (const code of ["KRW", "THB", "AED"]) expect(here[`money en-US ${code}`], `${code} is not swept`).toBeTruthy();
+  expect(here["day th-TH 2026-05-14"], "a Thai day counts from the Buddha").toMatch(/ 2026$/);
+  expect(here["money en-CA CAD"]).toBe("$1,234.56");
 
   const differ = Object.keys(here)
     .filter((k) => here[k] !== there[k])
