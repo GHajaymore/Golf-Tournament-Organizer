@@ -10,7 +10,7 @@ import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { isMatch } from "@/lib/tournament-shape";
 import { orgProfile } from "@/lib/domain/org-profile";
-import { clubToday } from "@/lib/domain/club-clock";
+import { clubToday, eventZone } from "@/lib/domain/club-clock";
 import { listWordOf, type TournamentStep } from "@/lib/domain/tournament-step";
 import { tournamentStepsFor } from "@/lib/services/tournament-facts";
 import { tellApart } from "@/lib/domain/tournament-name";
@@ -121,7 +121,7 @@ export default async function TournamentsPage() {
    * whose last day went by reads "Dates passed, not launched" by the machine's
    * own warning rather than a second test of the dates.
    */
-  const steps = await tournamentStepsFor(new Map(allEvents.map((ev) => [ev.id, clubToday(ev.organization?.timeZone)])));
+  const steps = await tournamentStepsFor(new Map(allEvents.map((ev) => [ev.id, clubToday(eventZone(ev))])));
 
   const events = allEvents.map((ev) => ({
     id: ev.id,

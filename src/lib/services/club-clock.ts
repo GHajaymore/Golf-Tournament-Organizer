@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { clubDay, clubDayInWords, clubToday } from "../domain/club-clock";
+import { clubDay, clubDayInWords, clubToday, eventZone } from "../domain/club-clock";
 import { formatDay } from "../domain/locale";
 import { formattingForEvent } from "./organization";
 
@@ -26,19 +26,19 @@ export const zoneOfOrganization = cache(async (organizationId: string | null | u
 });
 
 /**
- * The zone of the club this tournament belongs to, read on the client it is given: a press that holds a
+ * The zone this tournament is played by, read on the client it is given: a press that holds a
  * transaction reads it on that transaction's own connection (`zoneOfEvent` is this on the shared one).
  */
 export async function zoneOfEventOn(db: Prisma.TransactionClient, eventId: string | null | undefined): Promise<string> {
   if (!eventId) return "";
   const event = await db.event.findUnique({
     where: { id: eventId },
-    select: { organization: { select: { timeZone: true } } },
+    select: { timeZone: true, organization: { select: { timeZone: true } } },
   });
-  return event?.organization?.timeZone ?? "";
+  return event ? eventZone(event) : "";
 }
 
-/** The zone of the club this tournament belongs to. */
+/** The zone this tournament is played by: its venue's when it says so, else its club's (`eventZone`). */
 export const zoneOfEvent = cache(async (eventId: string | null | undefined): Promise<string> => zoneOfEventOn(prisma, eventId));
 
 /** Today at this tournament's club, yyyy-mm-dd. */

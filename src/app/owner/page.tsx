@@ -73,8 +73,10 @@ function usd(n: number): string {
   return `$${Math.round(n).toLocaleString(DEFAULT_LOCALE)}`;
 }
 
+// The platform has no club, so the day an instant fell on is said in UTC, explicitly: with no zone this read
+// the server's own clock, which is UTC in production and whatever the machine is on anywhere else (P25).
 function shortDate(d: Date): string {
-  return d.toLocaleDateString(DEFAULT_LOCALE, { day: "numeric", month: "short", year: "numeric" });
+  return d.toLocaleDateString(DEFAULT_LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 export default async function OwnerConsolePage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {

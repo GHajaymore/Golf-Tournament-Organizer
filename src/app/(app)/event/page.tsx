@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { formattingFor } from "@/lib/domain/locale";
+import { clubClockInWords, timeZoneChoices } from "@/lib/domain/club-clock";
 import { TournamentFormatting } from "@/components/TournamentFormatting";
 import { requireScreen } from "@/lib/page-helpers";
 import { roundCodeName } from "@/lib/domain/round-label";
@@ -148,6 +149,8 @@ export default async function EventPage({
         // tournament may override. See domain/locale.ts.
         locale: true,
         currency: true,
+        // The club's clock, shown as what a tournament follows when it says nothing (P25).
+        timeZone: true,
       },
     }),
   ]);
@@ -322,6 +325,10 @@ export default async function EventPage({
               currencyOverride={e.currencyOverride}
               clubLocale={org?.locale ?? ""}
               clubCurrency={org?.currency ?? ""}
+              timeZone={e.timeZone}
+              clubTimeZone={org?.timeZone ?? ""}
+              zones={timeZoneChoices()}
+              clock={clubClockInWords(e.timeZone, org?.locale ?? "")}
               canEdit={session.viewRole === "admin"}
             />
           }
@@ -388,6 +395,10 @@ export default async function EventPage({
               currencyOverride={e.currencyOverride}
               clubLocale={org?.locale ?? ""}
               clubCurrency={org?.currency ?? ""}
+              timeZone={e.timeZone}
+              clubTimeZone={org?.timeZone ?? ""}
+              zones={timeZoneChoices()}
+              clock={clubClockInWords(e.timeZone, org?.locale ?? "")}
               canEdit={session.viewRole === "admin"}
             />
           </div>

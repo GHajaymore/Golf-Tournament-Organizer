@@ -440,6 +440,7 @@
   "app/actions/tournament.ts:saveEntryTerms": "e2e/entry-terms.spec.ts",
   "app/actions/tournament.ts:setEntriesOpen": "e2e/entry-terms.spec.ts",
   "app/actions/tournament.ts:setEventScoreKeeping": "e2e/stages-scoring-setup.spec.ts",
+  "app/actions/tournament.ts:setEventTimeZone": "e2e/organizer-teesheet.spec.ts",
   "app/actions/tournament.ts:setGuestEntry": "e2e/guest-enters-on-the-link.spec.ts",
   "app/actions/tournament.ts:setStageScoring": "e2e/stages-scoring-setup.spec.ts",
   "app/actions/tournament.ts:setStandingsOver": "e2e/one-competition-or-a-season.spec.ts",

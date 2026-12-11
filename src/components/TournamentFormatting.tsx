@@ -1,11 +1,20 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
-import { setEventFormatting } from "@/app/actions/tournament";
+import { setEventFormatting, setEventTimeZone } from "@/app/actions/tournament";
 import { LOCALES, formatDayRange, resolveLocale, resolveCurrency } from "@/lib/domain/locale";
 import { CURRENCIES, money, currencySymbol, minorUnitDigits } from "@/lib/domain/money-format";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
+
+/** "Europe/London" → "London (Europe)". */
+function zoneLabel(zone: string): string {
+  const [, ...rest] = zone.split("/");
+  if (rest.length === 0) return zone.replace(/_/g, " ");
+  const city = rest[rest.length - 1].replace(/_/g, " ");
+  const within = rest.slice(0, -1).map((p) => p.replace(/_/g, " "));
+  return within.length ? `${city} (${within.join(", ")})` : city;
+}
 
 /**
  * ONE TOURNAMENT WRITING ITS DATES AND MONEY ITS OWN WAY.
@@ -34,6 +43,10 @@ export function TournamentFormatting({
   currencyOverride,
   clubLocale,
   clubCurrency,
+  timeZone,
+  clubTimeZone,
+  zones,
+  clock,
   canEdit,
 }: {
   localeOverride: string;
@@ -41,12 +54,22 @@ export function TournamentFormatting({
   /** What this tournament follows when it says nothing. Shown, not guessed at. */
   clubLocale: string;
   clubCurrency: string;
+  /** The venue's zone, or "" when this tournament is played where the club is. */
+  timeZone: string;
+  /** The club's zone, shown as what the tournament follows when it says nothing. */
+  clubTimeZone: string;
+  /** Every zone on offer, from the server (`timeZoneChoices`). */
+  zones: string[];
+  /** The time at the venue now, in words, from the server — "" when none is set. */
+  clock: string;
   canEdit: boolean;
 }) {
   // A society is not a club, and this control says so. See OrgProfileProvider.
   const org = useOrgProfile();
   const [loc, setLoc] = useState(localeOverride);
   const [cur, setCur] = useState(currencyOverride);
+  const [zone, setZone] = useState(timeZone);
+  const [shownClock, setShownClock] = useState(clock);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -64,6 +87,23 @@ export function TournamentFormatting({
         setCur(currencyOverride);
         return;
       }
+      setSaved(true);
+    });
+  };
+
+  const saveZone = (next: string) => {
+    const before = zone;
+    setZone(next);
+    setError("");
+    setSaved(false);
+    start(async () => {
+      const res = await setEventTimeZone(next);
+      if (!res.ok) {
+        setError(res.error ?? "Couldn't save that.");
+        setZone(before);
+        return;
+      }
+      setShownClock(res.clock ?? "");
       setSaved(true);
     });
   };
@@ -177,6 +217,44 @@ export function TournamentFormatting({
             {money(1234 * 10 ** minorUnitDigits(activeCurrency), activeCurrency, activeLocale)}
           </b>
           .
+        </p>
+      </div>
+
+      <div className="field" style={{ maxWidth: 380 }}>
+        <span className="field-caption" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          Played in another time zone?
+          <FieldInfo label="this tournament's time zone">
+            <p>
+              Leave it following the {org.noun} unless this tournament is played somewhere on another clock.
+              Its days and its tee times are then the venue&rsquo;s: Saturday&rsquo;s round is today on Saturday at the
+              venue, and a group has teed off when its time has come there.
+            </p>
+          </FieldInfo>
+        </span>
+        <select
+          className="input"
+          aria-label="Time zone for this tournament"
+          value={zone}
+          disabled={pending || !canEdit}
+          onChange={(e) => saveZone(e.target.value)}
+        >
+          <option value="">
+            Follow the {org.noun} — {clubTimeZone ? zoneLabel(clubTimeZone) : "not set"}
+          </option>
+          {(!zone || zones.includes(zone) ? zones : [zone, ...zones]).map((z) => (
+            <option key={z} value={z}>
+              {zoneLabel(z)}
+            </option>
+          ))}
+        </select>
+        <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.55 }}>
+          {zone && shownClock ? (
+            <>
+              It is <b style={{ color: "var(--color-text)" }}>{shownClock}</b> at the venue.
+            </>
+          ) : (
+            <>Played where the {org.noun} is, on its clock.</>
+          )}
         </p>
       </div>
 

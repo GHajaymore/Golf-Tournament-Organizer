@@ -66,7 +66,7 @@ import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/br
 import { isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
-import { zoneOfOrganization } from "./club-clock";
+import { zoneOfEvent } from "./club-clock";
 import { cleanIsoDate } from "../domain/round-dates";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
 import type { StandingRow } from "@/components/LeaderboardTable";
@@ -1501,7 +1501,8 @@ async function loadEventStateUncached(eventId: string, throughStageId?: string):
   // number believed it.
   // …and off the CLUB's calendar: on the server's, a Saturday round stopped
   // being the current one at 8pm in New York, with groups still out.
-  const timeZone = await zoneOfOrganization(event.organizationId);
+  // …and the VENUE's when the tournament is played away (P25): `zoneOfEvent` is the event's own zone, else the club's.
+  const timeZone = await zoneOfEvent(event.id);
   const datedIdx = currentDatedRoundIndex(playRounds, clubDay(timeZone));
   const playedIdx = datedIdx >= 0 ? datedIdx : currentPlayedRoundIndex(playRounds, playedCards, matches);
   /**
