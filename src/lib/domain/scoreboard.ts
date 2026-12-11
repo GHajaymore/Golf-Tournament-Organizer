@@ -170,7 +170,7 @@ export function todaysThru(
  * in the place the leaders go. Rows that do not say whether they are ranked
  * are taken as they come.
  */
-export function leadersWithYou<T extends { id: string; ranked?: boolean }>(
+export function leadersWithYou<T extends { id: string; ranked?: boolean; rank?: number; started?: boolean }>(
   rows: readonly T[],
   youId: string,
   limit: number,
@@ -179,7 +179,16 @@ export function leadersWithYou<T extends { id: string; ranked?: boolean }>(
   const top = rows.slice(0, limit).map((row) => ({ row, gap: false }));
   if (!youId || top.some((t) => t.row.id === youId)) return top;
   const you = rows.find((r) => r.id === youId);
-  return you ? [...top, { row: you, gap: true }] : top;
+  if (!you) return top;
+  // A BOARD NEVER SPLITS A TIE: a player level on the place of the last row
+  // shown (T5 and listed sixth) follows it with no break. The break is only
+  // drawn between different places. Rows without a rank, unranked or not yet
+  // started hold no place and are never joined to one.
+  const last = top[top.length - 1]?.row;
+  const holds = (r: T) =>
+    r.rank !== undefined && r.rank > 0 && holdsPosition({ ranked: r.ranked ?? true, started: r.started ?? true });
+  const level = !!last && holds(you) && holds(last) && you.rank === last.rank;
+  return [...top, { row: you, gap: !level }];
 }
 
 export type TileMark = "under" | "over" | "par" | "blank";

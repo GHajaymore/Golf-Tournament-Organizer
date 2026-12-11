@@ -29,6 +29,7 @@ import { placeIn, type MovementRound } from "./report-movement";
 import type { HighlightRound } from "./report-highlights";
 import { placeOrdinal } from "../format";
 import { listWords } from "./final-report";
+import { wholePlaceCut, sharesFirstPlace } from "./whole-place-cut";
 
 /* ------------------------------------------------------------------------ */
 /*  The ladder: the place after each round                                   */
@@ -69,7 +70,8 @@ export function ladderGraphic(input: {
   cutAfterRound: string;
 }): LadderGraphic | null {
   const earlier = input.rounds.slice(0, -1);
-  const top = input.final.filter((r) => r.place).slice(0, 8);
+  const placed = input.final.filter((r) => r.place);
+  const top = placed.slice(0, wholePlaceCut(placed.map((r) => r.place), 8, 2));
   if (earlier.length === 0 || top.length < 2) return null;
   const columns = [...earlier.map((r) => input.shortLabel(r.label)), input.completed ? "Final" : "Now"];
   const rows = top.map((r) => ({
@@ -80,7 +82,11 @@ export function ladderGraphic(input: {
   const led = lead.places.every((p) => placeNumber(p) === 1);
   const firstTop = lead.places.findIndex((p) => placeNumber(p) === 1);
   const from = lead.places[0];
-  const caption = !input.completed
+  // Counted over the whole placed board, never the drawn lines: nine level is nine.
+  const levelOnTop = placed.filter((r) => r.place === placed[0].place);
+  const caption = levelOnTop.length > 1
+    ? `${levelOnTop.length > 4 ? `${levelOnTop.length} players` : listWords(levelOnTop.map((r) => r.name))} ${input.completed ? "finished" : "are"} level on top.`
+    : !input.completed
     ? led
       ? `${lead.name} has led after every round.`
       : `${lead.name} leads, ${from ? `from ${placeWords(from)} after ${columns[0]}` : "after a late start"}.`
@@ -104,6 +110,15 @@ export function ladderGraphic(input: {
 function placeWords(place: string): string {
   const n = placeNumber(place);
   return place.startsWith("T") ? `a share of ${placeOrdinal(n)}` : placeOrdinal(n);
+}
+
+/**
+ * Which lines carry the leader's thick line: every row on the FINAL place the
+ * first row holds, so two level at the top both carry it and neither is
+ * crowned by list order.
+ */
+export function ladderLeaders(rows: ReadonlyArray<LadderRow>): boolean[] {
+  return sharesFirstPlace(rows.map((r) => r.places[r.places.length - 1]));
 }
 
 /**
@@ -228,7 +243,7 @@ export interface PointsBar {
 export interface PointsGraphic {
   kind: "points";
   caption: string;
-  rows: PointsBar[];
+  rows: Array<PointsBar & { lead: boolean }>;
   /** The longest bar's figure: every bar is drawn against it. */
   most: number;
 }
@@ -238,21 +253,26 @@ export interface PointsGraphic {
  * are the board's own, in its order — the leaderboard's first rows.
  */
 export function pointsGraphic(rows: ReadonlyArray<PointsBar>, completed: boolean): PointsGraphic | null {
-  const top = rows.filter((r) => r.place).slice(0, 10);
+  // The whole placed board: the caption counts all of it, the bars end on a whole place.
+  const placed = rows.filter((r) => r.place);
+  const top = placed.slice(0, wholePlaceCut(placed.map((r) => r.place), 10, 2));
   if (top.length < 2) return null;
   const most = Math.max(...top.map((r) => r.points));
   if (!(most > 0)) return null;
-  const leaders = top.filter((r) => r.place === top[0].place);
-  const next = top.find((r) => r.place !== top[0].place);
-  const by = next ? top[0].points - next.points : 0;
-  const who = listWords(leaders.map((l) => l.name));
+  const leaders = placed.filter((r) => r.place === placed[0].place);
+  const next = placed.find((r) => r.place !== placed[0].place);
+  const by = next ? placed[0].points - next.points : 0;
+  // Up to four level leaders are named; more are counted, never half-named.
+  const who =
+    leaders.length > 4 ? `${leaders.length} players` : listWords(leaders.map((l) => l.name));
   const caption =
     leaders.length > 1
-      ? `${who} ${completed ? "finished" : "are"} level on ${top[0].points} points.`
+      ? `${who} ${completed ? "finished" : "are"} level on ${placed[0].points} points.`
       : by > 0
         ? `${who} ${completed ? "won" : "leads"} on ${top[0].points} points, ${by} clear.`
         : `${who} ${completed ? "won" : "leads"} on ${top[0].points} points, on countback.`;
-  return { kind: "points", caption, rows: top, most };
+  const leads = sharesFirstPlace(top.map((r) => r.place));
+  return { kind: "points", caption, rows: top.map((r, i) => ({ ...r, lead: leads[i] })), most };
 }
 
 /* ------------------------------------------------------------------------ */
