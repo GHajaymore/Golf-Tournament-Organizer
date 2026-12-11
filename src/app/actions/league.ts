@@ -13,12 +13,12 @@ import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { drawMeeting, leagueWeekMeetings } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
-import { REDRAW_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock } from "@/lib/services/round-cards";
+import { REDRAW_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { needsTeams } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { leagueMeetings, leaguePlayoffs, leagueSeason } from "@/lib/services/league";
-import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
+import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
 
 /**
  * Organizer or assistant, on the active tournament.
@@ -191,29 +191,40 @@ export async function nominatePair(
     select: { id: true, name: true },
   });
   const byId = new Map(players.map((p) => [p.id, p.name]));
-  const seed = await prisma.team.aggregate({
-    where: { eventId, stageId, clubGroupId: clubId },
-    _max: { seed: true },
-  });
 
-  const pair = await prisma.team.create({
-    data: {
-      eventId,
-      stageId,
-      clubGroupId: clubId,
-      // Named for the players, which is what a captain and a starter both read.
-      name: clean.map((id) => byId.get(id) ?? "?").join(" / "),
-      seed: (seed._max.seed ?? 0) + 1,
-    },
-    select: { id: true },
-  });
-
-  for (const [i, playerId] of clean.entries()) {
-    await prisma.teamMember.create({ data: { teamId: pair.id, playerId, position: i } });
-  }
-  // A pair put up in a Best Ball week already under way plays the figure for its own shape, never the format's
-  // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
-  for (const playerId of clean) await joinerTakesSideFigure(eventId, pair.id, playerId);
+  // THE PAIR, ITS TWO PLAYERS AND ITS FIGURE, OR NONE OF THEM. A failure part-way used to leave a pair of one, or a pair
+  // at the wrong allowance, that the captain could not put up again ("already in a pair this week").
+  const busy = await refusedIfBusy(() =>
+    prisma.$transaction(async (tx) => {
+      await lockEventFirst(tx, eventId);
+      // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+      const completed = await refuseIfCompleted(eventId, "sides", "nominate a pair", tx);
+      if (completed) return completed;
+      const seed = await tx.team.aggregate({
+        where: { eventId, stageId, clubGroupId: clubId },
+        _max: { seed: true },
+      });
+      const pair = await tx.team.create({
+        data: {
+          eventId,
+          stageId,
+          clubGroupId: clubId,
+          // Named for the players, which is what a captain and a starter both read.
+          name: clean.map((id) => byId.get(id) ?? "?").join(" / "),
+          seed: (seed._max.seed ?? 0) + 1,
+        },
+        select: { id: true },
+      });
+      for (const [i, playerId] of clean.entries()) {
+        await tx.teamMember.create({ data: { teamId: pair.id, playerId, position: i } });
+      }
+      // A pair put up in a Best Ball week already under way plays the figure for its own shape, never the format's
+      // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
+      for (const playerId of clean) await joinerTakesSideFigure(tx, eventId, pair.id, playerId);
+      return null;
+    }, SIDE_WRITE_TRANSACTION),
+  );
+  if (busy) return busy;
 
   revalidatePath("/teams");
   return { ok: true };

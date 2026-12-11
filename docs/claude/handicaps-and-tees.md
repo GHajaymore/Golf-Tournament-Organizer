@@ -114,7 +114,17 @@ shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a
 player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
 `addTeamMember`, the tee sheet's Replace, the league's pair and the cup's pair; until 10 Dec 2026 Replace did not ask
 it, so a substitute on a side of four played 85 for 75: `substitute-takes-side-figure.audit.test.ts`).
-`every-side-joiner-takes-the-side-figure.test.ts` pins every file that writes a `TeamMember` to it. Only an explicit committee re-price may change a side's figure: F-1515-2's
+`every-side-joiner-takes-the-side-figure.test.ts` pins every function that writes a `TeamMember` to it. **The membership
+and the figure are ONE write** (11 Dec 2026): `joinerTakesSideFigure`, `sideLostAMember` and `drawnSidesTakeTheirFigure`
+take the transaction that changed the side as their first argument and read and write on it, the freeze of a joiner not
+yet frozen included (`freezeRoundHandicaps(eventId, stageId, db)`), with the Event locked first (`lockEventFirst`) so two
+joins at once each see the other, and completion asked again under that lock (`refuseIfCompleted`, given `tx`). Asked after the commit, as it was, a failure in between left a substitute at 85 for 75,
+a pair that could not be put up again, or two cup sides with no match. The automatic draw asks for every side of every
+round it fills that is already frozen (a first card from a player on no side; never a finished round, which it leaves without sides): the sides are made in that press, so they
+have not begun and take their shape's figure on every member, a card a member entered before the draw included (GPL
+ruling, G2); until then it never asked, and a pair counting both kept 85 for 100. `a-join-and-its-figure-are-one-write.audit.test.ts`
+fails the figure's write at each door. Not closed: a round's FIRST card landing while a join is being written can freeze
+the round on the sides as they were before it (the freeze reads them before it waits on the join). Only an explicit committee re-price may change a side's figure: F-1515-2's
 "Re-work this side's allowance" (11 Dec 2026), on the side's row of Teams & pairs, shown only where a side's frozen
 members hold a figure that is not its shape's (`sideRework` in `domain/best-ball-side-rework.ts`, which asks
 `keptFigureLine` for each figure they hold). One press, `reworkSideAllowance` (staff incl. assistant; the `rounds`
@@ -131,7 +141,7 @@ no later than the round's earliest `frozenAt`), or with a returned card of its o
 the freeze and not yet played never froze as a side, so every member's stored figure was written for something
 else (the round's 85 for a player on no side, the side he left, or the side of ONE he was while partners were
 added one by one, which each partner then inherited: a late four at best 1 played 85, not 75). At each join or
-removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`) such a side is written the figure for
+removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`, each in the press's transaction) such a side is written the figure for
 its shape on EVERY member (`figureAfterSideChange`); once it returns a card it is fixed like any other.
 `best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. Not
 caught: a side created EMPTY before the freeze and filled after it reads as begun (membership has no timestamp).

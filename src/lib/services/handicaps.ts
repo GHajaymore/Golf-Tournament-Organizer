@@ -838,11 +838,17 @@ export async function unratedFlightWarning(
  * that supplies this cannot get it subtly different from the next one.
  * `IndexHolder.flightTeeId` is required, so the compiler is what makes every
  * caller reach for this.
+ *
+ * `db` is the caller's transaction where it has one (a freeze inside a join), so a player
+ * created in it is seen.
  */
-export async function flightTeeByPlayer(eventId: string): Promise<Map<string, string | null>> {
+export async function flightTeeByPlayer(
+  eventId: string,
+  db: Pick<typeof prisma, "group" | "player"> = prisma,
+): Promise<Map<string, string | null>> {
   const [flights, players] = await Promise.all([
-    prisma.group.findMany({ where: { eventId }, select: { id: true, teeId: true } }),
-    prisma.player.findMany({ where: { eventId }, select: { id: true, groupId: true } }),
+    db.group.findMany({ where: { eventId }, select: { id: true, teeId: true } }),
+    db.player.findMany({ where: { eventId }, select: { id: true, groupId: true } }),
   ]);
   const byGroup = new Map(flights.map((g) => [g.id, g.teeId]));
   return new Map(
