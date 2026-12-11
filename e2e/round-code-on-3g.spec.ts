@@ -126,9 +126,19 @@ async function onSlow3G(context: BrowserContext, page: Page) {
   await cdp.send("Network.emulateNetworkConditions", SLOW_3G);
   const kind = new Map<string, string>();
   const bytes = new Map<string, number>();
-  cdp.on("Network.responseReceived", (e) => kind.set(e.requestId, e.type));
+  const address = new Map<string, string>();
+  cdp.on("Network.responseReceived", (e) => {
+    kind.set(e.requestId, e.type);
+    address.set(e.requestId, e.response.url);
+  });
   cdp.on("Network.loadingFinished", (e) => bytes.set(e.requestId, e.encodedDataLength));
   return {
+    scripts: () =>
+      scriptsByFile(
+        [...bytes]
+          .filter(([id]) => kind.get(id) === "Script")
+          .map(([id, n]): [string, number] => [(address.get(id) ?? "?").split("/").pop()?.split("?")[0] ?? "?", n]),
+      ),
     weighed: () => {
       const w: Record<string, number> = {};
       for (const [id, n] of bytes) w[kind.get(id) ?? "Other"] = (w[kind.get(id) ?? "Other"] ?? 0) + n;
@@ -143,6 +153,9 @@ async function onSlow3G(context: BrowserContext, page: Page) {
 
 const kb = (n: number) => `${Math.round(n / 1024)} KB`;
 const wire = (w: Record<string, number>) => Object.entries(w).map(([k, n]) => `${k} ${kb(n)}`).join(", ");
+/** The heaviest twelve scripts of what came down, by file (weight design S0, 11 Dec 2026). */
+const scriptsByFile = (files: Array<[file: string, bytes: number]>) =>
+  [...files].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([f, n]) => `${f} ${(n / 1024).toFixed(1)} KB`).join(", ");
 
 /** Whether React has taken this box over yet — the page's script has arrived and is running. */
 const isLive = (page: Page) =>
@@ -213,6 +226,7 @@ test.describe("a round code on slow 3G", () => {
           `pad takes a score ${ready} ms (target ${TARGET_MS} ms: ${ready < TARGET_MS ? "met" : `not met by ${ready - TARGET_MS} ms`}) · ` +
           `the whole flow brought down ${wire(w)}`,
       );
+      console.log(`[3g quick thumb] the heaviest 12 scripts by file: ${net.scripts()}`);
       // CONTROL: the throttle was on. A page over 400 ms of latency cannot be drawn in less.
       expect(drawn, "the code page was drawn faster than one slow-3G round trip, so the throttle was not on").toBeGreaterThan(SLOW_3G.latency);
       expect(liveAtPress, "the page's script was already running when Continue could be pressed, so the press before it was not timed").toBe(false);
@@ -310,6 +324,7 @@ test.describe("a round code on slow 3G", () => {
         `[3g read first] the code page drawn ${drawn} ms, live ${live} ms · names on screen ${namesShown} ms after Continue · ` +
           `card drawn ${cardDrawn} ms, pad takes a score ${cardLive} ms after the name was tapped · the card brought down ${wire(w)}`,
       );
+      console.log(`[3g read first] the card's heaviest 12 scripts by file: ${net.scripts()}`);
       // CONTROL: the throttle was on. A page over 400 ms of latency cannot arrive in less.
       expect(cardDrawn, "the card arrived faster than one slow-3G round trip, so the throttle was not on").toBeGreaterThan(SLOW_3G.latency);
       expect(cardLive, `a round code took ${cardLive} ms to open a card that takes a score on slow 3G`).toBeLessThan(TARGET_MS);
