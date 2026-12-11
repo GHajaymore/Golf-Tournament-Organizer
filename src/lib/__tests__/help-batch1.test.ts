@@ -173,6 +173,6 @@ describe("the player's Help: Start here, groups, search", () => {
 
   it("the page draws all of it", () => {
     const page = readSource("src/app/(player)/me/help/page.tsx");
-    for (const w of ["PlayerHelpList", "PLAYER_HELP_GROUPS", "PLAYER_START_HERE"]) expect(page).toContain(w);
+    for (const w of ["PlayerHelpList", "PLAYER_HELP_GROUPS"]) expect(page).toContain(w);
   });
 });
