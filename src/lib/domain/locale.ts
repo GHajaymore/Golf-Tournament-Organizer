@@ -516,6 +516,11 @@ export function formatMonthIn(iso: string, f: Formatting): string {
  *   fr-FR   day first, space as the thousands separator
  *   es-ES   day first, another European grouping
  *   zh-CN   year first
+ *   en-CA   month first like the US, but its own dollar is "$" and the US one "US$"
+ *   fr-CA   day first, "13 h 05" for a time, "1 234,56 $" — the trailing dollar
+ *   en-NZ   as Australia for a date; its own dollar is "$", where en-AU writes "NZD"
+ *   en-AE   day first, twelve-hour clock, the dirham written "AED"
+ *   th-TH   Thai month words with the GREGORIAN year (2026, never 2569) and the baht sign
  *
  * Golf's centre of gravity is not the United States alone, and this app
  * defaulted every date to American for its whole life — Japan, Korea and
@@ -524,12 +529,21 @@ export function formatMonthIn(iso: string, f: Formatting): string {
  */
 export const LOCALES: Array<{ tag: string; label: string }> = [
   { tag: "en-US", label: "United States — May 14, 2026" },
+  // Canada, New Zealand, the UAE and Thailand since 2026-12-11 (international readiness, S3). A
+  // Canadian club had to choose "United States" and read its own dollars as "CA$1,234.50"; a New
+  // Zealand club shared Australia's line and read "NZD 1,234.50". Each line writes its own country's
+  // dollar as "$". Thailand's year is the Gregorian one (see READ_AS in build-date-words.mjs).
+  { tag: "en-CA", label: "Canada (English) — May 14, 2026" },
+  { tag: "fr-CA", label: "Canada (French) — 14 mai 2026" },
   { tag: "en-GB", label: "United Kingdom & Ireland — 14 May 2026" },
-  { tag: "en-AU", label: "Australia & New Zealand — 14 May 2026" },
+  { tag: "en-AU", label: "Australia — 14 May 2026" },
+  { tag: "en-NZ", label: "New Zealand — 14 May 2026" },
   { tag: "en-IN", label: "India — 14 May 2026" },
+  { tag: "en-AE", label: "United Arab Emirates — 14 May 2026" },
   { tag: "ja-JP", label: "Japan — 2026年5月14日" },
   { tag: "ko-KR", label: "Korea — 2026. 5. 14." },
   { tag: "zh-CN", label: "China — 2026年5月14日" },
+  { tag: "th-TH", label: "Thailand — 14 พ.ค. 2026" },
   { tag: "de-DE", label: "Germany & Austria — 14.05.2026" },
   { tag: "fr-FR", label: "France — 14 mai 2026" },
   { tag: "es-ES", label: "Spain — 14 may 2026" },

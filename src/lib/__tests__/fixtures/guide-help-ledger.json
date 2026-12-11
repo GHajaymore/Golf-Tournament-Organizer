@@ -1193,5 +1193,6 @@
 {"k":"redesign:home:setupbystop:p:event details. the name, the kind of event,","t":"event details. the name, the kind of event, the first and last day and the course, kept with one save. do it f","w":52},
 {"k":"redesign:home:setupbystop:p:prizes & side games. the entry fee, the","t":"prizes & side games. the entry fee, the prize table, the side games and who handles the money. optional: leave","w":55},
 {"k":"redesign:home:setupbystop:p:tee times & draw (bracket for a knockout).","t":"tee times & draw (bracket for a knockout). make the draw and save the tee times for the first round, once entr","w":48},
-{"k":"redesign:home:setupbystop:p:launch tournament, the button on home and in","t":"launch tournament, the button on home and in the bar above every set-up screen. it is the last stop and waits ","w":67}
+{"k":"redesign:home:setupbystop:p:launch tournament, the button on home and in","t":"launch tournament, the button on home and in the bar above every set-up screen. it is the last stop and waits ","w":67},
+{"k":"guide:start:steps:under it, dates and numbers sets out how","t":"under it, dates and numbers sets out how a date and an amount are written, by country. canada has a line in en","w":83}
 ]

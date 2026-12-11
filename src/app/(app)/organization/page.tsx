@@ -358,7 +358,7 @@ export default async function OrganizationPage() {
             {/* "Currency", which is what it is. It was "Money", which is also
                 what the card below it is called. */}
             <span className="card-title" style={{ fontSize: 15 }}>Currency</span>
-            <CurrencyPicker currency={org.currency} />
+            <CurrencyPicker currency={org.currency} locale={org.locale} />
             {/* Beside it, because they are two halves of one answer: the
                 currency was already the club's and the CONVENTIONS it was
                 written in were American, so a club set to euros still read
