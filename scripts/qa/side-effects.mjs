@@ -142,7 +142,7 @@ export function sideEffectModules(sources) {
   };
 
   for (const file of sources.keys()) {
-    if (!/\.tsx?$/.test(file)) continue;
+    if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
     const home = moduleOf(file);
     const followed = new Set();
 
@@ -277,7 +277,7 @@ export function readTree(root) {
       if (e.isDirectory()) {
         if (e.name !== "__tests__") walk(path);
       } else if (e.name.endsWith(".css")) sources.set(path, "");
-      else if (/\.tsx?$/.test(e.name) && !/\.(test|d)\.tsx?$/.test(e.name)) sources.set(path, readFileSync(posix.join(root, path), "utf8"));
+      else if (/\.[cm]?[jt]sx?$/.test(e.name) && !/\.(test|d)\.[cm]?[jt]sx?$/.test(e.name)) sources.set(path, readFileSync(posix.join(root, path), "utf8"));
     }
   };
   walk("src");
