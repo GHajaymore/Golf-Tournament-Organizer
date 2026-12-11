@@ -111,7 +111,7 @@ import {
   FROZEN_HANDICAP_REFUSAL,
 } from "@/lib/domain/round-handicap";
 import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from "@/lib/round-allowance";
-import { cutsMadeAfter } from "@/lib/domain/cut-ready";
+import { cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
@@ -8260,9 +8260,27 @@ export async function clearRoundScores(
         if (signedOff > 0) return { ok: false, cleared: 0, error: signedOffRefusal(signedOff) };
 
         // ── Players' cards ──────────────────────────────────────────────────
-        const cards = await tx.scorecard.deleteMany({
-          where: { eventId, stageId, ...(whole ? {} : { playerId: { in: scoped } }) },
+        const whose = { eventId, stageId, ...(whole ? {} : { playerId: { in: scoped } }) };
+        /**
+         * A ROUND A CUT WAS MADE INTO KEEPS ITS FIELD. Who made the cut is recorded only as who holds a card for the round
+         * (`strokeCutField`), so deleting the cards sent every survivor home: the board read "Missed the cut" over the
+         * whole field, no player could keep a card, and the first card typed back in was the whole field, so its pots
+         * paid. A clear takes scores, not players: whoever held a card gets one back, blank, and nobody else does.
+         */
+        const rounds = await tx.stage.findMany({
+          where: { eventId },
+          select: { id: true, position: true, type: true, format: true, cutEnabled: true, cutMadeAt: true, closedAt: true },
         });
+        const cameThrough = cutGaveOutCards(rounds, stageId)
+          ? await tx.scorecard.findMany({ where: whose, select: { playerId: true, strokes: true } })
+          : null;
+        const cards = await tx.scorecard.deleteMany({ where: whose });
+        if (cameThrough && cameThrough.length > 0) {
+          const blank = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
+          await tx.scorecard.createMany({ data: cameThrough.map((c) => ({ eventId, stageId, playerId: c.playerId, strokes: blank })) });
+        }
+        // A blank card is no score: it is not counted, and a clear of nothing leaves no audit line.
+        const playerCards = cameThrough ? cameThrough.filter((c) => hasAnyStroke(c.strokes)).length : cards.count;
 
         // ── Side cards: every one of the round's, or a selection's ──────────
         const matchIds = matches.map((m) => m.id);
@@ -8320,7 +8338,7 @@ export async function clearRoundScores(
           where: whole ? { match: { eventId, stageId } } : { matchId: { in: matchIds } },
         });
 
-        const tally: ClearTally = { playerCards: cards.count, sideCards: sideCards.count, matches: matches.filter(held).length, playoffs: 0, kept: 0 };
+        const tally: ClearTally = { playerCards, sideCards: sideCards.count, matches: matches.filter(held).length, playoffs: 0, kept: 0 };
 
         if (whole) {
           // Clearing the WHOLE round un-plays it, so the handicaps it froze are
