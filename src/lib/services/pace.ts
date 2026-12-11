@@ -5,6 +5,7 @@ import { holesPlayed } from "@/lib/domain/handicap";
 import { roundLabel } from "@/lib/domain/round-label";
 import { clubToday } from "@/lib/domain/club-clock";
 import { zoneOfEvent } from "@/lib/services/club-clock";
+import { formattingForEvent } from "@/lib/services/organization";
 
 /**
  * The rounds that could be under way today, with each timed group and how far
@@ -29,6 +30,8 @@ export interface PaceRound {
   paceMinutes: number;
   /** The club's IANA zone, or "" for a club that has not said (then the machine's own wall clock). */
   zone: string;
+  /** The club's way of writing a time (`formattingForEvent`), so "Due in" reads as the club writes it, not the device. */
+  locale: string;
   groups: PaceGroupIn[];
 }
 
@@ -50,6 +53,7 @@ export async function paceRoundsFor(eventId: string, now = new Date()): Promise<
     orderBy: { position: "asc" },
   });
   const zone = await zoneOfEvent(eventId);
+  const { locale } = await formattingForEvent(eventId);
   const clubNoon = Date.parse(`${clubToday(zone, now)}T12:00:00Z`);
   const near = stages.filter((s) => {
     if (s.closedAt || !/^\d{4}-\d{2}-\d{2}$/.test(s.playedOn)) return false;
@@ -89,6 +93,7 @@ export async function paceRoundsFor(eventId: string, now = new Date()): Promise<
       holes: holesPlayed(s.holes),
       paceMinutes: s.paceMinutes,
       zone,
+      locale,
       groups: timed.map((g) => ({
         name: g.name,
         time: g.time,

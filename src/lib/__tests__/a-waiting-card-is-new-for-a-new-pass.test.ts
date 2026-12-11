@@ -21,6 +21,9 @@ vi.mock("@/lib/page-helpers", () => ({
   requirePlayerViewer: async () => ({ guest: viewer.guest ? { ...viewer.guest, playerId: "p", eventId: "e", status: "pending" } : null }),
 }));
 
+vi.mock("@/lib/services/organization", () => ({ formattingForEvent: async () => ({ locale: "en-US", currency: "USD" }) }));
+vi.mock("@/lib/services/club-clock", () => ({ zoneOfEvent: async () => "America/New_York" }));
+
 import { GuestWaitingCard } from "@/components/GuestWaitingCard";
 import { GuestWaitingCardView } from "@/components/GuestWaitingCardView";
 import { guestPassTag } from "@/lib/domain/player-link";

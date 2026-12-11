@@ -1,5 +1,7 @@
 import { requirePlayerViewer } from "@/lib/page-helpers";
 import { guestPassTag } from "@/lib/domain/player-link";
+import { formattingForEvent } from "@/lib/services/organization";
+import { zoneOfEvent } from "@/lib/services/club-clock";
 import { GuestWaitingCardView } from "./GuestWaitingCardView";
 
 /**
@@ -21,5 +23,8 @@ export async function GuestWaitingCard({ eventName, dates, extra }: { eventName:
   const viewer = await requirePlayerViewer();
   const { guest } = viewer;
   const pass = guest ? guestPassTag(guest.passId, guest.version) : null;
-  return <GuestWaitingCardView key={pass ?? "none"} eventName={eventName} dates={dates} extra={extra} pass={pass} name={guest ? viewer.name : null} />;
+  // The club's way of writing a time and the club's zone, for "checked at" (S5): the phone's own are not the club's.
+  const eventId = guest?.eventId ?? viewer.eventId;
+  const [{ locale }, zone] = await Promise.all([formattingForEvent(eventId), zoneOfEvent(eventId)]);
+  return <GuestWaitingCardView key={pass ?? "none"} eventName={eventName} dates={dates} extra={extra} pass={pass} name={guest ? viewer.name : null} locale={locale} zone={zone} />;
 }

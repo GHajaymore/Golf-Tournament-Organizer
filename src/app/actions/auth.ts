@@ -5,7 +5,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { createSession, destroySession, setPreviewRole, setActiveEvent, getSession, hashPassword, verifyPasswordHash } from "@/lib/auth";
 import { emailConfig, sendNewSignInEmail, sendPasswordResetEmail } from "@/lib/email";
 import { isClubStaff, isKnownDevice, rememberDevice } from "@/lib/services/known-device";
-import { formatClock, formatDayAt } from "@/lib/domain/locale";
+import { DEFAULT_LOCALE, formatClock, formatDayAt } from "@/lib/domain/locale";
 import { checkRateLimit, clearRateLimit, clientGuessGate } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/client-address";
 import { signUpLooksAutomated, AUTOMATED_SIGNUP } from "@/lib/services/bot-check";
@@ -241,7 +241,7 @@ export async function signInWithPassword(
   if (!known) {
     const device = await rememberDevice(user.id);
     const now = new Date();
-    await sendNewSignInEmail(clean, device, `${formatDayAt(now, undefined, "UTC")} at ${formatClock(now, undefined, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`);
+    await sendNewSignInEmail(clean, device, `${formatDayAt(now, DEFAULT_LOCALE, "UTC")} at ${formatClock(now, DEFAULT_LOCALE, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`);
   }
   redirect(afterSignIn(next));
 }

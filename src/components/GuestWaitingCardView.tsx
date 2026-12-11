@@ -21,11 +21,14 @@ import { Icon } from "./Icon";
  * `pass` is the viewer's own pass (`guestPassTag`), given by the server half in `GuestWaitingCard.tsx`; the code is
  * shown only when it was held for that pass (Security Lead review, 9 Dec 2026).
  */
-/** The phone's own clock, read only on the client when a check is made, never while rendering. */
-const stamp = () => formatClock(new Date(), undefined, { hour: "2-digit", minute: "2-digit" });
+/** "When it last checked", as the CLUB writes a time in the CLUB's zone (S5, F23), never the phone's language or zone. */
+export const waitingStamp = (at: Date, locale: string, zone: string) =>
+  formatClock(at, locale, { hour: "2-digit", minute: "2-digit", timeZone: zone || undefined });
 
-export function GuestWaitingCardView({ eventName, dates, extra, pass, name }: { eventName: string; dates: string; extra?: string; pass: string | null; name: string | null }) {
+export function GuestWaitingCardView({ eventName, dates, extra, pass, name, locale, zone }: { eventName: string; dates: string; extra?: string; pass: string | null; name: string | null; locale: string; zone: string }) {
   const W = GUEST_WORDS;
+  /** The instant is the phone's, read only on the client when a check is made, never while rendering. */
+  const stamp = () => waitingStamp(new Date(), locale, zone);
   const router = useRouter();
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [noSignal, setNoSignal] = useState(false);
