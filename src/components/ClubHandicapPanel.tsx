@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { memberHandicapSuggestion, acceptClubHandicap } from "@/app/actions/roster";
 import type { MemberRecord } from "@/lib/services/handicap-record";
 import { indexFigure } from "@/lib/domain/handicap-label";
+import { HOW_A_CARD_IS_COUNTED } from "@/lib/domain/handicap-record";
 import { Icon } from "./Icon";
 
 /**
@@ -126,6 +127,11 @@ export function ClubHandicapPanel({
                   {record.suggestion.adjustment !== 0 && `, ${record.suggestion.adjustment} adjustment`}
                 </span>
               </div>
+
+              {/* How each card was counted: net par for a hole not played is a choice; the 2024 Rules make it an exception. */}
+              <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
+                {HOW_A_CARD_IS_COUNTED}
+              </p>
 
               {/* The one thing this number is not, said where the number is. */}
               <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>

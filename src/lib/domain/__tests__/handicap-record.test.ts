@@ -35,11 +35,14 @@ describe("net double bogey", () => {
     expect(netDoubleBogey(5, 0)).toBe(7);
   });
 
-  it("never subtracts for a plus handicap's negative strokes", () => {
-    // A plus player gives shots back on the course; they do not lower the cap
-    // below double bogey, which would score their record as better than they
-    // played.
-    expect(netDoubleBogey(4, -1)).toBe(6);
+  it("takes off the stroke a plus handicap gives back on the hole", () => {
+    // Rule 3.1b: par + 2 + strokes received, "or minus any handicap stroke(s)
+    // that a plus handicap player gives back on that hole". A plus player on a
+    // hole they give a stroke back on is held to a bogey, 5 on a par 4. Until
+    // S9 (8 Dec 2026) this test asserted 6, the floored figure the Rule does
+    // not give. Worked across the card in `matrix-handicap-record.test.ts`.
+    expect(netDoubleBogey(4, -1)).toBe(5);
+    expect(netDoubleBogey(3, -1)).toBe(4);
   });
 });
 
@@ -84,6 +87,16 @@ describe("the card as handicapping reads it", () => {
     const r = adjustedGrossScore({ ...scratch, strokes });
     expect(r.adjusted).toBe(PARS.reduce((a, b) => a + b, 0));
     expect(r.usable).toBe(true);
+  });
+
+  it("scores a plus player's hole not played as par less the stroke given back", () => {
+    // Net par is par adjusted for the strokes applied there (Definitions). A
+    // plus 1 gives its one stroke back on stroke index 18 — the 7th here, a
+    // par 3 — so a 7th not played counts 2, and the card one under par.
+    const strokes: (number | null)[] = [...PARS];
+    strokes[6] = null;
+    const r = adjustedGrossScore({ ...scratch, courseHandicap: -1, strokes });
+    expect(r.adjusted).toBe(PARS.reduce((a, b) => a + b, 0) - 1);
   });
 
   it("refuses a card with a third of it missing", () => {

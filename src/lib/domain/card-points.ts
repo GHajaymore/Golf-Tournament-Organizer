@@ -1,5 +1,6 @@
 import { stablefordPointsForHole, modifiedStablefordForHole, allocationHoles, holeStrokesReceived } from "./stroke";
 import { holeOnCard, strokesOnCardHole } from "./hole-on-card";
+import { netDoubleBogey } from "./handicap-record";
 
 /** Which Stableford table a round is scored on, or none. */
 export type PointsTable = "standard" | "modified";
@@ -61,9 +62,16 @@ export function cardPoints(
  *
  * Standard Stableford only. Modified Stableford pays a NEGATIVE score for a
  * double bogey, so there is no "cannot score" to pick up from.
+ *
+ * The figure IS `netDoubleBogey`, never a copy of it (S9, 8 Dec 2026). The copy
+ * that stood here floored the strokes at nought, so a plus 3 picking up on a
+ * par 4 of stroke index 18 was recorded 6 where the Rule's net double bogey is
+ * 5 (Rule 3.1b: "minus any handicap stroke(s) that a plus handicap player gives
+ * back"). Every writer of a pick-up (the three cards) and every reader of one
+ * (`pickedUpHoles`: skins, the report) asks this one function, so they agree.
  */
 export function stablefordPickUp(par: number, strokesReceived: number): number {
-  return par + 2 + Math.max(0, Math.round(strokesReceived));
+  return netDoubleBogey(par, strokesReceived);
 }
 
 /**
