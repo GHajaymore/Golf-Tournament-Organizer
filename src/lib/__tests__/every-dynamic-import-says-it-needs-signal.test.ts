@@ -8,6 +8,10 @@ import { readSource } from "./source";
  * when its chunk cannot be fetched (no signal; a tab left open across a deploy) and shows nothing while a slow chunk arrives, so a
  * press is a crashed screen or a dead button. `orNeedsSignal` says in words that it needs a connection and retries; `PanelLoading`
  * fills the wait (src/components/LazyPanel.tsx; found on the shell's Launch, R10b).
+ *
+ * THE OTHER RIGHT WAY, for a SCREEN rather than a panel: `untilItComes` (src/lib/play-files.ts, S5). A notice in a score card's
+ * place would take the card off the phone, so it asks again until the file comes, and never throws. Only for a part the server
+ * draws, so there is always something on screen while it does: the two files named in KEEPS_ASKING.
  */
 function files(dir = "src", out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
@@ -20,7 +24,10 @@ function files(dir = "src", out: string[] = []): string[] {
 }
 
 /** The faults in one source: each `dynamic(` call that does not wrap its import in `orNeedsSignal` and give `PanelLoading`. */
-function bareDynamicCalls(src: string): string[] {
+/** The screens the server draws, which may keep asking (`untilItComes`). A part opened by a press says it needs signal. */
+const KEEPS_ASKING = ["src/components/PlayClient.tsx", "src/components/PlayCardStep.tsx"];
+
+function bareDynamicCalls(src: string, file = ""): string[] {
   if (!/from\s+["']next\/dynamic["']/.test(src)) return [];
   const bad: string[] = [];
   for (const m of src.matchAll(/\bdynamic\(/g)) {
@@ -30,7 +37,8 @@ function bareDynamicCalls(src: string): string[] {
     // A failed chunk must say it needs signal. A panel NOT rendered on the server (`ssr: false`) is blank while its chunk comes, so it
     // must also fill the wait; one that is server-rendered (B180's lazy stepper) has its first paint already.
     const blankWhileLoading = /ssr:\s*false/.test(body);
-    if (!/orNeedsSignal\(/.test(body) || (blankWhileLoading && !/PanelLoading/.test(body))) bad.push(body.split("\n")[0]);
+    const keepsAsking = /untilItComes\(/.test(body) && !blankWhileLoading && KEEPS_ASKING.includes(file);
+    if (!(/orNeedsSignal\(/.test(body) || keepsAsking) || (blankWhileLoading && !/PanelLoading/.test(body))) bad.push(body.split("\n")[0]);
   }
   return bad;
 }
@@ -50,7 +58,7 @@ describe("every next/dynamic goes through LazyPanel", () => {
   });
 
   it("holds no bare dynamic import", () => {
-    const faults = users.flatMap((f) => bareDynamicCalls(readSource(f)).map((c) => `${f}: ${c}`));
+    const faults = users.flatMap((f) => bareDynamicCalls(readSource(f), f).map((c) => `${f}: ${c}`));
     expect(faults).toEqual([]);
   });
 
@@ -64,5 +72,10 @@ describe("every next/dynamic goes through LazyPanel", () => {
     expect(bareDynamicCalls(rendered)).toEqual([]);
     // …and a client-only one with no fill is still a fault.
     expect(bareDynamicCalls(rendered.replace("m.X)));", `m.X)), { ssr: false });`))).toHaveLength(1);
+    // A screen the server draws may keep asking instead; one that is blank meanwhile may not.
+    const screen = rendered.replace("orNeedsSignal(", "untilItComes(");
+    expect(bareDynamicCalls(screen, "src/components/PlayClient.tsx")).toEqual([]);
+    expect(bareDynamicCalls(screen, "src/components/EntryModes.tsx"), "a console part may not keep asking in silence").toHaveLength(1);
+    expect(bareDynamicCalls(screen.replace("m.X)));", `m.X)), { ssr: false });`), "src/components/PlayClient.tsx")).toHaveLength(1);
   });
 });

@@ -1,0 +1,480 @@
+"use client";
+import { useEffect, useRef, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
+import type { PartnerSave } from "./GroupScoring";
+import { Shell, type PlayProps } from "./PlayShell";
+import { forgetUnsent, usePlayKeeper } from "./usePlayKeeper";
+import { bringIntoView } from "@/lib/bring-into-view";
+import { leavePlay, savePlayCard, certifyPlayCard } from "@/app/actions/play";
+import { HoleByHoleCard } from "./HoleByHoleCard";
+import { usePendingCard } from "./usePendingCard";
+import { Icon } from "./Icon";
+import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
+import { computeStrokeCard, stablefordPointsForHole, modifiedStablefordForHole } from "@/lib/domain/stroke";
+import { toParText } from "@/lib/domain";
+import { boardKind } from "@/lib/formats";
+import { isStablefordRound } from "@/lib/domain/week-basis";
+import { stablefordPickUp } from "@/lib/domain/card-points";
+import { certifyPrompt } from "@/lib/domain/card-approval";
+import { cardOpen, untilItComes } from "@/lib/play-files";
+
+/**
+ * The group's parts, only for a round kept by one scorer per group. Server-drawn, so the file comes
+ * with the page that needs it (`next/dynamic` preloads what the server drew — which it can only do
+ * for an `import()` written HERE, inside the call). See `PlayGroupPart` for why it is one component.
+ */
+// ONE NAME IN BOTH PLACES (here and `PlayClient`'s FILES): without it webpack cuts two different files for the two
+// callers, and the one waited for before the claim is not the one the card opens.
+const GroupPart = dynamic(() =>
+  untilItComes(() => import(/* webpackChunkName: "play-group" */ "./PlayGroupPart").then((m) => m.PlayGroupPart)),
+);
+
+/**
+ * A round scored from a card, not against an opponent — `/play`'s stroke card.
+ *
+ * ITS OWN FILE (S5, 11 Dec 2026), so the code page does not wait for it; `PlayClient` opens it. The
+ * pad, the marks on each hole, the queue that keeps the card on the phone and the totals are all
+ * imported outright: with this file down, nothing a scorer does needs another.
+ */
+export function PlayCardStep(props: PlayProps) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState("");
+  const { role, following, refusedBy, keeperOpts, heardKeeper, onKept } = usePlayKeeper(props.group);
+
+  useEffect(() => {
+    cardOpen.now = true;
+    return () => {
+      cardOpen.now = false;
+    };
+  }, []);
+
+  // Set as the card saves; nothing reads it.
+  const [, setSaved] = useState(false);
+  // Whether this card has been signed. Held apart from `saved`, because
+  // saving and signing are different statements — see the buttons.
+  const [certified, setCertified] = useState(props.signed === true);
+  // The player's own card, for a round with no opponent in it. Sized to the
+  // ROUND rather than to what arrived, so a short stored card still draws
+  // every hole the round is played over.
+  const [card, setCard] = useState<(number | null)[]>(() =>
+    Array.from({ length: props.holes || props.pars?.length || 18 }, (_, i) => props.card?.[i] ?? null),
+  );
+
+  /**
+   * "SAVES AS YOU GO" — AND NOW IT DOES (2026-09-19).
+   *
+   * Both views said so and neither did: every tap only changed the screen,
+   * and nothing reached the server until the player pressed Save. There was
+   * no copy on the phone either, so a reload, a dead spot or a closed tab
+   * lost every hole since the last press. Found by the player-side audit.
+   *
+   * The same queue the signed-in card uses: each change is written to the
+   * phone FIRST, then sent a moment later, retried when signal returns, and a
+   * refusal is reported as a refusal rather than retried for ever. Called
+   * here, unconditionally, because hooks cannot sit inside the view branches
+   * below; each is switched on only in its own view.
+   *
+   * The match queue is keyed apart from the card's, so the two never share a
+   * device copy.
+   */
+  const holeCount0 = props.holes || props.pars?.length || 18;
+  const fitted = (strokes: readonly (number | null)[] | undefined) =>
+    Array.from({ length: holeCount0 }, (_, i) => strokes?.[i] ?? null);
+  // The card as the server held it when this page was drawn: every hole on it is "Sent".
+  const [drawnCard] = useState(() => fitted(props.card));
+  /**
+   * THE CARD AS THE SERVER LAST SAID IT HELD IT — named in every save, so the
+   * server writes only the holes this phone changed and only where the stored
+   * hole is still the one read here (`writeWhatChanged`). A hole the committee
+   * or the group's scorer saved since is not written over; one both changed is
+   * refused in words at the hole. Moves on with each accepted save.
+   */
+  const serverCard = useRef<(number | null)[]>(drawnCard);
+  const readOpts = () => ({ ...keeperOpts(), read: serverCard.current });
+  const cardQueue = usePendingCard<(number | null)[]>({
+    stageId: props.stageId ?? "play",
+    playerId: props.playerId ?? "code",
+    // Not on a phone following the group: it keeps no card to send.
+    enabled: !following,
+    drawnFrom: drawnCard,
+    cells: (v) => v,
+    // A tournament that takes whole cards: kept on the phone until the last
+    // hole is in, then sent on its own.
+    holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
+    send: async (value) => {
+      const res = await savePlayCard(value, readOpts());
+      heardKeeper(res);
+      if (!res.ok) throw new Error(res.error ?? "Couldn't save that card.");
+      if (res.card) serverCard.current = fitted(res.card);
+      setSaved(true);
+      // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
+      return { serverHolds: fitted(res.card) };
+    },
+  });
+  /**
+   * HOLES LEFT ON THE PHONE LAST TIME ARE TAKEN BACK UP AND SENT.
+   *
+   * The device copy only ever holds holes the server had not confirmed — it is
+   * deleted the moment a send lands — so finding one means this phone has work
+   * nobody else has seen: the signal died, or the tab was closed. On this
+   * surface that is the whole point of keeping it, and there is no second
+   * scorer's version to choose between: the Round Code save is the holder's
+   * own card, written whole. So it is simply picked up where it was left.
+   */
+  const { recovered: cardRecovered, clearRecovered: clearCardRecovered, push: pushCard, settle: settleCard } = cardQueue;
+  useEffect(() => {
+    if (!cardRecovered) return;
+    // A phone following the group keeps nothing to send: what it had left was
+    // never saved, and sending it now would write over the scorer's card.
+    if (following) {
+      clearCardRecovered();
+      return;
+    }
+    const back = Array.from({ length: holeCount0 }, (_, i) => cardRecovered[i] ?? null);
+    setCard(back);
+    clearCardRecovered();
+    pushCard(back);
+  }, [cardRecovered, clearCardRecovered, pushCard, holeCount0, following]);
+
+  /**
+   * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten —
+   * its own card's queue and each partner's — because they can never be sent
+   * now, and a copy left behind would go out the day this phone took the card
+   * back, over everything entered since. Said in words on the line above the
+   * card (`refusedSentence`).
+   */
+  useEffect(() => {
+    if (refusedBy === null) return;
+    settleCard(drawnCard);
+    forgetUnsent(props.stageId ?? "play", [
+      props.playerId ?? "code",
+      ...(props.partners ?? []).map((p) => p.id),
+    ]);
+    // Once, when the refusal arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refusedBy]);
+
+  /**
+   * A MEDAL, ON THE SURFACE THAT ONLY KNEW ABOUT MATCHES.
+   *
+   * Same grid the console's own entry screen uses — `HoleByHoleCard` is
+   * presentational and calls back, so this owns the strokes and the save and
+   * the two screens cannot come to draw a card differently.
+   *
+   * The save goes through `savePlayCard`, which writes through the same
+   * `writeScorecard` the console does: one set of rules about validation,
+   * partial cards, conflicts, certification and freezing a round's
+   * handicaps, rather than a second copy on this side.
+   */
+  const holeCount = props.holes || props.pars?.length || 18;
+  const filledHoles = card.filter((h) => typeof h === "number" && h > 0).length;
+  const cardComplete = filledHoles === holeCount;
+  const pars = props.pars ?? [];
+  /**
+   * The figures THIS ROUND is won on, computed the way the console does.
+   *
+   * `computeStrokeCard` with the server-resolved shots, and `cardTotals` to
+   * decide which of its numbers to print — one reader for both, so the card
+   * on the phone and the card on the desk cannot disagree about the same
+   * round. Modified Stableford is scored on the Modified table, which is why
+   * the format is passed rather than inferred.
+   */
+  // The handicap here is 0 and the strokes are the server's `shots`; a card
+  // without a stroke index gives none rather than a fraction of one a hole.
+  const totals = computeStrokeCard(card, pars, 0, props.strokeIndex ?? [], {
+    shotsPerHole: props.shots,
+    pointsForHole:
+      boardKind(props.roundFormat ?? "") === "modified-stableford"
+        ? modifiedStablefordForHole
+        : stablefordPointsForHole,
+  });
+  const shown = cardTotals(props.scoringBasis ?? "gross", props.roundFormat);
+  const figure = (t: (typeof shown)[number]): string | number =>
+    t === "gross"
+      ? totals.gross || "—"
+      : t === "net"
+        ? totals.net || "—"
+        : t === "points"
+          ? totals.points
+          : toParText(totals.toPar);
+
+  const certifyCard = () => {
+    setError("");
+    startTransition(async () => {
+      // A hole still on its way goes first, as on the signed-in card: the
+      // last hole is tapped and the card signed in one breath.
+      await cardQueue.landed();
+      // Save first: signing a card the server has not seen would certify
+      // numbers nobody stored. Same order as the console's own card.
+      const sent = card;
+      const wrote = await savePlayCard(sent, readOpts());
+      heardKeeper(wrote);
+      if (!wrote.ok) {
+        setError(wrote.error ?? "Couldn't save that card.");
+        return;
+      }
+      if (wrote.card) serverCard.current = fitted(wrote.card);
+      setSaved(true);
+      // Saved beside the queue: tell it what the row now holds, so the marks stay true.
+      cardQueue.heard(fitted(wrote.card));
+      const res = await certifyPlayCard();
+      if (!res.ok) {
+        setError(res.error ?? "Couldn't certify that card.");
+        return;
+      }
+      setCertified(true);
+    });
+  };
+
+  /**
+   * TRY AGAIN THROUGH THE QUEUE, not beside it (2026-10-25). It saved by hand
+   * and left the queue holding the refusal, so the marks and the card line
+   * could disagree with the save that had just worked. Back into the queue,
+   * the card is kept on the phone, sent, read back and marked like any tap.
+   */
+  const saveCard = () => {
+    setError("");
+    cardQueue.push(card);
+  };
+
+  /** One hole of this phone's own card, onto the phone now and to the server a moment later. */
+  const setMine = (hole: number, value: number | null) => {
+    const next = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
+    next[hole] = value;
+    setCard(next);
+    setSaved(false);
+    cardQueue.push(next);
+  };
+
+  /**
+   * A GROUPMATE'S CARD, kept by this phone as the group's scorer
+   * (2026-11-05): through the round code's own save, carrying the epoch and
+   * whose card it is (`savePlayCard`'s `playerId`). Refused in words when
+   * the card has moved to another phone, like the scorer's own.
+   */
+  const savePartnerByCode: PartnerSave = async (_stage, partnerId, strokes) => {
+    const res = await savePlayCard(strokes, { ...keeperOpts(), playerId: partnerId });
+    heardKeeper(res);
+    if (!res.ok) throw new Error(res.error ?? "Couldn't save that card.");
+    return { ok: true, revision: "", stored: res.card ?? strokes };
+  };
+  const keepsTheGroup = role === "keeper" && (props.partners?.length ?? 0) > 0;
+  const bar =
+    props.group && role ? (
+      <GroupPart part="bar" view={props.group} role={role} refusedBy={refusedBy} boardHref={props.boardHref} onKept={onKept} />
+    ) : null;
+  const header = (
+    <div style={{ marginBottom: 14 }}>
+      <div className="page-kicker">{props.roundLabel} · {props.eventName}</div>
+      <h1 style={{ fontSize: 22, margin: "5px 0 0", fontFamily: "var(--font-heading)" }}>
+        {props.playerName}
+      </h1>
+      <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 14 }}>
+        {/* Says which kind of round this is, because the surface used to
+            claim every round was a match. */}
+        {following ? "Your group's card, as it is kept." : keepsTheGroup ? "Your group's cards, hole by hole." : "Your own card, hole by hole."}{" "}
+        {following
+          ? ""
+          : props.submitWhole
+            ? "Your organizer wants the full round submitted at the end."
+            : "Saves as you go."}
+      </p>
+    </div>
+  );
+  const signOut = (
+    <button
+      type="button"
+      className="btn btn-ghost"
+      style={{ alignSelf: "flex-start", marginTop: 12 }}
+      onClick={() => startTransition(async () => { await leavePlay(); window.location.reload(); })}
+    >
+      Sign out
+    </button>
+  );
+
+  /* ── Another phone keeps the group's card: follow it, read-only ── */
+  if (following && props.group) {
+    return (
+      <Shell brand={props.brand} notice={props.expiryNotice} short={props.expiryShort} boardHref={props.boardHref}>
+        {header}
+        {bar}
+        <GroupPart part="follow" view={props.group} holes={holeCount} firstHole={props.firstHole ?? 1} pars={pars} check={props.endCheck} />
+        {signOut}
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell brand={props.brand} notice={props.expiryNotice} short={props.expiryShort} boardHref={props.boardHref}>
+      {header}
+      {bar}
+
+      <div className="card elev-sm" style={{ gap: 10 }}>
+        <div style={{ display: "flex", gap: 14, fontSize: 15, flexWrap: "wrap" }}>
+          {/* The figure the round is decided on leads, because that is the
+              one being read. `cardTotals` puts points first on a Stableford
+              for exactly that reason. */}
+          {shown.map((t, i) => (
+            <span key={t} className={i === 0 ? undefined : "text-muted"}>
+              <b>{figure(t)}</b> {TOTAL_LABEL[t].toLowerCase()}
+            </span>
+          ))}
+          {/* Never progress the server refused: under a refusal the holes are on this phone only. */}
+          <span className="text-muted" style={{ marginLeft: "auto" }}>
+            {filledHoles}/{holeCount} holes{cardQueue.status.tone === "warn" ? " · not saved" : ""}
+          </span>
+        </div>
+
+        {keepsTheGroup ? (
+          <GroupPart
+            part="keep"
+            stageId={props.stageId ?? "play"}
+            holes={holeCount}
+            pars={pars}
+            yards={props.yards ?? []}
+            strokeIndex={props.strokeIndex ?? []}
+            me={{ id: props.playerId ?? "me", name: props.playerName ?? "You", shotsOn: (h: number) => props.shots?.[h] ?? 0 }}
+            myStrokes={card}
+            onSetMine={setMine}
+            mySync={cardQueue.holes}
+            myRefusal={cardQueue.refusal}
+            partners={props.partners ?? []}
+            holding={(s) => !!props.submitWhole && s.filter((v) => typeof v === "number" && v > 0).length < holeCount}
+            firstHole={props.firstHole ?? 1}
+            showVoice={props.voiceEntry ?? true}
+            dense
+            offerPickUp={isStablefordRound(props.scoringBasis, props.roundFormat) && boardKind(props.roundFormat ?? "") !== "modified-stableford"}
+            savePartner={savePartnerByCode}
+          />
+        ) : (
+        <HoleByHoleCard
+          /* WITH THE SHOTS (2026-10-04). The totals above came off
+             `props.shots` and the hole never showed them, so a partner
+             scoring their own net round by its code could not see where
+             their strokes fell — two on the 1st, on the host's card, and
+             nothing on their own. The same numbers, on the hole. */
+          players={[{ id: "me", name: props.playerName ?? "You", shotsOn: (h: number) => props.shots?.[h] ?? 0 }]}
+          cards={{ me: card }}
+          pars={pars}
+          yards={props.yards ?? []}
+          strokeIndex={props.strokeIndex ?? []}
+          holes={holeCount}
+          firstHole={props.firstHole ?? 1}
+          // The pad's second row — bogey, the commonest score in the
+          // amateur game — on the first screen: mic beside the hole, its
+          // notes under the pad (2026-10-07). See `HoleByHoleCard`'s `dense`.
+          dense
+          onSet={(_id, hole, value) => {
+            const next = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
+            next[hole] = value;
+            setCard(next);
+            setSaved(false);
+            // Onto the phone now, to the server a moment later.
+            cardQueue.push(next);
+          }}
+          meId="me"
+          showVoice={props.voiceEntry ?? true}
+          // Where each hole is — on this phone, sent, or not sent — from the queue itself.
+          sync={cardQueue.holes}
+          refusal={cardQueue.refusal}
+          // STABLEFORD PICK-UP (Rule 21.1b, 2026-10-08) — the round code is
+          // how the charity day's Stableford is scored, so a player here may
+          // pick up exactly as on their own card: net double bogey, zero
+          // points, the card finished. Standard Stableford only.
+          {...(isStablefordRound(props.scoringBasis, props.roundFormat) &&
+          boardKind(props.roundFormat ?? "") !== "modified-stableford"
+            ? {
+                pickedUp: {
+                  me: card.map((v, i) => v != null && v === stablefordPickUp(pars[i] ?? 4, props.shots?.[i] ?? 0)),
+                },
+                onPickUp: (_id: string, hole: number, on: boolean) => {
+                  const next = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
+                  next[hole] = on ? stablefordPickUp(pars[hole] ?? 4, props.shots?.[hole] ?? 0) : null;
+                  setCard(next);
+                  setSaved(false);
+                  cardQueue.push(next);
+                },
+              }
+            : {})}
+        />
+        )}
+
+        {/* Where the card is — the same words the signed-in card uses, and the
+            same words as the marks on each hole above. */}
+        <p role="status" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
+          {cardQueue.status.tone === "idle"
+            ? filledHoles > 0
+              ? `${cardQueue.status.label} — ${filledHoles} of ${holeCount} holes in`
+              : ""
+            : cardQueue.status.label}
+        </p>
+        {/* Only when the server said no: a way to try again by hand. */}
+        {cardQueue.status.tone === "warn" && (
+          <button type="button" className="btn btn-secondary" disabled={pending} onClick={saveCard}>
+            Try saving again
+          </button>
+        )}
+
+        {/* SIGNING IT — Rule 3.3b, and the half this surface did not have.
+            Without it every card a field submitted with a Round Code
+            arrived at the committee reading "Not certified yet" and landed
+            in "needs attention", where the only control is "Approve
+            anyway": the same screen citing the rule above the button that
+            overrides it. Measured on 2026-09-10.
+
+            A separate, deliberate act, exactly as it is on the signed-in
+            card. Saving is bookkeeping; certifying is a statement that
+            these hole scores are right.
+
+            It APPEARS with the last hole, as on `/me/card` (2026-10-05): the
+            "n/18 holes" figure above says how far there is to go, and a
+            greyed button under the pad for the whole round said nothing it
+            did not. Never on an unfinished card — certifying one would claim
+            holes nobody played were right. */}
+        {/* A casual card is done when its holes are — no signature. */}
+        {props.signs === false && cardComplete && (
+          <p style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
+            <Icon name="check" /> Every hole in — that&rsquo;s your card. Change a score any time if
+            it&rsquo;s wrong.
+          </p>
+        )}
+        {props.signs !== false && (cardComplete || certified) && (
+        <>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={pending || !cardComplete || certified}
+          onClick={certifyCard}
+          style={{ minHeight: 52 }}
+        >
+          <Icon name="check" /> {certified ? "Certified" : "Certify my card"}
+        </button>
+        {/* WHAT HAPPENS NEXT, and it is not the same in the two kinds of
+            round. "The committee accepts it after that" is true under staff
+            approval and false under player confirmation — where the card is
+            final the moment it is signed and nobody is going to look at it.
+
+            `createMatch` sets a casual round to player confirmation and says
+            why in its own words: "there is no committee to approve a card
+            that both players just agreed on standing on the 18th green".
+            The screen was telling those two the opposite, and it started
+            being read by them the moment a quick round began issuing Round
+            Codes. */}
+        <p className="text-muted" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
+          {certifyPrompt(cardComplete, holeCount, !!props.staffApproves)}
+        </p>
+        </>
+        )}
+        {/* Brought into view: Certify is the last thing on the card, often at the very foot of a
+            phone's screen, and a refusal drawn under it was below the fold (Firefox, 2026-10-21). */}
+        {error && (
+          <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
+            <Icon name="warning-circle" /> {error}
+          </p>
+        )}
+      </div>
+
+      {signOut}
+    </Shell>
+  );
+}

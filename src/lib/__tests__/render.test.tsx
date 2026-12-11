@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TeamEntryMode } from "@/lib/domain/team-entry";
 import { PRE_LAUNCH_STATUSES } from "@/lib/domain/lifecycle-state";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { LoginPanel } from "@/components/LoginPanel";
 import { PlayClient } from "@/components/PlayClient";
+import { drawn } from "./drawn";
 import { PLANS } from "@/lib/plans";
 import { MIN_PASSWORD_LENGTH } from "@/lib/domain/password";
 import { SetupFlowFooter } from "@/components/SetupFlowRail";
@@ -151,6 +152,13 @@ afterEach(() => {
 });
 
 const render = (el: React.ReactElement) => renderToStaticMarkup(el);
+
+// /play's card and match are files of their own (S5, 11 Dec 2026): drawn once here, so every /play test below draws them plainly.
+beforeAll(async () => {
+  expect(await drawn(<PlayClient stage="card" playerName="Zz Warm" />)).toContain("Zz Warm");
+  const match = { id: "m", aId: "a", bId: "b", aName: "Zz A", bName: "Zz B", aHandicap: 0, bHandicap: 0, holes: [], aPlayers: [], bPlayers: [], aTeam: "", bTeam: "" };
+  expect(await drawn(<PlayClient stage="score" holes={18} match={match} />)).toContain("Zz A");
+});
 
 describe("season standings", () => {
   const season = {

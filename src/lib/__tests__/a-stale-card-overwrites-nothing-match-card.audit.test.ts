@@ -206,8 +206,8 @@ describe("a four-ball's own ball (the team-side branch)", () => {
 });
 
 describe("the phone sends what it read (wiring)", () => {
-  it("both match-card saves in PlayClient name `read`", () => {
-    const src = readSource("src/components/PlayClient.tsx");
+  it("both match-card saves in PlayMatchStep name `read`", () => {
+    const src = readSource("src/components/PlayMatchStep.tsx");
     const calls = src.match(/savePlayMatchCard\([^;]*\);/g) ?? [];
     expect(calls.length, "the one place that calls it").toBe(1);
     expect(calls[0]).toMatch(/\bread\b/);
