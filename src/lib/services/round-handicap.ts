@@ -748,9 +748,10 @@ export async function eventRoundHandicapRows(
   eventId: string,
   stages: ReadonlyArray<{ id: string } & MarkedRound>,
   rows: readonly (StoredRow & { stageId: string })[],
+  db: Prisma.TransactionClient = prisma,
 ): Promise<Map<string, RoundHandicapRow>> {
   const bestBall = stages.filter((s) => findFormat(s.format).name === "Best Ball");
-  const teams = bestBall.length > 0 ? await prisma.team.findMany({ where: { eventId }, select: DRAWN_SIDE }) : [];
+  const teams = bestBall.length > 0 ? await db.team.findMany({ where: { eventId }, select: DRAWN_SIDE }) : [];
   const out = new Map<string, RoundHandicapRow>();
   const stageIds = new Set([...rows.map((r) => r.stageId), ...bestBall.map((s) => s.id)]);
   for (const stageId of stageIds) {

@@ -629,6 +629,7 @@ export async function generateCutRound(
   if (!generatesPairings(stage.type)) {
     const emptyStrokes = JSON.stringify(new Array(holeCount).fill(null));
     await prisma.$transaction(async (tx) => {
+      await lockEventFirst(tx, eventId); // LOCK ORDER (B140): the cut into a medal waits its turn too, as a clear and a close do.
       await tx.scorecard.deleteMany({ where: { eventId, stageId: stage.id } });
       for (const p of survivorPlayers) {
         await tx.scorecard.create({

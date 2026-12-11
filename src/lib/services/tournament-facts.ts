@@ -524,27 +524,29 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
  * withdrawn player's card stays on the record and is nobody's result. Which
  * cards are final is `cardsNotFinal`, the cut's own split, under the club's
  * own answer to "does the committee accept cards" (`allowsAutoConfirm`).
+ *
+ * `db`: the transaction the round is closed in, under the event's lock (`setRoundClosed`).
  */
-export async function roundCloseFactsFor(eventId: string, stageId: string): Promise<RoundCloseFacts | null> {
+export async function roundCloseFactsFor(eventId: string, stageId: string, db: LockDb = prisma): Promise<RoundCloseFacts | null> {
   const [event, stages] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId } }),
-    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true } }),
+    db.event.findUnique({ where: { id: eventId } }),
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true } }),
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
   const [field, cards, disputedMatches, teamCards, matches, bracketWinners] = await Promise.all([
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
-    prisma.scorecard.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { playerId: true, status: true, strokes: true } }),
-    prisma.match.count({ where: { eventId, stageId, scoreStatus: "disputed" } }),
+    db.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
+    db.scorecard.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { playerId: true, status: true, strokes: true } }),
+    db.match.count({ where: { eventId, stageId, scoreStatus: "disputed" } }),
     // The rest is what `roundsWithResultsFrom` reads for this ONE round: a side's card, the matches, and any bracket winner.
-    prisma.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
-    prisma.match.findMany({
+    db.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
+    db.match.findMany({
       where: { eventId, stageId },
       select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
     }),
-    prisma.bracketWinner.count({ where: { eventId } }),
+    db.bracketWinner.count({ where: { eventId } }),
   ]);
-  const matchCards = await prisma.matchScorecard.findMany({
+  const matchCards = await db.matchScorecard.findMany({
     where: { matchId: { in: matches.map((m) => m.id) } },
     select: { eventId: true, matchId: true, slot: true, strokes: true },
   });

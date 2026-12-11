@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
   attestRequirement,
@@ -74,9 +75,9 @@ interface MatchRow {
  * is the same shape as the bug the comment in `confirmMatch` already records
  * about reading only the player columns.
  */
-export async function matchSidesOf(match: MatchRow): Promise<MatchSides> {
+export async function matchSidesOf(match: MatchRow, db: Prisma.TransactionClient = prisma): Promise<MatchSides> {
   if (match.teamAId || match.teamBId) {
-    const members = await prisma.teamMember.findMany({
+    const members = await db.teamMember.findMany({
       where: { teamId: { in: [match.teamAId, match.teamBId].filter(Boolean) } },
       select: { teamId: true, playerId: true },
     });
