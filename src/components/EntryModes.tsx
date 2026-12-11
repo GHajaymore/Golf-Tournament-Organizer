@@ -98,6 +98,8 @@ export interface EntryRound {
    * same rule, and the two would disagree the first time the chain changed.
    */
   venue: { name: string; courseId: string; hasCard: boolean } | null;
+  /** The course, its card and its tees are all decided, so the block may sit under the card on a phone. Absent is no. */
+  venueSettled?: boolean;
   /**
    * The card THIS round is scored against, already narrowed to its holes.
    *
@@ -454,9 +456,9 @@ export function EntryModes({
 
      Goes away again the moment a venue resolves, so the "two pickers for
      one answer is worse than none" rule holds wherever it was true. */
-  // Below the card on a phone only with a course WITH its card AND tees resolved (the organizer decides tees,
-  // not the scorer). With no course, no par/stroke index or no tees it warns about scoring: stays above.
-  const venueAfterCard = !!round.venue?.hasCard && !!(round.teeId || round.inheritedTeeName);
+  // Below the card on a phone only when the page says course, card and tees are all decided (`venueSettled`);
+  // otherwise it warns about scoring and stays above.
+  const venueAfterCard = !!round.venueSettled;
   const venueBlock = (mode === "stroke" || !round.venue) && !bracket && (
         <div className={venueAfterCard ? "entry-after-card" : undefined} style={{ minWidth: 0 }}>
         <RoundVenue

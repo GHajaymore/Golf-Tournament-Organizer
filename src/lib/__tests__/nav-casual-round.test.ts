@@ -375,7 +375,13 @@ describe("the card screen on a casual round", () => {
   it("S5b: the venue block drops under the card only with a card AND tees resolved, and the DOM order is chosen once", () => {
     const src = entry();
     // No course, no par/stroke index, or no tees: the warning stays above the card, as today.
-    expect(src).toContain("const venueAfterCard = !!round.venue?.hasCard && !!(round.teeId || round.inheritedTeeName);");
+    expect(src).toContain("const venueAfterCard = !!round.venueSettled;");
+    // The page decides it: a usable stroke index (not all zeros) and tees CHOSEN (an inherited name is not a choice).
+    const page = readSource("src/app/(app)/entry/page.tsx");
+    const settled = page.slice(page.indexOf("venueSettled: (() =>"), page.indexOf("// The card this round is scored against"));
+    expect(settled).toContain("!hasUsableIndex(v.strokeIndex)");
+    expect(settled).toContain("sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === state.event.defaultTeeId)");
+    expect(settled, "an inherited tee name is not a choice").not.toContain("inheritedTeeName");
     // Chosen ONCE: a listener that followed every rotation would remount the tools and lose a pasted import.
     expect(src).not.toMatch(/addEventListener\(\s*"change"/);
     expect(src).toMatch(/if \(window\.matchMedia\?\.\(CARD_FIRST\)\.matches\) setCardFirst\(true\);/);
