@@ -598,9 +598,9 @@ export async function autoDrawTeams(
    * say why, and drawing Round 2's sides meant unlocking setup mid-event.
    *
    * Only rounds with NO sides yet are filled, so a club that pairs differently
-   * each round keeps what it built; and never a FINISHED one. Sides drawn into a
-   * round already frozen are given their own figure (below), and a finished
-   * round's strokes are its result: untick it and draw it by name.
+   * each round keeps what it built; and never a FINISHED one nobody named: its strokes
+   * are its result. The round drawn by name is filled, finished or not. Sides
+   * drawn into a round already frozen are given their own figure (below).
    */
   let empty: string[] = [];
   /**

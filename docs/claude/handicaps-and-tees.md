@@ -120,7 +120,7 @@ take the transaction that changed the side as their first argument and read and 
 yet frozen included (`freezeRoundHandicaps(eventId, stageId, db)`), with the Event locked first (`lockEventFirst`) so two
 joins at once each see the other, and completion asked again under that lock (`refuseIfCompleted`, given `tx`). Asked after the commit, as it was, a failure in between left a substitute at 85 for 75,
 a pair that could not be put up again, or two cup sides with no match. The automatic draw asks for every side of every
-round it fills that is already frozen (a first card from a player on no side; never a finished round, which it leaves without sides): the sides are made in that press, so they
+round it fills that is already frozen (a first card from a player on no side; never a finished round nobody named, which it leaves without sides; the round drawn by name is filled and priced, finished or not): the sides are made in that press, so they
 have not begun and take their shape's figure on every member, a card a member entered before the draw included (GPL
 ruling, G2); until then it never asked, and a pair counting both kept 85 for 100. `a-join-and-its-figure-are-one-write.audit.test.ts`
 fails the figure's write at each door. Not closed: a round's FIRST card landing while a join is being written can freeze
