@@ -6,7 +6,7 @@ import { consoleOffersPlayStop } from "../domain/play-status";
 import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
 import { launchDialogOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
-import { ALL_CELLS, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
 
 /**
@@ -54,7 +54,7 @@ const GROUP_WORDS_OF = GROUP_WORDS;
 /* ------------------------------------------------------------- (a) eventNext */
 
 describe("(a) eventNext satisfies every invariant, in every cell", () => {
-  for (const c of ALL_CELLS) {
+  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED]) {
     it(`${c.family} · ${c.phase}`, () => {
       const n = nextOf(c);
       const drawn = n.stops.filter((s) => s.group === n.count.group);
@@ -85,11 +85,12 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
         expect(n.now, "A5").toBeNull();
         expect(n.stops.every((s) => s.state === "done" || s.state === "not-used"), "A5").toBe(true);
       }
-      // A6 upcoming: no Suspend play, never "Live", a quiet wait or the sheet.
+      // A6 upcoming: no Suspend play, never "Live", a quiet wait, the sheet, or the day a later round still owes (a link, never a press
+      // of the event: setting a day moves nothing live).
       if (c.phase === "upcoming") {
         expect(n.playStopOffered, "A6").toBe(false);
         expect(n.phaseWord, "A6").not.toMatch(/live/i);
-        expect(n.job.quiet || n.job.key === "tee-sheet", "A6").toBe(true);
+        expect(n.job.quiet || n.job.key === "tee-sheet" || n.job.key === "schedule", "A6").toBe(true);
       }
       // A7 exactly one Now (none at the end); no done stop after it in its own group (an interrupt is out of order by design).
       const nows = n.stops.filter((s) => s.state === "now");
@@ -117,7 +118,7 @@ function cell(name: string, body: () => void) {
 }
 
 describe("(b) every surface, as drawn today, names the same answer", () => {
-  for (const c of ALL_CELLS) {
+  for (const c of [...ALL_CELLS, ...LAUNCHED_LATER_ROUND_UNDATED]) {
     const n = () => nextOf(c);
     const ph: Phase = c.phase;
 

@@ -128,6 +128,25 @@ export function cellOf(family: CellFamily, phase: EventPhase, shape: (f: Tournam
 export const ALL_CELLS: Cell[] = CELL_FAMILIES.flatMap((fam) => CELL_PHASES.map((ph) => cellOf(fam, ph)).filter((c): c is Cell => c !== null));
 
 /**
+ * LAUNCHED, A LATER ROUND UNDATED (the A4 follow-up, 10 Dec 2026; the PE's review of #1732): a stroke medal, a knockout and a team cup
+ * in the phases before play (and between rounds, where the fixture has two), whose LAST round has no day. The machine says it owes its
+ * date and that this holds nothing; the job is "Set Round N’s day". Built from the phase's own cell, so every other fact is that cell's.
+ */
+export function launchedLaterRoundUndated(family: "stroke" | "knockout" | "teamCup", phase: "upcoming" | "between-rounds"): Cell | null {
+  const cell = cellOf(family, phase, (f) => {
+    const rounds = f.rounds.length > 1 ? f.rounds : [...f.rounds, { ...f.rounds[0], id: "r2", position: 1, label: "Round 2" }];
+    return { ...f, rounds: rounds.map((r, i) => (i === rounds.length - 1 ? { ...r, scheduled: false } : r)) };
+  });
+  if (!cell) return null;
+  const last = cell.tf.rounds[cell.tf.rounds.length - 1].id;
+  return { ...cell, next: { ...cell.next, rounds: cell.next.rounds.map((r) => (r.id === last ? { ...r, day: "" } : r)) } };
+}
+
+export const LAUNCHED_LATER_ROUND_UNDATED: Cell[] = (["stroke", "knockout", "teamCup"] as const)
+  .flatMap((fam) => (["upcoming", "between-rounds"] as const).map((ph) => launchedLaterRoundUndated(fam, ph)))
+  .filter((c): c is Cell => c !== null);
+
+/**
  * READY, A LATER ROUND UNDATED (the Golf Product Lead, 10 Dec 2026, on A4): a stroke medal or a knockout with nothing holding launch
  * and a second round with no date. The machine says Round 2 owes its date and that this holds nothing (`roundNeedsOf`): Launch is the
  * job, the dialog warns, and Round 2's Play stop says the need. Built from the ready cell, so every other fact is that cell's.
