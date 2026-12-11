@@ -16,7 +16,7 @@ import { PrismaClient } from "@prisma/client";
  *   - a retry is never matched on the NAME alone: two guests with one name are two entries
  *   - a nonce that is too short is refused (a 128-bit minimum)
  *
- * Break-it (seen red): match a retry on the name.
+ * Break-it (seen red): match a retry on the name; leave the device, or the name, out of the hash.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-retry-returns-the-same-entry.audit.test.ts
  */
@@ -126,7 +126,7 @@ describe("a retry returns the same entry", () => {
     expect(first.ok).toBe(true);
     const before = await rows();
     arrive(jar, head, { address: randomAddress(), device: deviceValue() });
-    const other = await registerAsGuest(club.token, form("Idris Penmarch"), nonce);
+    const other = await registerAsGuest(club.token, form("Tamsin Holloway"), nonce);
     expect(other.ok).toBe(true);
     // A new entry of its own, with its own code: nothing of the first was returned.
     expect(other.ok && first.ok && other.code).not.toBe(first.ok ? first.code : "");
