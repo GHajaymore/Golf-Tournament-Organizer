@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { SCOPE_WORDS, wayOutIsOrganizers, type CorrectionFacts, type LockScope, type ScopeLock } from "@/lib/domain/tournament-status";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { Icon } from "./Icon";
