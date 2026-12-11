@@ -52,7 +52,7 @@ import { indexFigure, NO_INDEX, readHandicapIndex } from "@/lib/domain/handicap-
 import { GUEST } from "@/lib/domain/entry-standing";
 import { upsertMember, memberGender } from "@/lib/services/roster";
 import { TEAM_SESSION } from "@/lib/services/cup";
-import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
+import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
 
 /**
  * Everything on this screen changed — and so did the public board.
@@ -744,8 +744,15 @@ export async function replaceInTeeSheet(
           }),
         },
       });
+
+      // A SUBSTITUTE ON A SIDE PLAYS THE SIDE'S FIGURE (golfpro-f1515-1), exactly as a player added through
+      // `addTeamMember` does: in a Best Ball round already frozen he is written the RECEIVING side's figure, never
+      // the format's own he froze at while on no side. Last, so that a guest made above is frozen in the field as it
+      // stands after the swap; and IN this transaction, because a failure after it left the substitute on the side at
+      // the wrong allowance, untold, with no press that would put it right.
+      if (pair) await joinerTakesSideFigure(tx, session.eventId, pair.id, subId);
       return { next, groupName: final.groupName, time: sheet.groups[final.group].time, subId };
-    })
+    }, SIDE_WRITE_TRANSACTION)
     .catch((e: unknown) => {
       if (e instanceof ReplaceRefused) return e;
       if (redrawBusy(e)) {
@@ -756,12 +763,6 @@ export async function replaceInTeeSheet(
     });
   if (result instanceof ReplaceRefused) return { ok: false, error: result.says };
   if ("busy" in result) return { ok: false, error: REDRAW_BUSY_REFUSAL };
-
-  // A SUBSTITUTE ON A SIDE PLAYS THE SIDE'S FIGURE (golfpro-f1515-1), exactly as a player added through
-  // `addTeamMember` does: in a Best Ball round already frozen he is written the RECEIVING side's figure, never
-  // the format's own he froze at while on no side. The one rule is `joinerTakesSideFigure`; it reads the swap
-  // above, so it runs once that transaction has committed.
-  if (pair) await joinerTakesSideFigure(session.eventId, pair.id, result.subId);
 
   // A published sheet tells the one who stepped in their time, and nobody else: the notice is the diff.
   if (stage.teeSheetPublished) {

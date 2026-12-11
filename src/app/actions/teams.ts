@@ -8,7 +8,17 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
 import { FOUR_BALL_MATCH_PLAY, FOUR_BALL_STROKE_PLAY, roundTakesAllowance } from "@/lib/round-allowance";
-import { bestBallCountChange, joinerTakesSideFigure, reworkSide, setBestBallCount, sideCardCount, sideLostAMember, sideReworksOn } from "@/lib/services/round-handicap";
+import {
+  bestBallCountChange,
+  drawnSidesTakeTheirFigure,
+  joinerTakesSideFigure,
+  reworkSide,
+  setBestBallCount,
+  SIDE_WRITE_TRANSACTION,
+  sideCardCount,
+  sideLostAMember,
+  sideReworksOn,
+} from "@/lib/services/round-handicap";
 import {
   REWORK_NOT_A_SIDE,
   REWORK_NOT_BEST_BALL,
@@ -28,7 +38,7 @@ import { refuseIfCompleted, refuseIfLocked } from "@/lib/services/tournament-sta
 import { afterTermChange, beforeTermChange } from "@/lib/services/round-change";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { enteredCardCount, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
+import { enteredCardCount, lockEventFirst, REDRAW_BUSY_REFUSAL, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { isLeaguePointsSystem, LEAGUE_SIDES_REFUSAL } from "@/lib/domain/league-meeting";
 import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
 import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
@@ -276,14 +286,22 @@ export async function addTeamMember(teamId: string, playerId: string): Promise<T
     return { ok: false, error: `Already playing for ${clash.team.name}.` };
   }
 
-  const maxPos = await prisma.teamMember.aggregate({ where: { teamId }, _max: { position: true } });
-  await prisma.teamMember.create({
-    data: { teamId, playerId, position: (maxPos._max.position ?? -1) + 1 },
-  });
-  // In a Best Ball round already under way the joiner — moved, substituted or added late — plays at
-  // THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling golfpro-f1515-1); a side made up
-  // after the round froze, and not yet played, is priced at its shape, every member at once.
-  await joinerTakesSideFigure(eventId, teamId, playerId);
+  // ON THE SIDE AND AT ITS FIGURE, OR NEITHER. In a Best Ball round already under way the joiner — moved, substituted
+  // or added late — plays at THIS side's frozen allowance, and nobody on it is re-priced (Golf Pro ruling
+  // golfpro-f1515-1); a side made up after the round froze, and not yet played, is priced at its shape, every member at
+  // once. One transaction under the event's lock: a failure leaves him off the side, and the press can be made again.
+  const busy = await refusedIfBusy(() =>
+    prisma.$transaction(async (tx) => {
+      await lockEventFirst(tx, eventId);
+      const maxPos = await tx.teamMember.aggregate({ where: { teamId }, _max: { position: true } });
+      await tx.teamMember.create({
+        data: { teamId, playerId, position: (maxPos._max.position ?? -1) + 1 },
+      });
+      await joinerTakesSideFigure(tx, eventId, teamId, playerId);
+      return null;
+    }, SIDE_WRITE_TRANSACTION),
+  );
+  if (busy) return busy;
   // A side that has begun keeps its figure; where that is not its shape's, the committee is told in one line.
   const keptFigure = await keptFigureNotice(eventId, teamId, playerId);
   await refresh();
@@ -330,10 +348,18 @@ export async function removeTeamMember(
     if (cards > 0) return { ok: false, needsConfirm: true, cards };
   }
 
-  await prisma.teamMember.deleteMany({ where: { teamId, playerId } });
   // A side that has begun keeps its frozen figure (golfpro-f1515-1); one made up after the round froze, and not
-  // yet played, is priced at the shape it is now (`figureAfterSideChange`).
-  await sideLostAMember(eventId, teamId);
+  // yet played, is priced at the shape it is now (`figureAfterSideChange`). In one transaction, as the join is: he
+  // is off and those left are at their figure, or he is still on.
+  const busy = await refusedIfBusy(() =>
+    prisma.$transaction(async (tx) => {
+      await lockEventFirst(tx, eventId);
+      await tx.teamMember.deleteMany({ where: { teamId, playerId } });
+      await sideLostAMember(tx, eventId, teamId);
+      return null;
+    }, SIDE_WRITE_TRANSACTION),
+  );
+  if (busy) return busy;
   await refresh();
   return { ok: true };
 }
@@ -600,9 +626,13 @@ export async function autoDrawTeams(
             ),
           });
         }
+        // A BEST BALL ROUND ALREADY FROZEN (a card in from a player on no side) is drawn into at the sides' own figure,
+        // here with the sides: until 11 Dec 2026 the draw never asked, so a new pair counting both balls kept the 85%
+        // its players froze at on no side.
+        await drawnSidesTakeTheirFigure(tx, eventId, [stageId, ...empty]);
         return null;
       },
-      { timeout: 10_000 },
+      SIDE_WRITE_TRANSACTION,
     );
   } catch (e) {
     if (redrawBusy(e)) return { ok: false, error: REDRAW_BUSY_REFUSAL };

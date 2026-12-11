@@ -11,7 +11,8 @@ import { lookupFormat } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { TEAM_SESSION, cupBoard, sessionKind } from "@/lib/services/cup";
 import { notifyLineupPublished } from "@/lib/services/cup-notify";
-import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
+import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
+import { lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { isMatch } from "@/lib/tournament-shape";
 import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
 
@@ -311,26 +312,34 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
     });
   } else {
     // A pair is a side for this session only, belonging to its team's flight —
-    // the same shape the league gives a nominated pair.
-    const pair = async (ids: string[], flight: string) =>
-      prisma.team.create({
-        data: {
-          eventId,
-          stageId: stage.id,
-          name: nameOf(ids),
-          clubGroupId: flight,
-          members: { create: ids.map((playerId, position) => ({ playerId, position })) },
-        },
-        select: { id: true },
-      });
-    const [sa, sb] = [await pair(a, teams[0].id), await pair(b, teams[1].id)];
-    // A pair put up in a Best Ball session already under way plays the figure for its own shape, never the format's
-    // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
-    for (const playerId of a) await joinerTakesSideFigure(eventId, sa.id, playerId);
-    for (const playerId of b) await joinerTakesSideFigure(eventId, sb.id, playerId);
-    await prisma.match.create({
-      data: { eventId, stageId: stage.id, groupId, round, playerAId: "", playerBId: "", teamAId: sa.id, teamBId: sb.id, holes },
-    });
+    // the same shape the league gives a nominated pair. BOTH PAIRS, THEIR FIGURES AND THE MATCH, OR NONE OF THEM: a
+    // failure part-way used to leave two sides with no match, which no screen lists and nothing takes down.
+    const busy = await refusedIfBusy(() =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, eventId);
+        const pair = async (ids: string[], flight: string) =>
+          tx.team.create({
+            data: {
+              eventId,
+              stageId: stage.id,
+              name: nameOf(ids),
+              clubGroupId: flight,
+              members: { create: ids.map((playerId, position) => ({ playerId, position })) },
+            },
+            select: { id: true },
+          });
+        const [sa, sb] = [await pair(a, teams[0].id), await pair(b, teams[1].id)];
+        await tx.match.create({
+          data: { eventId, stageId: stage.id, groupId, round, playerAId: "", playerBId: "", teamAId: sa.id, teamBId: sb.id, holes },
+        });
+        // A pair put up in a Best Ball session already under way plays the figure for its own shape, never the format's
+        // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
+        for (const playerId of a) await joinerTakesSideFigure(tx, eventId, sa.id, playerId);
+        for (const playerId of b) await joinerTakesSideFigure(tx, eventId, sb.id, playerId);
+        return null;
+      }, SIDE_WRITE_TRANSACTION),
+    );
+    if (busy) return busy;
   }
   await logAudit(eventId, "cup.lineup", `Match added: ${nameOf(a)} v ${nameOf(b)}`);
   // Into a lineup already announced — a substitute, a late pairing — the

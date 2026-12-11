@@ -206,7 +206,7 @@ describe("the sweeps: one writer of when a side began, and every card write goes
       expect(end, `${from} has no end`).toBeGreaterThan(0);
       return rest.slice(0, end);
     };
-    expect(body(rh, "async function sideMembershipChanged("), "an emptied side must start again").toMatch(/sideStartsAgain\(prisma, \{ eventId, teamId \}\)/);
+    expect(body(rh, "async function sideMembershipChanged("), "an emptied side must start again").toMatch(/sideStartsAgain\(db, \{ eventId, teamId \}\)/);
     expect(body(rh, "export async function freezeRoundHandicaps("), "the freeze must record the sides there").toMatch(/sidesThereAtFreeze\(/);
     const t = readSource("src/app/actions/tournament.ts");
     expect(body(t, "export async function clearRoundScores("), "the whole-round clear must clear every side's start").toMatch(/sideStartsAgain\(prisma, \{ eventId, stageId \}\)/);
