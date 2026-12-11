@@ -288,7 +288,10 @@ export async function writeScorecard(input: {
   if (compareAndSwap) return swapCard({ eventId, round, playerId, existing, clean, reset, roundHoles });
 
   const card = clean;
-  const saved = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card }, async (db) => ({
+  // What the row held, as `changed` above was asked of it: a card sent again with the same strokes saves no hole,
+  // so it neither retracts a signature nor starts the player's side (`savesAHole`, A062).
+  const before = async () => storedStrokes;
+  const saved = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card, before }, async (db) => ({
     landed: true,
     result: await db.scorecard.upsert({
       where: { stageId_playerId: { stageId, playerId } },
@@ -338,7 +341,9 @@ async function swapCard(input: {
 }): Promise<SaveCardResult> {
   const { eventId, round, playerId, existing, clean, reset, roundHoles } = input;
   const stageId = round.id;
-  const landed = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card: clean }, async (db) => {
+  // The strokes compared: the swap lands only while the row still holds them, so they are exactly what it replaced.
+  const before = async () => (existing ? storedCard(existing.strokes, roundHoles) : null);
+  const landed = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card: clean, before }, async (db) => {
     if (existing) {
       const won = await db.scorecard.updateMany({
         where: { id: existing.id, strokes: existing.strokes },

@@ -31,7 +31,7 @@
  * perfectly reasonable on its own.
  */
 
-import { isCurrencyCode, money, DEFAULT_CURRENCY } from "./money-format";
+import { isCurrencyCode, latinDigits, money, DEFAULT_CURRENCY } from "./money-format";
 import { dateWordsFor, fieldsAt, fieldsOfDay, writeDate, writeDayRange, type DateShape } from "./date-words";
 
 export { DEFAULT_CURRENCY };
@@ -177,6 +177,26 @@ export function plainSpaces(text: string): string {
 }
 
 /**
+ * WHAT THE PLATFORM IS ALWAYS ASKED FOR: THE GREGORIAN YEAR, IN LATIN DIGITS (2026-12-10).
+ *
+ * Every date here that the table (`date-words.ts`) does not hold is written by
+ * Intl in the club's tag, and some tags carry their own calendar and digits:
+ * `th-TH` counts years in the Buddhist era, so 14 May 2026 came out
+ * "14 พ.ค. 2569", and `ar-SA` writes "١٤ مايو ٢٠٢٦". Neither is offered in the
+ * picker, and either can be stored. A Thai club would then read 2569 on every
+ * screen while every date box beside it (a Gregorian control) offered 2026:
+ * two year systems on one screen is the off-by-543 confusion itself, so the
+ * Buddhist year is deliberately NOT written. The month words stay the
+ * language's own; the year and the digits are the ones the rest of the app
+ * writes. Every `Intl.DateTimeFormat` handed a club's tag takes its options
+ * through this (`the-platform-writes-gregorian-latin.test.ts` sweeps for one
+ * that does not), and money takes the digits half (`latinDigits`).
+ */
+export function platformOptions(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions {
+  return { ...latinDigits(options), calendar: "gregory" };
+}
+
+/**
  * One ordinary space each side of a tilde that marks a range.
  *
  * THE NEXT DIFFERENCE AFTER THE SPACES (2026-10-11). `plainSpaces` makes two
@@ -231,8 +251,13 @@ function evenRangeMark(text: string): string {
  * — `plainSpaces` above exists because they already disagreed once — while
  * `getWeekInfo` is also missing from some browsers. A week that started on
  * Monday in the HTML and Sunday after hydration would redraw every square.
+ *
+ * Thailand joined 2026-12-10: its calendars start on Sunday (CLDR's `firstDay`
+ * for th-TH is 7), and a Thai club was drawn a Monday week. The UAE is NOT
+ * here: it has kept a Saturday-Sunday weekend since 2022, its week starts on
+ * Monday, and CLDR agrees.
  */
-const SUNDAY_FIRST_REGIONS = new Set(["US", "CA", "MX", "BR", "IN", "JP", "KR", "TW", "HK", "PH", "IL", "ZA"]);
+const SUNDAY_FIRST_REGIONS = new Set(["US", "CA", "MX", "BR", "IN", "JP", "KR", "TW", "HK", "PH", "IL", "ZA", "TH"]);
 
 export function firstDayOfWeek(locale: string = DEFAULT_LOCALE): 0 | 1 {
   const region = (locale ?? "").split("-")[1]?.toUpperCase() ?? "";
@@ -256,7 +281,7 @@ export function usesTwentyFourHourClock(locale: string = DEFAULT_LOCALE): boolea
   const words = dateWordsFor(locale);
   if (words) return !words.hour12;
   try {
-    const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
+    const cycle = new Intl.DateTimeFormat(locale, platformOptions({ hour: "numeric" })).resolvedOptions().hourCycle;
     return cycle === "h23" || cycle === "h24";
   } catch {
     return false;
@@ -287,12 +312,12 @@ export function formatDay(iso: string, locale: string = DEFAULT_LOCALE): string 
   if (Number.isNaN(d.getTime())) return value;
   try {
     return plainSpaces(
-      new Intl.DateTimeFormat(locale, {
+      new Intl.DateTimeFormat(locale, platformOptions({
         month: "short",
         day: "numeric",
         year: "numeric",
         timeZone: "UTC",
-      }).format(d),
+      })).format(d),
     );
   } catch {
     return value;
@@ -334,7 +359,7 @@ export function formatClock(at: Date, locale: string | undefined, options: Intl.
   const shape = clockShape(options);
   const fields = words && shape ? fieldsAt(at, options.timeZone) : null;
   if (words && shape && fields) return writeDate(words, shape, fields);
-  const format = new Intl.DateTimeFormat(locale, options);
+  const format = new Intl.DateTimeFormat(locale, platformOptions(options));
   const own = OWN_DAY_PERIODS[format.resolvedOptions().locale.split("-")[0]];
   if (!own) return plainSpaces(format.format(at));
   const parts = format.formatToParts(at);
@@ -370,7 +395,7 @@ export function formatDayAt(at: Date, locale: string = DEFAULT_LOCALE, timeZone?
   const fields = words ? fieldsAt(at, timeZone) : null;
   if (words && fields) return writeDate(words, "day", fields);
   try {
-    return plainSpaces(new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric", ...(timeZone ? { timeZone } : {}) }).format(at));
+    return plainSpaces(new Intl.DateTimeFormat(locale, platformOptions({ month: "short", day: "numeric", year: "numeric", ...(timeZone ? { timeZone } : {}) })).format(at));
   } catch {
     return "";
   }
@@ -382,7 +407,7 @@ export function formatMonthDayAt(at: Date, locale: string = DEFAULT_LOCALE, time
   const fields = words ? fieldsAt(at, timeZone) : null;
   if (words && fields) return writeDate(words, "monthDay", fields);
   try {
-    return plainSpaces(new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", ...(timeZone ? { timeZone } : {}) }).format(at));
+    return plainSpaces(new Intl.DateTimeFormat(locale, platformOptions({ month: "short", day: "numeric", ...(timeZone ? { timeZone } : {}) })).format(at));
   } catch {
     return "";
   }
@@ -418,12 +443,12 @@ export function formatDayRange(
   const end = new Date(`${b}T00:00:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return formatDay(a, locale);
   try {
-    const fmt = new Intl.DateTimeFormat(locale, {
+    const fmt = new Intl.DateTimeFormat(locale, platformOptions({
       month: "short",
       day: "numeric",
       year: "numeric",
       timeZone: "UTC",
-    });
+    }));
     return evenRangeMark(plainSpaces(fmt.formatRange(start, end)));
   } catch {
     return `${formatDay(a, locale)} – ${formatDay(b, locale)}`;
@@ -438,7 +463,7 @@ export function formatMonth(iso: string, locale: string = DEFAULT_LOCALE): strin
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   try {
     return plainSpaces(
-      new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(
+      new Intl.DateTimeFormat(locale, platformOptions({ month: "short", timeZone: "UTC" })).format(
         new Date(`${value}T00:00:00Z`),
       ),
     );

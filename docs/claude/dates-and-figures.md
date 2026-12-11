@@ -55,3 +55,32 @@ time: the rule ranged over two axes and the test walked one.
   through one of the two.
 - `figures-are-read-in-every-language.test.ts` walks every language and currency a club can
   choose, from the app's own lists; `e2e/side-bet-named-winner.spec.ts` does it as a German club.
+
+**ANY SCRIPT'S DIGITS ARE FOLDED, AND THE PLATFORM ALWAYS WRITES GREGORIAN AND LATIN (2026-12-10).**
+For Canada's French, Spain, Thailand and the UAE with English screens (the international-readiness
+design, slices S1 and S2):
+
+- **Typed digits are folded to ASCII in one place**, `plainFigure` (`domain/decimal-text.ts`): every
+  Unicode decimal digit (Arabic-Indic, Persian, Thai, Devanagari, full-width), the Arabic decimal and
+  thousands marks (U+066B, U+066C), a true minus, and the invisible direction marks are dropped. A
+  Roman numeral or a superscript is not a digit and is refused as before. `minorUnitsFrom` and
+  `moneyBoxRefusal` call it, so "5" then an Arabic nought is 50.00, never 5.00.
+- **The figure is the digits and the marks between them.** `minorUnitsFrom` used to keep every point
+  and comma in the text, and the dirham as `ar-AE` writes it ("د.إ.") has two; 17 of 19 amounts read
+  back a hundred times too large, and the Danish krone's "kr." did the same. A mark directly before the
+  first digit counts (".5") unless a letter stands before it ("Rs.5") or the digits carry their own; a
+  mark after the last digit is dropped. Measured over 1,408 tags × 48 currencies × 10 amounts, written
+  whole and as the box is filled: 108,218 reads wrong before, 0 after (three-decimal currencies and the
+  box's dropped U+2212 minus counted apart: 14,260 dinar reads to 0, the latter is `CurrencyProvider`'s).
+- **A three-decimal currency asks the AMOUNT's decimal mark**, from the same format `money` writes:
+  en-FR writes 1,5 for a number and "KWD 1.050" for an amount.
+- **The platform is always asked for `calendar: "gregory"` and `numberingSystem: "latn"`**:
+  `platformOptions` in `locale.ts` for every `Intl.DateTimeFormat` handed a club's tag, `latinDigits` in
+  `money-format.ts` for `money`, `wholeMoney` and the decimal mark. A club stored as `th-TH` reads 2026,
+  never the Buddhist 2569 (two year systems beside Gregorian date boxes is the off-by-543 confusion,
+  so the Buddhist year is deliberately not written); `ar-SA`, `ar-EG` and `fa-IR` read Latin digits.
+  Offered tags write the same bytes as before (they were Latin and Gregorian already).
+  `the-platform-writes-gregorian-latin.test.ts` holds it, and sweeps the domain for an ask without the
+  helpers; `club-clock.ts`, `figure-working.ts` and `round-dates.ts` are on its owed list.
+- **Thailand's week starts on Sunday** (`SUNDAY_FIRST_REGIONS`); the UAE's on Monday (Saturday-Sunday
+  weekend since 2022). `week-starts-where-the-club-is.test.ts` checks the table against CLDR's week data.

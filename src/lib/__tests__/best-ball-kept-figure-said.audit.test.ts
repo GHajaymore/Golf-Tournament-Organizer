@@ -29,7 +29,7 @@ import { PrismaClient } from "@prisma/client";
  * THE CONTROL: a side made up after the round froze and not yet played has not begun; it is priced at its shape at
  * every join (`figureAfterSideChange`), so no join of it has anything to say.
  *
- * NEEDS A060 (`RoundHandicap.frozenAllowance`) and A061 (`Stage.bestBallAtChange`) applied.
+ * NEEDS A060 (`RoundHandicap.frozenAllowance`), A061 (`Stage.bestBallAtChange`) and A062 (`SideInRound`) applied.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/best-ball-kept-figure-said.audit.test.ts
  */
@@ -52,6 +52,7 @@ import { addTeamMember } from "@/app/actions/teams";
 import { bestBallSheetFacts, freezeRoundHandicaps, roundHandicapsFor } from "@/lib/services/round-handicap";
 import { teamsForStage } from "@/lib/services/teams";
 import { teamAllowanceShort } from "@/lib/round-allowance";
+import { cardOfRow, scoreWrite } from "@/lib/services/side-in-round";
 
 const prisma = new PrismaClient();
 const TAG = "zz-audit-kept-figure";
@@ -122,9 +123,27 @@ beforeAll(async () => {
   team.w = (await prisma.team.create({ data: { eventId, stageId, name: `${TAG} Team 8`, seed: 2 } })).id;
   await prisma.teamMember.createMany({ data: [1, 2, 3, 4].map((i) => ({ teamId: team.w, playerId: p[`w${i}`], position: i - 1 })) });
 
-  // Team 7 is out as a three: its card is in, so the round FREEZES (the freeze a card makes, called as it calls it).
-  const fives = JSON.stringify(new Array(18).fill(5));
-  await prisma.teamScorecard.createMany({ data: [1, 2, 3].map((i) => ({ eventId, stageId, teamId: team.k, playerId: p[`k${i}`], strokes: fives })) });
+  // Team 7 is out as a three: its cards are in, so the round FREEZES (the freeze a card makes, called as it calls it).
+  // Each card goes through the one wrap of a card write (`scoreWrite`), as every save path does, so Team 7 has
+  // BEGUN by the record (`SideInRound.beganAt`) as well as by its cards: a fixture writing past the wrap would
+  // leave a side with cards and no start, which no save can make.
+  const fives = new Array<number | null>(18).fill(5);
+  for (const i of [1, 2, 3]) {
+    const key = { stageId_matchId_teamId_playerId: { stageId, matchId: "", teamId: team.k, playerId: p[`k${i}`] } };
+    await scoreWrite(
+      eventId,
+      { id: stageId, format: STAGE.format },
+      { teamId: team.k, playerIds: [p[`k${i}`]], card: fives, before: async (db) => cardOfRow(await db.teamScorecard.findUnique({ where: key, select: { strokes: true } })) },
+      async (db) => ({
+        landed: true,
+        result: await db.teamScorecard.upsert({
+          where: key,
+          update: { strokes: JSON.stringify(fives) },
+          create: { eventId, stageId, matchId: "", teamId: team.k, playerId: p[`k${i}`], strokes: JSON.stringify(fives) },
+        }),
+      }),
+    );
+  }
   await freezeRoundHandicaps(eventId, stageId);
 
   jar.clear();
@@ -141,6 +160,12 @@ afterAll(async () => {
 });
 
 describe("the round as it froze", () => {
+  it("Team 7 began the round by the record (its first card stamped it), and Team 8, with no card, did not", async () => {
+    const rows = await prisma.sideInRound.findMany({ where: { eventId, stageId }, select: { teamId: true, beganAt: true } });
+    expect(rows.find((r) => r.teamId === team.k)?.beganAt, "Team 7's cards were seeded past scoreWrite: no start recorded").not.toBeNull();
+    expect(rows.find((r) => r.teamId === team.w)?.beganAt ?? null).toBeNull();
+  });
+
   it("Team 7, a three, froze at 85 (club convention); Team 8, a four, at Appendix C's 75: 9, 14, 4, 17", async () => {
     expect(await allowances(["k1", "k2", "k3"])).toEqual([85, 85, 85]);
     expect(await allowances(["w1", "w2", "w3", "w4"])).toEqual([75, 75, 75, 75]);

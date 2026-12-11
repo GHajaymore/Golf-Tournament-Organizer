@@ -125,6 +125,30 @@ removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`) suc
 its shape on EVERY member (`figureAfterSideChange`); once it returns a card it is fixed like any other.
 `best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. Not
 caught: a side created EMPTY before the freeze and filled after it reads as begun (membership has no timestamp).
+**WHEN a side began is RECORDED** (A062, GPL ruling 10 Dec; record only until a reader asks it): `SideInRound.beganAt`,
+written by ONE wrap of every card write, `scoreWrite` (`services/side-in-round.ts`), in the card's own transaction
+(`SCORE_WRITE_TRANSACTION`: 10 s to finish, 5 s for a connection, never Prisma's 5 s/2 s defaults; measured 10 Dec at
+a 3.5 ms median, 5.9 ms max on the dev database). It stamps only when a hole score is SAVED (`savesAHole`): the same
+card sent again (a replay, save-and-certify, a file imported twice) starts nothing, so every caller says what the row
+held (`ScoredBy.before`, required): a compare-and-swap the strokes it compared, the round code's and the console's
+side cards and both imports a read of their own row in the transaction (a sweep holds the key to the upsert's), and
+`writeScorecard`'s plain save the card it read for `changed`, before the transaction. A card emptied that leaves its
+side holding no returned card (`sidesHoldingACard`, also the answer `sidePlayedIn` asks) takes the start away
+(`sidesLeftWithoutACardStartAgain`, also after the committee clears chosen players); so does a side emptied of
+members, the only member of a side of one substituted, and the whole round cleared. Not caught, and to be settled
+before a reader asks the stamp:
+- a side still holding a card a member entered BEFORE he joined keeps its start (errs toward begun; the committee's
+  re-work, F-1515-2, whose test plan carries it by name);
+- three windows LOSE a start (nothing locks the card's row or the round; one fix for N2 and N3 is to lock the round's
+  `Stage` row at the start of both paths): **N1** `writeScorecard`'s plain save reads the stored card before its
+  transaction, so an empty save committing in between leaves it comparing against a stale card, and the old strokes
+  re-sent save "no hole"; **N2** an empty save racing a partner's first save, where the clearer cannot see the
+  partner's uncommitted card and the partner's transaction saw the start as there; **N3** the committee's per-player
+  clear deletes, then clears, with no transaction, so a save between the two ends as N2. Each heals at the side's
+  next saved hole, not if that was its last hole or a file.
+
+Tests: `a-side-is-stamped-at-its-first-score.audit.test.ts`, `a-side-begins-in-one-place.test.ts`.
+
 **A side that keeps another figure is SAID as kept** (Golf Pro check, 10 Dec, owed item 1): `shapeFigureWhereKept` is the
 one comparison of a side's priced figure with its shape's. `teamAllowanceShort` takes `bestBallSheetFacts(...).sides` as a
 REQUIRED field (`BestBallSheetPriced`) and says a kept side as kept ("75% for sides of 4, 85% kept by a side of 4"); a join
