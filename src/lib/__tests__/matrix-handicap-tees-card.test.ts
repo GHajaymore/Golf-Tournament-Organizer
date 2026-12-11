@@ -224,6 +224,7 @@ describe("a card that is not one is never capped on: the round's, each half on i
   it.each([
     ["pars with a par of 8", { ...tee, pars: JSON.stringify(at(PARS, { 4: 8 })) }],
     ["pars one hole short", { ...tee, pars: JSON.stringify(PARS.slice(1)) }],
+    ["pars for nine holes of an eighteen", { ...tee, pars: JSON.stringify(PARS.slice(0, 9)) }],
     ["pars that do not parse", { ...tee, pars: "not a card" }],
     ["an index holding 1 twice", { ...tee, pars: "", strokeIndex: JSON.stringify(at(SI, { 1: 1 })) }],
     ["an index of noughts", { ...tee, pars: "", strokeIndex: JSON.stringify(new Array(18).fill(0)) }],

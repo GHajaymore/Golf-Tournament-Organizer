@@ -873,6 +873,11 @@ export const ARITHMETIC = [
   "src/lib/domain/stroke-countback.ts", // the countback on net and gross holes
   "src/lib/domain/figure-working.ts", // strokesOnHole and the sentence that shows how a net figure was worked
   "src/lib/domain/handicap-record.ts", // a club handicap worked from returned cards
+  "src/lib/services/handicap-card.ts", // the par and stroke index of the tees played: what a hole is capped on for a club handicap
+  "src/lib/services/handicap-record.ts", // which tees, course handicap and pick-ups each card is worked from
+  "src/lib/domain/handicap-feed.ts", // which cards feed a handicap, and what a blank counts
+  "src/lib/domain/tee-index.ts", // whose stroke index deals the strokes (live since #1765)
+  "src/lib/domain/tee-par.ts", // the par a Course Handicap is worked from
   "src/lib/domain/hole-on-card.ts", // the one answer to a hole's par and index, and its strokes when the index is missing (P44-B1)
   "src/lib/services/match-card.ts", // per-hole strokes on a match card, from the stroke index
   "src/lib/services/tournament.ts", // the board's net, Stableford and countback, from holeStrokesReceived
@@ -1064,6 +1069,8 @@ export const TIER_RULES = [
   ["core", ["src/lib/domain/money.ts", "src/lib/domain/money-layout.ts", "src/lib/domain/money-mode.ts", "src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts", "src/lib/domain/nassau.ts", "src/lib/domain/derived-games.ts", "src/lib/domain/carry.ts", "src/lib/domain/expenses.ts", "src/lib/domain/score-payload.ts", "src/lib/services/scorecard-write.ts", "src/lib/services/handicaps.ts", "src/lib/services/round-handicap.ts", "src/lib/services/tournament.ts", "src/lib/services/skins-pot.ts", "src/lib/services/expenses.ts", "src/lib/domain/contests.ts", "src/lib/services/points-standings.ts", "src/lib/services/teams.ts", "src/lib/services/match-from-cards.ts", "src/lib/services/stroke-cut.ts", "src/lib/domain/league-meeting.ts", "src/lib/domain/series.ts", "src/lib/services/league.ts", "src/lib/services/series.ts", "src/lib/domain/hole-number.ts", "src/lib/services/course-resolution.ts", "src/lib/domain/figure-working.ts", "src/lib/domain/handicap-record.ts", "src/lib/services/match-card.ts", "src/lib/services/cup.ts", "src/lib/services/bracket-results.ts", "src/lib/services/finish-order.ts", "src/lib/services/intake-lock.ts", "src/lib/services/limits.ts", "src/lib/services/entitlements.ts", "src/lib/plans.ts"]],
   // The one answer to what a card holds for a hole (P44-B1): every points, net and pick-up reader asks it.
   ["core", ["src/lib/domain/hole-on-card.ts"]],
+  // The club handicap record: which cards feed it, the tees' own card a hole is capped on, whose par and whose stroke index.
+  ["core", ["src/lib/services/handicap-card.ts", "src/lib/services/handicap-record.ts", "src/lib/domain/handicap-feed.ts", "src/lib/domain/tee-index.ts", "src/lib/domain/tee-par.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];

@@ -29,6 +29,7 @@ const GOLD = at(PARS, { 2: 4 });
 let organizationId = "";
 let courseId = "";
 let awayId = "";
+let otherId = "";
 const tee: Record<string, string> = {};
 let seq = 0;
 
@@ -112,6 +113,9 @@ async function recordOf(
 beforeAll(async () => {
   await scrub();
   organizationId = (await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" }, select: { id: true } })).id;
+  // Stored first: the record reads its tees in no order, and this is the set it must never borrow.
+  otherId = await course("another tournament's");
+  await prisma.tee.create({ data: { courseId: otherId, name: "White", courseRating: 74, slopeRating: 135, par: 71 } });
   courseId = await course("home");
   awayId = await course("away, no tees");
   const set = async (name: string, courseRating: number, slopeRating: number, par: number, own: { pars?: number[]; strokeIndex?: number[] }) => {
@@ -184,5 +188,41 @@ describe("the record, from the rows", () => {
     const r = await recordOf("White", 11.6, [PARS], { away: true });
     expect(r.differentials).toEqual([]);
     expect(r.skipped["unrated-tee"]).toBe(1);
+  });
+
+  it.each([
+    ["its card was corrected and the event kept the old one: rated off its one venue", true, [3.1], 0],
+    ["its course was deleted: counted out, never rated off another tournament's", false, [], 1],
+  ] as const)("an event that names no course; %s", async (_label, venue, differentials, unrated) => {
+    seq += 1;
+    const name = `${TAG} Isla ${seq}`;
+    const member = await prisma.member.create({ data: { organizationId, name, handicap: 11.6, handicapSource: "manual" }, select: { id: true } });
+    const enter = async (label: string, course: string | null, teeId: string | null) => {
+      const event = await prisma.event.create({
+        data: {
+          organizationId, name: `${TAG} ${label} ${seq}`, status: "live", dates: "", course: "", city: "", address: "",
+          regDeadline: "", shareToken: `${TAG}-${label}-${process.pid}-${seq}`,
+          customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(SI),
+        },
+        select: { id: true },
+      });
+      if (course) await prisma.eventCourse.create({ data: { eventId: event.id, courseId: course } });
+      const player = await prisma.player.create({
+        data: { eventId: event.id, memberId: member.id, name, handicap: 11.6, teeId, seed: 1, status: "confirmed" },
+        select: { id: true },
+      });
+      return { eventId: event.id, playerId: player.id };
+    };
+    await enter("elsewhere", otherId, null);
+    const { eventId, playerId } = await enter("medal", venue ? courseId : null, venue ? tee.White : null);
+    const stage = await prisma.stage.create({
+      data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net", holes: 18, playedOn: "2026-05-01" },
+      select: { id: true },
+    });
+    await prisma.scorecard.create({ data: { eventId, stageId: stage.id, playerId, strokes: JSON.stringify(at(PARS, { 4: 9 })), status: "approved" } });
+    // As the CONTROL: 12.329 is 12; hole 4 counts 7; 74; (113 / 124) x 3.4 = 3.098.
+    const r = await memberHandicapRecord(organizationId, member.id);
+    expect(r!.differentials).toEqual(differentials);
+    expect(r!.skipped["unrated-tee"]).toBe(unrated);
   });
 });

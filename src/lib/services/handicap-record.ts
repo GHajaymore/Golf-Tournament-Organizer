@@ -1,7 +1,7 @@
 import "server-only";
 import { playedOnByAny } from "./courses";
 import { prisma } from "../db";
-import { COURSE_REF, courseForRound, applyNine, cleanNine } from "./course-resolution";
+import { COURSE_REF, courseForRound, applyNine, cleanNine, soleVenueCourse } from "./course-resolution";
 import { teeRatingFor, teeForPlay, TEE_CARD } from "./handicaps";
 import { courseHandicap, courseHandicapExact, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn, NO_PAR_STROKES } from "../domain/handicap";
 import { resolveRoundHandicap } from "../domain/round-handicap";
@@ -210,37 +210,36 @@ export async function memberHandicapRecord(
      * and stays — so a rating borrowed from another venue is the one place this
      * mistake cannot later be corrected by re-scoring.
      */
-    const roundTee = teeForPlay(
-      tees,
-      { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId },
-      stage.courseId ?? event.courseId ?? null,
-    );
-    const roundCourse = roundTee ? teeById.get(roundTee)?.courseId : (stage.courseId ?? event.courseId ?? undefined);
-    const playedTee =
+    /**
+     * WHERE THE ROUND WAS PLAYED, and only a set THERE may rate it (Rule 5.1: the rating of the tees played).
+     *
+     * The round's course, the tournament's, its only venue, then the course of a set the committee named. An event
+     * can name none after the fact: correcting a card and keeping the old one for played results, or deleting the
+     * course, leaves the event its own card and no `courseId`. `tees` holds the venues of EVERY event this member
+     * entered, so "the first set there is" was another tournament's. Where the club holds no set for the course
+     * played, or nobody can say which course it was, the round is counted out as `unrated-tee`.
+     */
+    const namedTee = teeById.get(stage.teeId ?? "") ?? teeById.get(event.defaultTeeId ?? "");
+    const playedAt = stage.courseId ?? event.courseId ?? soleVenueCourse(event)?.id ?? namedTee?.courseId ?? null;
+    const teesThere = playedAt ? tees.filter((t) => t.courseId === playedAt) : [];
+    const roundTee = teeForPlay(teesThere, { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId }, playedAt);
+    const tee =
       teeById.get(
         teeIdFor(
           event.teePolicy ?? "own",
           entry.teeId,
           entry.groupId ? flightTeeOf.get(entry.groupId) ?? null : null,
           roundTee,
-          (id) => !roundCourse || teeById.get(id)?.courseId === roundCourse,
+          (id) => teeById.get(id)?.courseId === playedAt,
           // The ladies' set at that course, for a woman nobody had put elsewhere —
           // the rung the board read on the day, so the record reads it too.
-          ladiesTeeFor(entry.gender, ladiesTeeOn(teeById, roundCourse)),
+          ladiesTeeFor(entry.gender, ladiesTeeOn(teeById, playedAt)),
         ),
       ) ?? null;
-    /**
-     * AND ONLY A SET AT THE COURSE THE CARD IS FROM. `teeForPlay` ends at "the first set there is" when the
-     * course being played has none, so a round away at a course nobody had rated was worked off the HOME tees'
-     * Course Rating and Slope. Rule 5.1 is the rating of the tees played: where the club holds none for that
-     * course there is no differential, and the round is counted out as `unrated-tee`.
-     */
-    const courseId = stage.courseId ?? event.courseId ?? undefined;
-    const tee = playedTee && (courseId === undefined || playedTee.courseId === courseId) ? playedTee : null;
     const rating = teeRatingFor(tee, holes);
     // The par and stroke index of the tees PLAYED, for the cap on each hole (Rule 3.1b), never the round's
     // where the set has its own.
-    const cappedOn = handicapCardFor(resolved, tee, courseId, cleanNine(stage.nine), holes);
+    const cappedOn = handicapCardFor(resolved, tee, playedAt ?? undefined, cleanNine(stage.nine), holes);
 
     // What this player played off THAT DAY. The frozen value first, then the
     // committee's override, then the entry's own snapshot — the same order

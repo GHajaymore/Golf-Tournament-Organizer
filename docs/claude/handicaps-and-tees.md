@@ -327,7 +327,11 @@ argument required, asked once in `memberHandicapRecord`:
   there) and then COUNTED on the tees' own; so the accepted limit above also covers a hole HOLED in that figure
   where the tees' own cap is higher (always upward, never over the Rule's maximum). **And only a set at the course
   played rates the round**: `teeForPlay` ends at "the first set there is", so a round away at a course with no tees
-  was rated off the home set; it is now counted out as `unrated-tee` (Rule 5.1). Nothing is stored: the record is
+  was rated off the home set, and an event left with no course (its card corrected and the old one kept, or its
+  course deleted) off ANOTHER tournament's, because the record loads the venues of every event the member entered.
+  The course is now asked first (the round's, the tournament's, its only venue, the course of a set the committee
+  named) and only its sets are offered; none, or nobody can say which course, and the round is counted out as
+  `unrated-tee` (Rule 5.1). A list of NINE pars on an eighteen-hole course is not that set's card (`teeCard`). Nothing is stored: the record is
   worked on each open, so old rounds are right at the next one, and a figure already accepted stays until accepted
   again. Held by `matrix-handicap-tees-card.test.ts` (by hand, then every tenth plus 5.0 to 36.0 on four sets) and
   `a-handicap-cap-is-the-played-tees-card.audit.test.ts`.
