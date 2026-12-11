@@ -118,6 +118,9 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     await guestPage.getByRole("button", { name: GUEST_WORDS.askToPlay, exact: true }).click();
     await expect(guestPage.getByTestId("guest-waiting")).toBeVisible({ timeout: 30_000 });
     await expect(guestPage.getByTestId("guest-waiting")).toContainText(eventName);
+    await expect(guestPage.getByTestId("guest-waiting-name"), "the card says whose entry it is").toContainText(`${GUEST_WORDS.askingAs} Robin Vale`);
+    await expect(guestPage.getByTestId("guest-waiting-name")).toContainText(GUEST_WORDS.notYou);
+    await expect(guestPage.getByRole("button", { name: "Forget me on this phone" }), "the button the card names is on the same screen").toBeVisible();
     await expect(guestPage.getByTestId("guest-waiting")).toContainText(GUEST_WORDS.waitingLead);
     await expect(guestPage.getByTestId("guest-waiting")).toContainText(GUEST_WORDS.atTheCourse);
     await expect(guestPage.getByTestId("last-checked")).toContainText("Last checked");

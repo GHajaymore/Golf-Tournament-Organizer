@@ -9,7 +9,8 @@ import { Icon } from "./Icon";
 
 /**
  * THE WAITING SCREEN (J39/J40 PR 3B; design A4, N1). A guest whose entry the organizer has not yet confirmed sees
- * this and nothing else. It says, top to bottom: the event and its day; that the organizer needs to say yes; "At the
+ * this and nothing else. It says, top to bottom: the event and its day; whose entry it is, and the way out for anybody
+ * else holding this phone (the header's Forget me on this phone); that the organizer needs to say yes; "At the
  * course? Show this screen at the desk."; when it last checked, with **Check now** (at least 48 px); and the guest's
  * own code, held in this page's memory from the answer to Ask to play (never server-rendered: C3.3).
  *
@@ -23,7 +24,7 @@ import { Icon } from "./Icon";
 /** The phone's own clock, read only on the client when a check is made, never while rendering. */
 const stamp = () => formatClock(new Date(), undefined, { hour: "2-digit", minute: "2-digit" });
 
-export function GuestWaitingCardView({ eventName, dates, extra, pass }: { eventName: string; dates: string; extra?: string; pass: string | null }) {
+export function GuestWaitingCardView({ eventName, dates, extra, pass, name }: { eventName: string; dates: string; extra?: string; pass: string | null; name: string | null }) {
   const W = GUEST_WORDS;
   const router = useRouter();
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
@@ -73,6 +74,16 @@ export function GuestWaitingCardView({ eventName, dates, extra, pass }: { eventN
         <p className="text-muted" style={{ fontSize: 14, margin: 0 }}>
           {dates}
         </p>
+      )}
+      {pass && name && (
+        <div data-testid="guest-waiting-name">
+          <p style={{ fontSize: 16, lineHeight: 1.5, margin: 0, overflowWrap: "anywhere" }}>
+            {W.askingAs} <strong>{name}</strong>
+          </p>
+          <p className="text-muted" style={{ fontSize: 14, lineHeight: 1.5, margin: "4px 0 0" }}>
+            {W.notYou}
+          </p>
+        </div>
       )}
       <p style={{ fontSize: 16, lineHeight: 1.5, margin: 0, fontWeight: 600 }}>{W.waitingLead}</p>
       <p style={{ fontSize: 14, lineHeight: 1.5, margin: 0 }}>{W.atTheCourse}</p>

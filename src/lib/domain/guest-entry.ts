@@ -8,6 +8,7 @@
  * staff press (`approveSignup`) is the only way it becomes anything else.
  */
 import { readHandicapIndex } from "./handicap-label";
+import { PLAYER_LINK_WORDS } from "./player-link";
 import { PERSON_NAME_MAX } from "./typed-limits";
 
 /** The note under "Who invited you?" is staff's to read, never shown to anybody else. */
@@ -59,6 +60,10 @@ export const GUEST_WORDS = {
       ? `Entries for ${event} closed on ${day}. See the ${organizer} at the desk: they can add you.`
       : `Entries for ${event} are closed. See the ${organizer} at the desk: they can add you.`,
   waitingLead: "You've asked to play as a guest. The organizer needs to say yes.",
+  /** Before the guest's own name, on their waiting card. */
+  askingAs: "Asking to play as",
+  /** The way out, under the name. It names the header's own button, so it takes that button's words. */
+  notYou: `Not you? Press ${PLAYER_LINK_WORDS.forget}, then ask again from the sign-up link.`,
   atTheCourse: "At the course? Show this screen at the desk.",
   lastChecked: (time: string) => `Last checked ${time}`,
   saveCode: "Save this code. It is how you get back in:",

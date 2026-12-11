@@ -14,9 +14,12 @@ import { GuestWaitingCardView } from "./GuestWaitingCardView";
  * refreshed in place by its own Check now and its timer; if the phone's pass changed underneath it (Forget in one tab,
  * the next guest's code in another) the same card would keep the first guest's code on screen. A new pass is a new key,
  * so React draws a new card, which asks for the code again and is given nothing.
+ *
+ * IT SAYS WHOSE ENTRY IT IS: the name is the pass's own entry's, resolved from the same cookie, and only beside a pass.
  */
 export async function GuestWaitingCard({ eventName, dates, extra }: { eventName: string; dates: string; extra?: string }) {
-  const { guest } = await requirePlayerViewer();
+  const viewer = await requirePlayerViewer();
+  const { guest } = viewer;
   const pass = guest ? guestPassTag(guest.passId, guest.version) : null;
-  return <GuestWaitingCardView key={pass ?? "none"} eventName={eventName} dates={dates} extra={extra} pass={pass} />;
+  return <GuestWaitingCardView key={pass ?? "none"} eventName={eventName} dates={dates} extra={extra} pass={pass} name={guest ? viewer.name : null} />;
 }

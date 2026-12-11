@@ -256,7 +256,9 @@ you.").
   today") is required (`figureRefusal`, the same gate Replace uses) and is stored as the entry's index; a gross-only event asks none and stores
   "none". The figure is validated as a payload (`figurePayload`).
 - **The waiting screen** is the layout's waiting card (`GuestWaitingCard`): `router.refresh()` of Today with no argument
-  (no new guest action), only while the page is visible (`waiting-refresh.ts`), with **Check now**. The guest's code is held
+  (no new guest action), only while the page is visible (`waiting-refresh.ts`), with **Check now**. It names the
+  guest whose entry it is (the pass's own entry, only beside a pass) and says the way out for anybody else: the header's
+  Forget me on this phone, then the sign-up link again. The guest's code is held
   in client memory only (`guest-code-memory.ts`) and is never server-rendered. It is held FOR ITS OWN PASS
   (`guestPassTag`: the pass and its version): the card asks with the viewer's pass and is given nothing for any other, and
   the card is keyed by that pass, so a new pass is a new card. Forget me on this phone, the player app's Sign out and a
