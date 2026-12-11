@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { test, expect } from "./coverage";
+import { live } from "./live";
 import { consoleUrl } from "../src/lib/console-url";
 import {
   BAR_SCREENS,
@@ -161,9 +162,10 @@ test.describe("the player's card, with no signal", () => {
 
   test("a hole entered offline is never called Saved or Sent (F3)", async ({ page, context }) => {
     await page.goto("/me/card");
-    // As offline.spec does: hydrated before the signal is cut, or the press lands on a card that is not listening yet.
-    await page.waitForLoadState("networkidle");
+    // Live before the signal is cut, or the press lands on a card that is not listening yet: the control itself is asked.
+    const par = page.getByRole("button", { name: /^4Par$|Par$/ }).first();
     await expect(page.getByText("Hole", { exact: true })).toBeVisible();
+    await live(par);
 
     const drained = () =>
       expect
@@ -174,7 +176,7 @@ test.describe("the player's card, with no signal", () => {
       page,
       context,
       async () => {
-        await page.getByRole("button", { name: /^4Par$|Par$/ }).first().click();
+        await par.click();
         // The typed value stays in its cell: the card counts one more hole than it did.
         await expect(page.locator('[aria-label*=", complete"]')).toHaveCount(before + 1);
       },

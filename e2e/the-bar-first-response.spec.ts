@@ -26,8 +26,9 @@ import { live } from "./live";
  * a finding for the slice named in `F1_PRESSES`, which deletes its line when it meets the bar. Nothing here fixes a press.
  *
  * Fixtures: `zz-status-bar*` (one club per project) and `zz-bar-whatsnext`, invented names, `@example.invalid`, dropped in a
- * `finally`. Service workers blocked (these press saves). Every press waits for the page to be quiet first
- * (`networkidle`): a press before hydration answers late for a reason that is not the app's design.
+ * `finally`. Service workers blocked (these press saves). Every press first waits for the control it presses to
+ * be live (`live()`, React has taken it over): a press before hydration answers late for a reason that is not the app's design.
+ * Never `networkidle`: it hangs on the service worker (`no-networkidle.test.ts`).
  */
 
 test.use({ actionTimeout: 20_000, navigationTimeout: 60_000 });
@@ -51,10 +52,6 @@ async function measured(page: Page, name: string, projectName: string, press: ()
   if (verdict && !notYet("first-response", name)) throw new Error(verdict);
 }
 
-async function quiet(page: Page): Promise<void> {
-  await page.waitForLoadState("networkidle");
-}
-
 test.describe("F1 on the presses main has", () => {
   test("Save scorecard", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(180_000);
@@ -70,7 +67,6 @@ test.describe("F1 on the presses main has", () => {
       const page = await f.ctx.newPage();
       await page.goto(`/entry?bust=${Date.now()}`);
       await expect(page.getByRole("heading", { ...HEADING, name: "Score entry" })).toBeVisible({ timeout: 30_000 });
-      await quiet(page);
       const picker = page.getByLabel("Player", { exact: true });
       await expect(picker).toBeVisible({ timeout: 20_000 });
       const value = await picker.locator("option", { hasText: who.name }).first().getAttribute("value");
@@ -80,8 +76,9 @@ test.describe("F1 on the presses main has", () => {
       const full = page.getByRole("button", { name: "Full card" });
       if ((await full.count()) > 0) await full.click();
       for (let hole = 1; hole <= 18; hole += 1) await page.getByLabel(`Hole ${hole}, par 4`).fill("5");
-      await quiet(page);
-      await measured(page, "Save scorecard", testInfo.project.name, () => page.getByRole("button", { name: /^Save scorecard/ }).click());
+      const save = page.getByRole("button", { name: /^Save scorecard/ });
+      await live(save);
+      await measured(page, "Save scorecard", testInfo.project.name, () => save.click());
       await expect(page.getByText(/Saved/).first(), "the card was not saved").toBeVisible({ timeout: 20_000 });
       const row = await prisma.scorecard.findFirstOrThrow({ where: { stageId: f.stageIds[0], playerId: f.playerIds[0] }, select: { strokes: true } });
       expect(JSON.parse(row.strokes), "the stored card is not the card typed").toEqual(new Array(18).fill(5));
@@ -106,8 +103,9 @@ test.describe("F1 on the presses main has", () => {
       await expect(page.getByRole("heading", HEADING).first()).toBeVisible({ timeout: 30_000 });
       const ready = page.getByRole("region", { name: "The round is ready to close" });
       await expect(ready, "with every card in, the dashboard does not offer to close the round").toBeVisible({ timeout: 30_000 });
-      await quiet(page);
-      await measured(page, "Close Round", testInfo.project.name, () => ready.getByRole("button", { name: "Close Round 1" }).click());
+      const closeRound = ready.getByRole("button", { name: "Close Round 1" });
+      await live(closeRound);
+      await measured(page, "Close Round", testInfo.project.name, () => closeRound.click());
       await measured(page, "Close Round (confirm)", testInfo.project.name, () => ready.getByRole("button", { name: "Close the round" }).click());
       await expect
         .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: f.stageIds[0] }, select: { closedAt: true } })).closedAt, { message: "Close the round did not close Round 1", timeout: 30_000 })
@@ -137,7 +135,7 @@ test.describe("F1 on the presses main has", () => {
       await expect(page.getByRole("heading", HEADING).first()).toBeVisible({ timeout: 30_000 });
       const finalize = statusCard(page).getByRole("button", { name: "Make results final" });
       await expect(finalize, "with every round closed the status card does not offer Make results final").toBeVisible({ timeout: 30_000 });
-      await quiet(page);
+      await live(finalize);
       await measured(page, "Make results final", testInfo.project.name, () => finalize.click());
       const asked = page.getByRole("alertdialog");
       await expect(asked, "Make results final did not ask first").toBeVisible({ timeout: 15_000 });
@@ -147,10 +145,9 @@ test.describe("F1 on the presses main has", () => {
       await expect(asked).toBeHidden({ timeout: 15_000 });
       const award = page.getByRole("link", { name: "Award prizes" }).locator("visible=true").first();
       await expect(award, "the home offers no Award prizes once the results are final").toBeVisible({ timeout: 20_000 });
-      await quiet(page);
+      await live(award);
       await measured(page, "Award prizes", testInfo.project.name, () => award.click());
       await page.waitForURL((u) => u.pathname === "/prizes" || u.pathname === "/money", { timeout: 30_000 });
-      await quiet(page);
 
       const winner = await prisma.player.findFirstOrThrow({ where: { eventId: f.eventId }, orderBy: { seed: "asc" }, select: { id: true } });
       const list = page.getByLabel(`Winner of ${category}`).locator("visible=true").first();
@@ -181,7 +178,7 @@ test.describe("F1 on the presses main has", () => {
       const launch = page.getByRole("button", { name: "Launch tournament" }).first();
       await expect(launch, "Launch tournament is not offered").toBeVisible({ timeout: 30_000 });
       await expect(launch, "the set-up fixture is refused: this press cannot be measured").toBeEnabled({ timeout: 30_000 });
-      await quiet(page);
+      await live(launch);
       await measured(page, "Launch tournament", testInfo.project.name, () => launch.click());
       const dialog = page.getByRole("dialog");
       await expect(dialog, "Launch did not open its dialog").toBeVisible({ timeout: 15_000 });
@@ -223,7 +220,7 @@ test.describe("F1 on a What's next row", () => {
       await expect(next).toBeVisible({ timeout: 30_000 });
       const press = next.locator('[data-job="share"]').getByRole("button", { name: /Share the results/ });
       await expect(press, "What's next offers no row to press").toBeVisible({ timeout: 20_000 });
-      await quiet(page);
+      await live(press);
       await measured(page, "What's next row", testInfo.project.name, () => press.click());
       await expect(page.locator(".event-context-bar"), "the press did not open the tournament the row is about").toContainText("Spring Medal", { timeout: 30_000 });
     } finally {
