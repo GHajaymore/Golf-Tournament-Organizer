@@ -248,6 +248,10 @@ test.describe("a shared phone never shows the last guest's code", () => {
     const aCode = await askToPlay(first, "Odile Penhallow", "scan");
     expect(aCode, "two guests were given two codes").not.toBe(bCode);
     await markThisPage(first);
+    // Tab 1 goes behind tab 2. A headless browser calls both tabs visible, so without this the card's 20-second check
+    // could run at any point below: early (the code gone before the press) or between Forget and B's code (no pass at
+    // all, and the tab leaves /me). Held "hidden", as a phone holds it, only B's own Check now refreshes it.
+    await first.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }));
 
     // Tab 2, the same phone: A's card (this tab's memory never held a code), Forget, and B's own code at /p.
     const second = await shared.newPage();
@@ -264,12 +268,11 @@ test.describe("a shared phone never shows the last guest's code", () => {
 
     // Tab 1 is back in hand: A's code is still on its open card until the card checks again.
     await first.bringToFront();
-    await expect(first.getByTestId("guest-code"), "tab 1's open card still shows A's code before it checks (precondition)").toContainText(aCode);
+    await expect(first.getByTestId("guest-code"), "tab 1's open card still shows A's code before it checks (control)").toContainText(aCode);
     await first.getByRole("button", { name: GUEST_WORDS.checkNow }).click();
     // The phone now holds B's pass: the card redrawn for it is a new card, given no code.
     await expect(first.getByTestId("guest-code"), "tab 1's card kept A's code after the phone moved to B's pass").toHaveCount(0, { timeout: 30_000 });
-    await expect(first.getByTestId("guest-waiting")).toBeVisible();
-    await expect(first.getByText(aCode)).toHaveCount(0);
+    await bSeesNoneOfA(first, aCode);
     await expectSamePage(first);
     expect(errors, errors.join("\n")).toEqual([]);
   });
