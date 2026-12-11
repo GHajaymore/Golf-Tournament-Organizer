@@ -36,11 +36,14 @@ import { test, expect, type BrowserContext } from "./coverage";
  * (R4/R9) reworks the dashboard and must re-measure, and bring it back down.
  * The other seven screens keep their recorded lines.
  *
- * LINUX LINES FOR THE DASHBOARD, SCORE ENTRY AND THE LEADERBOARD RE-RECORDED 2026-12-10 on #1728 (the set-up track on for good,
- * its switch deleted), from CI run 48682880814 at 143cbc3c8, in whole KB as the log prints them: +40 to +47 KB each, all of it the
- * lifecycle track now drawn on every event screen (script +34 to +51 KB, `lifecycle-stepper.css` style +7 KB). Before, CI never
- * drew it (the switch was off). PENDING PM APPROVAL, as the 22 Nov line was: if refused, revert this file's three lines and trim the
- * track's chunk instead. The four player and public screens keep their lines.
+ * THE TRACK ON EVERY EVENT SCREEN (#1728, 10 Dec 2026). With its switch deleted, CI drew the track for the first time (run
+ * 48682880814 at 143cbc3c8). It put +40 to +47 KB on the dashboard (370→410), score entry (407→454) and the leaderboard (344→384):
+ * script +34 to +51 KB, `lifecycle-stepper.css` style +7 KB.
+ * The script was the stepper's chunk importing `lifecycle-track` for two words and a one-line check, which dragged in `event-next`,
+ * `nav`, `setup-flow` and `formats`. The stepper imports leaves only now (`lifecycle-words`), and
+ * `the-console-shell-stays-light.test.ts` holds it.
+ * The budget was NOT re-recorded (PE ruling, 11 Dec). The next CI run re-measures. A line may be raised only if score entry and the
+ * leaderboard each end within about +12 KB of their lines, with each KB named here.
  *
  * WHAT THIS CANNOT SEE: how long any of it takes on a real network or a slow
  * phone, and anything loaded after the screen settles. It is the cause, not

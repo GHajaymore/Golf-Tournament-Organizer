@@ -18,6 +18,10 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   { file: "src/components/CommentaryPanel.tsx", never: ["@/lib/plans"] },
   { file: "src/lib/console-url.ts", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/console-merges"] },
   { file: "src/lib/domain/ranked-score.ts", never: ["./index", "@/lib/domain"] },
+  // The track, drawn on every event screen once its switch was deleted (#1728): two words and a one-line check from
+  // `lifecycle-track` put +40 to +47 KB on the dashboard, score entry and the leaderboard (CI run 48682880814; the PE's W1/W2).
+  { file: "src/components/LifecycleStepper.tsx", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/event-next", "@/lib/nav"] },
+  { file: "src/components/next/NowPress.tsx", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/event-next", "@/lib/nav"] },
 ];
 
 function valueImports(src: string): string[] {
@@ -37,7 +41,7 @@ describe("the console shell and the leaderboard import only the leaf they need",
    * THE GUARANTEE BEHIND THE ROWS ABOVE: a leaf has no VALUE imports at all (type-only imports are erased and allowed), so nothing
    * added to one later can pull nav, the domain or a server module back into the browser through it.
    */
-  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts"]) {
+  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/domain/now-press.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts"]) {
     it(`${leaf} is a leaf: no value imports`, () => {
       expect(valueImports(readSource(leaf))).toEqual([]);
     });

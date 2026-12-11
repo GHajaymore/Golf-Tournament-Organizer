@@ -7,7 +7,9 @@ import "./lifecycle-stepper.css";
 import { Icon } from "./Icon";
 import { LaunchOffer, NowPress, type PublishDialog } from "./next/NowPress";
 import { RefusedAction } from "./RefusedAction";
-import { STATE_WORD, stepperOpenOn, type LifecycleTrack, type TrackGroup, type TrackState, type TrackStep } from "@/lib/domain/lifecycle-track";
+// Leaves only (the PE's ruling on #1728, W1): the words and "where is it open" from `lifecycle-words`, the track's shapes as types.
+import { STATE_WORD, stepperOpenOn } from "@/lib/domain/lifecycle-words";
+import type { LifecycleTrack, TrackGroup, TrackState, TrackStep } from "@/lib/domain/lifecycle-track";
 import { nowPressDrawn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import type { ConsoleMode } from "@/lib/console-url";

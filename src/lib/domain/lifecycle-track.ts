@@ -25,8 +25,8 @@ export type PhaseKey = "setup" | "draw" | "day" | "after";
 export type MenuState = "done" | "now" | "held" | "todo";
 
 // `STATE_WORD` is written in `lifecycle-words.ts` (B180) so the menu does not download this module to draw it.
-import { STATE_WORD } from "./lifecycle-words";
-export { STATE_WORD };
+import { STATE_WORD, stepperOpenOn } from "./lifecycle-words";
+export { STATE_WORD, stepperOpenOn };
 
 /**
  * What a golfer calls each phase (the UX Writer, 9 Nov): a knockout is drawn, a cup names its
@@ -246,10 +246,5 @@ export { STEPPER_PREVIEW };
  * `keepingPreviewIn` (`src/lib/console-url.ts`).
  */
 
-/**
- * WHERE THE TRACK IS DRAWN IN FULL: the event home, and nowhere else (the navigation design, S2). Every room keeps its first
- * screen for its own job, so everywhere else, Event details included, it is folded to ONE line of 48px at most.
- */
-export function stepperOpenOn(here: string): boolean {
-  return here === "/dashboard";
-}
+// `stepperOpenOn` (where the track is drawn in full) is written in `lifecycle-words.ts` with `STATE_WORD`, so the stepper's own
+// chunk imports a leaf and not this module (PE ruling on #1728's weight, W1); it is re-exported above for server callers.
