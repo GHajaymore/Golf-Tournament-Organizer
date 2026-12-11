@@ -95,13 +95,13 @@ describe("rounds by tier (item A)", () => {
     }
   });
 
-  it("all six countries in one round is a few more parts, not three repeats", () => {
+  it("every country in one round is a few more parts, not three repeats", () => {
     const trio = partsFor(1, { schedule: "pr" }) as Part[];
     const all = partsFor(1, { schedule: "pr", countries: "all" }) as Part[];
     // Each place is two parts: its walk (`abroad-`) and the standard set-up proof (`proof-`).
     expect(all.length - trio.length).toBe(2 * (ABROAD.flat().length - ABROAD[0].length));
     const abroad = new Set(all.filter((p) => p.layer.startsWith("abroad-")).map((p) => p.layer));
-    expect(abroad.size).toBe(6);
+    expect(abroad.size).toBe(ABROAD.flat().length);
     // Everything else is the same parts, once.
     const place = (p: Part) => p.layer.startsWith("abroad-") || (p.layer.startsWith("proof-") && p.layer !== "proof-elsewhere");
     expect(all.filter((p) => !place(p)).map((p) => p.id)).toEqual(trio.filter((p) => !place(p)).map((p) => p.id));

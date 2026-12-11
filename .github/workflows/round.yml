@@ -24,7 +24,7 @@ name: Round
 #   `npm run qa:changed` prints the exact branches a change needs. Push them:
 #   round/<anything>-1 (and -2, -3 when it says three). The plan job reads the
 #   changed files with the same function (`roundPlan` in layers.mjs), so a core
-#   change's round visits all six countries and a change that touches no input
+#   change's round visits every country of ABROAD and a change that touches no input
 #   screen leaves the console crawl out — without anybody choosing. And a change
 #   whose every file is in ONE area of scripts/qa/specs-by-area.mjs gets a
 #   TARGETED round: the area's specs and scenarios plus the always-on sweeps in
@@ -35,8 +35,8 @@ name: Round
 # THREE KINDS OF ROUND (the panel, 2026-10-23 — docs/testing-panel-2026-10-23.md):
 #   pr        a pushed round/** branch: the round a change asks for before it merges
 #   nightly   nightly.yml calls this file on main (scheduled 02:17 UTC; it has been
-#             starting 07:30–08:15 UTC, when GitHub has room): every pr layer, all
-#             six countries, the console crawl in full, the Android tablet and the
+#             starting 07:30–08:15 UTC, when GitHub has room): every pr layer, every
+#             country of ABROAD, the console crawl in full, the Android tablet and the
 #             libraries' published holes. A core change reaches production only
 #             after one of these is clean on a commit containing it (deploy.yml).
 #   weekly    weekly.yml calls it on Sundays: Chrome and Edge as installed, the
@@ -81,7 +81,7 @@ on:
         required: true
         default: "pr"
       countries:
-        description: "trio (the three the round number picks), all (all six), or auto (from the changed files)"
+        description: "trio (the three the round number picks), all (every row of ABROAD), or auto (from the changed files)"
         required: true
         default: "auto"
       crawl:
@@ -173,7 +173,7 @@ jobs:
           CRAWL="${CRAWL_ASKED:-auto}"
           TARGET_MODE="${TARGET_ASKED:-auto}"
           TARGET=""
-          # The nightly is the full round, whatever it is asked: all six, the crawl in full. So is the weekly.
+          # The nightly is the full round, whatever it is asked: every country, the crawl in full. So is the weekly.
           if [ "$SCHEDULE" = "nightly" ]; then COUNTRIES=all; CRAWL=on; fi
           if [ "$SCHEDULE" != "pr" ]; then TARGET_MODE=full; fi
           if [ "$COUNTRIES" = "auto" ] || [ "$CRAWL" = "auto" ] || [ "$TARGET_MODE" = "auto" ]; then

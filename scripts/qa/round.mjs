@@ -17,7 +17,7 @@
  *     --schedule=pr        the round a change asks for before it merges
  *     --schedule=nightly   the full round on main: every pr layer, the tablet, the libraries
  *     --schedule=weekly    Chrome and Edge as installed, the front door's motion
- *     --countries=all      all six countries in this one round (a core change; the nightly)
+ *     --countries=all      every country of ABROAD in this one round (a core change; the nightly)
  *     --no-crawl           leave the console crawl out (a change that touches no input screen)
  *     --target=<area>      a TARGETED round (pr only): the area's specs and scenarios, plus the
  *                          always-on set, in place of every spec (specs-by-area.mjs, `targetFor`)

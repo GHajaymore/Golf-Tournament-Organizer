@@ -41,7 +41,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { layersFor, partsFor, SCHEDULES, targetLine } from "./layers.mjs";
+import { countriesWord, layersFor, partsFor, SCHEDULES, targetLine } from "./layers.mjs";
 import { AREAS } from "./specs-by-area.mjs";
 import { activeEntries, quarantinedBy, readQuarantine } from "./quarantine.mjs";
 import { infraReason } from "./infra.mjs";
@@ -335,7 +335,7 @@ const summary = [
   ...(plan.target ? [`**${targetLine(plan.target)}.** Not a full round: it is not evidence about any spec outside the area and the always-on set.`, ""] : []),
   `Commit \`${first.commit}\` · app \`${apps.join(", ")}\` · build \`${builds.join(", ")}\` · ${parts.length} part(s), the longest ${minutes} min · ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
   "",
-  `**Which round:** ${plan.schedule} — ${SCHEDULES[plan.schedule]}. Countries: ${plan.countries === "all" ? "all six" : "this round's three"}. The console crawl: ${plan.crawl ? "in it" : "left out (the change touches no input screen; the nightly runs it)"}.${elsewhere.length ? ` Not in this kind of round, by the panel's decision of 2026-10-23: ${elsewhere.map((l) => `${l.name} (${l.when.join(", ")})`).join("; ")}.` : ""}`,
+  `**Which round:** ${plan.schedule} — ${SCHEDULES[plan.schedule]}. Countries: ${plan.countries === "all" ? `all ${countriesWord()}` : "this round's three"}. The console crawl: ${plan.crawl ? "in it" : "left out (the change touches no input screen; the nightly runs it)"}.${elsewhere.length ? ` Not in this kind of round, by the panel's decision of 2026-10-23: ${elsewhere.map((l) => `${l.name} (${l.when.join(", ")})`).join("; ")}.` : ""}`,
   "",
   "| Layer | Stands for | What was really run | Result |",
   "|---|---|---|---|",

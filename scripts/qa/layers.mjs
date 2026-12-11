@@ -59,15 +59,15 @@ export const WALK = ["e2e/everything.spec.ts"];
 
 /**
  * THE STANDARD SET-UP PROOF (U0; QA test plan "under 10", 8 Dec 2026): walked on another day and in every country, not only
- * in CI's UTC (plan §2: the proof is re-proven every nightly at the far zone and in all six places abroad). Each place
+ * in CI's UTC (plan §2: the proof is re-proven every nightly at the far zone and in every place abroad, `ABROAD` below). Each place
  * runs it as a part of its own (`proof-*`), never beside the walk: the walk's parts have a 25-minute limit.
  */
 export const PROOF_SPECS = ["e2e/standard-setup-under-ten.spec.ts"];
 
 /**
  * Where the seeded club is put, round by round, besides Scotland (the suite)
- * and the United States (every round). Three a round, so three rounds visit
- * all of them — or all six in ONE round, `countries: "all"`, which is what a
+ * and the United States (every round). A ROW of two a round (`ABROAD[(round - 1) % ABROAD.length]`), so one round
+ * per row visits all of them — or every row in ONE round, `countries: "all"`, which is what a
  * core change's round and the nightly do (2026-10-23): `club` is the country the CLUB is in (its currency, its dates,
  * its golf words), `reader` the language and region of the browser reading it,
  * `zone` that reader's clock.
@@ -86,7 +86,28 @@ export const ABROAD = [
     // A reader whose browser is NOT in the club's language: a Scottish club read in German, from Berlin.
     { club: "gb", reader: "de-DE", zone: "Europe/Berlin" },
   ],
+  // Rows 4 and 5 (2026-12-11, international readiness). Canada is seeded as an English-Canadian club read by a
+  // French-Canadian browser; Germany is a German club read from Spain, which gives the es-ES reader a home.
+  [
+    { club: "ca", reader: "fr-CA", zone: "America/Toronto" },
+    { club: "nz", reader: "en-NZ", zone: "Pacific/Auckland" },
+  ],
+  [
+    { club: "kr", reader: "ko-KR", zone: "Asia/Seoul" },
+    { club: "de", reader: "es-ES", zone: "Europe/Madrid" },
+  ],
 ];
+
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+
+/**
+ * HOW MANY COUNTRIES AN "ALL" ROUND VISITS, in words — READ FROM `ABROAD`, never written by hand (F26, 2026-12-11: a number in words was
+ * in about fifteen places and went stale the day a row was added). Round, merge, what-changed and the workflow text ask this.
+ */
+export function countriesWord() {
+  const n = ABROAD.flat().length;
+  return NUMBER_WORDS[n] ?? String(n);
+}
 
 /**
  * WHEN EACH LAYER RUNS — the panel's decision of 2026-10-23
@@ -97,7 +118,7 @@ export const ABROAD = [
  *            how a layer is run and debugged (`npm run qa:round` with no
  *            `--schedule`). It is what a round was until that day.
  *   pr       the round a change asks for before it merges (`round/<name>-1`).
- *   nightly  the full round on main, every night: every `pr` layer, all six
+ *   nightly  the full round on main, every night: every `pr` layer, every country of ABROAD
  *            countries, the console crawl in full, the other browsers (iPad,
  *            Firefox at three sizes, Chrome as installed), the Android tablet and the
  *            libraries' published holes. A core change waits for it before it
@@ -118,11 +139,11 @@ export const SCHEDULES = {
   pr: "the round a change asks for before it merges",
   // Scheduled for 02:17 UTC; GitHub starts a scheduled run when it has room, and the last eight
   // nights (to 2026-10-31) it started between 07:30 and 08:15 UTC.
-  nightly: "the full round on main, every night (scheduled 02:17 UTC; it has been starting 07:30–08:15 UTC), with all six countries and the console crawl in full",
+  nightly: "the full round on main, every night (scheduled 02:17 UTC; it has been starting 07:30–08:15 UTC), with all " + countriesWord() + " countries and the console crawl in full",
   weekly: "Chrome and Edge as installed, and the front door with its animation on, every Sunday",
 };
 
-/** How many countries a round visits: this round's three (`trio`), or all six at once (`all`). */
+/** How many countries a round visits: this round's three (`trio`), or every row of ABROAD at once (`all`). */
 export const COUNTRY_MODES = ["trio", "all"];
 
 /**
@@ -132,7 +153,7 @@ export const COUNTRY_MODES = ["trio", "all"];
  * `specs: []` is the whole suite; `projects: []` is all three screen sizes.
  *
  * `plan.schedule` keeps only the layers that run under it (see SCHEDULES), and
- * `plan.countries: "all"` puts all six places abroad into ONE round — a few
+ * `plan.countries: "all"` puts every row of ABROAD into ONE round — a few
  * more parts, not three repeats of everything else. With no plan this is every
  * layer, and the round number picks the three countries, exactly as before.
  */
@@ -280,7 +301,7 @@ function everyLayer(abroad) {
       name: `A club in ${place.club.toUpperCase()}, read in ${place.reader}`,
       standsFor: "international organizers and members",
       reallyIs: `the every-screen walk with the seeded club in ${place.club.toUpperCase()}, the browser set to ${place.reader} and its clock to ${place.zone}`,
-      cannotSee: "a wrong figure (as above); a country that is not in this round (a round of three visits three; the nightly visits all six)",
+      cannotSee: "a wrong figure (as above); a country that is not in this round (a round of three visits three; the nightly visits every one)",
       cookies: "secure",
       env: { E2E_EVERYTHING: "1", E2E_CLUB: place.club, E2E_LOCALE: place.reader, E2E_TZ: place.zone },
       specs: WALK,
@@ -308,7 +329,7 @@ function everyLayer(abroad) {
       name: `The standard set-up in ${place.club.toUpperCase()}, read in ${place.reader}`,
       standsFor: "international organizers setting up a small event",
       reallyIs: `the standard set-up proof with the seeded club in ${place.club.toUpperCase()}, the browser set to ${place.reader} and its clock to ${place.zone}`,
-      cannotSee: "a wrong figure; a country that is not in this round (a round of three visits three; the nightly visits all six)",
+      cannotSee: "a wrong figure; a country that is not in this round (a round of three visits three; the nightly visits every one)",
       cookies: "secure",
       env: { E2E_EVERYTHING: "1", E2E_CLUB: place.club, E2E_LOCALE: place.reader, E2E_TZ: place.zone },
       specs: PROOF_SPECS,
@@ -807,7 +828,7 @@ export const TIERS = {
   core: {
     rank: 3,
     name: "Core and shared",
-    needs: "batch it, and ONE round that visits all six countries on the commit that will be production, before it merges. It then reaches production only once the NIGHTLY round on main, on that commit or a later one containing it, is clean: the deploy job holds it until then. Money or handicap arithmetic keeps THREE rounds for now (ARITHMETIC_KEEPS_THREE_ROUNDS).",
+    needs: "batch it, and ONE round that visits all " + countriesWord() + " countries on the commit that will be production, before it merges. It then reaches production only once the NIGHTLY round on main, on that commit or a later one containing it, is clean: the deploy job holds it until then. Money or handicap arithmetic keeps THREE rounds for now (ARITHMETIC_KEEPS_THREE_ROUNDS).",
   },
 };
 
@@ -815,7 +836,7 @@ export const TIERS = {
  * MONEY AND HANDICAP ARITHMETIC — core, and for now three rounds rather than one.
  *
  * The panel of 2026-10-23 cut a core change from three rounds to one round of
- * all six countries plus the nightly before production, on the reasoning that
+ * every country plus the nightly before production, on the reasoning that
  * a second and third run of the same paths finds a flaky test and not a
  * fault. That is not yet true of the arithmetic: a wrong stroke or a wrong
  * pound is invisible on most fixtures (CLAUDE.md, "an error that shifts every
@@ -925,7 +946,7 @@ export function crawlNeeded(paths) {
  * prints this, and the Round workflow plans a pushed `round/**` branch with it).
  *
  *   rounds        how many `round/<name>-N` branches before it merges (0: none)
- *   countries     "trio" — the three the round number picks; "all" — all six in one round
+ *   countries     "trio" — the three the round number picks; "all" — every row of ABROAD in one round
  *   crawl         whether those rounds run the console crawl
  *   nightly       true: it does not reach production until a clean nightly round contains it
  *   arithmetic    the money and handicap files that keep it at three rounds, if any
@@ -994,7 +1015,7 @@ export function areasOfSpec(path) {
  *   any other test or tooling (an e2e helper, a fixture, scripts/qa/, .github/, the Playwright config)
  *                                                   full: it changes how every spec runs
  *   function in one area, named by an area          targets that area — every such file the same one
- *   function no area names; core; the front door    full (core is also all six countries and the nightly)
+ *   function no area names; core; the front door    full (core is also every country in ABROAD and the nightly)
  */
 export function targetFor(paths) {
   const clean = paths.map((p) => p.replace(/\\/g, "/"));
@@ -1032,7 +1053,7 @@ export function targetFor(paths) {
     specs: a.specs,
     scenarios: a.scenarios,
     countries: a.dateSensitive ? "all" : "trio",
-    countriesBecause: a.dateSensitive ? "the area's specs read days, times or zones, so all six countries" : "the area's specs read no day, time or zone, so the three that round's number picks (as any function round)",
+    countriesBecause: a.dateSensitive ? "the area's specs read days, times or zones, so all " + countriesWord() + " countries" : "the area's specs read no day, time or zone, so the three that round's number picks (as any function round)",
   };
 }
 

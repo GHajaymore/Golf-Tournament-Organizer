@@ -60,8 +60,8 @@ small the change is or what it is called. The first rule that matches a file dec
 | **Words and documents** | The guide, the player's Help, `docs/`, `CLAUDE.md` | Its own tests and CI. No round. |
 | **The front door** | The landing page, FAQ, privacy, terms | The landing specs on three sizes, and CI. No round: its stylesheet cannot reach an app screen. |
 | **Function in one area** | How a form reads what is typed, one action, one flow, one screen | A browser test for it, proven by breaking the code; CI; and **one round** (`round/<name>-1`) on the commit that will be production, before it merges. When every file is in ONE area of `scripts/qa/specs-by-area.mjs` that round is **targeted**. Since 2026-11-01 every function commit, targeted or full, then waits for a clean nightly before production — see "Targeted rounds". |
-| **Core and shared** | Scoring, handicaps, money, draws and brackets, sign-in and access, the database, the shells and stylesheets every screen stands on, the build | Batch it, and **one round that visits all six countries** on the commit that will be production, before it merges. It then reaches production only once **the nightly round** on main, on that commit or a later one containing it, is clean — the deploy job holds it until then. |
-| *Money or handicap arithmetic* (core) | `ARITHMETIC` in `layers.mjs` | **Three rounds**, all six countries, for now — until property-based tests and the nightly mutation ratchet are on main (`ARITHMETIC_KEEPS_THREE_ROUNDS`). And the nightly, as core. |
+| **Core and shared** | Scoring, handicaps, money, draws and brackets, sign-in and access, the database, the shells and stylesheets every screen stands on, the build | Batch it, and **one round that visits every country of ABROAD (ten places)** on the commit that will be production, before it merges. It then reaches production only once **the nightly round** on main, on that commit or a later one containing it, is clean — the deploy job holds it until then. |
+| *Money or handicap arithmetic* (core) | `ARITHMETIC` in `layers.mjs` | **Three rounds**, every country of ABROAD (ten places), for now — until property-based tests and the nightly mutation ratchet are on main (`ARITHMETIC_KEEPS_THREE_ROUNDS`). And the nightly, as core. |
 
 `npm run qa:changed` prints the exact rounds: the branches to push, the countries, whether the
 console crawl is in them and which file asked for it, and whether the nightly gates production. The
@@ -94,7 +94,7 @@ really run, and what it cannot see — so a row in the report is never read as m
 | Nearly every visitor | **With the animation on** | The front door's specs with the page's motion left on. Every other layer asks for reduced motion, which almost nobody has set; a test about how a page looks at rest has to wait for rest |
 | A club in another time zone | **Somewhere else** | Every screen again with the browser and the club on another calendar day from the server |
 | US members and organizers | **An American club** | Every screen with the club in Indiana: dollars, the month first, American golf words |
-| International | **Abroad** (three a round, or all six) | Every screen with the club in India, Japan, Australia, South Africa, Ireland — and a Scottish club read from a German browser. A function change's round visits three; a core change's round and the nightly visit all six |
+| International | **Abroad** (one row of two a round beside the US club, or every row) | Every screen with the club in India, Japan, Australia, South Africa, Ireland, Canada (an English club read from a French-Canadian browser), New Zealand, South Korea, Germany (read from Spain) — and a Scottish club read from a German browser: ten places in five rows of two (`ABROAD` in `scripts/qa/layers.mjs`; the count in every message is read from it, `countriesWord()`). A function change's round visits ONE row, by its number (row 1 for a first round); a core change's round, a date-sensitive area's and the nightly visit all ten. Each place is two parts (the walk and the set-up proof) |
 | Tablet (Android) | **An Android tablet** | Chromium as a Galaxy Tab, upright and on its side, touch |
 | Chrome, Edge | **As installed** | The real Chrome and the real Edge, not the test build |
 | iOS | **An iPhone**, **Safari**, **An iPad** | WebKit — Safari's engine — as an iPhone 13, an iPhone SE, a Mac, and an iPad upright and on its side |
@@ -120,7 +120,7 @@ Not every layer runs in every round (the panel, 2026-10-23). Each layer says whe
 | | Runs | Layers |
 |---|---|---|
 | **A change's round** (`pr`) | when a change pushes `round/<name>-N` | the whole suite (Chromium at its three sizes), somewhere else, the American club, abroad, the iPhone, Safari (Mac and iPhone SE), the eleven tournaments — and the console crawl when the change touches input screens |
-| **The nightly** | scheduled 02:17 UTC on main (`nightly.yml`) — but GitHub starts a scheduled run when it has room, and the last eight (to 31 Oct) started **07:30–08:15 UTC** | every `pr` layer, all six countries, the console crawl in full, **plus the other browsers: the iPad, Firefox at three sizes, Chrome as installed**, the Android tablet, the libraries' holes and the quarantine's dates. When clean, it deploys what it cleared |
+| **The nightly** | scheduled 02:17 UTC on main (`nightly.yml`) — but GitHub starts a scheduled run when it has room, and the last eight (to 31 Oct) started **07:30–08:15 UTC** | every `pr` layer, every country of ABROAD (ten places), the console crawl in full, **plus the other browsers: the iPad, Firefox at three sizes, Chrome as installed**, the Android tablet, the libraries' holes and the quarantine's dates. When clean, it deploys what it cleared |
 | **The weekly** | Sunday 03:00 UTC (`weekly.yml`) | Edge as installed (and Chrome as installed again), the front door with its animation on |
 
 **Which browser runs where (the browser split, testing panel, 1 Nov 2026).** Core browsers per
@@ -183,7 +183,7 @@ size). The always-on set, whatever the area (`ALWAYS_ON`):
 Kept exactly as in any change's round: somewhere else, the American club, the walks abroad, and
 Safari's and the iPad's screen layers. The scenarios are the area's own (a bracket change plays the
 matchplay knockout; a Rounds-screen change plays all eleven); an area with none plays none.
-**Countries:** all six when the area's specs read days, times or zones (`dateSensitive` — print kit,
+**Countries:** all ten when the area's specs read days, times or zones (`dateSensitive` — print kit,
 rounds, registration, tee sheet, reports, the player app), otherwise the three that round's number
 picks, as any function round.
 
@@ -518,7 +518,7 @@ three rounds together finish in a little over the time of one and a half.
 
 **What is not on the list, deliberately:** fewer browsers, a shorter crawl, or re-running a failed
 part until it passes. Each of those is where a fault this suite found was found. (Fewer rounds for a
-core change WAS decided on 2026-10-23 — one round of all six countries and the nightly before
+core change WAS decided on 2026-10-23 — one round of every country of ABROAD (ten places) and the nightly before
 production, with three kept for money and handicap arithmetic until the instruments that look along
 those axes exist. Nothing stopped being tested; the layers that left a change's round run every
 night or every week. See `docs/testing-panel-2026-10-23.md`.) And a part the MACHINE did not run is
