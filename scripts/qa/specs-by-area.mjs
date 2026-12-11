@@ -306,6 +306,7 @@ export const AREAS = {
       "e2e/player.spec.ts",
       "e2e/player-round.spec.ts",
       "e2e/player-one-screen.spec.ts",
+      "e2e/player-help-search.spec.ts",
       "e2e/player-words.spec.ts",
       "e2e/player-calendar.spec.ts",
       "e2e/my-season.spec.ts",

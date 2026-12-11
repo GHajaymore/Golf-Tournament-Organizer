@@ -2,9 +2,9 @@ import { PlayerHelpList } from "@/components/PlayerHelpList";
 import { requirePlayerViewer } from "@/lib/page-helpers";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { screenName } from "@/lib/nav";
-import { helpInClubWords, helpLineText, PLAYER_HELP_GROUPS, PLAYER_START_HERE } from "@/lib/player-help";
+import { helpInClubWords, helpLineText, PLAYER_HELP_GROUPS } from "@/lib/player-help";
 import { golfRegisterForEvent } from "@/lib/services/organization";
-import { golfTermsFor, inClubWords } from "@/lib/domain/golf-terms";
+import { golfTermsFor } from "@/lib/domain/golf-terms";
 
 export const metadata = screenMetadata("/me/help");
 
@@ -45,7 +45,6 @@ export default async function PlayerHelpPage() {
       <PlayerHelpList
         topics={views}
         groups={PLAYER_HELP_GROUPS.map((g) => ({ title: g.title, ids: [...g.ids] }))}
-        start={PLAYER_START_HERE.map((s) => ({ line: inClubWords(s.line, words), topic: s.topic }))}
         searchable={topics}
       />
 
