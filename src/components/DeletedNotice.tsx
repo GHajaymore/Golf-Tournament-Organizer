@@ -11,7 +11,8 @@ import { DELETED_COOKIE } from "@/lib/domain/deleted-words";
  * is reading. Nothing here is read from the clock or the browser before it draws: the server's first paint and the client's are the same.
  */
 export function DeletedNotice({ line }: { line: string }) {
-  const [said] = useState(line);
+  const [said, setSaid] = useState(line);
+  if (line && line !== said) setSaid(line); // a later delete on the same list: the new line replaces the old one
   useEffect(() => {
     if (line) document.cookie = `${DELETED_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax`;
   }, [line]);

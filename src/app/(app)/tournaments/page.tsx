@@ -135,7 +135,8 @@ export default async function TournamentsPage() {
    */
   const launchedOn = new Map<string, string[]>();
   for (const ev of allEvents) {
-    if (steps.get(ev.id)?.step !== "live") continue;
+    // A casual round has no phase (`eventNext` is null): it keeps its chip, and is not loaded to be told so.
+    if (isMatch(ev.shape) || steps.get(ev.id)?.step !== "live") continue;
     const day = dayOf.get(ev.id)!;
     launchedOn.set(day, [...(launchedOn.get(day) ?? []), ev.id]);
   }

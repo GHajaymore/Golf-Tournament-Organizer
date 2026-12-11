@@ -53,8 +53,11 @@ export function boardWordOf(input: {
   phase: EventPhase | null;
 }): BoardWord {
   const { official, allIn, phase } = input;
-  if (official || phase === "complete" || phase === "results-final") {
-    return { word: BOARD_WORDS.final, dot: "grey", kicker: "Leaderboard", sentence: SENTENCE.final };
+  const eventOver = phase === "complete" || phase === "results-final";
+  if (official || eventOver) {
+    // `official` is the ROUND on the board. The sentence is about the EVENT, so with golf still to play it is the scores so far.
+    const moreToPlay = !eventOver && (phase === "upcoming" || phase === "live" || phase === "between-rounds");
+    return { word: BOARD_WORDS.final, dot: "grey", kicker: "Leaderboard", sentence: moreToPlay ? SENTENCE.soFar : SENTENCE.final };
   }
   if (phase === "setting-up" || phase === "ready" || phase === "upcoming") {
     return { word: BOARD_WORDS.upcoming, dot: "grey", kicker: "Leaderboard", sentence: SENTENCE.upcoming };
@@ -65,4 +68,14 @@ export function boardWordOf(input: {
   // A day of play (or "play over" with the round not yet closed, or no event answer at all): every card in, or cards still out.
   if (allIn || phase === "play-over") return { word: BOARD_WORDS.allIn, dot: "accent", kicker: "Leaderboard", sentence: SENTENCE.soFar };
   return { word: BOARD_WORDS.live, dot: "accent", kicker: "Live now", sentence: SENTENCE.live };
+}
+
+/**
+ * THE PHASE THE BOARD READS. An event nobody launched can still be played ("Setting up · results in"): with scores on the board it is not
+ * "Upcoming". A round with results and still open is play under way, as `eventNext` reads a launched event; otherwise it is between rounds.
+ */
+export function boardPhaseOf(phase: EventPhase | null, rounds: readonly { hasResult: boolean; closed: boolean }[]): EventPhase | null {
+  if (phase !== "setting-up" && phase !== "ready") return phase;
+  if (rounds.some((r) => r.hasResult && !r.closed)) return "live";
+  return rounds.some((r) => r.hasResult) ? "between-rounds" : phase;
 }

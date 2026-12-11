@@ -76,7 +76,8 @@ type ScoreActor = Session & { guest?: GuestIdentity | null };
 import { clubNameClash, golfTermsForEvent, organizationForNewEvent, organizationsForOrganizer, settingsForNewEvent } from "@/lib/services/organization";
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
-import { effectiveAccess } from "@/lib/services/access";
+import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
+import { SECURE_COOKIES } from "@/lib/secure-cookies";
 import { refusalFor, fieldCapFor, seatRefusalFor } from "@/lib/services/limits";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
@@ -6102,8 +6103,7 @@ export async function deleteEvent(eventId: string) {
 
 /**
  * Where an organizer goes once the tournament they were in no longer exists —
- * shared by `deleteEvent` and the Free plan's deletion on completion, so both
- * leave them in the same place. Always redirects.
+ * called by `deleteEvent` (the only caller). Always redirects.
  */
 async function landAfterDeleting(session: { email: string; eventId: string }, gone: { name: string; players: number }): Promise<never> {
   /**
@@ -6151,8 +6151,15 @@ async function landAfterDeleting(session: { email: string; eventId: string }, go
     where: { AND: [{ id: session.eventId }, reachable] },
     select: { id: true, name: true },
   });
+  // The list opens only on a tournament they run: a casual round, or an event they only play in, would send them off it.
+  const runs = kept ? [] : (await accessibleEvents(session.email)).filter((a) => a.role === "admin").map((a) => a.eventId);
   const anchor =
     kept ??
+    (await prisma.event.findFirst({
+      where: { id: { in: runs }, shape: { not: "match" } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, name: true },
+    })) ??
     (await prisma.event.findFirst({
       where: reachable,
       orderBy: { createdAt: "desc" },
@@ -6168,6 +6175,7 @@ async function landAfterDeleting(session: { email: string; eventId: string }, go
     path: "/",
     maxAge: DELETED_LINE_LIFETIME,
     sameSite: "lax",
+    secure: SECURE_COOKIES,
     httpOnly: false,
   });
 

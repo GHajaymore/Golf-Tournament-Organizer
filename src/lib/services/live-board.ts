@@ -7,6 +7,8 @@ import { COURSE_REF, soleVenueCourse } from "./course-resolution";
 import { roundNameFor, roundKicker } from "../domain/round-label";
 import type { EventPhase } from "../domain/event-next";
 import { eventNextFor } from "./event-next";
+import { todayForEvent } from "./club-clock";
+import { boardPhaseOf } from "../domain/board-word";
 import { loadEventState, standingRows, cutLineNote, settingsOf, withBoardRound } from "./tournament";
 import { leaderboardRounds } from "../domain/leaderboard-rounds";
 import { teamMatchBoard } from "./teams";
@@ -142,8 +144,8 @@ export interface LiveBoardView {
   official: boolean;
   /**
    * THE EVENT'S ONE PHASE (`eventNext(...).phase`), which the board's word is chosen from (`boardWordOf`, GPL ruling 11 Dec 2026): "Live"
-   * only on a day of play. Null for a casual round, which has no event answer. Cached with the board (sixty seconds at most behind the
-   * club's midnight, the same window every score has).
+   * only on a day of play. Null for a casual round, which has no event answer. Cached with the board, whose key holds the club's day, so an entry
+   * is never read on another day.
    */
   phase: EventPhase | null;
   /**
@@ -568,7 +570,10 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     allIn,
     official: declaredFinal || activeStage?.closedAt != null,
     // Told the club's day (`state.today`, `clubToday(zone)`), never the server's.
-    phase: (await eventNextFor(eventId, state.today))?.phase ?? null,
+    phase: boardPhaseOf(
+      (await eventNextFor(eventId, state.today))?.phase ?? null,
+      state.playRounds.map((r) => ({ hasResult: state.roundsWithResults.has(r.id), closed: r.closedAt != null })),
+    ),
     knockoutRound: !!activeStage && isKnockoutRound(activeStage.type),
     /* The organizer's own name for the round where they gave one, then the
        console heading's words (`roundNameFor`). This fell back to the TYPE
@@ -629,10 +634,13 @@ const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_CO
  * cache entry of its own. The tag is the event's, so a score retires every
  * round's entry at once.
  */
-export function liveBoard(eventId: string, roundId = ""): Promise<LiveBoardView | null> {
+export async function liveBoard(eventId: string, roundId = ""): Promise<LiveBoardView | null> {
+  // THE CLUB'S DAY IS PART OF THE KEY: the word depends on the day (`phase`, and each draw's play-by), and a stale entry is served once
+  // whatever its age, so a board last opened on Saturday would say "Live" to Wednesday's first visitor.
+  const day = await todayForEvent(eventId);
   return unstable_cache(
     () => gather(eventId, roundId),
-    ["live-board", `v${LIVE_BOARD_SHAPE}`, deployment, eventId, roundId],
+    ["live-board", `v${LIVE_BOARD_SHAPE}`, deployment, eventId, roundId, day],
     {
       tags: [boardTag(eventId)],
       revalidate: 60,

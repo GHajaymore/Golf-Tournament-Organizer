@@ -58,8 +58,10 @@ describe("the public board's cache", () => {
     // of one tournament are two different boards, and sharing an entry would
     // hand one viewer the other's round.
     expect(src).toMatch(
-      /unstable_cache\(\s*\(\) => gather\(eventId, roundId\),\s*\["live-board", `v\$\{LIVE_BOARD_SHAPE\}`, deployment, eventId, roundId\]/,
+      /unstable_cache\(\s*\(\) => gather\(eventId, roundId\),\s*\["live-board", `v\$\{LIVE_BOARD_SHAPE\}`, deployment, eventId, roundId, day\]/,
     );
+    // The club's day is in the key: a stale entry is served once whatever its age, so Wednesday must not read Saturday's "Live".
+    expect(src).toMatch(/const day = await todayForEvent\(eventId\);/);
     expect(src).toMatch(/process\.env\.VERCEL_DEPLOYMENT_ID/);
   });
 

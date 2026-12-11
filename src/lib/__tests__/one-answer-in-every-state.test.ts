@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { cardPressOf, endEarlyOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
 import { barStatusOf, cardTagOf, legacyJobShape, pressOf, viewOf } from "../domain/next-press";
-import { BOARD_WORDS, boardWordOf } from "../domain/board-word";
+import { BOARD_WORDS, boardPhaseOf, boardWordOf } from "../domain/board-word";
 import { listWordOf, stepOf } from "../domain/tournament-step";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
@@ -299,6 +299,10 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       const allIn = boardWordOf({ official: false, allIn: true, phase });
       const closed = boardWordOf({ official: true, allIn: true, phase });
       expect(closed.word, "a closed round is Final on any day").toBe(BOARD_WORDS.final);
+      // The chip may say Final for the round on the board; the SENTENCE is about the event, so with golf still to play it is the scores so far.
+      expect(closed.sentence, "final standings said with golf still to play").toBe(
+        phase === "upcoming" || phase === "live" || phase === "between-rounds" ? "The scores so far." : "The final standings.",
+      );
       expect(open.word === BOARD_WORDS.live, "Live, cards out").toBe(phase === "live");
       expect(open.kicker === "Live now", "the event page says Live now").toBe(phase === "live");
       if (phase === "upcoming" || phase === "ready" || phase === "setting-up") expect([open.word, open.dot, allIn.word]).toEqual([BOARD_WORDS.upcoming, "grey", BOARD_WORDS.upcoming]);
@@ -381,7 +385,26 @@ describe("the sweep: no place chooses the word itself", () => {
   });
 
   it("the board carries the event's phase, told the club's day", () => {
-    expect(SOURCE("src/lib/services/live-board.ts")).toMatch(/phase: \(await eventNextFor\(eventId, state\.today\)\)\?\.phase \?\? null/);
+    expect(SOURCE("src/lib/services/live-board.ts")).toMatch(/phase: boardPhaseOf\(\s*\(await eventNextFor\(eventId, state\.today\)\)\?\.phase \?\? null/);
+  });
+
+  it("a board with scores on it is not Upcoming just because nobody pressed Launch", () => {
+    expect(boardPhaseOf("ready", [{ hasResult: true, closed: false }])).toBe("live");
+    expect(boardPhaseOf("setting-up", [{ hasResult: true, closed: true }])).toBe("between-rounds");
+    expect(boardPhaseOf("ready", [{ hasResult: false, closed: false }])).toBe("ready");
+    expect(boardPhaseOf("ready", [])).toBe("ready");
+    // A launched event's phase is the machine's, untouched.
+    expect(boardPhaseOf("upcoming", [{ hasResult: true, closed: false }])).toBe("upcoming");
+    expect(boardPhaseOf(null, [{ hasResult: true, closed: false }])).toBeNull();
+  });
+
+  it("the console leaderboard and the hand-scored round say the same word, from the same phase", () => {
+    const board = SOURCE("src/app/(app)/leaderboard/default-board.tsx");
+    expect(board).toMatch(/const boardNext = await eventNextFor\(event\.id, state\.today\)/);
+    expect(board).toMatch(/playDay=\{!boardNext \|\| boardNext\.phase === "live"\}/);
+    expect(SOURCE("src/components/ManualRoundBoard.tsx")).not.toMatch(/page-kicker">Live</);
+    // A caller must say which: no default for `playDay`.
+    expect(SOURCE("src/components/LiveRefresh.tsx")).toMatch(/playDay: boolean;/);
   });
 });
 
@@ -391,6 +414,16 @@ describe("deleting an event stays on the Events list, never another event's Home
     expect(src).toMatch(/redirect\(AFTER_DELETE\)/);
     expect(AFTER_DELETE).toBe("/tournaments");
     expect(AFTER_DELETE).not.toContain("?");
+  });
+
+  it("the delete's cookie is marked Secure as the app's other cookies are, and the notice follows a later line", () => {
+    expect(readSource("src", "app", "actions", "tournament.ts")).toMatch(/secure: SECURE_COOKIES,\s*httpOnly: false/);
+    expect(readSource("src", "components", "DeletedNotice.tsx")).toMatch(/if \(line && line !== said\) setSaid\(line\)/);
+  });
+
+  it("the list is not loaded a casual round at a time, and a delete lands them on a tournament they run", () => {
+    expect(readSource("src", "app", "(app)", "tournaments", "page.tsx")).toMatch(/if \(isMatch\(ev\.shape\) \|\| steps\.get\(ev\.id\)\?\.step !== "live"\) continue;/);
+    expect(readSource("src", "app", "actions", "tournament.ts")).toMatch(/where: \{ id: \{ in: runs \}, shape: \{ not: "match" \} \}/);
   });
 
   it("the ruled sentences", () => {

@@ -277,6 +277,33 @@ describe("deleting a tournament", () => {
     expect(after?.eventId).toBe(other.id);
   });
 
+  it("moves the session to a tournament they RUN, not to a newer casual round the list would send them off", async () => {
+    const mk = (name: string, extra: Record<string, string>) =>
+      prisma.event.create({
+        data: {
+          organizationId: orgId,
+          name: `${TAG} ${name}`,
+          dates: "",
+          course: "Home",
+          city: "",
+          address: "",
+          regDeadline: "",
+          shareToken: `${TAG}-${name.replace(/ /g, "-")}-${Math.round(performance.now() * 1000)}`,
+          ...extra,
+        },
+      });
+    const survivor = await mk("survivor run", {});
+    await prisma.account.create({ data: { eventId: survivor.id, email: at("boss"), name: "boss", role: "admin" } });
+    // NEWER than the survivor, and a casual round (`shape: "match"`): `/tournaments` refuses it.
+    const casual = await mk("sunday fourball", { shape: "match" });
+    await prisma.account.create({ data: { eventId: casual.id, email: at("boss"), name: "boss", role: "admin" } });
+
+    await signIn("boss");
+    await deleteAndFollow(eventId);
+    const after = await getSession();
+    expect(after?.eventId, "the list must open on a tournament they run").toBe(survivor.id);
+  });
+
   it("keeps a CLUB OWNER signed in, who holds no Account rows at all", async () => {
     /**
      * Access can come from the organization instead of the event, which is
