@@ -9,6 +9,9 @@ import type { GuideVariant } from "./index";
 export const SCORE_ENTRY_GUIDE: GuideVariant = {
   screen: "scoreEntry",
   replaces: [],
+  // The room's hint and the section its "How this works" link opens (UX-2); the words live here, never in a page.
+  hint: "Enter each group's scores, then close the round when every card is in.",
+  sectionId: "scoreentry",
   sections: [
     {
       id: "scoreentry",
