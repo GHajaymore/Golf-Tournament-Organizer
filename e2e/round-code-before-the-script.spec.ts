@@ -20,6 +20,9 @@ import { CODE_WORDS } from "../src/lib/domain/code-shape";
  *     card's read-back, on this path);
  *   - WITH THE SCRIPT NEVER COMING: the held press goes as the plain post after ten seconds, the
  *     code and then the name, to a card drawn by the server;
+ *   - WITH THE CARD'S OWN FILE HELD BACK (S5, 11 Dec 2026: the code page comes down without it): the
+ *     name is not claimed until that file is here, and the card it then opens keeps a score with the
+ *     signal gone, and sends it when it is back;
  *   - THE SPRITE IS IN THE PAGE ONCE: the icons are drawn into the document and are not sent a
  *     second time in the page's data for React (37 KB of this page's 44 KB, before).
  *
@@ -256,6 +259,63 @@ test.describe("a round code before the page's script", () => {
       await expect(page.getByText(NAMES[2]).first()).toBeVisible();
       // A pad drawn before its script is a picture of one, and says so by being disabled.
       await expect(page.getByRole("button", { name: /Par$/ }).first()).toBeDisabled();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("the card's own file still on its way: no name is claimed until it is here, and the card it opens keeps a score with no signal", async ({ browser, baseURL, request }, testInfo) => {
+    const context = await phone(browser, baseURL, testInfo.project.use);
+    try {
+      const page = await context.newPage();
+      // Every script the code page names is let through; anything it asks for afterwards is held.
+      const html = await (await request.get("/play")).text();
+      const held: string[] = [];
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      await page.route("**/_next/static/**/*.js", async (route) => {
+        const file = new URL(route.request().url()).pathname.replace("/_next/", "");
+        if (!html.includes(file)) {
+          held.push(file);
+          await gate;
+        }
+        await route.continue().catch(() => {});
+      });
+      let posts = 0;
+      page.on("request", (r) => {
+        if (r.method() === "POST" && new URL(r.url()).pathname === "/play") posts += 1;
+      });
+      // Not until "load": a script held back holds that event too.
+      await page.goto("/play", { waitUntil: "commit" });
+      await expect.poll(() => isLive(page), { timeout: 30_000, message: "the code page waited for the card's file" }).toBe(true);
+      await expect.poll(() => held.length, { timeout: 15_000, message: "the code page asked for no file after its own: the card came down with it" }).toBeGreaterThan(0);
+
+      await page.getByLabel("Your code").fill(CODE);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: NAMES[0], exact: true }).click();
+      const yes = page.getByRole("button", { name: "Yes, that's right" });
+      await expect(yes).toBeVisible();
+      const before = posts;
+      expect(before, "CONTROL: the code went as a POST this counts").toBeGreaterThan(0);
+      await yes.click();
+      // The press was taken, and the claim waits for the card it opens.
+      await expect(page.getByRole("button", { name: "Opening…" })).toBeVisible();
+      await page.waitForTimeout(1_500);
+      expect(posts, "the name was claimed before the card's file was on the phone").toBe(before);
+
+      open();
+      const pad = page.getByRole("button", { name: /Par$/ }).first();
+      await expect(pad, "the card never opened once its file came").toBeEnabled({ timeout: 30_000 });
+      // The signal goes the moment the card is up: it keeps the score, and sends it when it is back.
+      await context.setOffline(true);
+      const first = page.locator(".hole-nav-btn").first();
+      await pad.click();
+      await expect(first).toHaveAttribute("data-sync", "phone");
+      expect((await onServer(NAMES[0]))[0], "CONTROL: there was no signal").toBe(null);
+      await context.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect(first).toHaveAttribute("data-sync", "sent", { timeout: 20_000 });
+      expect((await onServer(NAMES[0]))[0]).toBe(PARS[0]);
     } finally {
       await context.close();
     }
