@@ -36,6 +36,7 @@ import { teamsForStage, effectiveCountBest } from "@/lib/services/teams";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import { TeamEntryClient, type TeamEntryRow } from "@/components/TeamEntryClient";
 import { TeamScoreImport } from "@/components/TeamScoreImport";
+import { TeamClearScores } from "@/components/TeamClearScores";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { holeStrokesReceived } from "@/lib/domain/stroke";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
@@ -802,6 +803,20 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             holes={holeCount}
             field={teams.flatMap((t) => t.members.map((m) => ({ id: m.playerId, name: m.name })))}
             team={{ shared: sideOnly, sides: teams.map((t) => ({ id: t.id, name: t.name })) }}
+          />
+        )}
+        {/* ORGANIZER ONLY, as `clearRoundScores` is — it deletes results (N4): a team round had no Clear scores, and
+            the whole round's side cards, team matches, freeze and starts go in its one press. Not once completed. */}
+        {session.viewRole === "admin" && !completedWords && teams.length > 0 && (
+          <TeamClearScores
+            stageId={activeStage.id}
+            roundLabel={roundLabel(state.stages, activeStage.id)}
+            players={teams.flatMap((t) => t.members.map((m) => ({ id: m.playerId, name: m.name })))}
+            locked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+            sideCards={cards.length}
+            playerCards={await prisma.scorecard.count({ where: { eventId: session.eventId, stageId: activeStage.id } })}
+            sides={teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.members.map((m) => m.playerId), oneCard: sideOnly }))}
+            matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
           />
         )}
         {teamEntry}

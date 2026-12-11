@@ -268,6 +268,9 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
     expect(readSource("src", "app", "(app)", "bracket", "page.tsx")).toMatch(/<BracketModePicker[^>]*locked=\{\(await scopeLockFor\(session\.eventId, "rounds"\)\) !== null\}/);
     expect(readSource("src", "app", "(app)", "entry", "page.tsx")).toMatch(/<EntryModes\s+setupLocked=\{\(await scopeLockFor\(session\.eventId, "rounds"\)\) !== null\}/);
     expect(readSource("src", "components", "EntryModes.tsx")).toMatch(/<ClearScores[\s\S]*?locked=\{setupLocked\}/);
+    // A team round's own Score entry (N4): the same rounds' lock, handed to its Clear scores.
+    expect(readSource("src", "app", "(app)", "entry", "page.tsx")).toMatch(/<TeamClearScores[\s\S]*?locked=\{\(await scopeLockFor\(session\.eventId, "rounds"\)\) !== null\}/);
+    expect(readSource("src", "components", "TeamClearScores.tsx")).toMatch(/<ClearScores[^>]*\{\.\.\.props\}/);
   });
 });
 

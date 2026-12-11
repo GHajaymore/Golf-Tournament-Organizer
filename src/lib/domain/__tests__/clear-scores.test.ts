@@ -1,0 +1,56 @@
+import { describe, it, expect } from "vitest";
+import { clearedTally, clearedWords, cutMadeRefusal, finishedRefusal, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
+
+/** The words of a clear (N4, GPL ruling 11 Dec 2026): what the confirm says goes, the done line, the refusals. */
+
+const names: Record<string, string> = { p1: "Zz Ann", p2: "Zz Bea", p3: "Zz Cal", p4: "Zz Dot", p5: "Zz Eve", p6: "Zz Fay" };
+const nameOf = (id: string) => names[id] ?? "this player";
+const side = (id: string, memberIds: string[], oneCard: boolean): ClearSide => ({ id, name: `Zz ${id}`, memberIds, oneCard });
+
+describe("what the confirm says goes beyond the names ticked", () => {
+  it("a whole round with side cards counts both kinds; with none it says nothing new", () => {
+    expect(sideCardsLine(3, 0)).toBe(
+      "This clears 3 side cards as well as 0 player cards. Handicaps for this round are released and will be taken again from the first new card.",
+    );
+    expect(sideCardsLine(1, 1)).toMatch(/^This clears 1 side card as well as 1 player card\./);
+    expect(sideCardsLine(0, 12)).toBeNull();
+  });
+
+  it("a ticked player on a side keeping one card takes the side's card; a partner card side says nothing", () => {
+    const sides = [side("S1", ["p1", "p2"], true), side("S2", ["p3", "p4"], true)];
+    expect(selectionLines(["p1"], nameOf, sides, [])).toEqual(["Zz S1 keeps one card for the side, so clearing Zz Ann clears the side's card."]);
+    expect(selectionLines(["p1", "p2"], nameOf, sides, [])).toEqual(["Zz S1 keeps one card for the side, so clearing Zz Ann and Zz Bea clears the side's card."]);
+    expect(selectionLines(["p1"], nameOf, [side("S1", ["p1", "p2"], false)], [])).toEqual([]);
+  });
+
+  it("a ticked player in a team match takes the match, both sides, said once", () => {
+    const sides = [side("A", ["p1", "p2"], false), side("B", ["p3", "p4"], false), side("C", ["p5", "p6"], false)];
+    const matches = [{ a: "A", b: "B" }];
+    expect(selectionLines(["p1", "p3"], nameOf, sides, matches)).toEqual(["Zz A v Zz B is one match, so both sides' cards are cleared."]);
+    // A one-card side in a match is said as the match, not twice.
+    expect(selectionLines(["p1"], nameOf, [side("A", ["p1"], true), side("B", ["p3"], true)], matches)).toEqual(["Zz A v Zz B is one match, so both sides' cards are cleared."]);
+    // Nobody ticked on a side in a match: nothing.
+    expect(selectionLines(["p5"], nameOf, sides, matches)).toEqual([]);
+  });
+});
+
+describe("the done line, the record and the refusals", () => {
+  it("counts cards, singular and plural", () => {
+    expect(clearedWords(1)).toBe("Cleared 1 card.");
+    expect(clearedWords(7)).toBe("Cleared 7 cards.");
+    expect(clearedTally({ playerCards: 0, sideCards: 2, matches: 1 })).toBe("0 player cards, 2 side cards, 1 match");
+  });
+
+  it("each refusal says the way through", () => {
+    expect(signedOffRefusal(1)).toMatch(/^One match here has been signed off\. Reopen it first: /);
+    expect(signedOffRefusal(3)).toMatch(/^3 matches here have been signed off\. Reopen them first: /);
+    expect(finishedRefusal("Round 2")).toBe("Round 2 is marked finished. Unmark it on Rounds first, then clear it.");
+    expect(cutMadeRefusal("Round 1")).toBe("A cut has been made from Round 1, so its scores can't be cleared. Undo the cut first: untick “This round is finished” on Round 1.");
+  });
+
+  it("says side cards, never team cards", () => {
+    const all = [sideCardsLine(2, 2), ...selectionLines(["p1"], nameOf, [side("A", ["p1"], true)], []), clearedTally({ playerCards: 1, sideCards: 1, matches: 1 })].join(" ");
+    expect(all).toMatch(/side card/);
+    expect(all).not.toMatch(/team card/i);
+  });
+});

@@ -1,6 +1,14 @@
 "use client";
 import { useState, useTransition } from "react";
 import { clearRoundScores } from "@/app/actions/tournament";
+import {
+  CLEAR_SCORES_EXPLAINED,
+  clearedWords,
+  selectionLines,
+  sideCardsLine,
+  type ClearSide,
+  type ClearTeamMatch,
+} from "@/lib/domain/clear-scores";
 import { CorrectionButton } from "./CommitteeCorrection";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
@@ -13,9 +21,14 @@ import { useCaughtUp } from "./useAction";
  * confirmation dialog — people dismiss those — but saying precisely what is
  * about to go and what is not.
  *
- * What survives is the part organizers actually fear losing: registrations,
- * flights, pairings and tee times. A round can be re-scored from scratch
+ * What survives is the part organizers actually fear losing: entries,
+ * flights, sides, pairings and tee times. A round can be re-scored from scratch
  * without rebuilding the draw, and the panel says so before anyone commits.
+ *
+ * On a team round (N4, 11 Dec 2026) the confirm also says what goes beyond the
+ * ticked names: how many side cards a whole round holds, and which side's one
+ * card or which match a ticked player takes with him (`domain/clear-scores.ts`,
+ * the words the server refuses in too).
  */
 export function ClearScores({
   stageId,
@@ -23,6 +36,10 @@ export function ClearScores({
   players,
   onClose,
   locked = false,
+  sideCards = 0,
+  playerCards = 0,
+  sides = [],
+  matches = [],
 }: {
   stageId: string;
   roundLabel: string;
@@ -31,6 +48,12 @@ export function ClearScores({
   locked?: boolean;
   /** Closes the panel; the entry screen owns whether it is shown. */
   onClose?: () => void;
+  /** The round's side cards and players' cards: said above the whole-round confirm when there are side cards. */
+  sideCards?: number;
+  playerCards?: number;
+  /** A team round's sides and matches: what a ticked player's side takes with him. */
+  sides?: ClearSide[];
+  matches?: ClearTeamMatch[];
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
@@ -40,6 +63,9 @@ export function ClearScores({
   const caughtUp = useCaughtUp();
 
   const all = picked.size === 0;
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "this player";
+  // What the confirm says beyond the names ticked: a whole round's side cards, or a selection's sides and matches.
+  const goesToo = all ? [sideCardsLine(sideCards, playerCards)].filter((l): l is string => l !== null) : selectionLines([...picked], nameOf, sides, matches);
   const toggle = (id: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -82,9 +108,8 @@ export function ClearScores({
       </div>
 
       <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5, maxWidth: "70ch" }}>
-        Removes cards and match results for this round only. <strong>Registrations, flights, pairings and
-        tee times are untouched</strong> — the draw stays exactly as it is, so the round can simply be
-        scored again.
+        {CLEAR_SCORES_EXPLAINED.goes} <strong>{CLEAR_SCORES_EXPLAINED.stays}</strong>
+        {CLEAR_SCORES_EXPLAINED.after}
       </p>
 
       <div>
@@ -141,7 +166,7 @@ export function ClearScores({
       )}
       {done !== null && (
         <p style={{ fontSize: 13, margin: 0, color: "var(--color-accent-2-200)" }}>
-          <Icon name="check" /> Cleared {done} card{done === 1 ? "" : "s"}.
+          <Icon name="check" /> {clearedWords(done)}
         </p>
       )}
 
@@ -160,6 +185,12 @@ export function ClearScores({
           <CorrectionButton scopes={["rounds"]} />
         </div>
       ) : confirming ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+        {goesToo.map((line) => (
+          <p key={line} data-clear-goes-too style={{ fontSize: 13, margin: 0, maxWidth: "70ch" }}>
+            {line}
+          </p>
+        ))}
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button
             type="button"
@@ -188,6 +219,7 @@ export function ClearScores({
           >
             Cancel
           </button>
+        </div>
         </div>
       ) : (
         <button
