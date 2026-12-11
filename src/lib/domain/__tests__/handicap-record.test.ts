@@ -47,7 +47,7 @@ describe("net double bogey", () => {
 });
 
 describe("the card as handicapping reads it", () => {
-  const scratch = { pars: PARS, courseHandicap: 0, strokeIndex: SI, holes: 18 as const, blankHole: "net-double-bogey" as const };
+  const scratch = { pars: PARS, courseHandicap: 0, strokeIndex: SI, holes: 18 as const, blankHole: "net-double-bogey" as const, pickedUp: [] };
 
   it("leaves a clean card alone", () => {
     const strokes = PARS.map((p) => p + 1); // bogey golf, nothing near the cap
@@ -240,6 +240,7 @@ describe("end to end, one member's season", () => {
         strokeIndex: SI,
         holes: 18,
         blankHole: "refuse-card",
+        pickedUp: [],
       });
       return scoreDifferential(adj.adjusted, BLUE)!;
     });

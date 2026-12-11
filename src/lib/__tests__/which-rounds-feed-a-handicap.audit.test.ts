@@ -42,6 +42,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { saveScorecard, approveScorecard } from "@/app/actions/tournament";
+import { disqualifyPlayer, reinstatePlayer } from "@/app/actions/disqualify";
+import { acceptClubHandicap } from "@/app/actions/roster";
 import { memberHandicapRecord } from "@/lib/services/handicap-record";
 import { GOLF_FORMATS, FORMAT_NAMES } from "@/lib/formats";
 import { isStablefordRound } from "@/lib/domain/week-basis";
@@ -323,6 +325,17 @@ describe("case 7: the scramble that hurts", () => {
     expect(r.suggestion).toEqual(control.suggestion);
     expect(r.skipped.format).toBe(1);
   });
+
+  it("and accepting it, the one write, stores the three cards' figure: plus 1.1, never a figure off the scramble", async () => {
+    // Rule 5.2a, three scores: the lowest less 2.0. 0.9 - 2.0 = -1.1 (plus 1.1). Four with the scramble's
+    // -8.136 would have been -8.1 - 1.0 = -9.1.
+    const memberId = await memberWithThree("c7-accept");
+    const sixtyTwo = AT_PAR.map((p, i) => (i < 10 ? p - 1 : p));
+    await throughTheDoors(memberId, "Scramble", sixtyTwo);
+    expect(await acceptClubHandicap(memberId)).toEqual({ ok: true, handicap: -1.1 });
+    const stored = await prisma.member.findUniqueOrThrow({ where: { id: memberId }, select: { handicap: true, handicapSource: true } });
+    expect(stored).toEqual({ handicap: -1.1, handicapSource: "manual" });
+  });
 });
 
 describe("cases 9 and 10: the entry's standing", () => {
@@ -344,6 +357,23 @@ describe("cases 9 and 10: the entry's standing", () => {
       expect(r.cardsFound).toBe(4);
     });
   }
+
+  it("the doors write the word the rule reads: disqualified, the card is held out; reinstated, it counts again", async () => {
+    const memberId = await memberWithThree("c10-doors");
+    const eventId = await makeEvent("standing-doors", ratedTee);
+    const stageId = await makeStage(eventId, "Stroke Play", 0);
+    const playerId = await enter(eventId, memberId);
+    await card(eventId, stageId, playerId, AT_PAR, "approved");
+    await onEvent(eventId);
+    expect(await disqualifyPlayer(playerId, "zz wrong ball played")).toEqual({ ok: true });
+    const out = await record(memberId);
+    expect(out.differentials).toEqual([0.9, 0.9, 0.9]);
+    expect(out.skipped.standing).toBe(1);
+    expect(await reinstatePlayer(playerId)).toEqual({ ok: true });
+    const back = await record(memberId);
+    expect(back.differentials).toEqual([0.9, 0.9, 0.9, 0.9]);
+    expect(back.skipped.standing).toBe(0);
+  });
 });
 
 describe("net double bogey, worked from Rule 3.1b by hand", () => {

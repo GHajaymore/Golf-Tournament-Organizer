@@ -137,14 +137,14 @@ export function adjustedGrossScore(input: {
   /** What a blank hole counts as, from `feedsClubHandicap` for the round's format. */
   blankHole: BlankHole;
   /**
-   * The holes the card RECORDS as picked up (`RoundForRecord.pickedUp`, where it is required).
+   * The holes the card RECORDS as picked up (`RoundForRecord.pickedUp`). REQUIRED, `[]` for none.
    * Each counts net double bogey off `courseHandicap`, whatever figure the card wrote, and is NOT
-   * a missing hole ("A RECORDED PICK-UP", below `RoundForRecord`). Only on a card whose blank is a pick-up. Absent: none.
+   * a missing hole ("A RECORDED PICK-UP", below `RoundForRecord`). Only on a card whose blank is a pick-up.
    */
-  pickedUp?: readonly boolean[];
+  pickedUp: readonly boolean[];
 }): AdjustedRound {
   const { strokes, pars, courseHandicap, strokeIndex, holes, blankHole } = input;
-  const pickedUp = blankHole === "net-double-bogey" ? input.pickedUp ?? [] : [];
+  const pickedUp = blankHole === "net-double-bogey" ? input.pickedUp : [];
   const alloc = allocationHoles(holes);
 
   let adjusted = 0;
@@ -167,7 +167,8 @@ export function adjustedGrossScore(input: {
       // A recorded pick-up: started and not holed out (Rule 3.3), so net double bogey off the
       // COURSE handicap, never the playing-handicap figure the card wrote. A hole PLAYED, so it
       // is not counted towards the blanks below: Rule 3.3 sets no limit on holes not holed out;
-      // the limit is Rule 3.2's, on holes not played ("A RECORDED PICK-UP", below `RoundForRecord`).
+      // the limit below is the app's own, on holes not played (Rule 3.2; "A RECORDED PICK-UP",
+      // below `RoundForRecord`).
       adjusted += cap;
       continue;
     }
@@ -290,7 +291,8 @@ export interface RoundForRecord {
  * pick-up (`blankHole` "net-double-bogey"); on any other a figure is a holed score and stands.
  *
  * NOT A MISSING HOLE. A pick-up is a hole started and not holed out (Rule 3.3), which the Rules
- * do not limit; the limit on a card (six of eighteen here) is Rule 3.2's, on holes NOT PLAYED,
+ * do not limit. The limit on a card (six of eighteen) is the app's own allowance for holes NOT
+ * PLAYED (Rule 3.2 asks for a minimum of holes played and leaves the number to the association),
  * and only an empty box counts towards it. A card with seven recorded pick-ups and no empty box
  * posts.
  *
@@ -323,7 +325,7 @@ export interface HandicapRecord {
  * and this decides what they mean, so the judgement can be tested against the
  * Rules without one.
  *
- * Three kinds of round are counted OUT rather than quietly dropped, because a
+ * Six kinds of round are counted OUT rather than quietly dropped, because a
  * member looking at "handicap from 6 rounds" when they played fourteen will
  * assume the app has lost eight of them:
  *

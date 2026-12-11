@@ -154,8 +154,8 @@ describe("a 100% round: the two handicaps are one, so the card's pick-up IS the 
 describe("a recorded pick-up is a hole PLAYED, not a missing one: seven or eight of them post (Rule 3.3 sets no limit)", () => {
   /**
    * Rule 3.3: a hole started and not holed out counts its most likely score, at most net double bogey; the
-   * Rules set no limit on how many. The limit a card is held to (six of eighteen here) is Rule 3.2's, on holes
-   * NOT PLAYED, so only an EMPTY box counts towards it.
+   * Rules set no limit on how many. The limit a card is held to (six of eighteen) is the app's own, for holes
+   * NOT PLAYED (Rule 3.2 leaves the number to the association), so only an EMPTY box counts towards it.
    *
    * Index 18.0 off 71.0 / 125 (course 19: one a hole, two on stroke index 1). Pick-ups on holes 1 to N (stroke
    * index 1 to N), the card otherwise at par. Each counts par + 2 + the course handicap's strokes: hole 1

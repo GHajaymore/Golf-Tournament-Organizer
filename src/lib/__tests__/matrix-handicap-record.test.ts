@@ -106,7 +106,7 @@ const STABLEFORD_BLANK = blankFor("Stableford");
 /** What `adjustedGrossScore` counts for hole `i` (0-based) when everything else is par. */
 function countedOn(card: Card, courseHandicap: number, i: number, gross: number | null, blankHole: BlankHole = STABLEFORD_BLANK): number {
   const strokes = card.pars.map((p, h) => (h === i ? gross : p));
-  const r = adjustedGrossScore({ strokes, pars: card.pars, strokeIndex: card.strokeIndex, holes: card.holes, courseHandicap, blankHole });
+  const r = adjustedGrossScore({ strokes, pars: card.pars, strokeIndex: card.strokeIndex, holes: card.holes, courseHandicap, blankHole, pickedUp: [] });
   return r.adjusted - (total(card.pars) - card.pars[i]);
 }
 const capOn = (card: Card, ch: number, i: number) => countedOn(card, ch, i, 30);
@@ -161,7 +161,7 @@ describe("the brief's cases, on row 16's card (71.0 / 125, par 72, stroke index 
     const strokes = QA_PARS.map((p, i) => (i === HOLE_17 ? 9 : p));
     expect(capOn(QA_CARD, PLUS, HOLE_17)).toBe(5);
     for (const format of ["Stroke Play", "Stableford", "Modified Stableford"] as const) {
-      const adj = adjustedGrossScore({ strokes, pars: QA_PARS, strokeIndex: QA_SI, holes: 18, courseHandicap: PLUS, blankHole: blankFor(format) });
+      const adj = adjustedGrossScore({ strokes, pars: QA_PARS, strokeIndex: QA_SI, holes: 18, courseHandicap: PLUS, blankHole: blankFor(format), pickedUp: [] });
       expect(adj.adjusted, format).toBe(73);
       expect(adj.cappedHoles, format).toEqual([17]);
       expect(handicapRecordFrom([roundOn(format, strokes, PLUS)]).differentials, format).toEqual([1.8]);
@@ -229,7 +229,7 @@ describe("a plus handicap's net double bogey is par + 2 minus the strokes given 
     strokes[5] = 9;
     strokes[12] = null;
     const tee = { courseRating: 72.4, slopeRating: 130, par: 72 };
-    const r = adjustedGrossScore({ strokes, pars: PARS, strokeIndex: SI, holes: 18, courseHandicap: -3, blankHole: STABLEFORD_BLANK });
+    const r = adjustedGrossScore({ strokes, pars: PARS, strokeIndex: SI, holes: 18, courseHandicap: -3, blankHole: STABLEFORD_BLANK, pickedUp: [] });
     expect(r.adjusted).toBe(77);
     expect(r.cappedHoles).toEqual([6, 7, 18]);
     expect(r.usable).toBe(true);
@@ -266,7 +266,7 @@ describe("a plus handicap's net double bogey is par + 2 minus the strokes given 
     strokes[17] = 6;
     strokes[6] = 5;
     strokes[12] = null;
-    const r = adjustedGrossScore({ strokes, pars: PARS, strokeIndex: SI, holes: 18, courseHandicap: -1, blankHole: STABLEFORD_BLANK });
+    const r = adjustedGrossScore({ strokes, pars: PARS, strokeIndex: SI, holes: 18, courseHandicap: -1, blankHole: STABLEFORD_BLANK, pickedUp: [] });
     expect(r.adjusted).toBe(77);
     expect(r.cappedHoles).toEqual([18]);
   });
@@ -283,7 +283,7 @@ describe("a plus handicap's net double bogey is par + 2 minus the strokes given 
     strokes[2] = null;
     strokes[5] = 8;
     strokes[7] = 6;
-    const r = adjustedGrossScore({ strokes, pars: NINE_PARS, strokeIndex: NINE_SI, holes: 9, courseHandicap: -2, blankHole: STABLEFORD_BLANK });
+    const r = adjustedGrossScore({ strokes, pars: NINE_PARS, strokeIndex: NINE_SI, holes: 9, courseHandicap: -2, blankHole: STABLEFORD_BLANK, pickedUp: [] });
     expect(r.adjusted).toBe(42);
     expect(r.cappedHoles).toEqual([6, 7]);
     expect(r.usable).toBe(true);
@@ -339,7 +339,7 @@ describe("control: a scratch player and a receiving one score as before", () => 
     strokes[6] = 5;
     strokes[5] = 9;
     strokes[12] = null;
-    const card = { strokes, pars: PARS, strokeIndex: SI, holes: 18 as const, blankHole: STABLEFORD_BLANK };
+    const card = { strokes, pars: PARS, strokeIndex: SI, holes: 18 as const, blankHole: STABLEFORD_BLANK, pickedUp: [] };
     // Scratch: caps 6, 5, 6 and the blank par 5 picked up at 7: 72 + 2 + 2 + 2 + 2 = 80.
     expect(adjustedGrossScore({ ...card, courseHandicap: 0 }).adjusted).toBe(80);
     // 14 receives on SI 1-14 only: hole 6 (SI 1) capped at 7; holes 18, 7, 13 (SI 18, 17, 16) as scratch.

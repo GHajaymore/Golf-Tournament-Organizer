@@ -298,8 +298,8 @@ argument required, asked once in `memberHandicapRecord`:
   playing handicap (`playingHandicapInRound`) on a round that offers a pick-up (`offersPickUp`), and
   `adjustedGrossScore` counts those holes (its `pickedUp`) at net double bogey off the course handicap.
   **A recorded pick-up is a hole PLAYED, not a missing one**: Rule 3.3 sets no limit on holes started and
-  not holed out; the limit is Rule 3.2's, on holes not played, so only an EMPTY box counts towards the six
-  a card may hold, and a card with seven or more recorded pick-ups and no empty box posts. A figure on a
+  not holed out; the six a card may hold is the app's own allowance for holes NOT PLAYED (Rule 3.2 asks for a
+  minimum of holes played and leaves the number to the association), so only an EMPTY box counts towards it, and a card with seven or more recorded pick-ups and no empty box posts. A figure on a
   Stroke Play card is a holed score and stands.
   **The accepted limit, until the card stores a pick-up mark** (a later item): the card stores a pick-up
   as a bare number, so a hole HOLED in exactly the pick-up figure is read as a pick-up and counts the
