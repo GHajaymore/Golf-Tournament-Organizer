@@ -112,10 +112,10 @@ describe("the guide teaches money in the order a tournament office does", () => 
 
   it("points at the menu Prizes & payouts is actually in", () => {
     const where = GUIDE_STEPS.flatMap((s) => s.blocks)
-      .filter((b): b is { kind: "where"; text: string } => b.kind === "where" && b.text.includes("Prizes & payouts"));
-    expect(where.length, "no part says where Prizes & payouts is").toBeGreaterThan(0);
+      .filter((b): b is { kind: "where"; text: string } => b.kind === "where" && b.text.includes("Prizes & side games"));
+    expect(where.length, "no part says where Prizes & side games is").toBeGreaterThan(0);
     for (const w of where) {
-      expect(w.text, "Prizes & payouts is in Set up, not Afterwards").not.toMatch(/Afterwards\s*→\s*Prizes/);
+      expect(w.text, "Prizes & side games is in Set up, not Afterwards or Results").not.toMatch(/(?:Afterwards|Results)\s*→\s*Prizes/);
       expect(w.text).toMatch(/Set up\s*→\s*Prizes/);
     }
   });

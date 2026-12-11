@@ -60,7 +60,6 @@ export function NowPress({
   archived,
   publish,
   previewMode = null,
-  preview = false,
 }: {
   job: NextJob;
   variant: "primary" | "strip";
@@ -76,12 +75,10 @@ export function NowPress({
   publish: PublishDialog | null;
   /** The preview the request is in; the way out stays inside it. */
   previewMode?: ConsoleMode | null;
-  /** A preview drawn by the switch: links keep it on. */
-  preview?: boolean;
 }) {
   // Keyed to the screen: the layout is not remounted as she moves, so a dialog left open would cover the screen its own link opens.
   const path = usePathname();
-  const keep = useKeepingPreview(preview);
+  const keep = useKeepingPreview();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
   const confirming = openOn === path;
@@ -153,15 +150,13 @@ export function LaunchOffer({
   publish,
   variant,
   previewMode = null,
-  preview = false,
 }: {
   publish: PublishDialog;
   variant: "primary" | "strip";
   previewMode?: ConsoleMode | null;
-  preview?: boolean;
 }) {
   const path = usePathname();
-  const keep = useKeepingPreview(preview);
+  const keep = useKeepingPreview();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
   const cls = variant === "primary" ? "btn btn-secondary ls-now-press" : "ls-link ls-strip-press";

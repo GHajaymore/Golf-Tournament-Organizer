@@ -214,7 +214,7 @@ describe("the decided menu", () => {
     expect(flatHrefs(flat)).toHaveLength(28);
     expect(menu.map((s) => [s.label, s.items.map((i) => i.label)])).toEqual([
       ["", ["Home", "Messages"]],
-      ["Set up", ["Event details", "Rounds & formats", "Players", "Prizes & side games"]],
+      ["Set up", ["Event details", "Rounds & formats", "Entries", "Prizes & side games"]],
       ["Tee times", ["Tee times & draw"]],
       ["Play", ["Score entry", "Leaderboard"]],
       ["Results", ["Results", "Winners & money"]],
@@ -229,7 +229,7 @@ describe("the decided menu", () => {
     expect(beneath).toEqual({
       Messages: ["Announcements /announcements"],
       // Setup's one order (`SETUP_ORDER`): the field, then its sides, then its flights.
-      Players: ["Entries /registration", "Teams & pairs /teams", "Flights /grouping"],
+      Entries: ["Teams & pairs /teams", "Flights /grouping"],
       "Tee times & draw": ["Print kit /print", "Bracket /bracket", "Team cup /cup", "This week /week"],
       "Winners & money": ["Side games /group-games"],
       Members: ["Member history /member"],
@@ -242,7 +242,7 @@ describe("the decided menu", () => {
     const plain = lifecycleNav(navForRole("admin"), trackOf(dated("stroke")));
     const hrefs = everyEntry(plain).map((i) => i.href);
     for (const gone of ["/bracket", "/cup", "/week", "/teams", "/me"]) expect(hrefs, gone).not.toContain(gone);
-    expect(plain.flatMap((s) => s.items).find((i) => i.label === "Players")?.children?.map((c) => c.label)).toEqual(["Entries", "Flights"]);
+    expect(plain.flatMap((s) => s.items).find((i) => i.label === "Entries")?.children?.map((c) => c.label)).toEqual(["Flights"]);
   });
 
   it("the club's section and its settings keep the outfit's own words", () => {
@@ -257,6 +257,7 @@ describe("the decided menu", () => {
     const keys = everyEntry(menu).map((i) => i.key);
     expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
     // Two doors, one mark: the screen beneath a group's name, else the first door.
+    // One door to the field (S6a): Entries is the screen itself, so it is the one mark.
     expect(activeEntryKey(menu, "/registration")).toBe("registration");
     expect(activeEntryKey(menu, "/prizes")).toBe("prizes");
     expect(activeEntryKey(menu, "/event")).toBe("event");
@@ -279,7 +280,7 @@ describe("the decided menu", () => {
  *                   nothing but those and the rooms they lead into
  *   the children    the Bracket beneath Leaderboard, under today's gate; the event's helpers named
  *                   "Helpers" beneath Club settings, only where `access` is drawn today; the cup's
- *                   teams beneath Players
+ *                   teams beneath Entries
  */
 describe("the redesign's screens in the menu", () => {
   const medal = trackOf(dated("stroke"));
@@ -397,7 +398,7 @@ describe("the redesign's screens in the menu", () => {
     expect(beneath).toEqual({
       // Messages holds no child now: its Announcements door moved into it as a tab (R13), so the entry retired.
       // In setup's one order (`SETUP_ORDER`), which puts the cup's teams before Teams & pairs.
-      Players: ["Entries /registration", "Team cup /cup", "Teams & pairs /teams", "Flights /grouping"],
+      Entries: ["Team cup /cup", "Teams & pairs /teams", "Flights /grouping"],
       Leaderboard: ["Bracket /leaderboard?view=bracket"],
       Members: ["Member history /member"],
       "Club settings": ["Helpers /organization#access"],

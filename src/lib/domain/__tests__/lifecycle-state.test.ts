@@ -130,8 +130,8 @@ describe("what the app says launching does", () => {
    *
    * CLAUDE.md's rule, applied to this file: sweep the class, not the instance.
    */
+  // The set-up rail, once the third reader, is deleted (B5, 10 Dec 2026); its file keeps only the footer, which says nothing of launch.
   const LAUNCH_COPY = [
-    "src/components/SetupFlowRail.tsx",
     "src/components/launch/LaunchConfirm.tsx",
     "src/lib/domain/lifecycle-state.ts",
   ];

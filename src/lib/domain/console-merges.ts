@@ -1,13 +1,13 @@
 import { canAccessScreen, type Role } from "../roles";
-import { LIFECYCLE_STEPPER_ON, STEPPER_PREVIEW } from "./lifecycle-track";
+import { STEPPER_PREVIEW } from "./lifecycle-track";
 
 /**
  * THE CONSOLE REDESIGN'S SWITCH, AND THE ONE MAP FROM AN OLD DOOR TO ITS NEW ROOM (redesign phase 2,
  * PR R0; the step 3 design of 13 Nov, amended 14 Nov, §7; phase 1's screen list, §2).
  *
  * The redesign rebuilds the console as fifteen screens, one per job (phase 1, §2.1–2.2; R13 added Messages, which R0 had carried as it is). Each is
- * built SWITCHED OFF, and Ajay previews it before any of it goes on. This file is the switch for
- * each, and nothing else knows one exists:
+ * built "building" and goes "on" in its own PR, which deletes the old screen it replaces in that PR (the Golf Product Lead, 10 Dec
+ * 2026: one version, never a switched-off second). This file holds each one's state, and nothing else knows one exists:
  *
  *   which screens show  `mergesShown(search, viewer)`: a screen's state says where it is drawn. Server
  *                       only (`console-merges.test.ts` holds every caller to it): a client receives
@@ -20,7 +20,7 @@ import { LIFECYCLE_STEPPER_ON, STEPPER_PREVIEW } from "./lifecycle-track";
  *                       into is one their role may open (`roomRefusals`)
  *
  * EVERY KEY AND EVERY MOVE IS REGISTERED HERE NOW (R0), each screen "building". A screen's PR changes
- * ONE line of this file — its key to "preview" — so three lanes never edit it at once. The rooms the
+ * ONE line of this file — its key to "on" — so three lanes never edit it at once. The rooms the
  * moves lead into are built by those PRs; until then they are drawn only to the engineer
  * (`?stepper=1&build=1`, never in production). At retirement (R17) the machine's addresses take the
  * new values and this map is deleted: a dead twin of a live rule is a second copy waiting to be used.
@@ -51,12 +51,11 @@ export type ScreenKey = (typeof SCREEN_KEYS)[number];
  *   building  only with `?stepper=1&build=1`, for the engineer and the specs while it is half-built —
  *             and NEVER in production, where a half-built screen would use real actions on a real
  *             event (Hard rule 1)
- *   preview   with `?stepper=1` — in production only to an owner on `OWNER_EMAILS` (Ajay: no partial
- *             previews; a pilot club's staff run real events and must never see one)
- *   on        everywhere — allowed only while the stepper itself is on (`LIFECYCLE_STEPPER_ON`),
- *             because the new rooms are reached only through the lifecycle menu
+ *   on        everywhere: the room is the one version, reached through the lifecycle menu every event draws
+ *
+ * There is no third state: a room previewed beside the one still live would be two versions of one screen.
  */
-export type ScreenState = "building" | "preview" | "on";
+export type ScreenState = "building" | "on";
 
 export const CONSOLE_SCREENS: Readonly<Record<ScreenKey, ScreenState>> = {
   home: "building",
@@ -85,7 +84,7 @@ export const NO_MERGES: ReadonlySet<ScreenKey> = new Set();
 
 /** Who is asking: the one fact about the person the switch needs. */
 export interface Viewer {
-  /** On `OWNER_EMAILS` (`isOwner`). Only an owner sees a preview in production. */
+  /** On `OWNER_EMAILS` (`isOwner`). No longer decides anything: a building room is nobody's in production. */
   owner: boolean;
 }
 
@@ -93,39 +92,20 @@ export interface Viewer {
  * WHICH SCREENS THIS REQUEST SHOWS, from its query (`x-search` in the layout, `searchParams` on a
  * page) and who is asking. `deployment` is Vercel's environment, read from the process unless a test
  * says it — which is why this is called on the SERVER only: in a browser bundle the variable is
- * undefined and production would read as a preview deploy. A key left "on" while the stepper is off
- * is drawn as a preview only (`mergeStateRefusals`); the build is red over it besides.
+ * undefined and production would read as a preview deploy. Building is nobody's in production, an owner's included; `viewer`
+ * is kept for the callers that pass it.
  */
 export function mergesShown(
   search: string,
   viewer: Viewer,
   deployment: string | undefined = process.env.VERCEL_ENV,
   states: Readonly<Record<ScreenKey, ScreenState>> = CONSOLE_SCREENS,
-  stepperOn: boolean = LIFECYCLE_STEPPER_ON,
 ): ReadonlySet<ScreenKey> {
+  void viewer;
   const q = new URLSearchParams(search);
-  const production = deployment === "production";
-  const previewing = q.get(STEPPER_PREVIEW) === "1" && (!production || viewer.owner);
-  const building = previewing && q.get(BUILD_PREVIEW) === "1" && !production;
-  const refused = new Set(mergeStateRefusals(states, stepperOn));
-  const shown = SCREEN_KEYS.filter((k) => {
-    const state = refused.has(k) ? "preview" : states[k];
-    if (state === "on") return true;
-    if (state === "preview") return previewing;
-    return building;
-  });
+  const building = q.get(STEPPER_PREVIEW) === "1" && q.get(BUILD_PREVIEW) === "1" && deployment !== "production";
+  const shown = SCREEN_KEYS.filter((k) => states[k] === "on" || building);
   return shown.length === 0 ? NO_MERGES : new Set(shown);
-}
-
-/**
- * The keys whose state may not stand: "on" while the stepper is off would put a new room where no
- * menu leads to it. Empty is the only answer the build may ship with (`console-merges.test.ts`).
- */
-export function mergeStateRefusals(
-  states: Readonly<Record<ScreenKey, ScreenState>> = CONSOLE_SCREENS,
-  stepperOn: boolean = LIFECYCLE_STEPPER_ON,
-): ScreenKey[] {
-  return stepperOn ? [] : SCREEN_KEYS.filter((k) => states[k] === "on");
 }
 
 /* ------------------------------------------------------------------ the rooms */

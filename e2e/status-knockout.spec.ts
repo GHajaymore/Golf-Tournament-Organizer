@@ -71,7 +71,7 @@ test("a knockout says the same thing on every panel from the draw to the Final (
       chip: "Setting up",
       lock: "open",
       nextAction: "Launch tournament",
-      refused: { because: "This tournament has no dates", wayOut: { says: "Open Tournament details", href: "/event" } },
+      refused: { because: "This tournament has no dates", wayOut: { says: "Open Event details", href: "/event" } },
     });
     expect(await f.status(), "refusing changed the tournament").toBe("draft");
 

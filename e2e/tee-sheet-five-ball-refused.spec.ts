@@ -32,7 +32,7 @@ const readStage = async (stageId: string) => {
 
 async function open(page: Page, stageId: string, ready: ReturnType<Page["locator"]>) {
   await page.goto(`/foursomes?round=${stageId}&bust=${Date.now()}`);
-  await expect(page.getByRole("heading", { name: "Tee sheet", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tee times & draw", exact: true }).first()).toBeVisible();
   await expect(ready, "the tee sheet has not drawn the control the next step uses").toBeVisible({ timeout: 20_000 });
 }
 

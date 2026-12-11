@@ -419,8 +419,8 @@ export default async function ReportsPage({
   return (
     <>
       <div style={{ marginBottom: 20 }}>
-        <div className="page-kicker">Results</div>
-        <h1 className="page-title">Reports &amp; export</h1>
+        <div className="page-kicker">Finish</div>
+        <h1 className="page-title">Results</h1>
         <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
           Download standings and results, or print a snapshot.
         </p>

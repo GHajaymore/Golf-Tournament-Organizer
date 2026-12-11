@@ -239,13 +239,15 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // 1 return, 0 boxes, 0 chars (18 s). Route /dashboard → /money → /prizes → /dashboard: Award prizes goes through /money to
   // /prizes and the walk comes back to /dashboard for the fresh-load check. THE 1 RETURN IS MEASURED, NOT ENDORSED: it is for the
   // Golf Product Lead to judge whether it is the app's path or the walk's. The desk count below (2 screens, 0 returns) was wrong.
+  // LOWERED on #1728 (CI run 48682880814 at 143cbc3c8, all three projects identical): 5 presses, 2 screens over 3 visits, 1 return.
+  // Award prizes now opens /prizes#winners itself (WINNERS_DOOR), so /money left the route: /dashboard → /prizes → /dashboard.
   // Desk count, J9: "Make results final" and its confirm, "Award prizes", the winner and the runner-up chosen: 5.
   "secretary-finish": {
     ceiling: { presses: 5, screens: 2, visits: 2, returns: 0, boxes: 0, chars: 0 },
     ceilingByProject: {
-      desktop: { presses: 5, screens: 3, visits: 4, returns: 1, boxes: 0, chars: 0 },
-      phone: { presses: 5, screens: 3, visits: 4, returns: 1, boxes: 0, chars: 0 },
-      "small-phone": { presses: 5, screens: 3, visits: 4, returns: 1, boxes: 0, chars: 0 },
+      desktop: { presses: 5, screens: 2, visits: 3, returns: 1, boxes: 0, chars: 0 },
+      phone: { presses: 5, screens: 2, visits: 3, returns: 1, boxes: 0, chars: 0 },
+      "small-phone": { presses: 5, screens: 2, visits: 3, returns: 1, boxes: 0, chars: 0 },
     },
     target: { presses: 4, screens: 2, returns: 0 },
     by: "the finish asked once (NAV-3: Award prizes arriving where a winner can be chosen)",

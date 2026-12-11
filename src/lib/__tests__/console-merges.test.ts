@@ -9,7 +9,6 @@ import {
   ROOMS,
   SCREEN_KEYS,
   doorKey,
-  mergeStateRefusals,
   mergesNeeded,
   mergesShown,
   relocate,
@@ -33,11 +32,10 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *
  *   off is today        no query, or the preview's alone while every screen is building: nothing
  *                       shows, and every address the app makes is the one it made before
- *   building is never   `&build=1` shows a half-built screen to the engineer — never in production
- *   production
- *   a preview in        only to an owner on `OWNER_EMAILS`: a pilot club's staff run real events
- *   production is the
- *   owners'
+ *   building is never   `&build=1` shows a half-built screen to the engineer — never in production,
+ *   production          an owner's request included
+ *   two states, no      a room is "building" or "on": no "preview" beside the live screen (the Golf
+ *   third               Product Lead, 10 Dec 2026: one version)
  *   a door moves only   every job a door holds today has a home among the screens shown, and every
  *   when its jobs have  room it sends a person into is one their role may open
  *   moved, into rooms
@@ -101,37 +99,28 @@ describe("which screens show", () => {
     expect(mergesShown("?stepper=1&build=1", NOBODY, "preview").size).toBe(SCREEN_KEYS.length);
   });
 
-  it("a preview in production is shown to an owner only (review item 5; Ajay: no partial previews)", () => {
-    const states = { ...statesAll("building"), leaderboard: "preview" as const };
-    expect([...mergesShown("?stepper=1", OWNER, "production", states)]).toEqual(["leaderboard"]);
-    // A pilot club's staff member, who runs real events, adds the query and sees nothing new.
-    expect(mergesShown("?stepper=1", NOBODY, "production", states).size).toBe(0);
-    expect(mergesShown("?stepper=1&build=1", NOBODY, "production", states).size).toBe(0);
-    // CONTROL: outside production the preview is anybody's with the query (a preview deploy, dev, CI).
-    expect([...mergesShown("?stepper=1", NOBODY, "preview", states)]).toEqual(["leaderboard"]);
-    expect([...mergesShown("?stepper=1", NOBODY, undefined, states)]).toEqual(["leaderboard"]);
-    // And without the query an owner sees nothing new either.
-    expect(mergesShown("", OWNER, "production", states).size).toBe(0);
+  it("the stepper's query alone shows nothing, in production or out, to an owner or not: it is half of the engineer's key", () => {
+    for (const viewer of [NOBODY, OWNER]) {
+      for (const deployment of ["production", "preview", undefined]) {
+        expect(mergesShown("?stepper=1", viewer, deployment).size).toBe(0);
+      }
+    }
   });
 
-  it("each state is drawn where it says", () => {
-    const states: Record<ScreenKey, ScreenState> = { ...statesAll("building"), leaderboard: "preview", money: "on", courses: "preview" };
-    expect([...mergesShown("", NOBODY, "preview", states, true)]).toEqual(["money"]);
-    expect([...mergesShown("?stepper=1", NOBODY, "preview", states, true)].sort()).toEqual(["courses", "leaderboard", "money"]);
-    expect([...mergesShown("?stepper=1&build=1", NOBODY, "preview", states, true)].sort()).toEqual([...SCREEN_KEYS].sort());
-    // An "on" screen is everybody's, in production too.
-    expect([...mergesShown("", NOBODY, "production", states, true)]).toEqual(["money"]);
+  it("each state is drawn where it says: on is everybody's everywhere, building the engineer's off production", () => {
+    const states: Record<ScreenKey, ScreenState> = { ...statesAll("building"), money: "on" };
+    expect([...mergesShown("", NOBODY, "preview", states)]).toEqual(["money"]);
+    expect([...mergesShown("?stepper=1", NOBODY, "preview", states)]).toEqual(["money"]);
+    expect([...mergesShown("?stepper=1&build=1", NOBODY, "preview", states)].sort()).toEqual([...SCREEN_KEYS].sort());
+    // An "on" screen is everybody's, in production too; the building ones stay nobody's there.
+    expect([...mergesShown("", NOBODY, "production", states)]).toEqual(["money"]);
+    expect([...mergesShown("?stepper=1&build=1", OWNER, "production", states)]).toEqual(["money"]);
   });
 
-  it("no screen is on while the stepper is off — and one left on by mistake reaches only an owner with the preview's query", () => {
-    expect(mergeStateRefusals()).toEqual([]);
-    // CONTROL: a key switched on alone is refused; with the stepper on it may stand.
-    expect(mergeStateRefusals({ ...statesAll("building"), teeTimes: "on" }, false)).toEqual(["teeTimes"]);
-    expect(mergeStateRefusals({ ...statesAll("building"), teeTimes: "on" }, true)).toEqual([]);
-    const mistaken = { ...statesAll("building"), teeTimes: "on" as const };
-    expect(mergesShown("", OWNER, "production", mistaken, false).size).toBe(0);
-    expect(mergesShown("?stepper=1", NOBODY, "production", mistaken, false).size).toBe(0);
-    expect([...mergesShown("?stepper=1", OWNER, "production", mistaken, false)]).toEqual(["teeTimes"]);
+  it("a room has two states and no third: no 'preview' beside the live screen (B2)", () => {
+    const merges = readSource("src/lib/domain/console-merges.ts");
+    expect(merges).toContain('export type ScreenState = "building" | "on";');
+    expect(merges).not.toMatch(/stepperOn|mergeStateRefusals|LIFECYCLE_STEPPER_ON/);
   });
 });
 

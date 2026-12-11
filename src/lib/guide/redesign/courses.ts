@@ -3,7 +3,7 @@ import type { GuideVariant } from "./index";
 /**
  * THE GUIDE'S WORDS FOR THE CLUB'S COURSES SCREEN (R2), drawn only while the screen is shown.
  *
- * It replaces nothing: today's guide says where the library is (Tournament details → Courses) and stays
+ * It replaces nothing: today's guide says where the library is (Event details → Courses) and stays
  * true until the screen goes on. A person looking at the new screen reads this beside it.
  */
 export const COURSES_GUIDE: GuideVariant = {

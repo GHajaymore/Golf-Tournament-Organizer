@@ -108,13 +108,13 @@ test("launch is refused in place for a scramble with no sides, and warns about t
     // Flights are structural: once live they change only through a committee correction (state machine PR 5b retired Unlock).
     await expect(open).toContainText("Make flights on Flights — after launch, this needs a committee correction first.");
     await expect(open, "the launch check still names the retired Unlock").not.toContainText("Unlock");
-    await expect(open.getByRole("link", { name: "Give it one on Tournament details" })).toHaveAttribute("href", "/event");
+    await expect(open.getByRole("link", { name: "Give it one on Event details" })).toHaveAttribute("href", "/event");
     // Four warnings, three rows: the third names the other two inline, each its own link.
     await expect(open.locator("li")).toHaveCount(3);
     const also = open.locator("li").nth(2);
     await expect(also).toContainText("Also open:");
-    await expect(also.getByRole("link", { name: "Prizes & payouts" })).toHaveAttribute("href", "/prizes");
-    await expect(also.getByRole("link", { name: "Tee sheet" })).toHaveAttribute("href", "/foursomes");
+    await expect(also.getByRole("link", { name: "Prizes & side games" })).toHaveAttribute("href", "/prizes");
+    await expect(also.getByRole("link", { name: "Tee times & draw" })).toHaveAttribute("href", "/foursomes");
     await expect(also.getByRole("link"), "the folded row carries a link that is not its own screen").toHaveCount(2);
     await expect(open, "a catch-all row came back").not.toContainText("more");
     // First in the dialog: above the summary.

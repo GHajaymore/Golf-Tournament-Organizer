@@ -3,7 +3,7 @@ import type { GuideVariant } from "./index";
 /**
  * THE GUIDE'S WORDS FOR EVENT AS REDESIGNED (R3), drawn only while the screen is shown (`guideFor`).
  *
- * It replaces nothing: today's guide describes Tournament details and stays true until the screen goes on. A person
+ * It replaces nothing: today's guide describes Event details and stays true until the screen goes on. A person
  * looking at the new screen reads this beside it.
  */
 export const EVENT_GUIDE: GuideVariant = {

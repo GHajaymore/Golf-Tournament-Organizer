@@ -329,7 +329,7 @@ describe("the finish: Make results final -> Winners & money -> Complete (WA-10)"
     expect(n.phase).toBe("results-final");
     expect(n.job.key).toBe("award");
     expect(n.job.action).toBe(ACT_WORDS.award);
-    expect(n.job.door).toEqual({ kind: "go", href: "/money" });
+    expect(n.job.door).toEqual({ kind: "go", href: "/prizes#winners" });
     expect(n.stops[n.now!].key).toBe("winners");
   });
 

@@ -16,8 +16,11 @@ import type { NavItem, NavSection } from "./nav";
  * In a file of its own (B180): `MobileTabBar` is a client component on every console screen, and `nav.ts` is the whole menu (48 KB
  * of source and what it imports). `nav.ts` still exports `primaryTabs`.
  */
+/** The event home's one word: the first tab says what the menu's first entry says (S6a, unconditional since the stepper went on). */
+export const HOME_WORD = "Home";
+
 const PRIMARY_TABS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: "dashboard", label: "Dashboard" },
+  { key: "dashboard", label: HOME_WORD },
   { key: "leaderboard", label: "Board" },
   { key: "entry", label: "Scores" },
 ];
@@ -41,3 +44,4 @@ export function primaryTabs(sections: NavSection[]): NavItem[] {
     return item ? [{ ...item, label: tab.label }] : [];
   });
 }
+

@@ -187,7 +187,7 @@ test("every offer-side control on a completed tournament is refused in words; th
 
     const sideGamesCard = () => page.locator("section.card", { has: page.locator(".card-title", { hasText: "Side games" }) }).first();
     const skinsCard = () => page.locator("div.card", { has: page.getByText(/^Skins — net/) }).first();
-    const prizes = { path: "/prizes", heading: /^Prizes & payouts$/, on: page, reopenOnBanner: true };
+    const prizes = { path: "/prizes", heading: /^Prizes & side games$/, on: page, reopenOnBanner: true };
 
     await pressedAfterCompletion({
       ...prizes,
@@ -298,7 +298,7 @@ test("every offer-side control on a completed tournament is refused in words; th
 
     // ── THE LEDGER IS NOT BEHIND IT: still completed, a winner is named and a shared cost is added ──
     await setStatus("completed");
-    await open(page, "/prizes", /^Prizes & payouts$/);
+    await open(page, "/prizes", /^Prizes & side games$/);
     const winners = (): Locator => page.locator("div", { has: page.locator(":scope > .card-kicker", { hasText: /^Winner/ }) }).last();
     await winners().getByRole("button", { name: new RegExp(ada.name) }).click();
     await expect
@@ -321,7 +321,7 @@ test("every offer-side control on a completed tournament is refused in words; th
     // ── REOPEN, as the organizer presses it, and the refused control works again ──
     await pressReopen(page);
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status, { message: "Reopen did not make the tournament live" }).toBe("live");
-    await open(page, "/prizes", /^Prizes & payouts$/);
+    await open(page, "/prizes", /^Prizes & side games$/);
     await expect(page.getByRole("region", { name: "Locked" }), "Prizes & payouts is still locked after Reopen").toHaveCount(0);
     await skinsCard().getByLabel(/^Buy-in/).fill("9");
     await skinsCard().getByRole("button", { name: "Save", exact: true }).click();

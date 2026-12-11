@@ -6,7 +6,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundCodeName } from "@/lib/domain/round-label";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { strandedEntrantCount } from "@/lib/services/round-codes";
-import { hasKnockoutStage, isPlayingRound } from "@/lib/stage-types";
+import { isPlayingRound } from "@/lib/stage-types";
 import { PlaySettings } from "@/components/PlaySettings";
 import { teesForEvent } from "@/lib/services/handicaps";
 import { CourseLibrary } from "@/components/CourseLibrary";
@@ -15,7 +15,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { EventSetupClient } from "@/components/EventSetupClient";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, tournamentStatusFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { railSpeaks } from "@/lib/domain/setup-flow";
 import { SetupChecklist } from "@/components/SetupChecklist";
@@ -239,15 +239,9 @@ export default async function EventPage({
 
   return (
     <>
-      {/* Above the page title on all four Set-up screens. A progress rail is
-          wayfinding — it says where you are, the way a breadcrumb does — and
-          wayfinding belongs above the heading it locates. It also has to be in
-          the same place on every screen of the four, or it stops being a
-          landmark and becomes decoration that moves. */}
-      <SetupFlowRail flow={flow} href="/event" />
       <div style={{ marginBottom: 20 }}>
         <div className="page-kicker">Set up</div>
-        <h1 className="page-title">Tournament details</h1>
+        <h1 className="page-title">Event details</h1>
         {/* ONE JOB NOW, AND THE SUBTITLE SAYS SO.
             It read "Manage your tournaments, or configure the one you're
             running" — an accurate description of a screen doing two things,
@@ -256,7 +250,7 @@ export default async function EventPage({
             heading for. */}
         {/* Short, the rest an ⓘ away (Ajay, 2026-10-05). */}
         <MoreInfo short="Where it's played, when, and how it's scored." style={{ marginTop: 6 }}>
-          To switch between tournaments or start another, go to <Link href="/tournaments">Tournaments</Link>.
+          To switch between tournaments or start another, go to <Link href="/tournaments">Events</Link>.
         </MoreInfo>
       </div>
 
@@ -264,15 +258,13 @@ export default async function EventPage({
       {/* With Event shown the banner is drawn once, inside the screen (LockedOnce). */}
       {!eventShown && <ScopeLockBanner locks={details.locks} correction={details.correction} isAdmin={session.viewRole === "admin"} />}
 
-      {/* The checklist stays, but only once the guided rail above has stopped
-          rendering — which it does the moment setup is complete.
+      {/* The checklist stays, but only once setting up has gone quiet (`railSpeaks`) — the moment setup is complete.
 
           Two progress lists on one screen is worse than either alone, and
-          these two disagree by design: the rail is ORDERED and says what to do
-          next, the checklist is a flat status board including the optional
-          items (staff, club branding) that a guide must not put in anybody's
-          way. While setup is running the ordered one wins; afterwards the
-          checklist is what an organizer comes back to. */}
+          these two disagree by design: the track above (the lifecycle stepper, the one count since the set-up rail
+          was deleted, B5) is ORDERED and says what to do next, the checklist is a flat status board including the
+          optional items (staff, club branding) that a guide must not put in anybody's way. While setup is running
+          the ordered one wins; afterwards the checklist is what an organizer comes back to. */}
       {!railSpeaks(flow) && (
         <div style={{ marginBottom: 16 }}>
           {/* Folded to one line once the tournament is launched (2026-10-05):
@@ -330,36 +322,7 @@ export default async function EventPage({
         <>
         <EventSetupClient
           key={e.id}
-          isMatch={matchEvent}
-          hasBracket={hasKnockoutStage(state.stages)}
           roundFormats={state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format)}
-          setup={
-            flow
-              ? {
-                  doneCount: flow.doneCount,
-                  total: flow.steps.length,
-                  complete: flow.complete,
-                  // WHICH are done, so the journey card can mark them. The
-                  // count alone left five identical chips under "3 of 5 done".
-                  doneHrefs: flow.steps.filter((s) => s.done).map((s) => s.href),
-                  // Every step this tournament HAS, so the journey shows Teams &
-                  // pairs exactly when the flow does — see `setupScreens`.
-                  hrefs: flow.steps.map((s) => s.href),
-                  // WHICH ONE IS NEXT. Ticks alone said what was finished and
-                  // left every remaining chip identical, so the card answered
-                  // "how far am I" and not "what do I do now" — which is the
-                  // question somebody opens a setup screen with. `flow.current`
-                  // is the first unfinished step and is what the rail on this
-                  // same screen already calls "Now"; taking it from there rather
-                  // than recomputing is what stops the two disagreeing.
-                  currentHref: flow.current?.href ?? "",
-                }
-              : null
-          }
-          // Where the tournament is — the state machine's own answer (PR 3), not
-          // a phase this page or the card works out from the status and a count
-          // of cards.
-          journey={told?.status.journey ?? "setup"}
           locale={fmt.locale}
           locked={locked}
           fieldCap={await fieldCapFor(e.organizationId)}

@@ -779,7 +779,7 @@ async function roundKit(
   docs.push({
     kind: "spare",
     unavailable: !ctx.codesOn
-      ? "Players do not use round codes in this tournament (Tournament details → Players & scoring)."
+      ? "Players do not use round codes in this tournament (Event details → Players & scoring)."
       : !thisCode
         ? "This round has no code yet."
         : "",

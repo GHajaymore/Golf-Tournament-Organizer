@@ -13,7 +13,6 @@ import { DAY_PARTS } from "../guide-day-parts";
 /** Places a path may name that are not in the navigation: sections of a screen, and the club's own pages. */
 const NOT_NAV = new Set([
   "Club",
-  "Dashboard",
   "Set up with a few questions",
   "Copy last event",
   "What's next",
@@ -52,7 +51,7 @@ describe("every 'where' line in the guide names rooms the app has", () => {
         const place = placeOf(seg);
         if (!place || NOT_NAV.has(place) || rooms.has(place)) continue;
         // The guide writes a club's own page by its heading ("Club settings") and a bracketed alternative.
-        if (/^Club settings|^Print kit|^Tee sheet/.test(place)) continue;
+        if (/^Club settings|^Print kit/.test(place)) continue;
         unknown.push(`${w}  ->  "${place}"`);
       }
     }
@@ -60,7 +59,9 @@ describe("every 'where' line in the guide names rooms the app has", () => {
   });
 
   it("CONTROL: a room that does not exist is caught", () => {
-    expect(rooms.has("Prizes & payouts")).toBe(true);
-    expect(rooms.has("Prizes and payouts room")).toBe(false);
+    expect(rooms.has("Prizes & side games")).toBe(true);
+    // The room's name until 10 Dec 2026 is not a room any more: a where line still saying it would be caught.
+    expect(rooms.has("Prizes & payouts")).toBe(false);
+    expect(rooms.has("Prizes and side games room")).toBe(false);
   });
 });

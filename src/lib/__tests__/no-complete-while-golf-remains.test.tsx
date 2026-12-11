@@ -11,7 +11,7 @@ const { statusCardOf, tournamentStatus } = await import("@/lib/domain/tournament
 const { tournamentJob } = await import("@/lib/domain/needs-you-now");
 const { endEarlyOf, END_EARLY } = await import("@/lib/domain/lifecycle-track");
 const { shortDate } = await import("@/lib/domain/round-dates");
-const { facts, round, launched, playedOut } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
+const { facts, round, launched, playedOut, MOVING_JOB } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
 import type { TournamentFacts } from "@/lib/domain/tournament-status";
 import type { TournamentJobFacts } from "@/lib/domain/needs-you-now";
 
@@ -84,10 +84,10 @@ describe("the dashboard's card never offers Complete while golf remains to be pl
     expect('<button type="button" class="btn btn-secondary"> Make results final</button>').toMatch(COMPLETE_BUTTON);
     expect('<button type="button" aria-disabled="true" aria-describedby="x">Make results final</button>').toMatch(COMPLETE_BUTTON);
     expect('<button type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="y">More <svg></svg></button>').toMatch(MORE_BUTTON);
-    // And a card handed no job (the old contract) still draws the machine's Complete mid-play.
-    const old = renderToStaticMarkup(
-      <LifecycleBar launchHere status={statusCardOf(launched(medal({ rounds: [r1({ hasResult: true }), r2()] })))} isAdmin summary={summary} />,
-    );
-    expect(old).toMatch(COMPLETE_BUTTON);
+    // And a card whose job IS the machine's move draws Complete mid-play, so the pattern is seen on rendered markup. (The card
+    // handed no job used to draw it too; that contract is deleted with the switch, 10 Dec 2026, B5: no job, no press.)
+    const mid = statusCardOf(launched(medal({ rounds: [r1({ hasResult: true }), r2()] })));
+    expect(renderToStaticMarkup(<LifecycleBar launchHere status={mid} job={MOVING_JOB} isAdmin summary={summary} />)).toMatch(COMPLETE_BUTTON);
+    expect(renderToStaticMarkup(<LifecycleBar launchHere status={mid} isAdmin summary={summary} />)).not.toMatch(COMPLETE_BUTTON);
   });
 });

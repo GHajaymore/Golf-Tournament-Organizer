@@ -19,7 +19,7 @@ export const EVENTS_GUIDE: GuideVariant = {
           kind: "p",
           text: "**Starting an event** asks three questions, each already answered. **What are you running?** offers the kinds in your country's golf words. **When is it?** has the first day (the next Saturday is chosen for you) and, if it is played over more than one day, how many. **Where is it played?** is the course, already chosen: the club's home course, or **Default · to be confirmed** when the club has none yet.",
         },
-        { kind: "where", text: "The first screen after sign-up, or Tournaments → Start an event" },
+        { kind: "where", text: "The first screen after sign-up, or Events → Start an event" },
         {
           kind: "steps",
           items: [
@@ -39,7 +39,7 @@ export const EVENTS_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "To start from an earlier tournament, press **Copy** on its row on Tournaments (shown for a tournament you organize). Give the copy a name and its first day (and last day if it runs more than one day), then press [[Create the copy]]. The entry window and rounds move with the new day, the field, scores and results are not copied, and you land on the dashboard. A name already in use is refused under the button, in words, and nothing is made.",
+          text: "To start from an earlier tournament, press **Copy** on its row on Events (shown for a tournament you organize). Give the copy a name and its first day (and last day if it runs more than one day), then press [[Create the copy]]. The entry window and rounds move with the new day, the field, scores and results are not copied, and you land on the dashboard. A name already in use is refused under the button, in words, and nothing is made.",
         },
         {
           kind: "p",

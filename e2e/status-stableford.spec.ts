@@ -74,9 +74,9 @@ test("a Stableford says the same thing on every panel through setup and launch (
       chip: "Setting up",
       lock: "open",
       nextAction: "Launch tournament",
-      refused: { because: "This tournament has no dates", wayOut: { says: "Open Tournament details", href: "/event" } },
-      setup: { holds: "Tournament details", done: 3, of: 5 },
-      journey: "Set up",
+      refused: { because: "This tournament has no dates", wayOut: { says: "Open Event details", href: "/event" } },
+      setup: { holds: "Event details", done: 3, of: 5 },
+      part: "Set up",
     });
 
     // D1: dated, one field — ready to launch, Flights optional.
@@ -92,7 +92,7 @@ test("a Stableford says the same thing on every panel through setup and launch (
       refused: null,
       setup: { ready: true, done: 4, of: 5, optional: ["Flights"] },
       home: { text: "ready to launch", action: "Launch tournament" },
-      journey: "Launch",
+      part: "Set up",
     });
     await expect(page.locator("main")).not.toContainText("No flights yet");
 
@@ -106,7 +106,7 @@ test("a Stableford says the same thing on every panel through setup and launch (
       refused: null,
       setup: { ready: true, done: 4, of: 5, optional: ["Flights"] },
       home: { text: "ready to launch", action: "Launch tournament" },
-      journey: "Launch",
+      part: "Set up",
     });
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await page.getByRole("button", { name: "Launch tournament" }).first().click();
@@ -123,7 +123,7 @@ test("a Stableford says the same thing on every panel through setup and launch (
       refused: { because: "Nothing has been scored yet", wayOut: { says: "Open Score entry", href: "/entry" } },
       home: null,
       setup: null,
-      journey: "Play",
+      part: "Play",
     });
 
     // ── launched, no card: the field is locked by the launch, the round's own settings are not ──
@@ -172,7 +172,20 @@ test("a Stableford says the same thing on every panel through setup and launch (
 
     // ── the round's first card: its format, holes, venue and tees shut, each with the reason (PR 7b) ──
     await cardsIn(f, round1, f.playerIds.slice(0, 1));
-    await expectTournamentSays(page, { chip: "Live", lock: "live", chipDetail: null, nextAction: END_EARLY, refused: null, home: null, setup: null, journey: "Play" });
+    // The late entrant has no Handicap Index, and the first card froze Round 1 with them at scratch: the track names it out of order on
+    // its own stop, Entries (`committee-figure.ts` `needsStrokesFor`; the card's press is "Correct the strokes"), so its head counts
+    // Set up while the chip says Live. Once Round 1 is closed the round no longer asks, and the play-over call below is plain.
+    await expectTournamentSays(page, {
+      chip: "Live",
+      lock: "live",
+      chipDetail: null,
+      nextAction: END_EARLY,
+      refused: null,
+      home: null,
+      setup: null,
+      interrupt: { stop: "Entries", text: "1 player was scored at scratch in Round 1" },
+      part: "Set up",
+    });
     await expectRoundDoors(page, round1, "Round 1", { format: FORMAT_SHUT, holes: HOLES_SHUT });
     await expectTeesDoor(page, round1, TEES_FROZEN);
     // The first card closes nothing (no sheet is published; B152-b): the entry stays open while Round 1 is in play.
@@ -211,7 +224,7 @@ test("a Stableford says the same thing on every panel through setup and launch (
       nextAction: "Make results final",
       refused: null,
       setup: null,
-      journey: "Play",
+      part: "Finish",
     } as const;
     await expectTournamentSays(page, over);
 
@@ -220,7 +233,7 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await pressComplete(page);
     await page.getByRole("alertdialog").getByRole("button", { name: /^(Make results final|Complete it)$/ }).click();
     await expect.poll(f.status, { timeout: 20_000, message: "Complete did not complete it" }).toBe("completed");
-    await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null, home: null, setup: null, journey: "Finish" });
+    await expectTournamentSays(page, { chip: "Completed", lock: "completed", chipDetail: null, nextAction: "Reopen tournament", refused: null, home: null, setup: null, part: "Finish" });
     await pressReopen(page);
     await expect.poll(f.status, { timeout: 20_000, message: "Reopen did not reopen it" }).toBe("live");
     await expectTournamentSays(page, over);

@@ -44,12 +44,12 @@ test("the timeline says what the dashboard says, at every step of a medal (J16)"
       lock: "open",
       chipDetail: null,
       nextAction: "Launch tournament",
-      refused: { because: "This tournament has no dates, so nobody can plan around it.", wayOut: { says: "Open Tournament details", href: "/event" } },
+      refused: { because: "This tournament has no dates, so nobody can plan around it.", wayOut: { says: "Open Event details", href: "/event" } },
       timeline: true,
     });
     // The refusal is the lead, so the Tournament details step is not said a second time below it.
     const needs = page.getByRole("region", { name: /Needs you/ });
-    await expect(needs.locator(".rt-need-rest .rt-need-words").filter({ hasText: /^Tournament details/ })).toHaveCount(0);
+    await expect(needs.locator(".rt-need-rest .rt-need-words").filter({ hasText: /^Event details/ })).toHaveCount(0);
     // The one round is not told it has no date: a one-round tournament's day is its dates (D7).
     await expect(needs, "a one-round medal is told its round has no date").not.toContainText("Round 1 has no date");
     // And the round's chip names its first need — the same need its line in the strip names.

@@ -58,8 +58,7 @@ describe("the machines say the one word", () => {
 
 /**
  * Code that DRAWS a surface (comments stripped): never the old words, and the act spelled only in `launch-words.ts`.
- * The guide is a surface too, and is swept like the rest: only the dormant `STEPPER_GUIDE` is taken out first
- * (`guideProse`), nothing else, not even a `[[ ]]` button link.
+ * The guide is a surface too, and is swept like the rest, with nothing taken out, not even a `[[ ]]` button link.
  */
 const ROOTS = ["src/app", "src/components", "src/lib"];
 const own = (rel: string) => /__tests__|\.test\./.test(rel);
@@ -87,22 +86,12 @@ export function wrongSpellings(source: string): string[] {
 }
 
 /**
- * A guide file as the sweep reads it. One thing comes out, and only one: the `STEPPER_GUIDE` initializer, dormant
- * behind `LIFECYCLE_STEPPER_ON` (Golf Product Lead), whose words wait for the stepper. The pattern ends at the first
- * unescaped quote, so it can never swallow the prose after it. A `[[ ]]` button link is NOT taken out: PINNED in
- * `guide-steps.test.ts` reads `GUIDE_STEPS` only, so a link elsewhere is tied by nothing but this sweep, and every
- * link that names the step is written `[[${LAUNCH_WORDS.act}]]`.
+ * Every file as the sweep reads it: comments stripped, and NOTHING else taken out — the guide included (B8, 10 Dec 2026: the
+ * stepper's paragraph, once dormant behind a switch and exempt, is plain guide text now and spells the act
+ * `${LAUNCH_WORDS.act}` like every other line). A `[[ ]]` button link is swept too: PINNED in `guide-steps.test.ts` reads
+ * `GUIDE_STEPS` only, so a link elsewhere is tied by nothing but this sweep.
  */
-const STEPPER_GUIDE_INIT = /export const STEPPER_GUIDE =\s*"(?:[^"\\\n]|\\.)*";/;
-export function guideProse(source: string): string {
-  return source.replace(STEPPER_GUIDE_INIT, "");
-}
-
-/** Every file as the sweep reads it: comments stripped, and a guide file through `guideProse`. */
-const swept = (rel: string) => {
-  const src = readSource(...rel.split("/"));
-  return isGuide(rel) ? guideProse(src) : src;
-};
+const swept = (rel: string) => readSource(...rel.split("/"));
 
 describe("no surface spells the step its own way", () => {
   it("the sweep reads the files", () => {
@@ -141,21 +130,19 @@ describe("no surface spells the step its own way", () => {
     expect(guides.filter((g) => g.startsWith("src/lib/guide/redesign/")).length).toBe(redesign.length);
   });
 
-  it("control: the guide's strip takes out the dormant stepper only; a typed [[ ]] link and every typed word stay in", () => {
-    expect(wrongSpellings(guideProse("`Press [[${LAUNCH_WORDS.act}]]. Setup locks.`"))).toEqual([]);
-    expect(wrongSpellings(guideProse('export const STEPPER_GUIDE =\n  "the button: **Launch tournament** while setting up";'))).toEqual([]);
-    expect(wrongSpellings(guideProse('"Press [[Launch tournament]]. Setup locks."'))).toEqual(["/launch\\s+tournament/i"]);
-    expect(wrongSpellings(guideProse('"Press [[Ready to publish]] when it is."'))).toEqual(["/ready\\s+to\\s+publish/i"]);
-    expect(wrongSpellings(guideProse('"the bar reads **Ready to launch**."'))).toEqual(["/ready\\s+to\\s+launch/i"]);
-    expect(wrongSpellings(guideProse('"the button is still **Launch tournament**"'))).toEqual(["/launch\\s+tournament/i"]);
-    expect(wrongSpellings(guideProse("text: `phase (**Setting up**, **Ready to publish**)`"))).toEqual(["/ready\\s+to\\s+publish/i"]);
-    expect(
-      wrongSpellings(guideProse('export const STEPPER_GUIDE =\n  "**Launch tournament**";\nconst next = "**Ready to launch**";')),
-    ).toEqual(["/ready\\s+to\\s+launch/i"]);
+  it("control: in a guide line a typed [[ ]] link and every typed word are caught; the act read from the one place is not", () => {
+    expect(wrongSpellings("`Press [[${LAUNCH_WORDS.act}]]. Setup locks.`")).toEqual([]);
+    expect(wrongSpellings('"Press [[Launch tournament]]. Setup locks."')).toEqual(["/launch\\s+tournament/i"]);
+    expect(wrongSpellings('"Press [[Ready to publish]] when it is."')).toEqual(["/ready\\s+to\\s+publish/i"]);
+    expect(wrongSpellings('"the bar reads **Ready to launch**."')).toEqual(["/ready\\s+to\\s+launch/i"]);
+    expect(wrongSpellings("text: `phase (**Setting up**, **Ready to publish**)`")).toEqual(["/ready\\s+to\\s+publish/i"]);
   });
 
-  it("the setup rail's chip reads the one place", () => {
-    expect(readSource("src", "components", "SetupFlowRail.tsx")).toContain("LAUNCH_WORDS.phase");
+  it("the guide has no exempt paragraph: no STEPPER_GUIDE, and the track's line reads the act from the one place (B8)", () => {
+    const guide = readSource("src", "lib", "guide-steps.ts");
+    expect(guide).not.toContain("STEPPER_GUIDE");
+    expect(guide).not.toContain("LIFECYCLE_STEPPER_ON");
+    expect(guide).toContain("ends with the **${LAUNCH_WORDS.act}** press");
   });
 
   it("the dialog's button and the card's button read the one place", () => {

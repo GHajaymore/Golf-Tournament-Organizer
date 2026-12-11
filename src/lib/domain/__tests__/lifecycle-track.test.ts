@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { tournamentJob, whatsNextLegacy, type TournamentJobFacts } from "../needs-you-now";
 import { readSource } from "../../__tests__/source";
-import { cardPressOf, endEarlyOf, menuPhaseOf, playStepFor, stepperOpenOn, stepperShown, trackFrom, LIFECYCLE_STEPPER_ON } from "../lifecycle-track";
+import { cardPressOf, endEarlyOf, menuPhaseOf, playStepFor, stepperOpenOn, trackFrom } from "../lifecycle-track";
 import { eventNext, type EventNextFacts } from "../event-next";
 import { ALL_CELLS, TODAY as CELL_TODAY } from "./event-next-fixtures";
 import { eventNextOfFacts, nextFactsOf, trackOfFacts } from "./track-fixtures";
@@ -85,6 +85,7 @@ describe("the track is eventNext, arranged and never judged again", () => {
       expect(track.now, at).toBe(next.now);
       expect(track.count, at).toBe(next.count);
       expect(track.phaseWord, at).toBe(next.phaseWord);
+      // The track names a room as eventNext does (S6a-2: eventNext names each room once, from `room-names.ts` under the preview).
       expect(track.steps.map((s) => [s.key, s.state, s.label, s.href]), at).toEqual(next.stops.map((s) => [s.key, s.state, s.label, s.href]));
       // The flat list and the groups are one list.
       expect(track.groups.flatMap((g) => g.steps), at).toEqual(track.steps);
@@ -164,50 +165,47 @@ describe("the track is eventNext, arranged and never judged again", () => {
   });
 });
 
-/* ------------------------------------------------------------- the switch */
+/* ---------------------------------------------------------- no switch at all */
 
-describe("the switch", () => {
-  it("is off until Ajay's OK; ?stepper=1 previews it, and nothing else does", () => {
-    expect(LIFECYCLE_STEPPER_ON).toBe(false);
-    const anybody = { owner: false };
-    expect(stepperShown("?stepper=1", anybody, "preview")).toBe(true);
-    expect(stepperShown("?view=timeline&stepper=1", anybody, "preview")).toBe(true);
-    expect(stepperShown("?stepper=1", anybody, undefined)).toBe(true);
-    expect(stepperShown("", anybody, "preview")).toBe(false);
-    expect(stepperShown("?view=timeline", anybody, "preview")).toBe(false);
-    expect(stepperShown("?stepper=0", anybody, "preview")).toBe(false);
+describe("there is no switch: the track is drawn for every event home (Golf Product Lead, 10 Dec 2026)", () => {
+  it("the module exports no switch and no query gate for the track", async () => {
+    const mod: Record<string, unknown> = await import("../lifecycle-track");
+    expect(Object.keys(mod)).not.toContain("LIFECYCLE_STEPPER_ON");
+    expect(Object.keys(mod)).not.toContain("stepperShown");
+    // CONTROL: the module is read, so an absence above is the module's and not an empty import.
+    expect(Object.keys(mod)).toContain("trackFrom");
   });
 
-  it("in production the preview is an owner's only: anybody else adding ?stepper=1 sees today's console (Ajay, 14 Nov: no partial previews)", () => {
-    // A pilot club's staff member, running a real event, adds the query: nothing changes.
-    expect(stepperShown("?stepper=1", { owner: false }, "production")).toBe(false);
-    expect(stepperShown("?stepper=1&build=1", { owner: false }, "production")).toBe(false);
-    // CONTROL: the same query for an owner in production draws it, so the refusal is the owner gate's…
-    expect(stepperShown("?stepper=1", { owner: true }, "production")).toBe(true);
-    // …and an owner without the query sees today's console too.
-    expect(stepperShown("", { owner: true }, "production")).toBe(false);
-  });
-
-  it("the layout asks the owner gate for the stepper and for the redesign's screens", () => {
+  it("the layout draws the track from the one answer for any event, asking no query and no owner for it", () => {
     const layout = readSource("src/app/(app)/layout.tsx");
-    expect(layout).toMatch(/stepperShown\(asked\.get\("x-search"\) \?\? "", \{ owner: isOwner\(session\.email\) \}\)/);
-    expect(layout).toMatch(/mergesShown\(asked\.get\("x-search"\) \?\? "", \{ owner: isOwner\(session\.email\) \}\)/);
+    expect(layout).toContain("const next = event && roundState && told ? await eventNextFor(event.id, roundState.today) : null;");
+    // ...and DRAWN for every ORGANIZER's view only: a player, or an organizer Viewing as Player, sees no stepper (F5), so none of its
+    // stops offers a room the player may not open (CI, 10 Dec: Viewing as Player still offered Rounds & formats through the track's
+    // Play stops). The menu still follows the track for every role (CI, 11 Dec: a player's Team cup door must move beside the board).
+    expect(layout).toContain("const track = next && told ? trackFrom(next, told.status) : null;");
+    expect(layout).toContain('const trackDrawn = track && session.viewRole !== "player" ? track : null;');
+    expect(layout).toContain("{trackDrawn && <LifecycleStepperLazy track={trackDrawn} press={press} />}");
+    expect(layout).toContain("lifecycleNav(flatSections, track,");
+    expect(layout).not.toMatch(/stepperShown|LIFECYCLE_STEPPER_ON|menuPreview|preview=\{/);
+    // The building rooms are still asked of the query, with the owner told (never shown in production).
+    expect(layout).toContain('mergesShown(asked.get("x-search") ?? "", { owner: isOwner(session.email) })');
   });
 
-  it("is open on the event home and nowhere else: Tournament details is folded to one line too", () => {
+  it("is open on the event home and nowhere else: Event details is folded to one line too", () => {
     expect(stepperOpenOn("/dashboard")).toBe(true);
     expect(stepperOpenOn("/event")).toBe(false);
     expect(stepperOpenOn("/entry")).toBe(false);
   });
 
-  it("a card handed no job at all presses the machine's next action (the old contract)", () => {
+  it("a card handed no job presses nothing: there is no second contract (B5)", () => {
     const st = tournamentStatus(launched(medal({ rounds: [r1({ hasResult: true }), r2()] })));
-    expect(cardPressOf(st.nextAction)).toEqual({ kind: "move", action: st.nextAction, text: "" });
+    expect(st.nextAction, "CONTROL: the machine has a next action to press").not.toBeNull();
+    expect(cardPressOf(st.nextAction, null)).toEqual({ kind: "none", text: "" });
   });
 });
 
-describe("the dashboard's button follows the job for everyone, switch or no switch (the PM, 10 Nov)", () => {
-  it("the dashboard hands its card the job unconditionally — never behind the stepper's switch", () => {
+describe("the dashboard's button follows the job for everyone (the PM, 10 Nov)", () => {
+  it("the dashboard hands its card the job unconditionally", () => {
     const page = readSource("src/app/(app)/dashboard/page.tsx");
     expect(page).toMatch(/const next = await eventNextFor\(session\.eventId, state\.today\);/);
     expect(page).toMatch(/<LifecycleBar[\s\S]*?next=\{next \? viewOf\(next\) : null\}/);
@@ -216,8 +214,7 @@ describe("the dashboard's button follows the job for everyone, switch or no swit
     expect("const job = stepperShown(x) ? await openTournamentJob(session.eventId, state.today) : undefined;").toMatch(/stepperShown/);
   });
 
-  it("with the switch OFF, a live tournament never offers Complete as the card's button", () => {
-    expect(LIFECYCLE_STEPPER_ON).toBe(false);
+  it("a live tournament never offers Complete as the card's button", () => {
     const day1 = launched(medal({ rounds: [r1({ hasResult: true }), r2()] }));
     const st = tournamentStatus(day1);
     expect(st.nextAction?.kind, "CONTROL: the machine itself offers Complete here").toBe("complete");

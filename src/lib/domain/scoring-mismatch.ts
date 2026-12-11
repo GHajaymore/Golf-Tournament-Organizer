@@ -114,7 +114,7 @@ export function scoringMismatch(
     return {
       scoring,
       message:
-        "This tournament is set to Match play, but no round in it is played head to head. Each round is still ranked and cut on its own scores. Set Scoring to Stroke play on Tournament details so the setting matches the rounds.",
+        "This tournament is set to Match play, but no round in it is played head to head. Each round is still ranked and cut on its own scores. Set Scoring to Stroke play on Event details so the setting matches the rounds.",
     };
   }
 
@@ -122,7 +122,7 @@ export function scoringMismatch(
     return {
       scoring,
       message:
-        "This tournament is set to Stroke play, but every round in it is played head to head. Each round is still ranked and cut on its own results. Set Scoring to Match play on Tournament details so the setting matches the rounds.",
+        "This tournament is set to Stroke play, but every round in it is played head to head. Each round is still ranked and cut on its own results. Set Scoring to Match play on Event details so the setting matches the rounds.",
     };
   }
 

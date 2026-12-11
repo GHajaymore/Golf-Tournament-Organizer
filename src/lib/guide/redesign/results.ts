@@ -4,7 +4,7 @@ import type { GuideVariant } from "./index";
  * THE GUIDE AS IT WILL BE, FOR RESULTS (R12): shown only while the screen is (`REDESIGN_GUIDE`, `screen: "results"`). It ADDS a
  * section (`replaces: []`): the lines it supersedes sit in "Finish and export", which holds much else, and at R16 they are folded
  * into one. The one verb is the machine's own label, **Make results final** (the UX Writer, 23 Nov), the same words as the
- * Dashboard's button, so the guide says what both screens say.
+ * Home's button, so the guide says what both screens say.
  */
 export const RESULTS_GUIDE: GuideVariant = {
   screen: "results",
@@ -18,7 +18,7 @@ export const RESULTS_GUIDE: GuideVariant = {
         { kind: "where", text: "Afterwards → Results" },
         {
           kind: "p",
-          text: "The last act of a tournament has one name everywhere: **Make results final**. It completes the tournament: the boards read Final, and the final report and the money are then final. It is the same press as the Dashboard's, and it asks first about a round nobody played. Results shows it once play is over, to the Organizer.",
+          text: "The last act of a tournament has one name everywhere: **Make results final**. It completes the tournament: the boards read Final, and the final report and the money are then final. It is the same press as Home's, and it asks first about a round nobody played. Results shows it once play is over, to the Organizer.",
         },
         {
           kind: "steps",

@@ -42,7 +42,7 @@ test("a round robin with nothing drawn says why on the dashboard, and flights st
       nextAction: "Launch tournament",
       refused: { because: "Round 1 has no pairings, so there are no matches to score.", wayOut: { says: "Open Flights", href: "/grouping" } },
       setup: { holds: "Flights", done: 4, of: 5 },
-      journey: "Set up",
+      part: "Set up",
     });
     await page.goto(`/dashboard?bust=${Date.now()}`);
     const tile = page.locator(".nothing-drawn");

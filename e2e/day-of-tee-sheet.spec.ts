@@ -116,7 +116,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
     const lateId = (await prisma.player.findFirst({ where: { eventId, name: LATE }, select: { id: true } }))!.id;
 
     // ── Put in group: only the group with room is offered ───────────────────
-    await open(desk, "/foursomes", "Tee sheet", desk.locator('section[aria-label="Put in a group"]'));
+    await open(desk, "/foursomes", "Tee times & draw", desk.locator('section[aria-label="Put in a group"]'));
     const card = desk.locator('section[aria-label="Put in a group"]');
     await expect(card).toContainText("Not in a group yet (1)");
     const choose = card.getByLabel(`Group for ${LATE}`);
@@ -155,7 +155,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
     // ── the organizer's board and the results sheet list them DNS ───────────
     await open(desk, "/leaderboard", "Leaderboard");
     await expect(desk.locator("tr", { hasText: gone }).first()).toContainText("DNS — did not start");
-    await open(desk, "/reports", "Reports & export");
+    await open(desk, "/reports", "Results");
     await expect(desk.locator("tr", { hasText: gone }).first()).toContainText("DNS — did not start");
     await expect(desk.getByText("DNS did not start.", { exact: false }).first()).toBeVisible();
 

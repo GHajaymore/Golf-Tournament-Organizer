@@ -113,7 +113,7 @@ function needItem(r: StatusRound, n: RoundNeed): GuideItem {
     holds: n.holds,
     action:
       n.fix === "tee-sheet"
-        ? { kind: "link", href: `/foursomes?round=${r.id}`, says: "Tee sheet" }
+        ? { kind: "link", href: `/foursomes?round=${r.id}`, says: "Tee times & draw" }
         : { kind: "round", roundId: r.id, says: `Open ${r.label}` },
   };
 }

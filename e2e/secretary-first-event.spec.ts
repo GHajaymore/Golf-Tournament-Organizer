@@ -373,7 +373,7 @@ test("J2: a new club secretary has a first event somebody can PLAY, in under ten
 
     await test.step("the tee sheet, drawn and published", async () => {
       await fromTheSidebar(walk, page, "/foursomes");
-      await expect(page.getByRole("heading", { level: 1, name: "Tee sheet" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
       const publish = page.getByRole("button", { name: /Save & publish/ });
       await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
       await walk.press(publish, "“Save & publish”");

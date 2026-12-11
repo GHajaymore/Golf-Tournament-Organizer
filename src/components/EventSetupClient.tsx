@@ -11,7 +11,6 @@ import { EventWhen } from "./event/EventWhen";
 import { EventWhere, type CourseOption } from "./event/EventWhere";
 import { useCaughtUp } from "./useAction";
 import { StickySave } from "./StickySave";
-import { TournamentJourney, type JourneyPhase } from "./TournamentJourney";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { bringIntoView } from "@/lib/bring-into-view";
 import Link from "@/components/RoomLink";
@@ -63,11 +62,7 @@ export function EventSetupClient({
   initial,
   playersCount,
   courses,
-  isMatch = false,
-  hasBracket = true,
   roundFormats = [],
-  setup = null,
-  journey = "setup",
   locale = DEFAULT_LOCALE,
   locked = false,
   fieldCap = null,
@@ -100,48 +95,6 @@ export function EventSetupClient({
    * whoever was typing would make the stored value depend on the laptop.
    */
   locale?: string;
-  /**
-   * Two people playing each other, rather than a tournament.
-   *
-   * Only the "Recommended flow" card reads it, and only to not render: that
-   * card is a route through setting a TOURNAMENT up, ending in "Launch →
-   * setup locks". A match is created live and never locks — the event action
-   * says so in as many words — so every line of it is about somebody else's
-   * problem, on the screen a casual round is most likely to be opened from.
-   */
-  isMatch?: boolean;
-  /**
-   * Whether this tournament has a knockout in it at all.
-   *
-   * Only the "Recommended flow" card reads it, and only to drop one line —
-   * see that line for the two screens this same rule had to be taught before.
-   *
-   * Defaults to true, the way `ReportsClient.hasBracket` does and for the same
-   * reason: a caller that has not been taught offers exactly what it offered
-   * before, so this cannot quietly remove the step from a real knockout.
-   */
-  hasBracket?: boolean;
-  /** Progress through setting up, for the journey card. Null for a match. */
-  setup?: {
-    doneCount: number;
-    total: number;
-    complete: boolean;
-    doneHrefs: readonly string[];
-    /** Every step this tournament has — see `setupScreens`. */
-    hrefs?: readonly string[];
-    /** The step to do next — see the note on `TournamentJourney`'s own prop. */
-    currentHref?: string;
-  } | null;
-  /**
-   * Where the tournament is, for the journey card — the state machine's
-   * `journey` (PR 3), passed through untouched.
-   *
-   * Defaults to "setup", the quietest answer: a caller that forgets it gets a
-   * journey card at the start of the journey, which understates. An earlier
-   * value derived "finished" from a card count and OVERSTATED — it told an
-   * organizer to settle the money mid-round.
-   */
-  journey?: JourneyPhase;
 }) {
   const [f, setF] = useState<EventForm>(initial);
   // Captions below are real <label>s for their controls (a screen reader said
@@ -644,13 +597,6 @@ export function EventSetupClient({
             </div>
           ))}
         </div>
-        {!isMatch && (
-        <TournamentJourney
-          setup={setup}
-          journey={journey}
-          hasBracket={hasBracket}
-        />
-        )}
       </div>
     </div>
   );

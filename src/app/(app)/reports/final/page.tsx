@@ -45,7 +45,7 @@ export default async function FinalReportPage({ searchParams }: { searchParams: 
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <div className="no-print" style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
-        <Link href="/reports">← Reports &amp; export</Link>
+        <Link href="/reports">← Results</Link>
         {found && <PrintReportButton />}
         {found && boardPublic && (
           <Link href={`/live/${event!.shareToken}/report`} target="_blank">
@@ -74,7 +74,7 @@ export default async function FinalReportPage({ searchParams }: { searchParams: 
             <p className="text-muted no-print" style={{ margin: 0, fontSize: 13.5, maxWidth: "70ch" }}>
               Only people signed in can see this tournament&rsquo;s leaderboard, so the report is for the players in it.
               To share it more widely, set <strong>Who can see the leaderboard</strong> to <strong>Anyone with the link</strong> in{" "}
-              <Link href="/event">Tournament details</Link> → Players &amp; scoring.
+              <Link href="/event">Event details</Link> → Players &amp; scoring.
             </p>
           )}
           {isStaff && !asPublic && (

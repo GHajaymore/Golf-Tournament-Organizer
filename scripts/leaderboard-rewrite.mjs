@@ -3,7 +3,7 @@
  *
  * `next.config.mjs` cannot import `CONSOLE_SCREENS` (TypeScript), so it reads the leaderboard's state and the two preview parameters
  * out of their source text with `readSwitch`, and `leaderboardRule` turns them into the rewrite: "building" asks for both parameters,
- * "preview" for the stepper's alone, "on" for nothing (every request). Flipping `CONSOLE_SCREENS.leaderboard` therefore moves this
+ * "on" for nothing (every request); there is no third state (the Golf Product Lead, 10 Dec 2026: one version). Flipping `CONSOLE_SCREENS.leaderboard` therefore moves this
  * rewrite with it, and `the-plain-leaderboard-carries-no-redesign.test.ts` holds the two to each other for every state.
  * `leaderboard/views/page.tsx` still asks `mergesShown`, so production and non-owners draw the plain board whatever this lets through.
  */
@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 export function readSwitch(root = ".") {
   const merges = readFileSync(`${root}/src/lib/domain/console-merges.ts`, "utf8");
   const params = readFileSync(`${root}/src/lib/domain/preview-params.ts`, "utf8");
-  const state = /CONSOLE_SCREENS[^=]*=\s*\{[^}]*?\bleaderboard:\s*"(building|preview|on)"/.exec(merges)?.[1];
+  const state = /CONSOLE_SCREENS[^=]*=\s*\{[^}]*?\bleaderboard:\s*"(building|on)"/.exec(merges)?.[1];
   const build = /export const BUILD_PREVIEW = "([^"]+)"/.exec(params)?.[1];
   const stepper = /export const STEPPER_PREVIEW = "([^"]+)"/.exec(params)?.[1];
   if (!state || !build || !stepper) throw new Error("leaderboard-rewrite: the switch could not be read from console-merges.ts / preview-params.ts");
@@ -23,8 +23,6 @@ export function readSwitch(root = ".") {
 
 /** The Next rewrite rule for a state; no `has` when every request goes to the redesigned route. */
 export function leaderboardRule({ state, build, stepper }) {
-  const has = [];
-  if (state !== "on") has.push({ type: "query", key: stepper, value: "1" });
-  if (state === "building") has.push({ type: "query", key: build, value: "1" });
+  const has = state === "on" ? [] : [{ type: "query", key: stepper, value: "1" }, { type: "query", key: build, value: "1" }];
   return { source: "/leaderboard", ...(has.length > 0 ? { has } : {}), destination: "/leaderboard/views" };
 }

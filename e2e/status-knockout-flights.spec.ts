@@ -114,7 +114,7 @@ test("a knockout in flights is over only when all three Finals are decided (J13)
       chip: "Setting up",
       lock: "open",
       nextAction: "Launch tournament",
-      refused: { because: "This tournament has no dates", wayOut: { says: "Open Tournament details", href: "/event" } },
+      refused: { because: "This tournament has no dates", wayOut: { says: "Open Event details", href: "/event" } },
     });
     expect(await f.status(), "refusing changed the tournament").toBe("draft");
 

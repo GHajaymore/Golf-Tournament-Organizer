@@ -4,6 +4,7 @@ import type { LifecycleTrack, PhaseKey } from "./domain/lifecycle-track";
 import { NO_MERGES, relocate, type ScreenKey, type Move } from "./domain/console-merges";
 import { bySetupOrder } from "./domain/setup-flow";
 import type { NavItem, NavSection } from "./nav";
+import { NEW_ROOM_NAMES } from "./room-names";
 import type { Role } from "./roles";
 
 /**
@@ -92,7 +93,7 @@ interface Place {
 
 /** Above the event: used in every phase (the review, decision 5). */
 const ABOVE: readonly Place[] = [
-  { screen: "dashboard", label: "Home" },
+  { screen: "dashboard" },
   { screen: "messages", under: ["announcements"] },
 ];
 
@@ -102,45 +103,43 @@ const ABOVE: readonly Place[] = [
  */
 const PLACES: Record<PhaseKey, readonly Place[]> = {
   setup: [
-    { screen: "event", label: "Event details" },
+    { screen: "event" },
     { screen: "stages" },
-    // The field's three screens are one area (the `field`, `flights` and `sides` lock scopes).
-    // With the new Players the cup's teams are its tab, "Cup teams" (step 3 §2.4), beneath it here.
+    // The field's three screens are one area (the `field`, `flights` and `sides` lock scopes), and the track names the first of
+    // them "Entries": that is the ONE door (S6a), with Teams & pairs and Flights beneath it. With the new Players the cup's teams
+    // are its tab, "Cup teams" (step 3 §2.4), beneath it here.
     {
       screen: "registration",
-      id: "players",
-      label: "Players",
       // Its name ("Cup teams", step 3 §1) is the Players PR's to give: a player who reads the cup's
       // board on a blind event still opens it here, so the name must fit both.
-      under: ["registration", "teams", "grouping", { screen: "cup", with: "players" }],
+      under: ["teams", "grouping", { screen: "cup", with: "players" }],
       setupOrder: true,
     },
-    { screen: "prizes", label: "Prizes & side games" },
+    { screen: "prizes" },
   ],
   // One question — who plays with whom, when — still asked on four screens until they are one.
   draw: [
     {
       screen: "foursomes",
-      label: "Tee times & draw",
       under: ["print", { screen: "bracket", without: "leaderboard" }, { screen: "cup", without: "players" }, "week"],
     },
   ],
   // With the new Leaderboard the bracket is a view of the board: its door stays one press, beneath it.
   day: [{ screen: "entry" }, { screen: "leaderboard", under: [{ screen: "bracket", with: "leaderboard", stays: true }] }],
   after: [
-    { screen: "reports", label: "Results" },
+    { screen: "reports" },
     // Paying out is done on Prizes today; a group's own games are beside it.
     // With Winners & money shown it opens that room, and the groups' games are a section of it.
-    { screen: "prizes", id: "money", label: "Winners & money", icon: "ph ph-hand-coins", under: ["group-games"], job: "payout", stays: true },
+    { screen: "prizes", id: "money", label: NEW_ROOM_NAMES["/money"], icon: "ph ph-hand-coins", under: ["group-games"], job: "payout", stays: true },
   ],
 };
 
 const CLUB: readonly Place[] = [
-  { screen: "tournaments", label: "Events" },
+  { screen: "tournaments" },
   { screen: "roster", under: ["member"] },
   // The club's course library sits on Event details until it has a screen of its own.
   { screen: "event", id: "courses", label: "Courses", href: "/event#courses", icon: "ph ph-map-pin", stays: true },
-  { screen: "series", label: "Seasons & honours" },
+  { screen: "series" },
   // With the staff merge an event's helpers are a section of Club settings: the door keeps one press,
   // named for the job (`navForRole` draws `access` only with an event open).
   { screen: "organization", under: [{ screen: "access", renamed: { by: "clubSettings", label: "Helpers" }, stays: true }] },
@@ -206,6 +205,8 @@ export function lifecycleNav(
       const under = p.setupOrder ? bySetupOrder(listed) : listed;
       // Its own screen is not this person's to open: what is beneath it stands on its own.
       if (!own) return under;
+      // A room is named once, in `NAV`, as the track names it; an entry says its own only when it is not the room itself (Winners &
+      // money, a room `NAV` does not hold yet; Courses, a place on Event details).
       const head = door({ ...own, key: p.id ?? own.key, label: p.label ?? own.label, href: p.href ?? own.href, icon: p.icon ?? own.icon }, p.stays, p.job);
       if (!head) return under;
       return under.length > 0 ? [{ ...head, children: under }] : [head];

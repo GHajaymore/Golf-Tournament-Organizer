@@ -51,7 +51,7 @@ export default async function CupReportPage() {
             <p className="text-muted" style={{ margin: 0, fontSize: 13.5, maxWidth: "70ch" }}>
               The report has no link to send yet: only people signed in can see this tournament&rsquo;s leaderboard. To
               share it, set <strong>Who can see the leaderboard</strong> to <strong>Anyone with the link</strong> in{" "}
-              <Link href="/event">Tournament details</Link> → Players &amp; scoring.
+              <Link href="/event">Event details</Link> → Players &amp; scoring.
             </p>
           )}
           {isStaff && <ReportRecapEditor recap={event?.reportRecap ?? ""} />}

@@ -16,7 +16,7 @@ import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
  */
 export const SETUP_STOP_PARAGRAPHS = {
   details:
-    "**Tournament details.** The name, the kind of event, the first and last day and the course, kept with one **Save**. Do it first: Rounds & formats and Entries both ask the course and the dates. Anything the Launch button is waiting on and that is still empty says so beside the button.",
+    "**Event details.** The name, the kind of event, the first and last day and the course, kept with one **Save**. Do it first: Rounds & formats and Entries both ask the course and the dates. Anything the Launch button is waiting on and that is still empty says so beside the button.",
   rounds:
     "**Rounds & formats.** One row for each round to be played: its format, its day, its holes, its allowance and its tees. A knockout, a league and a team cup each add their own question here. Every round needs a day before players can see when they play.",
   entries:
@@ -24,11 +24,11 @@ export const SETUP_STOP_PARAGRAPHS = {
   flights:
     "**Flights.** Bands across the field, by handicap, so that each band has its own winner. Optional for a medal (the track draws it as **Optional**, and it is not counted), required for a flighted knockout, whose flights are its brackets. Put every player in one.",
   prizes:
-    "**Prizes & payouts** (**Prizes & side games** on the redesigned screens). The entry fee, the prize table, the side games and who handles the money. Optional: leave it empty for an event with no money. TourneyHQ works the amounts out and keeps the record; it never moves money, and what can still change is not shown as final while play is on.",
+    "**Prizes & side games**. The entry fee, the prize table, the side games and who handles the money. Optional: leave it empty for an event with no money. TourneyHQ works the amounts out and keeps the record; it never moves money, and what can still change is not shown as final while play is on.",
   draw:
-    "**Tee sheet** (**Tee times & draw**; **Bracket** for a knockout). Make the draw and save the tee times for the first round, once entries have closed. The stop reads **Not used** if you launch without tee times on purpose; you can publish the tee sheet later, before the first tee.",
+    "**Tee times & draw** (**Bracket** for a knockout). Make the draw and save the tee times for the first round, once entries have closed. The stop reads **Not used** if you launch without tee times on purpose; you can publish the tee sheet later, before the first tee.",
   publish:
-    `**${LAUNCH_WORDS.act}**, the button on the Dashboard and in the bar above every set-up screen. It is the last stop and waits for all the others. Pressing it opens a box that says what becomes fixed, what players see the moment you launch and what is not done yet but not stopping you; confirm, and the event reads **Upcoming** until the day of the first round, then **Live**.`,
+    `**${LAUNCH_WORDS.act}**, the button on Home and in the bar above every set-up screen. It is the last stop and waits for all the others. Pressing it opens a box that says what becomes fixed, what players see the moment you launch and what is not done yet but not stopping you; confirm, and the event reads **Upcoming** until the day of the first round, then **Live**.`,
 } as const;
 
 export type SetupStopKey = keyof typeof SETUP_STOP_PARAGRAPHS;

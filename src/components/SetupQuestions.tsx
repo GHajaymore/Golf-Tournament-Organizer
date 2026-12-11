@@ -393,7 +393,7 @@ export function SetupQuestions({
         )}
         {line("Scores", choiceLabel("keeper", current.keeper), "keeper")}
         {line("Flights", current.running === "cup" ? "Your two teams, picked on the Team cup screen" : "One field — divided on Flights once entries are in")}
-        {line("Tee sheet", "Drawn on Tee sheet once entries are in (first tee 08:00 unless you change it)")}
+        {line("Tee sheet", "Drawn on Tee times & draw once entries are in (first tee 08:00 unless you change it)")}
         {line("Contests, side games and money", "Off — add them later on Contests and Side games if you want them")}
         {line("Status", "A draft. Nothing is published and nobody is invited.")}
         {nav(() => change(questions[questions.length - 1]), current.name.trim() ? () => setPhase("card") : null, "Check the scorecard")}
@@ -459,7 +459,7 @@ export function SetupQuestions({
           {!course && (
             <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
               {orgCourses.length === 0
-                ? "No courses saved yet. Add yours on Tournament details after the draft is made — net scores wait on its card."
+                ? "No courses saved yet. Add yours on Event details after the draft is made — net scores wait on its card."
                 : "Fine for now — net scores wait on the course and its tees, which the setup checklist will remind you of."}
             </p>
           )}
@@ -496,7 +496,7 @@ export function SetupQuestions({
             {!tee.rated && (
               <p className="form-error" role="alert" style={{ margin: 0 }}>
                 These tees have no slope rating yet, so net scores would use raw handicap indexes. Add the rating and slope on
-                Tournament details, or choose rated tees.
+                Event details, or choose rated tees.
               </p>
             )}
             {rows[0].cells.length > 0 ? (
@@ -514,7 +514,7 @@ export function SetupQuestions({
                 </table>
               </div>
             ) : (
-              <p className="form-error" role="alert" style={{ margin: 0 }}>This card has no holes saved. Add them on Tournament details.</p>
+              <p className="form-error" role="alert" style={{ margin: 0 }}>This card has no holes saved. Add them on Event details.</p>
             )}
             <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
               <input type="checkbox" checked={current.cardChecked} onChange={(e) => set({ cardChecked: e.target.checked, fixCard: false })} />

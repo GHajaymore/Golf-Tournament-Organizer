@@ -18,7 +18,7 @@ import { bodyInProse, bodyShortLabel } from "@/lib/domain/handicap-body";
 import { phoneRequiredFor } from "@/lib/plans";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { fieldCapFor } from "@/lib/services/limits";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { recentChanges } from "@/lib/services/recent-changes";
 import { RecentChanges } from "@/components/RecentChanges";
@@ -200,7 +200,6 @@ export default async function RegistrationPage() {
 
   return (
     <>
-      <SetupFlowRail flow={flow} href="/registration" />
       {/* THE PLAYERS ROOM (R6): the tab strip, only while Players is shown; the page below is unchanged. */}
       {room && <PlayersTabs tabs={room.tabs} active="entries" search={room.search} />}
       {/* Every door on this screen (the roster pick, a late entry, a CSV import, an approval) lands its

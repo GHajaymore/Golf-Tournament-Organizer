@@ -168,7 +168,7 @@ export default async function TournamentsPage() {
     <>
       <div style={{ marginBottom: 20 }}>
         <div className="page-kicker">{section}</div>
-        <h1 className="page-title">Tournaments</h1>
+        <h1 className="page-title">Events</h1>
         <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
           Every tournament you can reach. Switch between them, start a new one, or copy one you
           have run before.

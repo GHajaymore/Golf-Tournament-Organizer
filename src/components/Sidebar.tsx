@@ -23,11 +23,9 @@ interface Props {
   initials: string;
   /** Owning organization's branding; falls back to TourneyHQ when unset. */
   brand?: Brand | null;
-  /** The menu is the stepper's preview (`?stepper=1`): its links keep the preview on. */
-  preview?: boolean;
 }
 
-export function Sidebar({ sections, name, role, viewRole, initials, brand, organizer = "organizer", preview = false }: Props) {
+export function Sidebar({ sections, name, role, viewRole, initials, brand, organizer = "organizer" }: Props) {
   const roleLabel = (r: Role) => roleName(r, organizer);
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
@@ -115,7 +113,7 @@ export function Sidebar({ sections, name, role, viewRole, initials, brand, organ
             which is what the dashboard wants: it is home, and a one-item section under a word is a
             heading apologising for itself. Rendering the div anyway would leave 15px of blank
             space above the first link and read as a heading that failed to load. */}
-        <NavSections sections={sections} pathname={pathname} preview={preview} />
+        <NavSections sections={sections} pathname={pathname} />
       </nav>
 
       <div

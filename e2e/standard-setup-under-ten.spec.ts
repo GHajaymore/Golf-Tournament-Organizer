@@ -478,7 +478,7 @@ async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: 
   });
   await test.step("the tee sheet, drawn Random and published to players", async () => {
     await fromTheMenu(w, page, "/foursomes", "now");
-    await expect(page.getByRole("heading", { level: 1, name: "Tee sheet" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
     const publish = visible(page.getByRole("button", { name: /Save & publish/ }));
     await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
     await w.press(publish, "“Save & publish”");

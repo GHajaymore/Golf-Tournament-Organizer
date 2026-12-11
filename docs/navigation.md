@@ -73,13 +73,26 @@ wires a surface repoints its adapter, deletes its cells from `RED_TODAY` and low
 not read yet; `share` (#1401) is passed by S3. Check cards (`RoundEnding`) and Scores for handicap come after
 Sat 12 Dec.
 
+## On for good, one version (10 Dec 2026)
+
+The Golf Product Lead's ruling, under Ajay's "no need to keep two different versions": the track, the strip and the lifecycle menu are
+drawn for EVERY event, and there is no switch. `LIFECYCLE_STEPPER_ON` and `stepperShown` are deleted; the layout asks `eventNextFor` and
+draws `trackFrom` whenever an event is open (a casual round has no track). The old set-up rail ("3 of 6 done") and the "How a tournament
+runs" card are deleted: the track is the one count. Links are plain; only `?stepper=1&build=1` remains, the key for rooms still
+"building" (`console-merges.ts`: a room is "building" or "on", never in production while building). Every room has ONE name, in the menu,
+on its stop, as its page title and in the browser tab (`one-name-per-room.test.ts`): Home, Event details, Rounds & formats, Entries,
+Flights, Prizes & side games, Tee times & draw, Results, Events, Seasons & honours. The Finish stop for paying out is named
+**Winners & money** and lands on `/prizes#winners` (`WINNERS_DOOR`) with no redirect hop while that room is building. On a strip
+narrower than 300px that holds a press, the strip's phase chip stands aside (the event bar says the phase), so the press keeps its words
+at 320 (`the-folded-strip-fits-at-320.test.ts`).
+
 ## What S2 wired (the track, the strip and the Now press)
 
 The track is a PROJECTION: `trackFrom(next, status)` (`lifecycle-track.ts`) arranges `eventNext` and decides nothing. It has three
 **groups** (Set up, Play, Finish: what the stepper draws, with the count over the Now's group) and the menu's four **phases** (Set up, Tee
 times, Play, Results: `lifecycleNav` is unchanged, and a stop's place is a function of its key, `menuPhaseOf`). `stepperOpenOn` is the event
-home only; every other room, Tournament details included, gets ONE line of 48px at most (WA-28 part 1; the event bar is one line beside it
-on a phone while the stepper is drawn, `.ecb-meta` hidden). A stop that is Not used, Locked, or this very room is not a link. Groups wrap on
+home only; every other room, Event details included, gets ONE line of 48px at most (WA-28 part 1), with one exception: below 360px, when the phase chip and a long press cannot share a row, the strip takes a second row (96px at most, the chip above, the press a 48px target below). The phase is never hidden and the press is never cut. At 360px and wider it is always one line. The event bar is one line beside it
+on a phone while the stepper is drawn (`.ecb-meta` hidden). A stop that is Not used, Locked, or this very room is not a link. Groups wrap on
 a phone and every stop is at least 24px wide at 320 (B189, `stepper-stops-reach-24px-at-320.test.tsx`; it replaced #1362).
 
 **One Now press** (`components/next/NowPress.tsx`) replaces `ShellLaunch`: it draws `job.door`, once per page, inside the stepper.

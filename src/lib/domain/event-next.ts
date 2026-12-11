@@ -18,12 +18,13 @@
  *   - UPCOMING lasts until the club's own day: no "Live", no "Suspend play" before it.
  */
 import { screenName } from "../nav";
+import { newRoomName } from "../room-names";
 import { lastToComeIn } from "./closing-words";
 import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR } from "./committee-figure";
 import { GUEST_WORDS } from "./guest-entry";
 import { LAUNCH_WORDS } from "./launch-words";
 import type { ClubJobKey, TournamentJobFacts } from "./needs-you-now";
-import type { Family, Lock, LockScope, TournamentStatus, WayOut } from "./tournament-status";
+import type { Family, Lock, LockScope, RoundNeed, TournamentStatus, WayOut } from "./tournament-status";
 
 /* ------------------------------------------------------------------ words */
 
@@ -59,6 +60,14 @@ export const PHASE_WORDS: Record<EventPhase, string> = {
 };
 
 export const GROUP_WORDS = { setup: "Set up", play: "Play", finish: "Finish" } as const;
+
+/**
+ * WHERE PRIZES ARE AWARDED TODAY (A2, the Golf Product Lead, 10 Dec 2026): the winners part of Prizes & side games, the room that has
+ * always held the award. The Finish stop is NAMED for its own room, Winners & money (`room-names.ts`), and LANDS here, with no
+ * redirect hop, while that room is "building" (`/money` sends anybody it is not shown to on to `/prizes`). When Winners & money goes
+ * "on", its PR moves this door with it. `id="winners"` on the prizes page is the place (`one-answer-in-every-state.test.ts`).
+ */
+export const WINNERS_DOOR = "/prizes#winners";
 
 /* ------------------------------------------------------------------ stops */
 
@@ -257,6 +266,8 @@ const lockedOf = (st: TournamentStatus, scope: LockScope | null): Lock => (scope
 /** Null for a casual round, which has no event home to read. */
 export function eventNext(input: EventNextInput): EventNext | null {
   const { status: st, facts, today, day } = input;
+  /** A room's ONE name: the menu's (`screenName`), or a room `NAV` does not hold yet (`room-names.ts`). The stop, its job, its reasons and the track all read it. */
+  const roomName = (href: string) => newRoomName(href) ?? screenName(href);
   const sf = stopFamilyOf(st.family);
   if (!sf) return null;
   const order = STOP_ORDER[sf];
@@ -297,7 +308,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       return { key: "setup-publish", group: "setup", label: ACT_WORDS.publish, href: "/dashboard", state: settingUp ? "todo" : "done", reason: settingUp ? "Waits for the stops before it." : "", required: true, roundId: null };
     }
     const href = ROOM_OF[key as keyof typeof ROOM_OF](st.family);
-    const label = screenName(href);
+    const label = roomName(href);
     const base = { key: `setup-${key}`, group: "setup" as const, label, href, roundId: null as string | null };
     const step = stepOf(key);
     const missing = step ? sentence(step.missing || step.question) : key === "flights" ? "Make the flights and put every player in one." : "";
@@ -331,14 +342,26 @@ export function eventNext(input: EventNextInput): EventNext | null {
       if (entriesStop && entriesStop.state !== "done") {
         return { ...base, state: "todo", reason: entriesClosesWords ? `Waits for entries to close ${entriesClosesWords}.` : "Waits for entries to close.", required: true };
       }
-      if (needs.length > 0) return { ...base, state: "todo", reason: needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" "), required: true };
-      return { ...base, state: "done", reason: "", required: true };
+      const owed = needs.map((n) => sentence(`${first.label} ${n.missing}`)).join(" ");
+      if (needs.some((n) => n.holds)) return { ...base, state: "todo", reason: owed, required: true };
+      // A4 HERE TOO: tee times not saved hold nothing (`roundNeedsOf`, `holds: false`), so the stop reads Done and the Now stays on
+      // Launch, where the dialog warns. It still SAYS what it owes, so Done is never read as "the tee sheet is made".
+      return { ...base, state: "done", reason: owed, required: true };
     }
     // A flighted knockout is flighted before it is drawn and has no machine step of its own: its Flights are done when there are
     // flights and every confirmed entrant is in one (the Product Lead, 6 Dec). The draw stop is done when no round owes a draw.
     const flightsMade = facts.groups >= 2 && facts.unplacedInFlights === 0;
     // Launch needs the flights (the division IS the draw), so once launched a flighted knockout's Flights are made: Set up never reads to do.
     let done = step ? !!step.done : key === "flights" && (flightsMade || !settingUp);
+    /**
+     * A4 (the Golf Product Lead, 10 Dec 2026): "DOES THIS STEP STOP LAUNCH?" HAS ONE ANSWER, the machine's `holds` (`judgedSteps`
+     * in `tournament-status.ts`), which the card, the launch gate and the checklist already read. A required stop whose step holds
+     * nothing — a later round with no date, tees with no rating — reads Done: it is never "To do", never the Now, and never Locked
+     * after launch. What it still owes is said where it is put right: the launch dialog's warning, and the round's own Play stop.
+     */
+    // It still SAYS what it owes while setting up (the tees unrated, a later round's day), so Done is never read as "nothing left".
+    const warns = (key === "details" || key === "rounds") && !!step && !step.done && !step.holds;
+    if (warns) done = true;
     let reason = done ? "" : missing;
     // GP-2 is asked only while setting up: a published event’s tees are the ones it was played from.
     if (key === "details" && settingUp && facts.teesChosen === false) {
@@ -346,7 +369,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       reason = "The tees are not chosen yet.";
     }
     if (key === "prizes" && facts.finish.offered) done = true;
-    if (done) return { ...base, state: "done", reason: "", required: !optionalByFamily };
+    if (done) return { ...base, state: "done", reason: warns && settingUp ? missing : "", required: !optionalByFamily };
     if (key === "prizes" && !settingUp) return { ...base, state: "optional", reason: "Optional · open until results are final.", required: false };
     if (optionalByFamily) return { ...base, state: "optional", reason: sentence(missing) || "Optional.", required: false };
     return { ...base, state: "todo", reason: reason || `${label} is not finished.`, required: true };
@@ -369,7 +392,9 @@ export function eventNext(input: EventNextInput): EventNext | null {
       reason = `Under way. Close ${r.label || "the round"} when ${lastToComeIn(r.kind)}.`;
     } else {
       state = "todo";
-      reason = d && d > today ? `Tees off ${day(d)}.` : "Not started.";
+      // A4: a round that owes its date says so here, in the machine's words (it never held launch, so Set up reads Done).
+      const dateNeed = r.needs.find((n) => n.key === "date");
+      reason = dateNeed ? needSentence(r.label || "A round", dateNeed) : d && d > today ? `Tees off ${day(d)}.` : "Not started.";
     }
     stops.push({
       key: `round-${r.id}`,
@@ -399,8 +424,8 @@ export function eventNext(input: EventNextInput): EventNext | null {
     stops.push({
       key: "winners",
       group: "finish",
-      label: screenName("/money"),
-      href: "/money",
+      label: roomName("/money"),
+      href: WINNERS_DOOR,
       state: finished && owed === 0 ? "done" : "todo",
       reason: finished && owed === 0 ? "" : finished ? `${plural(owed, "prize", "prizes")} to award.` : "Waits for the results to be final.",
       required: true,
@@ -540,7 +565,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
       };
     }
     // winners
-    return { ...base, key: "award", text: `${plural(owed, "prize", "prizes")} to award`, action: ACT_WORDS.award, door: go("/money"), stop };
+    return { ...base, key: "award", text: `${plural(owed, "prize", "prizes")} to award`, action: ACT_WORDS.award, door: go(WINNERS_DOOR), stop };
   }
 
   function playJob(s: Stop, stop: number): NextJob {
@@ -642,6 +667,15 @@ export function lockLineOf(st: TournamentStatus, phase: EventPhase): string {
   if (st.rounds.some((r) => r.state !== "closed")) open.push("each round's day and tees until it has scores");
   if (!st.locks.money.locked) open.push("prizes until results are final");
   return `${fixed.length ? `Fixed: ${fixed.join(", ")} · ` : ""}Open: ${open.join(", ")}`;
+}
+
+/**
+ * "Round 2 has no date, so players cannot see when they play." — a round's need in one sentence, the machine's own words
+ * (`RoundNeed`). Here, beside the track that says it on a round's Play stop; `lifecycle-track.ts` re-exports it for the tee
+ * sheet's notice.
+ */
+export function needSentence(label: string, n: RoundNeed): string {
+  return `${label} ${n.missing}, so ${n.consequence}.`;
 }
 
 /** "Set up · 5 of 5 done · 2 optional" — both figures, over the stops drawn. */

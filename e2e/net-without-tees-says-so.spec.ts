@@ -9,11 +9,9 @@ import { EventScreen } from "./console/event";
  * A net medal on a course with no tees. Until now the launch dialog said it and the setup
  * rail did not. Now, as the person who set this up would see it:
  *
- *   - WITH a rated tee: Tournament details reads done, the dialog has no tee warning (control);
- *   - with the tees GONE: the dashboard's checklist row for Tournament details reads
- *     "Add tees with a rating, or net scores use each player's handicap index." marked Optional,
- *     the rail on Tournament details reads "Ready to launch … the rest optional" with that step
- *     marked Optional, and the launch dialog's "Still open" says no tees are set up;
+ *   - WITH a rated tee: Event details reads done, the dialog has no tee warning (control);
+ *   - with the tees GONE: the track on Home says it on its Event details row ("Every step, with its
+ *     reason"), and the launch dialog's "Still open" says no tees are set up;
  *   - and it is a warning, never a refusal: the same press launches.
  *
  * Marked zz-, one club per screen size, deleted afterwards. WHAT IT CANNOT SEE: a tee with a Slope
@@ -81,24 +79,24 @@ test("a net medal on a course with no tees: the rail and Launch both say scores 
     // The tees go.
     await prisma.tee.delete({ where: { id: tee.id } });
 
-    // On Tournament details the ready-to-launch card says it, in words, with a way to the Courses card.
-    // (The checklist that also carries these words is hidden in this very state.)
-    await page.goto(`/event?bust=${Date.now()}`);
-    await expect(page.getByText(/Ready to launch — \d+ of \d+ done, the rest optional/), "the rail does not say it can launch").toBeVisible({ timeout: 15_000 });
-    const card = page.locator(".card").filter({ hasText: /Ready to launch/ }).first();
-    await expect(card, "the card does not say players get strokes off their Handicap Index").toContainText(TODO);
-    await expect(card.locator('a[href="/event#courses"]').first()).toHaveAttribute("href", "/event#courses");
-
-    // From another setup screen the strip marks Tournament details Optional (here it would read "Now").
-    await page.goto(`/registration?bust=${Date.now()}`);
-    const step = page.getByRole("link").filter({ hasText: "Tournament details" }).filter({ hasText: "Optional" });
-    await expect(step.first(), "the rail does not mark Tournament details Optional").toBeVisible({ timeout: 15_000 });
+    // On Home the track says it, in words, under "Every step, with its reason", with a way to Event details. (The set-up rail
+    // that said it on Tournament details is deleted with the stepper's switch, B5, 10 Dec 2026.) The step never stops Launch, so
+    // the track reads it Done and keeps its reason beside the word (A4, the Golf Product Lead, 10 Dec 2026: a step that holds
+    // nothing is never To do and never the Now; `event-next.ts`), and the guide's Part 6 says so.
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    const track = page.locator("section.ls:not(.ls-folded)");
+    await expect(track, "Home draws no track").toBeVisible({ timeout: 30_000 });
+    await track.getByText("Every step, with its reason").click();
+    const row = track.locator("li.ls-row").filter({ hasText: "Event details" });
+    await expect(row, "the track does not say players get strokes off their Handicap Index").toContainText(TODO);
+    await expect(row.locator('a[href="/event"]').first(), "the track's Event details is not a way there").toBeVisible();
+    await expect(row, "unrated tees hold nothing, yet the track keeps Event details open").toHaveAttribute("data-state", "done");
 
     launch = await openDialog();
     await launch.click();
     const open = page.getByRole("dialog").getByRole("region", { name: "Still open" });
     await expect(open).toContainText("No tees are set up for the course", { timeout: 15_000 });
-    await expect(open.getByRole("link", { name: /Add the Course Rating and Slope on Tournament details/ })).toHaveAttribute("href", "/event");
+    await expect(open.getByRole("link", { name: /Add the Course Rating and Slope on Event details/ })).toHaveAttribute("href", "/event");
 
     // A warning, never a refusal: the same press launches.
     await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();

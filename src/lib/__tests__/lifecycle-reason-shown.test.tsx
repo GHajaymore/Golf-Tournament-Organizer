@@ -8,7 +8,7 @@ vi.mock("@/app/actions/tournament", () => ({
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { statusCardOf } = await import("@/lib/domain/tournament-status");
-const { facts, round, launched } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
+const { facts, round, launched, MOVING_JOB } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
 
 /**
  * WHY THE NEXT PHASE ISN'T AVAILABLE — SAID WHERE THE PRESS WOULD BE.
@@ -36,6 +36,7 @@ const bar = (disputed: number) =>
   renderToStaticMarkup(
     <LifecycleBar launchHere
       status={statusCardOf({ ...played, review: { pendingConfirmations: 0, disputed } })}
+      job={MOVING_JOB}
       isAdmin
       summary={summary}
     />,

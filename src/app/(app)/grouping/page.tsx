@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { GroupingControls } from "@/components/GroupingControls";
 import { generatesPairings } from "@/lib/stage-types";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { FlightBoard } from "@/components/FlightBoard";
 import { FlightTeeSelect } from "@/components/FlightTeeSelect";
@@ -115,7 +115,6 @@ export default async function GroupingPage() {
 
   return (
     <>
-      <SetupFlowRail flow={flow} href="/grouping" />
       {/* THE PLAYERS ROOM (R6): the tab strip, only while Players is shown; the page below is unchanged. */}
       {room && <PlayersTabs tabs={room.tabs} active="flights" search={room.search} />}
       <div style={{ marginBottom: 20 }}>

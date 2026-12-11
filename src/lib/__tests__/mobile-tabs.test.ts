@@ -43,14 +43,14 @@ describe("the phone tab bar shows what the sidebar shows", () => {
   it("offers all three when the tournament allows all three", () => {
     // The control. Without it, a bar that returned [] would satisfy every
     // "does not offer" assertion below and look like a passing fix.
-    expect(tabsFor(OPEN)).toEqual(["Dashboard", "Board", "Scores"]);
+    expect(tabsFor(OPEN)).toEqual(["Home", "Board", "Scores"]);
   });
 
   it("drops Board in a blind event, as the sidebar does", () => {
     const tabs = tabsFor(BLIND);
     expect(tabs).not.toContain("Board");
     // Still useful, rather than emptied out.
-    expect(tabs).toContain("Dashboard");
+    expect(tabs).toContain("Home");
     expect(tabs).toContain("Scores");
   });
 

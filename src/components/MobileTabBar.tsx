@@ -25,11 +25,9 @@ interface Props {
   initials: string;
   /** Owning organization's branding; falls back to TourneyHQ when unset. */
   brand?: Brand | null;
-  /** The menu is the stepper's preview (`?stepper=1`): its links keep the preview on. */
-  preview?: boolean;
 }
 
-export function MobileTabBar({ sections, name, role, viewRole, initials, brand, organizer = "organizer", preview = false }: Props) {
+export function MobileTabBar({ sections, name, role, viewRole, initials, brand, organizer = "organizer" }: Props) {
   const roleLabel = (r: Role) => roleName(r, organizer);
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -41,7 +39,7 @@ export function MobileTabBar({ sections, name, role, viewRole, initials, brand, 
    * A tab the sidebar hides is a tab that bounces straight back to /dashboard.
    */
   const tabs = primaryTabs(sections);
-  const keep = useKeepingPreview(preview);
+  const keep = useKeepingPreview();
 
   return (
     <>
@@ -89,7 +87,7 @@ export function MobileTabBar({ sections, name, role, viewRole, initials, brand, 
             </div>
 
             {/* The sidebar's own list, drawn by the one component (`NavSections`). */}
-            <NavSections sections={sections} pathname={pathname} preview={preview} onNavigate={() => setOpen(false)} headEmpty />
+            <NavSections sections={sections} pathname={pathname} onNavigate={() => setOpen(false)} headEmpty />
 
             <div style={{ marginTop: "auto", paddingTop: 12, borderTop: "1px solid var(--color-divider)", display: "flex", flexDirection: "column", gap: 10 }}>
               {role === "admin" && (
