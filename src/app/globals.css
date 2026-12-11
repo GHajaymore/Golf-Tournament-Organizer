@@ -179,6 +179,19 @@
   size-adjust: 81.43%;
 }
 
+/* The body face's fallback (2026-12-11): the values next/font computed for
+   `geist/font/sans` (Arial resized to Geist's proportions), computed again from
+   the fontsource file by the same formula and identical to the hundredth. Last
+   in `--font-geist-sans` (`bodyFontVars` in `src/app/fonts.ts`). */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial");
+  ascent-override: 94.56%;
+  descent-override: 27.76%;
+  line-gap-override: 0%;
+  size-adjust: 106.28%;
+}
+
 /* ──────────────────────────────────────────────────────────────────────────
    Signature flourishes — small, reusable motifs that make the Fairway theme
    feel crafted rather than a palette swap. Kept to a handful of classes so

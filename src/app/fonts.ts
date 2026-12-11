@@ -204,6 +204,106 @@ export const GeistMono = localFont({
   adjustFontFallback: false,
 });
 
+/* ── Geist Sans: the body face. Latin is hinted; every other range waits to be drawn. ── */
+
+/**
+ * THE BODY FACE IN ITS RANGES (2026-12-11, weight slice S1).
+ *
+ * `geist/font/sans` made one `localFont` call over `Geist-Variable.woff2`, the
+ * whole typeface in a single 69.7 KB file, and preloaded it on every screen:
+ * Latin, Latin-ext, Vietnamese and Cyrillic for a front door and a score pad
+ * that are drawn in English. The Latin file alone is 29.4 KB, so the other
+ * 40 KB was downloaded by every screen and drawn on none.
+ *
+ * Now it is the pattern Fraunces and Oswald above already use: one face per
+ * range, each with the range's own `unicode-range`, and only the Latin file
+ * preloaded. A name like "Dvořák" or "Иванов" pulls its range's file when it is
+ * on screen, as the display faces do; a script this app has no range for
+ * (Thai, Arabic and so on) falls to the system face, exactly as it did.
+ *
+ * SAME TYPEFACE, MEASURED (not assumed). The files are `@fontsource-variable/
+ * geist` (OFL-1.1; Google Fonts' Geist), the full file is the `geist` package's
+ * (vercel/geist-font 1.7.2). Both report "Version 1.800", a wght axis of
+ * 100 to 900 and 1000 units per em, and 900 glyph-and-weight comparisons (every
+ * codepoint of the Latin file at wght 100, 400, 700 and 900) gave identical
+ * advance widths and identical outlines. The metric-matched fallback below was
+ * computed from both by next/font's own formula and is the same to the hundredth
+ * of a percent, so nothing moves while the face loads either.
+ *
+ * Upright only, as before: the package never shipped an italic file, so an
+ * italic is the browser's slant of this face and stays so.
+ *
+ * `--font-geist-sans` keeps its name, so `design-system.css` and the landing's
+ * stylesheet read it unchanged; it is set on <html> by `bodyFontVars` instead of
+ * by a next/font class. The Latin face's family is named here for the same
+ * reason Fraunces' is, and `font-hosts.test.ts` holds the preloads: ONLY the
+ * Latin face is hinted, so a build on Linux emits one Geist preload.
+ */
+const geistLatin = localFont({
+  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  declarations: [
+    { prop: "font-family", value: "geistLatin" },
+    { prop: "unicode-range", value: "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD" },
+  ],
+  display: "swap",
+  adjustFontFallback: false,
+});
+
+const geistLatinExt = localFont({
+  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF" }],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+
+const geistVietnamese = localFont({
+  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-vietnamese-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB" }],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+
+const geistCyrillic = localFont({
+  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-cyrillic-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116" }],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+
+const geistCyrillicExt = localFont({
+  src: [{ path: "../../node_modules/@fontsource-variable/geist/files/geist-cyrillic-ext-wght-normal.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F" }],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+
+/**
+ * THE 120 CODEPOINTS THE RANGES ABOVE DO NOT COVER (found, not guessed).
+ *
+ * Google's ranges, which fontsource follows, leave out the arrows, geometric
+ * shapes, superscripts and a few maths signs that the full Geist file does
+ * carry, and this app writes fifteen of them (→ ← ↔ ≈ ◀ ▶ ▲ ▼ ∞ ⅓ ⅔ ≤ and so on:
+ * link arrows, the cup scoreboard's triangles, the report's trend marks). With
+ * only the five faces above they would fall to the system face and change shape
+ * on the landing page and in the console. So these codepoints, and only these,
+ * come from the `geist` package's own full file (the same typeface; see above),
+ * never preloaded: a screen that draws none of them downloads nothing for them,
+ * and one that draws an arrow downloads it once, as it always did. The list is
+ * the full file's character set minus the five ranges' union, and
+ * `font-hosts.test.ts` holds that this face is never hinted.
+ */
+const geistSymbols = localFont({
+  src: [{ path: "../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2", weight: "100 900", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+2D8-2D9,U+2DB,U+302,U+306-307,U+30A-30C,U+312,U+31B,U+326-328,U+335-338,U+39B,U+3A9,U+3BB-3BC,U+3C0,U+3C9,U+E3F,U+2070,U+2074-2079,U+2080-2089,U+2117,U+2153-2155,U+215B-215E,U+2190,U+2192,U+2194-2199,U+219D,U+21A9-21AA,U+21B0-21B1,U+21B3-21B5,U+21E4-21E5,U+21E7,U+2202,U+2206,U+220F,U+2211,U+221A,U+221E,U+222B,U+2236,U+2248,U+2260,U+2264-2265,U+2460-2468,U+24EA,U+24FF,U+25B2-25B3,U+25B6-25B7,U+25BC-25BD,U+25C0-25C1,U+25CA-25CC,U+25CF,U+2639-263A,U+2776-277E,U+3003,U+301C,U+F8FF,U+FB01-FB02" }],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+});
+
 type Face = { style: { fontFamily: string } };
 
 /**
@@ -227,6 +327,16 @@ export const displayFontVars = {
     [oswaldLatin, oswaldLatinExt, oswaldVietnamese, oswaldCyrillic, oswaldCyrillicExt],
     "Oswald Fallback",
   ),
+} as CSSProperties;
+
+/**
+ * `--font-geist-sans`, the body face's stack, set on <html> (the name
+ * `geist/font/sans` gave its class). Latin first, then the ranges a name may
+ * reach into, and the metric-matched "Geist Fallback" (globals.css) last, so a
+ * system face never takes "ř" ahead of the latin-ext file.
+ */
+export const bodyFontVars = {
+  "--font-geist-sans": fontStack([geistLatin, geistLatinExt, geistVietnamese, geistCyrillic, geistCyrillicExt, geistSymbols], "Geist Fallback"),
 } as CSSProperties;
 
 /**
