@@ -1,9 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   acrossRounds,
+  cardHeldWords,
+  COMPLETED_CARD,
   COMPLETED_DATES,
   COMPLETED_ROUNDS,
   drawsDifferently,
+  eventCardRefusal,
   filesMatches,
   goesWithItWords,
   handicapMoves,
@@ -195,6 +198,54 @@ describe("the tournament's, a flight's or a player's tees reach every round", ()
   it("a round the field does not play is not asked", () => {
     const v = acrossRounds(tournament([roundOf({ id: "a", position: 0, playing: false, hasResult: true }), roundOf({ id: "b", position: 1 })]), { kind: "field-tees" }, NONE);
     expect(v).toMatchObject({ ok: true });
+  });
+});
+
+/**
+ * THE EVENT'S OWN CARD (D8, the Golf Pro's ruling of 9 Dec 2026), the words
+ * typed from the ruling, not from the function: refused once any round has a
+ * result, never "unplayed holes only"; a round of matches in the sentence the
+ * tee doors use; completed refuses ANY change until reopened; the same card
+ * sent again is open at any time.
+ */
+describe("the event's own course card under played rounds (D8)", () => {
+  const tournament = (rounds: ReturnType<typeof roundOf>[], status = "live") => factsOf({ status, rounds });
+  const MOVES = { moves: true, changes: true };
+  const SAME = { moves: false, changes: false };
+
+  it("no round has a result: a changed card is open", () => {
+    expect(eventCardRefusal(tournament([roundOf({ id: "a", position: 0 }), roundOf({ id: "b", position: 1 })]), MOVES)).toBeNull();
+  });
+  it("a scored round of cards holds par and stroke index, in the ruling's words, even when it is not the first round", () => {
+    const v = eventCardRefusal(tournament([roundOf({ id: "a", position: 0 }), roundOf({ id: "b", position: 1, hasResult: true })]), MOVES);
+    expect(v).toEqual({
+      says: "Round 2 has scores worked out on this card, so its par and stroke index are held. Clear Round 2’s scores on Score entry first.",
+      wayOut: { says: "Clear its scores on Score entry", href: "/entry" },
+    });
+    expect(cardHeldWords("Round 1")).toBe("Round 1 has scores worked out on this card, so its par and stroke index are held. Clear Round 1’s scores on Score entry first.");
+  });
+  it("a knockout with a result: its matches were played off these strokes, cleared on the Bracket", () => {
+    const v = eventCardRefusal(tournament([roundOf({ id: "k", position: 0, type: "Bracket Stage", format: "Match Play", hasResult: true, teeSheetSaved: null })]), MOVES);
+    expect(v).toEqual({ says: "Round 1’s matches were played off these strokes. Clear its results on the Bracket first.", wayOut: { says: "Clear its results on the Bracket", href: "/bracket" } });
+  });
+  it("the same card sent again is no change, scored or completed", () => {
+    expect(eventCardRefusal(tournament([roundOf({ id: "a", position: 0, hasResult: true })]), SAME)).toBeNull();
+    expect(eventCardRefusal(tournament([roundOf({ id: "a", position: 0, hasResult: true })], "completed"), SAME)).toBeNull();
+  });
+  it("a first card where the event had none moves nothing worked out: open while live, even after a round of gross matches", () => {
+    const gross = roundOf({ id: "m", position: 0, type: "Round Robin", format: "Match Play", hasResult: true, teeSheetSaved: null });
+    expect(eventCardRefusal(tournament([gross, roundOf({ id: "s", position: 1 })]), { moves: false, changes: true })).toBeNull();
+  });
+  it("completed refuses any change until reopened, played or not, with its own words and Reopen", () => {
+    for (const rounds of [[], [roundOf({ id: "a", position: 0, hasResult: true })]]) {
+      expect(eventCardRefusal(tournament(rounds, "completed"), { moves: false, changes: true })).toEqual({ says: COMPLETED_CARD, wayOut: { says: "Reopen it on the dashboard", href: "/dashboard" } });
+    }
+    expect(COMPLETED_CARD).toBe("The tournament is completed, so its course card is final. An Organizer can reopen it on the dashboard.");
+  });
+  it("a round the field does not play is not asked; a refusal never offers a committee correction", () => {
+    expect(eventCardRefusal(tournament([roundOf({ id: "a", position: 0, playing: false, hasResult: true })]), MOVES)).toBeNull();
+    const v = eventCardRefusal(tournament([roundOf({ id: "a", position: 0, hasResult: true })]), MOVES);
+    expect(v?.says).not.toMatch(/committee correction|unplayed holes/i);
   });
 });
 
