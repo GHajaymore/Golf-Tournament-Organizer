@@ -41,7 +41,7 @@ const LABEL_SOURCE: Record<string, string> = {
   "That’s not right": "src/components/PlayGroupKeeping.tsx",
   "Confirm my card": "src/components/PlayGroupKeeping.tsx",
   "Something’s wrong": "src/components/PlayGroupKeeping.tsx",
-  "Leaderboard": "src/components/PlayClient.tsx",
+  "Leaderboard": "src/components/PlayShell.tsx",
   // A guest's player link (J39/J40): /p and the guest's shell draw these from the link's one words module.
   "Open my card": "src/lib/domain/player-link.ts",
   "Forget me on this phone": "src/lib/domain/player-link.ts",

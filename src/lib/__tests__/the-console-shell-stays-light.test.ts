@@ -22,6 +22,9 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   // `lifecycle-track` put +40 to +47 KB on the dashboard, score entry and the leaderboard (CI run 48682880814; the PE's W1/W2).
   { file: "src/components/LifecycleStepper.tsx", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/event-next", "@/lib/nav"] },
   { file: "src/components/next/NowPress.tsx", never: ["@/lib/domain/lifecycle-track", "@/lib/domain/event-next", "@/lib/nav"] },
+  // /play (S5): the code page waits for no card. `play-opens-on-the-code-page.test.tsx` follows the imports further down.
+  { file: "src/components/PlayClient.tsx", never: ["./PlayCardStep", "./PlayMatchStep", "./PlayGroupPart", "./PlayGroupKeeping", "./HoleByHoleCard", "@/lib/domain"] },
+  { file: "src/components/PlayCardStep.tsx", never: ["./PlayGroupPart", "./PlayGroupKeeping", "./GroupScoring", "./MatchKeeper", "./MatchStrokeKeeper", "./PlayMatchStep"] },
 ];
 
 function valueImports(src: string): string[] {

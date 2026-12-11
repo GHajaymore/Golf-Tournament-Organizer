@@ -46,10 +46,14 @@ describe("the Voice entry setting reaches every player microphone", () => {
   });
 
   it("GroupScoring and /play's card pass it on to the hole view", () => {
-    for (const file of ["src/components/GroupScoring.tsx", "src/components/PlayClient.tsx"]) {
+    for (const file of ["src/components/GroupScoring.tsx", "src/components/PlayCardStep.tsx"]) {
       const uses = tagProps(readSource(file), "HoleByHoleCard");
       expect(uses.length, file).toBeGreaterThan(0);
       for (const u of uses) expect(u, file).toContain("showVoice=");
     }
+    // The group's card is drawn through the group's one file (`PlayGroupPart`).
+    const group = tagProps(readSource("src/components/PlayCardStep.tsx"), "GroupPart").filter((u) => u.includes('part="keep"'));
+    expect(group.length, "the group's card on /play").toBe(1);
+    expect(group[0]).toContain("showVoice=");
   });
 });
