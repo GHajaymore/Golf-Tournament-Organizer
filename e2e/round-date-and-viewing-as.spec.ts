@@ -103,9 +103,10 @@ test("Cards in by is stored on a round that is there, and says so beside the box
 
 /** The "Viewing as" switch on whichever chrome this width draws: the sidebar, or the menu drawer. */
 async function viewingAs(page: Page) {
-  const menu = page.getByRole("button", { name: "Open menu" });
-  if (await menu.isVisible()) await menu.click();
   const select = page.locator('select[aria-label="Viewing as"]:visible');
+  // A toggle is pressed ONCE: when the switch is already drawn (a desk's sidebar, or the drawer already open) the opener is not pressed again.
+  const menu = page.getByRole("button", { name: "Open menu" });
+  if (!(await select.isVisible()) && (await menu.isVisible())) await menu.click();
   await expect(select, "the organizer has no Viewing as switch").toBeVisible();
   return select;
 }
@@ -113,8 +114,9 @@ async function viewingAs(page: Page) {
 /** Whether the menu this width draws offers Rounds & formats. */
 async function offersRounds(page: Page): Promise<boolean> {
   const menu = page.getByRole("button", { name: "Open menu" });
-  if (await menu.isVisible()) await menu.click();
-  const n = await page.locator('a[href="/stages"]:visible').count();
+  // Pressed once, and only when the drawer is shut: an open drawer covers the opener.
+  if (!(await page.getByRole("button", { name: "Close menu" }).isVisible()) && (await menu.isVisible())) await menu.click();
+  const n =await page.locator('a[href="/stages"]:visible').count();
   if (await page.getByRole("button", { name: "Close menu" }).isVisible()) await page.getByRole("button", { name: "Close menu" }).click();
   return n > 0;
 }
@@ -150,8 +152,9 @@ test("Viewing as a player takes the organizer screens away and keeps the switch 
 
     await test.step("Viewing as Organizer: all of it back", async () => {
       await open("/dashboard");
-      await live((await viewingAs(page)));
-      await (await viewingAs(page)).selectOption("admin");
+      const asSwitch = await viewingAs(page);
+      await live(asSwitch);
+      await asSwitch.selectOption("admin");
       await expect.poll(preview, { message: "the preview was not let go" }).toBeNull();
       await open("/dashboard");
       expect(await offersRounds(page), "Rounds & formats did not come back").toBe(true);
