@@ -108,6 +108,8 @@ async function viewingAs(page: Page) {
   const menu = page.getByRole("button", { name: "Open menu" });
   if (!(await select.isVisible()) && (await menu.isVisible())) await menu.click();
   await expect(select, "the organizer has no Viewing as switch").toBeVisible();
+  // Proved live here, once, so every caller presses a switch that is wired.
+  await live(select);
   return select;
 }
 
@@ -116,7 +118,7 @@ async function offersRounds(page: Page): Promise<boolean> {
   const menu = page.getByRole("button", { name: "Open menu" });
   // Pressed once, and only when the drawer is shut: an open drawer covers the opener.
   if (!(await page.getByRole("button", { name: "Close menu" }).isVisible()) && (await menu.isVisible())) await menu.click();
-  const n =await page.locator('a[href="/stages"]:visible').count();
+  const n = await page.locator('a[href="/stages"]:visible').count();
   if (await page.getByRole("button", { name: "Close menu" }).isVisible()) await page.getByRole("button", { name: "Close menu" }).click();
   return n > 0;
 }
@@ -153,7 +155,6 @@ test("Viewing as a player takes the organizer screens away and keeps the switch 
     await test.step("Viewing as Organizer: all of it back", async () => {
       await open("/dashboard");
       const asSwitch = await viewingAs(page);
-      await live(asSwitch);
       await asSwitch.selectOption("admin");
       await expect.poll(preview, { message: "the preview was not let go" }).toBeNull();
       await open("/dashboard");
