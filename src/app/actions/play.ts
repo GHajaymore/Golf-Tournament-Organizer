@@ -32,7 +32,7 @@ import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
 import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
-import { scoreWrite } from "@/lib/services/side-in-round";
+import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { groupNeedsName, type PlayGroup, type PlayTarget } from "@/lib/domain/play-groups";
@@ -806,7 +806,9 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
       // The round and the card's side, as the one wrap of a card write asks them (A062).
       const round = { id: match.stageId, format: stage.format };
       if (opts?.read === undefined) {
-        const row = await scoreWrite(session.eventId, round, { teamId, playerIds: playerId ? [playerId] : [], card: clean }, async (db) => ({
+        // What the row held, read inside the write's transaction (Best Ball only): the same card sent again starts no side.
+        const before = async (db: ScoreDb) => cardOfRow(await db.teamScorecard.findUnique({ where: key, select: { strokes: true } }));
+        const row = await scoreWrite(session.eventId, round, { teamId, playerIds: playerId ? [playerId] : [], card: clean, before }, async (db) => ({
           landed: true,
           result: await db.teamScorecard.upsert({
             where: key,
@@ -825,7 +827,9 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
         const base = existing ? storedCard(existing.strokes, holeCount) : new Array<number | null>(holeCount).fill(null);
         const verdict = writeWhatChanged({ read, sent: clean, stored: base });
         if (!verdict.ok) return { ok: false, error: cardConflictWords(verdict.conflicts, stage.nine === "back" ? 10 : 1), card: base };
-        const swapped = await scoreWrite(session.eventId, round, { teamId, playerIds: playerId ? [playerId] : [], card: verdict.card }, async (db) => {
+        // The strokes compared: the swap lands only while the row still holds them.
+        const before = async () => (existing ? base : null);
+        const swapped = await scoreWrite(session.eventId, round, { teamId, playerIds: playerId ? [playerId] : [], card: verdict.card, before }, async (db) => {
           if (existing) {
             const won = await db.teamScorecard.updateMany({
               where: { id: existing.id, strokes: existing.strokes },

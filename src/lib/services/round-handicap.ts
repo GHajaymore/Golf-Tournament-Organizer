@@ -25,7 +25,7 @@ import {
 } from "../round-allowance";
 import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handicap";
 import { countChangePlan, repriceWrites, type CountChangePlan } from "../domain/best-ball-count-change";
-import { sideStartsAgain, sidesThereAtFreeze } from "./side-in-round";
+import { sideStartsAgain, sidesHoldingACard, sidesThereAtFreeze } from "./side-in-round";
 
 /** What a side's figure needs of a team: which round it is for, and who was drawn on it. */
 const DRAWN_SIDE = { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } } as const;
@@ -247,19 +247,12 @@ export async function sideLostAMember(eventId: string, teamId: string): Promise<
   return sideMembershipChanged(eventId, teamId, null);
 }
 
-/** Whether a side has returned a card of its own in a round: a side card, or one of its members' own. */
+/**
+ * Whether a side has returned a card of its own in a round: a side card, or one of its members' own. The one
+ * answer is `sidesHoldingACard` (`side-in-round.ts`), which the save path also asks when a card is cleared.
+ */
 async function sidePlayedIn(eventId: string, stageId: string, teamId: string, memberIds: readonly string[]): Promise<boolean> {
-  const [team, own] = await Promise.all([
-    prisma.teamScorecard.findMany({ where: { eventId, stageId, teamId }, select: { strokes: true } }),
-    prisma.scorecard.findMany({ where: { eventId, stageId, playerId: { in: [...memberIds] } }, select: { strokes: true } }),
-  ]);
-  return [...team, ...own].some((c) => {
-    try {
-      return isReturnedCard(JSON.parse(c.strokes) as (number | null)[]);
-    } catch {
-      return false;
-    }
-  });
+  return (await sidesHoldingACard(prisma, eventId, stageId, [{ id: teamId, memberIds }])).has(teamId);
 }
 
 /** The instant a round froze: the earliest `frozenAt` of its frozen rows (null when none was written). */

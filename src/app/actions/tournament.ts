@@ -104,7 +104,7 @@ import {
   roundHandicapRows,
   roundHasReturnedCard,
 } from "@/lib/services/round-handicap";
-import { scoreWrite, sideStartsAgain } from "@/lib/services/side-in-round";
+import { cardOfRow, scoreWrite, sideStartsAgain, sidesLeftWithoutACardStartAgain, type ScoreDb } from "@/lib/services/side-in-round";
 import {
   acceptsHandicapChange,
   isReturnedCard,
@@ -4405,7 +4405,10 @@ export async function saveTeamScorecard(
   }
 
   const cardStage = stageId;
-  await scoreWrite(eventId, { id: cardStage, format: stage.format }, { teamId, playerIds: playerId ? [playerId] : [], card: cleanCard }, async (db) => ({
+  // What the row held, read inside the write's transaction (Best Ball only): the same card sent again starts no side.
+  const before = async (db: ScoreDb) =>
+    cardOfRow(await db.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId: cardStage, matchId, teamId, playerId } }, select: { strokes: true } }));
+  await scoreWrite(eventId, { id: cardStage, format: stage.format }, { teamId, playerIds: playerId ? [playerId] : [], card: cleanCard, before }, async (db) => ({
     landed: true,
     result: await db.teamScorecard.upsert({
       where: { stageId_matchId_teamId_playerId: { stageId: cardStage, matchId, teamId, playerId } },
@@ -7803,7 +7806,9 @@ export async function importScores(
               ? "certified"
               : null;
       const cardOf = row.playerId;
-      await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes }, async (db) => ({
+      // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
+      const was = async (db: ScoreDb) => cardOfRow(await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId: cardOf } }, select: { strokes: true } }));
+      await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes, before: was }, async (db) => ({
         landed: true,
         result: await db.scorecard.upsert({
           where: { stageId_playerId: { stageId, playerId: cardOf } },
@@ -8002,7 +8007,10 @@ export async function importTeamScores(
       .map((v) => (isStroke(v) ? v : null));
     const match = matchOf(teamId);
     const matchId = match?.id ?? "";
-    await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes }, async (db) => ({
+    // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
+    const was = async (db: ScoreDb) =>
+      cardOfRow(await db.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } }));
+    await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes, before: was }, async (db) => ({
       landed: true,
       result: await db.teamScorecard.upsert({
         where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } },
@@ -8109,6 +8117,9 @@ export async function clearRoundScores(
     where: { eventId, stageId, ...(scoped.length ? { playerId: { in: scoped } } : {}) },
   });
   cleared += cards.count;
+  // Chosen players' cards cleared: a side of theirs left holding no card starts the round again (A062, F2).
+  // The whole round's clear starts every side again below.
+  if (scoped.length && cards.count > 0) await sidesLeftWithoutACardStartAgain(prisma, eventId, { id: stageId, format: stage.format }, { teamId: null, playerIds: scoped });
 
   // ── Match cards ─────────────────────────────────────────────────────────
   const matches = await prisma.match.findMany({
