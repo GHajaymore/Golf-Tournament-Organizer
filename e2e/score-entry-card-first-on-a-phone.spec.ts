@@ -108,6 +108,40 @@ test("at 393x852 hole 1's pad is on the first screen, under the Player picker, a
   }
 });
 
+test("turning the phone keeps a pasted import and draws the tools above the card", async ({ page, context, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const mark = markFor(testInfo.project.name, "turn");
+  try {
+    const { club, eventId } = await build(mark);
+    await signIn(context, baseURL!, club, eventId);
+    await page.setViewportSize({ width: 393, height: 852 });
+    await open(page);
+    // The DOM order is chosen once, when the page first runs on a phone.
+    await expect
+      .poll(() => importFollowsPicker(page), { message: "on a phone Import scores follows the picker in the DOM", timeout: 10_000 })
+      .toBe(true);
+    await page.getByRole("button", { name: /Import scores/ }).click();
+    const file = page.locator('textarea[id^="score-import-"]');
+    await expect(file, "the import did not open").toBeVisible({ timeout: 30_000 });
+    await file.fill("Player,1\nzz pasted row,4");
+    let measured = 0;
+    for (const size of [{ width: 852, height: 393 }, { width: 393, height: 852 }]) {
+      await page.setViewportSize(size);
+      await expect(file, `the pasted file was lost at ${size.width}px`).toHaveValue(/zz pasted row/);
+      const tools = await page.getByRole("button", { name: /Close import/ }).boundingBox();
+      const card = await picker(page).boundingBox();
+      expect(tools && card, "could not measure the tools and the picker").toBeTruthy();
+      measured++;
+      if (size.width > 599) expect(tools!.y, "turned wide, the tools are above the card").toBeLessThan(card!.y);
+      else expect(tools!.y, "back on a phone, the tools are below the card").toBeGreaterThan(card!.y);
+    }
+    expect(measured, "the turn measurements did not run").toBe(2);
+  } finally {
+    await prisma.$disconnect().catch(() => {});
+    await dropClub(mark);
+  }
+});
+
 test("at 1280 the tools stay above the card, as before", async ({ page, context, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const mark = markFor(testInfo.project.name, "wide");

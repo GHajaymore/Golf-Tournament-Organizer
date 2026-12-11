@@ -239,20 +239,15 @@ export function EntryModes({
   const [roundIdx, setRoundIdx] = useState(activeIndex);
   const round = rounds[roundIdx] ?? rounds[0];
   /**
-   * S5b: THE DOM FOLLOWS WHAT IS SHOWN. CSS `order` draws the tools after the card on a phone from the
-   * first paint, but `order` moves only the picture: Tab and a screen reader would still meet How to
-   * enter, Import and Clear before the Player picker. So once the page runs, on a phone the same
-   * elements are rendered after the card in the DOM too. Server and first client render agree (false),
-   * so nothing mismatches, and the move changes nothing on screen because `order` already put them there.
+   * S5b: THE DOM FOLLOWS WHAT IS SHOWN, ONCE. CSS `order` draws the tools after the card on a phone from
+   * the first paint but moves only the picture, so when the page first runs on a phone the same elements are
+   * rendered after the card in the DOM too (Tab and a screen reader follow). Decided ONCE, never again on a
+   * rotation or resize: moving the tools remounts them and would lose a pasted import, an open confirm or a
+   * refusal. After a turn CSS keeps the picture right (`data-card-first`, globals.css).
    */
   const [cardFirst, setCardFirst] = useState(false);
   useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia(CARD_FIRST);
-    const follow = () => setCardFirst(media.matches);
-    follow();
-    media.addEventListener?.("change", follow);
-    return () => media.removeEventListener?.("change", follow);
+    if (window.matchMedia?.(CARD_FIRST).matches) setCardFirst(true);
   }, []);
 
 
@@ -459,8 +454,9 @@ export function EntryModes({
 
      Goes away again the moment a venue resolves, so the "two pickers for
      one answer is worse than none" rule holds wherever it was true. */
-  // Below the card on a phone once the round HAS its course; with none, it blocks scoring and stays above.
-  const venueAfterCard = !!round.venue;
+  // Below the card on a phone only with a course WITH its card AND tees resolved (the organizer decides tees,
+  // not the scorer). With no course, no par/stroke index or no tees it warns about scoring: stays above.
+  const venueAfterCard = !!round.venue?.hasCard && !!(round.teeId || round.inheritedTeeName);
   const venueBlock = (mode === "stroke" || !round.venue) && !bracket && (
         <div className={venueAfterCard ? "entry-after-card" : undefined} style={{ minWidth: 0 }}>
         <RoundVenue
@@ -493,7 +489,7 @@ export function EntryModes({
   );
 
   return (
-    <div className="entry-stack">
+    <div className="entry-stack" data-card-first={cardFirst || undefined}>
       {/* NOT ON A CASUAL ROUND (2026-10-06). Its one screen — `CasualRoundScreen`
           — heads itself, says what is being played and where, and has no
           round to pick, no field to import and nothing to clear; every

@@ -372,6 +372,15 @@ describe("the card screen on a casual round", () => {
     expect(screen).toMatch(/<h1 className="page-title"[^>]*>The round<\/h1>/);
   });
 
+  it("S5b: the venue block drops under the card only with a card AND tees resolved, and the DOM order is chosen once", () => {
+    const src = entry();
+    // No course, no par/stroke index, or no tees: the warning stays above the card, as today.
+    expect(src).toContain("const venueAfterCard = !!round.venue?.hasCard && !!(round.teeId || round.inheritedTeeName);");
+    // Chosen ONCE: a listener that followed every rotation would remount the tools and lose a pasted import.
+    expect(src).not.toMatch(/addEventListener\(\s*"change"/);
+    expect(src).toMatch(/if \(window\.matchMedia\?\.\(CARD_FIRST\)\.matches\) setCardFirst\(true\);/);
+  });
+
   it("still calls the screen what the sidebar calls it", () => {
     /**
      * The heading was briefly renamed to "The card" and put back. A screen has

@@ -497,6 +497,11 @@ body {
   .entry-stack > .entry-after-card { order: 2; }
   .entry-kicker { display: none; }
 }
+/* Opened on a phone and then turned: the DOM still holds the tools after the card, so lift them back above it. */
+@media not all and (max-width: 599px) {
+  .entry-stack[data-card-first] > .entry-head { order: -2; }
+  .entry-stack[data-card-first] > .entry-after-card { order: -1; }
+}
 /* The title of a console screen.
  *
  * This class used to set `letter-spacing: -0.024em` and nothing else — which
