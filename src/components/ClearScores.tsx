@@ -4,6 +4,7 @@ import { clearRoundScores } from "@/app/actions/tournament";
 import {
   CLEAR_SCORES_EXPLAINED,
   clearedWords,
+  keptWords,
   selectionLines,
   sideCardsLine,
   type ClearSide,
@@ -58,6 +59,8 @@ export function ClearScores({
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState<number | null>(null);
+  // Committee decisions the whole-round clear kept (a league result overturned): said beside the done line.
+  const [kept, setKept] = useState(0);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
@@ -83,6 +86,7 @@ export function ClearScores({
         return;
       }
       setDone(res.cleared);
+      setKept(res.kept ?? 0);
       setPicked(new Set());
       setConfirming(false);
     });
@@ -167,6 +171,7 @@ export function ClearScores({
       {done !== null && (
         <p style={{ fontSize: 13, margin: 0, color: "var(--color-accent-2-200)" }}>
           <Icon name="check" /> {clearedWords(done)}
+          {keptWords(kept) && <> {keptWords(kept)}</>}
         </p>
       )}
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clearedTally, clearedWords, cutMadeRefusal, finishedRefusal, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
+import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
 
 /** The words of a clear (N4, GPL ruling 11 Dec 2026): what the confirm says goes, the done line, the refusals. */
 
@@ -38,7 +38,15 @@ describe("the done line, the record and the refusals", () => {
   it("counts cards, singular and plural", () => {
     expect(clearedWords(1)).toBe("Cleared 1 card.");
     expect(clearedWords(7)).toBe("Cleared 7 cards.");
-    expect(clearedTally({ playerCards: 0, sideCards: 2, matches: 1 })).toBe("0 player cards, 2 side cards, 1 match");
+    expect(clearedTally({ playerCards: 0, sideCards: 2, matches: 1, playoffs: 0, kept: 0 })).toBe("0 player cards, 2 side cards, 1 match");
+  });
+
+  it("names a play-off result that went and a committee decision that was kept, only when there is one", () => {
+    expect(clearedTally({ playerCards: 0, sideCards: 2, matches: 0, playoffs: 1, kept: 1 })).toBe("0 player cards, 2 side cards, 0 matches, 1 play-off result, 1 committee decision kept");
+    expect(clearedTally({ playerCards: 1, sideCards: 0, matches: 0, playoffs: 2, kept: 3 })).toBe("1 player card, 0 side cards, 0 matches, 2 play-off results, 3 committee decisions kept");
+    expect(keptWords(0)).toBeNull();
+    expect(keptWords(1)).toBe("1 committee decision kept: the league result the committee overturned stays as decided.");
+    expect(keptWords(2)).toMatch(/^2 committee decisions kept: /);
   });
 
   it("each refusal says the way through", () => {
@@ -49,7 +57,7 @@ describe("the done line, the record and the refusals", () => {
   });
 
   it("says side cards, never team cards", () => {
-    const all = [sideCardsLine(2, 2), ...selectionLines(["p1"], nameOf, [side("A", ["p1"], true)], []), clearedTally({ playerCards: 1, sideCards: 1, matches: 1 })].join(" ");
+    const all = [sideCardsLine(2, 2), ...selectionLines(["p1"], nameOf, [side("A", ["p1"], true)], []), clearedTally({ playerCards: 1, sideCards: 1, matches: 1, playoffs: 1, kept: 1 })].join(" ");
     expect(all).toMatch(/side card/);
     expect(all).not.toMatch(/team card/i);
   });

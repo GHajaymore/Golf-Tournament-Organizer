@@ -97,8 +97,27 @@ export function cutMadeRefusal(round: string): string {
 
 /**
  * The audit line's tally, each kind named on its own: a team-only round leaves a line too (it left none when only
- * players' cards and matches were counted).
+ * players' cards and matches were counted). A league play-off settled on the round's level result goes with its
+ * scores and is named when one went; a committee decision that OVERTURNED a league result (`overrode`, with its
+ * written reason) is a ruling, not a score: it is kept, and the line says how many were (PE review of #1739, C1).
  */
-export function clearedTally(c: { playerCards: number; sideCards: number; matches: number }): string {
-  return `${plural(c.playerCards, "player card", "player cards")}, ${plural(c.sideCards, "side card", "side cards")}, ${plural(c.matches, "match", "matches")}`;
+export function clearedTally(c: { playerCards: number; sideCards: number; matches: number; playoffs: number; kept: number }): string {
+  return [
+    plural(c.playerCards, "player card", "player cards"),
+    plural(c.sideCards, "side card", "side cards"),
+    plural(c.matches, "match", "matches"),
+    ...(c.playoffs > 0 ? [plural(c.playoffs, "play-off result", "play-off results")] : []),
+    ...(c.kept > 0 ? [`${plural(c.kept, "committee decision", "committee decisions")} kept`] : []),
+  ].join(", ");
+}
+
+/**
+ * Beside the done line, when a whole-round clear kept a committee decision that overturned a league result: it has
+ * no undo and carries a written reason, so it stays, and the Organizer is told so. Null when none was kept.
+ */
+export function keptWords(kept: number): string | null {
+  if (kept <= 0) return null;
+  return kept === 1
+    ? "1 committee decision kept: the league result the committee overturned stays as decided."
+    : `${kept} committee decisions kept: the league results the committee overturned stay as decided.`;
 }

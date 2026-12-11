@@ -8037,8 +8037,13 @@ export async function importTeamScores(
 export interface ClearScoresOutcome {
   ok: boolean;
   cleared: number;
+  /** Committee decisions a whole-round clear KEPT (a league result the committee overturned). Present only when > 0. */
+  kept?: number;
   error?: string;
 }
+
+/** What one clear removed, and the committee decisions it kept: the audit line names each. */
+type ClearTally = { playerCards: number; sideCards: number; matches: number; playoffs: number; kept: number };
 
 /**
  * Clear scores for a round — one card, a selection, or the whole round.
@@ -8061,7 +8066,9 @@ export interface ClearScoresOutcome {
  * transaction (Event locked first, B140): players' cards, side cards, match
  * results (singles and team), match cards, the frozen handicaps (the
  * committee's override stays: a decision, not a score), every side's start,
- * and a league play-off settled on the round's results. A SELECTION keeps the
+ * and a league play-off hole settled on the round's level result (a committee
+ * decision that OVERTURNED a league result stays, counted and named: a ruling,
+ * not a score, with no undo). A SELECTION keeps the
  * freeze and the starts; a ticked player's own cards go, and a side that keeps
  * ONE card, or plays one match, is cleared as a unit (`domain/clear-scores.ts`
  * says so on the confirm). MONEY IS NEVER TOUCHED: TourneyHQ records money, and
@@ -8112,7 +8119,7 @@ export async function clearRoundScores(
 
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(
-      async (tx): Promise<ClearScoresOutcome & { tally?: { playerCards: number; sideCards: number; matches: number } }> => {
+      async (tx): Promise<ClearScoresOutcome & { tally?: ClearTally }> => {
         // LOCK ORDER (B140): Event first, like the redraws, before any Match or card row below.
         await lockEventFirst(tx, eventId);
 
@@ -8254,7 +8261,7 @@ export async function clearRoundScores(
           where: whole ? { match: { eventId, stageId } } : { matchId: { in: matchIds } },
         });
 
-        const tally = { playerCards: cards.count, sideCards: sideCards.count, matches: matches.filter(held).length };
+        const tally: ClearTally = { playerCards: cards.count, sideCards: sideCards.count, matches: matches.filter(held).length, playoffs: 0, kept: 0 };
 
         if (whole) {
           // Clearing the WHOLE round un-plays it, so the handicaps it froze are
@@ -8266,8 +8273,15 @@ export async function clearRoundScores(
             where: { eventId, stageId },
             data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAllowance: null, frozenAt: null },
           });
-          // A league play-off was decided on results that no longer exist.
-          await tx.leaguePlayoffHole.deleteMany({ where: { eventId, stageId } });
+          /**
+           * A LEAGUE PLAY-OFF HOLE SETTLED ON A LEVEL MEETING was decided on results that no longer exist: it goes
+           * (`overrode: false`). A COMMITTEE DECISION OVERTURNING A PLAYED RESULT (`overrode: true`: a
+           * disqualification, an appeal, an ineligible side, with its written reason) is a ruling, not a score, as
+           * the committee's handicap override above is. No door deletes one, so a clear that took it would lose
+           * the reason for good: it is kept, counted, and named (PE review of #1739, C1).
+           */
+          tally.playoffs = (await tx.leaguePlayoffHole.deleteMany({ where: { eventId, stageId, overrode: false } })).count;
+          tally.kept = await tx.leaguePlayoffHole.count({ where: { eventId, stageId, overrode: true } });
           // And every side starts the round again (A062): nobody has played it. Last, inside the transaction.
           await sideStartsAgain(tx, { eventId, stageId });
         } else if (cards.count + sideCards.count > 0) {
@@ -8278,7 +8292,7 @@ export async function clearRoundScores(
           await sidesLeftWithoutACardStartAgain(tx, eventId, { id: stageId, format: stage.format }, { teamId: null, playerIds: scoped });
         }
 
-        return { ok: true, cleared: tally.playerCards + tally.sideCards + tally.matches, tally };
+        return { ok: true, cleared: tally.playerCards + tally.sideCards + tally.matches + tally.playoffs, tally };
       },
       { maxWait: 5_000, timeout: 15_000 },
     ),
@@ -8312,7 +8326,8 @@ export async function clearRoundScores(
   }
 
   await refresh();
-  return { ok: true, cleared };
+  const kept = busy.tally?.kept ?? 0;
+  return kept > 0 ? { ok: true, cleared, kept } : { ok: true, cleared };
 }
 
 /* ── Scorecard certification and approval ──────────────────────────────────

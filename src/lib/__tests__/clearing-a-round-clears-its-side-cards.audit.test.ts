@@ -20,6 +20,8 @@ import { PrismaClient } from "@prisma/client";
  *   - a whole round, three shapes: side cards 0, freeze released with the committee's override kept, starts gone,
  *     matches blank and pending, sides, members, matches and tee times kept, the league play-off for the round gone,
  *     `cleared` equal to what went, an audit line naming each kind;
+ *   - a committee decision that OVERTURNED a league result (`overrode: true`, a written reason, no undo) survives the
+ *     whole-round clear with its reason, and the result and the audit line name it as kept (PE review of #1739, C1);
  *   - after every clear, no round holds a released freeze and a returned side card at once;
  *   - a control round, and every money table, byte for byte as they were;
  *   - re-scored after the clear with a new index, the new freeze takes the new figure.
@@ -64,6 +66,8 @@ const match: Record<string, string> = {};
 const FULL = JSON.stringify(new Array(18).fill(4));
 const PLAYED = JSON.stringify(new Array(18).fill("H"));
 const BLANK = JSON.stringify(new Array(18).fill(null));
+/** The committee's written reason for overturning a league result (invented). */
+const OVERTURNED = "zz: East fielded an ineligible side; the match is awarded to West";
 
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -154,13 +158,17 @@ async function noSideCardOutlivesItsFreeze() {
   }
 }
 
-/** What a clear of the round should remove: player cards, side cards, and matches that held a result. */
+/**
+ * What a clear of the round should remove: player cards, side cards, matches that held a result, and a league
+ * play-off hole settled on a level meeting (never a committee decision that overturned a result: that is kept).
+ */
 async function owed(stageKey: string) {
   const where = { eventId, stageId: stage[stageKey] };
   const matches = await prisma.match.findMany({ where, select: { holes: true, scoreStatus: true } });
   return (
     (await prisma.scorecard.count({ where })) +
     (await prisma.teamScorecard.count({ where })) +
+    (await prisma.leaguePlayoffHole.count({ where: { ...where, overrode: false } })) +
     matches.filter((m) => m.scoreStatus !== "pending" || (JSON.parse(m.holes) as unknown[]).some((h) => h !== null)).length
   );
 }
@@ -262,6 +270,10 @@ beforeAll(async () => {
   await prisma.roundHandicap.updateMany({ where: { eventId, stageId: stage.scr, playerId: player.sc1 }, data: { override: 7 } });
   // A league play-off settled on the scramble round's results, and one on the control's.
   for (const k of ["scr", "ctl"]) await prisma.leaguePlayoffHole.create({ data: { eventId, stageId: stage[k], clubLowId: `${TAG}-low`, clubHighId: `${TAG}-high`, winnerId: `${TAG}-low`, decidedBy: "Zz Organizer" } });
+  // Beside it, on the scramble round, the committee OVERTURNING a played result, with its written reason: a ruling.
+  await prisma.leaguePlayoffHole.create({
+    data: { eventId, stageId: stage.scr, clubLowId: `${TAG}-east`, clubHighId: `${TAG}-west`, winnerId: `${TAG}-west`, overrode: true, note: OVERTURNED, decidedBy: "Zz Organizer" },
+  });
   // Money, all of it.
   await prisma.skinsPot.create({ data: { eventId, stageId: stage.scr } });
   await prisma.sideGame.create({ data: { eventId, stageId: stage.scr, kind: "nassau" } });
@@ -289,6 +301,9 @@ describe("clearing a round un-plays it for everybody, whatever card they kept (N
     expect(await prisma.teamScorecard.count({ where: { eventId, stageId: stage.fb } })).toBe(8);
     for (const k of ["scr", "bb", "fb", "ctl"]) expect(await frozenCount(k), `${k} did not freeze`).toBeGreaterThan(0);
     expect(await prisma.sideInRound.count({ where: { eventId, stageId: stage.bb, beganAt: { not: null } } })).toBe(3);
+    // The scramble round holds one play-off settled on a level meeting and one committee decision overturning a result.
+    expect(await prisma.leaguePlayoffHole.count({ where: { eventId, stageId: stage.scr, overrode: false } })).toBe(1);
+    expect(await prisma.leaguePlayoffHole.count({ where: { eventId, stageId: stage.scr, overrode: true } })).toBe(1);
   });
 
   it("refuses a signed-off team match, a signed-off singles match in a selection, a finished round and a round a cut was made from, and changes nothing", async () => {
@@ -371,7 +386,8 @@ describe("clearing a round un-plays it for everybody, whatever card they kept (N
       const due = await owed(key);
       expect(due, "nothing to clear: the case is vacuous").toBeGreaterThan(0);
       const res = await clearRoundScores(stage[key]);
-      expect(res).toEqual({ ok: true, cleared: due });
+      // The scramble round's committee decision is kept, and the result says so; the others had none to keep.
+      expect(res).toEqual({ ok: true, cleared: due, ...(key === "scr" ? { kept: 1 } : {}) });
       expect(await prisma.teamScorecard.count({ where: { eventId, stageId: stage[key] } }), "side cards outlived the clear").toBe(0);
       expect(await prisma.scorecard.count({ where: { eventId, stageId: stage[key] } })).toBe(0);
       expect(await frozenCount(key), "the freeze was not released").toBe(0);
@@ -388,7 +404,21 @@ describe("clearing a round un-plays it for everybody, whatever card they kept (N
 
   it("the committee's figure survives the whole-round clear; the league play-off settled on the round goes with its scores", async () => {
     expect((await prisma.roundHandicap.findFirstOrThrow({ where: { eventId, stageId: stage.scr, playerId: player.sc1 } })).override).toBe(7);
-    expect(await prisma.leaguePlayoffHole.count({ where: { eventId, stageId: stage.scr } })).toBe(0);
+    expect(await prisma.leaguePlayoffHole.count({ where: { eventId, stageId: stage.scr, overrode: false } }), "a level play-off outlived the scores it was settled on").toBe(0);
+  });
+
+  it("a committee decision that overturned a league result survives the whole-round clear, with its reason, and is named", async () => {
+    const kept = await prisma.leaguePlayoffHole.findMany({ where: { eventId, stageId: stage.scr } });
+    expect(kept.length, "the committee's decision went with the scores: it has no undo").toBe(1);
+    expect(kept[0]).toMatchObject({ overrode: true, note: OVERTURNED, winnerId: `${TAG}-west`, clubLowId: `${TAG}-east`, clubHighId: `${TAG}-west` });
+    const lines = (await prisma.auditLog.findMany({ where: { eventId, action: "clear-round-scores" }, select: { detail: true } })).map((l) => l.detail);
+    const scramble = lines.filter((d) => d.includes("from round") && /2 side cards, 0 matches/.test(d));
+    expect(scramble.length, lines.join("\n")).toBe(1);
+    expect(scramble[0]).toMatch(/1 play-off result, 1 committee decision kept/);
+    // CONTROL: the rounds with no play-off say neither.
+    const others = lines.filter((d) => d.includes("from round") && !/2 side cards, 0 matches/.test(d));
+    expect(others.length).toBeGreaterThan(0);
+    for (const d of others) expect(d).not.toMatch(/play-off|committee decision/);
   });
 
   it("a team-only round leaves an audit line, naming player cards, side cards and matches", async () => {
