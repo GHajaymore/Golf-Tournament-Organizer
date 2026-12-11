@@ -150,6 +150,7 @@ export const NOT_TIES: Readonly<Record<string, string>> = {
   "BracketReport.reportedBy": "a display name beside reportedById",
   "Scorecard.certifiedBy": "a name",
   "Scorecard.approvedBy": "a name",
+  "Scorecard.noReturnBy": "an email, as approvedBy records it; never a player id",
   "Expense.createdBy": "a name",
   "Settlement.recordedBy": "a name",
   "Contest.createdBy": "a name",
