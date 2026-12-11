@@ -5,6 +5,7 @@ import { statusFixture, cardsIn, prisma, type StatusFixture } from "./status-fix
 import { statusCard } from "./end-early";
 import { prisma as roundsPrisma, makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-fixture";
 import { F1_PRESSES, firstResponseMs, firstResponseVerdict, notYet } from "./the-bar";
+import { live } from "./live";
 
 /**
  * F1, THE FIRST ANSWER TO A PRESS, MEASURED ON THE PRESSES MAIN HAS (UX-1, 11 Dec 2026; the delight bar's "every press
@@ -74,6 +75,7 @@ test.describe("F1 on the presses main has", () => {
       await expect(picker).toBeVisible({ timeout: 20_000 });
       const value = await picker.locator("option", { hasText: who.name }).first().getAttribute("value");
       expect(value, `${who.name} is not in Score entry's list`).toBeTruthy();
+      await live(picker);
       await picker.selectOption(value!);
       const full = page.getByRole("button", { name: "Full card" });
       if ((await full.count()) > 0) await full.click();
@@ -154,6 +156,7 @@ test.describe("F1 on the presses main has", () => {
       const list = page.getByLabel(`Winner of ${category}`).locator("visible=true").first();
       await expect(list, `Award prizes arrived at ${new URL(page.url()).pathname}, which has no winner list for the prize`).toBeVisible({ timeout: 30_000 });
       await expect(list).toBeEnabled();
+      await live(list);
       await measured(page, "Award (choose the winner)", testInfo.project.name, () => list.selectOption(winner.id));
       await expect
         .poll(async () => (await prisma.prize.findUniqueOrThrow({ where: { id: prize.id }, select: { winnerId: true } })).winnerId, { message: "the award was not recorded", timeout: 30_000 })
