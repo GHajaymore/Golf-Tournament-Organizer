@@ -138,7 +138,6 @@ export function MatchStrokeKeeper(props: {
           strokeIndex={props.strokeIndex}
           holes={holeCount}
           firstHole={props.firstHole}
-          dense
           onSet={(_id, hole, value) => {
             const nextCard = Array.from({ length: holeCount }, (_, i) => card[i] ?? null);
             nextCard[hole] = value;

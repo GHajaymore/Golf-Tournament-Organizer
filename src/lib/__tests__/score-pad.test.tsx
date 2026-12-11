@@ -1,0 +1,238 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { StrokePad } from "@/components/StrokePad";
+import { HoleByHoleCard } from "@/components/HoleByHoleCard";
+import { ACCENT_PRESETS, DARK_GROUND, DEFAULT_CLUB_THEME, LIGHT_GROUND, SECONDARY_PRESETS, SUNLIGHT_RATIO, contrastRatio, hslToHex, themeVarsFor, type ClubTheme, type Ground } from "@/lib/themes";
+import { declarationsOf, hex, over, resolve, toHex } from "./token-contrast";
+import { readSource } from "./source";
+
+/**
+ * THE ONE-PRESS SCORE PAD (C2a, 11 Dec 2026). The two risks are a wrong score and a lost one, so each rule here is
+ * one of those: what each key is worth, that a press only ever sets, that a typed 10 is never a 1, that nothing can
+ * be pressed before the page is live, and that the score just entered is read back. What only a browser can show
+ * (sizes, the first frame, two quick taps) is `e2e/one-press-score-pad.spec.ts` and `e2e/player.spec.ts`.
+ */
+
+const pad = vi.hoisted(() => ({ props: null as null | { onPick: (v: number | null, moveOn?: boolean) => void } }));
+vi.mock("@/components/StrokePad", async (original) => {
+  const real = (await original()) as typeof import("@/components/StrokePad");
+  return { StrokePad: (p: Parameters<typeof real.StrokePad>[0]) => ((pad.props = p), real.StrokePad(p)) };
+});
+
+type PadProps = Parameters<typeof StrokePad>[0];
+const padProps = (over: Partial<PadProps> = {}): PadProps => ({ label: "Score for hole 7", boxLabel: "Strokes on hole 7", par: 4, strokes: null, onPick: () => {}, onDone: () => {}, live: true, holding: false, ...over });
+const draw = (over: Partial<PadProps> = {}) => renderToStaticMarkup(<StrokePad {...padProps(over)} />);
+/** The cells in order, as a person reads them: "4 Par". */
+const cells = (html: string) =>
+  [...html.matchAll(/<(button|label)\b[^>]*>(.*?)<\/\1>/g)].map((m) => m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+
+type El = ReactElement<{ children?: ReactNode; onClick?: () => void; onChange?: (e: unknown) => void; onKeyDown?: (e: unknown) => void }>;
+/** The pad's own elements, so a press can be made without a browser. */
+function elements(over: Partial<PadProps> = {}) {
+  let root: ReactNode = null;
+  function Probe() {
+    root = StrokePad(padProps(over));
+    return null;
+  }
+  renderToStaticMarkup(<Probe />);
+  const all: El[] = [];
+  const walk = (n: ReactNode): void => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (n && typeof n === "object" && "props" in n) {
+      all.push(n as El);
+      walk((n as El).props.children);
+    }
+  };
+  walk(root);
+  return { keys: all.filter((e) => e.type === "button"), box: all.find((e) => e.type === "input")! };
+}
+
+describe("eight cells, par always the third", () => {
+  it.each([
+    [3, ["1 Ace", "2 Birdie", "3 Par", "4 Bogey", "5 Double", "6 +3", "7 +4", "Other"]],
+    [4, ["2 Eagle", "3 Birdie", "4 Par", "5 Bogey", "6 Double", "7 +3", "8 +4", "Other"]],
+    [5, ["3 Eagle", "4 Birdie", "5 Par", "6 Bogey", "7 Double", "8 +3", "9 +4", "Other"]],
+  ])("a par %i", (par, want) => {
+    expect(cells(draw({ par }))).toEqual(want);
+  });
+
+  it("without a course card the figures run 2 to 8 and claim no golf word or mark", () => {
+    expect(cells(draw({ par: undefined }))).toEqual(["2", "3", "4", "5", "6", "7", "8", "Other"]);
+    expect(draw({ par: undefined, strokes: 8 })).not.toMatch(/is-(under|eagle|over|double)/);
+  });
+
+  it("says which hole it scores, fills only the score it holds, and Other holds the figure with its mark", () => {
+    const html = draw({ strokes: 5 });
+    expect(html).toContain('role="group" aria-label="Score for hole 7"');
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-pressed="true"><b>5<\/b>/);
+    expect(cells(html).at(-1)).toBe("Score");
+    expect(html).toMatch(/class="sc-score is-over"/);
+    expect(html).toMatch(/aria-label="Strokes on hole 7"[^>]* value="5"/);
+    // CONTROL: an 11 fills no key, and is still shown.
+    expect(draw({ strokes: 11 })).not.toContain('aria-pressed="true"');
+    expect(draw({ strokes: 11 })).toContain('value="11"');
+  });
+});
+
+describe("what a press and a typed figure send", () => {
+  it("each key sends its own figure, once, and pressing the score again never clears it", () => {
+    const sent: unknown[][] = [];
+    const { keys } = elements({ strokes: 4, onPick: (...a) => sent.push(a) });
+    for (const k of keys) k.props.onClick!();
+    expect(sent).toEqual([[2], [3], [4], [5], [6], [7], [8]]);
+  });
+
+  it("typing never moves the card on, a figure nobody can take is no score, and emptying clears", () => {
+    const sent: unknown[][] = [];
+    const { box } = elements({ onPick: (...a) => sent.push(a) });
+    for (const value of ["1", "10", "99", ""]) box.props.onChange!({ target: { value } });
+    expect(sent).toEqual([[1, false], [10, false], [null, false], [null, false]]);
+  });
+
+  it("Enter finishes a typed score, and does nothing in an empty box", () => {
+    const onDone = vi.fn();
+    elements({ onDone }).box.props.onKeyDown!({ key: "Enter" });
+    expect(onDone).not.toHaveBeenCalled();
+    elements({ onDone, strokes: 10 }).box.props.onKeyDown!({ key: "Enter" });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("nothing can be pressed or typed before the page is live; while the card holds, the keys say so and stay pressable", () => {
+    expect(draw({ live: false }).match(/ disabled=""/g)).toHaveLength(8);
+    const held = draw({ holding: true });
+    expect(held.match(/aria-disabled="true"/g)).toHaveLength(7);
+    expect(held).not.toContain(' disabled=""');
+  });
+});
+
+describe("the one-player card", () => {
+  const blank = () => new Array(18).fill(null) as (number | null)[];
+  const fours = new Array(18).fill(4) as number[];
+  const onSet = vi.fn();
+  type CardProps = Parameters<typeof HoleByHoleCard>[0];
+  const card = (strokes: (number | null)[], more: Partial<CardProps> = {}, shots?: (h: number) => number) =>
+    renderToStaticMarkup(
+      <HoleByHoleCard holes={18} pars={fours} yards={[]} strokeIndex={[]} players={[{ id: "p1", name: "zz-Ann", shotsOn: shots }]} cards={{ p1: strokes }} onSet={onSet} {...more} />,
+    );
+  const said = (html: string) => /<p aria-live="polite" aria-atomic="true"[^>]*>(.*?)<\/p>/.exec(html)?.[1].replace(/<[^>]+>/g, "") ?? "no line";
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    onSet.mockClear();
+  });
+
+  it("a press writes that figure to the hole on the card, once", () => {
+    card([5, 4]);
+    pad.props!.onPick(8);
+    expect(onSet.mock.calls).toEqual([["p1", 2, 8]]);
+  });
+
+  it("reads the last hole back in words, and says which hole the card is on", () => {
+    expect(said(card([5]))).toBe("Hole 1: 5, bogey. Now hole 2.");
+    expect(said(card([4, 6]))).toBe("Hole 2: 6, double bogey. Now hole 3.");
+    expect(said(card([5], { pars: [] })), "a word with no par to measure by").toBe("Hole 1: 5. Now hole 2.");
+    expect(said(card([5], { firstHole: 10, holes: 9 }))).toBe("Hole 10: 5, bogey. Now hole 11.");
+    expect(said(card(blank())), "there is nothing before the first hole").toBe("");
+  });
+
+  it("says a hole was left without a score, or picked up", () => {
+    // The holder teed off the 3rd, so the card opens there with the 2nd behind it.
+    const third = { meId: "p1", startHole: 3 };
+    expect(said(card(blank(), third))).toBe("Hole 2: no score yet. Now hole 3.");
+    expect(said(card(blank(), { ...third, pickedUp: { p1: [false, true] } }))).toBe("Hole 2: picked up. Now hole 3.");
+  });
+
+  it("the line above the pad holds its height on every hole of a card with shots, and is not drawn on one without", () => {
+    const line = /min-height:44px;margin-top:8px/;
+    expect(card(blank(), {}, (h) => (h === 0 ? 1 : 0))).toContain("• 1 shot on this hole");
+    const noShotHere = card(blank(), {}, (h) => (h === 5 ? 1 : 0));
+    expect(noShotHere).not.toContain("shot on this hole");
+    expect(noShotHere, "the keys would move up on a hole without a shot").toMatch(line);
+    expect(card(blank(), {}, () => -1)).toContain("+ 1 shot given back on this hole");
+    expect(card(blank(), {}, () => 0)).not.toMatch(line);
+  });
+
+  it("Picked up is one button above the pad, and only where a round offers it", () => {
+    const html = card(blank(), { onPickUp: () => {}, pickedUp: {} });
+    expect(html.match(/picked up on hole 1"/g)).toHaveLength(1);
+    expect(html.indexOf("picked up on hole 1")).toBeLessThan(html.indexOf('class="sc-pad"'));
+    expect(card(blank())).not.toContain("picked up on hole");
+  });
+
+  it("the group's card is untouched by this slice: steppers, no pad, no read-back", () => {
+    const html = card(blank(), { players: [{ id: "p1", name: "zz-Ann" }, { id: "p2", name: "zz-Bea" }], cards: { p1: [5], p2: [4] } });
+    expect(html).toContain("One more stroke for zz-Bea on hole 2");
+    expect(html).not.toContain("sc-pad");
+    expect(said(html)).toBe("no line");
+  });
+
+  it("what was heard is fixed with the control that is there", () => {
+    const src = readSource("src/components/HoleByHoleCard.tsx");
+    expect(src).toContain('solo ? "Check it, and tap the right score to fix it." : "Check and fix with − and +."');
+  });
+
+  it("the pad arrives with the card: with no signal a chunk never fetched cannot be", () => {
+    const src = readSource("src/components/HoleByHoleCard.tsx");
+    expect(src).toContain('import { StrokePad } from "./StrokePad";');
+    expect(src + readSource("src/components/StrokePad.tsx")).not.toMatch(/next\/dynamic|\blazy\(|\bimport\(/);
+  });
+});
+
+/**
+ * READ IN FULL SUN, ON EVERY CLUB'S COLOURS. The declarations are read out of the stylesheet itself and resolved
+ * against the tokens a club really gets, for every accent beside every second colour and a club's own colour at
+ * every tenth degree. Edges and fills 3:1, words 7:1.
+ */
+describe("the pad's colours, both grounds", () => {
+  const css = readSource("src/app/design-system.css");
+  const KEY = ".sc-pad > *";
+  const PRESSED = '.sc-pad > button[aria-pressed="true"]';
+  const colourOf = (selector: string, property: string) => {
+    const value = declarationsOf(css, selector)[property];
+    if (!value) throw new Error(`${selector} declares no ${property}`);
+    return property === "border" ? value.replace(/^1px solid /, "") : value;
+  };
+
+  /** The worst ratio each part reaches, over the themes given. */
+  function worst(ground: Ground) {
+    const clubs: ClubTheme[] = ACCENT_PRESETS.flatMap((a) => SECONDARY_PRESETS.map((s) => ({ ...DEFAULT_CLUB_THEME, accentKey: a.key, accentHex: "", secondaryKey: s.key, secondaryHex: "", appearance: ground.key })));
+    for (let hue = 0; hue < 360; hue += 10) clubs.push({ ...DEFAULT_CLUB_THEME, accentKey: "custom", accentHex: hslToHex(hue, 80, 50), appearance: ground.key });
+    const low: Record<string, number> = {};
+    const note = (part: string, ratio: number) => (low[part] = Math.min(low[part] ?? Infinity, ratio));
+    for (const club of clubs) {
+      const vars = themeVarsFor(club, ground);
+      const key = over(resolve(colourOf(KEY, "background"), vars), hex("#000000"));
+      const fill = over(resolve(colourOf(PRESSED, "background"), vars), key);
+      const ratio = (selector: string, property: string, on: typeof key) => contrastRatio(toHex(over(resolve(colourOf(selector, property), vars), on)), toHex(on));
+      note("edge", ratio(KEY, "border", key));
+      note("figure", ratio(KEY, "color", key));
+      note("word", ratio(".sc-pad small", "color", key));
+      note("typed figure", ratio(".sc-pad input", "color", key));
+      note("pressed fill", contrastRatio(toHex(fill), toHex(key)));
+      note("pressed figure", ratio(PRESSED, "color", fill));
+      note("pressed word", ratio(`${PRESSED} > small`, "color", fill));
+    }
+    return { low, clubs: clubs.length };
+  }
+
+  it.each([LIGHT_GROUND, DARK_GROUND])("on the $key ground", (ground) => {
+    const { low, clubs } = worst(ground);
+    expect(clubs, "CONTROL: the sweep tried a real number of clubs").toBeGreaterThan(80);
+    for (const part of ["edge", "pressed fill"]) expect(low[part], part).toBeGreaterThanOrEqual(3);
+    for (const part of ["figure", "word", "typed figure", "pressed figure", "pressed word"]) expect(low[part], part).toBeGreaterThanOrEqual(SUNLIGHT_RATIO);
+  });
+
+  it("CONTROL: the hairline the pad used to be drawn with is refused by the same sum", () => {
+    const vars = themeVarsFor(DEFAULT_CLUB_THEME, LIGHT_GROUND);
+    const surface = resolve("var(--color-surface)", vars);
+    expect(contrastRatio(toHex(over(resolve("var(--color-divider)", vars), surface)), toHex(surface))).toBeLessThan(3);
+  });
+
+  it("tokens only: no hex and no opacity in any rule of the pad", () => {
+    const rules = [...css.matchAll(/([^{}]*\.sc-pad[^{}]*)\{([^{}]*)\}/g)];
+    expect(rules.length).toBeGreaterThanOrEqual(8);
+    for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/#[0-9a-f]{3}|opacity|rgb|hsl/i);
+  });
+});

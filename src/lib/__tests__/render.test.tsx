@@ -10130,7 +10130,7 @@ describe("a card that states one fact", () => {
 describe("the group's cards offer a pick-up for every row on a Stableford round (2026-10-08)", () => {
   /**
    * The marker keeping the foursome's cards is who records a partner's
-   * pick-up (Rule 21.1b). In the dense view the toggles sit behind one
+   * pick-up (Rule 21.1b). In the group view the toggles sit behind one
    * "Somebody picked up?" control, so that control is the marker here.
    */
   const group = async (offerPickUp: boolean) => {
@@ -10148,7 +10148,6 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
         mySync={new Array(18).fill("none")}
         partners={[{ id: "p2", name: "zz-Bea Partner", strokes: new Array(18).fill(null), revision: "" }]}
         holding={() => false}
-        dense
         offerPickUp={offerPickUp}
       />,
     );
