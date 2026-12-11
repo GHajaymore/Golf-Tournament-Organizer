@@ -686,8 +686,9 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string, db:
   const missing = pending.filter((p) => !byPlayer.has(p.id));
   const held = pending.filter((p) => byPlayer.has(p.id));
   // AND THE SIDES THERE WHEN A BEST BALL ROUND FIRST FROZE (A062), in the same transaction: only at the round's
-  // first freeze (no row frozen before this call), never touching when a side began.
-  const thereAtFreeze = rows.every((r) => r.frozen === null) ? await sidesThereAtFreeze(db, eventId, { id: stageId, format: stage.format }) : [];
+  // first freeze (no row frozen before this call), never touching when a side began. Never inside a join, which freezes
+  // only into a round that has a frozen row, so these statements need no client of their own.
+  const thereAtFreeze = rows.every((r) => r.frozen === null) ? await sidesThereAtFreeze(eventId, { id: stageId, format: stage.format }) : [];
 
   // `frozen: null` in the update and `skipDuplicates` on the insert are the
   // guard, not the `pending` filter above: two cards saved at the same instant
