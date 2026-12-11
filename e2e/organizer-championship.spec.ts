@@ -5,6 +5,7 @@ import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE 
 import { makeBoardPublic, readPublicBoard } from "./public-board";
 import { expectLaunched } from "./end-early";
 import { openDisclosure } from "./console/index";
+import { live } from "./live";
 
 /**
  * A 36-HOLE CLUB CHAMPIONSHIP WITH A CUT, RUN FROM NOTHING.
@@ -69,6 +70,7 @@ const card = (toPar: number) =>
 async function typeCard(page: Page, round: string, name: string, toPar: number) {
   await open(page, "/entry", page.getByLabel("Round to enter scores for"));
   const roundPicker = page.getByLabel("Round to enter scores for");
+  await live(roundPicker);
   await roundPicker.selectOption({ label: round });
   const picker = page.getByLabel("Player", { exact: true });
   const value = await picker.locator("option", { hasText: name }).first().getAttribute("value");
@@ -182,6 +184,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     // Set on Round 1, where the round that decides it is.
     const cutBox = page.getByRole("checkbox", { name: "Cut the field for Round 2" });
     await expect(cutBox, "no cut offered on a stroke round with a round after it").toBeVisible();
+    await live(cutBox);
     await cutBox.check();
     const n = page.getByLabel("Players who make the cut for Round 2");
     await n.fill("2");
@@ -236,6 +239,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
 
   await test.step("the organizer approves every round 1 card", async () => {
     await open(page, "/entry", page.getByLabel("Round to enter scores for"));
+    await live(page.getByLabel("Round to enter scores for"));
     await page.getByLabel("Round to enter scores for").selectOption({ label: "Round 1" });
     const anyway = page.getByRole("button", { name: "Approve anyway" });
     await expect(anyway).toHaveCount(FIELD.length, { timeout: 20_000 });
@@ -273,6 +277,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
       ...made.map((p) => `${p.name},${card(p.r2!).join(",")}`),
     ].join("\n");
     await open(page, "/entry", page.getByLabel("Round to enter scores for"));
+    await live(page.getByLabel("Round to enter scores for"));
     await page.getByLabel("Round to enter scores for").selectOption({ label: "Round 2" });
     await page.getByRole("button", { name: "Import scores" }).click();
     await page.locator("textarea").first().fill(csv);

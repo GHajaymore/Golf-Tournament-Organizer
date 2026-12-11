@@ -7,6 +7,7 @@ import { expectLaunched, pressComplete } from "../end-early";
 import { addDays, dayIn } from "../rounds-fixture";
 import { openDisclosure } from "../console/index";
 import { PHASE_WORDS } from "../../src/lib/domain/event-next";
+import { live } from "../live";
 
 /** The home's head is "<event name> · <phaseWord>" (docs/navigation.md); the phase words are the app's own. */
 const HOME_HEAD = new RegExp(` · (${Object.values(PHASE_WORDS).join("|")})$`);
@@ -589,6 +590,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
       await open(page, "/entry");
       const picker = page.getByLabel("Player", { exact: true });
       const value = await picker.locator("option", { hasText: "Odile Ashgrove" }).first().getAttribute("value");
+      await live(picker);
       await picker.selectOption(value!);
       await page.waitForTimeout(1500);
       const main = (await page.locator("main").innerText()).replace(/\s+/g, " ");
@@ -603,6 +605,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
       const panel = page.locator("section", { has: page.getByText(/Disqualif/) }).first();
       const sel = panel.locator("select").first();
       const v = await sel.locator("option", { hasText: "Lettice Coldwell" }).first().getAttribute("value");
+      await live(sel);
       await sel.selectOption(v!);
       await panel.getByLabel(/^Reason/).fill("No return — did not hole out on the 4th to 9th (Rule 3.3c)");
       // Two presses: ConfirmButton asks inline, not in a dialog.
@@ -633,6 +636,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
       await open(page, "/entry");
       const picker = page.getByLabel("Player", { exact: true });
       const v = await picker.locator("option", { hasText: "Odile Ashgrove" }).first().getAttribute("value");
+      await live(picker);
       await picker.selectOption(v!);
       await page.waitForTimeout(1200);
       const full = page.getByRole("button", { name: "Full card" });
@@ -957,6 +961,7 @@ test("five", async ({ page, context, baseURL }, testInfo) => {
         note(`${label}: first offered ${options.slice(1, 4).map((o) => o.t.trim()).join(" | ")} -> ${choice?.t.trim()}`);
         if (!choice) continue;
         taken.add(choice.v);
+        await live(pick);
         await pick.selectOption(choice.v);
         await page.waitForTimeout(1500);
       }

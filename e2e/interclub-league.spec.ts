@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { live } from "./live";
 
 /**
  * A SECRETARY RUNS A CLUB LEAGUE FROM ITS FIRST WEEK TO ITS CHAMPION, AND EVERY
@@ -426,6 +427,7 @@ test("a secretary runs a four-club league from its first week to its champion, a
     // ── 1. the league is switched on ─────────────────────────────────────────
     await open(0);
     await expect(league.getByText(/Choose a scoring system to switch it on/)).toBeVisible();
+    await live((await settings()));
     await (await settings()).selectOption({ label: SYSTEMS.match });
     await league.getByLabel(/Pairs per club each week/).fill("25");
     await league.getByRole("button", { name: "Save league settings" }).click();

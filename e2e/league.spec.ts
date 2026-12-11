@@ -13,6 +13,7 @@ import { LeaderboardPage } from "./console/leaderboard";
 import { consoleUrl as previewUrl } from "../src/lib/console-url";
 import { watchPageErrors } from "./page-errors";
 import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
+import { live } from "./live";
 
 const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8"));
 const league = data.league as {
@@ -418,6 +419,7 @@ test.describe("@redesign the league week on the leaderboard", () => {
       await openScreen(page, ScoreEntryPage.path(week));
       const picker = page.getByLabel("Player", { exact: true });
       const value = await picker.locator("option", { hasText: member.name }).first().getAttribute("value");
+      await live(picker);
       await picker.selectOption(value!);
       const full = page.getByRole("button", { name: "Full card" });
       if (await full.count()) await full.click();

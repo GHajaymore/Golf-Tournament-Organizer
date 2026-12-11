@@ -19,6 +19,7 @@ import {
   CARD_PARS,
 } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
+import { live } from "./live";
 
 /**
  * ROUNDS & FORMATS, SET UP AS A SECRETARY SETS IT UP — and each setting read
@@ -94,6 +95,7 @@ test("a round's format is changed on its card and kept, and a round with a card 
     expect(offered, "a stroke round offers no Stableford").toContain("Stableford");
     expect(offered, "a stroke round is offered match play, which it cannot be scored in").not.toContain("Match Play");
 
+    await live(picker);
     await picker.selectOption("Stableford");
     await expect.poll(async () => (await stored(0)).format, { message: "the format chosen was not stored" }).toBe("Stableford");
     // A Stableford is played off handicap (`basisFor`): stored net, and said so where Gross / Net was.
@@ -384,6 +386,7 @@ test("a cut taken per flight is the top two of each of two flights, and back acr
 
     await gotoStages(page);
     let card = await openRound(page, stages[0].id);
+    await live(card.getByRole("checkbox", { name: "Cut the field for Round 2" }));
     await card.getByRole("checkbox", { name: "Cut the field for Round 2" }).check();
     await expect.poll(async () => (await next()).cutEnabled, { message: "the cut was not switched on" }).toBe(true);
     const count = card.getByLabel("Players who make the cut for Round 2");
@@ -530,6 +533,7 @@ test("choosing Which nine keeps the tees the round was given on Score entry", as
     // Score entry: the round goes on Blue.
     let tees = await entryTees();
     await expect(tees).toBeEnabled();
+    await live(tees);
     await tees.selectOption(blue.id);
     await expect.poll(async () => (await stored()).teeId, { timeout: 20_000, message: "Score entry did not store Blue" }).toBe(blue.id);
 
@@ -540,6 +544,7 @@ test("choosing Which nine keeps the tees the round was given on Score entry", as
       const which = card.getByLabel("Which nine");
       await centre(which);
       await expect(which).toBeEnabled();
+      await live(which);
       await which.selectOption(nine);
       await expect.poll(async () => (await stored()).nine, { timeout: 20_000, message: `the ${nine} nine was not stored` }).toBe(nine);
       expect((await stored()).teeId, `choosing the ${nine} nine wiped the round's tees`).toBe(blue.id);
@@ -569,6 +574,7 @@ test.describe("@redesign", () => {
       const screen = new RoundsScreen(page);
       await screen.open();
       await expect(screen.formatSelect("Round 1")).toHaveValue("Stroke Play");
+      await live(screen.formatSelect("Round 1"));
       await screen.formatSelect("Round 1").selectOption("Stableford");
       await expect.poll(async () => (await stored()).format, { message: "the format chosen was not stored" }).toBe("Stableford");
       await pick(screen.holesGroup("Round 1"), "9");

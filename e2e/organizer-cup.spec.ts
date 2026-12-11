@@ -5,6 +5,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
 import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
 import { openScreen } from "./console";
+import { live } from "./live";
 
 /**
  * A TEAM CUP, SET UP FROM NOTHING BY A NEW ORGANIZER — the half of the cup
@@ -177,6 +178,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   await test.step("line up the four-balls and announce them", async () => {
     await open(page, "/cup", page.getByRole("region", { name: "Four-balls lineup" }).getByLabel("Blues player 1, Four-balls"));
     const card = page.getByRole("region", { name: "Four-balls lineup" });
+    await live(card.getByLabel("Blues player 1, Four-balls"));
     await card.getByLabel("Blues player 1, Four-balls").selectOption({ label: "Ash Quayle" });
     await card.getByLabel("Blues player 2, Four-balls").selectOption({ label: "Birch Quayle" });
     await card.getByLabel("Whites player 1, Four-balls").selectOption({ label: "Cedar Quayle" });
@@ -300,6 +302,7 @@ test.describe("@redesign a cup session's lineup on Tee times & draw", () => {
       await screen.open(stages[0].id);
       const lineup = (await screen.openSection("draw")).getByRole("region", { name: /lineup$/ });
       await expect(lineup, "the session's lineup is not in the draw section").toBeVisible();
+      await live(lineup.getByLabel(new RegExp(`^${flights[0].name} player 1`)));
       await lineup.getByLabel(new RegExp(`^${flights[0].name} player 1`)).selectOption({ label: a.name });
       await lineup.getByLabel(new RegExp(`^${flights[1].name} player 1`)).selectOption({ label: b.name });
       await lineup.getByRole("button", { name: "Add match", exact: true }).click();

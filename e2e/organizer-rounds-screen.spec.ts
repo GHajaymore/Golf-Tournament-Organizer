@@ -5,6 +5,7 @@ import { seedOrganizer, teardownOrganizer, organizerEvent, returnACard } from ".
 import { prisma as rrPrisma, makeClub as rrMakeClub, dropClub as rrDropClub, makeEvent as rrMakeEvent, signIn as rrSignIn } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
 import { openDisclosure } from "./console/index";
+import { live } from "./live";
 
 /**
  * ROUNDS & FORMATS, AS A NEW ORGANIZER BUILDS THEM — the walk of 2026-10-16.
@@ -325,6 +326,7 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
     const card = page.locator(".card", { has: ko });
     // The tick follows the press, without waiting for the server.
     const third = card.getByRole("checkbox", { name: /Play-off for third place/ });
+    await live(third);
     await third.check();
     await expect(third).toBeChecked();
     await expect(async () => {

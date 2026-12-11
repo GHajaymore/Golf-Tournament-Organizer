@@ -2,6 +2,7 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
+import { live } from "./live";
 
 /**
  * NET SCORES WITHOUT TEES SAY SO, AS THE SECRETARY MEETS IT (foundation item J27).
@@ -150,6 +151,7 @@ test.describe("@redesign", () => {
       await expect(screen.teeSelect(), "the new tees were not offered beside the course").toBeVisible();
 
       // PRESSED: choose them and keep them with the one Save, then see them on a fresh load.
+      await live(screen.teeSelect());
       await screen.teeSelect().selectOption(tee.id);
       await screen.saveAndWait();
       // "Saved" is the button's own word (EventScreen.tsx:427); the stored tee is the proof the save landed.

@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, saidBeside, type Club } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
+import { live } from "./live";
 
 /**
  * CLUB SETTINGS, ONE SECTION AT A TIME (Ajay, 2026-10-21: "go with your
@@ -140,6 +141,7 @@ test("the hash picks the section, a hash it does not know is the first, and a ta
     // told the hash the wrong way, had none: the first run of this lost the
     // tab at the next click after a save, half way through setting a season.
     await openSettingsTab(page, "Money");
+    await live(page.getByLabel("Currency", { exact: true }));
     await page.getByLabel("Currency", { exact: true }).selectOption("EUR");
     await expect
       .poll(async () => (await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId } })).currency, { message: "CONTROL: the currency was not saved" })

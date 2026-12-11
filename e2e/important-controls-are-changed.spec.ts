@@ -1,5 +1,5 @@
-import type { Locator } from "@playwright/test";
 import { test, expect } from "./coverage";
+import { live } from "./live";
 import { statusFixture, dayFromNow, prisma } from "./status-fixture";
 import { watchPageErrors } from "./page-errors";
 
@@ -43,12 +43,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     const [first, second, third] = field;
     expect(first.handicapType, "the fixture's player starts on an 18-hole index").not.toBe("9");
     const stageId = f.stageIds[0];
-    // LIVE: React has taken the control over (it holds its props). A dropdown or tick-box changed before that is
-    // put back by TypedBeforeLoad on purpose (nightly G117-1: "9" chosen at the instant of hydration read 18 again).
-    const live = (control: Locator, what: string) =>
-      expect
-        .poll(() => control.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$"))), { timeout: 20_000, message: `${what} never went live (React did not take it over)` })
-        .toBe(true);
+    // `live()` (./live): a dropdown or tick-box changed before React owns it is put back by design (nightly G117-1).
 
     // ── Handicaps: Entries, the 9-hole / 18-hole choice beside the index ─────────────────────────
     await page.goto(`/registration?bust=${Date.now()}`);
@@ -103,6 +98,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     await page.goto(`/entry?bust=${Date.now()}`);
     const picker = page.getByLabel("Player", { exact: true });
     await expect(picker).toBeVisible();
+    await live(picker);
     await picker.selectOption(second.id);
     // The card now in front of us is the second player's: a score typed and saved lands on THEIR row.
     const full = page.getByRole("button", { name: "Full card" });
@@ -117,6 +113,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     // Read back: after a reload the picker's player still has the card.
     await page.goto(`/entry?bust=${Date.now()}`);
     await expect(picker, "Score entry has not drawn its player picker").toBeVisible();
+    await live(picker);
     await picker.selectOption(second.id);
     if (await full.count()) await full.click();
     await expect(page.getByLabel("Hole 1, par 4")).toHaveValue("4");
