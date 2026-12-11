@@ -275,6 +275,11 @@ handicap readers became one (counted off the diff, not the inventory). The four
   a blank Stableford hole, the recorded pick-up; a plus player's stroke given back
   since S9) is `netDoubleBogey` in `domain/handicap-record.ts`, and
   `net-double-bogey-is-one-rule.test.ts` refuses a second `par + 2 + strokes`, with a control.
+- **Which card a hole is capped on for handicap** (the Golf Pro's ruling, 2026-12-11): `handicapCardFor(round, tee,
+  courseId, nine, holes)` in `services/handicap-card.ts`, the par and stroke index of the tees the player PLAYED
+  (Rule 3.1b), the round's where the set has none. It composes `teeCard` (the par rule), `dealtIndex` (whose index)
+  and `applyNine`, and works nothing out itself. Asked once, in `memberHandicapRecord`, the one reader of the cap;
+  a competition is scored on `roundCard` and does not ask it.
 - **What a figure says about itself** (step 9, 2026-10-24): `lib/domain/figure-working.ts`
   words every "why" a screen opens — a stroke dot (`strokesOnHole`, which the
   player's card now allocates its dots WITH, so it left the `holeStrokesReceived`

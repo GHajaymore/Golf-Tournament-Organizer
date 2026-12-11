@@ -259,6 +259,7 @@ export interface RoundForRecord {
   /** ISO date the round was played, for ordering. Empty sorts oldest. */
   playedOn: string;
   strokes: readonly (number | null)[];
+  /** The par and stroke index of the TEES PLAYED (Rule 3.1b), from `handicapCardFor`: not the round's where the set has its own card. */
   pars: readonly number[];
   strokeIndex: readonly number[];
   holes: number;
@@ -302,8 +303,11 @@ export interface RoundForRecord {
  * where the course handicap gives a stroke the playing handicap does not: at most CH - PH holes.
  * Index 17.1 off 71.0 / 125: CH 17.916 so 18, PH at 95% 17.02 so 17. On a par 4 at stroke index
  * 18 a holed 6 (the pick-up figure off 17) counts 7 where the Rules give 6, so the differential
- * is 0.9 high (`matrix-handicap-pickup.test.ts`, "the accepted limit"). A stored pick-up mark on
- * the card is the later item that removes it.
+ * is 0.9 high (`matrix-handicap-pickup.test.ts`, "the accepted limit"). On tees with their own
+ * card the same is true where that card's par is higher than the round's or its index gives a stroke
+ * the round's does not: the pick-up is written off the round's card and counted on the tees' own, so
+ * a hole HOLED in that figure counts the tees' own cap. Always upward, never above the Rule's maximum
+ * for the hole. A stored pick-up mark on the card is the later item that removes both.
  */
 
 /** Why a returned card did not reach the record. */

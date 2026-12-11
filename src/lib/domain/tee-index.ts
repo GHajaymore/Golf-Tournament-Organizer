@@ -17,8 +17,9 @@
  *
  * And across all six: a round already frozen keeps the strokes it was played off (`frozen`, below).
  *
- * PURE, and with no callers yet: row 9b wires it into `roundCard` and `matchPlayCard` (course-resolution.ts), which
- * are then its only callers. The course's own index is NOT judged here: today a stored course index that is not a
+ * PURE. Asked for the handicap cap (ruling 3) by `handicapCardFor` (services/handicap-card.ts, 11 Dec 2026). What a
+ * COMPETITION gives does not ask it yet: row 9b wires it into `roundCard` and `matchPlayCard` (course-resolution.ts),
+ * which are then its only other callers. The course's own index is NOT judged here: today a stored course index that is not a
  * permutation is dealt from, and refusing it would stop rounds in play (design section 5, a finding to place).
  *
  * Tests: `domain/__tests__/tee-index.test.ts` (the module) and `__tests__/matrix-tee-index.test.ts` (the ruling's

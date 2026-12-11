@@ -5,6 +5,7 @@ import { COURSE_REF, courseForRound, applyNine, cleanNine } from "./course-resol
 import { teeRatingFor, teeForPlay, TEE_CARD } from "./handicaps";
 import { courseHandicap, courseHandicapExact, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn, NO_PAR_STROKES } from "../domain/handicap";
 import { resolveRoundHandicap } from "../domain/round-handicap";
+import { handicapCardFor } from "./handicap-card";
 import { feedsClubHandicap } from "../domain/handicap-feed";
 import { offersPickUp, pickedUpHoles } from "../domain/card-points";
 import { playingHandicapInRound } from "../round-allowance";
@@ -172,7 +173,9 @@ export async function memberHandicapRecord(
     const venue = stage.courseId ? venueById.get(stage.courseId) ?? null : null;
     const resolved = courseForRound(venue, event);
     if (!resolved) continue;
-    const card18 = applyNine(resolved, cleanNine(stage.nine), holes);
+    // THE ROUND'S card: what the competition was scored on, and so what a recorded pick-up was WRITTEN off.
+    // The holes are capped on another, the card of the tees this player played (`handicapCardFor`, below).
+    const scoredCard = applyNine(resolved, cleanNine(stage.nine), holes);
 
     /**
      * The tee this round was SCORED off, through the one resolver.
@@ -213,7 +216,7 @@ export async function memberHandicapRecord(
       stage.courseId ?? event.courseId ?? null,
     );
     const roundCourse = roundTee ? teeById.get(roundTee)?.courseId : (stage.courseId ?? event.courseId ?? undefined);
-    const tee =
+    const playedTee =
       teeById.get(
         teeIdFor(
           event.teePolicy ?? "own",
@@ -226,7 +229,18 @@ export async function memberHandicapRecord(
           ladiesTeeFor(entry.gender, ladiesTeeOn(teeById, roundCourse)),
         ),
       ) ?? null;
+    /**
+     * AND ONLY A SET AT THE COURSE THE CARD IS FROM. `teeForPlay` ends at "the first set there is" when the
+     * course being played has none, so a round away at a course nobody had rated was worked off the HOME tees'
+     * Course Rating and Slope. Rule 5.1 is the rating of the tees played: where the club holds none for that
+     * course there is no differential, and the round is counted out as `unrated-tee`.
+     */
+    const courseId = stage.courseId ?? event.courseId ?? undefined;
+    const tee = playedTee && (courseId === undefined || playedTee.courseId === courseId) ? playedTee : null;
     const rating = teeRatingFor(tee, holes);
+    // The par and stroke index of the tees PLAYED, for the cap on each hole (Rule 3.1b), never the round's
+    // where the set has its own.
+    const cappedOn = handicapCardFor(resolved, tee, courseId, cleanNine(stage.nine), holes);
 
     // What this player played off THAT DAY. The frozen value first, then the
     // committee's override, then the entry's own snapshot — the same order
@@ -260,8 +274,8 @@ export async function memberHandicapRecord(
     rounds.push({
       playedOn: stage.playedOn || event.dates || "",
       strokes,
-      pars: card18.pars,
-      strokeIndex: card18.strokeIndex,
+      pars: cappedOn.pars,
+      strokeIndex: cappedOn.strokeIndex,
       holes,
       courseHandicap: played.handicap,
       tee: rating,
@@ -278,12 +292,15 @@ export async function memberHandicapRecord(
        * hole picked up, net double bogey off the COURSE handicap above, never at the face value the
        * allowance lowered, and never as a missing hole ("A RECORDED PICK-UP" in
        * `domain/handicap-record.ts`, with its accepted limit). Only on a round whose card offers one.
+       *
+       * Off the ROUND'S card, not the tees' own: the figure is recognised by the par and index it was WRITTEN
+       * with, and then counted on the tees' own card like every other hole.
        */
       pickedUp: offersPickUp(stage.scoringBasis, stage.format)
         ? pickedUpHoles(
             strokes,
-            card18.pars,
-            card18.strokeIndex,
+            scoredCard.pars,
+            scoredCard.strokeIndex,
             playingHandicapInRound(stage, row ? { ...row, sideAllowance: null } : null, {
               whole: memberCourse,
               exact: rating ? courseHandicapExact(index, rating) : index,
