@@ -639,11 +639,7 @@ function Round({
             wrong reason — nobody is ever going to enable them. */}
         {asksPlayer ? (
           <div className="seg">
-            <label
-              className="seg-opt"
-              title={r.locked ? "Answers closed" : undefined}
-              style={r.locked ? { color: "var(--color-text-muted)" } : undefined}
-            >
+            <label className="seg-opt">
               <input
                 type="radio"
                 name={`avail-${r.stageId}`}
@@ -653,11 +649,7 @@ function Round({
               />
               In
             </label>
-            <label
-              className="seg-opt"
-              title={r.locked ? "Answers closed" : undefined}
-              style={r.locked ? { color: "var(--color-text-muted)" } : undefined}
-            >
+            <label className="seg-opt">
               <input
                 type="radio"
                 name={`avail-${r.stageId}`}

@@ -10,18 +10,32 @@ import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *
  * This is a RATCHET: it counts inline `opacity: <fraction>` styles in the components by file. The list
  * below is what is left; it only shrinks. A new one fails; removing one fails too until its line is
- * lowered, so the ceiling never sits above the truth. (Some of what is left is not text, an icon or a
+ * lowered, so the ceiling never sits above the truth. The list includes ternaries (`opacity: x ? 0.5 : 1`).
+ * Only `src/components/*.tsx` is scanned: `src/app` pages and the stylesheets (`*.css`) are not. (Some of what is left is not text, an icon or a
  * disabled control; each is judged when its file is next touched.)
  */
 
 /** File (relative to the repository, forward slashes) -> inline fractional opacity styles left in it. */
 const LEFT: Record<string, number> = {
-  "src/components/AttendanceReport.tsx": 1,
+  "src/components/AttendanceReport.tsx": 2,
+  "src/components/AvailabilityCalendar.tsx": 1,
+  "src/components/BracketFlights.tsx": 1,
+  "src/components/ClubCalendar.tsx": 1,
   "src/components/EventSwitcher.tsx": 1,
+  "src/components/FlightBoard.tsx": 1,
+  "src/components/FoursomeMaker.tsx": 2,
   "src/components/ManualRoundBoard.tsx": 1,
-  "src/components/RegistrationClient.tsx": 1,
+  "src/components/MoneyClient.tsx": 1,
+  "src/components/OrgSetupChecklist.tsx": 1,
+  "src/components/OwnerDiscounts.tsx": 1,
+  "src/components/PersonChip.tsx": 1,
+  "src/components/print/PrintKitClient.tsx": 1,
+  "src/components/RegistrationClient.tsx": 2,
+  "src/components/RosterClient.tsx": 1,
+  "src/components/SeriesClient.tsx": 1,
+  "src/components/SettingsChoice.tsx": 1,
   "src/components/TeeSheetPrint.tsx": 8,
-  "src/components/ThemePicker.tsx": 1,
+  "src/components/ThemePicker.tsx": 2,
   "src/components/WeekClient.tsx": 2,
 };
 
@@ -36,9 +50,9 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** Inline `opacity: 0.x` (a fraction below 1) in source whose comments are already stripped. */
+/** Inline `opacity` whose value holds a fraction below 1 (`0.6`, or `x ? 0.5 : 1`), comments already stripped. */
 function countDimming(src: string): number {
-  return (src.match(/\bopacity\s*:\s*0?\.\d+/g) ?? []).length;
+  return (src.match(/\bopacity\s*:\s*[^,}\n]*?(?<![\d.])0?\.\d+/g) ?? []).length;
 }
 
 function measure(): Record<string, number> {
@@ -76,6 +90,8 @@ describe("no text dimmed by opacity (O5)", () => {
     expect(walk(ROOT).length).toBeGreaterThan(20);
     expect(countDimming('<span style={{ opacity: 0.6 }}>x</span>')).toBe(1);
     expect(countDimming('<span style={{ opacity: 1 }}>x</span>')).toBe(0);
+    expect(countDimming('<span style={{ opacity: 0 }}>x</span>')).toBe(0);
+    expect(countDimming('<span style={{ opacity: a ? 0.5 : 1 }}>x</span>')).toBe(1);
     expect(countDimming(stripComments("// opacity: 0.5\n<b style={{ opacity: .7 }}/>"))).toBe(1);
   });
 });
