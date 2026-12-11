@@ -41,6 +41,8 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => null }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { moneyFor, roundMoneyFor } = await import("@/lib/services/expenses");
+const { casualMoney, moneyWaitsFor } = await import("@/lib/services/casual-round");
+const { loadEventState } = await import("@/lib/services/tournament");
 
 let organizationId = "";
 
@@ -319,6 +321,14 @@ async function aMatch(r: Round, a: number, b: number, holes: string[] = []) {
   });
 }
 
+/** The casual round's money, and the line it shows while nobody is told who pays whom. */
+async function casualMoneyOf(r: Round, name: Who) {
+  const cash = await casualMoney(r.eventId, email(name, r.n));
+  const state = (await loadEventState(r.eventId))!;
+  return { ...cash, waits: moneyWaitsFor(state, cash.nassau, cash.cardsOwed) };
+}
+const WAITS_FOR_CARDS = "Who pays whom shows here when every card is in.";
+
 /**
  * A CASUAL FOUR-BALL: one match, four in the field, each with a card of their own.
  * One ball from each side ends the match, so with Ann's and Cat's cards in it is
@@ -342,8 +352,16 @@ describe("a four-ball match, one card a side in", () => {
     const held = await roundCardOf(r, "Ann");
     expect(held.final, "the round's card reads final over a held pot").toBe(false);
     expect(held.standing).toEqual([]);
+    // Under a match that is over, the line says what the pot waits for: the cards.
+    const waiting = await casualMoneyOf(r, "Ann");
+    expect(waiting.final).toBe(false);
+    expect(waiting.cardsOwed).toBe(true);
+    expect(waiting.waits).toBe(WAITS_FOR_CARDS);
 
     await cardsFor(r, ["Bea", "Dot"]);
+    const done = await casualMoneyOf(r, "Ann");
+    expect(done.final).toBe(true);
+    expect(done.cardsOwed).toBe(false);
     const l = await ledger(r);
     expect(l).toEqual(takesIt("Dot", MORNING));
     expect(sum(l)).toBe(0);
@@ -373,5 +391,25 @@ describe("a four-ball match, one card a side in", () => {
     const card = await roundCardOf(r, "Ann");
     expect(card.final, "a settled match is withheld for a card that cannot change it").toBe(true);
     expect(card.yourCents).toBe(1000);
+    expect((await casualMoneyOf(r, "Ann")).cardsOwed, "no pot waits for a card").toBe(false);
+  });
+
+  it("every Nassau bet decided and a low-net pot still waiting: the line asks for the cards, not the bets", async () => {
+    const r = await casual("low-net");
+    await prisma.sideGame.create({ data: { eventId: r.eventId, stageId: r.stageId, kind: "nassau", buyInCents: 1000 } });
+    await cardsFor(r, ["Ann", "Cat"]);
+    const waiting = await casualMoneyOf(r, "Ann");
+    expect(waiting.nassau).toBe(true);
+    expect(waiting.final).toBe(false);
+    expect(waiting.waits).toBe(WAITS_FOR_CARDS);
+  });
+
+  it("while the match is still being played it waits for the match, not the cards", async () => {
+    const r = await casual("low-net");
+    await prisma.match.updateMany({ where: { stageId: r.stageId }, data: { holes: JSON.stringify(["A", ...Array(17).fill(null)]) } });
+    const live = await casualMoneyOf(r, "Ann");
+    expect(live.final).toBe(false);
+    expect(live.cardsOwed).toBe(false);
+    expect(live.waits).not.toBe(WAITS_FOR_CARDS);
   });
 });

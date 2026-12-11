@@ -412,7 +412,7 @@ export async function GroupGames({
           ) : (
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
               {cash.stake ? `${cash.stake} ` : ""}
-              {moneyWaitsFor(state, cash.nassau)}
+              {moneyWaitsFor(state, cash.nassau, cash.cardsOwed)}
             </p>
           )}
         </section>
