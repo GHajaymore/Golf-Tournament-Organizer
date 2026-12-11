@@ -330,7 +330,8 @@ export function roundMoneyFinality(input: {
   /**
    * HOW MANY COMPLETE CARDS THE ROUND IS OWED — the size of `roundFieldFor`,
    * or null for a round not counted in players' cards (one card for the side,
-   * matches, by hand).
+   * matches with no card kept, by hand). It never settles a round with fixtures
+   * (`cardsCanSettle`); `stillToStart` is that round's question.
    *
    * Without it, "every card is complete" was asked only of the cards that
    * EXIST, and a player who has not teed off has none. So a field going out in
@@ -340,6 +341,19 @@ export function roundMoneyFinality(input: {
    * could halve that skin. "Can the amount still change": yes, so not final.
    */
   expectedCards?: number | null;
+  /**
+   * A ROUND WITH FIXTURES STILL OWES A CARD TO A POT (PE review of #1749).
+   *
+   * A four-ball match is over once ONE ball from each side is in, so with four
+   * cards to come and two returned every match is over and the birdie pot can
+   * still change. The pots hold themselves (`anyNotStarted` in `gameNets`,
+   * asked of each pot's own members); this holds the round's card with them, or
+   * it reads "final" over a held pot. Closing the round releases it.
+   *
+   * Passed by `roundMoneyFor` only. Never from `gameNets`: a private game must
+   * not wait for players who are not in it.
+   */
+  stillToStart?: boolean;
   /**
    * The committee has closed this round ("This round is finished"). The
    * backstop for a card that is never coming — a no-show still in the field —
@@ -408,7 +422,8 @@ export function roundMoneyFinality(input: {
   const matchesDone = stageMatches.length > 0 && matchesOver === stageMatches.length;
 
   /**
-   * A ROUND WITH FIXTURES IS DECIDED BY ITS FIXTURES, never by its cards.
+   * A ROUND WITH FIXTURES IS DECIDED BY ITS FIXTURES, never by its cards. (A
+   * card still owed to a pot can hold it open: see `stillToStart`.)
    *
    * `holesReturned` asks "has the field returned its scores", which is the
    * right question for a medal round and the wrong one for a draw. A match is
@@ -457,7 +472,7 @@ export function roundMoneyFinality(input: {
     final: roundMoneyIsFinal({
       holesReturned: cardsCanSettle && fieldIn ? holesReturned : 0,
       holeCount,
-      roundComplete: matchesDone || input.eventCompleted || !!input.roundClosed,
+      roundComplete: (matchesDone && !input.stillToStart) || input.eventCompleted || !!input.roundClosed,
     }),
   };
 }
@@ -475,32 +490,49 @@ export function roundMoneyFinality(input: {
  * Null, so nobody is waited for by name:
  *   - one card for the side (a shared ball, or the committee's choice on a
  *     gross two-ball round): the partners never hold a card;
- *   - a round with FIXTURES, which its fixtures decide (`cardsCanSettle` in
- *     `roundMoneyFinality`): a conceded match is over, and its players may
- *     never return a card;
- *   - no sides drawn yet.
+ *   - no sides drawn yet;
+ *   - a round with FIXTURES, none of them being kept on cards.
+ *
+ * On a round with fixtures, only the players of a match SOMEBODY HAS A CARD IN.
+ * Such a match is over as soon as one ball from each side is in, so "every match
+ * is over" does not say the partners have returned theirs, and a partner's card
+ * still changes a birdie or low-net pot. A match tapped hole by hole or typed in
+ * as a result has no cards and owes none; nor does a conceded one, whose players
+ * may never return one even if one of them had started.
  */
 async function playersKeepingCardsOnSides(
   state: Pick<EventState, "stages" | "matches">,
   eventId: string,
   stageId: string,
+  cards: ReadonlyArray<{ stageId: string; playerId: string; strokes: string }>,
 ): Promise<Set<string> | null> {
   const stage = state.stages.find((s) => s.id === stageId);
   if (!stage || !needsTeams(stage.format)) return null;
   if (oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis)) return null;
-  if (state.matches.some((m) => m.stageId === stageId)) return null;
   const teams = await prisma.team.findMany({
     where: { eventId, OR: [{ stageId }, { stageId: null }] },
-    select: { stageId: true, members: { select: { playerId: true } } },
+    select: { id: true, stageId: true, members: { select: { playerId: true } } },
   });
-  const ids = new Set(sidesOfRound(teams, stageId).flatMap((t) => t.members.map((m) => m.playerId)));
-  return ids.size > 0 ? ids : null;
+  const fixtures = state.matches.filter((m) => m.stageId === stageId);
+  const struck = playedOn(stageId, cards);
+  // A fixture names its two sides, so they are looked up by id; a round with no
+  // fixtures is played by every side in it.
+  const membersOf = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
+  const owed =
+    fixtures.length === 0
+      ? sidesOfRound(teams, stageId).flatMap((t) => t.members.map((m) => m.playerId))
+      : fixtures
+          .filter((m) => !m.forfeitedBy)
+          .map((m) => [...(membersOf.get(m.teamAId) ?? []), ...(membersOf.get(m.teamBId) ?? [])])
+          .filter((inMatch) => inMatch.some((id) => struck.has(id)))
+          .flat();
+  return owed.length > 0 ? new Set(owed) : null;
 }
 
 /**
  * WHO A ROUND IS STILL WAITING ON A CARD FROM — its field, as ids — or null for
- * a round not counted in players' cards (one card for the side, matches, by
- * hand).
+ * a round not counted in players' cards (one card for the side, matches with no
+ * card kept, by hand).
  *
  * On a round of sides where each player keeps a card, the confirmed players on
  * its sides (`playersKeepingCardsOnSides`), less anybody MARKED out that week.
@@ -525,12 +557,12 @@ async function roundFieldFor(
   state: Pick<EventState, "roundFieldSize" | "cutMade" | "event" | "confirmed" | "stages" | "matches">,
   eventId: string,
   stageId: string,
-  cards: ReadonlyArray<{ stageId: string; playerId: string }>,
+  cards: ReadonlyArray<{ stageId: string; playerId: string; strokes: string }>,
 ): Promise<Set<string> | null> {
   let ids = state.confirmed.map((p) => p.id);
   const drawnOnSides = state.roundFieldSize(stageId) == null;
   if (drawnOnSides) {
-    const onSides = await playersKeepingCardsOnSides(state, eventId, stageId);
+    const onSides = await playersKeepingCardsOnSides(state, eventId, stageId, cards);
     if (!onSides) return null;
     ids = ids.filter((id) => onSides.has(id));
   }
@@ -2015,14 +2047,27 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
     where: { eventId },
     select: { stageId: true, holes: true, forfeitedBy: true },
   });
-  // A round with a Nassau is final only when its last bet is — see
-  // `nassauIsDecided`. Read the way `gameNets` reads it.
-  const nassauStages = nassauStagesIn(
-    await prisma.sideGame.findMany({
-      where: { eventId, kind: "nassau" },
+  const [sideGames, stakedSkins] = await Promise.all([
+    prisma.sideGame.findMany({
+      where: { eventId },
       select: { kind: true, stageId: true, buyInCents: true, stakeNote: true },
     }),
-  );
+    prisma.skinsPot.findMany({ where: { eventId, buyInCents: { gt: 0 } }, select: { stageId: true } }),
+  ]);
+  // A round with a Nassau is final only when its last bet is — see
+  // `nassauIsDecided`. Read the way `gameNets` reads it.
+  const nassauStages = nassauStagesIn(sideGames);
+  /**
+   * The rounds with money that only the cards can settle: skins, or a pot that
+   * pays when the round is final. Only there is a card still owed a reason to
+   * hold a round whose matches are over. A four-ball playing for "the match"
+   * alone is settled by the match, and its money must not wait for a partner's
+   * card that changes nothing.
+   */
+  const cardPotStages = new Set([
+    ...stakedSkins.map((p) => p.stageId),
+    ...sideGames.filter((g) => g.buyInCents > 0 && paysWhen(g.kind) === "when-the-round-is-final").map((g) => g.stageId),
+  ]);
 
   const rounds: RoundMoneyRow[] = [];
   const outingTotals = new Map<string, number>();
@@ -2036,6 +2081,7 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
 
   for (const stage of stages) {
     const holeCount = holesPlayed(stage.holes);
+    const field = state ? await roundFieldFor(state, eventId, stage.id, cards) : null;
     /**
      * The SAME reader the derived pots use, because this used to be a second
      * copy of it and the two had drifted. See `roundMoneyFinality`.
@@ -2049,7 +2095,8 @@ export async function roundMoneyFor(eventId: string, email: string): Promise<Rou
       playingIds: new Set(fieldIds),
       nassau: nassauStages.has(stage.id),
       // The round's whole field, not just the cards that exist — see the field.
-      expectedCards: state ? (await roundFieldFor(state, eventId, stage.id, cards))?.size ?? null : null,
+      expectedCards: field?.size ?? null,
+      stillToStart: !!field && cardPotStages.has(stage.id) && anyNotStarted(field, stage.id, cards),
       roundClosed: stage.closedAt != null,
     });
 

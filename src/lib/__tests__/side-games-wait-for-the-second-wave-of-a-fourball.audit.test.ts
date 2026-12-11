@@ -68,7 +68,7 @@ let made = 0;
 
 interface Shape {
   format: string;
-  kind: "birdies" | "low-net";
+  kind: "birdies" | "low-net" | "match";
   /** Players a side: the morning is always Ann, Bea, Cat and Dot. */
   size?: number;
   /** Sides drawn for the whole tournament rather than for this round. */
@@ -282,16 +282,96 @@ describe("who is not waited for", () => {
     expect(await ledger(r)).toEqual(takesIt("Ann", NAMES.filter((w) => w !== "Hal")));
   });
 
-  it("a conceded four-ball match: the fixtures decide the round, as they did", async () => {
+  it("a conceded four-ball match nobody started: the pot pays the morning", async () => {
     const r = await aRound({ format: "Four-Ball", kind: "birdies", type: "Team Session" });
-    const group = await prisma.group.create({ data: { eventId: r.eventId, name: "A", position: 0 } });
-    const pairing = (a: number, b: number) => ({ eventId: r.eventId, stageId: r.stageId, groupId: group.id, round: 1, playerAId: "", playerBId: "", teamAId: r.teams[a], teamBId: r.teams[b] });
-    // Morning: Ann and Bea win the 1st and halve the rest. Afternoon: never played, conceded.
-    await prisma.match.create({ data: { ...pairing(0, 1), holes: JSON.stringify(["A", ...Array(17).fill("H")]) } });
-    const second = await prisma.match.create({ data: pairing(2, 3) });
+    await aMatch(r, 0, 1, WON_ON_THE_FIRST);
+    const second = await aMatch(r, 2, 3);
     await cardsFor(r, MORNING);
     expect(await ledger(r), "the second match is not over").toEqual(NOTHING);
     await prisma.match.update({ where: { id: second.id }, data: { forfeitedBy: r.teams[3] } });
     expect(await ledger(r)).toEqual(takesIt("Ann", MORNING));
+  });
+
+  it("a match conceded after Eve has a card and Gus has none: nobody in it owes one", async () => {
+    const r = await aRound({ format: "Four-Ball", kind: "birdies", type: "Team Session" });
+    await aMatch(r, 0, 1, WON_ON_THE_FIRST);
+    const second = await aMatch(r, 2, 3);
+    await cardsFor(r, [...MORNING, "Eve"]);
+    expect(await ledger(r), "the second match is not over").toEqual(NOTHING);
+    await prisma.match.update({ where: { id: second.id }, data: { forfeitedBy: r.teams[3] } });
+    // Five cards, so a $50 pot. Fay, Gus and Hal did not play and owe nothing.
+    const l = await ledger(r);
+    expect(l).toEqual(takesIt("Ann", [...MORNING, "Eve"]));
+    expect(sum(l)).toBe(0);
+    expect((await roundCardOf(r, "Ann")).final).toBe(true);
+  });
+});
+
+/** Ann's birdie wins the 1st, the rest are halved: 1 up, and over, whoever's two cards are in. */
+const WON_ON_THE_FIRST = ["A", ...Array(17).fill("H")];
+async function aMatch(r: Round, a: number, b: number, holes: string[] = []) {
+  const group = await prisma.group.create({ data: { eventId: r.eventId, name: `${TAG} flight`, position: 0 } });
+  return prisma.match.create({
+    data: {
+      eventId: r.eventId, stageId: r.stageId, groupId: group.id, round: 1,
+      playerAId: "", playerBId: "", teamAId: r.teams[a], teamBId: r.teams[b], holes: JSON.stringify(holes),
+    },
+  });
+}
+
+/**
+ * A CASUAL FOUR-BALL: one match, four in the field, each with a card of their own.
+ * One ball from each side ends the match, so with Ann's and Cat's cards in it is
+ * over while Bea and Dot can still change the pot (PE review of #1749).
+ * Net: Ann 70, Cat 71, Dot 67, Bea 71. Right: nothing yet, then Dot +$30.
+ */
+describe("a four-ball match, one card a side in", () => {
+  const casual = async (kind: Shape["kind"]) => {
+    const r = await aRound({ format: "Four-Ball", kind, type: "Round Robin" });
+    await prisma.player.deleteMany({ where: { id: { in: AFTERNOON.map((w) => r.id[w]) } } });
+    await prisma.team.deleteMany({ where: { id: { in: r.teams.slice(2) } } });
+    await aMatch(r, 0, 1, WON_ON_THE_FIRST);
+    return r;
+  };
+
+  it("the match is over and the low-net pot still waits for the partners", async () => {
+    const r = await casual("low-net");
+    await cardsFor(r, ["Ann", "Cat"]);
+    expect(await ledger(r), "Dot's card takes it off Ann").toEqual(NOTHING);
+    expect((await moneyFor(r.eventId, email("Ann", r.n))).transfers).toEqual([]);
+    const held = await roundCardOf(r, "Ann");
+    expect(held.final, "the round's card reads final over a held pot").toBe(false);
+    expect(held.standing).toEqual([]);
+
+    await cardsFor(r, ["Bea", "Dot"]);
+    const l = await ledger(r);
+    expect(l).toEqual(takesIt("Dot", MORNING));
+    expect(sum(l)).toBe(0);
+    const paid = await roundCardOf(r, "Dot");
+    expect(paid.final).toBe(true);
+    expect(paid.yourCents).toBe(3000);
+  });
+
+  it("closing the round releases it, among the two who returned a card", async () => {
+    const r = await casual("low-net");
+    await cardsFor(r, ["Ann", "Cat"]);
+    await close(r);
+    expect(await ledger(r)).toEqual(takesIt("Ann", ["Ann", "Cat"]));
+    expect((await roundCardOf(r, "Ann")).final).toBe(true);
+  });
+
+  it("a match kept with no cards at all owes none: the round's card is still final", async () => {
+    const r = await casual("low-net");
+    expect((await roundCardOf(r, "Ann")).final).toBe(true);
+  });
+
+  it("with only the match itself to play for, the partners' cards change nothing: final", async () => {
+    const r = await casual("match");
+    await cardsFor(r, ["Ann", "Cat"]);
+    // Ann and Bea win the match: a stake each from Cat and Dot.
+    expect(await ledger(r)).toEqual({ ...NOTHING, Ann: 1000, Bea: 1000, Cat: -1000, Dot: -1000 });
+    const card = await roundCardOf(r, "Ann");
+    expect(card.final, "a settled match is withheld for a card that cannot change it").toBe(true);
+    expect(card.yourCents).toBe(1000);
   });
 });
