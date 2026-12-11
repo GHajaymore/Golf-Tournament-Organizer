@@ -1,6 +1,7 @@
 import {
   BOTH,
   holeTone,
+  ladderLeaders,
   ladderOrder,
   moveWords,
   type HeroGraphic,
@@ -82,6 +83,7 @@ function Ladder({ g }: { g: LadderGraphic }) {
   const span = W - nameW * 2;
   const xAt = (c: number) => nameW + (g.columns.length === 1 ? span / 2 : (span * c) / (g.columns.length - 1));
   const orders = g.columns.map((_, c) => ladderOrder(g.rows, c));
+  const leaders = ladderLeaders(g.rows);
   const yAt = (slot: number) => top + slot * rowH + rowH / 2;
   const H = top + g.rows.length * rowH + 8;
   const cut = g.cutAfter ? g.columns.indexOf(g.cutAfter) : -1;
@@ -104,7 +106,7 @@ function Ladder({ g }: { g: LadderGraphic }) {
         {g.rows.map((r, i) => {
           const pts = r.places.map((p, c) => ({ p, x: xAt(c), y: yAt(orders[c][i]) })).filter((q) => q.p);
           return (
-            <g key={r.name} className={i === 0 ? "fr-svg-lead" : undefined}>
+            <g key={r.name} className={leaders[i] ? "fr-svg-lead" : undefined}>
               <polyline points={pts.map((q) => `${q.x},${q.y}`).join(" ")} className="fr-svg-line" />
               {pts.map((q, c) => (
                 <g key={c}>
@@ -209,7 +211,7 @@ function Points({ g }: { g: PointsGraphic }) {
     <>
       <ol className="fr-bars" aria-hidden="true">
         {g.rows.map((r, i) => (
-          <li key={`${r.name}-${i}`} className={i === 0 ? "fr-bar-lead" : undefined}>
+          <li key={`${r.name}-${i}`} className={r.place === g.rows[0].place ? "fr-bar-lead" : undefined}>
             <span className="fr-bar-pl">{r.place}</span>
             <span className="fr-bar-nm">{r.name}</span>
             <span className="fr-bar-track">
