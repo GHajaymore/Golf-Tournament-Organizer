@@ -162,7 +162,7 @@ export function sideEffectModules(sources) {
       return true;
     };
 
-    const follow = (node, inFile, env) => {
+    function follow(node, inFile, env) {
       if (!node || followed.has(node)) return;
       if (ts.isClassLike(node)) {
         followed.add(node);
@@ -174,20 +174,20 @@ export function sideEffectModules(sources) {
         followed.add(node);
         run(node, inFile, env);
       }
-    };
-    const run = (fn, inFile, env) => {
+    }
+    function run(fn, inFile, env) {
       const inner = { file: inFile, locals: new Map([...(env?.file === inFile ? env.locals : []), ...localsOf(fn)]) };
       for (const p of fn.parameters) if (p.initializer) walk(p.initializer, inner);
       if (fn.body) walk(fn.body, inner);
-    };
+    }
 
-    const tell = (what, node, env) => {
+    function tell(what, node, env) {
       const line = moduleOf(env.file).tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
       const text = node.getText().replace(/\s+/g, " ");
       say(file, `${what}${env.file === file ? "" : ` (through ${env.file})`}, line ${line}: ${text.length > 70 ? `${text.slice(0, 70)}…` : text}`);
-    };
+    }
 
-    const called = (n, env) => {
+    function called(n, env) {
       const callee = bare(n.expression);
       const root = rootOf(callee);
       const m = moduleOf(env.file);
@@ -227,10 +227,10 @@ export function sideEffectModules(sources) {
           if (isFunction(value)) run(value, env.file, env);
           else if (ts.isIdentifier(value) && !env.locals.has(value.text)) follow(m.names.get(value.text), env.file, env);
         }
-    };
+    }
 
     /** Everything that runs when `node` is evaluated. A function's body is not, until somebody calls it. */
-    const walk = (node, env) => {
+    function walk(node, env) {
       if (isFunction(node) || ts.isTypeNode(node)) return;
       if (ts.isPropertyDeclaration(node) && !node.modifiers?.some((x) => x.kind === ts.SyntaxKind.StaticKeyword)) return;
       if (ts.isCallExpression(node) || ts.isNewExpression(node)) called(node, env);
@@ -244,7 +244,7 @@ export function sideEffectModules(sources) {
               : null;
       if (writes && outside(rootOf(writes), env)) tell("writes outside itself", node, env);
       ts.forEachChild(node, (c) => walk(c, env));
-    };
+    }
 
     const top = { file, locals: new Map() };
     for (const s of home.tree.statements) {
