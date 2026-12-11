@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { statusFixture, dayFromNow, prisma } from "./status-fixture";
 import { watchPageErrors } from "./page-errors";
@@ -42,12 +43,20 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     const [first, second, third] = field;
     expect(first.handicapType, "the fixture's player starts on an 18-hole index").not.toBe("9");
     const stageId = f.stageIds[0];
+    // LIVE: React has taken the control over (it holds its props). A dropdown or tick-box changed before that is
+    // put back by TypedBeforeLoad on purpose (nightly G117-1: "9" chosen at the instant of hydration read 18 again).
+    const live = (control: Locator, what: string) =>
+      expect
+        .poll(() => control.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$"))), { timeout: 20_000, message: `${what} never went live (React did not take it over)` })
+        .toBe(true);
 
     // ── Handicaps: Entries, the 9-hole / 18-hole choice beside the index ─────────────────────────
     await page.goto(`/registration?bust=${Date.now()}`);
     const kind = page.getByLabel(new RegExp(`^Handicap index for ${first.name} `));
     await expect(kind).toHaveValue("18");
+    await live(kind, "the handicap type select");
     await kind.selectOption("9");
+    await expect(kind, "the choice did not stay in the select").toHaveValue("9");
     await expect
       .poll(async () => (await prisma.player.findUniqueOrThrow({ where: { id: first.id } })).handicapType, { timeout: 20_000, message: "the handicap type was not saved" })
       .toBe("9");
@@ -62,6 +71,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     const stakeOf = (kindName: string) => prisma.sideGame.findFirst({ where: { eventId: f.eventId, stageId, kind: kindName }, select: { buyInCents: true } });
     expect(await stakeOf("low-gross"), "the fixture has no side game yet").toBeNull();
     const lowGross = page.getByLabel("Stake for Low gross");
+    await live(lowGross, "the Low gross stake");
     await lowGross.fill("12.50");
     await lowGross.press("Tab");
     await expect.poll(async () => (await stakeOf("low-gross"))?.buyInCents ?? null, { timeout: 20_000, message: "the Low gross stake was not recorded" }).toBe(1250);
@@ -77,6 +87,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     const tick = (name: string) => page.getByLabel(`Select ${name}`, { exact: true });
     await expect(tick(second.name), "the roster has not drawn its rows").toBeVisible();
     await expect(page.getByRole("button", { name: /Delete \d+ selected/ })).toHaveCount(0);
+    await live(tick(second.name), "the first tick-box");
     await tick(second.name).check();
     await expect(page.getByRole("button", { name: "Delete 1 selected" })).toBeVisible();
     await tick(third.name).check();
