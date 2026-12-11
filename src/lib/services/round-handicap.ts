@@ -25,6 +25,7 @@ import {
 } from "../round-allowance";
 import { roundHandicapKey, type RoundHandicapRow } from "../domain/round-handicap";
 import { countChangePlan, repriceWrites, type CountChangePlan } from "../domain/best-ball-count-change";
+import { sideStartsAgain, sidesThereAtFreeze } from "./side-in-round";
 
 /** What a side's figure needs of a team: which round it is for, and who was drawn on it. */
 const DRAWN_SIDE = { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } } as const;
@@ -274,6 +275,11 @@ function roundFrozeAt(rows: readonly { frozen: number | null; frozenAt: Date | n
 async function sideMembershipChanged(eventId: string, teamId: string, joiner: string | null): Promise<number> {
   const team = await prisma.team.findFirst({ where: { id: teamId, eventId }, select: { stageId: true, createdAt: true } });
   if (!team) return 0;
+  // A SIDE EMPTIED OF EVERY MEMBER STARTS AGAIN (A062): after a removal that leaves nobody, and on a join that
+  // leaves the joiner alone — the backstop for a side emptied without passing here (a deleted `Player` row
+  // takes its `TeamMember` by cascade). Its old cards then start nobody who refills it.
+  const left = await prisma.teamMember.findMany({ where: { teamId }, select: { playerId: true } });
+  if (left.length === 0 || (joiner !== null && left.length === 1 && left[0].playerId === joiner)) await sideStartsAgain(prisma, { eventId, teamId });
   // A round's own side, or a tournament-wide side in every round that has no sides of its own:
   // every round whose sides (`sidesOfRound`, the one answer) include this team.
   const teams = await prisma.team.findMany({ where: { eventId }, select: { id: true, stageId: true } });
@@ -508,6 +514,9 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
 
   const missing = pending.filter((p) => !byPlayer.has(p.id));
   const held = pending.filter((p) => byPlayer.has(p.id));
+  // AND THE SIDES THERE WHEN A BEST BALL ROUND FIRST FROZE (A062), in the same transaction: only at the round's
+  // first freeze (no row frozen before this call), never touching when a side began.
+  const thereAtFreeze = rows.every((r) => r.frozen === null) ? await sidesThereAtFreeze(eventId, { id: stageId, format: stage.format }) : [];
 
   // `frozen: null` in the update and `skipDuplicates` on the insert are the
   // guard, not the `pending` filter above: two cards saved at the same instant
@@ -538,6 +547,7 @@ export async function freezeRoundHandicaps(eventId: string, stageId: string): Pr
         data: { frozen: valueFor(p), frozenExact: exactFor(p), frozenParStrokes: parFor(p), frozenPar: cardParFor(p), frozenAllowance: allowanceFor(p.id), frozenAt },
       }),
     ),
+    ...thereAtFreeze,
   ]);
 
   return pending.length;

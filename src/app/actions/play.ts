@@ -32,6 +32,7 @@ import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
 import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
+import { scoreWrite } from "@/lib/services/side-in-round";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { groupNeedsName, type PlayGroup, type PlayTarget } from "@/lib/domain/play-groups";
@@ -802,13 +803,18 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
         strokes: JSON.stringify(card),
         pickedUp: "[]",
       });
+      // The round and the card's side, as the one wrap of a card write asks them (A062).
+      const round = { id: match.stageId, format: stage.format };
       if (opts?.read === undefined) {
-        const row = await prisma.teamScorecard.upsert({
-          where: key,
-          update: { strokes: JSON.stringify(clean) },
-          create: createData(clean),
-          select: { strokes: true },
-        });
+        const row = await scoreWrite(session.eventId, round, { teamId, playerIds: playerId ? [playerId] : [], card: clean }, async (db) => ({
+          landed: true,
+          result: await db.teamScorecard.upsert({
+            where: key,
+            update: { strokes: JSON.stringify(clean) },
+            create: createData(clean),
+            select: { strokes: true },
+          }),
+        }));
         stored = storedCard(row.strokes, holeCount);
       } else {
         // The same rule as the singles card above: only the holes this phone changed since it read, and
@@ -819,21 +825,19 @@ export async function savePlayMatchCard(matchId: string, strokes: (number | null
         const base = existing ? storedCard(existing.strokes, holeCount) : new Array<number | null>(holeCount).fill(null);
         const verdict = writeWhatChanged({ read, sent: clean, stored: base });
         if (!verdict.ok) return { ok: false, error: cardConflictWords(verdict.conflicts, stage.nine === "back" ? 10 : 1), card: base };
-        let swapped = false;
-        if (existing) {
-          const won = await prisma.teamScorecard.updateMany({
-            where: { id: existing.id, strokes: existing.strokes },
-            data: { strokes: JSON.stringify(verdict.card) },
-          });
-          swapped = won.count > 0;
-        } else {
-          try {
-            await prisma.teamScorecard.create({ data: createData(verdict.card) });
-            swapped = true;
-          } catch (e) {
-            if ((e as { code?: string })?.code !== "P2002") throw e;
+        const swapped = await scoreWrite(session.eventId, round, { teamId, playerIds: playerId ? [playerId] : [], card: verdict.card }, async (db) => {
+          if (existing) {
+            const won = await db.teamScorecard.updateMany({
+              where: { id: existing.id, strokes: existing.strokes },
+              data: { strokes: JSON.stringify(verdict.card) },
+            });
+            return { landed: won.count > 0, result: won.count > 0 };
           }
-        }
+          // A first card the unique key refuses did not land: skipped rather than caught, so it never
+          // aborts `scoreWrite`'s transaction (Best Ball).
+          const made = await db.teamScorecard.createMany({ data: [createData(verdict.card)], skipDuplicates: true });
+          return { landed: made.count > 0, result: made.count > 0 };
+        });
         if (!swapped) {
           const now = await prisma.teamScorecard.findUnique({ where: key, select: { strokes: true } });
           return {

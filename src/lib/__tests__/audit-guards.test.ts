@@ -1845,7 +1845,8 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // would be a third copy of the rule whose second copy is the bug.
     // And the card as that same row holds it (`stored`, the honest card's read-back), never `clean`.
     expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(clean\), status: saved\.status, stored: storedCard\(saved\.strokes, roundHoles\) \}/);
-    expect(writer).toMatch(/const saved = await prisma\.scorecard\.upsert\(/);
+    // `saved` IS that row: the upsert's own answer, handed back through the one wrap of a card write (A062).
+    expect(writer).toMatch(/const saved = await scoreWrite\([^;]*?result: await db\.scorecard\.upsert\(/);
     // And the action still hands that answer straight back, rather than
     // rebuilding one of its own on the way out.
     const save = actions("tournament.ts").find((a) => a.name === "saveScorecard")!.body;

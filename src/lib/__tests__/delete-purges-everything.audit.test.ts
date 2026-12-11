@@ -96,6 +96,8 @@ async function eventWith(suffix: string) {
 async function seedRound(evId: string, stageId: string, playerId: string, teamId: string) {
   await prisma.scorecard.create({ data: { eventId: evId, stageId, playerId, strokes, status: "approved" } });
   await prisma.teamScorecard.create({ data: { eventId: evId, stageId, teamId, strokes } });
+  // When the side began the round (A062): goes with the round and with the tournament.
+  await prisma.sideInRound.create({ data: { eventId: evId, stageId, teamId, beganAt: new Date(), thereAtFreeze: true } });
   await prisma.roundHandicap.create({ data: { eventId: evId, stageId, playerId, override: 5 } });
   await prisma.handicapPost.create({ data: { eventId: evId, stageId, playerId, postKey: `${evId}:${stageId}:${playerId}` } });
   const expense = await prisma.expense.create({ data: { eventId: evId, stageId, description: "zz cart", amountCents: 100, paidBy: playerId } });
@@ -268,12 +270,12 @@ describe("removing a round", () => {
     expect(res.ok).toBe(true);
     expect(await prisma.stage.count({ where: { id: r2 } })).toBe(0);
     const stageTables = tablesWith("stageId");
-    expect(stageTables).toEqual(expect.arrayContaining(["Scorecard", "RoundHandicap", "Expense", "SideGame", "Match"]));
+    expect(stageTables).toEqual(expect.arrayContaining(["Scorecard", "RoundHandicap", "Expense", "SideGame", "Match", "SideInRound"]));
     for (const t of stageTables) {
       expect(await rowsIn(t, "stageId", r2), `${t} still holds the deleted round`).toBe(0);
     }
     // The other round is still whole.
-    for (const t of ["Scorecard", "TeamScorecard", "RoundHandicap", "HandicapPost", "Expense", "Contest", "SideGame", "TournamentFund"]) {
+    for (const t of ["Scorecard", "TeamScorecard", "SideInRound", "RoundHandicap", "HandicapPost", "Expense", "Contest", "SideGame", "TournamentFund"]) {
       expect(await rowsIn(t, "stageId", r1), `${t} lost the OTHER round`).toBe(1);
     }
     expect(await rowsIn("ExpenseShare", "playerId", ann)).toBe(1);
