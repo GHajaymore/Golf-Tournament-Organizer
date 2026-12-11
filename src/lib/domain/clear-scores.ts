@@ -1,0 +1,104 @@
+/**
+ * CLEARING A ROUND'S SCORES: what it says, before and after (GPL ruling on N4, 11 Dec 2026).
+ *
+ * Clearing a WHOLE round un-plays it for everybody who played it, whatever kind of card they kept: players' cards,
+ * side cards and match results go in one press, with the round's frozen handicaps and every side's start. Clearing a
+ * SELECTION keeps the freeze and the starts; a side that keeps one card, or plays one match, is cleared as a unit.
+ * Money is never touched. The server (`clearRoundScores`) and the panel (`ClearScores`) say it in these words, so the
+ * confirm and the refusal cannot drift apart. "Side cards" everywhere, never "team cards".
+ */
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The panel's paragraph: what goes, what stays. */
+export const CLEAR_SCORES_EXPLAINED = {
+  goes: "Removes every score in this round: players' cards, side cards and match results.",
+  stays: "Entries, flights, sides, pairings and tee times are untouched",
+  after: ", so the round can be scored again. Pots, side games and prizes stay as set up.",
+} as const;
+
+/**
+ * Above the whole-round confirm, when the round holds side cards: how many of each go, and that the handicaps are
+ * taken again from the first new card. Null when there is no side card (a medal of players' own cards says nothing
+ * new).
+ */
+export function sideCardsLine(sideCards: number, playerCards: number): string | null {
+  if (sideCards <= 0) return null;
+  return `This clears ${plural(sideCards, "side card", "side cards")} as well as ${plural(playerCards, "player card", "player cards")}. Handicaps for this round are released and will be taken again from the first new card.`;
+}
+
+/** A side of a team round, as the selection's confirm needs it. `oneCard`: the side keeps ONE card (a shared ball). */
+export interface ClearSide {
+  id: string;
+  name: string;
+  memberIds: readonly string[];
+  oneCard: boolean;
+}
+
+/** A team match of the round, by its two sides' ids. */
+export interface ClearTeamMatch {
+  a: string;
+  b: string;
+}
+
+/**
+ * Above the selection's confirm: each side that is cleared as a unit because somebody on it was ticked. A match is one
+ * line for both sides ("A v B is one match"); a side keeping one card names the ticked player. Each said once.
+ */
+export function selectionLines(
+  picked: readonly string[],
+  nameOf: (playerId: string) => string,
+  sides: readonly ClearSide[],
+  matches: readonly ClearTeamMatch[],
+): string[] {
+  const ticked = new Set(picked);
+  const touched = sides.filter((s) => s.memberIds.some((id) => ticked.has(id)));
+  const byId = new Map(sides.map((s) => [s.id, s]));
+  const lines: string[] = [];
+  const inAMatch = new Set<string>();
+  for (const m of matches) {
+    if (!touched.some((s) => s.id === m.a || s.id === m.b)) continue;
+    inAMatch.add(m.a);
+    inAMatch.add(m.b);
+    lines.push(`${byId.get(m.a)?.name ?? "Side"} v ${byId.get(m.b)?.name ?? "Side"} is one match, so both sides' cards are cleared.`);
+  }
+  for (const s of touched) {
+    if (!s.oneCard || inAMatch.has(s.id)) continue;
+    const who = s.memberIds.filter((id) => ticked.has(id)).map(nameOf);
+    lines.push(`${s.name} keeps one card for the side, so clearing ${who.join(" and ")} clears the side's card.`);
+  }
+  return lines;
+}
+
+/** The done line. */
+export function clearedWords(n: number): string {
+  return `Cleared ${plural(n, "card", "cards")}.`;
+}
+
+/** Refused: a signed-off match in what is being cleared. Re-entering the holes does not bring back who signed it. */
+export function signedOffRefusal(n: number): string {
+  return n === 1
+    ? "One match here has been signed off. Reopen it first: clearing a signed-off match would delete the result and the record of who signed it."
+    : `${n} matches here have been signed off. Reopen them first: clearing a signed-off match would delete the result and the record of who signed it.`;
+}
+
+/** Refused: the round is marked finished (`Stage.closedAt`). */
+export function finishedRefusal(round: string): string {
+  return `${round} is marked finished. Unmark it on Rounds first, then clear it.`;
+}
+
+/**
+ * Refused: a cut has been made out of this round (`cutsMadeAfter`, the one answer), so the next round's field stands on
+ * these scores. The cut is undone by its own door, as the rounds rule says it (`domain/round-change.ts`).
+ */
+export function cutMadeRefusal(round: string): string {
+  return `A cut has been made from ${round}, so its scores can't be cleared. Undo the cut first: untick “This round is finished” on ${round}.`;
+}
+
+/**
+ * The audit line's tally, each kind named on its own: a team-only round leaves a line too (it left none when only
+ * players' cards and matches were counted).
+ */
+export function clearedTally(c: { playerCards: number; sideCards: number; matches: number }): string {
+  return `${plural(c.playerCards, "player card", "player cards")}, ${plural(c.sideCards, "side card", "side cards")}, ${plural(c.matches, "match", "matches")}`;
+}

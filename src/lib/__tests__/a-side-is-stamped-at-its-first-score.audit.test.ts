@@ -422,8 +422,12 @@ describe("a Best Ball side is stamped at its own first score, and nothing else s
 
   it("the committee's whole-round clear removes every stamp of the round", async () => {
     expect(await prisma.sideInRound.count({ where: { eventId, stageId: stage.bb } })).toBeGreaterThan(0);
+    // The control: the round holds side cards (F's own, Y's and Z's), which the clear must take with the stamps.
+    expect(await prisma.teamScorecard.count({ where: { eventId, stageId: stage.bb } })).toBeGreaterThan(0);
     const res = await clearRoundScores(stage.bb);
     expect(res.ok, res.error).toBe(true);
     expect(await prisma.sideInRound.count({ where: { eventId, stageId: stage.bb } })).toBe(0);
+    // And the side cards go with them (N4, 11 Dec 2026), so a stamp and its card can never part again.
+    expect(await prisma.teamScorecard.count({ where: { eventId, stageId: stage.bb } }), "side cards outlived the whole-round clear").toBe(0);
   });
 });

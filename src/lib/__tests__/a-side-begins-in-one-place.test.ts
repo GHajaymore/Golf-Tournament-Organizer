@@ -209,10 +209,11 @@ describe("the sweeps: one writer of when a side began, and every card write goes
     expect(body(rh, "async function sideMembershipChanged("), "an emptied side must start again").toMatch(/sideStartsAgain\(prisma, \{ eventId, teamId \}\)/);
     expect(body(rh, "export async function freezeRoundHandicaps("), "the freeze must record the sides there").toMatch(/sidesThereAtFreeze\(/);
     const t = readSource("src/app/actions/tournament.ts");
-    expect(body(t, "export async function clearRoundScores("), "the whole-round clear must clear every side's start").toMatch(/sideStartsAgain\(prisma, \{ eventId, stageId \}\)/);
+    // Both on the clear's own transaction (N4, 11 Dec 2026): the cards and the starts go together, or nothing goes.
+    expect(body(t, "export async function clearRoundScores("), "the whole-round clear must clear every side's start").toMatch(/sideStartsAgain\(tx, \{ eventId, stageId \}\)/);
     // F2 of the second read of #1721: clearing chosen players' cards asks the one clearer of a side left with no card.
     expect(body(t, "export async function clearRoundScores("), "clearing chosen players must start a side left with no card again").toMatch(
-      /sidesLeftWithoutACardStartAgain\(prisma, eventId, \{ id: stageId, format: stage\.format \}, \{ teamId: null, playerIds: scoped \}\)/,
+      /sidesLeftWithoutACardStartAgain\(tx, eventId, \{ id: stageId, format: stage\.format \}, \{ teamId: null, playerIds: scoped \}\)/,
     );
     // "Has this side a card in" has one answer: the membership writer asks the same function the save path does.
     expect(body(rh, "async function sidePlayedIn("), "sidePlayedIn must ask sidesHoldingACard").toMatch(/sidesHoldingACard\(/);
