@@ -21,7 +21,8 @@ import {
 } from "../domain/skins-pot";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
-import { needsTeams, boardKind } from "../formats";
+import { boardKind } from "../formats";
+import { oneCardPerSide } from "../domain/team-entry";
 import { isStablefordRound } from "../domain/week-basis";
 import { pickedUpHoles } from "../domain/card-points";
 
@@ -164,6 +165,9 @@ export async function skinsPotFor(
         teeId: true,
         nine: true,
         format: true,
+        // Whose card the round is written on, with `format` and `scoringBasis`
+        // (`oneCardPerSide`): see `waitingToStart`.
+        scoreInput: true,
         handicapAllowance: true,
         type: true,
         scoringBasis: true,
@@ -548,9 +552,17 @@ export async function skinsPotFor(
    * AND AN ENTRANT WHO HAS NOT TEED OFF HOLDS IT TOO (2026-10-08).
    *
    * `holesUnplayedIn` lets an entrant with no card at all through, for reasons
-   * it gives — team formats file one card for several players, and a card
-   * that never comes would hold the pot for ever. On an INDIVIDUAL round
-   * neither applies to somebody still in the field: they are going out later,
+   * it gives — a round that files ONE card for the side (a shared ball:
+   * foursomes, greensomes, scramble; or a gross two-ball round the committee
+   * set to "one card for the side") leaves most entrants without a card of
+   * their own, and a card that never comes would hold the pot for ever. Only
+   * that round is excused, asked of `oneCardPerSide`, the one answer to
+   * "whose card is this round written on". Four-ball, best ball and shamble
+   * file a card PER PLAYER, exactly like an individual round (QS4, 11 Dec
+   * 2026: this excused every format with sides, so a two-wave four-ball pot
+   * settled when the morning wave was in). On any round where each player
+   * keeps a card, neither reason applies to somebody still in the field: they
+   * are going out later,
    * and any of them can halve the skin somebody already holds. Found with a
    * field in two waves — a morning birdie on the 1st read "You're owed
    * $70.00" over four "Mark settled" buttons for players still in the
@@ -561,7 +573,7 @@ export async function skinsPotFor(
    * is the answer for a no-show.
    */
   const waitingToStart =
-    !needsTeams(stage.format) &&
+    !oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) &&
     !roundClosed &&
     inPot.some((p) => p.status === "confirmed" && !(strokesBy.get(p.id) ?? []).slice(from, to).some((s) => s != null));
   // A closed round has no hole still to come: a blank is a pick-up, so the pot settles.
