@@ -75,6 +75,10 @@ export const CANNOT_RUN_IN_THE_SANDBOX = [
   // It matches three exact STATEMENTS of `round-allowance.ts`, which is under mutation, so the instrumented copy no longer
   // matches. Split out of `handicap-wiring.test.ts` (whose behaviour tests stay in); a source guard, so it can kill no mutant falsely.
   "src/lib/__tests__/round-allowance-wiring.test.ts",
+  // Added 2026-12-11 (TRAIN-39, found by `a-test-that-reads-a-mutated-module-is-held-out-of-the-sandbox.test.ts`). It matches
+  // the text of `round-allowance.ts`, which is under mutation, and the order of statements in the side re-work's door. A
+  // source guard: the re-work's behaviour is run by `matrix.test.ts` and the audit file, so it can kill no mutant falsely.
+  "src/lib/__tests__/rework-side-asks-the-allowance-door.test.ts",
 ];
 
 /** A test file whose every call is held to a deadline (`src/lib/__tests__/ends-within.ts`). */
