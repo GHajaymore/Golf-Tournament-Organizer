@@ -100,8 +100,11 @@ test.describe("the bar's checks can fail", () => {
 // A shift is only counted for content that has been PAINTED: a block put in before the first paint moves nothing the
 // browser had shown (a loaded CI runner can fire load before it has painted, and the score is then 0). So wait for the
 // first contentful paint, then two frames; the timer is only a way out for an engine that reports no paint.
-let done=false;
-const insert=()=>{if(done)return;done=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{const d=document.createElement('div');d.style.cssText='height:400px;background:#ccc';document.querySelector('main').insertBefore(d,document.querySelector('p'));requestAnimationFrame(()=>{document.body.dataset.shifted='1'})}))};
+// A shift within 500 ms of an input is flagged hadRecentInput and left out of the score (CI's phone run flagged this one),
+// so the block waits until 600 ms have passed since the last input the page saw, and since the script ran.
+let done=false;let last=performance.now();
+for(const t of ['pointerdown','mousedown','touchstart','keydown','pointerup','click'])addEventListener(t,()=>{last=performance.now()},true);
+const insert=()=>{if(done)return;if(performance.now()-last<600){setTimeout(insert,100);return}done=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{const d=document.createElement('div');d.style.cssText='height:400px;background:#ccc';document.querySelector('main').insertBefore(d,document.querySelector('p'));requestAnimationFrame(()=>{document.body.dataset.shifted='1'})}))};
 if(performance.getEntriesByName('first-contentful-paint').length)insert();
 else{try{new PerformanceObserver(()=>insert()).observe({type:'paint',buffered:true})}catch(e){}setTimeout(insert,4000)}
 </script>`),

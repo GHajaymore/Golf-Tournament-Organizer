@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { consoleUrl } from "../src/lib/console-url";
 import { clubToday } from "../src/lib/domain/club-clock";
-import { statusFixture, cardsIn, prisma, type StatusFixture } from "./status-fixture";
+import { statusFixture, cardsIn, dayFromNow, prisma, type StatusFixture } from "./status-fixture";
 import { statusCard } from "./end-early";
 import { prisma as roundsPrisma, makeClub, dropClub, makeEvent, signIn, dayIn } from "./rounds-fixture";
 import { F1_PRESSES, firstResponseMs, firstResponseVerdict, notYet } from "./the-bar";
@@ -167,6 +167,8 @@ test.describe("F1 on the presses main has", () => {
     test.setTimeout(180_000);
     const f: StatusFixture = await statusFixture(browser, baseURL, testInfo, {
       family: "barlaunch",
+      // Launch refuses an event with no dates ("It needs its dates", the Event details step); the fixture gave it none.
+      event: { dates: "Saturday medal", startOn: dayFromNow(10), endOn: dayFromNow(10) },
       rounds: [{ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" }],
       players: 4,
       saves: true,
