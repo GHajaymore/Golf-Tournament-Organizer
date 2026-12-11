@@ -1,13 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
 import { cardPressOf, endEarlyOf, playStepFor, trackFrom, type LifecycleTrack } from "../domain/lifecycle-track";
 import { tournamentJob, whatsNext } from "../domain/needs-you-now";
-import { legacyJobShape, pressOf } from "../domain/next-press";
+import { cardTagOf, legacyJobShape, pressOf, viewOf } from "../domain/next-press";
 import { consoleOffersPlayStop } from "../domain/play-status";
 import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSentence, type EventNext, type StopKey } from "../domain/event-next";
-import { launchDialogOf, tournamentStatus } from "../domain/tournament-status";
+import { STEP_TAG, launchDialogOf, statusCardOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
 import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
+
+vi.mock("@/app/actions/tournament", () => ({ setEventStatus: async () => ({ ok: true }), launchTournament: async () => ({ ok: true }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+const { LifecycleBar } = await import("@/components/LifecycleBar");
 
 /**
  * ONE ANSWER IN EVERY STATE: Ajay's acceptance for the navigation build (6 Dec 2026): "why do I have to find
@@ -44,6 +50,14 @@ const SURFACES = {
   home: (c: Cell) => whatsNext({ events: [{ eventId: c.jobFacts.eventId, name: c.jobFacts.name, next: nextOf(c), due: TODAY }] }),
   /** The status card's press (S3: read from `eventNext`'s job). */
   card: (c: Cell) => pressOf(nextOf(c).job, c.status.nextAction, !!endEarlyOf(c.status, legacyJobShape(nextOf(c).job))),
+  /** The status card's TAG, read off the card as it is DRAWN (`LifecycleBar`): its word, and whether it has the live dot and colour. */
+  cardTag: (c: Cell) => {
+    const summary = { name: c.jobFacts.name, dates: "", course: "", format: "", overall: "", players: 0, flights: 0, rounds: 0 };
+    const html = renderToStaticMarkup(createElement(LifecycleBar, { status: statusCardOf(c.tf, c.status), next: viewOf(nextOf(c)), isAdmin: true, launchHere: true, summary }));
+    const tag = /<span class="tag ([^"]*)" data-card-tag=""[^>]*>([\s\S]*?)<\/span>/.exec(html);
+    if (!tag) throw new Error("the status card drew no tag");
+    return { word: tag[2].replace(/<[^>]*>/g, "").trim(), dot: tag[2].includes("<svg"), liveColour: tag[1] === STEP_TAG.live };
+  },
   /** The Suspend play offer (`ConsolePlayStatus`), told the phase by the layout (`playStepFor`), as S2 wired it. */
   suspendOffered: (c: Cell) => consoleOffersPlayStop({ viewRole: "admin", step: playStepFor(nextOf(c)), suspended: c.tf.playSuspended, casualRound: false }),
 };
@@ -111,7 +125,7 @@ describe("(a) eventNext satisfies every invariant, in every cell", () => {
 const RED_TODAY = new Set<string>([]);
 
 const EXPECTED_RED = 0;
-const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A7 one Now", "C8 tee times and the draw come before Publish", "A1 every stop is named in words", "A4 the Now is the job's stop and the count is its part", "A4 a step that does not hold launch is never the Now"];
+const INVARIANTS = ["A2 the denominator does not move when a flight is made", "A1 one answer", "A1 the card's press is the job", "A1 What's next's line is the job", "A2 count equals the stops drawn", "A3 no To do under a lock", "A4 a skipped optional stop is not To do", "A5 a finished event has no open stop", "A6 Upcoming is not Live, and has no Suspend play", "A6 the card's tag says the phase", "A7 one Now", "C8 tee times and the draw come before Publish", "A1 every stop is named in words", "A4 the Now is the job's stop and the count is its part", "A4 a step that does not hold launch is never the Now"];
 
 function cell(name: string, body: () => void) {
   (RED_TODAY.has(name) ? it.fails : it)(name, body);
@@ -226,8 +240,19 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
         const track = SURFACES.track(c);
         expect(track.phaseWord).not.toMatch(/live/i);
         expect(SURFACES.suspendOffered(c)).toBe(false);
+        // The card's own tag too (12 Dec 2026): it said "Live", with the dot, under a title that said Upcoming.
+        expect(SURFACES.cardTag(c)).toEqual({ word: "Upcoming", dot: false, liveColour: false });
       });
     }
+
+    // The card's tag in EVERY cell: while launched with golf to play it is the event's one phase word, and the dot and the live colour are
+    // for play under way. The machine's own words stay where they are right: setting up, play over, completed.
+    cell(id(c, "A6 the card's tag says the phase"), () => {
+      const tag = SURFACES.cardTag(c);
+      expect(tag.word).toBe(c.status.step === "live" ? n().phaseWord : c.status.chip);
+      expect(tag.dot).toBe(n().phase === "live");
+      expect(tag.liveColour).toBe(n().phase === "live");
+    });
 
     cell(id(c, "A7 one Now"), () => {
       const track = SURFACES.track(c);
@@ -248,6 +273,12 @@ describe("(b) every surface, as drawn today, names the same answer", () => {
       });
     }
   }
+
+  it("the card's tag never loses a suspension: an event suspended before its day says both", () => {
+    const live = { step: "live" as const, chip: "Live · Suspended", tag: STEP_TAG.live };
+    expect(cardTagOf(live, { phase: "upcoming", phaseWord: "Upcoming" })).toEqual({ word: "Upcoming · Suspended", tag: "tag-neutral", dot: false });
+    expect(cardTagOf(live, { phase: "live", phaseWord: "Live · Suspended" })).toEqual({ word: "Live · Suspended", tag: STEP_TAG.live, dot: true });
+  });
 
   cell("all · C9 'Setup locked' appears nowhere", () => {
     expect(readSource("src", "components", "LifecycleBar.tsx")).not.toContain("Setup locked");

@@ -7,7 +7,7 @@ import type { LaunchCheck } from "@/lib/domain/launch-check";
 import type { CorrectionFacts, LockScope, NextAction, StatusCard } from "@/lib/domain/tournament-status";
 import type { TournamentJob } from "@/lib/domain/needs-you-now";
 import { cardPressOf, END_EARLY, type CardPress } from "@/lib/domain/lifecycle-track";
-import { pressOf, type NextView, type PressAct } from "@/lib/domain/next-press";
+import { cardTagOf, pressOf, type NextView, type PressAct } from "@/lib/domain/next-press";
 import type { ScreenKey } from "@/lib/domain/console-merges";
 import { movedDoor } from "@/lib/domain/moved-door";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -202,6 +202,8 @@ export function LifecycleBar({
    * to decide whether its own header still deserves a primary button.
    */
   const press: CardPress = next ? pressOf(next.job, status.nextAction, !!endEarly) : cardPressOf(status.nextAction, job ?? null);
+  /** The one phase word while launched (`cardTagOf`), never "Live" over an event still ahead. */
+  const tag = cardTagOf(status, next);
   /** Where the job's link leads NOW: the room that holds the job while its screen is shown (`relocate`), the preview kept. */
   const own = next?.job ?? job ?? null;
   const jobLink = (href: string) => (own ? movedDoor({ href, job: own.key, role: "admin", roundId: own.roundId ?? undefined }, shown, previewMode).href : href);
@@ -292,10 +294,11 @@ export function LifecycleBar({
           {/* THE MACHINE'S CHIP (PR 3): the step, and what qualifies it —
               "Setting up · results in" where this card used to print "Setting
               up" beside a second "Being played" chip (D5), and "Play over" for
-              the window between the last card and the result (2d). */}
-          <span className={`tag ${status.tag}`} style={{ fontSize: 13 }}>
-            {status.step === "live" && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 5 }} />}
-            {status.chip}
+              the window between the last card and the result (2d). While launched
+              it says the event's one phase word, as the title and the track do. */}
+          <span className={`tag ${tag.tag}`} data-card-tag="" style={{ fontSize: 13 }}>
+            {tag.dot && <Icon name="circle" weight="fill" style={{ fontSize: 13, marginRight: 5 }} />}
+            {tag.word}
           </span>
           {status.chipDetail && (
             <span className="text-muted" style={{ fontSize: 13 }}>

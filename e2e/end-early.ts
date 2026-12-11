@@ -19,9 +19,12 @@ export function statusCard(page: Page): Locator {
   return page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) });
 }
 
-/** Launched: the status card's chip says Live (it used to be read off a Complete button that is no longer there). */
+/**
+ * Launched: the status card's tag says where play is. "Live" only once the round's day has come (12 Dec 2026): an event launched before
+ * its day says "Upcoming", and between two rounds "Between rounds". Never "Setting up", which is what a launch that did not happen says.
+ */
 export async function expectLaunched(page: Page): Promise<void> {
-  await expect(statusCard(page).locator(".tag").first(), "the tournament is not live").toHaveText(/^Live/, { timeout: 30_000 });
+  await expect(statusCard(page).locator(".tag").first(), "the tournament is not launched").toHaveText(/^(Upcoming|Live|Between rounds)/, { timeout: 30_000 });
 }
 
 /**

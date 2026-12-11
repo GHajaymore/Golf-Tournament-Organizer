@@ -257,6 +257,8 @@ export const AREAS = {
       // U0 (8 Dec): the STANDARD set-up, New event to the tee sheet published, counted against its ceiling, and the
       // event it made checked: every player timed, the standard tees and 95%, a score on the board, the locks.
       "e2e/standard-setup-under-ten.spec.ts",
+      // 12 Dec: the preview walk on a phone, create to delete, with a picture of every step.
+      "e2e/preview-walk-on-a-phone.spec.ts",
     ],
     scenarios: [],
     // Tee times are read on the club's clock.
