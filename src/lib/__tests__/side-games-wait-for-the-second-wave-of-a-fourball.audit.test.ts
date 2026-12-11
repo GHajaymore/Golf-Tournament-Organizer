@@ -62,6 +62,8 @@ afterAll(async () => {
   }
 });
 
+const email = (name: Who, n: number) => `${TAG}.${n}.${name}@example.invalid`.toLowerCase();
+
 let made = 0;
 
 interface Shape {
@@ -136,8 +138,6 @@ async function aRound(o: Shape) {
   return { n, eventId, stageId, id, teams, size, gameId: game.id };
 }
 type Round = Awaited<ReturnType<typeof aRound>>;
-
-const email = (name: Who, n: number) => `${TAG}.${n}.${name}@example.invalid`.toLowerCase();
 
 const MORNING: Who[] = ["Ann", "Bea", "Cat", "Dot"];
 const AFTERNOON: Who[] = ["Eve", "Fay", "Gus", "Hal"];
