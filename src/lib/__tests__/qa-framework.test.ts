@@ -260,6 +260,8 @@ describe("how much testing a changed file asks for", () => {
     expect(tierOf("src/lib/auth.ts")).toBe("core");
     // Which side is in a round and when it began (scoreWrite, the Best Ball allowance's start): it said ONE round.
     expect(tierOf("src/lib/services/side-in-round.ts")).toBe("core");
+    // Who plays whom: regrouping moves players between groups.
+    expect(tierOf("src/lib/services/regroup.ts")).toBe("core");
     expect(tierOf("package.json")).toBe("core");
     // A test beside the code it tests is a test, even in a core folder.
     expect(tierOf("src/lib/domain/__tests__/stroke.test.ts")).toBe("tests");
