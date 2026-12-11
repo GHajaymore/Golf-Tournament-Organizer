@@ -498,7 +498,8 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     );
     // Un-freezing clears both.
     const actions = codeOf.get("src/app/actions/tournament.ts")!;
-    expect(actions.split("frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAt: null").length - 1).toBe(2);
+    // (The whole-round clear also releases the frozen allowance, N4, 11 Dec 2026: nobody has played the round.)
+    expect(actions.match(/frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null,( frozenAllowance: null,)? frozenAt: null/g)?.length ?? 0).toBe(2);
     expect(actions).not.toMatch(/frozen: null, frozenExact: null, frozenAt: null/);
     expect(actions).not.toMatch(/data: \{ frozen: null, frozenAt: null \}/);
   });
