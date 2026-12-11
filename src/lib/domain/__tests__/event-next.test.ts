@@ -3,7 +3,7 @@ import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, 
 import { tournamentStatus } from "../tournament-status";
 import { pressOf } from "../next-press";
 import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
-import { ALL_CELLS, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
 
 /**
  * `eventNext`, cell by cell: every phase of four families, the job's precedence, the entries hinge (GP-6),
@@ -455,5 +455,54 @@ describe("a draft with an interrupt pending: the interrupt is the one press, Lau
         if (isLaunch) expect(n.job.interrupt, `${c.family} ${c.phase}`).toBe(false);
       }
     }
+  });
+});
+
+describe("after launch, a later round with no date is a job named for the round (A4 follow-up, 10 Dec 2026)", () => {
+  /** A medal with a second round; `dated` gives Round 2 its day. The club's day is told (`TODAY`), never read. */
+  const twoRounds = (phase: "ready" | "upcoming", dated: boolean) => {
+    const c = cellOf("stroke", phase, (f) => ({ ...f, rounds: [f.rounds[0], { ...f.rounds[0], id: "r2", position: 1, label: "Round 2", scheduled: dated }] }))!;
+    const next = { ...c.next, rounds: c.next.rounds.map((r) => (r.id === "r2" ? { ...r, day: dated ? "2026-11-20" : "" } : r)) };
+    return eventNext({ status: c.status, facts: next, today: TODAY, day })!;
+  };
+
+  it("an undated Round 2 after launch: the job is Set Round 2’s day, opening that round, and its stop is the Now", () => {
+    const n = twoRounds("upcoming", false);
+    expect(n.job.key).toBe("schedule");
+    expect(n.job.action).toBe("Set Round 2’s day");
+    expect(n.job.door).toEqual({ kind: "go", href: "/stages?round=r2" });
+    expect(n.job.enabled).toBe(true);
+    expect(n.job.roundId).toBe("r2");
+    expect(n.stops[n.now!].key).toBe("round-r2");
+    expect(n.stops[n.now!].reason).toBe("Round 2 has no date, so players cannot see when they play.");
+  });
+
+  it("CONTROL: every launched-undated cell of the sweep offers it (the sweep is not passing on nothing)", () => {
+    expect(LAUNCHED_LATER_ROUND_UNDATED.length).toBeGreaterThanOrEqual(5);
+    for (const c of LAUNCHED_LATER_ROUND_UNDATED) {
+      const n = read(c);
+      expect(n.job.key, `${c.family} ${c.phase}`).toBe("schedule");
+      expect(n.job.action, `${c.family} ${c.phase}`).toMatch(/^Set Round \d+’s day$/);
+    }
+  });
+
+  it("it never takes a live round's score entry: live, Round 2 undated, Round 1 under way, the job stays Open score entry", () => {
+    const c = cellOf("stroke", "live", (f) => ({ ...f, rounds: [f.rounds[0], { ...f.rounds[0], id: "r2", position: 1, label: "Round 2", scheduled: false }] }))!;
+    const next = { ...c.next, rounds: c.next.rounds.map((r) => (r.id === "r2" ? { ...r, day: "" } : r)) };
+    const n = eventNext({ status: c.status, facts: next, today: TODAY, day })!;
+    expect(n.job.key).toBe("cards");
+    expect(n.job.action).toBe("Open score entry");
+  });
+
+  it("before launch there is no such job: Launch stays the job", () => {
+    const n = twoRounds("ready", false);
+    expect(n.job.key).toBe("publish");
+    expect(n.job.action).not.toMatch(/date/i);
+  });
+
+  it("once Round 2 is dated there is no such job", () => {
+    const n = twoRounds("upcoming", true);
+    expect(n.job.key).not.toBe("schedule");
+    expect(n.job.action ?? "").not.toMatch(/date/i);
   });
 });
