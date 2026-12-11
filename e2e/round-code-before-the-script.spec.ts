@@ -358,10 +358,10 @@ test.describe("a round code before the page's script", () => {
       expect(gone, "CONTROL: the card's file was asked for under an old name and refused").toBeGreaterThan(0);
       expect(reopened, "the page was never opened again").toBe(true);
       expect((await context.cookies()).some((c) => c.name.toLowerCase().includes("play")), "a name was claimed from a page that could not open its card").toBe(false);
-      // The same name now opens an enabled pad.
+      // The same name now opens an enabled pad. Confirmed on this phone already, so it is not asked again.
       await page.getByRole("button", { name: NAMES[0], exact: true }).click();
-      await page.getByRole("button", { name: "Yes, that's right" }).click();
       await expect(page.getByRole("button", { name: /Par$/ }).first()).toBeEnabled({ timeout: 30_000 });
+      expect((await context.cookies()).some((c) => c.name === "ng_play"), "CONTROL: a claim does leave this cookie").toBe(true);
     } finally {
       await context.close();
     }
