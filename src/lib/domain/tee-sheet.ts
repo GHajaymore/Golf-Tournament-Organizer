@@ -1,3 +1,5 @@
+import { screenName } from "@/lib/nav";
+
 /**
  * The tee sheet as a saved thing.
  *
@@ -374,7 +376,7 @@ export function shortGroupLine(
         : short.left === 1
           ? "goes out with one player"
           : "has nobody left in it";
-  return `${round ? `${round}, ${short.name}` : short.name} ${how}. Leave it, or put someone in on the Tee sheet.`;
+  return `${round ? `${round}, ${short.name}` : short.name} ${how}. Leave it, or put someone in on ${screenName("/foursomes")}.`;
 }
 
 /** Said after the drift banner when the sheet leaves players with no tee time, pointing at "Put in a group". */

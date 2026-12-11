@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { screenName } from "@/lib/nav";
 import { roundLabel } from "@/lib/domain/round-label";
 import { teeNamesForRound, teesForEvent, teeForPlay, roundCourseHandicaps, flightTeeByPlayer } from "@/lib/services/handicaps";
 import { bestBallSheetFacts, roundHandicapRows, type RoundHandicapRows } from "@/lib/services/round-handicap";
@@ -500,8 +501,8 @@ async function roundKit(
   const docs: KitDoc[] = [];
   const teams = teamRound?.teams ?? false;
   const matchRound = !!teamRound?.matchPlay;
-  const noSheet = "Save the round's groups on the Tee sheet first — these are printed from it.";
-  const notPublished = "Publish the Tee sheet first — these go to the players, so they are printed from the published groups.";
+  const noSheet = `Save the round's groups on ${screenName("/foursomes")} first — these are printed from it.`;
+  const notPublished = `Publish ${screenName("/foursomes")} first — these go to the players, so they are printed from the published groups.`;
 
   /* ── The round's matches, and the groups /play will list for them ──── */
   const stageMatches = state.matches.filter((m) => m.stageId === stage.id);

@@ -150,7 +150,7 @@ test("the assistant puts a late entry in a group with room, withdraws a drawn pl
       .poll(async () => (await prisma.player.findUnique({ where: { id: ids[4] }, select: { status: true } }))?.status, { timeout: 20_000 })
       .toBe("withdrawn");
     await expect(desk.getByRole("status").filter({ hasText: `The results list ${gone} as DNS: they had not teed off.` })).toBeVisible();
-    await expect(desk.getByRole("status").filter({ hasText: /Group 2 goes out as a (twosome|two-ball)\. Leave it, or put someone in on the Tee sheet\./ })).toBeVisible();
+    await expect(desk.getByRole("status").filter({ hasText: /Group 2 goes out as a (twosome|two-ball)\. Leave it, or put someone in on Tee times & draw\./ })).toBeVisible();
 
     // ── the organizer's board and the results sheet list them DNS ───────────
     await open(desk, "/leaderboard", "Leaderboard");

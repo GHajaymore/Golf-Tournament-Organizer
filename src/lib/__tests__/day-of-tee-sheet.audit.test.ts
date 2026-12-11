@@ -41,6 +41,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
+import { screenName } from "@/lib/nav";
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { addSignup, removeSignup } from "@/app/actions/tournament";
 import { placeInTeeGroup } from "@/app/actions/tee-sheet";
@@ -216,7 +217,7 @@ describe("a drawn player withdrawn before teeing off is DNS", () => {
     const said = res.ok ? res.said : "";
     expect(said).toContain(`The results list ${TAG} eve as DNS: they had not teed off.`);
     // Group 2 was eve, fay, gus and the late entry: three left.
-    expect(said).toContain(`Group 2 goes out as a ${terms.groupOfThree}. Leave it, or put someone in on the Tee sheet.`);
+    expect(said).toContain(`Group 2 goes out as a ${terms.groupOfThree}. Leave it, or put someone in on ${screenName("/foursomes")}.`);
     expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.eve } })).status).toBe("withdrawn");
   });
 
