@@ -256,9 +256,16 @@ describe("marking a round finished, and its cut, are judged on what stands under
     }
   });
 
-  it("the cut drawn into a medal (`generateCutRound`) waits for the lock too", async () => {
+  it("the cut drawn into a medal (`generateCutRound`) waits for the lock holding no card: the clear that has it can take them", async () => {
     const t = await build();
-    const [drawn] = await behind(t.eventId, nothing, () => generateCutRound(t.eventId, t.r2));
+    // A card already in Round 2, which the draw deletes first. Adding a card waits for the Event row by its foreign key
+    // anyway; what the lock decides is that nothing is held while it waits, so the two cannot meet in a deadlock.
+    await prisma.scorecard.create({ data: { eventId: t.eventId, stageId: t.r2, playerId: t.players[0], strokes: "[]" } });
+    const [drawn] = await behind(
+      t.eventId,
+      (tx) => tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "stageId" = ${t.r2} FOR UPDATE NOWAIT`,
+      () => generateCutRound(t.eventId, t.r2),
+    );
     expect(drawn).toEqual({ ok: true });
     expect(await holders(t.r2, t.players)).toEqual([1, 2, 3, 4]);
   });
