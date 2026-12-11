@@ -245,7 +245,10 @@ describe("deleting a tournament", () => {
     await signIn("boss");
     const to = await deleteAndFollow(eventId);
 
-    expect(to).toBe("/dashboard");
+    // THE SECRETARY STAYS ON THE LIST (GPL ruling, 11 Dec 2026); the session still moves to a survivor, below.
+    expect(to).toBe("/tournaments");
+    // …with the line that says what went, named and counted (it is drawn once, then cleared).
+    expect(jar.get("thq-deleted") ?? "", "the delete left no line").toContain("member-guest\u201D was deleted, with its 2 players and every score. You are now in \u201C");
     const after = await getSession();
     expect(after, "the organizer must still be signed in").toBeTruthy();
     expect(after?.email).toBe(at("boss"));
@@ -303,7 +306,8 @@ describe("deleting a tournament", () => {
     await setActiveEvent(eventId);
     const to = await deleteAndFollow(eventId);
 
-    expect(to).toBe("/dashboard");
+    // THE SECRETARY STAYS ON THE LIST (GPL ruling, 11 Dec 2026); the session still moves to a survivor, below.
+    expect(to).toBe("/tournaments");
     const after = await getSession();
     expect(after, "an owner with nine events left must stay signed in").toBeTruthy();
     expect(after?.eventId).toBe(other.id);

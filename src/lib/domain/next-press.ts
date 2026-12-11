@@ -12,7 +12,7 @@
  * Pure: no directive, no clock, no I/O.
  */
 import type { EventNext, NextJob } from "./event-next";
-import type { NextAction, StatusCard } from "./tournament-status";
+import { STEP_TAG, type NextAction, type Step, type StatusCard } from "./tournament-status";
 import type { TournamentJob } from "./needs-you-now";
 
 /** The act a status move performs, in the words of the door (`JobDoor`): the card's launch is the job's "publish". */
@@ -100,4 +100,16 @@ export function legacyJobShape(job: NextJob): TournamentJob {
     quiet: job.quiet,
     roundId: job.roundId,
   };
+}
+
+/**
+ * THE EVENT BAR'S CHIP, when no track is drawn above it (11 Dec 2026): the status card's word (`cardTagOf`) and its dot, with the line under
+ * "Play over". The layout hands the bar this and nothing it worked out itself.
+ */
+export function barStatusOf(
+  status: { step: Step; chip: string; chipDetail: string },
+  next: Pick<NextView, "phase" | "phaseWord"> | null | undefined,
+): { step: Step; chip: string; tag: string; detail: string; dot: boolean } {
+  const t = cardTagOf({ step: status.step, chip: status.chip, tag: STEP_TAG[status.step] }, next);
+  return { step: status.step, chip: t.word, tag: t.tag, detail: status.chipDetail, dot: t.dot };
 }

@@ -38,12 +38,13 @@ function viewFields(): string[] {
 // 8: `draws[].seeded`, seed numbers only where the draw was seeded (2026-10-23) — nested,
 //    bumped by hand.
 // 9: `knockoutNews`, and `draws[].playBy` (2026-10-24).
-const SHAPE = 9;
+// 10: `phase`, the event's one phase, for the board's word (2026-12-11).
+const SHAPE = 10;
 const FIELDS = [
   "name", "dates", "venue", "teamFormat", "rows", "teamRows", "pairTotals", "teamMatchRows", "pointsSystem",
   "skins", "nassau", "modStableford", "skinsNet", "kind", "teamRound", "isStroke", "isStableford",
   "teamBasis", "holeCount", "cutNote", "unit", "manualFormat", "draws", "bracketResults", "knockoutNews",
-  "straightKnockout", "allIn", "official", "knockoutRound", "roundLabel", "rounds", "shownStageId", "brand", "themeStyleSheet", "colorScheme",
+  "straightKnockout", "allIn", "official", "phase", "knockoutRound", "roundLabel", "rounds", "shownStageId", "brand", "themeStyleSheet", "colorScheme",
 ];
 
 describe("the public board's cache", () => {

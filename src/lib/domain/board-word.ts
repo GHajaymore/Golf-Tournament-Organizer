@@ -1,0 +1,68 @@
+/**
+ * THE BOARD'S WORD, for everybody who is not running the event (the Golf Product Lead, 11 Dec 2026): the public board's chip, the member's
+ * season list and the kicker on the public event page. ONE function, three readers.
+ *
+ * "Live" is said only on a day of play. A member who opens the board on a Wednesday and reads "Live" over an empty table thinks it is
+ * broken, so every place asks the event's ONE phase (`eventNext(...).phase`, the answer the status card already reads) and never tests a
+ * date or a stored status of its own. The organizer's places say `cardTagOf`'s words instead (`next-press.ts`); this is the other audience.
+ *
+ * First true line wins:
+ *   1. the committee has closed it, or the event is completed       Final           grey
+ *   2. before the first day                                          Upcoming        grey
+ *   3. between days of play                                          Between rounds  grey
+ *   4. a day of play, every card in                                  All in          accent
+ *   5. a day of play, cards still out                                Live            accent
+ *
+ * Pure: no directive, no clock, no I/O. `phase` is told, never worked out here; `null` is a round with no event answer (a casual round),
+ * which keeps the board's own chip as it was.
+ */
+import type { EventPhase } from "./event-next";
+
+export interface BoardWord {
+  /** The chip: "Final", "Upcoming", "Between rounds", "All in" or "Live". */
+  word: string;
+  /** The dot: the accent for a day of play, grey for everything else. */
+  dot: "accent" | "grey";
+  /** The event page's section kicker: "Live now" on a day of play with cards out, "Leaderboard" otherwise. */
+  kicker: "Live now" | "Leaderboard";
+  /** The event page's sentence under the kicker. */
+  sentence: string;
+}
+
+export const BOARD_WORDS = {
+  final: "Final",
+  upcoming: "Upcoming",
+  between: "Between rounds",
+  allIn: "All in",
+  live: "Live",
+} as const;
+
+const SENTENCE = {
+  final: "The final standings.",
+  upcoming: "Scores appear here once play begins, and update on their own.",
+  soFar: "The scores so far.",
+  live: "Follow the scores as they come in. The board updates on its own.",
+} as const;
+
+export function boardWordOf(input: {
+  /** The committee has closed the round, or declared the event final (`LiveBoardView.official`). */
+  official: boolean;
+  /** Every card is complete (`LiveBoardView.allIn`). */
+  allIn: boolean;
+  /** The event's one phase, or null where there is no event answer (a casual round). */
+  phase: EventPhase | null;
+}): BoardWord {
+  const { official, allIn, phase } = input;
+  if (official || phase === "complete" || phase === "results-final") {
+    return { word: BOARD_WORDS.final, dot: "grey", kicker: "Leaderboard", sentence: SENTENCE.final };
+  }
+  if (phase === "setting-up" || phase === "ready" || phase === "upcoming") {
+    return { word: BOARD_WORDS.upcoming, dot: "grey", kicker: "Leaderboard", sentence: SENTENCE.upcoming };
+  }
+  if (phase === "between-rounds") {
+    return { word: BOARD_WORDS.between, dot: "grey", kicker: "Leaderboard", sentence: SENTENCE.soFar };
+  }
+  // A day of play (or "play over" with the round not yet closed, or no event answer at all): every card in, or cards still out.
+  if (allIn || phase === "play-over") return { word: BOARD_WORDS.allIn, dot: "accent", kicker: "Leaderboard", sentence: SENTENCE.soFar };
+  return { word: BOARD_WORDS.live, dot: "accent", kicker: "Live now", sentence: SENTENCE.live };
+}

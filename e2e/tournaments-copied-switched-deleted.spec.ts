@@ -188,7 +188,15 @@ test("a practice tournament is deleted only when asked twice, with every row of 
 
     await bin.click();
     await page.getByRole("button", { name: `Delete ${name} for good`, exact: true }).click();
-    await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
+    // THE SECRETARY STAYS ON THE LIST (GPL ruling, 11 Dec 2026): one row fewer and a line saying what went, never another event's Home.
+    const said = page.locator("[data-deleted-notice]");
+    await expect(said, "the delete did not say what went").toHaveText(`\u201C${name}\u201D was deleted, with its 4 players and every score.`, { timeout: 30_000 });
+    expect(new URL(page.url()).pathname, "deleting an event moved the secretary off the Events list").toBe("/tournaments");
+    expect(new URL(page.url()).search, "the deleted event's name is in the address").toBe("");
+    // The notice clears its cookie once it has said the line (after hydration), so wait for that before the next visit.
+    await expect.poll(async () => (await context.cookies()).some((c) => c.name === "thq-deleted"), { message: "the line's cookie was never cleared" }).toBe(false);
+    // The event they were in is the one they are still in: deleting another row leaves it alone.
+    await expect(page.locator("tbody tr").filter({ hasText: keep.event.name }).getByText("Managing", { exact: true })).toBeVisible();
     await expect
       .poll(() => rowsOf(practice.event.id), { message: "the deleted tournament left rows behind" })
       .toEqual({ event: 0, players: 0, rounds: 0, cards: 0, pots: 0 });
@@ -199,6 +207,8 @@ test("a practice tournament is deleted only when asked twice, with every row of 
     await expect(page.locator("tbody tr").filter({ hasText: keep.event.name }), "the other tournament is not listed").toHaveCount(1);
     await expect(page.locator("tbody tr").filter({ hasText: name }), "the deleted tournament is still listed").toHaveCount(0);
     await expect(page.getByText("1 total", { exact: true })).toBeVisible();
+    // Said once: a fresh visit has nothing to say.
+    await expect(page.locator("[data-deleted-notice]"), "the line was said again on the next visit").toHaveCount(0);
   } finally {
     await dropClub(mark);
   }
@@ -296,6 +306,50 @@ test("the list lines up, says why a tournament cannot be deleted, and reads true
     expect(await prisma.event.count({ where: { id: passed.event.id } }), "Keep deleted it").toBe(1);
   } finally {
     await dropClub(away);
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * DELETING THE EVENT YOU ARE IN STAYS ON THE LIST, AND SAYS WHERE YOU ARE NOW (GPL ruling, 11 Dec 2026): never dropped on another event's
+ * Home with its live buttons. And the Events list says what the club's Home says: a launched event whose first day has not come reads
+ * Upcoming, never Live.
+ */
+test("deleting the event you are in stays on the Events list, names the one you are in now, and an event ahead reads Upcoming", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("in", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    // The fixture’s own facts: the older one is the one deleted, the newer one is what the secretary lands in (the most recent survivor).
+    const going = await makeEvent(club, "Practice Day", { status: "draft", stages: [{}], players: 1 });
+    const ahead = await makeEvent(club, "Autumn Open", { status: "live", stages: [{ playedOn: "2099-06-12" }], players: 2 });
+    await prisma.event.update({ where: { id: going.event.id }, data: { createdAt: new Date("2026-03-02T12:00:00Z") } });
+    await prisma.event.update({ where: { id: ahead.event.id }, data: { createdAt: new Date("2026-04-06T12:00:00Z") } });
+    await signIn(context, baseURL!, club, going.event.id);
+    await openTournaments(page);
+    // Upcoming until the club's first day, with no dot: the same word Home's status card says.
+    await expect(page.locator("tbody tr").filter({ hasText: ahead.event.name }).locator(".tag").first(), "an event ahead reads Live on the list").toHaveText("Upcoming");
+
+    const name = going.event.name;
+    await page.getByRole("button", { name: `Delete ${name}`, exact: true }).click();
+    await page.getByRole("button", { name: `Delete ${name} for good`, exact: true }).click();
+    const said = page.locator("[data-deleted-notice]");
+    await expect(said, "the delete did not say what went and where the secretary is now").toHaveText(
+      `\u201C${name}\u201D was deleted, with its 1 player and every score. You are now in \u201C${ahead.event.name}\u201D.`,
+      { timeout: 30_000 },
+    );
+    expect(new URL(page.url()).pathname, "deleting the event they were in dropped the secretary off the list").toBe("/tournaments");
+    await expect(page.locator("tbody tr").filter({ hasText: name }), "the deleted event is still listed").toHaveCount(0);
+    await expect(page.locator("tbody tr").filter({ hasText: ahead.event.name }).getByText("Managing", { exact: true }), "the most recent survivor is not the one being managed").toBeVisible();
+    await expect(page.getByText("1 total", { exact: true })).toBeVisible();
+    await expect.poll(async () => (await context.cookies()).some((c) => c.name === "thq-deleted"), { message: "the line\u2019s cookie was never cleared" }).toBe(false);
+    await page.reload();
+    await expect(page.locator("tbody tr").filter({ hasText: ahead.event.name }), "the list did not draw after a reload").toHaveCount(1);
+    await expect(page.locator("[data-deleted-notice]"), "a reload said it again").toHaveCount(0);
+  } finally {
     await dropClub(mark);
   }
   expect(errors, errors.join("\n")).toEqual([]);

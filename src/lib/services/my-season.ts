@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
+import { boardWordOf } from "../domain/board-word";
 import { byAddress } from "../domain/my-entry";
 import { clubToday } from "../domain/club-clock";
 import { currentSeason, seasonWindow, type Season } from "../domain/club-season";
@@ -130,9 +131,9 @@ function hasHole(json: string): boolean {
   }
 }
 
-/** The board's chip, word for word: Final once the committee has closed it, All in, or Live. */
+/** The board's chip, word for word (`boardWordOf`, the one function for this audience): "Live" only on a day of play. */
 function stateWord(board: LiveBoardView): string {
-  return board.official ? "Final" : board.allIn ? "All in" : "Live";
+  return boardWordOf({ official: board.official, allIn: board.allIn, phase: board.phase }).word;
 }
 
 export async function mySeasonFor(email: string, activeEventId: string): Promise<MySeason> {

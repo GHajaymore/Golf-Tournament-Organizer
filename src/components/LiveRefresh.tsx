@@ -45,7 +45,10 @@ export function LiveRefresh({
   final = false,
   allIn = false,
   knockout = false,
+  playDay = true,
 }: {
+  /** False before the first day and between days of play: the footer does not say "Live" then (`boardWordOf`; GPL ruling, 11 Dec 2026). */
+  playDay?: boolean;
   /** A knockout's draw is all decided: it waits on the tournament, not a round. */
   knockout?: boolean;
   renderedAt: string;
@@ -203,7 +206,7 @@ export function LiveRefresh({
       ) : stale ? (
         <span>Last reached {label} — scores may have moved since</span>
       ) : (
-        <span>Live · updated {label}</span>
+        <span>{playDay ? "Live · updated" : "Updated"} {label}</span>
       )}
     </p>
   );

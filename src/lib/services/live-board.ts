@@ -5,6 +5,8 @@ import { prisma } from "../db";
 import { organizationAllows } from "./entitlements";
 import { COURSE_REF, soleVenueCourse } from "./course-resolution";
 import { roundNameFor, roundKicker } from "../domain/round-label";
+import type { EventPhase } from "../domain/event-next";
+import { eventNextFor } from "./event-next";
 import { loadEventState, standingRows, cutLineNote, settingsOf, withBoardRound } from "./tournament";
 import { leaderboardRounds } from "../domain/leaderboard-rounds";
 import { teamMatchBoard } from "./teams";
@@ -138,6 +140,12 @@ export interface LiveBoardView {
    * only this one says Final.
    */
   official: boolean;
+  /**
+   * THE EVENT'S ONE PHASE (`eventNext(...).phase`), which the board's word is chosen from (`boardWordOf`, GPL ruling 11 Dec 2026): "Live"
+   * only on a day of play. Null for a casual round, which has no event answer. Cached with the board (sixty seconds at most behind the
+   * club's midnight, the same window every score has).
+   */
+  phase: EventPhase | null;
   /**
    * The round on screen is the knockout (2026-10-08). Its results are the
    * draw, and there is no round to close: a decided final is official when the
@@ -559,6 +567,8 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     straightKnockout: knockoutAt === 0 && !!activeStage && isKnockoutRound(activeStage.type),
     allIn,
     official: declaredFinal || activeStage?.closedAt != null,
+    // Told the club's day (`state.today`, `clubToday(zone)`), never the server's.
+    phase: (await eventNextFor(eventId, state.today))?.phase ?? null,
     knockoutRound: !!activeStage && isKnockoutRound(activeStage.type),
     /* The organizer's own name for the round where they gave one, then the
        console heading's words (`roundNameFor`). This fell back to the TYPE
@@ -609,7 +619,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 9; // 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 10; // 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**
