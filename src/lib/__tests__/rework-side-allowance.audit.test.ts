@@ -302,7 +302,9 @@ describe("refused, with nothing written", () => {
     try {
       const res = await reworkSideAllowance(team.seven, stage.r1, true);
       expect(res.ok).toBe(false);
-      expect(res.error).toBeTruthy();
+      // The completion lock's own refusal (its lock and the press in words), not some later rule's.
+      expect(res).toHaveProperty("lock");
+      expect(res.error).toMatch(/to re-work a side’s allowance\.$/);
     } finally {
       await prisma.event.update({ where: { id: eventId }, data: { status: "draft" } });
     }
